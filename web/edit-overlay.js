@@ -22,6 +22,8 @@
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
 //   built.hidden   an event's pieces kept while their event is off: their cells, dashed
+//   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
+//                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
 //                  lighter; a fixed item under the pointer (hover.lock) grey, dashed
 //   the box drag   the cells between its corners
@@ -53,6 +55,7 @@ const GREEN = '#46a75880',
   HOVER = 'rgba(255,255,255,0.9)',
   LOCK = '#8e9ab0',
   BOX_FILL = 'rgba(62,142,208,0.14)',
+  SLOT = 'rgba(255,209,102,0.75)',
   HIDDEN = '#f5a524',
   MARK = { reject: '#e5484d', pending: '#f5a524', warn: '#8e9ab0' },
   DASH = [3, 2],
@@ -153,18 +156,31 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   function ghostOf(st) {
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
-    const at = p && p.to ? p : g && (g.to.x !== g.from.x || g.to.y !== g.from.y) ? g : null;
+    const moved = g && (g.to.x !== g.from.x || g.to.y !== g.from.y),
+      at =
+        p && p.to ? p : g && g.top ? (g.at ? (g.at.by !== g.ids[0] ? g : null) : moved ? g : null) : moved ? g : null;
     if (!at) return (ghost = null);
     if (ghost && ghost.built === st.built && ghost.at === at) return ghost;
     const list = [],
       cells = [],
       { built } = st;
-    if (p) {
-      const def = Catalog.get(p.d);
+    if (p || g.top) {
+      // the piece being placed; a counter-top one in the slot under the pointer (on its host's top), else red where
+      // the pointer is
+      const d = p ? p.d : g.d,
+        def = Catalog.get(d),
+        src = g ? built.byId.get(g.ids[0]) : null,
+        f = p ? p.f : src && src.it.f,
+        c = p ? p.c : src && src.it.c;
       if (def) {
-        const it = { id: '', d: p.d, x: p.to.x, y: p.to.y, f: p.f, c: p.c };
+        const it = { id: '', d, x: at.to.x, y: at.to.y, f, c };
+        if (at.at) {
+          const x = Math.floor(at.at.ax),
+            y = Math.floor(at.at.ay);
+          Object.assign(it, { x, y, nudge: [at.at.ax - x, at.at.ay - y], on: [at.at.host] });
+        }
         list.push(painted({ it, def }, built.byId));
-        for (const c of feet(def, p.f)) cells.push(p.to.x + c[0], p.to.y + c[1]);
+        if (def.layer !== 'top') for (const q of feet(def, f)) cells.push(at.to.x + q[0], at.to.y + q[1]);
       }
     } else {
       const dx = g.to.x - g.from.x,
@@ -323,6 +339,26 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.setLineDash(DASH);
       ctx.strokeStyle = HIDDEN;
       ctx.stroke();
+    }
+    // the free slots a counter-top piece being placed or dragged may go into
+    const top = st.drag && st.drag.top ? st.drag : st.tool === 'place' && st.placing ? st.placing : null;
+    if (top && (top.top || Catalog.get(top.d)?.layer === 'top')) {
+      const self = top.top ? top.ids[0] : null,
+        list = EditPick.slots(built);
+      ctx.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (r.by !== null && r.by !== self) continue;
+        // a small flat diamond on the host's top
+        ctx.moveTo(r.px, r.py - 3);
+        ctx.lineTo(r.px + 5, r.py);
+        ctx.lineTo(r.px, r.py + 3);
+        ctx.lineTo(r.px - 5, r.py);
+        ctx.closePath();
+      }
+      ctx.setLineDash(SOLID);
+      ctx.fillStyle = SLOT;
+      ctx.fill();
     }
     // the box being dragged out
     const g = st.drag;

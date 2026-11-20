@@ -248,3 +248,130 @@ test('hover: the fixed item under the pointer (lock) kept beside the movable one
   const t = EditState.reduce(s, { type: 'move', tile: T(27, 7), id: 'pantry.rug' })
   assert.deepEqual(t.hover, { tile: T(27, 7), id: 'pantry.rug', lock: null })
 })
+
+// ---- Task 16: multi-select, copies, counter-top pieces (real builds and rules) ----
+const { EditPick } = loadWeb('edit-pick')
+const real = () => {
+  const r = (doc, prev) => {
+    r.calls++
+    const built = LayoutBuild.build(doc, { prev: prev ? prev.built : null })
+    return { built, issues: LayoutRules.check(doc, built, { before: null }) }
+  }
+  r.calls = 0
+  return r
+}
+const item = (s, id) => s.draft.items.find(it => it.id === id)
+
+test('a box round 5 trees, dragged (+3, 0): one command; undo brings all 5 back', () => {
+  let s = start(real())
+  s = run(s, { type: 'down', tile: T(11, -13) }, { type: 'move', tile: T(13, -12) }, { type: 'up' })
+  const trees = ['tree.11.-12', 'tree.12.-13', 'tree.12.-12', 'tree.13.-13', 'tree.13.-12']
+  assert.deepEqual(s.sel.slice().sort(), trees.slice().sort())
+  s = run(s, { type: 'down', tile: T(12, -12), id: 'tree.12.-12' })
+  assert.deepEqual(s.drag.ids, s.sel, 'the whole selection is dragged')
+  s = run(s, { type: 'move', tile: T(14, -12) }, { type: 'move', tile: T(15, -12) })
+  assert.equal(s.drag.ok, true, JSON.stringify(s.drag.why))
+  s = run(s, { type: 'up' })
+  assert.equal(s.past.length, 1, 'one command')
+  for (const id of trees) assert.equal(item(s, id).x, BASE.items.find(it => it.id === id).x + 3, id)
+  s = run(s, { type: 'undo' })
+  assert.equal(s.draft, BASE)
+  assert.deepEqual(s.sel.slice().sort(), trees.slice().sort())
+  // Cmd/Ctrl-click (the page sends it as shift) toggles one out; flip and delete of the group are one command each
+  s = run(s, { type: 'down', tile: T(12, -12), id: 'tree.12.-12', shift: true })
+  assert.equal(s.sel.length, 4)
+  s = run(s, { type: 'delete' })
+  assert.equal(s.past.length, 1)
+  assert.equal(s.draft.items.length, BASE.items.length - 4)
+  s = run(s, { type: 'undo' })
+  assert.equal(s.draft, BASE)
+})
+
+test('dup: 3 desks copied once, at the first step where every copy fits; limit.desk counts them', () => {
+  let s = start(real())
+  const ids = ['desk.0', 'desk.2', 'desk.3']
+  s = run(s, { type: 'select', ids }, { type: 'dup' })
+  assert.equal(s.status, null, JSON.stringify(s.status))
+  assert.equal(s.past.length, 1)
+  assert.equal(s.sel.length, 3)
+  const copies = s.sel.map(id => item(s, id)),
+    src = ids.map(id => item(s, id))
+  // (1, 1), (1, 0), (0, 1), (2, 0), (0, 2) each put a copy on a desk or its chair row; (2, 2) is free for all three
+  copies.forEach((c, i) => assert.deepEqual([c.d, c.x - src[i].x, c.y - src[i].y], ['desk', 2, 2]))
+  assert.equal(LayoutRules.counts(s.draft).desk, 19)
+  assert.equal(s.issues.filter(q => q.cls === 'reject').length, 0)
+  s = run(s, { type: 'undo' })
+  assert.equal(s.draft, BASE)
+})
+
+test('dup past the desks\' cap (32): refused, no command', () => {
+  // 30 desks (where they stand does not matter to a fake build); the rules' limit is asked of the whole draft
+  const many = { ...BASE, items: [...BASE.items] }
+  for (let i = 0; i < 14; i++) many.items.push({ id: 'dk' + i, d: 'desk', x: 40 + i * 3, y: 40 })
+  const rb = fake(doc => {
+    const n = LayoutRules.counts(doc).desk
+    return n > 32 ? [{ code: 'limit.desk', cls: 'reject', id: null, key: 'rules.limit.desk', args: { max: 32 } }] : []
+  })
+  let s = EditState.init({ base: many, baseRev: 1, draft: null, events: [], rebuild: rb, fits: () => [] })
+  s = run(s, { type: 'select', ids: ['dk0', 'dk1'] }, { type: 'dup' })
+  assert.equal(LayoutRules.counts(s.draft).desk, 32)
+  const before = s.draft
+  s = run(s, { type: 'select', ids: ['dk2'] }, { type: 'dup' })
+  assert.equal(s.draft, before, '33 desks: refused')
+  // the desk's own max (Catalog.maxOf, 32: LayoutOps refuses first) is the desks' group cap (the rules' limit.desk)
+  assert.match(s.status.code, /^limit\.(item|desk)$/)
+  assert.equal(rb.calls, 2, 'init and the 32-desk copy built; the refused one did not')
+})
+
+test('dup: nowhere free near (every step red) says fit.overlap and takes no command', () => {
+  // a fake fits that finds every cell taken: no build is asked
+  const rb = real()
+  let s = start(rb, { fits: () => [{ code: 'fit.overlap', cls: 'reject', id: null, key: 'rules.fit.overlap' }] })
+  s = run(s, { type: 'select', ids: ['desk.0'] }, { type: 'dup' })
+  assert.equal(s.draft, BASE)
+  assert.equal(s.past.length, 0)
+  assert.equal(s.status.code, 'fit.overlap')
+  assert.equal(rb.calls, 1, 'only init built')
+})
+
+test('a counter-top piece: placed into the slot under the pointer, dragged to another slot, off any surface refused', () => {
+  let s = start(real())
+  const slot = (host, i) => EditPick.slots(s.built).find(r => r.host === host && r.slot === i)
+  s = run(s, { type: 'pick', d: 'pantry.espresso' }, { type: 'move', tile: T(5, -8), slot: null })
+  assert.deepEqual([s.placing.ok, s.placing.why.code], [false, 'fit.surface'])
+  s = run(s, { type: 'down', tile: T(5, -8) })
+  assert.equal(s.draft, BASE, 'off every surface: nothing added')
+  s = run(s, { type: 'move', tile: T(23, 2), slot: slot('pantry.island', 0) })
+  assert.equal(s.placing.ok, true, JSON.stringify(s.placing.why))
+  s = run(s, { type: 'down', tile: T(23, 2) })
+  const id = s.draft.items.at(-1).id
+  assert.deepEqual(item(s, id), { id, d: 'pantry.espresso', on: ['pantry.island'], slot: 0 })
+  assert.ok(Number.isInteger(s.built.byId.get(id).it.x), 'the build stands it in the slot')
+  // a held slot: the reducer takes what the page asks (pickSlot never gives a held one); the rules refuse it
+  s = run(s, { type: 'move', tile: T(23, 2), slot: slot('pantry.island', 0) })
+  assert.equal(s.placing.ok, false)
+  s = run(s, { type: 'esc' }, { type: 'select', ids: [id] })
+  // dragged: from slot 0 to slot 1 of the island, one command
+  s = run(s, { type: 'down', tile: T(23, 2), id })
+  assert.deepEqual([s.drag.top, s.drag.d], [true, 'pantry.espresso'])
+  s = run(s, { type: 'move', tile: T(24, 2), slot: slot('pantry.island', 1) }, { type: 'up' })
+  assert.deepEqual(item(s, id), { id, d: 'pantry.espresso', on: ['pantry.island'], slot: 1 })
+  const past = s.past.length
+  // a click on it (no move) changes nothing; a drop off every surface is refused: top.host, no command
+  s = run(s, { type: 'down', tile: T(24, 2), id }, { type: 'up' })
+  assert.equal(s.past.length, past)
+  s = run(s, { type: 'down', tile: T(24, 2), id }, { type: 'move', tile: T(10, -6), slot: null })
+  assert.deepEqual([s.drag.ok, s.drag.why.code], [false, 'fit.surface'])
+  s = run(s, { type: 'up' })
+  assert.deepEqual([s.status.code, s.past.length], ['top.host', past])
+  // its copy goes into a free slot of the same host (slot 0 now); again: the island is full
+  s = run(s, { type: 'dup' })
+  assert.deepEqual(item(s, s.sel[0]), { id: s.sel[0], d: 'pantry.espresso', on: ['pantry.island'], slot: 0 })
+  const full = run(s, { type: 'select', ids: [id] }, { type: 'dup' })
+  assert.equal(full.status.code, 'top.full')
+  // the island moved: both pieces ride it; undo all the way back to the default
+  s = run(s, { type: 'select', ids: ['pantry.island'] }, { type: 'down', tile: T(23, 3), id: 'pantry.island' })
+  s = run(s, { type: 'move', tile: T(23, 4) }, { type: 'up' })
+  while (s.past.length) s = run(s, { type: 'undo' })
+  assert.equal(s.draft, BASE)
+})

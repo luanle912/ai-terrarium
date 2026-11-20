@@ -7,9 +7,10 @@
 //                     note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue that
 //                     greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the line
 //                     a place with people's or animals' life says (it works only where it is placed)
-//                     Only movable, placeable pieces the editor puts down by themselves: no counter-top piece (Task
-//                     16 places them on a counter) and no wall piece (phase 3). An event's pieces (the big tree, the
-//                     church) are the event group's; they stand only on their own cell, so a click puts one there.
+//                     Only movable, placeable pieces the editor puts down: no wall piece (phase 3). A counter-top
+//                     piece (layer 'top': the espresso machine, the desk lamp) goes into a free slot of a table, a
+//                     counter or a shelf, its note says so. An event's pieces (the big tree, the church) are the
+//                     event group's; they stand only on their own cell, so a click puts one there.
 //   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
 //   EditInventory.panel(host)  the panel while building: the group tabs, the cells, the notes; the same element
 //                     while nothing it shows changed (React then leaves it alone: no render per pointer move)
@@ -40,6 +41,7 @@ const NOTE = {
   'block.smoking': () => tr('build.place.smoking'),
   'block.kennel': () => tr('build.place.kennel'),
 };
+const noteOf = def => (NOTE[def.id] ? NOTE[def.id]() : def.layer === 'top' ? tr('build.place.top') : null);
 const CELL_W = 72,
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
@@ -49,7 +51,7 @@ function defs() {
   if (byGroup) return byGroup;
   byGroup = new Map(GROUPS.map(g => [g, []]));
   for (const d of Catalog.all()) {
-    if (!Catalog.placeable(d) || !(d.movable || d.event) || d.layer === 'top' || d.layer === 'mount') continue;
+    if (!Catalog.placeable(d) || !(d.movable || d.event) || d.layer === 'mount') continue;
     const g = d.event ? 'event' : d.group;
     if (byGroup.has(g)) byGroup.get(g).push(d);
   }
@@ -91,7 +93,7 @@ function groups({ doc, events = [] }) {
         max: Catalog.maxOf(def),
         off: !!why,
         why,
-        note: NOTE[def.id] ? NOTE[def.id]() : null,
+        note: noteOf(def),
       };
     });
     out.push({ id, items });
@@ -208,8 +210,15 @@ function panel(host) {
     m = host.invEl;
   if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
     if (m.lang === lang) return m.el;
+  // one line per note: the pieces sharing one (the counter-top ones) named together
   const g = gs.find(q => q.id === tab),
-    notes = g.items.filter(c => c.note);
+    notes = [];
+  for (const c of g.items) {
+    if (!c.note) continue;
+    const n = notes.find(q => q.note === c.note);
+    if (n) n.names.push(CatalogNames.name(c.def.id));
+    else notes.push({ note: c.note, names: [CatalogNames.name(c.def.id)] });
+  }
   const el = h(
     'div',
     { role: 'region', 'aria-label': lang, style: PANEL },
@@ -243,7 +252,7 @@ function panel(host) {
       ? h(
           'ul',
           { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)', maxWidth: 3 * CELL_W } },
-          notes.map(c => h('li', { key: c.def.id }, CatalogNames.name(c.def.id) + ': ' + c.note)),
+          notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
         )
       : null,
   );

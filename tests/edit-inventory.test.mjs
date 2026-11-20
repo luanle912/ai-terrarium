@@ -52,12 +52,18 @@ test('the groups: office, pantry, outdoor, block; the event only while it is on 
   const tree = cellOf(gs, 'event.big-tree')
   assert.equal(tree.off, true)
   assert.equal(tree.why.code, 'event.hidden')
-  // only movable, placeable pieces the editor can put down on their own (no counter-top or wall piece yet)
+  // only movable, placeable pieces the editor can put down (no wall piece yet); the counter-top pieces (Task 16) go
+  // on a table or counter, their note says so
   for (const g of on)
     for (const c of g.items) {
       assert.ok(Catalog.placeable(c.def) && (c.def.movable || c.def.event), c.def.id)
-      assert.ok(!['top', 'mount'].includes(c.def.layer), c.def.id)
+      assert.ok(!['mount'].includes(c.def.layer), c.def.id)
     }
+  for (const d of ['pantry.espresso', 'pantry.grinder', 'pantry.sink', 'pantry.microwave']) {
+    const c = cellOf(on, d)
+    assert.ok(c, d)
+    assert.equal(c.note, 'On a table, a counter or a shelf', d)
+  }
   // the event's pieces are in the event group only (the church is a block of the catalogue)
   assert.equal(cellOf(on, 'block.church').group, 'event')
 })

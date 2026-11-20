@@ -177,9 +177,16 @@ test('flip turns f over where the definition flips; otherwise the same document'
   assert.equal(get(setItem(freeze(f), 'i1', { f: 1 }), 'i1').f, 1)
 })
 
-test('a top piece is not added on its own until Task 16; anything else stands on a cell', () => {
+test('a top piece stands in a free slot of a host, never on a cell; anything else stands on a cell', () => {
   const d = D()
-  refused(() => addItem(d, { d: 'pantry.espresso', on: ['pantry.island'], slot: 1 }), 'top.host')
+  // Task 16: on + slot, no x, y; the slot held (cabinet 0: the espresso and grinder) or none free -> top.full
+  assert.deepEqual(get(edit(d, x => addItem(x, { d: 'pantry.espresso', on: ['pantry.island'], slot: 1 })).doc, 'i1'),
+    { id: 'i1', d: 'pantry.espresso', on: ['pantry.island'], slot: 1 })
+  refused(() => addItem(d, { d: 'pantry.espresso', on: ['pantry.cabinet.0'], slot: 0 }), 'top.full')
+  refused(() => addItem(d, { d: 'pantry.espresso', on: ['pantry.cabinet.0'] }), 'top.full')
+  refused(() => addItem(d, { d: 'pantry.espresso', on: ['desk.0'], slot: 0 }), 'top.host')
+  refused(() => addItem(d, { d: 'pantry.espresso', on: ['pantry.grinder'], slot: 0 }), 'top.host')
+  refused(() => addItem(d, { d: 'pantry.espresso', on: ['pantry.island'], slot: 2 }), 'value')
   refused(() => addItem(d, { d: 'pantry.espresso', x: 1, y: 1 }), 'top.host')
   refused(() => addItem(d, { d: 'desk', x: 1, y: 1, on: ['pantry.island'], slot: 0 }), 'top.host')
   refused(() => addItem(d, { d: 'desk', x: 65, y: 1 }), 'range')
@@ -285,13 +292,14 @@ test('a move there and back draws what the default drew (op-log)', async () => {
   assert.notDeepEqual(moved, a, 'the op-log sees the move')
 })
 
-// Fix round 1: what LayoutBuild cannot place (on + slot without x, y, Task 16) is an issue and left out, never a NaN.
+// Fix round 1: what LayoutBuild cannot place (on + slot without x, y on no host's slot) is an issue and left out,
+// never a NaN. Task 16: on + slot of a host stands in that slot (the next test).
 test("the build leaves out an item it cannot place: issue 'top.place', no NaN in the drawing order", () => {
   const { LayoutBuild } = loadWeb('layout-build')
   const d = structuredClone(LayoutDefault.make())
   const e = get(d, 'pantry.espresso')
   for (const k of ['x', 'y', 'nudge']) delete e[k]
-  e.slot = 0
+  e.slot = 5
   assert.ok(LayoutSchema.clean(d).ok)
   const B = LayoutBuild.build(d)
   assert.deepEqual(B.issues.map(i => [i.code, i.id]), [['top.place', 'pantry.espresso']])
@@ -324,7 +332,14 @@ test('random edits of the default and the heavy layout stay sound', () => {
       const k = int(0, 7)
       let out
       try {
-        if (k === 0) out = moveItems(doc, ids, int(-2, 2), int(-2, 2))
+        // Task 16: now and then a piece into a slot (a new one, or one moved there), anywhere a host has a top
+        const hostIds = doc.items.filter(it => Catalog.get(it.d)?.surface && !it.on).map(it => it.id)
+        const topIds = doc.items.filter(it => Catalog.get(it.d)?.layer === 'top').map(it => it.id)
+        if (k === 0 && rnd() < 0.3 && topIds.length && hostIds.length)
+          out = LayoutOps.moveOn(doc, pick(topIds), pick(hostIds))
+        else if (k === 6 && rnd() < 0.3 && hostIds.length)
+          out = addItem(doc, { d: pick(['pantry.espresso', 'pantry.grinder', 'pantry.sink']), on: [pick(hostIds)] }).doc
+        else if (k === 0) out = moveItems(doc, ids, int(-2, 2), int(-2, 2))
         else if (k === 1) out = flipItems(doc, ids)
         else if (k === 2) out = removeItems(doc, ids)
         else if (k === 3) out = duplicate(doc, ids, int(-2, 2), int(-2, 2)).doc
@@ -358,4 +373,100 @@ test('random edits of the default and the heavy layout stay sound', () => {
     }
     assert.ok(done >= 20 && refusedN >= 1 && tops >= 1, `${name}: ${done} edits, ${refusedN} refused, ${tops} carried`)
   }
+})
+
+// ---- Task 16: pieces in slots (on + slot), moved from slot to slot, copied; LayoutBuild stands them there ----
+const { LayoutSlots } = loadWeb('layout-slots')
+const { moveOn } = LayoutOps
+const slotted = (doc, id, slot) => {
+  const { x, y, nudge, ...rest } = get(doc, id)
+  return { ...rest, slot }
+}
+
+test("the default's espresso and grinder in cabinet 0's slots 0 and 1 draw today's picture (op-log): z = surface.z", async () => {
+  const d = D()
+  const s = { ...d, items: d.items.map(it => (it.id === 'pantry.espresso' ? slotted(d, it.id, 0)
+    : it.id === 'pantry.grinder' ? slotted(d, it.id, 1) : it)) }
+  assert.ok(LayoutSchema.clean(s).ok)
+  const { LayoutBuild } = loadWeb('layout-build')
+  const B = LayoutBuild.build(s)
+  assert.deepEqual(B.issues, [])
+  const art = p => [p.it.x + p.it.nudge[0], p.it.y + p.it.nudge[1]].map(v => Math.round(v * 1e6) / 1e6)
+  assert.deepEqual(art(B.byId.get('pantry.espresso')), [21.5, 0.12])
+  assert.deepEqual(art(B.byId.get('pantry.grinder')), [22.25, 0.18])
+  const [a, b] = await Promise.all([drawn(d), drawn(s)])
+  assert.deepEqual(b, a, 'the same picture: the cabinet top (surface.z 14) is the counter pieces\' rz 14')
+})
+
+test('an espresso into slot 1 of a cabinet stands there, right after its host; the cabinet moved, it follows', () => {
+  const { LayoutBuild } = loadWeb('layout-build')
+  const d0 = freeze(removeItems(D(), ['pantry.grinder']))
+  const { doc, id } = edit(d0, x => addItem(x, { d: 'pantry.espresso', on: ['pantry.cabinet.0'], slot: 1 }))
+  assert.deepEqual(get(doc, id), { id, d: 'pantry.espresso', on: ['pantry.cabinet.0'], slot: 1 })
+  const where = (B, host) => {
+    const p = B.byId.get(id), h = B.byId.get(host)
+    return { art: [p.it.x + p.it.nudge[0], p.it.y + p.it.nudge[1]], want: LayoutSlots.at(h.it, h.def, 1) }
+  }
+  let B = LayoutBuild.build(doc)
+  let w = where(B, 'pantry.cabinet.0')
+  w.art.forEach((v, i) => assert.ok(Math.abs(v - w.want[i]) < 1e-9, `${w.art} ${w.want}`))
+  assert.deepEqual(w.want, [22.25, 0.18])
+  // drawn as a child of the cabinet: right after it and its earlier children
+  const ids = B.draw.nodes.map(n => n.id),
+    at = ids.indexOf(id),
+    host = ids.findLastIndex(n => n === 'pantry.cabinet.0' || n.startsWith('pantry.cabinet.0#'))
+  const between = ids.slice(host + 1, at)
+  assert.ok(host >= 0 && at > host && between.every(n => n === 'pantry.espresso'), ids.slice(host, at + 1).join())
+  // the cabinet moved two cells along y: the piece in its slot follows (its document entry unchanged)
+  const m = edit(freeze(doc), x => moveItems(x, ['pantry.cabinet.0'], 0, 2))
+  assert.deepEqual(get(m, id), get(doc, id))
+  B = LayoutBuild.build(m)
+  w = where(B, 'pantry.cabinet.0')
+  assert.deepEqual(w.want, [21.9, 2.13])
+  w.art.forEach((v, i) => assert.ok(Math.abs(v - w.want[i]) < 1e-9, `${w.art} ${w.want}`))
+  assert.deepEqual(B.issues, [])
+})
+
+test('moveOn: a piece into another slot or host; held -> top.full, no top -> top.host; x, y and nudge dropped', () => {
+  const d = D()
+  const m = edit(d, x => moveOn(x, 'pantry.espresso', 'pantry.island', 1))
+  assert.deepEqual(get(m, 'pantry.espresso'), { id: 'pantry.espresso', d: 'pantry.espresso', on: ['pantry.island'],
+    slot: 1 })
+  assert.equal(moveOn(freeze(m), 'pantry.espresso', 'pantry.island', 1), m, 'where it is: the same document')
+  assert.equal(get(edit(freeze(m), x => moveOn(x, 'pantry.espresso', 'pantry.island')), 'pantry.espresso').slot, 0)
+  refused(() => moveOn(d, 'pantry.espresso', 'pantry.cabinet.1', 0), 'top.full')
+  // into its own slot, by number: it leaves today's x, y + nudge for the slot
+  assert.deepEqual(get(moveOn(d, 'pantry.espresso', 'pantry.cabinet.0', 0), 'pantry.espresso').slot, 0)
+  refused(() => moveOn(d, 'pantry.espresso', 'pantry.cabinet.0', 1), 'top.full')
+  refused(() => moveOn(d, 'pantry.espresso', 'desk.0', 0), 'top.host')
+  refused(() => moveOn(d, 'pantry.espresso', 'nope', 0), 'top.host')
+  refused(() => moveOn(d, 'desk.0', 'pantry.island', 0), 'top.host')
+  // by cells, alone, still refused
+  refused(() => moveItems(m, ['pantry.espresso'], 1, 0), 'top.alone')
+})
+
+test('duplicate: a host copies its slotted pieces into the copy; a lone piece takes a free slot of its host', () => {
+  const { doc: d1, id } = addItem(D(), { d: 'pantry.espresso', on: ['pantry.island'], slot: 0 })
+  const d = freeze(d1)
+  // the island with its piece: the copy's piece in the same slot of the copy
+  const c = edit(d, x => duplicate(x, ['pantry.island'], 0, 3))
+  const [isl, pc] = c.doc.items.slice(-2)
+  assert.deepEqual(c.ids, [isl.id])
+  assert.deepEqual(pc, { id: pc.id, d: 'pantry.espresso', on: [isl.id], slot: 0 })
+  // the piece alone: into slot 1 of the island; again: the island is full
+  const one = edit(d, x => duplicate(x, [id]))
+  assert.deepEqual(one.doc.items.at(-1), { id: one.ids[0], d: 'pantry.espresso', on: ['pantry.island'], slot: 1 })
+  refused(() => duplicate(freeze(one.doc), [id]), 'top.full')
+  refused(() => duplicate(d, ['pantry.sink']), 'top.full')
+  // its max (3 espresso machines) holds for the copies too
+  const two = edit(freeze(one.doc), x => moveOn(x, id, 'shelf', 0))
+  refused(() => duplicate(freeze(two), [one.ids[0]]), 'limit.item')
+})
+
+test('the top pieces the editor offers, and the hosts with a surface they go to', () => {
+  const tops = Catalog.all().filter(k => k.layer === 'top' && k.movable)
+  assert.deepEqual(tops.map(k => k.id).sort(), ['pantry.espresso', 'pantry.grinder', 'pantry.microwave', 'pantry.sink'])
+  const hosts = Catalog.all().filter(k => k.surface).map(k => k.id).sort()
+  assert.deepEqual(hosts, ['bookshelf', 'coffee-bar', 'pantry.cabinet', 'pantry.island', 'shelf', 'table.dining',
+    'table.pantry'])
 })

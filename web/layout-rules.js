@@ -65,6 +65,7 @@ import { LayoutDefault } from './layout-default.js';
 import { LayoutFrame } from './layout-frame.js';
 import { LayoutReach } from './layout-reach.js';
 import { BuildGrid } from './build-grid.js';
+import { LayoutSlots } from './layout-slots.js';
 
 const RULES = Object.freeze({
   'fit.island': 'reject',
@@ -261,22 +262,8 @@ function fixedOf(d) {
   return LayoutDefault.eventItems(def.event).find(e => e.d === d) || null;
 }
 
-// The slot a piece on a counter holds: its own, else the host's slot nearest where it stands (x, y + nudge, from the
-// host's x, y + nudge).
-function slotOf(it, host) {
-  if (Number.isInteger(it.slot)) return it.slot;
-  const sl = host.def.surface?.slots || [];
-  if (!sl.length || !Number.isInteger(it.x)) return -1;
-  const [nx, ny] = it.nudge || [0, 0],
-    [hx, hy] = host.it.nudge || [0, 0],
-    rx = it.x + nx - host.it.x - hx,
-    ry = it.y + ny - host.it.y - hy;
-  let best = 0;
-  sl.forEach((s, i) => {
-    if (Math.hypot(s[0] - rx, s[1] - ry) < Math.hypot(sl[best][0] - rx, sl[best][1] - ry)) best = i;
-  });
-  return best;
-}
+// The slot a piece on a counter holds: its own, else the host's slot nearest where it stands (web/layout-slots.js).
+const slotOf = (it, host) => LayoutSlots.slotOf(it, host.it, host.def);
 // host id -> Map(slot -> [the pieces' ids in build order])
 function slotsOf(built) {
   const out = new Map();

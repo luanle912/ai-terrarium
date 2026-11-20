@@ -27,7 +27,18 @@
 //                     finds nothing (the "can't move" hint)
 //   box(built, id, out)  out (7 numbers: x0, y0, x1, y1, z0, h, overhang) the box the item is picked by, or null when
 //                     it has none (hidden, scenery, a blocker)
+//   pickSlot(built, view, sx, sy, d, self)  { host, slot, ... } | null: where a counter-top piece of definition d
+//                     (layer 'top') goes under the point: the nearest free slot (none holds it but `self`, the piece
+//                     being dragged) of the front-most host (an item with a surface) whose pick box holds the point,
+//                     else the nearest free slot of any host within SNAP scene px; null for no such slot or a d not
+//                     'top'. The answer is one of slots(built)'s records (no allocation per call); O(hosts) per call,
+//                     the hosts bounded by the catalogue's maxes (the surfaces' sum is 32), each first tried by its
+//                     screen columns
+//   slots(built)       the build's slots, worked out once per Built: [{ host, slot, ax, ay, px, py, by }]: ax, ay the
+//                     piece's art origin (cells; web/layout-slots.js), px, py its foot in scene px (on the host's
+//                     surface.z), by the piece holding it (id) or null
 import { Catalog } from './catalog.js';
+import { LayoutSlots } from './layout-slots.js';
 
 const TW = 16,
   TH = 8,
@@ -192,4 +203,77 @@ function box(built, id, out) {
   return out;
 }
 
-export const EditPick = { tileToScreen, screenToTile, raisedOf, pickItem, pickAny, box, FLOOR };
+// Per Built: every host's slots (records, front-most host first) and each host's pick box.
+const SLOTS = new WeakMap(),
+  SNAP = 12;
+function slotsOf(built) {
+  let c = SLOTS.get(built);
+  if (c) return c;
+  const { OX, OY } = built.frame,
+    raised = raisedOf(built),
+    FZ = built.legacy.FLOOR_Z,
+    pos = built.draw.pos,
+    at = pickOf(built).at,
+    hosts = [],
+    list = [],
+    byHost = new Map();
+  for (const { it, def } of built.items) {
+    if (!def.surface || it.on || it.at || it.hide || !at.has(it.id)) continue;
+    const z = (raised(it.x, it.y) ? FZ : 0) + def.surface.z,
+      own = [];
+    for (let i = 0; i < def.surface.slots.length; i++) {
+      const [ax, ay] = LayoutSlots.at(it, def, i),
+        r = { host: it.id, slot: i, ax, ay, px: OX + (ax - ay) * TW, py: OY + (ax + ay) * TH - z, by: null };
+      own.push(r);
+      list.push(r);
+    }
+    byHost.set(it.id, own);
+    hosts.push({ id: it.id, box: at.get(it.id), own, pos: pos.has(it.id) ? pos.get(it.id) : -1 });
+  }
+  // the slot each piece on a host holds (its own, else the nearest: the default's pieces)
+  for (const { it } of built.items) {
+    const own = it.on && byHost.get(it.on[0]);
+    if (!own) continue;
+    const h = built.byId.get(it.on[0]),
+      r = own[LayoutSlots.slotOf(it, h.it, h.def)];
+    if (r && r.by === null) r.by = it.id;
+  }
+  hosts.sort((a, b) => b.pos - a.pos);
+  SLOTS.set(built, (c = { hosts, list }));
+  return c;
+}
+const slots = built => slotsOf(built).list;
+
+// The nearest record of `own` free for self to (px, py) within `max` scene px, or null.
+function nearest(own, px, py, self, max) {
+  let best = null,
+    bd = max * max;
+  for (let i = 0; i < own.length; i++) {
+    const r = own[i];
+    if (r.by !== null && r.by !== self) continue;
+    const d = (r.px - px) * (r.px - px) + (r.py - py) * (r.py - py);
+    if (d < bd) (bd = d), (best = r);
+  }
+  return best;
+}
+function pickSlot(built, view, sx, sy, d, self = null) {
+  const def = Catalog.get(d);
+  if (!def || def.layer !== 'top') return null;
+  const { hosts } = slotsOf(built),
+    { OX, OY } = built.frame;
+  toScene(sx, sy, view, PT);
+  const px = PT[0],
+    py = PT[1];
+  for (let i = 0; i < hosts.length; i++) {
+    const hb = hosts[i].box;
+    if (hb && inBox(px, py, OX, OY, hb[0], hb[1])) return nearest(hosts[i].own, px, py, self, Infinity);
+  }
+  let best = null;
+  for (let i = 0; i < hosts.length; i++) {
+    const r = nearest(hosts[i].own, px, py, self, SNAP);
+    if (r && (!best || Math.hypot(r.px - px, r.py - py) < Math.hypot(best.px - px, best.py - py))) best = r;
+  }
+  return best;
+}
+
+export const EditPick = { tileToScreen, screenToTile, raisedOf, pickItem, pickAny, box, pickSlot, slots, FLOOR };

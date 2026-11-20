@@ -186,3 +186,44 @@ test('box: the box an item is picked by, none for scenery or a blocker', () => {
   for (const p of built.items.filter(q => q.def.layer === 'scenery' || q.def.id === 'blocker'))
     assert.equal(EditPick.box(built, p.it.id, out), null, p.it.id)
 })
+
+// Task 16: the free slot under the pointer, for a counter-top piece being placed or dragged.
+test('pickSlot: the free slot of the host under the pointer; a held one only for the piece holding it', () => {
+  const view = viewOf(2, 1.5, -40, 25),
+    s = (view.k || 1) * view.cam.z
+  const scr = r => [view.rect.left + view.cam.tx + s * r.px, view.rect.top + view.cam.ty + s * r.py]
+  const slots = EditPick.slots(built)
+  const at = (host, slot) => slots.find(r => r.host === host && r.slot === slot)
+  // the default's pieces hold their nearest slots: the espresso and the grinder cabinet 0's, the sink and microwave 1's
+  assert.deepEqual(['pantry.cabinet.0', 'pantry.cabinet.1'].flatMap(h => [0, 1].map(i => at(h, i).by)),
+    ['pantry.espresso', 'pantry.grinder', 'pantry.sink', 'pantry.microwave'])
+  for (const r of slots.filter(r => r.by === null)) {
+    assert.equal(EditPick.pickSlot(built, view, ...scr(r), 'pantry.espresso'), r, `${r.host} ${r.slot}`)
+  }
+  // a held slot: none for a new piece, its own for the piece being dragged; nothing for a piece that is not 'top'
+  const held = at('pantry.cabinet.0', 0)
+  const got = EditPick.pickSlot(built, view, ...scr(held), 'pantry.espresso')
+  assert.ok(got === null || got.by === null, 'never a held slot')
+  assert.equal(EditPick.pickSlot(built, view, ...scr(held), 'pantry.espresso', 'pantry.espresso'), held)
+  assert.equal(EditPick.pickSlot(built, view, ...scr(at('pantry.island', 0)), 'desk'), null)
+  // open lawn: no host, no slot
+  assert.equal(EditPick.pickSlot(built, view, ...EditPick.tileToScreen(5.5, -8.5, 0, view), 'pantry.espresso'), null)
+  // the island's slot comes back where the island moved to (a new build, its records anew)
+  const B2 = LayoutBuild.build(LayoutOps.moveItems(LayoutDefault.make(), ['pantry.island'], 0, 2))
+  const r2 = EditPick.slots(B2).find(r => r.host === 'pantry.island' && r.slot === 0)
+  assert.deepEqual([r2.ax, r2.ay], [23.15, 4.45])
+})
+
+test('pickSlot costs well under 0.05 ms a pointer move on heavy() (O(hosts), records made once per Built)', () => {
+  const B = LayoutBuild.build(heavy(), { own: true }),
+    view = viewOf(2, 1, 0, 0)
+  EditPick.pickSlot(B, view, 0, 0, 'pantry.espresso')
+  const per = []
+  for (let round = 0; round < 3; round++) {
+    const t0 = performance.now()
+    for (let i = 0; i < 1000; i++) EditPick.pickSlot(B, view, 300 + (i % 200) * 3, 100 + (i % 70) * 4, 'pantry.espresso')
+    per.push((performance.now() - t0) / 1000)
+  }
+  per.sort((a, b) => a - b)
+  assert.ok(per[0] < 0.05, `${per.map(v => v.toFixed(4)).join(', ')} ms a call`)
+})

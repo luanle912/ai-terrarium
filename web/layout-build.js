@@ -59,6 +59,7 @@ import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 import { BuildOrder } from './build-order.js';
 import { BuildStand } from './build-stand.js';
+import { LayoutSlots } from './layout-slots.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
 const TW = 16,
@@ -219,12 +220,26 @@ function eventAdds(docs, on) {
 // event stands only while that event is on; one the document holds while its event is off goes to `hidden`.
 function place(layout, on, issues, own, hidden) {
   const out = [];
-  for (const it of [...layout.items, ...(own ? [] : eventAdds(layout.items, on))]) {
+  let ids = null;
+  for (let it of [...layout.items, ...(own ? [] : eventAdds(layout.items, on))]) {
     const def = Catalog.get(it.d);
-    if (!def) issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
-    // a place this version cannot work out (on + slot without x, y: phase 2 Task 16) is left out, never a NaN
-    else if (!it.at && !(Number.isInteger(it.x) && Number.isInteger(it.y)))
-      issues.push({ code: 'top.place', id: it.id, why: 'no x, y: on + slot is not placed in this version' });
+    if (!def) {
+      issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
+      continue;
+    }
+    // a piece placed by on + slot alone (no x, y: the editor's) stands in its host's slot: the build's item is a copy
+    // with the whole cell and the rest (nudge) worked out, so everything downstream reads x, y + nudge as for the
+    // default's pieces; z is the host's surface.z (office-draw-paint.js painted)
+    if (!it.at && !Number.isInteger(it.x) && !Number.isInteger(it.y) && Array.isArray(it.on)) {
+      ids ??= new Map(layout.items.map(q => [q.id, q]));
+      const host = ids.get(it.on[0]),
+        hd = host && !host.on && Catalog.get(host.d),
+        at = hd && Number.isInteger(it.slot) ? LayoutSlots.place(host, hd, it.slot) : null;
+      if (at) it = { ...it, ...at };
+    }
+    // a place the build cannot work out (no x, y and no host's slot) is left out, never a NaN
+    if (!it.at && !(Number.isInteger(it.x) && Number.isInteger(it.y)))
+      issues.push({ code: 'top.place', id: it.id, why: 'no x, y and no slot of a host (on + slot) to stand in' });
     else if (!def.event || on.has(def.event)) out.push({ it, def });
     else hidden.push({ id: it.id, d: it.d, cells: it.at ? [] : cellsOf(it, def, c => c !== '.') });
   }

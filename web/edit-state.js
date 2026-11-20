@@ -7,21 +7,30 @@
 //   EditState.reduce(state, action) -> State: a new state, or the same one when nothing changed; it never throws on
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
-//   'place', placing: { d, f, c, to, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind: 'move' |
-//   'box', from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'clear' | 'cancel', view: { grid, light },
-//   dirty, status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
+//   'place', placing: { d, f, c, to, at, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind:
+//   'move' | 'box', from, to, ids, ok, why, top?, d?, at? }, confirm: null | 'default' | 'blank' | 'clear' | 'cancel',
+//   view: { grid, light }, dirty, status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild,
+//   fits }
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
-//   ids the selection it adds to (Shift), else []
+//   ids the selection it adds to (Shift), else []; at a slot (EditPick.pickSlot's record { host, slot, ... }) where
+//   a counter-top piece (layer 'top') goes: the one being placed, or the one being dragged (drag.top, its d)
 // Actions ({ type, ... }):
-//   move { tile, id, lock }  the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in
+//   move { tile, id, lock, slot }  the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in
 //                       place, the ghost's cell and ok/why; a box's corner. id EditPick.pickItem's, lock pickAny's when
-//                       id is null (a fixed item under the pointer: the "can't move" hint)
+//                       id is null (a fixed item under the pointer: the "can't move" hint); slot EditPick.pickSlot's
+//                       (the page asks it only while a top piece is placed or dragged): no slot, fit.surface
 //   down { tile, id, shift }  select: on an item a move drag (sel that item, kept when it is in sel already; Shift
-//                       toggles it, no drag), on empty ground a box drag; place: the ghost added where ok (command)
-//   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a box: sel = the
-//                       movable items anchored in it (Shift: added to sel)
-//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command); delete, dup (command;
-//                       sel the copies); prop { patch } setItem on each of sel (command); undo, redo; esc (a drag
+//                       (Cmd, Ctrl on the page) toggles it, no drag), on empty ground a box drag; a top piece alone
+//                       is dragged from slot to slot (drag.top); place: the ghost added where ok (command; a top
+//                       piece into its slot)
+//   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a top piece: moveOn
+//                       into the slot under it (command), off every surface refused (status top.host); a box: sel =
+//                       the movable items anchored in it (Shift: added to sel)
+//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command); delete (command);
+//                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
+//                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
+//                       a top piece alone goes into a free slot of its host; prop { patch } setItem on each of sel
+//                       (command); undo, redo; esc (a drag
 //                       dropped, else place left, else sel emptied; a question closed); reset { how } asks (confirm);
 //                       confirmYes does it (default, blank: LayoutOps.reset, a command; cancel: back to the base, the
 //                       history gone, closed 'cancel'); confirmNo; view { patch }; saved { draft } (dirty false when
@@ -77,7 +86,15 @@ function moveFits(s, ids, dx, dy) {
   }
   return null;
 }
-function placeFits(s, placing, tile) {
+// What a counter-top piece off every free slot says (the rules' own code: "needs a free spot on a counter").
+const SURFACE = Object.freeze({ code: 'fit.surface', cls: 'reject', id: null, key: 'rules.fit.surface' });
+const isTop = d => Catalog.get(d)?.layer === 'top';
+function placeFits(s, placing, tile, slot) {
+  if (isTop(placing.d)) {
+    const at = slot || null,
+      why = at ? firstReject(s.fits(s.built, { d: placing.d, on: [at.host], slot: at.slot }), null) : SURFACE;
+    return { ...placing, to: tile, at, ok: !why, why };
+  }
   const why = firstReject(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, f: placing.f }), null);
   return { ...placing, to: tile, ok: !why, why };
 }
@@ -134,9 +151,11 @@ function boxed(s, a, b) {
 
 function down(s, { tile, id, shift }) {
   if (s.tool === 'place') {
-    const p = sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile);
+    const p =
+      sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile, null);
     if (!p.ok) return { ...s, placing: p, status: { code: p.why.code, issue: p.why } };
-    const { d, f, c } = p;
+    const { d, f, c, at } = p;
+    if (at) return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, on: [at.host], slot: at.slot, c }));
     return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, f, c }));
   }
   if (id && shift) {
@@ -144,24 +163,33 @@ function down(s, { tile, id, shift }) {
     return { ...s, sel, drag: null, status: null };
   }
   if (id) {
-    const sel = s.sel.includes(id) ? s.sel : [id];
-    return { ...s, sel, status: null, drag: { kind: 'move', from: tile, to: tile, ids: sel, ok: true, why: null } };
+    const sel = s.sel.includes(id) ? s.sel : [id],
+      d = sel.length === 1 ? itemOf(s, id)?.d : null,
+      drag = { kind: 'move', from: tile, to: tile, ids: sel, ok: true, why: null };
+    // a counter-top piece alone goes from slot to slot: where it is until the pointer finds another
+    if (d && isTop(d)) Object.assign(drag, { top: true, d, at: null });
+    return { ...s, sel, status: null, drag };
   }
   const ids = shift ? s.sel : [];
   return { ...s, status: null, drag: { kind: 'box', from: tile, to: tile, ids, ok: true, why: null } };
 }
 
-function move(s, { tile, id = null, lock = null }) {
+function move(s, { tile, id = null, lock = null, slot = null }) {
   const h = s.hover,
     hover = h && sameTile(h.tile, tile) && h.id === id && h.lock === lock ? h : { tile, id, lock };
   const g = s.drag;
+  if (g && g.top) {
+    // the slot under the pointer (its own one too: dropped there, nothing changes); none once off its own cell
+    if (g.at === slot && sameTile(g.to, tile)) return hover === h ? s : { ...s, hover };
+    return { ...s, hover, drag: { ...g, to: tile, at: slot, ok: !!slot, why: slot ? null : SURFACE } };
+  }
   if (g && !sameTile(g.to, tile)) {
     if (g.kind === 'box') return { ...s, hover, drag: { ...g, to: tile } };
     const why = moveFits(s, g.ids, tile.x - g.from.x, tile.y - g.from.y);
     return { ...s, hover, drag: { ...g, to: tile, ok: !why, why } };
   }
-  if (!g && s.tool === 'place' && !sameTile(s.placing.to, tile))
-    return { ...s, hover, placing: placeFits(s, s.placing, tile) };
+  if (!g && s.tool === 'place' && (!sameTile(s.placing.to, tile) || (isTop(s.placing.d) && s.placing.at !== slot)))
+    return { ...s, hover, placing: placeFits(s, s.placing, tile, slot) };
   return hover === h ? s : { ...s, hover };
 }
 
@@ -175,8 +203,50 @@ function up(s, { shift } = {}) {
   }
   const dx = g.to.x - g.from.x,
     dy = g.to.y - g.from.y;
+  if (g.top) {
+    if (g.at) return commit(s, doc => LayoutOps.moveOn(doc, g.ids[0], g.at.host, g.at.slot));
+    // a click (no slot asked yet) selects; a drop off every surface is refused
+    return !dx && !dy ? { ...s, drag: null } : { ...s, drag: null, status: { code: 'top.host', issue: SURFACE } };
+  }
   if (!g.ok || (!dx && !dy)) return { ...s, drag: null };
   return commit(s, doc => LayoutOps.moveItems(doc, g.ids, dx, dy));
+}
+
+// Copies of sel: (1, 1) along, else the first step where every copy on a cell fits (no build); a top piece alone
+// goes into a free slot of its host whatever the step.
+const STEPS = [
+  [1, 1],
+  [1, 0],
+  [0, 1],
+  [2, 0],
+  [0, 2],
+  [2, 2],
+];
+function dup(s) {
+  if (!s.sel.length) return s;
+  const cells = [];
+  for (const id of s.sel) {
+    const it = itemOf(s, id);
+    if (it && !it.at && !isTop(it.d)) cells.push(it);
+  }
+  let first = null;
+  for (const [dx, dy] of cells.length ? STEPS : [[1, 1]]) {
+    let why = null;
+    for (let i = 0; i < cells.length && !why; i++) {
+      const it = cells[i];
+      why = firstReject(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 }), null);
+    }
+    if (!why)
+      return commit(
+        s,
+        doc => LayoutOps.duplicate(doc, s.sel, dx, dy),
+        out => out.ids,
+      );
+    first ??= why;
+  }
+  // nowhere near: the overlap says so (a limit, the same at every step, says itself)
+  const issue = /^limit\./.test(first.code) ? first : { ...SURFACE, code: 'fit.overlap', key: 'rules.fit.overlap' };
+  return { ...s, status: { code: issue.code, issue } };
 }
 
 function flip(s) {
@@ -237,13 +307,7 @@ function reduce(s, a) {
           )
         : s;
     case 'dup':
-      return s.sel.length
-        ? commit(
-            s,
-            doc => LayoutOps.duplicate(doc, s.sel),
-            out => out.ids,
-          )
-        : s;
+      return dup(s);
     case 'prop':
       return s.sel.length ? commit(s, doc => s.sel.reduce((d, id) => LayoutOps.setItem(d, id, a.patch), doc)) : s;
     case 'select': {

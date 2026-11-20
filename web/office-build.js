@@ -463,7 +463,8 @@ mixin(
 
     // ---- pointer and keys ----
     // The cell, the movable item and the fixed one under a pointer event. A fixed item drawn in front of the movable
-    // one (the stairs over the rug nudged under them) wins: the lock hint, nothing picked.
+    // one (the stairs over the rug nudged under them) wins: the lock hint, nothing picked. While a counter-top piece
+    // is placed or dragged, the free slot under the pointer too (EditPick.pickSlot: O(hosts), no build).
     buildPoint(e) {
       const b = this.edit.built,
         V = PICK_VIEW;
@@ -477,7 +478,11 @@ mixin(
         lock = EditPick.pickAny(b, V, e.clientX, e.clientY);
       if (lock === id) lock = null;
       else id = null;
-      return { tile, id, lock };
+      const s = this.edit,
+        g = s.drag,
+        d = g && g.top ? g.d : s.tool === 'place' && s.placing ? s.placing.d : null,
+        slot = d ? EditPick.pickSlot(b, V, e.clientX, e.clientY, d, g && g.top ? g.ids[0] : null) : null;
+      return { tile, id, lock, slot };
     }
     buildCursor() {
       const c = this.canvas,
@@ -571,7 +576,8 @@ mixin(
       e.stopPropagation();
       const p = this.buildPoint(e);
       this.buildDo({ type: 'move', ...p });
-      this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift: e.shiftKey });
+      // Shift, Cmd or Ctrl + click adds the item to the selection or takes it out
+      this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift: e.shiftKey || e.metaKey || e.ctrlKey });
       this.buildPtr = e.pointerId;
       try {
         this.stageEl.setPointerCapture(e.pointerId);
@@ -585,7 +591,7 @@ mixin(
     buildPointerUp(e) {
       if (!this.building || this.buildPtr !== e.pointerId) return;
       this.buildPtr = null;
-      this.buildDo({ type: 'up', shift: e.shiftKey });
+      this.buildDo({ type: 'up', shift: e.shiftKey || e.metaKey || e.ctrlKey });
     }
     buildKey(e, down) {
       if (!this.building) return;

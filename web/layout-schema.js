@@ -30,11 +30,12 @@
 //              x, y      the anchor cell (whole cells, may be negative)
 //              at, u     a wall-mounted piece: the edge it hangs on ('x,y,n' | 'x,y,w') and its place along it (0..1);
 //                        u only with at, and an item on an edge stands on nothing else (no x, y, no on)
-//              on        the ids of the items it stands on (a counter-top piece); it keeps x, y and nudge too, and
-//                        LayoutBuild places it at x, y (+ nudge): the default's are today's exact places, and the
-//                        editor (web/layout-ops.js) moves them with their host, keeping their place on it. Placing a
-//                        piece by on + slot alone (no x, y) comes in phase 2 Task 16; until then LayoutBuild leaves
-//                        such an item out (issue 'top.place')
+//              on        the ids of the items it stands on (a counter-top piece). The default's keep x, y and
+//                        nudge too, and LayoutBuild places them at x, y (+ nudge), today's exact places; the editor
+//                        (web/layout-ops.js) moves them with their host, keeping their place on it. A piece the editor
+//                        puts down or moves itself has on + slot alone (no x, y): LayoutBuild stands it in that slot
+//                        of its first host (web/layout-slots.js), z the host's surface.z; one whose host or slot is
+//                        not there is left out (issue 'top.place')
 //            Counter-top precedence, enforced here: nudge only with x, y; slot only with on. An item with both
 //            x, y (+ nudge) and on + slot stands at x, y (+ nudge).
 //            and what it may say besides:

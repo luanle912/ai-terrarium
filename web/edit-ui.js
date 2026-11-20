@@ -93,7 +93,11 @@ function statusOf(host) {
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), '#ff8b8f'];
   if (s.status) return [s.status.issue ? issueText(s.status.issue) : tr('build.refused'), '#ff8b8f'];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
-  if (p) return [tr('build.placeHint', { name: CatalogNames.name(p.d) }), 'var(--muted)'];
+  if (p) {
+    const top = Catalog.get(p.d)?.layer === 'top';
+    const name = CatalogNames.name(p.d);
+    return [top ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name }), 'var(--muted)'];
+  }
   const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject');
   if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + issueText(open[0]), '#f5a524'];
   if (host.buildBusy || host.buildSaving) return [tr('build.saving'), 'var(--muted)'];
