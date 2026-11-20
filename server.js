@@ -85,10 +85,11 @@ let settingsOf = null;
 const pageSettings = () => (settingsOf ||= require('./lib/page-settings.js').createPageSettings(path.join(require('./lib/terrarium-config.js').configDir(), 'page-settings.json')));
 
 // The layout document (lib/layout-store.js): island-layout.json beside page-settings.json, served at GET /api/layout.
-// Loaded once (its checks are ES modules in web/, imported); main() waits for it before listening. The snapshot carries
-// only its revision (layoutRev): a page that sees a new one fetches the document (web/layout-sync.js).
-let layoutP = null, layoutNow = null;
-const layoutStore = () => (layoutP ||= require('./lib/layout-store.js')
+// Loaded once (its checks are ES modules in web/, imported); main() waits for it before listening. A load that fails
+// is not kept: a later request tries again, at most every 5 s (retryingLoader). The snapshot carries only its revision
+// (layoutRev): a page that sees a new one fetches the document (web/layout-sync.js).
+let layoutNow = null;
+const layoutStore = require('./lib/layout-store.js').retryingLoader(() => require('./lib/layout-store.js')
   .createLayoutStore(require('./lib/terrarium-config.js').configDir()).then(s => (layoutNow = s)));
 
 function snapshot() {

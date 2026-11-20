@@ -1,9 +1,10 @@
 // Nothing holds on to a scene once another is adopted (docs/specs/2026-11-20-island-builder-design.md §5.3, the
 // poison test). Today's layout is built twice: the page loads with the first, the second is adopted, and every Set,
-// Array, Map and object of the first is emptied and frozen (a Set's or Map's add / set / delete / clear throw). Then
-// 600 steps and a draw (tests/fixtures/adopt-run.mjs): nothing may throw, and the record must be the one of a run
-// that never swapped. A module (or an office, an agent, a critter) still reading the first scene reads nothing, one
-// still writing to it throws. The swap is made twice over: right after load, before the office is made, and halfway
+// Map and Array of the first is emptied and frozen (a Set's or Map's add / set / delete / clear throw), every plain
+// object frozen but not emptied (its keys stay readable; what they hold is poisoned in turn). Then 600 steps and a
+// draw (tests/fixtures/adopt-run.mjs): nothing may throw, and the record must be the one of a run that never swapped.
+// A module (or an office, an agent, a critter) still reading the first scene's lists reads nothing, one still writing
+// to it throws. The swap is made twice over: right after load, before the office is made, and halfway
 // through the steps, with the office, its agents, dogs, critters and bears already about. What this cannot see, a
 // value copied out of the scene (a number, a list of new objects), the differential test sees
 // (tests/adopt-diff.test.mjs).

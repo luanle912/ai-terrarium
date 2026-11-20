@@ -6,15 +6,16 @@
 //             made
 //   midway    today's layout, and a second build of it adopted halfway through the steps (MIDWAY): the office, its
 //             agents, dogs, critters and bears already made
-//   poison    today's layout loaded, a second build of it adopted, then the first emptied and frozen (poison below)
+//   poison    today's layout loaded, a second build of it adopted, then the first poisoned (poison below)
 //   poison-midway  the same halfway through the steps (MIDWAY), once the office and all in it are made
 // With `log` the scene canvas's calls come back too, each with the functions that made it (slow).
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
 import { perturb } from './perturb.mjs'
 
-// Every Set, Array, Map and plain object reachable from the scene, emptied and frozen: a module still holding the old
-// scene reads nothing from it, and one writing to it throws.
+// Every Set, Map and Array reachable from the scene emptied and frozen, every plain object frozen (not emptied: its
+// keys stay, what they hold is poisoned in turn): a module still holding the old scene reads no list from it, and one
+// writing to it throws.
 export function poison(root) {
   const seen = new Set()
   const deny = name => () => { throw new Error(`the old scene was written to (${name})`) }

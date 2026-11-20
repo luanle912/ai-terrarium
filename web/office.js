@@ -34,6 +34,15 @@ export function mixin(target, src) {
     if (k !== 'constructor')
       Object.defineProperty(target.prototype, k, Object.getOwnPropertyDescriptor(src.prototype, k));
 }
+// A frame that threw (the render loop below): warns when the message is new, or the same one was last told a minute or
+// more ago; returns what to remember ({ msg, at }: the message last told and when).
+export const FRAME_WARN_MS = 60000;
+export function frameWarn(was, e, now, warn = console.warn) {
+  const msg = String((e && e.message) || e);
+  if (was && was.msg === msg && now - was.at < FRAME_WARN_MS) return was;
+  warn('terrarium: a frame failed', e);
+  return { msg, at: now };
+}
 export class ClaudeOffice extends React.Component {
   constructor(props) {
     super(props);
@@ -294,7 +303,8 @@ export class ClaudeOffice extends React.Component {
     this.last = performance.now();
     setTimeout(() => this.frame(performance.now()), 0);
     // As a wallpaper only every WallpaperLogic.FPS-th of a second is drawn (wallpaper-logic.js).
-    // One frame that throws is told once and never stops the loop (a later frame may well draw).
+    // A frame that throws never stops the loop (a later frame may well draw); it is told when its message is new and
+    // again at most once a minute while the same message repeats (frameFailed: the last told, and when).
     const loop = t => {
       if (!this.wallpaper || WallpaperLogic.frameDue(t, this.wallFrameAt)) {
         this.wallFrameAt = t;
@@ -302,8 +312,7 @@ export class ClaudeOffice extends React.Component {
         try {
           this.frame(t);
         } catch (e) {
-          if (!this.frameFailed) console.warn('terrarium: a frame failed', e);
-          this.frameFailed = true;
+          this.frameFailed = frameWarn(this.frameFailed, e, Date.now());
         }
       }
       this.raf = requestAnimationFrame(loop);

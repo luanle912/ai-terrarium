@@ -9,7 +9,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { loadWeb } from './web.mjs'
 const require = createRequire(import.meta.url)
-const { createLayoutStore, FILE } = require('../lib/layout-store.js')
+const { createLayoutStore, retryingLoader, FILE } = require('../lib/layout-store.js')
 const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutSchema } = loadWeb('layout-schema')
 
@@ -235,4 +235,41 @@ test('a read that fails (EACCES) never sets a good file aside', { skip: process.
   } finally {
     fs.chmodSync(f, 0o600)
   }
+})
+
+// Whole-branch review of phase 1: a config dir made earlier with loose permissions is tightened by the first write, as
+// the config's own (lib/terrarium-config.js repairModes): 0700 the dir, 0600 the file.
+test('a write tightens a loose config dir to 0700 and a loose file to 0600, and says so', async () => {
+  const dir = tmpDir()
+  fs.chmodSync(dir, 0o755)
+  write(dir, saved(1, D))
+  fs.chmodSync(path.join(dir, FILE), 0o644)
+  const told = []
+  const s = await createLayoutStore(dir, { warn: m => told.push(m) })
+  assert.deepEqual(s.put(D, 1), { ok: true, rev: 2 })
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700)
+  assert.equal(fs.statSync(path.join(dir, FILE)).mode & 0o777, 0o600)
+  assert.ok(told.some(m => /tightened .* from 755 to 700/.test(m)), JSON.stringify(told))
+})
+
+// server.js loads the store through retryingLoader: a failed load is never kept.
+test('retryingLoader: success kept; a failure retried on the next ask after the backoff, not before', async () => {
+  let t = 0, calls = 0, fail = true
+  const get = retryingLoader(async () => {
+    calls++
+    if (fail) throw new Error('no store ' + calls)
+    return 'store'
+  }, { clock: () => t, backoffMs: 5000 })
+  await assert.rejects(get(), /no store 1/)
+  t = 4999
+  await assert.rejects(get(), /no store 1/, 'within the backoff: the same failure, no new try')
+  assert.equal(calls, 1)
+  t = 5000
+  fail = false
+  assert.equal(await get(), 'store')
+  assert.equal(calls, 2)
+  fail = true
+  t = 99999
+  assert.equal(await get(), 'store', 'a store loaded is kept')
+  assert.equal(calls, 2)
 })

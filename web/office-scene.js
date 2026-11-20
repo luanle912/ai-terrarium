@@ -121,10 +121,15 @@ export const SIM_DEPTS = [
 export const colOf = i => DESKS[i]?.zone ?? -1;
 
 // A scene a node test hands in to load with instead of today's (tests/adopt-diff.test.mjs): the file named by
-// TERRARIUM_SCENE_INJECT, written by SceneWire.encode. Inert in the page, which has no `process`.
+// TERRARIUM_SCENE_INJECT, written by SceneWire.encode. Inert in the page, which has no `process`. Reading the file
+// needs process.getBuiltinModule (Node >= 20.16): an older Node says so instead of failing on an undefined call.
 function injected() {
   const file = typeof process !== 'undefined' && process.env && process.env.TERRARIUM_SCENE_INJECT;
   if (!file) return null;
+  if (typeof process.getBuiltinModule !== 'function')
+    throw new Error(
+      `TERRARIUM_SCENE_INJECT needs Node >= 20.16 (process.getBuiltinModule); this is ${process.version}`,
+    );
   return SceneWire.decode(JSON.parse(process.getBuiltinModule('node:fs').readFileSync(file, 'utf8')));
 }
 // The scene at load, adopted last of all so that whatever a SceneHooks handler calls here is defined. The page adopts
