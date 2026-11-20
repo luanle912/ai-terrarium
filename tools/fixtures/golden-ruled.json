@@ -1,0 +1,18 @@
+{
+ "about": "Picture changes ruled acceptable since phase 2 (tools/golden.mjs --ruled): each rect is in the scene's own px (size, its LW x LH), scaled to the image checked; the differing pixels inside it are left out of the --tolerance count and told apart.",
+ "size": [1104, 931],
+ "rules": [
+  {
+   "scene": "*",
+   "image": ["scene", "boot"],
+   "rect": [490, 395, 547, 436],
+   "why": "phase 2 Task 3: the pantry planters 2 and 3 stand in front of the glass partitions at x 19 and y 8 (the draw graph); phase 1 drew the glass over their foliage (PantryItems.depths keyed them by the wall)"
+  },
+  {
+   "scene": "*",
+   "image": ["scene", "boot"],
+   "rect": [597, 328, 666, 385],
+   "why": "phase 2 Task 3: the pantry planters 0 and 1 stand in front of the glass partition at x 19 (the draw graph); phase 1 drew the glass over their foliage (PantryItems.depths keyed them by the wall)"
+  }
+ ]
+}

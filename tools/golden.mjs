@@ -1,4 +1,4 @@
-// node tools/golden.mjs --record <dir> | --check <dir> [--tolerance <n/255>,<percent>]
+// node tools/golden.mjs --record <dir> | --check <dir> [--tolerance <n/255>,<percent>] [--ruled <file.json>]
 // Golden images of the scene: the scenes of tests/scene-oplog.mjs (6 moments × 0 and 16 simulated agents) drawn in
 // a headless Chrome of its own, against this checkout's server on a free port with an empty HOME and no hub. Each
 // scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
@@ -12,7 +12,10 @@
 // where they differ) and the count of differing pixels for each one that differs, under <dir>/diff, and exits 1, as
 // it does when a recorded scene is not drawn or a drawn one was not recorded; another Chrome version is only a
 // warning. --tolerance 2/255,0.1: a pixel differs only when a channel is off by more than 2, and an image passes with
-// at most 0.1 % of its pixels differing.
+// at most 0.1 % of its pixels differing. --ruled tools/fixtures/golden-ruled.json: rectangles of ruled picture changes
+// ({ size: [w, h] of the scene, rules: [{ scene: '*' | name, image: name or [names], rect: [x0, y0, x1, y1] in the
+// scene's px, why }]}): the pixels differing inside them are left out of the count, said apart ("ruled: N px in
+// <rect> (why)") and drawn blue in the diff image.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -41,7 +44,7 @@ const BOOT_SNAPSHOT = { sessions: [], usage: [], usagePlan: null, usageSource: n
   version: VERSION }
 
 function options(argv) {
-  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 } }
+  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 }, ruled: null }
   for (let i = 0; i < argv.length; i += 2) {
     const [k, v] = [argv[i], argv[i + 1]]
     if (k === '--record' || k === '--check') { o.mode = k.slice(2); o.dir = v && path.resolve(v) }
@@ -50,6 +53,11 @@ function options(argv) {
       const m = /^(\d+)(?:\/255)?,(\d+(?:\.\d+)?)%?$/.exec(v || '')
       if (!m || +m[1] > 255 || +m[2] > 100) throw new Error('--tolerance takes <n/255>,<percent>, e.g. 2/255,0.1')
       o.tol = { n: +m[1], pct: +m[2] }
+    } else if (k === '--ruled') {
+      const r = JSON.parse(fs.readFileSync(path.resolve(v || ''), 'utf8'))
+      if (!Array.isArray(r.size) || !Array.isArray(r.rules) || r.rules.some(u => !Array.isArray(u.rect) || !u.why))
+        throw new Error('--ruled takes a JSON file { size: [w, h], rules: [{ scene, image, rect, why }] }')
+      o.ruled = r
     } else throw new Error('unknown option ' + k)
   }
   if (!o.mode || !o.dir) throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> [--tolerance ..]')
@@ -111,20 +119,32 @@ function writePng({ w, h, data }) {
 }
 const hashOf = img => createHash('sha256').update(`${img.w}x${img.h}:`).update(img.data).digest('hex')
 // Pixels of b that differ from a by more than n in a channel, and the diff image: those red, the rest b dimmed to grey.
-function compare(a, b, n) {
+// rects: ruled rectangles in b's px, [x0, y0, x1, y1]; a differing pixel in one is counted in ruled[k] instead (blue).
+function compare(a, b, n, rects = []) {
   if (a.w !== b.w || a.h !== b.h) return { count: b.w * b.h, size: `${a.w}x${a.h} → ${b.w}x${b.h}`, diff: null }
-  const out = Buffer.alloc(b.data.length)
+  const out = Buffer.alloc(b.data.length), ruled = rects.map(() => 0)
   let count = 0
   for (let i = 0; i < b.data.length; i += 4) {
     let off = false
     for (let k = 0; k < 4; k++) if (Math.abs(a.data[i + k] - b.data[i + k]) > n) off = true
-    if (off) { count++; out.set([255, 0, 0, 255], i) }
+    const x = (i / 4) % b.w, y = Math.floor(i / 4 / b.w),
+      r = off ? rects.findIndex(([x0, y0, x1, y1]) => x >= x0 && x < x1 && y >= y0 && y < y1) : -1
+    if (r >= 0) { ruled[r]++; out.set([0, 120, 255, 255], i) }
+    else if (off) { count++; out.set([255, 0, 0, 255], i) }
     else {
       const g = Math.round((b.data[i] + b.data[i + 1] + b.data[i + 2]) / 9)
       out.set([g, g, g, b.data[i + 3] ? 255 : 0], i)
     }
   }
-  return { count, diff: count ? { w: b.w, h: b.h, data: out } : null }
+  return { count, ruled, diff: count ? { w: b.w, h: b.h, data: out } : null }
+}
+// The ruled rules for one image of one scene, their rects in that image's px.
+function rulesFor(ruled, scene, img, w, h) {
+  if (!ruled) return []
+  const [sw, sh] = ruled.size
+  return ruled.rules
+    .filter(u => (u.scene === '*' || u.scene === scene) && [].concat(u.image).includes(img))
+    .map(u => ({ ...u, px: [u.rect[0] * w / sw, u.rect[1] * h / sh, u.rect[2] * w / sw, u.rect[3] * h / sh].map(Math.round) }))
 }
 
 // ---- the server and Chrome, started here and stopped by their own PIDs ----
@@ -383,7 +403,7 @@ function record(dir, { browser, shots }) {
   return true
 }
 
-function check(dir, { browser, shots }, tol) {
+function check(dir, { browser, shots }, tol, ruledFile) {
   const golden = JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8')), diffDir = path.join(dir, 'diff')
   fs.rmSync(diffDir, { recursive: true, force: true })
   if (golden.browser !== browser.product)
@@ -392,14 +412,21 @@ function check(dir, { browser, shots }, tol) {
   let same = 0
   for (const [name, shot] of Object.entries(shots)) {
     if (!golden.scenes[name]) continue // drawn, not recorded: said once below
-    const want = golden.scenes[name], now = new Map(imagesOf(shot)), bad = []
+    const want = golden.scenes[name], now = new Map(imagesOf(shot)), bad = [], ruledLines = []
     for (const [img, kind] of lineUp(want, [...now.keys()])) {
       if (kind !== 'both') { bad.push(`${img}: ${kind}`); continue }
       const cur = readPng(now.get(img))
       if (want[img] === hashOf(cur)) continue
       const f = path.join(dir, name, img + '.png')
-      const c = compare(readPng(fs.readFileSync(f)), cur, tol.n), pct = (100 * c.count) / (cur.w * cur.h)
-      if (!c.size && pct <= tol.pct) continue
+      const rules = rulesFor(ruledFile, name, img, cur.w, cur.h),
+        c = compare(readPng(fs.readFileSync(f)), cur, tol.n, rules.map(u => u.px)),
+        pct = (100 * c.count) / (cur.w * cur.h)
+      rules.forEach((u, k) => c.ruled && c.ruled[k] && ruledLines.push(`  ${img}: ruled: ${c.ruled[k]} px in ` +
+        `[${u.rect}] (${u.why})`))
+      if (!c.size && pct <= tol.pct) {
+        ruledLines.unshift(`  ${img}: within the tolerance: ${c.count} px (${pct.toFixed(3)} %)`)
+        continue
+      }
       bad.push(`${img}: differ ${c.size || `${c.count} px (${pct.toFixed(3)} %)`}`)
       const d = path.join(diffDir, name, img + '.png')
       fs.mkdirSync(path.dirname(d), { recursive: true })
@@ -409,6 +436,7 @@ function check(dir, { browser, shots }, tol) {
     const n = now.size + bad.filter(b => b.endsWith(': gone')).length
     console.log(`${name}: ${bad.length ? `${n - bad.length} of ${n} images equal` : `equal (${n} images)`}`)
     for (const b of bad) console.log('  ' + b)
+    for (const l of ruledLines) console.log(l)
   }
   const gaps = sceneGaps(Object.keys(golden.scenes), Object.keys(shots))
   for (const g of gaps.missing) console.log(`${g}: recorded, not drawn in this run`)
@@ -447,7 +475,7 @@ try {
   const gone = p => p.done.then(() => { throw new Error(`${p.spawnfile} stopped: ${p.failed?.message || p.exitCode}`) })
   await Promise.race([until('the server', async () => (await fetch(url)).ok), gone(server)])
   const shots = await Promise.race([drawScenes(url, cdpPort), gone(server), gone(chrome)])
-  ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol)
+  ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol, o.ruled)
 } catch (e) {
   console.error(e.message)
 } finally {
