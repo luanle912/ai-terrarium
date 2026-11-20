@@ -3,7 +3,8 @@
 // it is new the page asks GET /api/layout (with the X-Terrarium header, as it posts its settings), brings the document
 // up to this version, checks and builds it (SceneLayout.take: LayoutMigrate, LayoutSchema, LayoutBuild) and adopts the
 // build. No reload: the wallpaper's web view, on the same stream, follows too. `layout: null` is the default island
-// (LayoutDefault.make({ events })), which the page already shows until a document of the server's was used.
+// (LayoutDefault.make(); the build adds the events' items), which the page already shows until a document of the
+// server's was used.
 // A document the page cannot use (newer, broken, or whose build throws) is never shown and never stops the page: the
 // default island stands in, and the console says why once for that revision.
 //   LayoutSync.start(host, { adopt, fetch, warn, debug })  host.layoutSync: what was seen and asked; adopt(legacy)

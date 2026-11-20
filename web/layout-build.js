@@ -131,9 +131,14 @@ function todayOrder(W) {
 }
 
 // The document's items with their definitions. An item of an event stands only while that event is on.
+// The document's items, then the items of each event on that it has none of (by definition: the big tree and the
+// cathedral, LayoutDefault.eventItems): a document never holds them, an event is an input of the build.
 function place(layout, on, issues) {
-  const out = [];
-  for (const it of layout.items) {
+  const out = [],
+    ds = new Set(layout.items.map(it => it.d)),
+    ids = new Set(layout.items.map(it => it.id)),
+    added = [...on].flatMap(e => LayoutDefault.eventItems(e)).filter(it => !ds.has(it.d) && !ids.has(it.id));
+  for (const it of [...layout.items, ...added]) {
     const def = Catalog.get(it.d);
     if (!def) issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
     else if (!def.event || on.has(def.event)) out.push({ it, def });

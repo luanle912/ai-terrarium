@@ -34,13 +34,15 @@ let doc = null,
 const made = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
+// One rule for the default: the document is LayoutDefault.make(), never with an event's items; the build adds those
+// while the event is on (LayoutBuild, LayoutDefault.eventItems).
 // A document whose build throws is not shown: the default (with the events' pieces) is built instead, and the failure
 // is the first issue of that build (web/layout-sync.js tells it once). The page never stops on a document.
 function build(d, on) {
   try {
     last = LayoutBuild.build(d, { events: on });
   } catch (e) {
-    d = LayoutDefault.make({ events: on });
+    d = LayoutDefault.make();
     last = LayoutBuild.build(d, { events: on });
     last.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
@@ -73,7 +75,7 @@ export const SceneLayout = {
   // A document from elsewhere (the server's: web/layout-sync.js), brought up to this version and checked first:
   // { built, why } with why null when it is shown, else why the default (with the events' pieces) is shown instead.
   take(next) {
-    const instead = why => ({ built: SceneLayout.use(LayoutDefault.make({ events })), why });
+    const instead = why => ({ built: SceneLayout.use(LayoutDefault.make()), why });
     if (next === null) return instead(null);
     const m = LayoutMigrate.up(next);
     if (m.error) return instead(m.error);

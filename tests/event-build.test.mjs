@@ -100,3 +100,28 @@ test('a scene adopted from elsewhere while the event is on (a test\'s buildLegac
   assert.equal(S.currentScene(), foreign, 'and is the one adopted again once the event is off')
   assert.ok(isFree())
 })
+
+// One rule for the default (whole-branch review of phase 1): the document never holds an event's items, whichever
+// way the default came (the page's load, take(null), a document it could not use); the build adds them while the
+// event is on, so the scene shows the big tree and the cathedral all the same.
+test('take(null) while Christmas is on: the document has no event items, the scene still has them', () => {
+  const { LayoutDefault } = loadWeb('layout-default')
+  const { Catalog } = loadWeb('catalog')
+  const h = { dogs: [] }
+  eventNow(h, XMAS)
+  try {
+    const eventDefs = it => !!(Catalog.get(it.d) || {}).event
+    for (const next of [null, { v: 99, size: 'm', items: [] }]) {
+      const { built } = SceneLayout.take(next)
+      assert.deepEqual(SceneLayout.doc(), LayoutDefault.make(), JSON.stringify(next))
+      assert.equal(SceneLayout.doc().items.filter(eventDefs).length, 0)
+      assert.deepEqual(built.items.filter(p => p.def.event).map(p => p.def.id).sort(), ['block.church', 'event.big-tree'])
+      S.adopt(built.legacy)
+      assert.ok(isReserved(), 'the event\'s cells are taken')
+    }
+  } finally {
+    eventNow(h, null)
+  }
+  assert.ok(isFree())
+  assert.equal(SceneLayout.built().items.filter(p => p.def.event).length, 0, 'and gone with the event')
+})

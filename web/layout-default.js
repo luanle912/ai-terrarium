@@ -3,7 +3,10 @@
 // from them (web/layout-placements.js), so a player who never built keeps exactly today's island. Pure: no
 // office-scene, no React, no document; the server imports it.
 //   make({ events })  the default; events (a list or Set of event names, e.g. ['christmas']) adds the pieces the
-//                     game places itself while that event is on: the big tree indoors and the cathedral
+//                     game places itself while that event is on: the big tree indoors and the cathedral. The page
+//                     never stores that: a document holds no event items, the build adds them (eventItems)
+//   eventItems(name)  the items the game places itself while that event is on (frozen; LayoutBuild adds them to a
+//                     build made with the event, unless the document has one of that definition already)
 //   blank(size)       an empty island of that size ('s' | 'm' | 'l')
 //   HIDDEN            {defId: why}: default placements today's island does not draw; their items say hide: true
 //
@@ -254,4 +257,15 @@ function make({ events } = {}) {
   };
 }
 
-export const LayoutDefault = { make, blank, HIDDEN, FREE_SPOTS };
+// The event's own items: those make({ events: [name] }) has and make() has not (worked out once per event).
+const eventMemo = new Map();
+function eventItems(name) {
+  if (!eventMemo.has(name)) {
+    const base = new Set(make().items.map(it => it.id));
+    const own = make({ events: [name] }).items.filter(it => !base.has(it.id));
+    eventMemo.set(name, Object.freeze(own.map(it => Object.freeze(it))));
+  }
+  return eventMemo.get(name);
+}
+
+export const LayoutDefault = { make, blank, eventItems, HIDDEN, FREE_SPOTS };

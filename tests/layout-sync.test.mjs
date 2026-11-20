@@ -1,8 +1,8 @@
 // The page follows the server's layout (web/layout-sync.js; docs/specs/2026-11-20-island-builder-design.md §8): a
 // snapshot with a new layoutRev makes it GET /api/layout, bring the document up (LayoutMigrate), check it
 // (LayoutSchema), build it (SceneLayout) and adopt it. A document it cannot use never stops the page: it shows the
-// default island (LayoutDefault.make({ events })) and says so once. An island size this phase cannot build is an issue
-// of the build, which goes on with the medium island.
+// default island (LayoutDefault.make(), the build adding the events' items) and says so once. An island size this
+// phase cannot build is an issue of the build, which goes on with the medium island.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -83,7 +83,7 @@ test('layout null while the default stands: nothing rebuilt; after a server layo
     LayoutSync.receive(host, { layoutRev: 3 }, URL_)
     await settle()
     assert.equal(host.adopted.length, 2)
-    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make({ events: SceneLayout.events() }))
+    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make())
     assert.deepEqual(host.warned, [])
   })
 
@@ -99,7 +99,7 @@ test('a document the page cannot use: the default island, one warning per revisi
     LayoutSync.receive(host, { layoutRev: 4 }, URL_)
     await settle()
     assert.equal(host.adopted.length, 2, JSON.stringify(bad).slice(0, 30))
-    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make({ events: SceneLayout.events() }))
+    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make())
     assert.equal(host.warned.length, 1)
     assert.match(host.warned[0], /layout 4/)
   }
@@ -121,7 +121,7 @@ test('a build that throws: the default island instead, the failure an issue of t
     await settle()
     assert.equal(host.adopted.length, 1)
     assert.ok(SceneLayout.built().issues.some(i => i.code === 'build.failed' && /boom/.test(i.why)))
-    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make({ events: SceneLayout.events() }))
+    assert.deepEqual(SceneLayout.doc(), LayoutDefault.make())
     assert.equal(host.warned.length, 1)
   } finally {
     LayoutBuild.build = build
