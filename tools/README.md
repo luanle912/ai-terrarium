@@ -290,4 +290,5 @@ load: −3 %, +1 %, −4.5 %. The +26 % of 20 Dec 12:00 in round 2 came while th
 and is not repeated in any later round. Bakes are in the same range on both sides (island 50–100 ms, props 9–53 ms on
 this load); GC 0.2–3.3 % on both; no page errors. Boot builds the scene from the default document:
 `LayoutBuild.build(LayoutDefault.make())` takes about 50–70 ms in node, and tests/layout-build-time.test.mjs keeps it
-under 120 ms (median of nine after two warm-up builds).
+under 120 ms (median of nine after two warm-up builds; a
+batch over the limit is measured again, up to three, so a busy machine does not fail it).
