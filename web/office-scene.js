@@ -3,6 +3,7 @@ import { SkyLogic } from './sky-logic.js';
 import { buildLegacy } from './scene-legacy.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SceneHooks } from './scene-hooks.js';
+import { SceneWire } from './scene-wire.js';
 export const h = React.createElement;
 // Shared by both settings panels. A change reloads the page so tables built at load time pick up the new language;
 // when the choice could not be saved (storage blocked) it travels in ?lang= instead.
@@ -306,5 +307,12 @@ export function lerpTheme(f) {
   }
   return o;
 }
+// A scene a node test hands in to load with instead of today's (tests/adopt-diff.test.mjs): the file named by
+// TERRARIUM_SCENE_INJECT, written by SceneWire.encode. Inert in the page, which has no `process`.
+function injected() {
+  const file = typeof process !== 'undefined' && process.env && process.env.TERRARIUM_SCENE_INJECT;
+  if (!file) return null;
+  return SceneWire.decode(JSON.parse(process.getBuiltinModule('node:fs').readFileSync(file, 'utf8')));
+}
 // The scene at load, adopted last of all so that whatever a SceneHooks handler calls here is defined.
-adopt(buildLegacy());
+adopt(injected() || buildLegacy());

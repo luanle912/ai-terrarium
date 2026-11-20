@@ -185,35 +185,40 @@ function wanted(w) {
 }
 
 const KINDS = ['reindeer', 'elf', 'penguin', 'santa'];
+// A critter keeps its own copy of the cells it is given: the lists they come from are the scene's, and a new scene
+// (web/office-scene.js adopt) brings new ones.
+const own = c => c && [c[0], c[1]];
 function make(kind, id, w) {
   const k = known(w),
     c = { kind, id, x: 0, y: 0, face: 1, act: 'stand', until: 0, path: [], home: null, red: false };
   if (kind === 'reindeer') {
-    c.home = k.homes[id];
+    c.home = own(k.homes[id]);
     c.red = id === 0;
     c.act = 'graze';
     c.until = w.now + 3 + w.rand() * 8;
     c.face = id % 2 ? -1 : 1;
     c.dog = false;
     // the cells it strolls between
-    c.cells = (w.roamList || []).filter(
-      p =>
-        Math.hypot(p[0] - c.home[0], p[1] - c.home[1]) <= RANGE &&
-        !w.clear.has(key(p[0], p[1])) &&
-        !(w.drop && cheb(p, w.drop) <= 1),
-    );
+    c.cells = (w.roamList || [])
+      .filter(
+        p =>
+          Math.hypot(p[0] - c.home[0], p[1] - c.home[1]) <= RANGE &&
+          !w.clear.has(key(p[0], p[1])) &&
+          !(w.drop && cheb(p, w.drop) <= 1),
+      )
+      .map(own);
   } else if (kind === 'elf') {
-    c.home = k.route[0];
+    c.home = own(k.route[0]);
     c.act = 'away';
     c.until = w.now + 3 + id * 16 + w.rand() * 3;
     c.slipAt = -1;
     c.then = 'carry';
   } else if (kind === 'penguin') {
-    c.home = k.huddle[id];
+    c.home = own(k.huddle[id]);
     c.face = id % 2 ? 1 : -1;
     c.tx = c.ty = 0;
   } else {
-    c.home = k.seat;
+    c.home = own(k.seat);
     c.act = 'sit';
     c.face = facing(w.drop[0] - c.home[0], w.drop[1] - c.home[1], 1);
   }

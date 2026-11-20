@@ -87,6 +87,7 @@ export const SCENE_METHODS = [
   'drawPile',
   'stepBears',
   'seePlaces',
+  'dogGround',
   'bearItems',
   'drawBear',
   'drawIgloo',

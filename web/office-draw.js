@@ -543,10 +543,9 @@ mixin(
         const OD = OfficeDecor,
           lit = this.propLit || PropUse.DARK;
         DESKS.forEach((d, i) => {
-          const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent);
-          OD.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), lit[i]).forEach(it =>
-            items.push(it),
-          );
+          const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent),
+            on = lit[PropUse.deskProp(i)] ?? 0; // DARK is as long as today's 16 desks
+          OD.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it => items.push(it));
         });
       }
       {

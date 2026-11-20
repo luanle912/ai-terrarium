@@ -22,7 +22,7 @@ export const SCENES = TIMES.flatMap(at => [0, 16].map(agents =>
 // The stage the sky is drawn on (CSS px) and the island's place on it: fixed, not the page's layout.
 export const STAGE = { w: 1600, h: 1400, top: 60 }
 export const sceneName = s => `${s.at.slice(5, 13)}h-${s.agents}` // '12-20T21h-16'
-export const startOf = at => new Date(at).getTime() - STEPS * DT * 1000
+export const startOf = (at, steps = STEPS) => new Date(at).getTime() - steps * DT * 1000
 
 // A seeded Math.random (no outside references: tools/golden.mjs sends its source to the page).
 export function mulberry32(a) {
@@ -39,7 +39,8 @@ export function mulberry32(a) {
 // merges at once. The scene canvas is cv.scene, the sky's cv.back and cv.front, on a stage and island wrapper of
 // fixed size (STAGE, LW × LH). Each step is the page's frame with its drawing left out (the sky's kept once someone
 // falls: a faller moves only as it is drawn) and every 250 ms its simTick; then the scene and the sky are drawn once.
-export function runScene(Office, cv, clock, { agents, steps, dt, sleigh, fly, fall, flyNow, stage, LW, LH }) {
+// each(i, office), when given, is called before step i.
+export function runScene(Office, cv, clock, { agents, steps, dt, sleigh, fly, fall, flyNow, stage, LW, LH, each }) {
   const o = new Office({})
   o.setState = (p, cb) => {
     Object.assign(o.state, typeof p === 'function' ? p(o.state, o.props) : p)
@@ -58,6 +59,7 @@ export function runScene(Office, cv, clock, { agents, steps, dt, sleigh, fly, fa
   let ts = 0
   o.last = 0
   for (let i = 0; i < steps; i++) {
+    if (each) each(i, o)
     if (i === fly && sleigh) flyNow(o.critterWorld)
     if (i === fall && o.agents.length) {
       o.startFall(o.agents[0], ts / 1000)
@@ -117,13 +119,24 @@ function gradient(kind, a) {
   const stops = []
   return { addColorStop: (o, c) => stops.push(arg(o) + ' ' + c), toString: () => `${kind}(${a.map(arg)};${stops})` }
 }
+// The names of the functions on the stack above the recording canvas, innermost first.
+const callers = () => {
+  const out = []
+  for (const l of new Error().stack.split('\n').slice(4)) {
+    const m = /^\s*at (?:async )?(?:([^\s(]+) \()?(?:.*\/)?([^/\s)]+?)(?::\d+)?\)?$/.exec(l)
+    if (!m || m[1] === 'runScene') break
+    out.push(m[1] ? `${m[1]} (${m[2]})` : m[2])
+  }
+  return out.join(' < ')
+}
 const imageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) })
 
 // A canvas whose context hashes the calls that made what is on it now: rec.digest() is that, rec.count how many calls.
 // As on a real canvas, sizing it, a clearRect over all of it or a paint in 'copy' mode starts it over, so a scratch
 // canvas used again shows only its new picture. getImageData reads back nothing (transparent pixels); measureText is
-// 6 px a character.
-export function recordingCanvas() {
+// 6 px a character. Given a `log` array, each call is also pushed to it as text with the names of the functions that
+// made it (slow: for finding where two runs part, tests/adopt-diff.test.mjs).
+export function recordingCanvas(log = null) {
   let w = 300, h = 150, ctx, m = [1, 0, 0, 1, 0, 0]
   const cv = { clientWidth: 0, clientHeight: 0, style: {}, getContext: () => ctx }
   const rec = { count: 0, hash: null, memo: null }
@@ -134,6 +147,7 @@ export function recordingCanvas() {
     rec.memo = null
   }
   const put = s => {
+    if (log) log.push(s + '  <- ' + callers())
     rec.hash.update(s + '\n')
     rec.count++
     rec.memo = null
@@ -243,14 +257,19 @@ export function loadPage() {
 
 // One scene's hash: of the scene canvas's calls (a sprite drawn in is hashed by what is on it), their count, the
 // sky's two canvases, and the island's bakes (the island image, and every prop sprite with its place).
-export function recordScene(scene) {
-  const random = Math.random, clock = clockShim(globalThis, startOf(scene.at))
+// Options: afterLoad() runs once the page's modules are loaded (an adopt, say), each(i, office) before each step,
+// `steps` instead of STEPS, and `log`, an array the scene canvas's calls are written to (recordingCanvas).
+export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null } = {}) {
+  const random = Math.random, clock = clockShim(globalThis, startOf(scene.at, steps))
   Math.random = mulberry32(scene.seed)
   try {
     loadPage()
-    const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+    if (afterLoad) afterLoad()
+    // the scene's size as it is now (afterLoad may have adopted another)
+    ;({ LW, LH } = loadWeb('office-scene'))
+    const cv = { scene: recordingCanvas(log), back: recordingCanvas(), front: recordingCanvas() }
     cv.scene.clientWidth = LW // k = 2 on the 2× screen
-    const o = runScene(Office, cv, clock, { ...sceneOptions(scene, LW, LH), flyNow })
+    const o = runScene(Office, cv, clock, { ...sceneOptions(scene, LW, LH), steps, each, flyNow })
     const ic = o.islandCache
     return {
       hash: cv.scene.rec.digest(),

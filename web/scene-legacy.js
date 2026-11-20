@@ -9,15 +9,19 @@ import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
 
-// Every call builds new objects: nothing is shared between two builds.
-export function buildLegacy() {
+// Every call builds new objects: nothing is shared between two builds. `edit` changes the layout's inputs before
+// anything is worked out from them (tests/fixtures/perturb.mjs): edit.island(ISLAND) its land (its decor, say),
+// edit.desks(DESKS) the desks (each with the zone it counts in, -1 for none), edit.door(DOOR) the way in; each returns
+// what the build goes on with. Without it the build is today's.
+const same = x => x;
+export function buildLegacy(edit = {}) {
   const W = 27,
     H = 14,
     TW = 16,
     TH = 8,
     WALL = 56;
   // The scene is framed by the hexagon island around the office (web/island-land.js), not by the office alone.
-  const ISLAND = SkyLogic.buildIsland({ W, H });
+  const ISLAND = (edit.island || same)(SkyLogic.buildIsland({ W, H }));
   // The office stands on a plinth FLOOR_Z above the lawn, so P (everything in the office: floor, walls, people,
   // bubbles, clicks) is lifted by it, while PG is the bare lawn level used for trees, the waterfall and the plinth
   // itself.
@@ -219,6 +223,7 @@ export function buildLegacy() {
       [5, 4],
     ].forEach(([dx, dy]) => DESKS.push({ gx: z.zx + dx, gy: z.zy + dy, zone: zi })),
   );
+  if (edit.desks) DESKS.splice(0, DESKS.length, ...edit.desks(DESKS));
   const BLOCK = new Set();
   DESKS.forEach(d => {
     BLOCK.add(d.gx + ',' + d.gy);
@@ -301,7 +306,7 @@ export function buildLegacy() {
   });
   for (let y = 0; y < H; y++) if (y !== 6 && y !== 7) addV(4, 20, y);
   SMOKE.shut.forEach(e => EDGE.add(e));
-  const DOOR = { tile: [0, 7], pt: [-0.9, 7] };
+  const DOOR = (edit.door || same)({ tile: [0, 7], pt: [-0.9, 7] });
   return {
     W,
     H,

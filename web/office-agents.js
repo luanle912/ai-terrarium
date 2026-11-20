@@ -20,6 +20,7 @@ import {
   LAWN_WALK,
   SIM_DEPTS,
   W,
+  ZONES,
   colOf,
 } from './office-scene.js';
 import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, startCell } from './office-util.js';
@@ -110,12 +111,12 @@ mixin(
       return this.depts.get(key);
     }
     colOwners() {
-      // Keys are project names, possibly other people's ("__proto__"), so the maps have no prototype.
-      const cnt = [0, 1, 2, 3].map(() => Object.create(null));
+      // One map per zone (a desk in none, zone -1, counts nowhere), keyed by project names: no prototype ("__proto__").
+      const cnt = ZONES.map(() => Object.create(null));
       this.agents.forEach(a => {
         if (a.gone || a.leaving) return;
         const c = colOf(a.desk);
-        if (c < 4) cnt[c][a.dept] = (cnt[c][a.dept] || 0) + 1;
+        if (c >= 0 && c < cnt.length) cnt[c][a.dept] = (cnt[c][a.dept] || 0) + 1;
       });
       return cnt.map(o => {
         let best = null,
@@ -591,7 +592,7 @@ mixin(
         // anywhere else (e.g. just in through the door) it starts inside.
         a.path = bfs(startCell(a.x, a.y), g.tile)
           .map(p => [p[0] + 0.5, p[1] + 0.5])
-          .concat([g.pt]);
+          .concat([[g.pt[0], g.pt[1]]]);
         if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
@@ -637,11 +638,15 @@ mixin(
     }
 
     // Which props are in use (web/prop-use.js) and how lit each one is, stepped with the simulation: two arrays per
-    // scene, made once, so the draw reads this.propLit[PropUse.ID.x] with nothing allocated per frame.
+    // scene, made again only when the number of desks changes, so the draw reads this.propLit[PropUse.ID.x] with
+    // nothing allocated per frame.
     stepProps(dt) {
-      if (!this.propLit) {
-        this.propOn = new Uint8Array(PropUse.N);
-        this.propLit = new Float32Array(PropUse.N);
+      const n = PropUse.size(DESKS.length);
+      if (!this.propLit || this.propLit.length !== n) {
+        const was = this.propLit;
+        this.propOn = new Uint8Array(n);
+        this.propLit = new Float32Array(n);
+        if (was) this.propLit.set(was.subarray(0, Math.min(n, was.length)));
       }
       PropUse.mark(this.propOn, this.agents, IDLE_SPOTS);
       PropUse.ease(this.propLit, this.propOn, dt);

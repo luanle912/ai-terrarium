@@ -96,6 +96,14 @@ mixin(
       this.placesOf = of;
       Object.assign(this.dogWorld, DOG_PLACES);
       if (this.critterWorld) Object.assign(this.critterWorld, CRITTER_PLACES);
+      this.dogGround(); // while the bears are out, the dogs keep to the winter lawn (stepBears)
+    }
+    // The dogs' lawn, their walk list and drinking spots: the winter ones while the bears are out.
+    dogGround() {
+      const places = this.bearWorld && this.bearWorld.bears ? DOG_PLACES_WINTER : DOG_PLACES;
+      this.dogWorld.roam = places.roam;
+      this.dogWorld.roamList = places.roamList;
+      this.dogWorld.drink = places.drink;
     }
     // One frame of the bears' lives, on every island, while the look has them (its extras 'bear' and 'igloo',
     // winter's); and the dogs keep their distance while the bears are about.
@@ -111,10 +119,7 @@ mixin(
       w.night = DogLogic.isNight(this.dogWorld.hour);
       w.calm = !!(this.env && this.env.reduced);
       PolarBears.step(this.bears, BEARS, w, dt);
-      const places = w.bears ? DOG_PLACES_WINTER : DOG_PLACES;
-      this.dogWorld.roam = places.roam;
-      this.dogWorld.roamList = places.roamList;
-      this.dogWorld.drink = places.drink;
+      this.dogGround();
       if (w.bears) for (const d of this.dogs) this.dogOut(d);
     }
     // A dog that stands in the ring round the bears (it was there when winter came, or the page opened with it there)

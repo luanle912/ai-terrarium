@@ -1,0 +1,61 @@
+// A layout (buildLegacy()'s shape, web/scene-legacy.js) as plain JSON and back, so a test can hand one process the
+// scene another built (TERRARIUM_SCENE_INJECT, web/office-scene.js). Sets, Maps, NaN, the infinities and undefined
+// are tagged; an object met a second time is written as a reference to the first, so what the layout shares (the
+// dogs' lawn is EVENT_LAND.roam too) is shared again after decode. Only plain objects, arrays, Sets and Maps.
+const TAG = '$scene-wire';
+
+function encode(root) {
+  const seen = new Map();
+  const put = v => {
+    if (v === undefined) return { [TAG]: 'undefined' };
+    if (typeof v === 'number') return Number.isFinite(v) ? v : { [TAG]: 'number', v: String(v) };
+    if (typeof v !== 'object' || v === null) {
+      if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') throw new Error('not data: ' + v);
+      return v;
+    }
+    if (seen.has(v)) return { [TAG]: 'ref', id: seen.get(v) };
+    const id = seen.size;
+    seen.set(v, id);
+    if (v instanceof Set) return { [TAG]: 'set', id, v: [...v].map(put) };
+    if (v instanceof Map) return { [TAG]: 'map', id, v: [...v].map(([k, x]) => [put(k), put(x)]) };
+    if (Array.isArray(v)) return { [TAG]: 'array', id, v: v.map(put) };
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) throw new Error('not plain data: ' + v.constructor.name);
+    const o = {};
+    for (const k of Object.keys(v)) o[k] = put(v[k]);
+    return { [TAG]: proto ? 'object' : 'bare', id, v: o };
+  };
+  return put(root);
+}
+
+function decode(root) {
+  const made = [];
+  const get = w => {
+    if (typeof w !== 'object' || w === null) return w;
+    const t = w[TAG];
+    if (t === 'undefined') return undefined;
+    if (t === 'number') return Number(w.v);
+    if (t === 'ref') return made[w.id];
+    if (t === 'set') {
+      const s = (made[w.id] = new Set());
+      for (const x of w.v) s.add(get(x));
+      return s;
+    }
+    if (t === 'map') {
+      const m = (made[w.id] = new Map());
+      for (const [k, x] of w.v) m.set(get(k), get(x));
+      return m;
+    }
+    if (t === 'array') {
+      const a = (made[w.id] = []);
+      for (const x of w.v) a.push(get(x));
+      return a;
+    }
+    const o = (made[w.id] = t === 'bare' ? Object.create(null) : {});
+    for (const k of Object.keys(w.v)) o[k] = get(w.v[k]);
+    return o;
+  };
+  return get(root);
+}
+
+export const SceneWire = { encode, decode };

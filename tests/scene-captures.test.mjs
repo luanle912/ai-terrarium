@@ -29,12 +29,16 @@ const KNOWN = {
 // What counts, read off the source with regular expressions on identifiers (no parser):
 // - a top-level `const`/`let`/`var` (at column 0, as prettier writes it), each of its declarators;
 // - whose right-hand side names a scene name as an identifier (not a property `.X`, not a key `X:`), unless it is a
-//   function (`function`, `(…) =>`, `x =>`) or a memoScene(…) getter, which read the scene when called;
+//   function (`function`, `(…) =>`, `x =>`) or a memoScene(…) getter, which read the scene when called (a getter
+//   called at once, `memoScene(…)()`, is a value and counts);
+// - and a top-level statement that fills something at load, a `for`, an `if`, a block `{ … }` or a call
+//   `X.forEach(…)` / `X.push(…)` (at column 0), whose text names a scene name: counted by the first name it writes to
+//   (`L.push(`, `L[i] =`, `L = `, `L.add(`, `L.set(`), or by X;
 // - scene names: the data exports of office-scene.js (buildLegacy()'s keys) and its functions that read them, as each
 //   file imports them (`as` too); and, file by file to a fixed point, what another file exports that is worked out
 //   from them: a declaration counted here, or an `export let` of a module that rebuilds it in SceneHooks.onBuilt.
-// What it cannot see: a declaration that calls a local function reading the scene, a top-level statement (a loop or a
-// block filling a list) and a cache filled lazily; the differential test (tests/adopt-diff.test.mjs) sees those.
+// What it cannot see: a declaration that calls a local function reading the scene, and a cache filled lazily; the
+// differential and poison tests (tests/adopt-diff.test.mjs, tests/adopt-poison.test.mjs) see those.
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null }
 const SCENE = [
@@ -111,7 +115,37 @@ function held(rhs) {
   }
   return out + rhs.slice(from)
 }
-const isGetter = rhs => /^\s*(async\s+)?(function\b|\([^()]*\)\s*=>|[\w$]+\s*=>|memoScene\()/.test(rhs)
+// A memoScene(…) getter only when nothing follows its closing parenthesis (memoScene(…)() is its value).
+function isMemo(rhs) {
+  const m = /^\s*memoScene\(/.exec(rhs)
+  if (!m) return false
+  let d = 1, i = m[0].length
+  for (; i < rhs.length && d; i++) d += rhs[i] === '(' ? 1 : rhs[i] === ')' ? -1 : 0
+  return !d && !rhs.slice(i).trim()
+}
+const isGetter = rhs => /^\s*(async\s+)?(function\b|\([^()]*\)\s*=>|[\w$]+\s*=>)/.test(rhs) || isMemo(rhs)
+// The top-level statements that fill something at load: { line, names, text }. A statement runs on to the next line
+// that starts at column 0 with anything but a closing bracket or `else`.
+function statements(src) {
+  const s = blank(src), out = []
+  for (const m of s.matchAll(/^(?:for\b|if\b|\{|([\w$]+)\.(?:forEach|push)\()/gm)) {
+    const next = /\n(?![\s)\]}]|else\b)/g
+    next.lastIndex = m.index
+    const end = next.exec(s), text = s.slice(m.index, end ? end.index : s.length)
+    // what it writes to, past a `for (…)` / `if (…)` head and not a declaration of its own
+    let body = text
+    if (/^(for|if)\b/.test(text)) {
+      let d = 0, i = text.indexOf('(')
+      do d += text[i] === '(' ? 1 : text[i] === ')' ? -1 : 0
+      while (++i < text.length && d)
+      body = text.slice(i)
+    }
+    const w = /(?<![\w$.]|(?:const|let|var)\s+)([\w$]+)(?:\.[\w$]+|\[[^\]]*\])*?\s*(?:=(?![=>])|\.(?:push|add|set)\()/
+      .exec(body)
+    out.push({ line: s.slice(0, m.index).split('\n').length, names: [(w && w[1]) || m[1] || '(statement)'], text })
+  }
+  return out
+}
 const names = (rhs, scene) =>
   [...scene].filter(n => new RegExp(`(?<![\\w$])(?<![^.]\\.)${n.replace(/\$/g, '\\$')}(?![\\w$:])`).test(rhs))
 
@@ -139,6 +173,7 @@ function captures() {
           }
       }
       if (!scene.size) continue
+      for (const t of statements(src[f])) if (names(t.text, scene).length) (found[f] ??= []).push(...t.names)
       for (const d of decls[f]) {
         if (d.rhs === null || isGetter(d.rhs) || !names(d.rhs, scene).length) continue
         ;(found[f] ??= []).push(...d.names)
@@ -148,7 +183,7 @@ function captures() {
       }
     }
   }
-  for (const f in found) found[f].sort()
+  for (const f in found) found[f] = [...new Set(found[f])].sort()
   return found
 }
 
@@ -182,6 +217,33 @@ let F = x.DESKS, [G, I] = P(1, 2);`)
   const scene = new Set(['DESKS', 'P'])
   assert.deepEqual(d.filter(x => !isGetter(x.rhs) && names(x.rhs, scene).length).flatMap(x => x.names),
     ['A', 'H', 'G', 'I'])
+})
+
+test('the ratchet sees a memoScene getter called at once, and a list filled at load by a top-level statement', () => {
+  const scene = new Set(['DESKS', 'P'])
+  const d = declarations(`export const Q = memoScene(() => DESKS.length)(),
+  M = memoScene(() => DESKS.length),
+  N = memoScene(() => DESKS.length)  ;`)
+  assert.deepEqual(d.filter(x => !isGetter(x.rhs) && names(x.rhs, scene).length).flatMap(x => x.names), ['Q'])
+  const t = statements(`const R = [], S = [], T = {}, U = [];
+for (const d of DESKS) R.push(d.gx);
+for (let i = 0; i < 4; i++) {
+  S[i] = P(i, 0);
+}
+if (DESKS.length > 16) T.many = true;
+else T.many = false;
+{
+  const at = P(1, 2);
+  U.push(at);
+}
+DESKS.forEach(d => U.push(d));
+U.push(P(0, 0));
+for (const k in ACT_TXT) ACT_KEY[k] = 'office.act.' + k;
+mixin(ClaudeOffice, class { a() { return DESKS } });
+function f() {
+  for (const d of DESKS) R.push(d);
+}`)
+  assert.deepEqual(t.filter(x => names(x.text, scene).length).flatMap(x => x.names), ['R', 'S', 'T', 'U', 'U', 'U'])
 })
 
 // ---- the hub ----
