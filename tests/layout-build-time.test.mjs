@@ -72,3 +72,45 @@ test('a build with prev reuses the land: one stool moved builds under 20 ms, the
     assert.notEqual(other.island.pond, prev.island.pond)
   }
 })
+
+// Twelve edits in a row, each built on the build before it (as the builder does), with the event turned on and off and
+// the document the user's own or not: each is the scene a build without prev makes, whole.
+test('a chain of builds with prev, events and own changing on the way, gives what builds without prev give', () => {
+  const { LayoutOps } = loadWeb('layout-ops')
+  const nodes = b => b.draw.nodes.map(n => [n.id, n.kind, n.x0, n.y0, n.x1, n.y1, n.z, n.host && n.host.id, n.slot])
+  const items = b => b.items.map(p => [p.it, p.def.id, p.light])
+  const steps = [
+    [d => LayoutOps.moveItems(d, ['pantry.stool.0'], 1, 0), {}],
+    [d => LayoutOps.addItem(d, { d: 'tree', x: 3, y: -4 }).doc, {}],
+    [d => LayoutOps.moveItems(d, ['desk.0'], 2, -5), {}],
+    [d => d, { events: ['christmas'] }],
+    [d => LayoutOps.removeItems(d, ['pot.0']), { events: ['christmas'], own: true }],
+    [d => LayoutOps.duplicate(d, ['pot.1'], 0, -14).doc, { own: true }],
+    [d => LayoutOps.moveItems(d, ['tree.11.-12'], 1, 1), { own: true }],
+    [d => LayoutOps.removeItems(d, ['bench']), {}],
+    [d => LayoutOps.setItem(d, 'desk.1', { c: [2] }), { events: ['christmas'] }],
+    [d => LayoutOps.moveItems(d, ['pantry.cabinet.0'], 0, 1), {}],
+    [d => LayoutOps.reset(d, 'blank'), {}],
+    [d => LayoutOps.reset(d, 'default'), { own: true }],
+  ]
+  let doc = LayoutDefault.make(),
+    prev = LayoutBuild.build(doc),
+    reused = 0
+  for (const [i, [edit, opts]] of steps.entries()) {
+    doc = edit(doc)
+    const a = LayoutBuild.build(doc, { ...opts, prev }),
+      b = LayoutBuild.build(doc, opts),
+      at = `step ${i + 1}`
+    if (a.island.pond === prev.island.pond) reused++
+    assert.deepEqual(a.legacy, b.legacy, at)
+    assert.deepEqual(a.island, b.island, at)
+    assert.deepEqual(items(a), items(b), at)
+    assert.deepEqual(a.issues, b.issues, at)
+    assert.deepEqual(a.hidden, b.hidden, at)
+    assert.deepEqual(a.grid.flags, b.grid.flags, at)
+    assert.deepEqual(nodes(a), nodes(b), at)
+    assert.deepEqual([a.seats, a.spots, a.desks, a.zones], [b.seats, b.spots, b.desks, b.zones], at)
+    prev = a
+  }
+  assert.ok(reused >= 9, `${reused} of 12 builds took the land from prev`)
+})

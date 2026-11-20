@@ -23,7 +23,8 @@
 //                       sel the copies); prop { patch } setItem on each of sel (command); undo, redo; esc (a drag
 //                       dropped, else place left, else sel emptied; a question closed); reset { how } asks (confirm);
 //                       confirmYes does it (default, blank: LayoutOps.reset, a command; cancel: back to the base, the
-//                       history gone, closed 'cancel'); confirmNo; view { patch }; saved (dirty false)
+//                       history gone, closed 'cancel'); confirmNo; view { patch }; saved { draft } (dirty false when
+//                       draft is still the state's: the draft the save sent)
 // A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
 // whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
 // built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
@@ -256,7 +257,8 @@ function reduce(s, a) {
     case 'view':
       return { ...s, view: { ...s.view, ...a.patch } };
     case 'saved':
-      return s.dirty ? { ...s, dirty: false } : s;
+      // a draft save is async (debounced): only the draft it saved is clean, never a newer edit made meanwhile
+      return s.dirty && a.draft === s.draft ? { ...s, dirty: false } : s;
     default:
       return s;
   }

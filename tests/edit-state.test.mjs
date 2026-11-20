@@ -224,3 +224,19 @@ test('a mouse move while dragging costs well under 0.3 ms on heavy()', () => {
   assert.ok(per[0] < 0.3, `${per.map(v => v.toFixed(4)).join(', ')} ms a move`)
   assert.ok(LayoutRules.fits, 'fits is what the ghost is checked by')
 })
+
+test('saved { draft } marks the state clean only while that draft is still the state\'s', () => {
+  const grab = { type: 'down', tile: T(1, 1), id: 'desk.0' }
+  let s = run(start(), grab, { type: 'up' }, { type: 'prop', patch: { c: [1] } })
+  const sent = s.draft
+  assert.equal(s.dirty, true)
+  // the debounced save was sent, then another edit came before it answered
+  s = run(s, { type: 'prop', patch: { c: [2] } })
+  s = run(s, { type: 'saved', draft: sent })
+  assert.equal(s.dirty, true, 'a newer edit stays dirty')
+  s = run(s, { type: 'saved', draft: s.draft })
+  assert.equal(s.dirty, false)
+  assert.equal(run(s, { type: 'saved' }).dirty, false)
+  s = run(s, { type: 'prop', patch: { c: [0] } }, { type: 'saved' })
+  assert.equal(s.dirty, true, 'no draft named: nothing is clean')
+})

@@ -556,6 +556,18 @@ function reachIssues(built, before, out) {
   return now;
 }
 
+// The event definitions a build holds, standing or hidden: once per Built (fits runs per mouse move).
+const EVENT_DEFS = new WeakMap();
+function eventDefsOf(built) {
+  let s = EVENT_DEFS.get(built);
+  if (!s) {
+    s = new Set();
+    for (const p of built.items) if (p.def.event) s.add(p.def.id);
+    for (const h of built.hidden) s.add(h.d);
+    EVENT_DEFS.set(built, s);
+  }
+  return s;
+}
 function fits(built, cand) {
   const out = [],
     def = Catalog.get(cand.d);
@@ -572,8 +584,7 @@ function fits(built, cand) {
     limits(n, null, out);
     if ((c.per.get(def.id) || 0) + 1 > Catalog.maxOf(def))
       out.push(issue('limit.item', null, null, { d: def.id, max: def.max }));
-    if (def.event && built.items.concat(built.hidden).some(p => (p.def ? p.def.id : p.d) === def.id))
-      out.push(issue('event.twice', null));
+    if (def.event && eventDefsOf(built).has(def.id)) out.push(issue('event.twice', null));
   }
   place(
     built,

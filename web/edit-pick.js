@@ -14,7 +14,8 @@
 //   raisedOf(built)    (x, y) => bool: the office's floor and the restroom block's, once per Built
 //   pickItem(built, view, sx, sy)  id | null: the item drawn front-most under the point: built.draw.nodes back to
 //                     front, the first item (or part) whose box (its footprint, nudge along, from its base up
-//                     def.height; widened by def.overhang columns) holds the point; then what the bake draws under
+//                     def.height; widened by def.overhang columns; a wall piece's and a pendant's as boxOf below says)
+//                     holds the point; then what the bake draws under
 //                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first. A box's
 //                     screen shape is the convex hull of the footprint raised by its height: the point is in it when
 //                     some height between base and top puts it on the footprint (no polygon built). Its base: a
@@ -63,37 +64,82 @@ function raisedOf(built) {
   return f;
 }
 
-// Per Built: each draw node's base z (NaN: not an item, never picked) and the bake's items (back to front).
-const PICK = new WeakMap();
+// Per Built: each draw node's pick box (B: x0, y0, x1, y1, z0, h, over; z0 NaN: not an item, never picked) and the
+// bake's items (back to front, each with its box in U).
+const PICK = new WeakMap(),
+  STRIDE = 7;
+// The box an item is picked by: its footprint (nudge along) from its base up def.height, as drawn. A piece hung on a
+// wall (layer mount; its node a line along its strip) is drawn high on the wall, standing a little off it: half a cell
+// deep, from 0.6 of its height to 4 px over it (the wall cabinet's sprite runs 38-51.5 px, the neon sign's 32.5-58). A
+// ceiling piece (the pendant) is picked by its shade only, round light.z (else just under its height), so it does not
+// cover what stands under it.
+function boxOf(B, o, n, p, raised, FZ) {
+  const { it, def } = p,
+    nx = it.nudge ? it.nudge[0] : 0,
+    ny = it.nudge ? it.nudge[1] : 0,
+    floor = raised(Math.floor(n.x0), Math.floor(n.y0)) ? FZ : 0;
+  let [x0, y0, x1, y1] = [n.x0 + nx, n.y0 + ny, n.x1 + nx, n.y1 + ny],
+    z0 = floor,
+    h = def.height;
+  if (def.layer === 'mount') {
+    if (y0 === y1) y1 += 0.5;
+    if (x0 === x1) x1 += 0.5;
+    [z0, h] = [floor + def.height * 0.6, def.height * 0.4 + 4];
+  } else if (def.layer === 'ceiling') [z0, h] = [floor + (def.light ? def.light.z - 8 : def.height - 12), 12];
+  else if (def.layer === 'top') {
+    // a top piece stands on its host's top (web/office-draw-paint.js: surface.z, else its height); its art (the
+    // espresso machine, the grinder: under half a cell) is far smaller than its cells, so it is picked by 0.6 of them
+    // from where its art starts, and the counter under it stays pickable
+    const host = n.host && n.host.ref && n.host.ref.def;
+    if (host) z0 += host.surface ? host.surface.z : host.height;
+    [x1, y1] = [x0 + (x1 - x0) * 0.6, y0 + (y1 - y0) * 0.6];
+  }
+  B[o] = x0;
+  B[o + 1] = y0;
+  B[o + 2] = x1;
+  B[o + 3] = y1;
+  B[o + 4] = z0;
+  B[o + 5] = h;
+  B[o + 6] = def.layer === 'mount' || def.layer === 'ceiling' ? 0 : def.overhang || 0;
+}
 function pickOf(built) {
   let c = PICK.get(built);
   if (c) return c;
   const nodes = built.draw.nodes,
     raised = raisedOf(built),
     FZ = built.legacy.FLOOR_Z,
-    base = new Float64Array(nodes.length),
+    B = new Float64Array(nodes.length * STRIDE),
     drawn = new Set();
   nodes.forEach((n, i) => {
     const p = n.ref;
-    if (!p || !p.it || !p.def || (n.kind !== 'item' && n.kind !== 'part') || n.wall) return (base[i] = NaN);
+    if (!p || !p.it || !p.def || (n.kind !== 'item' && n.kind !== 'part')) return (B[i * STRIDE + 4] = NaN);
     drawn.add(p.it.id);
-    // a top piece stands on its host's top (web/office-draw-paint.js: surface.z, else its height)
-    const host = p.def.layer === 'top' && n.host && n.host.ref && n.host.ref.def,
-      top = host ? (host.surface ? host.surface.z : host.height) : 0;
-    base[i] = top + (raised(n.x0, n.y0) ? FZ : 0);
+    boxOf(B, i * STRIDE, n, p, raised, FZ);
   });
   // flat and low items are in the bake, under every node; the default's blockers and the scenery are not items to pick
-  const under = built.items.filter(
-    p => !drawn.has(p.it.id) && !p.it.hide && !p.it.at && p.def.layer !== 'scenery' && p.def.id !== 'blocker',
-  );
-  c = { base, under: under.reverse(), raised, FZ };
+  const under = built.items
+    .filter(p => !drawn.has(p.it.id) && !p.it.hide && !p.it.at && p.def.layer !== 'scenery' && p.def.id !== 'blocker')
+    .reverse();
+  const U = new Float64Array(under.length * STRIDE);
+  under.forEach((p, i) => {
+    const [w, h] = p.it.f ? [p.def.size[1], p.def.size[0]] : p.def.size;
+    boxOf(U, i * STRIDE, { x0: p.it.x, y0: p.it.y, x1: p.it.x + w, y1: p.it.y + h }, p, raised, FZ);
+  });
+  c = { B, U, under };
   PICK.set(built, c);
   return c;
 }
 
 // Is the scene point (px, py) inside the box [x0, x1) x [y0, y1) raised from z0 to z0 + h, over columns widened by
 // `over`? u = x - y is the screen column; at height z the point is on cell row v = x + y = (py - OY + z) / 8.
-function inBox(px, py, OX, OY, x0, y0, x1, y1, z0, h, over) {
+function inBox(px, py, OX, OY, B, o) {
+  const x0 = B[o],
+    y0 = B[o + 1],
+    x1 = B[o + 2],
+    y1 = B[o + 3],
+    z0 = B[o + 4],
+    h = B[o + 5],
+    over = B[o + 6];
   const u = (px - OX) / TW;
   if (u < x0 - y1 - over || u > x1 - y0 + over) return false;
   const uc = Math.max(x0 - y1, Math.min(x1 - y0, u)),
@@ -105,29 +151,17 @@ function inBox(px, py, OX, OY, x0, y0, x1, y1, z0, h, over) {
 }
 
 function pickItem(built, view, sx, sy) {
-  const c = pickOf(built),
+  const { B, U, under } = pickOf(built),
     nodes = built.draw.nodes,
     { OX, OY } = built.frame;
   toScene(sx, sy, view, PT);
-  const [px, py] = PT;
+  const px = PT[0],
+    py = PT[1];
   for (let i = nodes.length - 1; i >= 0; i--) {
-    const z0 = c.base[i];
-    if (z0 !== z0) continue;
-    const n = nodes[i],
-      { it, def } = n.ref,
-      nx = it.nudge ? it.nudge[0] : 0,
-      ny = it.nudge ? it.nudge[1] : 0;
-    if (inBox(px, py, OX, OY, n.x0 + nx, n.y0 + ny, n.x1 + nx, n.y1 + ny, z0, def.height, def.overhang || 0))
-      return it.id;
+    const o = i * STRIDE;
+    if (B[o + 4] === B[o + 4] && inBox(px, py, OX, OY, B, o)) return nodes[i].ref.it.id;
   }
-  for (let i = 0; i < c.under.length; i++) {
-    const { it, def } = c.under[i],
-      f = def.size,
-      [w, h] = it.f ? [f[1], f[0]] : f,
-      x0 = it.x + (it.nudge ? it.nudge[0] : 0),
-      y0 = it.y + (it.nudge ? it.nudge[1] : 0);
-    if (inBox(px, py, OX, OY, x0, y0, x0 + w, y0 + h, c.raised(it.x, it.y) ? c.FZ : 0, def.height, 0)) return it.id;
-  }
+  for (let i = 0; i < under.length; i++) if (inBox(px, py, OX, OY, U, i * STRIDE)) return under[i].it.id;
   return null;
 }
 

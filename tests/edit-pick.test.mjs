@@ -68,8 +68,10 @@ test('the office floor answers at z 8, the lawn at z 0', () => {
 // the screen point at the middle of an item's drawn box
 const middle = (b, id, view, up = 0.5) => {
   const { it, def } = b.byId.get(id),
-    [w, h] = it.f ? [def.size[1], def.size[0]] : def.size
-  return EditPick.tileToScreen(it.x + w / 2, it.y + h / 2, (raised(it.x, it.y) ? 8 : 0) + def.height * up, view)
+    [w, h] = it.f ? [def.size[1], def.size[0]] : def.size,
+    [nx, ny] = it.nudge || [0, 0]
+  const z = (raised(it.x, it.y) ? 8 : 0) + def.height * up
+  return EditPick.tileToScreen(it.x + nx + w / 2, it.y + ny + h / 2, z, view)
 }
 
 test('the middle of desk.0 picks desk.0; a pot standing in front of the desk wins over it', () => {
@@ -110,4 +112,25 @@ test('a pick and a cell under the pointer cost well under 0.3 ms on heavy()', ()
   }
   per.sort((a, c) => a - c)
   assert.ok(per[0] < 0.1, `${per.map(v => v.toFixed(4)).join(', ')} ms a move`)
+})
+
+test('the pantry: wall pieces, pendants, the counter and what stands on it are picked where they are drawn', () => {
+  for (const [tx, ty] of CAMS) {
+    const view = viewOf(1.3478260869565217, 2.5, tx, ty),
+      at = (x, y, z) => EditPick.pickItem(built, view, ...EditPick.tileToScreen(x, y, z, view))
+    // the wall cabinet's sprite (38-51.5 px up the back wall, from x 21.45) and the neon sign's (40-52, from 23.6)
+    assert.equal(at(22.45, 0.2, 8 + 45), 'pantry.wallcab')
+    assert.equal(at(25.05, 0.05, 8 + 46), 'pantry.neon')
+    // each pendant's shade, round light.z 32 at its art's middle
+    assert.equal(at(22.3, 2.85, 8 + 32), 'pantry.pendant.0')
+    assert.equal(at(24.1, 2.85, 8 + 32), 'pantry.pendant.1')
+    // under the pendants the bar island; along the back the fridge and the counter
+    for (const id of ['pantry.island', 'pantry.fridge', 'pantry.cabinet.0'])
+      assert.equal(EditPick.pickItem(built, view, ...middle(built, id, view)), id, id)
+    // the espresso machine and the grinder on the counter's top (14 px), at their art's middle
+    for (const id of ['pantry.espresso', 'pantry.grinder']) {
+      const { it, def } = built.byId.get(id)
+      assert.equal(at(it.x + it.nudge[0] + 0.3, it.y + it.nudge[1] + 0.3, 8 + 14 + def.height / 2), id, id)
+    }
+  }
 })
