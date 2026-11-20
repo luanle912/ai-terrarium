@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // A pure catalogue: loaded here with no React and no document on globalThis.
 assert.equal(globalThis.React, undefined)
 assert.equal(globalThis.document, undefined)
-const { Catalog } = await import('../web/catalog.js')
+const { Catalog, resetCatalogForTest } = await import('../web/catalog.js')
 const { ItemPaint } = await import('../web/item-paint.js')
 
 const def = (id, over = {}) => ({
@@ -15,7 +15,7 @@ const def = (id, over = {}) => ({
 })
 // Registers the defs in a fresh catalogue and returns its problems.
 const problemsOf = (...defs) => {
-  Catalog.reset()
+  resetCatalogForTest()
   Catalog.register(defs)
   return Catalog.problems()
 }
@@ -139,4 +139,17 @@ test('the painter registry: register, get, missing, no second registration', () 
   assert.deepEqual(ItemPaint.missing(['t.painted', 't.unpainted']), ['t.unpainted'])
   assert.throws(() => ItemPaint.register('t.painted', fn), /t\.painted/)
   assert.throws(() => ItemPaint.register('t.x', 'no'), /function/)
+})
+
+// Plan row B6: the server's checker imports the catalogue, so emptying it is no method of Catalog; only tests call
+// resetCatalogForTest.
+test('Catalog has no reset; nothing but the tests calls resetCatalogForTest', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  assert.equal('reset' in Catalog, false)
+  const root = new URL('..', import.meta.url).pathname
+  const files = ['server.js', ...['web', 'lib', 'tools', 'hub'].flatMap(d => fs.readdirSync(path.join(root, d),
+    { recursive: true }).map(f => path.join(d, String(f))))].filter(f => /\.(m?js)$/.test(f))
+  const callers = files.filter(f => fs.readFileSync(path.join(root, f), 'utf8').includes('resetCatalogForTest'))
+  assert.deepEqual(callers, [path.join('web', 'catalog.js')])
 })

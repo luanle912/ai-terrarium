@@ -200,3 +200,90 @@ test('adopting that throws: said once, the island shown before is adopted again,
     await settle()
     assert.equal(host.asked.length, 1)
   })
+
+// GĐ2 Task 11: the editor's writes. Each carries this tab's id, kept in sessionStorage['terrarium.tab'].
+function writer(answers, storage = new Map()) {
+  const host = { adopted: [], asked: [], after: 0, layoutAdopted() { this.after++ } }
+  const fetch = async (url, opts) => {
+    host.asked.push({ url, opts, body: opts.body ? JSON.parse(opts.body) : null })
+    const a = answers.shift()
+    if (a instanceof Error) throw a
+    return { ok: a.status === 200, status: a.status, json: async () => a.body }
+  }
+  const store = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) }
+  LayoutSync.start(host, { adopt: L => host.adopted.push(L), fetch, warn: () => {}, storage: store })
+  return host
+}
+
+test('the tab id: made once with crypto.randomUUID(), kept in sessionStorage, read back after a reload', () => {
+  const storage = new Map()
+  const a = writer([], storage)
+  const id = LayoutSync.tab(a)
+  assert.match(id, /^[0-9a-f-]{36}$/)
+  assert.equal(LayoutSync.tab(a), id)
+  assert.equal(storage.get('terrarium.tab'), id)
+  assert.equal(LayoutSync.tab(writer([], storage)), id, 'a reload of the same tab')
+  assert.notEqual(LayoutSync.tab(writer([])), id, 'another tab')
+  storage.set('terrarium.tab', 'bad id!')
+  assert.notEqual(LayoutSync.tab(writer([], storage)), 'bad id!')
+})
+
+test('save: PUT /api/layout to the snapshots\' server with the header and the tab; ok adopts what was sent', async () => {
+  const doc = moved()
+  const host = writer([{ status: 200, body: { rev: 0, layout: null } }, { status: 200, body: { ok: true, rev: 4 } }])
+  LayoutSync.receive(host, { layoutRev: 0 }, 'http://localhost:1/api/layout')
+  await settle()
+  const r = await LayoutSync.save(host, doc, 3)
+  assert.deepEqual(r, { ok: true, rev: 4 })
+  const put = host.asked[1]
+  assert.equal(put.url, 'http://localhost:1/api/layout')
+  assert.equal(put.opts.method, 'PUT')
+  assert.equal(put.opts.headers['X-Terrarium'], 'layout')
+  assert.deepEqual(put.body, { baseRev: 3, layout: doc, tab: LayoutSync.tab(host) })
+  assert.deepEqual(SceneLayout.doc(), doc)
+  assert.equal(host.adopted.at(-1), SceneLayout.built().legacy)
+  assert.equal(host.layoutSync.seen, 4)
+  LayoutSync.receive(host, { layoutRev: 4 }, 'http://localhost:1/api/layout')
+  await settle()
+  assert.equal(host.asked.length, 2, 'the snapshot with the saved rev fetches nothing')
+})
+
+test('save: 409 is a conflict (or taken, when another tab holds the draft); 422 its issues; 500 rejects', async () => {
+  const host = writer([
+    { status: 409, body: { ok: false, status: 409, rev: 7 } },
+    { status: 409, body: { ok: false, status: 409, rev: 0, editor: 'B', at: 5 } },
+    { status: 422, body: { ok: false, status: 422, issues: [{ code: 'fit.overlap' }] } },
+    { status: 500, body: null },
+  ])
+  const before = host.adopted.length
+  assert.deepEqual(await LayoutSync.save(host, D, 0), { conflict: 7 })
+  assert.deepEqual(await LayoutSync.save(host, D, 0), { taken: { editor: 'B', at: 5 } })
+  assert.deepEqual(await LayoutSync.save(host, D, 0), { issues: [{ code: 'fit.overlap' }] })
+  await assert.rejects(LayoutSync.save(host, D, 0), /500/)
+  assert.equal(host.adopted.length, before, 'nothing adopted')
+  assert.equal(host.asked[0].url, '/api/layout', 'before any snapshot: the page\'s own server')
+})
+
+test('saveDraft and dropDraft: the draft route, take passed on; 409 is taken by another tab', async () => {
+  const host = writer([
+    { status: 200, body: { ok: true, at: 11 } },
+    { status: 409, body: { ok: false, status: 409, editor: 'B', at: 12 } },
+    { status: 200, body: { ok: true, at: 13 } },
+    { status: 409, body: { ok: false, status: 409, editor: 'B', at: 12 } },
+    { status: 200, body: { ok: true } },
+  ])
+  assert.deepEqual(await LayoutSync.saveDraft(host, D, 2), { ok: true, at: 11 })
+  assert.deepEqual(await LayoutSync.saveDraft(host, D, 2), { taken: { editor: 'B', at: 12 } })
+  assert.deepEqual(await LayoutSync.saveDraft(host, D, 2, { take: true }), { ok: true, at: 13 })
+  assert.deepEqual(await LayoutSync.dropDraft(host), { taken: { editor: 'B', at: 12 } })
+  assert.deepEqual(await LayoutSync.dropDraft(host), { ok: true })
+  const tab = LayoutSync.tab(host)
+  assert.deepEqual(host.asked.map(a => [a.opts.method, a.url]), [
+    ['PUT', '/api/layout/draft'], ['PUT', '/api/layout/draft'], ['PUT', '/api/layout/draft'],
+    ['DELETE', '/api/layout/draft'], ['DELETE', '/api/layout/draft'],
+  ])
+  assert.deepEqual(host.asked[0].body, { baseRev: 2, layout: D, take: false, tab })
+  assert.equal(host.asked[2].body.take, true)
+  assert.deepEqual(host.asked[4].body, { tab })
+  assert.equal(host.adopted.length, 0, 'a draft is never adopted')
+})

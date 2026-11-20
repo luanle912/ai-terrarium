@@ -69,12 +69,13 @@ function maxOf(d) {
   return def && Number.isInteger(def.max) ? def.max : Infinity;
 }
 const registerCover = kinds => kinds.forEach(k => COVER.add(k));
-// Test support: empties the catalogue (definitions and cover), never called by the game.
-const reset = () => {
+// Test support only: empties the catalogue (definitions and cover). Not on Catalog, which the page and the server's
+// checker (lib/layout-check-worker.mjs) use: no game or server code may call it (tests/catalog.test.mjs pins that).
+export function resetCatalogForTest() {
   defs = [];
   byId = new Map();
   COVER.clear();
-};
+}
 
 // The cells of the mask as [dx, dy, ch]; row = y, column = x.
 const cellsOf = d => {
@@ -159,7 +160,6 @@ export const Catalog = {
   placeable,
   maxOf,
   registerCover,
-  reset,
   COVER,
   LIMITS,
   ANIMALS,

@@ -1,6 +1,7 @@
 // GET /api/layout and the snapshot's layoutRev (docs/specs/2026-11-20-island-builder-design.md §8). The route is
-// guarded as /api/settings is (our own origin and the X-Terrarium header); phase 1 opens no PUT. The server is only
-// ever run on a free port with a temporary HOME, no hub and no `claude` CLI.
+// guarded as /api/settings is (our own origin and the X-Terrarium header); the writes are in
+// tests/server-layout-put.test.mjs. The server is only ever run on a free port with a temporary HOME, no hub and no
+// `claude` CLI.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -31,7 +32,7 @@ function request(port, { method = 'GET', path: p = '/', headers = {} } = {}) {
   })
 }
 
-test('GET /api/layout: 403 without the X-Terrarium header or from another origin, 200 with it; PUT stays closed',
+test('GET /api/layout: 403 without the X-Terrarium header or from another origin, 200 with it; an empty PUT is 400',
   async () => {
     const dir = tmpDir()
     fs.writeFileSync(path.join(dir, FILE), JSON.stringify({ rev: 3, savedAt: 1, layout: D }))
@@ -53,9 +54,10 @@ test('GET /api/layout: 403 without the X-Terrarium header or from another origin
       assert.equal(ok.status, 200)
       assert.equal(ok.headers['cache-control'], 'no-store')
       assert.deepEqual(JSON.parse(ok.body), { rev: 3, layout: D })
+      // GĐ2 Task 11 opens PUT (tests/server-layout-put.test.mjs): a PUT with no body is a bad request
       const put = await request(port, { method: 'PUT', path: '/api/layout',
         headers: { ...host, 'x-terrarium': 'layout' } })
-      assert.equal(put.status, 405)
+      assert.equal(put.status, 400)
     } finally {
       await new Promise(r => srv.close(r))
     }

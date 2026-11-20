@@ -165,6 +165,25 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date
   };
 }
 
+// The routes that write the layout (lib/layout-store.js), their tab ids and the largest body they read.
+const LAYOUT_WRITES = { 'PUT /api/layout': 'put', 'PUT /api/layout/draft': 'draft', 'DELETE /api/layout/draft': 'drop' };
+const { TAB_RE: LAYOUT_TAB_RE, MAX_BODY: MAX_LAYOUT_BODY } = require('./lib/layout-store.js');
+// The whole body as one Buffer, or null as soon as it is over max bytes (the rest is not kept).
+function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    const parts = [];
+    let n = 0, over = false;
+    req.on('data', d => {
+      if (over) return;
+      n += d.length;
+      if (n > max) { over = true; parts.length = 0; resolve(null); return; }
+      parts.push(d);
+    });
+    req.on('end', () => { if (!over) resolve(Buffer.concat(parts)); });
+    req.on('error', reject);
+  });
+}
+
 function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -190,7 +209,39 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
       });
       return;
     }
-    // The layout document, read-only in phase 1 (no PUT yet): guarded as /api/settings is.
+    // The editor's writes (lib/layout-store.js): Done, its draft, the draft dropped. Guarded as /api/settings is (our
+    // own origin, X-Terrarium: layout); a body over the layout's MAX_BYTES is refused (413) before it is parsed.
+    //   PUT /api/layout { baseRev, layout, tab }             200 { ok, rev, issues? } | 409 { rev, editor? } | 422
+    //   PUT /api/layout/draft { baseRev, layout, tab, take? } 200 { ok, at } | 409 { editor, at } | 422
+    //   DELETE /api/layout/draft { tab }                     200 { ok } | 409 { editor, at }
+    // 400 a body that is not one of these; 500 the store not loaded, the file not written or the rules not run.
+    const write = LAYOUT_WRITES[req.method + ' ' + route];
+    if (write) {
+      if (!joinRequestAllowed(req, port, allowedHosts, 'layout')) { res.writeHead(403); res.end('Forbidden'); return; }
+      const json = (status, body) => {
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(body));
+      };
+      const tooLarge = () => { res.writeHead(413, { Connection: 'close' }); res.end('Payload Too Large'); };
+      if (+req.headers['content-length'] > MAX_LAYOUT_BODY) { tooLarge(); return; }
+      readBody(req, MAX_LAYOUT_BODY).then(async buf => {
+        if (!buf) return tooLarge();
+        let b = null;
+        try { b = JSON.parse(buf.toString('utf8')); } catch {}
+        const bad = () => json(400, { ok: false });
+        if (!b || typeof b !== 'object' || Array.isArray(b) || typeof b.tab !== 'string' || !LAYOUT_TAB_RE.test(b.tab)) return bad();
+        const base = Number.isInteger(b.baseRev) && b.baseRev >= 0, doc = b.layout;
+        const isDoc = doc !== null && typeof doc === 'object' && !Array.isArray(doc);
+        if (write !== 'drop' && !(base && (isDoc || (write === 'put' && doc === null)))) return bad();
+        const st = await layout();
+        const r = write === 'put' ? await st.put(doc, b.baseRev, { tab: b.tab })
+          : write === 'draft' ? await st.putDraft(doc, { tab: b.tab, baseRev: b.baseRev, take: b.take === true })
+          : st.dropDraft(b.tab);
+        json(r.ok ? 200 : r.status, r);
+      }).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end('error'); } });
+      return;
+    }
+    // The layout document (and the draft, if any): guarded as /api/settings is.
     if (route === '/api/layout' && (req.method === 'GET' || req.method === 'HEAD')) {
       if (!joinRequestAllowed(req, port, allowedHosts, 'layout')) { res.writeHead(403); res.end('Forbidden'); return; }
       Promise.resolve().then(() => layout())

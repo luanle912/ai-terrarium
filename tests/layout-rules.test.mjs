@@ -11,7 +11,7 @@ const { LayoutReach } = loadWeb('layout-reach');
 const { LayoutBuild } = loadWeb('layout-build');
 const { LayoutDefault } = loadWeb('layout-default');
 const { LayoutOps } = loadWeb('layout-ops');
-const { Catalog } = loadWeb('catalog');
+const { Catalog, resetCatalogForTest } = loadWeb('catalog');
 const { item } = loadWeb('catalog-item');
 
 const D = LayoutDefault.make();
@@ -160,7 +160,7 @@ test('fit.frame: what would rise past the frame', () => {
     assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'test.tower', x: 20, y: -5 })), ['fit.frame']);
     assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'tree', x: 20, y: -5 })), []);
   } finally {
-    Catalog.reset();
+    resetCatalogForTest();
     for (const m of ['catalog-office', 'catalog-pantry', 'catalog-outdoor', 'catalog-blocks', 'catalog-scenery'])
       Catalog.register(Object.values(loadWeb(m)).find(Array.isArray));
     Catalog.register(loadWeb('catalog-event').EVENT_DEFS);
@@ -502,7 +502,7 @@ test('limit.item: every placeable definition has its own max; the 13th bench is 
   try {
     assert.ok(Catalog.problems().some(p => p.startsWith('test.nomax') && /max/.test(p)));
   } finally {
-    Catalog.reset();
+    resetCatalogForTest();
     for (const m of ['catalog-office', 'catalog-pantry', 'catalog-outdoor', 'catalog-blocks', 'catalog-scenery'])
       Catalog.register(Object.values(loadWeb(m)).find(Array.isArray));
     Catalog.register(loadWeb('catalog-event').EVENT_DEFS);

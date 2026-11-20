@@ -99,7 +99,7 @@ test('a 300 KB document is over MAX_BYTES: reset-bad on read, 422 on put', async
   const s = await createLayoutStore(dir)
   assert.equal(s.get().layout, null)
   assert.equal(s.notice(), 'reset-bad')
-  const r = s.put(big, 0)
+  const r = await s.put(big, 0)
   assert.equal(r.status, 422)
   assert.ok(r.issues.some(e => /MAX_BYTES/.test(e)))
 })
@@ -125,11 +125,11 @@ test('two backups in the same millisecond do not overwrite each other', async ()
 test('put: compare-and-set on baseRev, checked, written whole with mode 0600, the previous one kept', async () => {
   const dir = tmpDir()
   const s = await createLayoutStore(dir)
-  assert.deepEqual(s.put(D, 3), { ok: false, status: 409, rev: 0 })
-  const bad = s.put({ ...D, size: 'xl' }, 0)
+  assert.deepEqual(await s.put(D, 3), { ok: false, status: 409, rev: 0 })
+  const bad = await s.put({ ...D, size: 'xl' }, 0)
   assert.equal(bad.status, 422)
   assert.ok(bad.issues.length)
-  assert.deepEqual(s.put(D, 0), { ok: true, rev: 1 })
+  assert.deepEqual(await s.put(D, 0), { ok: true, rev: 1 })
   assert.deepEqual(s.get(), { rev: 1, layout: D })
   const file = path.join(dir, FILE)
   assert.equal(fs.statSync(file).mode & 0o777, 0o600)
@@ -139,7 +139,7 @@ test('put: compare-and-set on baseRev, checked, written whole with mode 0600, th
   assert.deepEqual(onDisk.layout, D)
   const moved = structuredClone(D)
   moved.items.find(i => i.d === 'desk').x += 1
-  assert.deepEqual(s.put(moved, 1), { ok: true, rev: 2 })
+  assert.deepEqual(await s.put(moved, 1), { ok: true, rev: 2 })
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.prev.json'), 'utf8')).layout, D)
   assert.equal(fs.statSync(path.join(dir, 'island-layout.prev.json')).mode & 0o777, 0o600)
   assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')), [], 'no temp file left')
@@ -152,7 +152,7 @@ test('a put clears the notice of a reset file', async () => {
   write(dir, '{')
   const s = await createLayoutStore(dir)
   assert.equal(s.notice(), 'reset-bad')
-  assert.deepEqual(s.put(D, 0), { ok: true, rev: 1 })
+  assert.deepEqual(await s.put(D, 0), { ok: true, rev: 1 })
   assert.equal(s.notice(), null)
   assert.deepEqual(s.get(), { rev: 1, layout: D })
 })
@@ -246,7 +246,7 @@ test('a write tightens a loose config dir to 0700 and a loose file to 0600, and 
   fs.chmodSync(path.join(dir, FILE), 0o644)
   const told = []
   const s = await createLayoutStore(dir, { warn: m => told.push(m) })
-  assert.deepEqual(s.put(D, 1), { ok: true, rev: 2 })
+  assert.deepEqual(await s.put(D, 1), { ok: true, rev: 2 })
   assert.equal(fs.statSync(dir).mode & 0o777, 0o700)
   assert.equal(fs.statSync(path.join(dir, FILE)).mode & 0o777, 0o600)
   assert.ok(told.some(m => /tightened .* from 755 to 700/.test(m)), JSON.stringify(told))
@@ -272,4 +272,157 @@ test('retryingLoader: success kept; a failure retried on the next ask after the 
   t = 99999
   assert.equal(await get(), 'store', 'a store loaded is kept')
   assert.equal(calls, 2)
+})
+
+// GĐ2 Task 11: the editor's Done (put), its draft and the lock that keeps one tab building at a time.
+const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'))
+const DRAFT_FILE = 'island-layout.draft.json'
+const twoDesks = () => {
+  const d = structuredClone(D)
+  d.items.push({ ...structuredClone(d.items.find(i => i.id === 'desk.0')), id: 'desk.on.desk' })
+  return d
+}
+const movedDesk = () => {
+  const d = structuredClone(D)
+  d.items.find(i => i.d === 'desk').x += 1
+  return d
+}
+
+test('put with the right baseRev: rev + 1, the file before it in prev, the draft removed', async () => {
+  const dir = tmpDir()
+  write(dir, saved(4, D))
+  const s = await createLayoutStore(dir)
+  assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'A', baseRev: 4 }), { ok: true, at: s.draft().at })
+  assert.ok(fs.existsSync(path.join(dir, DRAFT_FILE)))
+  const before = fs.readFileSync(path.join(dir, FILE))
+  assert.deepEqual(await s.put(movedDesk(), 4, { tab: 'A' }), { ok: true, rev: 5 })
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'island-layout.prev.json')), before)
+  assert.equal(fs.existsSync(path.join(dir, DRAFT_FILE)), false, 'the draft is gone')
+  assert.equal(s.draft(), null)
+  assert.deepEqual(s.get(), { rev: 5, layout: movedDesk() })
+  assert.deepEqual(await s.put(D, 4, { tab: 'A' }), { ok: false, status: 409, rev: 5 }, 'an old baseRev')
+  assert.equal(s.rev(), 5)
+})
+
+test('put: a desk on a desk is refused 422 fit.overlap, nothing written', async () => {
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir)
+  const r = await s.put(twoDesks(), 0, { tab: 'A' })
+  assert.equal(r.status, 422)
+  assert.ok(r.issues.some(i => i.code === 'fit.overlap' && i.cls === 'reject'), JSON.stringify(r.issues))
+  assert.ok(r.issues.every(i => i.cls !== 'warn'), 'only what refuses it')
+  assert.equal(fs.existsSync(path.join(dir, FILE)), false)
+  assert.equal(s.rev(), 0)
+  assert.equal((await s.putDraft(twoDesks(), { tab: 'A', baseRev: 0 })).status, 422, 'a draft may not hold it either')
+})
+
+test('pending is refused for the live layout and allowed in a draft; warnings are saved and returned', async () => {
+  let issues = []
+  const s = await createLayoutStore(tmpDir(), { check: async () => issues })
+  issues = [{ code: 'reach.lost', cls: 'pending', id: 'desk.0' }, { code: 'warn.noDesk', cls: 'warn', id: null }]
+  assert.deepEqual(await s.put(D, 0, { tab: 'A' }), { ok: false, status: 422, issues: [issues[0]] })
+  assert.equal((await s.putDraft(D, { tab: 'A', baseRev: 0 })).ok, true)
+  issues = [issues[1]]
+  assert.deepEqual(await s.put(D, 0, { tab: 'A' }), { ok: true, rev: 1, issues })
+})
+
+test('a schema error is 422 with its message; a checker that fails is 500; null puts the default back', async () => {
+  let fail = false
+  const s = await createLayoutStore(tmpDir(), { check: async () => { if (fail) throw new Error('down'); return [] } })
+  const r = await s.put({ ...D, size: 'xl' }, 0, { tab: 'A' })
+  assert.equal(r.status, 422)
+  assert.ok(r.issues.every(e => typeof e === 'string'))
+  fail = true
+  assert.deepEqual(await s.put(D, 0, { tab: 'A' }), { ok: false, status: 500 })
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: false, status: 500 })
+  assert.deepEqual(await s.put(null, 0, { tab: 'A' }), { ok: true, rev: 1 }, 'null is not checked')
+  assert.deepEqual(s.get(), { rev: 1, layout: null })
+})
+
+test('two puts on the same baseRev at once: one is saved, the other 409', async () => {
+  const s = await createLayoutStore(tmpDir())
+  const [a, b] = await Promise.all([s.put(D, 0, { tab: 'A' }), s.put(movedDesk(), 0, { tab: 'A' })])
+  assert.deepEqual([a, b].map(r => r.ok).sort(), [false, true])
+  assert.deepEqual([a, b].find(r => !r.ok), { ok: false, status: 409, rev: 1 })
+})
+
+test('the lock: A drafts, B without take 409 { editor: A }; B takes; A refused; after 60 s anyone takes it', async () => {
+  let t = 1_000_000
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir, { now: () => t })
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: true, at: t })
+  const f = path.join(dir, DRAFT_FILE)
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600)
+  assert.deepEqual(readJson(f), { editor: 'A', at: t, baseRev: 0, layout: D })
+  assert.deepEqual(s.draft(), { layout: D, baseRev: 0, editor: 'A', at: t })
+  assert.deepEqual(s.get().draft, s.draft(), 'GET carries the draft')
+  t += 1000
+  assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 }), { ok: false, status: 409, editor: 'A',
+    at: t - 1000 })
+  assert.deepEqual(s.dropDraft('B'), { ok: false, status: 409, editor: 'A', at: t - 1000 }, 'nor may B drop it')
+  assert.deepEqual(await s.put(movedDesk(), 0, { tab: 'B' }), { ok: false, status: 409, rev: 0, editor: 'A',
+    at: t - 1000 }, 'nor save over it')
+  assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0, take: true }), { ok: true, at: t })
+  assert.equal(s.draft().editor, 'B')
+  t += 1000
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: false, status: 409, editor: 'B', at: t - 1000 },
+    'the tab taken over: its next save is refused')
+  assert.equal((await s.put(D, 0, { tab: 'A' })).status, 409)
+  assert.deepEqual(s.draft().layout, movedDesk(), "B's draft stands")
+  // B goes quiet: 60 s after its last save the lock is anyone's
+  t += 59_000 - 1
+  assert.equal((await s.putDraft(D, { tab: 'A', baseRev: 0 })).status, 409, 'not yet at 59.999 s')
+  t += 1
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: true, at: t }, 'no take needed')
+  assert.equal(s.draft().editor, 'A')
+  // a fresh store (the server started again) reads the draft back
+  assert.deepEqual((await createLayoutStore(dir, { now: () => t })).draft(), s.draft())
+  assert.deepEqual(s.dropDraft('A'), { ok: true })
+  assert.equal(fs.existsSync(f), false)
+  assert.deepEqual(s.dropDraft('A'), { ok: true }, 'no draft: nothing to drop')
+})
+
+test('a take only wins over the lock it saw: a third tab taking meanwhile is not overwritten', async () => {
+  let release
+  const gate = new Promise(r => (release = r))
+  let slow = false
+  const s = await createLayoutStore(tmpDir(), { check: async () => { if (slow) await gate; return [] } })
+  await s.putDraft(D, { tab: 'A', baseRev: 0 })
+  slow = true
+  const b = s.putDraft(D, { tab: 'B', baseRev: 0, take: true })
+  slow = false
+  assert.equal((await s.putDraft(D, { tab: 'C', baseRev: 0, take: true })).ok, true)
+  release()
+  assert.equal((await b).status, 409)
+  assert.equal((await b).editor, 'C')
+})
+
+test('a draft file that does not read as one is no draft, and the next save replaces it', async () => {
+  const dir = tmpDir()
+  fs.writeFileSync(path.join(dir, DRAFT_FILE), '{"editor": "A", "at": 1', { mode: 0o600 })
+  const s = await createLayoutStore(dir)
+  assert.equal(s.draft(), null)
+  assert.deepEqual(s.get(), { rev: 0, layout: null })
+  assert.equal((await s.putDraft(D, { tab: 'B', baseRev: 0 })).ok, true)
+  assert.equal(s.draft().editor, 'B')
+})
+
+// Phase-1 review: repairModes looks at a link itself (lstat) and never chmods what it points to.
+test('repairModes leaves a symbolic link and its target alone', () => {
+  const { repairModes } = require('../lib/terrarium-config.js')
+  const tmp = tmpDir(), outside = path.join(tmp, 'outside'), dir = path.join(tmp, 'cfg')
+  fs.mkdirSync(outside, { mode: 0o755 })
+  fs.chmodSync(outside, 0o755)
+  fs.writeFileSync(path.join(outside, 'target.json'), '{}', { mode: 0o644 })
+  fs.chmodSync(path.join(outside, 'target.json'), 0o644)
+  fs.mkdirSync(dir, { mode: 0o700 })
+  fs.symlinkSync(path.join(outside, 'target.json'), path.join(dir, 'f.json'))
+  const told = []
+  repairModes(dir, path.join(dir, 'f.json'), m => told.push(m))
+  const linkDir = path.join(tmp, 'linked-cfg')
+  fs.symlinkSync(outside, linkDir)
+  repairModes(linkDir, path.join(linkDir, 'none.json'), m => told.push(m))
+  assert.equal(fs.statSync(path.join(outside, 'target.json')).mode & 0o777, 0o644, 'a linked file')
+  assert.equal(fs.statSync(outside).mode & 0o777, 0o755, 'a linked dir')
+  assert.deepEqual(told, [])
 })
