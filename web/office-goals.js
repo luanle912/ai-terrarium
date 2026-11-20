@@ -76,6 +76,8 @@ mixin(
         a.idleSpot = null;
         a.wcDone = false;
       } else if (!a.leaving) {
+        // An index from an earlier layout is never read (spots are numbered again on each build): pick again.
+        if (a.idleSpot != null && !IDLE_SPOTS[a.idleSpot]) a.idleSpot = null;
         const taken = new Set(
           this.agents
             .filter(o => o !== a && !o.leaving && o.status === 'idle' && o.idleSpot != null)
@@ -131,7 +133,8 @@ mixin(
     // A new layout was adopted (web/layout-sync.js). A desk index the layout no longer has is never kept: its owner
     // takes a free desk (and walks there), or with none left leaves ('no-desk': not brought back while the session
     // lasts), and so do the sub-agents of one who leaves. Whoever sits or sleeps at a desk is put where it now stands;
-    // whoever is on the way somewhere finds the way again over the new grid.
+    // whoever is on the way somewhere finds the way again over the new grid. Idle spots are numbered again on each
+    // build (web/build-spots.js), so whoever is not at a desk lets go of the spot they held and picks again.
     layoutAdopted() {
       const away = a => {
         a.sleeping = a.seated = false;
@@ -161,6 +164,11 @@ mixin(
         else {
           a.goalKey = null;
           a.path = [];
+          a.idleSpot = null;
+          a.actNow = null;
+          a.wcIn = false;
+          a.wcT = 0;
+          a.stool = false;
         }
       }
     }
