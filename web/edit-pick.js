@@ -32,8 +32,8 @@
 //                     being dragged) of the front-most host (an item with a surface) whose pick box holds the point,
 //                     else the nearest free slot of any host within SNAP scene px; null for no such slot or a d not
 //                     'top'. The answer is one of slots(built)'s records (no allocation per call); O(hosts) per call,
-//                     the hosts bounded by the catalogue's maxes (the surfaces' sum is 32), each first tried by its
-//                     screen columns
+//                     the hosts bounded by the catalogue's maxes (the surfaces' sum is 64, desks included), each
+//                     first tried by its screen columns
 //   slots(built)       the build's slots, worked out once per Built: [{ host, slot, ax, ay, px, py, by }]: ax, ay the
 //                     piece's art origin (cells; web/layout-slots.js), px, py its foot in scene px (on the host's
 //                     surface.z), by the piece holding it (id) or null

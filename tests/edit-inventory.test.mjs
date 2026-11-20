@@ -64,6 +64,7 @@ test('the groups: office, pantry, outdoor, block; the event only while it is on 
     assert.ok(c, d)
     assert.equal(c.note, 'On a table, a counter or a shelf', d)
   }
+  assert.equal(cellOf(on, 'lamp.desk').note, 'On a desk')
   // the event's pieces are in the event group only (the church is a block of the catalogue)
   assert.equal(cellOf(on, 'block.church').group, 'event')
 })

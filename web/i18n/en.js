@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"Placing {name}: click a cell · R flip · Esc stop",
 "build.placeHintTop":"Placing {name}: click a yellow spot on a table or counter · Esc stop",
 "build.place.top":"On a table, a counter or a shelf",
+"build.place.desk":"On a desk",
 "build.selectIt":"Select it",
 "layout.notice.resetBad":"The saved island could not be read: the file was set aside and the default island is shown.",
 "layout.notice.resetNewer":"The saved island is from a newer version: the default island is shown until you update.",

@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"正在放置{name}：点击格子 · R 翻转 · Esc 停止",
 "build.placeHintTop":"正在放置{name}：点击桌子或台面上的黄点 · Esc 停止",
 "build.place.top":"放在桌子、台面或架子上",
+"build.place.desk":"放在办公桌上",
 "build.selectIt":"选中它",
 "layout.notice.resetBad":"无法读取保存的岛：文件已另存，现在显示默认的岛。",
 "layout.notice.resetNewer":"保存的岛来自更新的版本：更新前显示默认的岛。",

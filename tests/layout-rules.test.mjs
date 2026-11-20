@@ -147,7 +147,7 @@ test('fit.surface: an espresso on a slot that holds one, past the slots, on what
   const fit = cand => codes(LayoutRules.fits(DB, { d: 'pantry.espresso', x: 22, y: 0, ...cand }));
   assert.deepEqual(fit({ on: ['pantry.cabinet.0'], slot: 1 }), ['fit.surface'], "the grinder's");
   assert.deepEqual(fit({ on: ['pantry.cabinet.0'], slot: 2 }), ['fit.surface'], 'two slots');
-  assert.deepEqual(fit({ on: ['desk.0'], slot: 0 }), ['fit.surface'], 'a desk has no surface');
+  assert.deepEqual(fit({ on: ['pantry.fridge'], slot: 0 }), ['fit.surface'], 'a fridge has no surface');
   assert.deepEqual(fit({ on: ['pantry.espresso'], slot: 0 }), ['fit.surface'], 'one tier');
   assert.deepEqual(fit({ on: ['nothing'], slot: 0 }), ['fit.surface']);
   assert.deepEqual(fit({ on: ['pantry.island'], slot: 0 }), [], "the island's slot is free");

@@ -375,3 +375,30 @@ test('a counter-top piece: placed into the slot under the pointer, dragged to an
   while (s.past.length) s = run(s, { type: 'undo' })
   assert.equal(s.draft, BASE)
 })
+
+// Task 16 fix round 1: a jittery click on a default counter piece (the pointer moves over its own slot) is a click
+test('a click with a jitter on a counter piece changes nothing (the sink, the microwave: today\'s places)', () => {
+  for (const id of ['pantry.sink', 'pantry.microwave', 'pantry.espresso']) {
+    let s = start(real())
+    const own = EditPick.slots(s.built).find(r => r.by === id),
+      b = s.built.byId.get(id).it,
+      T0 = T(b.x, b.y)
+    s = run(s, { type: 'down', tile: T0, id }, { type: 'move', tile: T0, slot: own })
+    assert.equal(s.drag.at, null, 'its own slot is no slot to go to')
+    s = run(s, { type: 'move', tile: T(b.x + 1, b.y), slot: own }, { type: 'up' })
+    assert.deepEqual([s.past.length, s.draft === BASE, s.status], [0, true, null], id)
+  }
+})
+
+test('a group with a counter piece but not its host: the ghost is red (top.alone), the drop takes nothing', () => {
+  let s = start(real())
+  s = run(s, { type: 'select', ids: ['desk.0', 'pantry.espresso'] })
+  s = run(s, { type: 'down', tile: T(1, 1), id: 'desk.0' }, { type: 'move', tile: T(1, -3) })
+  assert.deepEqual([s.drag.ok, s.drag.why.code], [false, 'top.alone'])
+  s = run(s, { type: 'up' })
+  assert.deepEqual([s.past.length, s.draft === BASE], [0, true])
+  // with its host it goes along: green
+  s = run(s, { type: 'select', ids: ['pantry.cabinet.0', 'pantry.espresso', 'pantry.grinder'] })
+  s = run(s, { type: 'down', tile: T(21, 0), id: 'pantry.cabinet.0' }, { type: 'move', tile: T(21, 1) })
+  assert.notEqual(s.drag.why && s.drag.why.code, 'top.alone')
+})

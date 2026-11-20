@@ -157,8 +157,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
     const moved = g && (g.to.x !== g.from.x || g.to.y !== g.from.y),
-      at =
-        p && p.to ? p : g && g.top ? (g.at ? (g.at.by !== g.ids[0] ? g : null) : moved ? g : null) : moved ? g : null;
+      at = p && p.to ? p : g && g.top ? (g.at || (moved && !g.home) ? g : null) : moved ? g : null;
     if (!at) return (ghost = null);
     if (ghost && ghost.built === st.built && ghost.at === at) return ghost;
     const list = [],

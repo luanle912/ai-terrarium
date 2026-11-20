@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"Colocando {name}: clic en una casilla · R girar · Esc parar",
 "build.placeHintTop":"Colocando {name}: clic en un punto amarillo de una mesa o encimera · Esc parar",
 "build.place.top":"Sobre una mesa, una encimera o un estante",
+"build.place.desk":"Sobre un escritorio",
 "build.selectIt":"Seleccionarlo",
 "layout.notice.resetBad":"No se pudo leer la isla guardada: el archivo se apartó y se muestra la isla original.",
 "layout.notice.resetNewer":"La isla guardada es de una versión más nueva: se muestra la original hasta que actualices.",

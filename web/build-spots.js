@@ -29,6 +29,10 @@ const fl = Math.floor;
 
 // Devices whose light is numbered per piece in document order (cafe0.., arcade0..).
 const NUMBERED = new Set(['pantry.cafetable', 'pantry.arcade']);
+// The name of prop on the k-th piece (document order) of definition def: numbered devices prop + k; any other
+// device's first piece the prop's own name (today's), each later copy one of its own (espresso.1, espresso.2, ...),
+// so a copy lights up and is used apart from the first.
+const propName = (def, k, prop) => (NUMBERED.has(def.id) ? prop + k : k > 0 ? prop + '.' + k : prop);
 
 // The rectangle an item takes: its anchor and its definition's size.
 const rectOf = ({ it, def }, id) => ({ id, x: it.x, y: it.y, w: def.size[0], h: def.size[1] });
@@ -82,9 +86,9 @@ function blocks(items, island, wall, issues, own = false) {
   return { SMOKE, WC, DOG_HOUSES, igloo, rects: { smoke, wc, kennels }, extra };
 }
 
-// A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; a numbered device's prop
-// takes the piece's number; `host` is the definition's own note, left out.
-function placed(s, it, n) {
+// A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; its prop the piece's own
+// (propName: def, the piece's number n among its definition's); `host` is the definition's own note, left out.
+function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
   const { host, ...o } = s;
   const out = {
@@ -92,7 +96,7 @@ function placed(s, it, n) {
     tile: [it.x + s.tile[0], it.y + s.tile[1]],
     pt: [near(it.x + nx + s.pt[0]), near(it.y + ny + s.pt[1])],
   };
-  if (n >= 0 && s.prop) out.prop = s.prop + n;
+  if (n >= 0 && s.prop && def) out.prop = propName(def, n, s.prop);
   return out;
 }
 // Each item's number among the items of its definition, in document order.
@@ -111,6 +115,31 @@ function seats(items) {
   return out;
 }
 
+// A spot of a piece standing on hosts (it.on) whose stand point falls on a solid cell ('#') of a host: it stands on
+// the cell it walks to instead (its tile; when that is a host's too, the cell in front of the host, the row past its
+// footprint), in the cell's middle. The default's pieces stand in front of their counters: unchanged.
+function clear(sp, it, hosts) {
+  if (!hosts || !Array.isArray(it.on)) return sp;
+  const solidAt = (x, y) => {
+    for (const id of it.on) {
+      const h = hosts.get(id);
+      if (!h) continue;
+      for (const c of Catalog.footprint(h.def, h.it.f).cells)
+        if (c[2] === '#' && h.it.x + c[0] === x && h.it.y + c[1] === y) return h;
+    }
+    return null;
+  };
+  if (!solidAt(fl(sp.pt[0]), fl(sp.pt[1]))) return sp;
+  let [tx, ty] = sp.tile;
+  const h = solidAt(tx, ty);
+  if (h) {
+    const f = Catalog.footprint(h.def, h.it.f);
+    tx = Math.max(h.it.x, Math.min(h.it.x + f.w - 1, tx));
+    ty = h.it.y + f.h;
+  }
+  return { ...sp, tile: [tx, ty], pt: [tx + 0.5, ty + 0.5] };
+}
+
 // parts: { blocks, island, eventIdle } of this build. What the build itself lays out gives its spots once, whatever the
 // items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks: the first block of its kind,
 // or the land's place standing in), the lake's the land's bathing spots (scenery is part of the land in phase 1), the
@@ -121,7 +150,8 @@ function seats(items) {
 // hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
 function spots(items, { blocks: B, island, eventIdle }) {
   const num = numbers(items),
-    all = [];
+    all = [],
+    hosts = items.some(p => p.it.on) ? new Map(items.map(p => [p.it.id, p])) : null;
   const keyed = (key, list) => list.forEach((s, i) => all.push({ key: key + '#' + i, s }));
   const built = new Map([
     ['block.smoking', B.SMOKE.spots],
@@ -141,7 +171,7 @@ function spots(items, { blocks: B, island, eventIdle }) {
     } else
       keyed(
         it.id,
-        def.spots.map(s => placed(s, it, NUMBERED.has(def.id) ? num[i] : -1)),
+        def.spots.map(s => clear(placed(s, it, num[i], def), it, hosts)),
       );
   });
   for (const [d, list] of built) if (!done.has(d)) keyed(d, list);
@@ -165,7 +195,7 @@ function props(items, extra = new Set()) {
   items.forEach((p, i) => {
     if (extra.has(p.it.id)) return;
     if (p.def.limit === 'desk') desks.push(p.it.id);
-    else if (p.def.props.length) devices.push({ p, n: NUMBERED.has(p.def.id) ? num[i] : -1 });
+    else if (p.def.props.length) devices.push({ p, n: num[i] });
   });
   for (const d of ['block.restroom'])
     if (!items.some(p => p.def.id === d)) devices.push({ p: { it: { id: d }, def: Catalog.get(d) }, n: -1 });
@@ -173,7 +203,7 @@ function props(items, extra = new Set()) {
     at = new Map();
   for (const { p, n } of devices)
     for (const prop of p.def.props) {
-      const name = n >= 0 ? prop + n : prop;
+      const name = n >= 0 ? propName(p.def, n, prop) : prop;
       if (!names.includes(name)) names.push(name);
       at.set(p.it.id + '|' + prop, names.indexOf(name));
     }

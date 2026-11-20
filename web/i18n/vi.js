@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"Đang đặt {name}: bấm vào ô · R lật · Esc thôi",
 "build.placeHintTop":"Đang đặt {name}: bấm chấm vàng trên bàn hoặc quầy · Esc thôi",
 "build.place.top":"Đặt lên bàn, mặt quầy hoặc kệ",
+"build.place.desk":"Đặt lên bàn làm việc",
 "build.selectIt":"Chọn món này",
 "layout.notice.resetBad":"Không đọc được đảo đã lưu: tệp đã được cất riêng, đảo mặc định đang hiện.",
 "layout.notice.resetNewer":"Đảo đã lưu thuộc một phiên bản mới hơn: đảo mặc định hiện cho tới khi bạn cập nhật.",

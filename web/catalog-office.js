@@ -17,6 +17,9 @@ export const OFFICE_DEFS = [
     ground: 'both',
     height: 22,
     limit: 'desk',
+    // its top (the wood, 12 px up: decor-furniture.js F.desk) holds one thing, right of the monitor: a desk lamp's
+    // foot (its art's 0.5, 0.5) lands at 1.65, 0.5
+    surface: { z: 12, slots: [[1.15, 0]] },
     seats: [{ tile: [0, 1], pt: [1, 1.45] }],
     props: ['monitor'],
     // the desk's wood (decor-furniture.js F.desk), the chair's fabric (F.chairBase)
@@ -163,7 +166,10 @@ export const OFFICE_DEFS = [
   office({
     id: 'lamp.desk',
     max: 20,
+    movable: true,
     layer: 'top',
+    // on a desk on the lawn too: drawn off the floor's lift there (office-draw-paint.js painted)
+    ground: 'both',
     block: 'none',
     height: 16,
     limit: 'lamp',

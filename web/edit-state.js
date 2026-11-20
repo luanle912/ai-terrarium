@@ -75,7 +75,13 @@ const itemOf = (s, id) => {
   return p ? p.it : s.draft.items.find(it => it.id === id);
 };
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
+// A piece on a counter in a group without all its hosts: the drop is refused (LayoutOps top.alone): the ghost red.
+const ALONE = Object.freeze({ code: 'top.alone', cls: 'reject', id: null, key: 'rules.top.alone' });
 function moveFits(s, ids, dx, dy) {
+  for (const id of ids) {
+    const it = itemOf(s, id);
+    if (it && Array.isArray(it.on) && !it.on.every(h => ids.includes(h))) return ALONE;
+  }
   for (const id of ids) {
     const it = itemOf(s, id),
       def = it && Catalog.get(it.d);
@@ -179,9 +185,12 @@ function move(s, { tile, id = null, lock = null, slot = null }) {
     hover = h && sameTile(h.tile, tile) && h.id === id && h.lock === lock ? h : { tile, id, lock };
   const g = s.drag;
   if (g && g.top) {
-    // the slot under the pointer (its own one too: dropped there, nothing changes); none once off its own cell
-    if (g.at === slot && sameTile(g.to, tile)) return hover === h ? s : { ...s, hover };
-    return { ...s, hover, drag: { ...g, to: tile, at: slot, ok: !!slot, why: slot ? null : SURFACE } };
+    // the slot under the pointer; its own one is no slot to go to (home: a drop there is a click, nothing changes,
+    // even for the default's pieces, which stand off their slots)
+    const home = !!slot && slot.by === g.ids[0],
+      at = home ? null : slot;
+    if (g.at === at && g.home === home && sameTile(g.to, tile)) return hover === h ? s : { ...s, hover };
+    return { ...s, hover, drag: { ...g, to: tile, at, home, ok: !!at || home, why: at || home ? null : SURFACE } };
   }
   if (g && !sameTile(g.to, tile)) {
     if (g.kind === 'box') return { ...s, hover, drag: { ...g, to: tile } };
@@ -205,8 +214,10 @@ function up(s, { shift } = {}) {
     dy = g.to.y - g.from.y;
   if (g.top) {
     if (g.at) return commit(s, doc => LayoutOps.moveOn(doc, g.ids[0], g.at.host, g.at.slot));
-    // a click (no slot asked yet) selects; a drop off every surface is refused
-    return !dx && !dy ? { ...s, drag: null } : { ...s, drag: null, status: { code: 'top.host', issue: SURFACE } };
+    // a click (no slot asked yet, or back over its own place) selects; a drop off every surface is refused
+    return g.home || (!dx && !dy)
+      ? { ...s, drag: null }
+      : { ...s, drag: null, status: { code: 'top.host', issue: SURFACE } };
   }
   if (!g.ok || (!dx && !dy)) return { ...s, drag: null };
   return commit(s, doc => LayoutOps.moveItems(doc, g.ids, dx, dy));

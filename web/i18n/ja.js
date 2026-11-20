@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"{name}を配置中：マスをクリック · R 反転 · Esc 終了",
 "build.placeHintTop":"{name}を配置中：テーブルかカウンターの黄色い点をクリック · Esc 終了",
 "build.place.top":"テーブル・カウンター・棚の上に置きます",
+"build.place.desk":"机の上に置きます",
 "build.selectIt":"選択する",
 "layout.notice.resetBad":"保存された島を読み込めませんでした。ファイルは別に保管し、初期の島を表示しています。",
 "layout.notice.resetNewer":"保存された島は新しいバージョンのものです。更新するまで初期の島を表示します。",

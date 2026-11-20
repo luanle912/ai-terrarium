@@ -30,7 +30,8 @@ export const DEFS = {
   mushroom: ['mushroom'],
   smoking: ['block.smoking'],
   igloo: ['igloo'],
-  kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug'],
+  kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',
+    'lamp.desk'],
 }
 // the definitions that may be moved: those of the MOVABLE kinds
 export const MOVABLE_DEFS = MOVABLE.flatMap(k => DEFS[k])

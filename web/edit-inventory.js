@@ -40,6 +40,7 @@ const NOTE = {
   igloo: () => tr('build.place.igloo'),
   'block.smoking': () => tr('build.place.smoking'),
   'block.kennel': () => tr('build.place.kennel'),
+  'lamp.desk': () => tr('build.place.desk'),
 };
 const noteOf = def => (NOTE[def.id] ? NOTE[def.id]() : def.layer === 'top' ? tr('build.place.top') : null);
 const CELL_W = 72,

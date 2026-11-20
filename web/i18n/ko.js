@@ -1087,6 +1087,7 @@ export default {
 "build.placeHint":"{name} 놓는 중: 칸을 클릭 · R 뒤집기 · Esc 그만",
 "build.placeHintTop":"{name} 놓는 중: 탁자나 조리대의 노란 점을 클릭 · Esc 그만",
 "build.place.top":"탁자, 조리대나 선반 위에 놓아요",
+"build.place.desk":"책상 위에 놓아요",
 "build.selectIt":"선택하기",
 "layout.notice.resetBad":"저장된 섬을 읽을 수 없어요. 파일은 따로 보관하고 기본 섬을 보여줘요.",
 "layout.notice.resetNewer":"저장된 섬은 더 새로운 버전이에요. 업데이트할 때까지 기본 섬을 보여줘요.",
