@@ -17,13 +17,19 @@ import { loadPage, recordingCanvas } from './scene-oplog.mjs'
 
 // ---- in the worker ----
 function fakeServer() {
-  const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null }
+  const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null, stale: null }
   const res = (status, b) => ({ ok: status === 200, status, json: async () => b })
   srv.fetch = async (url, opts = {}) => {
     const m = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null
     srv.log.push({ m, url, body })
     if (m === 'GET') return res(200, { rev: srv.rev, layout: srv.layout, ...(srv.draft ? { draft: srv.draft } : {}) })
     if (url.endsWith('/draft')) {
+      if (m === 'PUT' && srv.stale !== null) {
+        // one refusal as the store gives it: { stale, rev } (rev moved on, or a put/drop raced the rules)
+        const rev = srv.stale
+        srv.stale = null
+        return res(409, { ok: false, stale: true, rev })
+      }
       if (m === 'PUT' && srv.slow) {
         // the rules still running (lib/layout-store.js vet): the answer waits, then is checked again as the store does
         const began = srv.gen
@@ -225,6 +231,47 @@ async function run() {
     }
   }
 
+  // ---- Space on a control (Done, Cancel, Take over): neither keydown nor keyup prevented; on the island both are ----
+  srv.draft = null
+  const shown = []
+  const addEv = globalThis.document.addEventListener
+  globalThis.document.addEventListener = (type, f) => type === 'visibilitychange' && shown.push(f)
+  await o.enterBuild()
+  globalThis.document.addEventListener = addEv
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  const key = (target, down) => {
+    const e = { key: ' ', code: 'Space', target, prevented: false, preventDefault() { this.prevented = true } }
+    o.buildKey(e, down)
+    return e.prevented
+  }
+  const button = { tagName: 'BUTTON', closest: () => button }
+  const ground = { tagName: 'CANVAS', closest: () => null }
+  o.buildSpace = true // a pan held, let go over a button: cleared, not prevented
+  out.space = {
+    controlDown: key(button, true), controlUp: key(button, false), panLetGo: o.buildSpace,
+    groundDown: key(ground, true), held: o.buildSpace, groundUp: key(ground, false),
+  }
+  // ---- a hidden (or shown) tab saves the draft at once ----
+  let puts = srv.log.filter(l => l.m === 'PUT' && l.url.endsWith('/draft')).length
+  for (const f of shown) f()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  await tick()
+  out.visibilitySaved = shown.length === 1 && srv.log.filter(l => l.m === 'PUT' && l.url.endsWith('/draft')).length
+    === puts + 1
+  // ---- a stale refusal: build.conflict only when the revision moved on; a race is saved again quietly ----
+  const rev0 = o.edit.baseRev
+  srv.stale = srv.rev
+  o.buildSay(null)
+  clearTimeout(o.buildDraftT)
+  o.buildDraftT = null
+  await o.buildSaveDraft()
+  out.staleRace = { note: o.buildNote && o.buildNote.key, baseRev: o.edit.baseRev === rev0, queued: !!o.buildDraftT }
+  srv.stale = srv.rev + 5
+  await o.buildSaveDraft()
+  out.staleMoved = { note: o.buildNote && o.buildNote.key, baseRev: o.edit.baseRev }
+  o.buildStop()
+  out.staleMoved.expect = srv.rev + 5
+
   // ---- the wallpaper never builds ----
   const n = srv.log.length
   const wp = office('?wallpaper=1')
@@ -337,6 +384,18 @@ if (isMainThread) {
       assert.equal(E.own, true)
       assert.ok(E.standingAfter.includes('event.big-tree') && E.standingAfter.includes('block.church'))
     })
+  test('Space on a control is left to the browser (keydown and keyup); on the island it pans', () => {
+    assert.deepEqual(R.space, { controlDown: false, controlUp: false, panLetGo: false, groundDown: true, held: true,
+      groundUp: true })
+  })
+  test('visibilitychange while building saves the draft at once', () => {
+    assert.equal(R.visibilitySaved, true)
+  })
+  test('a stale draft refusal: said only when the revision moved on; a race is saved again quietly', () => {
+    assert.deepEqual(R.staleRace, { note: null, baseRev: true, queued: true })
+    assert.equal(R.staleMoved.note, 'build.conflict')
+    assert.equal(R.staleMoved.baseRev, R.staleMoved.expect)
+  })
   test("a reload with this tab's draft opens it again; the wallpaper never builds", () => {
     assert.equal(R.resumed, true)
     assert.deepEqual(R.wallpaper, { entered: false, asked: 0, building: false })

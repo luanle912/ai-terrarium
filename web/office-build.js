@@ -299,7 +299,8 @@ mixin(
     }
     async buildSaveOnce(take) {
       const gen = this.buildGen,
-        doc = this.edit.draft;
+        doc = this.edit.draft,
+        sent = this.edit.baseRev;
       this.buildSaving = true;
       let r = null;
       try {
@@ -312,9 +313,12 @@ mixin(
       if (gen !== this.buildGen || !this.building) return;
       this.buildSavedAt = Date.now();
       if (r && r.stale !== undefined) {
-        // the document's revision moved on (a Done elsewhere): the draft stays, over the revision now
-        this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
-        this.buildSay('build.conflict');
+        // the document's revision moved on (a Done elsewhere): the draft stays, over the revision now, and that is
+        // said; the same revision (a put or a drop raced it): saved again, quietly
+        if (r.stale !== sent) {
+          this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
+          this.buildSay('build.conflict');
+        }
         this.buildQueue();
       } else if (r && r.ok) {
         if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
@@ -576,9 +580,11 @@ mixin(
       const t = e.target;
       if (t && (TEXT_FIELD.test(t.tagName || '') || t.isContentEditable)) return;
       if (e.key === ' ' || e.code === 'Space') {
-        // on a button or a dialog's control Space is the keyboard's click (Done, Cancel, Take over)
-        if (down && t && t.closest && t.closest(CONTROL)) return;
-        e.preventDefault();
+        // on a button or a dialog's control Space is the keyboard's click (Done, Cancel, Take over), which fires on
+        // keyup: neither key event is prevented there; a keyup still lets go of the pan
+        const control = !!(t && t.closest && t.closest(CONTROL));
+        if (control && down) return;
+        if (!control) e.preventDefault();
         if (this.buildSpace !== down) {
           this.buildSpace = down;
           this.buildCursor();
