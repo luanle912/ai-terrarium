@@ -24,19 +24,17 @@ globalThis.document ??= {
 const { AssetsStage } = loadWeb('assets-stage')
 Stage = AssetsStage
 const { Catalog } = loadWeb('catalog')
-for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event']) loadWeb('catalog-' + f)
+for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']) loadWeb('catalog-' + f)
 loadWeb('item-paint-scene')
+// Task 6: the build parts and the new furniture register their painters beside their art
+loadWeb('build-art')
+loadWeb('build-furniture')
 const { ItemPaint } = loadWeb('item-paint')
 
 // Placeable definitions with no painter to wrap yet, each with why (the audit's "not registered" list).
-const UNREGISTERED = {
-  'fishing-chair': 'art comes in Task 6 (new items)',
-}
+const UNREGISTERED = {}
 // Definitions with flip 'kit' whose painter draws one way round only today, each with why.
-const FLIP_TODO = {
-  'wall.window': 'F.window mounts the pane on the back wall only (decor-wall.js)',
-  'door.exit': 'F.door mounts the door on the left wall only (decor-wall.js)',
-}
+const FLIP_TODO = {}
 
 const PLACEABLE = Catalog.all().filter(Catalog.placeable)
 const ALL = placements({ events: true })
@@ -64,7 +62,7 @@ function draw(id, inst, scene, ox = 320, oy = 320) {
 
 test('every placeable definition has a painter, but the ones listed with why', () => {
   const ids = PLACEABLE.map(d => d.id)
-  assert.equal(ids.length, 48)
+  assert.equal(ids.length, 64)
   assert.deepEqual(ItemPaint.missing(ids).sort(), Object.keys(UNREGISTERED).sort())
   for (const id of Object.keys(UNREGISTERED)) assert.ok(Catalog.get(id), id + ' is a definition')
 })

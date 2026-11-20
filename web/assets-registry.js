@@ -68,6 +68,7 @@ import { OUTDOOR } from './assets-cat-outdoor.js';
 import { ISLAND_SKY } from './assets-cat-island.js';
 import { WORLD } from './assets-cat-world.js';
 import { OFFICE_SCENE } from './assets-cat-office-scene.js';
+import { BUILD } from './assets-cat-build.js';
 
 // The categories in rail order, each with the accent its cards and chips wear.
 const CAT_NAMES = {
@@ -79,6 +80,7 @@ const CAT_NAMES = {
   office: () => tr('assets.cat.office'),
   pantry: () => tr('assets.cat.pantry'),
   rooms: () => tr('assets.cat.rooms'),
+  build: () => tr('assets.cat.build'),
   event: () => tr('assets.cat.event'),
   world: () => tr('assets.cat.world'),
 };
@@ -91,6 +93,7 @@ const CAT_ACCENT = {
   office: '#7fb2ff',
   pantry: '#e0703a',
   rooms: '#12a594',
+  build: '#b5523b',
   event: '#ff5a66',
   world: '#a78bfa',
 };
@@ -206,5 +209,7 @@ register(ISLAND_SKY);
 register(WORLD);
 // Task 13: what the office paints inline, as cards cut from it (every label has an entry)
 register(OFFICE_SCENE);
+// Phase 0, Task 6: the build parts and the new furniture (the game draws none of them yet)
+register(BUILD);
 
 export const AssetsRegistry = { CATS, TAGS, TAG_LABEL, WHERE, entries, byId, cat, check, register, problems };

@@ -3,6 +3,7 @@
 // today (tests/catalog-placements.mjs) block exactly today's BLOCK and give today's IDLE_SPOTS; every placeable
 // definition and its /assets entry point at each other.
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
@@ -13,7 +14,7 @@ globalThis.React ??= { createElement: () => null, Component: class {} }
 globalThis.document ??= { documentElement: {}, addEventListener() {}, createElement: () => ({ getContext: () => ({}) }) }
 
 const { Catalog } = loadWeb('catalog')
-const FILES = ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event']
+const FILES = ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']
 for (const f of FILES) loadWeb('catalog-' + f)
 const { PantryItems } = loadWeb('pantry-items')
 const { AssetsRegistry: R } = loadWeb('assets-registry')
@@ -42,18 +43,22 @@ const FREE_SPOTS = [
   { act: 'skate', tile: [36, 29], why: 'EventIdle.layout puts the rink on the frozen lake, not on an item' },
 ]
 // Placeable definitions with no /assets entry yet, each with why.
-const NO_ASSET_YET = {
-  'fishing-chair': 'the fishing spot is a bare bank cell today: there is no chair to draw yet',
-}
+const NO_ASSET_YET = {}
+// Definitions today's island does not use, each with why: what the user places from phase 2 on (Task 6).
+const NEW = 'new in phase 0 (Task 6): the user places it from phase 2 on'
+const NOT_PLACED_TODAY = Object.fromEntries([
+  'door.plain', 'door.glass', 'wall.window-wide', 'table.dining', 'table.pantry', 'rug', 'lamp.desk', 'sign.zone',
+  'bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'partition', 'plants', 'wall.decor',
+].map(id => [id, NEW]))
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>
   Catalog.footprint(def(p.id), p.flip).cells.map(([dx, dy, ch]) => [p.at[0] + dx, p.at[1] + dy, ch])
 const onFloor = (x, y) => x >= 0 && y >= 0 && x < W && y < H
 
-test('the six definition files register a sound catalogue', () => {
+test('the seven definition files register a sound catalogue', () => {
   assert.deepEqual(Catalog.problems(), [])
-  for (const g of ['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'internal'])
+  for (const g of ['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal'])
     assert.ok(Catalog.byGroup(g).length > 0, 'group ' + g + ' has definitions')
   for (const d of Catalog.all()) {
     assert.equal(d.movable, false, d.id + ' is not movable yet')
@@ -62,9 +67,9 @@ test('the six definition files register a sound catalogue', () => {
   }
 })
 
-test('every definition is used by today\'s island (or the event)', () => {
+test('every definition is used by today\'s island (or the event), but the new ones listed with why', () => {
   const used = new Set(ALL.map(p => p.id))
-  assert.deepEqual(Catalog.all().map(d => d.id).filter(id => !used.has(id)), [])
+  assert.deepEqual(Catalog.all().map(d => d.id).filter(id => !used.has(id)).sort(), Object.keys(NOT_PLACED_TODAY).sort())
   assert.deepEqual([...used].filter(id => !def(id)), [], 'every placement names a definition')
 })
 
@@ -241,4 +246,32 @@ test('a placement is a whole anchor cell and a nudge under one cell', () => {
     assert.ok(p.nudge.every(v => Math.abs(v) < 1), `${p.id} ${p.from} nudge ${p.nudge}`)
     if (!p.id.startsWith('pantry.')) assert.deepEqual(p.nudge, [0, 0], p.id)
   }
+})
+
+// Spec 12.8: colours only on what is drawn from a palette (the desk and its chair, the sofa, the pot; floors and walls
+// in Catalog.FLOOR_COLORS / WALL_COLORS), 2-4 colours an axis, today's colour first, read from the code that draws it.
+test('colour axes only on the palette-drawn items, today\'s colour first', () => {
+  const src = f => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8')
+  const withColours = Catalog.all().filter(d => d.colors.length).map(d => d.id).sort()
+  assert.deepEqual(withColours, ['desk', 'pantry.sofa', 'pot'])
+  for (const id of withColours) for (const a of def(id).colors) assert.ok(a.length >= 2 && a.length <= 4, id)
+  const [wood, fabric] = def('desk').colors.map(a => a[0])
+  assert.match(src('decor-furniture.js'), new RegExp(`wood = '${wood}'`), 'the desk\'s wood')
+  assert.match(src('decor-furniture.js'), new RegExp(`fab = '${fabric}'`), 'the chair\'s fabric')
+  assert.match(src('pantry-lounge.js'), new RegExp(`f = '${def('pantry.sofa').colors[0][0]}'`), 'the sofa\'s velvet')
+  const { THEMES } = loadWeb('office-scene')
+  assert.equal(def('pot').colors[0][0], THEMES.day.pot, 'the pot by day')
+})
+
+test('the new definitions: doors and the wide window on a wall, the pantry tables\' tops, the rug, the desk lamp', () => {
+  for (const id of ['door.plain', 'door.glass', 'wall.window-wide']) {
+    const d = def(id)
+    assert.deepEqual([d.group, d.layer, d.block, d.flip], ['build', 'mount', 'none', 'kit'], id)
+  }
+  assert.ok(def('table.pantry').surface?.slots.length, 'the pantry table has a top')
+  assert.ok(def('table.dining').surface?.slots.length, 'the dining table has a top')
+  assert.equal(def('rug').layer, 'flat')
+  assert.deepEqual([def('lamp.desk').layer, def('lamp.desk').limit], ['top', 'lamp'])
+  assert.ok(def('lamp.desk').light, 'the desk lamp glows')
+  for (const d of Catalog.all()) assert.equal(d.movable, false, d.id)
 })

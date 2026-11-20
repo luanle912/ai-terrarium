@@ -2,6 +2,7 @@
 // tables, glass partitions and plants.
 import { SCREEN } from './office-decor.js';
 import { F, shade, text3, wallPen } from './decor-kit.js';
+import { ItemPaint } from './item-paint.js';
 F.desk = (K, t, o) => {
   o = o || {};
   const { box, poly, rect, P, faceL, line, cyl, alpha } = K,
@@ -402,3 +403,16 @@ F.plants = (K, t) => {
     });
   }
 };
+// The catalogue's painters (web/item-paint.js) for the kit pieces the live game never stands anywhere, as /assets shows
+// them: the kit at the origin, one way round (flip 'none').
+const KIT = {
+  bookshelf: 'bookshelf',
+  'coffee-bar': 'coffee',
+  fridge: 'fridge',
+  cooler: 'cooler',
+  vending: 'vending',
+  'table.pantry': 'table',
+  partition: 'partition',
+  plants: 'plants',
+};
+for (const [id, key] of Object.entries(KIT)) ItemPaint.register(id, (K, inst, t) => F[key](K.kit, t));

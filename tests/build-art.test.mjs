@@ -1,0 +1,188 @@
+// The art of the build parts (web/build-art.js): floors, walls, doors, windows and stairs on any tile or edge. The
+// defaults are today's: `wood-light` draws today's office floor and a `white` wall today's outer walls, call for call,
+// against the very lines of web/office-draw.js that draw them (read out of its source and run, so a change to either
+// side fails here); a flight of stairs is today's drawOfficeStairs. The other styles, kinds and colours draw, and the
+// build modules stay out of the live page's module graph.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { loadWeb, moduleGraph } from './web.mjs'
+import { loadI18n } from './load-i18n.mjs'
+
+loadI18n('vi')
+globalThis.React ??= { createElement: () => null, Component: class {} }
+globalThis.document ??= { documentElement: {}, addEventListener() {}, createElement: () => ({ getContext: () => ({}) }) }
+
+const { BuildArt } = loadWeb('build-art')
+const { Catalog } = loadWeb('catalog')
+const { THEMES, lerpTheme, P, PG, W, H, WALL, STAIRS } = loadWeb('office-scene')
+const { officeG, shade } = loadWeb('office-util')
+const { Light } = loadWeb('light')
+const { drawOfficeStairs } = loadWeb('office-draw-fixtures')
+const { SkyRender } = loadWeb('sky-render')
+
+// A canvas that writes down every call, with the state each painting call is drawn with.
+function logCtx() {
+  const log = []
+  const st = { fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1 }
+  const n = v => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : String(v))
+  const ctx = new Proxy(st, {
+    get(t, k) {
+      if (k in t) return t[k]
+      if (k === 'log') return log
+      return (...a) => {
+        let s = String(k) + '(' + a.map(n).join(',') + ')'
+        if (k === 'fill' || k === 'fillRect') s += ' ' + t.fillStyle + ' a' + n(t.globalAlpha)
+        if (k === 'stroke') s += ' ' + t.strokeStyle + ' w' + n(t.lineWidth) + ' a' + n(t.globalAlpha)
+        log.push(s)
+      }
+    },
+    set(t, k, v) {
+      t[k] = v
+      return true
+    },
+  })
+  return ctx
+}
+// The theme of the office through the day: noon, dusk (both the grain and the specks show), night, the blueprint.
+const day = { _day: 1, ...THEMES.day }
+const THS = { day, dusk: lerpTheme(0.5), night: { _day: 0, ...THEMES.night }, blueprint: { _day: 1, ...THEMES.blueprint } }
+
+// The lines of office-draw.js between the line holding `from` and the line holding `to` (both kept).
+const SRC = readFileSync(new URL('../web/office-draw.js', import.meta.url), 'utf8').split('\n')
+function lines(from, to) {
+  const a = SRC.findIndex(l => l.includes(from))
+  const b = SRC.findIndex((l, i) => i > a && l.includes(to))
+  assert.ok(a >= 0 && b > a, `office-draw.js still has ${from} .. ${to}`)
+  return SRC.slice(a, b + 1).join('\n')
+}
+// Today's floor: the first pass of draw() over every cell (the zones' colours are laid over it later), here over a
+// W x H block of cells.
+const FLOOR = lines('const grain = Light.grain(df),', "tile = Paint.painter('floor.pantry'").split('\n').slice(0, -3).join('\n')
+const todayFloor = new Function('ctx', 'poly', 'rect', 'P', 'th', 'df', 'Light', 'shade', 'W', 'H', FLOOR)
+// Today's outer walls: the back wall along x and the left wall along y, W and H tiles long, each call in turn.
+const WALLS = lines('// Walls are WT tiles thick', 'P(-WT, H, ZT)], shade(th.wl, -20), null);')
+const todayWalls = new Function('ctx', 'poly', 'P', 'th', 'W', 'H', 'WALL', 'shade', WALLS)
+
+// The calls of each polygon (from its beginPath on), so the back wall's can be told from the left wall's.
+const polys = log =>
+  log.reduce((out, s) => (s.startsWith('beginPath') ? out.push([s]) : out[out.length - 1].push(s), out), [])
+// P moved so the cell (dx, dy) lands where (0, 0) was drawn.
+const moved = (Pj, dx, dy) => (x, y, z) => Pj(x - dx, y - dy, z)
+
+test('wood-light is today\'s office floor, call for call, by day, at dusk, by night and on the blueprint', () => {
+  for (const [name, th] of Object.entries(THS)) {
+    const df = th._day
+    const a = logCtx(), G = officeG(a, P, th)
+    todayFloor(a, G.poly, G.rect, P, th, df, Light, shade, 3, 2)
+    const b = logCtx()
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 3; x++) BuildArt.floorTile(b, P, x, y, 'wood-light', th)
+    assert.ok(a.log.length > 6, name)
+    assert.deepEqual(b.log, a.log, name)
+  }
+})
+
+test('a white wall is today\'s outer wall: three edges along x, three along y, anywhere', () => {
+  for (const [name, th] of Object.entries(THS)) {
+    const a = logCtx(), G = officeG(a, P, th)
+    todayWalls(a, G.poly, P, th, 3, 3, WALL, shade)
+    const today = polys(a.log)
+    assert.equal(today.length, 10, name + ': five polygons a wall')
+    const back = today.filter((_, i) => i % 2 === 0).flat(),
+      left = today.filter((_, i) => i % 2 === 1).flat()
+    const n = logCtx(), w = logCtx()
+    BuildArt.wallRun(n, P, '0,0,n', 3, 'wall', 'white', th)
+    BuildArt.wallRun(w, P, '0,0,w', 3, 'wall', 'white', th)
+    assert.deepEqual(n.log, back, name + ' along x')
+    assert.deepEqual(w.log, left, name + ' along y')
+    // the same run on another edge is the same picture moved
+    const m = logCtx()
+    BuildArt.wallRun(m, moved(P, 5, 2), '5,2,n', 3, 'wall', 'white', th)
+    assert.deepEqual(m.log, back, name + ' moved')
+  }
+  assert.equal(BuildArt.WALL_Z, WALL, 'a wall stands as high as today\'s')
+})
+
+test('a flight of stairs is today\'s drawOfficeStairs, on the east and the south edge', () => {
+  for (const [name, th] of Object.entries(THS)) {
+    for (const s of STAIRS) {
+      const a = logCtx()
+      drawOfficeStairs(officeG(a, PG, th).poly, SkyRender.night('#b9b2a3', th._day), s)
+      const edge = s.side === 'east' ? `${W},${s.y},w` : `${s.x},${H},n`
+      const b = logCtx()
+      BuildArt.stairs(b, PG, edge, th, { n: s.len })
+      assert.deepEqual(b.log, a.log, `${name} ${s.side}`)
+    }
+  }
+})
+
+test('the build tables: styles, kinds and the colour axes (first the default\'s own colour)', () => {
+  assert.deepEqual(Catalog.FLOOR_STYLES, ['wood-light', 'wood-dark', 'tile', 'carpet-grey', 'carpet-blue', 'concrete'])
+  assert.deepEqual(Catalog.WALL_STYLES, ['white', 'brick', 'wood', 'glass'])
+  assert.deepEqual(Catalog.WALL_KINDS, ['wall', 'low', 'planter'])
+  for (const [table, styles] of [[Catalog.FLOOR_COLORS, Catalog.FLOOR_STYLES], [Catalog.WALL_COLORS, Catalog.WALL_STYLES]]) {
+    assert.deepEqual(Object.keys(table), styles)
+    for (const s of styles) {
+      const cs = table[s]
+      assert.ok(cs.length >= 2 && cs.length <= 4, s + ': 2-4 colours')
+      assert.ok(cs.every(c => /^#[0-9a-f]{6}$/.test(c)), s)
+    }
+  }
+  assert.equal(Catalog.FLOOR_COLORS['wood-light'][0], THEMES.day.fa, 'wood-light: today\'s floor colour first')
+  assert.equal(Catalog.WALL_COLORS.white[0], THEMES.day.wr, 'white: today\'s wall colour first')
+})
+
+test('every floor style and colour, every wall kind, style and colour, doors, windows and stairs draw', () => {
+  for (const th of Object.values(THS)) {
+    for (const st of Catalog.FLOOR_STYLES)
+      Catalog.FLOOR_COLORS[st].forEach((_, c) => {
+        const k = logCtx()
+        BuildArt.floorTile(k, P, 2, 3, st, th, { c })
+        assert.ok(k.log.some(s => s.startsWith('fill')), `${st} ${c}`)
+      })
+    const seen = new Set()
+    for (const kind of Catalog.WALL_KINDS)
+      for (const st of Catalog.WALL_STYLES)
+        for (const side of ['n', 'w'])
+          Catalog.WALL_COLORS[st].forEach((_, c) => {
+            const k = logCtx()
+            BuildArt.wallRun(k, P, `1,1,${side}`, 2, kind, st, th, { c, snow: 1 })
+            assert.ok(k.log.length > 5, `${kind} ${st} ${side} ${c}`)
+            seen.add(k.log.join('\n'))
+          })
+    assert.equal(seen.size, 3 * 2 * Object.values(Catalog.WALL_COLORS).flat().length, 'each wall looks its own')
+    for (const side of ['n', 'w']) {
+      for (const st of ['plain', 'glass']) {
+        const k = logCtx()
+        BuildArt.door(k, P, `2,2,${side}`, st, th)
+        assert.ok(k.log.length > 5, `door ${st} ${side}`)
+      }
+      const k = logCtx()
+      BuildArt.window(k, P, `2,2,${side}`, 2, th)
+      assert.ok(k.log.length > 5, `window ${side}`)
+    }
+  }
+})
+
+test('snow lies on a wall and on the steps only when there is snow', () => {
+  const sig = (f) => { const k = logCtx(); f(k); return k.log.join('\n') }
+  for (const snow of [0, 1]) {
+    const wall = o => sig(k => BuildArt.wallRun(k, P, '0,0,n', 2, 'wall', 'brick', day, o))
+    const steps = o => sig(k => BuildArt.stairs(k, PG, '4,4,w', day, o))
+    if (snow) {
+      assert.notEqual(wall({ snow }), wall({}))
+      assert.notEqual(steps({ snow }), steps({}))
+    } else {
+      assert.equal(wall({ snow }), wall({}))
+      assert.equal(steps({ snow }), steps({}))
+    }
+  }
+})
+
+test('the build modules are reached from /assets only, never by the live page', () => {
+  const live = moduleGraph(), assets = moduleGraph('claude-assets.html')
+  for (const m of ['catalog-build', 'build-art', 'build-furniture', 'assets-cat-build']) {
+    assert.ok(!live.includes(m), m + ' stays out of the live page')
+    assert.ok(assets.includes(m), m + ' is on /assets')
+  }
+})

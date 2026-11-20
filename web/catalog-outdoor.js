@@ -36,6 +36,8 @@ export const OUTDOOR_DEFS = [
     height: 8,
     rules: ['touches-water'],
     spots: [{ act: 'fish', tile: [0, 0], pt: [0.6, 0.5], front: true, host: true }],
+    // its art is new (web/build-furniture.js): today the fishing spot is a bare bank cell
+    asset: 'outdoor.fishing-chair',
   }),
   // the one-pillar pavilion in the lake, on its pillar's cell (its stepping stones are the lake's)
   outdoor({ id: 'pavilion', ground: 'water', height: 44, label: 'pavilion', asset: 'outdoor.pavilion' }),

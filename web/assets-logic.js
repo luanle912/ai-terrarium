@@ -7,7 +7,19 @@ import { Theme } from './theme.js';
 // The scene controls (they change what the game draws) and the view controls (how the page shows it).
 const SCENE = ['light', 'season', 'snow', 'event'];
 // The categories of the catalogue, in the order of the page's rail (web/assets-registry.js gives them names).
-const CAT_IDS = ['plants', 'outdoor', 'island', 'animals', 'people', 'office', 'pantry', 'rooms', 'event', 'world'];
+const CAT_IDS = [
+  'plants',
+  'outdoor',
+  'island',
+  'animals',
+  'people',
+  'office',
+  'pantry',
+  'rooms',
+  'build',
+  'event',
+  'world',
+];
 // The theme packs (web/theme.js) the Event control picks from: none (the base pack alone, in the season chosen), the
 // season packs (winter: the season it is for), the events (Christmas, which brings winter too), then the small
 // holidays (each its own holiday tree, in the season chosen). season: the season a pack brings, whatever is chosen.

@@ -190,14 +190,40 @@ F.door = (K, t) => {
   const [ex, ey] = P(0, 2.3, 54);
   mount(ctx, g => exitDraw(g, t), 27, 11, ex, ey, 'left', '#0b2a17');
 };
-// The catalogue's painters (web/item-paint.js), as the office draws them: one way round only (the pane on the back
-// wall, the door on the left one), whatever inst.flip says.
+// F.window turned onto the left wall (x and y swapped): the pane mounted along y, the sill and the pot plant on it.
+// The office never hangs one there; the catalogue's flipped window does.
+export function windowLeft(K, t, o) {
+  const { box, P, cyl, rect } = K;
+  const [X, Y] = P(0, 0.3 + 38 / 16, 54);
+  mount(K.ctx, g => windowDraw(g, o.night, t), 38, 36, X, Y, 'left', '#1f2638');
+  box(0, 0.2, 0.3, 2.55, 17, 19, o.night ? '#4a5780' : '#ffffff');
+  cyl(0.15, 0.7, 19, 23, 0.07, '#c46a48', '#a5573b');
+  const [px, py] = P(0.15, 0.7, 23);
+  rect(px - 1, py - 6, 3, 6, '#3f9a5a');
+  rect(px + 2, py - 4, 2, 2, '#3f9a5a');
+  rect(px - 3, py - 5, 2, 2, '#3f9a5a');
+}
+// F.door turned onto the back wall: the leaf, the mat in front of it and the EXIT sign over it, x and y swapped.
+export function doorBack(K, t) {
+  const { P, poly, ctx } = K;
+  const [X, Y] = P(2.1 - 20 / 16, 0, 44);
+  mount(ctx, doorDraw, 20, 42, X, Y, 'back', '#3f2716');
+  poly([P(0.9, 0.05), P(0.9, 0.95), P(2.1, 0.95), P(2.1, 0.05)], '#9e3b2b');
+  poly([P(0.98, 0.12), P(0.98, 0.88), P(2.02, 0.88), P(2.02, 0.12)], null, '#c95a43');
+  const [ex, ey] = P(2.3 - 27 / 16, 0, 54);
+  mount(ctx, g => exitDraw(g, t), 27, 11, ex, ey, 'back', '#0b2a17');
+}
+// The catalogue's painters (web/item-paint.js): the window and the EXIT door as the office draws them (the pane on the
+// back wall, the door on the left one), turned onto the other wall when flipped; the wall decor and the rug as /assets
+// shows them, one way round.
 const NIGHT_O = { night: false };
 ItemPaint.register('wall.window', (K, inst, t, st) => {
   NIGHT_O.night = Light.night(st.df);
-  F.window(K.kit, t, NIGHT_O);
+  (inst.flip ? windowLeft : F.window)(K.kit, t, NIGHT_O);
 });
-ItemPaint.register('door.exit', (K, inst, t) => F.door(K.kit, t));
+ItemPaint.register('door.exit', (K, inst, t) => (inst.flip ? doorBack : F.door)(K.kit, t));
+ItemPaint.register('wall.decor', (K, inst, t) => F.walldecor(K.kit, t));
+ItemPaint.register('rug', (K, inst, t) => F.rug(K.kit, t));
 F.rug = (K, t) => {
   const { poly, P } = K;
   const W = 3,

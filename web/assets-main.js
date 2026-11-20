@@ -7,6 +7,7 @@ import './catalog-outdoor.js';
 import './catalog-blocks.js';
 import './catalog-scenery.js';
 import './catalog-event.js';
+import './catalog-build.js';
 import './item-paint.js';
 import './item-paint-scene.js';
 

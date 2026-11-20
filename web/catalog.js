@@ -8,6 +8,9 @@
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
 //   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
 //   LIMITS, ANIMALS, GROUNDS, LAYERS, GROUPS, FLIPS   the frozen tables
+//   FLOOR_STYLES, WALL_STYLES, WALL_KINDS   what a floor region and a wall run of the layout may be (spec §2: st, k)
+//   FLOOR_COLORS, WALL_COLORS   each style's colour axis (spec 12.8), day colours; the first is the style's own, for
+//                               wood-light and white today's office (THEMES.day fa and wr)
 const LIMITS = Object.freeze({
   total: 400,
   desk: 32,
@@ -26,6 +29,24 @@ const GROUNDS = Object.freeze(['floor', 'grass', 'both', 'water', 'shore']);
 const LAYERS = Object.freeze(['stand', 'low', 'flat', 'top', 'mount', 'ceiling', 'block', 'scenery']);
 const GROUPS = Object.freeze(['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal']);
 const FLIPS = Object.freeze(['kit', 'mirror', 'none']);
+const FLOOR_STYLES = Object.freeze(['wood-light', 'wood-dark', 'tile', 'carpet-grey', 'carpet-blue', 'concrete']);
+const WALL_STYLES = Object.freeze(['white', 'brick', 'wood', 'glass']);
+const WALL_KINDS = Object.freeze(['wall', 'low', 'planter']);
+const colorTable = o => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze(v)])));
+const FLOOR_COLORS = colorTable({
+  'wood-light': ['#d8b689', '#e6cfa6', '#c9a27a'],
+  'wood-dark': ['#8a5a3a', '#6b4428', '#a8734a'],
+  tile: ['#e8e2d6', '#d6dde8', '#ead2c4'],
+  'carpet-grey': ['#8b93a7', '#6f7686', '#a7a39a'],
+  'carpet-blue': ['#3e5f9a', '#2f7a8a', '#5b5bd6'],
+  concrete: ['#b9b2a3', '#a4a7ab', '#c9c2b2'],
+});
+const WALL_COLORS = colorTable({
+  white: ['#eadbc2', '#dfe4ea', '#ecd6d0'],
+  brick: ['#b5523b', '#8f3f2e', '#c4855a'],
+  wood: ['#9a6b45', '#c99862', '#5c4330'],
+  glass: ['#a9dbff', '#bfe8d6', '#d8d0f0'],
+});
 
 let defs = []; // in registration order
 let byId = new Map();
@@ -132,4 +153,9 @@ export const Catalog = {
   LAYERS,
   GROUPS,
   FLIPS,
+  FLOOR_STYLES,
+  WALL_STYLES,
+  WALL_KINDS,
+  FLOOR_COLORS,
+  WALL_COLORS,
 };

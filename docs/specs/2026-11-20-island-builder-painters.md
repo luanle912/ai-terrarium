@@ -1,7 +1,7 @@
 # Island builder, phase 0: the painter audit
 
 Task 5 of `docs/plans/2026-11-20-island-builder-gd0-plan.md`. For every placeable catalogue definition (48; the
-internal `blocker` has none): the function that draws it today, how it can be called for an arbitrary tile, and what it
+internal `blocker` has none; Task 6 brought it to 64, see the last table): the function that draws it today, how it can be called for an arbitrary tile, and what it
 reads at its tile beside its own shape. Spec §3.3 (`hash(x, y)` and the shifted projection `P'`) is the question this
 answers. Checked by `tests/item-paint.test.mjs`.
 
@@ -45,8 +45,8 @@ matters; the cost is that the lit and shaded faces swap sides.
 | shelf | `office-draw-fixtures.js:26 drawOfficeShelf`; wrapper there | M | no | scene-pinned `SHELF[0]` (position and size); `th.trim`; look overlay `garland-small` | no | none: against the back wall; propose kit | no: today's shelf, `K.scene` |
 | clock | `office-draw-fixtures.js:41 drawOfficeClock`; wrapper there | M | no | scene-pinned `CLOCK[0].at`; real time (`new Date()`); look overlay `holly-sprig` | no (hands) | kit: honoured; the face is flat (not skewed to a wall), so flipped the wrapper hangs the same face on the back wall, its offset from the anchor swapped (0, 0.8) → (0.8, 0) | no: today's clock, `K.scene` |
 | usage-board | `decor-boards.js:250 drawUsageBoard`; wrapper `decor-boards.js` | K-like (`ctx, X, Y, o, t, dir`) | no | the office's usage (`this.usage`, shown only with a plan): the wrapper takes `inst.variant`, `h5`, `d7`, `r5`, `r7` | yes | kit: honoured, `'left'` / flipped `'back'` (same span along the back wall) | yes |
-| wall.window | `decor-wall.js:157 F.window`; wrapper `decor-wall.js` | K | no | night; look overlays (`frost`, `star`); the light shaft on the floor is inline in `draw()` | no | kit (def): **painter draws the back wall only**; the wrapper ignores `flip` (test `FLIP_TODO`) | yes |
-| door.exit | `decor-wall.js:184 F.door`; wrapper `decor-wall.js` | K | no | look overlay `wreath` (`WREATHS`) | yes (EXIT) | kit (def): **painter draws the left wall only**; the wrapper ignores `flip` (test `FLIP_TODO`) | yes |
+| wall.window | `decor-wall.js:157 F.window`; wrapper `decor-wall.js` | K | no | night; look overlays (`frost`, `star`); the light shaft on the floor is inline in `draw()` | no | kit: honoured (Task 6): flipped, `decor-wall.js windowLeft` mounts the pane on the left wall, x and y swapped (the look's overlays stay the back wall's) | yes |
+| door.exit | `decor-wall.js:184 F.door`; wrapper `decor-wall.js` | K | no | look overlay `wreath` (`WREATHS`) | yes (EXIT) | kit: honoured (Task 6): flipped, `decor-wall.js doorBack` mounts the leaf, mat and sign on the back wall | yes |
 
 ### Pantry (all 23: `PantryItems.I[name].draw(k, t, o)`; one wrapper loop in `pantry-items.js`)
 
@@ -93,7 +93,7 @@ All pantry rows: kind PK, hash no, P' yes.
 | mushroom | `island-art.js:526 drawMushroom`; wrapper `island-art.js` | IP | yes (colour, one or two) | in the lawn's bake | no | none: R1; propose mirror | yes |
 | lamp | `island-art.js:371 drawLamp`; wrapper `island-art.js` | IP | no | **lamp index**: its glow (`island-life.js:561 drawLampLight`) and the pool under it (`drawPools`) find it as `geometry(island).lamps[i]`, and the candy cane (`drawCandyCane`) stands at each of `island.lamps`; the wrapper draws the post only. Phase 1: the light list from the instances with `light` | no | none: symmetric already | yes |
 | bench | `island-art.js:387 drawBench`; wrapper `island-art.js` | IP | no | none (the rest corner's fish spot is its own definition) | no | none: long along x by design (who sits looks over the lake); propose mirror | yes |
-| fishing-chair | none | — | — | — | — | none: no art | **not registered**: art comes in Task 6 (new items) |
+| fishing-chair | `build-furniture.js fishingChair` (new art, Task 6); wrapper there | K | no | darkens with the lawn (`st.df`); the float bobs with t. **Today the spot is a bare bank cell**: phase 1's default layout must not draw it | no | none: R1 | yes |
 | pavilion | `island-art-lake.js:241 drawPavilion`; wrapper `island-art-lake.js` | IP | no | reads `island.pavilion` (hall = pillar + 0.5): the wrapper builds that stub from the tile. Its lantern's glow (`island-life.js:577`) needs `geometry(island)`; its stepping stones are the lake's; the Christmas string is a scene-pinned overlay (`STRINGS`) | no | none: symmetric already | yes (hall only) |
 | igloo | `office-draw-bears.js:148 drawIgloo`; wrapper `office-draw-bears.js` | M | no | scene-pinned `BEARS.igloo`; shown while the look's extras have it | no | none: R1; propose mirror | no: `K.scene` |
 | stairs | `office-draw-fixtures.js:84 drawOfficeStairs` (one flight; `draw()` loops `STAIRS`); again inline in `office-draw-restroom.js:109`; wrapper `office-draw-fixtures.js` | M | no | **the floor's edge**: an east flight runs out from `x = W`, a south one from `y = H` (`W`, `H` of the office block), `s.len`, stone colour by `df`. The wrapper picks today's flight on the side `inst.flip` names (the one on the anchor if any). Phase 1 passes the flight `{ side, x, y, len }` from the block's edge | no | kit: honoured (east unflipped, south flipped) | no: scene-pinned to the block's edge |
@@ -111,12 +111,31 @@ All pantry rows: kind PK, hash no, P' yes.
 | scenery.mountain.l | `island-art-mountain.js:89 drawMountain`, `:215 drawPool`; wrapper `item-paint-scene.js` | B | yes | `ISLAND.mountain` and its pool, snow; its fall is `drawLife`'s (not in the wrapper) | no | none: as the lake |
 | scenery.falls | `island-life.js:469 drawMainFall` (frozen: `island-season-life.js:69 iceColumn`); wrapper `item-paint-scene.js` | L | yes (geometry) | `ISLAND.waterfall` and the shore's lip in the lawn's bake; flow from `st.fx.rain` | no | none: pours off one edge; propose kit (rule `shore-edge`) |
 
-## Not registered (1)
+## Not registered (0)
 
-`fishing-chair`: art comes in Task 6 (new items). `pot`, `shelf`, `clock` and `stairs` were painted inline in
+`fishing-chair` got its art in Task 6. `pot`, `shelf`, `clock` and `stairs` were painted inline in
 `ClaudeOffice#draw`; fix round 1 lifted them unchanged into `web/office-draw-fixtures.js` (`drawOfficePot`,
 `drawOfficeShelf`, `drawOfficeClock`, `drawOfficeStairs`), called from the same places with the same arguments, in the
 same order (op-log and golden unchanged), and registered them there.
+
+## Task 6: the new items
+
+All drawn on /assets only (`web/assets-cat-build.js`, `web/assets-cat-office.js`); the live page reaches none of the
+new modules (`tests/build-art.test.mjs`).
+
+| id | painter | kind | hash | context | text | flip | P' |
+|---|---|---|---|---|---|---|---|
+| door.plain, door.glass | `build-art.js door(ctx, P, edge, style, th)`; wrapper `build-art.js` | K-like (`K.PG`, `K.G.th`) | no | the theme's daylight (`th._day`) | no | kit: honoured, the anchor's north edge, its west edge flipped | yes |
+| wall.window-wide | `build-art.js windowRun(ctx, P, edge, 4, th)`; wrapper there | K-like | no | night by `th._day` | no | kit: honoured, as the doors | yes |
+| table.dining | `build-furniture.js diningTable`; wrapper there | K | no | none | no | none: R1 | yes |
+| lamp.desk | `build-furniture.js deskLamp`; wrapper there | K | no | night (`st.df`): its bulb and pool; `inst.z` its host's top | no | none: symmetric enough | yes |
+| sign.zone | `build-furniture.js zoneSign`; wrapper there | K | no | the zone's name and colour (`inst.text`, `inst.color`, phase 3) | yes | none: letters | yes |
+| bookshelf, coffee-bar, fridge, cooler, vending, table.pantry, partition, plants | `decor-furniture.js F.<key>` (the kit's pieces, never drawn by the game); wrapper `decor-furniture.js` | K | no | none | vending: SNACK | none: R1 | yes |
+| wall.decor, rug | `decor-wall.js F.walldecor`, `F.rug`; wrapper `decor-wall.js` | K | no | none | wall.decor: SHIP, EXIT | none: R1 | yes |
+
+Floors and walls are no definitions (layout regions and edge runs): `BuildArt.floorTile` and `BuildArt.wallRun`,
+`wood-light` and `white` proven call for call against `office-draw.js`, as `BuildArt.stairs` against
+`drawOfficeStairs`.
 
 ## Lamps that glow
 

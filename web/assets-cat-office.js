@@ -1,6 +1,7 @@
-// The /assets catalogue: the office. The sixteen pieces of OfficeDecor.ITEMS (nine of them never drawn by the live
-// game), the usage board on the wall, the glass walls between departments and the older desk (both office methods,
-// run on the stage's stand-in host), and the Christmas touches: the wreath and the little things on owned desks.
+// The /assets catalogue: the office. The sixteen pieces of OfficeDecor.ITEMS (ten of them never drawn by the live
+// game, each now a catalogue definition: its def), the usage board on the wall, the glass walls between departments
+// and the older desk (both office methods, run on the stage's stand-in host), and the Christmas touches: the wreath
+// and the little things on owned desks.
 import { tr } from './i18n.js';
 import { AssetsStage } from './assets-stage.js';
 import { OfficeDecor } from './office-decor.js';
@@ -8,6 +9,7 @@ import { drawUsageBoard } from './decor-boards.js';
 import { DECOR_SPOT, WREATH_SPOT, deskDecor, wreath } from './office-draw-xmas.js';
 import { DOOR_KIT } from './office-draw.js';
 import { layWindow } from './office-draw-festive.js';
+import { doorBack, windowLeft } from './decor-wall.js';
 import { DEPT_PAL, DESKS, SEGS, THEMES } from './office-scene.js';
 
 const F = OfficeDecor.F;
@@ -45,6 +47,11 @@ const kitPiece = (key, file, more) => ({
   ...more,
 });
 
+// The wall a wall piece hangs on: the back wall's first (the window's, today's) or the left one.
+const WALL_SIDE = axis('wall', () => tr('assets.axis.wall'), [
+  { id: 'back', label: () => tr('assets.wall.back') },
+  { id: 'left', label: () => tr('assets.wall.left') },
+]);
 const KIT = [
   kitPiece('desk', FURN, {
     def: 'desk',
@@ -64,13 +71,33 @@ const KIT = [
   kitPiece('chair', FURN, { name: () => tr('assets.item.office.chair'), label: 'chair' }),
   kitPiece('chairBase', FURN, { name: () => tr('assets.item.office.chair-base'), label: 'chair' }),
   kitPiece('backrest', FURN, { name: () => tr('assets.item.office.backrest'), label: 'chair' }),
-  kitPiece('bookshelf', FURN, { name: () => tr('assets.item.office.bookshelf'), catalogueOnly: true }),
-  kitPiece('coffee', FURN, { name: () => tr('assets.item.office.coffee'), catalogueOnly: true, tags: ['animated'] }),
-  kitPiece('fridge', FURN, { name: () => tr('assets.item.office.fridge'), catalogueOnly: true }),
-  kitPiece('cooler', FURN, { name: () => tr('assets.item.office.cooler'), catalogueOnly: true, tags: ['animated'] }),
-  kitPiece('vending', FURN, { name: () => tr('assets.item.office.vending'), catalogueOnly: true, tags: ['animated'] }),
-  kitPiece('table', FURN, { name: () => tr('assets.item.office.table'), catalogueOnly: true }),
+  kitPiece('bookshelf', FURN, {
+    def: 'bookshelf',
+    name: () => tr('assets.item.office.bookshelf'),
+    catalogueOnly: true,
+  }),
+  kitPiece('coffee', FURN, {
+    def: 'coffee-bar',
+    name: () => tr('assets.item.office.coffee'),
+    catalogueOnly: true,
+    tags: ['animated'],
+  }),
+  kitPiece('fridge', FURN, { def: 'fridge', name: () => tr('assets.item.office.fridge'), catalogueOnly: true }),
+  kitPiece('cooler', FURN, {
+    def: 'cooler',
+    name: () => tr('assets.item.office.cooler'),
+    catalogueOnly: true,
+    tags: ['animated'],
+  }),
+  kitPiece('vending', FURN, {
+    def: 'vending',
+    name: () => tr('assets.item.office.vending'),
+    catalogueOnly: true,
+    tags: ['animated'],
+  }),
+  kitPiece('table', FURN, { def: 'table.pantry', name: () => tr('assets.item.office.table'), catalogueOnly: true }),
   kitPiece('partition', FURN, {
+    def: 'partition',
     name: () => tr('assets.item.office.partition'),
     catalogueOnly: true,
     axes: [axis('colour', () => tr('assets.axis.colour'), TEAMS)],
@@ -80,21 +107,30 @@ const KIT = [
       F.partition(kitOf(ctx, view), t, PART_O);
     },
   }),
-  kitPiece('plants', FURN, { name: () => tr('assets.item.office.plants'), catalogueOnly: true, tags: ['animated'] }),
+  kitPiece('plants', FURN, {
+    def: 'plants',
+    name: () => tr('assets.item.office.plants'),
+    catalogueOnly: true,
+    tags: ['animated'],
+  }),
   kitPiece('window', WALL, {
     def: 'wall.window',
     name: () => tr('assets.item.office.window'),
     label: 'window',
     tags: ['animated'],
     uses: ['light', 'event'],
+    axes: [WALL_SIDE],
     draw(ctx, view, t) {
       const K = kitOf(ctx, view);
+      // turned onto the left wall as the catalogue's flipped window (the look's overlays are the back wall's only)
+      if (view.pick.wall === 'left') return windowLeft(K, t, view.env.df < 0.5 ? NIGHT_ON : NIGHT_OFF);
       F.window(K, t, view.env.df < 0.5 ? NIGHT_ON : NIGHT_OFF);
       // what the look lays on a window (frost, a star), off the pane's mount as the office lays it
       layWindow({ ctx, t, df: view.env.df }, view.env.look, ...K.P(0.3, 0, 54));
     },
   }),
   kitPiece('walldecor', WALL, {
+    def: 'wall.decor',
     name: () => tr('assets.item.office.walldecor'),
     catalogueOnly: true,
     tags: ['animated'],
@@ -104,8 +140,11 @@ const KIT = [
     name: () => tr('assets.item.office.door'),
     tags: ['animated'],
     label: 'door',
+    axes: [axis('wall', () => tr('assets.axis.wall'), [...WALL_SIDE.values].reverse())],
+    // turned onto the back wall as the catalogue's flipped EXIT door
+    draw: (ctx, view, t) => (view.pick.wall === 'back' ? doorBack : F.door)(kitOf(ctx, view), t),
   }),
-  kitPiece('rug', WALL, { name: () => tr('assets.item.office.rug'), catalogueOnly: true }),
+  kitPiece('rug', WALL, { def: 'rug', name: () => tr('assets.item.office.rug'), catalogueOnly: true }),
 ];
 const NIGHT_ON = { night: true },
   NIGHT_OFF = { night: false };

@@ -216,8 +216,8 @@ test('the recording canvas counts drawing, keeps bounds through transforms and c
 test('every entry is well formed: id, category, name in every language, where, when, source, axes and uses', () => {
   assert.deepEqual(R.problems, [], 'nothing was refused at registration')
   const cats = R.CATS.map(c => c.id)
-  assert.deepEqual(cats, ['plants', 'outdoor', 'island', 'animals', 'people', 'office', 'pantry', 'rooms', 'event',
-    'world'])
+  assert.deepEqual(cats, ['plants', 'outdoor', 'island', 'animals', 'people', 'office', 'pantry', 'rooms', 'build',
+    'event', 'world'])
   assert.ok(ENTRIES.length > 40)
   const seen = new Set()
   for (const e of ENTRIES) {

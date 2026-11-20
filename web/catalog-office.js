@@ -1,5 +1,7 @@
 // The catalogue's office group: what stands in the office or hangs on its walls today (web/office-instances.js,
-// web/office-draw.js). Today's look only; Task 6 of the phase-0 plan extends wall.window with its styles.
+// web/office-draw.js), then the pieces of the furniture kit the game has never stood anywhere (OfficeDecor.F, shown on
+// /assets) and the new desk lamp and zone sign. Colour axes (spec 12.8) only on what is drawn from a palette: the desk
+// and its chair, the pot; the first colour of each is today's.
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -15,11 +17,24 @@ export const OFFICE_DEFS = [
     limit: 'desk',
     seats: [{ tile: [0, 1], pt: [1, 1.45] }],
     props: ['monitor'],
+    // the desk's wood (decor-furniture.js F.desk), the chair's fabric (F.chairBase)
+    colors: [
+      ['#c79a6b', '#e8dcc6', '#6b4a32'],
+      ['#5b6b94', '#e07a5f', '#46a758'],
+    ],
     label: 'desk',
     asset: 'office.desk',
   }),
   // the pot plant: a 0.4-tile box round the middle of its cell
-  office({ id: 'pot', height: 24, limit: 'plant', label: 'plant.pot', asset: 'office.pot-plant' }),
+  // the pot's colour by day (THEMES.day.pot)
+  office({
+    id: 'pot',
+    height: 24,
+    limit: 'plant',
+    colors: [['#d0743c', '#f6f4ee', '#3d4970']],
+    label: 'plant.pot',
+    asset: 'office.pot-plant',
+  }),
   // the free-standing shelf against the back wall (SHELF: 0.9 x 0.4 tiles, 42 px)
   office({ id: 'shelf', height: 42, label: 'shelf', asset: 'office.shelf' }),
   // wall-mounted: they take no floor, so they block nothing
@@ -68,5 +83,39 @@ export const OFFICE_DEFS = [
     label: 'door',
     asset: 'office.door',
   }),
+
+  // ---- the furniture kit's pieces the live game never draws (assets-cat-office.js), drawn one way round ----
+  // the bookshelf against the back wall: 1.2 x 0.42 tiles, 54 px with the trophy on top
+  office({ id: 'bookshelf', size: [2, 1], mask: ['##'], height: 54, asset: 'office.bookshelf' }),
+  // the glass partition: 2.4 tiles along x, then 1.8 along y at its far end
+  office({ id: 'partition', size: [3, 2], mask: ['###', '..#'], height: 21, asset: 'office.partition' }),
+  // three plants in pots: a fern, grass and a little tree
+  office({ id: 'plants', size: [2, 2], mask: ['##', '##'], height: 32, limit: 'plant', asset: 'office.plants' }),
+  // the poster, the square clock and an EXIT sign along the back wall
+  office({
+    id: 'wall.decor',
+    size: [5, 1],
+    mask: ['#####'],
+    layer: 'mount',
+    block: 'none',
+    height: 54,
+    asset: 'office.walldecor',
+  }),
+  // the striped rug: 3 x 2 tiles flat on the floor, walked over
+  office({ id: 'rug', size: [3, 2], mask: ['###', '###'], layer: 'flat', block: 'none', asset: 'office.rug' }),
+
+  // ---- new ----
+  // a desk lamp on a desk or a table: after dark its shade (z 14 over its host) lights a 32 px pool
+  office({
+    id: 'lamp.desk',
+    layer: 'top',
+    block: 'none',
+    height: 16,
+    limit: 'lamp',
+    light: { z: 14, r: 16 },
+    asset: 'office.desk-lamp',
+  }),
+  // a zone's name sign on a post, in the zone's colour (its project's, phase 3)
+  office({ id: 'sign.zone', ground: 'both', height: 28, asset: 'office.zone-sign' }),
 ];
 Catalog.register(OFFICE_DEFS);

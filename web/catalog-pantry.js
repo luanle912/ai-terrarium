@@ -87,7 +87,8 @@ export const PANTRY_DEFS = [
   def('pendant', { layer: 'ceiling', ...free, height: 40, light: { z: 32, r: 16 } }),
 
   // ---- the lounge: the sofa's back row blocks today, nothing else here does ----
-  def('sofa', { size: [3, 1], mask: ['###'], height: 16 }),
+  // the sofa's velvet (pantry-lounge.js I.sofa), today's first
+  def('sofa', { size: [3, 1], mask: ['###'], height: 16, colors: [['#2f8f8a', '#8e4ec6', '#c4644b']] }),
   def('coffeetable', { size: [2, 1], mask: ['##'], ...free, height: 8 }),
   def('armchair', { ...free, height: 16 }),
   // the floor lamp: after dark its shade (z 34) glows and a 48 px pool of light lies round its foot
@@ -123,5 +124,48 @@ export const PANTRY_DEFS = [
   // ---- plants ----
   def('planter', { size: [1, 3], mask: ['#', '#', '#'], ...free, height: 28, limit: 'plant' }),
   def('potplant', { ...free, height: 20, limit: 'plant' }),
+
+  // ---- the furniture kit's pantry pieces the live game never draws (assets-cat-office.js), and the new tables ----
+  ...[
+    // the coffee counter: 2 x 0.8 tiles against the back wall, its machine and grinder on top
+    { id: 'coffee-bar', size: [2, 1], mask: ['##'], height: 28, asset: 'office.coffee' },
+    { id: 'fridge', height: 42, asset: 'office.fridge' },
+    { id: 'cooler', height: 36, asset: 'office.cooler' },
+    { id: 'vending', height: 46, asset: 'office.vending' },
+    // the round pantry table and its four stools: two things stand on its top, round its middle
+    {
+      id: 'table.pantry',
+      size: [2, 2],
+      mask: ['##', '##'],
+      height: 12,
+      surface: {
+        z: 11.5,
+        slots: [
+          [0.8, 0.9],
+          [1.2, 1.1],
+        ],
+      },
+      asset: 'office.table',
+    },
+    // a dining table for four: 2 x 1 tiles, a chair at each end of both long sides, two places to eat at in front
+    {
+      id: 'table.dining',
+      size: [2, 1],
+      mask: ['##'],
+      height: 12,
+      surface: {
+        z: 12,
+        slots: [
+          [0.5, 0.45],
+          [1.5, 0.45],
+        ],
+      },
+      spots: [
+        { act: 'meal', tile: [0, 1], pt: [0.5, 1.15], front: false },
+        { act: 'meal', tile: [1, 1], pt: [1.5, 1.15], front: false },
+      ],
+      asset: 'pantry.dining-table',
+    },
+  ].map(o => item({ group: 'pantry', ground: 'floor', label: 'pantry.item', ...o })),
 ];
 Catalog.register(PANTRY_DEFS);
