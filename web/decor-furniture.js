@@ -3,18 +3,32 @@
 import { SCREEN } from './office-decor.js';
 import { F, shade, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
+// The desk's wood and the chair's fabric by the desk's colour axes (catalog-office.js desk colors; the item's c): each
+// axis's first is today's. A wood: its top, its shade (legs, the near face), the far face and the grain lines; a
+// fabric: the seat and the backrest's slats.
+const DESK_WOOD = [
+  ['#c79a6b', '#9c7148', '#86603c', '#b88a5c'],
+  ['#e8dcc6', '#c4b496', '#ad9d80', '#d6c7aa'],
+  ['#6b4a32', '#513622', '#422b1b', '#7f5c42'],
+];
+const CHAIR_FAB = [
+  ['#5b6b94', '#7a8ab8'],
+  ['#e07a5f', '#eb9e88'],
+  ['#46a758', '#6cc27d'],
+];
+const tone = (list, i) => list[i] || list[0];
+// o: screen, noMug, lit (below) and wood, the colour index of the desk's wood
 F.desk = (K, t, o) => {
   o = o || {};
   const { box, poly, rect, P, faceL, line, cyl, alpha } = K,
-    wood = '#c79a6b',
-    woodD = '#9c7148',
+    [wood, woodD, woodF, grain] = tone(DESK_WOOD, o.wood),
     metal = '#2d3142';
   box(0.06, 0.1, 0.07, 0.72, 0, 10, woodD);
   box(1.3, 0.1, 0.62, 0.72, 0, 10, '#d9cbb5', '#c4b39a', '#a8987f');
   [3.6, 7].forEach(z => faceL(1.32, 1.9, 0.82, z, z + 0.7, '#9c8d76'));
   [1.6, 5.2, 8.5].forEach(z => faceL(1.55, 1.68, 0.82, z, z + 0.9, '#5c5248'));
-  box(0, 0.06, 2, 0.82, 10, 12, wood, woodD, '#86603c');
-  [0.32, 0.6].forEach(y => line(P(0.12, y, 12), P(1.88, y, 12), '#b88a5c'));
+  box(0, 0.06, 2, 0.82, 10, 12, wood, woodD, woodF);
+  [0.32, 0.6].forEach(y => line(P(0.12, y, 12), P(1.88, y, 12), grain));
   box(0.18, 0.18, 0.32, 0.38, 12, 12.6, '#f0ede6');
   box(0.22, 0.15, 0.32, 0.38, 12.6, 13.2, '#ffffff');
   [0.24, 0.31, 0.38].forEach(y => line(P(0.27, y, 13.2), P(0.47, y, 13.2), '#c9d3e3'));
@@ -76,10 +90,11 @@ F.desk = (K, t, o) => {
     rect(lx - 2, ly, 4, 1, '#ffd166');
   }
 };
-F.chairBase = K => {
+// c: the colour index of the chair's fabric
+F.chairBase = (K, t, c) => {
   const { box, P, rect, line } = K,
     metal = '#4a5066',
-    fab = '#5b6b94';
+    fab = tone(CHAIR_FAB, c)[0];
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2 + 0.3,
       ex = 0.5 + Math.cos(a) * 0.36,
@@ -96,20 +111,21 @@ F.chairBase = K => {
   box(0.79, 0.42, 0.05, 0.06, 10, 15, metal);
   box(0.77, 0.3, 0.09, 0.3, 15, 16, '#4a5066');
 };
-F.backrest = K => {
+F.backrest = (K, t, c) => {
   const { box, faceL } = K,
-    metal = '#4a5066';
+    metal = '#4a5066',
+    slat = tone(CHAIR_FAB, c)[1];
   box(0.46, 0.7, 0.08, 0.06, 9, 13, metal);
   box(0.24, 0.74, 0.52, 0.08, 12, 27, metal);
   for (let k = 0; k < 6; k++) {
     const x = 0.28 + k * 0.08;
-    faceL(x, x + 0.04, 0.82, 13.5, 25.5, '#7a8ab8');
+    faceL(x, x + 0.04, 0.82, 13.5, 25.5, slat);
   }
   faceL(0.24, 0.76, 0.82, 16, 17.5, '#e07a5f');
 };
-F.chair = K => {
-  F.chairBase(K);
-  F.backrest(K);
+F.chair = (K, t, c) => {
+  F.chairBase(K, t, c);
+  F.backrest(K, t, c);
 };
 export const BOOKS = [
   [

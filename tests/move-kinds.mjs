@@ -1,23 +1,24 @@
 // The move test's results (tests/move-test.test.mjs checks them, both ways): the kinds whose items draw where they are
 // moved, and the ones that do not, each with why. tests/catalog-coverage.test.mjs reads the same lists: exactly the
-// definitions of the MOVABLE kinds are movable.
+// definitions of the MOVABLE kinds, and the PAINTER_ONLY ones, are movable.
 import { loadWeb } from './web.mjs'
 
-// The kinds that fail, each with why (phase 2 makes them pass, then moves them to MOVABLE).
-export const FAILS = {
-  shelf: 'scene-pinned: drawOfficeShelf (web/office-draw-fixtures.js) draws SHELF[0] (office-instances.js), today\'s ' +
-    'place, whatever the item says, and so does the look\'s garland on it (dressShelf, SHELF_AT in ' +
-    'office-draw-festive.js); phase 2 hands both the item\'s cell',
-  tree: 'reads hash(x, y) at its tile: spring blossoms, autumn and bare twigs, the Christmas firs (island-art-season.js ' +
-    'drawSeasonTree); and the holiday trees are chosen by position (SeasonIsland.holidayTrees); needs the shape cell ' +
-    's and P\' (spec 3.3)',
-  bush: 'reads hash(x, y) at its tile: size and berries (island-art.js drawBush); needs s and P\'',
-  rock: 'reads hash(x, y) at its tile: its size (island-art.js drawRock); needs s and P\'',
-  mushroom: 'reads hash(x, y) at its tile: colour, one or two caps (island-art.js drawMushroom); needs s and P\'',
-}
+// The kinds that fail, each with why (phase 2 made them pass, then moved them to MOVABLE). None since GĐ2 Task 6.
+export const FAILS = {}
 // The kinds that pass: their definitions may be marked movable.
-// pantry since phase 2 Task 3: the draw graph orders its pieces (spec 4.2); PantryItems.depths only breaks ties
-export const MOVABLE = ['desk', 'pot', 'pantry', 'kennel', 'lamp', 'bench']
+// pantry since phase 2 Task 3: the draw graph orders its pieces (spec 4.2); PantryItems.depths only breaks ties.
+// shelf, smoking, igloo, tree, bush, rock, mushroom since GĐ2 Task 6: the shelf draws where its item stands
+// (office-instances.js shelfOf), the smoking corner and the igloo read the build's SMOKE and BEARS, the island's pieces
+// keep their shape cell s (ItemPaint.shape, P' of spec 3.3) and a holiday tree its flag.
+// prettier-ignore
+export const MOVABLE = ['desk', 'pot', 'shelf', 'pantry', 'kennel', 'smoking', 'igloo', 'tree', 'bush', 'lamp', 'bench',
+  'rock', 'mushroom']
+// Definitions no loop of the live page draws yet (the furniture kit's pieces the game has never stood anywhere, and the
+// new tables): no default item to move, so the move test has nothing of theirs to compare. Each is drawn by its
+// painter alone, at the kit's origin (web/item-paint.js, family K), and tests/item-paint.test.mjs checks that painter
+// draws the same picture at any origin; GĐ2 Task 6 marks them movable on that (the plan's list).
+export const PAINTER_ONLY = ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining',
+  'plants', 'rug']
 // Each kind's definitions (the pantry's: every pantry.<name>).
 export const DEFS = {
   desk: ['desk'],
@@ -31,6 +32,8 @@ export const DEFS = {
   bush: ['bush'],
   rock: ['rock'],
   mushroom: ['mushroom'],
+  smoking: ['block.smoking'],
+  igloo: ['igloo'],
 }
-// the definitions that may be moved: those of the MOVABLE kinds
-export const MOVABLE_DEFS = MOVABLE.flatMap(k => DEFS[k])
+// the definitions that may be moved: those of the MOVABLE kinds, and the painter-only ones
+export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...PAINTER_ONLY]

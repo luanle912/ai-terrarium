@@ -52,9 +52,11 @@ export const BLOCK_DEFS = [
     asset: 'rooms.restroom',
   }),
   // the smoking corner (4 x 4 from the east-front spot): the planted trough down its west side is solid, the paved
-  // pad is walked on, entered from its front row; three on the bench, two standing
+  // pad is walked on, entered from its front row; three on the bench, two standing. Movable since GĐ2 Task 6: its
+  // logic (SmokeLogic.layout) and drawing read the build's SMOKE, the rectangle of its item.
   block({
     id: 'block.smoking',
+    movable: true,
     size: [4, 4],
     mask: ['#sss', '#sss', '#sss', 'ssss'],
     height: 40,

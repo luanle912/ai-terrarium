@@ -1,6 +1,7 @@
 // The move test (docs/specs/2026-11-20-island-builder-design.md §5.3; docs/plans/2026-11-20-island-builder-gd1-plan.md
-// Task 7 step 5): the default layout built with every item of one kind moved (+2, +1) cells must draw those items,
-// through the live page's own drawing loops (the pots and the shelf with the Christmas look's overlays on them),
+// Task 7 step 5): the default layout built with every item of one kind moved (+2, +1) cells, each keeping the shape of
+// the cell it left (s, spec §3.3), must draw those items, through the live page's own drawing loops (the pots and the
+// shelf with the Christmas look's overlays on them, the smoking corner with its string of lights),
 // exactly as the default draws them shifted (+16, +24) px. A kind that passes may be moved by the editor (its definition movable); one that fails is listed in FAILS with why (mostly a
 // painter that reads its tile: the phase-0 painter audit, docs/specs/2026-11-20-island-builder-painters.md) and left
 // for phase 2. The lists are checked both ways, so a kind that starts passing, or stops, fails here.
@@ -86,12 +87,16 @@ const { staticDraw, drawFixture, OWN } = loadWeb('office-draw-static')
 const { SceneLayout } = loadWeb('scene-layout')
 const { BuildOrder } = loadWeb('build-order')
 const { dressShelf, dressPots } = loadWeb('office-draw-festive')
+const Xmas = loadWeb('office-draw-xmas')
+loadWeb('office-draw-smoking')
+loadWeb('office-draw-bears')
+const { SeasonIsland } = loadWeb('season-island')
 const { Theme } = loadWeb('theme')
+const { Paint } = loadWeb('paint')
 const { officeG } = loadWeb('office-util')
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
-const { renderProps, bakeTools } = loadWeb('sky-island')
-const { painter, drawRock, drawMushroom } = loadWeb('island-art')
+const { renderProps, bakeTools, drawLow } = loadWeb('sky-island')
 const { AssetsStage } = loadWeb('assets-stage')
 
 const D = LayoutDefault.make()
@@ -104,10 +109,13 @@ const ENVS = [
   { light: 'day', season: 'autumn' },
   { light: 'night', snow: true, event: 'christmas' },
 ].map(o => ({ ...AssetsStage.envOf(o), block: { W: 27, H: 14 } }))
-// The default built with every item whose definition is `def` (a test of the id) moved by (dx, dy), adopted.
+// The default built with every item whose definition is `def` (a test of the id) moved by (dx, dy), adopted. A moved
+// item keeps its shape where it was, as the editor's first move writes it: s, the shape cell, the cell it left (spec
+// §3.3).
 function adoptMoved(isKind, dx = 2, dy = 1) {
   const d = structuredClone(D)
-  for (const it of d.items) if (isKind(it.d)) Object.assign(it, { x: it.x + dx, y: it.y + dy })
+  for (const it of d.items)
+    if (isKind(it.d) && (dx || dy)) Object.assign(it, { x: it.x + dx, y: it.y + dy, s: it.s || [it.x, it.y] })
   const b = LayoutBuild.build(d)
   S.adopt(b.legacy)
   return b
@@ -119,7 +127,9 @@ const office = () => Object.assign(Object.create(ClaudeOffice.prototype), { agen
 // byGraph: the kind's place in the drawing is the draw graph's (web/build-order.js), not its depth (the pantry's
 // PantryItems.depths only breaks ties among the nodes the graph leaves free): the pairs of its pieces the graph
 // orders (BuildOrder.precedes, each drawn so) are the same moved, instead of their depths moving by three.
-function officeDraw(isKind, run, byGraph) {
+// still: depths pushed whatever the place (the smoking corner's pavers at -1, build-order-blocks.js FIXED: drawn flat
+// before anything stands on them); they stay.
+function officeDraw(isKind, run, byGraph, still = []) {
   const go = (moved, shift) => {
     const b = adoptMoved(isKind, moved ? 2 : 0, moved ? 1 : 0)
     const ctx = recorder()
@@ -140,7 +150,7 @@ function officeDraw(isKind, run, byGraph) {
   // the depth it is sorted by moves with it: x + y, three more
   const want = go(false, [16, 24])
   return {
-    want: { ...want, z: byGraph ? want.z : want.z.map(z => Math.round((z + 3) * 1e9) / 1e9) },
+    want: { ...want, z: byGraph ? want.z : want.z.map(z => (still.includes(z) ? z : Math.round((z + 3) * 1e9) / 1e9)) },
     got: go(true, [0, 0]),
   }
 }
@@ -157,12 +167,35 @@ function fixtures(ctx, items, group, dress) {
   dress(g, items)
   assert.ok(items.length > n, 'the look dresses them')
 }
+// The Christmas look's strings of lights on what a kind is (the pergola's: the smoking corner's), as xmasItems pushes
+// them.
+function strings(G, items, label) {
+  for (const s of Xmas.STRINGS)
+    if (s.label === label)
+      for (const f of Paint.overlaysOf(label, G.look)) items.push({ z: s.z, f: () => f(office(), G, s.inst, s) })
+}
 const LOOPS = {
   desk: (ctx, items) => office().deskItems(G(ctx), items),
   pot: (ctx, items) => fixtures(ctx, items, OWN.POT, dressPots),
   shelf: (ctx, items) => fixtures(ctx, items, OWN.SHELF, dressShelf),
   pantry: (ctx, items) => office().pantryItems(G(ctx), items),
   kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
+  // by day without snow, then on a snowy winter's night with the pergola's string of lights
+  smoking: (ctx, items) => {
+    office().smokingItems(G(ctx), items, 0)
+    const g = Object.assign(G(ctx), { df: 0 })
+    office().smokingItems(g, items, 1)
+    const n = items.length
+    strings(g, items, 'pergola')
+    assert.ok(items.length > n, 'the look strings the pergola')
+  },
+  // the igloo while the look has it (its extras' 'igloo'), by day and by night
+  igloo: (ctx, items) => {
+    for (const dfB of [10, 0]) {
+      const o = Object.assign(office(), { bearWorld: { igloo: true }, bears: [{ away: true }] })
+      o.bearItems(G(ctx), items, dfB)
+    }
+  },
 }
 // Each kind as a test of an item's d: its definitions (move-kinds.mjs DEFS), every pantry piece for the pantry.
 const KIND = {
@@ -183,23 +216,24 @@ function propsDraw(kind) {
 }
 const pick = (I, kind) =>
   kind === 'lamp' ? I.lamps : kind === 'bench' ? [I.rest.bench] : I.decor.filter(d => d.kind === kind)
-// The lawn's low decor (renderIsland's loop): each rock or mushroom by its painter, on the island's bake projection.
+// The lawn's low decor (renderIsland's loop, drawLow): each rock or mushroom on the island's bake projection.
 function lowDraw(kind) {
-  const draw = { rock: drawRock, mushroom: drawMushroom }[kind]
   const go = (moved, shift) => {
     const b = adoptMoved(KIND[kind], moved ? 2 : 0, moved ? 1 : 0)
     const ctx = recorder()
     ctx.origin(...shift)
     for (const env of ENVS) {
       const { P, C } = bakeTools(b.frame, env)
-      for (const d of b.island.decor) if (d.kind === kind) draw(painter(ctx, P), P, C, d)
+      for (const d of b.island.decor) if (d.kind === kind) drawLow(ctx, P, C, d)
     }
     return { ops: ctx.ops }
   }
   return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
 }
 const DRAW = {
-  ...Object.fromEntries(Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k], k === 'pantry')])),
+  ...Object.fromEntries(
+    Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k], k === 'pantry', k === 'smoking' ? [-1] : [])]),
+  ),
   ...Object.fromEntries(['tree', 'bush', 'lamp', 'bench'].map(k => [k, () => propsDraw(k)])),
   rock: () => lowDraw('rock'),
   mushroom: () => lowDraw('mushroom'),
@@ -223,6 +257,37 @@ for (const kind of Object.keys(DRAW)) {
 }
 S.adopt(LayoutBuild.build(D).legacy)
 for (const [k, why] of Object.entries(results)) if (!why !== MOVABLE.includes(k)) console.log(k, why || 'passes')
+
+// B8 (GĐ2 Task 6): the page's own loops draw an item in its colours (c): every index 0 is today's picture, another
+// colour changes it (the desks and their chairs, the pots, the sofa).
+test('the page draws the desks, the pots and the sofa in their items\' colours, index 0 today\'s', () => {
+  const drawn = (c, loop) => {
+    const d = structuredClone(D)
+    for (const it of d.items) if (['desk', 'pot', 'pantry.sofa'].includes(it.d)) it.c = c(it.d)
+    S.adopt(LayoutBuild.build(d).legacy)
+    const ctx = recorder(), items = []
+    LOOPS[loop](ctx, items)
+    items.forEach(it => it.f())
+    return ctx.ops.join(';')
+  }
+  for (const loop of ['desk', 'pot', 'pantry']) {
+    const today = drawn(() => undefined, loop)
+    assert.equal(drawn(id => (id === 'desk' ? [0, 0] : [0]), loop), today, loop + ': index 0 is today\'s')
+    assert.notEqual(drawn(id => (id === 'desk' ? [1, 2] : [2]), loop), today, loop + ': another colour')
+  }
+  S.adopt(LayoutBuild.build(D).legacy)
+})
+
+// The holiday's trees are items (their flag, holiday: true, LayoutDefault.make writes it on today's three): moved, each
+// is still the holiday's tree, drawn by the office where it now stands (office-draw.js, SeasonIsland.holidayTrees).
+test('a holiday tree moved is still the holiday tree', () => {
+  const keys = (dx, dy) => [...SeasonIsland.holidayTrees(adoptMoved(KIND.tree, dx, dy).island, 27, 14)].sort()
+  const was = keys(0, 0)
+  assert.equal(was.length, 3)
+  const moved = was.map(k => k.split(',').map(Number)).map(([x, y]) => x + 2 + ',' + (y + 1)).sort()
+  assert.deepEqual(keys(2, 1), moved)
+  S.adopt(LayoutBuild.build(D).legacy)
+})
 
 test('the move test: the kinds that pass are MOVABLE, the others FAILS with why', () => {
   const pass = Object.keys(results).filter(k => !results[k])

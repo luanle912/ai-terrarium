@@ -1,9 +1,10 @@
 // The land a layout document stands on (docs/specs/2026-11-20-island-builder-design.md §5.1): the island of its size,
 // drawn by today's generators (web/island-land.js), and on it what the document says: the decor (the tree, bush, rock
-// and mushroom items), the flowers (cover), the lamps, the rest corner (the bench and the fishing spot) and the garden
-// paths (trails); the office's floors (W, H, FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no
-// canvas, no React; the server can load it.
+// and mushroom items, each with its shape cell s; the holiday's trees, ISLAND.holiday), the flowers (cover), the
+// lamps, the rest corner (the bench and the fishing spot) and the garden paths (trails); the office's floors (W, H,
+// FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no canvas, no React; the server can load it.
 //   BuildLand.make(layout, placed, issues)  { W, H, FLOOR_Z, STAIRS, ISLAND }
+//   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
 //
@@ -15,12 +16,22 @@ import { IslandLand } from './island-land.js';
 
 // Each size's island, drawn round an office of this many cells.
 const LAND = { m: { W: 27, H: 14 } };
+// Each size's point the dogs curl up round at night (web/build-places.js: the roam cell nearest it seeds their den): on
+// the medium island by the grove on the east lawn.
+const DEN = { m: [33, 8] };
 // A raised floor (lv 1) stands this many px above the lawn.
 const LIFT = 8;
 const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
 const bbox = cells => {
   const c = [...cells].map(k => k.split(',').map(Number));
   return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
+};
+// A tree, bush, rock or mushroom item as the land's decor: its cell and its shape cell s when it has one (spec §3.3,
+// drawn by ItemPaint.shape).
+const decorOf = it => {
+  const d = { x: it.x, y: it.y, kind: it.d };
+  if (it.s) d.s = [it.s[0], it.s[1]];
+  return d;
 };
 const byDepth = (a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x;
 
@@ -85,14 +96,19 @@ function make(layout, placed, issues) {
   const ISLAND = {
     ...I,
     decor: [
-      ...placed.filter(p => DECOR.has(p.def.id)).map(({ it }) => ({ x: it.x, y: it.y, kind: it.d })),
+      ...placed.filter(p => DECOR.has(p.def.id)).map(({ it }) => decorOf(it)),
       ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
     ].sort(byDepth),
     paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
     rest: { bench: cell('bench', I.rest.bench), fish: cell('fishing-chair', I.rest.fish) },
     lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
   };
+  // the trees that stand as the holiday's tree ('x,y'): the tree items flagged holiday (SeasonIsland.holidayTrees reads
+  // it); not enumerable, so the island's data stays today's shape
+  Object.defineProperty(ISLAND, 'holiday', {
+    value: new Set(placed.filter(p => p.def.id === 'tree' && p.it.holiday === true).map(({ it }) => it.x + ',' + it.y)),
+  });
   return { ...office, STAIRS, ISLAND };
 }
 
-export const BuildLand = { make, LAND };
+export const BuildLand = { make, LAND, DEN };

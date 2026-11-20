@@ -282,7 +282,7 @@ mixin(
         for (const c of CLOCK) if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) f(G, c);
     }
     // What it lays on the shelf and the pot plants, each just after the thing it dresses among the scene's sprites
-    // (the shelf sorts at 9 in web/office-draw.js, a pot plant at its x + y).
+    // (the shelf and a pot plant at its x + y).
     dressItems(G, items) {
       dressShelf(G, items);
       dressPots(G, items);
@@ -296,7 +296,7 @@ export function dressShelf(G, items) {
   if (shelf.length)
     for (const s of SHELF)
       items.push({
-        z: 9.01,
+        z: s.z + 0.01,
         f: () => {
           for (const f of shelf) f(G, s);
         },

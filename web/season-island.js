@@ -51,7 +51,11 @@ function snowmanTiles(island, W, H, n = 3) {
 
 // ---- holiday trees ----
 // On a holiday the n trees nearest the office turn into the holiday's tree; the rest of the island keeps its season.
+// A layout's island (web/build-land.js) says which itself: island.holiday, the trees whose items carry the flag
+// (holiday, which LayoutDefault.make writes on today's n), so a holiday tree moved stays one; the land's own island
+// (web/island-land.js) has none, and the n nearest are worked out.
 function holidayTrees(island, W, H, n = 3) {
+  if (island.holiday) return new Set(island.holiday);
   return new Set(
     island.decor
       .filter(d => d.kind === 'tree')

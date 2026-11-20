@@ -260,10 +260,18 @@ test('colour axes only on the palette-drawn items, today\'s colour first', () =>
   const withColours = Catalog.all().filter(d => d.colors.length).map(d => d.id).sort()
   assert.deepEqual(withColours, ['desk', 'pantry.sofa', 'pot'])
   for (const id of withColours) for (const a of def(id).colors) assert.ok(a.length >= 2 && a.length <= 4, id)
-  const [wood, fabric] = def('desk').colors.map(a => a[0])
-  assert.match(src('decor-furniture.js'), new RegExp(`wood = '${wood}'`), 'the desk\'s wood')
-  assert.match(src('decor-furniture.js'), new RegExp(`fab = '${fabric}'`), 'the chair\'s fabric')
-  assert.match(src('pantry-lounge.js'), new RegExp(`f = '${def('pantry.sofa').colors[0][0]}'`), 'the sofa\'s velvet')
+  // (GĐ2 Task 6: the painters draw every colour of an axis from a table, one row a colour in the axis's order, today's
+  // first: each row starts with the axis's colour)
+  const rows = (file, table) => {
+    const body = new RegExp(`const ${table} = \\[([\\s\\S]*?)\\];`).exec(src(file))
+    assert.ok(body, `${file} ${table}`)
+    return [...body[1].matchAll(/\[\s*'(#[0-9a-f]{6})'/g)].map(m => m[1])
+  }
+  const [wood, fabric] = def('desk').colors
+  assert.deepEqual(rows('decor-furniture.js', 'DESK_WOOD'), wood, 'the desk\'s wood')
+  assert.deepEqual(rows('decor-furniture.js', 'CHAIR_FAB'), fabric, 'the chair\'s fabric')
+  assert.deepEqual(rows('pantry-lounge.js', 'VELVET'), def('pantry.sofa').colors[0], 'the sofa\'s velvet')
+  assert.match(src('decor-furniture.js'), new RegExp(`\\['${wood[0]}', '#9c7148', '#86603c', '#b88a5c'\\]`), 'today\'s')
   const { THEMES } = loadWeb('office-scene')
   assert.equal(def('pot').colors[0][0], THEMES.day.pot, 'the pot by day')
 })

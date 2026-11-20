@@ -36,10 +36,9 @@ const UNREGISTERED = {}
 // Definitions with flip 'kit' whose painter draws one way round only today, each with why.
 const FLIP_TODO = {}
 
-// Definitions whose colour axes the painter ignores today (inst.c is not read), each with why. Phase 2 must make the
-// painter honour them before the editor exposes the colour picker.
-const COLOR_REASON = 'colour axis declared, painter ignores inst.c — phase 2 must honour it before exposing the picker'
-const COLOR_TODO = { desk: COLOR_REASON, pot: COLOR_REASON, 'pantry.sofa': COLOR_REASON }
+// Definitions whose colour axes the painter ignores today (inst.c is not read), each with why. Empty since GĐ2 Task 6
+// (B8): the desk, its chair, the pot and the sofa draw every colour of their axes.
+const COLOR_TODO = {}
 
 const PLACEABLE = Catalog.all().filter(Catalog.placeable)
 const ALL = placements({ events: true })
@@ -137,5 +136,17 @@ test('the EXIT door drawn from the opening\'s edge is today\'s door, drawn from 
     const [dx, dy] = flip ? [-16 * back, -8 * back] : [16 * back, -8 * back]
     ;(flip ? doorBack : F.door)(kit(ctx, 320 + dx, 320 + dy), T)
     assert.equal(a.signature(), ctx.signature(), 'flip ' + flip)
+  }
+})
+
+// GĐ2 Task 6 (B8): a colour axis's first colour is today's: an item with every index 0 draws exactly what one with no c
+// draws, by day, by night and in winter.
+test('colour index 0 on every axis draws today\'s picture', () => {
+  for (const d of PLACEABLE) {
+    if (!ItemPaint.get(d.id) || !d.colors?.length) continue
+    const inst = instancesOf(d)[0],
+      c = d.colors.map(() => 0)
+    for (const light of Object.keys(SCENES))
+      assert.equal(draw(d.id, { ...inst, c }, light).signature(), draw(d.id, inst, light).signature(), d.id + ' ' + light)
   }
 })

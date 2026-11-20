@@ -8,7 +8,7 @@ import { Light } from './light.js';
 import { sceneItems } from './office-draw-items.js';
 // One options object reused for every piece (drawing is synchronous), so the pieces read o.night and o.use without an
 // object per piece per frame.
-const PO = { night: false, use: 0 };
+const PO = { night: false, use: 0, c: 0 };
 mixin(
   ClaudeOffice,
   class {
@@ -101,7 +101,7 @@ mixin(
       const isNight = Light.night(df),
         lit = this.propLit || PropUse.DARK;
       // the scene's pantry pieces (web/office-draw-items.js), each at its item's place, sorted by today's depth rule
-      for (const { id, name, it, ox, oy, rz, z, light } of sceneItems().pantry) {
+      for (const { id, name, it, ox, oy, rz, z, light, c } of sceneItems().pantry) {
         if (!it) continue;
         items.push({
           node: id,
@@ -114,6 +114,7 @@ mixin(
               k.shadow(0, 0, it.size[0], it.size[1], 0.22);
             PO.night = isNight;
             PO.use = light >= 0 ? lit[light] : 0;
+            PO.c = c;
             it.draw(k, t, PO);
           },
         });

@@ -2,16 +2,21 @@
 // foosball and plants.
 import { PLANT } from './pantry-items.js';
 import { I, shade } from './pantry-kit.js';
+// The sofa's velvet by its colour axis (catalog-pantry.js pantry.sofa colors; o.c, the item's index): the velvet, its
+// shade and its deep shade; the first is today's teal.
+const VELVET = [
+  ['#2f8f8a', '#24706c', '#1c5956'],
+  ['#8e4ec6', '#6f3b9c', '#572e7b'],
+  ['#c4644b', '#9c4e3a', '#7d3e2e'],
+];
 I.sofa = {
   name: 'Sofa nhung 3 chỗ',
   group: 'Phòng khách',
   size: [2.8, 0.9],
   note: 'Nhung xanh ngọc',
-  draw(k, t) {
+  draw(k, t, o) {
     const { box, fL, fR, top, R, P } = k,
-      f = '#2f8f8a',
-      fD = '#24706c',
-      fDD = '#1c5956';
+      [f, fD, fDD] = VELVET[(o && o.c) || 0] || VELVET[0];
     [
       [0.1, 0.1],
       [2.6, 0.1],

@@ -175,6 +175,21 @@ Christmas winter's night, since their painters read the season.
 | mushroom | `renderIsland`'s low decor | FAIL | `hash(x, y)`: colour, one or two caps |
 
 The failing ones are left for phase 2: the shape cell `s` and `P'` (spec §3.3) for the hashed island pieces, the
-item's cell for the shelf, the draw-order graph (spec §4.2) for the pantry's depth. The passing kinds are the ones whose
+item's cell for the shelf, the draw-order graph (spec §4.2) for the pantry's depth.
+
+**Phase 2 (GĐ2) Tasks 3 and 6: every kind passes.** The test now moves each item with `s` = the cell it left, as the
+editor's first move writes it. The pantry passes by the draw graph (Task 3). Task 6:
+
+| kind | what it read at its tile | how the tile flows now | result |
+|---|---|---|---|
+| tree | `hash(x, y)` (blossoms, autumn leaves, bare twigs, firs); holiday tree by position | `BuildLand` keeps `s` on the decor; `renderProps` draws it with `ItemPaint.shape(d, P)` (`d` on `s`, `P'`); the holiday's three are flagged items (`holiday: true`, `LayoutDefault.make`), handed to `SeasonIsland.holidayTrees` as `ISLAND.holiday` | PASS, 4 seasons and a Christmas night; a moved holiday tree stays one |
+| bush | `hash(x, y)` (size, berries) | as the tree | PASS |
+| rock, mushroom | `hash(x, y)` (size; colour, caps) | `renderIsland`'s loop calls `drawLow` (`ItemPaint.shape`) | PASS |
+| shelf | `SHELF[0]` (today's place), the garland's `SHELF_AT`, the dressing depth 9.01 | `SHELF` is the scene's shelf items (`office-instances.js shelfOf`: today's box moved with its cell); the node draws its own item's shelf; the garland sorts at its `x + y` | PASS (with the garland) |
+| block.smoking | (already the build's `SMOKE`) | its pavers keep their fixed depth (-1); the pergola's string of lights moves with it | PASS |
+| igloo | (already the build's `BEARS.igloo`) | – | PASS, by day and by night |
+
+Nothing reads `hash` at a moved item's new tile through these loops; what does read the real tile stays the real
+tile: the sprite's place and depth, the snowmen and flowers kept off it, the falling leaves' trees. The passing kinds are the ones whose
 definitions may become `movable: true`; `tests/catalog-coverage.test.mjs` still asserts every definition is
 `movable: false`, so the flag itself waits for a ruling (Task 7 report).

@@ -15,6 +15,16 @@ const wall = (id, kind, a, b, z1, face, t = 0, z0 = 0) => ({ id, kind, a, b, z0,
 // The lists below are worked out from the scene adopted (web/office-scene.js) by place(), at load and again in
 // SceneHooks.onBuilt, so an importer's live binding always reads the current scene's.
 export let WALLS, EXIT, DOORS, WINDOWS, POTS, CLOCK, SHELF, KENNELS;
+// A shelf item standing on (x, y): today's box (OFFICE_PLACES.shelf, the default's at x 9, y 0) moved with its cell; id
+// its item's; z the depth the office sorts it and what the look lays on it by (its cell's x + y).
+const SHELF_OFF = [AT.shelf[0] - Math.floor(AT.shelf[0]), AT.shelf[1] - Math.floor(AT.shelf[1]), AT.shelf[2]];
+export const shelfOf = (id, x, y) => ({
+  id,
+  at: [x + SHELF_OFF[0], y + SHELF_OFF[1], SHELF_OFF[2]],
+  size: [0.9, 0.4, 42],
+  face: 'back',
+  z: x + y,
+});
 function place() {
   const { walls: WW, heights: WH } = WC;
   WALLS = [
@@ -51,10 +61,13 @@ function place() {
     .filter(p => p.def.id === 'pot' && !p.it.hide && !p.it.at)
     .map(({ it }, i) => ({ id: 'pot.' + i, x: it.x + 0.5, y: it.y + 0.5 }));
   // The two things the live office draws inline on its walls (web/office-draw.js): the bookshelf-like shelf in the
-  // corridor between the zones (a free-standing box on the back wall) and the round clock on the left wall. The
-  // kit's own bookshelf and wall-decor clock are catalogue pieces, not instances.
+  // corridor between the zones (a free-standing box on the back wall; the scene's shelf items, each where it stands)
+  // and the round clock on the left wall. The kit's own bookshelf and wall-decor clock are catalogue pieces, not
+  // instances.
   CLOCK = [{ id: 'clock.left', at: [...AT.clock], size: [16, 18], face: 'left' }];
-  SHELF = [{ id: 'shelf.back', at: [...AT.shelf], size: [0.9, 0.4, 42], face: 'back' }];
+  SHELF = (currentScene().items || [])
+    .filter(p => p.def.id === 'shelf' && !p.it.hide && !p.it.at)
+    .map(({ it }) => shelfOf(it.id, it.x, it.y));
   KENNELS = DOG_HOUSES;
 }
 place();

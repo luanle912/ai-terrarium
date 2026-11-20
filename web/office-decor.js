@@ -116,7 +116,9 @@ const SCREEN_MAP = {
   talking: 'code',
   reading: 'read',
 };
+const NO_C = [];
 // lit (0..1, web/prop-use.js): how far the desk is "on"; it eases up as the owner sits down and down as they leave.
+// d.c: the desk item's colour indices (its wood, its chair's fabric; absent: today's).
 function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit) {
   const seated = owner && owner.seated && !owner.sleeping;
   const empty = !seated;
@@ -132,20 +134,21 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit) {
     z: z0 + 1.5,
     f: () => {
       const K = kit(ctx, ...PF(d.gx, d.gy));
-      F.desk(K, t, { screen: scr, noMug: scr === 'term', lit });
-      F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])));
+      const c = d.c || NO_C;
+      F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
+      F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
       if (!empty) {
         drawPersonFn();
-        F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])));
+        F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
       }
     },
   });
   return items;
 }
-// The catalogue's painter (web/item-paint.js): an empty workstation, the desk with its chair pushed in, at the origin.
-const AT_ORIGIN = { gx: 0, gy: 0 };
+// The catalogue's painter (web/item-paint.js): an empty workstation, the desk with its chair pushed in, at the origin,
+// in the item's colours (inst.c).
 ItemPaint.register('desk', (K, inst, t) =>
-  deskWorkstation(K.ctx, K.PG, AT_ORIGIN, null, t, null, inst.lit || 0).forEach(it => it.f()),
+  deskWorkstation(K.ctx, K.PG, { gx: 0, gy: 0, c: inst.c }, null, t, null, inst.lit || 0).forEach(it => it.f()),
 );
 export const OfficeDecor = {
   ITEMS,

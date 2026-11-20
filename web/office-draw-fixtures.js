@@ -2,16 +2,29 @@
 // were, so the catalogue can call them (web/item-paint.js): the pot plants, the shelf in the corridor, the round clock
 // on the left wall and a flight of stairs down from the floor to the lawn. Each draws in the scene's projection (P on
 // the floor, PG on the lawn) with what the office's draw hands it: G's box, rect and poly, the theme, the canvas.
-import { FLOOR_Z, H, P, PG, STAIRS, W } from './office-scene.js';
-import { CLOCK, SHELF } from './office-instances.js';
+import { FLOOR_Z, H, P, PG, STAIRS, W, lerpHex } from './office-scene.js';
+import { CLOCK, SHELF, shelfOf } from './office-instances.js';
 import { SkyLogic } from './sky-logic.js';
 import { SkyRender } from './sky-render.js';
 import { shade } from './office-util.js';
 import { ItemPaint } from './item-paint.js';
 
-// A pot plant standing at (x, y), the middle of its cell.
-export function drawOfficePot(box, rect, th, x, y) {
-  box(x - 0.2, y - 0.2, 0.4, 0.4, 0, 7, th.pot);
+// The pot's colours past today's (catalog-office.js pot colors; the first, today's, is the theme's th.pot): each by day
+// and after dark, lerped by the theme's daylight (th._day) as the themes lerp theirs (office-themes.js). One remembered
+// per colour, so a frame works it out once.
+const POT_TONES = [null, ['#f6f4ee', '#c2b7b2'], ['#3d4970', '#303754']];
+const potMemo = POT_TONES.map(() => ({ f: NaN, c: null }));
+function potColour(th, c) {
+  const tones = POT_TONES[c];
+  if (!tones) return th.pot;
+  const f = th._day ?? 1,
+    m = potMemo[c];
+  if (m.f !== f) (m.f = f), (m.c = lerpHex(tones[1], tones[0], f));
+  return m.c;
+}
+// A pot plant standing at (x, y), the middle of its cell; c the pot's colour index (absent: today's).
+export function drawOfficePot(box, rect, th, x, y, c = 0) {
+  box(x - 0.2, y - 0.2, 0.4, 0.4, 0, 7, potColour(th, c));
   const [px, py] = P(x, y, 7);
   [
     [-5, -8, 10, 8, 0],
@@ -22,10 +35,10 @@ export function drawOfficePot(box, rect, th, x, y) {
   ].forEach(([a, b, w, hh, v]) => rect(px + a, py + b, w, hh, v ? shade(th.plant, -25) : th.plant));
 }
 
-// The shelf in the corridor against the back wall (SHELF), its books on three boards.
-export function drawOfficeShelf(box, th) {
-  const [sx, sy, sz] = SHELF[0].at,
-    [sw, sd, sh] = SHELF[0].size;
+// A shelf (one of SHELF: today's in the corridor against the back wall), its books on three boards.
+export function drawOfficeShelf(box, th, s = SHELF[0]) {
+  const [sx, sy, sz] = s.at,
+    [sw, sd, sh] = s.size;
   box(sx, sy, sw, sd, sz, sh, shade(th.trim, -5)); // in the middle of the corridor between the zones
   [10, 20, 30, 40].forEach(z => box(sx + 0.03, sy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
   [
@@ -99,14 +112,16 @@ export function drawOfficeStairs(poly, stone, s) {
 }
 
 // The catalogue's painters (web/item-paint.js), scene-pinned (K.scene): each draws in the scene's projection with the
-// anchor cell moved to the origin. A pot stands in the middle of its anchor cell, as today's do (POTS); the shelf and
-// the clock are today's (SHELF, CLOCK); a flight is today's on the side inst.flip names (south flipped, east not), the
-// one on the anchor if there is one there.
+// anchor cell moved to the origin. A pot stands in the middle of its anchor cell, as today's do (POTS), and so does the
+// shelf on its anchor (shelfOf); the clock is today's (CLOCK); a flight is today's on the side inst.flip names (south
+// flipped, east not), the one on the anchor if there is one there.
 ItemPaint.register('pot', (K, inst) =>
-  K.scene(inst.x, inst.y, 0, () => drawOfficePot(K.G.box, K.G.rect, K.G.th, inst.x + 0.5, inst.y + 0.5)),
+  K.scene(inst.x, inst.y, 0, () =>
+    drawOfficePot(K.G.box, K.G.rect, K.G.th, inst.x + 0.5, inst.y + 0.5, (inst.c && inst.c[0]) || 0),
+  ),
 );
-ItemPaint.register('shelf', K =>
-  K.scene(Math.floor(SHELF[0].at[0]), Math.floor(SHELF[0].at[1]), 0, () => drawOfficeShelf(K.G.box, K.G.th)),
+ItemPaint.register('shelf', (K, inst) =>
+  K.scene(inst.x, inst.y, 0, () => drawOfficeShelf(K.G.box, K.G.th, shelfOf(null, inst.x, inst.y))),
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
 // from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's.

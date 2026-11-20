@@ -48,7 +48,7 @@ test('exit wreath spot equals DOORS exit at, and the literal is gone from the xm
 test('the shelf and the clock are where the office draws them, read from the lists', () => {
   // the shelf's node (web/office-draw-static.js) and the walls (web/office-draw-walls.js) call the fixtures' painters
   // (web/office-draw-fixtures.js), which read the lists
-  assert.match(readWeb('office-draw-static'), /drawOfficeShelf\(box, th\)/)
+  assert.match(readWeb('office-draw-static'), /drawOfficeShelf\(box, th, e\.o\)/)
   assert.match(readWeb('office-draw-walls'), /drawOfficeClock\(ctx\)/)
   const src = readWeb('office-draw-fixtures')
   assert.deepEqual([SHELF[0].at, SHELF[0].size], [[9.05, 0.05, 0], [0.9, 0.4, 42]])

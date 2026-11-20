@@ -9,17 +9,27 @@ export const OUTDOOR_DEFS = [
   // ISLAND.decor: one cell each, never walked over (SkyLogic.lawnWalk); rocks and mushrooms lie in the lawn's bake.
   // A tree's crown is 12 px either side of its cell's middle (TREE_EXT, web/island-art-season.js), inside the cell's
   // own columns (16 px either side): no overhang.
+  // Movable since GĐ2 Task 6: a moved one keeps the shape of the cell it left (s, spec 3.3; ItemPaint.shape).
   outdoor({
     id: 'tree',
+    movable: true,
     height: 40,
     limit: 'plant',
     overhang: 0,
     label: 'tree.island',
     asset: 'plants.island-tree',
   }),
-  outdoor({ id: 'bush', height: 14, limit: 'plant', label: 'bush', asset: 'plants.bush' }),
-  outdoor({ id: 'rock', layer: 'low', height: 6, label: 'rock', asset: 'outdoor.rock' }),
-  outdoor({ id: 'mushroom', layer: 'low', height: 6, limit: 'plant', label: 'mushroom', asset: 'plants.mushroom' }),
+  outdoor({ id: 'bush', movable: true, height: 14, limit: 'plant', label: 'bush', asset: 'plants.bush' }),
+  outdoor({ id: 'rock', movable: true, layer: 'low', height: 6, label: 'rock', asset: 'outdoor.rock' }),
+  outdoor({
+    id: 'mushroom',
+    movable: true,
+    layer: 'low',
+    height: 6,
+    limit: 'plant',
+    label: 'mushroom',
+    asset: 'plants.mushroom',
+  }),
   // a lamp post: its glass at LAMP_Z (web/island-art.js), a 40 px halo round it
   outdoor({
     id: 'lamp',
@@ -61,7 +71,7 @@ export const OUTDOOR_DEFS = [
     asset: 'outdoor.pavilion',
   }),
   // the polar bears' igloo: the bears need one (spec 12.9)
-  outdoor({ id: 'igloo', size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
+  outdoor({ id: 'igloo', movable: true, size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
   // a flight down from the office floor to the lawn: one tile wide, two long. Unflipped it runs down along +x (the
   // east stairs); flipped, along +y (the south stairs). People walk on it.
   outdoor({

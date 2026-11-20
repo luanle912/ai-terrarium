@@ -26,11 +26,14 @@ import { PantryItems } from './pantry-items.js';
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { LayoutSchema } from './layout-schema.js';
+import { SeasonIsland } from './season-island.js';
 
+// B9, decided in GĐ2 Task 6: the fishing chair keeps hide and stays out of the editor's inventory (movable false,
+// tests/move-kinds.mjs) until GĐ4b, which reworks the rest corner: its art draws a rod while the angler draws one too.
 const HIDDEN = Object.freeze({
   'fishing-chair':
     'today the fishing spot is a bare bank cell; new art from phase 0 Task 6 — the default layout must not draw ' +
-    'it until phase 2/4b (its art also draws a rod while the fisher draws one)',
+    'it until phase 4b (its art also draws a rod while the fisher draws one); not in the inventory until then',
 });
 
 // The idle spots no item owns yet (tests/catalog-coverage.test.mjs FREE_SPOTS says why each), written as today's
@@ -100,7 +103,9 @@ function ids(placed) {
   });
 }
 
-function items(placed) {
+// holiday: the 'x,y' of the trees that stand as the holiday's tree (SeasonIsland.holidayTrees, today's nearest the
+// office); their items say holiday: true, so the flag moves with them.
+function items(placed, holiday) {
   const id = ids(placed);
   const LAYOUT = PantryItems.LAYOUT,
     under = supports(LAYOUT);
@@ -125,6 +130,7 @@ function items(placed) {
     const m = /^LAYOUT\[(\d+)\]$/.exec(p.from);
     if (m && under[m[1]]) it.on = under[m[1]].map(j => idOfLayout[j]);
     if (HIDDEN[p.id]) it.hide = true;
+    if (p.id === 'tree' && holiday.has(x + ',' + y)) it.holiday = true;
     return it;
   });
 }
@@ -248,7 +254,7 @@ function make({ events } = {}) {
     paths: I.paths.lines.map((pts, i) => ({ id: 'p' + i, k: 'trail', pts: pts.map(p => [...p]) })),
     cover: I.decor.filter(d => d.kind === 'flower').map(d => ({ x: d.x, y: d.y, k: 'flower' })),
     walls: walls(S),
-    items: items(placed),
+    items: items(placed, SeasonIsland.holidayTrees(I, S.W, S.H)),
     critters: {
       dogs: DogLogic.BREEDS.length,
       bears: PolarBears.create(PolarBears.layout({ walk: new Set(), at: IGLOO })).length,

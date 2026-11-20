@@ -31,7 +31,22 @@ export const PANTRY_DEFS = [
     spots: [counter('fridge', 1, 0.35, 0.95, 'fridge')],
     props: ['fridge'],
   }),
-  def('cabinet', { size: [2, 1], mask: ['##'], layer: 'block', parts: [[0, 0, 1.8, 0.8]], height: 14 }),
+  // its top at z 14 (the rz of the counter pieces in PantryItems.LAYOUT): two slots, where today's espresso machine
+  // and grinder stand on the first cabinet (from its art's origin)
+  def('cabinet', {
+    size: [2, 1],
+    mask: ['##'],
+    layer: 'block',
+    parts: [[0, 0, 1.8, 0.8]],
+    height: 14,
+    surface: {
+      z: 14,
+      slots: [
+        [0.15, 0.07],
+        [0.9, 0.13],
+      ],
+    },
+  }),
   def('drinkfridge', {
     layer: 'block',
     parts: [[0, 0, 1, 0.8]],
@@ -75,12 +90,21 @@ export const PANTRY_DEFS = [
   def('neon', { size: [3, 1], mask: ['###'], layer: 'mount', ...free, height: 54 }),
 
   // ---- the kitchen island: 4 x 2 blocked cells (its top and the stools' row), four places at the bar in front ----
+  // its top: the white slab 13..15 px up over 3.5 x 0.95 tiles (pantry-kitchen.js I.island); nothing stands on it
+  // today, so two slots a third of the way in from each end
   def('island', {
     size: [4, 2],
     mask: ['####', '####'],
     layer: 'block',
     parts: [[0, 0, 3.5, 0.95]],
     height: 16,
+    surface: {
+      z: 15,
+      slots: [
+        [1.15, 0.45],
+        [2.35, 0.45],
+      ],
+    },
     spots: [0.55, 1.35, 2.15, 2.95].map((ptx, i) => ({
       act: 'table',
       tile: [i - 1, 2],
@@ -135,9 +159,24 @@ export const PANTRY_DEFS = [
   def('potplant', { ...free, height: 20, limit: 'plant' }),
 
   // ---- the furniture kit's pantry pieces the live game never draws (assets-cat-office.js), and the new tables ----
+  // (movable since GĐ2 Task 6, by their painters: tests/move-kinds.mjs PAINTER_ONLY)
   ...[
-    // the coffee counter: 2 x 0.8 tiles against the back wall, its machine and grinder on top
-    { id: 'coffee-bar', size: [2, 1], mask: ['##'], height: 28, asset: 'office.coffee' },
+    // the coffee counter: 2 x 0.8 tiles against the back wall, its machine and grinder on top; the counter's top
+    // (13.5 px, decor-furniture.js F.coffee) is free past the machine, two slots there
+    {
+      id: 'coffee-bar',
+      size: [2, 1],
+      mask: ['##'],
+      height: 28,
+      surface: {
+        z: 13.5,
+        slots: [
+          [1.1, 0.4],
+          [1.6, 0.4],
+        ],
+      },
+      asset: 'office.coffee',
+    },
     { id: 'fridge', height: 42, asset: 'office.fridge' },
     { id: 'cooler', height: 36, asset: 'office.cooler' },
     { id: 'vending', height: 46, asset: 'office.vending' },
@@ -175,6 +214,6 @@ export const PANTRY_DEFS = [
       ],
       asset: 'pantry.dining-table',
     },
-  ].map(o => item({ group: 'pantry', ground: 'floor', label: 'pantry.item', ...o })),
+  ].map(o => item({ group: 'pantry', ground: 'floor', label: 'pantry.item', movable: true, ...o })),
 ];
 Catalog.register(PANTRY_DEFS);

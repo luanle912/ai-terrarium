@@ -5,6 +5,7 @@
 //   get(id)           the painter, or undefined
 //   missing(ids)      the ids that have no painter
 //   onTile(K, inst)   for a painter that projects its tile: { d, P } (see IP below)
+//   shape(d, P)       [d, P] on d's shape cell: the scene's own loops' form of onTile (the island's bake)
 //   drawSorted(fill)  fill(items) pushes { z, f } as the office's draw methods do; runs the f in z order
 // Each painter adapts today's drawing to one contract, fn(K, inst, t, st), and draws the item with its art's origin
 // (the anchor cell's corner plus the nudge) on K's origin (audit: docs/specs/2026-11-20-island-builder-painters.md).
@@ -26,7 +27,8 @@
 //   layout d -> inst.id (the instance id stays with the layout; painters never see it)
 //   f -> inst.flip (0 false, 1 true)   layout x, y -> inst.x, inst.y   s -> inst.s (passes through)
 //   nudge: not stored, the editor clears it on the first move
-//   c is ignored by the painters today (tests/item-paint.test.mjs COLOR_TODO); phase 2 must honour it
+//   c -> inst.c (passes through): the colour index per axis; the desk (wood, the chair's fabric), the pot and the sofa
+//   honour it (GĐ2 Task 6), index 0 today's colour
 //   a wall-mounted item has no x, y: its edge key at ('x,y,side') gives the cell (inst.x, inst.y = x, y) and u the
 //   place along the edge; the side picks the flip, per item (the painters' own convention today):
 //     wall.window   n (back wall) unflipped, w (left wall) flipped
@@ -56,6 +58,17 @@ function onTile(K, inst) {
   };
 }
 
+// The same for a loop that draws in the scene's projection P (web/sky-island.js): d on its shape cell s and P' (spec
+// §3.3), P'(x, y, z) = P(x + ax - hx, y + ay - hy, z), so it draws at its anchor (ax, ay) what the shape cell (hx, hy)
+// would draw. The shift is whole cells, so whole px. d and P themselves when s is missing or the anchor.
+function shape(d, P) {
+  const s = d.s;
+  if (!s || (s[0] === d.x && s[1] === d.y)) return [d, P];
+  const ox = d.x - s[0],
+    oy = d.y - s[1];
+  return [{ ...d, x: s[0], y: s[1] }, (x, y, z = 0) => P(x + ox, y + oy, z)];
+}
+
 // M: what an office method pushes into the scene's sorted list ({ z, f }), drawn in its order.
 function drawSorted(fill) {
   const items = [];
@@ -63,4 +76,4 @@ function drawSorted(fill) {
   items.sort((p, q) => p.z - q.z).forEach(it => it.f());
 }
 
-export const ItemPaint = { register, get, missing, onTile, drawSorted };
+export const ItemPaint = { register, get, missing, onTile, shape, drawSorted };

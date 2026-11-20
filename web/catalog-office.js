@@ -37,8 +37,16 @@ export const OFFICE_DEFS = [
     label: 'plant.pot',
     asset: 'office.pot-plant',
   }),
-  // the free-standing shelf against the back wall (SHELF: 0.9 x 0.4 tiles, 42 px)
-  office({ id: 'shelf', height: 42, label: 'shelf', asset: 'office.shelf' }),
+  // the free-standing shelf against the back wall (SHELF: 0.9 x 0.4 tiles, 42 px); movable since GĐ2 Task 6 (it draws
+  // where its item stands, office-instances.js shelfOf). Its top (42 px) holds one thing, in its middle.
+  office({
+    id: 'shelf',
+    movable: true,
+    height: 42,
+    surface: { z: 42, slots: [[0.5, 0.25]] },
+    label: 'shelf',
+    asset: 'office.shelf',
+  }),
   // wall-mounted: they take no floor, so they block nothing
   office({
     id: 'clock',
@@ -87,12 +95,36 @@ export const OFFICE_DEFS = [
   }),
 
   // ---- the furniture kit's pieces the live game never draws (assets-cat-office.js), drawn one way round ----
-  // the bookshelf against the back wall: 1.2 x 0.42 tiles, 54 px with the trophy on top
-  office({ id: 'bookshelf', size: [2, 1], mask: ['##'], height: 54, asset: 'office.bookshelf' }),
+  // (movable since GĐ2 Task 6, by their painters: tests/move-kinds.mjs PAINTER_ONLY)
+  // the bookshelf against the back wall: 1.2 x 0.42 tiles, 54 px with the trophy on top; its top board (36.5 px) holds
+  // the books and the trophy today, one slot each
+  office({
+    id: 'bookshelf',
+    movable: true,
+    size: [2, 1],
+    mask: ['##'],
+    height: 54,
+    surface: {
+      z: 36.5,
+      slots: [
+        [0.3, 0.25],
+        [0.85, 0.22],
+      ],
+    },
+    asset: 'office.bookshelf',
+  }),
   // the glass partition: 2.4 tiles along x, then 1.8 along y at its far end
   office({ id: 'partition', size: [3, 2], mask: ['###', '..#'], height: 21, asset: 'office.partition' }),
   // three plants in pots: a fern, grass and a little tree
-  office({ id: 'plants', size: [2, 2], mask: ['##', '##'], height: 32, limit: 'plant', asset: 'office.plants' }),
+  office({
+    id: 'plants',
+    movable: true,
+    size: [2, 2],
+    mask: ['##', '##'],
+    height: 32,
+    limit: 'plant',
+    asset: 'office.plants',
+  }),
   // the poster, the square clock and an EXIT sign along the back wall
   office({
     id: 'wall.decor',
@@ -104,7 +136,15 @@ export const OFFICE_DEFS = [
     asset: 'office.walldecor',
   }),
   // the striped rug: 3 x 2 tiles flat on the floor, walked over
-  office({ id: 'rug', size: [3, 2], mask: ['###', '###'], layer: 'flat', block: 'none', asset: 'office.rug' }),
+  office({
+    id: 'rug',
+    movable: true,
+    size: [3, 2],
+    mask: ['###', '###'],
+    layer: 'flat',
+    block: 'none',
+    asset: 'office.rug',
+  }),
 
   // ---- new ----
   // a desk lamp on a desk or a table: after dark its shade (z 14 over its host) lights a 32 px pool

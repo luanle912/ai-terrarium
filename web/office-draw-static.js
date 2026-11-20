@@ -14,6 +14,7 @@
 //   run      a strip's first rim: the floor cells in front of the strip, drawn after it (mask: those cells)
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { PANTRY_ZONE } from './office-scene.js';
+import { shelfOf } from './office-instances.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf.
@@ -26,11 +27,11 @@ const PROPS = new Set(['tree', 'bush', 'lamp', 'bench', 'pavilion']),
 const byZ = (p, q) => p.z - q.z;
 // How far past a corner the columns go with the strip along y (tiles; past the walls' thickness, 0.35).
 const CORNER = 0.5;
-// A pot plant or the shelf, one of a node's own pieces: e.o is the pot ({ x, y }, the middle of its cell); the shelf
-// draws today's place (SHELF, web/office-draw-fixtures.js).
+// A pot plant or the shelf, one of a node's own pieces: e.o is the pot ({ x, y, c }, the middle of its cell and its
+// colour index) or the shelf (shelfOf, where its item stands).
 export function drawFixture({ box, rect }, th, e) {
-  if (e.g === OWN.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y);
-  else drawOfficeShelf(box, th);
+  if (e.g === OWN.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y, e.o.c);
+  else drawOfficeShelf(box, th, e.o);
 }
 
 // draw: the scene's Draw, over grid (its walking grid); props: the bake's sprites; decor: the island's decor (a
@@ -63,8 +64,13 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
       id = def.id;
     last.set(it.id, i);
     if (ENTRY.has(id) || id.startsWith('pantry.')) return (kind[i] = NODE_DRAW.ENTRY), at.set(it.id, i);
-    if (id === 'pot') add(i, { z: it.x + 0.5 + (it.y + 0.5), g: OWN.POT, o: { x: it.x + 0.5, y: it.y + 0.5 } });
-    else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: { z: it.x + it.y } });
+    if (id === 'pot')
+      add(i, {
+        z: it.x + 0.5 + (it.y + 0.5),
+        g: OWN.POT,
+        o: { x: it.x + 0.5, y: it.y + 0.5, c: (it.c && it.c[0]) || 0 },
+      });
+    else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: shelfOf(it.id, it.x, it.y) });
     else if (PROPS.has(id)) {
       const d = id === 'tree' && decor.find(d => d.kind === 'tree' && d.x === it.x && d.y === it.y);
       if (d && held(d)) add(i, { z: d.x + d.y + 0.5, g: OWN.TREE, o: d });
@@ -106,8 +112,7 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     const p = items.find(p => p.def.id === 'pot' && p.it.x + 0.5 === o.x && p.it.y + 0.5 === o.y);
     if (p && last.has(p.it.id)) at.set(o, last.get(p.it.id));
   }
-  const shelf = items.find(p => p.def.id === 'shelf');
-  if (shelf && last.has(shelf.it.id)) for (const o of scene.shelves) at.set(o, last.get(shelf.it.id));
+  for (const o of scene.shelves) if (last.has(o.id)) at.set(o, last.get(o.id));
   for (const h of scene.houses) {
     const p = items.find(p => p.def.id === 'block.kennel' && p.it.x === h.x && p.it.y === Math.floor(h.y));
     if (p && at.has(p.it.id)) at.set(h, at.get(p.it.id));

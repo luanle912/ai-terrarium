@@ -202,3 +202,17 @@ test('the layout modules are pure, and the page only imports them, from main.js'
   assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(), ['main', 'scene-layout'])
   assert.match(readWeb('main'), /^import '\.\/layout-default\.js';$/m, 'a bare import, no binding')
 })
+
+// GĐ2 Task 6: the holiday's trees are items. The default flags today's three (the nearest the office on the land's own
+// island), and the build hands them back as the ones SeasonIsland.holidayTrees picks.
+test('the default flags today\'s three holiday trees, and the build picks them', () => {
+  const { IslandLand } = loadWeb('island-land')
+  const { SeasonIsland } = loadWeb('season-island')
+  const { LayoutBuild } = loadWeb('layout-build')
+  const today = SeasonIsland.holidayTrees(IslandLand.buildIsland({ W: 27, H: 14 }), 27, 14)
+  const flagged = D.items.filter(it => it.holiday).map(it => it.x + ',' + it.y)
+  assert.equal(flagged.length, 3)
+  assert.ok(D.items.filter(it => it.holiday).every(it => it.d === 'tree' && it.holiday === true))
+  assert.deepEqual(flagged.sort(), [...today].sort())
+  assert.deepEqual([...SeasonIsland.holidayTrees(LayoutBuild.build(D).island, 27, 14)].sort(), [...today].sort())
+})

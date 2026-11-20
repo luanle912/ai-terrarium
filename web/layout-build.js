@@ -215,7 +215,8 @@ function build(layout, { events } = {}) {
     blocks: { smoke: SMOKE, wc: WC, houses: DOG_HOUSES },
   });
   // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
-  const places = BuildPlaces.make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn: LAWN_WALK_ALL, blocks });
+  const den = BuildLand.DEN[layout.size];
+  const places = BuildPlaces.make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn: LAWN_WALK_ALL, blocks, den });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: xmas ? EventLandmark.WALK_OFF : [] });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;

@@ -32,6 +32,7 @@ function pantryOf(list) {
         rx: near(it.x + nx - 20),
         rz: on.length ? Math.max(...on.map(h => h.def.height)) : 0,
         light: light ?? -1,
+        c: (it.c && it.c[0]) || 0,
       };
     });
   const Z = PantryItems.depths(pieces.map(p => [p.name, p.rx, p.oy, p.rz]));
@@ -45,7 +46,9 @@ export const sceneItems = memoScene(() => {
     shown = list.filter(p => !p.it.hide && !p.it.at);
   const at = id => shown.filter(p => p.def.id === id);
   return {
-    desks: list.filter(p => p.def.limit === 'desk').map(({ it, light }) => ({ id: it.id, gx: it.x, gy: it.y, light })),
+    desks: list
+      .filter(p => p.def.limit === 'desk')
+      .map(({ it, light }) => ({ id: it.id, gx: it.x, gy: it.y, light, c: it.c })),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
     shelves: at('shelf').map(({ it }) => ({ z: it.x + it.y })),
     pantry: pantryOf(list),

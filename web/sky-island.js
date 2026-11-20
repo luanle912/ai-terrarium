@@ -29,6 +29,7 @@ import { CATHEDRAL_EXT, drawCathedral } from './island-art-cathedral.js';
 import { drawOurLady, LADY_EXT } from './island-art-cathedral-yard.js';
 import { EventLandmark } from './event-landmark.js';
 import { Paint } from './paint.js';
+import { ItemPaint } from './item-paint.js';
 import { drawIcicles, drawSnowEdge, drawSnowLawn, snowOnTop, snowTile } from './island-art-snow.js';
 export { hash, hex, mix, toHex, WATER_Z };
 // Night pulls every island colour toward the same deep blue the office uses after dark (web/island-art.js).
@@ -163,13 +164,20 @@ export function renderIsland(island, frame, k, env) {
     ctx.fillRect(Math.round(px), Math.round(py) - 1, 1, 1);
   };
   const LOW = {
-    rock: d => drawRock(pt, P, C, d),
-    mushroom: d => drawMushroom(pt, P, C, d),
+    rock: d => drawLow(ctx, P, C, d),
+    mushroom: d => drawLow(ctx, P, C, d),
     flower,
   };
   for (const d of island.decor) if (LOW[d.kind]) LOW[d.kind](d);
   if (env.block) drawSeasonFlowers(ctx, P, C, island, env.block.W, env.block.H, look);
   return cv;
+}
+
+// One rock or mushroom of the lawn's low decor (renderIsland's loop), on its shape cell (ItemPaint.shape: a moved
+// one keeps the shape of the cell it came from, spec §3.3).
+export function drawLow(ctx, P, C, d) {
+  const [e, Q] = ItemPaint.shape(d, P);
+  (d.kind === 'rock' ? drawRock : drawMushroom)(painter(ctx, Q), Q, C, e);
 }
 
 // Everything that stands up off the lawn, each baked into its own small sprite at the island image's resolution and
@@ -217,11 +225,33 @@ export function renderProps(island, frame, k, env) {
     bush = Paint.painter('bush', lk.of('bush')),
     tree = lk.of('tree.island'),
     paintTree = Paint.painter('tree.island', tree);
+  // each on its shape cell (ItemPaint.shape): a moved one keeps the shape of the cell it came from (spec §3.3)
+  const shaped = (d, draw) => pt => {
+    const [e, Q] = ItemPaint.shape(d, P);
+    draw(Q === P ? pt : painter(pt.ctx, Q), Q, e);
+  };
   for (const d of island.decor)
-    if (d.kind === 'bush') add(d.x, d.y, d.x + d.y + 0.5, [11, 15, 11, 4], pt => bush(pt, P, C, d, snow), -1, bushSnow);
+    if (d.kind === 'bush')
+      add(
+        d.x,
+        d.y,
+        d.x + d.y + 0.5,
+        [11, 15, 11, 4],
+        shaped(d, (pt, Q, e) => bush(pt, Q, C, e, snow)),
+        -1,
+        bushSnow,
+      );
   for (const d of island.decor)
     if (d.kind === 'tree') {
-      add(d.x, d.y, d.x + d.y + 0.5, TREE_EXT, pt => paintTree(pt, P, C, d), -1, tree !== 'fir');
+      add(
+        d.x,
+        d.y,
+        d.x + d.y + 0.5,
+        TREE_EXT,
+        shaped(d, (pt, Q, e) => paintTree(pt, Q, C, e)),
+        -1,
+        tree !== 'fir',
+      );
       out[out.length - 1].tree = true;
     }
   if (lk.extras.has('snowman.lawn') && env.block)

@@ -5,18 +5,31 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
-//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }
+//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
 //       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
+//       den     [x, y] the land's point the dogs sleep round (BuildLand.DEN of its size): the roam cell nearest it
+//               (denCell) seeds their den
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
 
 const cellList = set => [...set].map(k => k.split(',').map(Number));
+// The roam cell nearest [x, y] (Manhattan; a tie to the smaller y, then x): the point itself when the dogs roam it.
+function denCell(roam, [x, y]) {
+  let best = null,
+    bd = Infinity;
+  for (const k of roam) {
+    const [cx, cy] = k.split(',').map(Number),
+      d = Math.abs(cx - x) + Math.abs(cy - y);
+    if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) (best = [cx, cy]), (bd = d);
+  }
+  return best;
+}
 
-function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }) {
+function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
   const { DOG_HOUSES, WC, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
   // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
@@ -50,8 +63,9 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }) {
     }),
   });
   // They run across the stone paths and past the stairs but never lie, sit, sniff or sleep on them (the stairs' foot
-  // and the tile beyond it stay free), nor on the fishing spot. At night they curl up at (33,8), by the grove on the
-  // east lawn. While someone sits on the bench, one dog lies on the cell beside it (DOG_PLACES.rest).
+  // and the tile beyond it stay free), nor on the fishing spot. At night they curl up round the land's den point (den:
+  // (33, 8) on the medium island, by the grove on the east lawn), or the roam cell nearest it when an item stands
+  // there. While someone sits on the bench, one dog lies on the cell beside it (DOG_PLACES.rest).
   const DOG_CLEAR = new Set(ISLAND.paths.cells);
   DOG_CLEAR.add(REST.fish.x + ',' + REST.fish.y);
   STAIRS.forEach(s => {
@@ -65,7 +79,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }) {
     roam: DOG_ROAM,
     roamList: cellList(DOG_ROAM),
     clear: DOG_CLEAR,
-    den: DogLogic.denCells(DOG_ROAM, [33, 8], DOG_CLEAR),
+    den: DogLogic.denCells(DOG_ROAM, denCell(DOG_ROAM, den) || den, DOG_CLEAR),
     houses: DOG_HOUSES,
     // not at the pavilion's stepping stones or where an agent bathes
     drink: DogLogic.drinkSpots(
