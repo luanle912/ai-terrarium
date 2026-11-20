@@ -5,9 +5,11 @@
 //   withBuilt    fn() with a Built's scene current, the scene before put back; at once (no adopt) when it is current
 //   defaultBuilt the hub's default, once per set of events, never the user's built(); the events coming or going build
 //                the default again for it, not the user's layout
-//   the hub      (tests/scene-hub.mjs recordHubPinned, in a worker) a user's own layout with a moved desk: in the hub
-//                two islands draw exactly as with the default; out of it, the moved desk again; a layout arriving
-//                meanwhile is taken, not shown; the default's build adopted again is not baked again
+//   the hub      (tests/scene-hub.mjs recordHubPinned and recordHubAgents, in workers) a user's own layout with a
+//                moved desk: in the hub two islands draw exactly as with the default; out of it, the moved desk
+//                again; a layout arriving meanwhile is taken, not shown (LayoutSync.use's own guard); the default's
+//                build adopted again is not baked again; the page's people keep their desks across it, and the
+//                user's scene has the events now after the next eventNow
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -116,5 +118,25 @@ for (const at of ['2026-07-20T12:00:00', '2026-12-20T21:00:00']) {
     assert.deepEqual(r.left.desk, [2, 1])
     assert.ok(r.back.same, "in the hub again: the default's same build")
     assert.equal(r.back.bake, 0, 'the same rev.all: nothing baked again')
+  })
+}
+
+// Fix round 1: the hub round trip is lossless for the page's own people, and the user's scene has the events now.
+for (const at of ['2026-07-20T12:00:00', '2026-12-20T21:00:00']) {
+  test(`the page's people keep their desks across the hub; the user's scene follows the events (${at})`, async () => {
+    const r = await recordHubInWorker(at, 'agents')
+    assert.ok(r.inHub && r.back, "the default's build in the hub, the user's same build after it")
+    assert.ok(r.mine, 'someone holds desk.mine, a desk only the user layout has')
+    assert.ok(r.mine.seated, 'seated there')
+    assert.deepEqual(r.desk, [2, 1], 'the moved desk')
+    assert.deepEqual(r.after, r.before, 'everyone holds the same desk id, spot and place, where they were')
+    assert.ok(r.after.every(a => !a.leaving), 'nobody stands up to leave')
+    if (r.events) {
+      assert.ok(r.events.hubOn, 'the event back while in the hub: the default with it')
+      assert.ok(r.events.stale, "leaving adopts the user's build made before (without the event)")
+      assert.ok(r.events.rebuilt && r.events.current, "after the next eventNow the user's scene has the event")
+      assert.ok(r.events.own && r.events.built, "the user's own document, as built()")
+      assert.deepEqual(r.events.desk, [2, 1], 'with the moved desk')
+    }
   })
 }

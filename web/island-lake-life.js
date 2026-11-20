@@ -39,6 +39,8 @@ const WEED_OPEN = 0.32,
   WEED_BANK = 0.12;
 
 // The lake's life laid out once per island and scene (the scene adopt() last took, web/scene-hooks.js).
+// TODO(Hub phase): one scene per island here (d.of): islands drawn each with its own Built (SceneLayout.withBuilt) in
+// turn would lay it out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
 const DATA = new WeakMap();
 function setup(island) {
   let d = DATA.get(island);

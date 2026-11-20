@@ -334,11 +334,7 @@ export class ClaudeOffice extends React.Component {
     window.__sleigh = () => this.critterWorld && EventCritters.flyNow(this.critterWorld);
     window.__office = this; // for tools/shot.mjs --eval: switch to simulated agents, pose someone
     // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
-    // (taken but not adopted while the hub pins its islands to the default: web/world-draw.js hubPin)
-    LayoutSync.start(this, {
-      adopt: L => this.hubPinned || adopt(L),
-      debug: new URLSearchParams(location.search).has('debug'),
-    });
+    LayoutSync.start(this, { adopt, debug: new URLSearchParams(location.search).has('debug') });
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes

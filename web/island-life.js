@@ -141,6 +141,8 @@ const state = { lastRainAt: -Infinity },
   RAINBOW_ARGS = { fx: null, df: 1, lastRainAt: -Infinity, now: 0 };
 // Where things are, in scene px, worked out once per island and scene (PG is the island projection: one function that
 // reads the scene's OX, OY, which a new scene may move, so the scene adopt() last took is part of the key).
+// TODO(Hub phase): one scene per island here (hit.of): islands drawn each with its own Built (SceneLayout.withBuilt)
+// in turn would work this out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
 const GEO = new WeakMap();
 const LAKE_GLINTS = 26,
   POOL_GLINTS = 4,

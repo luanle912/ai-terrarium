@@ -13,7 +13,10 @@
 //                     write to the user's own (it is followed until the server's revision changes).
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
-//                                        threw: the island stays as it was, and the console says why once)
+//                                        threw: the island stays as it was, and the console says why once). While
+//                                        the hub pins its islands to the default (host.hubPinned, web/world-draw.js
+//                                        hubPin) the build is taken (SceneLayout.built()) but not adopted: leaving
+//                                        the hub adopts it
 import { SceneLayout } from './scene-layout.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
@@ -33,15 +36,20 @@ function use(host, doc, rev = 'debug') {
   try {
     const r = SceneLayout.take(doc);
     if (r.why) say(s, rev, `not used (${r.why}); the default island stands in`);
-    s.adopt(r.built.legacy);
-    if (host.layoutAdopted) host.layoutAdopted();
+    if (!host.hubPinned) {
+      s.adopt(r.built.legacy);
+      if (host.layoutAdopted) host.layoutAdopted();
+    }
     s.own = doc !== null && !r.why;
     return r.built;
   } catch (e) {
     say(s, rev, `not adopted (${(e && e.message) || e}); the island stays as it was`);
     try {
-      s.adopt(SceneLayout.use(keep, mine).legacy);
-      if (host.layoutAdopted) host.layoutAdopted();
+      const back = SceneLayout.use(keep, mine).legacy;
+      if (!host.hubPinned) {
+        s.adopt(back);
+        if (host.layoutAdopted) host.layoutAdopted();
+      }
     } catch (e2) {}
     return null;
   }

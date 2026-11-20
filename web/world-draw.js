@@ -99,16 +99,24 @@ Object.assign(ClaudeOffice.prototype, {
 
   // The hub's islands are the default island until the "Hub" phase: entering the hub (on) adopts the default's build
   // (SceneLayout.defaultBuilt) once, leaving it adopts the user's own (SceneLayout.built()) back; never per frame. In
-  // between, a layout the user's server sends is taken (built()) but not adopted (web/office.js hubPinned), and the
+  // between, a layout the user's server sends is taken (built()) but not adopted (web/layout-sync.js use), and the
   // events coming or going build the default again (SceneLayout.sceneFor), so the user's own layout reaches no island.
+  // The round trip is lossless for the page's own people: the office is not shown in the hub, so they are not settled
+  // on the default (they keep their desk ids, spots and places to stand); leaving settles them (layoutAdopted) only
+  // when the scene left to is not the one entered from (a layout came meanwhile).
   hubPin(on) {
     if (!!this.hubPinned === on) return;
     this.hubPinned = on;
+    if (on) {
+      this.hubLeft = currentScene();
+      adopt(SceneLayout.defaultBuilt().legacy);
+      return;
+    }
     // (a scene injected by a test, with no build made here: the scene shown before)
-    const back = SceneLayout.built();
-    if (on) this.hubLeft = currentScene();
-    adopt(on ? SceneLayout.defaultBuilt().legacy : back ? back.legacy : this.hubLeft);
-    if (this.layoutAdopted) this.layoutAdopted();
+    const back = SceneLayout.built(),
+      next = back ? back.legacy : this.hubLeft;
+    adopt(next);
+    if (next !== this.hubLeft && this.layoutAdopted) this.layoutAdopted();
   },
   worldFrame(ts) {
     const w = this.world,

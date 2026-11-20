@@ -185,6 +185,8 @@ export const SceneLayout = {
     }
     return defaultNow;
   },
+  // A swap (two adopts, every onBuilt handler run twice) costs about 0.13 ms on the default (GĐ2 Task 8): fine now
+  // and then, too much per island per frame; the hub pins one scene instead (web/world-draw.js hubPin).
   withBuilt(built, fn) {
     const before = SceneHooks.scene();
     if (before === built.legacy) return fn();

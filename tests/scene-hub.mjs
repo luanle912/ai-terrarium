@@ -94,7 +94,8 @@ export function recordHubPinned(at) {
       agents: 0, steps: 4, dt: DT, sleigh: false, fly: -1, fall: -1, flyNow: () => {}, stage: STAGE,
       LW: scene.LW, LH: scene.LH,
     })
-    LayoutSync.start(host, { adopt: L => host.hubPinned || scene.adopt(L), fetch: () => null, warn: () => {} })
+    // as web/office.js starts it: the hub's guard is LayoutSync.use's own
+    LayoutSync.start(host, { adopt: scene.adopt, fetch: () => null, warn: () => {} })
     const made = { other: 0, bake: 0 }
     let baking = 0
     const create = document.createElement
@@ -157,6 +158,73 @@ export function recordHubPinned(at) {
   }
 }
 
+// The page's own people across the hub (GĐ2 Task 8 fix round 1): 16 simulated agents on a user's own layout whose
+// first desk is moved and renamed (desk.mine: no such desk in the default); the hub entered and left. Then, where the
+// moment has an event: the event gone before the hub, back while in it, and the user's scene after the next eventNow.
+export function recordHubAgents(at) {
+  const random = Math.random, clock = clockShim(globalThis, startOf(at))
+  Math.random = mulberry32(1)
+  try {
+    loadPage()
+    const scene = loadWeb('office-scene'), { SceneLayout } = loadWeb('scene-layout')
+    const { LayoutDefault } = loadWeb('layout-default'), { LayoutSync } = loadWeb('layout-sync')
+    const Office = loadWeb('office').ClaudeOffice
+    const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+    cv.scene.clientWidth = scene.LW
+    const host = runScene(Office, cv, clock, {
+      agents: 16, steps: 60, dt: DT, sleigh: false, fly: -1, fall: -1, flyNow: () => {}, stage: STAGE,
+      LW: scene.LW, LH: scene.LH,
+    })
+    LayoutSync.start(host, { adopt: scene.adopt, fetch: () => null, warn: () => {} })
+    const doc = LayoutDefault.make(), desk = doc.items.find(it => it.id === 'desk.0')
+    desk.id = 'desk.mine'
+    desk.x += 1
+    const user = LayoutSync.use(host, doc, 1)
+    // a while on it, for whoever got desk.mine to sit down there
+    for (let i = 0, ts = 60 * DT * 1000; i < 300; i++) {
+      clock.tick(DT * 1000)
+      host.frame((ts += DT * 1000))
+    }
+    const held = () => host.agents.map(a => ({
+      id: a.id, deskId: a.deskId ?? null, desk: a.desk, spotKey: a.spotKey ?? null, standAt: a.standAt ?? null,
+      x: a.x, y: a.y, seated: !!a.seated, leaving: !!a.leaving, goalKey: a.goalKey ?? null,
+    }))
+    const before = held(), mine = before.find(a => a.deskId === 'desk.mine')
+    host.hubPin(true)
+    const inHub = scene.currentScene() === SceneLayout.defaultBuilt().legacy
+    host.hubPin(false)
+    const after = held(), back = scene.currentScene() === user.legacy
+    const at0 = mine && scene.DESKS[mine.desk]
+    const out = { before, after, mine: mine || null, desk: at0 && [at0.gx, at0.gy], inHub, back, events: null }
+    const e = host.moment && host.moment.event
+    if (e) {
+      // the event gone (as eventNow sees the moment), the hub entered, the event back while in it, the hub left
+      const step = ev => {
+        host.moment = { ...host.moment, event: ev }
+        host.eventNow()
+      }
+      step(null)
+      const off = SceneLayout.built()
+      host.hubPin(true)
+      step(e)
+      const hubOn = scene.currentScene() === SceneLayout.defaultBuilt().legacy
+      host.hubPin(false)
+      const stale = scene.currentScene() === off.legacy
+      host.eventNow()
+      const now = scene.currentScene()
+      out.events = {
+        hubOn, stale, own: now.own === true, desk: [scene.DESKS[0].gx, scene.DESKS[0].gy],
+        current: SceneLayout.sceneFor(now, [e.key]) === null, built: SceneLayout.built().legacy === now,
+        rebuilt: now !== off.legacy,
+      }
+    }
+    return out
+  } finally {
+    Math.random = random
+    clock.restore()
+  }
+}
+
 export function recordHubInWorker(at, kind = 'hub') {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { [kind]: at } })
@@ -168,3 +236,4 @@ export function recordHubInWorker(at, kind = 'hub') {
 }
 if (!isMainThread && workerData?.hub) parentPort.postMessage(recordHub(workerData.hub))
 if (!isMainThread && workerData?.pinned) parentPort.postMessage(recordHubPinned(workerData.pinned))
+if (!isMainThread && workerData?.agents) parentPort.postMessage(recordHubAgents(workerData.agents))
