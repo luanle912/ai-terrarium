@@ -5,9 +5,11 @@
 // and every request but the page's own GETs (and React and the fonts it loads) failed. --record writes each scene's
 // canvas, its two sky canvases, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into
 // <dir> (keep it out of the repo; an existing <dir> must be empty or one this tool wrote). Props are named by their
-// tile, not their index (tools/golden-keys.mjs). Each scene is also drawn as the page really boots (boot, boot-back,
-// boot-front: the page's own ClaudeOffice and canvases, timers and frames stepped on the frozen clock, the answers
-// to its requests handed over between steps, its live stream a fixed one). Chrome's version goes in hashes.json.
+// tile, not their index (tools/golden-keys.mjs), and hashes.json keeps where each goes in the bake (dx, dy): --check
+// fails a prop that only moved (a base recorded before places were kept skips that). Each scene is also drawn as the
+// page really boots (boot, boot-back, boot-front: the page's own ClaudeOffice and canvases, timers and frames stepped
+// on the frozen clock, the answers to its requests handed over between steps, its live stream a fixed one). Chrome's
+// version goes in hashes.json.
 // --check draws them again and compares pixels, image by image (equal, differ, gone, new): it writes a diff image (red
 // where they differ) and the count of differing pixels for each one that differs, under <dir>/diff, and exits 1, as
 // it does when a recorded scene is not drawn or a drawn one was not recorded; another Chrome version is only a
@@ -26,7 +28,7 @@ import zlib from 'node:zlib'
 import { page, sleep, freezeClock } from './cdp.mjs'
 import { SCENES, STEPS, DT, FLY, FALL, sceneName, sceneOptions, startOf, mulberry32, runScene }
   from '../tests/scene-oplog.mjs'
-import { imagesOf, lineUp, sceneGaps } from './golden-keys.mjs'
+import { imagesOf, lineUp, sceneGaps, propPlaces, movedProps } from './golden-keys.mjs'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const ROOT = new URL('..', import.meta.url).pathname
@@ -225,12 +227,17 @@ function virtualTime(w) {
   w.clearTimeout = w.clearInterval = drop
   w.requestAnimationFrame = fn => { frames.push({ id: ++seq, fn }); return seq }
   w.cancelAnimationFrame = id => { frames = frames.filter(f => f.id !== id) }
+  // A timer that sets itself again at 0 ms would keep one step going for ever: a step runs at most MAX timers, then
+  // throws (naming the timer), so the tool fails instead of hanging.
+  const MAX = 100000
   w.__step = ms => {
     const end = perf.now() + ms
-    for (;;) {
+    for (let ran = 0; ; ran++) {
       let t = null
       for (const x of timers) if (x.at <= end && (!t || x.at < t.at || (x.at === t.at && x.n < t.n))) t = x
       if (!t) break
+      if (ran >= MAX) throw new Error(`__step(${ms}): over ${MAX} timers in one step, one keeps setting itself ` +
+        `again (${String(t.fn).slice(0, 80)})`)
       w.__clock.tick(t.at - perf.now())
       if (t.every) { t.at += t.every; t.n = ++seq } else drop(t.id)
       t.fn(...t.args)
@@ -355,10 +362,14 @@ async function drawScenes(url, cdpPort) {
   // a fresh page with `source` run before its own scripts, then `script` in it once it has mounted
   const drawn = async (s, source, script) => {
     const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source })).result.identifier
-    await p.send('Page.navigate', { url: url + '?lang=vi' })
-    await until('the page', async () => (await run('!!window.__office')).result.value)
-    const r = await run(script)
-    await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
+    let r
+    try {
+      await p.send('Page.navigate', { url: url + '?lang=vi' })
+      await until('the page', async () => (await run('!!window.__office')).result.value)
+      r = await run(script)
+    } finally { // never left to run before the next scene's page, whatever threw
+      await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
+    }
     const ex = r.exceptionDetails
     if (ex) throw new Error(`${sceneName(s)}: ${ex.exception?.description || ex.text}`)
     return r.result.value
@@ -384,12 +395,13 @@ async function drawScenes(url, cdpPort) {
 
 function record(dir, { browser, shots }) {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
-  const hashes = { commit, browser: browser.product, scenes: {} }
+  const hashes = { commit, browser: browser.product, scenes: {}, places: {} }
   // only what this tool wrote before: its hashes.json, its diff/ and its scene directories
   for (const f of ['hashes.json', 'diff', ...SCENES.map(sceneName)])
     fs.rmSync(path.join(dir, f), { recursive: true, force: true })
   for (const [name, shot] of Object.entries(shots)) {
     hashes.scenes[name] = {}
+    hashes.places[name] = propPlaces(shot.props)
     for (const [img, png] of imagesOf(shot)) {
       const f = path.join(dir, name, img + '.png')
       fs.mkdirSync(path.dirname(f), { recursive: true })
@@ -413,6 +425,7 @@ function check(dir, { browser, shots }, tol, ruledFile) {
   for (const [name, shot] of Object.entries(shots)) {
     if (!golden.scenes[name]) continue // drawn, not recorded: said once below
     const want = golden.scenes[name], now = new Map(imagesOf(shot)), bad = [], ruledLines = []
+    for (const m of movedProps(golden.places?.[name], propPlaces(shot.props))) bad.push(m)
     for (const [img, kind] of lineUp(want, [...now.keys()])) {
       if (kind !== 'both') { bad.push(`${img}: ${kind}`); continue }
       const cur = readPng(now.get(img))

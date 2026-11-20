@@ -13,6 +13,27 @@ export function propKeys(props) {
   })
 }
 
+// Where each prop sprite goes in the bake, by its name: { 'props/3,4': [dx, dy] } (canvas px, web/sky-island.js). The
+// name leaves the place out (so a bake that draws a sprite a few px off keeps its name); a check compares these as
+// well, so a sprite that only moved is caught by its own image too, not only by the island and boot pictures.
+export function propPlaces(props) {
+  const keys = propKeys(props), out = {}
+  props.forEach(({ dx, dy }, i) => { out[keys[i]] = [dx, dy] })
+  return out
+}
+
+// Props whose place differs from the one recorded, as lines to print: names in both, `want` and `now` from
+// propPlaces. A run recorded before places were kept (no `want`) has nothing to say.
+export function movedProps(want, now) {
+  if (!want) return []
+  const out = []
+  for (const [k, at] of Object.entries(now)) {
+    const was = want[k]
+    if (was && (was[0] !== at[0] || was[1] !== at[1])) out.push(`${k}: placed at ${at}, was ${was}`)
+  }
+  return out
+}
+
 // Each image of a scene as [name, png], in a fixed order: the fresh ClaudeOffice's canvas, its two sky canvases, its
 // island bake, its props by place, then (when there) the booted page's own three canvases.
 export function imagesOf(shot) {

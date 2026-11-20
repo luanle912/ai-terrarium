@@ -1,7 +1,7 @@
 // tools/golden-keys.mjs: props named by place, a scene's images lined up with what was recorded, scenes missing.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { propKeys, imagesOf, lineUp, sceneGaps } from '../tools/golden-keys.mjs'
+import { propKeys, imagesOf, lineUp, sceneGaps, propPlaces, movedProps } from '../tools/golden-keys.mjs'
 
 test('props are named by their tile, a second at one tile gets #2 in draw order', () => {
   const keys = propKeys([{ x: 3, y: 4 }, { x: 10, y: -2 }, { x: 3, y: 4 }, { x: 3, y: 4 }])
@@ -30,4 +30,12 @@ test('images line up as both, gone or new', () => {
 test('scenes recorded but not drawn, and drawn but not recorded', () => {
   assert.deepEqual(sceneGaps(['a', 'b', 'c'], ['b', 'c', 'd']), { missing: ['a'], extra: ['d'] })
   assert.deepEqual(sceneGaps(['a'], ['a']), { missing: [], extra: [] })
+})
+
+test('a prop that only moved in the bake is caught by its place; a base without places says nothing', () => {
+  const was = propPlaces([{ x: 3, y: 4, dx: 10, dy: 20 }, { x: 3, y: 4, dx: 12, dy: 20 }, { x: 5, y: 1, dx: 0, dy: 0 }])
+  assert.deepEqual(was, { 'props/3,4': [10, 20], 'props/3,4#2': [12, 20], 'props/5,1': [0, 0] })
+  const now = propPlaces([{ x: 3, y: 4, dx: 10, dy: 20 }, { x: 3, y: 4, dx: 12, dy: 21 }, { x: 6, y: 1, dx: 0, dy: 0 }])
+  assert.deepEqual(movedProps(was, now), ['props/3,4#2: placed at 12,21, was 12,20'])
+  assert.deepEqual(movedProps(undefined, now), [])
 })
