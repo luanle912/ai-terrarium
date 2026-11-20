@@ -78,8 +78,10 @@ const TW = 16,
 let REV = 0;
 // the land's number by what it is made from (landKey): one per size and scenery
 const LANDS = new Map();
-// the shell's number by what of it goes into the island's bake (BuildShell.key): one per floors, paths and cover
-const SHELLS = new Map();
+// the shell's number by what of it goes into the island's bake (BuildShell.key): one per floors, paths and cover, the
+// last SHELLS_KEPT kept (a key dropped and seen again gets a new number: a bake keyed by it is only made again)
+const SHELLS = new Map(),
+  SHELLS_KEPT = 4;
 // a Built -> the generated land it was made on (BuildLand.make's base), for a later build with { prev } (weakly)
 const BASES = new WeakMap();
 // a legacy view built here -> its build's rev; any other scene (a copy, one read from a file) -> a number of its own,
@@ -174,7 +176,7 @@ function zoner({ boxes, pantryX, W, H }) {
 }
 
 // The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
-// in from a tenth of a tile outside the edge); with no door at all the island's landing (BuildLand.LANDING).
+// in from 0.9 of a tile outside the edge); with no door at all the island's landing (BuildLand.LANDING).
 function doorOf(doors, landing) {
   const d = doors.find(q => q.d === 'door.exit') || doors[0];
   if (d) return { tile: [...d.inner], pt: [...d.pt] };
@@ -370,7 +372,11 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const rev = ++REV,
     sk = BuildShell.key(layout);
   if (!LANDS.has(lk)) LANDS.set(lk, rev);
-  if (!SHELLS.has(sk)) SHELLS.set(sk, rev);
+  // the last few shells only (an editor session makes one per floor edit): a key used again moves to the newest
+  const shellRev = SHELLS.has(sk) ? SHELLS.get(sk) : rev;
+  SHELLS.delete(sk);
+  SHELLS.set(sk, shellRev);
+  if (SHELLS.size > SHELLS_KEPT) SHELLS.delete(SHELLS.keys().next().value);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
@@ -401,7 +407,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'critters', { value: critters });
   Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
-  const revs = { all: rev, land: LANDS.get(lk), shell: SHELLS.get(sk), items: rev, nav: rev };
+  const revs = { all: rev, land: LANDS.get(lk), shell: shellRev, items: rev, nav: rev };
   REVS.set(legacy, revs);
   const built = {
     rev: revs,

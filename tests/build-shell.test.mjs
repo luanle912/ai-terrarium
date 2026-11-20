@@ -17,6 +17,7 @@ const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { SkyLogic } = loadWeb('sky-logic')
 const { RestroomLogic } = loadWeb('restroom-logic')
+const { LayoutReach } = loadWeb('layout-reach')
 
 const D = LayoutDefault.make()
 const B = LayoutBuild.build(D)
@@ -237,11 +238,11 @@ test('rev.shell: the same while only walls or items change; new when a floor, a 
   assert.equal(edit(d => (d.items.find(it => it.id === 'window.0').u = 0.5)), base, 'a mounted item')
   const floor = edit(d => (d.floors[0].n -= 1))
   assert.notEqual(floor, base, 'a floor cell')
+  assert.equal(edit(d => (d.floors[0].n -= 1)), floor, 'the same shell again, the same number')
   assert.notEqual(edit(d => (d.floors[0].c = 1)), base, 'a floor\'s colour')
   assert.notEqual(edit(d => d.paths.pop()), base, 'a path')
   assert.notEqual(edit(d => d.paths.push({ id: 'pt', k: 'tiles', x: 30, y: 0, n: 2, st: 'stone' })), base, 'tiles')
   assert.notEqual(edit(d => (d.cover[0].x += 1)), base, 'a flower')
-  assert.equal(edit(d => (d.floors[0].n -= 1)), floor, 'the same shell again, the same number')
 })
 
 test('BuildShell.make takes at most 1 ms on the default (median of 9)', () => {
@@ -255,4 +256,72 @@ test('BuildShell.make takes at most 1 ms on the default (median of 9)', () => {
   }
   ts.sort((p, q) => p - q)
   assert.ok(ts[4] <= 1, `median ${ts[4].toFixed(3)} ms`)
+})
+
+// Fix round 1: a door whose outside is +x or +y steps people in from outside it too (⌊pt⌋ the outer cell), so the reach
+// flood (web/layout-reach.js, seeded at ⌊DOOR.pt⌋) starts outside.
+test('an east and a south door: pt 0.9 of a tile outside the edge, ⌊pt⌋ the outer cell, the flood starts there', () => {
+  const room = (at, open) => {
+    const flat = Array.from({ length: 5 }, (_, y) => ({ y, x: 0, n: 8, st: 'tile', lv: 0 }))
+    const walls = [
+      { e: '0,0,n', n: 8, k: 'wall' },
+      { e: '0,0,w', n: 5, k: 'wall' },
+      { e: '8,0,w', n: 5, k: 'wall' },
+      { e: '0,5,n', n: 8, k: 'wall' },
+    ].filter(w => w.e !== open.e)
+    return doc({ floors: flat, walls: [...walls, ...open.runs], items: [{ id: 'd', d: 'door.exit', at }] })
+  }
+  const cases = [
+    {
+      at: '8,2,w',
+      open: {
+        e: '8,0,w',
+        runs: [
+          { e: '8,0,w', n: 2, k: 'wall' },
+          { e: '8,2,w', n: 1, k: 'wall', open: 'door' },
+          { e: '8,3,w', n: 2, k: 'wall' },
+        ],
+      },
+      inner: [7, 2], outer: [8, 2], pt: [8.9, 2],
+    },
+    {
+      at: '3,5,n',
+      open: {
+        e: '0,5,n',
+        runs: [
+          { e: '0,5,n', n: 3, k: 'wall' },
+          { e: '3,5,n', n: 1, k: 'wall', open: 'door' },
+          { e: '4,5,n', n: 4, k: 'wall' },
+        ],
+      },
+      inner: [3, 4], outer: [3, 5], pt: [3, 5.9],
+    },
+  ]
+  for (const c of cases) {
+    const b = LayoutBuild.build(room(c.at, c.open)),
+      [d] = b.shell.doors
+    assert.deepEqual([d.inner, d.outer, d.pt, d.bld], [c.inner, c.outer, c.pt, 0], c.at)
+    assert.deepEqual(b.legacy.DOOR, { tile: c.inner, pt: c.pt }, c.at)
+    const cell = b.legacy.DOOR.pt.map(Math.floor)
+    assert.deepEqual(cell, c.outer, c.at + ': ⌊pt⌋ is outside')
+    assert.equal(b.shell.level[b.grid.idx(cell[0], cell[1])], -1, c.at + ': no floor at the step-in cell')
+    assert.deepEqual(LayoutReach.seeds(b)[0], c.outer, c.at)
+    const reach = LayoutReach.of(b)
+    assert.equal(reach.seen[b.grid.idx(c.outer[0], c.outer[1])], 1, c.at + ': the flood stands outside')
+    // (through the door itself only once the walking grid reads the shell's doors, Task 3: today's grid lets people
+    // onto a floor by the stairs alone)
+  }
+})
+
+test('rev.shell keeps only the last few shells: a key used again within them keeps its number', () => {
+  const r = f => {
+    const d = LayoutDefault.make()
+    f(d)
+    return LayoutBuild.build(d).rev.shell
+  }
+  const first = r(d => (d.floors[0].n = 20))
+  for (let i = 0; i < 3; i++) r(d => (d.floors[0].n = 10 + i))
+  assert.equal(r(d => (d.floors[0].n = 20)), first, 'within the last four')
+  for (let i = 0; i < 5; i++) r(d => (d.floors[0].n = 1 + i))
+  assert.notEqual(r(d => (d.floors[0].n = 20)), first, 'dropped after five others: a new number')
 })

@@ -40,7 +40,7 @@
 //           the edges at the flight's top (unflipped, east: 'x,y+i,w'; flipped, south: 'x+i,y,n')
 //   doors  [{ id, d, at, inner, outer, pt, bld }]: the door items (d 'door.*') on their edges: inner the cell of the
 //           two either side with a floor (both: the +x / +y one), outer the other, pt the point a person steps in
-//           from (outer, a tenth of a tile toward the edge), bld inner's building (-1 none)
+//           from (0.9 of a tile outside the edge: in the outer cell, ⌊pt⌋ = outer), bld inner's building (-1 none)
 //   ground(x, y)  the height (px) of the ground at a point: 8 px a level on a floor cell, the slope of a flight within
 //           STAIR_RUN out from its top, the restroom's floor, else 0 (SkyLogic.groundZ for any shell); allocates
 //           nothing
@@ -293,7 +293,9 @@ function make({ layout, items, grid, wc = null }) {
     const inB = lv(b[0], b[1]) >= 0 || lv(a[0], a[1]) < 0,
       inner = inB ? b : a,
       outer = inB ? a : b,
-      step = inB ? 0.1 : -0.1,
+      // 0.9 of a tile outside the edge, so ⌊pt⌋ is the outer cell: outer + 0.1 when outside is -x / -y (today's
+      // west door, [-0.9, 7]), outer + 0.9 when it is +x / +y
+      step = inB ? 0.1 : 0.9,
       pt = side === 'n' ? [outer[0], outer[1] + step] : [outer[0] + step, outer[1]];
     const ii = idx(inner[0], inner[1]),
       bi = ii >= 0 ? bld[ii] : -1;
