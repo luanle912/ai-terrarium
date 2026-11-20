@@ -7,6 +7,7 @@
 import { hash, WATER_Z } from './island-grid.js';
 import { night } from './sky-island.js';
 import { pavilionLantern } from './island-art.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const TW = 16,
@@ -37,10 +38,11 @@ const DUCKS = 3,
 const WEED_OPEN = 0.32,
   WEED_BANK = 0.12;
 
+// The lake's life laid out once per island and scene (the scene adopt() last took, web/scene-hooks.js).
 const DATA = new WeakMap();
 function setup(island) {
   let d = DATA.get(island);
-  if (d) return d;
+  if (d && d.of === SceneHooks.scene()) return d;
   const lake = island.pond.cells,
     pav = island.pavilion,
     blocked = new Set([
@@ -133,6 +135,7 @@ function setup(island) {
     };
   });
   d = {
+    of: SceneHooks.scene(),
     ducks,
     duckOut: ducks.map(k => k.out),
     swim: { s: 0, t: null },

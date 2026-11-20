@@ -9,6 +9,7 @@ import { SeasonIsland } from './season-island.js';
 import { PropUse } from './prop-use.js';
 import { EXIT, POTS, WINDOWS } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
+import { SceneHooks, memoScene } from './scene-hooks.js';
 import {
   DESKS,
   FH,
@@ -28,6 +29,7 @@ import {
   W,
   WALL,
   ZONES,
+  currentScene,
   lerpHex,
   mix,
   zoneAt,
@@ -43,8 +45,9 @@ import { drawOfficeClock, drawOfficePot, drawOfficeShelf, drawOfficeStairs } fro
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
 const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
 // Drawing the office: sky, camera, the floor, walls, planters, pantry and desks.
-// On a holiday these few trees by the office turn into the holiday's tree; the rest keep the season's.
-const HOLIDAY_TREES = SeasonIsland.holidayTrees(ISLAND, W, H);
+// On a holiday these few trees by the office turn into the holiday's tree; the rest keep the season's (a Set of
+// 'x,y', worked out once per scene).
+const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;
@@ -58,8 +61,11 @@ for (const v of Labels.byId('tree.holiday').variants) {
     v === 'none' ? () => {} : (o, ctx, d, t, k, dusk) => o.drawEventTree(ctx, d, season, t, k, dusk),
   );
 }
-// The floor cell the EXIT door's kit stands on (OfficeDecor.kit at P of it).
-export const DOOR_KIT = EXIT.kit;
+// The floor cell the EXIT door's kit stands on (OfficeDecor.kit at P of it), the current scene's.
+export let DOOR_KIT;
+const placeKit = () => (DOOR_KIT = EXIT.kit);
+placeKit();
+SceneHooks.onBuilt(placeKit);
 mixin(
   ClaudeOffice,
   class {
@@ -189,19 +195,28 @@ mixin(
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, LW, LH);
-      // The island is baked once per resolution / light level / snow level / season / outdoor look (the variants,
-      // decor and extras of the outdoor labels) and stamped under the office.
+      // The island is baked once per scene (web/office-scene.js currentScene) / resolution / light level / snow level /
+      // season / outdoor look (the variants, decor and extras of the outdoor labels) and stamped under the office.
       const snow = this.snowShown || 0,
         ic = this.islandCache,
         dfB = Math.round(df * 10),
         snB = Math.round(snow * 10),
         season = this.seasonNow(),
         look = this.look,
-        lookK = look.keyOf(ISLAND_PARTS);
+        lookK = look.keyOf(ISLAND_PARTS),
+        of = currentScene();
       // the big tree's and the cathedral's cells follow the event on every scene this draws (an IslandScene of the
       // world view has no envNow of its own to do it)
       this.eventNow();
-      if (!ic || ic.k !== k || ic.df !== dfB || ic.sn !== snB || ic.season !== season || ic.look !== lookK) {
+      if (
+        !ic ||
+        ic.of !== of ||
+        ic.k !== k ||
+        ic.df !== dfB ||
+        ic.sn !== snB ||
+        ic.season !== season ||
+        ic.look !== lookK
+      ) {
         // let the browser drop the old bake's canvases now rather than at the next collection
         if (ic) for (const c of [ic.img, ...ic.props.map(p => p.img)]) c.width = c.height = 0;
         const frame = { LW, LH, OX, OY },
@@ -214,6 +229,7 @@ mixin(
           sn: snB,
           season,
           look: lookK,
+          of,
         };
       }
       ctx.save();
@@ -236,7 +252,7 @@ mixin(
         },
         backOf = o => behindWalls(Math.floor(o.x), Math.floor(o.y), DRAW_REACH),
         walker = a => !a.sleeping && !a.seated && !a.wcIn;
-      // The island's trees: the few by the office (HOLIDAY_TREES) are the look's holiday tree while one stands
+      // The island's trees: the few by the office (holidayTrees) are the look's holiday tree while one stands
       // (tree.holiday: a small holiday's own, or 'xmas', the decorated Christmas tree); the rest are the season's,
       // baked among the props. Holiday trees are drawn in their own colours; after dark each goes through a scratch
       // canvas and takes the same night tint as the lawn (SkyRender.night: toward #0d1322 by (1 - light) x 0.6), so
@@ -245,7 +261,8 @@ mixin(
         holiday = hv !== 'none',
         plant = Paint.painter('tree.holiday', hv),
         dusk = treeDusk(dfB),
-        held = d => holiday && HOLIDAY_TREES.has(d.x + ',' + d.y);
+        trees = holidayTrees(),
+        held = d => holiday && trees.has(d.x + ',' + d.y);
       for (const p of this.islandCache.props)
         if (!(p.tree && held(p))) (backOf(p) ? behind : items).push({ z: p.z, f: stamp(p) });
       for (const d of ISLAND.decor) {

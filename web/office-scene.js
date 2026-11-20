@@ -2,6 +2,7 @@ import { I18n, tr } from './i18n.js';
 import { SkyLogic } from './sky-logic.js';
 import { buildLegacy } from './scene-legacy.js';
 import { RestroomLogic } from './restroom-logic.js';
+import { SceneHooks } from './scene-hooks.js';
 export const h = React.createElement;
 // Shared by both settings panels. A change reloads the page so tables built at load time pick up the new language;
 // when the choice could not be saved (storage blocked) it travels in ?lang= instead.
@@ -47,18 +48,20 @@ export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_RO
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
 let scene;
-// Takes a scene as the current one: a buildLegacy() result, or a Built, whose `legacy` has the same shape.
+// Takes a scene as the current one: a buildLegacy() result, or a Built, whose `legacy` has the same shape. What other
+// modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
 export function adopt(next) {
-  const L = next.legacy || next;
+  const L = next.legacy || next,
+    prev = scene;
   ({ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, LW, LH, OX, OY, FH, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH } = L);
   ({ SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS } = L);
   ({ DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND } = L);
   ({ ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR } = L);
   scene = next;
+  SceneHooks.fire(prev, next);
 }
 // The object adopt() was last given; a new one (new identity) after each adopt.
 export const currentScene = () => scene;
-adopt(buildLegacy());
 // The office stands on a plinth FLOOR_Z above the lawn, so P (everything in the office: floor, walls, people, bubbles,
 // clicks) is lifted by it, while PG is the bare lawn level used for trees, the waterfall and the plinth itself.
 export const PG = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z];
@@ -71,16 +74,6 @@ export const behindWalls = (x, y, reach = WALL_REACH) =>
   (y < 0 && y >= -reach && x - y >= -1 && x - y <= BACK_X1 + 1);
 // Out in the open: not on the office floor, not in the restroom block.
 export const outdoors = (x, y) => !(x >= 0 && y >= 0 && x < W && y < H) && !RestroomLogic.onFloor(WC, x, y);
-export const addV = (zi, X, y) => {
-  SEGS.push({ zi, v: true, X, y });
-  EDGE.add(X - 1 + ',' + y + '|' + X + ',' + y);
-  EDGE.add(X + ',' + y + '|' + (X - 1) + ',' + y);
-};
-export const addH = (zi, Y, x) => {
-  SEGS.push({ zi, v: false, Y, x });
-  EDGE.add(x + ',' + (Y - 1) + '|' + x + ',' + Y);
-  EDGE.add(x + ',' + Y + '|' + x + ',' + (Y - 1));
-};
 export const REAL_WEATHER_EVERY_MS = 15 * 60_000;
 export const WEATHER_LABEL = {
   clear: tr('weather.label.clear'),
@@ -313,3 +306,5 @@ export function lerpTheme(f) {
   }
   return o;
 }
+// The scene at load, adopted last of all so that whatever a SceneHooks handler calls here is defined.
+adopt(buildLegacy());

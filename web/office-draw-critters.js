@@ -12,6 +12,7 @@ import { glowSprite } from './office-draw-xmas.js';
 import { CRITTER_PLACES, DRAW_REACH, LW, OX, OY, TH, TW, behindWalls } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const NOSE_GLOW = '#ff4d4d',
   NIGHT = '#0d1322',
@@ -106,8 +107,15 @@ function paintPile(n, dfB) {
     });
   return cv;
 }
-const DROP_X = CRITTER_PLACES.drop ? OX + (CRITTER_PLACES.drop[0] - CRITTER_PLACES.drop[1]) * TW : 0,
-  DROP_Y = CRITTER_PLACES.drop ? OY + (CRITTER_PLACES.drop[0] + CRITTER_PLACES.drop[1] + 1) * TH : 0;
+// Where the presents drop (the pile's foot, scene px), the current scene's.
+let DROP_X, DROP_Y;
+function place() {
+  const d = CRITTER_PLACES.drop;
+  DROP_X = d ? OX + (d[0] - d[1]) * TW : 0;
+  DROP_Y = d ? OY + (d[0] + d[1] + 1) * TH : 0;
+}
+place();
+SceneHooks.onBuilt(place);
 
 mixin(
   ClaudeOffice,
@@ -123,6 +131,7 @@ mixin(
     // One frame of the critters' lives. The world is made on the first call: an island of the world view only has
     // reindeer; the elves, the penguins, Santa and his sleigh belong to the viewer's own page.
     stepCritters(dt) {
+      this.seePlaces();
       let w = this.critterWorld;
       if (!w) {
         w = this.critterWorld = {

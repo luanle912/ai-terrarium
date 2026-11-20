@@ -11,6 +11,7 @@ import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
 import { ItemPaint } from './item-paint.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const EMPTY = Object.freeze([]);
 export const BULB = ['#ff5a66', '#ffd166', '#5fd27a', '#5ec8ff'];
@@ -60,10 +61,11 @@ const GARLAND = ['#1f6b3a', '#2f8a4c', '#d94a5a'];
 // z: its depth among the scene's sprites (null: on the office's own walls, drawn right after them) }. A wall's string
 // is cut where the restroom block draws its walls tile by tile, one piece per tile with the tile's depth. In all
 // never more than EventLogic.MAX_BULBS: the kennels, the pergola and the pavilion keep their strings and the outer
-// walls share what is left (less SPARE) by their length.
-export const STRINGS = [];
+// walls share what is left (less SPARE) by their length. Laid out again for each scene (place, below).
+export let STRINGS;
 const SPARE = 4;
-{
+function layStrings() {
+  STRINGS = [];
   // a slight sag between fixings, so the line is not ruler-straight
   const string = (pts, gap, max) => {
     const at = EventLogic.lightString(pts, gap, max);
@@ -209,18 +211,23 @@ export function deskDecor(ctx, i, x, y) {
 }
 // Where a desk's decoration sits, off the desk's cell (gx, gy) and up from the floor, and the EXIT door's wreath,
 // in the scene (P).
-export const DECOR_SPOT = [1.55, 0.25, 15],
-  WREATH_SPOT = DOORS.find(d => d.kind === 'exit').at;
-// Where each desk's decoration sits (x, y px) and its depth among the sprites, worked out once.
-const DESK_AT = new Float32Array(DESKS.length * 3);
-DESKS.forEach((d, i) => {
-  const [x, y] = P(d.gx + DECOR_SPOT[0], d.gy + DECOR_SPOT[1], DECOR_SPOT[2]);
-  DESK_AT.set([Math.round(x), Math.round(y), d.gx + d.gy + 1.52], i * 3);
-});
-// Every door's wreath, worked out once: { door, x, y (its middle, px), z, small }. The EXIT's on its leaf, a restroom
-// door's on the wall over the doorway, just after the door (restroomItems sorts it at its middle + the front), a
-// kennel's small one on the gable over the house's door.
-export const WREATHS = DOORS.map(door => {
+export const DECOR_SPOT = [1.55, 0.25, 15];
+export let WREATH_SPOT;
+// Where each desk's decoration sits (x, y px) and its depth among the sprites, worked out once per scene (one slot
+// of three for each of the scene's desks).
+let DESK_AT;
+function placeDesks() {
+  DESK_AT = new Float32Array(DESKS.length * 3);
+  DESKS.forEach((d, i) => {
+    const [x, y] = P(d.gx + DECOR_SPOT[0], d.gy + DECOR_SPOT[1], DECOR_SPOT[2]);
+    DESK_AT.set([Math.round(x), Math.round(y), d.gx + d.gy + 1.52], i * 3);
+  });
+}
+// Every door's wreath, worked out once per scene: { door, x, y (its middle, px), z, small }. The EXIT's on its leaf, a
+// restroom door's on the wall over the doorway, just after the door (restroomItems sorts it at its middle + the
+// front), a kennel's small one on the gable over the house's door.
+export let WREATHS;
+const wreathOf = door => {
   const [ax, ay, az] = door.at;
   if (door.kind === 'kennel') {
     const [x, y] = PG(ax + KENNEL.X1, ay, 19);
@@ -229,7 +236,7 @@ export const WREATHS = DOORS.map(door => {
   const [x, y] = P(ax, ay, az);
   const z = door.kind === 'wc' ? ax + WC.front + 0.01 : ax + ay + 0.55;
   return { door, x: Math.round(x), y: Math.round(y), z, small: false };
-});
+};
 
 // A garland's tufts (fir: x, y px) in the light of dfB (0..10): a tuft of fir each, a red bow at every fixing.
 const GARLAND_AT = [];
@@ -258,8 +265,18 @@ Paint.overlay('desk', 'xmas-desk', (host, G, desk, i) => deskDecor(G.ctx, i, DES
 export const treeNight = (c, dfB) => night(c, 1 - (1 - dfB / 10) * 0.45);
 // The big tree stands indoors, in the middle of the crossing of the two corridors (EventLogic.TREE_AT).
 const TREE = EventLogic.TREE_AT,
-  [TX, TY] = P(TREE[0], TREE[1], 0).map(Math.round),
   [TL, TU, TR, TD] = BIG_TREE_EXT;
+let TX, TY;
+// Everything above that stands on the scene, worked out at load and again for each scene adopt() takes.
+function place() {
+  layStrings();
+  WREATH_SPOT = DOORS.find(d => d.kind === 'exit').at;
+  placeDesks();
+  WREATHS = DOORS.map(wreathOf);
+  [TX, TY] = P(TREE[0], TREE[1], 0).map(Math.round);
+}
+place();
+SceneHooks.onBuilt(place);
 // Its still part (trunk, tiers, tinsel, presents), painted once per gift count (Look.build('gifts')) and light level
 // and stamped with one drawImage; what blinks is drawn over it every frame (xmasTreeLights).
 let treeImg = null,

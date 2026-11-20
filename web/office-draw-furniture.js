@@ -5,9 +5,10 @@ import { P, lerpHex, mix } from './office-scene.js';
 import { shade, vacantTheme } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
-// Each pantry piece's prop index (web/prop-use.js), and one options object reused for every piece (drawing is
-// synchronous), so the pieces read o.night and o.use without an object per piece per frame.
-const PROP_OF = PropUse.layoutProps(PantryItems.LAYOUT),
+import { memoScene } from './scene-hooks.js';
+// Each pantry piece's prop index (web/prop-use.js), worked out once per scene, and one options object reused for every
+// piece (drawing is synchronous), so the pieces read o.night and o.use without an object per piece per frame.
+const propOf = memoScene(() => PropUse.layoutProps(PantryItems.LAYOUT)),
   PO = { night: false, use: 0 };
 mixin(
   ClaudeOffice,
@@ -98,7 +99,8 @@ mixin(
         PI = PantryItems;
       if (!PI) return;
       const isNight = Light.night(df),
-        lit = this.propLit || PropUse.DARK;
+        lit = this.propLit || PropUse.DARK,
+        PROP_OF = propOf();
       const Z = PI.depths(PI.LAYOUT);
       PI.LAYOUT.forEach(([name, rx, ry, rz], i) => {
         const it = PI.I[name];

@@ -109,15 +109,15 @@ ItemPaint.register('shelf', K =>
   K.scene(Math.floor(SHELF[0].at[0]), Math.floor(SHELF[0].at[1]), 0, () => drawOfficeShelf(K.G.box, K.G.th)),
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
-// from the anchor's corner (0, 0.8 today) swapped to (0.8, 0).
-const [CX, CY] = CLOCK[0].at,
-  CDX = CX - Math.floor(CX),
-  CDY = CY - Math.floor(CY);
-ItemPaint.register('clock', (K, inst) =>
-  inst.flip
+// from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's.
+ItemPaint.register('clock', (K, inst) => {
+  const [CX, CY] = CLOCK[0].at,
+    CDX = CX - Math.floor(CX),
+    CDY = CY - Math.floor(CY);
+  return inst.flip
     ? K.scene(CX - CDY, CY - CDX, 0, () => drawOfficeClock(K.ctx))
-    : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx)),
-);
+    : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx));
+});
 ItemPaint.register('stairs', (K, inst, t, st) => {
   const side = STAIRS.filter(s => (s.side === 'south') === !!inst.flip),
     s = side.find(f => f.x === inst.x && f.y === inst.y) || side[0];

@@ -15,6 +15,7 @@ import { IslandSeasonLife } from './island-season-life.js';
 import { SeasonIsland } from './season-island.js';
 import { SeasonLogic } from './season-logic.js';
 import { Light } from './light.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const TW = 16,
@@ -138,7 +139,8 @@ const motionPhases = {
 };
 const state = { lastRainAt: -Infinity },
   RAINBOW_ARGS = { fx: null, df: 1, lastRainAt: -Infinity, now: 0 };
-// Where things are, in scene px, worked out once per island (PG is the island projection, fixed for the page).
+// Where things are, in scene px, worked out once per island and scene (PG is the island projection: one function that
+// reads the scene's OX, OY, which a new scene may move, so the scene adopt() last took is part of the key).
 const GEO = new WeakMap();
 const LAKE_GLINTS = 26,
   POOL_GLINTS = 4,
@@ -146,11 +148,12 @@ const LAKE_GLINTS = 26,
   FALL_STREAKS = 9,
   VINES = 18;
 function geometry(island, PG) {
-  const hit = GEO.get(island);
-  if (hit && hit.PG === PG) return hit;
+  const hit = GEO.get(island),
+    of = SceneHooks.scene();
+  if (hit && hit.PG === PG && hit.of === of) return hit;
   const o = PG(0, 0, 0),
     has = (x, y) => island.cells.has(x + ',' + y),
-    g = { PG, ox: o[0], oy: o[1] };
+    g = { PG, of, ox: o[0], oy: o[1] };
   // lake: glints on a spread of its open tiles (not under the lotus, the pillar or its stones), rings on others; the
   // pool under the mountain fall has a few glints of its own
   const tilesOf = set => [...set].map(k => k.split(',').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);

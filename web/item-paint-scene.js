@@ -19,28 +19,32 @@ import { EventLandmark } from './event-landmark.js';
 import { drawCathedral } from './island-art-cathedral.js';
 import { drawOurLady } from './island-art-cathedral-yard.js';
 import { DRESSED, eventTone } from './sky-island.js';
+import { memoScene } from './scene-hooks.js';
 
-const FRAME = { LW, LH, OX, OY };
 // the corner of the box round cells given as 'x,y' keys
 const corner = keys => {
   const c = [...keys].map(k => k.split(',').map(Number));
   return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
 };
-const LAKE = corner(ISLAND.pond.cells),
-  MOUNTAIN = corner([...ISLAND.mountain.cells, ...ISLAND.mountain.pool.cells]),
-  FALLS = ISLAND.waterfall;
+// The scene's frame and the anchors of its lake, mountain and main fall, worked out once per scene.
+const at = memoScene(() => ({
+  frame: { LW, LH, OX, OY },
+  lake: corner(ISLAND.pond.cells),
+  mountain: corner([...ISLAND.mountain.cells, ...ISLAND.mountain.pool.cells]),
+  falls: ISLAND.waterfall,
+}));
 const frozenIn = st => SeasonLogic.look(st.season).frozen;
 
 // the lake as the bake paints it (its water, then the stepping stones and lotus on it); its life is drawLife's
 ItemPaint.register('scenery.lake.l', (K, inst, t, st) =>
   K.scene(
-    LAKE[0],
-    LAKE[1],
+    at().lake[0],
+    at().lake[1],
     0,
     () => {
       const pt = painter(K.ctx, PG),
         frozen = frozenIn(st);
-      drawWater(pt, PG, K.C, ISLAND, FRAME, frozen);
+      drawWater(pt, PG, K.C, ISLAND, at().frame, frozen);
       drawLakeDecor(pt, PG, K.C, ISLAND, frozen);
     },
     true,
@@ -49,8 +53,8 @@ ItemPaint.register('scenery.lake.l', (K, inst, t, st) =>
 // the mountain and the pool at its foot as the bake paints them; the fall between them is drawLife's
 ItemPaint.register('scenery.mountain.l', (K, inst, t, st) =>
   K.scene(
-    MOUNTAIN[0],
-    MOUNTAIN[1],
+    at().mountain[0],
+    at().mountain[1],
     0,
     () => {
       const pt = painter(K.ctx, PG);
@@ -63,8 +67,8 @@ ItemPaint.register('scenery.mountain.l', (K, inst, t, st) =>
 // the main fall as drawLife pours it; frozen, its column of ice as drawIceFalls stands it
 ItemPaint.register('scenery.falls', (K, inst, t, st) =>
   K.scene(
-    FALLS.x,
-    FALLS.y,
+    at().falls.x,
+    at().falls.y,
     0,
     () => {
       const g = IslandLife.geometry(ISLAND, PG),

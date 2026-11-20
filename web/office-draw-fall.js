@@ -6,6 +6,7 @@ import { LOOK, hairTones } from './office-people.js';
 import { XMAS, outfitOf, shirtOf } from './office-people-xmas.js';
 import { shade } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { SceneHooks } from './scene-hooks.js';
 
 // Scene px / s²; the fall gets no faster than MAX_V. Once out under the island (OUT_AT) the person falls away from us
 // into the depth below it: on screen their speed dies away by e^(-SLOW·τ) (at most MAX_V / SLOW more scene px, so they
@@ -18,16 +19,22 @@ export const G_ACC = 900,
   AWAY_S = 3,
   SIZE = 1.5;
 // How far below the door (scene px) the island's underside ends in the door's screen column: where a faller comes out.
-const [DOOR_SX, DOOR_SY] = PG(DOOR.pt[0], DOOR.pt[1], 0);
-const OUT_AT =
-  Math.max(
-    0,
-    ...ISLAND.list
-      .filter(c => Math.abs((c.x - c.y) * TW - DOOR_SX + PG(0, 0)[0]) <= TW)
-      .map(c => PG(c.x + 1, c.y + 1, -c.d)[1]),
-  ) -
-  DOOR_SY +
-  4;
+// The door's place and OUT_AT are the current scene's.
+let DOOR_SX, DOOR_SY, OUT_AT;
+function place() {
+  [DOOR_SX, DOOR_SY] = PG(DOOR.pt[0], DOOR.pt[1], 0);
+  OUT_AT =
+    Math.max(
+      0,
+      ...ISLAND.list
+        .filter(c => Math.abs((c.x - c.y) * TW - DOOR_SX + PG(0, 0)[0]) <= TW)
+        .map(c => PG(c.x + 1, c.y + 1, -c.d)[1]),
+    ) -
+    DOOR_SY +
+    4;
+}
+place();
+SceneHooks.onBuilt(place);
 // One step of a fall: speed builds to MAX_V; past OUT_AT, τ (f.out) counts the time spent falling away.
 function stepFall(f, dt) {
   f.v = Math.min(MAX_V, f.v + G_ACC * dt);

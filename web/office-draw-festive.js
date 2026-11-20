@@ -14,6 +14,7 @@ import { H, P, lerpHex, mix } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const R = Math.round;
 // A palette in the light of dfB (0..10), worked out once per level: dim(c, dfB) gives one colour.
@@ -28,10 +29,12 @@ const floorTone = cs => toned(cs, (c, dfB) => mix(c, '#141526', 0.72 * (1 - dfB 
 // ---- floor.corridor: the runner ----
 // Its strips in tiles [x0, y0, x1, y1]: down the corridor between the zones (column 9, from the shelf to the front)
 // and across between the back and the front zones (on the line y = 7, from the door's mat to the pantry), cut
-// where the big tree stands.
-const TREE = new Set(EventLogic.TREE_CELLS);
-export const RUNNER = [];
-{
+// where the big tree stands. Laid out with the pieces below for each scene (place, at the end).
+let TREE;
+export let RUNNER;
+function layRunner() {
+  TREE = new Set(EventLogic.TREE_CELLS);
+  RUNNER = [];
   const strips = (from, to, free, put) => {
     let a = -1;
     for (let i = from; i <= to; i++) {
@@ -55,8 +58,9 @@ export const RUNNER = [];
 }
 // The pieces to fill, in order, each { pts, k }: k the colour (0 gold edge, 1 red, 2 the dark red line, 3 a motif).
 const RUN_TONE = floorTone(['#e2b13c', '#b3262f', '#8e1c25', '#d79c2c']);
-const RUN_PIECES = [];
-{
+let RUN_PIECES;
+function layPieces() {
+  RUN_PIECES = [];
   const quad = (x0, y0, x1, y1, k) => RUN_PIECES.push({ pts: [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], k });
   const diamond = (x, y, k) =>
     RUN_PIECES.push({ pts: [P(x - 0.12, y), P(x, y - 0.12), P(x + 0.12, y), P(x, y + 0.12)], k });
@@ -95,7 +99,7 @@ Paint.variant('floor.pantry', 'checker-red', (x, y, df) =>
 // Where each window's glass is drawn from (the pen of F.window's mount, web/decor-wall.js): a pixel (c, r) of the
 // 38 × 36 pane is at (x + c, y + r + c >> 1) on the back wall.
 export const windowPen = (X, Y) => [R(X - 2), R(Y + 1)];
-const WIN_AT = WINDOWS.map(w => windowPen(...P(w.x + 0.3, 0, 54)));
+let WIN_AT;
 // The frost, by pairs of columns (two columns drop together on the back wall): [first column, height, from the top
 // (1) or the bottom (0)]. The bottom-left corner stays nearly clear: the sill's pot plant stands in front of it.
 const FROST = [
@@ -147,7 +151,8 @@ Paint.overlay('window', 'star', star);
 
 // ---- shelf: a short garland under its top's front edge ----
 const SWAG9 = [0, 1, 2, 1, 0, 1, 2, 1, 0];
-const SHELF_AT = SHELF.map(s => {
+let SHELF_AT;
+const shelfAt = s => {
   const [sx, sy, sz] = s.at,
     [sw, sd, sh] = s.size,
     at = new Int16Array(SWAG9.length * 2);
@@ -157,7 +162,7 @@ const SHELF_AT = SHELF.map(s => {
     at[i * 2 + 1] = R(y) + sag;
   });
   return at;
-});
+};
 const GARLAND = xmasTone(['#1f6b3a', '#2f8a4c', '#d94a5a', '#ffd166']);
 function garland(G, shelf) {
   const { ctx } = G,
@@ -183,7 +188,8 @@ const BAUBLES = [
   [-1, -14, 0],
   [4, -4, 1],
 ];
-const POT_AT = POTS.map(({ x, y }) => {
+let POT_AT;
+const potAt = ({ x, y }) => {
   const r = 0.2,
     [lx, ly] = P(x, y, 7),
     [bx, by] = P(x + r, y + r, 5.5);
@@ -195,7 +201,7 @@ const POT_AT = POTS.map(({ x, y }) => {
       [P(x + r, y - r, 4), P(x + r, y + r, 4), P(x + r, y + r, 5.5), P(x + r, y - r, 5.5)],
     ],
   };
-});
+};
 const POT_TONE = xmasTone(['#d94a5a', '#a8323d', '#ffd166', '#fff3c4', '#8e1c25']);
 function bauble(G, pot) {
   const { ctx } = G,
@@ -233,7 +239,7 @@ SPRIG.forEach((row, j) => {
     i += n;
   }
 });
-const CLOCK_AT = CLOCK.map(c => P(...c.at).map(R));
+let CLOCK_AT;
 const HOLLY = xmasTone(['#1f5e3a', '#2f7a4a', '#c8323a', '#e8505a']);
 function holly(G, clock) {
   const { ctx } = G,
@@ -288,3 +294,15 @@ mixin(
     }
   },
 );
+
+// Every place above, worked out at load and again for each scene adopt() takes.
+function place() {
+  layRunner();
+  layPieces();
+  WIN_AT = WINDOWS.map(w => windowPen(...P(w.x + 0.3, 0, 54)));
+  SHELF_AT = SHELF.map(shelfAt);
+  POT_AT = POTS.map(potAt);
+  CLOCK_AT = CLOCK.map(c => P(...c.at).map(R));
+}
+place();
+SceneHooks.onBuilt(place);

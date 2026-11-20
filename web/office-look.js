@@ -8,10 +8,11 @@ import { LookChange } from './look-change.js';
 import { SeasonLogic } from './season-logic.js';
 import { IDLE_SPOTS } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { memoScene } from './scene-hooks.js';
 
-// The cells the event takes out of the walkable ones (the big tree's, the cathedral's), and how long the snow it
-// brought takes to melt when it ends (D4).
-const EVENT_CELLS = new Set([...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF]),
+// The cells the event takes out of the walkable ones (the big tree's, the cathedral's; once per scene), and how long
+// the snow it brought takes to melt when it ends (D4).
+const eventCells = memoScene(() => new Set([...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF])),
   MELT_MS = 10_000;
 
 mixin(
@@ -45,7 +46,7 @@ mixin(
           if (!ok) sent.push(a);
         }
         // a walk across cells the event now stands on is worked out again
-        if (d.blockChanged && d.blockOn && a.path && a.path.length && LookChange.crosses(a.path, EVENT_CELLS))
+        if (d.blockChanged && d.blockOn && a.path && a.path.length && LookChange.crosses(a.path, eventCells()))
           a.goalKey = null;
       }
       LookChange.stagger(sent.length, Math.random).forEach((s, i) => (sent[i].linger = s));

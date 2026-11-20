@@ -648,6 +648,7 @@ mixin(
     }
 
     stepDogs(dt) {
+      this.seePlaces();
       const w = this.dogWorld,
         now = new Date();
       w.now += dt;

@@ -10,25 +10,32 @@ import { drawString, glowSprite, litStar } from './office-draw-xmas.js';
 import { H, ISLAND, PG, W } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { SceneHooks } from './scene-hooks.js';
 
-// Where the bake put the two sprites (web/sky-island.js): the same site, or none on an island without room for it.
-const HERE = EventLandmark.site(ISLAND, { W, H }),
-  SITE = EventLandmark.SITE,
+// Where the bake put the two sprites (web/sky-island.js): the same site, or none (HERE) on an island without room for
+// it. HERE and the sprites' corners in scene px are the current scene's (place, below).
+const SITE = EventLandmark.SITE,
   corner = (tile, ext) => {
     const [x, y] = PG(tile[0] + 0.5, tile[1] + 0.5, 0);
     return [Math.round(x) - ext[0], Math.round(y) - ext[1]];
   },
   CW = CATHEDRAL_EXT[0] + CATHEDRAL_EXT[2],
   CH = CATHEDRAL_EXT[1] + CATHEDRAL_EXT[3],
-  [CX, CY] = corner(SITE.at, CATHEDRAL_EXT),
-  [LX, LY] = corner(SITE.lady, LADY_EXT),
   // a table of sprite px as scene px
   moved = at => at.map((v, i) => v + (i % 2 ? CY : CX)),
   YARD = yardLights(),
   [MX, MY, MW, MH] = YARD.manger;
+let HERE, CX, CY, LX, LY, lit;
+function place() {
+  HERE = EventLandmark.site(ISLAND, { W, H });
+  [CX, CY] = corner(SITE.at, CATHEDRAL_EXT);
+  [LX, LY] = corner(SITE.lady, LADY_EXT);
+  lit = null;
+}
+place();
+SceneHooks.onBuilt(place);
 // The cathedral's tables, its strings in scene px: laid out at the first frame of an event, not at page load, as
-// cathedralLights() paints the building.
-let lit = null;
+// cathedralLights() paints the building (and again after a new scene).
 function lights() {
   if (!lit) {
     const L = cathedralLights();

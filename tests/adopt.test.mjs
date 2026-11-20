@@ -56,3 +56,30 @@ test('another module importing DESKS sees the adopted one (live binding)', async
   assert.equal(probe.read()[0], built.legacy.DESKS)
   assert.deepStrictEqual(snapshotScene(), fixture.exports)
 })
+
+test('after adopt, every key of the adopted scene is the live binding of that name (none forgotten)', () => {
+  const next = buildLegacy()
+  scene.adopt(next)
+  const stale = Object.keys(next).filter(k => scene[k] !== next[k])
+  assert.deepEqual(stale, [])
+  // a Built's legacy too
+  const built = { legacy: buildLegacy() }
+  scene.adopt(built)
+  assert.deepEqual(Object.keys(built.legacy).filter(k => scene[k] !== built.legacy[k]), [])
+})
+
+test('adopt tells SceneHooks the scene it replaced and the new one; memoScene works out again once per scene', () => {
+  const { SceneHooks, memoScene } = loadWeb('scene-hooks')
+  const seen = []
+  SceneHooks.onBuilt((prev, next) => seen.push([prev, next]))
+  let n = 0
+  const count = memoScene(() => ++n)
+  assert.equal(count(), 1)
+  assert.equal(count(), 1)
+  const before = scene.currentScene(), next = buildLegacy()
+  scene.adopt(next)
+  assert.deepEqual(seen, [[before, next]])
+  assert.equal(SceneHooks.scene(), next)
+  assert.equal(count(), 2)
+  assert.equal(count(), 2)
+})

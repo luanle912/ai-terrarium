@@ -6,6 +6,7 @@ import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import {
   BEARS,
+  CRITTER_PLACES,
   DOG_PLACES,
   DOG_PLACES_WINTER,
   DOG_ROAM,
@@ -15,6 +16,7 @@ import {
   TH,
   TW,
   behindWalls,
+  currentScene,
 } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { ItemPaint } from './item-paint.js';
@@ -84,6 +86,17 @@ function paintIgloo(dfB) {
 mixin(
   ClaudeOffice,
   class {
+    // The dogs' and the critters' worlds hold a copy of the scene's places (DOG_PLACES, CRITTER_PLACES, spread in when
+    // each was made): copied again once the scene is a new one (web/office-scene.js adopt). Called first by stepDogs
+    // and stepCritters. The dogs, critters and bears themselves stay where they are: phase 1 adopts the same layout
+    // (TODO phase 2: a layout that moves the kennels, the den or the lawn sends them home).
+    seePlaces() {
+      const of = currentScene();
+      if (this.placesOf === of) return;
+      this.placesOf = of;
+      Object.assign(this.dogWorld, DOG_PLACES);
+      if (this.critterWorld) Object.assign(this.critterWorld, CRITTER_PLACES);
+    }
     // One frame of the bears' lives, on every island, while the look has them (its extras 'bear' and 'igloo',
     // winter's); and the dogs keep their distance while the bears are about.
     stepBears(dt) {
