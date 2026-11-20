@@ -1,6 +1,8 @@
 import './pantry-lounge.js';
 import './pantry-kitchen.js';
 import { I, kit } from './pantry-kit.js';
+import { ItemPaint } from './item-paint.js';
+import { Light } from './light.js';
 export function PLANT(k, x, y, t, kind, z = 10) {
   const { R, P, blob } = k;
   const [bx, by] = P(x, y, z),
@@ -136,4 +138,18 @@ function depths(layout) {
     return z;
   });
 }
+// The catalogue's painters (web/item-paint.js): each piece as the office's pantryItems draws it
+// (web/office-draw-furniture.js): one on a counter inst.z px up, one on the floor over its soft contact shadow.
+const PAINT_O = { night: false, use: 0 };
+for (const name of ORDER)
+  ItemPaint.register('pantry.' + name, (K, inst, t, st) => {
+    const it = I[name],
+      z = inst.z || 0,
+      k = z ? kit(K.ctx, K.ox, K.oy - z) : K.pantryKit;
+    if (!it.flat && !it.wall && name !== 'pendant' && name !== 'planter' && !z)
+      k.shadow(0, 0, it.size[0], it.size[1], 0.22);
+    PAINT_O.night = Light.night(st.df);
+    PAINT_O.use = inst.use || 0;
+    it.draw(k, t, PAINT_O);
+  });
 export const PantryItems = { I, kit, PLANT, LAYOUT, ORDER, depths };

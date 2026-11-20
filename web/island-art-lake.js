@@ -17,12 +17,14 @@ import {
   PAVILION,
   pavilionLantern,
   paletteLayer,
+  painter,
   perFrame,
   pixelLayer,
   rgbOf,
   stamp,
 } from './island-art.js';
 import { iceC, iceDetail } from './island-art-season.js';
+import { ItemPaint } from './item-paint.js';
 
 // The water's edge is where the field crosses WATER_T; the cobbles lie on the lawn where it is within RIM_T below.
 export const WATER_T = 0.5;
@@ -424,3 +426,13 @@ export function drawPavilion(pt, P, C, island) {
   outlinePx(L.cv, C(OUTLINE));
   stamp(pt.ctx, L.cv, ox, oy);
 }
+
+// The catalogue's painter (web/item-paint.js): the pavilion on the pillar's tile moved to the origin, its hall over
+// the pillar as on today's island (island.pavilion is the only field it reads). Its lantern's glow is island-life.js's.
+const PAVILIONS = new Map(); // 'x,y' -> the island stub drawPavilion reads (pavilionLantern keeps one per island)
+ItemPaint.register('pavilion', (K, inst) => {
+  const { d, P } = ItemPaint.onTile(K, inst),
+    at = d.x + ',' + d.y;
+  if (!PAVILIONS.has(at)) PAVILIONS.set(at, { pavilion: { x: d.x + 0.5, y: d.y + 0.5, pillar: { x: d.x, y: d.y } } });
+  drawPavilion(painter(K.ctx, P), P, K.C, PAVILIONS.get(at));
+});

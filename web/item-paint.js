@@ -4,6 +4,23 @@
 //   register(id, fn)  fn draws the item; a second registration of the same id throws
 //   get(id)           the painter, or undefined
 //   missing(ids)      the ids that have no painter
+//   onTile(K, inst)   for a painter that projects its tile: { d, P } (see IP below)
+//   drawSorted(fill)  fill(items) pushes { z, f } as the office's draw methods do; runs the f in z order
+// Each painter adapts today's drawing to one contract, fn(K, inst, t, st), and draws the item with its art's origin
+// (the anchor cell's corner plus the nudge) on K's origin (audit: docs/specs/2026-11-20-island-builder-painters.md).
+//   K     the drawing kit, shaped like AssetsStage.stage(ctx, view, t) (web/assets-stage.js); every family reads
+//         K.ctx and K.ox, K.oy (the screen point of the art's origin, on the ground it stands on: floor or lawn), and
+//           K  furniture kit   K.kit (OfficeDecor.kit at the origin)
+//           PK pantry kit      K.pantryKit (PantryItems.kit at the origin)
+//           IP island painter  K.PG(x, y, z) (an iso projection, K.PG(0, 0, 0) = the origin), K.C(colour, snow) (the
+//                              island's colours under st, sky-island.js bakeTools), K.S and K.depth (the lying snow)
+//           M  office method   K.host (the office: `this` of its draw methods), K.G (its G of the frame: t, df, th,
+//                              look, cold), K.scene(x, y, z, fn, lawn) (runs fn with the scene's point on the origin)
+//   inst  { id, x, y, flip, nudge, s?, ... }: x, y the anchor cell; flip; s the shape tile (spec §3.3). What some read:
+//         use (0..1, a pantry piece's use), z (px, a pantry piece on a counter), lit (0..1, the desk), n (which of
+//         today's kennels), gifts (the big tree), variant, h5, d7, r5, r7 (the usage board)
+//   t     seconds
+//   st    the scene, shaped like the office's env (office.js envNow): df, season, fx, reduced, snow (the cover), look
 const PAINTERS = new Map(); // id -> fn
 
 function register(id, fn) {
@@ -14,5 +31,21 @@ function register(id, fn) {
 
 const get = id => PAINTERS.get(id);
 const missing = ids => ids.filter(id => !PAINTERS.has(id));
+// IP: d is inst on its shape tile (inst.s, else the anchor), P is K.PG moved so that tile lands on K's origin: the
+// shifted projection P' of spec §3.3, so a painter that reads hash(d.x, d.y) keeps its shape wherever it stands.
+function onTile(K, inst) {
+  const [x, y] = inst.s || [inst.x, inst.y];
+  return {
+    d: x === inst.x && y === inst.y ? inst : { ...inst, x, y },
+    P: (a, b, z = 0) => K.PG(a - x, b - y, z),
+  };
+}
 
-export const ItemPaint = { register, get, missing };
+// M: what an office method pushes into the scene's sorted list ({ z, f }), drawn in its order.
+function drawSorted(fill) {
+  const items = [];
+  fill(items);
+  items.sort((p, q) => p.z - q.z).forEach(it => it.f());
+}
+
+export const ItemPaint = { register, get, missing, onTile, drawSorted };

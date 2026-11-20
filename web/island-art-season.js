@@ -5,9 +5,10 @@
 // Everything draws in the scene's logical px through P and takes its colours through C(colour, snowAmount), like
 // web/island-art.js, so the island's light and snow reach it too.
 import { hash, key } from './island-land.js';
-import { blob, linePx, lit3, mix, OUTLINE } from './island-art.js';
+import { blob, linePx, lit3, mix, OUTLINE, painter } from './island-art.js';
 import { Labels } from './labels.js';
 import { Paint } from './paint.js';
+import { ItemPaint } from './item-paint.js';
 
 // ---- the grass of a season ----
 // Every grass colour of the island (the lawn's checker, the lip over the shore, the mountain's skirt) leans toward the
@@ -121,6 +122,12 @@ export function drawSeasonTree(pt, P, C, d, kind) {
 // The island trees are the tree.island label's variants: the look picks which one every tree is (web/sky-island.js).
 for (const v of Labels.byId('tree.island').variants)
   Paint.variant('tree.island', v, (pt, P, C, d) => drawSeasonTree(pt, P, C, d, v));
+// The catalogue's painter (web/item-paint.js): the island tree in the look's variant (tree.island), on its shape tile
+// moved to the origin. Not the look's holiday tree, which the office puts on the tiles by it (office-draw.js).
+ItemPaint.register('tree', (K, inst, t, st) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  Paint.painter('tree.island', st.look.of('tree.island'))(painter(K.ctx, P), P, K.C, d);
+});
 // Winter: a bare trunk forking into a crown of twigs, each branch topped with a line of snow.
 const BRANCHES = [
   [0, -12, -5, -19],

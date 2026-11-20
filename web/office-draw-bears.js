@@ -17,6 +17,7 @@ import {
   behindWalls,
 } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { ItemPaint } from './item-paint.js';
 
 const NIGHT = '#0d1322',
   SNOW = ['#aebbd0', '#d3dbe7', '#eef2f8', '#fbfcfe'],
@@ -151,3 +152,9 @@ mixin(
     }
   },
 );
+
+// The catalogue's painter (web/item-paint.js): today's igloo (BEARS.igloo), its anchor cell moved to the origin.
+ItemPaint.register('igloo', (K, inst, t, st) => {
+  const ig = BEARS.igloo;
+  K.scene(ig.x, ig.y, 0, () => K.host.drawIgloo(K.G, Math.round(st.df * 10)), true);
+});

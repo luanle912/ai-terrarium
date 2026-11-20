@@ -7,6 +7,7 @@ import { SnowLogic } from './snow-logic.js';
 import { snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 
 // One roof colour per dog, in DogLogic.BREEDS order: the corgi's red, the husky's blue, the dalmatian's green.
 const ROOF = ['#c8553d', '#3e6fb0', '#3f8f5a'];
@@ -291,3 +292,24 @@ mixin(
     }
   },
 );
+
+// The catalogue's painter (web/item-paint.js): one of today's kennels (inst.n, else the one standing on the anchor,
+// else the first; its roof takes that kennel's colour), as doghouseItems lays it out, its anchor cell moved to the
+// origin. Its dog at home is the office's (this.dogs).
+ItemPaint.register('block.kennel', (K, inst, t, st) => {
+  const at = DOG_HOUSES.findIndex(h => h.x === inst.x && Math.floor(h.y) === inst.y),
+    i = inst.n ?? Math.max(0, at),
+    h = DOG_HOUSES[i],
+    snow = st.snow || 0;
+  K.scene(
+    h.x,
+    Math.floor(h.y),
+    0,
+    () => {
+      const items = [];
+      K.host.doghouseItems(K.G, items, snow, Math.round(st.df * 10), Math.round(snow * 10));
+      items[i].f();
+    },
+    true,
+  );
+});

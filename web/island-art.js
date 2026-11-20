@@ -6,6 +6,7 @@
 // which applies the island's light and snow.
 import { hash, N4 } from './island-land.js';
 import { Paint } from './paint.js';
+import { ItemPaint } from './item-paint.js';
 import { SnowLogic } from './snow-logic.js';
 
 // Colour helpers for '#rrggbb' strings, shared by the island modules (web/sky-island.js re-exports them).
@@ -551,3 +552,31 @@ export function drawRock(pt, P, C, d) {
   pt.rows(Math.round(px) - 5, Math.round(py), [[1, 10]], 'rgba(0,0,0,0.16)');
   boulder(pt, C, px, py, hash(d.x, d.y, 49) > 0.5 ? 1 : 0);
 }
+
+// The catalogue's painters (web/item-paint.js), as web/sky-island.js bakes them, on the shape tile moved to the origin
+// (ItemPaint.onTile): the lamp post unlit (its glow, island-life.js drawLampLight, finds the lamp by its index), the
+// bush in the look's variant. The bake's snowOnTop over the sprite is not theirs.
+const onTile = draw => (K, inst, t, st) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  draw(painter(K.ctx, P), P, K, d, st);
+};
+ItemPaint.register(
+  'bush',
+  onTile((pt, P, K, d, st) => Paint.painter('bush', st.look.of('bush'))(pt, P, K.C, d, { S: K.S, depth: K.depth })),
+);
+ItemPaint.register(
+  'rock',
+  onTile((pt, P, K, d) => drawRock(pt, P, K.C, d)),
+);
+ItemPaint.register(
+  'mushroom',
+  onTile((pt, P, K, d) => drawMushroom(pt, P, K.C, d)),
+);
+ItemPaint.register(
+  'lamp',
+  onTile((pt, P, K, d) => drawLamp(pt, P, K.C, null, d)),
+);
+ItemPaint.register(
+  'bench',
+  onTile((pt, P, K, d) => drawBench(pt, P, K.C, d)),
+);

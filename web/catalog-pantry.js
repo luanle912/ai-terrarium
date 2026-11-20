@@ -83,13 +83,15 @@ export const PANTRY_DEFS = [
     props: ['island'],
   }),
   def('stool', { ...free, height: 10 }),
-  def('pendant', { layer: 'ceiling', ...free, height: 40 }),
+  // the pendant lamp: after dark its shade (z 32) casts a cone of light about 32 px wide down to the counter
+  def('pendant', { layer: 'ceiling', ...free, height: 40, light: { z: 32, r: 16 } }),
 
   // ---- the lounge: the sofa's back row blocks today, nothing else here does ----
   def('sofa', { size: [3, 1], mask: ['###'], height: 16 }),
   def('coffeetable', { size: [2, 1], mask: ['##'], ...free, height: 8 }),
   def('armchair', { ...free, height: 16 }),
-  def('floorlamp', { ...free, height: 34 }),
+  // the floor lamp: after dark its shade (z 34) glows and a 48 px pool of light lies round its foot
+  def('floorlamp', { ...free, height: 34, light: { z: 34, r: 24 } }),
   def('rug', { size: [5, 4], mask: ['#####', '#####', '#####', '#####'], layer: 'flat', ...free }),
 
   // ---- the booth and the game corner ----

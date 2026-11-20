@@ -6,6 +6,7 @@ import { SnowLogic } from './snow-logic.js';
 import { snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 mixin(
   ClaudeOffice,
   class {
@@ -271,4 +272,16 @@ mixin(
       });
     }
   },
+);
+
+// The catalogue's painter (web/item-paint.js): today's smoking corner (SMOKE) as smokingItems draws it, its anchor cell
+// moved to the origin.
+ItemPaint.register('block.smoking', (K, inst, t, st) =>
+  K.scene(
+    SMOKE.x,
+    SMOKE.y,
+    0,
+    () => ItemPaint.drawSorted(items => K.host.smokingItems(K.G, items, st.snow || 0)),
+    true,
+  ),
 );

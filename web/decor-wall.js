@@ -1,5 +1,7 @@
 // Wall pieces of the office: windows, clock, EXIT sign, posters, doors and the rug, registered into F.
 import { F, mix, mount, text3 } from './decor-kit.js';
+import { ItemPaint } from './item-paint.js';
+import { Light } from './light.js';
 export function windowDraw(g, night, t) {
   g.fillStyle = night ? '#3d4970' : '#f6f4ee';
   g.fillRect(0, 0, 38, 36);
@@ -188,6 +190,14 @@ F.door = (K, t) => {
   const [ex, ey] = P(0, 2.3, 54);
   mount(ctx, g => exitDraw(g, t), 27, 11, ex, ey, 'left', '#0b2a17');
 };
+// The catalogue's painters (web/item-paint.js), as the office draws them: one way round only (the pane on the back
+// wall, the door on the left one), whatever inst.flip says.
+const NIGHT_O = { night: false };
+ItemPaint.register('wall.window', (K, inst, t, st) => {
+  NIGHT_O.night = Light.night(st.df);
+  F.window(K.kit, t, NIGHT_O);
+});
+ItemPaint.register('door.exit', (K, inst, t) => F.door(K.kit, t));
 F.rug = (K, t) => {
   const { poly, P } = K;
   const W = 3,

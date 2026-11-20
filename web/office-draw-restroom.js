@@ -11,6 +11,7 @@ import { SnowLogic } from './snow-logic.js';
 import { snowOnWall, snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 // Drawing the smoking corner and the restroom block.
 // Each room's two basins' prop indices (web/prop-use.js).
 const BASIN = {
@@ -552,4 +553,10 @@ mixin(
       ctx.globalAlpha = 1;
     }
   },
+);
+
+// The catalogue's painter (web/item-paint.js): today's restroom block (WC) as restroomItems draws it, its anchor cell
+// moved to the origin. Who is inside (shut stalls) and what is lit are the office's (this.agents, this.propLit).
+ItemPaint.register('block.restroom', (K, inst, t, st) =>
+  K.scene(WC.x0, WC.y0, 0, () => ItemPaint.drawSorted(items => K.host.restroomItems(K.G, items, st.snow || 0))),
 );

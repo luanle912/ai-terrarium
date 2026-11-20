@@ -106,3 +106,5 @@ function drawIceFalls(ctx, g, df) {
 }
 
 export const IslandSeasonLife = { drawFall, drawIceFalls };
+// for the catalogue's painter of the main fall (web/item-paint-scene.js): its column of ice on its own
+export { iceColumn, palette as seasonPalette };

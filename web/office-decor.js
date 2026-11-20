@@ -5,6 +5,7 @@ import './decor-furniture.js';
 import { BH, BW, boardSurface, drawUsageBoard, fmtReset } from './decor-boards.js';
 import { F, dyOf, kit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
 import { clockDraw, doorDraw, exitDraw, posterDraw, windowDraw } from './decor-wall.js';
+import { ItemPaint } from './item-paint.js';
 export function SCREEN(K, t, mode) {
   const f = (x0, x1, z0, z1, c) => K.faceL(x0, x1, 0.22, z0, z1, c);
   const bg =
@@ -141,6 +142,11 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit) {
   });
   return items;
 }
+// The catalogue's painter (web/item-paint.js): an empty workstation, the desk with its chair pushed in, at the origin.
+const AT_ORIGIN = { gx: 0, gy: 0 };
+ItemPaint.register('desk', (K, inst, t) =>
+  deskWorkstation(K.ctx, K.PG, AT_ORIGIN, null, t, null, inst.lit || 0).forEach(it => it.f()),
+);
 export const OfficeDecor = {
   ITEMS,
   F,

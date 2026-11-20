@@ -10,6 +10,7 @@ import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 
 const EMPTY = Object.freeze([]);
 export const BULB = ['#ff5a66', '#ffd166', '#5fd27a', '#5ec8ff'];
@@ -353,4 +354,11 @@ mixin(
       ctx.imageSmoothingEnabled = smooth;
     }
   },
+);
+
+// The catalogue's painter (web/item-paint.js): the big tree as xmasTree draws it (its still sprite, then its lights),
+// with inst.gifts presents (else the look's), its anchor cell (TREE_CELLS[0]) moved to the origin.
+const TREE_ANCHOR = EventLogic.TREE_CELLS[0].split(',').map(Number);
+ItemPaint.register('event.big-tree', (K, inst, t, st) =>
+  K.scene(TREE_ANCHOR[0], TREE_ANCHOR[1], 0, () => K.host.xmasTree(K.G, inst.gifts ?? st.look.build('gifts'))),
 );
