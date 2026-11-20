@@ -13,11 +13,8 @@
 //   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
 //   EditInventory.panel(host)  the panel while building: the group tabs, the cells, the notes; the same element
 //                     while nothing it shows changed (React then leaves it alone: no render per pointer move)
-//   EditInventory.thumb(host, def, s)  def's picture (on its shape tile s when given), painted once by its own
-//                     painter (ItemPaint through office-draw-paint.js, as the ghost and /assets draw it) into a small
-//                     canvas, in the day's light, kept as a data URL per (def, s, look, device scale); null when the
-//                     page has no painter for it (the church: its painter is the /assets page's, item-paint-scene.js,
-//                     which the game does not load since its frame would then draw the scenery twice)
+//   EditInventory.WIDTH  the panel's width (px, border box): the toolbar keeps clear of it (web/edit-ui.js)
+// The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
 import { CatalogNames } from './catalog-names.js';
@@ -25,9 +22,8 @@ import { LayoutDefault } from './layout-default.js';
 import { LayoutRules } from './layout-rules.js';
 import { SceneLayout } from './scene-layout.js';
 import { EditText } from './edit-text.js';
-import { painted } from './office-draw-paint.js';
-import { h, P, THEMES } from './office-scene.js';
-import { officeG } from './office-util.js';
+import { EditThumb } from './edit-thumb.js';
+import { h } from './office-scene.js';
 
 const GROUPS = ['office', 'pantry', 'outdoor', 'block', 'event'];
 const GROUP_NAME = {
@@ -45,8 +41,7 @@ const NOTE = {
   'block.kennel': () => tr('build.place.kennel'),
 };
 const CELL_W = 72,
-  THUMB_W = 64,
-  THUMB_H = 44;
+  { W: THUMB_W, H: THUMB_H } = EditThumb;
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
 let byGroup = null;
@@ -105,55 +100,6 @@ function groups({ doc, events = [] }) {
   return out;
 }
 
-// ---- the pictures ----
-const THUMBS = new Map(); // def.id|s -> { look, k, url }
-const NO_HOSTS = new Map();
-function thumb(host, def, s = null) {
-  if (!host || typeof document === 'undefined') return null;
-  const k = Math.max(1, Math.min(3, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1))),
-    look = host.look || null,
-    key = s ? def.id + '|' + s[0] + ',' + s[1] : def.id,
-    had = THUMBS.get(key);
-  if (had && had.look === look && had.k === k) return had.url;
-  let url = null;
-  try {
-    url = paintThumb(host, def, s, k);
-  } catch (e) {
-    url = null;
-  }
-  THUMBS.set(key, { look, k, url });
-  return url;
-}
-// The art's box round its origin (the anchor cell's top corner), from the footprint and the height, scaled to fit.
-function paintThumb(host, def, s, k) {
-  const it = { id: '', d: def.id, x: 0, y: 0 };
-  if (s) it.s = s;
-  const p = painted({ it, def }, NO_HOSTS);
-  if (!p) return null;
-  const c = document.createElement('canvas');
-  c.width = THUMB_W * k;
-  c.height = THUMB_H * k;
-  const ctx = c.getContext('2d'),
-    { w, h: d } = Catalog.footprint(def, false),
-    oh = (def.overhang || 0) * 16,
-    x0 = -d * 16 - oh - 2,
-    x1 = w * 16 + oh + 2,
-    y0 = -Math.round((def.height || 12) * 1.2) - 6,
-    y1 = (w + d) * 8 + 2,
-    sc = Math.min(THUMB_W / (x1 - x0), THUMB_H / (y1 - y0), 2) * k,
-    dx = (THUMB_W * k - (x1 - x0) * sc) / 2,
-    dy = (THUMB_H * k - (y1 - y0) * sc) / 2;
-  ctx.imageSmoothingEnabled = false;
-  ctx.setTransform(sc, 0, 0, sc, dx - (x0 + p.ox) * sc, dy - (y0 + p.oy) * sc);
-  const G = officeG(ctx, P, THEMES.day);
-  G.t = 0;
-  G.df = 1;
-  G.look = host.look;
-  G.cold = false;
-  p.draw(G, host);
-  return c.toDataURL();
-}
-
 // ---- the elements ----
 const count = c => tr('build.count', { n: String(c.n), max: String(c.max) });
 function cell(c, { thumb: pic, active, onPick }) {
@@ -186,7 +132,7 @@ function cell(c, { thumb: pic, active, onPick }) {
     },
     url
       ? h('img', { src: url, alt: '', width: THUMB_W, height: THUMB_H, style: { imageRendering: 'pixelated' } })
-      : // no painter on this page (the church: the landmark's sprites draw it): an empty frame
+      : // no picture (no document, as in the tests): an empty frame
         h('span', {
           style: { width: THUMB_W - 8, height: THUMB_H - 8, margin: 4, border: '1px dashed var(--border)' },
         }),
@@ -217,11 +163,15 @@ function grid(group, opts) {
   );
 }
 
+// three cells and their gaps, the padding, the border and room for a scroll bar
+const WIDTH = 3 * CELL_W + 2 * 4 + 16 + 4 + 14;
 const PANEL = {
   position: 'absolute',
   zIndex: 100,
   top: 10,
   left: 10,
+  width: WIDTH,
+  boxSizing: 'border-box',
   background: 'var(--surface)',
   border: '2px solid var(--border)',
   color: 'var(--fg)',
@@ -256,7 +206,8 @@ function panel(host) {
     fresh = events.length > 0 && SceneLayout.own(),
     lang = tr('build.inventory'),
     m = host.invEl;
-  if (m && m.gs === gs && m.tab === tab && m.active === active && m.look === host.look && m.lang === lang) return m.el;
+  if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
+    if (m.lang === lang) return m.el;
   const g = gs.find(q => q.id === tab),
     notes = g.items.filter(c => c.note);
   const el = h(
@@ -287,7 +238,7 @@ function panel(host) {
     tab === 'event' && fresh
       ? h('div', { style: { fontSize: 10, color: '#ffd166', maxWidth: 3 * CELL_W + 8 } }, tr('build.event.new'))
       : null,
-    grid(g, { thumb: def => thumb(host, def), active, onPick: c => pick(host, c) }),
+    grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: c => pick(host, c) }),
     notes.length
       ? h(
           'ul',
@@ -296,8 +247,8 @@ function panel(host) {
         )
       : null,
   );
-  host.invEl = { gs, tab, active, look: host.look, lang, el };
+  host.invEl = { gs, tab, active, fresh, look: host.look, lang, el };
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, thumb, GROUPS, CELL_W };
+export const EditInventory = { groups, grid, panel, GROUPS, CELL_W, WIDTH };

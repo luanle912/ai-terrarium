@@ -94,9 +94,8 @@ function onFloor(x, y) {
 // The item p ({ it, def }) as its painter draws it, or null when it has none. Its art's origin is its anchor plus its
 // nudge, on the floor (P) when it stands on a floor cell, else on the lawn (PG); a piece on others (it.on) stands its
 // hosts' top up (inst.z: the highest surface.z, else height).
-export function painted(p, byId) {
-  const { it, def } = p,
-    fn = ItemPaint.get(def.id);
+export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
+  const { it, def } = p;
   if (!fn) return null;
   const [nx, ny] = it.nudge || [0, 0],
     ax = it.x + nx,

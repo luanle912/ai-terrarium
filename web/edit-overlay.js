@@ -4,15 +4,17 @@
 // changes), never from the frame loop; out of build mode it is hidden, its bitmap dropped: no canvas call at all.
 //   EditOverlay.create(wrap, { raf, caf }) -> { canvas, draw(state, view), hide(), destroy() }
 //     wrap   the scene's wrapper element (the canvas is appended to it); raf/caf the frame scheduler (the window's)
-//     draw(state, view)  state an EditState state; view { rk, host, t }: rk the scene canvas's px per scene px (the
-//            office's k), host the office (its theme, look, env: what the ghost's painters read; none: no ghost), t
-//            the clock the ghost is painted at. Called again with the same state and view: nothing. The page hands
-//            a new view only when rk, the host, its look or its light changes (web/office-build.js buildView, so a
-//            ghost up repaints in the new light): the camera's pan and zoom are the wrapper's, not the overlay's
+//     draw(state, view)  state an EditState state; view { rk, host, t, day }: rk the scene canvas's px per scene px
+//            (the office's k), host the office (its theme, look, env: what the ghost's painters read; none: no
+//            ghost), t the clock the ghost is painted at, day the island bake's light step (0..10: the grid's
+//            colour). Called again with the same state and view: nothing. The page hands a new view only when rk,
+//            the host, its look or its light changes (web/office-build.js buildView, so a ghost up repaints in the
+//            new light): the camera's pan and zoom are the wrapper's, not the overlay's
 //     hide()  out of build mode: the pending draw dropped, the canvas hidden and emptied
 // What it draws, bottom to top:
 //   the grid       a line round every island cell (on the floor's top where raised), when state.view.grid: baked
-//                  once per island and rk into a canvas of its own, stamped with one drawImage
+//                  once per island, rk and light into a canvas of its own, stamped with one drawImage; white by
+//                  night, dark by day (view.day, the bake's light step, at 5 of 10 or more)
 //   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not, outlined
 //   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), tinted
 //                  over its own pixels (green a little, red strongly: a red ghost reads as red), at 60%:
@@ -45,6 +47,8 @@ const GREEN = '#46a75880',
   EDGE_OK = '#46a758',
   EDGE_BAD = '#e5484d',
   GRID = 'rgba(255,255,255,0.28)',
+  // by day a light line vanishes on the lawn and the floors: a dark one
+  GRID_DAY = 'rgba(24,40,16,0.42)',
   SEL = '#3e8ed0',
   HOVER = 'rgba(255,255,255,0.9)',
   LOCK = '#8e9ab0',
@@ -119,11 +123,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ghost = null;
 
   // The grid baked for the island of built at rk: { img, x, y (its top-left in scene px), key }.
-  function gridOf(built, rk) {
+  function gridOf(built, rk, day) {
     const { island, frame, legacy } = built,
       WC = legacy.WC;
     const key = [island.cells, frame.OX, frame.OY, legacy.W, legacy.H, WC && WC.x0, WC && WC.y0, WC && WC.x1];
-    key.push(WC && WC.y1, rk);
+    key.push(WC && WC.y1, rk, day);
     if (grid && grid.key.every((k, i) => k === key[i])) return grid;
     const { minX, maxX, minY, maxY } = island.bounds,
       x0 = frame.OX + (minX - maxY) * TW - 2,
@@ -138,7 +142,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     g.setTransform(rk, 0, 0, rk, -x0 * rk, -y0 * rk);
     g.beginPath();
     for (const c of island.list) diamond(g, frame.OX, frame.OY, c.x, c.y, raised(c.x, c.y) ? FLOOR : 0);
-    g.strokeStyle = GRID;
+    g.strokeStyle = day ? GRID_DAY : GRID;
     g.lineWidth = 1 / rk;
     g.stroke();
     return (grid = { img, x: x0, y: y0, key });
@@ -303,7 +307,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.globalCompositeOperation = 'destination-over';
     }
     if (st.view.grid) {
-      const gr = gridOf(built, rk);
+      const gr = gridOf(built, rk, v.day >= 5);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(gr.img, Math.round(gr.x * rk), Math.round(gr.y * rk));
       ctx.setTransform(rk, 0, 0, rk, 0, 0);

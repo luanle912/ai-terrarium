@@ -158,15 +158,19 @@ function bar(host) {
       'aria-label': tr('build.paused'),
       style: {
         ...PANEL,
+        // between the inventory (left) and the item panel (right), centred there, wrapping when narrow: it never
+        // covers either
         top: 10,
-        left: '50%',
-        transform: 'translateX(-50%)',
+        left: EditInventory.WIDTH + 20,
+        right: EditProps.WIDTH + 20,
+        width: 'fit-content',
+        marginLeft: 'auto',
+        marginRight: 'auto',
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
         padding: '8px 10px',
-        maxWidth: 'calc(100% - 500px)',
-        minWidth: 300,
       },
     },
     h(
@@ -202,7 +206,7 @@ function bar(host) {
       ),
       h('span', { style: { flex: '1 1 12px' } }),
       btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), { off: busy }),
-      btn(tr('build.reset.blank'), () => host.buildDo({ type: 'reset', how: 'clear' }), { off: busy }),
+      btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'clear' }), { off: busy }),
     ),
     h('div', { role: 'status', style: { color: colour, fontSize: 11 } }, line),
     h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11 } }, counts(s)),
@@ -245,7 +249,7 @@ const box = (kids, role = 'dialog') =>
 const CONFIRM = {
   cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
-  clear: [() => tr('build.confirm.blank'), () => tr('build.confirm.ok')],
+  clear: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
 };
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 

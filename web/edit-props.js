@@ -7,11 +7,14 @@
 //                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
 //                         shapes: [{ i, s }], shape }   fixed: an event's piece (it stays on its cell, no restyle);
 //                     cur the axis's colour index now (0: today's); shape the index of the shape shown (-1: none)
-//   EditProps.panel(host, { thumb })  the panel, or null; the same element while nothing it shows changed
+//   EditProps.panel(host, { thumb })  the panel, or null; the same element while nothing it shows changed; its
+//                     picture the item as it stands (its colours, its shape tile: web/edit-thumb.js)
+//   EditProps.axisName(d, i, n) / colourName(d, i, j)  what axis i of d's colours paints, what its colour j is called
+//   EditProps.WIDTH    the panel's width (px, border box)
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
 import { CatalogNames } from './catalog-names.js';
-import { EditInventory } from './edit-inventory.js';
+import { EditThumb } from './edit-thumb.js';
 import { hash } from './island-land.js';
 import { h } from './office-scene.js';
 
@@ -75,6 +78,47 @@ function model(s) {
   };
 }
 
+// What each colour axis paints and what its colours are called (def.colors, in order; the first today's): the desk's
+// wood and chair, the pot, the sofa's fabric. An axis this table does not know: "Colour n", its colours by number.
+const PART = {
+  wood: () => tr('build.axis.wood'),
+  chair: () => tr('build.axis.chair'),
+  pot: () => tr('build.axis.pot'),
+  fabric: () => tr('build.axis.fabric'),
+};
+const COLOUR = {
+  oak: () => tr('build.colour.oak'),
+  birch: () => tr('build.colour.birch'),
+  walnut: () => tr('build.colour.walnut'),
+  blue: () => tr('build.colour.blue'),
+  coral: () => tr('build.colour.coral'),
+  green: () => tr('build.colour.green'),
+  terracotta: () => tr('build.colour.terracotta'),
+  white: () => tr('build.colour.white'),
+  navy: () => tr('build.colour.navy'),
+  teal: () => tr('build.colour.teal'),
+  purple: () => tr('build.colour.purple'),
+  rust: () => tr('build.colour.rust'),
+};
+const AXES = {
+  desk: [
+    ['wood', ['oak', 'birch', 'walnut']],
+    ['chair', ['blue', 'coral', 'green']],
+  ],
+  pot: [['pot', ['terracotta', 'white', 'navy']]],
+  'pantry.sofa': [['fabric', ['teal', 'purple', 'rust']]],
+};
+function axisName(d, i, n = 1) {
+  const a = AXES[d] && AXES[d][i];
+  if (a) return PART[a[0]]();
+  return n > 1 ? tr('build.props.colorN', { n: String(i + 1) }) : tr('build.props.color');
+}
+function colourName(d, i, j) {
+  const a = AXES[d] && AXES[d][i],
+    k = a && a[1][j];
+  return k ? COLOUR[k]() : tr('build.props.colorN', { n: String(j + 1) });
+}
+
 const label = text => h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, text);
 const small = (text, onClick, off = false) =>
   h(
@@ -106,7 +150,8 @@ function body(host, m, thumb) {
       ),
     ];
   const { def, it } = m,
-    url = thumb(def, it.s || null),
+    // the item as it stands: its colours, and its shape (the tile it takes its look from, as the Style row says)
+    url = thumb(def, LOOKS[def.id] ? it.s || [it.x, it.y] : it.s || null, it.c || null),
     out = [
       h(
         'div',
@@ -145,7 +190,7 @@ function body(host, m, thumb) {
     );
   for (const ax of m.colours)
     out.push(
-      label(m.colours.length > 1 ? tr('build.props.colorN', { n: String(ax.i + 1) }) : tr('build.props.color')),
+      label(axisName(m.def.id, ax.i, m.colours.length)),
       h(
         'div',
         { key: 'c' + ax.i, style: { display: 'flex', gap: 4 } },
@@ -154,8 +199,8 @@ function body(host, m, thumb) {
             key: j,
             'data-swatch': j,
             'aria-pressed': j === ax.cur,
-            'aria-label': col,
-            title: j === 0 ? tr('build.props.today') : col,
+            'aria-label': colourName(m.def.id, ax.i, j),
+            title: colourName(m.def.id, ax.i, j) + (j === 0 ? ' · ' + tr('build.props.today') : ''),
             onClick: act({ type: 'prop', patch: { c: colourPatch(m, ax.i, j) } }),
             style: {
               width: 22,
@@ -180,12 +225,15 @@ function body(host, m, thumb) {
   return out;
 }
 
+// the panel's width (px, border box): the toolbar keeps clear of it (web/edit-ui.js)
+const WIDTH = 220;
 const PANEL = {
   position: 'absolute',
   zIndex: 100,
   top: 10,
   right: 10,
-  width: 200,
+  width: WIDTH,
+  boxSizing: 'border-box',
   background: 'var(--surface)',
   border: '2px solid var(--border)',
   color: 'var(--fg)',
@@ -198,7 +246,7 @@ const PANEL = {
   maxHeight: 'calc(100% - 72px)',
   overflowY: 'auto',
 };
-function panel(host, { thumb = (def, s) => EditInventory.thumb(host, def, s) } = {}) {
+function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = {}) {
   const s = host.edit;
   if (!s) return null;
   const lang = tr('build.props'),
@@ -218,4 +266,4 @@ function panel(host, { thumb = (def, s) => EditInventory.thumb(host, def, s) } =
   return el;
 }
 
-export const EditProps = { model, panel };
+export const EditProps = { model, panel, axisName, colourName, WIDTH };

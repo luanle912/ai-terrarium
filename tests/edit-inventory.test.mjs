@@ -159,6 +159,27 @@ test('select picks the items an issue names; add puts an event piece on its own 
   assert.equal(s.sel.length, 1)
 })
 
+test('every colour axis says what it paints, every swatch a colour name; the picture is the item as it stands', () => {
+  for (const def of Catalog.all().filter(d => d.colors.length))
+    def.colors.forEach((list, i) => {
+      assert.doesNotMatch(EditProps.axisName(def.id, i, def.colors.length), /\d|^build\./, def.id + ' axis ' + i)
+      list.forEach((_, j) => assert.doesNotMatch(EditProps.colourName(def.id, i, j), /\d|#|^build\./, def.id))
+    })
+  assert.deepEqual([EditProps.axisName('desk', 0, 2), EditProps.axisName('desk', 1, 2)], ['Wood', 'Chair'])
+  // a coloured desk: the panel's picture asks for its colours; a tree: for its own tile (its shape)
+  const asked = []
+  const thumb = (def, s, c) => (asked.push([def.id, s, c]), null)
+  const s = stateWith('desk'),
+    id = s.sel[0],
+    coloured = { ...s, draft: { ...s.draft, items: s.draft.items.map(it => (it.id === id ? { ...it, c: [2, 1] } : it)) } }
+  EditProps.panel({ edit: coloured, buildDo() {} }, { thumb })
+  assert.deepEqual(asked[0][2], [2, 1])
+  const t = stateWith('tree'),
+    tree = DEFAULT.items.find(it => it.id === t.sel[0])
+  EditProps.panel({ edit: t, buildDo() {} }, { thumb })
+  assert.deepEqual(asked.find(a => a[0] === 'tree')[1], tree.s || [tree.x, tree.y])
+})
+
 test.after(() => {
   globalThis.React.createElement = realCreate
 })
