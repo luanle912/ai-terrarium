@@ -1,8 +1,9 @@
 // The /assets catalogue: what the office paints inline in its own draw (web/office-draw.js), so it has no function
 // of its own to call: the floors and the corridor runner, the outer walls with what the look hangs on them, the EXIT
-// door and the clock, the desks, a pot plant, the pantry's kitchen floor, the stairs and the plinth, and the
-// pavilion with its lights. Each is a scene card cut from the office as the game draws it under the scene's look
-// (AssetsScene.officeScene), so a pack's floors, garlands, wreaths and baubles show where the game puts them.
+// door and the clock, the shelf and the clock on their own, the desks, a pot plant, the pantry's kitchen floor, the
+// stairs and the plinth, and the pavilion with its lights. Each is a scene card cut from the office as the game draws
+// it under the scene's look (AssetsScene.officeScene), so a pack's floors, garlands, wreaths and baubles show where
+// the game puts them.
 // Regions are in scene px (office-scene.js P / PG), top left and size.
 import { tr } from './i18n.js';
 import { AssetsScene } from './assets-scene.js';
@@ -25,6 +26,10 @@ const CORRIDOR = AssetsScene.officeRegion(328, 262, 160, 112);
 const BACK_WALL = AssetsScene.officeRegion(470, 186, 156, 124);
 // The left wall from the clock to the EXIT door.
 const LEFT_WALL = AssetsScene.officeRegion(134, 168, 172, 122);
+// The shelf in the corridor against the back wall (SHELF), with what the look lays along its top.
+const SHELF = AssetsScene.officeRegion(498, 212, 38, 72);
+// The round clock on the left wall (CLOCK), with what the look pins to it.
+const CLOCK = AssetsScene.officeRegion(148, 236, 32, 34);
 // Four desks of the first zone, as the office lays them out, empty.
 const DESKS = AssetsScene.officeRegion(298, 168, 176, 128);
 // The pot plant in the front corner of the first zone.
@@ -53,6 +58,18 @@ export const OFFICE_SCENE = [
     source: [DRAW, { file: 'web/office-draw-festive.js', fn: 'dressWalls' }],
     uses: ALL,
   }),
+  card('office.shelf', SHELF, () => tr('assets.item.office.shelf'), {
+    label: 'shelf',
+    def: 'shelf',
+    source: [DRAW, { file: 'web/office-draw-festive.js', fn: 'dressItems' }],
+    uses: ALL,
+  }),
+  card('office.clock', CLOCK, () => tr('assets.item.office.clock'), {
+    label: 'clock',
+    def: 'clock',
+    source: [DRAW, { file: 'web/office-draw-festive.js', fn: 'dressWalls' }],
+    uses: ALL,
+  }),
   card('office.desks', DESKS, () => tr('assets.item.office.desks'), {
     labels: ['desk', 'monitor', 'chair'],
     source: [DRAW, { file: 'web/office-decor.js', fn: 'deskWorkstation' }],
@@ -60,6 +77,7 @@ export const OFFICE_SCENE = [
   }),
   card('office.pot-plant', POT, () => tr('assets.item.office.pot-plant'), {
     label: 'plant.pot',
+    def: 'pot',
     source: [DRAW, { file: 'web/office-draw-festive.js', fn: 'dressItems' }],
     uses: ALL,
   }),
@@ -71,6 +89,7 @@ export const OFFICE_SCENE = [
   }),
   card('outdoor.stairs', STAIRS, () => tr('assets.item.outdoor.stairs'), {
     labels: ['stairs', 'plinth'],
+    def: 'stairs',
     where: 'lawn',
     source: [DRAW],
     uses: ALL,

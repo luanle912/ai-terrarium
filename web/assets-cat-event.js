@@ -212,6 +212,7 @@ function drawLady() {
 }
 const CATHEDRAL = {
   id: 'event.cathedral',
+  def: 'block.church',
   cat: 'event',
   name: () => tr('assets.item.event.cathedral'),
   tags: ['animated'],

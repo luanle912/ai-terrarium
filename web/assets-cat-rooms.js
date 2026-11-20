@@ -80,6 +80,7 @@ function restroom() {
 }
 const RESTROOM = {
   id: 'rooms.restroom',
+  def: 'block.restroom',
   labels: ['floor.wc', 'wall.inner', 'door'],
   cat: 'rooms',
   name: () => tr('assets.item.rooms.restroom'),
@@ -126,6 +127,7 @@ function smoking() {
 }
 const SMOKING = {
   id: 'rooms.smoking',
+  def: 'block.smoking',
   label: 'pergola',
   cat: 'rooms',
   name: () => tr('assets.item.rooms.smoking'),

@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"Exit door and clock",
 "assets.item.office.desks":"Row of desks",
 "assets.item.office.pot-plant":"Corner pot plant",
+"assets.item.office.shelf":"Corridor shelf",
+"assets.item.office.clock":"Wall clock",
 "assets.item.office.pantry-floor":"Pantry kitchen floor",
 "assets.item.outdoor.stairs":"Stairs and plinth",
 "assets.item.outdoor.pavilion-lights":"Pavilion in the lake",

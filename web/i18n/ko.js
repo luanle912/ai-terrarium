@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"출구 문과 시계",
 "assets.item.office.desks":"책상 줄",
 "assets.item.office.pot-plant":"구석 화분",
+"assets.item.office.shelf":"복도 선반",
+"assets.item.office.clock":"벽시계",
 "assets.item.office.pantry-floor":"탕비실 바닥",
 "assets.item.outdoor.stairs":"계단과 기단",
 "assets.item.outdoor.pavilion-lights":"호수 정자",

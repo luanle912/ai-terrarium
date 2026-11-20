@@ -47,6 +47,7 @@ const kitPiece = (key, file, more) => ({
 
 const KIT = [
   kitPiece('desk', FURN, {
+    def: 'desk',
     name: () => tr('assets.item.office.desk'),
     labels: ['desk', 'monitor'],
     tags: ['animated', 'state'],
@@ -81,6 +82,7 @@ const KIT = [
   }),
   kitPiece('plants', FURN, { name: () => tr('assets.item.office.plants'), catalogueOnly: true, tags: ['animated'] }),
   kitPiece('window', WALL, {
+    def: 'wall.window',
     name: () => tr('assets.item.office.window'),
     label: 'window',
     tags: ['animated'],
@@ -97,7 +99,12 @@ const KIT = [
     catalogueOnly: true,
     tags: ['animated'],
   }),
-  kitPiece('door', WALL, { name: () => tr('assets.item.office.door'), tags: ['animated'], label: 'door' }),
+  kitPiece('door', WALL, {
+    def: 'door.exit',
+    name: () => tr('assets.item.office.door'),
+    tags: ['animated'],
+    label: 'door',
+  }),
   kitPiece('rug', WALL, { name: () => tr('assets.item.office.rug'), catalogueOnly: true }),
 ];
 const NIGHT_ON = { night: true },
@@ -108,6 +115,7 @@ const LEVELS = { low: [0.22, 0.35], mid: [0.66, 0.58], high: [0.93, 0.88] };
 const BOARD_O = { variant: 'led', night: false, h5: 0, d7: 0, r5: 135, r7: 4210 };
 const BOARD = {
   id: 'office.usage-board',
+  def: 'usage-board',
   label: 'board.usage',
   cat: 'office',
   name: () => tr('assets.item.office.usage-board'),

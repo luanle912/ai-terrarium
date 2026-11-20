@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"出口门和时钟",
 "assets.item.office.desks":"一排办公桌",
 "assets.item.office.pot-plant":"角落盆栽",
+"assets.item.office.shelf":"走廊书架",
+"assets.item.office.clock":"挂钟",
 "assets.item.office.pantry-floor":"茶水间地板",
 "assets.item.outdoor.stairs":"台阶与基座",
 "assets.item.outdoor.pavilion-lights":"湖心亭",

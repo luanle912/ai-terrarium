@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"ประตูทางออกและนาฬิกา",
 "assets.item.office.desks":"แถวโต๊ะ",
 "assets.item.office.pot-plant":"กระถางต้นไม้มุมห้อง",
+"assets.item.office.shelf":"ชั้นวางทางเดิน",
+"assets.item.office.clock":"นาฬิกาแขวนผนัง",
 "assets.item.office.pantry-floor":"พื้นครัวแพนทรี",
 "assets.item.outdoor.stairs":"บันไดและฐาน",
 "assets.item.outdoor.pavilion-lights":"ศาลากลางทะเลสาบ",

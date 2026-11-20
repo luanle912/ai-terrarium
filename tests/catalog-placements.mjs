@@ -1,0 +1,86 @@
+// Today's placements: which catalogue definition (web/catalog-*.js) stands at which anchor tile, flipped or not,
+// rebuilt from the scene fixture (tests/fixtures/scene-default.json), web/office-instances.js and PantryItems.LAYOUT.
+// Evidence for tests/catalog-coverage.test.mjs that the catalogue can describe today's island; phase 1 builds the real
+// default layout (LayoutDefault.make) and may take this as its starting point.
+//   placements({ events })  [{ def, x, y, flip, from, nudge?, event?, why? }]; events adds what the Christmas event
+//                           places while it is on (the big tree, the cathedral)
+//   BLOCKERS                the blocked office cells no real item explains, each with why
+import { readFileSync } from 'node:fs'
+import { loadWeb } from './web.mjs'
+import { loadI18n } from './load-i18n.mjs'
+
+export const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
+  .exports
+
+// Cells of today's BLOCK (web/office-scene.js) that no item's mask covers. Phase 5 cleans them up.
+const SOFA_ROW = "the sofa's back row: the sofa is block 'none' (spec 3.1), but BLOCK keeps people off this row"
+export const BLOCKERS = [
+  [26, 0, 'the end of the kitchen row by the restroom wall: no piece stands there, BLOCK fills the row up to W'],
+  [23, 5, SOFA_ROW],
+  [24, 5, SOFA_ROW],
+  [25, 5, SOFA_ROW],
+  [26, 13, 'left over from the first pantry layout (d696e7d): nothing stands there today'],
+]
+
+const fl = Math.floor
+const bbox = keys => {
+  const c = keys.map(k => k.split(',').map(Number))
+  return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))]
+}
+
+export function placements({ events = false } = {}) {
+  loadI18n('vi')
+  globalThis.React ??= { createElement: () => null }
+  const { POTS, SHELF, CLOCK, WINDOWS, DOORS, KENNELS, EXIT } = loadWeb('office-instances')
+  const { PantryItems } = loadWeb('pantry-items')
+  const { EventLandmark } = loadWeb('event-landmark')
+  const { EventLogic } = loadWeb('event-logic')
+  const F = FIXTURE, I = F.ISLAND
+  const out = []
+  const put = (def, x, y, from, more = {}) => out.push({ def, x, y, flip: false, from, ...more })
+
+  // the office
+  F.DESKS.forEach((d, i) => put('desk', d.gx, d.gy, `DESKS[${i}]`))
+  POTS.forEach(p => put('pot', fl(p.x), fl(p.y), p.id))
+  SHELF.forEach(s => put('shelf', fl(s.at[0]), fl(s.at[1]), s.id))
+  CLOCK.forEach(c => put('clock', fl(c.at[0]), fl(c.at[1]), c.id))
+  WINDOWS.forEach(w => put('wall.window', fl(w.x), 0, w.id))
+  put('door.exit', fl(EXIT.kit[0]), fl(EXIT.kit[1]), DOORS.find(d => d.kind === 'exit').id)
+  // web/office-draw.js draws the board at P(0, 4.9, 50) on the left wall, 78 px toward the back corner (-y)
+  put('usage-board', 0, 0, 'office-draw.js usage board')
+
+  // the pantry: anchor = the floor of the position, the rest is the nudge (spec 12.1)
+  PantryItems.LAYOUT.forEach(([name, rx, ry], i) => {
+    const x = 20 + rx
+    put('pantry.' + name, fl(x), fl(ry), `LAYOUT[${i}]`, { nudge: [x - fl(x), ry - fl(ry)] })
+  })
+
+  // the lawn
+  I.decor.forEach((d, i) => d.kind !== 'flower' && put(d.kind, d.x, d.y, `ISLAND.decor[${i}]`))
+  I.lamps.forEach((l, i) => put('lamp', l.x, l.y, `ISLAND.lamps[${i}]`))
+  put('bench', I.rest.bench.x, I.rest.bench.y, 'ISLAND.rest.bench')
+  put('fishing-chair', I.rest.fish.x, I.rest.fish.y, 'ISLAND.rest.fish')
+  put('pavilion', I.pavilion.pillar.x, I.pavilion.pillar.y, 'ISLAND.pavilion.pillar')
+  put('igloo', F.BEARS.igloo.x, F.BEARS.igloo.y, 'BEARS.igloo')
+  // east stairs unflipped (a run along x, the flight along y), the south ones flipped
+  F.STAIRS.forEach((s, i) => out.push({ def: 'stairs', x: s.x, y: s.y, flip: s.side === 'south', from: `STAIRS[${i}]` }))
+
+  // blocks
+  put('block.restroom', F.WC.x0, F.WC.y0, 'WC')
+  put('block.smoking', F.SMOKE.x, F.SMOKE.y, 'SMOKE')
+  KENNELS.forEach((h, i) => put('block.kennel', h.x, fl(h.y), `DOG_HOUSES[${i}]`))
+
+  // scenery: anchored at the top-left corner of the cells' bounding box
+  put('scenery.lake.l', ...bbox(I.pond.cells), 'ISLAND.pond')
+  put('scenery.mountain.l', ...bbox([...I.mountain.cells, ...I.mountain.pool.cells]), 'ISLAND.mountain')
+  put('scenery.falls', I.waterfall.x, I.waterfall.y, 'ISLAND.waterfall')
+
+  BLOCKERS.forEach(([x, y, why]) => put('blocker', x, y, 'BLOCK', { why }))
+
+  if (events) {
+    const tree = EventLogic.TREE_CELLS.map(k => k.split(',').map(Number))
+    put('event.big-tree', ...tree[0], 'EventLogic.TREE_CELLS', { event: 'christmas' })
+    put('block.church', EventLandmark.SITE.x, EventLandmark.SITE.y, 'EventLandmark.SITE', { event: 'christmas' })
+  }
+  return out
+}

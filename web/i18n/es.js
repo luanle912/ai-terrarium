@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"Puerta de salida y reloj",
 "assets.item.office.desks":"Fila de mesas",
 "assets.item.office.pot-plant":"Planta de esquina",
+"assets.item.office.shelf":"Estante del pasillo",
+"assets.item.office.clock":"Reloj de pared",
 "assets.item.office.pantry-floor":"Suelo de la cocina",
 "assets.item.outdoor.stairs":"Escalera y zócalo",
 "assets.item.outdoor.pavilion-lights":"Pabellón del lago",

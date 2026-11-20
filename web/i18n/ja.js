@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"出口ドアと時計",
 "assets.item.office.desks":"机の列",
 "assets.item.office.pot-plant":"隅の鉢植え",
+"assets.item.office.shelf":"通路の棚",
+"assets.item.office.clock":"壁掛け時計",
 "assets.item.office.pantry-floor":"パントリーの床",
 "assets.item.outdoor.stairs":"階段と台座",
 "assets.item.outdoor.pavilion-lights":"湖のあずまや",

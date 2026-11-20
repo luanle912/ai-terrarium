@@ -53,21 +53,31 @@ const UNDERSIDE = islandCard('underside', () => tr('assets.item.island.underside
   { file: 'web/island-art.js', fn: 'drawUnderside' },
   LIFE,
 ]);
-const MOUNTAIN = islandCard('mountain', () => tr('assets.item.island.mountain'), [
-  { file: 'web/island-art-mountain.js', fn: 'drawMountain' },
-  { file: 'web/island-art-mountain.js', fn: 'drawPool' },
-  LIFE,
-]);
+const MOUNTAIN = islandCard(
+  'mountain',
+  () => tr('assets.item.island.mountain'),
+  [
+    { file: 'web/island-art-mountain.js', fn: 'drawMountain' },
+    { file: 'web/island-art-mountain.js', fn: 'drawPool' },
+    LIFE,
+  ],
+  { def: 'scenery.mountain.l' },
+);
 const LAKE = islandCard(
   'lake',
   () => tr('assets.item.island.lake'),
   [{ file: 'web/island-art-lake.js', fn: 'drawWater' }, LIFE],
-  { where: 'lake' },
+  { where: 'lake', def: 'scenery.lake.l' },
 );
-const WATERFALL = islandCard('waterfall', () => tr('assets.item.island.waterfall'), [
-  { file: 'web/island-life.js', fn: 'drawMainFall' },
-  { file: 'web/island-life.js', fn: 'drawMist' },
-]);
+const WATERFALL = islandCard(
+  'waterfall',
+  () => tr('assets.item.island.waterfall'),
+  [
+    { file: 'web/island-life.js', fn: 'drawMainFall' },
+    { file: 'web/island-life.js', fn: 'drawMist' },
+  ],
+  { def: 'scenery.falls' },
+);
 
 // The rainbow over the main fall once the rain has stopped (web/island-life.js), at its fullest: by day only, as
 // rainbowLevel says.

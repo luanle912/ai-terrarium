@@ -22,6 +22,8 @@
 //                                        // an entry whose axis is the label's variant (the conversion table uses it)
 //     where: 'lawn',                     // a key of WHERE
 //     catalogueOnly: true,               // the code exists but the live game never draws it
+//     def: 'pot',                        // optional: the catalogue definition (web/catalog-*.js) it previews;
+//                                        // that definition's asset names this entry (tests/catalog-coverage)
 //     source: [{ file: 'web/island-art.js', fn: 'drawBush' }],
 //     axes: [{ id: 'kind', label: () => tr(KEY), values: [{ id: 'big', label: () => tr(KEY) }, …] }],
 //     sweep: ['status', 'act'],          // optional, for an item with too many axes to cross (a person): the grid

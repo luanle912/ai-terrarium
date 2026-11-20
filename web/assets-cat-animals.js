@@ -191,6 +191,7 @@ function kennels() {
 }
 const KENNEL = {
   id: 'animals.kennel',
+  def: 'block.kennel',
   label: 'kennel',
   cat: 'animals',
   name: () => tr('assets.item.animals.kennel'),
@@ -453,6 +454,7 @@ const POLAR_BEAR = {
 };
 const IGLOO = {
   id: 'animals.igloo',
+  def: 'igloo',
   cat: 'animals',
   name: () => tr('assets.item.animals.igloo'),
   when: { seasons: ['winter'] },

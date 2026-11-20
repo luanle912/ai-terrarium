@@ -431,6 +431,8 @@ export default {
 "assets.item.office.left-wall":"Cửa EXIT và đồng hồ",
 "assets.item.office.desks":"Dãy bàn",
 "assets.item.office.pot-plant":"Chậu cây góc",
+"assets.item.office.shelf":"Kệ sách hành lang",
+"assets.item.office.clock":"Đồng hồ treo tường",
 "assets.item.office.pantry-floor":"Sàn bếp pantry",
 "assets.item.outdoor.stairs":"Bậc thềm và bệ",
 "assets.item.outdoor.pavilion-lights":"Chòi giữa hồ",

@@ -81,6 +81,7 @@ function entry(name) {
     shadow = shadowed(name);
   return {
     id: 'pantry.' + name,
+    def: 'pantry.' + name,
     cat: 'pantry',
     label: 'pantry.item',
     name: NAMES[name],
