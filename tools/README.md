@@ -188,3 +188,19 @@ tile by day on the scene's own pixel grid, one tinted sprite for all after dark)
 The p50 moves by −0.5 to +0.3 ms against the same scene before and by at most +0.3 ms against July, inside the
 run-to-run spread. Bakes (island + props) after 36–58 + 8–20 ms, before 42–54 + 10–21 ms, on a busy machine; GC
 0.1–1.0 % on both sides. No page errors in any run.
+
+## Island builder phase 0 (2026-11-20)
+
+The catalogue, the painter registry and the new build art are additive; the live scene modules only gained painter
+registrations and one pure extraction (`web/office-draw-fixtures.js`). Checked against the branch base (29e4445):
+`golden.mjs --check` 12 of 12 scenes equal, and the same scene in three alternating rounds, base served first, 20 Dec
+21:00, 16 simulated agents, two servers on their own ports:
+
+| Round | base ms p50 / p95 | base calls | branch ms p50 / p95 | branch calls |
+|---|---|---|---|---|
+| 1 | 3.9 / 5.2 | 17,633 | 3.7 / 5.0 | 17,626 |
+| 2 | 3.7 / 4.7 | 17,603 | 3.8 / 4.9 | 17,624 |
+| 3 | 3.8 / 4.9 | 17,637 | 3.7 / 4.9 | 17,659 |
+
+p50 3.7–3.9 on both sides and calls within 0.2 % (the people walking about move it by about ±20), so the page costs
+the same as before; bakes are in the same range too (island 37–45 ms cold, props 11–21 ms).
