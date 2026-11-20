@@ -7,6 +7,7 @@ import { AssetsLogic } from './assets-logic.js';
 import { AssetsRegistry } from './assets-registry.js';
 import { AssetsStage } from './assets-stage.js';
 import { AssetsPaint } from './assets-ui-paint.js';
+import { Placement } from './assets-ui-place.js';
 import {
   Choice,
   CONTROL_LABEL,
@@ -279,6 +280,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
           );
         }),
       ),
+    h(Placement, { e }),
     h('div', { className: 'as-sec' }, tr('assets.detail.info')),
     h(
       'dl',

@@ -26,7 +26,7 @@ import { Table } from './assets-ui-table.js';
 const { useEffect, useMemo, useRef, useState } = React;
 const L = AssetsLogic,
   R = AssetsRegistry;
-const FILTER_TAGS = ['season', 'event', 'night', 'animated', 'state', 'catalogue-only'];
+const FILTER_TAGS = ['season', 'event', 'night', 'animated', 'state', 'catalogue-only', 'placeable'];
 const CARD_TAGS = ['season', 'event', 'animated', 'state', 'catalogue-only'];
 const PICKS = new Map();
 // Every entry's name in Vietnamese and English as well, so a search finds an item in either whatever the page's

@@ -87,6 +87,7 @@ const base = (id, name, more) => ({
 
 const BUILD = [
   base('build.floor', () => tr('assets.item.build.floor'), {
+    region: 'floor',
     source: [{ file: ART, fn: 'floorTile' }],
     axes: [FLOOR_STYLE, COLOUR],
     uses: ['light'],
@@ -99,6 +100,7 @@ const BUILD = [
     },
   }),
   base('build.wall', () => tr('assets.item.build.wall'), {
+    region: 'wall',
     source: [{ file: ART, fn: 'wallRun' }],
     // the side first: the card's frame is measured over a spread of the variants, and must take in both sides
     axes: [WALL_SIDE, WALL_KIND, WALL_STYLE, COLOUR],

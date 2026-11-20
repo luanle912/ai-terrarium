@@ -22,6 +22,8 @@
 //                                        // an entry whose axis is the label's variant (the conversion table uses it)
 //     where: 'lawn',                     // a key of WHERE
 //     catalogueOnly: true,               // the code exists but the live game never draws it
+//     region: 'floor',                   // optional: a part of the layout (a floor, a wall) with no definition of its
+//                                        // own; it is placeable all the same (the filter) and has no footprint
 //     def: 'pot',                        // optional: the catalogue definition (web/catalog-*.js) it previews;
 //                                        // that definition's asset names this entry (tests/catalog-coverage)
 //     source: [{ file: 'web/island-art.js', fn: 'drawBush' }],
@@ -99,7 +101,7 @@ const CAT_ACCENT = {
 };
 const CATS = AssetsLogic.CAT_IDS.map(id => ({ id, label: CAT_NAMES[id], accent: CAT_ACCENT[id] }));
 
-const TAGS = ['season', 'event', 'night', 'snow', 'animated', 'state', 'catalogue-only'];
+const TAGS = ['season', 'event', 'night', 'snow', 'animated', 'state', 'catalogue-only', 'placeable'];
 const TAG_LABEL = {
   season: () => tr('assets.tag.season'),
   event: () => tr('assets.tag.event'),
@@ -108,6 +110,7 @@ const TAG_LABEL = {
   animated: () => tr('assets.tag.animated'),
   state: () => tr('assets.tag.state'),
   'catalogue-only': () => tr('assets.tag.catalogue'),
+  placeable: () => tr('assets.tag.placeable'),
 };
 const WHERE = {
   office: () => tr('assets.where.office'),
@@ -168,6 +171,7 @@ function normalize(e) {
   if (uses.includes('light')) tags.add('night');
   if (uses.includes('snow')) tags.add('snow');
   if (e.catalogueOnly) tags.add('catalogue-only');
+  if (e.def || e.region) tags.add('placeable');
   return {
     ...e,
     uses,
