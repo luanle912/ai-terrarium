@@ -159,7 +159,7 @@ export const PANTRY_DEFS = [
   def('potplant', { ...free, height: 20, limit: 'plant' }),
 
   // ---- the furniture kit's pantry pieces the live game never draws (assets-cat-office.js), and the new tables ----
-  // (movable since GĐ2 Task 6, by their painters: tests/move-kinds.mjs PAINTER_ONLY)
+  // (movable since GĐ2 Task 6: drawn by their painters, web/office-draw-paint.js; move-kinds.mjs kind kit)
   ...[
     // the coffee counter: 2 x 0.8 tiles against the back wall, its machine and grinder on top; the counter's top
     // (13.5 px, decor-furniture.js F.coffee) is free past the machine, two slots there

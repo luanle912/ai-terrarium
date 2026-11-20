@@ -96,7 +96,7 @@ export const OFFICE_DEFS = [
   }),
 
   // ---- the furniture kit's pieces the live game never draws (assets-cat-office.js), drawn one way round ----
-  // (movable since GĐ2 Task 6, by their painters: tests/move-kinds.mjs PAINTER_ONLY)
+  // (movable since GĐ2 Task 6: drawn by their painters, web/office-draw-paint.js; move-kinds.mjs kind kit)
   // the bookshelf against the back wall: 1.2 x 0.42 tiles, 54 px with the trophy on top; its top board (36.5 px) holds
   // the books and the trophy today, one slot each
   office({
