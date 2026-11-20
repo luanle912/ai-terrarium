@@ -68,6 +68,7 @@ export function adopt(next) {
   scene = next;
   SceneHooks.fire(prev, next);
 }
+SceneHooks.adopter(adopt);
 // The object adopt() was last given; a new one (new identity) after each adopt.
 export const currentScene = () => scene;
 // The office stands on a plinth FLOOR_Z above the lawn, so P (everything in the office: floor, walls, people, bubbles,

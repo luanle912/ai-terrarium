@@ -2,7 +2,8 @@
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
 import { SkyRender } from './sky-render.js';
-import { FH, LH, LW } from './office-scene.js';
+import { FH, LH, LW, adopt, currentScene } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice } from './office.js';
 import {
   ART_H,
@@ -96,6 +97,19 @@ Object.assign(ClaudeOffice.prototype, {
     return !this.phoneStage(w.sw) || (w.view === 'mine' && !this.myIslandId());
   },
 
+  // The hub's islands are the default island until the "Hub" phase: entering the hub (on) adopts the default's build
+  // (SceneLayout.defaultBuilt) once, leaving it adopts the user's own (SceneLayout.built()) back; never per frame. In
+  // between, a layout the user's server sends is taken (built()) but not adopted (web/office.js hubPinned), and the
+  // events coming or going build the default again (SceneLayout.sceneFor), so the user's own layout reaches no island.
+  hubPin(on) {
+    if (!!this.hubPinned === on) return;
+    this.hubPinned = on;
+    // (a scene injected by a test, with no build made here: the scene shown before)
+    const back = SceneLayout.built();
+    if (on) this.hubLeft = currentScene();
+    adopt(on ? SceneLayout.defaultBuilt().legacy : back ? back.legacy : this.hubLeft);
+    if (this.layoutAdopted) this.layoutAdopted();
+  },
   worldFrame(ts) {
     const w = this.world,
       dt = Math.min(0.05, Math.max(0, (ts - this.last) / 1000));

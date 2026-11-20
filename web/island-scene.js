@@ -19,7 +19,8 @@ import './office-draw-idle-xmas.js';
 import './office-draw-people.js';
 import './office-render.js';
 import { DogLogic } from './dog-logic.js';
-import { DOG_PLACES } from './office-scene.js';
+import { DOG_PLACES, currentScene } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice } from './office.js';
 export const SCENE_METHODS = [
   'syncLive',
@@ -116,8 +117,9 @@ export const SCENE_METHODS = [
   'dogSprite',
   'drawDog',
 ];
-// Every island bakes the same ground for a given resolution, light, snow and season, so one bake per k serves them
-// all.
+// Every island of one build bakes the same ground for a given resolution, light, snow and season, so one bake per k and
+// build serves them all: keyed k + ':' + the build's rev.all (SceneLayout.revOf), so a build adopted again (the same
+// rev.all) is not baked again.
 export const SCENE_ISLAND_CACHE = new Map();
 // Dog sprites depend only on breed, frame and light, so all islands share one cache.
 export const SCENE_DOG_SPRITES = new Map();
@@ -143,6 +145,7 @@ export class IslandScene {
     this.dogWorld = { ...DOG_PLACES, agents: [], hour: 12, snow: 0, calm: false, now: 0, rand: Math.random };
     this.dogs = DogLogic.create(this.dogWorld);
     this.dogSprites = SCENE_DOG_SPRITES;
+    this.built = null;
   }
   get theme() {
     return this.host.frameTheme || this.host.theme;
@@ -179,12 +182,23 @@ export class IslandScene {
   seasonNow() {
     return this.host.moment.season;
   }
+  // The bake's key, made again only when k or the scene's build changed (nothing allocated on other frames).
+  bakeKey() {
+    const r = SceneLayout.revOf(currentScene());
+    if (this.bakeK !== this.k || this.bakeRev !== r) {
+      this.bakeK = this.k;
+      this.bakeRev = r;
+      this.bakeAt = this.k + ':' + r;
+    }
+    return this.bakeAt;
+  }
   get islandCache() {
-    return SCENE_ISLAND_CACHE.get(this.k);
+    return SCENE_ISLAND_CACHE.get(this.bakeKey());
   }
   set islandCache(v) {
-    if (SCENE_ISLAND_CACHE.size >= 6 && !SCENE_ISLAND_CACHE.has(v.k)) SCENE_ISLAND_CACHE.clear();
-    SCENE_ISLAND_CACHE.set(v.k, v);
+    const key = this.bakeKey();
+    if (SCENE_ISLAND_CACHE.size >= 6 && !SCENE_ISLAND_CACHE.has(key)) SCENE_ISLAND_CACHE.clear();
+    SCENE_ISLAND_CACHE.set(key, v);
   }
   renderK() {
     return this.lodK;
@@ -193,7 +207,17 @@ export class IslandScene {
     this.raw = new Map(sessions.map(s => [s.id, s]));
     this.syncLive({ sessions });
   }
+  // An island with a Built of its own (this.built: the "Hub" phase, later) steps and draws with it (withBuilt); none
+  // (every island today) with the scene the page adopted, which the hub pins to the default (web/world-draw.js hubPin).
   frame(dt) {
+    if (this.built) SceneLayout.withBuilt(this.built, () => this.step(dt));
+    else this.step(dt);
+  }
+  draw(t) {
+    if (this.built) SceneLayout.withBuilt(this.built, () => this.drawScene(t));
+    else this.drawScene(t);
+  }
+  step(dt) {
     this.doneSweep(Date.now());
     this.agents.forEach(a => this.updateAgent(a, dt));
     this.stepDogs(dt);
@@ -210,6 +234,7 @@ export class IslandScene {
     }
   }
 }
-for (const m of SCENE_METHODS) IslandScene.prototype[m] = ClaudeOffice.prototype[m];
+for (const m of SCENE_METHODS) if (m !== 'draw') IslandScene.prototype[m] = ClaudeOffice.prototype[m];
+IslandScene.prototype.drawScene = ClaudeOffice.prototype.draw;
 for (const g of ['season', 'treeOn'])
   Object.defineProperty(IslandScene.prototype, g, Object.getOwnPropertyDescriptor(ClaudeOffice.prototype, g));

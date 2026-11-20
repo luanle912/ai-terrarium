@@ -55,6 +55,7 @@ Object.assign(ClaudeOffice.prototype, {
       thisDevice: this.thisDeviceId(),
     };
     this.setState({ sel: null, selIsland: null, live: 'off' });
+    this.hubPin(true);
     // The pointer handlers bound at mount drive the local camera; the world has none of it (no drag, no zoom).
     // Hover and clicks go to a scroller over the canvases, which on a phone also scrolls the sky.
     const st = this.stageEl;

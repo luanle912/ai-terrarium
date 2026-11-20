@@ -6,7 +6,17 @@
 //   SceneLayout.doc()             the document (the default until one is used)
 //   SceneLayout.build()           a new build of it with the current events (a Built, web/layout-build.js; the page
 //                                 adopts its legacy view)
-//   SceneLayout.built()           the last build made here
+//   SceneLayout.built()           the last build made here (the user's: never the hub's default below)
+//   SceneLayout.defaultBuilt()    the default document's build with the events now, for the hub (whose islands are
+//                                 the default until the "Hub" phase): built once per set of events and kept, never
+//                                 taken as built(); its scene follows the events to the default's build with them
+//                                 (sceneFor). The page adopts it once on entering the hub, and built() once on leaving
+//                                 (web/world-draw.js hubPin), not back and forth each frame.
+//   SceneLayout.withBuilt(b, fn)  fn() with b's scene the current one: at once when it is; else adopt(b.legacy), fn(),
+//                                 and the scene before adopted again (try/finally). Each adopt fires every onBuilt
+//                                 handler: what an island draws per frame with its own Built finds its memoScene
+//                                 values kept (web/scene-hooks.js), but the handlers' rebuilds are not free
+//   SceneLayout.revOf(scene)      the scene's build's rev.all (LayoutBuild.revOf): a key for bakes per Built
 //   SceneLayout.use(doc, own)     takes doc as the document and returns its build (a doc whose build throws is not
 //                                 taken: the default is, and the build's first issue is { code: 'build.failed' });
 //                                 own: doc is the user's own (take() passes it for the server's document)
@@ -51,6 +61,7 @@ import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
+import { SceneHooks } from './scene-hooks.js';
 
 let doc = null,
   own = false,
@@ -93,17 +104,27 @@ const standParts = L => ({
 // A user's own document (mine) is built as such (LayoutBuild's `own`); the default standing in for one that throws is
 // not.
 function build(d, on, mine) {
+  return (last = make(d, on, mine));
+}
+// build() without taking it as the last build: the hub's default (defaultBuilt) is made so, and its scene says so
+// (made's `pinned`), so that the events coming or going build the default again for it (sceneFor), never into `last`.
+function make(d, on, mine, pinned = false) {
+  let b;
   try {
-    last = LayoutBuild.build(d, { events: on, own: mine });
+    b = LayoutBuild.build(d, { events: on, own: mine });
   } catch (e) {
     d = LayoutDefault.make();
     mine = false;
-    last = LayoutBuild.build(d, { events: on });
-    last.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
+    b = LayoutBuild.build(d, { events: on });
+    b.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
-  made.set(last.legacy, { doc: d, own: mine, ev: keyOf(on), grid: last.grid, draw: last.draw });
-  return last;
+  made.set(b.legacy, { doc: d, own: mine, ev: keyOf(on), grid: b.grid, draw: b.draw, pinned });
+  return b;
 }
+// The default's builds for the hub, by the events' key, and the one for the events now (defaultBuilt).
+const defaults = new Map();
+let defaultsOf = null,
+  defaultNow = null;
 // A scene from elsewhere with the events on: its own copy (what it shares stays shared), the events' cells taken as
 // the build takes them; the scene itself left as it was.
 function copyWith(base, on) {
@@ -155,6 +176,26 @@ export const SceneLayout = {
   doc: () => doc || (doc = LayoutDefault.make()),
   build: () => build(SceneLayout.doc(), events, own),
   built: () => last,
+  defaultBuilt() {
+    if (defaultsOf !== events) {
+      const k = keyOf(events);
+      if (!defaults.has(k)) defaults.set(k, make(LayoutDefault.make(), events, false, true));
+      defaultsOf = events;
+      defaultNow = defaults.get(k);
+    }
+    return defaultNow;
+  },
+  withBuilt(built, fn) {
+    const before = SceneHooks.scene();
+    if (before === built.legacy) return fn();
+    SceneHooks.adopt(built.legacy);
+    try {
+      return fn();
+    } finally {
+      SceneHooks.adopt(before);
+    }
+  },
+  revOf: LayoutBuild.revOf,
   use(next, mine = false) {
     const b = build(next, events, !!mine),
       o = made.get(b.legacy);
@@ -230,6 +271,7 @@ export const SceneLayout = {
       k = keyOf(on);
     events = on.slice();
     if (o ? o.ev === k : !k) return null;
+    if (o && o.pinned) return SceneLayout.defaultBuilt().legacy;
     return o && o.doc ? build(o.doc, events, o.own).legacy : copyWith(o ? o.base : scene, events);
   },
 };

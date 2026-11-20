@@ -9,7 +9,11 @@
 // item is in `hidden` and its cells are walked over.
 //   hidden  [{ id, d, cells }]: the document's event items whose event is off: not built, blocking nothing, their
 //           cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
-//   rev     { all, land, shell, items, nav }: this build's number (phase 1 bumps every part on every build)
+//   rev     { all, land, shell, items, nav }: the build's numbers, by part: land stays the same from build to build
+//           while the size and the scenery items (their definitions and places) do, so a bake of the land (web/
+//           sky-render.js) keyed by it can be kept; every other part, and all, is new on every build.
+//           LayoutBuild.revOf(scene) is rev.all of the build whose legacy view (or Built) the scene is; any other
+//           scene (a SceneWire copy, one read from a file) gets a number of its own below zero, once
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
@@ -58,6 +62,24 @@ const TW = 16,
   TH = 8,
   WALL = 56;
 let REV = 0;
+// the land's number by what it is made from (landKey): one per size and scenery
+const LANDS = new Map();
+// a legacy view built here -> its build's rev; any other scene (a copy, one read from a file) -> a number of its own,
+// below zero, so no two scenes share one (revOf)
+const REVS = new WeakMap();
+let OTHER = 0;
+function revOf(scene) {
+  const L = scene.legacy || scene;
+  let r = REVS.get(L);
+  if (!r) REVS.set(L, (r = { all: --OTHER }));
+  return r.all;
+}
+const landKey = (size, items) =>
+  size +
+  items
+    .filter(p => p.def.layer === 'scenery')
+    .map(({ it, def }) => `|${def.id}@${it.x},${it.y},${it.f || 0}`)
+    .join('');
 
 // The edges of the wall runs of kind k: { side, x, y }, a run's edges in order along it.
 function edgesOf(walls, k) {
@@ -286,7 +308,9 @@ function build(layout, { events, own = false } = {}) {
       why: d.ids ? `a ring in the drawing order: ${d.ids}` : `a walkable cell in ${d.id}`,
       ...d,
     });
-  const rev = ++REV;
+  const rev = ++REV,
+    lk = landKey(layout.size, items);
+  if (!LANDS.has(lk)) LANDS.set(lk, rev);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
@@ -310,8 +334,11 @@ function build(layout, { events, own = false } = {}) {
   Object.defineProperty(legacy, 'holiday', { value: HOLIDAY });
   // whether the document is the user's own: then the event's pieces stand only as its items (SceneLayout.stands)
   Object.defineProperty(legacy, 'own', { value: own });
+  // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
+  const revs = { all: rev, land: LANDS.get(lk), shell: rev, items: rev, nav: rev };
+  REVS.set(legacy, revs);
   return {
-    rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
+    rev: revs,
     frame: { ...frame },
     island: ISLAND,
     holiday: HOLIDAY,
@@ -373,4 +400,4 @@ export function buildLegacy(edit = {}) {
   return build(doc).legacy;
 }
 
-export const LayoutBuild = { build, zoner, eventAdds };
+export const LayoutBuild = { build, zoner, eventAdds, revOf };

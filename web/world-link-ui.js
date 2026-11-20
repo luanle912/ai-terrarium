@@ -91,6 +91,7 @@ Object.assign(ClaudeOffice.prototype, {
     clearTimeout(w.probeTimer);
     clearTimeout(w.linkTimer);
     this.legendListen(false);
+    this.hubPin(false);
   },
   // One step of the link to the hub (WorldLogic.linkStep), then what it asks for: close the stream that failed, one
   // planned connect (w.linkTimer), ask /api/config why (probe), reload, or wipe a scene kept too long. A probe saying
