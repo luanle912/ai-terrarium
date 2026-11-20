@@ -6,6 +6,7 @@ import { Labels } from './labels.js';
 import { SeasonIsland } from './season-island.js';
 import { DESKS, DOG_HOUSES, H, ISLAND, W, WALL, WC } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
+import { OFFICE_PLACES as AT } from './office-places.js';
 
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
 // 'left' along y, 'front' the one at the foot of the restroom block, 'east' its far end). t: how far the face the
@@ -30,7 +31,7 @@ function place() {
   // over the middle of a doorway (the swing doors move, the wall above them does not), halfway between the door's top
   // and the wall's; a kennel's is its house's cell (the gable's spot is the kennel's own,
   // web/office-draw-doghouse.js).
-  EXIT = { kit: [0, 5.5] };
+  EXIT = { kit: [...AT.exit] };
   DOORS = [
     { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24] },
     ...WC.doors.map(d => ({
@@ -43,17 +44,13 @@ function place() {
   DOORS.forEach(d => Object.freeze(Object.freeze(d.at) && d));
   Object.freeze(DOORS);
 
-  WINDOWS = [1.6, 4.8, 11.6, 14.8].map((x, i) => ({ id: 'window.' + i, x }));
-  POTS = [
-    [8.5, 13.5],
-    [19.5, 13.5],
-    [19.5, 0.5],
-  ].map(([x, y], i) => ({ id: 'pot.' + i, x, y }));
+  WINDOWS = AT.windows.map((x, i) => ({ id: 'window.' + i, x }));
+  POTS = AT.pots.map(([x, y], i) => ({ id: 'pot.' + i, x, y }));
   // The two things the live office draws inline on its walls (web/office-draw.js): the bookshelf-like shelf in the
   // corridor between the zones (a free-standing box on the back wall) and the round clock on the left wall. The
   // kit's own bookshelf and wall-decor clock are catalogue pieces, not instances.
-  CLOCK = [{ id: 'clock.left', at: [0, 12.8, 42], size: [16, 18], face: 'left' }];
-  SHELF = [{ id: 'shelf.back', at: [9.05, 0.05, 0], size: [0.9, 0.4, 42], face: 'back' }];
+  CLOCK = [{ id: 'clock.left', at: [...AT.clock], size: [16, 18], face: 'left' }];
+  SHELF = [{ id: 'shelf.back', at: [...AT.shelf], size: [0.9, 0.4, 42], face: 'back' }];
   KENNELS = DOG_HOUSES;
 }
 place();

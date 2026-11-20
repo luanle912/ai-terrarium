@@ -1,0 +1,155 @@
+// The layout document's shape (docs/specs/2026-11-20-island-builder-design.md §2): LayoutSchema.clean checks types,
+// ranges and unique ids, nothing about geometry or the catalogue; LayoutMigrate.up brings an older document up to
+// LayoutSchema.VERSION.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { loadWeb } from './web.mjs'
+
+const { LayoutSchema } = loadWeb('layout-schema')
+const { LayoutMigrate } = loadWeb('layout-migrate')
+
+const MIN = { v: 1, size: 'm', items: [] }
+const doc = (more = {}) => ({ ...MIN, ...more })
+const item = (more = {}) => ({ id: 'i1', d: 'desk', x: 1, y: 1, ...more })
+const errorsOf = d => {
+  const r = LayoutSchema.clean(d)
+  assert.equal(r.ok, false, 'expected errors for ' + JSON.stringify(d).slice(0, 200))
+  return r.errors
+}
+const hasPath = (d, path) => {
+  const errs = errorsOf(d)
+  assert.ok(
+    errs.some(e => e.startsWith(path + ':') || e.startsWith(path + ' ')),
+    `an error at ${path}, got ${JSON.stringify(errs)}`,
+  )
+}
+
+test('the constants', () => {
+  assert.equal(LayoutSchema.VERSION, 1)
+  assert.equal(LayoutSchema.MAX_BYTES, 262144)
+})
+
+test('the smallest valid document passes and comes back equal, not the same object', () => {
+  const r = LayoutSchema.clean(MIN)
+  assert.deepEqual(r, { ok: true, doc: MIN })
+  assert.notEqual(r.doc, MIN)
+})
+
+test('a full document with every kind of entry passes', () => {
+  const full = {
+    v: 1,
+    size: 'm',
+    floors: [{ y: 0, x: 0, n: 27, st: 'wood-light', lv: 1 }],
+    paths: [
+      { id: 'p1', k: 'tiles', y: 15, x: 22, n: 2, st: 'stone' },
+      { id: 'p0', k: 'trail', pts: [[22, 15], [24.5, 19]] },
+    ],
+    cover: [{ x: 8, y: -9, k: 'flower' }],
+    walls: [
+      { e: '0,0,n', n: 27, k: 'wall', st: 'white' },
+      { e: '8,0,w', n: 3, k: 'low', st: 'glass' },
+      { e: '20,0,w', n: 6, k: 'planter' },
+      { e: '0,7,w', n: 1, k: 'wall', st: 'white', open: 'door', door: 'exit' },
+    ],
+    items: [
+      { id: 'desk.0', d: 'desk', x: 1, y: 1 },
+      { id: 'i31', d: 'pantry.cabinet', x: 21, y: 0, c: [2, 0], f: 1, s: [21, 0] },
+      { id: 'i32', d: 'pantry.espresso', on: ['i31'], slot: 0 },
+      { id: 'i33', d: 'pantry.fridge', x: 20, y: 0, nudge: [0.45, -0.95] },
+      { id: 'i40', d: 'wall.window', at: '1,0,n', u: 0.6 },
+      { id: 'i50', d: 'scenery.lake.l', x: 21, y: 16, o: { ducks: true, fish: true, weed: true, lotus: true } },
+      { id: 'tree.-3.-12', d: 'tree', x: -3, y: -12 },
+      { id: 'fish', d: 'fishing-chair', x: 28, y: 20, hide: true },
+    ],
+    critters: { dogs: 3, bears: 2, birds: true },
+    zones: [{ at: [3, 2], project: 'ai-terrarium' }],
+    nextId: 71,
+  }
+  const r = LayoutSchema.clean(full)
+  assert.deepEqual(r.errors, undefined)
+  assert.deepEqual(r.doc, full)
+})
+
+test('not an object, a wrong version or size, a missing item list', () => {
+  for (const bad of [null, 3, 'x', []]) assert.ok(errorsOf(bad).length)
+  hasPath(doc({ v: 2 }), 'v')
+  hasPath(doc({ v: '1' }), 'v')
+  hasPath(doc({ size: 'xl' }), 'size')
+  hasPath({ v: 1, size: 'm' }, 'items')
+})
+
+test('a field of the wrong type is caught with its path', () => {
+  const items = [item({ id: 'a' }), item({ id: 'b' }), item({ id: 'c' }), item({ id: 'd', x: '1' })]
+  hasPath(doc({ items }), 'items[3].x')
+  hasPath(doc({ items: [item({ d: 5 })] }), 'items[0].d')
+  hasPath(doc({ items: [item({ d: '' })] }), 'items[0].d')
+  hasPath(doc({ items: [item({ id: 7 })] }), 'items[0].id')
+  hasPath(doc({ items: [item({ f: 2 })] }), 'items[0].f')
+  hasPath(doc({ items: [item({ c: [1, -1] })] }), 'items[0].c')
+  hasPath(doc({ items: [item({ s: [1] })] }), 'items[0].s')
+  hasPath(doc({ items: [item({ on: 'a' })] }), 'items[0].on')
+  hasPath(doc({ items: [item({ hide: 1 })] }), 'items[0].hide')
+  hasPath(doc({ items: [item({ o: [] })] }), 'items[0].o')
+  hasPath(doc({ items: ['x'] }), 'items[0]')
+  hasPath(doc({ floors: [{ y: 0, x: 0, n: 27, st: 'wood-light', lv: 2 }] }), 'floors[0].lv')
+  hasPath(doc({ floors: [{ y: 0, x: 0, n: 0, st: 'wood-light', lv: 1 }] }), 'floors[0].n')
+  hasPath(doc({ walls: [{ e: '0,0,s', n: 1, k: 'wall' }] }), 'walls[0].e')
+  hasPath(doc({ walls: [{ e: '0,0,n', n: 1, k: 3 }] }), 'walls[0].k')
+  hasPath(doc({ walls: [{ e: '0,0,n', n: 1, k: 'wall', open: 'window' }] }), 'walls[0].open')
+  hasPath(doc({ cover: [{ x: 1, y: 1, k: 4 }] }), 'cover[0].k')
+  hasPath(doc({ paths: [{ id: 'p0', k: 'trail', pts: [[1, 'a']] }] }), 'paths[0].pts')
+  hasPath(doc({ paths: [{ id: 'p0', k: 'road' }] }), 'paths[0].k')
+  hasPath(doc({ critters: { dogs: -1, bears: 0, birds: false } }), 'critters.dogs')
+  hasPath(doc({ critters: { dogs: 1, bears: 0, birds: 'yes' } }), 'critters.birds')
+  hasPath(doc({ zones: [{ at: [1.5, 2], project: 'x' }] }), 'zones[0].at')
+  hasPath(doc({ nextId: -1 }), 'nextId')
+})
+
+test('x and y are whole cells', () => {
+  hasPath(doc({ items: [item({ x: 1.5 })] }), 'items[0].x')
+  hasPath(doc({ items: [item({ y: -0.25 })] }), 'items[0].y')
+  hasPath(doc({ cover: [{ x: 1.5, y: 1, k: 'flower' }] }), 'cover[0].x')
+  // negative whole cells are fine: the lawn behind the office
+  assert.equal(LayoutSchema.clean(doc({ items: [item({ x: -3, y: -12 })] })).ok, true)
+})
+
+test('an item stands somewhere: on a cell, on an edge or on other items', () => {
+  hasPath(doc({ items: [{ id: 'a', d: 'desk' }] }), 'items[0]')
+  hasPath(doc({ items: [{ id: 'a', d: 'desk', x: 1 }] }), 'items[0].y')
+  hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,e' }] }), 'items[0].at')
+  hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', u: 1 }] }), 'items[0].u')
+  hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', x: 0, y: 12 }] }), 'items[0].at')
+  assert.equal(LayoutSchema.clean(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', u: 0.8 }] })).ok, true)
+})
+
+test('a nudge is under one cell either way', () => {
+  hasPath(doc({ items: [item({ nudge: [1, 0] })] }), 'items[0].nudge')
+  hasPath(doc({ items: [item({ nudge: [0, -1] })] }), 'items[0].nudge')
+  hasPath(doc({ items: [item({ nudge: [0.5] })] }), 'items[0].nudge')
+  assert.equal(LayoutSchema.clean(doc({ items: [item({ nudge: [-0.99, 0.5] })] })).ok, true)
+})
+
+test('ids are unique across items and paths', () => {
+  hasPath(doc({ items: [item({ id: 'a' }), item({ id: 'a' })] }), 'items[1].id')
+  hasPath(doc({ items: [item({ id: 'p0' })], paths: [{ id: 'p0', k: 'trail', pts: [[0, 0], [1, 1]] }] }), 'paths[0].id')
+})
+
+test('a document over MAX_BYTES is refused', () => {
+  const big = doc({ items: [item({ note: 'x'.repeat(LayoutSchema.MAX_BYTES) })] })
+  assert.ok(errorsOf(big).some(e => /MAX_BYTES/.test(e)))
+})
+
+test('unknown keys are kept, at the top and in an item (forward compatible)', () => {
+  const d = doc({ future: { a: 1 }, items: [item({ glow: 3 })] })
+  const r = LayoutSchema.clean(d)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.doc.future, { a: 1 })
+  assert.equal(r.doc.items[0].glow, 3)
+})
+
+test('LayoutMigrate.up: the current version passes through, others are refused', () => {
+  const d = doc({ items: [item()] })
+  assert.deepEqual(LayoutMigrate.up(d), { doc: d, from: 1 })
+  assert.match(LayoutMigrate.up(doc({ v: 2 })).error, /newer/)
+  for (const bad of [null, 'x', {}, doc({ v: 0 }), doc({ v: 1.5 })]) assert.ok(LayoutMigrate.up(bad).error)
+})

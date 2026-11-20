@@ -1,0 +1,10 @@
+{
+  "default": {
+    "sha256": "c28ce1bbdd8277f17e70d2ef1f7f54d7c9428a3d665789c54962f4c265ed55db",
+    "bytes": 12932
+  },
+  "christmas": {
+    "sha256": "ff32b9e7b5833d26881adf070650ea0af2677b6127e341b6f81504bf17424da1",
+    "bytes": 13034
+  }
+}

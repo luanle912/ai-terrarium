@@ -1,0 +1,11 @@
+// Where today's office fixtures stand, as plain numbers (scene cells; z px up from the floor): the windows along the
+// back wall (x), the pots (x, y: a pot stands on the middle of its cell), the clock and the shelf ([x, y, z]) and the
+// EXIT door's kit ([x, y]). Pure, so both web/office-instances.js (the labels' lists the drawing reads) and the default
+// layout (web/layout-placements.js, which the server loads) read the one copy.
+export const OFFICE_PLACES = Object.freeze({
+  windows: Object.freeze([1.6, 4.8, 11.6, 14.8]),
+  pots: Object.freeze([Object.freeze([8.5, 13.5]), Object.freeze([19.5, 13.5]), Object.freeze([19.5, 0.5])]),
+  clock: Object.freeze([0, 12.8, 42]),
+  shelf: Object.freeze([9.05, 0.05, 0]),
+  exit: Object.freeze([0, 5.5]),
+});
