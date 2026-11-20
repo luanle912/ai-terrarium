@@ -1,0 +1,264 @@
+// node tools/golden.mjs --record <dir> | --check <dir> [--tolerance <n/255>,<percent>]
+// Golden images of the scene: the scenes of tests/scene-oplog.mjs (6 moments × 0 and 16 simulated agents) drawn in
+// a headless Chrome of its own, against this checkout's server on a free port with an empty HOME and no hub. Each
+// scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
+// and every request but the page's own GETs (and React and the fonts it loads) failed. --record writes each scene's
+// canvas, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into <dir> (keep it out of
+// the repo); --check draws them again and compares pixels: it writes a diff image (red where they differ) and the
+// count of differing pixels for each one that differs, under <dir>/diff, and exits 1. --tolerance 2/255,0.1: a pixel
+// differs only when a channel is off by more than 2, and an image passes with at most 0.1 % of its pixels differing.
+import { spawn, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { page, sleep, freezeClock } from './cdp.mjs'
+import { SCENES, STEPS, DT, sceneName, startOf, mulberry32, runScene } from '../tests/scene-oplog.mjs'
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const ROOT = new URL('..', import.meta.url).pathname
+const ALLOWED = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'] // the page's React and fonts
+const FONTS = ["bold 6px 'JetBrains Mono'", "400 12px 'JetBrains Mono'", "600 12px 'JetBrains Mono'",
+  "400 12px 'Pixelify Sans'", "600 12px 'Pixelify Sans'", "700 12px 'Pixelify Sans'"]
+
+function options(argv) {
+  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 } }
+  for (let i = 0; i < argv.length; i += 2) {
+    const [k, v] = [argv[i], argv[i + 1]]
+    if (k === '--record' || k === '--check') { o.mode = k.slice(2); o.dir = v && path.resolve(v) }
+    else if (k === '--ab') throw new Error('--ab is not implemented until phase 3')
+    else if (k === '--tolerance') {
+      const m = /^(\d+)(?:\/255)?,(\d+(?:\.\d+)?)%?$/.exec(v || '')
+      if (!m || +m[1] > 255 || +m[2] > 100) throw new Error('--tolerance takes <n/255>,<percent>, e.g. 2/255,0.1')
+      o.tol = { n: +m[1], pct: +m[2] }
+    } else throw new Error('unknown option ' + k)
+  }
+  if (!o.mode || !o.dir) throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> [--tolerance ..]')
+  if (o.dir.startsWith(ROOT)) throw new Error('keep the golden images out of the repo: ' + o.dir)
+  if (o.mode === 'check' && !fs.existsSync(path.join(o.dir, 'hashes.json')))
+    throw new Error('no hashes.json in ' + o.dir)
+  return o
+}
+
+// ---- PNG: 8-bit RGB or RGBA, not interlaced (what Chrome's canvas writes), to RGBA and back ----
+function readPng(buf) {
+  let p = 8, w, h, type, idat = []
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), kind = buf.toString('latin1', p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len)
+    if (kind === 'IHDR') {
+      ;[w, h, type] = [d.readUInt32BE(0), d.readUInt32BE(4), d[9]]
+      if (d[8] !== 8 || (type !== 2 && type !== 6) || d[12]) throw new Error('unsupported PNG')
+    } else if (kind === 'IDAT') idat.push(d)
+    p += 12 + len
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat)), bpp = type === 6 ? 4 : 3, stride = w * bpp
+  const px = Buffer.alloc(stride * h), out = Buffer.alloc(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, row = y * stride
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[row + x - bpp] : 0, b = y ? px[row - stride + x] : 0
+      const c = x >= bpp && y ? px[row - stride + x - bpp] : 0
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c)
+      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]
+      px[row + x] = (raw[src + x] + pred) & 255
+    }
+  }
+  for (let i = 0; i < w * h; i++) {
+    for (let k = 0; k < bpp; k++) out[i * 4 + k] = px[i * bpp + k]
+    if (bpp === 3) out[i * 4 + 3] = 255
+  }
+  return { w, h, data: out }
+}
+function writePng({ w, h, data }) {
+  const chunk = (kind, d) => {
+    const len = Buffer.alloc(4), crc = Buffer.alloc(4), body = Buffer.concat([Buffer.from(kind, 'latin1'), d])
+    len.writeUInt32BE(d.length)
+    crc.writeUInt32BE(zlib.crc32(body))
+    return Buffer.concat([len, body, crc])
+  }
+  const ihdr = Buffer.alloc(13), raw = Buffer.alloc((w * 4 + 1) * h)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr.set([8, 6, 0, 0, 0], 8)
+  for (let y = 0; y < h; y++) data.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4)
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+const hashOf = img => createHash('sha256').update(`${img.w}x${img.h}:`).update(img.data).digest('hex')
+// Pixels of b that differ from a by more than n in a channel, and the diff image: those red, the rest b dimmed to grey.
+function compare(a, b, n) {
+  if (a.w !== b.w || a.h !== b.h) return { count: b.w * b.h, size: `${a.w}x${a.h} → ${b.w}x${b.h}`, diff: null }
+  const out = Buffer.alloc(b.data.length)
+  let count = 0
+  for (let i = 0; i < b.data.length; i += 4) {
+    let off = false
+    for (let k = 0; k < 4; k++) if (Math.abs(a.data[i + k] - b.data[i + k]) > n) off = true
+    if (off) { count++; out.set([255, 0, 0, 255], i) }
+    else {
+      const g = Math.round((b.data[i] + b.data[i + 1] + b.data[i + 2]) / 9)
+      out.set([g, g, g, b.data[i + 3] ? 255 : 0], i)
+    }
+  }
+  return { count, diff: count ? { w: b.w, h: b.h, data: out } : null }
+}
+
+// ---- the server and Chrome, started here and stopped by their own PIDs ----
+const freePort = () => new Promise((resolve, reject) => {
+  const s = net.createServer().once('error', reject)
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) })
+})
+async function until(what, ok, ms = 20000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await ok().catch(() => false)) return
+  throw new Error('timed out waiting for ' + what)
+}
+function start(cmd, argv, env) {
+  const p = spawn(cmd, argv, { env, stdio: 'ignore' })
+  p.done = new Promise(r => p.once('exit', r))
+  return p
+}
+async function stop(p) {
+  if (!p || p.exitCode !== null || p.signalCode !== null) return
+  process.kill(p.pid, 'SIGTERM')
+  await Promise.race([p.done, sleep(5000)])
+  if (p.exitCode === null && p.signalCode === null) { process.kill(p.pid, 'SIGKILL'); await p.done }
+}
+
+// One scene on a fresh page, as in node: runScene on a canvas of its own, as wide as the scene (k = 2 on the 2×
+// screen, whatever the layout), then that canvas, the island bake and the prop sprites as PNG data URLs.
+const sceneScript = s => `(async () => {
+  await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
+  await document.fonts.ready
+  const { ClaudeOffice } = await import('/web/office.js'), { LW } = await import('/web/office-scene.js')
+  const cv = document.createElement('canvas')
+  Object.defineProperty(cv, 'clientWidth', { value: LW })
+  __clock.set(${startOf(s.at)})
+  Math.random = (${mulberry32})(${s.seed})
+  const o = (${runScene})(ClaudeOffice, cv, __clock, { agents: ${s.agents}, steps: ${STEPS}, dt: ${DT} })
+  const png = c => c.toDataURL('image/png'), ic = o.islandCache
+  return { scene: png(cv), island: png(ic.img),
+    props: ic.props.map(p => ({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, png: png(p.img) })) }
+})()`
+// Before the page's own scripts: the clock, the seed and the weather switched off; and the page's own ClaudeOffice
+// stopped as it mounts (when it sets window.__office) before it draws a frame, so the modules' state (the falls'
+// phases, sprite caches, the event's cells) is a fresh page's, as in node.
+const preload = s => `${freezeClock(startOf(s.at))}
+Math.random = (${mulberry32})(${s.seed});
+localStorage.setItem('ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' }));
+Object.defineProperty(window, '__office', { configurable: true, get: () => window.__pageOffice,
+  set: o => { window.__pageOffice = o; o.frame = () => {}; o.componentWillUnmount() } });`
+
+async function drawScenes(url, cdpPort) {
+  const p = await page(cdpPort)
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 1512, height: 982, deviceScaleFactor: 2, mobile: false })
+  const own = new URL(url).host
+  const blocked = new Set()
+  p.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const host = new URL(request.url).host, get = request.method === 'GET' || request.method === 'HEAD'
+    if (get && (host === own || ALLOWED.includes(host))) return p.send('Fetch.continueRequest', { requestId })
+    blocked.add(`${request.method} ${request.url.replace(url, '/')}`)
+    p.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' })
+  })
+  await p.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
+  const out = {}
+  try {
+    for (const s of SCENES) {
+      const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source: preload(s) })).result.identifier
+      await p.send('Page.navigate', { url: url + '?lang=vi' })
+      const run = async expression =>
+        (await p.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result
+      await until('the page', async () => (await run('!!window.__office')).result.value)
+      const r = await run(sceneScript(s))
+      await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
+      const ex = r.exceptionDetails
+      if (ex) throw new Error(`${sceneName(s)}: ${ex.exception?.description || ex.text}`)
+      const dec = u => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64'), v = r.result.value
+      const props = v.props.map(q => ({ ...q, png: dec(q.png) }))
+      out[sceneName(s)] = { scene: dec(v.scene), island: dec(v.island), props }
+      process.stdout.write('.')
+    }
+    process.stdout.write('\n')
+    if (blocked.size) console.log('blocked: ' + [...blocked].join(', '))
+    if (p.errors.length) throw new Error('page errors: ' + p.errors.join(' | '))
+    return out
+  } finally {
+    p.close()
+  }
+}
+
+// Each scene's images as [name, png buffer], in a fixed order.
+const imagesOf = shot => [['scene', shot.scene], ['island', shot.island],
+  ...shot.props.map((q, i) => [`props/${String(i).padStart(3, '0')}-${q.x},${q.y}`, q.png])]
+
+function record(dir, shots) {
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const hashes = { commit, scenes: {} }
+  fs.rmSync(dir, { recursive: true, force: true })
+  for (const [name, shot] of Object.entries(shots)) {
+    hashes.scenes[name] = {}
+    for (const [img, png] of imagesOf(shot)) {
+      const f = path.join(dir, name, img + '.png')
+      fs.mkdirSync(path.dirname(f), { recursive: true })
+      fs.writeFileSync(f, png)
+      hashes.scenes[name][img] = hashOf(readPng(png))
+    }
+    console.log(`${name}: ${Object.keys(hashes.scenes[name]).length} images`)
+  }
+  fs.writeFileSync(path.join(dir, 'hashes.json'), JSON.stringify(hashes, null, 1) + '\n')
+  console.log(`recorded ${Object.keys(shots).length} scenes in ${dir}`)
+  return true
+}
+
+function check(dir, shots, tol) {
+  const golden = JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8')), diffDir = path.join(dir, 'diff')
+  fs.rmSync(diffDir, { recursive: true, force: true })
+  let same = 0
+  for (const [name, shot] of Object.entries(shots)) {
+    const want = golden.scenes[name] || {}, now = imagesOf(shot), bad = []
+    for (const img of Object.keys(want)) if (!now.some(([k]) => k === img)) bad.push(`${img} gone`)
+    for (const [img, png] of now) {
+      const cur = readPng(png)
+      if (want[img] === hashOf(cur)) continue
+      const f = path.join(dir, name, img + '.png')
+      if (!fs.existsSync(f)) { bad.push(`${img} new`); continue }
+      const c = compare(readPng(fs.readFileSync(f)), cur, tol.n), pct = (100 * c.count) / (cur.w * cur.h)
+      if (!c.size && pct <= tol.pct) continue
+      bad.push(`${img} ${c.size || `${c.count} px (${pct.toFixed(3)} %)`}`)
+      const d = path.join(diffDir, name, img + '.png')
+      fs.mkdirSync(path.dirname(d), { recursive: true })
+      if (c.diff) fs.writeFileSync(d, writePng(c.diff))
+    }
+    if (!bad.length) same++
+    console.log(`${name}: ${bad.length ? 'differs: ' + bad.join(', ') : 'equal'}`)
+  }
+  const n = Object.keys(shots).length
+  console.log(`${same}/${n} scenes equal${same < n ? ', diff images in ' + diffDir : ''}`)
+  return same === n
+}
+
+let o
+try { o = options(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exit(2) }
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'terrarium-golden-'))
+let server, chrome, ok = false
+try {
+  const [port, cdpPort] = [await freePort(), await freePort()]
+  fs.mkdirSync(path.join(tmp, 'home'))
+  server = start(process.execPath, [path.join(ROOT, 'server.js')],
+    { ...process.env, PORT: String(port), HOME: path.join(tmp, 'home'), TERRARIUM_HUB: 'http://127.0.0.1:9' })
+  chrome = start(CHROME, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${tmp}/chrome`,
+    '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
+    '--disable-gpu', '--force-color-profile=srgb', '--hide-scrollbars', 'about:blank'], process.env)
+  console.log(`server pid ${server.pid} on port ${port}, chrome pid ${chrome.pid} on port ${cdpPort}`)
+  const url = `http://localhost:${port}/`
+  await until('the server', async () => (await fetch(url)).ok)
+  const shots = await drawScenes(url, cdpPort)
+  ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol)
+} catch (e) {
+  console.error(e.message)
+} finally {
+  await stop(chrome)
+  await stop(server)
+  fs.rmSync(tmp, { recursive: true, force: true })
+}
+process.exit(ok ? 0 : 1)
