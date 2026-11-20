@@ -13,6 +13,7 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json',
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { buildLegacy } = loadWeb('scene-legacy')
+const { BuildGrid } = loadWeb('build-grid')
 
 // The keys built from the layout, growing group by group (the plan's order, spec 3.6 of the proposal).
 const DERIVED = [
@@ -21,6 +22,8 @@ const DERIVED = [
   'ISLAND',
   // group 2: the shell: the zones between the glass walls, their segments, the edges nobody crosses, the way in
   'ZONES', 'SEGS', 'EDGE', 'DOOR',
+  // group 3: the desks, the blocked cells and the lawn, from the items' masks and the walking grid
+  'DESKS', 'BLOCK', 'LAWN_WALK', 'LAWN_WALK_ALL',
 ]
 const DATA = Object.keys(fixture.exports).filter(k => k !== 'probes' && k !== 'skipped')
 const D = LayoutDefault.make()
@@ -112,4 +115,53 @@ test('the way in is the EXIT door item, on its opening', () => {
     for (const w of d.walls) if (w.e === '0,7,w') w.e = '0,8,w'
   })
   assert.deepEqual(b.legacy.DOOR, { tile: [0, 8], pt: [-0.9, 8] })
+})
+
+// ---- group 3: desks, blocked cells and the lawn follow the items ----
+test('a desk is a desk item: moved, its cells move with it; in a corridor it counts in no zone', () => {
+  const b = edit(d => {
+    d.items.find(i => i.id === 'desk.1').x += 1
+    d.items.push({ id: 'i1', d: 'desk', x: 8, y: 1 })
+  })
+  const { DESKS, BLOCK } = b.legacy
+  assert.equal(DESKS.length, 17)
+  assert.deepEqual(DESKS[1], { gx: 6, gy: 1, zone: 0 })
+  assert.deepEqual(DESKS[16], { gx: 8, gy: 1, zone: -1 })
+  assert.ok(!BLOCK.has('5,1') && BLOCK.has('6,1') && BLOCK.has('7,1'))
+  assert.ok(BLOCK.has('8,1') && BLOCK.has('9,1') && !BLOCK.has('8,2'), 'the chair row is kept free, not blocked')
+  assert.deepEqual([...BLOCK].slice(0, 4), ['1,1', '2,1', '6,1', '7,1'], 'the desks\' cells first, as today')
+})
+
+test('the blocked cells are the solid cells of the items on the floor; a piece that blocks nothing does not', () => {
+  const b = edit(d => {
+    d.items = d.items.filter(i => i.id !== 'pot.0' && i.id !== 'blocker.26.13')
+    d.items.push({ id: 'i1', d: 'pantry.armchair', x: 3, y: 7 })
+  })
+  assert.ok(!b.legacy.BLOCK.has('8,13') && !b.legacy.BLOCK.has('26,13'))
+  assert.ok(!b.legacy.BLOCK.has('3,7'), 'the armchair blocks nothing (block: none)')
+  assert.equal(b.legacy.BLOCK.size, B.legacy.BLOCK.size - 2)
+})
+
+test('the lawn: a lamp or a tree is off it; the restroom, the smoking corner, the kennels and the bears\' ring too', () => {
+  const b = edit(d => { d.items.push({ id: 'i1', d: 'tree', x: 37, y: 6 }) })
+  assert.ok(B.legacy.LAWN_WALK.has('37,6') && !b.legacy.LAWN_WALK.has('37,6'))
+  const L = B.legacy
+  for (const k of L.SMOKE.blocked) assert.ok(!L.LAWN_WALK.has(k), 'trough ' + k)
+  for (const k of L.WC.floor) assert.ok(!L.LAWN_WALK.has(k), 'restroom ' + k)
+  for (const k of L.BEARS.keep) assert.ok(!L.LAWN_WALK.has(k), 'bears ' + k)
+  assert.ok([...L.BEARS.keep].some(k => L.LAWN_WALK_ALL.has(k)), 'the bears\' ring is taken off after LAWN_WALK_ALL')
+})
+
+test('the grid: one byte of flags a cell over the island\'s box', () => {
+  const g = B.grid, { PERSON, FLOOR, WATER, PAVED, BEAR } = BuildGrid
+  const I = B.legacy.ISLAND
+  assert.equal(g.w * g.h, g.flags.length)
+  assert.equal(g.idx(I.bounds.minX - 1, 0), -1)
+  assert.ok(g.has('9,0', FLOOR) && !g.has('9,0', PERSON), 'the shelf')
+  assert.ok(g.has('9,1', FLOOR | PERSON))
+  assert.ok(g.has([...I.pond.cells][0], WATER))
+  assert.ok(g.has([...I.paths.cells][0], PAVED))
+  assert.ok(g.has(key(...B.legacy.BEARS.zone[0]), BEAR))
+  for (const k of B.legacy.LAWN_WALK) assert.ok(g.has(k, PERSON) && !g.has(k, FLOOR), k)
+  for (const k of B.legacy.BLOCK) assert.ok(g.has(k, FLOOR) && !g.has(k, PERSON), k)
 })

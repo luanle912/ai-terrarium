@@ -5,12 +5,13 @@
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   items   [{ it, def }]: the document's items with their catalogue definitions, in document order; byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
+//   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it)
 //
 // Phase 1 moves the legacy keys over group by group (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 6): those
 // worked out here come from the document; the rest are still today's generators (buildLegacy, web/scene-legacy.js),
-// run on what was read from the document (its land, its stairs, its way in), so the scene stays whole.
+// run on what was read from the document (its land, stairs, way in and desks), so the scene stays whole.
 import { Catalog } from './catalog.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
@@ -20,6 +21,7 @@ import './catalog-scenery.js';
 import './catalog-event.js';
 import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
+import { BuildGrid } from './build-grid.js';
 import { buildLegacy } from './scene-legacy.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
@@ -94,6 +96,27 @@ function doorOf(items, issues) {
   return p.it.at.endsWith(',w') ? { tile: [x, y], pt: [x - 0.9, y + u] } : { tile: [x, y], pt: [x + u, y - 0.9] };
 }
 
+// Blocks whose ground their own logic works out (web/scene-legacy.js: SMOKE, WC, DOG_HOUSES, BEARS), not their masks.
+const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
+// The cells an item's mask takes ('#'), as keys: none for a hidden item, a wall-mounted one, scenery (part of the
+// land), an event's piece (the event's own cells are reserved by name, see build) or a block of OWN.
+function solidOf({ it, def }) {
+  if (def.block !== 'mask' || it.hide || it.at || def.event || def.layer === 'scenery' || OWN.has(def.id)) return [];
+  return Catalog.footprint(def, it.f)
+    .cells.filter(c => c[2] === '#')
+    .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy));
+}
+// The order today's code filled BLOCK in, after the desks (web/scene-legacy.js): the shelf, the pots, the leftover
+// cell at 26,13, the kitchen row, the bar (column by column) and the sofa's back row. BLOCK is only ever asked has();
+// its order is kept so the phase-0 fixture holds (tests/fixtures/scene-default.json).
+function todayOrder(W) {
+  const out = ['9,0', '8,13', '19,13', '19,0', '26,13'];
+  for (let x = 20; x < W; x++) out.push(x + ',0');
+  for (let x = 22; x <= 25; x++) out.push(x + ',2', x + ',3');
+  for (let x = 23; x <= 25; x++) out.push(x + ',5');
+  return out;
+}
+
 // The document's items with their definitions. An item of an event stands only while that event is on.
 function place(layout, on, issues) {
   const out = [];
@@ -116,15 +139,34 @@ function build(layout, { events } = {}) {
     DRAW_REACH = WALL_REACH + 1;
   const shell = shellOf(layout.walls, W, H),
     door = doorOf(items, issues);
-  const L = buildLegacy({ land: ISLAND, stairs: STAIRS, ...(door && { door: () => door }) });
+  const desks = items.filter(p => p.def.limit === 'desk'),
+    DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
+  const L = buildLegacy({
+    land: ISLAND,
+    stairs: STAIRS,
+    desks: () => DESKS,
+    ...(door && { door: () => door }),
+  });
   // the smoking corner's pad is entered only through its entrance
   L.SMOKE.shut.forEach(e => shell.EDGE.add(e));
+  // Where people may stand: the walking grid over the island, read back as today's sets.
+  const grid = BuildGrid.make(ISLAND.bounds),
+    solid = items.flatMap(solidOf);
+  const { lawnAll, lawn } = BuildGrid.walk(grid, {
+    floors: layout.floors,
+    island: ISLAND,
+    solid,
+    blocks: { smoke: L.SMOKE, wc: L.WC, houses: L.DOG_HOUSES, bears: L.BEARS },
+  });
+  const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
+  const BLOCK = grid.keys([...desks.flatMap(solidOf), ...todayOrder(W), ...solid], blocked);
   const rev = ++REV;
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },
     island: ISLAND,
     zones: shell.boxes,
+    grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),
     issues,
@@ -132,6 +174,9 @@ function build(layout, { events } = {}) {
       ...L,
       ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, WALL_REACH, DRAW_REACH },
       ...{ ZONES: shell.ZONES, SEGS: shell.SEGS, EDGE: shell.EDGE, DOOR: L.DOOR },
+      ...{ DESKS, BLOCK, LAWN_WALK: lawn, LAWN_WALK_ALL: lawnAll },
+      // the lawn the Christmas landmark is cut from is this one
+      EVENT_LAND: { ...L.EVENT_LAND, walk: lawn },
     },
   };
 }
