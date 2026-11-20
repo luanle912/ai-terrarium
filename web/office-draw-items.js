@@ -1,7 +1,7 @@
 // The office's items in the drawing (web/office-draw.js): the desks with their workstations (deskItems), the pot
-// plants and the shelf (office-draw.js pushes those, from sceneItems()), each from the scene's items (a build's items,
-// web/layout-build.js: the adopted legacy view carries them), and the pantry's pieces (web/office-draw-furniture.js)
-// from the same list. What each item draws and the depth (z)
+// plants and the shelf (web/office-draw-static.js sorts those once, from sceneItems()), each from the scene's items
+// (a build's items, web/layout-build.js: the adopted legacy view carries them), and the pantry's pieces
+// (web/office-draw-furniture.js) from the same list. What each item draws and the depth (z)
 // it is sorted by are the numbers today's loops pushed; only where they come from changed.
 // sceneItems() is worked out once per scene (memoScene): nothing here allocates per frame beyond what the loops did.
 import { OfficeDecor } from './office-decor.js';

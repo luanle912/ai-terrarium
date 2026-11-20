@@ -41,6 +41,7 @@ import { Light } from './light.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
 import { drawOfficeClock, drawOfficePot, drawOfficeShelf, drawOfficeStairs } from './office-draw-fixtures.js';
 import { sceneItems } from './office-draw-items.js';
+import { DRAW_GROUP, drawMerged, staticDraw } from './office-draw-static.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
 const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
@@ -242,7 +243,7 @@ mixin(
       // whatever stands in the strip right behind the walls goes down before them (below), so the walls hide it.
       const items = [],
         behind = [],
-        stamp = p => () => {
+        stamp = p => {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.drawImage(p.img, p.dx, p.dy);
           ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -263,17 +264,23 @@ mixin(
         dusk = treeDusk(dfB),
         trees = holidayTrees(),
         held = d => holiday && trees.has(d.x + ',' + d.y);
-      for (const p of this.islandCache.props)
-        if (!(p.tree && held(p))) (backOf(p) ? behind : items).push({ z: p.z, f: stamp(p) });
-      for (const d of ISLAND.decor) {
-        if (d.kind !== 'tree' || !held(d)) continue;
-        (backOf(d) ? behind : items).push({
-          z: d.x + d.y + 0.5,
-          f: () => plant(this, ctx, d, t, k, dusk),
-        });
+      // what does not move is sorted once per bake and holiday tree (web/office-draw-static.js)
+      let st = this.staticCache;
+      if (!st || st.props !== this.islandCache.props || st.hv !== hv || st.of !== of) {
+        const lists = staticDraw(this.islandCache.props, ISLAND.decor, held, backOf, SEGS, sceneItems());
+        st = this.staticCache = { props: this.islandCache.props, hv, of, ...lists };
       }
       const G = officeG(ctx, P, th),
         { poly, box, rect } = G;
+      let own = null;
+      const drawStatic = e => {
+        const o = e.o;
+        if (e.g === DRAW_GROUP.PROP) stamp(o);
+        else if (e.g === DRAW_GROUP.TREE) plant(this, ctx, o, t, k, dusk);
+        else if (e.g === DRAW_GROUP.SEG) this.drawSeg(G, o, own);
+        else if (e.g === DRAW_GROUP.POT) drawOfficePot(box, rect, th, o.x, o.y);
+        else drawOfficeShelf(box, th);
+      };
       {
         // The plinth: a soft shadow on the lawn around it, then its two visible stone faces and a lit top lip.
         const WT_ = 0.35,
@@ -322,7 +329,7 @@ mixin(
       this.bearItems(G, behind, true, dfB);
       for (const a of this.agents)
         if (walker(a) && backOf(a)) behind.push({ z: a.x + a.y, f: () => this.drawPerson(G, a) });
-      behind.sort((p, q) => p.z - q.z).forEach(it => it.f());
+      drawMerged(st.back, behind, drawStatic);
       // Walls are WT tiles thick so their cut edges show; openings sit RD deep in the wall.
       const WT = 0.35,
         ZT = WALL + 3,
@@ -540,12 +547,9 @@ mixin(
         ctx.globalAlpha = 1;
       });
       this.deskItems(G, items);
-      {
-        const own = this.colOwners();
-        SEGS.forEach(sg =>
-          items.push({ z: sg.v ? sg.X + sg.y + 0.5 : sg.x + 0.5 + sg.Y, f: () => this.drawSeg(G, sg, own) }),
-        );
-      }
+      for (const it of items) it.g = DRAW_GROUP.DESK;
+      own = this.colOwners();
+      const nDesk = items.length;
       this.pantryItems(G, items);
       this.smokingItems(G, items, snow);
       this.doghouseItems(G, items, snow, dfB, snB);
@@ -553,12 +557,8 @@ mixin(
       this.xmasItems(G, items);
       this.restroomItems(G, items, snow);
       this.dressItems(G, items);
-      {
-        const S = sceneItems();
-        S.pots.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }));
-        // the shelf draws today's (SHELF, web/office-draw-fixtures.js: scene-pinned)
-        S.shelves.forEach(({ z }) => items.push({ z, f: () => drawOfficeShelf(box, th) }));
-      }
+      for (let i = nDesk; i < items.length; i++) items[i].g = DRAW_GROUP.MID;
+      // (the pots and the shelf are in st.front; the shelf draws today's: SHELF, web/office-draw-fixtures.js)
 
       for (const d of this.dogs) if (!backOf(d)) items.push({ z: d.x + d.y, f: () => this.drawDog(G, d, t, dfB, snB) });
       this.critterItems(G, items, false, dfB);
@@ -590,7 +590,7 @@ mixin(
           items.push({ z: a.x + a.y + (a.stool ? 0.1 : 0), f: () => this.drawPerson(G, a) });
         }
       });
-      items.sort((p, q) => p.z - q.z).forEach(it => it.f());
+      drawMerged(st.front, items, drawStatic);
       // The season's petals, leaves or snow drift down over everything on the island.
       if (env) IslandSeasonLife.drawFall(ctx, ISLAND, PG, t, env);
       // A storm darkens the island and office; source-atop only tints what is already drawn, never the sky behind.
