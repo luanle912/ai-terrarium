@@ -273,27 +273,35 @@ mixin(
     // What it lays on the shelf and the pot plants, each just after the thing it dresses among the scene's sprites
     // (the shelf sorts at 9 in web/office-draw.js, a pot plant at its x + y).
     dressItems(G, items) {
-      const shelf = Paint.overlaysOf('shelf', G.look),
-        pots = Paint.overlaysOf('plant.pot', G.look);
-      if (shelf.length)
-        for (const s of SHELF)
-          items.push({
-            z: 9.01,
-            f: () => {
-              for (const f of shelf) f(G, s);
-            },
-          });
-      if (pots.length)
-        for (const p of POTS)
-          items.push({
-            z: p.x + p.y + 0.01,
-            f: () => {
-              for (const f of pots) f(G, p);
-            },
-          });
+      dressShelf(G, items);
+      dressPots(G, items);
     }
   },
 );
+
+// The look's overlays on the shelf, then on each pot plant (POTS: the scene's pots, wherever they stand).
+export function dressShelf(G, items) {
+  const shelf = Paint.overlaysOf('shelf', G.look);
+  if (shelf.length)
+    for (const s of SHELF)
+      items.push({
+        z: 9.01,
+        f: () => {
+          for (const f of shelf) f(G, s);
+        },
+      });
+}
+export function dressPots(G, items) {
+  const pots = Paint.overlaysOf('plant.pot', G.look);
+  if (pots.length)
+    for (const p of POTS)
+      items.push({
+        z: p.x + p.y + 0.01,
+        f: () => {
+          for (const f of pots) f(G, p);
+        },
+      });
+}
 
 // Every place above, worked out at load and again for each scene adopt() takes.
 function place() {

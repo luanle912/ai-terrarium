@@ -1,7 +1,7 @@
 // The move test (docs/specs/2026-11-20-island-builder-design.md §5.3; docs/plans/2026-11-20-island-builder-gd1-plan.md
 // Task 7 step 5): the default layout built with every item of one kind moved (+2, +1) cells must draw those items,
-// through the live page's own drawing loops, exactly as the default draws them shifted (+16, +24) px. A kind that
-// passes may be moved by the editor (its definition movable); one that fails is listed in FAILS with why (mostly a
+// through the live page's own drawing loops (the pots and the shelf with the Christmas look's overlays on them),
+// exactly as the default draws them shifted (+16, +24) px. A kind that passes may be moved by the editor (its definition movable); one that fails is listed in FAILS with why (mostly a
 // painter that reads its tile: the phase-0 painter audit, docs/specs/2026-11-20-island-builder-painters.md) and left
 // for phase 2. The lists are checked both ways, so a kind that starts passing, or stops, fails here.
 import { test } from 'node:test'
@@ -82,7 +82,10 @@ const S = loadWeb('office-scene')
 const { ClaudeOffice } = loadWeb('office')
 for (const f of ['office-draw', 'office-draw-furniture', 'office-draw-doghouse']) loadWeb(f)
 const { sceneItems } = loadWeb('office-draw-items')
-const { drawOfficePot, drawOfficeShelf } = loadWeb('office-draw-fixtures')
+const { drawFixture } = loadWeb('office-draw')
+const { staticDraw, DRAW_GROUP } = loadWeb('office-draw-static')
+const { dressShelf, dressPots } = loadWeb('office-draw-festive')
+const { Theme } = loadWeb('theme')
 const { officeG } = loadWeb('office-util')
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -126,17 +129,23 @@ function officeDraw(isKind, run) {
   const want = go(false, [16, 24])
   return { want: { ...want, z: want.z.map(z => Math.round((z + 3) * 1e9) / 1e9) }, got: go(true, [0, 0]) }
 }
-const G = ctx => Object.assign(officeG(ctx, S.P, th), { ctx, th, t: T, df: 1 })
+// The Christmas look: its bauble on every pot plant and its garland on the shelf (web/office-draw-festive.js).
+const XMAS = Theme.resolve({ season: 'winter', holiday: null, event: { key: 'christmas', since: 14 }, key: 'mv-x' })
+const G = ctx => Object.assign(officeG(ctx, S.P, th), { ctx, th, t: T, df: 1, look: XMAS })
+// The page's own draw of the pots and the shelf (web/office-draw.js): the static entries of that group as
+// staticDraw sorts them from sceneItems(), each painted by drawFixture, then the look's overlays on them.
+function fixtures(ctx, items, group, dress) {
+  const g = G(ctx)
+  for (const e of staticDraw([], [], () => false, () => false, [], sceneItems()).front)
+    if (e.g === group) items.push({ z: e.z, f: () => drawFixture(g, th, e) })
+  const n = items.length
+  dress(g, items)
+  assert.ok(items.length > n, 'the look dresses them')
+}
 const LOOPS = {
   desk: (ctx, items) => office().deskItems(G(ctx), items),
-  pot: (ctx, items) => {
-    const { box, rect } = G(ctx)
-    sceneItems().pots.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }))
-  },
-  shelf: (ctx, items) => {
-    const { box } = G(ctx)
-    sceneItems().shelves.forEach(({ z }) => items.push({ z, f: () => drawOfficeShelf(box, th) }))
-  },
+  pot: (ctx, items) => fixtures(ctx, items, DRAW_GROUP.POT, dressPots),
+  shelf: (ctx, items) => fixtures(ctx, items, DRAW_GROUP.SHELF, dressShelf),
   pantry: (ctx, items) => office().pantryItems(G(ctx), items),
   kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
 }

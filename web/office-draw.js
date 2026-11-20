@@ -52,6 +52,12 @@ const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;
+// A pot plant or the shelf of the static entries (web/office-draw-static.js), as the draw below paints it: e.o is the
+// pot ({ x, y }, the middle of its cell); the shelf draws today's place (SHELF, web/office-draw-fixtures.js).
+export function drawFixture({ box, rect }, th, e) {
+  if (e.g === DRAW_GROUP.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y);
+  else drawOfficeShelf(box, th);
+}
 // The holiday trees are the tree.holiday label's variants: 'none' (the season's tree stays), 'xmas' the decorated
 // Christmas tree, any other a small holiday's own; each drawn by the office's drawEventTree.
 for (const v of Labels.byId('tree.holiday').variants) {
@@ -278,8 +284,7 @@ mixin(
         if (e.g === DRAW_GROUP.PROP) stamp(o);
         else if (e.g === DRAW_GROUP.TREE) plant(this, ctx, o, t, k, dusk);
         else if (e.g === DRAW_GROUP.SEG) this.drawSeg(G, o, own);
-        else if (e.g === DRAW_GROUP.POT) drawOfficePot(box, rect, th, o.x, o.y);
-        else drawOfficeShelf(box, th);
+        else drawFixture(G, th, e);
       };
       {
         // The plinth: a soft shadow on the lawn around it, then its two visible stone faces and a lit top lip.

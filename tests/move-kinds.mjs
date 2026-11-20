@@ -4,7 +4,8 @@
 // The kinds that fail, each with why (phase 2 makes them pass, then moves them to MOVABLE).
 export const FAILS = {
   shelf: 'scene-pinned: drawOfficeShelf (web/office-draw-fixtures.js) draws SHELF[0] (office-instances.js), today\'s ' +
-    'place, whatever the item says; phase 2 hands it the item\'s cell',
+    'place, whatever the item says, and so does the look\'s garland on it (dressShelf, SHELF_AT in ' +
+    'office-draw-festive.js); phase 2 hands both the item\'s cell',
   pantry: 'the pieces draw where they are moved, but PantryItems.depths keys the rug (flat: 19), the wall band ' +
     '(19.5 + rx / 100: fridge, cabinets, drinks cooler, wall cabinet, neon) and the planters (20 + ry / 100) by the ' +
     'wall, not by x + y, so their depth does not follow a move; phase 2\'s draw order (spec 4.2) replaces it',

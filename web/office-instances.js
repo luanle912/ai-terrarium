@@ -4,7 +4,7 @@
 // Cells are scene cells (x right-down, y left-down), z in px up from the floor; the same numbers the drawing used.
 import { Labels } from './labels.js';
 import { SeasonIsland } from './season-island.js';
-import { DESKS, DOG_HOUSES, H, ISLAND, W, WALL, WC } from './office-scene.js';
+import { DESKS, DOG_HOUSES, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { OFFICE_PLACES as AT } from './office-places.js';
 
@@ -45,7 +45,11 @@ function place() {
   Object.freeze(DOORS);
 
   WINDOWS = AT.windows.map((x, i) => ({ id: 'window.' + i, x }));
-  POTS = AT.pots.map(([x, y], i) => ({ id: 'pot.' + i, x, y }));
+  // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
+  // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
+  POTS = (currentScene().items || [])
+    .filter(p => p.def.id === 'pot' && !p.it.hide && !p.it.at)
+    .map(({ it }, i) => ({ id: 'pot.' + i, x: it.x + 0.5, y: it.y + 0.5 }));
   // The two things the live office draws inline on its walls (web/office-draw.js): the bookshelf-like shelf in the
   // corridor between the zones (a free-standing box on the back wall) and the round clock on the left wall. The
   // kit's own bookshelf and wall-decor clock are catalogue pieces, not instances.
