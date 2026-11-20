@@ -4,6 +4,10 @@ import { SceneLayout } from './scene-layout.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneWire } from './scene-wire.js';
+import { ACT_TXT, actLabel } from './office-acts.js';
+import { THEMES, dayFactor, lerpHex, lerpTheme } from './office-themes.js';
+// What someone is doing in words, and the office's colour themes, kept in modules of their own.
+export { ACT_TXT, actLabel, THEMES, dayFactor, lerpHex, lerpTheme };
 export const h = React.createElement;
 // Shared by both settings panels. A change reloads the page so tables built at load time pick up the new language;
 // when the choice could not be saved (storage blocked) it travels in ?lang= instead.
@@ -92,80 +96,6 @@ export const WEATHER_PREVIEW = [
   ['snow', tr('weather.preview.snow')],
   ['fog', tr('weather.preview.fog')],
 ];
-// What someone is doing, in words. Each entry reads tr() when it is read, so a language switch shows at once.
-export const ACT_TXT = {
-  get table() {
-    return tr('office.act.table');
-  },
-  get meal() {
-    return tr('office.act.meal');
-  },
-  get arcade() {
-    return tr('office.act.arcade');
-  },
-  get foosball() {
-    return tr('office.act.foosball');
-  },
-  get coffee() {
-    return tr('office.act.coffee');
-  },
-  get fridge() {
-    return tr('office.act.fridge');
-  },
-  get water() {
-    return tr('office.act.water');
-  },
-  get microwave() {
-    return tr('office.act.microwave');
-  },
-  get snack() {
-    return tr('office.act.snack');
-  },
-  get smoke() {
-    return tr('office.act.smoke');
-  },
-  get wc() {
-    return tr('office.act.wc');
-  },
-  get phone() {
-    return tr('office.act.phone');
-  },
-  get stretch() {
-    return tr('office.act.stretch');
-  },
-  get bath() {
-    return tr('office.act.bath');
-  },
-  get bench() {
-    return tr('office.act.bench');
-  },
-  get fish() {
-    return tr('office.act.fish');
-  },
-  get snowball() {
-    return tr('office.act.snowball');
-  },
-  get snowman() {
-    return tr('office.act.snowman');
-  },
-  get skate() {
-    return tr('office.act.skate');
-  },
-  get gift() {
-    return tr('office.act.gift');
-  },
-  get cocoa() {
-    return tr('office.act.cocoa');
-  },
-};
-// The look (web/theme.js) may name an act's words by another key (Christmas: the coffee is hot cocoa,
-// look.text('office.act.coffee') === 'office.act.cocoa').
-const ACT_KEY = {};
-for (const k in ACT_TXT) ACT_KEY[k] = 'office.act.' + k;
-export const actLabel = (act, look) => {
-  const k = look && look.text(ACT_KEY[act]);
-  return (k && k !== ACT_KEY[act] && Object.hasOwn(ACT_TXT, k.slice(11)) && ACT_TXT[k.slice(11)]) || ACT_TXT[act];
-};
 export const zoneAt = (x, y) => {
   if (x >= 20) return 4;
   for (let i = 0; i < 4; i++) {
@@ -190,123 +120,6 @@ export const SIM_DEPTS = [
 ];
 export const colOf = i => DESKS[i].zone;
 
-export const THEMES = {
-  night: {
-    label: 'Night shift',
-    bg: '#0b0e14',
-    fa: '#1b2233',
-    fb: '#1f2740',
-    wl: '#262f48',
-    wr: '#2e3856',
-    trim: '#3d4970',
-    glass: '#16294a',
-    glassHi: '#2f5d9a',
-    door: '#151a27',
-    board: '#d9dee8',
-    dt: '#7a5a40',
-    dl: '#5c4330',
-    dr: '#4a3626',
-    mon: '#15161c',
-    on: '#5ef2ff',
-    off: '#262d3d',
-    chair: '#3b4058',
-    kb: '#2b2f3c',
-    plant: '#3fa36b',
-    pot: '#a5573b',
-    stroke: null,
-    shadow: 'rgba(0,0,0,0.45)',
-  },
-  day: {
-    label: 'Sunny studio',
-    bg: '#f4ead8',
-    fa: '#d8b689',
-    fb: '#d1ad7e',
-    wl: '#f3e7d3',
-    wr: '#eadbc2',
-    trim: '#cdb796',
-    glass: '#a9dbff',
-    glassHi: '#e2f4ff',
-    door: '#9a6b45',
-    board: '#ffffff',
-    dt: '#fbf7ee',
-    dl: '#ddd2bf',
-    dr: '#c9bca6',
-    mon: '#3a3a46',
-    on: '#8be0b4',
-    off: '#55596a',
-    chair: '#e07a5f',
-    kb: '#cfc6b4',
-    plant: '#4caf6a',
-    pot: '#d0743c',
-    stroke: null,
-    shadow: 'rgba(80,50,20,0.25)',
-  },
-  blueprint: {
-    label: 'Blueprint',
-    bg: '#eef1f6',
-    fa: '#ffffff',
-    fb: '#f6f8fb',
-    wl: '#e3e8f0',
-    wr: '#d9e0eb',
-    trim: '#b9c4d6',
-    glass: '#ffffff',
-    glassHi: '#ffffff',
-    door: '#c9d3e3',
-    board: '#ffffff',
-    dt: '#ffffff',
-    dl: '#e9edf4',
-    dr: '#dde3ec',
-    mon: '#ffffff',
-    on: '#2f5bff',
-    off: '#e3e8f0',
-    chair: '#ffffff',
-    kb: '#ffffff',
-    plant: '#ffffff',
-    pot: '#ffffff',
-    stroke: '#7d8aa3',
-    shadow: 'rgba(47,91,255,0.15)',
-  },
-};
-export function dayFactor(d = new Date()) {
-  const t = d.getHours() + d.getMinutes() / 60;
-  if (t < 5) return 0;
-  if (t < 6.5) return (1 - Math.cos(((t - 5) / 1.5) * Math.PI)) / 2;
-  if (t < 16.5) return 1;
-  if (t < 18) return (1 + Math.cos(((t - 16.5) / 1.5) * Math.PI)) / 2;
-  return 0;
-}
-export function lerpHex(a, b, t) {
-  const pa = parseInt(a.slice(1), 16),
-    pb = parseInt(b.slice(1), 16);
-  const r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t),
-    g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t),
-    bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
-  return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
-}
-export function lerpTheme(f) {
-  const n = THEMES.night,
-    d = THEMES.day,
-    o = { _day: f };
-  for (const k in n) {
-    if (k === 'label') o[k] = f > 0.5 ? d[k] : n[k];
-    else if (k === 'stroke') o[k] = null;
-    else if (k === 'shadow') {
-      const pa = n[k].match(/[\d.]+/g).map(Number),
-        pb = d[k].match(/[\d.]+/g).map(Number);
-      o[k] =
-        'rgba(' +
-        pa
-          .map((v, i) => {
-            const r = v * (1 - f) + pb[i] * f;
-            return i < 3 ? Math.round(r) : Math.round(r * 100) / 100;
-          })
-          .join(',') +
-        ')';
-    } else if (typeof n[k] === 'string' && n[k][0] === '#') o[k] = lerpHex(n[k], d[k], f);
-    else o[k] = n[k];
-  }
-  return o;
-}
 // A scene a node test hands in to load with instead of today's (tests/adopt-diff.test.mjs): the file named by
 // TERRARIUM_SCENE_INJECT, written by SceneWire.encode. Inert in the page, which has no `process`.
 function injected() {
