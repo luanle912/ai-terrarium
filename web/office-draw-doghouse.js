@@ -71,7 +71,7 @@ mixin(
           roof = N(mix(ROOF[i], '#eef3f7', snow * 0.2)),
           wood = N(WOOD),
           stone = N(STONE),
-          dog = dogs.find(d => d.id === i && d.act === 'inside');
+          dog = dogs.find(d => d.act === 'inside' && (d.house ?? d.id) === i);
         // a quad on the plane depth = X across y0..y1 and z0..z1, or on the plane across = Y over depths x0..x1
         const onX = (X, y0, y1, z0, z1) => [L(X, y0, z0), L(X, y1, z0), L(X, y1, z1), L(X, y0, z1)],
           onY = (Y, x0, x1, z0, z1) => [L(x0, Y, z0), L(x1, Y, z0), L(x1, Y, z1), L(x0, Y, z1)];

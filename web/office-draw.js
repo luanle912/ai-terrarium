@@ -15,6 +15,7 @@ import { Labels, OUTDOOR_LABELS } from './labels.js';
 import { Paint } from './paint.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
 import { drawOfficeStairs } from './office-draw-fixtures.js';
+import { CritterSync } from './office-critters-sync.js';
 import './office-draw-floor.js';
 import './office-draw-walls.js';
 import './office-draw-walk.js';
@@ -222,7 +223,8 @@ mixin(
       ctx.drawImage(this.islandCache.img, 0, 0);
       ctx.restore();
       // Water, falls, mist, lamp pools, vines, birds, fireflies and the rainbow (web/island-life.js).
-      if (env) IslandLife.drawLife(ctx, ISLAND, PG, t, env);
+      // (the flock only on an island that keeps birds: its critters, web/layout-build.js)
+      if (env) IslandLife.drawLife(ctx, ISLAND, PG, t, env, (currentScene().critters || CritterSync.TODAY).birds);
       // The island's trees: the few by the office (holidayTrees) are the look's holiday tree while one stands
       // (tree.holiday: a small holiday's own, or 'xmas', the decorated Christmas tree); the rest are the season's,
       // baked among the props. Holiday trees are drawn in their own colours; after dark each goes through a scratch

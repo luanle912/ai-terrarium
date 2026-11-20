@@ -1,6 +1,5 @@
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
-import { DogLogic } from './dog-logic.js';
 import { PeopleLogic } from './people-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SeasonLogic } from './season-logic.js';
@@ -576,7 +575,8 @@ mixin(
           at: !!a.actNow,
         }))
         .filter(a => a.act !== 'wc');
-      DogLogic.step(this.dogs, w, dt);
+      // (with a kennel or without: web/office-critters-sync.js)
+      this.dogsStep(w, dt);
       this.stepPrints(dt, w);
     }
     // Footprints in lying snow (SnowLogic): whoever walks the lawn, person or dog, leaves one every half tile.

@@ -631,8 +631,8 @@ function drawBirds(ctx, g, P, life) {
 
 // Everything that moves or glows, over the baked island. PG is the island projection, t seconds, env the frame's
 // {df, fx, reduced, col, snow?, season?} (col: SkyLogic.skyColors, for the mist; season: SeasonLogic's key, whose
-// look freezes the water and the falls in winter and leans the vines on the autumn breeze).
-function drawLife(ctx, island, PG, t, env) {
+// look freezes the water and the falls in winter and leans the vines on the autumn breeze); birds false: no flock.
+function drawLife(ctx, island, PG, t, env, birds = true) {
   const look = SeasonLogic.look(env.season),
     frozen = look.frozen,
     g = geometry(island, PG),
@@ -675,7 +675,7 @@ function drawLife(ctx, island, PG, t, env) {
   drawFlies(ctx, g, life, frozen ? 0 : clamp01((0.3 - df) / 0.1), still);
   ctx.imageSmoothingEnabled = smooth;
   // the birds sit out heavy rain and storms
-  if (!still && fx.rain < 0.5 && fx.storm < 0.3) drawBirds(ctx, g, P, life);
+  if (birds && !still && fx.rain < 0.5 && fx.storm < 0.3) drawBirds(ctx, g, P, life);
 }
 
 // for the /assets catalogue (web/assets-cat-animals.js): the flock and the fireflies on their own; the main fall for

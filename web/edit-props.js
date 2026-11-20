@@ -1,12 +1,15 @@
 // The builder's item panel (docs/specs/2026-11-20-island-builder-design.md §3.3, §7): what the selection can change.
 // One item: its shape (the pieces that take their look from their tile: the shape tile s, as /assets finds one per
 // look), its colours (one row per axis of def.colors, the first swatch today's), flip (off when the definition does
-// not flip), delete. Several: flip, delete. Nothing: no panel (the animals' panel comes with Task 17). Every change is
-// one command (EditState prop, flip, delete). React elements through h(); the state is the office's (host.edit).
+// not flip), delete. Several: flip, delete. Nothing: the animals (0-3 dogs, 0-2 polar bears, the birds on or off;
+// the bears at 0, and only 0 to choose, while the island has no igloo, which the panel says). Every change is one
+// command (EditState prop, flip, delete, critters). React elements through h(); the state is the office's (host.edit).
 //   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
 //                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
 //                         shapes: [{ i, s }], shape }   fixed: an event's piece (it stays on its cell, no restyle);
 //                     cur the axis's colour index now (0: today's); shape the index of the shape shown (-1: none)
+//   EditProps.animals(state) -> { dogs, bears, birds, needIgloo, max: { dogs, bears } }: the draft's animals, and
+//                     whether its build has no igloo (built.critters.why.bears 'need-igloo')
 //   EditProps.panel(host, { thumb })  the panel, or null; the same element while nothing it shows changed; its
 //                     picture the item as it stands (its colours, its shape tile: web/edit-thumb.js)
 //   EditProps.axisName(d, i, n) / colourName(d, i, j)  what axis i of d's colours paints, what its colour j is called
@@ -119,6 +122,20 @@ function colourName(d, i, j) {
   return k ? COLOUR[k]() : tr('build.props.colorN', { n: String(j + 1) });
 }
 
+// The animals' panel (nothing selected): the draft's counts, held to Catalog.ANIMALS.
+function animals(s) {
+  const c = s.draft.critters || {},
+    A = Catalog.ANIMALS,
+    why = s.built && s.built.critters ? s.built.critters.why.bears : null;
+  return {
+    dogs: c.dogs || 0,
+    bears: c.bears || 0,
+    birds: !!c.birds,
+    needIgloo: why === 'need-igloo',
+    max: { dogs: A.dog, bears: A.bear },
+  };
+}
+
 const label = text => h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, text);
 const small = (text, onClick, off = false) =>
   h(
@@ -135,6 +152,72 @@ const small = (text, onClick, off = false) =>
 function colourPatch(m, i, j) {
   const c = m.colours.map(a => (a.i === i ? j : a.cur));
   return c.every(v => v === 0) ? null : c;
+}
+
+// A row of count buttons 0..max, the one now pressed; off(n): that one disabled.
+function counts(kind, max, now, pick, off = () => false) {
+  const out = [];
+  for (let n = 0; n <= max; n++) {
+    const on = n === now,
+      no = off(n);
+    out.push(
+      h(
+        'button',
+        {
+          key: n,
+          className: 'btn' + (on ? ' btn-active' : ''),
+          'data-critter': kind + ':' + n,
+          'aria-pressed': on,
+          disabled: no,
+          onClick: () => pick(n),
+          style: {
+            minWidth: 26,
+            padding: '3px 6px',
+            fontSize: 11,
+            opacity: no ? 0.4 : 1,
+            cursor: no ? 'default' : 'pointer',
+          },
+        },
+        String(n),
+      ),
+    );
+  }
+  return h('div', { key: kind, style: { display: 'flex', gap: 4 } }, out);
+}
+function animalsBody(host, a) {
+  const set = patch => host.buildDo({ type: 'critters', patch });
+  return [
+    label(tr('build.critters.dogs')),
+    counts('dogs', a.max.dogs, a.dogs, n => set({ dogs: n })),
+    label(tr('build.critters.bears')),
+    // with no igloo the island has none (0 shown) and only 0 may be chosen; the document keeps its count, so the
+    // bears come back with an igloo
+    counts(
+      'bears',
+      a.max.bears,
+      a.needIgloo ? 0 : a.bears,
+      n => set({ bears: n }),
+      n => a.needIgloo && n > 0,
+    ),
+    a.needIgloo
+      ? h(
+          'div',
+          { key: 'igloo', role: 'note', style: { fontSize: 10, color: '#ffd166' } },
+          tr('build.critters.needIgloo'),
+        )
+      : null,
+    h(
+      'label',
+      { key: 'birds', style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, cursor: 'pointer' } },
+      h('input', {
+        type: 'checkbox',
+        checked: a.birds,
+        'data-critter': 'birds',
+        onChange: () => set({ birds: !a.birds }),
+      }),
+      tr('build.critters.birds'),
+    ),
+  ];
 }
 
 function body(host, m, thumb) {
@@ -249,21 +332,20 @@ const PANEL = {
 function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = {}) {
   const s = host.edit;
   if (!s) return null;
-  const lang = tr('build.props'),
+  const lang = tr('build.props') + tr('build.critters'),
     c = host.propsEl;
   if (c && c.sel === s.sel && c.draft === s.draft && c.look === host.look && c.lang === lang) return c.el;
-  const m = model(s);
-  const el =
-    m.kind === 'none'
-      ? null
-      : h(
-          'div',
-          { role: 'region', 'aria-label': lang, style: PANEL },
-          h('div', { style: { fontSize: 10, color: '#ffd166' } }, lang),
-          ...body(host, m, thumb),
-        );
+  const m = model(s),
+    none = m.kind === 'none',
+    name = none ? tr('build.critters') : tr('build.props');
+  const el = h(
+    'div',
+    { role: 'region', 'aria-label': name, style: PANEL },
+    h('div', { style: { fontSize: 10, color: '#ffd166' } }, name),
+    ...(none ? animalsBody(host, animals(s)) : body(host, m, thumb)),
+  );
   host.propsEl = { sel: s.sel, draft: s.draft, look: host.look, lang, el };
   return el;
 }
 
-export const EditProps = { model, panel, axisName, colourName, WIDTH };
+export const EditProps = { model, animals, panel, axisName, colourName, WIDTH };

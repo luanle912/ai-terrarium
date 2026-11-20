@@ -18,6 +18,7 @@ import {
 } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { ItemPaint } from './item-paint.js';
+import './office-critters-sync.js';
 
 const NIGHT = '#0d1322',
   SNOW = ['#aebbd0', '#d3dbe7', '#eef2f8', '#fbfcfe'],
@@ -86,14 +87,15 @@ mixin(
   class {
     // The dogs' and the critters' worlds hold a copy of the scene's places (DOG_PLACES, CRITTER_PLACES, spread in when
     // each was made): copied again once the scene is a new one (web/office-scene.js adopt). Called first by stepDogs
-    // and stepCritters. The dogs, critters and bears themselves stay where they are: phase 1 adopts the same layout
-    // (TODO phase 2: a layout that moves the kennels, the den or the lawn sends them home).
+    // and stepCritters. The dogs and the bears then follow the scene's animals, kennels and lawn (syncCritters,
+    // web/office-critters-sync.js); the critters stay where they are.
     seePlaces() {
       const of = currentScene();
       if (this.placesOf === of) return;
       this.placesOf = of;
       Object.assign(this.dogWorld, DOG_PLACES);
       if (this.critterWorld) Object.assign(this.critterWorld, CRITTER_PLACES);
+      if (this.syncCritters) this.syncCritters();
       this.dogGround(); // while the bears are out, the dogs keep to the winter lawn (stepBears)
     }
     // The dogs' lawn, their walk list and drinking spots: the winter ones while the bears are out.
@@ -109,7 +111,8 @@ mixin(
       let w = this.bearWorld;
       if (!w) {
         w = this.bearWorld = { bears: false, igloo: false, night: false, calm: false, now: 0, rand: Math.random };
-        this.bears = PolarBears.create(BEARS);
+        // (as many as the island asks for, and made again with its igloo: syncCritters)
+        if (!this.bears) this.bears = PolarBears.create(BEARS);
       }
       const look = this.look;
       w.bears = !!look && look.extras.has('bear');

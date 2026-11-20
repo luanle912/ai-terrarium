@@ -37,6 +37,7 @@
 //                       draft is still the state's: the draft the save sent)
 //   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
+//   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
 //   reset { how: 'clear' }  asks; confirmYes: LayoutOps.clear (every piece the editor may remove), a command
 // A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
 // whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
@@ -321,6 +322,8 @@ function reduce(s, a) {
       return dup(s);
     case 'prop':
       return s.sel.length ? commit(s, doc => s.sel.reduce((d, id) => LayoutOps.setItem(d, id, a.patch), doc)) : s;
+    case 'critters':
+      return commit(s, doc => LayoutOps.setCritters(doc, a.patch));
     case 'select': {
       const has = new Set(s.draft.items.map(it => it.id)),
         sel = (a.ids || []).filter(id => has.has(id));

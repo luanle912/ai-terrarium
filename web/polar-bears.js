@@ -141,9 +141,10 @@ function step(list, L, w, dt) {
   w.now += dt;
   const away = !w.bears || !L.zone.length;
   for (const b of list) b.away = away;
-  if (away || w.calm || list.length < 2) return;
+  if (away || w.calm || !list.length) return;
   mother(list[0], L, w, dt);
-  cub(list[1], list[0], L, w, dt);
+  // one bear (the island asks for one: web/office-critters-sync.js) is the mother alone
+  if (list.length > 1) cub(list[1], list[0], L, w, dt);
 }
 
 // Which sprite to show: { frame, flip }. A walking bear steps along with the distance it covers.

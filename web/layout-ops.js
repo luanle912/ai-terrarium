@@ -28,7 +28,7 @@
 //                     host (on[0]), top.full when it has none; ids are the selected items' copies, in order
 //   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
-//                     field left out stays
+//                     field left out stays; nothing changed: doc itself
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size; nextId
 //                     never goes down
 //   clear(doc)        doc: every item removeItems may remove gone (and the pieces on them); what stays is the
@@ -382,6 +382,8 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
     bears: count(bears, A.bear, 'bears'),
     birds: birds === undefined ? (was.birds ?? false) : A.bird > 0 && bool(birds),
   };
+  // nothing changed: the same document (no command)
+  if (doc.critters && ['dogs', 'bears', 'birds'].every(k => critters[k] === was[k])) return doc;
   return { ...doc, critters };
 }
 

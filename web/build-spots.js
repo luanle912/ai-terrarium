@@ -1,14 +1,14 @@
 // What the items offer people (docs/specs/2026-11-20-island-builder-design.md §5.1): the blocks' own layouts, the
 // seats at the desks, the idle spots and the table of device lights, worked out from a layout's items. Pure: no DOM,
 // no canvas, no React; the server can load it.
-//   BuildSpots.blocks(items, island, wall, issues, own)  { SMOKE, WC, DOG_HOUSES, igloo, rects, extra }: each
-//                       block's logic (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo) called with the
-//                       rectangle of its item's anchor and its definition's size (spec 11). A block with no item: in
-//                       the default (own false) the land's place stands in (issue block.missing); in the user's own
-//                       document (own) there is none: no smoking corner (SMOKE is NO_SMOKE: no pad, no spots,
-//                       x null), no igloo (igloo null: no bears, web/polar-bears.js). The restroom always stands (in
-//                       phase 2 it cannot be removed: LayoutOps def.fixed), the land's place for a document without
-//                       one
+//   BuildSpots.blocks(items, island, wall, issues, own)  { SMOKE, WC, DOG_HOUSES, kennelIds, igloo, rects, extra }:
+//                       each block's logic (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo)
+//                       called with the rectangle of its item's anchor and its definition's size (spec 11). A block
+//                       with no item: in the default (own false) the land's place stands in (issue block.missing); in
+//                       the user's own document (own) there is none: no smoking corner (SMOKE is NO_SMOKE: no pad,
+//                       no spots, x null). No igloo item, in either: igloo null, no bears (web/polar-bears.js). The
+//                       restroom always stands (in phase 2 it cannot be removed: LayoutOps def.fixed), the land's
+//                       place for a document without one. kennelIds: each kennel's item id, in DOG_HOUSES' order
 //   BuildSpots.NO_SMOKE  the smoking corner of an island without one
 //   BuildSpots.seats(items)          [{ key, item, tile, pt }]: the desks' seats
 //   BuildSpots.spots(items, parts)   { spots: [{ key, ...IDLE_SPOTS' shape }], idle: IDLE_SPOTS }: the spots, in
@@ -79,11 +79,14 @@ function blocks(items, island, wall, issues, own = false) {
       const y = it.y + 0.5;
       return { x: it.x, y, door: [it.x + 1, it.y], front: [it.x + 1, y] };
     });
+  // each kennel's item id, in DOG_HOUSES' order: a dog keeps its kennel by it across layouts (office-critters-sync.js)
+  const kennelIds = items.filter(p => p.def.id === 'block.kennel').map(({ it }) => it.id);
+  // the bears live only by an igloo item: none, no bears (no stand-in place, in the default either)
   const ig = one(items, 'igloo', issues, extra);
-  if (!ig && !own) issues.push({ code: 'block.missing', id: null, why: 'no igloo: the bears keep to the back lawn' });
-  const igloo = ig ? [ig.it.x, ig.it.y] : own ? null : [7, -10];
+  if (!ig && !own) issues.push({ code: 'block.missing', id: null, why: 'no igloo: no bears' });
+  const igloo = ig ? [ig.it.x, ig.it.y] : null;
   const kennels = DOG_HOUSES.map(h => ({ x: h.x, y: fl(h.y), w: 1, h: 1 }));
-  return { SMOKE, WC, DOG_HOUSES, igloo, rects: { smoke, wc, kennels }, extra };
+  return { SMOKE, WC, DOG_HOUSES, kennelIds, igloo, rects: { smoke, wc, kennels }, extra };
 }
 
 // A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; its prop the piece's own

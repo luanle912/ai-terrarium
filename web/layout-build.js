@@ -31,6 +31,9 @@
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
 //   places  { stand }: where people with no desk stand to work (web/build-stand.js)
+//   critters  { dogs, bears, birds, why: { bears } }: the animals the document asks for (its critters), each held to
+//           Catalog.ANIMALS; with no igloo item no bears (bears 0, why.bears 'need-igloo', else null). legacy.critters
+//           and legacy.kennelIds (each kennel's item id, DOG_HOUSES' order) too: web/office-critters-sync.js
 //   draw    the drawing order, a graph over the items' rectangles (web/build-order.js): nodes, pos, slot, issues
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //           (a size other than 'm' is one: the island is built medium)
@@ -246,6 +249,18 @@ function place(layout, on, issues, own, hidden) {
   return out;
 }
 
+// The animals a document asks for, as its scene has them (built.critters above).
+function crittersOf(c, igloo) {
+  const A = Catalog.ANIMALS,
+    n = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+  return Object.freeze({
+    dogs: n(c && c.dogs, A.dog),
+    bears: igloo ? n(c && c.bears, A.bear) : 0,
+    birds: A.bird > 0 && !!c && c.birds === true,
+    why: Object.freeze({ bears: igloo ? null : 'need-igloo' }),
+  });
+}
+
 function build(layout, { events, own = false, prev = null } = {}) {
   const on = new Set(events || []),
     issues = [],
@@ -361,6 +376,10 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'holiday', { value: HOLIDAY });
   // whether the document is the user's own: then the event's pieces stand only as its items (SceneLayout.stands)
   Object.defineProperty(legacy, 'own', { value: own });
+  // the animals, and each kennel's item id (a dog keeps its kennel by it: web/office-critters-sync.js)
+  const critters = crittersOf(layout.critters, blocks.igloo);
+  Object.defineProperty(legacy, 'critters', { value: critters });
+  Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
   const revs = { all: rev, land: LANDS.get(lk), shell: rev, items: rev, nav: rev };
   REVS.set(legacy, revs);
@@ -378,6 +397,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     seats,
     spots,
     places: { stand },
+    critters,
     props,
     draw,
     issues,

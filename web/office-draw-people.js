@@ -563,13 +563,16 @@ mixin(
       const { ctx, th, rect } = G,
         p = DogLogic.pose(d, t),
         f = DogSprites.frame(d.breed, p.frame),
-        img = this.dogSprite(d.breed, p.frame, dfB, snB, G.look.of('dog.costume'));
+        img = this.dogSprite(d.breed, p.frame, dfB, snB, G.look.of('dog.costume')),
+        // coming or going (web/office-critters-sync.js): the shadow and the dog fade
+        fade = d.fade !== undefined;
       let [sx, sy] = PG(d.x, d.y);
       sx = Math.round(sx);
       sy = Math.round(sy);
       const top = sy - f.h - p.dy,
         dir = p.flip ? -1 : 1,
         nose = sx + dir * (f.w - f.ax - 1);
+      if (fade) ctx.globalAlpha = d.fade;
       ctx.fillStyle = th.shadow;
       ctx.beginPath();
       ctx.ellipse(sx, sy, Math.ceil(f.w / 2) - 1, 2, 0, 0, Math.PI * 2);
@@ -582,6 +585,7 @@ mixin(
         ctx.drawImage(img, -f.ax, top - img.pad);
         ctx.restore();
       } else ctx.drawImage(img, sx - f.ax, top - img.pad);
+      if (fade) ctx.globalAlpha = 1;
       if (d.act === 'drink' && !d.path.length)
         for (let k = 0; k < 2; k++) {
           const q = (t * 0.7 + k * 0.5 + d.id * 0.3) % 1;
