@@ -3,9 +3,11 @@
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
 
-// Exports that are functions or interface constants (labels, palettes, themes), not layout.
+// Exports that are functions or interface constants (labels, palettes, themes), not layout; adopt and currentScene are
+// the facade's own functions (phase 1), left out so that the frozen list of skipped functions stays as it was.
 export const NOT_DATA = new Set([
   'h', 'REAL_WEATHER_EVERY_MS', 'WEATHER_LABEL', 'WEATHER_PREVIEW', 'ACT_TXT', 'DEPT_PAL', 'SIM_DEPTS', 'THEMES',
+  'adopt', 'currentScene',
 ])
 
 // Functions are skipped (their names go to `skipped`); NaN and the infinities become strings; Set and Map keep order.
