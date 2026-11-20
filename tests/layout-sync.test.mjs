@@ -351,3 +351,16 @@ test('a duplicated tab (same id in its copied sessionStorage) takes a fresh id; 
   await LayoutSync.tabReady(a2)
   assert.equal(LayoutSync.tab(a2), id)
 })
+
+test("the GET's notice (a file reset or migrated) is handed to onNotice once per page, not on every GET", async () => {
+  const told = []
+  const host = { layoutAdopted() {} }
+  const answers = [{ rev: 0, layout: null, notice: 'reset-bad' }, { rev: 1, layout: null, notice: 'reset-bad' }]
+  const fetch = async () => ({ ok: true, status: 200, json: async () => answers.shift() })
+  LayoutSync.start(host, { adopt() {}, fetch, warn() {}, onNotice: n => told.push(n) })
+  LayoutSync.receive(host, { layoutRev: 0 }, URL_)
+  await settle()
+  LayoutSync.receive(host, { layoutRev: 1 }, URL_)
+  await settle()
+  assert.deepEqual(told, ['reset-bad'])
+})

@@ -1,0 +1,221 @@
+// The builder's item panel (docs/specs/2026-11-20-island-builder-design.md §3.3, §7): what the selection can change.
+// One item: its shape (the pieces that take their look from their tile: the shape tile s, as /assets finds one per
+// look), its colours (one row per axis of def.colors, the first swatch today's), flip (off when the definition does
+// not flip), delete. Several: flip, delete. Nothing: no panel (the animals' panel comes with Task 17). Every change is
+// one command (EditState prop, flip, delete). React elements through h(); the state is the office's (host.edit).
+//   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
+//                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
+//                         shapes: [{ i, s }], shape }   fixed: an event's piece (it stays on its cell, no restyle);
+//                     cur the axis's colour index now (0: today's); shape the index of the shape shown (-1: none)
+//   EditProps.panel(host, { thumb })  the panel, or null; the same element while nothing it shows changed
+import { tr } from './i18n.js';
+import { Catalog } from './catalog.js';
+import { CatalogNames } from './catalog-names.js';
+import { EditInventory } from './edit-inventory.js';
+import { hash } from './island-land.js';
+import { h } from './office-scene.js';
+
+// The looks a tile gives (the painters' own hashes, web/island-art.js and island-art-season.js; the same tiles as the
+// /assets page's axes), and the first tile in 0..59 that gives each.
+const LOOKS = {
+  tree: [0, 1, 2].map(
+    i => (x, y) =>
+      Math.floor(hash(x, y, 190) * 3) === i &&
+      hash(x, y, 180) > 0.5 === (i !== 1) &&
+      hash(x, y, 160) > 0.5 === (i === 1),
+  ),
+  bush: ['big', 'small', 'big-berries', 'small-berries'].map(
+    l => (x, y) => hash(x, y, 41) > 0.5 === l.startsWith('big') && hash(x, y, 43) > 0.6 === l.endsWith('berries'),
+  ),
+  mushroom: ['red-pair', 'red-one', 'brown-pair', 'brown-one'].map(
+    l => (x, y) => hash(x, y, 45) > 0.4 === l.startsWith('red') && hash(x, y, 47) > 0.45 === l.endsWith('pair'),
+  ),
+  rock: [false, true].map(big => (x, y) => hash(x, y, 49) > 0.5 === big),
+};
+const TILES = new Map(); // def id -> [[x, y]] (found once)
+function tilesOf(id) {
+  if (!LOOKS[id]) return null;
+  if (!TILES.has(id))
+    TILES.set(
+      id,
+      LOOKS[id].map(ok => {
+        for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) if (ok(x, y)) return [x, y];
+        return [0, 0];
+      }),
+    );
+  return TILES.get(id);
+}
+
+function model(s) {
+  const sel = s.sel;
+  if (!sel.length) return { kind: 'none' };
+  const its = s.draft.items.filter(it => sel.includes(it.id));
+  if (!its.length) return { kind: 'none' };
+  if (its.length > 1)
+    return {
+      kind: 'many',
+      n: its.length,
+      flip: { off: its.every(it => (Catalog.get(it.d)?.flip ?? 'none') === 'none') },
+    };
+  const it = its[0],
+    def = Catalog.get(it.d);
+  if (!def) return { kind: 'none' };
+  const fixed = !!def.event || !def.movable,
+    tiles = fixed ? null : tilesOf(def.id),
+    [tx, ty] = it.s || [it.x, it.y];
+  return {
+    kind: 'one',
+    it,
+    def,
+    fixed,
+    flip: { on: !!it.f, off: fixed || def.flip === 'none' },
+    colours: fixed ? [] : def.colors.map((list, i) => ({ i, list, cur: (it.c && it.c[i]) || 0 })),
+    shapes: tiles ? tiles.map((t, i) => ({ i, s: t })) : [],
+    shape: tiles ? LOOKS[def.id].findIndex(ok => ok(tx, ty)) : -1,
+  };
+}
+
+const label = text => h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, text);
+const small = (text, onClick, off = false) =>
+  h(
+    'button',
+    {
+      className: 'btn',
+      disabled: off,
+      onClick,
+      style: { padding: '3px 8px', fontSize: 11, opacity: off ? 0.5 : 1, cursor: off ? 'default' : 'pointer' },
+    },
+    text,
+  );
+// the colour choice with axis i at j (null: today's on every axis)
+function colourPatch(m, i, j) {
+  const c = m.colours.map(a => (a.i === i ? j : a.cur));
+  return c.every(v => v === 0) ? null : c;
+}
+
+function body(host, m, thumb) {
+  const act = a => () => host.buildDo(a);
+  if (m.kind === 'many')
+    return [
+      h('strong', { key: 'n' }, tr('build.props.many', { n: String(m.n) })),
+      h(
+        'div',
+        { key: 'b', style: { display: 'flex', gap: 6 } },
+        small(tr('build.flip'), act({ type: 'flip' }), m.flip.off),
+        small(tr('build.delete'), act({ type: 'delete' })),
+      ),
+    ];
+  const { def, it } = m,
+    url = thumb(def, it.s || null),
+    out = [
+      h(
+        'div',
+        { key: 'h', style: { display: 'flex', alignItems: 'center', gap: 6 } },
+        url ? h('img', { src: url, alt: '', width: 48, height: 33, style: { imageRendering: 'pixelated' } }) : null,
+        h('strong', null, CatalogNames.name(def.id)),
+      ),
+    ];
+  if (m.fixed) out.push(h('div', { key: 'f', style: { fontSize: 10, color: '#ffd166' } }, tr('rules.event.fixed')));
+  if (m.shapes.length)
+    out.push(
+      label(tr('build.props.style')),
+      h(
+        'div',
+        { key: 's', style: { display: 'flex', flexWrap: 'wrap', gap: 3 } },
+        m.shapes.map(o => {
+          const pic = thumb(def, o.s),
+            on = o.i === m.shape;
+          return h(
+            'button',
+            {
+              key: o.i,
+              className: 'btn' + (on ? ' btn-active' : ''),
+              'data-shape': o.i,
+              'aria-pressed': on,
+              title: tr('build.props.shape', { n: String(o.i + 1) }),
+              onClick: act({ type: 'prop', patch: { s: o.s } }),
+              style: { padding: 1, outline: on ? '2px solid #ffd166' : 'none' },
+            },
+            pic
+              ? h('img', { src: pic, alt: '', width: 40, height: 28, style: { imageRendering: 'pixelated' } })
+              : String(o.i + 1),
+          );
+        }),
+      ),
+    );
+  for (const ax of m.colours)
+    out.push(
+      label(m.colours.length > 1 ? tr('build.props.colorN', { n: String(ax.i + 1) }) : tr('build.props.color')),
+      h(
+        'div',
+        { key: 'c' + ax.i, style: { display: 'flex', gap: 4 } },
+        ax.list.map((col, j) =>
+          h('button', {
+            key: j,
+            'data-swatch': j,
+            'aria-pressed': j === ax.cur,
+            'aria-label': col,
+            title: j === 0 ? tr('build.props.today') : col,
+            onClick: act({ type: 'prop', patch: { c: colourPatch(m, ax.i, j) } }),
+            style: {
+              width: 22,
+              height: 22,
+              padding: 0,
+              cursor: 'pointer',
+              background: col,
+              border: j === ax.cur ? '2px solid #ffd166' : '2px solid var(--border)',
+            },
+          }),
+        ),
+      ),
+    );
+  out.push(
+    h(
+      'div',
+      { key: 'b', style: { display: 'flex', gap: 6, marginTop: 4 } },
+      small(tr('build.flip') + (m.flip.on ? ' ✓' : ''), act({ type: 'flip' }), m.flip.off),
+      small(tr('build.delete'), act({ type: 'delete' })),
+    ),
+  );
+  return out;
+}
+
+const PANEL = {
+  position: 'absolute',
+  zIndex: 100,
+  top: 10,
+  right: 10,
+  width: 200,
+  background: 'var(--surface)',
+  border: '2px solid var(--border)',
+  color: 'var(--fg)',
+  fontSize: 12,
+  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
+  padding: 8,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  maxHeight: 'calc(100% - 72px)',
+  overflowY: 'auto',
+};
+function panel(host, { thumb = (def, s) => EditInventory.thumb(host, def, s) } = {}) {
+  const s = host.edit;
+  if (!s) return null;
+  const lang = tr('build.props'),
+    c = host.propsEl;
+  if (c && c.sel === s.sel && c.draft === s.draft && c.look === host.look && c.lang === lang) return c.el;
+  const m = model(s);
+  const el =
+    m.kind === 'none'
+      ? null
+      : h(
+          'div',
+          { role: 'region', 'aria-label': lang, style: PANEL },
+          h('div', { style: { fontSize: 10, color: '#ffd166' } }, lang),
+          ...body(host, m, thumb),
+        );
+  host.propsEl = { sel: s.sel, draft: s.draft, look: host.look, lang, el };
+  return el;
+}
+
+export const EditProps = { model, panel };

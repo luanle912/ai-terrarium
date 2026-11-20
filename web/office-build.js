@@ -128,6 +128,11 @@ function unfadePeople(o) {
   if (f) f.remove();
 }
 
+// What the toolbar shows of the piece being placed: its definition and why it may not go where the pointer is (a
+// string per cell is no allocation: the code is the issue's own).
+const placeKey = s =>
+  s.tool !== 'place' || !s.placing ? null : s.placing.ok === false && s.placing.why ? s.placing.why.code : s.placing.d;
+
 // The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
 const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
 const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
@@ -266,14 +271,21 @@ mixin(
         k.l === list &&
         k.on === this.building &&
         k.h === !!(s.hover && s.hover.lock) &&
-        k.w === ((s.drag && s.drag.why) || null)
+        k.w === ((s.drag && s.drag.why) || null) &&
+        k.sel === s.sel &&
+        k.v === s.view &&
+        k.pl === placeKey(s)
       )
         return;
       this.buildUiKey = s
         ? { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm, g: s.view.grid, i: s.issues }
         : {};
       Object.assign(this.buildUiKey, { b: busy, a: ask, n: note, l: list, on: this.building });
-      if (s) Object.assign(this.buildUiKey, { h: !!(s.hover && s.hover.lock), w: (s.drag && s.drag.why) || null });
+      if (s)
+        Object.assign(this.buildUiKey, {
+          ...{ h: !!(s.hover && s.hover.lock), w: (s.drag && s.drag.why) || null },
+          ...{ sel: s.sel, v: s.view, pl: placeKey(s) },
+        });
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }
     buildSay(key, args = null) {

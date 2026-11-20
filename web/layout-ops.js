@@ -22,6 +22,10 @@
 //                     field left out stays
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size; nextId
 //                     never goes down
+//   clear(doc)        doc: every item removeItems may remove gone (and the pieces on them); what stays is the
+//                     land's fixed part (doors, pieces on edges, the restroom, the stairs, scenery, blockers), the
+//                     floors, walls, paths, cover and animals: the builder's "clear all", a document Done can save in
+//                     phase 2 (a blank one cannot: its office floors and scenery are the land's until phase 3/4)
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why
 // Ids are never reused within a document: nextId only grows, and a new id skips any id the document already holds.
 import { Catalog } from './catalog.js';
@@ -290,6 +294,22 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
   return { ...doc, critters };
 }
 
+function clear(doc) {
+  const ok = it => {
+    try {
+      removable(it);
+      return true;
+    } catch (e) {
+      if (e instanceof OpError) return false;
+      throw e;
+    }
+  };
+  const gone = new Set(doc.items.filter(ok).map(it => it.id));
+  if (!gone.size) return doc;
+  const items = doc.items.filter(it => !gone.has(it.id) && !(Array.isArray(it.on) && it.on.some(h => gone.has(h))));
+  return { ...doc, items };
+}
+
 // A third argument ({ events }) is taken and left: a user's default never holds an event's pieces (the plan's decision
 // for "back to default"). The default is made once, as JSON (make() takes ~10 ms): every reset parses its own copy.
 let defaultJson = null;
@@ -303,5 +323,5 @@ function reset(doc, kind) {
 }
 
 // prettier-ignore
-export const LayoutOps = { addItem, moveItems, flipItems, removeItems, duplicate, setItem, setCritters, reset, OpError,
-  CODES };
+export const LayoutOps = { addItem, moveItems, flipItems, removeItems, duplicate, setItem, setCritters, reset, clear,
+  OpError, CODES };

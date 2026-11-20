@@ -8,8 +8,8 @@
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
 //   'place', placing: { d, f, c, to, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind: 'move' |
-//   'box', from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light }, dirty,
-//   status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
+//   'box', from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'clear' | 'cancel', view: { grid, light },
+//   dirty, status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
 //   ids the selection it adds to (Shift), else []
 // Actions ({ type, ... }):
@@ -26,6 +26,9 @@
 //                       confirmYes does it (default, blank: LayoutOps.reset, a command; cancel: back to the base, the
 //                       history gone, closed 'cancel'); confirmNo; view { patch }; saved { draft } (dirty false when
 //                       draft is still the state's: the draft the save sent)
+//   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
+//   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
+//   reset { how: 'clear' }  asks; confirmYes: LayoutOps.clear (every piece the editor may remove), a command
 // A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
 // whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
 // built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
@@ -188,11 +191,11 @@ function flip(s) {
 
 function confirmYes(s) {
   const how = s.confirm;
-  if (how === 'default' || how === 'blank')
+  if (how === 'default' || how === 'blank' || how === 'clear')
     return {
       ...commit(
-        s,
-        doc => LayoutOps.reset(doc, how),
+        { ...s, tool: 'select', placing: null },
+        doc => (how === 'clear' ? LayoutOps.clear(doc) : LayoutOps.reset(doc, how)),
         () => [],
       ),
       confirm: null,
@@ -243,6 +246,17 @@ function reduce(s, a) {
         : s;
     case 'prop':
       return s.sel.length ? commit(s, doc => s.sel.reduce((d, id) => LayoutOps.setItem(d, id, a.patch), doc)) : s;
+    case 'select': {
+      const has = new Set(s.draft.items.map(it => it.id)),
+        sel = (a.ids || []).filter(id => has.has(id));
+      return { ...s, sel, tool: 'select', placing: null, drag: null, status: null };
+    }
+    case 'add':
+      return commit(
+        { ...s, tool: 'select', placing: null },
+        doc => LayoutOps.addItem(doc, { d: a.d, x: a.x, y: a.y, f: a.f || 0 }),
+        out => [out.id],
+      );
     case 'undo':
       return travel(s, 'past', 'future');
     case 'redo':

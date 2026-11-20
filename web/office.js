@@ -43,6 +43,12 @@ export function frameWarn(was, e, now, warn = console.warn) {
   warn('terrarium: a frame failed', e);
   return { msg, at: now };
 }
+// The daylight (dayFactor), or the builder's Day / Night (edit.view.light, web/edit-ui.js) while building only.
+function dayNow(host, date) {
+  const l = host.building && host.edit ? host.edit.view.light : 'auto';
+  return l === 'day' ? 1 : l === 'night' ? 0 : dayFactor(date);
+}
+
 export class ClaudeOffice extends React.Component {
   constructor(props) {
     super(props);
@@ -337,8 +343,9 @@ export class ClaudeOffice extends React.Component {
     // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
     // (a draft of this tab's, after a reload: the builder opens again, web/office-build.js; a duplicated tab gets an id
     // of its own: the channel)
-    const onDraft = d => this.buildResume(d);
-    LayoutSync.start(this, { adopt, debug: params.has('debug'), onDraft, channel: window.BroadcastChannel });
+    const onDraft = d => this.buildResume(d),
+      onNotice = n => this.buildSay && this.buildSay('layout.notice.' + n);
+    LayoutSync.start(this, { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel });
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes
@@ -428,7 +435,7 @@ export class ClaudeOffice extends React.Component {
       seasonPreview: this.seasonPreview,
       eventChoice: this.eventChoice,
       eventPreview: this.eventPreview,
-      df: dayFactor(date),
+      df: dayNow(this, date),
       snow: this.snowShown || 0,
     });
     this.look = Theme.resolve(this.moment);
@@ -531,7 +538,7 @@ export class ClaudeOffice extends React.Component {
     return this.season !== 'default';
   }
   get theme() {
-    const f = dayFactor();
+    const f = dayNow(this);
     if (f <= 0) return Object.assign({ _day: 0 }, THEMES.night);
     if (f >= 1) return Object.assign({ _day: 1 }, THEMES.day);
     return lerpTheme(f);
@@ -597,7 +604,7 @@ export class ClaudeOffice extends React.Component {
     this.eventNow();
     const reduced = !!(this.reducedMq && this.reducedMq.matches),
       fx = EventLogic.weather(SkyLogic.weatherFx(this.wx, now), this.state.weatherMode === 'off' ? null : this.look),
-      df = dayFactor();
+      df = dayNow(this);
     // Winter keeps at least its own snow on the lawn, the roofs and the mountain whatever the weather. The snow an
     // event brought melts within seconds once it ends, unless it is snowing (meltUntil, web/office-look.js).
     const season = this.seasonNow();

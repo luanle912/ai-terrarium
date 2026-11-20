@@ -7,9 +7,10 @@
 // server's was used.
 // A document the page cannot use (newer, broken, or whose build throws) is never shown and never stops the page: the
 // default island stands in, and the console says why once for that revision.
-//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage, onDraft, channel })  host.layoutSync: what was seen
-//                     and asked; storage the tab's sessionStorage (tests); onDraft(draft) is handed the draft a
-//                     GET /api/layout answers with (the builder opens again its own on a reload); channel a
+//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage, onDraft, onNotice, channel })  host.layoutSync: what
+//                     was seen and asked; storage the tab's sessionStorage (tests); onDraft(draft) is handed the draft
+//                     a GET /api/layout answers with (the builder opens again its own on a reload); onNotice(notice)
+//                     the GET's notice ('reset-bad' | 'reset-newer' | 'migrated'), once per page each; channel a
 //                     BroadcastChannel class (the page's: guardTab below); adopt(legacy)
 //                     takes a build (web/office-scene.js adopt), host.layoutAdopted() then settles the page's people.
 //                     With debug (?debug) host.useLayout(doc) shows a document at once, for tools that must never
@@ -90,6 +91,11 @@ async function pull(host, url) {
       if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
       s.seen = j.rev;
       if (j.draft && s.onDraft) s.onDraft(j.draft);
+      // the server's notice on its file (reset-bad, reset-newer, migrated), said once per page
+      if (j.notice && s.onNotice && s.noticed !== j.notice) {
+        s.noticed = j.notice;
+        s.onNotice(j.notice);
+      }
       // null while the default stands (never a document of the server's): nothing to build again
       if (j.layout !== null || s.own) use(host, j.layout, j.rev);
     } while (s.want !== asked && s.want !== s.seen);
@@ -109,12 +115,13 @@ function receive(host, snap, url) {
 }
 
 function start(host, opts = {}) {
-  const { adopt, warn = m => console.warn(m), debug = false, storage, onDraft = null, channel = null } = opts;
+  const { adopt, warn = m => console.warn(m), debug = false, storage, onDraft = null, onNotice = null } = opts,
+    channel = opts.channel || null;
   let f = opts.fetch;
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
   host.layoutSync = { seen: null, want: null, busy: false, own: false, warned: null, retryAt: 0, tab: null };
   Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
-  Object.assign(host.layoutSync, { onDraft, ready: Promise.resolve() });
+  Object.assign(host.layoutSync, { onDraft, onNotice, ready: Promise.resolve() });
   if (debug) host.useLayout = doc => use(host, doc);
   if (channel) guardTab(host, channel);
 }

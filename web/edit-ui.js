@@ -1,58 +1,49 @@
 // What the builder shows on the page (docs/specs/2026-11-20-island-builder-design.md §7): the Build button, the
-// toolbar while building (status, Undo, Redo, Grid, Cancel, Done), the questions (throw changes away, take the lock
-// over), the server's refusal listed, and a note (the draft not saved, the lock taken). React elements through h();
-// every string through tr(). The office's builder state is read (web/office-build.js: host.edit, buildAsk,
-// buildIssues, buildNote, buildBusy, buildSaving), never kept here.
+// toolbar while building (Undo, Redo, Cancel, Done; Grid, Auto/Day/Night, Back to default, Clear all; the status
+// line, the island's counts against its limits, what keeps Done off as a list that selects the item named), the
+// inventory and the item panel (web/edit-inventory.js, web/edit-props.js), the questions (throw changes away, back
+// to default, clear all, take the lock over), the server's refusal listed, and a note (the draft not saved, the lock
+// taken, the server's notice on the layout file). React elements through h(); every string through tr(). The office's
+// builder state is read (web/office-build.js: host.edit, buildAsk, buildIssues, buildNote, buildBusy, buildSaving),
+// never kept here.
 //   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building)
 //   EditUi.bar(host)       the toolbar and its status line, while building
+//   EditUi.panels(host)    the inventory and the item panel, while building
 //   EditUi.dialog(host)    the question or the list open now, or null
 //   EditUi.note(host)      the last note (NOTE_MS), or null
-//   EditUi.issueText(q)    an issue of web/layout-rules.js as one line of the language shown
+//   EditUi.issueText(q)    an issue of web/layout-rules.js as one line of the language shown (web/edit-text.js)
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
+import { Catalog } from './catalog.js';
+import { CatalogNames } from './catalog-names.js';
+import { LayoutRules } from './layout-rules.js';
+import { EditText } from './edit-text.js';
+import { EditInventory } from './edit-inventory.js';
+import { EditProps } from './edit-props.js';
 
 const NOTE_MS = 10000;
 
-// One line per rule (the limits share theirs: the group's max says which).
-const RULE_TEXT = {
-  'fit.island': () => tr('rules.fit.island'),
-  'fit.frame': () => tr('rules.fit.frame'),
-  'fit.ground': () => tr('rules.fit.ground'),
-  'fit.overlap': () => tr('rules.fit.overlap'),
-  'fit.edge': () => tr('rules.fit.edge'),
-  'fit.surface': () => tr('rules.fit.surface'),
-  'limit.item': q => tr('rules.limit.item', { max: String((q.args && q.args.max) ?? '') }),
-  'event.fixed': () => tr('rules.event.fixed'),
-  'event.twice': () => tr('rules.event.twice'),
-  'reach.cut': () => tr('rules.reach.cut'),
-  'reach.lost': () => tr('rules.reach.lost'),
-  'build.failed': () => tr('rules.build.failed'),
-  'order.cycle': () => tr('rules.order.cycle'),
-  'order.inside': () => tr('rules.order.inside'),
-  'warn.unreached': () => tr('rules.warn.unreached'),
-  'warn.noDesk': () => tr('rules.warn.noDesk'),
-  'warn.eventHidden': () => tr('rules.warn.eventHidden'),
-  'warn.bears': () => tr('rules.warn.bears'),
-  'warn.noBench': () => tr('rules.warn.noBench'),
-  'warn.noSmoking': () => tr('rules.warn.noSmoking'),
-};
-// The notes the builder leaves (web/office-build.js buildSay), by key.
+// The notes the builder leaves (web/office-build.js buildSay), by key; the server's notice on the layout file
+// (GET /api/layout notice, web/layout-sync.js onNotice) too.
 const NOTE_TEXT = {
   'build.saveFailed': () => tr('build.saveFailed'),
   'build.draftRefused': () => tr('build.draftRefused'),
   'build.tooBig': a => tr('build.tooBig', { kb: String((a && a.kb) ?? '') }),
   'build.conflict': () => tr('build.conflict'),
   'build.taken': () => tr('build.taken'),
+  'layout.notice.reset-bad': () => tr('layout.notice.resetBad'),
+  'layout.notice.reset-newer': () => tr('layout.notice.resetNewer'),
+  'layout.notice.migrated': () => tr('layout.notice.migrated'),
 };
-const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover']);
-function issueText(q) {
-  if (!q || typeof q !== 'object') return String(q || '');
-  const f = RULE_TEXT[q.code];
-  if (f) return f(q);
-  if (LISTS.has(q.code)) return tr('rules.limit.list');
-  if (/^limit\./.test(q.code)) return tr('rules.limit.group', { max: String((q.args && q.args.max) ?? '') });
-  return tr('build.refused');
-}
+const issueText = EditText.issue;
+
+// What the limits count now (LayoutRules.counts), once per draft.
+const COUNTS = new WeakMap();
+const countsOf = doc => {
+  if (!COUNTS.has(doc)) COUNTS.set(doc, LayoutRules.counts(doc));
+  return COUNTS.get(doc);
+};
+const SHOWN = ['total', 'desk', 'plant', 'lamp'];
 
 const PANEL = {
   position: 'absolute',
@@ -92,24 +83,73 @@ function button(host) {
   );
 }
 
-// The status line: what is wrong under the pointer, else what was refused, else the save's state.
+// The status line: what is wrong under the pointer (a drag's, the piece being placed), else what was refused, else
+// what is left to fix, else the save's state.
 function statusOf(host) {
   const s = host.edit,
-    g = s.drag;
+    g = s.drag,
+    p = s.tool === 'place' ? s.placing : null;
   if (g && g.kind === 'move' && !g.ok && g.why) return [issueText(g.why), '#ff8b8f'];
+  if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), '#ff8b8f'];
   if (s.status) return [s.status.issue ? issueText(s.status.issue) : tr('build.refused'), '#ff8b8f'];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
+  if (p) return [tr('build.placeHint', { name: CatalogNames.name(p.d) }), 'var(--muted)'];
   const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject');
   if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + issueText(open[0]), '#f5a524'];
   if (host.buildBusy || host.buildSaving) return [tr('build.saving'), 'var(--muted)'];
   return [s.dirty ? tr('build.unsaved') : tr('build.draftSaved'), 'var(--muted)'];
 }
 
+// The island's counts against their limits: all items, desks, plants, lamps.
+function counts(s) {
+  const n = countsOf(s.draft);
+  return SHOWN.map(k => {
+    const max = Catalog.LIMITS[k],
+      v = n[k] || 0;
+    return h(
+      'span',
+      { key: k, style: { color: v >= max ? '#ff8b8f' : 'var(--muted)', whiteSpace: 'nowrap' } },
+      CatalogNames.limit(k) + ' ' + tr('build.count', { n: String(v), max: String(max) }),
+    );
+  });
+}
+// What keeps Done off, each a button that selects the item it names.
+function openList(host, open) {
+  return h(
+    'ul',
+    { style: { margin: 0, paddingLeft: 16, fontSize: 11, display: 'flex', flexDirection: 'column', gap: 2 } },
+    open.slice(0, 6).map((q, i) =>
+      h(
+        'li',
+        { key: i, style: { color: q.cls === 'reject' ? '#ff8b8f' : '#f5a524' } },
+        q.id
+          ? h(
+              'button',
+              {
+                className: 'btn',
+                title: tr('build.selectIt'),
+                style: { padding: '0 6px', fontSize: 11, textAlign: 'left' },
+                onClick: () => host.buildDo({ type: 'select', ids: [q.id] }),
+              },
+              issueText(q),
+            )
+          : issueText(q),
+      ),
+    ),
+  );
+}
+
+const LIGHTS = [
+  ['auto', () => tr('build.light.auto')],
+  ['day', () => tr('build.light.day')],
+  ['night', () => tr('build.light.night')],
+];
 function bar(host) {
   const s = host.edit;
   if (!host.building || !s) return null;
   const busy = !!host.buildBusy,
-    blocked = s.issues.some(q => q.cls === 'pending' || q.cls === 'reject'),
+    open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject'),
+    blocked = open.length > 0,
     [line, colour] = statusOf(host);
   return h(
     'div',
@@ -125,7 +165,8 @@ function bar(host) {
         flexDirection: 'column',
         gap: 6,
         padding: '8px 10px',
-        maxWidth: 'calc(100% - 24px)',
+        maxWidth: 'calc(100% - 500px)',
+        minWidth: 300,
       },
     },
     h(
@@ -134,16 +175,46 @@ function bar(host) {
       h('strong', { style: { color: '#ffd166', marginRight: 6, whiteSpace: 'nowrap' } }, tr('build.paused')),
       btn(tr('build.undo'), () => host.buildDo({ type: 'undo' }), { off: busy || !s.past.length, title: 'Ctrl+Z' }),
       btn(tr('build.redo'), () => host.buildDo({ type: 'redo' }), { off: busy || !s.future.length }),
+      h('span', { style: { flex: '1 1 12px' } }),
+      btn(tr('build.cancel'), () => host.leaveBuild('cancel'), { off: busy }),
+      btn(tr('build.done'), () => host.leaveBuild('done'), {
+        accent: true,
+        off: busy || blocked,
+        title: blocked ? tr('build.pending', { n: String(open.length) }) : undefined,
+      }),
+    ),
+    h(
+      'div',
+      { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
       btn(tr('build.grid'), () => host.buildDo({ type: 'view', patch: { grid: !s.view.grid } }), {
         active: s.view.grid,
       }),
+      h(
+        'span',
+        { role: 'group', 'aria-label': tr('build.light'), style: { display: 'flex', gap: 2 } },
+        LIGHTS.map(([k, name]) =>
+          h(
+            'span',
+            { key: k },
+            btn(name(), () => host.buildDo({ type: 'view', patch: { light: k } }), { active: s.view.light === k }),
+          ),
+        ),
+      ),
       h('span', { style: { flex: '1 1 12px' } }),
-      btn(tr('build.cancel'), () => host.leaveBuild('cancel'), { off: busy }),
-      btn(tr('build.done'), () => host.leaveBuild('done'), { accent: true, off: busy || blocked }),
+      btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), { off: busy }),
+      btn(tr('build.reset.blank'), () => host.buildDo({ type: 'reset', how: 'clear' }), { off: busy }),
     ),
     h('div', { role: 'status', style: { color: colour, fontSize: 11 } }, line),
+    h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11 } }, counts(s)),
+    blocked ? openList(host, open) : null,
     h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, tr('build.hint')),
   );
+}
+
+// The inventory (left) and the item panel (right), while building.
+function panels(host) {
+  if (!host.building || !host.edit) return null;
+  return [h('div', { key: 'inv' }, EditInventory.panel(host)), h('div', { key: 'props' }, EditProps.panel(host))];
 }
 
 const box = (kids, role = 'dialog') =>
@@ -170,6 +241,12 @@ const box = (kids, role = 'dialog') =>
     },
     ...kids,
   );
+// The questions: [the question, the yes]. Back to default and Clear all are undoable (said in the question).
+const CONFIRM = {
+  cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
+  default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
+  clear: [() => tr('build.confirm.blank'), () => tr('build.confirm.ok')],
+};
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 
 function dialog(host) {
@@ -182,13 +259,14 @@ function dialog(host) {
         btn(tr('build.lock.yes'), () => host.buildAnswer(true), { accent: true }),
       ),
     ]);
-  const s = host.edit;
-  if (host.building && s && s.confirm === 'cancel')
+  const s = host.edit,
+    q = host.building && s && CONFIRM[s.confirm];
+  if (q)
     return box([
-      h('span', null, tr('build.confirm.cancel')),
+      h('span', null, q[0]()),
       row(
         btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' })),
-        btn(tr('build.confirm.yes'), () => host.buildDo({ type: 'confirmYes' }), { accent: true }),
+        btn(q[1](), () => host.buildDo({ type: 'confirmYes' }), { accent: true }),
       ),
     ]);
   const list = host.buildIssues;
@@ -219,7 +297,8 @@ function note(host) {
       role: 'status',
       style: {
         ...PANEL,
-        top: host.building ? 104 : 10,
+        // while building: under the island, clear of the toolbar and the panels
+        ...(host.building ? { bottom: 16 } : { top: 10 }),
         left: '50%',
         transform: 'translateX(-50%)',
         display: 'flex',
@@ -244,4 +323,4 @@ function note(host) {
   );
 }
 
-export const EditUi = { button, bar, dialog, note, issueText, NOTE_MS };
+export const EditUi = { button, bar, panels, dialog, note, issueText, NOTE_MS };
