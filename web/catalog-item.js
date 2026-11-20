@@ -12,6 +12,8 @@
 //   parts      for layer 'block': [x, y, w, h] rectangles from the art's origin (anchor + nudge), for the drawing
 //              order (spec 4.2)
 //   entrances  for layer 'block': the cells relative to the anchor that people come in by
+//   overhang   how far (in screen columns x - y, 16 px each) the art reaches past its footprint's columns; required
+//              when that is more than half a cell (spec 4.2): the draw order (web/build-order.js) widens the node by it
 export const item = o => ({
   name: 'catalog.' + o.id,
   size: [1, 1],
@@ -33,6 +35,7 @@ export const item = o => ({
   event: null,
   parts: null,
   entrances: null,
+  overhang: 0,
   rules: [],
   movable: false,
   ...o,

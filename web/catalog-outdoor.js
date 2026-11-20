@@ -6,8 +6,17 @@ import { item } from './catalog-item.js';
 
 const outdoor = o => item({ group: 'outdoor', ...o });
 export const OUTDOOR_DEFS = [
-  // ISLAND.decor: one cell each, never walked over (SkyLogic.lawnWalk); rocks and mushrooms lie in the lawn's bake
-  outdoor({ id: 'tree', height: 40, limit: 'plant', label: 'tree.island', asset: 'plants.island-tree' }),
+  // ISLAND.decor: one cell each, never walked over (SkyLogic.lawnWalk); rocks and mushrooms lie in the lawn's bake.
+  // A tree's crown is 12 px either side of its cell's middle (TREE_EXT, web/island-art-season.js), inside the cell's
+  // own columns (16 px either side): no overhang.
+  outdoor({
+    id: 'tree',
+    height: 40,
+    limit: 'plant',
+    overhang: 0,
+    label: 'tree.island',
+    asset: 'plants.island-tree',
+  }),
   outdoor({ id: 'bush', height: 14, limit: 'plant', label: 'bush', asset: 'plants.bush' }),
   outdoor({ id: 'rock', layer: 'low', height: 6, label: 'rock', asset: 'outdoor.rock' }),
   outdoor({ id: 'mushroom', layer: 'low', height: 6, limit: 'plant', label: 'mushroom', asset: 'plants.mushroom' }),
@@ -41,8 +50,16 @@ export const OUTDOOR_DEFS = [
     // its art is new (web/build-furniture.js): today the fishing spot is a bare bank cell
     asset: 'outdoor.fishing-chair',
   }),
-  // the one-pillar pavilion in the lake, on its pillar's cell (its stepping stones are the lake's)
-  outdoor({ id: 'pavilion', ground: 'water', height: 44, label: 'pavilion', asset: 'outdoor.pavilion' }),
+  // the one-pillar pavilion in the lake, on its pillar's cell (its stepping stones are the lake's); its roof is 31 px
+  // either side of the pillar's middle (PAVILION_EXT, web/island-art-lake.js), 15 px (15/16 of a column) past the cell
+  outdoor({
+    id: 'pavilion',
+    ground: 'water',
+    height: 44,
+    overhang: 0.9375,
+    label: 'pavilion',
+    asset: 'outdoor.pavilion',
+  }),
   // the polar bears' igloo: the bears need one (spec 12.9)
   outdoor({ id: 'igloo', size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
   // a flight down from the office floor to the lawn: one tile wide, two long. Unflipped it runs down along +x (the

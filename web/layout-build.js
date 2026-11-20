@@ -13,6 +13,7 @@
 //           way people path over it (BuildGrid.nav)
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
+//   draw    the drawing order, a graph over the items' rectangles (web/build-order.js): nodes, pos, slot, issues
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //           (a size other than 'm' is one: the island is built medium)
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
@@ -36,6 +37,7 @@ import { BuildSpots } from './build-spots.js';
 import { BuildPlaces } from './build-places.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
+import { BuildOrder } from './build-order.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
 const TW = 16,
@@ -205,6 +207,16 @@ function build(layout, { events } = {}) {
   const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
   const props = BuildSpots.props(items, blocks.extra);
   for (const p of items) p.light = props.light(p.it.id);
+  const draw = BuildOrder.make({
+    items,
+    walls: layout.walls,
+    segs: shell.SEGS,
+    floors: layout.floors,
+    grid,
+    legacyZ: BuildOrder.legacyZ(items),
+  });
+  for (const { code, ids } of draw.issues)
+    issues.push({ code, id: null, why: `a ring in the drawing order: ${ids}`, ids });
   const rev = ++REV;
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
@@ -229,6 +241,7 @@ function build(layout, { events } = {}) {
     seats: BuildSpots.seats(items),
     spots,
     props,
+    draw,
     issues,
     legacy,
   };
