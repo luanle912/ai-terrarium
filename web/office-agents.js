@@ -266,7 +266,7 @@ mixin(
     }
 
     simTick() {
-      if (this.state.paused || this.isLive) return;
+      if (this.state.paused || this.isLive || this.building) return;
       const now = Date.now(),
         sp = this.speed;
       for (const a of [...this.agents]) {
@@ -372,6 +372,8 @@ mixin(
     }
 
     syncLive(snap) {
+      // while building the island stands still: the newest snapshot waits, leaveBuild applies it (web/office-build.js)
+      if (this.building) return void (this.pendingSnap = snap);
       if (snap.usage) this.usage = snap.usage;
       // The 5H / 7D limits exist only with a claude.ai plan: the server says whether one is known (lib/usage.js).
       // An older server sends no usagePlan, and the board shows as before.

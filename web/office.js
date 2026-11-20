@@ -286,7 +286,7 @@ export class ClaudeOffice extends React.Component {
       this.tickWall = wall;
       // Hidden tab: no render and no setState; only finished sub-agents still leave on time.
       if (document.visibilityState === 'hidden') {
-        this.doneSweep(wall);
+        if (!this.building) this.doneSweep(wall);
         if (this.world) for (const sc of this.world.scenes.values()) sc.doneSweep(wall);
         return;
       }
@@ -318,6 +318,7 @@ export class ClaudeOffice extends React.Component {
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+    const params = new URLSearchParams(location.search);
     window.__sky = {
       preview: type => this.previewWeather(type),
       state: () => ({
@@ -334,7 +335,10 @@ export class ClaudeOffice extends React.Component {
     window.__sleigh = () => this.critterWorld && EventCritters.flyNow(this.critterWorld);
     window.__office = this; // for tools/shot.mjs --eval: switch to simulated agents, pose someone
     // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
-    LayoutSync.start(this, { adopt, debug: new URLSearchParams(location.search).has('debug') });
+    // (a draft of this tab's, after a reload: the builder opens again, web/office-build.js; a duplicated tab gets an id
+    // of its own: the channel)
+    const onDraft = d => this.buildResume(d);
+    LayoutSync.start(this, { adopt, debug: params.has('debug'), onDraft, channel: window.BroadcastChannel });
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes
@@ -385,6 +389,7 @@ export class ClaudeOffice extends React.Component {
     if (this.onPreviewVis) document.removeEventListener('visibilitychange', this.onPreviewVis);
     if (this.onWorldOnline) window.removeEventListener('online', this.onWorldOnline);
     if (this.onWorldStorage) window.removeEventListener('storage', this.onWorldStorage);
+    if (this.building) this.buildStop();
   }
   // ---- weather settings ----
   // `fromServer`: adopting what another page chose (adoptSettings), so it is not posted back.
@@ -538,7 +543,8 @@ export class ClaudeOffice extends React.Component {
     this.last = ts;
     this.computeMoment();
     if (this.look !== this.lastLook) this.seeLook(); // a new Look: everything follows now, paused or not
-    if (!this.state.paused) {
+    // building (web/office-build.js): the island stands still as when paused, the user's pause left alone
+    if (!this.state.paused && !this.building) {
       this.agents.forEach(a => this.updateAgent(a, dt));
       this.stepDogs(dt);
       this.stepCritters(dt);
@@ -555,7 +561,7 @@ export class ClaudeOffice extends React.Component {
         if (goneIds.includes(this.state.sel)) this.setState({ sel: null });
       }
     }
-    this.doneSweep(Date.now());
+    if (!this.building) this.doneSweep(Date.now());
     this.env = this.envNow();
     this.draw(ts / 1000);
     this.drawSky(ts / 1000);

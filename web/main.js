@@ -70,8 +70,8 @@ import './world-legend.js';
 // web/scene-layout.js uses them, the import here keeps the migration on the page too (tests/i18n.test.mjs: every
 // web/ module is reachable). The editor's edits of a document (web/layout-ops.js) and the rules it keeps
 // (web/layout-rules.js, with the flood of web/layout-reach.js) are loaded here until it is built, and so are the
-// builder's reducer, picking and overlay (web/edit-state.js, web/edit-pick.js, web/edit-overlay.js) until its
-// panels use them.
+// builder's reducer, picking and overlay (web/edit-state.js, web/edit-pick.js, web/edit-overlay.js), which the
+// builder's shell (web/office-build.js, its mixin on ClaudeOffice) uses.
 import './layout-migrate.js';
 import './layout-default.js';
 import './layout-build.js';
@@ -80,6 +80,7 @@ import './layout-rules.js';
 import './edit-state.js';
 import './edit-pick.js';
 import './edit-overlay.js';
+import './office-build.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 

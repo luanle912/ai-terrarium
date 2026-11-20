@@ -7,13 +7,15 @@
 //     draw(state, view)  state an EditState state; view { rk, host, t }: rk the scene canvas's px per scene px (the
 //            office's k), host the office (its theme, look, env: what the ghost's painters read; none: no ghost), t
 //            the clock the ghost is painted at. Called again with the same state and view: nothing. The page hands
-//            a new view only when rk (or host) changes: the camera's pan and zoom are the wrapper's, not the overlay's
+//            a new view only when rk, the host, its look or its light changes (web/office-build.js buildView, so a
+//            ghost up repaints in the new light): the camera's pan and zoom are the wrapper's, not the overlay's
 //     hide()  out of build mode: the pending draw dropped, the canvas hidden and emptied
 // What it draws, bottom to top:
 //   the grid       a line round every island cell (on the floor's top where raised), when state.view.grid: baked
 //                  once per island and rk into a canvas of its own, stamped with one drawImage
-//   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not
-//   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), at 60%:
+//   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not, outlined
+//   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), tinted
+//                  over its own pixels (green a little, red strongly: a red ghost reads as red), at 60%:
 //                  the piece being placed, or the items being moved at the drag's cell. The ghost is painted whole,
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
@@ -38,6 +40,10 @@ const TW = 16,
   FLOOR = EditPick.FLOOR;
 const GREEN = '#46a75880',
   RED = '#e5484d80',
+  TINT_OK = 'rgba(70,167,88,0.25)',
+  TINT_BAD = 'rgba(229,72,77,0.55)',
+  EDGE_OK = '#46a758',
+  EDGE_BAD = '#e5484d',
   GRID = 'rgba(255,255,255,0.28)',
   SEL = '#3e8ed0',
   HOVER = 'rgba(255,255,255,0.9)',
@@ -175,12 +181,19 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     return (ghost = { built, at, ok: at.ok !== false, list: list.filter(Boolean), cells: Int32Array.from(cells) });
   }
 
-  // An item's pick box as a wireframe: its silhouette and the three edges of its front corner.
-  function wire(OX, OY, b) {
-    const [x0, y0, x1, y1, z0, h] = b,
-      z1 = z0 + h,
-      X = (x, y) => OX + (x - y) * TW,
-      Y = (x, y, z) => OY + (x + y) * TH - z;
+  // An item's pick box as a wireframe: its silhouette and the three edges of its front corner (X, Y: the projection,
+  // over the frame of the picture being drawn, set in outline()).
+  let fx = 0,
+    fy = 0;
+  const X = (x, y) => fx + (x - y) * TW,
+    Y = (x, y, z) => fy + (x + y) * TH - z;
+  function wire(b) {
+    const x0 = b[0],
+      y0 = b[1],
+      x1 = b[2],
+      y1 = b[3],
+      z0 = b[4],
+      z1 = z0 + b[5];
     ctx.moveTo(X(x0, y0), Y(x0, y0, z1));
     ctx.lineTo(X(x1, y0), Y(x1, y0, z1));
     ctx.lineTo(X(x1, y0), Y(x1, y0, z0));
@@ -196,9 +209,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   }
   function outline(st, id, colour, dash) {
     if (!EditPick.box(st.built, id, BX)) return;
-    const { OX, OY } = st.built.frame;
+    fx = st.built.frame.OX;
+    fy = st.built.frame.OY;
     ctx.beginPath();
-    wire(OX, OY, BX);
+    wire(BX);
     ctx.setLineDash(dash);
     ctx.strokeStyle = colour;
     ctx.stroke();
@@ -264,6 +278,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         ctx.restore();
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // tinted over its own pixels (red where it may not go), so the colour shows on the piece and not only on the
+      // cells it hides
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = gh.ok ? TINT_OK : TINT_BAD;
+      ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'destination-in';
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(0, 0, w, h);
@@ -277,6 +296,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       for (let i = 0; i < c.length; i += 2) diamond(ctx, OX, OY, c[i], c[i + 1], raised(c[i], c[i + 1]) ? FLOOR : 0);
       ctx.fillStyle = gh.ok ? GREEN : RED;
       ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = gh.ok ? EDGE_OK : EDGE_BAD;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'destination-over';
     }
     if (st.view.grid) {
       const gr = gridOf(built, rk);

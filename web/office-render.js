@@ -4,6 +4,7 @@ import { BubbleLogic } from './bubble-logic.js';
 import { actLabel, FH, LH, LW, P, PA, h } from './office-scene.js';
 import { ST, fmtK } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { EditUi } from './edit-ui.js';
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
 const WALLPAPER_APP = {
   paddingTop: 0,
@@ -207,54 +208,57 @@ mixin(
         })),
         performance.now(),
       );
-      const bubbles = others
-        ? []
-        : shown.map(a => {
-            const v =
-              pinnedOf(a) || bubbleMode === 'always' || (bubbleMode === 'speech' && busy(a))
-                ? 'show'
-                : bubbleMode === 'speech'
-                  ? talk.get(a.id)
-                  : null;
-            const txt = v ? this.bubbleText(a) : null;
-            if (!txt) return null;
-            const [sx, sy] = this.headPos(a),
-              c = (ST[a.status] || ST.working)[1];
-            return h(
-              'div',
-              {
-                key: a.id,
-                ref: el => {
-                  if (el) this.bubbleEls[a.id] = el;
-                  else delete this.bubbleEls[a.id];
+      // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own bar
+      const building = !!this.building;
+      const bubbles =
+        others || building
+          ? []
+          : shown.map(a => {
+              const v =
+                pinnedOf(a) || bubbleMode === 'always' || (bubbleMode === 'speech' && busy(a))
+                  ? 'show'
+                  : bubbleMode === 'speech'
+                    ? talk.get(a.id)
+                    : null;
+              const txt = v ? this.bubbleText(a) : null;
+              if (!txt) return null;
+              const [sx, sy] = this.headPos(a),
+                c = (ST[a.status] || ST.working)[1];
+              return h(
+                'div',
+                {
+                  key: a.id,
+                  ref: el => {
+                    if (el) this.bubbleEls[a.id] = el;
+                    else delete this.bubbleEls[a.id];
+                  },
+                  style: {
+                    opacity: v === 'fade' ? 0 : 1,
+                    transition: 'opacity ' + BubbleLogic.FADE_MS + 'ms',
+                    position: 'absolute',
+                    left: Math.min(92, Math.max(8, (sx / LW) * 100)) + '%',
+                    top: ((sy - 12) / LH) * 100 + '%',
+                    transform: 'translate(-50%,-100%) scale(calc(var(--cam-inv,1) * var(--bubble-k,1)))',
+                    transformOrigin: '50% 100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '3px 6px',
+                    background: '#ffffff',
+                    color: '#14161c',
+                    border: '2px solid ' + c,
+                    boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
+                    font: "500 10px/1.2 'JetBrains Mono',monospace",
+                    whiteSpace: 'nowrap',
+                    maxWidth: 'var(--bubble-w,240px)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  },
                 },
-                style: {
-                  opacity: v === 'fade' ? 0 : 1,
-                  transition: 'opacity ' + BubbleLogic.FADE_MS + 'ms',
-                  position: 'absolute',
-                  left: Math.min(92, Math.max(8, (sx / LW) * 100)) + '%',
-                  top: ((sy - 12) / LH) * 100 + '%',
-                  transform: 'translate(-50%,-100%) scale(calc(var(--cam-inv,1) * var(--bubble-k,1)))',
-                  transformOrigin: '50% 100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '3px 6px',
-                  background: '#ffffff',
-                  color: '#14161c',
-                  border: '2px solid ' + c,
-                  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
-                  font: "500 10px/1.2 'JetBrains Mono',monospace",
-                  whiteSpace: 'nowrap',
-                  maxWidth: 'var(--bubble-w,240px)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                },
-              },
-              h('b', { style: { color: c, fontFamily: "'Pixelify Sans',monospace", fontSize: 11 } }, a.name),
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, txt),
-            );
-          });
+                h('b', { style: { color: c, fontFamily: "'Pixelify Sans',monospace", fontSize: 11 } }, a.name),
+                h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, txt),
+              );
+            });
 
       const pad = {
         paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
@@ -272,7 +276,7 @@ mixin(
           deptList,
           hdrCtl,
           isLive,
-          isSim,
+          isSim: isSim && !building,
           ls,
           narrow,
           paused,
@@ -420,10 +424,15 @@ mixin(
           }),
 
           // As others see it the panel carries only what the hub gets: no name, folder, activity text or history.
-          !wp && this.renderOthersPanel({ others, s, selData }),
-          !wp && this.renderDetailPanel({ others, s, selData }),
+          !wp && !building && this.renderOthersPanel({ others, s, selData }),
+          !wp && !building && this.renderDetailPanel({ others, s, selData }),
+          !wp && EditUi.button(this),
+          !wp && EditUi.bar(this),
+          !wp && EditUi.dialog(this),
+          !wp && EditUi.note(this),
 
           !wp &&
+            !building &&
             h(
               'button',
               {
@@ -462,6 +471,7 @@ mixin(
             ),
 
           !wp &&
+            !building &&
             this.renderSettingsPanel({
               agentCount,
               autoApprove,

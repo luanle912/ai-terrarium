@@ -46,6 +46,10 @@
 //                                 own (legacy.stand), else made once from the scene's own sets (personGrid)
 //   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
 //                                 its items alone: PropUse's today, web/prop-use.js)
+//   SceneLayout.preview(b, doc)   the builder's draft (web/office-build.js): b, a build of doc (own) it made, known
+//                                 here (its grid and draw order are its own) but never taken as doc() or built();
+//                                 while it is shown an event coming or going builds nothing (sceneFor: null)
+//   SceneLayout.MAX_BYTES         the largest document the server takes (LayoutSchema.MAX_BYTES)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
 //                                 from the scene's items and the walls and floors its build kept (legacy `shell`)
@@ -206,6 +210,12 @@ export const SceneLayout = {
     return b;
   },
   own: () => own,
+  preview(b, d) {
+    if (!made.has(b.legacy))
+      made.set(b.legacy, { doc: d, own: true, ev: keyOf(events), grid: b.grid, draw: b.draw, preview: true });
+    return b;
+  },
+  MAX_BYTES: LayoutSchema.MAX_BYTES,
   stands(scene, d) {
     const has = piecesOf(scene.legacy || scene).has;
     return !has || has.has(d);
@@ -272,7 +282,7 @@ export const SceneLayout = {
     const o = made.get(scene),
       k = keyOf(on);
     events = on.slice();
-    if (o ? o.ev === k : !k) return null;
+    if (o ? o.ev === k || o.preview : !k) return null;
     if (o && o.pinned) return SceneLayout.defaultBuilt().legacy;
     return o && o.doc ? build(o.doc, events, o.own).legacy : copyWith(o ? o.base : scene, events);
   },

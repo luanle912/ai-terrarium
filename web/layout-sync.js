@@ -7,8 +7,10 @@
 // server's was used.
 // A document the page cannot use (newer, broken, or whose build throws) is never shown and never stops the page: the
 // default island stands in, and the console says why once for that revision.
-//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage })  host.layoutSync: what was seen and asked;
-//                     storage the tab's sessionStorage (tests); adopt(legacy)
+//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage, onDraft, channel })  host.layoutSync: what was seen
+//                     and asked; storage the tab's sessionStorage (tests); onDraft(draft) is handed the draft a
+//                     GET /api/layout answers with (the builder opens again its own on a reload); channel a
+//                     BroadcastChannel class (the page's: guardTab below); adopt(legacy)
 //                     takes a build (web/office-scene.js adopt), host.layoutAdopted() then settles the page's people.
 //                     With debug (?debug) host.useLayout(doc) shows a document at once, for tools that must never
 //                     write to the user's own (it is followed until the server's revision changes).
@@ -16,19 +18,26 @@
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
 //                                        threw: the island stays as it was, and the console says why once). While
 //                                        the hub pins its islands to the default (host.hubPinned, web/world-draw.js
-//                                        hubPin) the build is taken (SceneLayout.built()) but not adopted: leaving
-//                                        the hub adopts it
+//                                        hubPin), or the builder shows its draft (host.building, web/office-build.js),
+//                                        the build is taken (SceneLayout.built()) but not adopted: leaving adopts it
 // The editor's writes (lib/layout-store.js, server.js), to the server the snapshots come from (the url receive() was
 // last given; /api/layout before any), each with this tab's id (LayoutSync.tab):
-//   LayoutSync.save(host, doc, baseRev)  Done: PUT /api/layout -> { ok: true, rev } (doc is shown at once and rev is
-//                     taken as seen, so the snapshot's layoutRev fetches nothing) | { conflict: rev } (baseRev is old)
-//                     | { taken: { editor, at } } (another tab holds the draft) | { issues } (refused: 422)
+//   LayoutSync.save(host, doc, baseRev, { settle })  Done: PUT /api/layout -> { ok: true, rev } (doc is shown at once
+//                     and rev is taken as seen, so the snapshot's layoutRev fetches nothing; settle() is called just
+//                     before, in the same task: the builder puts back the scene its people were placed on) |
+//                     { conflict: rev } (baseRev is old) | { taken: { editor, at } } (another tab holds the draft) |
+//                     { issues } (refused: 422)
 //   LayoutSync.saveDraft(host, doc, baseRev, { take })  PUT /api/layout/draft -> { ok: true, at } | { taken: { editor,
 //                     at } } (another tab's lock, under 60 s old, and no take) | { issues }
 //   LayoutSync.dropDraft(host)  DELETE /api/layout/draft -> { ok: true } | { taken: { editor, at } }
-//   Each rejects when the server cannot be reached or answers otherwise (400, 413, 500).
+//   Each rejects when the server cannot be reached or answers otherwise (400, 413, 500). A body over the server's
+//   limit (SceneLayout.MAX_BYTES, the document and its wrapper, in UTF-8) is never sent: { tooBig: { bytes, max } }.
 //   LayoutSync.tab(host)  this tab's id: sessionStorage['terrarium.tab'], made once (crypto.randomUUID()); a reload
-//                     keeps it, so the draft it left is still its own; a new tab gets another
+//                     keeps it, so the draft it left is still its own; a new tab gets another. A tab the browser
+//                     duplicates gets a copy of sessionStorage, so the same id: with a channel, the page says hello
+//                     with its id and a nonce of this load; a tab that already holds the id answers, and the newcomer
+//                     takes a fresh id (two tabs never share a lock)
+//   LayoutSync.tabReady(host)   a Promise: settled once a duplicate would have been told (at once with no channel)
 import { SceneLayout } from './scene-layout.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
@@ -48,7 +57,7 @@ function use(host, doc, rev = 'debug') {
   try {
     const r = SceneLayout.take(doc);
     if (r.why) say(s, rev, `not used (${r.why}); the default island stands in`);
-    if (!host.hubPinned) {
+    if (!host.hubPinned && !host.building) {
       s.adopt(r.built.legacy);
       if (host.layoutAdopted) host.layoutAdopted();
     }
@@ -58,7 +67,7 @@ function use(host, doc, rev = 'debug') {
     say(s, rev, `not adopted (${(e && e.message) || e}); the island stays as it was`);
     try {
       const back = SceneLayout.use(keep, mine).legacy;
-      if (!host.hubPinned) {
+      if (!host.hubPinned && !host.building) {
         s.adopt(back);
         if (host.layoutAdopted) host.layoutAdopted();
       }
@@ -79,6 +88,7 @@ async function pull(host, url) {
       const j = await r.json();
       if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
       s.seen = j.rev;
+      if (j.draft && s.onDraft) s.onDraft(j.draft);
       // null while the default stands (never a document of the server's): nothing to build again
       if (j.layout !== null || s.own) use(host, j.layout, j.rev);
     } while (s.want !== asked && s.want !== s.seen);
@@ -97,41 +107,80 @@ function receive(host, snap, url) {
   if (s.want !== s.seen && !s.busy && s.now() >= s.retryAt) pull(host, url);
 }
 
-function start(host, { adopt, fetch: f, warn = m => console.warn(m), debug = false, storage } = {}) {
+function start(host, opts = {}) {
+  const { adopt, warn = m => console.warn(m), debug = false, storage, onDraft = null, channel = null } = opts;
+  let f = opts.fetch;
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
   host.layoutSync = { seen: null, want: null, busy: false, own: false, warned: null, retryAt: 0, tab: null };
   Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
+  Object.assign(host.layoutSync, { onDraft, ready: Promise.resolve() });
   if (debug) host.useLayout = doc => use(host, doc);
+  if (channel) guardTab(host, channel);
 }
 
 const TAB_KEY = 'terrarium.tab';
 const TAB_RE = /^[A-Za-z0-9-]{1,64}$/;
-// This tab's id, kept on host.layoutSync once read or made.
-function tab(host) {
+const newId = () => {
+  const c = globalThis.crypto;
+  return c && c.randomUUID ? c.randomUUID() : 'tab-' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+};
+// This tab's id, kept on host.layoutSync once read or made; fresh: a new one in any case (a duplicated tab's).
+function tab(host, fresh = false) {
   const s = host.layoutSync;
-  if (s.tab) return s.tab;
+  if (s.tab && !fresh) return s.tab;
   const store = s.storage || globalThis.sessionStorage;
   let id = null;
   try {
-    id = store.getItem(TAB_KEY);
+    if (!fresh) id = store.getItem(TAB_KEY);
   } catch (e) {}
   if (!id || !TAB_RE.test(id)) {
-    const c = globalThis.crypto;
-    id = c && c.randomUUID ? c.randomUUID() : 'tab-' + Date.now().toString(36) + Math.random().toString(36).slice(2);
+    id = newId();
     try {
       store.setItem(TAB_KEY, id);
     } catch (e) {}
   }
   return (s.tab = id);
 }
+// How long a hello waits for a tab holding the same id to answer.
+const HELLO_MS = 300;
+// A duplicated tab (the browser copies sessionStorage, the id with it) takes a fresh id: this load says hello with
+// its id and a nonce; a tab already holding that id (another nonce) answers 'mine', and the one that said hello takes
+// a new id. A reload of the same tab finds nobody holding its id (the page before is gone).
+function guardTab(host, Channel) {
+  const s = host.layoutSync;
+  let ch;
+  try {
+    ch = new Channel('terrarium.tab');
+  } catch (e) {
+    return;
+  }
+  const nonce = newId();
+  s.channel = ch;
+  ch.onmessage = e => {
+    const m = e && e.data;
+    if (!m || m.id !== tab(host)) return;
+    if (m.t === 'hello' && m.nonce !== nonce) ch.postMessage({ t: 'mine', id: m.id, nonce: m.nonce });
+    else if (m.t === 'mine' && m.nonce === nonce) tab(host, true);
+  };
+  ch.postMessage({ t: 'hello', id: tab(host), nonce });
+  s.ready = new Promise(r => setTimeout(r, HELLO_MS));
+}
+const tabReady = host => host.layoutSync.ready;
+
+// The body's size in UTF-8 bytes (what the server counts).
+const bytesOf = text => (typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length : text.length * 3);
 
 // One write: { status, body } of the server's answer for 200, 409 and 422; anything else throws.
+// A body over the limit is not sent: { status: 413, body: { bytes, max } }.
 async function send(host, method, path, body) {
-  const s = host.layoutSync;
+  const s = host.layoutSync,
+    text = JSON.stringify({ ...body, tab: tab(host) }),
+    bytes = text.length > SceneLayout.MAX_BYTES / 3 ? bytesOf(text) : text.length;
+  if (bytes > SceneLayout.MAX_BYTES) return { status: 413, body: { bytes, max: SceneLayout.MAX_BYTES } };
   const r = await s.fetch(s.url + path, {
     method,
     headers: { 'X-Terrarium': 'layout', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, tab: tab(host) }),
+    body: text,
     cache: 'no-store',
   });
   if (!r || ![200, 409, 422].includes(r.status)) throw new Error(`layout ${method} ${path}: ${r ? r.status : 'none'}`);
@@ -139,17 +188,21 @@ async function send(host, method, path, body) {
 }
 const takenOr = (r, other) => (r.body.editor ? { taken: { editor: r.body.editor, at: r.body.at } } : other);
 
-async function save(host, doc, baseRev) {
+const tooBig = r => ({ tooBig: { bytes: r.body.bytes, max: r.body.max } });
+async function save(host, doc, baseRev, { settle = null } = {}) {
   const r = await send(host, 'PUT', '', { baseRev, layout: doc });
+  if (r.status === 413) return tooBig(r);
   if (r.status === 409) return takenOr(r, { conflict: r.body.rev });
   if (r.status === 422) return { issues: r.body.issues };
   const s = host.layoutSync;
   s.seen = r.body.rev;
+  if (settle) settle();
   use(host, doc, r.body.rev);
   return { ok: true, rev: r.body.rev };
 }
 async function saveDraft(host, doc, baseRev, { take = false } = {}) {
   const r = await send(host, 'PUT', '/draft', { baseRev, layout: doc, take });
+  if (r.status === 413) return tooBig(r);
   if (r.status === 409) return takenOr(r, null);
   if (r.status === 422) return { issues: r.body.issues };
   return { ok: true, at: r.body.at };
@@ -161,4 +214,4 @@ async function dropDraft(host) {
   return { ok: true };
 }
 
-export const LayoutSync = { start, receive, use, save, saveDraft, dropDraft, tab };
+export const LayoutSync = { start, receive, use, save, saveDraft, dropDraft, tab, tabReady, HELLO_MS };

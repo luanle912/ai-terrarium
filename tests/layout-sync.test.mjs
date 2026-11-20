@@ -287,3 +287,67 @@ test('saveDraft and dropDraft: the draft route, take passed on; 409 is taken by 
   assert.deepEqual(host.asked[4].body, { tab })
   assert.equal(host.adopted.length, 0, 'a draft is never adopted')
 })
+
+// GĐ2 Task 14: a body over the server's limit is never sent; the builder's draft is not replaced by a new revision
+// while building; Done's settle runs just before the saved document is adopted; a duplicated tab takes a fresh id.
+test('a document over MAX_BYTES (with its wrapper) is not sent: tooBig, no request', async () => {
+  const host = rig([])
+  const big = { ...D, pad: 'x'.repeat(SceneLayout.MAX_BYTES) }
+  assert.deepEqual(Object.keys(await LayoutSync.saveDraft(host, big, 0)), ['tooBig'])
+  const r = await LayoutSync.save(host, big, 0)
+  assert.ok(r.tooBig.bytes > r.tooBig.max && r.tooBig.max === SceneLayout.MAX_BYTES)
+  assert.equal(host.asked.length, 0)
+  // just under: sent
+  const host2 = rig([{ status: 200, body: { ok: true, at: 1 } }])
+  assert.deepEqual(await LayoutSync.saveDraft(host2, D, 0), { ok: true, at: 1 })
+})
+
+test('while building a new revision is taken, not adopted; Done settles before it adopts', async () => {
+  const host = rig([{ rev: 4, layout: moved() }])
+  host.building = true
+  LayoutSync.receive(host, { layoutRev: 4 }, URL_)
+  await settle()
+  assert.equal(host.adopted.length, 0)
+  assert.equal(host.after, 0)
+  assert.equal(SceneLayout.built().legacy.DESKS.length > 0, true)
+  const order = []
+  const h2 = rig([{ status: 200, body: { ok: true, rev: 5 } }])
+  h2.layoutAdopted = () => order.push('adopted')
+  await LayoutSync.save(h2, moved(), 4, { settle: () => order.push('settle') })
+  assert.deepEqual(order, ['settle', 'adopted'])
+})
+
+test('a duplicated tab (same id in its copied sessionStorage) takes a fresh id; a reload keeps its own', async () => {
+  // a channel shared by the tabs of one browser
+  const tabs = []
+  class Chan {
+    constructor() { tabs.push(this) }
+    postMessage(m) {
+      for (const t of tabs) if (t !== this && t.onmessage) setTimeout(() => t.onmessage({ data: m }), 0)
+    }
+  }
+  const store = () => {
+    const m = new Map()
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }
+  }
+  const s1 = store()
+  const a = {}
+  LayoutSync.start(a, { adopt() {}, fetch: async () => ({}), storage: s1, channel: Chan })
+  await LayoutSync.tabReady(a)
+  const id = LayoutSync.tab(a)
+  // the duplicate: a copy of the storage
+  const s2 = store()
+  s2.setItem('terrarium.tab', id)
+  const b = {}
+  LayoutSync.start(b, { adopt() {}, fetch: async () => ({}), storage: s2, channel: Chan })
+  await LayoutSync.tabReady(b)
+  assert.equal(LayoutSync.tab(a), id, 'the first tab keeps its id')
+  assert.notEqual(LayoutSync.tab(b), id, 'the duplicate takes another')
+  assert.equal(s2.getItem('terrarium.tab'), LayoutSync.tab(b), 'and keeps it for its reloads')
+  // a reload of the first tab (its page before gone from the channel): nobody holds the id, it is kept
+  tabs.splice(tabs.indexOf(a.layoutSync.channel), 1)
+  const a2 = {}
+  LayoutSync.start(a2, { adopt() {}, fetch: async () => ({}), storage: s1, channel: Chan })
+  await LayoutSync.tabReady(a2)
+  assert.equal(LayoutSync.tab(a2), id)
+})
