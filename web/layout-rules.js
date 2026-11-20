@@ -1,0 +1,550 @@
+// The rules a layout must keep (docs/specs/2026-11-20-island-builder-design.md §7.3), the one check the page (the
+// editor) and the server (lib/layout-store.js, by await import() under Node 18) run on a document and its build.
+// Pure: no office-scene, no React, no document.
+//   LayoutRules.check(doc, built, { before })  Issue[]: every rule over the whole document and its build
+//                     (LayoutBuild.build(doc)); before is the Reach (LayoutReach.of) of the build before the edit just
+//                     made, null when the document is loaded rather than edited
+//   LayoutRules.fits(built, cand)  Issue[]: the rules of one item's own place only (no reach, no build), for the
+//                     ghost under the mouse while dragging: cand = { id?, d, x, y, f, on, slot } (id: an item of the
+//                     build being moved, left out of what it is checked against; none: a new item, counted
+//                     against the limits)
+//   LayoutRules.counts(doc)       { group: n } what the limits count (below)
+//   RULES   { code: cls } every code and its class; ENTRIES the caps on the document's lists
+// Issue = { code, cls, id, cells?, key, args? }: key the tr() key ('rules.' + code with its dots), id the item at
+// fault (null for the document), cells [[x, y]] where.
+//
+// Classes (spec 7.3):
+//   reject   the edit is refused (the server answers 422): the document may never hold it
+//   pending  allowed in a draft, Done is off: something a later edit must mend
+//   warn     never in the way
+// The rules, by code:
+//   fit.island   every cell of the footprint ('#' and 's') on the island's land (ISLAND.cells), on water only for an
+//                item whose ground is water
+//   fit.frame    the drawn box (the footprint raised by def.height, on the floor's lift indoors) inside the frame of
+//                the island's size (LayoutFrame.fits)
+//   fit.ground   floor -> every cell on a floor run; grass -> the land off the floors (not water, not the mountain);
+//                both -> either, all cells the same; water -> water; shore -> land beside water or the sea
+//   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
+//                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
+//                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden),
+//                the event piece's own spot (the gift beside the big tree); flat on no flat. Two items placed off the
+//                grid (both with a nudge: only the default writes one, today's pantry has them overlap) pass
+//   fit.edge     no two neighbouring cells of a footprint with a wall, a glass wall, a planter or a door between them
+//   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
+//                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
+//                within the first host's slots and free (a piece with no slot holds the slot nearest its place)
+//   limit.<group> Catalog.LIMITS: total counts every item but a blocker and a hidden one (cover is no item), each
+//                group its own definitions'; limit.walls / floors / paths / cover the document's lists, limit.wallEdges
+//                the wall runs' edges all together (ENTRIES)
+//   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped
+//   event.twice  one piece of each event definition
+//   reach.cut    (reject) a target (a seat, a door, the restroom's way in: LayoutReach) reached before the edit and
+//                not after it, or a new one (a desk just placed) not reached
+//   reach.lost   (pending) a target not reached, not by the edit just made (the document came so)
+//   build.failed (pending) what the build could not build as asked (built.issues)
+//   order.cycle  (pending) a ring in the drawing order
+//   order.inside (warn) a cell walked over inside a block's drawing (build-order.js)
+//   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
+//                kept while its event is off; warn.bears bears with no igloo
+// The check is worked out whole each time (O(cells + items) and one flood); what depends on the build alone is
+// worked out once per build and kept (by the build, weakly), so fits() under the mouse costs the item's own cells.
+import { Catalog } from './catalog.js';
+import './catalog-office.js';
+import './catalog-pantry.js';
+import './catalog-outdoor.js';
+import './catalog-blocks.js';
+import './catalog-scenery.js';
+import './catalog-event.js';
+import { LayoutDefault } from './layout-default.js';
+import { LayoutFrame } from './layout-frame.js';
+import { LayoutReach } from './layout-reach.js';
+import { BuildGrid } from './build-grid.js';
+
+const RULES = Object.freeze({
+  'fit.island': 'reject',
+  'fit.frame': 'reject',
+  'fit.ground': 'reject',
+  'fit.overlap': 'reject',
+  'fit.edge': 'reject',
+  'fit.surface': 'reject',
+  ...Object.fromEntries(Object.keys(Catalog.LIMITS).map(k => ['limit.' + k, 'reject'])),
+  'limit.walls': 'reject',
+  'limit.wallEdges': 'reject',
+  'limit.floors': 'reject',
+  'limit.paths': 'reject',
+  'limit.cover': 'reject',
+  'event.fixed': 'reject',
+  'event.twice': 'reject',
+  'reach.cut': 'reject',
+  'reach.lost': 'pending',
+  'build.failed': 'pending',
+  'order.cycle': 'pending',
+  'order.inside': 'warn',
+  'warn.unreached': 'warn',
+  'warn.noDesk': 'warn',
+  'warn.eventHidden': 'warn',
+  'warn.bears': 'warn',
+});
+// The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
+// the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
+// the wall's edges (the drawing order cuts a run at every floor's rim it crosses: 160 runs of 128 edges across 160
+// floor runs make 12,000 nodes, a second's build), so their sum is capped too (wallEdges; the default has 107).
+// heavy() with every list at its cap builds in ~40 ms (tests/layout-rules.test.mjs, "a document at every cap").
+const ENTRIES = Object.freeze({ walls: 160, wallEdges: 1536, floors: 160, paths: 128, cover: 400 });
+
+const { WATER } = BuildGrid;
+const SOLID = new Set(['stand', 'block', 'low']);
+const issue = (code, id, cells, args) => {
+  const o = { code, cls: RULES[code], id: id ?? null, key: 'rules.' + code };
+  if (cells && cells.length) o.cells = cells;
+  if (args) o.args = args;
+  return o;
+};
+
+// Footprints by definition and flip, made once.
+const FEET = new Map();
+function feet(def, f) {
+  const k = def.id + (f ? '|1' : '|0');
+  let v = FEET.get(k);
+  if (!v) FEET.set(k, (v = Catalog.footprint(def, f)));
+  return v;
+}
+// An edge as a number: 'x,y,n' | 'x,y,w' (coordinates within ±256).
+const edgeNo = (x, y, w) => ((x + 256) * 512 + (y + 256)) * 2 + (w ? 1 : 0);
+
+// What the rules read off a build, once per build: the cells' grounds, the wall edges, who stands where, the cells
+// kept clear, the pieces' slots, the counts.
+const CTX = new WeakMap();
+const G_NONE = 0,
+  G_GRASS = 1,
+  G_FLOOR = 2,
+  G_WATER = 3,
+  G_ROCK = 4;
+function ctxOf(built) {
+  let c = CTX.get(built);
+  if (!c) CTX.set(built, (c = makeCtx(built)));
+  return c;
+}
+function makeCtx(built) {
+  const g = built.grid,
+    L = built.legacy,
+    { idx, w, h } = g,
+    I = built.island;
+  const ground = new Uint8Array(w * h),
+    shore = new Uint8Array(w * h);
+  for (const c of I.list) ground[idx(c.x, c.y)] = G_GRASS;
+  for (const k of I.mountain.cells) mark(g, ground, k, G_ROCK);
+  for (let i = 0; i < w * h; i++) if (ground[i] && g.flags[i] & WATER) ground[i] = G_WATER;
+  for (const f of L.shell.floors)
+    for (let x = f.x; x < f.x + f.n; x++) {
+      const i = idx(x, f.y);
+      if (i >= 0 && ground[i]) ground[i] = G_FLOOR;
+    }
+  for (const c of I.list) {
+    const i = idx(c.x, c.y);
+    if (ground[i] === G_GRASS && [-1, 1].some(d => !land(g, ground, c.x + d, c.y) || !land(g, ground, c.x, c.y + d)))
+      shore[i] = 1;
+  }
+  const edges = new Set();
+  for (const wl of L.shell.walls) {
+    const [x, y, side] = wl.e.split(',');
+    for (let i = 0; i < wl.n; i++) edges.add(side === 'n' ? edgeNo(+x + i, +y, 0) : edgeNo(+x, +y + i, 1));
+  }
+  // who stands on each cell: [{ n, p, ch, nudge }] (n the item's place in the build's order), stand/block/low only;
+  // flat the same for what lies flat
+  const occ = new Map(),
+    flat = new Map(),
+    kept = new Map(); // cell -> the id of the item whose way in it is (null: no item's)
+  const keep = (x, y, owner) => {
+    const i = idx(x, y);
+    if (i >= 0 && !kept.has(i)) kept.set(i, owner);
+  };
+  built.items.forEach((p, n) => {
+    const { it, def } = p;
+    if (it.at || it.hide || !Number.isInteger(it.x)) return;
+    const map = SOLID.has(def.layer) ? occ : def.layer === 'flat' ? flat : null;
+    if (map)
+      for (const [dx, dy, ch] of feet(def, it.f).cells) {
+        const i = idx(it.x + dx, it.y + dy);
+        if (i < 0) continue;
+        if (!map.has(i)) map.set(i, []);
+        map.get(i).push({ n, p, ch, nudge: !!it.nudge });
+      }
+    for (const [ex, ey] of def.entrances || []) {
+      const [ax, ay] = it.f ? [ey, ex] : [ex, ey];
+      keep(it.x + ax, it.y + ay, it.id);
+    }
+    if (def.event) eventSpots(def, it, keep);
+  });
+  const wc = built.items.find(p => p.def.id === 'block.restroom'),
+    smoke = built.items.find(p => p.def.id === 'block.smoking');
+  for (const k of L.WC.walk) keepKey(keep, k, wc ? wc.it.id : null);
+  for (const [x, y] of L.SMOKE.entry) keep(x, y, smoke ? smoke.it.id : null);
+  for (const { it, def } of built.items)
+    if (def.id.startsWith('door.') && typeof it.at === 'string') {
+      const [x, y, side] = it.at.split(',');
+      keep(+x, +y, null);
+      side === 'n' ? keep(+x, +y - 1, null) : keep(+x - 1, +y, null);
+    }
+  for (const hd of built.hidden) {
+    for (const k of hd.cells) keepKey(keep, k, hd.id);
+    const def = Catalog.get(hd.d),
+      fx = fixedOf(hd.d);
+    if (def && fx) eventSpots(def, { id: hd.id, x: fx.x, y: fx.y, f: fx.f || 0 }, keep);
+  }
+  const slots = slotsOf(built);
+  return { g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(builtDocItems(built)) };
+}
+const land = (g, ground, x, y) => {
+  const i = g.idx(x, y);
+  return i >= 0 && ground[i] !== G_NONE && ground[i] !== G_WATER;
+};
+function mark(g, arr, k, v) {
+  const c = k.indexOf(','),
+    i = g.idx(+k.slice(0, c), +k.slice(c + 1));
+  if (i >= 0) arr[i] = v;
+}
+function keepKey(keep, k, owner) {
+  const c = k.indexOf(',');
+  keep(+k.slice(0, c), +k.slice(c + 1), owner);
+}
+// An event piece's own spots (the presents at the big tree's foot): kept clear like a way in. A hidden piece's spots
+// are kept at its event's fixed place (built.hidden holds no x, y; event.fixed holds it there).
+function eventSpots(def, it, keep) {
+  for (const s of def.spots) {
+    const [sx, sy] = it.f ? [s.tile[1], s.tile[0]] : s.tile;
+    keep(it.x + sx, it.y + sy, it.id);
+  }
+}
+// The items a build stands for as the document's: what stands and what is hidden, without the event's pieces the
+// build adds itself to the default (not the document's: LayoutBuild eventAdds).
+function builtDocItems(built) {
+  const own = built.legacy.own,
+    out = [];
+  for (const { it, def } of built.items) if (own || !def.event) out.push(it);
+  for (const hd of built.hidden) out.push({ id: hd.id, d: hd.d });
+  return out;
+}
+
+// What the limits count: { total, <group>: n }: total every item but a blocker and a hidden one, each group its
+// definitions' (the same exceptions); an item of no known definition counts nowhere.
+function counts(doc) {
+  return countsOf(doc.items);
+}
+function countsOf(items) {
+  const n = { total: 0 };
+  for (const it of items) {
+    const def = Catalog.get(it.d);
+    if (!def || def.id === 'blocker' || it.hide) continue;
+    n.total++;
+    if (def.limit !== 'total') n[def.limit] = (n[def.limit] || 0) + 1;
+  }
+  return n;
+}
+
+// The event's fixed place of definition d: its item in LayoutDefault.eventItems, null for no event's piece.
+function fixedOf(d) {
+  const def = Catalog.get(d);
+  if (!def || !def.event) return null;
+  return LayoutDefault.eventItems(def.event).find(e => e.d === d) || null;
+}
+
+// The slot a piece on a counter holds: its own, else the host's slot nearest where it stands (x, y + nudge, from the
+// host's x, y + nudge).
+function slotOf(it, host) {
+  if (Number.isInteger(it.slot)) return it.slot;
+  const sl = host.def.surface?.slots || [];
+  if (!sl.length || !Number.isInteger(it.x)) return -1;
+  const [nx, ny] = it.nudge || [0, 0],
+    [hx, hy] = host.it.nudge || [0, 0],
+    rx = it.x + nx - host.it.x - hx,
+    ry = it.y + ny - host.it.y - hy;
+  let best = 0;
+  sl.forEach((s, i) => {
+    if (Math.hypot(s[0] - rx, s[1] - ry) < Math.hypot(sl[best][0] - rx, sl[best][1] - ry)) best = i;
+  });
+  return best;
+}
+// host id -> Map(slot -> [the pieces' ids in build order])
+function slotsOf(built) {
+  const out = new Map();
+  for (const { it, def } of built.items) {
+    if (def.layer !== 'top' || !it.on) continue;
+    const host = built.byId.get(it.on[0]);
+    if (!host) continue;
+    const s = slotOf(it, host);
+    if (!out.has(host.it.id)) out.set(host.it.id, new Map());
+    const m = out.get(host.it.id);
+    if (!m.has(s)) m.set(s, []);
+    m.get(s).push(it.id);
+  }
+  return out;
+}
+
+// The drawn box of an item at (x, y): its footprint's corners raised by height, on the floor's lift when on the
+// floor; frame { OX, OY }.
+function boxOf(frame, x, y, fw, fh, z, height) {
+  return {
+    x0: frame.OX + (x - (y + fh)) * 16,
+    x1: frame.OX + (x + fw - y) * 16,
+    y0: frame.OY + (x + y) * 8 - z - height,
+    y1: frame.OY + (x + fw + y + fh) * 8 - z,
+  };
+}
+
+// The rules of one item's own place (`it` with whole x, y or on), against the build's context. `before(e)` says
+// whether another's cell entry is one to check against, `other(id)` the same of another piece on a counter (check:
+// earlier in the build's order, so each pair is met once; fits: any but the item's own). Pushes to out.
+function place(built, c, it, def, before, other, out) {
+  const id = it.id ?? null;
+  if (def.event) {
+    const fx = fixedOf(def.id);
+    if (fx && (it.x !== fx.x || it.y !== fx.y || (it.f || 0) !== (fx.f || 0)))
+      out.push(issue('event.fixed', id, [[fx.x, fx.y]], { x: fx.x, y: fx.y }));
+  }
+  if (def.layer === 'top' || it.on) return surface(built, c, it, def, other, out);
+  if (def.layer === 'scenery' || def.layer === 'mount' || it.at || it.hide) return;
+  const { g, ground } = c,
+    fp = feet(def, it.f),
+    cells = fp.cells;
+  const off = [],
+    wrong = [],
+    kinds = new Set();
+  for (const [dx, dy] of cells) {
+    const x = it.x + dx,
+      y = it.y + dy,
+      i = g.idx(x, y),
+      k = i < 0 ? G_NONE : ground[i];
+    if (k === G_NONE || (k === G_WATER && def.ground !== 'water')) {
+      off.push([x, y]);
+      continue;
+    }
+    kinds.add(k);
+    if (!groundOk(def.ground, k, c.shore[i])) wrong.push([x, y]);
+  }
+  if (off.length) out.push(issue('fit.island', id, off));
+  if (def.ground === 'both' && kinds.size > 1)
+    out.push(
+      issue(
+        'fit.ground',
+        id,
+        cells.map(q => at(it, q)),
+      ),
+    );
+  else if (wrong.length) out.push(issue('fit.ground', id, wrong, { ground: def.ground }));
+  const anchor = g.idx(it.x, it.y),
+    z = anchor >= 0 && ground[anchor] === G_FLOOR ? built.legacy.FLOOR_Z : 0;
+  if (!LayoutFrame.fits(built.frame, boxOf(built.frame, it.x, it.y, fp.w, fp.h, z, def.height)))
+    out.push(issue('fit.frame', id, [[it.x, it.y]]));
+  const cut = edgeCuts(c, it, cells);
+  if (cut.length) out.push(issue('fit.edge', id, cut));
+  const hit = overlaps(c, it, def, cells, before);
+  if (hit.cells.length) out.push(issue('fit.overlap', id, hit.cells, { with: hit.with }));
+}
+const at = (it, [dx, dy]) => [it.x + dx, it.y + dy];
+function groundOk(want, k, shore) {
+  if (want === 'floor') return k === G_FLOOR;
+  if (want === 'grass') return k === G_GRASS;
+  if (want === 'both') return k === G_FLOOR || k === G_GRASS;
+  if (want === 'water') return k === G_WATER;
+  if (want === 'shore') return k === G_GRASS && shore === 1;
+  return false;
+}
+// The neighbouring pairs of the footprint's cells a wall edge parts: the first cell of each.
+function edgeCuts(c, it, cells) {
+  const out = [];
+  if (cells.length < 2) return out;
+  const has = new Set(cells.map(([dx, dy]) => dx * 64 + dy));
+  for (const [dx, dy] of cells) {
+    const x = it.x + dx,
+      y = it.y + dy;
+    if (has.has((dx + 1) * 64 + dy) && c.edges.has(edgeNo(x + 1, y, 1))) out.push([x, y]);
+    else if (has.has(dx * 64 + dy + 1) && c.edges.has(edgeNo(x, y + 1, 0))) out.push([x, y]);
+  }
+  return out;
+}
+function overlaps(c, it, def, cells, before) {
+  const solid = SOLID.has(def.layer),
+    map = solid ? c.occ : def.layer === 'flat' ? c.flat : null,
+    out = { cells: [], with: [] };
+  if (!map) return out;
+  const nudge = !!it.nudge;
+  for (const [dx, dy, ch] of cells) {
+    const x = it.x + dx,
+      y = it.y + dy,
+      i = c.g.idx(x, y);
+    if (i < 0) continue;
+    let bad = false;
+    for (const e of map.get(i) || []) {
+      if (!before(e) || (nudge && e.nudge)) continue;
+      if (!solid || ch === '#' || e.ch === '#') {
+        bad = true;
+        if (!out.with.includes(e.p.it.id)) out.with.push(e.p.it.id);
+      }
+    }
+    // a cell kept for no item (owner null: a door's, a block's with no item) or for another item
+    if (solid && ch === '#' && c.kept.has(i) && (c.kept.get(i) === null || c.kept.get(i) !== it.id)) bad = true;
+    if (bad) out.cells.push([x, y]);
+  }
+  return out;
+}
+function surface(built, c, it, def, other, out) {
+  const id = it.id ?? null,
+    on = Array.isArray(it.on) ? it.on : [];
+  const hosts = on.map(h => built.byId.get(h));
+  if (def.layer !== 'top' || !hosts[0]?.def.surface || hosts.some(p => !p || p.def.layer === 'top'))
+    return out.push(issue('fit.surface', id, null, { on }));
+  const n = hosts[0].def.surface.slots.length;
+  if ('slot' in it && !(Number.isInteger(it.slot) && it.slot >= 0 && it.slot < n))
+    return out.push(issue('fit.surface', id, null, { slot: it.slot, slots: n }));
+  const s = slotOf(it, hosts[0]),
+    held = c.slots.get(hosts[0].it.id)?.get(s) || [];
+  const taken = held.find(o => o !== id && other(o));
+  if (taken) out.push(issue('fit.surface', id, null, { slot: s, with: taken }));
+}
+
+// The limits over counts n (the document's, or a build's and one more): one issue per group over its cap, at `id`.
+function limits(n, id, out) {
+  for (const [k, cap] of Object.entries(Catalog.LIMITS))
+    if ((n[k] || 0) > cap) out.push(issue('limit.' + k, id, null, { n: n[k], max: cap }));
+}
+
+function check(doc, built, { before = null } = {}) {
+  const out = [];
+  for (const [k, cap] of Object.entries(ENTRIES)) {
+    const n = k === 'wallEdges' ? wallEdges(doc) : Array.isArray(doc[k]) ? doc[k].length : 0;
+    if (n > cap) out.push(issue('limit.' + k, null, null, { n, max: cap }));
+  }
+  docLimits(doc, out);
+  const c = ctxOf(built);
+  // each pair met once: an item is checked against those before it in the build's order
+  const rank = new Map(built.items.map((p, n) => [p.it.id, n]));
+  built.items.forEach((p, n) =>
+    place(
+      built,
+      c,
+      p.it,
+      p.def,
+      e => e.n < n,
+      o => rank.get(o) < n,
+      out,
+    ),
+  );
+  // the hidden event pieces: their place only
+  for (const hd of built.hidden) {
+    const it = doc.items.find(q => q.id === hd.id);
+    const def = Catalog.get(hd.d);
+    const fx = fixedOf(hd.d);
+    if (it && fx && (it.x !== fx.x || it.y !== fx.y || (it.f || 0) !== (fx.f || 0)))
+      out.push(issue('event.fixed', it.id, [[fx.x, fx.y]], { x: fx.x, y: fx.y }));
+    if (def)
+      out.push(
+        issue(
+          'warn.eventHidden',
+          hd.id,
+          hd.cells.map(k => k.split(',').map(Number)),
+          { d: hd.d },
+        ),
+      );
+  }
+  reachIssues(built, before, out);
+  for (const b of built.issues) {
+    if (b.code === 'order.cycle') out.push(issue('order.cycle', null, null, { ids: b.ids }));
+    else if (b.code === 'order.inside') out.push(issue('order.inside', b.id, b.cell ? [b.cell] : null));
+    else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
+  }
+  if (!doc.items.some(it => Catalog.get(it.d)?.limit === 'desk')) out.push(issue('warn.noDesk', null));
+  if ((doc.critters?.bears || 0) > 0 && !doc.items.some(it => it.d === 'igloo'))
+    out.push(issue('warn.bears', null, null, { bears: doc.critters.bears }));
+  return out;
+}
+
+const wallEdges = doc => (Array.isArray(doc.walls) ? doc.walls.reduce((n, w) => n + (w.n || 0), 0) : 0);
+
+function docLimits(doc, out) {
+  const n = { total: 0 },
+    seen = new Map();
+  for (const it of doc.items) {
+    const def = Catalog.get(it.d);
+    if (!def) continue;
+    if (def.event) {
+      if (seen.has(def.id)) out.push(issue('event.twice', it.id, null, { first: seen.get(def.id) }));
+      else seen.set(def.id, it.id);
+    }
+    if (def.id === 'blocker' || it.hide) continue;
+    n.total++;
+    if (n.total === Catalog.LIMITS.total + 1)
+      out.push(issue('limit.total', it.id, null, { max: Catalog.LIMITS.total }));
+    if (def.limit === 'total') continue;
+    n[def.limit] = (n[def.limit] || 0) + 1;
+    if (n[def.limit] === Catalog.LIMITS[def.limit] + 1)
+      out.push(issue('limit.' + def.limit, it.id, null, { max: Catalog.LIMITS[def.limit] }));
+  }
+}
+
+// reach.cut / reach.lost from this build's flood against the one before the edit; then the spots no one reaches.
+function reachIssues(built, before, out) {
+  const now = LayoutReach.of(built);
+  const was = before ? new Map(before.targets.map(t => [t.key, t.ok])) : null;
+  const cut = [],
+    lost = [];
+  for (const t of now.targets) {
+    if (t.ok) continue;
+    if (was && was.get(t.key) !== false) cut.push(t);
+    else lost.push(t);
+  }
+  const one = (code, list) =>
+    list.length &&
+    out.push(
+      issue(
+        code,
+        list[0].id,
+        list.map(t => t.cell),
+        { ids: [...new Set(list.map(t => t.id))], kinds: list.map(t => t.kind) },
+      ),
+    );
+  one('reach.cut', cut);
+  one('reach.lost', lost);
+  // spots: by item (the key before '#'), an item's spots none of which is reached
+  const by = new Map();
+  for (const s of built.spots) {
+    const id = s.key.slice(0, s.key.lastIndexOf('#'));
+    if (!built.byId.has(id)) continue;
+    if (!by.has(id)) by.set(id, []);
+    by.get(id).push(s.tile);
+  }
+  for (const [id, tiles] of by)
+    if (!tiles.some(t => LayoutReach.ok(built, now, t))) out.push(issue('warn.unreached', id, tiles));
+  return now;
+}
+
+function fits(built, cand) {
+  const out = [],
+    def = Catalog.get(cand.d);
+  if (!def) return [issue('build.failed', cand.id ?? null, null, { code: 'item.def', why: `no definition ${cand.d}` })];
+  const c = ctxOf(built),
+    id = cand.id ?? null;
+  const it = { ...cand, id };
+  if (id === null) {
+    const n = { ...c.counts };
+    if (def.id !== 'blocker') {
+      n.total = (n.total || 0) + 1;
+      if (def.limit !== 'total') n[def.limit] = (n[def.limit] || 0) + 1;
+    }
+    limits(n, null, out);
+    if (def.event && built.items.concat(built.hidden).some(p => (p.def ? p.def.id : p.d) === def.id))
+      out.push(issue('event.twice', null));
+  }
+  place(
+    built,
+    c,
+    it,
+    def,
+    e => e.p.it.id !== id,
+    o => o !== id,
+    out,
+  );
+  return out;
+}
+
+export const LayoutRules = { check, fits, counts, RULES, ENTRIES };

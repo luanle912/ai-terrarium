@@ -306,10 +306,26 @@ batch over the limit is measured again, up to three, so a busy machine does not 
 ### The heavy fixture
 
 `tools/fixtures/heavy-layout.js` (`heavy()`, node) is the default island plus items up to every limit of the
-catalogue: 400 items in all, 32 desks (16 more on the grass south of the office, an outdoor office), 120 plants
-(the default's 84 and 12 trees, 12 bushes, 12 mushrooms), 20 lamps, 3 kennels, the whole default pantry,
-`critters { dogs: 3, bears: 2, birds: true }`; 23 KB of JSON; the same document every call
-(tests/heavy-layout.test.mjs). New items stand on free lawn cells read from a build of the default.
+catalogue: 400 items as the limits count them (`LayoutRules.counts`: not the two blockers and the hidden fishing
+chair, so the document holds 403), 32 desks (16 more on the grass south of the office, an outdoor office), 120
+plants (the default's 84, the big tree, 18 trees and 17 bushes), 20 lamps, 3 kennels, the church, the whole default
+pantry, 152 more benches, 12 rocks, the Christmas event's two pieces on their fixed cells (so December's frames draw
+them: the page shows the document as the user's own), `critters { dogs: 3, bears: 2, birds: true }`; 23 KB of JSON;
+the same document every call (tests/heavy-layout.test.mjs). New items stand on free lawn cells read from a build of
+the default. The rules (web/layout-rules.js) find nothing to reject or mend in it and every seat is reached.
+
+**Heavy per frame (GĐ2 Task 10).** Phase 1's fixture added 162 rocks, which lie in the lawn's bake and cost a frame
+nothing; they are now 152 benches (each drawn by its painter in every frame) and 12 rocks, and 6 more trees and 5
+more bushes in place of the 12 mushrooms (also in the bake). Scene canvas calls of one frame in node
+(`node tests/heavy-calls.mjs`, the recording canvas of tests/scene-oplog.mjs, which counts more than the page's
+perf-frame does, so compare its numbers among themselves only), 0 / 16 agents:
+
+| Scene | default | heavy, phase 1 (162 rocks) | heavy, Task 10 |
+|---|---|---|---|
+| 20 Jul 12:00 | 48,209 / 50,997 | 58,540 / 61,308 | 68,609 / 71,534 |
+| 20 Dec 12:00 | 49,528 / 52,364 | 59,949 / 62,706 | 70,085 / 72,733 |
+
+The baseline below was measured on phase 1's fixture; the perf gate at the end of phase 2 runs on this one.
 The page cannot import tools/, so `tools/fixtures/heavy-eval.js` is generated from it
 (`node tools/fixtures/heavy-layout.js`; the test fails when it is stale): a plain script (the `await` is inside an
 async function it returns) that calls `__office.useLayout(doc)` and `__office.setState({ dataSource: 'sim',

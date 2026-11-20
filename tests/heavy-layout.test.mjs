@@ -1,6 +1,7 @@
 // The heavy layout (tools/fixtures/heavy-layout.js): the island at every limit, for the performance gates. It must be
 // a document the game accepts, as large as the catalogue allows, the same every time, small enough to inline in an
-// --eval, and one the build takes whole, with nothing refused.
+// --eval, and one the build takes whole, with nothing refused: the rules (web/layout-rules.js) find nothing to reject
+// or mend in it, and every desk's seat is reached. Heavy per frame: what it adds draws in every frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +12,9 @@ import { heavy, evalSource } from '../tools/fixtures/heavy-layout.js';
 const { LayoutSchema } = loadWeb('layout-schema');
 const { LayoutBuild } = loadWeb('layout-build');
 const { Catalog } = loadWeb('catalog');
+const { LayoutRules } = loadWeb('layout-rules');
+const { LayoutReach } = loadWeb('layout-reach');
+const { LayoutDefault } = loadWeb('layout-default');
 
 const byLimit = doc => {
   const n = {};
@@ -23,11 +27,18 @@ test('the heavy layout passes the schema', () => {
   assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
 
-test('it holds exactly the limits: 400 items, 32 desks, 120 plants, 20 lamps, 3 kennels', () => {
+// GĐ2 Task 10: the limits count every item but the blockers and a hidden one (LayoutRules.counts), so the document
+// holds 403 items (the default's two blockers and its hidden fishing chair) for 400 counted.
+test('it holds exactly the limits: 400 items, 32 desks, 120 plants, 20 lamps, 3 kennels, the church', () => {
   const doc = heavy(),
-    n = byLimit(doc);
-  assert.equal(doc.items.length, Catalog.LIMITS.total);
-  for (const k of ['desk', 'plant', 'lamp', 'kennel']) assert.equal(n[k], Catalog.LIMITS[k], k);
+    n = byLimit(doc),
+    counted = LayoutRules.counts(doc);
+  assert.equal(counted.total, Catalog.LIMITS.total);
+  assert.equal(doc.items.length, Catalog.LIMITS.total + 3);
+  for (const k of ['desk', 'plant', 'lamp', 'kennel', 'church']) {
+    assert.equal(n[k], Catalog.LIMITS[k], k);
+    assert.equal(counted[k], Catalog.LIMITS[k], k);
+  }
   for (const k of Object.keys(n)) if (k !== 'total') assert.ok(n[k] <= Catalog.LIMITS[k], k);
   assert.deepEqual(doc.critters, { dogs: 3, bears: 2, birds: true });
   assert.equal(doc.size, 'm');
@@ -35,9 +46,14 @@ test('it holds exactly the limits: 400 items, 32 desks, 120 plants, 20 lamps, 3 
 
 test('all the default pantry stays, and 16 desks stand on the grass', () => {
   const doc = heavy(),
-    base = doc.items.filter(it => it.id.startsWith('pantry.') || it.d === 'pot' || it.d === 'pantry.potplant');
-  assert.ok(base.length >= 30, `the pantry has ${base.length} items`);
-  assert.ok(doc.items.some(it => it.d === 'pantry.potplant'));
+    pantry = LayoutDefault.make().items.filter(it => it.id.startsWith('pantry.'));
+  assert.ok(pantry.length >= 30, `the default's pantry has ${pantry.length} items`);
+  for (const it of pantry)
+    assert.deepEqual(
+      doc.items.find(q => q.id === it.id),
+      it,
+      it.id,
+    );
   const built = LayoutBuild.build(doc);
   const grass = built.legacy.DESKS.filter(d => !built.grid.has(d.gx + ',' + d.gy, 16));
   assert.equal(grass.length, 16, 'desks on a cell that is not floor');
@@ -61,7 +77,7 @@ test('every added item stands on its own free cell', () => {
     if (it.x === undefined) continue;
     for (const [dx, dy] of Catalog.footprint(Catalog.get(it.d), it.f).cells) {
       const k = `${it.x + dx},${it.y + dy}`;
-      if (['rock', 'lamp', 'tree', 'bush', 'mushroom', 'desk'].includes(it.d))
+      if (['rock', 'lamp', 'tree', 'bush', 'mushroom', 'desk', 'bench'].includes(it.d))
         assert.ok(!seen.has(k), `${it.id} overlaps another at ${k}`);
       seen.add(k);
     }
@@ -79,4 +95,45 @@ test('heavy-eval.js is current, and run as a plain script it shows heavy() and 3
   assert.equal(JSON.stringify(seen.state), JSON.stringify({ dataSource: 'sim', agentCount: 32 }));
   const bare = vm.createContext({ window: {}, setTimeout: f => f() });
   await assert.rejects(vm.runInContext(file, bare), /\?debug/);
+});
+
+// GĐ2 Task 10: a layout the game accepts, by its rules: nothing to reject or mend (the event's pieces wait for their
+// event: a warning only), with the event on and off, built as the user's own (as __office.useLayout shows it) and as
+// a document of the default's; its 32 desks' seats, the door and the restroom reached from where people come in.
+test('the rules find nothing to reject or mend in it, and its 32 seats are reached', () => {
+  const doc = heavy();
+  for (const events of [[], ['christmas']])
+    for (const own of [true, false]) {
+      const built = LayoutBuild.build(doc, { events, own });
+      const bad = LayoutRules.check(doc, built, { before: null }).filter(i => i.cls !== 'warn');
+      assert.deepEqual(bad, [], `${events} own ${own}`);
+      const r = LayoutReach.of(built);
+      assert.equal(r.targets.filter(t => t.kind === 'seat').length, 32);
+      assert.ok(
+        r.targets.every(t => t.ok),
+        JSON.stringify(r.targets.filter(t => !t.ok)),
+      );
+      assert.deepEqual(r.targets.filter(t => t.kind !== 'seat').map(t => t.kind).sort(), ['door', 'wc']);
+    }
+});
+
+test("it holds the Christmas event's pieces on their fixed cells, and they stand while the event is on", () => {
+  const doc = heavy();
+  for (const it of LayoutDefault.eventItems('christmas')) assert.deepEqual(doc.items.find(q => q.d === it.d), it);
+  const on = LayoutBuild.build(doc, { events: ['christmas'], own: true });
+  assert.ok(on.byId.has('xmas-tree') && on.byId.has('church'));
+  assert.deepEqual(LayoutBuild.build(doc, { own: true }).hidden.map(h => h.id).sort(), ['church', 'xmas-tree']);
+});
+
+// Heavy per frame (the controller's ruling on Task 1's fixture): most of what it adds is a stand item drawn in every
+// frame (152 benches, each by its painter: the rest corner's bake has one bench), few rocks (the lawn's bake).
+test('it is heavy per frame: its benches draw in every frame', async () => {
+  const { calls } = await import('./heavy-calls.mjs');
+  const doc = heavy();
+  assert.equal(doc.items.filter(it => it.d === 'bench').length, 153);
+  assert.ok(doc.items.filter(it => it.d === 'rock').length <= 25);
+  const bare = { ...doc, items: doc.items.filter(it => it.d !== 'bench' || it.id === 'bench') };
+  const at = '2026-07-20T12:00:00',
+    [a, b] = await Promise.all([calls(doc, at, 0), calls(bare, at, 0)]);
+  assert.ok(a - b >= 152 * 20, `the benches draw ${a - b} canvas calls a frame`);
 });

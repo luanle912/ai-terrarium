@@ -1,12 +1,17 @@
 // A heavy layout at every limit, for the performance gates of the island builder (docs/plans/2026-11-20-island-builder
 // -gd2-plan.md, Task 1): the default island plus items up to Catalog.LIMITS, on the medium island ('m'; 'l' comes in
-// phase 4a).
-//   total 400 (every item counts), desk 32, plant 120, lamp 20, kennel 3 (the default's), the default's pantry whole,
-//   critters { dogs: 3, bears: 2, birds: true }
-// What is added to the default's 169 items (231 more): 16 desks (an outdoor office), 36 plants (12 trees, 12 bushes,
-// 12 mushrooms), 17 lamps and 162 rocks, every one on a free cell of the lawn the default's own build reports
-// (LAWN_WALK of a build with and without the Christmas event, so the fixture holds under both), off the garden paths
-// and the footprints of what the default places, in a fixed order, so heavy() gives the same document every time:
+// phase 4a), heavy per frame: what is added draws in every frame (a stand item), not in the lawn's bake (a rock).
+//   total 400 as the limits count it (LayoutRules.counts: every item but the two blockers and the hidden fishing
+//   chair, so the document holds 403), desk 32, plant 120, lamp 20, kennel 3 and the restroom, the smoking corner, the
+//   lake, the mountain and the falls (the default's: scenery and blocks are the land's in phase 2), church 1, the
+//   default's pantry whole, critters { dogs: 3, bears: 2, birds: true }. It passes LayoutRules.check with nothing
+//   to reject or mend, and every desk's seat is reached (tests/heavy-layout.test.mjs).
+// What is added to the default's 169 items (234 more): the Christmas event's two pieces on their fixed cells (the big
+// tree indoors and the cathedral: the document holds them, so they stand while the event is on and December's
+// frames draw them), 16 desks (an outdoor office), 152 benches, 35 plants (18 trees, 17 bushes), 17 lamps and 12
+// rocks, every one on a free cell of the lawn the default's own build reports (LAWN_WALK of a build with and without
+// the Christmas event, so the fixture holds under both), off the garden paths and the footprints of what the default
+// places, in a fixed order, so heavy() gives the same document every time:
 //   - the desks: a lattice of 2 x 2 desks at a 3-cell pitch on the lawn south of the office (the first 16 anchors, row
 //     by row, whose four cells are free): the office on the grass, a cell of lawn between desks and between rows;
 //   - the rest: the lawn's cells with even x and y, and those with x and y both 1 mod 4 (never two side by side, so
@@ -22,13 +27,15 @@ import { LayoutDefault } from '../../web/layout-default.js';
 import { Catalog } from '../../web/catalog.js';
 
 const key = (x, y) => x + ',' + y;
-// How many of each kind to add (the sum is 231: 400 less the default's 169).
+// How many of each kind to add on the lawn's slots (216; with the 16 desks and the event's 2 pieces the limits count
+// 400: the default's 166 and 234). Benches before rocks: a bench draws in every frame (its painter: the rest corner's
+// bake has one), a rock lies in the lawn's bake.
 const ADD = [
-  ['rock', 162],
+  ['bench', 152],
+  ['rock', 12],
   ['lamp', 17],
-  ['tree', 12],
-  ['bush', 12],
-  ['mushroom', 12],
+  ['tree', 18],
+  ['bush', 17],
 ];
 const DESKS = 16,
   PITCH = 3;
@@ -93,6 +100,7 @@ export function heavy() {
   const kinds = spread(ADD, total);
   const at = Array.from({ length: total }, (_, i) => slots[Math.floor((i * slots.length) / total)]);
   const nDesks = doc.items.filter(it => it.d === 'desk').length;
+  for (const it of LayoutDefault.eventItems('christmas')) doc.items.push({ ...it });
   desks.forEach(([x, y], i) => doc.items.push({ id: 'desk.' + (nDesks + i), d: 'desk', x, y }));
   kinds.forEach((d, i) => doc.items.push({ id: `${d}.${at[i][0]}.${at[i][1]}`, d, x: at[i][0], y: at[i][1] }));
   return doc;

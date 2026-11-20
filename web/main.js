@@ -68,11 +68,13 @@ import './world-panel.js';
 import './world-legend.js';
 // The layout document and today's island written as one, and the scene built from a document (web/layout-build.js);
 // web/scene-layout.js uses them, the import here keeps the migration on the page too (tests/i18n.test.mjs: every
-// web/ module is reachable). The editor's edits of a document (web/layout-ops.js) are loaded here until it is built.
+// web/ module is reachable). The editor's edits of a document (web/layout-ops.js) and the rules it keeps
+// (web/layout-rules.js, with the flood of web/layout-reach.js) are loaded here until it is built.
 import './layout-migrate.js';
 import './layout-default.js';
 import './layout-build.js';
 import './layout-ops.js';
+import './layout-rules.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 
