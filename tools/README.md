@@ -251,3 +251,43 @@ git worktree remove --force "$T/base"
 
 The ports (4411, 4412, 9333) are examples: any free ones will do, never 4317. Fake the 16 agents with the usual
 `--eval @file.js` if the comparison needs them.
+
+## Island builder phase 1 (2026-11-20)
+
+The island is now worked out from a layout document (`LayoutBuild.build(LayoutDefault.make())`, adopted by
+web/office-scene.js); the scene's draw list keeps what does not move sorted once per bake (web/office-draw-static.js)
+and merges the people, dogs and desks into it each frame. Checked against the branch base (dea7634, which draws as
+main does): the op-log of all 12 scenes unchanged (fixture not re-recorded), `golden.mjs --check` 12 of 12 scenes
+equal. Perf as in phase 0 (two servers with their own temp HOME, one headless Chrome), 16 simulated agents
+(`--eval` running `__office.setState({ dataSource: 'sim', agentCount: 16 })` and waiting 4 s), base first, three
+scenes per round. The machine was heavily loaded (load average 13 rising to 24 during rounds 1–3, steady at 21–26
+for rounds 4–6), so frame times are about 2.5× the baseline above; read base and branch against each other only.
+
+| Round | Scene | base ms p50 / p95 | base calls | branch ms p50 / p95 | branch calls |
+|---|---|---|---|---|---|
+| 1 | 20 Dec 12:00 | 5.1 / 6.6 | 17,592 | 5.7 / 8.4 | 17,612 |
+| 1 | 20 Dec 21:00 | 5.8 / 7.1 | 17,609 | 6.1 / 8.5 | 17,664 |
+| 1 | 20 Jul 12:00 | 6.3 / 10.8 | 16,523 | 6.3 / 8.5 | 16,541 |
+| 2 | 20 Dec 12:00 | 8.4 / 14.6 | 17,626 | 10.6 / 17.3 | 17,598 |
+| 2 | 20 Dec 21:00 | 10.6 / 15.5 | 17,631 | 10.3 / 14.7 | 17,645 |
+| 2 | 20 Jul 12:00 | 9.4 / 13.6 | 16,479 | 9.4 / 14.2 | 16,520 |
+| 3 | 20 Dec 12:00 | 11.1 / 15.6 | 17,644 | 10.6 / 16.1 | 17,676 |
+| 3 | 20 Dec 21:00 | 10.9 / 16.1 | 17,644 | 11.1 / 15.8 | 17,662 |
+| 3 | 20 Jul 12:00 | 9.6 / 14.0 | 16,512 | 10.3 / 14.3 | 16,491 |
+| 4 | 20 Dec 12:00 | 10.7 / 15.5 | 17,628 | 10.7 / 15.0 | 17,596 |
+| 4 | 20 Dec 21:00 | 10.3 / 14.4 | 17,589 | 10.4 / 14.1 | 17,625 |
+| 4 | 20 Jul 12:00 | 11.1 / 15.8 | 16,521 | 10.6 / 14.7 | 16,518 |
+| 5 | 20 Dec 12:00 | 10.3 / 16.1 | 17,611 | 9.8 / 15.1 | 17,589 |
+| 5 | 20 Dec 21:00 | 9.7 / 15.2 | 17,622 | 9.8 / 13.6 | 17,667 |
+| 5 | 20 Jul 12:00 | 8.9 / 12.2 | 16,528 | 8.5 / 11.8 | 16,503 |
+| 6 | 20 Dec 12:00 | 9.4 / 12.9 | 17,654 | 9.0 / 12.5 | 17,631 |
+| 6 | 20 Dec 21:00 | 9.3 / 12.8 | 17,639 | 8.8 / 12.1 | 17,626 |
+| 6 | 20 Jul 12:00 | 8.3 / 11.5 | 16,456 | 8.2 / 11.1 | 16,510 |
+
+Medians of the six rounds, branch against base: p50 +3.6 % (20 Dec 12:00), +0.5 % (20 Dec 21:00), −2.2 % (20 Jul
+12:00); calls −0.1 %, +0.15 %, 0.0 % (the people walking about move them by about ±40). Rounds 4–6 alone, at a steady
+load: −3 %, +1 %, −4.5 %. The +26 % of 20 Dec 12:00 in round 2 came while the load was climbing (its base ran first)
+and is not repeated in any later round. Bakes are in the same range on both sides (island 50–100 ms, props 9–53 ms on
+this load); GC 0.2–3.3 % on both; no page errors. Boot builds the scene from the default document:
+`LayoutBuild.build(LayoutDefault.make())` takes about 50–70 ms in node, and tests/layout-build-time.test.mjs keeps it
+under 120 ms (median of nine after two warm-up builds).
