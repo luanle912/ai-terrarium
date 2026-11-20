@@ -52,15 +52,14 @@ test('fits tells whether a drawn box lies inside the frame', () => {
 test('the built scene takes its frame from the island size, wherever a tree stands', () => {
   const base = buildLegacy()
   for (const k of ['LW', 'LH', 'OX', 'OY', 'FH']) assert.equal(base[k], fixture[k], k)
-  // a tree at the island's back edge would make sceneFrame grow the canvas; the size-only frame must not move
-  const edit = {
-    island: isl => {
-      const back = isl.list.reduce((a, c) => (c.x + c.y < a.x + a.y ? c : a))
-      return { ...isl, decor: [...isl.decor, { ...isl.decor[0], x: back.x, y: back.y }] }
-    },
-  }
-  const moved = buildLegacy(edit)
-  for (const k of ['LW', 'LH', 'OX', 'OY', 'FH']) assert.equal(moved[k], base[k], k)
+  // a tree far beyond the back edge, at (-30, -30): sceneFrame keeps room for its top, so it must grow the canvas
+  // (perturb.mjs's own back-edge tree does not: the mountain already sets the top there)
+  const withTree = isl => ({ ...isl, decor: [...isl.decor, { x: -30, y: -30, kind: 'tree' }] })
+  const FRAME = { W, H, TW: 16, TH: 8, WALL: 56 + 8, pad: 16 }
+  const old = SkyLogic.sceneFrame(withTree(IslandLand.buildIsland({ W, H })), FRAME)
+  assert.notDeepEqual(old, LayoutFrame.of('m'), 'the tree must move sceneFrame, or this test proves nothing')
+  const moved = buildLegacy({ island: withTree })
+  for (const k of ['LW', 'LH', 'OX', 'OY', 'FH']) assert.equal(moved[k], LayoutFrame.of('m')[k], k)
 })
 
 test('the module is in the page\'s module graph and imports nothing from the scene', () => {

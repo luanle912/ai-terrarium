@@ -1,14 +1,14 @@
 // A layout unlike today's in every way phase 2 will allow, for the tests that adopt one at runtime
 // (tests/adopt-diff.test.mjs, tests/adopt-poison.test.mjs). It changes the layout's inputs and lets
 // buildLegacy (web/scene-legacy.js) work out the rest, so the scene stays whole: the blocked cells follow the desks,
-// the lawn, the dogs' places and the scene's frame follow the decor.
+// the lawn and the dogs' places follow the decor.
 //   - four desks move one tile east: the back right desk of each zone (x 5 -> 6, still inside its zone);
 //   - 16 desks more, 32 in all: in each zone one between the left and right desk of both rows (x 3), counted in the
 //     zone; four in the corridor between the left and right zones (x 8), four in the one between the back and front
 //     zones (y 6), counted in no zone (zone -1);
 //   - the way in (DOOR) one tile down, row 8 of the left wall;
-//   - a tree at the island's back edge: on the free lawn cell furthest back (least x + y), which raises the scene's
-//     frame (SkyLogic.sceneFrame keeps room for a tree's top) and so moves the whole picture on its canvas.
+//   - a tree at the island's back edge: on the free lawn cell furthest back (least x + y). The scene's frame no longer
+//     follows it (it depends on the island size only, web/layout-frame.js), so it only changes the lawn and the decor.
 const key = (x, y) => x + ',' + y
 
 export const EDIT = {
