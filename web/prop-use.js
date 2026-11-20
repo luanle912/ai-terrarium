@@ -1,8 +1,13 @@
 // Which office props are in use (docs/specs/2026-11-08-props-idle-off-design.md): a device lights up or moves only
-// while someone has arrived at it and is using it. Each prop has a fixed index (ID) into two arrays a scene keeps:
-// `on` (1 while used this tick) and `lit` (0..1, eased toward `on`), so nothing is allocated per frame.
-// Today's 16 desks come first, by desk index, then the devices; a layout with more desks has the others after the
-// devices (deskProp), so every device keeps its index whatever the number of desks. size(desks) is the arrays' length.
+// while someone has arrived at it and is using it. Each prop has an index (ID) into two arrays a scene keeps: `on`
+// (1 while used this tick) and `lit` (0..1, eased toward `on`), so nothing is allocated per frame.
+// The table is the adopted build's (built.props.names, web/build-spots.js: the scene's legacy view carries it as
+// propNames): the first 16 desks by desk index, then the devices, then the desks past 16, so every device keeps its
+// index whatever the number of desks. NAMES is today's, the table of the default layout and of a scene that brings
+// none; PropUse.NAMES, ID and N are the current table's, worked out again once per adopt (SceneHooks), never per
+// frame. size(desks) is the arrays' length.
+import { SceneHooks } from './scene-hooks.js';
+
 const DESKS = 16;
 const NAMES = [
   ...Array.from({ length: DESKS }, (_, i) => 'desk' + i),
@@ -24,10 +29,31 @@ const NAMES = [
   'basin-f0',
   'basin-f1',
 ];
-const ID = Object.create(null);
-NAMES.forEach((n, i) => (ID[n] = i));
-const deskProp = i => (i < DESKS ? i : NAMES.length + i - DESKS),
-  size = desks => NAMES.length + Math.max(0, desks - DESKS);
+// A table: each name's index (ID), and each desk's (desk[i] for 'desk' + i, in order), n names in all.
+function table(names) {
+  const ID = Object.create(null),
+    desk = [];
+  names.forEach((n, i) => (ID[n] = i));
+  while (ID['desk' + desk.length] != null) desk.push(ID['desk' + desk.length]);
+  return { names, ID, desk, n: names.length };
+}
+const TODAY = table(NAMES);
+let T = TODAY;
+const ID = TODAY.ID;
+// A desk past the table's own lights one after the table, in desk order (a layout with more desks than its table).
+const deskProp = i => (i < T.desk.length ? T.desk[i] : T.n + i - T.desk.length),
+  size = desks => T.n + Math.max(0, desks - T.desk.length);
+// Takes the table of `names` (a build's props.names) as the current one; none: today's.
+function use(names) {
+  if ((names || NAMES) === T.names) return;
+  T = names ? table(names) : TODAY;
+  PropUse.NAMES = T.names;
+  PropUse.ID = T.ID;
+  PropUse.N = T.n;
+}
+// The table of the scene adopted (a Built, or its legacy view), followed on every adopt.
+const namesOf = s => s && (s.propNames || (s.props && s.props.names) || (s.legacy && s.legacy.propNames));
+const follow = () => use(namesOf(SceneHooks.scene()));
 // Seconds to light up fully, and to go fully dark (a little slower, so it eases off).
 const UP = 0.3,
   DOWN = 0.6;
@@ -42,9 +68,10 @@ function mark(on, agents, spots) {
     if (!a.parent && a.seated && !a.sleeping && a.desk >= 0 && deskProp(a.desk) < on.length) on[deskProp(a.desk)] = 1;
     const s = a.idleSpot != null && a.status === 'idle' && !a.moving && a.actNow ? spots[a.idleSpot] : null;
     if (!s || a.actNow !== s.act || !a.goalKey) continue;
-    if (s.prop != null && a.goalKey.startsWith('idle') && ID[s.prop] != null) on[ID[s.prop]] = 1;
-    else if (s.wash && s.wash.prop != null && a.goalKey.startsWith('wash') && ID[s.wash.prop] != null)
-      on[ID[s.wash.prop]] = 1;
+    const id = T.ID;
+    if (s.prop != null && a.goalKey.startsWith('idle') && id[s.prop] != null) on[id[s.prop]] = 1;
+    else if (s.wash && s.wash.prop != null && a.goalKey.startsWith('wash') && id[s.wash.prop] != null)
+      on[id[s.wash.prop]] = 1;
   }
   return on;
 }
@@ -67,4 +94,21 @@ function layoutProps(layout) {
     return ID[key] != null && ID[key] >= DESKS ? ID[key] : -1;
   });
 }
-export const PropUse = { NAMES, ID, N: NAMES.length, DESKS, UP, DOWN, DARK, deskProp, size, mark, ease, layoutProps };
+export const PropUse = {
+  NAMES,
+  ID,
+  N: NAMES.length,
+  DESKS,
+  UP,
+  DOWN,
+  DARK,
+  deskProp,
+  size,
+  mark,
+  ease,
+  layoutProps,
+  table,
+  use,
+};
+SceneHooks.onBuilt(follow);
+follow();

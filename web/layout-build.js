@@ -14,8 +14,8 @@
 //                         (web/build-spots.js)
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
-//           the build's items, not enumerable (legacy.items, see itemsOf), so a scene adopted from its legacy view,
-//           or sent through SceneWire, still draws its items
+//           the build's items and its table of device lights, not enumerable (legacy.items, legacy.propNames: PropUse
+//           follows it), so a scene adopted from its legacy view, or sent through SceneWire, still has them
 //
 // Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
 // and 7). buildLegacy(edit) below is today's scene: the default document's build.
@@ -189,8 +189,8 @@ function build(layout, { events } = {}) {
   if (xmas) EventLandmark.take(EVENT_LAND);
   for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
   for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
-  const { spots, idle } = BuildSpots.spots(items, { SMOKE, WC, island: ISLAND, eventIdle: places.EVENT_IDLE });
-  const props = BuildSpots.props(items);
+  const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
+  const props = BuildSpots.props(items, blocks.extra);
   for (const p of items) p.light = props.light(p.it.id);
   const rev = ++REV;
   const legacy = {
@@ -202,6 +202,7 @@ function build(layout, { events } = {}) {
     ...{ EDGE: shell.EDGE, DOOR },
   };
   Object.defineProperty(legacy, 'items', { value: items });
+  Object.defineProperty(legacy, 'propNames', { value: props.names });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },

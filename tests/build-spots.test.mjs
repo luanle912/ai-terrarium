@@ -126,3 +126,19 @@ test('two builds share nothing the scene can reach (a module holding the old one
   const a = reach(LayoutBuild.build(D).legacy), b = reach(LayoutBuild.build(D).legacy)
   assert.deepEqual([...a].filter(o => b.has(o)), [])
 })
+
+test('one rule for a block built once: a second one is an issue and gives nothing; a missing one stands in whole', () => {
+  // a second smoking corner on the free south-left outdoor spot
+  const b = edit(d => d.items.push({ id: 'smoke2', d: 'block.smoking', x: 5, y: 15 }))
+  assert.deepEqual(b.issues.map(i => [i.code, i.id]), [['block.extra', 'smoke2']])
+  assert.deepStrictEqual(snapshotValue(b.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS, 'no spots of its own')
+  assert.ok(!b.spots.some(s => s.key.startsWith('smoke2#')))
+  assert.deepEqual(b.props.names, B.props.names)
+  // no restroom: today's place stands in, the restroom and its spots and basins whole, keyed by its kind
+  const c = edit(d => { d.items = d.items.filter(i => i.id !== 'wc') })
+  assert.deepEqual(c.issues.map(i => [i.code, i.id]), [['block.missing', null]])
+  assert.deepStrictEqual(snapshotValue(c.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS)
+  assert.deepStrictEqual(snapshotValue(c.legacy.WC), fixture.exports.WC)
+  assert.ok(c.spots.some(s => s.key === 'block.restroom#0'))
+  assert.deepEqual(c.props.names, B.props.names, 'its basins still light')
+})

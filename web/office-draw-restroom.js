@@ -13,10 +13,10 @@ import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { ItemPaint } from './item-paint.js';
 // Drawing the smoking corner and the restroom block.
-// Each room's two basins' prop indices (web/prop-use.js).
+// Each room's two basins' props (web/prop-use.js), looked up in the current table when drawn.
 const BASIN = {
-  m: [PropUse.ID['basin-m0'], PropUse.ID['basin-m1']],
-  f: [PropUse.ID['basin-f0'], PropUse.ID['basin-f1']],
+  m: ['basin-m0', 'basin-m1'],
+  f: ['basin-f0', 'basin-f1'],
 };
 mixin(
   ClaudeOffice,
@@ -423,7 +423,7 @@ mixin(
               box(v.x0 + 0.03, b - 0.03, 0.06, 0.06, 14, 19, STEEL);
               box(v.x0 + 0.03, b - 0.03, 0.18, 0.05, 18, 19, STEEL);
               // the tap runs only while someone washes at this basin (web/prop-use.js)
-              const u = lit[BASIN[r][j]];
+              const u = lit[PropUse.ID[BASIN[r][j]]];
               if (u > 0) {
                 const [sx, sy] = K.P(v.x0 + 0.19, b, 18),
                   g = K.fade(0.8 * u),
