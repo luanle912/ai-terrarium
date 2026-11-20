@@ -169,11 +169,12 @@ function randomLayout() {
 //                    [cx - cy - 1, cx - cy + 1] the slot reads: the actor stands at the cell's side edge
 //   behind fraction  a node whose solid is wholly behind the point but not the whole cell: a part's or a block
 //                    tile's fractional rectangle ends inside the actor's cell
-//                    (110 of them the smoking corner's pergola: drawn above people, its solid is its own
-//                    rectangle, whose front beam ends at Y + 1.1, inside the bench row's cells)
+//   … block tile     an actor on the restroom's or the smoking corner's footprint against that block's own tiles:
+//                    it goes among them by today's z (the tiles with z at most its x + y before it, the rest after),
+//                    as today's merge drew it, whatever their rectangles say (the test below checks the sets)
 // Nothing else: no walkable cell inside a node has solid both ways (order.inside), no child's own rectangle is out of
 // order with a root (CHILD), no other kind of miss.
-const MISSES = { 'behind fraction': 114, 'behind edge': 18 }
+const MISSES = { 'behind block tile': 532, 'front block tile': 193, 'behind edge': 11, 'behind fraction': 1 }
 const INSIDE = {}
 const CHILD = {}
 
@@ -228,6 +229,11 @@ test('random valid layouts: the nodes are a permutation, every ordered pair draw
         if (!sd || !(c - 0.375 < c1 && c0 < c + 0.375)) continue
         const wrong = sd === 'front' ? draw.pos.get(n.id) < slot : end.get(n) >= slot
         if (!wrong) continue
+        // an actor on a block drawn a tile at a time goes among its tiles by today's z (a test below)
+        if (n.blk !== undefined && draw.inBlock[B.grid.idx(cx, cy)] === n.blk) {
+          tally(miss, `${sd} block tile`)
+          continue
+        }
         const edge = !(cx - cy - 1 < c1 && c0 < cx - cy + 1),
           frac = sd === 'behind' ? !cellBehind(n, cx, cy) : !n.solid.some(s => s[0] >= cx + 1 || s[1] >= cy + 1)
         tally(miss, `${sd} ${edge ? 'edge' : frac ? 'fraction' : 'OTHER ' + n.id}`)
@@ -274,6 +280,27 @@ test('a counter-top piece rides the last drawn of its supports: the microwave af
   // on the cabinet and the drinks cooler, drawn after both
   assert.equal(draw.nodes[draw.pos.get('pantry.microwave')].host.id, 'pantry.drinkfridge#0')
   assert.equal(draw.pos.get('pantry.microwave'), draw.pos.get('pantry.drinkfridge#0') + 1)
+})
+
+// On the restroom and the smoking corner, drawn a tile at a time today, an actor goes among the tiles exactly where
+// today's z-merge put it: after the tiles whose z is at most its own (x + y, + 0.1 on a stool), before the rest.
+test("the blocks drawn a tile at a time: an actor on one is among its tiles as today's merge drew it", () => {
+  const draw = B.draw,
+    L = B.legacy
+  const check = (id, x, y, z) => {
+    const slot = BuildOrder.actorSlot(draw, B.grid, x, y, z),
+      tiles = draw.nodes.filter(n => n.id.startsWith(id + '#'))
+    const got = tiles.filter(n => draw.pos.get(n.id) < slot).map(n => n.id),
+      want = tiles.filter(n => n.z <= z).map(n => n.id)
+    assert.deepEqual(got, want, `${id} at ${x}, ${y}`)
+  }
+  assert.equal(L.SMOKE.spots.length, 5)
+  for (const sp of L.SMOKE.spots) check('smoke', sp.pt[0], sp.pt[1], sp.pt[0] + sp.pt[1] + (sp.stool ? 0.1 : 0))
+  assert.ok(L.WC.walk.length > 10)
+  for (const k of L.WC.walk) {
+    const [x, y] = k.split(',').map(Number)
+    check('wc', x + 0.5, y + 0.5, x + y + 1)
+  }
 })
 
 test("walkable cells in a footprint: a desk's chair row and the smoking pad come after them", () => {

@@ -3,9 +3,7 @@
 // the smoking corner (smokingItems, web/office-draw-smoking.js) push
 // many entries each, one per wall tile, stall, fitting, so people sort between them. Each is a node here: { z, r } in
 // the order and with the z those loops push, r the rectangle [x0, y0, x1, y1] of what the entry draws (its boxes'
-// footprint on the floor), high: true for what is drawn above people (the pergola's beams), whose solid is its own
-// rectangle, not the block's '#' cells under it. Pure: the layouts come from the blocks' own logic, on the item's
-// rectangle.
+// footprint on the floor). Pure: the layouts come from the blocks' own logic, on the item's rectangle.
 import { RestroomLogic } from './restroom-logic.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { PantryItems } from './pantry-items.js';
@@ -22,7 +20,7 @@ function restroom({ it, def }) {
     X1 = L.x1,
     F = L.front,
     out = [],
-    push = (z, r) => out.push({ z, r, high: false });
+    push = (z, r) => out.push({ z, r });
   // the room walls, a tile at a time; the urinal screens; the front wall between the doorways; the east wall's tiles
   for (const [wx, wt] of [
     [L.walls.pantry.x, L.walls.pantry.t],
@@ -75,7 +73,7 @@ function smoking({ it, def }) {
     Y = S.y,
     Z = X + Y,
     out = [],
-    push = (z, r, high = false) => out.push({ z, r, high });
+    push = (z, r) => out.push({ z, r });
   // the pavers, the trough a tile at a time, the bench, the pergola's two front posts, its back post with the vine,
   // its beams, the ash bin, the extinguisher by the entrance, the sign
   push(-1, box(X, Y, 4, 4));
@@ -84,7 +82,7 @@ function smoking({ it, def }) {
   push(Z + 2, box(X + 1.3, Y + 0.06, 2.5, 0.56));
   for (const x of [1.0, 3.83]) push(X + x + Y + 0.12, box(X + x, Y, 0.12, 0.12));
   push(Z + 2.08, box(X + 1.0, Y + 1.0, 0.12, 0.12));
-  push(Z + 2.1, box(X + 0.9, Y, 3.15, 1.1), true);
+  push(Z + 2.1, box(X + 0.9, Y, 3.15, 1.1));
   push(Z + 4.1, box(X + 2.15, Y + 1.45, 0.26, 0.26));
   push(Z + 4.05, [X + 0.06, Y + 2.9, X + 0.32, Y + 3.8]);
   push(Z + 5.85, [X + 1.75, Y + 3.7, X + 2.4, Y + 3.78]);
@@ -145,4 +143,29 @@ const RANK = { 'pavilion': 0, 'lamp': 1, 'bench': 2, 'bush': 3, 'tree': 4, 'desk
   'block.kennel': 42, 'event.big-tree': 44, 'block.restroom': 45, 'pot': 50, 'shelf': 60 };
 const rankOf = d => RANK[d] ?? (d.startsWith('pantry.') ? 40 : 70);
 
-export { legacyZ, rankOf };
+// The '#' cells of an item clipped to r (its whole rectangle, or a part's); r itself when none falls in it.
+function solidOf({ it, def }, r) {
+  const out = [];
+  for (const [dx, dy, ch] of Catalog.footprint(def, it.f).cells) {
+    const a = Math.max(it.x + dx, r[0]),
+      b = Math.max(it.y + dy, r[1]),
+      c = Math.min(it.x + dx + 1, r[2]),
+      d = Math.min(it.y + dy + 1, r[3]);
+    if (ch === '#' && a < c && b < d) out.push([a, b, c, d]);
+  }
+  return out.length ? out : [r];
+}
+
+// The cells of each block drawn a tile at a time (inBlock: its index by grid.idx, -1 off them) and its tiles' places
+// and z (tiles: [{ pos, z }]), what actorSlot reads.
+function blockCells(blocks, grid, pos) {
+  const inBlock = new Int16Array(grid.w * grid.h).fill(-1);
+  blocks.forEach(({ p: { it, def } }, b) => {
+    for (let x = it.x; x < it.x + def.size[0]; x++)
+      for (let y = it.y; y < it.y + def.size[1]; y++) if (grid.idx(x, y) >= 0) inBlock[grid.idx(x, y)] = b;
+  });
+  const tiles = blocks.map(({ own }) => ({ pos: Int16Array.from(own, n => pos.get(n.id)), z: own.map(n => n.z) }));
+  return { inBlock, tiles };
+}
+
+export { legacyZ, rankOf, solidOf, blockCells };

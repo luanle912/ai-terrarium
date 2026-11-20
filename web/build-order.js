@@ -1,24 +1,20 @@
 // The draw order as a graph over the items' rectangles (docs/specs/2026-11-20-island-builder-design.md §4.2;
 // docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
-//   make({ items, walls, segs, floors, grid, legacyZ }) -> Draw, once per Built (built.draw):
-//     nodes  Node[] in drawing order; pos Map(id -> index in nodes); slot Int16Array by grid.idx: where an actor on
-//            that cell goes (before nodes[slot]); issues [{ code: 'order.cycle', ids } | { code: 'order.inside', id,
-//            cell }]
-//     Node   { id, kind: 'item' | 'part' | 'wall' | 'door' | 'rim' | 'seg', x0, y0, x1, y1, z, tall, over, host, ref,
-//            ins, c0, c1, solid }: its rectangle in cells (a wall's is a line), the priority z, the node it rides on
-//            (host, a Node, or null), what it draws (ref: the item { it, def }, the wall run, the SEGS entry), the
-//            insertion rank, its screen columns (x - y) widened for actors and the rectangles that stand (solid: an
-//            item's '#' cells, within a part's rectangle; the rectangle itself for the rest)
-//   behind(A, B)   A must be drawn before B; precedes(A, B) adds the pairs whose rectangles overlap, by (z, ins)
-//   actorSlot(draw, grid, x, y)   the slot of the actor standing at (x, y); hostSlot(draw, id) of one riding a node
-//   walk(draw, actors, n, drawNode, drawActor)   a frame: the first n of `actors` ({ slot, d: x + y }, reused) sorted
-//            in place by (slot, d), each drawn before nodes[slot]; no allocation
-//   legacyZ(items) -> (p) => z   the depth phase 1's frame pushes for the item p (null: not in that sorted list);
-//            the restroom and the smoking corner: a node per entry their loops push (web/build-order-blocks.js)
-//   order(nodes, pairTest)   Kahn over `nodes` by (z, ins) under pairTest(a, b) (precedes): { order, stuck }
+//   make({ items, walls, segs, floors, grid, legacyZ }) -> Draw { nodes (drawing order), pos (id -> index), slot
+//     (Int16Array by grid.idx: an actor there goes before nodes[slot]), issues ('order.cycle' ids, 'order.inside' id,
+//     cell), inBlock, blocks (the restroom's and smoking corner's cells and tiles) }, once per Built (built.draw)
+//   Node { id, kind: item | part | wall | door | rim | seg, x0, y0, x1, y1, z, tall, over, host, ref, ins, c0, c1,
+//     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref), insertion
+//     rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a part)
+//   behind(A, B) A is drawn before B; precedes(A, B) adds overlapping pairs and a block's tiles, by (z, ins)
+//   actorSlot(draw, grid, x, y, z = x + y) an actor's slot (z: today's, for a block drawn a tile at a time);
+//   hostSlot(draw, id) of one riding a node; walk(draw, actors, n, drawNode, drawActor) a frame: the first n of
+//     `actors` ({ slot, d: x + y }, reused) sorted in place by (slot, d), each before nodes[slot]; no allocation
+//   legacyZ(items) -> (p) => z the depth phase 1's frame pushes (null: none); order(nodes, pairTest) Kahn by (z, ins)
+//     ({ order, stuck }); the restroom and the smoking corner: a node per entry their loops push (build-order-blocks)
 import { Catalog } from './catalog.js';
 import { BuildGrid } from './build-grid.js';
-import { BlockTiles, legacyZ, rankOf } from './build-order-blocks.js';
+import { BlockTiles, blockCells, legacyZ, rankOf, solidOf } from './build-order-blocks.js';
 
 const NODE_LAYERS = new Set(['stand', 'block', 'ceiling']),
   SEG_KINDS = new Set(['low', 'planter']),
@@ -26,12 +22,13 @@ const NODE_LAYERS = new Set(['stand', 'block', 'ceiling']),
   ACTOR = 0.375,
   WALK = BuildGrid.PERSON;
 
-const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y1 <= A.y0);
-const before = (a, b) => a.z - b.z || a.ins - b.ins;
-const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-// rectangles that overlap (the default's nudged pantry pieces, a block's tiles) keep today's order
-const precedes = (a, b) => behind(a, b) || (overlap(a, b) && before(a, b) < 0);
-
+const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y1 <= A.y0),
+  before = (a, b) => a.z - b.z || a.ins - b.ins,
+  overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+// rectangles that overlap (the default's nudged pantry pieces) keep today's order, and so do the tiles of one block
+// drawn a tile at a time (today's merge drew them by z alone)
+const precedes = (a, b) =>
+  a.blk !== undefined && a.blk === b.blk ? before(a, b) < 0 : behind(a, b) || (overlap(a, b) && before(a, b) < 0);
 // Kahn over every pair (n², only at build time); what is left stuck is a cycle, drawn by (z, ins) after the rest.
 function order(nodes, pairTest = precedes) {
   const n = nodes.length,
@@ -58,7 +55,6 @@ function order(nodes, pairTest = precedes) {
   const stuck = nodes.filter((_, i) => indeg[i] > 0).sort(before);
   return { order: out.concat(stuck), stuck: stuck.map(s => s.id) };
 }
-
 // ---- the nodes ----
 function node(id, kind, r, z, ins, o = {}) {
   const [x0, y0, x1, y1] = r,
@@ -70,19 +66,6 @@ function node(id, kind, r, z, ins, o = {}) {
 }
 const edgeKey = (x, y, side) => x + ',' + y + ',' + side;
 const lineRect = (x, y, side, n) => (side === 'n' ? [x, y, x + n, y] : [x, y, x, y + n]);
-// The '#' cells of an item clipped to r (its whole rectangle, or a part's); r itself when none falls in it.
-function solidOf({ it, def }, r) {
-  const out = [];
-  for (const [dx, dy, ch] of Catalog.footprint(def, it.f).cells) {
-    const a = Math.max(it.x + dx, r[0]),
-      b = Math.max(it.y + dy, r[1]),
-      c = Math.min(it.x + dx + 1, r[2]),
-      d = Math.min(it.y + dy + 1, r[3]);
-    if (ch === '#' && a < c && b < d) out.push([a, b, c, d]);
-  }
-  return out.length ? out : [r];
-}
-
 // The wall runs that are not partitions, as strips: cut where another such run meets them, at a change of style and
 // at each door edge (a door node of its own). edges: Map(edge key -> its strip or door node).
 function wallNodes(walls, ins) {
@@ -147,12 +130,12 @@ function rimNodes(floors, edges, ins) {
 function itemNodes(p, z, r) {
   const { it, def } = p,
     o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },
-    part = (k, rect, pz, pr, high) =>
-      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: high ? [rect] : solidOf(p, rect) });
+    part = (k, rect, pz, pr) =>
+      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect) });
   // a tile's rectangle is kept inside the block's footprint (the pergola's beams and the east wall reach past it)
   const [w, h] = def.size,
     clip = ([a, b, c, d]) => [Math.max(a, it.x), Math.max(b, it.y), Math.min(c, it.x + w), Math.min(d, it.y + h)];
-  if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100, t.high));
+  if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100));
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {
       const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
@@ -168,7 +151,8 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
   const ins = (rank = 0) => rank * 1e4 + count++;
   const nodes = [],
     byItem = new Map(),
-    later = [];
+    later = [],
+    blocks = [];
   // the items that stand, by layer; what rides something (top, mount) once the hosts are known
   items.forEach((p, doc) => {
     const { it, def } = p;
@@ -178,6 +162,8 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
     const z = zOf(p);
     if (z == null) return;
     const own = itemNodes(p, z, ins(rankOf(def.id)));
+    // a block drawn a tile at a time: its tiles know it (an actor on its footprint is placed among them by z)
+    if (BlockTiles[def.id]) own.forEach(n => (n.blk = blocks.length)), blocks.push({ p, own });
     nodes.push(...own);
     byItem.set(it.id, own);
   });
@@ -241,7 +227,8 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
   }
   const pos = new Map(out.map((n, i) => [n.id, i]));
   const issues = stuck.length ? [{ code: 'order.cycle', ids: stuck }] : [];
-  return { nodes: out, pos, slot: slots(roots, end, grid, issues), issues };
+  const { inBlock, tiles } = blockCells(blocks, grid, pos);
+  return { nodes: out, pos, slot: slots(roots, end, grid, issues, inBlock), issues, inBlock, blocks: tiles };
 }
 
 // slot[cell] = 1 + the last index of the blocks (a node and what rides it) behind the cell whose columns meet the
@@ -251,16 +238,18 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
 // the node's solid, is an issue.
 const sBehind = (s, cx, cy) => (s[2] <= cx || s[3] <= cy) && !(cx + 1 <= s[0] || cy + 1 <= s[1]);
 const sFront = (s, cx, cy) => (cx + 1 <= s[0] || cy + 1 <= s[1]) && !(s[2] <= cx || s[3] <= cy);
-function slots(roots, end, grid, issues) {
+function slots(roots, end, grid, issues, inBlock) {
   const slot = new Int16Array(grid.w * grid.h);
   for (const n of roots) {
-    const s = end.get(n) + 1;
+    const s = end.get(n) + 1,
+      blk = n.blk ?? -1;
     for (let cy = grid.y0; cy < grid.y0 + grid.h; cy++) {
       const lo = Math.max(grid.x0, Math.floor(n.c0 - 1 + cy) + 1),
         hi = Math.min(grid.x0 + grid.w - 1, Math.ceil(n.c1 + 1 + cy) - 1);
       for (let cx = lo; cx <= hi; cx++) {
         if (cx + 1 <= n.x0 || cy + 1 <= n.y0) continue;
         const i = (cy - grid.y0) * grid.w + (cx - grid.x0);
+        if (blk >= 0 && inBlock[i] === blk) continue;
         if (!(n.x1 <= cx || n.y1 <= cy)) {
           const b = n.solid.some(r => sBehind(r, cx, cy)),
             f = n.solid.some(r => sFront(r, cx, cy)),
@@ -275,8 +264,20 @@ function slots(roots, end, grid, issues) {
   return slot;
 }
 
-// off the grid (-1): 0, under everything
-const actorSlot = (draw, grid, x, y) => draw.slot[grid.idx(Math.floor(x), Math.floor(y))] ?? 0;
+// Off the grid (-1): 0, under everything. On a block drawn a tile at a time (its tiles left out of the cell's slot
+// above), after each tile whose z is at most the actor's own z of today (z: a walker's x + y, + 0.1 on a stool), as
+// today's merge drew it; never before what the cell's slot puts behind it.
+function actorSlot(draw, grid, x, y, z = x + y) {
+  const i = grid.idx(Math.floor(x), Math.floor(y));
+  if (i < 0) return 0;
+  let s = draw.slot[i];
+  const b = draw.inBlock[i];
+  if (b >= 0) {
+    const t = draw.blocks[b];
+    for (let k = 0; k < t.z.length; k++) if (t.z[k] <= z && t.pos[k] >= s) s = t.pos[k] + 1;
+  }
+  return s;
+}
 const hostSlot = (draw, id) => (draw.pos.has(id) ? draw.pos.get(id) + 1 : 0);
 
 function walk(draw, actors, n, drawNode, drawActor) {
