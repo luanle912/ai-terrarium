@@ -7,7 +7,8 @@
 //     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref), insertion
 //     rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a part)
 //   behind(A, B) A is drawn before B; precedes(A, B) adds overlapping pairs and a block's tiles, by (z, ins)
-//   actorSlot(draw, grid, x, y, z = x + y) an actor's slot (z: today's, for a block drawn a tile at a time);
+//   actorSlot(draw, grid, x, y, z) an actor's slot; z (required) is its depth as today's frame pushes it: a walker's
+//     x + y, + 0.1 on a stool (web/office-draw.js), which places it among a block's tiles;
 //   hostSlot(draw, id) of one riding a node; walk(draw, actors, n, drawNode, drawActor) a frame: the first n of
 //     `actors` ({ slot, d: x + y }, reused) sorted in place by (slot, d), each before nodes[slot]; no allocation
 //   legacyZ(items) -> (p) => z the depth phase 1's frame pushes (null: none); order(nodes, pairTest) Kahn by (z, ins)
@@ -15,11 +16,10 @@
 import { Catalog } from './catalog.js';
 import { BuildGrid } from './build-grid.js';
 import { BlockTiles, blockCells, legacyZ, rankOf, solidOf } from './build-order-blocks.js';
+import { node, edgeKey, lineRect, wallNodes, rimNodes } from './build-order-nodes.js';
 
 const NODE_LAYERS = new Set(['stand', 'block', 'ceiling']),
-  SEG_KINDS = new Set(['low', 'planter']),
   TALL = 24,
-  ACTOR = 0.375,
   WALK = BuildGrid.PERSON;
 
 const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y1 <= A.y0),
@@ -55,76 +55,6 @@ function order(nodes, pairTest = precedes) {
   const stuck = nodes.filter((_, i) => indeg[i] > 0).sort(before);
   return { order: out.concat(stuck), stuck: stuck.map(s => s.id) };
 }
-// ---- the nodes ----
-function node(id, kind, r, z, ins, o = {}) {
-  const [x0, y0, x1, y1] = r,
-    tall = o.tall || false,
-    over = o.over || 0,
-    w = tall ? ACTOR : 0;
-  const nd = { id, kind, x0, y0, x1, y1, z, tall, over, host: null, ref: o.ref || null, ins, kids: [], slot: 0 };
-  return Object.assign(nd, { c0: x0 - y1 - over - w, c1: x1 - y0 + over + w, doc: 0, solid: o.solid || [r] });
-}
-const edgeKey = (x, y, side) => x + ',' + y + ',' + side;
-const lineRect = (x, y, side, n) => (side === 'n' ? [x, y, x + n, y] : [x, y, x, y + n]);
-// The wall runs that are not partitions, as strips: cut where another such run meets them, at a change of style and
-// at each door edge (a door node of its own). edges: Map(edge key -> its strip or door node).
-function wallNodes(walls, ins) {
-  const out = [],
-    edges = new Map(),
-    runs = walls.filter(w => !SEG_KINDS.has(w.k));
-  const ends = new Set();
-  for (const w of runs) {
-    const [x, y, side] = w.e.split(','),
-      r = lineRect(+x, +y, side, w.n);
-    ends.add(side + r[0] + ',' + r[1]).add(side + r[2] + ',' + r[3]);
-  }
-  // a point where a run of the other side starts or ends
-  const corner = (side, x, y) => ends.has((side === 'n' ? 'w' : 'n') + x + ',' + y);
-  for (const w of runs) {
-    const [sx, sy, side] = w.e.split(','),
-      door = w.open === 'door';
-    let from = 0;
-    const flush = to => {
-      if (to <= from) return;
-      const x = side === 'n' ? +sx + from : +sx,
-        y = side === 'n' ? +sy : +sy + from;
-      const kind = door ? 'door' : 'wall',
-        rect = lineRect(x, y, side, to - from),
-        nd = node(kind + ':' + edgeKey(x, y, side), kind, rect, -Infinity, ins(), { tall: true, ref: w });
-      out.push(nd);
-      for (let k = 0; k < to - from; k++)
-        edges.set(side === 'n' ? edgeKey(x + k, y, side) : edgeKey(x, y + k, side), nd);
-      from = to;
-    };
-    for (let k = 1; k < w.n; k++)
-      if (door || corner(side, side === 'n' ? +sx + k : +sx, side === 'n' ? +sy : +sy + k)) flush(k);
-    flush(w.n);
-  }
-  return { out, edges };
-}
-
-// The raised floor's back edges: an n or w edge of a lv 1 cell whose neighbour behind is lower. On a wall it rides it.
-function rimNodes(floors, edges, ins) {
-  const up = new Set(),
-    out = [];
-  for (const f of floors) if (f.lv === 1) for (let k = 0; k < f.n; k++) up.add(f.x + k + ',' + f.y);
-  for (const f of floors) {
-    if (f.lv !== 1) continue;
-    for (let k = 0; k < f.n; k++) {
-      const x = f.x + k,
-        y = f.y;
-      for (const side of ['n', 'w'])
-        if (!up.has(side === 'n' ? x + ',' + (y - 1) : x - 1 + ',' + y)) {
-          const key = edgeKey(x, y, side),
-            nd = node('rim:' + key, 'rim', lineRect(x, y, side, 1), -Infinity, ins(), { ref: f });
-          nd.host = edges.get(key) || null;
-          out.push(nd);
-        }
-    }
-  }
-  return out;
-}
-
 // The nodes of what stands: an item, a node per part, or for the restroom and the smoking corner a node per entry
 // their loops push (with that entry's z). All parts count as tall.
 function itemNodes(p, z, r) {
@@ -228,7 +158,8 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
   const pos = new Map(out.map((n, i) => [n.id, i]));
   const issues = stuck.length ? [{ code: 'order.cycle', ids: stuck }] : [];
   const { inBlock, tiles } = blockCells(blocks, grid, pos);
-  return { nodes: out, pos, slot: slots(roots, end, grid, issues, inBlock), issues, inBlock, blocks: tiles };
+  const { slot, cap } = slots(roots, end, pos, grid, issues, inBlock);
+  return { nodes: out, pos, slot, issues, inBlock, blocks: tiles, cap };
 }
 
 // slot[cell] = 1 + the last index of the blocks (a node and what rides it) behind the cell whose columns meet the
@@ -238,45 +169,56 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
 // the node's solid, is an issue.
 const sBehind = (s, cx, cy) => (s[2] <= cx || s[3] <= cy) && !(cx + 1 <= s[0] || cy + 1 <= s[1]);
 const sFront = (s, cx, cy) => (cx + 1 <= s[0] || cy + 1 <= s[1]) && !(s[2] <= cx || s[3] <= cy);
-function slots(roots, end, grid, issues, inBlock) {
-  const slot = new Int16Array(grid.w * grid.h);
+function slots(roots, end, pos, grid, issues, inBlock) {
+  const slot = new Int16Array(grid.w * grid.h),
+    cap = new Int16Array(grid.w * grid.h).fill(0x7fff);
   for (const n of roots) {
     const s = end.get(n) + 1,
+      p = pos.get(n.id),
       blk = n.blk ?? -1;
     for (let cy = grid.y0; cy < grid.y0 + grid.h; cy++) {
       const lo = Math.max(grid.x0, Math.floor(n.c0 - 1 + cy) + 1),
         hi = Math.min(grid.x0 + grid.w - 1, Math.ceil(n.c1 + 1 + cy) - 1);
       for (let cx = lo; cx <= hi; cx++) {
-        if (cx + 1 <= n.x0 || cy + 1 <= n.y0) continue;
         const i = (cy - grid.y0) * grid.w + (cx - grid.x0);
         if (blk >= 0 && inBlock[i] === blk) continue;
-        if (!(n.x1 <= cx || n.y1 <= cy)) {
+        let back = false,
+          front = false;
+        if (cx + 1 <= n.x0 || cy + 1 <= n.y0) front = !(n.x1 <= cx || n.y1 <= cy);
+        else if (n.x1 <= cx || n.y1 <= cy) back = true;
+        else {
           const b = n.solid.some(r => sBehind(r, cx, cy)),
             f = n.solid.some(r => sFront(r, cx, cy)),
             own = n.solid.some(r => r[0] < cx + 1 && cx < r[2] && r[1] < cy + 1 && cy < r[3]);
           if (b && f && !own && grid.flags[i] & WALK) issues.push({ code: 'order.inside', id: n.id, cell: [cx, cy] });
-          if (!b || f) continue;
+          [back, front] = [b && !f, f && !b];
         }
-        if (slot[i] < s) slot[i] = s;
+        if (back && slot[i] < s) slot[i] = s;
+        // on a block's cell: the first node outside it wholly in front, which no actor there may pass
+        else if (front && inBlock[i] >= 0 && p < cap[i]) cap[i] = p;
       }
     }
   }
-  return slot;
+  for (let i = 0; i < cap.length; i++)
+    if (inBlock[i] >= 0 && cap[i] < slot[i])
+      issues.push({ code: 'order.cap', cell: [grid.x0 + (i % grid.w), grid.y0 + Math.floor(i / grid.w)] });
+  return { slot, cap };
 }
 
 // Off the grid (-1): 0, under everything. On a block drawn a tile at a time (its tiles left out of the cell's slot
-// above), after each tile whose z is at most the actor's own z of today (z: a walker's x + y, + 0.1 on a stool), as
-// today's merge drew it; never before what the cell's slot puts behind it.
-function actorSlot(draw, grid, x, y, z = x + y) {
+// above), after each tile whose z is at most the actor's z, as today's merge drew it; never before what the cell's
+// slot puts behind it, never past the first node outside the block wholly in front of the cell (cap).
+function actorSlot(draw, grid, x, y, z) {
+  if (typeof z !== 'number') throw new TypeError("actorSlot: z (the actor's depth of today) is required");
   const i = grid.idx(Math.floor(x), Math.floor(y));
   if (i < 0) return 0;
-  let s = draw.slot[i];
-  const b = draw.inBlock[i];
-  if (b >= 0) {
-    const t = draw.blocks[b];
-    for (let k = 0; k < t.z.length; k++) if (t.z[k] <= z && t.pos[k] >= s) s = t.pos[k] + 1;
-  }
-  return s;
+  const cell = draw.slot[i],
+    b = draw.inBlock[i];
+  if (b < 0) return cell;
+  let s = cell;
+  const t = draw.blocks[b];
+  for (let k = 0; k < t.z.length; k++) if (t.z[k] <= z && t.pos[k] >= s) s = t.pos[k] + 1;
+  return Math.max(cell, Math.min(s, draw.cap[i]));
 }
 const hostSlot = (draw, id) => (draw.pos.has(id) ? draw.pos.get(id) + 1 : 0);
 
