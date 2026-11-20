@@ -10,8 +10,8 @@
 // read nothing a later module's handler has yet to rebuild. This module imports nothing: art and life modules that
 // must not import the scene can still ask which one is current (SceneHooks.scene()).
 //
-// TODO(phase 2: moving or adding desks and spots): not covered here, what each agent holds into the scene's lists
-// (a.desk, a.idleSpot, a.path in web/office-agents.js) stays valid only while adopt() keeps the same layout.
+// Not covered here, what each agent holds into the scene's lists (a.desk, a.idleSpot, a.stand, a.path): a new layout
+// settles them by what they hold by id (a.deskId, a.spotKey: web/office-rebuilt.js layoutAdopted).
 const handlers = [];
 let current;
 

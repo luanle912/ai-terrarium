@@ -1,10 +1,12 @@
 // Where each agent goes next (goalFor: the desk, a sub-agent's spot by its parent, a visit, an idle spot, the way
-// out), and what a new layout does to them (layoutAdopted). Split from web/office-agents.js.
+// out; with no desk, a place to stand and work). Split from web/office-agents.js; what a new layout does to them, and
+// where the deskless stand, is web/office-rebuilt.js.
 import { RestroomLogic } from './restroom-logic.js';
 import { SeasonLogic } from './season-logic.js';
 import { EventIdle } from './event-idle.js';
 import { DESKS, DOOR, IDLE_SPOTS } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { SceneKeys } from './office-rebuilt.js';
 mixin(
   ClaudeOffice,
   class {
@@ -13,7 +15,11 @@ mixin(
       if (a.parent) {
         const p = this.byId(a.parent),
           d = DESKS[p ? p.desk : a.desk];
-        if (!d) return this.standGoal(a);
+        // a standing parent: its sub-agent stands beside it (the parent's place taken first, if it has none yet)
+        if (!d) {
+          if (p && p.stand == null && !p.leaving) this.standGoal(p);
+          return this.standGoal(a, p);
+        }
         const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent);
         const slot = Math.max(0, subs.indexOf(a));
         const baseSpots = [
@@ -73,11 +79,14 @@ mixin(
       }
       const d = DESKS[a.desk];
       if (a.status !== 'idle') {
-        a.idleSpot = null;
+        a.idleSpot = a.spotKey = null;
         a.wcDone = false;
       } else if (!a.leaving) {
-        // An index from an earlier layout is never read (spots are numbered again on each build): pick again.
+        // An index past the end (an event's spot, the event over: its build adopted without layoutAdopted): pick again.
         if (a.idleSpot != null && !IDLE_SPOTS[a.idleSpot]) a.idleSpot = null;
+        // Whoever was at a spot a new layout took away waits a moment where they stand (a.hold, web/office-rebuilt.js).
+        if (a.idleSpot == null && a.hold > 0)
+          return { key: 'hold', tile: [Math.floor(a.x), Math.floor(a.y)], pt: [a.x, a.y] };
         const taken = new Set(
           this.agents
             .filter(o => o !== a && !o.leaving && o.status === 'idle' && o.idleSpot != null)
@@ -114,6 +123,8 @@ mixin(
           a.idleT = 0;
           a.idleFor = RestroomLogic.stint(Math.random);
         }
+        // the spot held by its key: what a layout that moves or removes spots keeps (layoutAdopted)
+        a.spotKey = SceneKeys.spotKey(a.idleSpot);
         if (a.idleSpot != null) {
           const sp = IDLE_SPOTS[a.idleSpot];
           // After the stall comes the vanity: same visit, so the visit clock keeps running (keepWc).
@@ -125,52 +136,6 @@ mixin(
       if (!d) return this.standGoal(a);
       if (a.status === 'idle') return { key: 'sleep', tile: [d.gx, d.gy + 1], pt: [d.gx + 0.75, d.gy + 0.62] };
       return { key: 'seat', tile: [d.gx, d.gy + 1], pt: [d.gx + 1, d.gy + 1.45] };
-    }
-    // Someone with no desk in this layout (layoutAdopted sends them out; until then): stays where they stand.
-    standGoal(a) {
-      return { key: 'stand', tile: [Math.floor(a.x), Math.floor(a.y)], pt: [a.x, a.y] };
-    }
-    // A new layout was adopted (web/layout-sync.js). A desk index the layout no longer has is never kept: its owner
-    // takes a free desk (and walks there), or with none left leaves ('no-desk': not brought back while the session
-    // lasts), and so do the sub-agents of one who leaves. Whoever sits or sleeps at a desk is put where it now stands;
-    // whoever is on the way somewhere finds the way again over the new grid. Idle spots are numbered again on each
-    // build (web/build-spots.js), so whoever is not at a desk lets go of the spot they held and picks again.
-    layoutAdopted() {
-      const away = a => {
-        a.sleeping = a.seated = false;
-        a.desk = -1;
-        this.leave(a, 'no-desk');
-      };
-      for (const a of this.agents) {
-        if (a.gone || a.leaving || a.parent || DESKS[a.desk]) continue;
-        a.desk = -1;
-        const i = this.freeDesk();
-        if (i < 0) away(a);
-        else [a.desk, a.sleeping, a.seated] = [i, false, false];
-      }
-      for (const a of this.agents) {
-        const p = a.parent && this.byId(a.parent);
-        if (a.parent && !a.leaving && !a.gone) {
-          if (p && !p.leaving && DESKS[p.desk]) a.desk = p.desk;
-          else away(a);
-        }
-        const d = DESKS[a.desk];
-        if (!d) {
-          a.desk = -1;
-          a.sleeping = a.seated = false;
-        }
-        if (d && a.sleeping) [a.x, a.y] = [d.gx + 0.75, d.gy + 0.62];
-        else if (d && a.seated) [a.x, a.y] = [d.gx + 1, d.gy + 1.45];
-        else {
-          a.goalKey = null;
-          a.path = [];
-          a.idleSpot = null;
-          a.actNow = null;
-          a.wcIn = false;
-          a.wcT = 0;
-          a.stool = false;
-        }
-      }
     }
   },
 );

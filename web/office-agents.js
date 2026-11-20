@@ -26,6 +26,7 @@ import {
 import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, startCell } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import './office-goals.js';
+import { SceneKeys } from './office-rebuilt.js';
 const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
 mixin(
@@ -159,10 +160,11 @@ mixin(
         }
       }
       const Dp = this.dept(dk);
+      // no desk free: they stand and work (web/office-rebuilt.js standGoal), never turned away
       const desk = parent ? parent.desk : this.freeDeskFor(dk);
-      if (desk < 0) return null;
       const num = parent ? 0 : ++Dp.n;
       const d = DESKS[desk],
+        at = !!(seated && !parent && d),
         id = ++this.seq,
         now = Date.now();
       // Man or woman and the whole look come from the session id (PeopleLogic), so a reload never changes anyone.
@@ -171,6 +173,7 @@ mixin(
       const a = {
         id,
         desk,
+        deskId: parent ? (parent.deskId ?? null) : SceneKeys.deskId(desk),
         parent: parent ? parent.id : null,
         dept: dk,
         name: live
@@ -199,14 +202,15 @@ mixin(
         jobs: parent ? Math.floor(rnd(2, 5)) : 0,
         leaving: false,
         sleeping: false,
-        x: seated && !parent ? d.gx + 1 : DOOR.pt[0],
-        y: seated && !parent ? d.gy + 1.45 : DOOR.pt[1],
+        x: at ? d.gx + 1 : DOOR.pt[0],
+        y: at ? d.gy + 1.45 : DOOR.pt[1],
         path: [],
-        goalKey: seated && !parent ? 'seat' : null,
+        goalKey: at ? 'seat' : null,
         moving: false,
         dirFront: true,
-        seated: !parent && !!seated,
+        seated: at,
         idleSpot: null,
+        spotKey: null,
         idleT: 0,
         stool: false,
         actNow: null,
@@ -269,7 +273,8 @@ mixin(
         if (a.leaving) continue;
         if (a.status === 'working') a.tokens += Math.floor(rnd(20, 120));
         if (a.status === 'entering') {
-          if (a.seated) this.setWork(a);
+          // (one with no desk starts once at the place they stand: office-rebuilt.js)
+          if (a.seated || (a.desk < 0 && !a.parent && !a.moving && /^stand\d/.test(a.goalKey || ''))) this.setWork(a);
           continue;
         }
         if (a.waitSub) {
@@ -406,7 +411,7 @@ mixin(
           }
           a = this.addAgent({ seated: this.firstSnap && !par, parent: par, live: s });
           if (!a) continue;
-          if (this.firstSnap && par) {
+          if (this.firstSnap && par && DESKS[par.desk]) {
             const d = DESKS[par.desk];
             a.x = d.gx + 2.45;
             a.y = d.gy + 0.55;
@@ -421,6 +426,7 @@ mixin(
             a.parent = p.id;
             if (a.desk !== p.desk) {
               a.desk = p.desk;
+              a.deskId = p.deskId ?? null;
               a.goalKey = null;
             }
           }
@@ -452,14 +458,14 @@ mixin(
 
     updateAgent(a, dt) {
       if (a.status !== 'idle' && a.sleeping) {
+        // woken: back in the chair; with no desk (B14, a layout took it) up on their feet, to find their place
         const d = DESKS[a.desk];
         a.sleeping = false;
-        a.x = d.gx + 1;
-        a.y = d.gy + 1.45;
-        a.seated = true;
+        a.seated = !!d;
         a.moving = false;
         a.path = [];
-        a.goalKey = 'seat';
+        a.goalKey = d ? 'seat' : null;
+        if (d) [a.x, a.y] = [d.gx + 1, d.gy + 1.45];
       }
       if (a.sleeping) return;
       const g = this.goalFor(a);
@@ -481,6 +487,7 @@ mixin(
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
       if (a.linger > 0) a.linger -= dt * this.speed;
+      if (a.hold > 0) a.hold -= dt * this.speed;
       if (a.path.length) {
         a.moving = true;
         let step = 2.6 * this.speed * dt;

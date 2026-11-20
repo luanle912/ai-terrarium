@@ -2,7 +2,7 @@
 // process of its own (tests/scene-oplog.mjs recordScene: one scene per process). `node tests/fixtures/desks-run.mjs
 // '<scene json>'`: at step AT the default layout without its last six desks (16 -> 10) is adopted through LayoutSync,
 // the six people at those desks seated (two asleep); the scene then runs STEPS more steps and is drawn. The result as
-// JSON on stdout: each person's desk, whether leaving, and the desks the layout has.
+// JSON on stdout: each person's desk, whether (and why) leaving, their goal, and the desks the layout has.
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
 
@@ -36,6 +36,7 @@ const { DESKS } = loadWeb('office-scene')
 process.stdout.write(JSON.stringify({
   desks: DESKS.length,
   before,
-  after: office.agents.map(a => ({ desk: a.desk, leaving: !!a.leaving, gone: !!a.gone, parent: a.parent })),
+  after: office.agents.map(a => ({ desk: a.desk, leaving: !!a.leaving, gone: !!a.gone, parent: a.parent,
+    why: a.leftWhy || null, goalKey: a.goalKey })),
   warned,
 }))

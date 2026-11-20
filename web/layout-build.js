@@ -15,13 +15,15 @@
 //           way people path over it (BuildGrid.nav)
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
+//   places  { stand }: where people with no desk stand to work (web/build-stand.js)
 //   draw    the drawing order, a graph over the items' rectangles (web/build-order.js): nodes, pos, slot, issues
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //           (a size other than 'm' is one: the island is built medium)
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
 //           the build's items, its table of device lights and its zoning, not enumerable (legacy.items,
-//           legacy.propNames: PropUse follows it; legacy.zoning: zoneAt), so a scene adopted from its legacy view,
-//           or sent through SceneWire, still has them
+//           legacy.propNames: PropUse follows it; legacy.zoning: zoneAt; legacy.spotKeys and legacy.stand: what
+//           people hold, web/office-rebuilt.js), so a scene adopted from its legacy view, or sent through SceneWire,
+//           still has them
 //
 // Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
 // and 7). buildLegacy(edit) below is today's scene: the default document's build.
@@ -41,6 +43,7 @@ import { BuildPlaces } from './build-places.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 import { BuildOrder } from './build-order.js';
+import { BuildStand } from './build-stand.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
 const TW = 16,
@@ -228,7 +231,10 @@ function build(layout, { events } = {}) {
   for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
   for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
   const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
-  const props = BuildSpots.props(items, blocks.extra);
+  const props = BuildSpots.props(items, blocks.extra),
+    seats = BuildSpots.seats(items);
+  // where people with no desk stand to work (web/build-stand.js)
+  const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC.floor });
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({
     items,
@@ -261,6 +267,9 @@ function build(layout, { events } = {}) {
   Object.defineProperty(legacy, 'zoning', { value: shell.zoning });
   // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
+  // what people hold across layouts (web/office-rebuilt.js): each idle spot's key, and where the deskless stand
+  Object.defineProperty(legacy, 'spotKeys', { value: spots.map(s => s.key) });
+  Object.defineProperty(legacy, 'stand', { value: stand });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },
@@ -271,8 +280,9 @@ function build(layout, { events } = {}) {
     grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),
-    seats: BuildSpots.seats(items),
+    seats,
     spots,
+    places: { stand },
     props,
     draw,
     issues,

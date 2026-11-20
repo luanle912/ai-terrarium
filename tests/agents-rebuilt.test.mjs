@@ -1,0 +1,169 @@
+// People hold their desk and spot by id across layouts, and with no desk they stand and work
+// (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5; web/office-rebuilt.js, web/build-stand.js). Each case runs
+// the 16-person scene (20 for every desk removed) in a process of its own (tests/fixtures/rebuilt-run.mjs), adopts a
+// layout through LayoutSync at step AT and runs on.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { SEED } from './scene-oplog.mjs'
+import { loadWeb } from './web.mjs'
+
+const run = promisify(execFile)
+const RUNNER = new URL('./fixtures/rebuilt-run.mjs', import.meta.url).pathname
+const env = { ...process.env }
+delete env.TERRARIUM_SCENE_INJECT
+const AT = '2026-07-20T12:00:00'
+// every case at once, each in its own process
+const CASES = ['desk3-zone', 'desk3-any', 'desk3-none', 'all', 'move5', 'spots', 'sub', 'pot', 'wake']
+const results = Object.fromEntries(CASES.map(kase => [kase, (async () => {
+  const scene = { at: AT, agents: kase === 'all' ? 20 : 16, seed: SEED, sleigh: false }
+  const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
+  return JSON.parse(stdout)
+})()]))
+const of = (list, id) => list.find(a => a.id === id)
+const STAND = /^stand\d+$/
+// someone arrived at their place to stand: there, still, holding it
+const standsAt = (r, a) => {
+  assert.match(String(a.goalKey), STAND, JSON.stringify(a))
+  const s = r.stand[a.stand]
+  assert.ok(s && !a.moving && a.x === s.pt[0] && a.y === s.pt[1], JSON.stringify(a))
+  return s
+}
+const nobodyLeft = r => {
+  assert.deepEqual(r.now.filter(a => a.leaving), [], 'nobody leaves')
+  assert.deepEqual(r.after.filter(a => a.why === 'no-desk'), [])
+  assert.deepEqual(r.warned, [])
+}
+
+test('desk.3 removed while its owner sits: a free desk in the same zone first', async () => {
+  const r = await results['desk3-zone'], o = r.setup.owner
+  nobodyLeft(r)
+  assert.equal(of(r.now, o).deskId, 'desk.2', 'desk.2 is in desk.3\'s zone, desk.15 is not')
+  const a = of(r.after, o), d = r.desks[a.desk]
+  assert.ok(a.seated && a.x === d.gx + 1 && a.y === d.gy + 1.45, 'walked there and sat down')
+})
+
+test('desk.3 removed, no free desk in its zone: any free desk', async () => {
+  const r = await results['desk3-any'], o = r.setup.owner
+  nobodyLeft(r)
+  assert.equal(of(r.now, o).deskId, 'desk.15')
+  assert.ok(of(r.after, o).seated)
+})
+
+test('desk.3 removed, no desk free: the owner stands and works', async () => {
+  const r = await results['desk3-none'], o = r.setup.owner
+  nobodyLeft(r)
+  assert.equal(of(r.now, o).deskId, null)
+  assert.equal(of(r.now, o).desk, -1)
+  const a = of(r.after, o)
+  assert.equal(a.status, 'working')
+  standsAt(r, a)
+  assert.equal(r.after.length, r.now.length)
+})
+
+test('every desk removed with 20 people: 20 stand and work on 20 different cells, nobody leaves', async () => {
+  const r = await results.all
+  assert.equal(r.standersBefore, 4, 'four had no desk from the start, and were not turned away')
+  assert.equal(r.now.length, r.count)
+  assert.equal(r.after.length, r.count, 'nobody gone')
+  nobodyLeft(r)
+  const owners = r.after.filter(a => !a.parent)
+  assert.equal(owners.length, 20)
+  const cells = new Set(r.after.map(a => standsAt(r, a).tile.join(',')))
+  assert.equal(cells.size, r.after.length, 'each on a cell of their own')
+  // none on a seat, a spot, the door's cells or the stairs (BuildStand), so nobody stands in another's way there
+  for (const k of ['0,7', '-1,7', '27,7', '22,14']) assert.ok(!cells.has(k), k)
+})
+
+test('desk.5 moved to (30, 20): its owner keeps it, and sits at it where it stands now', async () => {
+  const r = await results.move5, o = r.setup.owner
+  nobodyLeft(r)
+  for (const a of [of(r.now, o), of(r.after, o)]) {
+    assert.equal(a.deskId, 'desk.5')
+    const d = r.desks[a.desk]
+    assert.deepEqual([d.gx, d.gy], [30, 20])
+  }
+  const a = of(r.now, o)
+  assert.ok(a.seated && a.x === 31 && a.y === 21.45)
+  // everyone else kept their desk too
+  for (const b of r.now.filter(b => !b.parent && b.id !== o)) assert.equal(r.desks[b.desk] && b.deskId, b.deskId)
+})
+
+test('spots removed while in use: those people let go and leave not all at once; the others keep theirs by key', async () => {
+  const r = await results.spots, { gone, kept } = r.setup
+  nobodyLeft(r)
+  const holds = gone.map(id => of(r.now, id))
+  for (const a of holds) {
+    assert.equal(a.idleSpot, null)
+    assert.equal(a.spotKey, null)
+    assert.equal(a.goalKey, 'hold')
+    assert.ok(a.hold >= 0 && a.hold < 3, String(a.hold))
+  }
+  assert.equal(new Set(holds.map(a => a.hold)).size, 3, 'staggered (LookChange.stagger)')
+  const k = of(r.now, kept)
+  assert.equal(k.spotKey, 'bench#0')
+  assert.equal(r.spotKeys[k.idleSpot], 'bench#0', 'its index follows its key')
+  assert.notEqual(k.idleSpot, r.setup.at[kept].index, 'the bench\'s number moved')
+  assert.equal(k.goalKey, 'idle' + k.idleSpot, 'and nobody at it starts over')
+  assert.ok(!r.spotKeys.includes('pantry.fridge#0'))
+  // a few seconds on, those sent off have gone on to another spot
+  for (const id of gone) {
+    const a = of(r.after, id)
+    assert.notEqual(a.goalKey, 'hold')
+    assert.ok(a.spotKey && !a.spotKey.startsWith('pantry.fridge') && !a.spotKey.startsWith('pantry.island#'), a.spotKey)
+  }
+})
+
+test('a standing parent: its sub-agent stands beside it', async () => {
+  const r = await results.sub, p = of(r.after, r.setup.parent), s = of(r.after, r.setup.sub)
+  nobodyLeft(r)
+  const ps = standsAt(r, p).tile, ss = standsAt(r, s).tile
+  const far = Math.hypot(ps[0] - ss[0], ps[1] - ss[1])
+  // the nearest place nobody else holds
+  const others = new Set(r.after.filter(a => a.id !== s.id).map(a => a.stand))
+  const near = Math.min(...r.stand.map((c, i) => (others.has(i) ? Infinity : Math.hypot(c.tile[0] - ps[0], c.tile[1] - ps[1]))))
+  assert.equal(far, near)
+  assert.ok(far <= 1.5, 'next to it: ' + far)
+})
+
+test('someone on a cell a new item takes is put on the nearest cell people stand on', async () => {
+  const r = await results.pot, a = of(r.now, r.setup.who), [x, y] = r.setup.cell
+  assert.ok(Math.floor(a.x) !== x || Math.floor(a.y) !== y, 'off the pot')
+  assert.ok(Math.hypot(a.x - (x + 0.5), a.y - (y + 0.5)) <= 1, 'beside it')
+})
+
+test('B14: the wake branch of updateAgent with no desk does not throw', async () => {
+  const r = await results.wake
+  assert.equal(r.setup.threw, null)
+  assert.equal(r.setup.a.sleeping, false)
+  assert.equal(r.setup.a.seated, false)
+})
+
+test('BuildStand: floor cells but seats, spots, the door and the stairs, in (y, x); with no floor the lawn by the door', () => {
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const { BuildGrid } = loadWeb('build-grid')
+  const b = LayoutBuild.build(LayoutDefault.make()), L = b.legacy, list = b.places.stand
+  assert.equal(L.stand, list)
+  // a scene from elsewhere without the build's list (its enumerable keys only) gets the same one from its own sets
+  assert.deepEqual(loadWeb('scene-layout').SceneLayout.standOf({ ...L }), list)
+  const keys = list.map(s => s.tile.join(','))
+  assert.equal(new Set(keys).size, keys.length)
+  for (const s of list) {
+    assert.ok(b.grid.has(s.tile.join(','), BuildGrid.FLOOR) && b.grid.has(s.tile.join(','), BuildGrid.PERSON))
+    assert.deepEqual(s.pt, [s.tile[0] + 0.5, s.tile[1] + 0.5])
+  }
+  const sorted = [...list].sort((p, q) => p.tile[1] - q.tile[1] || p.tile[0] - q.tile[0])
+  assert.deepEqual(list, sorted)
+  const off = new Set([...b.seats.map(s => s.tile.join(',')), ...L.IDLE_SPOTS.map(s => s.tile.join(',')), '0,7', '-1,7',
+    ...L.WC.floor])
+  assert.deepEqual(keys.filter(k => off.has(k)), [])
+  // no floor: grass within 6 cells of the door, nearest first
+  const d = LayoutDefault.make()
+  d.floors = []
+  const n = LayoutBuild.build(d).places.stand, far = c => Math.hypot(c.tile[0] - 0, c.tile[1] - 7)
+  assert.ok(n.length > 0)
+  for (let i = 1; i < n.length; i++) assert.ok(far(n[i - 1]) <= far(n[i]))
+  assert.ok(n.every(c => Math.abs(c.tile[0]) <= 6 && Math.abs(c.tile[1] - 7) <= 6))
+})

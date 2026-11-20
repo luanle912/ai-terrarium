@@ -22,6 +22,8 @@
 //                                 the frame (the page reaches the layout modules only through here and main.js)
 //   SceneLayout.zoner(zoning)     a scene's zone look-up from its build's zoning (legacy.zoning, web/layout-build.js),
 //                                 for office-scene's zoneAt (through here, as `order`)
+//   SceneLayout.standOf(scene)    where people with no desk stand to work in `scene` (web/build-stand.js): a build's
+//                                 own (legacy.stand), else made once from the scene's own sets (personGrid)
 //   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
 //                                 its items alone: PropUse's today, web/prop-use.js)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
@@ -34,6 +36,7 @@ import { LayoutBuild } from './layout-build.js';
 import { BuildGrid } from './build-grid.js';
 import { BuildOrder } from './build-order.js';
 import { BuildSpots } from './build-spots.js';
+import { BuildStand } from './build-stand.js';
 import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
@@ -45,8 +48,31 @@ let doc = null,
 // legacy scene -> { doc, grid, draw } or { base: the scene from elsewhere it is a copy of }, and the events it has on;
 // a scene from elsewhere -> the draw order made for it
 const made = new WeakMap(),
-  foreign = new WeakMap();
+  foreign = new WeakMap(),
+  stands = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
+
+// A scene from elsewhere: who may stand where, as flags on a grid of its own (BuildGrid's FLOOR and PERSON) read from
+// its sets as BuildGrid.nav reads them, and the rest of what BuildStand leaves out.
+function personGrid(L) {
+  const g = BuildGrid.make(L.ISLAND.bounds),
+    { FLOOR, PERSON } = BuildGrid;
+  for (let y = g.y0; y < g.y0 + g.h; y++)
+    for (let x = g.x0; x < g.x0 + g.w; x++) {
+      const k = x + ',' + y;
+      if (x >= 0 && y >= 0 && x < L.W && y < L.H) g.set(k, L.BLOCK.has(k) ? FLOOR : FLOOR | PERSON);
+      else if (L.WC.floorSet.has(k)) g.set(k, L.WC_WALK.has(k) ? FLOOR | PERSON : FLOOR);
+      else if (L.LAWN_WALK.has(k)) g.set(k, PERSON);
+    }
+  return g;
+}
+const standParts = L => ({
+  seats: L.DESKS.map(d => ({ tile: [d.gx, d.gy + 1] })),
+  spots: L.IDLE_SPOTS,
+  door: L.DOOR,
+  stairs: L.STAIRS,
+  off: L.WC.floor,
+});
 
 // One rule for the default: the document is LayoutDefault.make(), never with an event's items; the build adds those
 // while the event is on (LayoutBuild, LayoutDefault.eventItems).
@@ -117,6 +143,12 @@ export const SceneLayout = {
     const L = scene.legacy || scene,
       o = made.get(L);
     return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
+  },
+  standOf(scene) {
+    const L = scene.legacy || scene;
+    if (L.stand) return L.stand;
+    if (!stands.has(L)) stands.set(L, BuildStand.make(personGrid(L), standParts(L)));
+    return stands.get(L);
   },
   todayProps: () =>
     BuildSpots.props(

@@ -1,0 +1,203 @@
+// What people hold across layouts (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5): a desk by its item's
+// id (a.deskId; a.desk, its index into DESKS, is worked out again on each adopt), an idle spot by its key (a.spotKey,
+// 'pantry.fridge#0'; a.idleSpot the same), and, with no desk, a place to stand and work (a.stand, an index into the
+// build's places.stand, web/build-stand.js). A layout that moves or removes desks and spots sends nobody away.
+//   layoutAdopted()        a new layout was adopted (web/layout-sync.js): settles everyone on it (below)
+//   standGoal(a, near)     where someone with no desk stands: the first free place, or the free one nearest `near`'s
+//                          (a sub-agent beside its standing parent)
+//   SceneKeys.deskId(i), SceneKeys.spotKey(i)   the current scene's desk id and idle spot key at an index
+// (An event switched on or off adopts a build of the same document, its spots after the others, without calling
+// layoutAdopted: web/office-goals.js lets go of an index past the end.)
+import { DESKS, currentScene } from './office-scene.js';
+import { SceneHooks, memoScene } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
+import { LookChange } from './look-change.js';
+import { ClaudeOffice, mixin } from './office.js';
+
+const fl = Math.floor;
+const legacyOf = s => (s && (s.legacy || s)) || null;
+// Each desk's item id in DESKS' order; a scene from elsewhere with no items: 'desk.' and its number.
+function deskIdsOf(L) {
+  const desks = L.DESKS || [],
+    ids = (L.items || []).filter(p => p.def && p.def.limit === 'desk').map(p => p.it.id);
+  return ids.length === desks.length ? ids : desks.map((_, i) => 'desk.' + i);
+}
+const spotKeysOf = L => (L.IDLE_SPOTS || []).map((_, i) => (L.spotKeys && L.spotKeys[i]) || 'spot#' + i);
+
+// The current scene's ids, keys and places to stand, once per scene.
+const keys = memoScene(() => {
+  const s = currentScene(),
+    L = legacyOf(s),
+    desks = deskIdsOf(L),
+    spots = spotKeysOf(L);
+  const stand = SceneLayout.standOf(s);
+  return {
+    desks,
+    spots,
+    stand,
+    desk: new Map(desks.map((id, i) => [id, i])),
+    spot: new Map(spots.map((k, i) => [k, i])),
+  };
+});
+export const SceneKeys = {
+  deskId: i => keys().desks[i] ?? null,
+  spotKey: i => (i == null ? null : (keys().spots[i] ?? null)),
+};
+
+// The scene adopted before the current one: what a layout change is measured against.
+let before = null;
+SceneHooks.onBuilt(prev => (before = prev));
+
+// Whether a person may stand on cell (x, y) of a scene L, as the walking grid says (BuildGrid.nav's stand).
+const walker = L => (x, y) => {
+  const k = x + ',' + y;
+  if (x >= 0 && y >= 0 && x < L.W && y < L.H) return !L.BLOCK.has(k);
+  return L.WC.floorSet.has(k) ? L.WC_WALK.has(k) : L.LAWN_WALK.has(k);
+};
+// The cells whose walking changed from scene A to B, and those of them nobody may stand on now.
+function changedCells(A, B) {
+  const a = walker(A),
+    b = walker(B),
+    p = A.ISLAND.bounds,
+    q = B.ISLAND.bounds,
+    changed = new Set(),
+    lost = new Set();
+  for (let y = Math.min(p.minY, q.minY); y < Math.max(p.maxY, q.maxY); y++)
+    for (let x = Math.min(p.minX, q.minX); x < Math.max(p.maxX, q.maxX); x++) {
+      const was = a(x, y),
+        is = b(x, y);
+      if (was === is) continue;
+      changed.add(x + ',' + y);
+      if (!is) lost.add(x + ',' + y);
+    }
+  return { changed, lost };
+}
+// The middle of the cell nearest (x, y) a person may stand on in scene L (EventLandmark.shoo sends a dog so).
+function nearestCell(L, x, y) {
+  const ok = walker(L),
+    { minX, maxX, minY, maxY } = L.ISLAND.bounds;
+  let best = null,
+    near = Infinity;
+  for (let cy = minY; cy < maxY; cy++)
+    for (let cx = minX; cx < maxX; cx++) {
+      const far = Math.hypot(cx + 0.5 - x, cy + 0.5 - y);
+      if (far < near && ok(cx, cy)) [best, near] = [[cx + 0.5, cy + 0.5], far];
+    }
+  return best;
+}
+
+// A free desk for someone who lost theirs or stood: one in the zone theirs was in, else by the usual rule
+// (freeDeskFor: their department's zone, a zone nobody holds, any); -1 for none.
+function deskAgain(o, a, zone) {
+  const used = new Set(o.agents.filter(x => !x.gone).map(x => x.desk));
+  if (zone != null && zone >= 0)
+    for (let i = 0; i < DESKS.length; i++) if (!used.has(i) && DESKS[i].zone === zone) return i;
+  return o.freeDeskFor(a.dept);
+}
+// Lets go of what someone was doing at a spot (its prop, the stool, the stall).
+const offSpot = a => Object.assign(a, { actNow: null, wcIn: false, wcT: 0, stool: false });
+
+mixin(
+  ClaudeOffice,
+  class {
+    // Someone with no desk: their place to stand and work, kept while nobody else holds it, else the first free one
+    // (beside `near`'s, a standing parent's, for a sub-agent). With no place at all: where they stand.
+    standGoal(a, near = null) {
+      const list = keys().stand,
+        held = i => this.agents.some(o => o !== a && o.stand === i && !o.gone && !o.leaving);
+      if (a.stand == null || !list[a.stand] || held(a.stand)) {
+        a.stand = null;
+        const c = near && near.stand != null && list[near.stand] ? list[near.stand].tile : null;
+        let best = Infinity;
+        for (let i = 0; i < list.length; i++) {
+          if (held(i)) continue;
+          const far = c ? Math.hypot(list[i].tile[0] - c[0], list[i].tile[1] - c[1]) : 0;
+          if (far < best) [best, a.stand] = [far, i];
+          if (!c) break;
+        }
+      }
+      if (a.stand == null) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
+      const s = list[a.stand];
+      return { key: 'stand' + a.stand, tile: s.tile, pt: s.pt };
+    }
+    // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
+    //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
+    //           desk in the zone it was in, else by the usual rule, else stands and works (standGoal); those who stood
+    //           take a free desk too, after them. A sub-agent goes with its parent. Whoever sits or sleeps at a desk
+    //           kept is put where it now stands; one whose desk changed gets up and walks to the new one.
+    //   spots   kept by key (a.spotKey); whoever was at a spot that is gone lets go of it and, not all in the same
+    //           frame (LookChange.stagger, a.hold seconds), goes on to another; one on the way picks again at once.
+    //   cells   someone on a cell nobody may stand on now is put on the nearest one; a walk across a cell whose walking
+    //           changed (LookChange.crosses), or to a goal that moved, is worked out again.
+    //   places  to stand are numbered again on each build: a.stand is let go and picked again.
+    layoutAdopted() {
+      const K = keys(),
+        cur = legacyOf(currentScene()),
+        prev = before && legacyOf(before) !== cur ? legacyOf(before) : null;
+      const zoneWas = new Map(),
+        idsWas = prev ? deskIdsOf(prev) : [];
+      if (prev) idsWas.forEach((id, i) => zoneWas.set(id, prev.DESKS[i].zone));
+      const live = this.agents.filter(a => !a.gone),
+        moved = new Set();
+      for (const a of live) {
+        a.stand = null;
+        if (a.deskId === undefined) a.deskId = idsWas[a.desk] ?? null; // (set by hand, by index)
+        if (!a.parent) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
+      }
+      const owner = a => !a.parent && !a.leaving && a.desk < 0,
+        lost = live.filter(a => owner(a) && a.deskId != null),
+        stood = live.filter(a => owner(a) && a.deskId == null);
+      for (const a of [...lost, ...stood]) {
+        const i = deskAgain(this, a, zoneWas.get(a.deskId));
+        if (a.deskId != null || i >= 0) moved.add(a);
+        a.desk = i;
+        a.deskId = i >= 0 ? K.desks[i] : null;
+      }
+      for (const a of live) {
+        if (a.leaving && !a.parent && a.desk < 0) a.deskId = null;
+        if (!a.parent) continue;
+        const p = this.byId(a.parent);
+        a.desk = p ? p.desk : -1;
+        a.deskId = p ? p.deskId : null;
+      }
+      const cells = prev ? changedCells(prev, cur) : null,
+        sent = [];
+      for (const a of live) {
+        const d = DESKS[a.desk];
+        if ((a.seated || a.sleeping) && d && !moved.has(a)) {
+          [a.x, a.y] = a.sleeping ? [d.gx + 0.75, d.gy + 0.62] : [d.gx + 1, d.gy + 1.45];
+          continue;
+        }
+        if (a.seated || a.sleeping) Object.assign(a, { seated: false, sleeping: false, goalKey: null, path: [] });
+        if (a.spotKey != null || a.idleSpot != null) {
+          const j = a.spotKey != null ? K.spot.get(a.spotKey) : undefined;
+          if (j != null) a.idleSpot = j;
+          else {
+            const there = !!a.actNow && !a.path.length;
+            Object.assign(offSpot(a), { idleSpot: null, spotKey: null, goalKey: there ? 'hold' : null, path: [] });
+            if (there) sent.push(a);
+          }
+        }
+        if (cells && cells.lost.has(fl(a.x) + ',' + fl(a.y))) {
+          const c = nearestCell(cur, a.x, a.y);
+          if (c) [a.x, a.y] = c;
+          Object.assign(offSpot(a), { goalKey: null, path: [], moving: false });
+        }
+        if (cells && a.path.length && LookChange.crosses(a.path, cells.changed)) a.goalKey = null;
+      }
+      LookChange.stagger(sent.length, Math.random).forEach((s, i) => (sent[i].hold = s));
+      // a goal that moved (a desk, a spot, a place to stand, a parent's desk) is walked to again; one still where it
+      // was only takes its new name (a spot's number is in it), so nobody at it starts over
+      for (const a of live) {
+        if (a.seated || a.sleeping || a.goalKey == null || a.goalKey === 'hold') continue;
+        const g = this.goalFor(a),
+          end = a.path.length ? a.path[a.path.length - 1] : [a.x, a.y];
+        if (Math.abs(end[0] - g.pt[0]) <= 1e-6 && Math.abs(end[1] - g.pt[1]) <= 1e-6) a.goalKey = g.key;
+        else {
+          a.goalKey = null;
+          if (!a.path.length) offSpot(a);
+        }
+      }
+    }
+  },
+);
