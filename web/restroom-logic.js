@@ -149,9 +149,10 @@ function layout(zone, wall) {
 // Is a point (world tiles) on the block's raised floor?
 const onFloor = (L, x, y) => x >= L.x0 && x < L.x1 && y >= L.y0 && y < L.y1;
 // One step between neighbouring tiles a and b, when either is on the block's floor: false across a wall or between the
-// floor and the lawn, true otherwise (floor to floor, or floor to the pantry beside it). null when neither tile is on
-// the block, so the caller's own rules apply. `inOffice(x,y)` says whether a tile is office floor.
-function step(L, a, b, inOffice) {
+// floor and the lawn, true otherwise (floor to floor, or floor to the floor of a building beside it, the pantry's).
+// null when neither tile is on the block, so the caller's own rules apply. `isFloor(x, y)` says whether a tile is a
+// building's floor (the shell's, web/build-shell.js: BuildGrid.nav).
+function step(L, a, b, isFloor) {
   const ka = k(a[0], a[1]),
     kb = k(b[0], b[1]),
     fa = L.floorSet.has(ka),
@@ -160,7 +161,7 @@ function step(L, a, b, inOffice) {
   if (L.shut.includes(ka + '|' + kb)) return false;
   if (fa && fb) return true;
   const o = fa ? b : a;
-  return inOffice(o[0], o[1]);
+  return isFloor(o[0], o[1]);
 }
 // How each swing door hangs, from where people stand: 0 shut; +1 pushed open toward the lobby (someone coming out);
 // -1 pushed open into the room (someone going in). A door swings while anyone is in its doorway (within the opening and

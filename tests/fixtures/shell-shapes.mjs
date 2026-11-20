@@ -9,6 +9,10 @@
 //          yet), a glass partition at x = 4 open over two edges
 //   gap3   the same, the partition open over three edges
 //   ring   a flat 4 x 4 room walled round with no door
+//   Lstairs  L with a south flight (x 1..2 at y 8) through an opening in its south wall: the way up from the lawn
+//   Ldoor    L with a door on its west wall at y 5 and no stairs (a raised door nobody walks through)
+//   flat2    two flat, with no walls (people walk onto it straight from the grass)
+//   ringDoor ring with the EXIT door on its west wall at y 2
 import { loadWeb } from '../web.mjs'
 
 const { LayoutDefault } = loadWeb('layout-default')
@@ -73,6 +77,28 @@ export const SHAPES = {
     ['4,4,w', 1],
   ]),
   ring: { floors: box(0, 0, 4, 4, 0), walls: round(0, 0, 4, 4), items: [] },
+}
+SHAPES.Lstairs = {
+  ...SHAPES.L,
+  walls: [...SHAPES.L.walls.filter(w => w.e !== '0,8,n'), wall('0,8,n', 1), wall('3,8,n', 1)],
+  items: [{ id: 'stairs.south', d: 'stairs', x: 1, y: 8, f: 1 }],
+}
+SHAPES.Ldoor = {
+  ...SHAPES.L,
+  walls: [
+    ...SHAPES.L.walls.filter(w => w.e !== '0,0,w'),
+    wall('0,0,w', 5),
+    wall('0,5,w', 1, { open: 'door' }),
+    wall('0,6,w', 2),
+  ],
+  items: [{ id: 'exit', d: 'door.exit', at: '0,5,w' }],
+}
+SHAPES.flat2 = { floors: [...box(0, 0, 4, 3, 0), ...box(10, -3, 13, 0, 0)], walls: [], items: [] }
+SHAPES.ringDoor = {
+  ...SHAPES.ring,
+  walls: [...SHAPES.ring.walls.filter(w => w.e !== '0,0,w'), wall('0,0,w', 2), wall('0,2,w', 1, { open: 'door' }),
+    wall('0,3,w', 1)],
+  items: [{ id: 'exit', d: 'door.exit', at: '0,2,w' }],
 }
 
 // A shape as a whole layout document: the blank medium island with the shape's floors, walls and items (copies).

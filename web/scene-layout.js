@@ -37,7 +37,10 @@
 //                                 from a file) has no document, so it gets a copy of itself with the events' cells
 //                                 taken, and back without them
 //   SceneLayout.gridOf(scene)     the walking grid people path over in `scene` (web/build-grid.js BuildGrid.nav): a
-//                                 build's own grid for a scene built here, else a new one made from its sets
+//                                 build's own grid for a scene built here, else one made once from its sets over
+//                                 its shell (shellOf)
+//   SceneLayout.shellOf(scene)    its shell (web/build-shell.js: levels, edges, doors, ground): a build's own for a
+//                                 scene built here, else made once from what the scene kept (foreignShell)
 //   SceneLayout.order             the draw order's functions (web/build-order.js BuildOrder: walk, actorSlot), for
 //                                 the frame (the page reaches the layout modules only through here and main.js)
 //   SceneLayout.standOf(scene)    where people with no desk stand to work in `scene` (web/build-stand.js): a build's
@@ -56,6 +59,7 @@ import { LayoutSchema } from './layout-schema.js';
 import { LayoutMigrate } from './layout-migrate.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildGrid } from './build-grid.js';
+import { BuildShell } from './build-shell.js';
 import { BuildOrder } from './build-order.js';
 import { BuildSpots } from './build-spots.js';
 import { BuildStand } from './build-stand.js';
@@ -75,6 +79,9 @@ const made = new WeakMap(),
   foreign = new WeakMap(),
   stands = new WeakMap(),
   pieces = new WeakMap();
+// a scene from elsewhere -> its walking grid and its shell, made once
+const grids = new WeakMap(),
+  shells = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
 // A scene from elsewhere: who may stand where, as flags on a grid of its own (BuildGrid's FLOOR and PERSON) read from
@@ -90,6 +97,33 @@ function personGrid(L) {
       else if (L.LAWN_WALK.has(k)) g.set(k, PERSON);
     }
   return g;
+}
+// A scene from elsewhere: its shell (web/build-shell.js) made again from the floors and walls its build kept (legacy
+// `shell`) and its stairs and doors (legacy items, of B: the scene a copy was made from); a scene with none of those
+// (an older file) gets today's office: one raised floor W x H, its partitions (SEGS, each a low wall on its edge), its
+// STAIRS, and the way in (DOOR) on its edge.
+function foreignShell(L, B) {
+  const grid = BuildGrid.make(L.ISLAND.bounds);
+  if (B.shell && B.items) {
+    const items = B.items.filter(p => p.def.id === 'stairs' || p.def.id.startsWith('door.'));
+    return BuildShell.make({ layout: B.shell, items, grid, wc: L.WC });
+  }
+  const floors = Array.from({ length: L.H }, (_, y) => ({ y, x: 0, n: L.W, st: 'wood-light', lv: 1 })),
+    stairs = L.STAIRS.map((s, i) => ({
+      it: { id: 'stairs.' + i, x: s.x, y: s.y, f: s.side === 'south' ? 1 : 0 },
+      def: { id: 'stairs', size: [1, s.len] },
+    })),
+    [tx, ty] = L.DOOR.tile,
+    px = Math.floor(L.DOOR.pt[0]),
+    at = px !== tx ? `${Math.max(tx, px)},${ty},w` : `${tx},${Math.max(ty, Math.floor(L.DOOR.pt[1]))},n`;
+  const door = { it: { id: 'exit', at }, def: { id: 'door.exit' } };
+  const walls = (L.SEGS || []).map(g => ({
+    e: g.v ? `${g.X},${g.y},w` : `${g.x},${g.Y},n`,
+    n: 1,
+    k: 'low',
+    st: 'glass',
+  }));
+  return BuildShell.make({ layout: { floors, walls }, items: [...stairs, door], grid, wc: L.WC });
 }
 const standParts = L => ({
   seats: L.DESKS.map(d => ({ tile: [d.gx, d.gy + 1] })),
@@ -120,7 +154,7 @@ function make(d, on, mine, pinned = false) {
     b = LayoutBuild.build(d, { events: on });
     b.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
-  made.set(b.legacy, { doc: d, own: mine, ev: keyOf(on), grid: b.grid, draw: b.draw, pinned });
+  made.set(b.legacy, { doc: d, own: mine, ev: keyOf(on), grid: b.grid, draw: b.draw, shell: b.shell, pinned });
   return b;
 }
 // The default's builds for the hub, by the events' key, and the one for the events now (defaultBuilt).
@@ -210,7 +244,15 @@ export const SceneLayout = {
   own: () => own,
   preview(b, d) {
     if (!made.has(b.legacy))
-      made.set(b.legacy, { doc: d, own: true, ev: keyOf(events), grid: b.grid, draw: b.draw, preview: true });
+      made.set(b.legacy, {
+        doc: d,
+        own: true,
+        ev: keyOf(events),
+        grid: b.grid,
+        draw: b.draw,
+        shell: b.shell,
+        preview: true,
+      });
     return b;
   },
   MAX_BYTES: LayoutSchema.MAX_BYTES,
@@ -236,7 +278,16 @@ export const SceneLayout = {
   gridOf(scene) {
     const L = scene.legacy || scene,
       o = made.get(L);
-    return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
+    if (o && o.grid) return o.grid;
+    if (!grids.has(L)) grids.set(L, BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L, SceneLayout.shellOf(L)));
+    return grids.get(L);
+  },
+  shellOf(scene) {
+    const L = scene.legacy || scene,
+      o = made.get(L);
+    if (o && o.shell) return o.shell;
+    if (!shells.has(L)) shells.set(L, foreignShell(L, o && o.base ? o.base : L));
+    return shells.get(L);
   },
   standOf(scene) {
     const L = scene.legacy || scene;

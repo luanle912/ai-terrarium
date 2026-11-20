@@ -1,5 +1,4 @@
 import { I18n, tr } from './i18n.js';
-import { SkyLogic } from './sky-logic.js';
 import { SceneLayout } from './scene-layout.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
@@ -52,6 +51,8 @@ export let W, H, TW, TH, WALL, ISLAND, FLOOR_Z, LW, LH, OX, OY, FH, STAIRS, LAWN
 export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS;
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
+// The ground's height (px) under a point (web/build-shell.js ground: SceneLayout.shellOf the scene); allocates nothing.
+export let GROUND;
 // The pantry's zone number (zoneAt, a partition's SEGS zi): one past the desk zones.
 export let PANTRY_ZONE;
 let scene;
@@ -65,6 +66,7 @@ export function adopt(next) {
   ({ DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND } = L);
   ({ ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR } = L);
   PANTRY_ZONE = L.PANTRY_ZONE ?? ZONES.length;
+  GROUND = SceneLayout.shellOf(L).ground;
   scene = next;
   SceneHooks.fire(prev, next);
 }
@@ -75,9 +77,8 @@ export const currentScene = () => scene;
 // clicks) is lifted by it, while PG is the bare lawn level used for trees, the waterfall and the plinth itself.
 export const PG = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z];
 export const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
-// The restroom block beside the pantry is raised to the office floor too.
-export const PA = (x, y, z = 0) =>
-  PG(x, y, z + (RestroomLogic.onFloor(WC, x, y) ? FLOOR_Z : SkyLogic.groundZ(x, y, W, H, STAIRS, FLOOR_Z)));
+// PA: on the ground wherever it is (the shell's: a floor's level, a flight's slope, the restroom block's floor).
+export const PA = (x, y, z = 0) => PG(x, y, z + GROUND(x, y));
 // Out in the open: not on the office floor, not in the restroom block.
 export const outdoors = (x, y) => !(x >= 0 && y >= 0 && x < W && y < H) && !RestroomLogic.onFloor(WC, x, y);
 export const REAL_WEATHER_EVERY_MS = 15 * 60_000;

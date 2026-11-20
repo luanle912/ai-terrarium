@@ -9,6 +9,8 @@ import { behindWallsOf } from './behind-walls.mjs'
 export const NOT_DATA = new Set([
   'h', 'REAL_WEATHER_EVERY_MS', 'WEATHER_LABEL', 'WEATHER_PREVIEW', 'ACT_TXT', 'DEPT_PAL', 'SIM_DEPTS', 'THEMES',
   'adopt', 'currentScene',
+  // GĐ3 Task 3: the shell's ground under a point, a live binding; PA (probed below) is PG lifted by it
+  'GROUND',
 ])
 // Functions the fixture froze in `skipped` that the facade no longer exports: addV and addH (phase 1 kept them only
 // inside buildLegacy, then in web/scene-legacy.js, now gone: the walls come from the layout document), behindWalls

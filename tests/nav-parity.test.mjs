@@ -56,6 +56,15 @@ function oldNav({ BLOCK, EDGE, H, ISLAND, LAWN_WALK, PAVED, STAIRS, W, WC, WC_WA
   return { startCell, parts, bfs }
 }
 
+// Where start() changed on purpose in GĐ3 (Task 3, tests/nav-shell.test.mjs holds the new rule there): the lawn of D
+// (off the floors, y < 0 or x < 0 and y < H: the old start pulled it into the office, now one starts where one
+// stands) and the cells nobody may be on (off the floors and the lawn walked: now the nearest cell that is). Every
+// other cell starts exactly as before.
+const startChanged = (L, x, y) => {
+  const k = x + ',' + y, floor = (x >= 0 && y >= 0 && x < L.W && y < L.H) || L.WC.floorSet.has(k)
+  if (floor) return false
+  return !L.LAWN_WALK.has(k) || y < 0 || (x < 0 && y < L.H)
+}
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const NOWHERE = [-1e6, -1e6]
 const seeded = (a = 7) => () => {
@@ -91,15 +100,17 @@ for (const [name, make] of BUILDS) {
     assert.ok(rim > 0)
   })
 
-  test(`${name}: every cell costs and starts exactly as before`, () => {
+  test(`${name}: every cell costs exactly as before, and starts so but where start changed on purpose`, () => {
     const B = make(), L = B.legacy, g = B.grid, old = oldNav(L), { cost } = old.parts(NOWHERE)
     const { minX, maxX, minY, maxY } = L.ISLAND.bounds
     let cells = 0
     for (let y = minY - 1; y <= maxY; y++)
       for (let x = minX - 1; x <= maxX; x++) {
         assert.equal(g.cost([x, y]), cost([x, y]), `cost of ${x},${y}`)
+        const inBox = x >= minX && x < maxX && y >= minY && y < maxY
         for (const [fx, fy] of [[x, y], [x + 0.5, y + 0.25], [x + 0.99, y + 0.99]])
-          assert.deepEqual(g.start(fx, fy), old.startCell(fx, fy), `start at ${fx},${fy}`)
+          if (!inBox || !startChanged(L, x, y))
+            assert.deepEqual(g.start(fx, fy), old.startCell(fx, fy), `start at ${fx},${fy}`)
         cells++
       }
     assert.equal(cells, (maxX - minX + 2) * (maxY - minY + 2))
@@ -142,7 +153,8 @@ test('a scene adopted from elsewhere is walked by a grid of its own, the same wa
     for (let i = 0; i < 100; i++) {
       const from = walk[Math.floor(rnd() * walk.length)], to = walk[Math.floor(rnd() * walk.length)]
       assert.deepEqual(U.bfs(from, to), old.bfs(from, to), `route ${i}: ${from} -> ${to}`)
-      assert.deepEqual(U.startCell(to[0] + 0.5, to[1] + 0.5), old.startCell(to[0] + 0.5, to[1] + 0.5))
+      if (!startChanged(L, to[0], to[1]))
+        assert.deepEqual(U.startCell(to[0] + 0.5, to[1] + 0.5), old.startCell(to[0] + 0.5, to[1] + 0.5))
     }
   } finally {
     S.adopt(was)

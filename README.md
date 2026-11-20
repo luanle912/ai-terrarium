@@ -92,6 +92,7 @@ Open your browser → **http://localhost:4317** — that's it.
 | 🪑 | **Break seating** | A wooden bench with tables, a sky-view bar with high stools, and a bar-height island — agents on a break heat food, snack, or watch the clouds |
 | 🚬 | **Smoking corner** | A paved corner on the east lawn with a bench under a vine-covered pergola, an ash bin, a planted screen toward the pantry, and a light at the entrance |
 | 🛤️ | **Lawn paths** | Stepping-stone paths run from both flights of stairs down to the lake and the rest corner on its bank, and to the smoking corner; agents follow them instead of cutting across the grass |
+| 🚪 | **Walls, doors and stairs** | Agents walk the building's shell: never through a wall, a glass partition or a planter except at a door, onto a floor of the same height straight from the grass, and up or down only by a flight of stairs. Someone who re-plans a walk starts from where they stand — on the lawn behind or left of the office too (before, they were pulled onto the nearest office cell first), from a spot nobody stands on the nearest one they could; just outside a door they start on its inside |
 | 🏊 | **Lake bathing, bench and fishing** | Idle agents can walk down to the lake and bathe — shown up to the shoulders with ripples around them — or sit on the stone bench by the lake or fish |
 
 ### Interaction & Display

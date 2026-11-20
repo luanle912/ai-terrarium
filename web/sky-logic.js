@@ -71,6 +71,8 @@ function lawnWalk(island, W, H) {
   }
   return out;
 }
+// The ground's height under a point of today's office (W x H raised floorZ, the flights `st`): the page reads its
+// shell's instead (BuildShell's ground, office-scene GROUND); kept for the tests that check that against this.
 function groundZ(x, y, W, H, st, floorZ) {
   if (inRect(x, y, W, H)) return floorZ;
   for (const s of st) {

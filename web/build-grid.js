@@ -7,10 +7,12 @@
 //     grid.keys(order, test) the keys of `order` (keys or { x, y } cells) whose flags pass test(flags), as a Set
 //   BuildGrid.walk(grid, w)  fills it from a layout's parts (see there)
 //   BuildGrid.keep(grid, island, k)  then takes the bears' ring and an event's cells off the people's lawn
-//   BuildGrid.nav(grid, scene)       then the way people walk it, once per scene (see there): grid.canStep(a, b, to),
-//                                    grid.cost(cell) and grid.start(x, y), what web/office-util.js paths by
+//   BuildGrid.nav(grid, L, shell)    then the way people walk it over the shell (web/build-shell.js), once per scene
+//                                    (see there): grid.canStep(a, b, to), grid.cost(cell) and grid.start(x, y), what
+//                                    web/office-util.js paths by
 //   PERSON DOG BEAR CRITTER FLOOR PAVED WATER   the flags: who may stand on a cell, and what the cell is
 import { RestroomLogic } from './restroom-logic.js';
+import { BuildShell } from './build-shell.js';
 const PERSON = 1,
   DOG = 2,
   BEAR = 4,
@@ -110,44 +112,69 @@ const SIDES = [
   [0, 1],
   [0, -1],
 ];
-const CHEAP = 1,
-  START = 2;
-// Fills `grid` with the way people walk a scene `L` (the legacy view: W, H, BLOCK, LAWN_WALK, WC, WC_WALK, EDGE,
-// STAIRS, ISLAND.paths, PAVED), worked out once here instead of on every step:
-//   stand   a cell is stood on when it is office floor off BLOCK, restroom floor on WC_WALK, else on LAWN_WALK
-//   cross   a step crosses no edge of EDGE (the glass walls, the smoking corner's rail); one onto or off the restroom
-//           floor goes as RestroomLogic.step says (its walls; to and from the office floor only); any other step
-//           between the office floor and the lawn only down or up the stairs
+const CHEAP = 1;
+// how far start() looks for a cell stood on (rings of 4-neighbour steps), and the offsets of those rings in order:
+// by distance, then y, then x
+const NEAR = 3,
+  RINGS = [];
+for (let d = 1; d <= NEAR; d++)
+  for (let dy = -d; dy <= d; dy++)
+    for (let dx = -d; dx <= d; dx++) if (Math.abs(dx) + Math.abs(dy) === d) RINGS.push(dx, dy);
+const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
+  SHUT = WALL | LOW | PLANTER;
+// Fills `grid` with the way people walk a scene `L` (the legacy view: BLOCK, LAWN_WALK, WC, WC_WALK, SMOKE,
+// ISLAND.paths, PAVED) over its `shell` (web/build-shell.js: the floors' levels, the edges' bits, the doors), worked
+// out once here instead of on every step:
+//   stand   a cell is stood on when it is floor (the shell's) off BLOCK, restroom floor on WC_WALK, else on LAWN_WALK
+//   cross   a step from a to b across edge E: (1) not when E has a WALL, LOW or PLANTER and no DOOR, nor across the
+//           smoking corner's rail (SMOKE.shut); one onto or off the restroom floor goes as RestroomLogic.step says
+//           (its walls; to and from a floor only); (2) between cells of one height (the lawn and a flat floor 0, a
+//           raised floor LIFT) it goes; (3) between heights only when E has STAIR (the top of a flight)
 // way[i] has bit s set when the step out of cell i across side s crosses and lands on a cell stood on, and bit 4 + s
-// when it crosses at all (the goal of a route may be a cell nobody stands on, a seat or a bed). cell[i] has CHEAP
-// (costs 1, see GRASS) and START (startCell: someone here paths from this very cell, on the lawn in front of or
-// beside the office or in the restroom block). The grid then answers (canStep and cost allocate nothing):
+// when it crosses at all (the goal of a route may be a cell nobody stands on, a seat or a bed). cheap[i]: the cell
+// costs 1 (see GRASS). from[i]: the index of the cell someone at cell i paths from (start), -1 for none near. The grid
+// then answers (canStep, cost and start allocate nothing but start's answer):
 //   grid.canStep(a, b, to)  may one step go from a to b (neighbours), b being the route's goal `to` or not
 //   grid.cost(b)            what stepping onto b costs
-//   grid.start(x, y)        the cell someone standing at (x, y) paths from (startCell)
-function nav(grid, L) {
-  const { W, H, BLOCK, LAWN_WALK, WC, WC_WALK, EDGE, STAIRS, PAVED: pad, ISLAND } = L,
-    { x0, y0, w, h, idx } = grid;
-  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+//   grid.start(x, y)        the cell someone standing at (x, y) paths from: the outer cell of a door that door's inner
+//                           cell; a cell anyone may be on (a floor, the restroom's, the lawn walked) itself; else
+//                           the nearest cell anyone may be on, at most NEAR steps away (ties by y, then x); else,
+//                           and off the grid, the nearest cell of the box [0, W) x [0, H) (the way in's building)
+function nav(grid, L, shell) {
+  const { W, H, BLOCK, LAWN_WALK, WC, WC_WALK, SMOKE, PAVED: pad, ISLAND } = L,
+    { x0, y0, w, h, idx } = grid,
+    { level, edgeN, edgeW } = shell,
+    N = w * h;
+  const isFloor = (x, y) => {
+    const i = idx(x, y);
+    return i >= 0 && level[i] >= 0;
+  };
+  const height = (x, y) => {
+    const i = idx(x, y);
+    return i >= 0 && level[i] > 0 ? level[i] : 0;
+  };
   const stand = (x, y) => {
     const k = x + ',' + y;
-    return inside(x, y) ? !BLOCK.has(k) : WC.floorSet.has(k) ? WC_WALK.has(k) : LAWN_WALK.has(k);
+    return isFloor(x, y) ? !BLOCK.has(k) : WC.floorSet.has(k) ? WC_WALK.has(k) : LAWN_WALK.has(k);
   };
-  const stairs = (o, l) =>
-    STAIRS.some(s =>
-      s.side === 'east'
-        ? o[0] === W - 1 && l[0] === W && o[1] === l[1] && l[1] >= s.y && l[1] < s.y + s.len
-        : o[1] === H - 1 && l[1] === H && o[0] === l[0] && l[0] >= s.x && l[0] < s.x + s.len,
-    );
+  // the bits of the edge between neighbours a and b: 'x,y,w' between (x - 1, y) and (x, y), 'x,y,n' above (x, y)
+  const edge = (a, b) => {
+    const i = a[1] === b[1] ? idx(Math.max(a[0], b[0]), a[1]) : idx(a[0], Math.max(a[1], b[1]));
+    return i < 0 ? 0 : a[1] === b[1] ? edgeW[i] : edgeN[i];
+  };
+  const rail = new Set(SMOKE.shut);
   const cross = (a, b) => {
-    if (EDGE.has(a[0] + ',' + a[1] + '|' + b[0] + ',' + b[1])) return false;
-    const s = RestroomLogic.step(WC, a, b, inside);
+    const e = edge(a, b);
+    if (e & SHUT && !(e & DOOR)) return false;
+    if (rail.has(a[0] + ',' + a[1] + '|' + b[0] + ',' + b[1])) return false;
+    const s = RestroomLogic.step(WC, a, b, isFloor);
     if (s !== null) return s;
-    const ia = inside(a[0], a[1]);
-    return ia === inside(b[0], b[1]) || (ia ? stairs(a, b) : stairs(b, a));
+    return height(a[0], a[1]) === height(b[0], b[1]) || (e & STAIR) !== 0;
   };
-  const way = new Uint8Array(w * h),
-    cell = new Uint8Array(w * h);
+  const way = new Uint8Array(N),
+    cheap = new Uint8Array(N),
+    here = new Uint8Array(N),
+    from = new Int32Array(N).fill(-1);
   for (let y = y0; y < y0 + h; y++)
     for (let x = x0; x < x0 + w; x++) {
       const i = idx(x, y),
@@ -159,10 +186,31 @@ function nav(grid, L) {
         way[i] |= 16 << s;
         if (stand(b[0], b[1])) way[i] |= 1 << s;
       }
-      const wc = WC.floorSet.has(k);
-      if (inside(x, y) || wc || ISLAND.paths.cells.has(k) || pad.has(k)) cell[i] |= CHEAP;
-      if ((LAWN_WALK.has(k) || wc) && y >= 0 && (x >= 0 || y >= H)) cell[i] |= START;
+      const wc = WC.floorSet.has(k),
+        floor = level[i] >= 0;
+      if (floor || wc || ISLAND.paths.cells.has(k) || pad.has(k)) cheap[i] = CHEAP;
+      if (floor || wc || LAWN_WALK.has(k)) here[i] = 1;
     }
+  // start's table: a door's outer cell its inner (before all: someone coming in by the door appears outside it, on
+  // the lawn, and starts inside, as today), here itself, else the nearest here within NEAR
+  for (let i = 0; i < N; i++) if (here[i]) from[i] = i;
+  for (const d of shell.doors) {
+    const o = idx(d.outer[0], d.outer[1]),
+      n = idx(d.inner[0], d.inner[1]);
+    if (o >= 0 && n >= 0) from[o] = n;
+  }
+  for (let i = 0; i < N; i++) {
+    if (from[i] >= 0) continue;
+    const cx = i % w,
+      cy = (i - cx) / w;
+    for (let r = 0; r < RINGS.length; r += 2) {
+      const nx = cx + RINGS[r],
+        ny = cy + RINGS[r + 1];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h || !here[ny * w + nx]) continue;
+      from[i] = ny * w + nx;
+      break;
+    }
+  }
   grid.canStep = (a, b, to) => {
     const i = idx(a[0], a[1]),
       s = side(b[0] - a[0], b[1] - a[1]);
@@ -172,13 +220,14 @@ function nav(grid, L) {
   };
   grid.cost = b => {
     const i = idx(b[0], b[1]);
-    return i >= 0 && cell[i] & CHEAP ? 1 : GRASS;
+    return i >= 0 && cheap[i] ? 1 : GRASS;
   };
   grid.start = (x, y) => {
     const fx = Math.floor(x),
       fy = Math.floor(y),
-      i = idx(fx, fy);
-    if (i >= 0 && cell[i] & START) return [fx, fy];
+      i = idx(fx, fy),
+      j = i >= 0 ? from[i] : -1;
+    if (j >= 0) return [(j % w) + x0, Math.floor(j / w) + y0];
     return [Math.min(W - 1, Math.max(0, fx)), Math.min(H - 1, Math.max(0, fy))];
   };
   return grid;

@@ -336,7 +336,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     ...{ EDGE, DOOR },
   };
   // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
-  BuildGrid.nav(grid, legacy);
+  BuildGrid.nav(grid, legacy, SHELL);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
   // each cell's legacy zone (a work zone's index, PANTRY_ZONE, -1) over the grid's box, for office-scene's zoneAt
