@@ -50,8 +50,10 @@
 //   build.failed (pending) what the build could not build as asked (built.issues)
 //   order.cycle  (pending) a ring in the drawing order
 //   order.inside (warn) a cell walked over inside a block's drawing (build-order.js)
-//   order.parts  (warn) something drawn between a piece's first part and a later one, behind that one (build-order.js:
-//                its art, drawn whole at the first part, is painted over); the fit rules above keep it from happening
+//   order.parts  (warn) something drawn after a piece's first part and behind a later one (build-order.js: its art,
+//                drawn whole at the first part, is painted over); fit.overlap and fit.edge refuse what leads to it
+//                (a thing in its holes, a wall inside its box), the draw graph orders the piece as a whole, and a piece
+//                hung on a wall a part stands against is not counted: what is left warns as a safety net
 //   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
 //                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
 //                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).

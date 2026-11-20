@@ -561,7 +561,13 @@ test("a piece with '.' cells that does not declare holes: 'front' blocks them", 
 // a permutation, every pair the graph orders (behind, or overlapping by (z, ins)) drawn so; actor points on walkable
 // cells, half in a partition's hole where there is one: every root whose columns meet the cell's window
 // [cx - cy - 1, cx - cy + 1] (the slot's own) and whose solid is wholly behind the cell is drawn (its block) before the
-// actor, every root wholly in front of it after.
+// actor, every root wholly in front of it after. Fix round 2: pieces of more cells (a desk with its chair row, 2 x 2
+// plants, a booth, a coffee table, either way round) and pieces hung on the walls (clock, wall cabinet, neon) too; an
+// accepted layout with them has no issue at all (no order.parts, no cycle). A hung piece is left out of the actor
+// check (its line meets other rectangles only corner to corner at its ends, pairs the graph leaves free, as the
+// default's own property counts them under 'behind edge').
+const MULTI = ['pantry.coffeetable', 'plants', 'desk', 'pantry.booth'],
+  MOUNTS = ['clock', 'pantry.wallcab', 'pantry.neon']
 const SHAPE_BASE = ['L', 'U', 'two'].map(name => {
   const d = doc(SHAPES[name]),
     cells = []
@@ -599,23 +605,42 @@ function shapeLayout() {
     for (let tries = 0; tries < 30; tries++) {
       const [x, y] = S.cells[int(S.cells.length)]
       if (!fp.cells.every(([dx, dy]) => on(x + dx, y + dy) && !solidAt.has(x + dx + ',' + (y + dy)))) continue
-      for (const [dx, dy] of fp.cells) solidAt.add(x + dx + ',' + (y + dy))
+      for (const [dx, dy, c] of fp.cells) if (c === '#') solidAt.add(x + dx + ',' + (y + dy))
       const it = { id: d + '.' + items.length, d, x, y, ...(f ? { f: 1 } : {}) }
       return items.push({ it, def })
     }
   }
   for (let k = 1 + int(4); k > 0; k--) place('partition', int(2))
   for (let k = int(4); k > 0; k--) place('pot', 0)
-  const boxCells = new Map()
+  // pieces of more cells, either way round (the desk's chair row 's' kept free, walkable)
+  for (let k = int(3); k > 0; k--) place(MULTI[int(MULTI.length)], int(2))
+  // pieces hung on the walls: on 1-3 edges of one wall line (a w run's piece turned, so it lies along it)
+  for (let k = int(4); k > 0; k--) {
+    const [x, y, side] = [...edges][int(edges.size)].split(','),
+      d = MOUNTS[int(MOUNTS.length)],
+      def = Catalog.get(d),
+      len = def.size[0],
+      along = i => (side === 'n' ? `${+x + i},${y},n` : `${x},${+y + i},w`)
+    if (!Array.from({ length: len }, (_, i) => along(i)).every(q => edges.has(q))) continue
+    const it = { id: d + '.' + items.length, d, at: `${x},${y},${side}`, x: +x, y: +y, ...(side === 'w' ? { f: 1 } : {}) }
+    items.push({ it, def })
+  }
+  // what the rules take: no '#' or hole of a piece on another's cell ('s' on 's' may), no wall inside a box
+  const cellsAt = new Map()
   let accepted = true
   for (const { it, def } of items) {
-    const fp = Catalog.footprint(def, it.f)
-    for (let cx = it.x; cx < it.x + fp.w; cx++)
-      for (let cy = it.y; cy < it.y + fp.h; cy++) {
-        const k = cx + ',' + cy
-        if (boxCells.has(k)) accepted = false
-        boxCells.set(k, it.id)
-        if ((cy > it.y && edges.has(`${cx},${cy},n`)) || (cx > it.x && edges.has(`${cx},${cy},w`))) accepted = false
+    if (it.at) continue
+    const fp = Catalog.footprint(def, it.f),
+      ch = new Map(fp.cells.map(([dx, dy, c]) => [dx + ',' + dy, c]))
+    for (let dx = 0; dx < fp.w; dx++)
+      for (let dy = 0; dy < fp.h; dy++) {
+        const cx = it.x + dx,
+          cy = it.y + dy,
+          k = cx + ',' + cy,
+          c = ch.get(dx + ',' + dy) || 'h'
+        for (const o of cellsAt.get(k) || []) if (c !== 's' || o !== 's') accepted = false
+        cellsAt.set(k, [...(cellsAt.get(k) || []), c])
+        if ((dy > 0 && edges.has(`${cx},${cy},n`)) || (dx > 0 && edges.has(`${cx},${cy},w`))) accepted = false
       }
   }
   const shell = BuildShell.make({ layout: { floors: S.d.floors, walls }, items: [], grid: S.grid }),
@@ -623,9 +648,12 @@ function shapeLayout() {
   g.flags.fill(0)
   for (const [x, y] of S.cells) g.flags[g.idx(x, y)] = BuildGrid.FLOOR | BuildGrid.PERSON
   for (const { it, def } of items)
-    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) g.flags[g.idx(it.x + dx, it.y + dy)] &= ~BuildGrid.PERSON
+    if (!it.at)
+      for (const [dx, dy, c] of Catalog.footprint(def, it.f).cells)
+        if (c === '#') g.flags[g.idx(it.x + dx, it.y + dy)] &= ~BuildGrid.PERSON
   const holes = []
   for (const { it, def } of items) {
+    if (it.d !== 'partition') continue
     const fp = Catalog.footprint(def, it.f),
       solid = new Set(fp.cells.map(([dx, dy]) => dx + ',' + dy))
     for (let dx = 0; dx < fp.w; dx++)
@@ -646,6 +674,9 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
     rimRuns = 0
   const child = {},
     refused = { layouts: 0, ruled: 0 }
+  let mountPts = 0,
+    withMount = 0,
+    withMulti = 0
   // LAYOUTS layouts the rules take, and the ones they refuse on the way
   for (let l = 0, made = 0; l < LAYOUTS; made++) {
     const { S, items, walls, shell, holes, accepted } = shapeLayout(),
@@ -665,6 +696,8 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
       continue
     }
     l++
+    if (items.some(p => p.it.at)) withMount++
+    if (items.some(p => MULTI.includes(p.it.d))) withMulti++
     assert.deepEqual(draw.issues, [], `${S.name} #${l}`)
     assert.equal(new Set(draw.nodes.map(n => n.id)).size, draw.nodes.length, 'each node once')
     draw.nodes.forEach((n, i) => assert.equal(draw.pos.get(n.id), i))
@@ -690,7 +723,12 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
         assert.ok(slot > draw.pos.get(id + '#0'), `in ${id}'s hole ${cx},${cy}: after its first part`)
       }
       for (const n of r) {
+        // (a piece hung on a wall: its line meets others only at its ends, which the graph leaves free; counted)
         if (!(n.c0 < cx - cy + 1 && cx - cy - 1 < n.c1)) continue
+        if (n.wall !== undefined) {
+          mountPts++
+          continue
+        }
         const back = cellBehind(n, cx, cy),
           fore = n.solid.some(s => (cx + 1 <= s[0] || cy + 1 <= s[1]) && !(s[2] <= cx || s[3] <= cy)) &&
             !n.solid.some(s => (s[2] <= cx || s[3] <= cy) && !(cx + 1 <= s[0] || cy + 1 <= s[1]))
@@ -701,10 +739,12 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
   }
   assert.deepEqual(child, {})
   console.log(`${LAYOUTS} shell layouts: ${pairs} ordered pairs, ${parts} parts, ${rimRuns} rim runs, ${pts} actor ` +
-    `points (${holePts} in holes); refused by the rules ${JSON.stringify(refused)}: ` +
+    `points (${holePts} in holes, ${mountPts} pairs with a hung piece left out); with a hung piece ${withMount}, ` +
+    `a piece of more cells ${withMulti}; refused by the rules ${JSON.stringify(refused)}: ` +
     `${(performance.now() - t0).toFixed(0)} ms`)
   assert.ok(pts >= POINTS && holePts > POINTS / 5, `${pts} points, ${holePts} in holes`)
   assert.ok(refused['order.parts'] > 0, 'the safety net reports some refused layout')
+  assert.ok(withMount > LAYOUTS / 4 && withMulti > LAYOUTS / 4, `${withMount} with a hung piece, ${withMulti} multi`)
 })
 
 // Fix round 1: a piece drawn as parts goes as a whole (what is behind any part before all of them); what the rules

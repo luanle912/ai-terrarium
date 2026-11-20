@@ -548,3 +548,22 @@ test("a partition's holes and box: a wall under it, a pot or another partition i
   assert.deepEqual([fit(edge), parts(edge)], [[], []]);
   assert.equal(LayoutRules.RULES['order.parts'], 'warn');
 });
+
+// Fix round 2: a piece hung on the wall a partition's part stands against is drawn after that part, as after any
+// piece standing there: not order.parts (the turned partition at (10, 9) with a clock or wall cabinet on 10,11,w).
+test('a piece hung on the wall a partition stands against is no order.parts', () => {
+  const floors = Array.from({ length: 14 }, (_, y) => ({ y, x: 0, n: 20, st: 'wood-light', lv: 0 }));
+  for (const d of ['pantry.wallcab', 'clock']) {
+    const doc = {
+        ...LayoutDefault.blank('m'),
+        floors,
+        walls: [{ e: '10,11,w', n: 3, k: 'wall', st: 'white' }],
+        items: [{ id: 'p', d: 'partition', x: 10, y: 9, f: 1 }, { id: 'm', d, at: '10,11,w', u: 0.5 }],
+      },
+      b = LayoutBuild.build(doc, { own: true }),
+      at = id => b.draw.pos.get(id);
+    assert.ok(at('p#0') < at('m') && at('m') < at('p#1'), d);
+    assert.deepEqual(b.draw.issues, [], d);
+    assert.deepEqual(check(doc, { own: true }).filter(i => /^(fit|order)\./.test(i.code)), [], d);
+  }
+});

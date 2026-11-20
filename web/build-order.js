@@ -207,8 +207,11 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
 
 // A piece drawn as parts (Catalog.parts) is drawn whole at the first of them: a node not its own drawn after that
 // and behind a later part, their columns meeting, paints over the piece (issue 'order.parts', the first such node per
-// part). The graph orders the piece as a whole (whole, above), so only a piece the rules refuse comes to this: a
-// thing in its hole or on an edge inside its box is both behind a part and in front of another.
+// part). The graph orders the piece as a whole (whole, above), so mostly a piece the rules refuse comes to this: a
+// thing in its hole or on an edge inside its box is both behind a part and in front of another. It scans to the end
+// of the order on purpose, not only to the later part: such a thing may be drawn after every part. A piece hung on a
+// wall that one of the parts stands against (against, above: drawn after what stands against its wall, as for any
+// rectangular piece there) is left out: drawn over the piece as it would be over a whole one, not a fault.
 function partsIssue(own, out, pos, issues) {
   const at = own.map(n => pos.get(n.id)).sort((a, b) => a - b);
   for (let k = 1; k < at.length; k++) {
@@ -216,6 +219,7 @@ function partsIssue(own, out, pos, issues) {
     for (let j = at[0] + 1; j < out.length; j++) {
       const n = out[j];
       if (own.includes(n) || !(n.x0 - n.y1 < t.x1 - t.y0 && t.x0 - t.y1 < n.x1 - n.y0) || !behind(n, t)) continue;
+      if (own.some(a => against(a, n))) continue;
       const cells = [];
       for (let y = Math.floor(t.y0); y < t.y1; y++) for (let x = Math.floor(t.x0); x < t.x1; x++) cells.push([x, y]);
       issues.push({ code: 'order.parts', id: t.ref.it.id, by: n.id, cells });
