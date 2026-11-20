@@ -5,12 +5,12 @@
 // propNames): the first 16 desks by desk index, then the devices, then the desks past 16, so every device keeps its
 // index whatever the number of desks. NAMES is today's, the table of the default layout and of a scene that brings
 // none; PropUse.NAMES, ID and N are the current table's, worked out again once per adopt (SceneHooks), never per
-// frame. size(desks) is the arrays' length.
+// frame. size(desks) is the arrays' length. DARK, nothing lit, is as long as the adopted scene's arrays.
 import { SceneHooks } from './scene-hooks.js';
 
-const DESKS = 16;
+// today's table: the default layout's 16 desks, then the devices
 const NAMES = [
-  ...Array.from({ length: DESKS }, (_, i) => 'desk' + i),
+  ...Array.from({ length: 16 }, (_, i) => 'desk' + i),
   'fridge',
   'espresso',
   'grinder',
@@ -39,7 +39,6 @@ function table(names) {
 }
 const TODAY = table(NAMES);
 let T = TODAY;
-const ID = TODAY.ID;
 // A desk past the table's own lights one after the table, in desk order (a layout with more desks than its table).
 const deskProp = i => (i < T.desk.length ? T.desk[i] : T.n + i - T.desk.length),
   size = desks => T.n + Math.max(0, desks - T.desk.length);
@@ -51,9 +50,17 @@ function use(names) {
   PropUse.ID = T.ID;
   PropUse.N = T.n;
 }
-// The table of the scene adopted (a Built, or its legacy view), followed on every adopt.
+// The table of the scene adopted (a Built, or its legacy view), followed on every adopt, and DARK sized to its desks.
 const namesOf = s => s && (s.propNames || (s.props && s.props.names) || (s.legacy && s.legacy.propNames));
-const follow = () => use(namesOf(SceneHooks.scene()));
+const desksOf = s => (s && (s.DESKS || (s.legacy && s.legacy.DESKS) || s.desks)) || [];
+// For a scene drawn before its first step: nothing lit (made again only when the arrays' length changes).
+let DARK = new Float32Array(NAMES.length);
+function follow() {
+  const s = SceneHooks.scene();
+  use(namesOf(s));
+  const n = size(desksOf(s).length);
+  if (DARK.length !== n) PropUse.DARK = DARK = new Float32Array(n);
+}
 // Seconds to light up fully, and to go fully dark (a little slower, so it eases off).
 const UP = 0.3,
   DOWN = 0.6;
@@ -82,23 +89,10 @@ function ease(lit, on, dt) {
   }
   return lit;
 }
-// For a scene drawn before its first step: nothing lit.
-const DARK = new Float32Array(NAMES.length);
-// Pantry LAYOUT entry -> prop index (-1 for furniture that is not a device): arcades and cafe tables take their
-// numbered props in LAYOUT order.
-function layoutProps(layout) {
-  const seen = Object.create(null);
-  return layout.map(([name]) => {
-    const n = (seen[name] = (seen[name] || 0) + 1) - 1,
-      key = name === 'arcade' ? 'arcade' + n : name === 'cafetable' ? 'cafe' + n : name;
-    return ID[key] != null && ID[key] >= DESKS ? ID[key] : -1;
-  });
-}
 export const PropUse = {
   NAMES,
-  ID,
+  ID: TODAY.ID,
   N: NAMES.length,
-  DESKS,
   UP,
   DOWN,
   DARK,
@@ -106,7 +100,6 @@ export const PropUse = {
   size,
   mark,
   ease,
-  layoutProps,
   table,
   use,
 };

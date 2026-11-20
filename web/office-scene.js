@@ -2,7 +2,7 @@ import { I18n, tr } from './i18n.js';
 import { SkyLogic } from './sky-logic.js';
 import { SceneLayout } from './scene-layout.js';
 import { RestroomLogic } from './restroom-logic.js';
-import { SceneHooks } from './scene-hooks.js';
+import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneWire } from './scene-wire.js';
 import { ACT_TXT, actLabel } from './office-acts.js';
 import { THEMES, dayFactor, lerpHex, lerpTheme } from './office-themes.js';
@@ -52,6 +52,8 @@ export let W, H, TW, TH, WALL, ISLAND, FLOOR_Z, LW, LH, OX, OY, FH, STAIRS, LAWN
 export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS;
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
+// The pantry's zone number (zoneAt, a partition's SEGS zi): one past the desk zones.
+export let PANTRY_ZONE;
 let scene;
 // Takes a scene as the current one: a build's legacy view (web/layout-build.js), or a Built, whose `legacy` it is.
 // What other modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
@@ -62,6 +64,7 @@ export function adopt(next) {
   ({ SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS } = L);
   ({ DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND } = L);
   ({ ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR } = L);
+  PANTRY_ZONE = L.PANTRY_ZONE ?? ZONES.length;
   scene = next;
   SceneHooks.fire(prev, next);
 }
@@ -93,14 +96,21 @@ export const WEATHER_PREVIEW = [
   ['snow', tr('weather.preview.snow')],
   ['fog', tr('weather.preview.fog')],
 ];
-export const zoneAt = (x, y) => {
-  if (x >= 20) return 4;
-  for (let i = 0; i < 4; i++) {
-    const z = ZONES[i];
-    if (x >= z.zx && x <= z.zx + 7 && y >= z.zy && y <= z.zy + 5) return i;
-  }
-  return -1;
-};
+// The zone a cell is in (a desk zone's index, PANTRY_ZONE, -1 in none), as the build worked it out (SceneLayout
+// zoner over legacy.zoning), once per scene. A scene that carries no zoning (one copied by hand) gets today's rule:
+// 8 x 6 tiles from each zone's corner, the pantry from the planter's line.
+const zoneOfScene = memoScene(() => {
+  const L = scene.legacy || scene;
+  if (L.zoning) return SceneLayout.zoner(L.zoning);
+  const planter = SEGS.filter(sg => sg.zi === ZONES.length).map(sg => sg.X);
+  return SceneLayout.zoner({
+    boxes: ZONES.map(z => ({ x0: z.zx, y0: z.zy, x1: z.zx + 8, y1: z.zy + 6 })),
+    pantryX: planter.length ? Math.min(...planter) : W,
+    W,
+    H,
+  });
+});
+export const zoneAt = (x, y) => zoneOfScene()(x, y);
 export const mix = (a, b, p) => {
   if (!a || a[0] !== '#') return b;
   const A = parseInt(a.slice(1), 16),

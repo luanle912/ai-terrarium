@@ -13,6 +13,7 @@
 //   ends     the walls' columns past an end a block stands at, drawn flat (web/office-draw-walls.js drawWallEnds)
 //   run      a strip's first rim: the floor cells in front of the strip, drawn after it (mask: those cells)
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
+import { PANTRY_ZONE } from './office-scene.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf.
@@ -54,8 +55,8 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     if (nd.kind === 'wall' || nd.kind === 'door') return (kind[i] = NODE_DRAW.WALL);
     if (nd.kind === 'rim') return (kind[i] = NODE_DRAW.RIM);
     if (nd.kind === 'seg') {
-      // a partition of the pantry (zone 4) draws nothing
-      if (nd.ref.zi !== 4) (kind[i] = NODE_DRAW.OWN), add(i, { z: nd.z, g: OWN.SEG, o: nd.ref });
+      // a partition of the pantry (PANTRY_ZONE: its planter) draws nothing
+      if (nd.ref.zi !== PANTRY_ZONE) (kind[i] = NODE_DRAW.OWN), add(i, { z: nd.z, g: OWN.SEG, o: nd.ref });
       return;
     }
     const { it, def } = nd.ref,

@@ -20,6 +20,8 @@
 //                                 build's own grid for a scene built here, else a new one made from its sets
 //   SceneLayout.order             the draw order's functions (web/build-order.js BuildOrder: walk, actorSlot), for
 //                                 the frame (the page reaches the layout modules only through here and main.js)
+//   SceneLayout.zoner(zoning)     a scene's zone look-up from its build's zoning (legacy.zoning, web/layout-build.js),
+//                                 for office-scene's zoneAt (through here, as `order`)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
 //                                 from the scene's items and the walls and floors its build kept (legacy `shell`)
@@ -114,6 +116,7 @@ export const SceneLayout = {
     return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
   },
   order: BuildOrder,
+  zoner: LayoutBuild.zoner,
   drawOf(scene) {
     const L = scene.legacy || scene,
       o = made.get(L);

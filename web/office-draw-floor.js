@@ -4,7 +4,7 @@
 // left out (the walk's rim cells, web/office-draw-static.js): the rims draw them after the walls, clipped to them
 // (web/office-draw-walls.js): `box` [x0, y0, x1, y1] draws only those cells' boards and tiles and only the paint that
 // reaches near them, the same calls the whole floor makes there.
-import { H, P, W, ZONES, lerpHex, mix, zoneAt } from './office-scene.js';
+import { H, P, PANTRY_ZONE, W, ZONES, lerpHex, mix, zoneAt } from './office-scene.js';
 import { WINDOWS } from './office-instances.js';
 import { shade, text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -60,7 +60,7 @@ mixin(
           if (rim(x, y)) continue;
           const zi = zoneAt(x, y);
           let col;
-          if (zi === 4) {
+          if (zi === PANTRY_ZONE) {
             // pantry: light washable tiles on the kitchen side, warm wood planks where people sit
             if (y >= 9) {
               col = y % 2 ? lerpHex('#3a2d2b', '#c99862', df) : lerpHex('#332725', '#c18f59', df);

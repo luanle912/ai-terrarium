@@ -225,7 +225,7 @@ export const DECOR_SPOT = [1.55, 0.25, 15];
 export let WREATH_SPOT;
 // Where each desk's decoration sits (x, y px) and its depth among the sprites, worked out once per scene (one slot
 // of three for each of the scene's desks).
-let DESK_AT;
+export let DESK_AT;
 function placeDesks() {
   DESK_AT = new Float32Array(DESKS.length * 3);
   DESKS.forEach((d, i) => {

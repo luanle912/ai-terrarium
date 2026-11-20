@@ -8,6 +8,8 @@
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
 //           index of the device light each lights (props.light, -1 for none); byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
+//   zoneAt(x, y)  the zone a cell is in: a zone's index, zones.length for the pantry, -1 in none (zoner below)
+//   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone -1 outside every zone
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
 //           way people path over it (BuildGrid.nav)
@@ -17,8 +19,9 @@
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //           (a size other than 'm' is one: the island is built medium)
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
-//           the build's items and its table of device lights, not enumerable (legacy.items, legacy.propNames: PropUse
-//           follows it), so a scene adopted from its legacy view, or sent through SceneWire, still has them
+//           the build's items, its table of device lights and its zoning, not enumerable (legacy.items,
+//           legacy.propNames: PropUse follows it; legacy.zoning: zoneAt), so a scene adopted from its legacy view,
+//           or sent through SceneWire, still has them
 //
 // Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
 // and 7). buildLegacy(edit) below is today's scene: the default document's build.
@@ -96,7 +99,27 @@ function shellOf(walls, W, H) {
   for (const sg of SEGS)
     if (sg.v) both(sg.X - 1 + ',' + sg.y, sg.X + ',' + sg.y);
     else both(sg.x + ',' + (sg.Y - 1), sg.x + ',' + sg.Y);
-  return { ZONES: boxes.map(z => ({ zx: z.x0, zy: z.y0 })), boxes, zoneOf, SEGS, EDGE };
+  return {
+    ZONES: boxes.map(z => ({ zx: z.x0, zy: z.y0 })),
+    boxes,
+    zoneOf,
+    SEGS,
+    EDGE,
+    zoning: { boxes, pantryX: end, W, H },
+  };
+}
+// Which zone a cell is in, from a build's zoning ({ boxes, pantryX, W, H }): a desk zone's index (its box), the pantry
+// (boxes.length: the office floor from the planter's line on; none without a planter) or -1 (in none: a corridor, the
+// lawn, anywhere off the office floor). Nothing allocated per call.
+function zoner({ boxes, pantryX, W, H }) {
+  const n = boxes.length;
+  return (x, y) => {
+    for (let i = 0; i < n; i++) {
+      const z = boxes[i];
+      if (x >= z.x0 && x < z.x1 && y >= z.y0 && y < z.y1) return i;
+    }
+    return x >= pantryX && x < W && y >= 0 && y < H ? n : -1;
+  };
 }
 
 // The way in: the EXIT door item on its opening, a person stepping in from 0.9 of a tile outside it.
@@ -227,13 +250,15 @@ function build(layout, { events } = {}) {
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
     ...places,
     EVENT_LAND,
-    ...{ ZONES: shell.ZONES, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: shell.SEGS },
+    ...{ ZONES: shell.ZONES, PANTRY_ZONE: shell.boxes.length, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: shell.SEGS },
     ...{ EDGE: shell.EDGE, DOOR },
   };
   // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
   BuildGrid.nav(grid, legacy);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
+  // the zones' boxes and the pantry's line, for zoneAt (web/office-scene.js: zoner over them)
+  Object.defineProperty(legacy, 'zoning', { value: shell.zoning });
   // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
   return {
@@ -241,6 +266,8 @@ function build(layout, { events } = {}) {
     frame: { ...frame },
     island: ISLAND,
     zones: shell.boxes,
+    zoneAt: zoner(shell.zoning),
+    desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),
@@ -294,4 +321,4 @@ export function buildLegacy(edit = {}) {
   return build(doc).legacy;
 }
 
-export const LayoutBuild = { build };
+export const LayoutBuild = { build, zoner };

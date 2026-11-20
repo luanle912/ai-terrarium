@@ -22,6 +22,16 @@ const edit = fn => {
   return LayoutBuild.build(d)
 }
 const item = (d, id) => d.items.find(i => i.id === id)
+// Pantry LAYOUT entry -> today's prop index (-1 for furniture that is not a device): arcades and cafe tables take
+// their numbered props in LAYOUT order (what PropUse.layoutProps was, before the build's table replaced it).
+const layoutProps = layout => {
+  const seen = Object.create(null), ID = PropUse.ID
+  return layout.map(([name]) => {
+    const n = (seen[name] = (seen[name] || 0) + 1) - 1,
+      key = name === 'arcade' ? 'arcade' + n : name === 'cafetable' ? 'cafe' + n : name
+    return ID[key] != null && ID[key] >= 16 ? ID[key] : -1
+  })
+}
 
 test('the idle spots are the items\' spots in today\'s order, the event\'s last', () => {
   assert.deepStrictEqual(snapshotValue(B.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS)
@@ -59,9 +69,9 @@ test('built.props are PropUse\'s table: the 16 desks, then today\'s named device
   assert.equal(B.props.index('pantry.arcade.1', 'arcade'), PropUse.ID.arcade1)
   assert.equal(B.props.index('wc', 'basin-f1'), PropUse.ID['basin-f1'])
   assert.equal(B.props.index('pantry.rug', 'x'), -1)
-  // and each pantry piece lights what PropUse.layoutProps gave it by its LAYOUT number
+  // and each pantry piece lights what today's numbering (layoutProps above) gave it by its LAYOUT number
   const { PantryItems } = loadWeb('pantry-items')
-  const want = PropUse.layoutProps(PantryItems.LAYOUT)
+  const want = layoutProps(PantryItems.LAYOUT)
   const got = B.items.filter(p => p.def.id.startsWith('pantry.')).map(p => B.props.light(p.it.id))
   assert.deepEqual(got, want)
 })

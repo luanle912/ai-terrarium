@@ -62,7 +62,7 @@ mixin(
         lit = this.propLit || PropUse.DARK;
       sceneItems().desks.forEach((d, i) => {
         const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent),
-          on = lit[d.light] ?? 0; // DARK is as long as today's 16 desks
+          on = lit[d.light] ?? 0; // d.light: built.props.index(desk, 'monitor')
         // (its node: the desk item's, web/office-draw-walk.js)
         OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it =>
           items.push(((it.node = d.id), it)),

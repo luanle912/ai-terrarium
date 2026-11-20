@@ -106,7 +106,7 @@ export const PANTRY_DEFS = [
 
   // ---- the booth and the game corner ----
   def('booth', { size: [1, 4], mask: ['#', '#', '#', '#'], ...free, height: 18 }),
-  // their lights are numbered per piece in LAYOUT order (cafe0.., arcade0..: PropUse.layoutProps), so a spot's prop
+  // their lights are numbered per piece in LAYOUT order (cafe0.., arcade0..: BuildSpots.props), so a spot's prop
   // takes the piece's number. A cafe table's guest sits at its far end, inside the footprint.
   def('cafetable', {
     size: [2, 1],
