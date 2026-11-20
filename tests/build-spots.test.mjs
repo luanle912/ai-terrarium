@@ -33,7 +33,7 @@ const layoutProps = layout => {
   })
 }
 
-test('the idle spots are the items\' spots in today\'s order, the event\'s last', () => {
+test('the idle spots are the items\' spots in document order, the event\'s last', () => {
   assert.deepStrictEqual(snapshotValue(B.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS)
   const ev = B.legacy.IDLE_SPOTS.findIndex(s => s.event)
   assert.ok(B.legacy.IDLE_SPOTS.slice(ev).every(s => s.event), 'the event\'s spots come last')
@@ -51,7 +51,7 @@ test('built.spots: the same spots, each keyed by its item and its number there',
   })
   const keys = B.spots.map(s => s.key)
   assert.equal(new Set(keys).size, keys.length, 'keys are unique')
-  assert.deepEqual(keys.slice(0, 3), ['pantry.fridge#0', 'pantry.espresso#0', 'pantry.grinder#0'])
+  assert.deepEqual(keys.slice(0, 3), ['pantry.fridge#0', 'pantry.drinkfridge#0', 'pantry.espresso#0'])
   assert.ok(keys.includes('pantry.island#3') && keys.includes('smoke#4') && keys.includes('wc#0'))
 })
 
@@ -147,8 +147,15 @@ test('one rule for a block built once: a second one is an issue and gives nothin
   // no restroom: today's place stands in, the restroom and its spots and basins whole, keyed by its kind
   const c = edit(d => { d.items = d.items.filter(i => i.id !== 'wc') })
   assert.deepEqual(c.issues.map(i => [i.code, i.id]), [['block.missing', null]])
-  assert.deepStrictEqual(snapshotValue(c.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS)
+  const asSet = list => snapshotValue(list).map(s => JSON.stringify(s)).sort()
+  assert.deepStrictEqual(asSet(c.legacy.IDLE_SPOTS), asSet(fixture.exports.IDLE_SPOTS), 'every spot, the restroom\'s too')
   assert.deepStrictEqual(snapshotValue(c.legacy.WC), fixture.exports.WC)
   assert.ok(c.spots.some(s => s.key === 'block.restroom#0'))
+  // in document order, a block with no item after the items (before the free spots): the same spots, the restroom's
+  // moved there whole
+  const wc = c.spots.findIndex(s => s.key === 'block.restroom#0'),
+    free = c.spots.findIndex(s => s.key === 'free.arcade#0')
+  assert.deepEqual(c.spots.slice(wc, wc + 5).map(s => s.key), [0, 1, 2, 3, 4].map(i => 'block.restroom#' + i))
+  assert.equal(wc + 5, free)
   assert.deepEqual(c.props.names, B.props.names, 'its basins still light')
 })

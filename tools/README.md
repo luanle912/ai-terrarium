@@ -410,3 +410,35 @@ Canvas calls of the default, page paint calls p50 (perf-frame, three alternating
 16,737 / 16,827 (+0.5 %), ms p50 5.1 / 5.1; 20 Jul 12:00 15,722 / 15,782 (+0.4 %), ms p50 4.6 / 4.7. Op-log calls
 (every call, node, tests/scene-oplog.mjs's scenes): +0.7–0.8 % in July and October, +1.0–1.1 % in December (the
 clip of each strip, the wall polygons crossing a strip's edge, the rims' floor paint near their cells).
+
+### GĐ2 Task 5: the idle spots in document order (the order changed once)
+
+Phase 1 listed the idle spots (IDLE_SPOTS) and the device lights (PropUse.NAMES) in today's order by a table in
+web/build-spots.js (`RANK`), because an agent held a spot by its number. Since Task 5 people hold a spot by its key
+(`a.spotKey`, `'pantry.fridge#0'`) and a desk by its item's id (`a.deskId`; web/office-rebuilt.js), so the table is
+gone: the spots come in document order (each item's where the item is; a block with no item, the land's place standing
+in, after the items), then LayoutDefault.FREE_SPOTS' groups, the event's last. The same 40 spots (the fixture's
+IDLE_SPOTS compared as a set before it was written again; nothing else in tests/fixtures/scene-default.json changed),
+in this order now:
+
+    pantry.fridge, pantry.drinkfridge, pantry.espresso, pantry.grinder, pantry.sink, pantry.microwave,
+    pantry.island #0-3, pantry.cafetable.0-2, pantry.foosball #0-1, bench, fish, wc #0-4, smoke #0-4, lake #0-1,
+    free.arcade #0-1, free.lounge #0-3, event #0-4
+
+(was: the kitchen with the drinks fridge after the microwave, the island, the cafe tables, the arcades, the foosball,
+the lounge, the smoking corner, the restroom, the lake, the bench, the fishing spot). The device lights follow the
+same rule: `drinkfridge` now comes after `fridge` (PropUse's today is the default build's table, worked out from its
+items; every prop is read by name, so nothing lights differently).
+
+Who goes where moved: an idle person picks a free spot at random by its number (RestroomLogic.pickIdle), so the same
+draws now land on other spots. In the op-log scenes that is 20 Jul 21:00, 20 Dec 21:00 and 24 Dec 21:00 with 16
+agents (re-recorded once, tests/fixtures/scene-oplog.json); the noon scenes and every 0-agent scene are unchanged. The
+whole picture change comes from the order alone: the op-log hashes of the 16-agent scenes are the same with only
+web/build-spots.js changed as with all of Task 5.
+
+Golden against golden-base-gd2 (6812fbb), `--tolerance 2/255,0.1`, no rects ruled: 7/12 scenes equal. Differing, all
+16-agent pictures: 20 Jul 12:00 boot 12,084 px (0.259 %), 20 Jul 21:00 scene 12,567 px (0.306 %), 20 Oct 12:00 boot
+12,074 px (0.258 %), 20 Dec 12:00 boot 5,930 px (0.127 %), 20 Dec 21:00 scene 4,557 px (0.111 %); 24 Dec 21:00 scene
+2,351 px (0.057 %, within). Every diff image was looked at: only people at other spots or desks (a monitor lit or dark
+with them), the dogs that go to greet them, and their footprints in the snow. tests/order-diff.test.mjs, which
+holds the units of these scenes to phase 1's, fails on the three night scenes with 16 agents for the same reason.

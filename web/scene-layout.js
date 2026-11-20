@@ -22,6 +22,8 @@
 //                                 the frame (the page reaches the layout modules only through here and main.js)
 //   SceneLayout.zoner(zoning)     a scene's zone look-up from its build's zoning (legacy.zoning, web/layout-build.js),
 //                                 for office-scene's zoneAt (through here, as `order`)
+//   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
+//                                 its items alone: PropUse's today, web/prop-use.js)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
 //                                 from the scene's items and the walls and floors its build kept (legacy `shell`)
@@ -31,6 +33,7 @@ import { LayoutMigrate } from './layout-migrate.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildGrid } from './build-grid.js';
 import { BuildOrder } from './build-order.js';
+import { BuildSpots } from './build-spots.js';
 import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
@@ -115,6 +118,12 @@ export const SceneLayout = {
       o = made.get(L);
     return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
   },
+  todayProps: () =>
+    BuildSpots.props(
+      LayoutDefault.make()
+        .items.map(it => ({ it, def: Catalog.get(it.d) }))
+        .filter(p => p.def && !p.def.event),
+    ).names,
   order: BuildOrder,
   zoner: LayoutBuild.zoner,
   drawOf(scene) {

@@ -6,7 +6,7 @@
 //                       its item's anchor and its definition's size (spec 11)
 //   BuildSpots.seats(items)          [{ key, item, tile, pt }]: the desks' seats
 //   BuildSpots.spots(items, parts)   { spots: [{ key, ...IDLE_SPOTS' shape }], idle: IDLE_SPOTS }: the spots, in
-//                                    today's order (RANK), the event's last; key is the item's id, '#' and the spot's
+//                                    document order, the event's last; key is the item's id, '#' and the spot's
 //                                    number on it; idle the same spot objects without it (the blocks' logic's own)
 //   BuildSpots.props(items, extra)   { names, n, index(itemId, prop), light(itemId) }: PropUse's table
 //                                    (web/prop-use.js) of what lights up while used
@@ -21,33 +21,6 @@ import { LayoutDefault } from './layout-default.js';
 const near = v => Math.round(v * 1e9) / 1e9;
 const fl = Math.floor;
 
-// The order today's IDLE_SPOTS (and PropUse.NAMES) list things in: the kitchen wall, the bar, the cafe tables, the
-// arcades (their spots are LayoutDefault.FREE_SPOTS.arcade), the foosball, the lounge's free spots, the smoking
-// corner, the restroom, the lake, the bench, the fishing spot. An agent holds a spot by its number (a.idleSpot), so
-// this order keeps today's numbers. A definition not in it follows, in document order; the event's spots come last.
-const RANK = [
-  'pantry.fridge',
-  'pantry.espresso',
-  'pantry.grinder',
-  'pantry.sink',
-  'pantry.microwave',
-  'pantry.drinkfridge',
-  'pantry.island',
-  'pantry.cafetable',
-  'free:arcade',
-  'pantry.arcade',
-  'pantry.foosball',
-  'free:lounge',
-  'block.smoking',
-  'block.restroom',
-  'scenery.lake.l',
-  'bench',
-  'fishing-chair',
-];
-const rankOf = id => {
-  const r = RANK.indexOf(id);
-  return r < 0 ? RANK.length : r;
-};
 // Devices whose light is numbered per piece in document order (cafe0.., arcade0..).
 const NUMBERED = new Set(['pantry.cafetable', 'pantry.arcade']);
 
@@ -125,38 +98,48 @@ function seats(items) {
 // items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks: the first block of its kind,
 // or the land's place standing in), the lake's the land's bathing spots (scenery is part of the land in phase 1), the
 // event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's piece gives none.
+// The order is the document's: each item's spots where the item is (a block's and the lake's where their first item
+// is; a block with no item, the land's place standing in, after the items), then LayoutDefault.FREE_SPOTS' groups in
+// their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people hold a
+// spot by its key, a.spotKey, so the numbers moving moves nobody.)
 function spots(items, { blocks: B, island, eventIdle }) {
   const num = numbers(items),
-    groups = [];
-  const keyed = (key, list) => list.map((s, i) => ({ key: key + '#' + i, s }));
-  const first = d => items.find(p => p.def.id === d && !B.extra.has(p.it.id));
-  const built = [
+    all = [];
+  const keyed = (key, list) => list.forEach((s, i) => all.push({ key: key + '#' + i, s }));
+  const built = new Map([
     ['block.smoking', B.SMOKE.spots],
     ['block.restroom', B.WC.spots],
     [
       'scenery.lake.l',
       island.pond.spots.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true })),
     ],
-  ];
-  for (const [d, list] of built) groups.push({ rank: rankOf(d), list: keyed(first(d)?.it.id ?? d, list) });
-  const own = new Set(built.map(([d]) => d));
+  ]);
+  const done = new Set();
   items.forEach((p, i) => {
     const { it, def } = p;
-    if (def.event || own.has(def.id) || B.extra.has(it.id)) return;
-    const made = def.spots.map(s => placed(s, it, NUMBERED.has(def.id) ? num[i] : -1));
-    if (made.length) groups.push({ rank: rankOf(def.id), list: keyed(it.id, made) });
+    if (def.event || B.extra.has(it.id) || done.has(def.id)) return;
+    if (built.has(def.id)) {
+      done.add(def.id);
+      keyed(it.id, built.get(def.id));
+    } else
+      keyed(
+        it.id,
+        def.spots.map(s => placed(s, it, NUMBERED.has(def.id) ? num[i] : -1)),
+      );
   });
+  for (const [d, list] of built) if (!done.has(d)) keyed(d, list);
   // (copied: nothing is shared between two builds)
-  for (const [name, list] of Object.entries(LayoutDefault.FREE_SPOTS)) {
-    const copy = list.map(f => ({ ...f, tile: [...f.tile], pt: [...f.pt] }));
-    groups.push({ rank: rankOf('free:' + name), list: keyed('free.' + name, copy) });
-  }
-  groups.sort((a, b) => a.rank - b.rank);
-  const all = [...groups.flatMap(g => g.list), ...keyed('event', eventIdle.spots)];
+  for (const [name, list] of Object.entries(LayoutDefault.FREE_SPOTS))
+    keyed(
+      'free.' + name,
+      list.map(f => ({ ...f, tile: [...f.tile], pt: [...f.pt] })),
+    );
+  keyed('event', eventIdle.spots);
   return { spots: all.map(({ key, s }) => ({ key, ...s })), idle: all.map(e => e.s) };
 }
 
-// PropUse's table: the first 16 desks by their order, then each device's props in RANK order, then the desks past 16.
+// PropUse's table: the first 16 desks by their order, then each device's props in document order, then the desks past
+// 16.
 // A block built once lights its devices even when the land's place stands in for a missing item (its spots wash there).
 function props(items, extra = new Set()) {
   const num = numbers(items),
@@ -169,7 +152,6 @@ function props(items, extra = new Set()) {
   });
   for (const d of ['block.restroom'])
     if (!items.some(p => p.def.id === d)) devices.push({ p: { it: { id: d }, def: Catalog.get(d) }, n: -1 });
-  devices.sort((a, b) => rankOf(a.p.def.id) - rankOf(b.p.def.id));
   const names = desks.slice(0, 16).map((_, i) => 'desk' + i),
     at = new Map();
   for (const { p, n } of devices)
@@ -188,4 +170,4 @@ function props(items, extra = new Set()) {
   return { names, n: names.length, index, light: id => first.get(id) ?? -1 };
 }
 
-export const BuildSpots = { blocks, seats, spots, props, RANK };
+export const BuildSpots = { blocks, seats, spots, props };

@@ -7,28 +7,11 @@
 // none; PropUse.NAMES, ID and N are the current table's, worked out again once per adopt (SceneHooks), never per
 // frame. size(desks) is the arrays' length. DARK, nothing lit, is as long as the adopted scene's arrays.
 import { SceneHooks } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 
-// today's table: the default layout's 16 desks, then the devices
-const NAMES = [
-  ...Array.from({ length: 16 }, (_, i) => 'desk' + i),
-  'fridge',
-  'espresso',
-  'grinder',
-  'sink',
-  'microwave',
-  'drinkfridge',
-  'island',
-  'cafe0',
-  'cafe1',
-  'cafe2',
-  'arcade0',
-  'arcade1',
-  'foosball',
-  'basin-m0',
-  'basin-m1',
-  'basin-f0',
-  'basin-f1',
-];
+// today's table: the default layout's (built.props.names of LayoutBuild.build(LayoutDefault.make())): its 16 desks,
+// then the devices in document order
+const NAMES = SceneLayout.todayProps();
 // A table: each name's index (ID), and each desk's (desk[i] for 'desk' + i, in order), n names in all.
 function table(names) {
   const ID = Object.create(null),
