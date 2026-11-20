@@ -13,8 +13,11 @@
 //                                 scene adopted from elsewhere (a test hands in a buildLegacy() result, or one read
 //                                 from a file) has no document, so it gets a copy of itself with the events' cells
 //                                 taken, and back without them
+//   SceneLayout.gridOf(scene)     the walking grid people path over in `scene` (web/build-grid.js BuildGrid.nav): a
+//                                 build's own grid for a scene built here, else a new one made from its sets
 import { LayoutDefault } from './layout-default.js';
 import { LayoutBuild } from './layout-build.js';
+import { BuildGrid } from './build-grid.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
@@ -22,13 +25,13 @@ import { EventLandmark } from './event-landmark.js';
 let doc = null,
   events = [],
   last = null;
-// legacy scene -> { doc } or { base: the scene from elsewhere it is a copy of }, and the events it has on
+// legacy scene -> { doc, grid } or { base: the scene from elsewhere it is a copy of }, and the events it has on
 const made = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
 function build(d, on) {
   last = LayoutBuild.build(d, { events: on });
-  made.set(last.legacy, { doc: d, ev: keyOf(on) });
+  made.set(last.legacy, { doc: d, ev: keyOf(on), grid: last.grid });
   return last;
 }
 // A scene from elsewhere with the events on: its own copy (what it shares stays shared), the events' cells taken as
@@ -51,6 +54,11 @@ export const SceneLayout = {
   use(next) {
     doc = next;
     return SceneLayout.build();
+  },
+  gridOf(scene) {
+    const L = scene.legacy || scene,
+      o = made.get(L);
+    return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
   },
   sceneFor(scene, on) {
     const o = made.get(scene),

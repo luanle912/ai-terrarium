@@ -9,7 +9,8 @@
 //           index of the device light each lights (props.light, -1 for none); byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
-//           CRITTER mark where the dogs and the critters roam (web/build-places.js)
+//           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
+//           way people path over it (BuildGrid.nav)
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
@@ -201,6 +202,8 @@ function build(layout, { events } = {}) {
     ...{ ZONES: shell.ZONES, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: shell.SEGS },
     ...{ EDGE: shell.EDGE, DOOR },
   };
+  // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
+  BuildGrid.nav(grid, legacy);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
   return {
