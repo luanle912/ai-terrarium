@@ -191,3 +191,21 @@ test('LayoutMigrate.up: the current version passes through, others are refused',
   assert.match(LayoutMigrate.up(doc({ v: 2 })).error, /newer/)
   for (const bad of [null, 'x', {}, doc({ v: 0 }), doc({ v: 1.5 })]) assert.ok(LayoutMigrate.up(bad).error)
 })
+
+// Counter-top precedence (web/layout-schema.js header): nudge is an offset off x, y and slot a slot of what the item
+// stands on, so each needs its anchor; with both x, y + nudge and on + slot, x, y + nudge places it in phase 1.
+test('nudge only with x, y; slot only with on; both pairs together pass', () => {
+  hasPath(doc({ items: [{ id: 'a', d: 'pantry.sink', on: ['b'], nudge: [0.5, 0] }] }), 'items[0].nudge')
+  hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', nudge: [0.5, 0] }] }), 'items[0].nudge')
+  hasPath(doc({ items: [item({ slot: 0 })] }), 'items[0].slot')
+  const both = { id: 'a', d: 'pantry.espresso', x: 21, y: 0, nudge: [0.4, 0.2], on: ['b'], slot: 1 }
+  assert.equal(LayoutSchema.clean(doc({ items: [{ id: 'b', d: 'pantry.cabinet', x: 21, y: 0 }, both] })).ok, true)
+})
+
+// A desk is a seat: hide on a desk is refused rather than half-honoured (whole-branch review of phase 1).
+test('a desk may not be hidden; another item may', () => {
+  hasPath(doc({ items: [item({ hide: true })] }), 'items[0].hide')
+  hasPath(doc({ items: [item({ d: 'desk.l', hide: true })] }), 'items[0].hide')
+  assert.equal(LayoutSchema.clean(doc({ items: [item({ hide: false })] })).ok, true)
+  assert.equal(LayoutSchema.clean(doc({ items: [item({ d: 'desk-lamp', hide: true })] })).ok, true)
+})

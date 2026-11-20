@@ -4,7 +4,14 @@
 //               the size, and that openings and doors match (below); never geometry (overlaps, ground, limits) and
 //               never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does not know are kept,
 //               at the top and in an entry, so an older page passes a newer document through unharmed.
-//   VERSION, MAX_BYTES, SIZES
+//   VERSION, MAX_BYTES, SIZES, LIMITS
+//
+// v1's hard limits (LIMITS), so that a small file cannot ask for a huge build: every cell and edge coordinate within
+// ±64 (the medium island's land spans x -5..43, y -17..30; the large island is not defined yet, phase 4a, and must
+// fit), every run (a floor, a path of tiles, a wall) 1..128 cells long and ending within ±64, and the trails at most
+// 64 points all together (a trail's cost grows with its segments times the island's area), each within ±64. The
+// default and the Christmas default sit well inside (10 trail points). A document at every limit builds in well
+// under a second (tests/layout-limits.test.mjs).
 //
 // The document, every list optional but items:
 //   v: 1, size: 's' | 'm' | 'l'
@@ -26,23 +33,33 @@
 //              on        the ids of the items it stands on (a counter-top piece); the default's keep x, y and nudge
 //                        too: while nudge is there LayoutBuild trusts x, y (+ nudge), today's exact place; from the
 //                        editor's first move (which drops nudge) it trusts on + slot
+//            Counter-top precedence, enforced here: nudge only with x, y; slot only with on. An item with both
+//            x, y + nudge and on + slot stands at x, y + nudge in phase 1; phase 2's first move of it drops nudge,
+//            and from then on + slot places it.
 //            and what it may say besides:
 //              f 0|1 flipped; c [colour index per axis]; s [x, y] the shape tile (spec §3.3); o {} options (the lake);
 //              slot which of its support's slots; nudge [fx, fy] today's offset off the anchor, each |f| < 1 (only
 //              the default writes it; the editor drops it on the first move); hide true: placed but neither drawn
 //              nor occupying anything (no mask, no spots). Only LayoutDefault writes it, for the fishing chair today's
 //              island does not draw (LayoutDefault.HIDDEN); a later LayoutMigrate step drops it once the game draws
-//              the chair
+//              the chair. A desk ('desk', 'desk.*') may not be hidden: a desk is a seat, so hide is refused on it
+//              rather than half-honoured
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
 const VERSION = 1;
 const MAX_BYTES = 262144;
 const SIZES = Object.freeze(['s', 'm', 'l']);
 const EDGE = /^-?\d+,-?\d+,[nw]$/;
+// v1's hard limits (header): coordinates within ±CELL, runs 1..RUN long, all the trails at most TRAIL points.
+const LIMITS = Object.freeze({ CELL: 64, RUN: 128, TRAIL: 64 });
+const { CELL, RUN, TRAIL } = LIMITS;
+const DESK = /^desk(\.|$)/;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = v => Number.isInteger(v);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isStr = v => typeof v === 'string' && v !== '';
+const inRange = v => Math.abs(v) <= CELL;
+const edgeXY = e => e.split(',').slice(0, 2).map(Number);
 
 // One checker per document; err(path, why) collects.
 function checker() {
@@ -55,16 +72,30 @@ function checker() {
     if (!Array.isArray(doc[key])) return err(key, 'is not a list');
     doc[key].forEach((e, i) => (isObj(e) ? each(e, `${key}[${i}]`) : err(`${key}[${i}]`, 'is not an object')));
   };
-  return { errors, err, want, opt, list };
+  return { errors, err, want, opt, list, trail: 0 };
 }
 
 const pair = test => v => Array.isArray(v) && v.length === 2 && v.every(test);
+const cellIn = v => isInt(v) && inRange(v);
+// A whole cell within ±CELL, at path p.
+const coord = (c, v, p) => (isInt(v) ? c.want(inRange(v), p, `is outside ±${CELL}`) : c.err(p, 'is not a whole cell'));
+// A run's length, 1..RUN, its last cell (from `from`) within ±CELL.
+const length = (c, n, from, p, what) => {
+  if (!(isInt(n) && n >= 1 && n <= RUN)) return c.err(p, `is not a whole number of ${what}, 1 to ${RUN}`);
+  if (isInt(from) && inRange(from)) c.want(inRange(from + n - 1), p, `runs past ±${CELL}`);
+};
 const run = (c, e, p) => {
-  c.want(isInt(e.x), p + '.x', 'is not a whole cell');
-  c.want(isInt(e.y), p + '.y', 'is not a whole cell');
-  c.want(isInt(e.n) && e.n >= 1, p + '.n', 'is not a whole number of cells, 1 or more');
+  coord(c, e.x, p + '.x');
+  coord(c, e.y, p + '.y');
+  length(c, e.n, e.x, p + '.n', 'cells');
   c.want(isStr(e.st), p + '.st', 'is not a style name');
 };
+// An edge 'x,y,n' | 'x,y,w' with x, y within ±CELL.
+const edge = (c, v, p) => {
+  if (!(typeof v === 'string' && EDGE.test(v))) return c.err(p, "is not an edge 'x,y,n' or 'x,y,w'");
+  c.want(edgeXY(v).every(inRange), p, `is outside ±${CELL}`);
+};
+const point = v => pair(isNum)(v) && v.every(inRange);
 
 function floor(c, e, p) {
   run(c, e, p);
@@ -74,20 +105,25 @@ function floor(c, e, p) {
 function path(c, e, p) {
   c.want(isStr(e.id), p + '.id', 'is not an id');
   if (e.k === 'tiles') run(c, e, p);
-  else if (e.k === 'trail')
-    c.want(Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.every(pair(isNum)), p + '.pts', 'is not a line');
-  else c.want(isStr(e.k), p + '.k', 'is not a path kind');
+  else if (e.k === 'trail') {
+    if (!(Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.every(pair(isNum)))) c.err(p + '.pts', 'is not a line');
+    else if ((c.trail += e.pts.length) > TRAIL)
+      c.err(p + '.pts', `brings the trails to ${c.trail} points, over ${TRAIL}`);
+    else c.want(e.pts.every(point), p + '.pts', `has a point outside ±${CELL}`);
+  } else c.want(isStr(e.k), p + '.k', 'is not a path kind');
 }
 
 function cover(c, e, p) {
-  c.want(isInt(e.x), p + '.x', 'is not a whole cell');
-  c.want(isInt(e.y), p + '.y', 'is not a whole cell');
+  coord(c, e.x, p + '.x');
+  coord(c, e.y, p + '.y');
   c.want(isStr(e.k), p + '.k', 'is not a cover name');
 }
 
 function wall(c, e, p) {
-  c.want(typeof e.e === 'string' && EDGE.test(e.e), p + '.e', "is not an edge 'x,y,n' or 'x,y,w'");
-  c.want(isInt(e.n) && e.n >= 1, p + '.n', 'is not a whole number of edges, 1 or more');
+  edge(c, e.e, p + '.e');
+  const ok = typeof e.e === 'string' && EDGE.test(e.e),
+    [x, y] = ok ? edgeXY(e.e) : [];
+  length(c, e.n, ok ? (e.e.endsWith(',n') ? x : y) : null, p + '.n', 'edges');
   c.want(isStr(e.k), p + '.k', 'is not a wall kind');
   c.opt(e, 'st', isStr, p, 'is not a style name');
   c.opt(e, 'open', v => v === 'door', p, "is not 'door'");
@@ -99,11 +135,11 @@ function item(c, e, p) {
   const hasX = 'x' in e,
     hasY = 'y' in e;
   if (hasX || hasY) {
-    c.want(hasX && isInt(e.x), p + '.x', 'is not a whole cell');
-    c.want(hasY && isInt(e.y), p + '.y', 'is not a whole cell');
+    hasX ? coord(c, e.x, p + '.x') : c.err(p + '.x', 'is not a whole cell');
+    hasY ? coord(c, e.y, p + '.y') : c.err(p + '.y', 'is not a whole cell');
   }
   if ('at' in e) {
-    c.want(typeof e.at === 'string' && EDGE.test(e.at), p + '.at', "is not an edge 'x,y,n' or 'x,y,w'");
+    edge(c, e.at, p + '.at');
     c.want(!hasX && !hasY, p + '.at', 'an item on an edge has no x, y');
     c.want(!('on' in e), p + '.on', 'an item on an edge stands on no other item');
   } else c.want(!('u' in e), p + '.u', 'is a place along an edge, but the item has no at');
@@ -111,7 +147,7 @@ function item(c, e, p) {
   c.opt(e, 'u', v => isNum(v) && v >= 0 && v < 1, p, 'is not in 0..1');
   c.opt(e, 'f', v => v === 0 || v === 1, p, 'is not 0 or 1');
   c.opt(e, 'c', v => Array.isArray(v) && v.length <= 4 && v.every(n => isInt(n) && n >= 0), p, 'is not colour indices');
-  c.opt(e, 's', pair(isInt), p, 'is not a cell [x, y]');
+  c.opt(e, 's', pair(cellIn), p, `is not a cell [x, y] within ±${CELL}`);
   c.opt(e, 'o', isObj, p, 'is not an object');
   c.opt(e, 'on', v => Array.isArray(v) && v.length >= 1 && v.every(isStr), p, 'is not a list of ids');
   c.opt(e, 'slot', v => isInt(v) && v >= 0, p, 'is not a slot number');
@@ -123,6 +159,11 @@ function item(c, e, p) {
     'is not [fx, fy] with each |f| under 1',
   );
   c.opt(e, 'hide', v => typeof v === 'boolean', p, 'is not true or false');
+  // counter-top precedence (header): nudge only with x, y; slot only with on
+  if ('nudge' in e) c.want(hasX && hasY, p + '.nudge', 'is an offset off x, y, but the item has no x, y');
+  if ('slot' in e) c.want('on' in e, p + '.slot', 'is a slot of what the item stands on, but the item has no on');
+  if (e.hide === true && typeof e.d === 'string')
+    c.want(!DESK.test(e.d), p + '.hide', 'a desk is a seat: it may not be hidden');
 }
 
 function top(c, doc) {
@@ -142,7 +183,7 @@ function top(c, doc) {
     }
   }
   c.list(doc, 'zones', (e, p) => {
-    c.want(pair(isInt)(e.cell), p + '.cell', 'is not a cell [x, y]');
+    c.want(pair(cellIn)(e.cell), p + '.cell', `is not a cell [x, y] within ±${CELL}`);
     c.want(isStr(e.project), p + '.project', 'is not a project name');
   });
   c.opt(doc, 'nextId', v => isInt(v) && v >= 0, '', 'is not a whole number');
@@ -168,7 +209,7 @@ function edgesOf(w) {
 
 // A well-formed opening (a run's own errors are reported by wall(); a run longer than any island is not expanded).
 const openRun = w =>
-  isObj(w) && w.open === 'door' && typeof w.e === 'string' && EDGE.test(w.e) && isInt(w.n) && w.n >= 1 && w.n <= 1024;
+  isObj(w) && w.open === 'door' && typeof w.e === 'string' && EDGE.test(w.e) && isInt(w.n) && w.n >= 1 && w.n <= RUN;
 
 // One door, one record: each edge of an open: 'door' run holds exactly one door item, each door item one such edge.
 function doors(c, doc) {
@@ -205,4 +246,4 @@ function clean(doc) {
   return errors.length ? { ok: false, errors } : { ok: true, doc: JSON.parse(text) };
 }
 
-export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES };
+export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS };
