@@ -130,9 +130,9 @@ function todayOrder(W) {
   return out;
 }
 
-// The document's items with their definitions. An item of an event stands only while that event is on.
-// The document's items, then the items of each event on that it has none of (by definition: the big tree and the
-// cathedral, LayoutDefault.eventItems): a document never holds them, an event is an input of the build.
+// The document's items with their definitions, then the items of each event on that it has none of (by definition:
+// the big tree and the cathedral, LayoutDefault.eventItems): a document never holds them, an event is an input of the
+// build. An item of an event stands only while that event is on.
 function place(layout, on, issues) {
   const out = [],
     ds = new Set(layout.items.map(it => it.d)),
