@@ -1,0 +1,128 @@
+// The items' seats, idle spots and device lights, the blocks and the animals' places (docs/plans/
+// 2026-11-20-island-builder-gd1-plan.md, Task 7): worked out from the layout document by LayoutBuild
+// (web/build-spots.js, web/build-places.js), never from today's generators. The default layout builds exactly the scene
+// the phase-0 fixture froze, order included.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+import { loadWeb } from './web.mjs'
+import { snapshotValue } from './scene-snapshot.mjs'
+
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutDefault } = loadWeb('layout-default')
+const { PropUse } = loadWeb('prop-use')
+const DATA = Object.keys(fixture.exports).filter(k => k !== 'probes' && k !== 'skipped')
+const D = LayoutDefault.make()
+const B = LayoutBuild.build(D)
+const edit = fn => {
+  const d = structuredClone(D)
+  fn(d)
+  return LayoutBuild.build(d)
+}
+const item = (d, id) => d.items.find(i => i.id === id)
+
+test('the idle spots are the items\' spots in today\'s order, the event\'s last', () => {
+  assert.deepStrictEqual(snapshotValue(B.legacy.IDLE_SPOTS), fixture.exports.IDLE_SPOTS)
+  const ev = B.legacy.IDLE_SPOTS.findIndex(s => s.event)
+  assert.ok(B.legacy.IDLE_SPOTS.slice(ev).every(s => s.event), 'the event\'s spots come last')
+})
+
+test('every key of the default build is what the fixture froze, in order', () => {
+  for (const k of DATA) assert.deepStrictEqual(snapshotValue(B.legacy[k]), fixture.exports[k], k)
+})
+
+test('built.spots: the same spots, each keyed by its item and its number there', () => {
+  assert.equal(B.spots.length, B.legacy.IDLE_SPOTS.length)
+  B.spots.forEach((s, i) => {
+    const { key, ...rest } = s
+    assert.deepStrictEqual(snapshotValue(rest), fixture.exports.IDLE_SPOTS[i], key)
+  })
+  const keys = B.spots.map(s => s.key)
+  assert.equal(new Set(keys).size, keys.length, 'keys are unique')
+  assert.deepEqual(keys.slice(0, 3), ['pantry.fridge#0', 'pantry.espresso#0', 'pantry.grinder#0'])
+  assert.ok(keys.includes('pantry.island#3') && keys.includes('smoke#4') && keys.includes('wc#0'))
+})
+
+test('built.seats: one seat at each desk', () => {
+  assert.equal(B.seats.length, 16)
+  assert.deepEqual(B.seats[0], { key: 'desk.0#0', item: 'desk.0', tile: [1, 2], pt: [2, 2.45] })
+})
+
+test('built.props are PropUse\'s table: the 16 desks, then today\'s named devices, at the same indices', () => {
+  assert.deepEqual(B.props.names, PropUse.NAMES)
+  assert.equal(B.props.n, PropUse.N)
+  for (let i = 0; i < 16; i++) assert.equal(B.props.index('desk.' + i, 'monitor'), PropUse.deskProp(i))
+  assert.equal(B.props.index('pantry.fridge', 'fridge'), PropUse.ID.fridge)
+  assert.equal(B.props.index('pantry.cafetable.1', 'cafe'), PropUse.ID.cafe1)
+  assert.equal(B.props.index('pantry.arcade.1', 'arcade'), PropUse.ID.arcade1)
+  assert.equal(B.props.index('wc', 'basin-f1'), PropUse.ID['basin-f1'])
+  assert.equal(B.props.index('pantry.rug', 'x'), -1)
+  // and each pantry piece lights what PropUse.layoutProps gave it by its LAYOUT number
+  const { PantryItems } = loadWeb('pantry-items')
+  const want = PropUse.layoutProps(PantryItems.LAYOUT)
+  const got = B.items.filter(p => p.def.id.startsWith('pantry.')).map(p => B.props.light(p.it.id))
+  assert.deepEqual(got, want)
+})
+
+test('more desks than 16: the others light props after the devices, as PropUse.deskProp numbers them', () => {
+  const b = edit(d => {
+    for (let i = 0; i < 4; i++) d.items.push({ id: 'i' + i, d: 'desk', x: 8, y: 1 + 3 * i })
+  })
+  assert.equal(b.props.n, PropUse.size(20))
+  for (let i = 16; i < 20; i++) assert.equal(b.props.index('i' + (i - 16), 'monitor'), PropUse.deskProp(i))
+})
+
+test('the blocks are their items: the smoking corner, the restroom and the kennels follow their anchors', () => {
+  const b = edit(d => {
+    item(d, 'smoke').y += 1
+    for (const k of ['kennel.0', 'kennel.1', 'kennel.2']) item(d, k).x += 1
+  })
+  const L = b.legacy
+  assert.deepEqual([L.SMOKE.x, L.SMOKE.y], [33, 5])
+  assert.ok(L.IDLE_SPOTS.some(s => s.act === 'smoke' && s.tile[1] === 5 + 1))
+  assert.ok(L.PAVED.has('33,8') && !L.PAVED.has('33,4'))
+  assert.deepEqual(L.DOG_HOUSES.map(h => [h.x, h.y]), [[34, 0.5], [34, 1.5], [34, 2.5]])
+  assert.deepEqual(L.DOG_HOUSES[0].door, [35, 0])
+  assert.ok(!L.LAWN_WALK.has('34,0') && B.legacy.LAWN_WALK.has('34,0'), 'a kennel\'s cell is off the lawn')
+  assert.deepEqual(b.issues, [])
+})
+
+test('the polar bears\' igloo is its item', () => {
+  const b = edit(d => { item(d, 'igloo').x -= 1 })
+  assert.deepEqual(b.legacy.BEARS.igloo, { x: 6, y: -10 })
+})
+
+test('a pot or any solid piece on the lawn takes its cell off the dogs\' lawn too, and off the critters\'', () => {
+  const k = [...B.legacy.DOG_ROAM].find(c => B.legacy.DOG_ROAM_WINTER.has(c))
+  const [x, y] = k.split(',').map(Number)
+  const b = edit(d => d.items.push({ id: 'i1', d: 'pot', x, y }))
+  assert.ok(!b.legacy.LAWN_WALK.has(k), 'off the people\'s lawn')
+  assert.ok(!b.legacy.DOG_ROAM.has(k), 'off the dogs\' lawn')
+  assert.ok(!b.legacy.DOG_ROAM_WINTER.has(k), 'off the winter lawn')
+  assert.ok(!b.legacy.DOG_PLACES.roamList.some(c => c[0] === x && c[1] === y), 'and their list')
+  const c = edit(d => d.items.push({ id: 'i1', d: 'blocker', x, y }))
+  assert.ok(!c.legacy.DOG_ROAM.has(k), 'a blocker too')
+})
+
+test('a flight of stairs off today\'s place is reported: the land keeps today\'s', () => {
+  const b = edit(d => { item(d, 'stairs.east').y += 1 })
+  assert.deepEqual(b.issues.map(i => [i.code, i.id]), [['stairs.anchor', 'stairs.east']])
+})
+
+test('two builds share nothing the scene can reach (a module holding the old one reads nothing of the new)', () => {
+  const reach = root => {
+    const seen = new Set()
+    const go = v => {
+      if (typeof v !== 'object' || v === null || seen.has(v)) return
+      seen.add(v)
+      if (v instanceof Set || v instanceof Map) [...v].flat().forEach(go)
+      else Object.values(v).forEach(go)
+    }
+    go(root)
+    return seen
+  }
+  const a = reach(LayoutBuild.build(D).legacy), b = reach(LayoutBuild.build(D).legacy)
+  assert.deepEqual([...a].filter(o => b.has(o)), [])
+})

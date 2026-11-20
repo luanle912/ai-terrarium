@@ -12,7 +12,7 @@ import { snapshotValue } from './scene-snapshot.mjs'
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
-const { buildLegacy } = loadWeb('scene-legacy')
+const { buildLegacy } = loadWeb('layout-build')
 const { BuildGrid } = loadWeb('build-grid')
 const { EventLogic } = loadWeb('event-logic')
 const { EventLandmark } = loadWeb('event-landmark')

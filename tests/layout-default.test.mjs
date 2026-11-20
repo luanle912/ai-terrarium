@@ -12,7 +12,7 @@ import { NOT_DRAWN_TODAY } from './catalog-placements.mjs'
 const { LayoutSchema } = loadWeb('layout-schema')
 const { LayoutDefault } = loadWeb('layout-default')
 const { Placements } = loadWeb('layout-placements')
-const { buildLegacy } = loadWeb('scene-legacy')
+const { buildLegacy } = loadWeb('layout-build')
 const { PantryItems } = loadWeb('pantry-items')
 const { Catalog } = loadWeb('catalog')
 for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']) loadWeb('catalog-' + f)
@@ -181,7 +181,9 @@ test('blank(size): an empty island of that size; an unknown size throws', () => 
 // The server loads these with await import() (Node 18): no office-scene, no React, no DOM anywhere they reach. The
 // page reaches them through main.js's bare import (every web/ module is on a page) and, since Task 6, through
 // web/scene-layout.js, the holder of the page's layout document (LayoutDefault.make() by default).
-const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'layout-placements']
+// and the build's (the server loads them too: Node 18, await import())
+const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'layout-placements',
+  'layout-build', 'build-land', 'build-grid', 'build-spots', 'build-places']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
   if (seen.has(name)) return seen

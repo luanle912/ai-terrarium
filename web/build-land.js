@@ -9,7 +9,8 @@
 //
 // Phase 1 builds the medium island only, and its big scenery (the lake with its pavilion, the mountain, the falls) is
 // part of that land: lakeOf and mountainOf run as today, at today's anchors. An item of the scenery found elsewhere is
-// reported, not moved (the editor cannot move scenery before phase 3).
+// reported, not moved (the editor cannot move scenery before phase 3); so is a flight of stairs away from today's: the
+// stairs follow their items, but the land's paths still start at today's.
 import { IslandLand } from './island-land.js';
 
 // Each size's island, drawn round an office of this many cells.
@@ -64,6 +65,16 @@ function make(layout, placed, issues) {
       if (it.x !== x || it.y !== y) issues.push({ code: 'scenery.anchor', id: it.id, why: `${d} stands at ${x},${y}` });
     if (!at.length) issues.push({ code: 'scenery.missing', id: null, why: `${d} is part of the land` });
   }
+  // the land is drawn round today's flights (its paths start at their feet): a flight elsewhere is reported
+  const today = IslandLand.stairs(size.W, size.H),
+    STAIRS = stairsOf(placed);
+  placed
+    .filter(p => p.def.id === 'stairs')
+    .forEach(({ it }, i) => {
+      const s = STAIRS[i];
+      if (!today.some(t => t.side === s.side && t.x === s.x && t.y === s.y && t.len === s.len))
+        issues.push({ code: 'stairs.anchor', id: it.id, why: "the land's paths start at today's flights" });
+    });
   const one = d => placed.find(p => p.def.id === d);
   const cell = (d, fallback) => {
     const p = one(d);
@@ -81,7 +92,7 @@ function make(layout, placed, issues) {
     rest: { bench: cell('bench', I.rest.bench), fish: cell('fishing-chair', I.rest.fish) },
     lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
   };
-  return { ...office, STAIRS: stairsOf(placed), ISLAND };
+  return { ...office, STAIRS, ISLAND };
 }
 
 export const BuildLand = { make, LAND };

@@ -8,13 +8,16 @@
 //   items   [{ it, def }]: the document's items with their catalogue definitions, in document order; byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
-//           CRITTER mark where the dogs and the critters roam (still worked out by buildLegacy)
+//           CRITTER mark where the dogs and the critters roam (web/build-places.js)
+//   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
+//                         (web/build-spots.js)
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
-//   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it)
+//   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
+//           the build's items, not enumerable (legacy.items, see itemsOf), so a scene adopted from its legacy view,
+//           or sent through SceneWire, still draws its items
 //
-// Phase 1 moves the legacy keys over group by group (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 6): those
-// worked out here come from the document; the rest are still today's generators (buildLegacy, web/scene-legacy.js),
-// run on what was read from the document (its land, stairs, way in and desks), so the scene stays whole.
+// Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
+// and 7). buildLegacy(edit) below is today's scene: the default document's build.
 import { Catalog } from './catalog.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
@@ -25,7 +28,9 @@ import './catalog-event.js';
 import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
 import { BuildGrid } from './build-grid.js';
-import { buildLegacy } from './scene-legacy.js';
+import { LayoutDefault } from './layout-default.js';
+import { BuildSpots } from './build-spots.js';
+import { BuildPlaces } from './build-places.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 
@@ -101,7 +106,7 @@ function doorOf(items, issues) {
   return p.it.at.endsWith(',w') ? { tile: [x, y], pt: [x - 0.9, y + u] } : { tile: [x, y], pt: [x + u, y - 0.9] };
 }
 
-// Blocks whose ground their own logic works out (web/scene-legacy.js: SMOKE, WC, DOG_HOUSES, BEARS), not their masks.
+// Blocks whose ground their own logic works out (web/build-spots.js: SMOKE, WC, DOG_HOUSES, BEARS), not their masks.
 const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
 // The cells an item's mask takes ('#'), as keys: none for a hidden item, a wall-mounted one, scenery (part of the
 // land), an event's piece (the event's own cells are reserved by name, see build) or a block of OWN.
@@ -111,7 +116,7 @@ function solidOf({ it, def }) {
     .cells.filter(c => c[2] === '#')
     .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy));
 }
-// The order today's code filled BLOCK in, after the desks (web/scene-legacy.js): the shelf, the pots, the leftover
+// The order today's code filled BLOCK in, after the desks: the shelf, the pots, the leftover
 // cell at 26,13, the kitchen row, the bar (column by column) and the sofa's back row. BLOCK is only ever asked has();
 // its order is kept so the phase-0 fixture holds (tests/fixtures/scene-default.json).
 function todayOrder(W) {
@@ -139,21 +144,21 @@ function build(layout, { events } = {}) {
     items = place(layout, on, issues);
   const frame = LayoutFrame.of(layout.size);
   const { W, H, FLOOR_Z, STAIRS, ISLAND } = BuildLand.make(layout, items, issues);
-  // The walls rise this many tiles' worth up the screen; drawing sorts one row more (web/scene-legacy.js says why).
+  // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
+  // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
+  // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
+  // cell's middle, and the walls' outer faces are set back from the cells' edge.
   const WALL_REACH = Math.floor((WALL + 3 + FLOOR_Z) / (2 * TH)),
     DRAW_REACH = WALL_REACH + 1;
   const shell = shellOf(layout.walls, W, H),
-    door = doorOf(items, issues);
+    DOOR = doorOf(items, issues) || { tile: [0, 7], pt: [-0.9, 7] };
   const desks = items.filter(p => p.def.limit === 'desk'),
     DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
-  const L = buildLegacy({
-    land: ISLAND,
-    stairs: STAIRS,
-    desks: () => DESKS,
-    ...(door && { door: () => door }),
-  });
-  // the smoking corner's pad is entered only through its entrance
-  L.SMOKE.shut.forEach(e => shell.EDGE.add(e));
+  // The blocks (the smoking corner, the restroom, the kennels, the igloo), each by its own logic on its item's
+  // rectangle; the smoking corner's pad is entered only through its entrance.
+  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues),
+    { SMOKE, WC, DOG_HOUSES } = blocks;
+  SMOKE.shut.forEach(e => shell.EDGE.add(e));
   // Where people may stand: the walking grid over the island, read back as today's sets.
   const grid = BuildGrid.make(ISLAND.bounds),
     solid = items.flatMap(solidOf);
@@ -161,20 +166,39 @@ function build(layout, { events } = {}) {
   // need not be in the document): nobody walks over them, and the dogs and critters keep off the cathedral.
   const xmas = on.has('christmas'),
     tree = xmas ? EventLogic.TREE_CELLS : [];
-  const { lawnAll, lawn } = BuildGrid.walk(grid, {
+  const LAWN_WALK_ALL = BuildGrid.walk(grid, {
     floors: layout.floors,
     island: ISLAND,
     solid: [...solid, ...tree],
-    blocks: { smoke: L.SMOKE, wc: L.WC, houses: L.DOG_HOUSES, bears: L.BEARS },
-    off: xmas ? EventLandmark.WALK_OFF : [],
+    blocks: { smoke: SMOKE, wc: WC, houses: DOG_HOUSES },
   });
+  // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
+  const places = BuildPlaces.make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn: LAWN_WALK_ALL, blocks });
+  const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
+  const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: xmas ? EventLandmark.WALK_OFF : [] });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
   const BLOCK = grid.keys([...desks.flatMap(solidOf), ...todayOrder(W), ...solid, ...tree], blocked);
-  const EVENT_LAND = { ...L.EVENT_LAND, walk: lawn };
+  // The lawn the Christmas landmark stands on (web/event-landmark.js): the very collections people and dogs path over.
+  const EVENT_LAND = {
+    walk: LAWN_WALK,
+    roam: DOG_ROAM,
+    roamList: DOG_PLACES.roamList,
+    also: [{ roam: DOG_ROAM_WINTER, roamList: DOG_PLACES_WINTER.roamList }],
+  };
   if (xmas) EventLandmark.take(EVENT_LAND);
-  for (const k of L.DOG_ROAM) grid.set(k, BuildGrid.DOG);
-  for (const k of L.DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
+  for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
+  for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
+  const { spots, idle } = BuildSpots.spots(items, { SMOKE, WC, island: ISLAND, eventIdle: places.EVENT_IDLE });
   const rev = ++REV;
+  const legacy = {
+    ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
+    ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
+    ...places,
+    EVENT_LAND,
+    ...{ ZONES: shell.ZONES, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: shell.SEGS },
+    ...{ EDGE: shell.EDGE, DOOR },
+  };
+  Object.defineProperty(legacy, 'items', { value: items });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },
@@ -183,15 +207,53 @@ function build(layout, { events } = {}) {
     grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),
+    seats: BuildSpots.seats(items),
+    spots,
+    props: BuildSpots.props(items),
     issues,
-    legacy: {
-      ...L,
-      ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, WALL_REACH, DRAW_REACH },
-      ...{ ZONES: shell.ZONES, SEGS: shell.SEGS, EDGE: shell.EDGE, DOOR: L.DOOR },
-      ...{ DESKS, BLOCK, LAWN_WALK: lawn, LAWN_WALK_ALL: lawnAll },
-      EVENT_LAND,
-    },
+    legacy,
   };
+}
+
+// Today's scene in the legacy shape: build(LayoutDefault.make()).legacy. `edit` (tests/fixtures/perturb.mjs,
+// tests/layout-frame.test.mjs) changes the default document first, each a function from today's value to the one to
+// build: edit.island(ISLAND) the land (the decor it hands back stands as items), edit.desks(DESKS) the desks (as desk
+// items, in their place in the document), edit.door(DOOR) the way in (the EXIT door and the left wall's opening).
+const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
+export function buildLegacy(edit = {}) {
+  const doc = LayoutDefault.make();
+  if (edit.island || edit.desks || edit.door) {
+    const L = build(doc).legacy;
+    if (edit.island) {
+      const I = edit.island({ ...L.ISLAND, decor: L.ISLAND.decor.slice() }),
+        want = I.decor.filter(d => DECOR.has(d.kind)),
+        has = (d, it) => d.kind === it.d && d.x === it.x && d.y === it.y;
+      doc.items = doc.items.filter(it => !DECOR.has(it.d) || want.some(d => has(d, it)));
+      for (const d of want)
+        if (!doc.items.some(it => has(d, it)))
+          doc.items.push({ id: `${d.kind}.${d.x}.${d.y}`, d: d.kind, x: d.x, y: d.y });
+    }
+    if (edit.desks) {
+      const first = doc.items.findIndex(it => it.d === 'desk'),
+        desks = edit
+          .desks(L.DESKS.map(d => ({ ...d })))
+          .map((d, i) => ({ id: 'desk.' + i, d: 'desk', x: d.gx, y: d.gy }));
+      doc.items = doc.items.filter(it => it.d !== 'desk');
+      doc.items.splice(first, 0, ...desks);
+    }
+    if (edit.door) {
+      const [x, y] = edit.door({ tile: [...L.DOOR.tile], pt: [...L.DOOR.pt] }).tile;
+      doc.items.find(it => it.d === 'door.exit').at = `${x},${y},w`;
+      const white = { k: 'wall', st: 'white' },
+        left = [
+          { e: '0,0,w', n: y, ...white },
+          { e: `0,${y},w`, n: 1, ...white, open: 'door' },
+          { e: `0,${y + 1},w`, n: L.H - y - 1, ...white },
+        ];
+      doc.walls = [...doc.walls.filter(w => !(w.k === 'wall' && w.e.endsWith(',w'))), ...left];
+    }
+  }
+  return build(doc).legacy;
 }
 
 export const LayoutBuild = { build };

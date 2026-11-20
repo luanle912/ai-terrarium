@@ -49,8 +49,8 @@ export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_RO
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
 let scene;
-// Takes a scene as the current one: a buildLegacy() result, or a Built, whose `legacy` has the same shape. What other
-// modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
+// Takes a scene as the current one: a build's legacy view (web/layout-build.js), or a Built, whose `legacy` it is.
+// What other modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
 export function adopt(next) {
   const L = next.legacy || next,
     prev = scene;

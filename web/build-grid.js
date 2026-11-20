@@ -1,11 +1,12 @@
 // The walking grid (docs/specs/2026-11-20-island-builder-design.md §5.5): one byte of flags per cell over the island's
 // box, the one source the walking sets of today's scene (BLOCK, LAWN_WALK...) are read from, in the order today's code
-// filled them. Pure: no DOM, no canvas, no React.
+// filled them. Pure: no DOM, no canvas, no React, so the server can load it.
 //   BuildGrid.make(bounds)   an empty grid over { minX, maxX, minY, maxY } (max exclusive, as ISLAND.bounds)
 //     grid.idx(x, y)         the cell's index in grid.flags, -1 outside the box
 //     grid.has(k, f) / set(k, f) / clear(k, f)   by cell key 'x,y'
 //     grid.keys(order, test) the keys of `order` (keys or { x, y } cells) whose flags pass test(flags), as a Set
 //   BuildGrid.walk(grid, w)  fills it from a layout's parts (see there)
+//   BuildGrid.keep(grid, island, k)  then takes the bears' ring and an event's cells off the people's lawn
 //   PERSON DOG BEAR CRITTER FLOOR PAVED WATER   the flags: who may stand on a cell, and what the cell is
 const PERSON = 1,
   DOG = 2,
@@ -51,17 +52,15 @@ function make({ minX, maxX, minY, maxY }) {
 }
 
 // Fills `grid` the way today's scene worked out where people may stand (SkyLogic.lawnWalk and the cells
-// web/scene-legacy.js took off it), from:
+// today's generators took off it), from:
 //   floors     the document's floor runs: FLOOR, and PERSON until something stands there
 //   island     the land: its lawn is PERSON but for the mountain, the pool under it and the lake (its bathing spots
 //              stay); the lake and the pool are WATER, the garden paths PAVED
 //   solid      the cells the items' masks take ('#'), in document order: no PERSON
-//   blocks     { smoke, wc, houses, bears } (SMOKE, WC, DOG_HOUSES, BEARS): the smoking corner's trough, the
-//              restroom's floor (FLOOR, PERSON only where WC walks), the dogs' houses; the polar bears' lawn and the
-//              ring round it are taken off the people's after lawnAll is read, and are BEAR where the bears walk
-//   off        cells nobody walks over while an event is on (taken last)
-// Returns { lawnAll, lawn }: LAWN_WALK_ALL and LAWN_WALK, the lawn's cells in the island's order.
-function walk(grid, { floors, island, solid, blocks, off = [] }) {
+//   blocks     { smoke, wc, houses } (SMOKE, WC, DOG_HOUSES): the smoking corner's trough, the restroom's floor
+//              (FLOOR, PERSON only where WC walks), the dogs' houses
+// Returns LAWN_WALK_ALL, the lawn's cells in the island's order; keep() takes the rest off after.
+function walk(grid, { floors, island, solid, blocks }) {
   for (const f of floors) for (let x = f.x; x < f.x + f.n; x++) grid.set(x + ',' + f.y, FLOOR | PERSON);
   const bath = new Set(island.pond.spots.map(s => s.x + ',' + s.y)),
     { mountain } = island;
@@ -82,12 +81,17 @@ function walk(grid, { floors, island, solid, blocks, off = [] }) {
   }
   for (const k of blocks.wc.walk) grid.set(k, PERSON);
   for (const h of blocks.houses) grid.clear(h.x + ',' + Math.floor(h.y), PERSON);
-  const lawn = f => (f & (PERSON | FLOOR)) === PERSON;
-  const lawnAll = grid.keys(island.list, lawn);
-  for (const k of blocks.bears.keep) grid.clear(k, PERSON);
-  for (const [x, y] of blocks.bears.zone) grid.set(x + ',' + y, BEAR);
+  return grid.keys(island.list, lawn);
+}
+const lawn = f => (f & (PERSON | FLOOR)) === PERSON;
+
+// The polar bears' lawn and the ring round it (bears: BEARS, PolarBears.layout) off the people's lawn, BEAR where the
+// bears walk, then `off`, the cells nobody walks over while an event is on. Returns LAWN_WALK.
+function keep(grid, island, { bears, off = [] }) {
+  for (const k of bears.keep) grid.clear(k, PERSON);
+  for (const [x, y] of bears.zone) grid.set(x + ',' + y, BEAR);
   for (const k of off) grid.clear(k, PERSON);
-  return { lawnAll, lawn: grid.keys(island.list, lawn) };
+  return grid.keys(island.list, lawn);
 }
 
-export const BuildGrid = { make, walk, PERSON, DOG, BEAR, CRITTER, FLOOR, PAVED, WATER };
+export const BuildGrid = { make, walk, keep, PERSON, DOG, BEAR, CRITTER, FLOOR, PAVED, WATER };

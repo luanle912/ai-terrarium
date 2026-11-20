@@ -13,7 +13,7 @@ globalThis.document ??= {
   createElement: () => ({ width: 0, height: 0, getContext: () => null }),
 }
 const S = loadWeb('office-scene')
-const { buildLegacy } = loadWeb('scene-legacy')
+const { buildLegacy } = loadWeb('layout-build')
 const { ClaudeOffice } = loadWeb('office')
 const { SceneLayout } = loadWeb('scene-layout')
 const { EventLogic } = loadWeb('event-logic')

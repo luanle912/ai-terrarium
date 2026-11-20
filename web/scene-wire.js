@@ -1,7 +1,8 @@
-// A layout (buildLegacy()'s shape, web/scene-legacy.js) as plain JSON and back, so a test can hand one process the
+// A layout (a build's legacy view, web/layout-build.js) as plain JSON and back, so a test can hand one process the
 // scene another built (TERRARIUM_SCENE_INJECT, web/office-scene.js). Sets, Maps, NaN, the infinities and undefined
 // are tagged; an object met a second time is written as a reference to the first, so what the layout shares (the
-// dogs' lawn is EVENT_LAND.roam too) is shared again after decode. Only plain objects, arrays, Sets and Maps.
+// dogs' lawn is EVENT_LAND.roam too) is shared again after decode. Only plain objects, arrays, Sets and Maps; an
+// object's own properties that are not enumerable (a build's legacy.items) come back so, not enumerable.
 const TAG = '$scene-wire';
 
 function encode(root) {
@@ -21,9 +22,13 @@ function encode(root) {
     if (Array.isArray(v)) return { [TAG]: 'array', id, v: v.map(put) };
     const proto = Object.getPrototypeOf(v);
     if (proto !== Object.prototype && proto !== null) throw new Error('not plain data: ' + v.constructor.name);
-    const o = {};
+    const o = {},
+      h = {};
     for (const k of Object.keys(v)) o[k] = put(v[k]);
-    return { [TAG]: proto ? 'object' : 'bare', id, v: o };
+    for (const k of Object.getOwnPropertyNames(v)) if (!Object.hasOwn(o, k)) h[k] = put(v[k]);
+    const w = { [TAG]: proto ? 'object' : 'bare', id, v: o };
+    if (Object.keys(h).length) w.h = h;
+    return w;
   };
   return put(root);
 }
@@ -53,6 +58,7 @@ function decode(root) {
     }
     const o = (made[w.id] = t === 'bare' ? Object.create(null) : {});
     for (const k of Object.keys(w.v)) o[k] = get(w.v[k]);
+    for (const k of Object.keys(w.h || {})) Object.defineProperty(o, k, { value: get(w.h[k]) });
     return o;
   };
   return get(root);

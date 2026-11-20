@@ -1,8 +1,9 @@
 // Today's placements: which catalogue definition (web/catalog-*.js) stands at which anchor cell, flipped or not, and
-// how far off the grid, read from a built scene (buildLegacy(), web/scene-legacy.js, or the fixture of it,
-// tests/fixtures/scene-default.json), the office's fixed places (web/office-places.js) and PantryItems.LAYOUT. Moved
-// here from tests/catalog-placements.mjs (phase 0), so the default layout (web/layout-default.js) and the coverage
-// tests (tests/catalog-coverage.test.mjs) read one rule. Pure: no office-scene, no React, no document.
+// how far off the grid, read from today's generators (LayoutDefault's today(), web/layout-default.js, or the
+// fixture of today's scene, tests/fixtures/scene-default.json), the office's fixed places (web/office-places.js) and
+// PantryItems.LAYOUT. Moved here from tests/catalog-placements.mjs (phase 0), so the default layout
+// (web/layout-default.js) and the coverage tests (tests/catalog-coverage.test.mjs) read one rule. Pure: no
+// office-scene, no React, no document.
 //   Placements.of(scene, { events })  [{ id, cell: [x, y], flip, nudge: [dx, dy], from, u?, n?, event?, why? }];
 //                                     events adds what the Christmas event places while it is on (the big tree, the
 //                                     cathedral)
@@ -17,7 +18,7 @@ import { EventLandmark } from './event-landmark.js';
 import { EventLogic } from './event-logic.js';
 import { OFFICE_PLACES } from './office-places.js';
 
-// Cells of today's BLOCK (web/scene-legacy.js) that no item's mask covers. Phase 5 cleans them up.
+// Cells of today's BLOCK that no item's mask covers. Phase 5 cleans them up.
 const BLOCKERS = [
   [26, 0, 'the end of the kitchen row by the restroom wall: no piece stands there, BLOCK fills the row up to W'],
   [26, 13, 'left over from the first pantry layout (d696e7d): nothing stands there today'],

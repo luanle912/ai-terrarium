@@ -1,6 +1,7 @@
-// The default layout: today's island written as a layout document (web/layout-schema.js) by today's own generators,
-// buildLegacy() (web/scene-legacy.js) and the placements read from it (web/layout-placements.js), so a player who
-// never built keeps exactly today's island. Pure: no office-scene, no React, no document; the server imports it.
+// The default layout: today's island written as a layout document (web/layout-schema.js) by today's own generators
+// (today() below: the island, the stairs, the desk grid, the glass walls, the blocks' places) and the placements read
+// from them (web/layout-placements.js), so a player who never built keeps exactly today's island. Pure: no
+// office-scene, no React, no document; the server imports it.
 //   make({ events })  the default; events (a list or Set of event names, e.g. ['christmas']) adds the pieces the
 //                     game places itself while that event is on: the big tree indoors and the cathedral
 //   blank(size)       an empty island of that size ('s' | 'm' | 'l')
@@ -15,7 +16,8 @@
 // record of the way out: it hangs on the edge of the left wall's opening (open: 'door'), which holds nothing else.
 // The counter-top pieces of the pantry keep today's x, y and nudge and say what they stand on (on), the base units
 // PantryItems.depths sorts them after (LayoutBuild trusts x, y + nudge while the nudge is there).
-import { buildLegacy } from './scene-legacy.js';
+import { IslandLand } from './island-land.js';
+import { RestroomLogic } from './restroom-logic.js';
 import { Placements } from './layout-placements.js';
 import { PantryItems } from './pantry-items.js';
 import { DogLogic } from './dog-logic.js';
@@ -26,6 +28,24 @@ const HIDDEN = Object.freeze({
   'fishing-chair':
     'today the fishing spot is a bare bank cell; new art from phase 0 Task 6 — the default layout must not draw ' +
     'it until phase 2/4b (its art also draws a rod while the fisher draws one)',
+});
+
+// The idle spots no item owns yet (tests/catalog-coverage.test.mjs FREE_SPOTS says why each), written as today's
+// numbers until phase 5 gives them owners. BuildSpots (web/build-spots.js) puts each group where today's list has it.
+const deep = o => (typeof o === 'object' && o !== null ? Object.freeze(Object.values(o).forEach(deep) || o) : o);
+const FREE_SPOTS = deep({
+  // the game corner: playing the two arcades, tuned by hand past each cabinet
+  arcade: [
+    { act: 'arcade', tile: [25, 11], pt: [25.1, 10.5], front: false, prop: 'arcade0' },
+    { act: 'arcade', tile: [26, 11], pt: [25.9, 10.5], front: false, prop: 'arcade1' },
+  ],
+  // the lounge: standing about on the rug, stretching beside the sofa, by the game corner's pot plant
+  lounge: [
+    { act: 'phone', tile: [24, 8], pt: [23.5, 7.3], front: true },
+    { act: 'phone', tile: [26, 8], pt: [26.0, 7.3], front: true },
+    { act: 'stretch', tile: [22, 6], pt: [22.8, 6.0], front: true },
+    { act: 'phone', tile: [23, 13], pt: [24.0, 13.2], front: true },
+  ],
 });
 
 // The side of its cell's edges a wall-mounted piece hangs on unflipped (web/item-paint.js); flipped, the other one.
@@ -159,9 +179,64 @@ function blank(size) {
   };
 }
 
+// Today's island as its generators lay it out, the parts the placements and the walls are read from: the office
+// W x H on the hexagon island, the two flights of stairs, the four desk zones (8 tiles by 6: a corridor three tiles
+// wide between the left and the right pair, one two tiles wide between the back and the front pair) with four desks
+// each, the glass walls round them and the pantry's planter (SEGS, zone 4), the way in on the left wall, the restroom
+// block on the east-back outdoor spot, the smoking corner on the east-front one, the three kennels against the
+// restroom's east wall, the polar bears' igloo against the mountain's foot.
+const IGLOO = [7, -10],
+  WALL = 56;
+function today() {
+  const W = 27,
+    H = 14,
+    ISLAND = IslandLand.buildIsland({ W, H }),
+    spot = id => ISLAND.spots.find(s => s.id === id);
+  const ZONES = [
+    { zx: 0, zy: 0 },
+    { zx: 11, zy: 0 },
+    { zx: 0, zy: 8 },
+    { zx: 11, zy: 8 },
+  ];
+  const DESKS = [];
+  ZONES.forEach((z, zi) =>
+    [
+      [1, 1],
+      [5, 1],
+      [1, 4],
+      [5, 4],
+    ].forEach(([dx, dy]) => DESKS.push({ gx: z.zx + dx, gy: z.zy + dy, zone: zi })),
+  );
+  const SEGS = [];
+  ZONES.forEach((z, zi) => {
+    const Y = z.zy === 0 ? 6 : 8;
+    (z.zx === 0 ? [8] : [z.zx, z.zx + 8]).forEach(X => {
+      for (let y = z.zy; y <= z.zy + 5; y++) if (y !== z.zy + 3) SEGS.push({ zi, v: true, X, y });
+    });
+    for (let x = z.zx; x <= z.zx + 7; x++) if (x !== z.zx + 3 && x !== z.zx + 4) SEGS.push({ zi, v: false, Y, x });
+  });
+  for (let y = 0; y < H; y++) if (y !== 6 && y !== 7) SEGS.push({ zi: 4, v: true, X: 20, y });
+  const WC = RestroomLogic.layout(spot('east-back'), WALL),
+    SMOKE = spot('east-front');
+  const DOG_HOUSES = [0, 1, 2].map(i => ({ x: WC.x1, y: WC.y0 + 0.5 + i }));
+  return {
+    W,
+    H,
+    ISLAND,
+    STAIRS: IslandLand.stairs(W, H),
+    DESKS,
+    SEGS,
+    DOOR: { tile: [0, 7] },
+    WC,
+    SMOKE,
+    DOG_HOUSES,
+    BEARS: { igloo: { x: IGLOO[0], y: IGLOO[1] } },
+  };
+}
+
 function make({ events } = {}) {
   const on = new Set(events || []);
-  const S = buildLegacy();
+  const S = today();
   const placed = Placements.of(S, { events: on.size > 0 }).filter(p => !p.event || on.has(p.event));
   const I = S.ISLAND;
   return {
@@ -171,8 +246,12 @@ function make({ events } = {}) {
     cover: I.decor.filter(d => d.kind === 'flower').map(d => ({ x: d.x, y: d.y, k: 'flower' })),
     walls: walls(S),
     items: items(placed),
-    critters: { dogs: DogLogic.BREEDS.length, bears: PolarBears.create(S.BEARS).length, birds: true },
+    critters: {
+      dogs: DogLogic.BREEDS.length,
+      bears: PolarBears.create(PolarBears.layout({ walk: new Set(), at: IGLOO })).length,
+      birds: true,
+    },
   };
 }
 
-export const LayoutDefault = { make, blank, HIDDEN };
+export const LayoutDefault = { make, blank, HIDDEN, FREE_SPOTS };

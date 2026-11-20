@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 import { loadWeb, moduleGraph } from './web.mjs'
 import { loadSkyLogic } from './load-sky-logic.mjs'
-import { buildLegacy } from '../web/scene-legacy.js'
+import { buildLegacy } from '../web/layout-build.js'
 
 const { LayoutFrame } = loadWeb('layout-frame')
 const { IslandLand } = loadWeb('island-land')

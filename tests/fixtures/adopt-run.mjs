@@ -40,7 +40,7 @@ export const MIDWAY = 150
 // A second build of today's layout adopted; the first poisoned after, when asked.
 function swap(poisoned) {
   const { adopt, currentScene } = loadWeb('office-scene'), first = currentScene()
-  adopt(loadWeb('scene-legacy').buildLegacy())
+  adopt(loadWeb('layout-build').buildLegacy())
   if (poisoned) poison(first)
 }
 const [how, json, steps, log] = process.argv.slice(2)
@@ -49,7 +49,7 @@ if (log) Error.stackTraceLimit = 40
 const afterLoad = {
   cold: null,
   midway: null,
-  adopt: () => loadWeb('office-scene').adopt(perturb(loadWeb('scene-legacy').buildLegacy)),
+  adopt: () => loadWeb('office-scene').adopt(perturb(loadWeb('layout-build').buildLegacy)),
   poison: () => swap(true),
   'poison-midway': null,
 }[how]

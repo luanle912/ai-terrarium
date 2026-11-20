@@ -29,7 +29,7 @@ export function recordHub(at) {
   Math.random = mulberry32(1)
   try {
     loadPage()
-    const scene = loadWeb('office-scene'), { buildLegacy } = loadWeb('scene-legacy')
+    const scene = loadWeb('office-scene'), { buildLegacy } = loadWeb('layout-build')
     const { IslandScene } = loadWeb('island-scene'), { SkyRender } = loadWeb('sky-render')
     const Office = loadWeb('office').ClaudeOffice
     const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }

@@ -32,7 +32,7 @@ const MIDWAY = ['2026-07-20T12:00:00', '2026-12-20T21:00:00', '2027-01-20T12:00:
 const { SceneWire } = loadWeb('scene-wire')
 const dir = mkdtempSync(join(tmpdir(), 'terrarium-adopt-'))
 const INJECT = join(dir, 'scene.json')
-writeFileSync(INJECT, JSON.stringify(SceneWire.encode(perturb(loadWeb('scene-legacy').buildLegacy))))
+writeFileSync(INJECT, JSON.stringify(SceneWire.encode(perturb(loadWeb('layout-build').buildLegacy))))
 
 const env = { ...process.env }
 delete env.TERRARIUM_SCENE_INJECT
@@ -69,7 +69,7 @@ PAIRS.forEach(([hows, s], i) => {
 })
 
 test('the perturbed layout is not today\'s and draws otherwise (else the test would prove nothing)', () => {
-  const { buildLegacy } = loadWeb('scene-legacy'), a = buildLegacy(), b = perturb(buildLegacy)
+  const { buildLegacy } = loadWeb('layout-build'), a = buildLegacy(), b = perturb(buildLegacy)
   assert.equal(b.DESKS.length, 32)
   assert.notDeepEqual(b.DOOR, a.DOOR)
   assert.equal(b.ISLAND.decor.length, a.ISLAND.decor.length + 1)

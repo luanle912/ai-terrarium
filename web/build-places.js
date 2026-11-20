@@ -1,0 +1,154 @@
+// Where the animals go and where the events and the leaving play out (docs/specs/2026-11-20-island-builder-design.md
+// §5.1, §11), worked out last, from the walking grid's lawn: the dogs' lawn and their places, the polar bears', the
+// Christmas critters', where people idle during the event and where a leaving person's fate plays out. Pure: no DOM,
+// no canvas, no React; the server can load it. The rules are today's (moved from buildLegacy), only their inputs come
+// from the layout now.
+//   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
+//                          EVENT_IDLE, FATE_PLACES }
+//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }
+//       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
+//               from it, so whatever an item takes off the lawn the dogs lose too
+//       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
+import { DogLogic } from './dog-logic.js';
+import { PolarBears } from './polar-bears.js';
+import { EventCritters } from './event-critters.js';
+import { EventIdle } from './event-idle.js';
+
+const cellList = set => [...set].map(k => k.split(',').map(Number));
+
+function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks }) {
+  const { DOG_HOUSES, WC, igloo, rects } = blocks;
+  // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
+  // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
+  // drink at the lake and, where they can reach it, at the pool. The mountain is part of the island picture under
+  // every sprite, so no dog stands where it would be drawn over it: up to as many rows behind a mountain cell as the
+  // stone above that cell rises (8 px a row), and at least the two rows behind its grassy foot. The strip right behind
+  // the walls is left out too: web/office-draw.js would draw a dog there correctly, before the walls, but they would
+  // hide it whole.
+  const REST = ISLAND.rest,
+    WATER = new Set([...ISLAND.pond.cells, ...ISLAND.mountain.pool.cells]),
+    FISH_PT = [REST.fish.x + 0.6, REST.fish.y + 0.5],
+    M = ISLAND.mountain,
+    // the height of the stone over a point: each cone as if it rose straight from its foot to its tip, and the rock of
+    // the gap the falls pour out of
+    stoneH = (x, y) =>
+      Math.max(
+        0,
+        ...M.peaks.map(p => p.h * (1 - Math.hypot(x - p.x - 0.5, y - p.y - 0.5) / (1.12 * p.R))),
+        Math.abs(x - M.gap.x) < 1.5 && Math.abs(y - M.gap.y) < 1 ? M.gap.z + 7 : 0,
+      );
+  const DOG_ROAM = DogLogic.roamCells(lawn, {
+    W,
+    H,
+    pond: WATER,
+    avoid: [rects.wc, rects.smoke, { x: REST.bench.x, y: REST.bench.y, w: 1, h: 1 }, ...rects.kennels],
+    wallReach: WALL_REACH,
+    backX1: WC.x1,
+    tall: [...M.cells].map(k => {
+      const [x, y] = k.split(',').map(Number);
+      return [x, y, Math.max(2, Math.ceil(stoneH(x + 0.5, y + 0.5) / TH))];
+    }),
+  });
+  // They run across the stone paths and past the stairs but never lie, sit, sniff or sleep on them (the stairs' foot
+  // and the tile beyond it stay free), nor on the fishing spot. At night they curl up at (33,8), by the grove on the
+  // east lawn. While someone sits on the bench, one dog lies on the cell beside it (DOG_PLACES.rest).
+  const DOG_CLEAR = new Set(ISLAND.paths.cells);
+  DOG_CLEAR.add(REST.fish.x + ',' + REST.fish.y);
+  STAIRS.forEach(s => {
+    for (let i = 0; i < s.len; i++)
+      for (let o = 0; o < 2; o++)
+        DOG_CLEAR.add(s.side === 'east' ? s.x + o + ',' + (s.y + i) : s.x + i + ',' + (s.y + o));
+  });
+  const DOG_PLACES = {
+    W,
+    H,
+    roam: DOG_ROAM,
+    roamList: cellList(DOG_ROAM),
+    clear: DOG_CLEAR,
+    den: DogLogic.denCells(DOG_ROAM, [33, 8], DOG_CLEAR),
+    houses: DOG_HOUSES,
+    // not at the pavilion's stepping stones or where an agent bathes
+    drink: DogLogic.drinkSpots(
+      DOG_ROAM,
+      new Set(
+        [...WATER].filter(
+          k =>
+            !ISLAND.pavilion.path.some(p => p.x + ',' + p.y === k) &&
+            !ISLAND.pond.spots.some(p => p.x + ',' + p.y === k),
+        ),
+      ),
+      DOG_CLEAR,
+    ),
+    rest: DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, [FISH_PT]),
+  };
+  // The polar bears' igloo (its item), right up against the mountain's foot. They walk where a dog could. Their lawn
+  // and a ring round it are taken off everyone else's ground: off the people's lawn for good (the grid, web/
+  // build-grid.js), off the dogs' in winter, when the bears are about, and off the Christmas critters'.
+  const BEARS = PolarBears.layout({ walk: DOG_ROAM, at: igloo });
+  const DOG_ROAM_WINTER = new Set([...DOG_ROAM].filter(k => !BEARS.keep.has(k)));
+  const DOG_PLACES_WINTER = {
+    ...DOG_PLACES,
+    roam: DOG_ROAM_WINTER,
+    roamList: cellList(DOG_ROAM_WINTER),
+    drink: DOG_PLACES.drink.filter(d => DOG_ROAM_WINTER.has(d.x + ',' + d.y)),
+  };
+  // Where the Christmas critters go (web/event-critters.js): the dogs' winter lawn, a spot for the presents by the
+  // front stairs, the island's front edge, and the lake's ice away from the pavilion, its stepping stones and the
+  // bathers.
+  const PAV = ISLAND.pavilion.pillar;
+  const CRITTER_PLACES = EventCritters.places({
+    roam: DOG_ROAM_WINTER,
+    roamList: DOG_PLACES_WINTER.roamList,
+    clear: DOG_CLEAR,
+    houses: DOG_HOUSES,
+    stairs: STAIRS,
+    water: ISLAND.pond.cells,
+    skip: [
+      ...ISLAND.pavilion.path.map(p => p.x + ',' + p.y),
+      ...ISLAND.pond.spots.map(p => p.x + ',' + p.y),
+      ...[...ISLAND.pond.cells].filter(k => {
+        const [x, y] = k.split(',').map(Number);
+        return Math.abs(x - PAV.x) <= 2 && Math.abs(y - PAV.y) <= 2;
+      }),
+    ],
+  });
+  // Where people idle during the Christmas event (web/event-idle.js): a snowball pitch and a spot to roll a snowball
+  // on the front lawn, a rink on the lake and a place beside the big tree.
+  const EVENT_IDLE = EventIdle.layout({
+    ...CRITTER_PLACES,
+    H,
+    avoid: EventCritters.elfRoute({ ...CRITTER_PLACES }) || [],
+    huddle: EventCritters.huddle(CRITTER_PLACES.ice),
+  });
+  // Where a leaving person's fate plays out (web/fate-logic.js): open lawn in front of the office and beside it, in
+  // view and off the paths, and the bathing spots in the lake.
+  const outdoor = ISLAND.spots.map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s));
+  const FATE_PLACES = {
+    lawn: DOG_PLACES.roamList.filter(
+      ([x, y]) =>
+        (x > W || y > H) &&
+        x >= 2 &&
+        y >= 2 &&
+        x <= W + 7 &&
+        y <= H + 7 &&
+        !DOG_CLEAR.has(x + ',' + y) &&
+        // not right behind the smoking corner's pergola, the restroom or the land's other outdoor spot, which would
+        // hide the scene
+        !outdoor.some(s => x >= s.x - 3 && x < s.x + s.w + 1 && y >= s.y - 3 && y < s.y + s.h + 1),
+    ),
+    lake: ISLAND.pond.spots.map(s => [s.x, s.y]),
+  };
+  return {
+    DOG_ROAM,
+    DOG_CLEAR,
+    DOG_PLACES,
+    BEARS,
+    DOG_ROAM_WINTER,
+    DOG_PLACES_WINTER,
+    CRITTER_PLACES,
+    EVENT_IDLE,
+    FATE_PLACES,
+  };
+}
+
+export const BuildPlaces = { make };

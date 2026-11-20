@@ -12,7 +12,7 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json',
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null }
 const scene = loadWeb('office-scene')
-const { buildLegacy } = loadWeb('scene-legacy')
+const { buildLegacy } = loadWeb('layout-build')
 
 test('buildLegacy() has exactly the data exports the fixture froze', () => {
   const data = Object.keys(fixture.exports).filter(k => k !== 'probes' && k !== 'skipped')
