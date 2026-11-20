@@ -5,8 +5,10 @@
 //     cell), inBlock, blocks (the restroom's and smoking corner's cells and tiles) }, once per Built (built.draw)
 //   Node { id, kind: item | part | wall | door | rim | seg, x0, y0, x1, y1, z, tall, over, host, ref, ins, c0, c1,
 //     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref), insertion
-//     rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a part)
-//   behind(A, B) A is drawn before B; precedes(A, B) adds overlapping pairs and a block's tiles, by (z, ins)
+//     rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a part);
+//     a piece hung on a wall is a root of its own with `wall`, the strip it hangs on
+//   behind(A, B) A is drawn before B; precedes(A, B) adds overlapping pairs and a block's tiles, by (z, ins), and a
+//     piece hung on a wall after its strip and after what stands against that wall where their columns meet
 //   actorSlot(draw, grid, x, y, z) an actor's slot; z (required) is its depth as today's frame pushes it: a walker's
 //     x + y, + 0.1 on a stool (web/office-draw.js), which places it among a block's tiles;
 //   hostSlot(draw, id) of one riding a node; walk(draw, actors, n, drawNode, drawActor) a frame: the first n of
@@ -27,8 +29,24 @@ const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y
   overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 // rectangles that overlap (the default's nudged pantry pieces) keep today's order, and so do the tiles of one block
 // drawn a tile at a time (today's merge drew them by z alone)
+// and a piece hung on a wall comes after that wall (its strip) and after what stands against that wall in front of it,
+// its columns meeting the piece's, unless their rectangles say it goes first (the wall cabinet after the fridge
+// beside it, before the cabinets under it, as phase 1 drew them)
+const against = (a, m) =>
+  m.wall !== undefined &&
+  m.wall !== null &&
+  (a.kind === 'item' || a.kind === 'part') &&
+  !a.wall &&
+  (m.y0 === m.y1 ? a.y0 === m.y0 : a.x0 === m.x0) &&
+  a.c0 < m.c1 &&
+  m.c0 < a.c1 &&
+  !behind(m, a);
 const precedes = (a, b) =>
-  a.blk !== undefined && a.blk === b.blk ? before(a, b) < 0 : behind(a, b) || (overlap(a, b) && before(a, b) < 0);
+  b.wall === a ||
+  against(a, b) ||
+  (a.wall !== b &&
+    !against(b, a) &&
+    (a.blk !== undefined && a.blk === b.blk ? before(a, b) < 0 : behind(a, b) || (overlap(a, b) && before(a, b) < 0)));
 // Kahn over every pair (n², only at build time); what is left stuck is a cycle, drawn by (z, ins) after the rest.
 function order(nodes, pairTest = precedes) {
   const n = nodes.length,
@@ -122,13 +140,16 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
       nd.under = (it.on || []).flatMap(id => byItem.get(id) || []);
       if (nd.under.length) tops.push(nd);
       else nodes.push(nd);
-    } else if ((nd.host = W.edges.get(edgeKey(ax, ay, side)) || null)) {
-      // within its strip (the EXIT door's art is longer than its one-edge opening)
-      const h = nd.host;
-      [nd.x0, nd.y0] = [Math.max(nd.x0, h.x0), Math.max(nd.y0, h.y0)];
-      [nd.x1, nd.y1] = [Math.max(nd.x0, Math.min(nd.x1, h.x1)), Math.max(nd.y0, Math.min(nd.y1, h.y1))];
-      kids.push(nd);
-    } else nodes.push(nd);
+    } else {
+      // on a wall: a root of its own at its depth, after its strip (the wall cabinet goes after the fridge beside it,
+      // as phase 1 drew it), its rectangle within its strip (the EXIT door's art is longer than its opening)
+      const h = (nd.wall = W.edges.get(edgeKey(ax, ay, side)) || null);
+      if (h) {
+        [nd.x0, nd.y0] = [Math.max(nd.x0, h.x0), Math.max(nd.y0, h.y0)];
+        [nd.x1, nd.y1] = [Math.max(nd.x0, Math.min(nd.x1, h.x1)), Math.max(nd.y0, Math.min(nd.y1, h.y1))];
+      }
+      nodes.push(nd);
+    }
   }
   for (const k of kids)
     if (k.host) k.host.kids.push(k);

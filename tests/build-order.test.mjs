@@ -166,7 +166,8 @@ function randomLayout() {
 
 // The misses the property accepts, by kind, each counted (the seeded run gives exactly these; one more fails):
 //   behind edge      a node wholly behind the actor whose columns meet the actor's (12 px) but not the cell's window
-//                    [cx - cy - 1, cx - cy + 1] the slot reads: the actor stands at the cell's side edge
+//                    [cx - cy - 1, cx - cy + 1] the slot reads: the actor stands at the cell's side edge (the
+//                    pieces hung on walls are roots since phase 2 Task 3, so their ends count: 27, was 25)
 //   behind fraction  a node whose solid is wholly behind the point but not the whole cell: a part's or a block
 //                    tile's fractional rectangle ends inside the actor's cell
 //   … block tile     an actor on the restroom's or the smoking corner's footprint against that block's own tiles:
@@ -183,7 +184,7 @@ const MISSES = {
   'behind block tile': 566,
   'front block tile': 201,
   'block cap': 38,
-  'behind edge': 25,
+  'behind edge': 27,
   'behind fraction': 1,
   'block front edge': 1,
 }
@@ -481,4 +482,16 @@ test('make stays a build-time step: under 4 ms on the default and 10 ms on the h
     `(${HB.draw.nodes.length} nodes)`)
   assert.ok(d <= 4, `default ${d.toFixed(2)} ms`)
   assert.ok(h <= 10, `heavy ${h.toFixed(2)} ms`)
+})
+
+// A piece hung on a wall is drawn after its wall's strip and after what stands against that wall where their columns
+// meet, unless their rectangles put the piece first: the wall cabinet after the fridge beside it (its art covers the
+// fridge's edge) and before the cabinets under it, as phase 1 drew them (PantryItems.depths 19.5 + rx / 100).
+test('a piece on a wall comes after its strip, and the wall cabinet after the fridge', () => {
+  const draw = BuildOrder.make(input(B.items))
+  for (const n of draw.nodes)
+    if (n.wall) assert.ok(draw.pos.get(n.wall.id) < draw.pos.get(n.id), `${n.id} after ${n.wall.id}`)
+  assert.equal(draw.nodes[draw.pos.get('pantry.wallcab')].wall.id, 'wall:0,0,n')
+  assert.ok(draw.pos.get('pantry.fridge#0') < draw.pos.get('pantry.wallcab'))
+  assert.ok(draw.pos.get('pantry.wallcab') < draw.pos.get('pantry.cabinet.0#0'))
 })
