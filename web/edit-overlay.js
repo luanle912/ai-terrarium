@@ -1,0 +1,355 @@
+// The builder's overlay (docs/specs/2026-11-20-island-builder-design.md §7.4): a second canvas in the scene's wrapper,
+// the scene canvas's size and transform, so the camera's pan and zoom (the wrapper's CSS transform) move it with the
+// scene. It is drawn only when the builder's state or the view changes (one requestAnimationFrame for any number of
+// changes), never from the frame loop; out of build mode it is hidden, its bitmap dropped: no canvas call at all.
+//   EditOverlay.create(wrap, { raf, caf }) -> { canvas, draw(state, view), hide(), destroy() }
+//     wrap   the scene's wrapper element (the canvas is appended to it); raf/caf the frame scheduler (the window's)
+//     draw(state, view)  state an EditState state; view { rk, host, t }: rk the scene canvas's px per scene px (the
+//            office's k), host the office (its theme, look, env: what the ghost's painters read; none: no ghost), t
+//            the clock the ghost is painted at. Called again with the same state and view: nothing. The page hands
+//            a new view only when rk (or host) changes: the camera's pan and zoom are the wrapper's, not the overlay's
+//     hide()  out of build mode: the pending draw dropped, the canvas hidden and emptied
+// What it draws, bottom to top:
+//   the grid       a line round every island cell (on the floor's top where raised), when state.view.grid: baked
+//                  once per island and rk into a canvas of its own, stamped with one drawImage
+//   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not
+//   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), at 60%:
+//                  the piece being placed, or the items being moved at the drag's cell. The ghost is painted whole,
+//                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
+//                  not show through; the cells and the grid go under it ('destination-over')
+//   built.hidden   an event's pieces kept while their event is off: their cells, dashed
+//   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
+//                  lighter; a fixed item under the pointer (hover.lock) grey, dashed
+//   the box drag   the cells between its corners
+//   issue marks    a dot over each item (or the first cell) an issue names: reject red, pending amber, warn grey
+// A group drag's cells are green when each item fits on its own (EditState's moveFits, the group's own overlaps left
+// out); the drop runs the whole check (the reach, the overlaps among the moved items and what is left behind), so a
+// green drop may still be refused (rare; the default's overlapping planters): the status line then says why.
+// Cost: a draw is a few dozen calls plus the ghost's own; per Built (or per rk) only the grid's bake and the parsed
+// hidden cells; nothing is drawn per frame.
+import { Catalog } from './catalog.js';
+import { EditPick } from './edit-pick.js';
+import { painted } from './office-draw-paint.js';
+import { P } from './office-scene.js';
+import { officeG } from './office-util.js';
+
+const TW = 16,
+  TH = 8,
+  FLOOR = EditPick.FLOOR;
+const GREEN = '#46a75880',
+  RED = '#e5484d80',
+  GRID = 'rgba(255,255,255,0.28)',
+  SEL = '#3e8ed0',
+  HOVER = 'rgba(255,255,255,0.9)',
+  LOCK = '#8e9ab0',
+  BOX_FILL = 'rgba(62,142,208,0.14)',
+  HIDDEN = '#f5a524',
+  MARK = { reject: '#e5484d', pending: '#f5a524', warn: '#8e9ab0' },
+  DASH = [3, 2],
+  SOLID = [];
+
+// One cell's diamond, its top corner the point (x, y) of the projection, z px up.
+function diamond(ctx, OX, OY, x, y, z) {
+  const px = OX + (x - y) * TW,
+    py = OY + (x + y) * TH - z;
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + TW, py + TH);
+  ctx.lineTo(px, py + 2 * TH);
+  ctx.lineTo(px - TW, py + TH);
+  ctx.closePath();
+}
+
+// The cells of built.hidden as numbers (x, y pairs), parsed once per Built.
+const HIDDEN_CELLS = new WeakMap();
+function hiddenCells(built) {
+  let c = HIDDEN_CELLS.get(built);
+  if (c) return c;
+  const all = [];
+  for (const h of built.hidden || []) for (const k of h.cells) all.push(...k.split(',').map(Number));
+  HIDDEN_CELLS.set(built, (c = Int32Array.from(all)));
+  return c;
+}
+// A definition's footprint cells, flipped or not, kept per definition.
+const FEET = new WeakMap();
+function feet(def, f) {
+  let a = FEET.get(def);
+  if (!a) FEET.set(def, (a = [null, null]));
+  return a[f ? 1 : 0] || (a[f ? 1 : 0] = Catalog.footprint(def, !!f).cells);
+}
+
+// A drag's ids as a set, once per drag (its ids are the same array from the press to the drop).
+const ID_SETS = new WeakMap();
+function idSet(ids) {
+  let set = ID_SETS.get(ids);
+  if (!set) ID_SETS.set(ids, (set = new Set(ids)));
+  return set;
+}
+
+function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame } = {}) {
+  const doc = wrap.ownerDocument || globalThis.document,
+    canvas = doc.createElement('canvas'),
+    ctx = canvas.getContext('2d');
+  Object.assign(canvas.style, {
+    position: 'absolute',
+    left: '0',
+    top: '0',
+    width: '100%',
+    height: '100%',
+    pointerEvents: 'none',
+    zIndex: '2',
+    imageRendering: 'pixelated',
+    display: 'none',
+  });
+  canvas.width = canvas.height = 0;
+  wrap.appendChild(canvas);
+  const G = officeG(ctx, P, null),
+    BX = new Float64Array(7);
+  // what was asked (s, v), what the canvas shows (the parts of a state it draws), the pending frame
+  let s = null,
+    v = null,
+    pend = 0,
+    shown = null,
+    grid = null,
+    ghost = null;
+
+  // The grid baked for the island of built at rk: { img, x, y (its top-left in scene px), key }.
+  function gridOf(built, rk) {
+    const { island, frame, legacy } = built,
+      WC = legacy.WC;
+    const key = [island.cells, frame.OX, frame.OY, legacy.W, legacy.H, WC && WC.x0, WC && WC.y0, WC && WC.x1];
+    key.push(WC && WC.y1, rk);
+    if (grid && grid.key.every((k, i) => k === key[i])) return grid;
+    const { minX, maxX, minY, maxY } = island.bounds,
+      x0 = frame.OX + (minX - maxY) * TW - 2,
+      y0 = frame.OY + (minX + minY) * TH - FLOOR - 2,
+      w = (maxX - minY - minX + maxY) * TW + 4,
+      h = (maxX + maxY - minX - minY + 2) * TH + FLOOR + 4;
+    const img = (grid && grid.img) || doc.createElement('canvas');
+    img.width = Math.ceil(w * rk);
+    img.height = Math.ceil(h * rk);
+    const g = img.getContext('2d'),
+      raised = EditPick.raisedOf(built);
+    g.setTransform(rk, 0, 0, rk, -x0 * rk, -y0 * rk);
+    g.beginPath();
+    for (const c of island.list) diamond(g, frame.OX, frame.OY, c.x, c.y, raised(c.x, c.y) ? FLOOR : 0);
+    g.strokeStyle = GRID;
+    g.lineWidth = 1 / rk;
+    g.stroke();
+    return (grid = { img, x: x0, y: y0, key });
+  }
+
+  // The ghost: the painted items (office-draw-paint.js Painted) of the piece being placed or the items being moved,
+  // made again only when what it shows changes (the cell, the piece, its flip), never per draw.
+  function ghostOf(st) {
+    const p = st.tool === 'place' ? st.placing : null,
+      g = st.drag && st.drag.kind === 'move' ? st.drag : null;
+    const at = p && p.to ? p : g && (g.to.x !== g.from.x || g.to.y !== g.from.y) ? g : null;
+    if (!at) return (ghost = null);
+    if (ghost && ghost.built === st.built && ghost.at === at) return ghost;
+    const list = [],
+      cells = [],
+      { built } = st;
+    if (p) {
+      const def = Catalog.get(p.d);
+      if (def) {
+        const it = { id: '', d: p.d, x: p.to.x, y: p.to.y, f: p.f, c: p.c };
+        list.push(painted({ it, def }, built.byId));
+        for (const c of feet(def, p.f)) cells.push(p.to.x + c[0], p.to.y + c[1]);
+      }
+    } else {
+      const dx = g.to.x - g.from.x,
+        dy = g.to.y - g.from.y,
+        ids = idSet(g.ids);
+      // the moved items and the pieces riding them (on), each where it would stand
+      for (const q of built.items) {
+        const it = q.it,
+          rides = !!it.on && it.on.some(id => ids.has(id));
+        if (it.at || it.hide || (!ids.has(it.id) && !rides)) continue;
+        const moved = { ...it, x: it.x + dx, y: it.y + dy };
+        if (!rides) delete moved.nudge;
+        list.push(painted({ it: moved, def: q.def }, built.byId));
+        if (rides || q.def.layer === 'top') continue;
+        for (const c of feet(q.def, it.f)) cells.push(moved.x + c[0], moved.y + c[1]);
+      }
+    }
+    return (ghost = { built, at, ok: at.ok !== false, list: list.filter(Boolean), cells: Int32Array.from(cells) });
+  }
+
+  // An item's pick box as a wireframe: its silhouette and the three edges of its front corner.
+  function wire(OX, OY, b) {
+    const [x0, y0, x1, y1, z0, h] = b,
+      z1 = z0 + h,
+      X = (x, y) => OX + (x - y) * TW,
+      Y = (x, y, z) => OY + (x + y) * TH - z;
+    ctx.moveTo(X(x0, y0), Y(x0, y0, z1));
+    ctx.lineTo(X(x1, y0), Y(x1, y0, z1));
+    ctx.lineTo(X(x1, y0), Y(x1, y0, z0));
+    ctx.lineTo(X(x1, y1), Y(x1, y1, z0));
+    ctx.lineTo(X(x0, y1), Y(x0, y1, z0));
+    ctx.lineTo(X(x0, y1), Y(x0, y1, z1));
+    ctx.closePath();
+    ctx.moveTo(X(x1, y0), Y(x1, y0, z1));
+    ctx.lineTo(X(x1, y1), Y(x1, y1, z1));
+    ctx.lineTo(X(x0, y1), Y(x0, y1, z1));
+    ctx.moveTo(X(x1, y1), Y(x1, y1, z1));
+    ctx.lineTo(X(x1, y1), Y(x1, y1, z0));
+  }
+  function outline(st, id, colour, dash) {
+    if (!EditPick.box(st.built, id, BX)) return;
+    const { OX, OY } = st.built.frame;
+    ctx.beginPath();
+    wire(OX, OY, BX);
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+  }
+  // a dot with "!" over the item an issue names, or on its first cell
+  function mark(st, q, raised) {
+    const colour = MARK[q.cls];
+    if (!colour) return;
+    const { OX, OY } = st.built.frame;
+    let x, y, z;
+    if (q.id && EditPick.box(st.built, q.id, BX)) {
+      (x = (BX[0] + BX[2]) / 2), (y = (BX[1] + BX[3]) / 2), (z = BX[4] + BX[5] + 6);
+    } else if (q.cells && q.cells.length) {
+      (x = q.cells[0][0] + 0.5), (y = q.cells[0][1] + 0.5), (z = raised(q.cells[0][0], q.cells[0][1]) ? FLOOR : 0);
+    } else return;
+    const px = OX + (x - y) * TW,
+      py = OY + (x + y) * TH - z;
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fillStyle = colour;
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('!', px, py + 0.5);
+  }
+
+  // What a state shows: when none of it changed (the pointer moved within a cell, a save), the canvas is left alone.
+  const partsOf = st => [
+    ...[st.built, st.sel, st.tool === 'place' ? st.placing : null, st.drag, st.issues, st.view.grid],
+    ...[st.hover && st.hover.id, st.hover && st.hover.lock, v],
+  ];
+
+  function render() {
+    pend = 0;
+    if (!s || !v) return;
+    const parts = partsOf(s);
+    if (shown && shown.every((x, i) => x === parts[i])) return;
+    shown = parts;
+    const st = s,
+      rk = v.rk,
+      { built } = st,
+      { LW, LH, OX, OY } = built.frame,
+      w = Math.round(LW * rk),
+      h = Math.round(LH * rk),
+      raised = EditPick.raisedOf(built);
+    if (canvas.width !== w || canvas.height !== h) (canvas.width = w), (canvas.height = h);
+    canvas.style.display = '';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(rk, 0, 0, rk, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    // the ghost, scaled to 60% once whole
+    const gh = ghostOf(st);
+    if (gh && gh.list.length && v.host) {
+      const host = v.host,
+        th = host.theme;
+      (G.th = th), (G.t = v.t || 0), (G.df = th && th._day != null ? th._day : 1), (G.look = host.look);
+      G.cold = false;
+      for (const q of gh.list) {
+        ctx.save();
+        q.draw(G, host);
+        ctx.restore();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.setTransform(rk, 0, 0, rk, 0, 0);
+    }
+    // under it: its cells, then the grid
+    ctx.globalCompositeOperation = 'destination-over';
+    if (gh && gh.cells.length) {
+      ctx.beginPath();
+      const c = gh.cells;
+      for (let i = 0; i < c.length; i += 2) diamond(ctx, OX, OY, c[i], c[i + 1], raised(c[i], c[i + 1]) ? FLOOR : 0);
+      ctx.fillStyle = gh.ok ? GREEN : RED;
+      ctx.fill();
+    }
+    if (st.view.grid) {
+      const gr = gridOf(built, rk);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(gr.img, Math.round(gr.x * rk), Math.round(gr.y * rk));
+      ctx.setTransform(rk, 0, 0, rk, 0, 0);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineWidth = 1;
+    // an event's pieces kept while their event is off
+    const hc = hiddenCells(built);
+    if (hc.length) {
+      ctx.beginPath();
+      for (let i = 0; i < hc.length; i += 2)
+        diamond(ctx, OX, OY, hc[i], hc[i + 1], raised(hc[i], hc[i + 1]) ? FLOOR : 0);
+      ctx.setLineDash(DASH);
+      ctx.strokeStyle = HIDDEN;
+      ctx.stroke();
+    }
+    // the box being dragged out
+    const g = st.drag;
+    if (g && g.kind === 'box') {
+      const [x0, x1] = g.from.x < g.to.x ? [g.from.x, g.to.x + 1] : [g.to.x, g.from.x + 1],
+        [y0, y1] = g.from.y < g.to.y ? [g.from.y, g.to.y + 1] : [g.to.y, g.from.y + 1],
+        z = g.from.z || 0;
+      ctx.beginPath();
+      ctx.moveTo(OX + (x0 - y0) * TW, OY + (x0 + y0) * TH - z);
+      ctx.lineTo(OX + (x1 - y0) * TW, OY + (x1 + y0) * TH - z);
+      ctx.lineTo(OX + (x1 - y1) * TW, OY + (x1 + y1) * TH - z);
+      ctx.lineTo(OX + (x0 - y1) * TW, OY + (x0 + y1) * TH - z);
+      ctx.closePath();
+      ctx.fillStyle = BOX_FILL;
+      ctx.fill();
+      ctx.setLineDash(DASH);
+      ctx.strokeStyle = SEL;
+      ctx.stroke();
+    }
+    // the hovered item, the fixed one under the pointer, the selection
+    const hv = g || st.tool === 'place' ? null : st.hover;
+    if (hv && hv.id && !st.sel.includes(hv.id)) outline(st, hv.id, HOVER, SOLID);
+    if (hv && !hv.id && hv.lock) outline(st, hv.lock, LOCK, DASH);
+    for (const id of st.sel) outline(st, id, SEL, SOLID);
+    ctx.setLineDash(SOLID);
+    // the issues' marks
+    if (st.issues.length) {
+      ctx.font = 'bold 7px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const q of st.issues) mark(st, q, raised);
+    }
+  }
+
+  function draw(state, view) {
+    if (state === s && view === v) return;
+    s = state;
+    v = view;
+    if (!pend) pend = raf(render) || 1;
+  }
+  function hide() {
+    if (pend && caf) caf(pend);
+    pend = 0;
+    s = v = shown = ghost = null;
+    canvas.style.display = 'none';
+    canvas.width = canvas.height = 0;
+  }
+  function destroy() {
+    hide();
+    if (grid) grid.img.width = grid.img.height = 0;
+    grid = null;
+    if (canvas.remove) canvas.remove();
+    else wrap.removeChild(canvas);
+  }
+  return { canvas, draw, hide, destroy };
+}
+
+export const EditOverlay = { create, GREEN, RED };

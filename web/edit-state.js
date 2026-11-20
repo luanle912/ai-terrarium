@@ -7,14 +7,15 @@
 //   EditState.reduce(state, action) -> State: a new state, or the same one when nothing changed; it never throws on
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
-//   'place', placing: { d, f, c, to, ok, why } | null, hover: { tile, id } | null, drag: null | { kind: 'move' | 'box',
-//   from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light }, dirty, status:
-//   null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
+//   'place', placing: { d, f, c, to, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind: 'move' |
+//   'box', from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light }, dirty,
+//   status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
 //   ids the selection it adds to (Shift), else []
 // Actions ({ type, ... }):
-//   move { tile, id }   the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in place, the
-//                       ghost's cell and ok/why; a box's corner
+//   move { tile, id, lock }  the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in
+//                       place, the ghost's cell and ok/why; a box's corner. id EditPick.pickItem's, lock pickAny's when
+//                       id is null (a fixed item under the pointer: the "can't move" hint)
 //   down { tile, id, shift }  select: on an item a move drag (sel that item, kept when it is in sel already; Shift
 //                       toggles it, no drag), on empty ground a box drag; place: the ghost added where ok (command)
 //   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a box: sel = the
@@ -147,9 +148,9 @@ function down(s, { tile, id, shift }) {
   return { ...s, status: null, drag: { kind: 'box', from: tile, to: tile, ids, ok: true, why: null } };
 }
 
-function move(s, { tile, id = null }) {
+function move(s, { tile, id = null, lock = null }) {
   const h = s.hover,
-    hover = h && sameTile(h.tile, tile) && h.id === id ? h : { tile, id };
+    hover = h && sameTile(h.tile, tile) && h.id === id && h.lock === lock ? h : { tile, id, lock };
   const g = s.drag;
   if (g && !sameTile(g.to, tile)) {
     if (g.kind === 'box') return { ...s, hover, drag: { ...g, to: tile } };

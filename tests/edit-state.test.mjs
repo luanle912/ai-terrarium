@@ -240,3 +240,11 @@ test('saved { draft } marks the state clean only while that draft is still the s
   s = run(s, { type: 'prop', patch: { c: [0] } }, { type: 'saved' })
   assert.equal(s.dirty, true, 'no draft named: nothing is clean')
 })
+
+test('hover: the fixed item under the pointer (lock) kept beside the movable one; the same hover is the same object', () => {
+  const s = run(start(), { type: 'move', tile: T(27, 7), id: null, lock: 'stairs.east' })
+  assert.deepEqual(s.hover, { tile: T(27, 7), id: null, lock: 'stairs.east' })
+  assert.equal(EditState.reduce(s, { type: 'move', tile: T(27, 7), id: null, lock: 'stairs.east' }), s)
+  const t = EditState.reduce(s, { type: 'move', tile: T(27, 7), id: 'pantry.rug' })
+  assert.deepEqual(t.hover, { tile: T(27, 7), id: 'pantry.rug', lock: null })
+})

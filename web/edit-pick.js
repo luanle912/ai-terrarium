@@ -16,11 +16,19 @@
 //                     front, the first item (or part) whose box (its footprint, nudge along, from its base up
 //                     def.height; widened by def.overhang columns; a wall piece's and a pendant's as boxOf below says)
 //                     holds the point; then what the bake draws under
-//                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first. A box's
+//                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first. Only what
+//                     the editor may move (or an event's piece) is picked: a click on the stairs, a window or the
+//                     restroom falls through to the movable item behind it. A box's
 //                     screen shape is the convex hull of the footprint raised by its height: the point is in it when
 //                     some height between base and top puts it on the footprint (no polygon built). Its base: a
 //                     top piece on its host's surface, else FLOOR on a raised cell, else 0. No allocation per call;
 //                     what it needs from a build (bases, the bake's items) is worked out once per Built.
+//   pickAny(built, view, sx, sy)   the same over every item, the fixed ones too: what the pointer is on when pickItem
+//                     finds nothing (the "can't move" hint)
+//   box(built, id, out)  out (7 numbers: x0, y0, x1, y1, z0, h, overhang) the box the item is picked by, or null when
+//                     it has none (hidden, scenery, a blocker)
+import { Catalog } from './catalog.js';
+
 const TW = 16,
   TH = 8,
   FLOOR = 8;
@@ -64,10 +72,12 @@ function raisedOf(built) {
   return f;
 }
 
-// Per Built: each draw node's pick box (B: x0, y0, x1, y1, z0, h, over; z0 NaN: not an item, never picked) and the
-// bake's items (back to front, each with its box in U).
+// Per Built: each draw node's pick box (B: x0, y0, x1, y1, z0, h, over, fixed; z0 NaN: not an item, never picked;
+// fixed 1: neither movable nor an event's piece, picked by pickAny only), the bake's items (back to front, each with
+// its box in U) and where each item's box is (at: id -> [array, offset], the first node of the item).
 const PICK = new WeakMap(),
-  STRIDE = 7;
+  STRIDE = 8;
+const fixedOf = def => (Catalog.placeable(def) && (def.movable || def.event) ? 0 : 1);
 // The box an item is picked by: its footprint (nudge along) from its base up def.height, as drawn. A piece hung on a
 // wall (layer mount; its node a line along its strip) is drawn high on the wall, standing a little off it: half a cell
 // deep, from 0.6 of its height to 4 px over it (the wall cabinet's sprite runs 38-51.5 px, the neon sign's 32.5-58). A
@@ -101,6 +111,7 @@ function boxOf(B, o, n, p, raised, FZ) {
   B[o + 4] = z0;
   B[o + 5] = h;
   B[o + 6] = def.layer === 'mount' || def.layer === 'ceiling' ? 0 : def.overhang || 0;
+  B[o + 7] = fixedOf(def);
 }
 function pickOf(built) {
   let c = PICK.get(built);
@@ -109,12 +120,14 @@ function pickOf(built) {
     raised = raisedOf(built),
     FZ = built.legacy.FLOOR_Z,
     B = new Float64Array(nodes.length * STRIDE),
-    drawn = new Set();
+    drawn = new Set(),
+    at = new Map();
   nodes.forEach((n, i) => {
     const p = n.ref;
     if (!p || !p.it || !p.def || (n.kind !== 'item' && n.kind !== 'part')) return (B[i * STRIDE + 4] = NaN);
     drawn.add(p.it.id);
     boxOf(B, i * STRIDE, n, p, raised, FZ);
+    if (!at.has(p.it.id)) at.set(p.it.id, [B, i * STRIDE]);
   });
   // flat and low items are in the bake, under every node; the default's blockers and the scenery are not items to pick
   const under = built.items
@@ -124,8 +137,9 @@ function pickOf(built) {
   under.forEach((p, i) => {
     const [w, h] = p.it.f ? [p.def.size[1], p.def.size[0]] : p.def.size;
     boxOf(U, i * STRIDE, { x0: p.it.x, y0: p.it.y, x1: p.it.x + w, y1: p.it.y + h }, p, raised, FZ);
+    at.set(p.it.id, [U, i * STRIDE]);
   });
-  c = { B, U, under };
+  c = { B, U, under, at };
   PICK.set(built, c);
   return c;
 }
@@ -150,7 +164,8 @@ function inBox(px, py, OX, OY, B, o) {
   return v0 <= hi && v1 >= lo;
 }
 
-function pickItem(built, view, sx, sy) {
+// The front-most item under the point; any: the fixed ones too.
+function pick(built, view, sx, sy, any) {
   const { B, U, under } = pickOf(built),
     nodes = built.draw.nodes,
     { OX, OY } = built.frame;
@@ -159,10 +174,22 @@ function pickItem(built, view, sx, sy) {
     py = PT[1];
   for (let i = nodes.length - 1; i >= 0; i--) {
     const o = i * STRIDE;
-    if (B[o + 4] === B[o + 4] && inBox(px, py, OX, OY, B, o)) return nodes[i].ref.it.id;
+    if (B[o + 4] === B[o + 4] && (any || !B[o + 7]) && inBox(px, py, OX, OY, B, o)) return nodes[i].ref.it.id;
   }
-  for (let i = 0; i < under.length; i++) if (inBox(px, py, OX, OY, U, i * STRIDE)) return under[i].it.id;
+  for (let i = 0; i < under.length; i++) {
+    const o = i * STRIDE;
+    if ((any || !U[o + 7]) && inBox(px, py, OX, OY, U, o)) return under[i].it.id;
+  }
   return null;
 }
+const pickItem = (built, view, sx, sy) => pick(built, view, sx, sy, false);
+const pickAny = (built, view, sx, sy) => pick(built, view, sx, sy, true);
 
-export const EditPick = { tileToScreen, screenToTile, raisedOf, pickItem, FLOOR };
+function box(built, id, out) {
+  const a = pickOf(built).at.get(id);
+  if (!a) return null;
+  for (let j = 0; j < 7; j++) out[j] = a[0][a[1] + j];
+  return out;
+}
+
+export const EditPick = { tileToScreen, screenToTile, raisedOf, pickItem, pickAny, box, FLOOR };
