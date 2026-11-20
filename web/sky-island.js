@@ -38,7 +38,8 @@ export const SNOW = '#eef3f7';
 
 // The island projection (lawn level) and its colours for one bake: through the island's light, toward snow white
 // by `s` of the current snow cover, and the grass toward the season's tint. env.season is the season's key
-// (SeasonLogic; summer, the standard, when missing), env.block the office block {W, H} the island is built round.
+// (SeasonLogic; summer, the standard, when missing), env.block the office block {W, H} the island is built round;
+// env.church false: no cathedral (a user's own layout that holds none, web/office-draw.js).
 const TW = 16,
   TH = 8;
 export function bakeTools(frame, env) {
@@ -261,7 +262,7 @@ export function renderProps(island, frame, k, env) {
   // candy canes, and the cathedral with the statue before it where the back lawn is free, fully dressed (D1).
   if (env.block && (lk.extras.has('cane') || lk.extras.has('cathedral') || lk.extras.has('ourlady'))) {
     const T = eventTone(env.df),
-      lm = EventLandmark.site(island, env.block);
+      lm = env.church === false ? null : EventLandmark.site(island, env.block);
     if (lk.extras.has('cane'))
       for (const l of island.lamps) add(l.x, l.y, l.x + l.y + 1.3, CANE_EXT, pt => drawCandyCane(pt, P, T, l));
     if (lm && lk.extras.has('cathedral')) {

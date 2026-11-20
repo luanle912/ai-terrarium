@@ -23,7 +23,9 @@ const each = (i, o) => {
   Object.assign(a, { status: 'idle', idleSpot: k, seated: false, sleeping: false, moving: false, path: [],
     goalKey: 'idle' + k, x: sp.pt[0], y: sp.pt[1], actNow: sp.act, idleT: 0, idleFor: 1e9 })
   held = k
-  const doc = LayoutDefault.make()
+  // the user's own document (GĐ2 Task 7: the game places no event piece in it) holds the event's pieces itself, so
+  // its spots are the default's but the bench's (the big tree's spot, the last, goes with the tree)
+  const doc = LayoutDefault.make({ events: ['christmas'] })
   doc.items = doc.items.filter(it => it.d !== 'bench')
   LayoutSync.start(o, { adopt, fetch: async () => null, warn: m => warned.push(m) })
   if (!LayoutSync.use(o, doc, 1)) throw new Error('the layout was not adopted: ' + warned.join('; '))

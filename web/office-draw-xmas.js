@@ -7,12 +7,13 @@ import { BIG_TREE_BULBS, BIG_TREE_EXT, BIG_TREE_TOP, drawBigTree } from './islan
 import { PAVILION, night } from './island-art.js';
 import { KENNEL } from './office-draw-doghouse.js';
 import { DOORS, WALLS } from './office-instances.js';
-import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC } from './office-scene.js';
+import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
 import { ItemPaint } from './item-paint.js';
 import { SceneHooks } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 
 const EMPTY = Object.freeze([]);
 export const BULB = ['#ff5a66', '#ffd166', '#5fd27a', '#5ec8ff'];
@@ -290,7 +291,8 @@ export const treeNight = (c, dfB) => night(c, 1 - (1 - dfB / 10) * 0.45);
 // The big tree stands indoors, in the middle of the crossing of the two corridors (EventLogic.TREE_AT).
 const TREE = EventLogic.TREE_AT,
   [TL, TU, TR, TD] = BIG_TREE_EXT;
-let TX, TY;
+// TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands)
+let TX, TY, TREE_HERE;
 // Everything above that stands on the scene, worked out at load and again for each scene adopt() takes.
 function place() {
   layStrings();
@@ -298,6 +300,7 @@ function place() {
   placeDesks();
   WREATHS = DOORS.map(wreathOf);
   [TX, TY] = P(TREE[0], TREE[1], 0).map(Math.round);
+  TREE_HERE = SceneLayout.stands(currentScene(), 'event.big-tree');
 }
 place();
 SceneHooks.onBuilt(place);
@@ -335,7 +338,7 @@ mixin(
     // landmark. G.look says what, the big tree's presents too (build('gifts')).
     xmasItems(G, items) {
       const look = G.look;
-      if (look.extras.has('tree.big'))
+      if (TREE_HERE && look.extras.has('tree.big'))
         items.push({ z: TREE[0] + TREE[1] + 0.02, f: () => this.xmasTree(G, look.build('gifts')), node: TREE });
       for (const s of STRINGS) {
         const fs = s.z === null ? EMPTY : Paint.overlaysOf(s.label, look);

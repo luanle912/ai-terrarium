@@ -102,9 +102,14 @@ const CASES = {
     return { who: a.id, cell: c }
   },
   // standers while the event comes and goes (its build, with the big tree's cells taken, adopted without
-  // layoutAdopted); one put on a cell the tree takes
+  // layoutAdopted); one put on a cell the tree takes. The document is the user's own (GĐ2 Task 7: the game places no
+  // event piece in it), so it holds the big tree itself, hidden while the event is off.
   xmas(o) {
-    adopt(o, noDesks)
+    const { LayoutDefault } = loadWeb('layout-default')
+    adopt(o, doc => {
+      noDesks(doc)
+      doc.items.push(...LayoutDefault.eventItems('christmas').filter(it => it.d === 'event.big-tree'))
+    })
     for (const a of o.agents) busy(a)
     const { EventLogic } = loadWeb('event-logic'), stand = S().currentScene().stand
     const T = stand.map(p => p.tile.join(',')).find(k => EventLogic.TREE_CELLS.includes(k)), a = owners(o)[0]

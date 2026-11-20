@@ -7,8 +7,18 @@
 //   SceneLayout.build()           a new build of it with the current events (a Built, web/layout-build.js; the page
 //                                 adopts its legacy view)
 //   SceneLayout.built()           the last build made here
-//   SceneLayout.use(doc)          takes doc as the document and returns its build (a doc whose build throws is not
-//                                 taken: the default is, and the build's first issue is { code: 'build.failed' })
+//   SceneLayout.use(doc, own)     takes doc as the document and returns its build (a doc whose build throws is not
+//                                 taken: the default is, and the build's first issue is { code: 'build.failed' });
+//                                 own: doc is the user's own (take() passes it for the server's document)
+//   SceneLayout.own()             whether the document is the user's own (the server's), not the untouched default:
+//                                 then the event's pieces stand only as its items, and nothing is reserved by name
+//                                 (LayoutBuild's `own`; spec 10, 12.2)
+//   SceneLayout.stands(scene, d)  whether `scene` shows the event piece of definition d ('event.big-tree',
+//                                 'block.church') while the look has it: a user's own scene only where it stands as an
+//                                 item, any other (the default, a scene from elsewhere) as today. Once per scene.
+//   SceneLayout.eventCells(scene) the cells the event's pieces take in `scene` (a Set; once per scene): by name in
+//                                 the default and in a scene from elsewhere, the standing event items' masks in a
+//                                 user's own
 //   SceneLayout.events()          the events the scene is built with now
 //   SceneLayout.take(doc)         use() for a document from elsewhere: { built, why } (below)
 //   SceneLayout.sceneFor(scene, events)  the legacy scene to adopt instead of `scene` so that it has `events` on, or
@@ -43,13 +53,15 @@ import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 
 let doc = null,
+  own = false,
   events = [],
   last = null;
 // legacy scene -> { doc, grid, draw } or { base: the scene from elsewhere it is a copy of }, and the events it has on;
 // a scene from elsewhere -> the draw order made for it
 const made = new WeakMap(),
   foreign = new WeakMap(),
-  stands = new WeakMap();
+  stands = new WeakMap(),
+  pieces = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
 // A scene from elsewhere: who may stand where, as flags on a grid of its own (BuildGrid's FLOOR and PERSON) read from
@@ -78,15 +90,18 @@ const standParts = L => ({
 // while the event is on (LayoutBuild, LayoutDefault.eventItems).
 // A document whose build throws is not shown: the default (with the events' pieces) is built instead, and the failure
 // is the first issue of that build (web/layout-sync.js tells it once). The page never stops on a document.
-function build(d, on) {
+// A user's own document (mine) is built as such (LayoutBuild's `own`); the default standing in for one that throws is
+// not.
+function build(d, on, mine) {
   try {
-    last = LayoutBuild.build(d, { events: on });
+    last = LayoutBuild.build(d, { events: on, own: mine });
   } catch (e) {
     d = LayoutDefault.make();
+    mine = false;
     last = LayoutBuild.build(d, { events: on });
     last.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
-  made.set(last.legacy, { doc: d, ev: keyOf(on), grid: last.grid, draw: last.draw });
+  made.set(last.legacy, { doc: d, own: mine, ev: keyOf(on), grid: last.grid, draw: last.draw });
   return last;
 }
 // A scene from elsewhere with the events on: its own copy (what it shares stays shared), the events' cells taken as
@@ -102,29 +117,57 @@ function copyWith(base, on) {
   return copy;
 }
 
-// The items with those the events (a key of keyOf) place themselves, as LayoutBuild's place() adds them: after the
-// document's, those of a definition or id it already has left out.
+// The items with those the events (a key of keyOf) place themselves, as LayoutBuild's place() adds them
+// (LayoutBuild.eventAdds): after the document's, those of a definition it already has left out.
 function withEvents(items, ev) {
   if (!ev) return items;
-  const ds = new Set(items.map(p => p.def.id)),
-    ids = new Set(items.map(p => p.it.id));
-  const added = ev
-    .split(',')
-    .flatMap(e => LayoutDefault.eventItems(e))
-    .filter(it => !ds.has(it.d) && !ids.has(it.id))
-    .map(it => ({ it, def: Catalog.get(it.d) }));
+  const added = LayoutBuild.eventAdds(
+    items.map(p => p.it),
+    ev.split(','),
+  ).map(it => ({ it, def: Catalog.get(it.d) }));
   return [...items, ...added.filter(p => p.def)];
+}
+// The event's pieces in a scene: { has: the definitions standing, cells }, once per scene.
+const TODAY_CELLS = [...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF];
+function piecesOf(L) {
+  if (!pieces.has(L)) {
+    const mine = (L.items || []).filter(p => p.def.event);
+    pieces.set(
+      L,
+      L.own
+        ? {
+            has: new Set(mine.map(p => p.def.id)),
+            cells: new Set(
+              mine.flatMap(({ it, def }) =>
+                Catalog.footprint(def, it.f)
+                  .cells.filter(c => c[2] === '#')
+                  .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
+              ),
+            ),
+          }
+        : { has: null, cells: new Set(TODAY_CELLS) },
+    );
+  }
+  return pieces.get(L);
 }
 
 export const SceneLayout = {
   doc: () => doc || (doc = LayoutDefault.make()),
-  build: () => build(SceneLayout.doc(), events),
+  build: () => build(SceneLayout.doc(), events, own),
   built: () => last,
-  use(next) {
-    const b = build(next, events);
-    doc = made.get(b.legacy).doc;
+  use(next, mine = false) {
+    const b = build(next, events, !!mine),
+      o = made.get(b.legacy);
+    doc = o.doc;
+    own = o.own;
     return b;
   },
+  own: () => own,
+  stands(scene, d) {
+    const has = piecesOf(scene.legacy || scene).has;
+    return !has || has.has(d);
+  },
+  eventCells: scene => piecesOf(scene.legacy || scene).cells,
   events: () => events.slice(),
   // A document from elsewhere (the server's: web/layout-sync.js), brought up to this version and checked first:
   // { built, why } with why null when it is shown, else why the default (with the events' pieces) is shown instead.
@@ -135,7 +178,7 @@ export const SceneLayout = {
     if (m.error) return instead(m.error);
     const c = LayoutSchema.clean(m.doc);
     if (!c.ok) return instead(c.errors[0]);
-    const built = SceneLayout.use(c.doc),
+    const built = SceneLayout.use(c.doc, true),
       failed = built.issues.find(i => i.code === 'build.failed');
     return { built, why: failed ? failed.why : null };
   },
@@ -187,6 +230,6 @@ export const SceneLayout = {
       k = keyOf(on);
     events = on.slice();
     if (o ? o.ev === k : !k) return null;
-    return o && o.doc ? build(o.doc, events).legacy : copyWith(o ? o.base : scene, events);
+    return o && o.doc ? build(o.doc, events, o.own).legacy : copyWith(o ? o.base : scene, events);
   },
 };

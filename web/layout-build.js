@@ -1,7 +1,14 @@
-// LayoutBuild.build(layout, { events }) -> Built (docs/specs/2026-11-20-island-builder-design.md §5.2): the scene a
-// layout document (web/layout-schema.js) describes. Pure: no DOM, no canvas, no React; every call builds new objects.
+// LayoutBuild.build(layout, { events, own }) -> Built (docs/specs/2026-11-20-island-builder-design.md §5.2): the scene
+// a layout document (web/layout-schema.js) describes. Pure: no DOM, no canvas, no React; every call builds new objects.
 // `events` are the events on (['christmas']): an event is an input of the build (spec 5.3), so its items stand and its
 // cells are taken only in a build made with it, and turning it on or off is a new build, never a rewrite in place.
+// `own`: the document is the user's own (the server's, web/scene-layout.js own()), not the untouched default (spec 10,
+// 12.2). The default gets today's event: the build adds the event's pieces (LayoutDefault.eventItems) and takes their
+// cells by name (EventLogic.TREE_CELLS, EventLandmark.take). A user's own document gets nothing by itself: an event
+// item it holds stands, and blocks its mask's cells like any item, only while its event is on; while it is off the
+// item is in `hidden` and its cells are walked over.
+//   hidden  [{ id, d, cells }]: the document's event items whose event is off: not built, blocking nothing, their
+//           cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
 //   rev     { all, land, shell, items, nav }: this build's number (phase 1 bumps every part on every build)
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
@@ -141,12 +148,16 @@ function doorOf(items, issues) {
 // Blocks whose ground their own logic works out (web/build-spots.js: SMOKE, WC, DOG_HOUSES, BEARS), not their masks.
 const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
 // The cells an item's mask takes ('#'), as keys: none for a hidden item, a wall-mounted one, scenery (part of the
-// land), an event's piece (the event's own cells are reserved by name, see build) or a block of OWN.
-function solidOf({ it, def }) {
-  if (def.block !== 'mask' || it.hide || it.at || def.event || def.layer === 'scenery' || OWN.has(def.id)) return [];
-  return Catalog.footprint(def, it.f)
-    .cells.filter(c => c[2] === '#')
+// land), a block of OWN, or an event's piece in the default (whose cells the event reserves by name, see build); in a
+// user's own document (own) an event's piece standing blocks its mask like any item.
+const cellsOf = (it, def, ok) =>
+  Catalog.footprint(def, it.f)
+    .cells.filter(c => ok(c[2]))
     .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy));
+function solidOf({ it, def }, own) {
+  if (def.block !== 'mask' || it.hide || it.at || def.layer === 'scenery' || OWN.has(def.id)) return [];
+  if (def.event && !own) return [];
+  return cellsOf(it, def, c => c === '#');
 }
 // The order today's code filled BLOCK in, after the desks: the shelf, the pots, the leftover
 // cell at 26,13, the kitchen row, the bar (column by column) and the sofa's back row. BLOCK is only ever asked has();
@@ -159,32 +170,48 @@ function todayOrder(W) {
   return out;
 }
 
-// The document's items with their definitions, then the items of each event on that it has none of (by definition:
-// the big tree and the cathedral, LayoutDefault.eventItems): a document never holds them, an event is an input of the
-// build. An item of an event stands only while that event is on.
-function place(layout, on, issues) {
-  const out = [],
-    ds = new Set(layout.items.map(it => it.d)),
-    ids = new Set(layout.items.map(it => it.id)),
-    added = [...on].flatMap(e => LayoutDefault.eventItems(e)).filter(it => !ds.has(it.d) && !ids.has(it.id));
-  for (const it of [...layout.items, ...added]) {
+// The items the events on place themselves in the default (LayoutDefault.eventItems: the big tree and the cathedral),
+// after the document's items `docs` ({ id, d }): those of a definition the document already has left out. One whose id
+// the document gives an item of another definition is added under a fresh id (its id with .2, .3, ...), so byId
+// keeps both. (scene-layout.js adds them so too, for a scene from elsewhere.)
+function eventAdds(docs, on) {
+  const ds = new Set(docs.map(it => it.d)),
+    ids = new Set(docs.map(it => it.id)),
+    out = [];
+  for (const it of [...on].flatMap(e => LayoutDefault.eventItems(e))) {
+    if (ds.has(it.d)) continue;
+    let id = it.id;
+    for (let n = 2; ids.has(id); n++) id = it.id + '.' + n;
+    ids.add(id);
+    out.push(id === it.id ? it : { ...it, id });
+  }
+  return out;
+}
+// The document's items with their definitions, then (the default only, not own) the items the events on place
+// themselves (eventAdds): the default document never holds them, an event is an input of the build. An item of an
+// event stands only while that event is on; one the document holds while its event is off goes to `hidden`.
+function place(layout, on, issues, own, hidden) {
+  const out = [];
+  for (const it of [...layout.items, ...(own ? [] : eventAdds(layout.items, on))]) {
     const def = Catalog.get(it.d);
     if (!def) issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
     else if (!def.event || on.has(def.event)) out.push({ it, def });
+    else hidden.push({ id: it.id, d: it.d, cells: it.at ? [] : cellsOf(it, def, c => c !== '.') });
   }
   return out;
 }
 
-function build(layout, { events } = {}) {
+function build(layout, { events, own = false } = {}) {
   const on = new Set(events || []),
-    issues = [];
+    issues = [],
+    hidden = [];
   // Only the medium island is built until phase 4a: a document of another size is built as a medium one (the page
   // never stops on a size a later version wrote), the document itself left as it is.
   if (layout.size !== 'm') {
     issues.push({ code: 'size', id: null, why: `size ${layout.size} is built as the medium island in this version` });
     layout = { ...layout, size: 'm' };
   }
-  const items = place(layout, on, issues);
+  const items = place(layout, on, issues, own, hidden);
   const frame = LayoutFrame.of(layout.size);
   const { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = BuildLand.make(layout, items, issues);
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
@@ -204,10 +231,11 @@ function build(layout, { events } = {}) {
   SMOKE.shut.forEach(e => shell.EDGE.add(e));
   // Where people may stand: the walking grid over the island, read back as today's sets.
   const grid = BuildGrid.make(ISLAND.bounds),
-    solid = items.flatMap(solidOf);
-  // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground (by name: its items
-  // need not be in the document): nobody walks over them, and the dogs and critters keep off the cathedral.
-  const xmas = on.has('christmas'),
+    solid = items.flatMap(p => solidOf(p, own));
+  // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground in the default (by
+  // name: its items are not in the document): nobody walks over them, and the dogs and critters keep off the
+  // cathedral. A user's own document takes only what its own event items' masks take (solid, above).
+  const xmas = !own && on.has('christmas'),
     tree = xmas ? EventLogic.TREE_CELLS : [];
   const LAWN_WALK_ALL = BuildGrid.walk(grid, {
     floors: layout.floors,
@@ -221,7 +249,7 @@ function build(layout, { events } = {}) {
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: xmas ? EventLandmark.WALK_OFF : [] });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
-  const BLOCK = grid.keys([...desks.flatMap(solidOf), ...todayOrder(W), ...solid, ...tree], blocked);
+  const BLOCK = grid.keys([...desks.flatMap(p => solidOf(p)), ...todayOrder(W), ...solid, ...tree], blocked);
   // The lawn the Christmas landmark stands on (web/event-landmark.js): the very collections people and dogs path over.
   const EVENT_LAND = {
     walk: LAWN_WALK,
@@ -232,6 +260,12 @@ function build(layout, { events } = {}) {
   if (xmas) EventLandmark.take(EVENT_LAND);
   for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
   for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
+  // The spot beside the big tree (EventIdle's 'gift', the last) is the tree's: a user's own document with no big tree
+  // (standing or hidden: the spots stay the same whichever way the event turns) has none.
+  if (own && ![...items, ...hidden].some(p => (p.def ? p.def.id : p.d) === 'event.big-tree')) {
+    const E = places.EVENT_IDLE;
+    places.EVENT_IDLE = { ...E, spots: E.spots.filter(s => s.act !== 'gift') };
+  }
   const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
   const props = BuildSpots.props(items, blocks.extra),
     seats = BuildSpots.seats(items);
@@ -274,6 +308,8 @@ function build(layout, { events } = {}) {
   Object.defineProperty(legacy, 'stand', { value: stand });
   // the holiday's trees, for SeasonIsland.holidayTrees through the scene (web/office-draw.js, web/office-instances.js)
   Object.defineProperty(legacy, 'holiday', { value: HOLIDAY });
+  // whether the document is the user's own: then the event's pieces stand only as its items (SceneLayout.stands)
+  Object.defineProperty(legacy, 'own', { value: own });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },
@@ -291,6 +327,7 @@ function build(layout, { events } = {}) {
     props,
     draw,
     issues,
+    hidden,
     legacy,
   };
 }
@@ -336,4 +373,4 @@ export function buildLegacy(edit = {}) {
   return build(doc).legacy;
 }
 
-export const LayoutBuild = { build, zoner };
+export const LayoutBuild = { build, zoner, eventAdds };

@@ -2,17 +2,17 @@
 // §5.7, D4; what changed is web/look-change.js). frame() compares the Look with the last one it saw, one comparison a
 // frame, and calls onLook once when its key changes.
 import { EventIdle } from './event-idle.js';
-import { EventLandmark } from './event-landmark.js';
-import { EventLogic } from './event-logic.js';
 import { LookChange } from './look-change.js';
 import { SeasonLogic } from './season-logic.js';
-import { IDLE_SPOTS } from './office-scene.js';
+import { IDLE_SPOTS, currentScene } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { memoScene } from './scene-hooks.js';
 
-// The cells the event takes out of the walkable ones (the big tree's, the cathedral's; once per scene), and how long
-// the snow it brought takes to melt when it ends (D4).
-const eventCells = memoScene(() => new Set([...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF])),
+// The cells the event takes out of the walkable ones (the big tree's, the cathedral's, or in a user's own layout its
+// event items' own: SceneLayout.eventCells; once per scene), and how long the snow it brought takes to melt when it
+// ends (D4).
+const eventCells = memoScene(() => SceneLayout.eventCells(currentScene())),
   MELT_MS = 10_000;
 
 mixin(

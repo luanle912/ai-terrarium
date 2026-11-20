@@ -7,6 +7,7 @@ import { SeasonIsland } from './season-island.js';
 import { EXIT } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 import { FH, FLOOR_Z, H, ISLAND, LH, LW, OX, OY, P, PG, STAIRS, W, currentScene } from './office-scene.js';
 import { isCold, officeG, shade } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -196,7 +197,15 @@ mixin(
         // let the browser drop the old bake's canvases now rather than at the next collection
         if (ic) for (const c of [ic.img, ...ic.props.map(p => p.img)]) c.width = c.height = 0;
         const frame = { LW, LH, OX, OY },
-          light = { df: dfB / 10, snow: snB / 10, season, block: { W, H }, look };
+          // church: the bake paints the cathedral (while the look has it) unless a user's own layout holds none
+          light = {
+            df: dfB / 10,
+            snow: snB / 10,
+            season,
+            block: { W, H },
+            look,
+            church: SceneLayout.stands(of, 'block.church'),
+          };
         this.islandCache = {
           img: SkyRender.renderIsland(ISLAND, frame, k, light),
           props: SkyRender.renderProps(ISLAND, frame, k, light),

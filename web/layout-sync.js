@@ -28,7 +28,8 @@ const say = (s, rev, text) => {
 // document shown before is built and adopted again (null returned).
 function use(host, doc, rev = 'debug') {
   const s = host.layoutSync,
-    keep = SceneLayout.doc();
+    keep = SceneLayout.doc(),
+    mine = SceneLayout.own();
   try {
     const r = SceneLayout.take(doc);
     if (r.why) say(s, rev, `not used (${r.why}); the default island stands in`);
@@ -39,7 +40,7 @@ function use(host, doc, rev = 'debug') {
   } catch (e) {
     say(s, rev, `not adopted (${(e && e.message) || e}); the island stays as it was`);
     try {
-      s.adopt(SceneLayout.use(keep).legacy);
+      s.adopt(SceneLayout.use(keep, mine).legacy);
       if (host.layoutAdopted) host.layoutAdopted();
     } catch (e2) {}
     return null;

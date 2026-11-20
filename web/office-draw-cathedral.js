@@ -7,13 +7,15 @@ import { stamp } from './island-art.js';
 import { CATHEDRAL_EXT, cathedralLights } from './island-art-cathedral.js';
 import { LADY_EXT, yardLights } from './island-art-cathedral-yard.js';
 import { drawString, glowSprite, litStar } from './office-draw-xmas.js';
-import { H, ISLAND, PG, W } from './office-scene.js';
+import { H, ISLAND, PG, W, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { SceneHooks } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 
 // Where the bake put the two sprites (web/sky-island.js): the same site, or none (HERE) on an island without room for
-// it. HERE and the sprites' corners in scene px are the current scene's (place, below).
+// it or in a user's own layout that holds no cathedral (SceneLayout.stands). HERE and the sprites' corners in scene px
+// are the current scene's (place, below).
 const SITE = EventLandmark.SITE,
   corner = (tile, ext) => {
     const [x, y] = PG(tile[0] + 0.5, tile[1] + 0.5, 0);
@@ -27,7 +29,7 @@ const SITE = EventLandmark.SITE,
   [MX, MY, MW, MH] = YARD.manger;
 let HERE, CX, CY, LX, LY, lit;
 function place() {
-  HERE = EventLandmark.site(ISLAND, { W, H });
+  HERE = SceneLayout.stands(currentScene(), 'block.church') && EventLandmark.site(ISLAND, { W, H });
   [CX, CY] = corner(SITE.at, CATHEDRAL_EXT);
   [LX, LY] = corner(SITE.lady, LADY_EXT);
   lit = null;
