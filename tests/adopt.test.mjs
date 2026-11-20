@@ -7,7 +7,7 @@ import { loadI18n } from './load-i18n.mjs'
 import { snapshotScene } from './scene-snapshot.mjs'
 
 // web/office-scene.js is a facade: its layout exports are `let` bindings that adopt(scene) reassigns, and
-// web/scene-legacy.js builds today's layout in one function. Importers see an adopted scene through live bindings.
+// buildLegacy() (web/layout-build.js) builds today's layout from the default document. Importers see an adopted scene through live bindings.
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null }

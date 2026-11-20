@@ -1,7 +1,7 @@
 // A layout unlike today's in every way phase 2 will allow, for the tests that adopt one at runtime
 // (tests/adopt-diff.test.mjs, tests/adopt-poison.test.mjs). It changes the layout's inputs and lets
-// buildLegacy (web/scene-legacy.js) work out the rest, so the scene stays whole: the blocked cells follow the desks,
-// the lawn and the dogs' places follow the decor.
+// buildLegacy (web/layout-build.js: the default document, edited, then built) work out the rest, so the scene stays
+// whole: the blocked cells follow the desks, the lawn and the dogs' places follow the decor.
 //   - four desks move one tile east: the back right desk of each zone (x 5 -> 6, still inside its zone);
 //   - 16 desks more, 32 in all: in each zone one between the left and right desk of both rows (x 3), counted in the
 //     zone; four in the corridor between the left and right zones (x 8), four in the one between the back and front
@@ -36,5 +36,5 @@ export const EDIT = {
   door: d => ({ tile: [d.tile[0], d.tile[1] + 1], pt: [d.pt[0], d.pt[1] + 1] }),
 }
 
-// The perturbed layout: buildLegacy (web/scene-legacy.js) with EDIT. A new build on every call.
+// The perturbed layout: buildLegacy (web/layout-build.js) with EDIT. A new build on every call.
 export const perturb = buildLegacy => buildLegacy(EDIT)

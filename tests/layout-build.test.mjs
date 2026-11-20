@@ -1,7 +1,7 @@
 // LayoutBuild.build (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 6): the scene worked out from a layout
-// document. Group by group its legacy keys come from the layout (DERIVED); the others still come from today's
-// generators (buildLegacy, web/scene-legacy.js). Either way the default layout builds exactly the scene the phase-0
-// fixture froze, insertion order included (Review Focus 2: Sets and Arrays are compared as lists, never sorted).
+// document. Group by group its legacy keys came from the layout (DERIVED; since Task 7 every key does, and
+// buildLegacy() in web/layout-build.js is the default document's build). The default layout builds exactly the
+// scene the phase-0 fixture froze, insertion order included (Review Focus 2: Sets and Arrays are compared as lists, never sorted).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

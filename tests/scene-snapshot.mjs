@@ -10,7 +10,7 @@ export const NOT_DATA = new Set([
   'adopt', 'currentScene',
 ])
 // Functions the fixture froze in `skipped` that the facade no longer exports: addV and addH (phase 1 kept them only
-// inside buildLegacy, web/scene-legacy.js, the one place that adds wall segments). Listed so the frozen fixture stays.
+// inside buildLegacy, then in web/scene-legacy.js, now gone: the walls come from the layout document). Listed so the frozen fixture stays.
 export const RETIRED = ['addH', 'addV']
 
 // Functions are skipped (their names go to `skipped`); NaN and the infinities become strings; Set and Map keep order.
