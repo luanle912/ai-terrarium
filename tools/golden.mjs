@@ -3,9 +3,10 @@
 // a headless Chrome of its own, against this checkout's server on a free port with an empty HOME and no hub. Each
 // scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
 // and every request but the page's own GETs (and React and the fonts it loads) failed. --record writes each scene's
-// canvas, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into <dir> (keep it out of
-// the repo); --check draws them again and compares pixels: it writes a diff image (red where they differ) and the
-// count of differing pixels for each one that differs, under <dir>/diff, and exits 1. --tolerance 2/255,0.1: a pixel
+// canvas, its two sky canvases, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into
+// <dir> (keep it out of the repo; an existing <dir> must be empty or one this tool wrote); --check draws them again
+// and compares pixels: it writes a diff image (red where they differ) and the count of differing pixels for each one
+// that differs, under <dir>/diff, and exits 1. --tolerance 2/255,0.1: a pixel
 // differs only when a channel is off by more than 2, and an image passes with at most 0.1 % of its pixels differing.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -15,7 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { page, sleep, freezeClock } from './cdp.mjs'
-import { SCENES, STEPS, DT, sceneName, startOf, mulberry32, runScene } from '../tests/scene-oplog.mjs'
+import { SCENES, sceneName, sceneOptions, startOf, mulberry32, runScene } from '../tests/scene-oplog.mjs'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const ROOT = new URL('..', import.meta.url).pathname
@@ -36,9 +37,15 @@ function options(argv) {
     } else throw new Error('unknown option ' + k)
   }
   if (!o.mode || !o.dir) throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> [--tolerance ..]')
-  if (o.dir.startsWith(ROOT)) throw new Error('keep the golden images out of the repo: ' + o.dir)
-  if (o.mode === 'check' && !fs.existsSync(path.join(o.dir, 'hashes.json')))
-    throw new Error('no hashes.json in ' + o.dir)
+  if (fs.existsSync(o.dir)) o.dir = fs.realpathSync(o.dir)
+  if ((o.dir + '/').startsWith(ROOT)) throw new Error('keep the golden images out of the repo: ' + o.dir)
+  const home = fs.realpathSync(os.homedir()), under = path.relative(home, o.dir)
+  if (under && !under.startsWith('..') && /^\.claude/.test(under.split(path.sep)[0]))
+    throw new Error('not under ~/.claude*: ' + o.dir)
+  const ours = fs.existsSync(path.join(o.dir, 'hashes.json'))
+  if (o.mode === 'check' && !ours) throw new Error('no hashes.json in ' + o.dir)
+  if (o.mode === 'record' && !ours && fs.existsSync(o.dir) && fs.readdirSync(o.dir).length)
+    throw new Error('not empty and not a golden directory (no hashes.json): ' + o.dir)
   return o
 }
 
@@ -113,16 +120,29 @@ async function until(what, ok, ms = 20000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await ok().catch(() => false)) return
   throw new Error('timed out waiting for ' + what)
 }
-function start(cmd, argv, env) {
-  const p = spawn(cmd, argv, { env, stdio: 'ignore' })
-  p.done = new Promise(r => p.once('exit', r))
+// Started processes: killed by their own PID (Chrome, detached, by its process group: the PID negated), never by name.
+const started = []
+function start(cmd, argv, env, group = false) {
+  const p = spawn(cmd, argv, { env, stdio: 'ignore', detached: group })
+  p.group = group
+  p.done = new Promise(r => p.once('exit', r).once('error', e => { p.failed = e; r() }))
+  if (p.pid) started.push(p)
   return p
 }
-async function stop(p) {
-  if (!p || p.exitCode !== null || p.signalCode !== null) return
-  process.kill(p.pid, 'SIGTERM')
-  await Promise.race([p.done, sleep(5000)])
-  if (p.exitCode === null && p.signalCode === null) { process.kill(p.pid, 'SIGKILL'); await p.done }
+const running = p => p.pid && !p.failed && p.exitCode === null && p.signalCode === null
+const kill = (p, sig) => { try { process.kill(p.group ? -p.pid : p.pid, sig) } catch {} }
+let tmp = null
+// One cleanup for every way out: the processes started here and the temp dir, nothing else.
+async function cleanup() {
+  for (const p of started.filter(running)) kill(p, 'SIGTERM')
+  await Promise.race([Promise.all(started.map(p => p.done)), sleep(5000)])
+  cleanupNow()
+}
+function cleanupNow() {
+  for (const p of started.filter(running)) kill(p, 'SIGKILL')
+  // Chrome's helpers may still be closing files in its profile for a moment
+  try { if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch {}
+  if (tmp && !fs.existsSync(tmp)) tmp = null
 }
 
 // One scene on a fresh page, as in node: runScene on a canvas of its own, as wide as the scene (k = 2 on the 2×
@@ -130,14 +150,16 @@ async function stop(p) {
 const sceneScript = s => `(async () => {
   await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
   await document.fonts.ready
-  const { ClaudeOffice } = await import('/web/office.js'), { LW } = await import('/web/office-scene.js')
-  const cv = document.createElement('canvas')
-  Object.defineProperty(cv, 'clientWidth', { value: LW })
+  const { ClaudeOffice } = await import('/web/office.js'), { LW, LH } = await import('/web/office-scene.js')
+  const { EventCritters } = await import('/web/event-critters.js'), make = () => document.createElement('canvas')
+  const cv = { scene: make(), back: make(), front: make() }
+  Object.defineProperty(cv.scene, 'clientWidth', { value: LW })
   __clock.set(${startOf(s.at)})
   Math.random = (${mulberry32})(${s.seed})
-  const o = (${runScene})(ClaudeOffice, cv, __clock, { agents: ${s.agents}, steps: ${STEPS}, dt: ${DT} })
+  const opts = { ...${JSON.stringify(sceneOptions(s))}, LW, LH, flyNow: EventCritters.flyNow }
+  const o = (${runScene})(ClaudeOffice, cv, __clock, opts)
   const png = c => c.toDataURL('image/png'), ic = o.islandCache
-  return { scene: png(cv), island: png(ic.img),
+  return { scene: png(cv.scene), back: png(cv.back), front: png(cv.front), island: png(ic.img),
     props: ic.props.map(p => ({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, png: png(p.img) })) }
 })()`
 // Before the page's own scripts: the clock, the seed and the weather switched off; and the page's own ClaudeOffice
@@ -175,7 +197,7 @@ async function drawScenes(url, cdpPort) {
       if (ex) throw new Error(`${sceneName(s)}: ${ex.exception?.description || ex.text}`)
       const dec = u => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64'), v = r.result.value
       const props = v.props.map(q => ({ ...q, png: dec(q.png) }))
-      out[sceneName(s)] = { scene: dec(v.scene), island: dec(v.island), props }
+      out[sceneName(s)] = { scene: dec(v.scene), back: dec(v.back), front: dec(v.front), island: dec(v.island), props }
       process.stdout.write('.')
     }
     process.stdout.write('\n')
@@ -188,13 +210,15 @@ async function drawScenes(url, cdpPort) {
 }
 
 // Each scene's images as [name, png buffer], in a fixed order.
-const imagesOf = shot => [['scene', shot.scene], ['island', shot.island],
+const imagesOf = shot => [['scene', shot.scene], ['back', shot.back], ['front', shot.front], ['island', shot.island],
   ...shot.props.map((q, i) => [`props/${String(i).padStart(3, '0')}-${q.x},${q.y}`, q.png])]
 
 function record(dir, shots) {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
   const hashes = { commit, scenes: {} }
-  fs.rmSync(dir, { recursive: true, force: true })
+  // only what this tool wrote before: its hashes.json, its diff/ and its scene directories
+  for (const f of ['hashes.json', 'diff', ...SCENES.map(sceneName)])
+    fs.rmSync(path.join(dir, f), { recursive: true, force: true })
   for (const [name, shot] of Object.entries(shots)) {
     hashes.scenes[name] = {}
     for (const [img, png] of imagesOf(shot)) {
@@ -239,26 +263,33 @@ function check(dir, shots, tol) {
 
 let o
 try { o = options(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exit(2) }
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'terrarium-golden-'))
-let server, chrome, ok = false
+process.on('exit', cleanupNow)
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => cleanup().then(() => process.exit(130)))
+for (const ev of ['uncaughtException', 'unhandledRejection'])
+  process.on(ev, e => { console.error(e?.message || e); cleanup().then(() => process.exit(1)) })
+tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'terrarium-golden-'))
+let ok = false
 try {
-  const [port, cdpPort] = [await freePort(), await freePort()]
-  fs.mkdirSync(path.join(tmp, 'home'))
-  server = start(process.execPath, [path.join(ROOT, 'server.js')],
-    { ...process.env, PORT: String(port), HOME: path.join(tmp, 'home'), TERRARIUM_HUB: 'http://127.0.0.1:9' })
-  chrome = start(CHROME, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${tmp}/chrome`,
+  if (!fs.existsSync(CHROME)) throw new Error('no Chrome at ' + CHROME)
+  const [port, cdpPort] = [await freePort(), await freePort()], home = path.join(tmp, 'home')
+  fs.mkdirSync(path.join(home, '.claude', 'projects'), { recursive: true })
+  // Only what they need from this environment: nothing inherited can point them at real sessions or a real hub.
+  const base = { PATH: process.env.PATH, HOME: home, TMPDIR: tmp }
+  const server = start(process.execPath, [path.join(ROOT, 'server.js')], { ...base, PORT: String(port),
+    TERRARIUM_HUB: 'http://127.0.0.1:9', CLAUDE_DIR: path.join(home, '.claude', 'projects') })
+  const chrome = start(CHROME, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${tmp}/chrome`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
-    '--disable-gpu', '--force-color-profile=srgb', '--hide-scrollbars', 'about:blank'], process.env)
+    '--use-mock-keychain', '--password-store=basic', '--disable-gpu', '--force-color-profile=srgb',
+    '--hide-scrollbars', 'about:blank'], base, true)
   console.log(`server pid ${server.pid} on port ${port}, chrome pid ${chrome.pid} on port ${cdpPort}`)
   const url = `http://localhost:${port}/`
-  await until('the server', async () => (await fetch(url)).ok)
-  const shots = await drawScenes(url, cdpPort)
+  const gone = p => p.done.then(() => { throw new Error(`${p.spawnfile} stopped: ${p.failed?.message || p.exitCode}`) })
+  await Promise.race([until('the server', async () => (await fetch(url)).ok), gone(server)])
+  const shots = await Promise.race([drawScenes(url, cdpPort), gone(server), gone(chrome)])
   ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol)
 } catch (e) {
   console.error(e.message)
 } finally {
-  await stop(chrome)
-  await stop(server)
-  fs.rmSync(tmp, { recursive: true, force: true })
+  await cleanup()
 }
 process.exit(ok ? 0 : 1)

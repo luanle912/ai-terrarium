@@ -15,8 +15,8 @@ const got = {}
 const queue = [...SCENES]
 await Promise.all([1, 2, 3, 4].map(async () => {
   for (let s; (s = queue.shift());) {
-    const { hash, count, bakes } = await recordInWorker(s)
-    got[sceneName(s)] = { at: s.at, agents: s.agents, seed: s.seed, hash, count, bakes }
+    const { hash, count, sky, bakes } = await recordInWorker(s)
+    got[sceneName(s)] = { at: s.at, agents: s.agents, seed: s.seed, sleigh: s.sleigh, hash, count, sky, bakes }
   }
 }))
 const scenes = Object.fromEntries(SCENES.map(s => [sceneName(s), got[sceneName(s)]]))

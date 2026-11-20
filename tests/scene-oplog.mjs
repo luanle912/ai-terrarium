@@ -9,12 +9,18 @@ import { loadI18n } from './load-i18n.mjs'
 import { clockShim } from '../tools/cdp.mjs'
 
 // 6 moments × {0, 16} agents. A scene is drawn at `at`; the simulation runs in the STEPS × DT seconds before it.
+// On Christmas Eve Santa's sleigh is sent off at step FLY (as window.__sleigh does), so when the scene is drawn it is
+// halfway across the sky with its first present falling (the event draws 20 and 24 Dec alike otherwise). With agents,
+// the first one drops from the EXIT door at step FALL (as window.__fall does) and falls out under the island.
 export const TIMES = [
   '2026-07-20T12:00:00', '2026-07-20T21:00:00', '2026-10-20T12:00:00',
   '2026-12-20T12:00:00', '2026-12-20T21:00:00', '2026-12-24T21:00:00',
 ]
-export const SEED = 1, STEPS = 300, DT = 0.05
-export const SCENES = TIMES.flatMap(at => [0, 16].map(agents => ({ at, agents, seed: SEED })))
+export const SEED = 1, STEPS = 300, DT = 0.05, FLY = 160, FALL = 260
+export const SCENES = TIMES.flatMap(at => [0, 16].map(agents =>
+  ({ at, agents, seed: SEED, sleigh: at.startsWith('2026-12-24') })))
+// The stage the sky is drawn on (CSS px) and the island's place on it: fixed, not the page's layout.
+export const STAGE = { w: 1600, h: 1400, top: 60 }
 export const sceneName = s => `${s.at.slice(5, 13)}h-${s.agents}` // '12-20T21h-16'
 export const startOf = at => new Date(at).getTime() - STEPS * DT * 1000
 
@@ -30,14 +36,21 @@ export function mulberry32(a) {
 
 // One scene on a fresh ClaudeOffice, the same in node and in the page (no outside references: tools/golden.mjs sends
 // its source). The clock stands at startOf(at) and Math.random is seeded. Simulated agents, never mounted: setState
-// merges at once. Each step is the page's frame (its drawing left out) and every 250 ms its simTick; then one draw.
-export function runScene(Office, canvas, clock, { agents, steps, dt }) {
+// merges at once. The scene canvas is cv.scene, the sky's cv.back and cv.front, on a stage and island wrapper of
+// fixed size (STAGE, LW × LH). Each step is the page's frame with its drawing left out (the sky's kept once someone
+// falls: a faller moves only as it is drawn) and every 250 ms its simTick; then the scene and the sky are drawn once.
+export function runScene(Office, cv, clock, { agents, steps, dt, sleigh, fly, fall, flyNow, stage, LW, LH }) {
   const o = new Office({})
   o.setState = (p, cb) => {
     Object.assign(o.state, typeof p === 'function' ? p(o.state, o.props) : p)
     if (cb) cb()
   }
-  o.canvas = canvas
+  o.canvas = cv.scene
+  o.backCanvas = cv.back
+  o.frontCanvas = cv.front
+  o.stageEl = { clientWidth: stage.w, clientHeight: stage.h }
+  o.wrapEl = { offsetLeft: Math.round((stage.w - LW) / 2), offsetTop: stage.top, offsetWidth: LW, offsetHeight: LH,
+    style: {} }
   Object.assign(o.state, { dataSource: 'sim', agentCount: agents })
   o.startSource()
   o.draw = o.drawSky = () => {}
@@ -45,6 +58,11 @@ export function runScene(Office, canvas, clock, { agents, steps, dt }) {
   let ts = 0
   o.last = 0
   for (let i = 0; i < steps; i++) {
+    if (i === fly && sleigh) flyNow(o.critterWorld)
+    if (i === fall && o.agents.length) {
+      o.startFall(o.agents[0], ts / 1000)
+      delete o.drawSky
+    }
     clock.tick(ms)
     ts += ms
     o.frame(ts)
@@ -53,8 +71,12 @@ export function runScene(Office, canvas, clock, { agents, steps, dt }) {
   delete o.draw
   delete o.drawSky
   o.draw(ts / 1000)
+  o.drawSky(ts / 1000)
   return o
 }
+// What runScene takes besides the scene: the step numbers and the fixed stage.
+export const sceneOptions = (s, LW, LH) =>
+  ({ agents: s.agents, steps: STEPS, dt: DT, sleigh: s.sleigh, fly: FLY, fall: FALL, stage: STAGE, LW, LH })
 
 // ---- canvases that record ----
 // The context's state, and the part of it each painting call is drawn with (kept with the call, as it is then): where a
@@ -183,7 +205,7 @@ export function recordingCanvas() {
 }
 
 // ---- the page in node ----
-let Office = null, LW = 0
+let Office = null, LW = 0, LH = 0, flyNow = null
 // The page's modules, loaded as web/main.js loads them (its mount a no-op), over a window that has recording canvases,
 // a 2× screen, no media queries matching and the weather switched off (it settles on clear). Once per process: the
 // modules keep state (the event's cells taken off the lawn, sprite caches) as a page does until it is loaded again,
@@ -215,23 +237,25 @@ function loadPage() {
   loadI18n('vi')
   loadWeb('main')
   Office = loadWeb('office').ClaudeOffice
-  LW = loadWeb('office-scene').LW
+  ;({ LW, LH } = loadWeb('office-scene'))
+  flyNow = loadWeb('event-critters').EventCritters.flyNow
 }
 
-// One scene's hash: of the scene canvas's calls (a sprite drawn in is hashed by what is on it), their count, and the
-// island's bakes (the island image, and every prop sprite with its place).
-export function recordScene({ at, agents, seed = SEED }) {
-  const random = Math.random, clock = clockShim(globalThis, startOf(at))
-  Math.random = mulberry32(seed)
+// One scene's hash: of the scene canvas's calls (a sprite drawn in is hashed by what is on it), their count, the
+// sky's two canvases, and the island's bakes (the island image, and every prop sprite with its place).
+export function recordScene(scene) {
+  const random = Math.random, clock = clockShim(globalThis, startOf(scene.at))
+  Math.random = mulberry32(scene.seed)
   try {
     loadPage()
-    const cv = recordingCanvas()
-    cv.clientWidth = LW // k = 2 on the 2× screen
-    const o = runScene(Office, cv, clock, { agents, steps: STEPS, dt: DT })
+    const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+    cv.scene.clientWidth = LW // k = 2 on the 2× screen
+    const o = runScene(Office, cv, clock, { ...sceneOptions(scene, LW, LH), flyNow })
     const ic = o.islandCache
     return {
-      hash: cv.rec.digest(),
-      count: cv.rec.count,
+      hash: cv.scene.rec.digest(),
+      count: cv.scene.rec.count,
+      sky: { back: cv.back.rec.digest(), front: cv.front.rec.digest() },
       bakes: {
         island: ic.img.rec.digest(),
         props: sha(ic.props.map(p => [p.x, p.y, p.z, p.dx, p.dy, p.lamp, p.img.rec.digest()].join(',')).join('\n')),
@@ -247,8 +271,10 @@ export function recordScene({ at, agents, seed = SEED }) {
 export function recordInWorker(scene) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { scene } })
-    w.once('message', resolve)
-    w.once('error', reject)
+    let done = false
+    w.once('message', r => { done = true; resolve(r) })
+    w.once('error', e => { done = true; reject(e) })
+    w.once('exit', code => done || reject(new Error(`the worker for ${scene.at} exited (${code}) with no result`)))
   })
 }
 if (!isMainThread && workerData?.scene) parentPort.postMessage(recordScene(workerData.scene))

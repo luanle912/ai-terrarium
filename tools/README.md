@@ -20,22 +20,32 @@ page).
 Twelve scenes (tests/scene-oplog.mjs): 20 Jul 12:00 and 21:00, 20 Oct 12:00, 20 Dec 12:00 and 21:00, 24 Dec 21:00,
 each with 0 and 16 simulated agents. A scene is a fresh ClaudeOffice on a fresh set of modules, the clock standing
 still (`freezeClock` in cdp.mjs), `Math.random` seeded (mulberry32), the weather off (so clear), 300 frames of 50 ms
-with `simTick` every 250 ms, then one `draw` at the scene's moment, on a canvas 2× the scene's size.
+with `simTick` every 250 ms, then one `draw` and one `drawSky` at the scene's moment: the scene canvas 2× the scene's
+size, the sky's two canvases on a fixed 1600×1400 stage. With agents the first one drops from the EXIT door 2 s
+before (a faller on the back canvas); on 24 Dec the sleigh is sent off 7 s before, so it is halfway across with a
+present falling (the event draws 20 and 24 Dec alike otherwise).
 
-- `tests/scene-oplog.test.mjs` (in the normal suite, about 2 s): every canvas call of that draw, in node, hashed and
-  compared with tests/fixtures/scene-oplog.json, with the island's bakes. `UPDATE_OPLOG=1 node --test
-  tests/scene-oplog.test.mjs` writes the fixture again, only when a change in the picture is meant.
-- `golden.mjs`: the same scenes in pixels. It starts its own server (a free port, an empty HOME, no hub) and its own
-  headless Chrome, stops both by PID, and fails every request but the page's GETs, React and the fonts.
+- `tests/scene-oplog.test.mjs` (in the normal suite, about 1 s): every canvas call of that draw, in node, hashed and
+  compared with tests/fixtures/scene-oplog.json, with the sky's canvases and the island's bakes. `UPDATE_OPLOG=1
+  node --test tests/scene-oplog.test.mjs` writes the fixture again, only when a change in the picture is meant.
+- `golden.mjs`: the same scenes in pixels. It starts its own server (a free port, a temp HOME and CLAUDE_DIR, no hub,
+  nothing else from your environment) and its own headless Chrome, stops both by PID on every way out, and fails
+  every request but the page's GETs, React and the fonts.
 
 ```bash
-node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its island bake and props, hashes.json
+node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its sky, island bake and props, hashes.json
 node tools/golden.mjs --check /tmp/golden    # same pixels? else a diff image (red) and the count, under diff/
 node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1   # a channel may be off by 2, 0.1 % of pixels
 ```
 
-Record on the commit before a change, check after it; keep the directory out of the repo. About 10 s a run, and it
-needs the network for React and the fonts. `--ab` comes in phase 3.
+Record on the commit before a change, check after it; keep the directory out of the repo. `--record` takes only an
+empty directory or one it wrote (it has hashes.json) and replaces only its own files there; never `~/.claude*`. About
+10 s a run, and it needs the network for React and the fonts. `--ab` comes in phase 3.
+
+What they do not see: both draw a fresh ClaudeOffice once, cold, at k = 2, not the page's own fractional k, its boot
+or its React path, so a bake that goes stale on later frames does not show; the weather is forced off, which also
+drops the snowfall the event forces. The op-log fails but golden is equal → the picture is unchanged: re-record the
+op-log deliberately (`UPDATE_OPLOG=1`) and say why in the commit.
 
 ## Baseline 2026-11-10 (before the Christmas event; 1512×982 @2x, 9 s, first 60 frames left out)
 
