@@ -19,6 +19,8 @@ const DERIVED = [
   // group 1: land, floors, stairs, the frame
   'W', 'H', 'TW', 'TH', 'WALL', 'FLOOR_Z', 'LW', 'LH', 'OX', 'OY', 'FH', 'WALL_REACH', 'DRAW_REACH', 'STAIRS',
   'ISLAND',
+  // group 2: the shell: the zones between the glass walls, their segments, the edges nobody crosses, the way in
+  'ZONES', 'SEGS', 'EDGE', 'DOOR',
 ]
 const DATA = Object.keys(fixture.exports).filter(k => k !== 'probes' && k !== 'skipped')
 const D = LayoutDefault.make()
@@ -85,4 +87,29 @@ test('scenery away from its anchor is reported, not moved (phase 1)', () => {
   const b = edit(d => { d.items.find(i => i.id === 'lake').x += 1 })
   assert.deepEqual(b.issues.map(i => i.id), ['lake'])
   assert.deepStrictEqual(snapshotValue(b.legacy.ISLAND.pond), snapshotValue(B.legacy.ISLAND.pond))
+})
+
+// ---- group 2: the shell follows the walls ----
+test('the glass walls are the zones\' segments: a run taken away is a gap in SEGS and in EDGE', () => {
+  const b = edit(d => { d.walls = d.walls.filter(w => w.e !== '8,0,w') })
+  const gone = sg => sg.v && sg.X === 8 && sg.y < 3
+  assert.equal(b.legacy.SEGS.length, B.legacy.SEGS.length - 3)
+  assert.ok(!b.legacy.SEGS.some(gone))
+  assert.ok(!b.legacy.EDGE.has('7,1|8,1') && B.legacy.EDGE.has('7,1|8,1'))
+  assert.deepEqual(b.legacy.ZONES, B.legacy.ZONES, 'the other runs still bound the same four zones')
+})
+
+test('the zones are the boxes the glass walls bound', () => {
+  // the left glass wall of the two right zones one tile east, and the front ones along with it
+  const b = edit(d => { for (const w of d.walls) if (w.k === 'low') w.e = w.e.replace(/^11,/, '12,') })
+  assert.deepEqual(b.legacy.ZONES.map(z => [z.zx, z.zy]), [[0, 0], [12, 0], [0, 8], [12, 8]])
+  assert.ok(b.legacy.SEGS.filter(sg => sg.zi === 1 && sg.v).every(sg => sg.X === 12 || sg.X === 19))
+})
+
+test('the way in is the EXIT door item, on its opening', () => {
+  const b = edit(d => {
+    d.items.find(i => i.d === 'door.exit').at = '0,8,w'
+    for (const w of d.walls) if (w.e === '0,7,w') w.e = '0,8,w'
+  })
+  assert.deepEqual(b.legacy.DOOR, { tile: [0, 8], pt: [-0.9, 8] })
 })
