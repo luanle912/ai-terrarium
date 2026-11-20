@@ -121,9 +121,10 @@ mixin(
     cathedralItems(G, items, eve) {
       if (!HERE || !G.look.extras.has('cathedral')) return;
       const still = !!(this.env && this.env.reduced);
-      if (eve) items.push({ z: SITE.z - 0.01, f: () => eveHalo(G.ctx, G.df) });
-      items.push({ z: SITE.z + 0.01, f: () => cathedralGlow(G.ctx, G.t, G.df, eve, still) });
-      items.push({ z: SITE.ladyZ + 0.01, f: () => yardGlow(G.ctx, G.df) });
+      // each with its sprite (host: the landmark's site, the statue's cell; web/office-draw-walk.js)
+      if (eve) items.push({ z: SITE.z - 0.01, f: () => eveHalo(G.ctx, G.df), host: SITE });
+      items.push({ z: SITE.z + 0.01, f: () => cathedralGlow(G.ctx, G.t, G.df, eve, still), host: SITE });
+      items.push({ z: SITE.ladyZ + 0.01, f: () => yardGlow(G.ctx, G.df), host: SITE.lady });
     }
   },
 );

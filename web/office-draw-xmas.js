@@ -2,6 +2,7 @@
 // glow. The still pieces are baked (web/island-art-xmas.js). A bulb is one rectangle; a glow is a small sprite made
 // once per colour and stamped, never a gradient made in the frame.
 import { EventLogic } from './event-logic.js';
+import { inBand } from './decor-kit.js';
 import { BIG_TREE_BULBS, BIG_TREE_EXT, BIG_TREE_TOP, drawBigTree } from './island-art-xmas.js';
 import { PAVILION, night } from './island-art.js';
 import { KENNEL } from './office-draw-doghouse.js';
@@ -58,7 +59,9 @@ const GARLAND = ['#1f6b3a', '#2f8a4c', '#d94a5a'];
 
 // The strings of lights, laid out once: each { label: the label it hangs on ('wall.outer', 'kennel', 'pergola',
 // 'pavilion'), id, inst: the instance, at: Float32Array of bulbs x, y, fir: the garland's tufts x, y (walls only),
-// z: its depth among the scene's sprites (null: on the office's own walls, drawn right after them) }. A wall's string
+// z: its depth among the scene's sprites (null: on the office's own walls, drawn right after them), and what places
+// it among them (web/office-draw-walk.js): host, what it is drawn with (a kennel, the pavilion), or x, y, a cell
+// point it hangs over (the pergola's beam, a piece of the restroom block's wall) }. A wall's string
 // is cut where the restroom block draws its walls tile by tile, one piece per tile with the tile's depth. In all
 // never more than EventLogic.MAX_BULBS: the kennels, the pergola and the pavilion keep their strings and the outer
 // walls share what is left (less SPARE) by their length. Laid out again for each scene (place, below).
@@ -73,17 +76,20 @@ function layStrings() {
     for (let i = 0; i < at.length; i += 2) at[i] = Math.round(at[i]);
     return at;
   };
-  const add = (label, id, inst, at, z) => STRINGS.push({ label, id, inst, at, fir: null, z });
+  const add = (label, id, inst, at, z, where) => STRINGS.push({ label, id, inst, at, fir: null, z, ...where });
   // along each kennel's gable, eave to ridge to eave
   const { X1, HW, OV, ZE, ZR } = KENNEL;
   DOG_HOUSES.forEach((h, i) => {
     const L = (w, z) => PG(h.x + X1 + OV, h.y + w, z);
     const at = string([L(-HW - OV, ZE - 2), L(0, ZR - 2), L(HW + OV, ZE - 2)], 6, 5);
-    add('kennel', 'kennel.' + i, h, at, h.x + X1 + h.y + HW + 0.01);
+    add('kennel', 'kennel.' + i, h, at, h.x + X1 + h.y + HW + 0.01, { host: h });
   });
   // under the pergola's front beam
   const beam = [PG(SMOKE.x + 0.95, SMOKE.y + 1.1, 35), PG(SMOKE.x + 4.0, SMOKE.y + 1.1, 35)];
-  add('pergola', 'pergola', SMOKE, string(beam, 8, 7), SMOKE.x + SMOKE.y + 2.11);
+  add('pergola', 'pergola', SMOKE, string(beam, 8, 7), SMOKE.x + SMOKE.y + 2.11, {
+    x: SMOKE.x + 2.5,
+    y: SMOKE.y + 0.5,
+  });
   // round the two near eaves of the pavilion's lower roof
   const pv = ISLAND.pavilion;
   if (pv) {
@@ -95,7 +101,7 @@ function layStrings() {
         PG(c.x + 0.5 + r, c.y + 0.5 + r, z),
         PG(c.x + 0.5 + r, c.y + 0.5 - r, z),
       ];
-    add('pavilion', 'pavilion', pv, string(eaves, 7, 8), c.x + c.y + 1.01);
+    add('pavilion', 'pavilion', pv, string(eaves, 7, 8), c.x + c.y + 1.01, { host: pv });
   }
   // under the cap of every outer wall, the office's and the restroom block's, a garland with the bulbs on it
   const outer = WALLS.filter(w => w.kind === 'outer'),
@@ -125,7 +131,8 @@ function layStrings() {
         for (let i = 0; i < n; i++) {
           const f = (i + 0.5) / n,
             z = wallDepth(w, A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f);
-          if (!pieces.has(z)) pieces.set(z, { at: [], fir: [] });
+          if (!pieces.has(z))
+            pieces.set(z, { at: [], fir: [], x: A[0] - ox + (B[0] - A[0]) * f, y: A[1] - oy + (B[1] - A[1]) * f });
           pieces.get(z)[key].push(list[i * 2], list[i * 2 + 1]);
         }
       };
@@ -139,6 +146,8 @@ function layStrings() {
         at: new Float32Array(p.at),
         fir: new Float32Array(p.fir),
         z,
+        x: p.x,
+        y: p.y,
       });
   }
 }
@@ -147,6 +156,7 @@ export function drawString(ctx, at, t, glow, still, lit) {
   for (let i = 0; i < at.length; i += 2) {
     const g = (i >> 1) % 4,
       on = groupLit(g, t, still);
+    if (!inBand(at[i] - 6, 14)) continue;
     if (on && lit) {
       ctx.globalAlpha = 0.85 * glow;
       ctx.drawImage(glowSprite(BULB[g]), at[i] - 5, at[i + 1] - 5);
@@ -227,27 +237,41 @@ function placeDesks() {
 // restroom door's on the wall over the doorway, just after the door (restroomItems sorts it at its middle + the
 // front), a kennel's small one on the gable over the house's door.
 export let WREATHS;
+// (host: the kennel it is drawn with, or wx, wy: the cell point it hangs over, web/office-draw-walk.js)
 const wreathOf = door => {
   const [ax, ay, az] = door.at;
   if (door.kind === 'kennel') {
-    const [x, y] = PG(ax + KENNEL.X1, ay, 19);
-    return { door, x: Math.round(x) + 1, y: Math.round(y), z: ax + KENNEL.X1 + ay + KENNEL.HW + 0.02, small: true };
+    const [x, y] = PG(ax + KENNEL.X1, ay, 19),
+      host = DOG_HOUSES.find(h => h.x === ax && h.y === ay);
+    return {
+      door,
+      x: Math.round(x) + 1,
+      y: Math.round(y),
+      z: ax + KENNEL.X1 + ay + KENNEL.HW + 0.02,
+      small: true,
+      host,
+    };
   }
   const [x, y] = P(ax, ay, az);
   const z = door.kind === 'wc' ? ax + WC.front + 0.01 : ax + ay + 0.55;
-  return { door, x: Math.round(x), y: Math.round(y), z, small: false };
+  return { door, x: Math.round(x), y: Math.round(y), z, small: false, wx: ax, wy: ay };
 };
 
+// Whether a wall (a run a -> b) reaches the screen columns c0..c1.
+// (the string runs 0.3 in from each end, its tufts 2 px either side of it)
+const meets = (w, c0, c1) =>
+  Math.max(w.a[0] - w.a[1], w.b[0] - w.b[1]) - 0.15 > c0 && Math.min(w.a[0] - w.a[1], w.b[0] - w.b[1]) + 0.15 < c1;
 // A garland's tufts (fir: x, y px) in the light of dfB (0..10): a tuft of fir each, a red bow at every fixing.
 const GARLAND_AT = [];
 function drawGarland(ctx, fir, dfB) {
   const tone = GARLAND_AT[dfB] || (GARLAND_AT[dfB] = GARLAND.map(c => treeNight(c, dfB)));
   for (let i = 0; i < fir.length; i += 2) {
     ctx.fillStyle = tone[(i >> 1) & 1];
-    ctx.fillRect(fir[i] - 2, fir[i + 1] - 1, 4, 2);
+    if (inBand(fir[i] - 2, 4)) ctx.fillRect(fir[i] - 2, fir[i + 1] - 1, 4, 2);
   }
   ctx.fillStyle = tone[2];
-  for (let i = 0; i < fir.length; i += 2 * SWAG.length) ctx.fillRect(fir[i] - 1, fir[i + 1] - 1, 2, 2);
+  for (let i = 0; i < fir.length; i += 2 * SWAG.length)
+    if (inBand(fir[i] - 1, 2)) ctx.fillRect(fir[i] - 1, fir[i + 1] - 1, 2, 2);
 }
 
 // The painters of what the event lays on the office's labels (web/paint.js), each on one instance: a wall piece's
@@ -312,24 +336,28 @@ mixin(
     xmasItems(G, items) {
       const look = G.look;
       if (look.extras.has('tree.big'))
-        items.push({ z: TREE[0] + TREE[1] + 0.02, f: () => this.xmasTree(G, look.build('gifts')) });
+        items.push({ z: TREE[0] + TREE[1] + 0.02, f: () => this.xmasTree(G, look.build('gifts')), node: TREE });
       for (const s of STRINGS) {
         const fs = s.z === null ? EMPTY : Paint.overlaysOf(s.label, look);
-        if (fs.length) items.push({ z: s.z, f: () => fs.forEach(f => f(this, G, s.inst, s)) });
+        if (fs.length)
+          items.push({ z: s.z, f: () => fs.forEach(f => f(this, G, s.inst, s)), host: s.host, x: s.x, y: s.y });
       }
       const doors = Paint.overlaysOf('door', look);
       if (doors.length)
-        for (const w of WREATHS) items.push({ z: w.z, f: () => doors.forEach(f => f(this, G, w.door, w)) });
+        for (const w of WREATHS)
+          items.push({ z: w.z, f: () => doors.forEach(f => f(this, G, w.door, w)), host: w.host, x: w.wx, y: w.wy });
       const desks = Paint.overlaysOf('desk', look);
       if (desks.length)
         for (let i = 0; i < DESKS.length; i++)
-          items.push({ z: DESK_AT[i * 3 + 2], f: () => desks.forEach(f => f(this, G, DESKS[i], i)) });
+          items.push({ z: DESK_AT[i * 3 + 2], f: () => desks.forEach(f => f(this, G, DESKS[i], i)), host: DESKS[i] });
       this.cathedralItems(G, items, true); // the Eve look all the event long (D1b)
     }
-    // What the look lays on the office's own walls, drawn right after them so everything in the room is in front.
-    xmasWallLights(G) {
+    // What the look lays on the office's own walls, drawn right after them so everything in the room is in front:
+    // the strings on walls whose screen columns (x - y) meet c0..c1 (a strip of them, web/office-draw-walls.js).
+    xmasWallLights(G, c0 = -Infinity, c1 = Infinity) {
       for (const s of STRINGS)
-        if (s.z === null) for (const f of Paint.overlaysOf(s.label, G.look)) f(this, G, s.inst, s);
+        if (s.z === null && meets(s.inst, c0, c1))
+          for (const f of Paint.overlaysOf(s.label, G.look)) f(this, G, s.inst, s);
     }
     xmasString(G, at) {
       const { ctx, t, df } = G,

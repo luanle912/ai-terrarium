@@ -43,7 +43,7 @@ loadI18n('vi')
 globalThis.React ??= { createElement: () => null }
 const SCENE = [
   ...Object.keys(loadWeb('layout-build').buildLegacy()),
-  ...['PG', 'P', 'PA', 'behindWalls', 'outdoors', 'zoneAt', 'colOf', 'currentScene'],
+  ...['PG', 'P', 'PA', 'outdoors', 'zoneAt', 'colOf', 'currentScene'],
 ]
 const SKIP = new Set(['office-scene.js', 'scene-legacy.js', 'scene-hooks.js'])
 

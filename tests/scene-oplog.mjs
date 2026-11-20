@@ -135,8 +135,9 @@ const imageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(
 // As on a real canvas, sizing it, a clearRect over all of it or a paint in 'copy' mode starts it over, so a scratch
 // canvas used again shows only its new picture. getImageData reads back nothing (transparent pixels); measureText is
 // 6 px a character. Given a `log` array, each call is also pushed to it as text with the names of the functions that
-// made it (slow: for finding where two runs part, tests/adopt-diff.test.mjs).
-export function recordingCanvas(log = null) {
+// made it (slow: for finding where two runs part, tests/adopt-diff.test.mjs). Given a `tap` ({ put(s), wipe() }), each
+// call's text goes to tap.put and each start over to tap.wipe (tests/order-diff.mjs cuts the calls into units).
+export function recordingCanvas(log = null, tap = null) {
   let w = 300, h = 150, ctx, m = [1, 0, 0, 1, 0, 0]
   const cv = { clientWidth: 0, clientHeight: 0, style: {}, getContext: () => ctx }
   const rec = { count: 0, hash: null, memo: null }
@@ -145,9 +146,11 @@ export function recordingCanvas(log = null) {
     rec.hash = createHash('sha256')
     rec.count = 0
     rec.memo = null
+    if (tap) tap.wipe()
   }
   const put = s => {
     if (log) log.push(s + '  <- ' + callers())
+    if (tap) tap.put(s)
     rec.hash.update(s + '\n')
     rec.count++
     rec.memo = null
@@ -258,8 +261,9 @@ export function loadPage() {
 // One scene's hash: of the scene canvas's calls (a sprite drawn in is hashed by what is on it), their count, the
 // sky's two canvases, and the island's bakes (the island image, and every prop sprite with its place).
 // Options: afterLoad() runs once the page's modules are loaded (an adopt, say), each(i, office) before each step,
-// `steps` instead of STEPS, and `log`, an array the scene canvas's calls are written to (recordingCanvas).
-export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null } = {}) {
+// `steps` instead of STEPS, and `log`, an array the scene canvas's calls are written to, and `tap`, what they are
+// handed to (recordingCanvas).
+export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null, tap = null } = {}) {
   const random = Math.random, clock = clockShim(globalThis, startOf(scene.at, steps))
   Math.random = mulberry32(scene.seed)
   try {
@@ -267,7 +271,7 @@ export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null 
     if (afterLoad) afterLoad()
     // the scene's size as it is now (afterLoad may have adopted another)
     ;({ LW, LH } = loadWeb('office-scene'))
-    const cv = { scene: recordingCanvas(log), back: recordingCanvas(), front: recordingCanvas() }
+    const cv = { scene: recordingCanvas(log, tap), back: recordingCanvas(), front: recordingCanvas() }
     cv.scene.clientWidth = LW // k = 2 on the 2× screen
     const o = runScene(Office, cv, clock, { ...sceneOptions(scene, LW, LH), steps, each, flyNow })
     const ic = o.islandCache

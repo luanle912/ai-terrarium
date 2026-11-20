@@ -479,6 +479,8 @@ mixin(
       });
       for (const f of this.fates)
         items.push({
+          x: f.x,
+          y: f.y,
           z: f.x + f.y + 0.02,
           f: () => {
             const [x, y] = PA(f.x, f.y);

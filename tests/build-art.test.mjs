@@ -1,6 +1,6 @@
 // The art of the build parts (web/build-art.js): floors, walls, doors, windows and stairs on any tile or edge. The
 // defaults are today's: `wood-light` draws today's office floor and a `white` wall today's outer walls, call for call,
-// against the very lines of web/office-draw.js that draw them (read out of its source and run, so a change to either
+// against the very lines of web/office-draw-floor.js and web/office-draw-walls.js that draw them (read out of its source and run, so a change to either
 // side fails here); a flight of stairs is today's drawOfficeStairs. The other styles, kinds and colours draw, and the
 // build modules stay out of the live page's module graph.
 import { test } from 'node:test'
@@ -48,29 +48,34 @@ function logCtx() {
 const day = { _day: 1, ...THEMES.day }
 const THS = { day, dusk: lerpTheme(0.5), night: { _day: 0, ...THEMES.night }, blueprint: { _day: 1, ...THEMES.blueprint } }
 
-// The lines of office-draw.js between the line holding `from` and the line holding `to` (both kept).
-const SRC = readFileSync(new URL('../web/office-draw.js', import.meta.url), 'utf8').split('\n')
-function lines(from, to) {
-  const a = SRC.findIndex(l => l.includes(from))
-  const b = SRC.findIndex((l, i) => i > a && l.includes(to))
-  assert.ok(a >= 0 && b > a, `office-draw.js still has ${from} .. ${to}`)
-  return SRC.slice(a, b + 1).join('\n')
+// The lines of a web/ file between the line holding `from` and the line holding `to` (both kept).
+const srcOf = f => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8').split('\n')
+const SRC = srcOf('office-draw-floor.js'),
+  WALL_SRC = srcOf('office-draw-walls.js')
+function lines(from, to, src = WALL_SRC) {
+  const a = src.findIndex(l => l.includes(from))
+  const b = src.findIndex((l, i) => i > a && l.includes(to))
+  assert.ok(a >= 0 && b > a, `the source still has ${from} .. ${to}`)
+  return src.slice(a, b + 1).join('\n')
 }
 // Today's floor: the first pass of draw() over every cell (the zones' colours are laid over it later), here over a
 // W x H block of cells.
-// (it ends before the block that opens with `const own = this.colOwners()`, i.e. before the `{` line above it)
+// (it ends before the zone pass, which opens with `const own = this.colOwners()`)
 const FLOOR = (() => {
   const a = SRC.findIndex(l => l.includes('const grain = Light.grain(df),'))
   const own = SRC.findIndex(l => l.includes('const own = this.colOwners()'))
-  assert.ok(a >= 0 && own > a, 'office-draw.js still has the floor pass and the zone block after it')
-  const open = SRC.slice(a, own).map(l => l.trim()).lastIndexOf('{')
-  assert.ok(open >= 0, 'the zone block opens with a { line')
-  return SRC.slice(a, a + open).join('\n')
+  assert.ok(a >= 0 && own > a, 'office-draw-floor.js still has the floor pass and the zone block after it')
+  return SRC.slice(a, own).join('\n')
 })()
-const todayFloor = new Function('ctx', 'poly', 'rect', 'P', 'th', 'df', 'Light', 'shade', 'W', 'H', FLOOR)
+// (over cells xa..xb × ya..yb, none of them left to a rim)
+const floorPass = new Function('ctx', 'poly', 'rect', 'P', 'th', 'df', 'Light', 'shade', 'xa', 'ya', 'xb', 'yb', 'rim', FLOOR)
+const todayFloor = (ctx, poly, rect, P, th, df, Light, shade, W, H) =>
+  floorPass(ctx, poly, rect, P, th, df, Light, shade, 0, 0, W, H, () => false)
 // Today's outer walls: the back wall along x and the left wall along y, W and H tiles long, each call in turn.
 const WALLS = lines('// Walls are WT tiles thick', 'P(-WT, H, ZT)], shade(th.wl, -20), null);')
-const todayWalls = new Function('ctx', 'poly', 'P', 'th', 'W', 'H', 'WALL', 'shade', WALLS)
+// (every piece drawn: a strip over all the columns)
+const wallPass = new Function('ctx', 'poly', 'P', 'th', 'W', 'H', 'WALL', 'shade', 'on', WALLS)
+const todayWalls = (ctx, poly, P, th, W, H, WALL, shade) => wallPass(ctx, poly, P, th, W, H, WALL, shade, () => true)
 
 // The calls of each polygon (from its beginPath on), so the back wall's can be told from the left wall's.
 const polys = log =>

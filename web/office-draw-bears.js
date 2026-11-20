@@ -10,12 +10,10 @@ import {
   DOG_PLACES,
   DOG_PLACES_WINTER,
   DOG_ROAM,
-  DRAW_REACH,
   OX,
   OY,
   TH,
   TW,
-  behindWalls,
   currentScene,
 } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -146,17 +144,15 @@ mixin(
       });
       d.path = p.slice(1).map(c => [c[0] + 0.5, c[1] + 0.5]);
     }
-    // The igloo and the bears on one side of the walls (back: those drawn before them), into the sorted list.
-    bearItems(G, list, back, dfB) {
+    // The igloo (its node) and the bears (each at its place) into the frame's entries (web/office-draw-walk.js).
+    bearItems(G, list, dfB) {
       const w = this.bearWorld;
       if (!w) return;
       const ig = BEARS.igloo;
-      if (w.igloo && behindWalls(ig.x + 1, ig.y + 1, DRAW_REACH) === back)
-        list.push({ z: ig.x + ig.y + 2, f: () => this.drawIgloo(G, dfB) });
+      if (w.igloo)
+        list.push({ z: ig.x + ig.y + 2, f: () => this.drawIgloo(G, dfB), node: ig, x: ig.x + 1, y: ig.y + 1 });
       if (this.bears[0].away) return;
-      for (const b of this.bears)
-        if (behindWalls(Math.floor(b.x), Math.floor(b.y), DRAW_REACH) === back)
-          list.push({ z: b.x + b.y, f: () => this.drawBear(G, b, dfB) });
+      for (const b of this.bears) list.push({ x: b.x, y: b.y, z: b.x + b.y, f: () => this.drawBear(G, b, dfB) });
     }
     drawBear(G, b, dfB) {
       const p = PolarBears.pose(b, G.t),

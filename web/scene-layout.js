@@ -18,11 +18,18 @@
 //                                 taken, and back without them
 //   SceneLayout.gridOf(scene)     the walking grid people path over in `scene` (web/build-grid.js BuildGrid.nav): a
 //                                 build's own grid for a scene built here, else a new one made from its sets
+//   SceneLayout.order             the draw order's functions (web/build-order.js BuildOrder: walk, actorSlot), for
+//                                 the frame (the page reaches the layout modules only through here and main.js)
+//   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
+//                                 build's own for a scene built here (or the one a copy was made from), else made once
+//                                 from the scene's items and the walls and floors its build kept (legacy `shell`)
 import { LayoutDefault } from './layout-default.js';
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutMigrate } from './layout-migrate.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildGrid } from './build-grid.js';
+import { BuildOrder } from './build-order.js';
+import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
@@ -30,8 +37,10 @@ import { EventLandmark } from './event-landmark.js';
 let doc = null,
   events = [],
   last = null;
-// legacy scene -> { doc, grid } or { base: the scene from elsewhere it is a copy of }, and the events it has on
-const made = new WeakMap();
+// legacy scene -> { doc, grid, draw } or { base: the scene from elsewhere it is a copy of }, and the events it has on;
+// a scene from elsewhere -> the draw order made for it
+const made = new WeakMap(),
+  foreign = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
 // One rule for the default: the document is LayoutDefault.make(), never with an event's items; the build adds those
@@ -46,7 +55,7 @@ function build(d, on) {
     last = LayoutBuild.build(d, { events: on });
     last.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
-  made.set(last.legacy, { doc: d, ev: keyOf(on), grid: last.grid });
+  made.set(last.legacy, { doc: d, ev: keyOf(on), grid: last.grid, draw: last.draw });
   return last;
 }
 // A scene from elsewhere with the events on: its own copy (what it shares stays shared), the events' cells taken as
@@ -60,6 +69,20 @@ function copyWith(base, on) {
   }
   made.set(copy, { base, ev: keyOf(on) });
   return copy;
+}
+
+// The items with those the events (a key of keyOf) place themselves, as LayoutBuild's place() adds them: after the
+// document's, those of a definition or id it already has left out.
+function withEvents(items, ev) {
+  if (!ev) return items;
+  const ds = new Set(items.map(p => p.def.id)),
+    ids = new Set(items.map(p => p.it.id));
+  const added = ev
+    .split(',')
+    .flatMap(e => LayoutDefault.eventItems(e))
+    .filter(it => !ds.has(it.d) && !ids.has(it.id))
+    .map(it => ({ it, def: Catalog.get(it.d) }));
+  return [...items, ...added.filter(p => p.def)];
 }
 
 export const SceneLayout = {
@@ -89,6 +112,31 @@ export const SceneLayout = {
     const L = scene.legacy || scene,
       o = made.get(L);
     return o && o.grid ? o.grid : BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L);
+  },
+  order: BuildOrder,
+  drawOf(scene) {
+    const L = scene.legacy || scene,
+      o = made.get(L);
+    if (o && o.draw) return o.draw;
+    if (o && o.base && !o.ev) return SceneLayout.drawOf(o.base);
+    if (!foreign.has(L)) {
+      // a copy with events on (copyWith): its base's items and the events' own, as a build adds them
+      const B = o && o.base ? o.base : L,
+        items = withEvents(B.items || [], o && o.base ? o.ev : ''),
+        shell = B.shell || { walls: [], floors: [] };
+      foreign.set(
+        L,
+        BuildOrder.make({
+          items,
+          walls: shell.walls,
+          segs: L.SEGS || [],
+          floors: shell.floors,
+          grid: SceneLayout.gridOf(L),
+          legacyZ: BuildOrder.legacyZ(items),
+        }),
+      );
+    }
+    return foreign.get(L);
   },
   sceneFor(scene, on) {
     const o = made.get(scene),

@@ -234,6 +234,8 @@ function build(layout, { events } = {}) {
   BuildGrid.nav(grid, legacy);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
+  // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
+  Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },

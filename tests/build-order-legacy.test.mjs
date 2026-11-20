@@ -1,6 +1,6 @@
 // BuildOrder.legacyZ (web/build-order.js): the priority of each item in the draw-order graph is the depth z phase 1's
 // frame pushes for it. Pinned here against the page's own loops on the default (and the Christmas build for the event
-// items): the desks (deskItems), the pots and the shelf (staticDraw of sceneItems), the island's sprites (renderProps:
+// items): the desks (deskItems), the pots and the shelf (their nodes' own pieces, staticDraw), the island's sprites (renderProps:
 // trees, bushes, lamps, the bench, the pavilion), the pantry (pantryItems, PantryItems.depths), the kennels
 // (doghouseItems), the igloo (bearItems), and for the smoking corner and the restroom the first and smallest z of the
 // many their loops push. What no loop pushes has none (null): the stairs, the blockers, the low decor, the scenery,
@@ -31,7 +31,7 @@ for (const f of ['office-draw', 'office-draw-furniture', 'office-draw-doghouse',
   'office-draw-restroom', 'office-draw-bears'])
   loadWeb(f)
 const { sceneItems } = loadWeb('office-draw-items')
-const { staticDraw, DRAW_GROUP } = loadWeb('office-draw-static')
+const { staticDraw, OWN } = loadWeb('office-draw-static')
 const { officeG } = loadWeb('office-util')
 const { renderProps } = loadWeb('sky-island')
 const { AssetsStage } = loadWeb('assets-stage')
@@ -69,9 +69,11 @@ test('legacyZ is the z the frame pushes for every item of the default', () => {
   }
   // the desks, in desk order
   pushed(it => office().deskItems(G(), it)).forEach((z, i) => pin(by('desk')[i], z, 'deskItems'))
-  // the pots and the shelf, as staticDraw sorts them from sceneItems()
-  const st = staticDraw([], [], () => false, () => false, [], sceneItems()).front
-  const pots = st.filter(e => e.g === DRAW_GROUP.POT), shelves = st.filter(e => e.g === DRAW_GROUP.SHELF)
+  // the pots and the shelf, as staticDraw gives their nodes their own pieces (the z phase 1's static list sorted
+  // them by: a pot at its cell's middle, the shelf at its cell)
+  const none = { items: B.items, desks: [], pots: [], shelves: [], houses: [] }
+  const st = staticDraw(B.draw, B.grid, [], [], () => false, none).own.flatMap(l => l || [])
+  const pots = st.filter(e => e.g === OWN.POT), shelves = st.filter(e => e.g === OWN.SHELF)
   for (const p of by('pot')) pin(p, pots.find(e => e.o.x === p.it.x + 0.5 && e.o.y === p.it.y + 0.5).z, 'pots')
   shelves.forEach((e, i) => pin(by('shelf')[i], e.z, 'shelf'))
   // the island's sprites: each at its item's cell
@@ -93,7 +95,7 @@ test('legacyZ is the z the frame pushes for every item of the default', () => {
   // the kennels (doghouseItems pushes them first, in order), the igloo, and the smallest of the corner's pushes
   const dog = pushed(it => office().doghouseItems(G(), it, 0, 10, 0))
   by('block.kennel').forEach((p, i) => pin(p, dog[i], 'doghouseItems'))
-  const igloo = pushed(it => [true, false].forEach(back => office().bearItems(G(), it, back, 10)))
+  const igloo = pushed(it => office().bearItems(G(), it, 10))
   pin(by('igloo')[0], igloo[0], 'bearItems')
   pin(by('block.smoking')[0], Math.min(...pushed(it => office().smokingItems(G(), it, 0))), 'smokingItems')
   pin(by('block.restroom')[0], Math.min(...pushed(it => office().restroomItems(G(), it, 0))), 'restroomItems')

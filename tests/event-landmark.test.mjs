@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb, readWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -113,7 +114,7 @@ test('the cathedral stands on open lawn: sixteen cells and a flower bed, nothing
     assert.ok(k !== key(I.rest.bench.x, I.rest.bench.y) && k !== key(I.rest.fish.x, I.rest.fish.y), `${k} is the rest corner`)
     assert.ok(!I.spots.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h), `${k} is an outdoor spot`)
     assert.equal(decor.get(k), undefined, `${k} has decor`)
-    assert.ok(!S.behindWalls(x, y, S.DRAW_REACH), `${k} is drawn before the walls`)
+    assert.ok(!behindWallsOf(S)(x, y, S.DRAW_REACH), `${k} is drawn before the walls`)
   }
   assert.equal(L.site(I, { W, H }), L.SITE)
   assert.equal(L.site(I, null), null, 'an island with no office has no site')
@@ -207,7 +208,7 @@ test('the shade cells are the ones a dog would vanish in: 6 px of it or fewer le
 
 test('the cells before the bed are the ones where it would be painted over a dog drawn before the walls', () => {
   const bed = baked(Y.yardLayer, Y.LADY_EXT, L.SITE.lady)
-  const before = (x, y) => S.behindWalls(Math.floor(x), Math.floor(y), S.DRAW_REACH)
+  const before = (x, y) => behindWallsOf(S)(Math.floor(x), Math.floor(y), S.DRAW_REACH)
   // the most of a dog at (x, y) the bed paints over, in any of the poses
   const worst = (x, y, poses) => {
     const [px, py] = S.PG(x, y)

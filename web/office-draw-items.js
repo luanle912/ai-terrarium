@@ -1,8 +1,9 @@
 // The office's items in the drawing (web/office-draw.js): the desks with their workstations (deskItems), the pot
-// plants and the shelf (web/office-draw-static.js sorts those once, from sceneItems()), each from the scene's items
-// (a build's items, web/layout-build.js: the adopted legacy view carries them), and the pantry's pieces
-// (web/office-draw-furniture.js) from the same list. What each item draws and the depth (z)
-// it is sorted by are the numbers today's loops pushed; only where they come from changed.
+// plants and the shelf (sceneItems(); the draw graph's nodes draw them, web/office-draw-static.js), each from the
+// scene's items (a build's items, web/layout-build.js: the adopted legacy view carries them), and the pantry's pieces
+// (web/office-draw-furniture.js) from the same list. What each item draws and the depth (z) it is pushed with are the
+// numbers today's loops pushed; only where they come from changed (the depth is now a priority among the nodes the
+// draw graph leaves free, web/build-order.js). Each entry names its node (its item's id).
 // sceneItems() is worked out once per scene (memoScene): nothing here allocates per frame beyond what the loops did.
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
@@ -23,6 +24,7 @@ function pantryOf(list) {
         on = (it.on || []).map(id => byId.get(id)).filter(Boolean),
         name = def.id.slice(7);
       return {
+        id: it.id,
         name,
         it: PantryItems.I[name],
         ox: it.x + nx,
@@ -43,7 +45,7 @@ export const sceneItems = memoScene(() => {
     shown = list.filter(p => !p.it.hide && !p.it.at);
   const at = id => shown.filter(p => p.def.id === id);
   return {
-    desks: list.filter(p => p.def.limit === 'desk').map(({ it, light }) => ({ gx: it.x, gy: it.y, light })),
+    desks: list.filter(p => p.def.limit === 'desk').map(({ it, light }) => ({ id: it.id, gx: it.x, gy: it.y, light })),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
     shelves: at('shelf').map(({ it }) => ({ z: it.x + it.y })),
     pantry: pantryOf(list),
@@ -61,8 +63,9 @@ mixin(
       sceneItems().desks.forEach((d, i) => {
         const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent),
           on = lit[d.light] ?? 0; // DARK is as long as today's 16 desks
+        // (its node: the desk item's, web/office-draw-walk.js)
         OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it =>
-          items.push(it),
+          items.push(((it.node = d.id), it)),
         );
       });
     }

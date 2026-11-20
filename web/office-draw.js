@@ -1,47 +1,22 @@
 import { SeasonTree } from './season-tree.js';
-import { OfficeDecor } from './office-decor.js';
 import { CameraLogic } from './camera-logic.js';
 import { SkyRender } from './sky-render.js';
-import { SnowLogic } from './snow-logic.js';
 import { IslandLife } from './island-life.js';
 import { IslandSeasonLife } from './island-season-life.js';
 import { SeasonIsland } from './season-island.js';
-import { EXIT, WINDOWS } from './office-instances.js';
+import { EXIT } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
-import {
-  DESKS,
-  FH,
-  FLOOR_Z,
-  H,
-  ISLAND,
-  LH,
-  LW,
-  OX,
-  OY,
-  P,
-  PG,
-  SEGS,
-  STAIRS,
-  behindWalls,
-  DRAW_REACH,
-  W,
-  WALL,
-  ZONES,
-  currentScene,
-  lerpHex,
-  mix,
-  zoneAt,
-} from './office-scene.js';
-import { isCold, officeG, shade, text3 } from './office-util.js';
+import { FH, FLOOR_Z, H, ISLAND, LH, LW, OX, OY, P, PG, STAIRS, W, currentScene } from './office-scene.js';
+import { isCold, officeG, shade } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Labels, OUTDOOR_LABELS } from './labels.js';
 import { Paint } from './paint.js';
-import { Light } from './light.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
-import { drawOfficeClock, drawOfficePot, drawOfficeShelf, drawOfficeStairs } from './office-draw-fixtures.js';
-import { sceneItems } from './office-draw-items.js';
-import { DRAW_GROUP, drawMerged, staticDraw } from './office-draw-static.js';
+import { drawOfficeStairs } from './office-draw-fixtures.js';
+import './office-draw-floor.js';
+import './office-draw-walls.js';
+import './office-draw-walk.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
 const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
@@ -52,12 +27,6 @@ const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;
-// A pot plant or the shelf of the static entries (web/office-draw-static.js), as the draw below paints it: e.o is the
-// pot ({ x, y }, the middle of its cell); the shelf draws today's place (SHELF, web/office-draw-fixtures.js).
-export function drawFixture({ box, rect }, th, e) {
-  if (e.g === DRAW_GROUP.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y);
-  else drawOfficeShelf(box, th);
-}
 // The holiday trees are the tree.holiday label's variants: 'none' (the season's tree stays), 'xmas' the decorated
 // Christmas tree, any other a small holiday's own; each drawn by the office's drawEventTree.
 for (const v of Labels.byId('tree.holiday').variants) {
@@ -245,20 +214,6 @@ mixin(
       ctx.restore();
       // Water, falls, mist, lamp pools, vines, birds, fireflies and the rainbow (web/island-life.js).
       if (env) IslandLife.drawLife(ctx, ISLAND, PG, t, env);
-      // What stands up off the lawn (trees, bushes, lamps, the bench, the pavilion) is sorted with the people and dogs;
-      // whatever stands in the strip right behind the walls goes down before them (below), so the walls hide it.
-      const items = [],
-        behind = [],
-        stamp = p => {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.drawImage(p.img, p.dx, p.dy);
-          ctx.setTransform(k, 0, 0, k, 0, 0);
-          if (p.lamp >= 0 && env) IslandLife.drawLampLight(ctx, ISLAND, PG, p.lamp, t, env);
-          // the pavilion's lantern glows over its own sprite (web/island-life.js, when it draws one)
-          if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env);
-        },
-        backOf = o => behindWalls(Math.floor(o.x), Math.floor(o.y), DRAW_REACH),
-        walker = a => !a.sleeping && !a.seated && !a.wcIn;
       // The island's trees: the few by the office (holidayTrees) are the look's holiday tree while one stands
       // (tree.holiday: a small holiday's own, or 'xmas', the decorated Christmas tree); the rest are the season's,
       // baked among the props. Holiday trees are drawn in their own colours; after dark each goes through a scratch
@@ -266,26 +221,10 @@ mixin(
       // it does not glow.
       const hv = this.look.of('tree.holiday'),
         holiday = hv !== 'none',
-        plant = Paint.painter('tree.holiday', hv),
-        dusk = treeDusk(dfB),
         trees = holidayTrees(),
         held = d => holiday && trees.has(d.x + ',' + d.y);
-      // what does not move is sorted once per bake and holiday tree (web/office-draw-static.js)
-      let st = this.staticCache;
-      if (!st || st.props !== this.islandCache.props || st.hv !== hv || st.of !== of) {
-        const lists = staticDraw(this.islandCache.props, ISLAND.decor, held, backOf, SEGS, sceneItems());
-        st = this.staticCache = { props: this.islandCache.props, hv, of, ...lists };
-      }
       const G = officeG(ctx, P, th),
-        { poly, box, rect } = G;
-      let own = null;
-      const drawStatic = e => {
-        const o = e.o;
-        if (e.g === DRAW_GROUP.PROP) stamp(o);
-        else if (e.g === DRAW_GROUP.TREE) plant(this, ctx, o, t, k, dusk);
-        else if (e.g === DRAW_GROUP.SEG) this.drawSeg(G, o, own);
-        else drawFixture(G, th, e);
-      };
+        { poly } = G;
       {
         // The plinth: a soft shadow on the lawn around it, then its two visible stone faces and a lit top lip.
         const WT_ = 0.35,
@@ -329,273 +268,34 @@ mixin(
       G.look = this.look;
       G.cold = isCold(snow, df, env);
       this.drawPrints(G, this.printNow || 0);
-      for (const d of this.dogs) if (backOf(d)) behind.push({ z: d.x + d.y, f: () => this.drawDog(G, d, t, dfB, snB) });
-      this.critterItems(G, behind, true, dfB);
-      this.bearItems(G, behind, true, dfB);
-      for (const a of this.agents)
-        if (walker(a) && backOf(a)) behind.push({ z: a.x + a.y, f: () => this.drawPerson(G, a) });
-      drawMerged(st.back, behind, drawStatic);
-      // Walls are WT tiles thick so their cut edges show; openings sit RD deep in the wall.
-      const WT = 0.35,
-        ZT = WALL + 3,
-        RD = 0.18;
-      const clipTo = pts => {
-        ctx.save();
-        ctx.beginPath();
-        pts.forEach((p, i) =>
-          i ? ctx.lineTo(Math.round(p[0]), Math.round(p[1])) : ctx.moveTo(Math.round(p[0]), Math.round(p[1])),
-        );
-        ctx.closePath();
-        ctx.clip();
-      };
-      poly([P(0, 0, 0), P(W, 0, 0), P(W, 0, WALL), P(0, 0, WALL)], th.wr);
-      poly([P(0, 0, 0), P(0, H, 0), P(0, H, WALL), P(0, 0, WALL)], th.wl);
-      poly([P(0, 0, WALL), P(W, 0, WALL), P(W, 0, WALL + 3), P(0, 0, WALL + 3)], th.trim);
-      poly([P(0, 0, WALL), P(0, H, WALL), P(0, H, WALL + 3), P(0, 0, WALL + 3)], th.trim);
-      poly([P(0, 0, 0), P(W, 0, 0), P(W, 0, 4), P(0, 0, 4)], th.trim);
-      poly([P(0, 0, 0), P(0, H, 0), P(0, H, 4), P(0, 0, 4)], th.trim);
-      poly([P(-WT, -WT, ZT), P(W, -WT, ZT), P(W, 0, ZT), P(0, 0, ZT)], shade(th.trim, 18), null);
-      poly([P(-WT, -WT, ZT), P(0, 0, ZT), P(0, H, ZT), P(-WT, H, ZT)], shade(th.trim, 18), null);
-      poly([P(W, -WT, 0), P(W, 0, 0), P(W, 0, ZT), P(W, -WT, ZT)], shade(th.wr, -34), null);
-      poly([P(-WT, H, 0), P(0, H, 0), P(0, H, ZT), P(-WT, H, ZT)], shade(th.wl, -20), null);
-      if (SnowLogic.depth(snow)) this.winterWalls(G, SnowLogic.depth(snow));
-      this.xmasWallLights(G);
-      {
-        const OD = OfficeDecor;
-        if (OD) WINDOWS.forEach(({ x }) => OD.F.window(OD.kit(ctx, ...P(x, 0)), t, { night: Light.night(df) }));
-      }
-      {
-        const OD = OfficeDecor,
-          u = this.usage || [];
-        const u5h = u.find(x => x.kind === 'five_hour') || { pct: null, resets: '' };
-        const u7d = u.find(x => x.kind === 'seven_day') || { pct: null, resets: '' };
-        const rMin = r => {
-          if (!r) return 0;
-          const d = new Date(r) - Date.now();
-          return Math.max(0, d / 60000);
-        };
-        // Shown only with a claude.ai plan (usagePlan true; undefined from an older server) and not on hub islands.
-        if (OD && OD.drawUsageBoard && !this.noUsage && (this.usagePlan === undefined || this.usagePlan === true)) {
-          const [bx, by] = P(0, 4.9, 50); // hub islands and the public preview carry no usage
-          OD.drawUsageBoard(
-            ctx,
-            bx,
-            by,
-            {
-              h5: u5h.pct == null ? null : u5h.pct / 100,
-              d7: u7d.pct == null ? null : u7d.pct / 100,
-              r5: rMin(u5h.resets),
-              r7: rMin(u7d.resets),
-              variant: 'led',
-              night: Light.night(df),
-            },
-            t,
-            'left',
-          );
-        }
-      }
-      [
-        [1.3, 2.5, 18, '#c9cfdc'],
-        [2.8, 4.2, 18, '#c9cfdc'],
-      ].forEach(([a, b, z, col]) => {
-        ctx.globalAlpha = 0.3;
-        poly([P(0, a, z), P(0, b, z), P(0, b, z + 0.5), P(0, a, z + 0.5)], col, null);
-        ctx.globalAlpha = 1;
-      });
-      box(0, 9.6, 0.28, 2.4, 20, 22, shade(th.trim, -10));
-      ['#e5484d', '#3e8ed0', '#f5a524', '#46a758', '#8e4ec6', '#12a594', '#e8e2d6', '#5b5bd6'].forEach((col, k) => {
-        const hh = [8, 6, 9, 7, 8, 5, 7, 9][k];
-        box(0.03, 9.68 + k * 0.27, 0.2, 0.2, 22, 22 + hh, col);
-      });
-      drawOfficeClock(ctx);
-      this.dressWalls(G);
-      {
-        const OD = OfficeDecor;
-        if (OD) OD.F.door(OD.kit(ctx, ...P(DOOR_KIT[0], DOOR_KIT[1])), t);
-      }
-      const grain = Light.grain(df),
-        specks = Light.specks(df);
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) {
-          poly(
-            [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)],
-            (x + y) % 2 ? th.fa : th.fb,
-            th.stroke ? '#dfe5ef' : null,
-          );
-          if (grain) {
-            ctx.globalAlpha = df;
-            poly([P(x, y + 0.5), P(x + 1, y + 0.5), P(x + 1, y + 0.52), P(x, y + 0.52)], shade(th.fa, -18), null);
-            ctx.globalAlpha = 1;
-          }
-          if (specks && (x * 7 + y * 3) % 5 === 0) {
-            ctx.globalAlpha = 1 - df;
-            const [px, py] = P(x + 0.5, y + 0.5);
-            rect(px, py, 1, 1, shade(th.fa, 14));
-            ctx.globalAlpha = 1;
-          }
-        }
-      {
-        const own = this.colOwners(),
-          tile = Paint.painter('floor.pantry', G.look.of('floor.pantry'));
-        for (let y = 0; y < H; y++)
-          for (let x = 0; x < W; x++) {
-            const zi = zoneAt(x, y);
-            let col;
-            if (zi === 4) {
-              // pantry: light washable tiles on the kitchen side, warm wood planks where people sit
-              if (y >= 9) {
-                col = y % 2 ? lerpHex('#3a2d2b', '#c99862', df) : lerpHex('#332725', '#c18f59', df);
-                poly([P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)], col, th.stroke ? '#dfe5ef' : null);
-                const sm = shade(col, -16),
-                  jx = x + (y % 2 ? 0.3 : 0.7);
-                poly([P(x, y + 0.5), P(x + 1, y + 0.5), P(x + 1, y + 0.53), P(x, y + 0.53)], sm, null);
-                poly([P(jx, y), P(jx + 0.03, y), P(jx + 0.03, y + 0.5), P(jx, y + 0.5)], sm, null);
-                continue;
-              }
-              col = tile(x, y, df);
-            } else if (zi < 0) col = mix((x + y) % 2 ? th.fa : th.fb, '#000000', th.stroke ? 0.03 : 0.14);
-            else {
-              const dk = own[zi];
-              if (!dk) {
-                col = mix((x + y) % 2 ? th.fa : th.fb, '#000000', th.stroke ? 0.06 : 0.24);
-                poly([P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)], col, th.stroke ? '#dfe5ef' : null);
-                continue;
-              }
-              col = mix(
-                (x + y) % 2 ? th.fa : th.fb,
-                this.depts.get(dk).color,
-                th.stroke ? 0.14 : Light.night(df) ? 0.3 : 0.34,
-              );
-            }
-            poly([P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)], col, th.stroke ? '#dfe5ef' : null);
-          }
-        ctx.strokeStyle = th.stroke ? '#c9d3e3' : Light.day(df) ? '#c9a77a' : '#3a4462';
-        ctx.lineWidth = 1;
-        [
-          [9.5, 0, 9.5, H],
-          [0, 7, 20, 7],
-          [19.5, 0, 19.5, H],
-        ].forEach(([a, b, c, d]) => {
-          const L = Math.max(c - a, d - b) * 2;
-          for (let k = 0; k < L; k += 2) {
-            const p0 = P(a + ((c - a) * k) / L, b + ((d - b) * k) / L),
-              p1 = P(a + ((c - a) * (k + 0.8)) / L, b + ((d - b) * (k + 0.8)) / L);
-            ctx.beginPath();
-            ctx.moveTo(p0[0], p0[1]);
-            ctx.lineTo(p1[0], p1[1]);
-            ctx.stroke();
-          }
-        });
-        Paint.painter('floor.corridor', G.look.of('floor.corridor'))(G);
-        // Soft contact shadow where the walls meet the floor.
-        [
-          [0.45, 0.06],
-          [0.22, 0.1],
-        ].forEach(([b, a]) => {
-          const sh = 'rgba(0,0,0,' + a + ')';
-          poly([P(0, 0), P(W, 0), P(W, b), P(b, b)], sh, null);
-          poly([P(0, 0), P(b, b), P(b, H), P(0, H)], sh, null);
-        });
-        // Floor paint: (a,b,c,d) is the text's reading and downward direction on screen; (x,y) is its top-left corner
-        // on the floor.
-        const paint = (x, y, txt, col, s, m) => {
-          const [px, py] = P(x, y);
-          ctx.save();
-          ctx.translate(Math.round(px), Math.round(py));
-          ctx.transform(...m, 0, 0);
-          ctx.scale(s, s);
-          ctx.globalAlpha = th.stroke ? 0.7 : 0.6;
-          text3(ctx, txt, 0, 0, col);
-          ctx.restore();
-          ctx.globalAlpha = 1;
-        };
-        const ALONG_X = [1, 0.5, -1, 0.5],
-          ALONG_Y = [1, -0.5, 1, 0.5];
-        // Department names run along the zone's middle aisle (between the two desk columns), the only floor strip no
-        // desk hides. All names share one size, so they are capped at MAXC characters: a longer name drops its leading
-        // words first (core-payment-merchant → MERCHANT) so sibling projects stay distinguishable, then is cut.
-        const MAXC = 12,
-          FS = 2;
-        ZONES.forEach((z, zi) => {
-          const dk = own[zi];
-          // Phòng chưa có session nào: in EMPTY bằng màu xám thay cho tên phòng.
-          if (!dk) {
-            const name = 'EMPTY',
-              len = ((name.length * 4 - 1) * FS) / 16;
-            paint(
-              z.zx + 3.12,
-              z.zy + 3 + len / 2,
-              name,
-              th.stroke ? '#9aa3b5' : Light.day(df) ? shade(th.fa, -45) : shade(th.fa, 30),
-              FS,
-              ALONG_Y,
-            );
-            return;
-          }
-          const col = this.depts.get(dk).color;
-          let name = dk.toUpperCase();
-          while (name.length > MAXC && /[-_.]/.test(name)) name = name.replace(/^[^-_.]*[-_.]/, '');
-          name = name.slice(0, MAXC);
-          const len = ((name.length * 4 - 1) * FS) / 16;
-          paint(z.zx + 3.12, z.zy + 3 + len / 2, name, Light.day(df) ? shade(col, -80) : shade(col, 10), FS, ALONG_Y);
-        });
-        paint(21.3, 13.2, 'PANTRY', Light.day(df) ? '#8a5a2a' : '#a8763e', 2.5, ALONG_X);
-      }
-      poly([P(0.05, 6.4), P(0.9, 6.4), P(0.9, 7.6), P(0.05, 7.6)], lerpHex('#3a2f55', '#b5523b', df), null);
-      WINDOWS.forEach(({ x }) => {
-        ctx.globalAlpha = 0.07 + (0.22 - 0.07) * df;
-        poly(
-          [P(x + 0.3, 0.05), P(x + 2.1, 0.05), P(x + 2.6, 1.6), P(x + 0.8, 1.6)],
-          lerpHex('#7fb2ff', '#fff3c4', df),
-          null,
-        );
-        ctx.globalAlpha = 1;
-      });
+      // The floor and what lies flat on it; then what stands up, in the draw graph's order (web/office-draw-walk.js):
+      // the walls a strip at a time, the island's sprites, the office's items, the people, dogs, bears and critters.
+      // The loops below push the frame's entries (and draw what lies flat at once, as the restroom's floors).
+      const items = this.walkBegin(
+        G,
+        this.islandCache.props,
+        hv,
+        held,
+        Paint.painter('tree.holiday', hv),
+        treeDusk(dfB),
+      );
+      this.drawFloor(G);
+      this.drawWallEnds(G);
       this.deskItems(G, items);
-      for (const it of items) it.g = DRAW_GROUP.DESK;
-      own = this.colOwners();
-      const nDesk = items.length;
       this.pantryItems(G, items);
+      const smokeAt = items.length;
       this.smokingItems(G, items, snow);
       this.doghouseItems(G, items, snow, dfB, snB);
       this.fateItems(G, items);
       this.xmasItems(G, items);
+      const wcAt = items.length;
       this.restroomItems(G, items, snow);
       this.dressItems(G, items);
-      for (let i = nDesk; i < items.length; i++) items[i].g = DRAW_GROUP.MID;
-      // (the pots and the shelf are in st.front; the shelf draws today's: SHELF, web/office-draw-fixtures.js)
-
-      for (const d of this.dogs) if (!backOf(d)) items.push({ z: d.x + d.y, f: () => this.drawDog(G, d, t, dfB, snB) });
-      this.critterItems(G, items, false, dfB);
-      this.bearItems(G, items, false, dfB);
+      this.critterItems(G, items, dfB);
+      this.bearItems(G, items, dfB);
       this.idleXmasItems(G, items);
-      this.agents.forEach(a => {
-        if (a.sleeping && DESKS[a.desk]) {
-          const d = DESKS[a.desk];
-          items.push({ z: d.gx + d.gy + 0.5, f: () => this.drawSleeper(G, a) });
-          items.push({
-            z: d.gx + d.gy + 2,
-            f: () => {
-              const [hx, hy] = this.headPos(a);
-              for (let k = 0; k < 3; k++) {
-                const p = (t * 0.5 + k * 0.33) % 1;
-                ctx.globalAlpha = Math.min(1, (1 - p) * 1.4);
-                text3(
-                  ctx,
-                  'Z',
-                  hx - 2 + p * 8 + Math.sin(p * 6) * 2,
-                  hy - 4 - p * 22,
-                  th.stroke ? '#33415c' : '#e6e9ef',
-                );
-                ctx.globalAlpha = 1;
-              }
-            },
-          });
-        } else if (walker(a) && !backOf(a)) {
-          items.push({ z: a.x + a.y + (a.stool ? 0.1 : 0), f: () => this.drawPerson(G, a) });
-        }
-      });
-      drawMerged(st.front, items, drawStatic);
+      this.drawFlatItems(items);
+      this.drawWalk(G, items, smokeAt, wcAt, dfB, snB);
       // The season's petals, leaves or snow drift down over everything on the island.
       if (env) IslandSeasonLife.drawFall(ctx, ISLAND, PG, t, env);
       // A storm darkens the island and office; source-atop only tints what is already drawn, never the sky behind.

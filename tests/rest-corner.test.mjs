@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { loadWeb } from './web.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 import { loadI18n } from './load-i18n.mjs'
 import { loadDogLogic } from './load-dog-logic.mjs'
 
@@ -80,7 +81,8 @@ test('dogs roam the lake shore, the rest corner and the back lawn, never water, 
 })
 
 test('no dog stands in the strip right behind the office walls, where they would hide it', () => {
-  // A dog behind a wall is drawn before the walls (scene.behindWalls), so they hide it. Its feet are 16 px up the
+  // A dog behind a wall is drawn before the walls (the draw graph; the strip of tests/behind-walls.mjs), so they hide
+  // it. Its feet are 16 px up the
   // screen per tile behind the wall, so within `reach` tiles the wall face covers it: it would vanish there (the left
   // wall covers the whole strip beside it out to the island's edge).
   const reach = Math.floor((WALL + 3 + FLOOR_Z) / (2 * TH))
@@ -88,7 +90,7 @@ test('no dog stands in the strip right behind the office walls, where they would
   assert.equal(scene.WALL_REACH, reach)
   for (const k of DOG_PLACES.roam) {
     const [x, y] = k.split(',').map(Number)
-    assert.ok(!scene.behindWalls(x, y), `${k} is right behind a wall`)
+    assert.ok(!behindWallsOf(scene)(x, y), `${k} is right behind a wall`)
     if (x < 0 && x >= -reach) assert.ok(y - x < -1 || y - x > H + 1, `${k} is right behind the left wall`)
     if (y < 0 && y >= -reach) assert.ok(x - y < -1 || x - y > BACK_X1 + 1, `${k} is right behind the back wall`)
   }

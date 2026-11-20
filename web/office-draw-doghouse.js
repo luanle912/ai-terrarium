@@ -90,6 +90,7 @@ mixin(
           flat(onX(xb, ya + k * HW, yb - k * HW, z, z + 1), shade(wood, -45));
         };
         items.push({
+          node: h,
           z: h.x + X1 + h.y + HW,
           f: () => {
             // contact shadow on the grass
@@ -177,7 +178,14 @@ mixin(
       // a lantern on the restroom block's east wall between the first two houses, glowing warm after dark
       const [a, b] = DOG_HOUSES,
         at = a && b && PG(a.x + 0.02, (a.y + b.y) / 2, FLOOR_Z + 30);
-      if (at) items.push({ z: a.x + (a.y + b.y) / 2, f: () => this.doghouseLantern(ctx, at, df, t, N) });
+      if (at)
+        // (on the block's wall: placed among its tiles, web/office-draw-walk.js)
+        items.push({
+          x: a.x - 0.1,
+          y: (a.y + b.y) / 2,
+          z: a.x + (a.y + b.y) / 2,
+          f: () => this.doghouseLantern(ctx, at, df, t, N),
+        });
     }
     // Rows of shingles on the near slope: lines along the roof and short joints staggered between them.
     doghouseShingles(ctx, L, x0, x1, yc, ye, col) {

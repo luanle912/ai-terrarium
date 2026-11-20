@@ -74,9 +74,6 @@ export const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
 // The restroom block beside the pantry is raised to the office floor too.
 export const PA = (x, y, z = 0) =>
   PG(x, y, z + (RestroomLogic.onFloor(WC, x, y) ? FLOOR_Z : SkyLogic.groundZ(x, y, W, H, STAIRS, FLOOR_Z)));
-export const behindWalls = (x, y, reach = WALL_REACH) =>
-  (x < 0 && x >= -reach && y - x >= -1 && y - x <= H + 1) ||
-  (y < 0 && y >= -reach && x - y >= -1 && x - y <= BACK_X1 + 1);
 // Out in the open: not on the office floor, not in the restroom block.
 export const outdoors = (x, y) => !(x >= 0 && y >= 0 && x < W && y < H) && !RestroomLogic.onFloor(WC, x, y);
 export const REAL_WEATHER_EVERY_MS = 15 * 60_000;

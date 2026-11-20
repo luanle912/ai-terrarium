@@ -82,8 +82,9 @@ const S = loadWeb('office-scene')
 const { ClaudeOffice } = loadWeb('office')
 for (const f of ['office-draw', 'office-draw-furniture', 'office-draw-doghouse']) loadWeb(f)
 const { sceneItems } = loadWeb('office-draw-items')
-const { drawFixture } = loadWeb('office-draw')
-const { staticDraw, DRAW_GROUP } = loadWeb('office-draw-static')
+const { staticDraw, drawFixture, OWN } = loadWeb('office-draw-static')
+const { SceneLayout } = loadWeb('scene-layout')
+const { BuildOrder } = loadWeb('build-order')
 const { dressShelf, dressPots } = loadWeb('office-draw-festive')
 const { Theme } = loadWeb('theme')
 const { officeG } = loadWeb('office-util')
@@ -115,37 +116,51 @@ const office = () => Object.assign(Object.create(ClaudeOffice.prototype), { agen
 
 // What the page's loop for that kind draws, in device px: the default's drawn on a canvas whose origin is moved
 // (+16, +24), the moved one's on a plain canvas.
-function officeDraw(isKind, run) {
+// byGraph: the kind's place in the drawing is the draw graph's (web/build-order.js), not its depth (the pantry's
+// PantryItems.depths only breaks ties among the nodes the graph leaves free): the pairs of its pieces the graph
+// orders (BuildOrder.precedes, each drawn so) are the same moved, instead of their depths moving by three.
+function officeDraw(isKind, run, byGraph) {
   const go = (moved, shift) => {
-    adoptMoved(isKind, moved ? 2 : 0, moved ? 1 : 0)
+    const b = adoptMoved(isKind, moved ? 2 : 0, moved ? 1 : 0)
     const ctx = recorder()
     ctx.origin(...shift)
     const items = []
     run(ctx, items)
     items.forEach(it => it.f())
-    return { ops: ctx.ops, z: items.map(it => Math.round(it.z * 1e9) / 1e9) }
+    // (the pieces hung on the wall are left out: moved a cell off it they hang on no wall, which the editor never
+    // does; their pixels are still compared above)
+    const own = b.draw.nodes.filter(n => n.ref && n.ref.it && isKind(n.ref.def.id) && n.ref.def.layer !== 'mount'),
+      order = []
+    for (const x of own)
+      for (const y of own)
+        if (x !== y && !x.host && !y.host && BuildOrder.precedes(x, y)) order.push(x.id + ' < ' + y.id)
+    order.sort()
+    return { ops: ctx.ops, z: byGraph ? order : items.map(it => Math.round(it.z * 1e9) / 1e9) }
   }
   // the depth it is sorted by moves with it: x + y, three more
   const want = go(false, [16, 24])
-  return { want: { ...want, z: want.z.map(z => Math.round((z + 3) * 1e9) / 1e9) }, got: go(true, [0, 0]) }
+  return {
+    want: { ...want, z: byGraph ? want.z : want.z.map(z => Math.round((z + 3) * 1e9) / 1e9) },
+    got: go(true, [0, 0]),
+  }
 }
 // The Christmas look: its bauble on every pot plant and its garland on the shelf (web/office-draw-festive.js).
 const XMAS = Theme.resolve({ season: 'winter', holiday: null, event: { key: 'christmas', since: 14 }, key: 'mv-x' })
 const G = ctx => Object.assign(officeG(ctx, S.P, th), { ctx, th, t: T, df: 1, look: XMAS })
-// The page's own draw of the pots and the shelf (web/office-draw.js): the static entries of that group as
-// staticDraw sorts them from sceneItems(), each painted by drawFixture, then the look's overlays on them.
+// The page's own draw of the pots and the shelf: their nodes' own pieces (web/office-draw-static.js staticDraw over
+// the scene's draw graph), each painted by drawFixture, then the look's overlays on them.
 function fixtures(ctx, items, group, dress) {
-  const g = G(ctx)
-  for (const e of staticDraw([], [], () => false, () => false, [], sceneItems()).front)
-    if (e.g === group) items.push({ z: e.z, f: () => drawFixture(g, th, e) })
+  const g = G(ctx), of = S.currentScene(), none = { items: of.items, desks: [], pots: [], shelves: [], houses: [] }
+  for (const list of staticDraw(SceneLayout.drawOf(of), SceneLayout.gridOf(of), [], [], () => false, none).own)
+    for (const e of list || []) if (e.g === group) items.push({ z: e.z, f: () => drawFixture(g, th, e) })
   const n = items.length
   dress(g, items)
   assert.ok(items.length > n, 'the look dresses them')
 }
 const LOOPS = {
   desk: (ctx, items) => office().deskItems(G(ctx), items),
-  pot: (ctx, items) => fixtures(ctx, items, DRAW_GROUP.POT, dressPots),
-  shelf: (ctx, items) => fixtures(ctx, items, DRAW_GROUP.SHELF, dressShelf),
+  pot: (ctx, items) => fixtures(ctx, items, OWN.POT, dressPots),
+  shelf: (ctx, items) => fixtures(ctx, items, OWN.SHELF, dressShelf),
   pantry: (ctx, items) => office().pantryItems(G(ctx), items),
   kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
 }
@@ -184,7 +199,7 @@ function lowDraw(kind) {
   return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
 }
 const DRAW = {
-  ...Object.fromEntries(Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k])])),
+  ...Object.fromEntries(Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k], k === 'pantry')])),
   ...Object.fromEntries(['tree', 'bush', 'lamp', 'bench'].map(k => [k, () => propsDraw(k)])),
   rock: () => lowDraw('rock'),
   mushroom: () => lowDraw('mushroom'),

@@ -90,6 +90,12 @@ export function surf(key, w, h) {
   s.g.imageSmoothingEnabled = false;
   return s;
 }
+// While the office's walls are drawn a strip at a time (web/office-draw-walls.js), the strip's device-px columns
+// [xa, xb) at scale k: a wall pen's 1 px columns wholly outside them are left out (the strip's clip would drop them;
+// the strip they fall in draws them). Open the rest of the time.
+export const WALL_BAND = { k: 1, xa: -Infinity, xb: Infinity };
+// whether css px x .. x + w reach the strip's device columns
+export const inBand = (x, w) => (x + w) * WALL_BAND.k > WALL_BAND.xa && x * WALL_BAND.k < WALL_BAND.xb;
 export const dyOf = (c, dir) => (dir === 'left' ? -1 : 1) * Math.floor(c / 2);
 export const al = x => Math.round(x);
 export function wallPen(ctx, X0, Y0, dir) {
@@ -102,11 +108,11 @@ export function wallPen(ctx, X0, Y0, dir) {
       ctx.fillStyle = this.fillStyle;
       x = Math.round(x);
       y = Math.round(y);
-      for (let c = 0; c < w; c++) ctx.fillRect(X0 + x + c, Y0 + y + dyOf(x + c, dir), 1, h);
+      for (let c = 0; c < w; c++) if (inBand(X0 + x + c, 1)) ctx.fillRect(X0 + x + c, Y0 + y + dyOf(x + c, dir), 1, h);
     },
     glyph(ax, x, y, w, h) {
       ctx.fillStyle = this.fillStyle;
-      ctx.fillRect(X0 + x, Y0 + y + dyOf(ax, dir), w, h);
+      if (inBand(X0 + x, w)) ctx.fillRect(X0 + x, Y0 + y + dyOf(ax, dir), w, h);
     },
     clearRect() {},
     setTransform() {},
@@ -116,7 +122,7 @@ export function skewRect(ctx, X0, Y0, w, h, dir, col) {
   ctx.fillStyle = col;
   X0 = Math.round(X0);
   Y0 = Math.round(Y0);
-  for (let c = 0; c < w; c++) ctx.fillRect(X0 + c, Y0 + dyOf(c, dir), 1, h);
+  for (let c = 0; c < w; c++) if (inBand(X0 + c, 1)) ctx.fillRect(X0 + c, Y0 + dyOf(c, dir), 1, h);
 }
 export function mount(ctx, draw, w, h, X0, Y0, dir, edge, glow) {
   const dx = dir === 'left' ? 2 : -2;

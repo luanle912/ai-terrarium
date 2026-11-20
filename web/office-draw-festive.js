@@ -56,14 +56,20 @@ function layRunner() {
     (a, b) => RUNNER.push([a, 6.62, b, 7.38]),
   );
 }
-// The pieces to fill, in order, each { pts, k }: k the colour (0 gold edge, 1 red, 2 the dark red line, 3 a motif).
+// The pieces to fill, in order, each { pts, k, box }: k the colour (0 gold edge, 1 red, 2 the dark red line, 3 a
+// motif), box its cells [x0, y0, x1, y1].
 const RUN_TONE = floorTone(['#e2b13c', '#b3262f', '#8e1c25', '#d79c2c']);
 let RUN_PIECES;
 function layPieces() {
   RUN_PIECES = [];
-  const quad = (x0, y0, x1, y1, k) => RUN_PIECES.push({ pts: [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], k });
+  const quad = (x0, y0, x1, y1, k) =>
+    RUN_PIECES.push({ pts: [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], k, box: [x0, y0, x1, y1] });
   const diamond = (x, y, k) =>
-    RUN_PIECES.push({ pts: [P(x - 0.12, y), P(x, y - 0.12), P(x + 0.12, y), P(x, y + 0.12)], k });
+    RUN_PIECES.push({
+      pts: [P(x - 0.12, y), P(x, y - 0.12), P(x + 0.12, y), P(x, y + 0.12)],
+      k,
+      box: [x - 0.12, y - 0.12, x + 0.12, y + 0.12],
+    });
   for (const [x0, y0, x1, y1] of RUNNER) {
     const along = y1 - y0 > x1 - x0; // down the corridor (along y) or across (along x)
     quad(x0, y0, x1, y1, 0);
@@ -80,9 +86,10 @@ function layPieces() {
     }
   }
 }
-function runner(G) {
+// (near(x0, y0, x1, y1), when given: only the pieces near the floor cells a rim draws, web/office-draw-floor.js)
+function runner(G, near) {
   const tone = RUN_TONE(R(G.df * 10));
-  for (const p of RUN_PIECES) G.poly(p.pts, tone[p.k], null);
+  for (const p of RUN_PIECES) if (!near || near(...p.box)) G.poly(p.pts, tone[p.k], null);
 }
 Paint.variant('floor.corridor', 'plain', () => {});
 Paint.variant('floor.corridor', 'runner', runner);
@@ -264,11 +271,15 @@ mixin(
   ClaudeOffice,
   class {
     // What the look lays on the office's windows and clock, drawn right after the wall pieces.
-    dressWalls(G) {
+    // (only those whose screen columns, x - y, come near c0..c1: a strip of the walls, web/office-draw-walls.js)
+    dressWalls(G, c0 = -Infinity, c1 = Infinity) {
       const wins = Paint.overlaysOf('window', G.look),
         clocks = Paint.overlaysOf('clock', G.look);
-      for (const f of wins) for (let i = 0; i < WINDOWS.length; i++) f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
-      for (const f of clocks) for (const c of CLOCK) f(G, c);
+      for (const f of wins)
+        for (let i = 0; i < WINDOWS.length; i++)
+          if (WINDOWS[i].x + 2.8 > c0 && WINDOWS[i].x + 0.2 < c1) f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
+      for (const f of clocks)
+        for (const c of CLOCK) if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) f(G, c);
     }
     // What it lays on the shelf and the pot plants, each just after the thing it dresses among the scene's sprites
     // (the shelf sorts at 9 in web/office-draw.js, a pot plant at its x + y).
@@ -289,6 +300,7 @@ export function dressShelf(G, items) {
         f: () => {
           for (const f of shelf) f(G, s);
         },
+        host: s,
       });
 }
 export function dressPots(G, items) {
@@ -300,6 +312,7 @@ export function dressPots(G, items) {
         f: () => {
           for (const f of pots) f(G, p);
         },
+        host: p,
       });
 }
 

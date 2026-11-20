@@ -6,8 +6,17 @@
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
+// Movable since phase 2 (Task 3): the draw graph orders the pieces (web/build-order.js), not PantryItems.depths.
 const def = (name, o) =>
-  item({ group: 'pantry', ground: 'floor', label: 'pantry.item', ...o, id: 'pantry.' + name, asset: 'pantry.' + name });
+  item({
+    group: 'pantry',
+    ground: 'floor',
+    label: 'pantry.item',
+    movable: true,
+    ...o,
+    id: 'pantry.' + name,
+    asset: 'pantry.' + name,
+  });
 // A spot on the row in front of the kitchen counter (people stand facing the wall, their backs to the viewer).
 const counter = (act, x, ptx, pty, prop) => ({ act, tile: [x, 1], pt: [ptx, pty], front: false, prop });
 const free = { block: 'none' };

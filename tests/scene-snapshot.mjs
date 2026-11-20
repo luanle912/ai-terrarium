@@ -2,6 +2,7 @@
 // (tests/scene-default.test.mjs compares it with tests/fixtures/scene-default.json; tools/capture-scene.mjs writes it).
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 
 // Exports that are functions or interface constants (labels, palettes, themes), not layout; adopt and currentScene are
 // the facade's own functions (phase 1), left out so that the frozen list of skipped functions stays as it was.
@@ -10,8 +11,10 @@ export const NOT_DATA = new Set([
   'adopt', 'currentScene',
 ])
 // Functions the fixture froze in `skipped` that the facade no longer exports: addV and addH (phase 1 kept them only
-// inside buildLegacy, then in web/scene-legacy.js, now gone: the walls come from the layout document). Listed so the frozen fixture stays.
-export const RETIRED = ['addH', 'addV']
+// inside buildLegacy, then in web/scene-legacy.js, now gone: the walls come from the layout document), behindWalls
+// (phase 2: the draw graph orders what stands behind the walls; its probe reads tests/behind-walls.mjs). Listed so
+// the frozen fixture stays.
+export const RETIRED = ['addH', 'addV', 'behindWalls']
 
 // Functions are skipped (their names go to `skipped`); NaN and the infinities become strings; Set and Map keep order.
 function encode(v, path, skipped, stack = []) {
@@ -49,9 +52,11 @@ export function snapshotScene() {
   const cells = [...scene.ISLAND.cells].map(k => k.split(',').map(Number))
   const [x0, x1] = [Math.min(...cells.map(c => c[0])) - 1, Math.max(...cells.map(c => c[0])) + 1]
   const [y0, y1] = [Math.min(...cells.map(c => c[1])) - 1, Math.max(...cells.map(c => c[1])) + 1]
+  const behind = behindWallsOf(scene)
   const probes = { box: [x0, y0, x1, y1], PG: [], P: [], PA: [], zoneAt: [], behindWalls: [], outdoors: [] }
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    for (const f of Object.keys(probes)) if (f !== 'box') probes[f].push(encode(scene[f](x, y), f, skipped))
+    for (const f of Object.keys(probes))
+      if (f !== 'box') probes[f].push(encode((f === 'behindWalls' ? behind : scene[f])(x, y), f, skipped))
   }
   exports.probes = probes
   exports.skipped = [...new Set([...skipped, ...RETIRED])].sort()

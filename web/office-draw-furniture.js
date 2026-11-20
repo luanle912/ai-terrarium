@@ -100,9 +100,11 @@ mixin(
       const isNight = Light.night(df),
         lit = this.propLit || PropUse.DARK;
       // the scene's pantry pieces (web/office-draw-items.js), each at its item's place, sorted by today's depth rule
-      for (const { name, it, ox, oy, rz, z, light } of sceneItems().pantry) {
+      for (const { id, name, it, ox, oy, rz, z, light } of sceneItems().pantry) {
         if (!it) continue;
         items.push({
+          node: id,
+          flat: !!it.flat,
           z,
           f: () => {
             const [sx, sy] = P(ox, oy);
