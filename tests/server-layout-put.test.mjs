@@ -14,8 +14,9 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { steadyAsync } from './timing.mjs'
 const require = createRequire(import.meta.url)
-const { createHandler } = require('../server.js')
+const { createHandler, readBody } = require('../server.js')
 const { createLayoutStore, FILE, DRAFT, MAX_BODY } = require('../lib/layout-store.js')
 const { createChecker } = require('../lib/layout-check.js')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -203,11 +204,16 @@ test('the checker in its worker answers as the page\'s own check; a stuck one is
       }
       // the event loop is free while the worker builds: a timer set now fires long before six builds (15-20 ms each
       // on this thread) would end
+      // (read as the suite's timing gates read, tests/timing.mjs: the median of nine, up to three batches)
       const docs = Array.from({ length: 6 }, heavy)
-      const t0 = performance.now()
-      const late = new Promise(res => setTimeout(() => res(performance.now() - t0), 0))
-      await Promise.all([...docs.map(d => c.check(d)), late])
-      assert.ok((await late) < 50, `timer late by ${(await late).toFixed(1)} ms`)
+      const lateness = async () => {
+        const t0 = performance.now()
+        const late = new Promise(res => setTimeout(() => res(performance.now() - t0), 0))
+        await Promise.all([...docs.map(d => c.check(d)), late])
+        return late
+      }
+      const g = await steadyAsync(lateness, 50, { warm: 1, strict: true })
+      assert.ok(g.ok, `timer late by ${g.said}`)
     } finally {
       await c.close()
     }
@@ -266,3 +272,67 @@ test('the running server: a PUT is saved under HOME and the next snapshot carrie
       server.kill()
     }
   })
+
+// Whole-branch review of phase 2: an upload the client gives up on settles readBody (rejects), never a pending promise.
+test('readBody: an upload cut off before its end rejects; a whole one resolves; one over max null', async () => {
+  const got = []
+  const srv = http.createServer((req, res) => {
+    const max = +req.headers['x-max'] || 1024
+    readBody(req, max).then(b => got.push(b === null ? 'null' : b.toString()), e => got.push('rejected: ' + e.message))
+      .finally(() => { if (!res.writableEnded) res.end() })
+  })
+  await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  const port = srv.address().port
+  const send = (body, { length = body.length, max, cut = false } = {}) => new Promise(resolve => {
+    const headers = { 'content-length': length, ...(max ? { 'x-max': max } : {}) }
+    const q = http.request({ host: '127.0.0.1', port, method: 'PUT', path: '/', headers }, r => {
+      r.resume()
+      r.on('end', resolve)
+    })
+    q.on('error', () => resolve())
+    q.write(body)
+    if (cut) setTimeout(() => { q.destroy(); resolve() }, 20)
+    else q.end()
+  })
+  try {
+    await send('{"a":1}')
+    await send('half a bo', { length: 100, cut: true })
+    await send('x'.repeat(50), { max: 10 })
+    for (let i = 0; i < 50 && got.length < 3; i++) await new Promise(r => setTimeout(r, 10))
+    assert.deepEqual(got, ['{"a":1}', 'rejected: body aborted', 'null'])
+  } finally {
+    srv.closeAllConnections?.()
+    await new Promise(r => srv.close(r))
+  }
+})
+
+// Whole-branch review of phase 2: the checker's worker runs with a heap of its own, held to HEAP_MB (64 MB), beside
+// the 5 s timeout: a document that would blow up memory stops the worker, never the server.
+test('the checker starts its worker with resourceLimits { maxOldGenerationSizeMb: 64 }, timeout 5 s kept', async () => {
+  const wt = require('node:worker_threads'), Real = wt.Worker, made = []
+  wt.Worker = class extends Real {
+    constructor(file, opts) {
+      super(file, opts)
+      made.push({ opts, limits: this.resourceLimits })
+    }
+  }
+  const id = require.resolve('../lib/layout-check.js')
+  const cached = require.cache[id]
+  delete require.cache[id]
+  let c
+  try {
+    const fresh = require('../lib/layout-check.js')
+    assert.equal(fresh.HEAP_MB, 64)
+    c = fresh.createChecker()
+    assert.deepEqual(await c.check(D), JSON.parse(JSON.stringify(
+      LayoutRules.check(D, LayoutBuild.build(D, { events: [], own: true }), { before: null }))))
+  } finally {
+    wt.Worker = Real
+    if (c) await c.close()
+    require.cache[id] = cached
+  }
+  assert.equal(made.length, 1)
+  assert.deepEqual(made[0].opts.resourceLimits, { maxOldGenerationSizeMb: 64 })
+  assert.equal(made[0].limits.maxOldGenerationSizeMb, 64, 'as the worker reports it')
+  assert.match(fs.readFileSync(id, 'utf8'), /timeoutMs = 5000/, 'the 5 s timeout stays')
+})

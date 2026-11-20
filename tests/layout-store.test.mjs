@@ -168,7 +168,8 @@ test('the file changed by hand is read again: a new rev is served without a rest
   assert.equal(s.rev(), 2)
   assert.deepEqual(s.get(), { rev: 2, layout: moved })
   fs.rmSync(path.join(dir, FILE))
-  assert.deepEqual(s.get(), { rev: 0, layout: null })
+  // (whole-branch review of phase 2: revisions never repeat) the default again, under the next revision, not 0
+  assert.deepEqual(s.get(), { rev: 3, layout: null })
 })
 
 test('an older v is brought up to date, the original kept as pre-migrate-v<N>, notice migrated', async () => {
@@ -205,7 +206,7 @@ test('a settled bad file is set aside only when it is still bad on a look retryM
   assert.equal(s.rev(), 1, 'the first look keeps the good one')
   assert.deepEqual(bads(dir), [])
   await new Promise(r => setTimeout(r, 40))
-  assert.equal(s.rev(), 0)
+  assert.equal(s.rev(), 2, 'served as null under the next revision (revisions never repeat)')
   assert.equal(s.notice(), 'reset-bad')
   assert.equal(bads(dir).length, 1)
 })
@@ -458,4 +459,37 @@ test('a draft over a revision that is no longer the document\'s is refused stale
   assert.equal((await s.put(D, 0, { tab: 'A' })).ok, true)
   assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: false, status: 409, stale: true, rev: 1 })
   assert.equal((await s.putDraft(D, { tab: 'A', baseRev: 1 })).ok, true)
+})
+
+// Whole-branch review of phase 2: a revision is never served twice for two documents. The file deleted (or set aside)
+// by hand used to reset the revision to 0, so the next Done issued rev 1 again and a tab that had seen an older rev 1
+// never fetched it.
+test('revisions never repeat: a save, the file deleted by hand, a save: the revision goes on rising', async () => {
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir)
+  assert.deepEqual(await s.put(D, 0), { ok: true, rev: 1 })
+  fs.rmSync(path.join(dir, FILE))
+  const gone = s.rev()
+  assert.ok(gone > 1, `the default again under a new revision, not 0 (${gone})`)
+  assert.equal(s.rev(), gone, 'and the same one on the next look')
+  const r = await s.put(D, gone)
+  assert.ok(r.ok && r.rev > gone, JSON.stringify(r))
+  // across a restart too: the file deleted while the server is stopped
+  fs.rmSync(path.join(dir, FILE))
+  const again = await createLayoutStore(dir)
+  assert.ok(again.rev() > r.rev, `after a restart: ${again.rev()} > ${r.rev}`)
+  assert.equal((await createLayoutStore(dir)).rev(), again.rev(), 'a restart with nothing changed keeps it')
+  // a file put back by hand with an old rev (a copy of the first save) is a new document to the page: a new revision
+  write(dir, saved(1, D))
+  assert.ok(again.rev() > r.rev + 1, `the old file back: ${again.rev()}`)
+  // a bad file set aside: the next revision as well
+  const bad = tmpDir()
+  const b = await createLayoutStore(bad, { retryMs: 1 })
+  assert.deepEqual(await b.put(D, 0), { ok: true, rev: 1 })
+  write(bad, '{"rev": 1, "lay')
+  b.rev()
+  await new Promise(res => setTimeout(res, 5))
+  assert.equal(b.rev(), 2)
+  assert.equal(b.notice(), 'reset-bad')
+  assert.equal((await b.put(D, 2)).rev, 3)
 })

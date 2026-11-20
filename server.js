@@ -168,19 +168,23 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date
 // The routes that write the layout (lib/layout-store.js), their tab ids and the largest body they read.
 const LAYOUT_WRITES = { 'PUT /api/layout': 'put', 'PUT /api/layout/draft': 'draft', 'DELETE /api/layout/draft': 'drop' };
 const { TAB_RE: LAYOUT_TAB_RE, MAX_BODY: MAX_LAYOUT_BODY } = require('./lib/layout-store.js');
-// The whole body as one Buffer, or null as soon as it is over max bytes (the rest is not kept).
+// The whole body as one Buffer, or null as soon as it is over max bytes (the rest is not kept). An upload the client
+// gives up on ('aborted', or 'close' before 'end') rejects: the promise never stays pending.
 function readBody(req, max) {
   return new Promise((resolve, reject) => {
     const parts = [];
-    let n = 0, over = false;
+    let n = 0, over = false, done = false;
+    const gone = () => { if (!done && !over) { done = true; parts.length = 0; reject(new Error('body aborted')); } };
     req.on('data', d => {
-      if (over) return;
+      if (over || done) return;
       n += d.length;
       if (n > max) { over = true; parts.length = 0; resolve(null); return; }
       parts.push(d);
     });
-    req.on('end', () => { if (!over) resolve(Buffer.concat(parts)); });
-    req.on('error', reject);
+    req.on('end', () => { if (!over && !done) { done = true; resolve(Buffer.concat(parts)); } });
+    req.on('error', e => { if (!done && !over) { done = true; reject(e); } });
+    req.on('aborted', gone);
+    req.on('close', gone);
   });
 }
 
@@ -348,4 +352,5 @@ async function main() {
 }
 
 module.exports = { readAppended, hostAllowed, corsOrigin, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
+module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();
