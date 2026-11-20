@@ -111,6 +111,18 @@ Open your browser → **http://localhost:4317** — that's it.
 | 📚 | **Assets wiki** | Every item of the game drawn by its own code, with all its variants by season, light, snow and event: open `/assets` (or ⚙ Settings → Assets) |
 | 📦 | **Zero dependencies** | Pure Node.js — no `npm install`, no build step |
 
+### Build mode
+
+Press **Build** on the local page to arrange the island yourself. The island pauses while you build. Pick a piece from
+the inventory (it shows how many of each are out and the limit) and click a cell: a green ghost fits, a red one says
+why not (off the island, overlapping, or blocking the way to a seat, a door or the restroom). Drag to move, drag on the
+ground to select several, **R** flips, **Ctrl+D** duplicates, **Delete** removes, **Ctrl+Z** undoes. A selected
+piece's panel sets its style and colours; small kitchen pieces sit on counters and tables, a lamp on a desk. The
+Animals panel sets the dogs, the polar bears (only with an igloo) and the birds. **Back to default** and **Clear all**
+can be undone. The draft saves itself as you go; **Done** saves the island for the page and the wallpaper, **Cancel**
+drops the changes. Places work only when they are placed: no bench, nobody rests outside; no desks, people stand and
+work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
+
 ---
 
 ## 🔧 How It Works

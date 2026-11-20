@@ -469,3 +469,92 @@ Golden against golden-base-gd2 (6812fbb), `--tolerance 2/255,0.1`, no rects rule
 2,351 px (0.057 %, within). Every diff image was looked at: only people at other spots or desks (a monitor lit or dark
 with them), the dogs that go to greet them, and their footprints in the snow. tests/order-diff.test.mjs, which
 holds the units of these scenes to phase 1's, fails on the three night scenes with 16 agents for the same reason.
+
+### The perf gate at the end of phase 2 (Task 18, 2026-11-21)
+
+Measured on 5bff9db (Build mode whole), as in the phase 0 procedure above (two servers with their own ports and a
+throwaway HOME, `TERRARIUM_CLAUDE` pointing at nothing, one headless Chrome, stopped by PID; the base a `git worktree`
+of 8ad79ae, the phase 1 head). Nothing else ran on the machine; the 1-minute load average is given for each run.
+
+**Default island, phase 1 (8ad79ae) against phase 2**, 16 simulated agents (`__office.setState({ dataSource: 'sim',
+agentCount: 16 })`, 4 s), three rounds, base first, the three scenes in each round. ms p50 / p95, page canvas calls p50:
+
+| Round | Scene | base | base calls | phase 2 | phase 2 calls | load (base / phase 2) |
+|---|---|---|---|---|---|---|
+| 1 | 20 Dec 12:00 | 3.6 / 4.7 | 17,584 | 3.6 / 4.4 | 17,703 | 2.9 / 3.2 |
+| 1 | 20 Dec 21:00 | 3.5 / 4.2 | 17,617 | 3.7 / 4.4 | 17,775 | 3.1 / 3.3 |
+| 1 | 20 Jul 12:00 | 3.3 / 3.8 | 16,556 | 3.4 / 3.9 | 16,583 | 3.4 / 3.2 |
+| 2 | 20 Dec 12:00 | 3.6 / 4.1 | 17,616 | 3.7 / 4.3 | 17,731 | 3.1 / 2.9 |
+| 2 | 20 Dec 21:00 | 3.6 / 4.0 | 17,647 | 3.7 / 4.3 | 17,765 | 2.7 / 2.4 |
+| 2 | 20 Jul 12:00 | 3.5 / 3.9 | 16,561 | 3.4 / 3.9 | 16,595 | 2.5 / 2.6 |
+| 3 | 20 Dec 12:00 | 3.6 / 4.1 | 17,620 | 3.7 / 4.3 | 17,753 | 3.1 / 3.1 |
+| 3 | 20 Dec 21:00 | 3.6 / 4.1 | 17,639 | 3.8 / 4.4 | 17,771 | 2.9 / 2.9 |
+| 3 | 20 Jul 12:00 | 3.3 / 3.7 | 16,465 | 3.5 / 3.9 | 16,587 | 2.8 / 2.6 |
+
+Medians of the three, phase 2 against phase 1: p50 +2.8 % (20 Dec 12:00, 3.6 → 3.7 ms), +2.8 % (20 Dec 21:00),
++3.0 % (20 Jul 12:00, 3.3 → 3.4 ms), within the gate's +10 % (a step of 0.1 ms is 3 % here). Calls +0.65 %, +0.75 %,
++0.19 % (+115, +132, +31): the walls drawn a strip at a time under their own clip since Task 3 (it measured +0.4–0.5 %
+on the page, +0.7–1.1 % in the op-log, December the most), the rest the people walking about (±40 a run). No other
+rise: the overlay draws nothing outside Build mode, and the frame walks the same draw list. GC 0.3–0.7 % on both
+sides, no page errors.
+
+**Heavy fixture** (`tools/fixtures/heavy-eval.js`, `/?debug`, 32 simulated agents), three runs per scene on 5bff9db:
+
+| Run | Scene | ms p50 / p95 | calls p50 | load |
+|---|---|---|---|---|
+| 1 | 20 Jul 12:00 | 7.0 / 7.6 | 30,266 | 2.5 |
+| 1 | 20 Dec 21:00 | 7.4 / 8.2 | 31,705 | 2.5 |
+| 2 | 20 Jul 12:00 | 7.1 / 7.8 | 30,304 | 2.7 |
+| 2 | 20 Dec 21:00 | 7.4 / 8.3 | 31,760 | 3.0 |
+| 3 | 20 Jul 12:00 | 7.0 / 7.7 | 30,245 | 3.0 |
+| 3 | 20 Dec 21:00 | 7.4 / 8.0 | 31,653 | 3.3 |
+
+Under the budget (p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45,000 calls) with room: worst p50 7.4, p95 8.3, 31,760 calls, the same
+as Task 10 measured (30.3k / 31.7k). So the third lever of the plan (stamping still items into a cached layer,
+`web/item-stamp.js`) was not built: the gate does not need it.
+
+**Build mode** (in the page, a script over the DevTools protocol, 16 simulated agents, the default at 20 Dec 21:00 on
+three fresh servers, heavy() at 20 Jul 12:00 with its 32 agents; load 3.4–3.6):
+
+| | default | heavy (403 items) |
+|---|---|---|
+| Enter on the untouched default / the layout shown (`buildOpen`: one build of the draft, the overlay) | 40–45 ms | 37 ms |
+| Enter again on the user's own document (the shown build reused) | 1.4–1.7 ms | 1.7 ms |
+| `enterBuild` whole (tab check, GET /api/layout, open) | 42–51 ms | 49 ms |
+| Pointer move, 400 over the island (two picks and a reduce, no build) | mean 0.010 ms, p95 0.1, max 0.8 | mean 0.013 ms, p95 0.1 |
+| Dragging an item, 30 moves (no build during the drag) | mean 0.007–0.013 ms, max 0.1 | mean 0.010 ms, max 0.1 |
+| The drop (one build with the land of the build before, the rules, adopt) | 15.2–15.3 ms | 16.2 ms |
+| Done (PUT /api/layout, the server's check in its worker, adopt) | 59–74 ms | 83 ms |
+
+The frame while building, the default: ms p50 3.7 / 3.7 and 17,757 / 17,679 calls against 3.6 / 3.7 and 17,707 /
+17,691 not building (two runs each): nobody is stepped; the overlay is its own canvas, drawn on a change only.
+
+**In node** (median of nine after two warm-up builds unless said; load 3.2–3.4): `LayoutBuild.build(heavy())` 17.8 ms
+(17.3–18.3; the default's 18.5), under the 70 ms gate; with the build before it (`prev`, one desk moved) 9.2 ms
+(default 8.0). `LayoutRules.check` 0.82 ms on heavy() (default 0.51; gate 2 ms a command), `LayoutReach.of` 0.06 ms.
+A pointer move in the builder (screenToTile, pickItem, reduce): median 0.003 ms, max 0.03 ms on heavy(). `bfs()`
+(web/office-util.js) on the longest of 400 seeded walks (77–95 steps): 0.35 ms on the default, 0.34 ms on heavy()
+(gate 1.5 ms). tests/bfs-time.test.mjs holds bfs() to 1.5 ms on both (median of nine, up to three batches): it
+replaces the "< 3 ms" timing of tests/sky-logic.test.mjs's longest walks (B18), which failed now and then when the
+suite ran its files in parallel; that test keeps its paths, without the timing. The overlay: 0 calls outside Build mode
+(tests/edit-overlay.test.mjs), no overlay object until Build mode is entered and none after leaving it (checked in the
+page above).
+
+**Golden.** Against golden-base-gd2 (cabca88, after Task 5's spot order), `--tolerance 2/255,0.1`: 12/12 scenes
+equal, every image equal to the hash. Against phase 1's pictures (golden-base-gd1), `--tolerance 2/255,0.1 --ruled
+tools/fixtures/golden-ruled.json`: 7/12. The five that differ are the 16-agent pictures Task 5 named, for its reason
+(the idle spots in document order: the same random draws land people on other spots and desks), on top of Task 3's
+1 px wall lines that stay within the tolerance everywhere else:
+
+| Scene | image | differing px |
+|---|---|---|
+| 20 Jul 12:00, 16 agents | boot | 16,746 (0.358 %) |
+| 20 Jul 21:00, 16 agents | scene | 13,638 (0.332 %) |
+| 20 Oct 12:00, 16 agents | boot | 16,300 (0.349 %) |
+| 20 Dec 12:00, 16 agents | boot | 10,278 (0.220 %) |
+| 20 Dec 21:00, 16 agents | scene | 5,667 (0.138 %) |
+
+The diff images show people at other desks and spots (their monitors lit or dark), the dogs that greet them and the
+walls' 1 px lines; every 0-agent scene and 24 Dec 21:00 with 16 agents (0.084 %) are within the tolerance, the ruled
+planter rects as in Task 3. hashes.json now also keeps each prop sprite's place in the bake (`places`, B16), so a
+sprite that only moved fails its own image; a base recorded before (golden-base-gd1, golden-base-gd2) skips that.
