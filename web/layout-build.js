@@ -1,11 +1,14 @@
 // LayoutBuild.build(layout, { events }) -> Built (docs/specs/2026-11-20-island-builder-design.md §5.2): the scene a
 // layout document (web/layout-schema.js) describes. Pure: no DOM, no canvas, no React; every call builds new objects.
+// `events` are the events on (['christmas']): an event is an input of the build (spec 5.3), so its items stand and its
+// cells are taken only in a build made with it, and turning it on or off is a new build, never a rewrite in place.
 //   rev     { all, land, shell, items, nav }: this build's number (phase 1 bumps every part on every build)
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   items   [{ it, def }]: the document's items with their catalogue definitions, in document order; byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
-//   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it
+//   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
+//           CRITTER mark where the dogs and the critters roam (still worked out by buildLegacy)
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it)
 //
@@ -23,6 +26,8 @@ import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
 import { BuildGrid } from './build-grid.js';
 import { buildLegacy } from './scene-legacy.js';
+import { EventLogic } from './event-logic.js';
+import { EventLandmark } from './event-landmark.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
 const TW = 16,
@@ -152,14 +157,23 @@ function build(layout, { events } = {}) {
   // Where people may stand: the walking grid over the island, read back as today's sets.
   const grid = BuildGrid.make(ISLAND.bounds),
     solid = items.flatMap(solidOf);
+  // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground (by name: its items
+  // need not be in the document): nobody walks over them, and the dogs and critters keep off the cathedral.
+  const xmas = on.has('christmas'),
+    tree = xmas ? EventLogic.TREE_CELLS : [];
   const { lawnAll, lawn } = BuildGrid.walk(grid, {
     floors: layout.floors,
     island: ISLAND,
-    solid,
+    solid: [...solid, ...tree],
     blocks: { smoke: L.SMOKE, wc: L.WC, houses: L.DOG_HOUSES, bears: L.BEARS },
+    off: xmas ? EventLandmark.WALK_OFF : [],
   });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
-  const BLOCK = grid.keys([...desks.flatMap(solidOf), ...todayOrder(W), ...solid], blocked);
+  const BLOCK = grid.keys([...desks.flatMap(solidOf), ...todayOrder(W), ...solid, ...tree], blocked);
+  const EVENT_LAND = { ...L.EVENT_LAND, walk: lawn };
+  if (xmas) EventLandmark.take(EVENT_LAND);
+  for (const k of L.DOG_ROAM) grid.set(k, BuildGrid.DOG);
+  for (const k of L.DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
   const rev = ++REV;
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
@@ -175,8 +189,7 @@ function build(layout, { events } = {}) {
       ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, WALL_REACH, DRAW_REACH },
       ...{ ZONES: shell.ZONES, SEGS: shell.SEGS, EDGE: shell.EDGE, DOOR: L.DOOR },
       ...{ DESKS, BLOCK, LAWN_WALK: lawn, LAWN_WALK_ALL: lawnAll },
-      // the lawn the Christmas landmark is cut from is this one
-      EVENT_LAND: { ...L.EVENT_LAND, walk: lawn },
+      EVENT_LAND,
     },
   };
 }

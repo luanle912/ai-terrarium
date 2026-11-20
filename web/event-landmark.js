@@ -49,7 +49,8 @@ function site(island, block) {
   return SITE;
 }
 
-// A dog sent off the site: it stands still and picks something new to do on its next step.
+// A dog sent off the site: it stands still and picks something new to do on its next step. shoo(land, dogs) sends
+// off the dogs standing on the site or heading across it (land: the lawn they roam, its roamList).
 const stopped = () => ({ act: 'idle', path: [], until: 0, wag: false, partner: null, lead: false, playing: false });
 const off = p => ROAM_OFF.has(key(fl(p[0]), fl(p[1])));
 function shoo(land, dogs) {
@@ -117,4 +118,20 @@ function reserve(land, on, dogs) {
   if (on) shoo(land, dogs || []);
 }
 
-export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, reserve };
+// Takes the landmark's cells off a lawn just built (web/layout-build.js: the event is an input of the build), in place
+// before the scene is adopted, keeping the order of what stays: what reserve(land, true) leaves, with nothing kept to
+// give back (turning the event off builds the scene again).
+const keepIf = (list, ok) => {
+  const kept = list.filter(ok);
+  list.length = 0;
+  list.push(...kept);
+};
+function take(land) {
+  for (const k of WALK_OFF) land.walk.delete(k);
+  for (const o of [land, ...(land.also || [])]) {
+    for (const k of ROAM_OFF) o.roam.delete(k);
+    keepIf(o.roamList, c => !off(c));
+  }
+}
+
+export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, reserve, take, shoo };

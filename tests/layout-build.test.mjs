@@ -14,6 +14,8 @@ const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { buildLegacy } = loadWeb('scene-legacy')
 const { BuildGrid } = loadWeb('build-grid')
+const { EventLogic } = loadWeb('event-logic')
+const { EventLandmark } = loadWeb('event-landmark')
 
 // The keys built from the layout, growing group by group (the plan's order, spec 3.6 of the proposal).
 const DERIVED = [
@@ -164,4 +166,68 @@ test('the grid: one byte of flags a cell over the island\'s box', () => {
   assert.ok(g.has(key(...B.legacy.BEARS.zone[0]), BEAR))
   for (const k of B.legacy.LAWN_WALK) assert.ok(g.has(k, PERSON) && !g.has(k, FLOOR), k)
   for (const k of B.legacy.BLOCK) assert.ok(g.has(k, FLOOR) && !g.has(k, PERSON), k)
+})
+
+// ---- the event is an input of the build (spec 5.3; Review Focus 3) ----
+const XMAS = { events: ['christmas'] }
+const offList = list => list.every(c => !EventLandmark.ROAM_OFF.has(key(...c)))
+function reserved(L, what) {
+  for (const k of EventLogic.TREE_CELLS) assert.ok(L.BLOCK.has(k), `${what}: the big tree's cell ${k} is blocked`)
+  for (const k of EventLandmark.WALK_OFF) assert.ok(!L.LAWN_WALK.has(k), `${what}: ${k} is off the lawn`)
+  for (const k of EventLandmark.ROAM_OFF) {
+    assert.ok(!L.DOG_ROAM.has(k), `${what}: ${k} is off the dogs' lawn`)
+    assert.ok(!L.DOG_ROAM_WINTER.has(k), `${what}: ${k} is off the winter lawn`)
+  }
+  assert.ok(offList(L.DOG_PLACES.roamList) && offList(L.DOG_PLACES_WINTER.roamList), what + ': the lists too')
+}
+function released(L, what) {
+  for (const k of EventLogic.TREE_CELLS) assert.ok(!L.BLOCK.has(k), `${what}: ${k} is free`)
+  assert.ok([...EventLandmark.WALK_OFF].some(k => L.LAWN_WALK.has(k)), what + ': the site is lawn again')
+  assert.ok([...EventLandmark.ROAM_OFF].some(k => L.DOG_ROAM.has(k)), what + ': and the dogs\' again')
+}
+
+test('with the event on, the build is today\'s scene with the event\'s cells taken in place, in the same order', () => {
+  const today = buildLegacy()
+  EventLogic.block(today.BLOCK, true)
+  EventLandmark.reserve(today.EVENT_LAND, true)
+  const L = LayoutBuild.build(D, XMAS).legacy
+  for (const k of DATA) assert.deepStrictEqual(snapshotValue(L[k]), snapshotValue(today[k]), k)
+  reserved(L, 'default')
+  assert.deepEqual([...L.BLOCK].slice(-2), EventLogic.TREE_CELLS, 'the tree\'s cells last, as block() adds them')
+})
+
+test('with the event on, the sets stay one: the landmark\'s lawn is the scene\'s', () => {
+  const L = LayoutBuild.build(D, XMAS).legacy
+  assert.equal(L.EVENT_LAND.walk, L.LAWN_WALK)
+  assert.equal(L.EVENT_LAND.roam, L.DOG_ROAM)
+  assert.equal(L.EVENT_LAND.roamList, L.DOG_PLACES.roamList)
+  assert.equal(L.DOG_PLACES.roam, L.DOG_ROAM)
+  assert.equal(L.CRITTER_PLACES.roam, L.DOG_ROAM_WINTER)
+  assert.equal(L.EVENT_LAND.also[0].roamList, L.DOG_PLACES_WINTER.roamList)
+  assert.deepEqual(L.DOG_PLACES.roamList.map(c => key(...c)), [...L.DOG_ROAM], 'the list and the set agree')
+})
+
+test('another layout built while the event is on keeps the tree and the cathedral reserved; off, they are free', () => {
+  // a layout unlike the default: desks moved and added, the way in one tile down, a tree on the back lawn
+  const shuffled = structuredClone(D)
+  shuffled.items.find(i => i.id === 'desk.1').x += 1
+  shuffled.items.push({ id: 'i1', d: 'desk', x: 8, y: 1 }, { id: 'i2', d: 'tree', x: 37, y: 6 })
+  shuffled.items.find(i => i.d === 'door.exit').at = '0,8,w'
+  for (const w of shuffled.walls) if (w.e === '0,7,w') w.e = '0,8,w'
+  const on = LayoutBuild.build(shuffled, XMAS)
+  assert.deepEqual(on.issues, [])
+  reserved(on.legacy, 'shuffled, on')
+  assert.ok(on.legacy.BLOCK.has('8,1') && !on.legacy.LAWN_WALK.has('37,6'), 'and it is the shuffled layout')
+  released(LayoutBuild.build(shuffled).legacy, 'shuffled, off')
+  released(B.legacy, 'default, off')
+})
+
+test('the event\'s own items stand only while it is on, and the build reserves its cells by name either way', () => {
+  const DX = LayoutDefault.make(XMAS)
+  const off = LayoutBuild.build(DX), on = LayoutBuild.build(DX, XMAS)
+  assert.ok(!off.byId.has('xmas-tree') && on.byId.has('xmas-tree'))
+  for (const k of DATA) {
+    assert.deepStrictEqual(snapshotValue(off.legacy[k]), snapshotValue(B.legacy[k]), 'off ' + k)
+    assert.deepStrictEqual(snapshotValue(on.legacy[k]), snapshotValue(LayoutBuild.build(D, XMAS).legacy[k]), 'on ' + k)
+  }
 })
