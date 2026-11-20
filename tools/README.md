@@ -30,22 +30,34 @@ present falling (the event draws 20 and 24 Dec alike otherwise).
   node --test tests/scene-oplog.test.mjs` writes the fixture again, only when a change in the picture is meant.
 - `golden.mjs`: the same scenes in pixels. It starts its own server (a free port, a temp HOME and CLAUDE_DIR, no hub,
   nothing else from your environment) and its own headless Chrome, stops both by PID on every way out, and fails
-  every request but the page's GETs, React and the fonts.
+  every request but the page's GETs, React and the fonts. Each scene gives: `scene`, `back`, `front` (the fresh
+  ClaudeOffice above), `island` (its bake), `props/<x>,<y>` (each prop sprite of the bake, named by the tile
+  renderProps gives it, `#2`, `#3` … for a second or third at one tile in draw order, so a bake that reorders its
+  props still matches), and `boot`, `boot-back`, `boot-front`: the page as it really boots, its own ClaudeOffice and
+  canvases at the page's own size and k, with the clock frozen at the scene's start, Math.random seeded, the weather
+  off, every timer and animation frame held and stepped by the tool (300 steps of 50 ms, the timers due run at their
+  own time, React let render every fifth step); with agents the page is switched to 16 simulated ones as its settings
+  would, and the sleigh and the first faller go off at the same steps as above. All 12 scenes are covered, with and
+  without agents (two runs equal). hashes.json keeps the commit and Chrome's version.
 
 ```bash
 node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its sky, island bake and props, hashes.json
-node tools/golden.mjs --check /tmp/golden    # same pixels? else a diff image (red) and the count, under diff/
+node tools/golden.mjs --check /tmp/golden    # each image equal / differ (+px) / gone / new; diffs (red) under diff/
 node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1   # a channel may be off by 2, 0.1 % of pixels
 ```
 
 Record on the commit before a change, check after it; keep the directory out of the repo. `--record` takes only an
 empty directory or one it wrote (it has hashes.json) and replaces only its own files there; never `~/.claude*`. About
-10 s a run, and it needs the network for React and the fonts. `--ab` comes in phase 3.
+80 s a run (the boot pictures take most of it), and it needs the network for React and the fonts. `--check` fails on
+any image not equal, and when a recorded scene is not drawn or a drawn one was not recorded; another Chrome version
+than the recorded one is only a warning (re-record on the base when pixels differ for that). A directory recorded
+before boot and place-named props shows every prop gone/new and boot new: record the base again. `--ab` comes in
+phase 3.
 
-What they do not see: both draw a fresh ClaudeOffice once, cold, at k = 2, not the page's own fractional k, its boot
-or its React path, so a bake that goes stale on later frames does not show; the weather is forced off, which also
-drops the snowfall the event forces. The op-log fails but golden is equal → the picture is unchanged: re-record the
-op-log deliberately (`UPDATE_OPLOG=1`) and say why in the commit.
+What they do not see: the op-log and the fresh-ClaudeOffice pictures draw once, cold, at k = 2; only `boot` sees the
+page's own k, boot and React path, and only at its last frame, from an empty HOME (no real sessions, no world); the
+weather is forced off, which also drops the snowfall the event forces. The op-log fails but golden is equal → the
+picture is unchanged: re-record the op-log deliberately (`UPDATE_OPLOG=1`) and say why in the commit.
 
 ## Baseline 2026-11-10 (before the Christmas event; 1512×982 @2x, 9 s, first 60 frames left out)
 
@@ -214,8 +226,11 @@ Two checkouts, two servers on their own ports and a throwaway home, one headless
 REPO=$PWD; T=$(mktemp -d)                      # the checkout under test; all temp state lives in $T
 git worktree add "$T/base" <sha>                # the commit to compare against; the branch under test is this checkout
 mkdir -p "$T/home/.claude" "$T/chrome"
-(cd "$T/base" && PORT=4411 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 node server.js) & echo $! > "$T/base.pid"
-(cd "$REPO"   && PORT=4412 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 node server.js) & echo $! > "$T/branch.pid"
+# exec: the subshell becomes node, so the PID written is the server's and kill stops it
+(cd "$T/base" && PORT=4411 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 \
+  exec node server.js) & echo $! > "$T/base.pid"
+(cd "$REPO"   && PORT=4412 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 \
+  exec node server.js) & echo $! > "$T/branch.pid"
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$T/chrome" \
   --remote-debugging-port=9333 about:blank & echo $! > "$T/chrome.pid"
 # alternate, base first, 3 rounds; the same --at every time

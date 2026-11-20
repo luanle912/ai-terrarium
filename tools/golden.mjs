@@ -4,9 +4,13 @@
 // scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
 // and every request but the page's own GETs (and React and the fonts it loads) failed. --record writes each scene's
 // canvas, its two sky canvases, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into
-// <dir> (keep it out of the repo; an existing <dir> must be empty or one this tool wrote); --check draws them again
-// and compares pixels: it writes a diff image (red where they differ) and the count of differing pixels for each one
-// that differs, under <dir>/diff, and exits 1. --tolerance 2/255,0.1: a pixel
+// <dir> (keep it out of the repo; an existing <dir> must be empty or one this tool wrote). Props are named by their
+// tile, not their index (tools/golden-keys.mjs). Each scene is also drawn as the page really boots (boot, boot-back,
+// boot-front: the page's own ClaudeOffice and canvases, timers and frames stepped on the frozen clock). Chrome's
+// version goes in hashes.json. --check draws them again and compares pixels, image by image (equal, differ, gone,
+// new): it writes a diff image (red where they differ) and the count of differing pixels for each one that differs,
+// under <dir>/diff, and exits 1, as it does when a recorded scene is not drawn or a drawn one was not recorded; another
+// Chrome version is only a warning. --tolerance 2/255,0.1: a pixel
 // differs only when a channel is off by more than 2, and an image passes with at most 0.1 % of its pixels differing.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -16,13 +20,17 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { page, sleep, freezeClock } from './cdp.mjs'
-import { SCENES, sceneName, sceneOptions, startOf, mulberry32, runScene } from '../tests/scene-oplog.mjs'
+import { SCENES, STEPS, DT, FLY, FALL, sceneName, sceneOptions, startOf, mulberry32, runScene }
+  from '../tests/scene-oplog.mjs'
+import { imagesOf, lineUp, sceneGaps } from './golden-keys.mjs'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const ROOT = new URL('..', import.meta.url).pathname
 const ALLOWED = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'] // the page's React and fonts
 const FONTS = ["bold 6px 'JetBrains Mono'", "400 12px 'JetBrains Mono'", "600 12px 'JetBrains Mono'",
   "400 12px 'Pixelify Sans'", "600 12px 'Pixelify Sans'", "700 12px 'Pixelify Sans'"]
+// real time the booting page gets to load and answer its first requests before its clock is stepped
+const BOOT_SETTLE_MS = 1000
 
 function options(argv) {
   const o = { mode: null, dir: null, tol: { n: 0, pct: 0 } }
@@ -171,8 +179,71 @@ localStorage.setItem('ai-terrarium.weather', JSON.stringify({ mode: 'off', city:
 Object.defineProperty(window, '__office', { configurable: true, get: () => window.__pageOffice,
   set: o => { window.__pageOffice = o; o.frame = () => {}; o.componentWillUnmount() } });`
 
+// The page as it boots, its own ClaudeOffice left running: no timer or animation frame runs by itself. __step(ms)
+// moves the frozen clock by ms, running each timer that falls due at its own time (in time order, then the order they
+// were set), then the frames asked for. Written without outside references (sent to the page as source).
+function virtualTime(w) {
+  const perf = w.performance, timers = []
+  let seq = 0, frames = []
+  const add = (fn, ms, every, args) => {
+    const id = ++seq, d = Math.max(0, Number(ms) || 0)
+    const step = every ? Math.max(1, d) : 0
+    if (typeof fn === 'function') timers.push({ id, n: id, at: perf.now() + d, every: step, fn, args })
+    return id
+  }
+  const drop = id => { const i = timers.findIndex(t => t.id === id); if (i >= 0) timers.splice(i, 1) }
+  w.setTimeout = (fn, ms, ...a) => add(fn, ms, false, a)
+  w.setInterval = (fn, ms, ...a) => add(fn, ms, true, a)
+  w.clearTimeout = w.clearInterval = drop
+  w.requestAnimationFrame = fn => { frames.push({ id: ++seq, fn }); return seq }
+  w.cancelAnimationFrame = id => { frames = frames.filter(f => f.id !== id) }
+  w.__step = ms => {
+    const end = perf.now() + ms
+    for (;;) {
+      let t = null
+      for (const x of timers) if (x.at <= end && (!t || x.at < t.at || (x.at === t.at && x.n < t.n))) t = x
+      if (!t) break
+      w.__clock.tick(t.at - perf.now())
+      if (t.every) { t.at += t.every; t.n = ++seq } else drop(t.id)
+      t.fn(...t.args)
+    }
+    w.__clock.tick(end - perf.now())
+    const due = frames
+    frames = []
+    for (const f of due) f.fn(perf.now())
+  }
+}
+const bootPreload = s => `${freezeClock(startOf(s.at))}
+Math.random = (${mulberry32})(${s.seed});
+localStorage.setItem('ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' }));
+(${virtualTime})(window);`
+// Once the page has settled (its requests answered, the clock not moved): with agents, the page switched to simulated
+// ones as its own settings would; then STEPS steps of DT, a macrotask after every fifth (each simTick's 250 ms) so
+// React renders (one after each step costs ~40 ms in headless Chrome, 11 s a scene), the sleigh and the first faller
+// sent off at the steps the scenes use (window.__sleigh, window.__fall); then its three canvases.
+const bootScript = s => `(async () => {
+  await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
+  await document.fonts.ready
+  const o = window.__office, settle = () => new Promise(r => {
+    const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0) })
+  if (${s.agents}) {
+    o.setState({ dataSource: 'sim', agentCount: ${s.agents} })
+    for (let i = 0; i < 100 && o.state.dataSource !== 'sim'; i++) await settle()
+    if (o.state.dataSource !== 'sim') throw new Error('the page did not take the simulated agents')
+  }
+  for (let i = 0; i < ${STEPS}; i++) {
+    if (i === ${FLY} && ${s.sleigh}) window.__sleigh()
+    if (i === ${FALL} && ${s.agents}) window.__fall()
+    window.__step(${Math.round(DT * 1000)})
+    if (i % 5 === 4) await settle()
+  }
+  const png = c => c.toDataURL('image/png')
+  return { scene: png(o.canvas), back: png(o.backCanvas), front: png(o.frontCanvas) }
+})()`
+
 async function drawScenes(url, cdpPort) {
   const p = await page(cdpPort)
+  const browser = (await p.send('Browser.getVersion')).result
   await p.send('Emulation.setDeviceMetricsOverride', { width: 1512, height: 982, deviceScaleFactor: 2, mobile: false })
   const own = new URL(url).host
   const blocked = new Set()
@@ -184,38 +255,42 @@ async function drawScenes(url, cdpPort) {
   })
   await p.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] })
   const out = {}
+  const run = async expression =>
+    (await p.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result
+  // a fresh page with `source` run before its own scripts, then `script` in it once it has mounted (and `wait` ms)
+  const drawn = async (s, source, script, wait = 0) => {
+    const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source })).result.identifier
+    await p.send('Page.navigate', { url: url + '?lang=vi' })
+    await until('the page', async () => (await run('!!window.__office')).result.value)
+    await sleep(wait)
+    const r = await run(script)
+    await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
+    const ex = r.exceptionDetails
+    if (ex) throw new Error(`${sceneName(s)}: ${ex.exception?.description || ex.text}`)
+    return r.result.value
+  }
+  const dec = u => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')
   try {
     for (const s of SCENES) {
-      const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source: preload(s) })).result.identifier
-      await p.send('Page.navigate', { url: url + '?lang=vi' })
-      const run = async expression =>
-        (await p.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result
-      await until('the page', async () => (await run('!!window.__office')).result.value)
-      const r = await run(sceneScript(s))
-      await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
-      const ex = r.exceptionDetails
-      if (ex) throw new Error(`${sceneName(s)}: ${ex.exception?.description || ex.text}`)
-      const dec = u => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64'), v = r.result.value
+      const v = await drawn(s, preload(s), sceneScript(s))
       const props = v.props.map(q => ({ ...q, png: dec(q.png) }))
-      out[sceneName(s)] = { scene: dec(v.scene), back: dec(v.back), front: dec(v.front), island: dec(v.island), props }
+      const b = await drawn(s, bootPreload(s), bootScript(s), BOOT_SETTLE_MS)
+      out[sceneName(s)] = { scene: dec(v.scene), back: dec(v.back), front: dec(v.front), island: dec(v.island), props,
+        boot: { scene: dec(b.scene), back: dec(b.back), front: dec(b.front) } }
       process.stdout.write('.')
     }
     process.stdout.write('\n')
     if (blocked.size) console.log('blocked: ' + [...blocked].join(', '))
     if (p.errors.length) throw new Error('page errors: ' + p.errors.join(' | '))
-    return out
+    return { browser, shots: out }
   } finally {
     p.close()
   }
 }
 
-// Each scene's images as [name, png buffer], in a fixed order.
-const imagesOf = shot => [['scene', shot.scene], ['back', shot.back], ['front', shot.front], ['island', shot.island],
-  ...shot.props.map((q, i) => [`props/${String(i).padStart(3, '0')}-${q.x},${q.y}`, q.png])]
-
-function record(dir, shots) {
+function record(dir, { browser, shots }) {
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
-  const hashes = { commit, scenes: {} }
+  const hashes = { commit, browser: browser.product, scenes: {} }
   // only what this tool wrote before: its hashes.json, its diff/ and its scene directories
   for (const f of ['hashes.json', 'diff', ...SCENES.map(sceneName)])
     fs.rmSync(path.join(dir, f), { recursive: true, force: true })
@@ -234,31 +309,40 @@ function record(dir, shots) {
   return true
 }
 
-function check(dir, shots, tol) {
+function check(dir, { browser, shots }, tol) {
   const golden = JSON.parse(fs.readFileSync(path.join(dir, 'hashes.json'), 'utf8')), diffDir = path.join(dir, 'diff')
   fs.rmSync(diffDir, { recursive: true, force: true })
+  if (golden.browser !== browser.product)
+    console.warn(`warning: recorded with ${golden.browser || 'an unrecorded Chrome'}, checked with ` +
+      `${browser.product}: pixels may differ for that alone`)
   let same = 0
   for (const [name, shot] of Object.entries(shots)) {
-    const want = golden.scenes[name] || {}, now = imagesOf(shot), bad = []
-    for (const img of Object.keys(want)) if (!now.some(([k]) => k === img)) bad.push(`${img} gone`)
-    for (const [img, png] of now) {
-      const cur = readPng(png)
+    if (!golden.scenes[name]) continue // drawn, not recorded: said once below
+    const want = golden.scenes[name], now = new Map(imagesOf(shot)), bad = []
+    for (const [img, kind] of lineUp(want, [...now.keys()])) {
+      if (kind !== 'both') { bad.push(`${img}: ${kind}`); continue }
+      const cur = readPng(now.get(img))
       if (want[img] === hashOf(cur)) continue
       const f = path.join(dir, name, img + '.png')
-      if (!fs.existsSync(f)) { bad.push(`${img} new`); continue }
       const c = compare(readPng(fs.readFileSync(f)), cur, tol.n), pct = (100 * c.count) / (cur.w * cur.h)
       if (!c.size && pct <= tol.pct) continue
-      bad.push(`${img} ${c.size || `${c.count} px (${pct.toFixed(3)} %)`}`)
+      bad.push(`${img}: differ ${c.size || `${c.count} px (${pct.toFixed(3)} %)`}`)
       const d = path.join(diffDir, name, img + '.png')
       fs.mkdirSync(path.dirname(d), { recursive: true })
       if (c.diff) fs.writeFileSync(d, writePng(c.diff))
     }
     if (!bad.length) same++
-    console.log(`${name}: ${bad.length ? 'differs: ' + bad.join(', ') : 'equal'}`)
+    const n = now.size + bad.filter(b => b.endsWith(': gone')).length
+    console.log(`${name}: ${bad.length ? `${n - bad.length} of ${n} images equal` : `equal (${n} images)`}`)
+    for (const b of bad) console.log('  ' + b)
   }
-  const n = Object.keys(shots).length
-  console.log(`${same}/${n} scenes equal${same < n ? ', diff images in ' + diffDir : ''}`)
-  return same === n
+  const gaps = sceneGaps(Object.keys(golden.scenes), Object.keys(shots))
+  for (const g of gaps.missing) console.log(`${g}: recorded, not drawn in this run`)
+  for (const g of gaps.extra) console.log(`${g}: drawn, not recorded`)
+  const n = Object.keys(shots).length, gap = gaps.missing.length + gaps.extra.length
+  console.log(`${same}/${n} scenes equal${same < n ? ', diff images in ' + diffDir : ''}` +
+    (gap ? `; ${gaps.missing.length} recorded scene(s) not drawn, ${gaps.extra.length} drawn not recorded` : ''))
+  return same === n && !gap
 }
 
 let o
