@@ -26,17 +26,18 @@ const boxCells = (x0, y0, x1, y1) => {
 const wall = (e, n, more = {}) => ({ e, n, k: 'wall', st: 'white', ...more })
 const flat = (x0, y0, x1, y1) =>
   Array.from({ length: y1 - y0 }, (_, i) => ({ y: y0 + i, x: x0, n: x1 - x0, st: 'wood-light', lv: 0 }))
-// a flat floor 12 x 10 walled round, a room 6 x 4 at (2, 2) in it whose south wall is given
+// a flat floor 16 x 12 walled round, a room 6 x 4 at (4, 4) in it (four or more cells from the outer walls, so no
+// gap closes between them) whose south wall, on y = 8, is given
 const room = south => ({
-  floors: flat(0, 0, 12, 10),
+  floors: flat(0, 0, 16, 12),
   walls: [
-    wall('0,0,n', 12), wall('0,0,w', 10), wall('12,0,w', 10), wall('0,10,n', 12),
-    wall('2,2,n', 6), wall('2,2,w', 4), wall('8,2,w', 4),
+    wall('0,0,n', 16), wall('0,0,w', 12), wall('16,0,w', 12), wall('0,12,n', 16),
+    wall('4,4,n', 6), wall('4,4,w', 4), wall('10,4,w', 4),
     ...south,
   ],
-  items: [{ id: 'desk.r', d: 'desk', x: 3, y: 3 }],
+  items: [{ id: 'desk.r', d: 'desk', x: 5, y: 5 }],
 })
-const ROOM = boxCells(2, 2, 8, 6)
+const ROOM = boxCells(4, 4, 10, 8)
 const zoneOfCell = (b, [x, y]) => b.zones[b.zoneAt(x, y)]
 
 test('the default: four work zones, each exactly today\'s 8 x 6 box, labelled as today', () => {
@@ -85,8 +86,8 @@ test('the default: the legacy views are today\'s, cell for cell and in today\'s 
 })
 
 test('an opening of two edges in a room\'s wall closes it: the room is a zone of its own', () => {
-  const b = LayoutBuild.build(doc(room([wall('2,6,n', 2), wall('6,6,n', 2)])))
-  const z = zoneOfCell(b, [3, 3])
+  const b = LayoutBuild.build(doc(room([wall('4,8,n', 2), wall('8,8,n', 2)])))
+  const z = zoneOfCell(b, [5, 5])
   assert.deepEqual(cellsOf(z, b.grid), ROOM)
   assert.equal(z.work, true)
   assert.equal(z.i, 0)
@@ -97,24 +98,49 @@ test('an opening of two edges in a room\'s wall closes it: the room is a zone of
 })
 
 test('an opening of three edges does not: the room is one zone with the floor round it', () => {
-  const b = LayoutBuild.build(doc(room([wall('2,6,n', 2), wall('7,6,n', 1)])))
+  const b = LayoutBuild.build(doc(room([wall('4,8,n', 2), wall('9,8,n', 1)])))
   assert.equal(b.zones.length, 1)
-  assert.equal(b.zones[0].cells.length, 12 * 10)
+  assert.equal(b.zones[0].cells.length, 16 * 12)
   assert.equal(b.zones[0].work, true)
 })
 
 test('a door in the opening closes its edge: three edges with a door are a door and two closed', () => {
-  const b = LayoutBuild.build(doc(room([wall('2,6,n', 2), wall('4,6,n', 1, { open: 'door' }), wall('7,6,n', 1)])))
-  assert.deepEqual(cellsOf(zoneOfCell(b, [3, 3]), b.grid), ROOM)
+  const b = LayoutBuild.build(doc(room([wall('4,8,n', 2), wall('6,8,n', 1, { open: 'door' }), wall('9,8,n', 1)])))
+  assert.deepEqual(cellsOf(zoneOfCell(b, [5, 5]), b.grid), ROOM)
   assert.equal(b.zones.length, 2)
 })
 
+test('a gap at a corner closes: the wall across the line\'s end is a wall end', () => {
+  // the south wall stops two edges short of the east wall
+  const short = LayoutBuild.build(doc(room([wall('4,8,n', 4)])))
+  assert.deepEqual(cellsOf(zoneOfCell(short, [5, 5]), short.grid), ROOM)
+  assert.equal(short.zones.length, 2)
+  // a door beside the corner, one edge left open
+  const door = LayoutBuild.build(doc(room([wall('4,8,n', 4), wall('8,8,n', 1, { open: 'door' })])))
+  assert.deepEqual(cellsOf(zoneOfCell(door, [5, 5]), door.grid), ROOM)
+  // three edges open at the corner: one zone
+  const wide = LayoutBuild.build(doc(room([wall('4,8,n', 3)])))
+  assert.equal(wide.zones.length, 1)
+})
+
+test('two walls across a line are no gap: a corridor two wide between parallel walls stays one zone', () => {
+  // today's corridor between the back and the front zones, x 0..7 by y 6..7
+  const z = zoneOfCell(B, [0, 6])
+  assert.deepEqual(cellsOf(z, B.grid), boxCells(0, 6, 8, 8))
+  // and x = 19 between the glass and the planter: its rows 6..7 shut off at both ends (a wall on the line, a corner)
+  assert.equal(B.zones.length, 11)
+  assert.deepEqual(cellsOf(zoneOfCell(B, [19, 6]), B.grid), [[19, 6], [19, 7]])
+})
+
 test('an opening between a wall\'s end and the floor\'s edge is not a gap', () => {
-  // the room's east wall stops two short of the floor's south edge: a wall at x = 8 from y 0 to 8 on a 10-deep floor
-  const d = room([wall('2,6,n', 6)])
-  d.walls = d.walls.filter(w => w.e !== '8,2,w').concat(wall('8,2,w', 4), wall('10,0,w', 8))
+  // a wall at x = 13 from y 0 stops two short of the floor's south edge, which has no wall
+  const d = room([wall('4,8,n', 6)])
+  d.walls = d.walls.filter(w => w.e !== '0,12,n').concat(wall('13,0,w', 10))
   const b = LayoutBuild.build(doc(d))
-  assert.equal(b.zoneAt(11, 9), b.zoneAt(9, 9), 'x = 10 open over y 8, 9 to the floor\'s edge')
+  assert.equal(b.zoneAt(14, 11), b.zoneAt(12, 11), 'x = 13 open over y 10, 11 to the floor\'s edge')
+  // the same with the outer wall on that edge: a corner, so a gap
+  const c = LayoutBuild.build(doc(room([wall('4,8,n', 6), wall('13,0,w', 10)])))
+  assert.notEqual(c.zoneAt(14, 11), c.zoneAt(12, 11))
 })
 
 test('the partition of the shell\'s gap fixtures: two edges open part the room, three join it', () => {
@@ -145,21 +171,21 @@ test('a label off its zone goes to the zone\'s nearest cell', () => {
 })
 
 test('projects: a work zone\'s first seed sets its project; a second, or one in a corridor, is an issue', () => {
-  const d = room([wall('2,6,n', 2), wall('6,6,n', 2)])
+  const d = room([wall('4,8,n', 2), wall('8,8,n', 2)])
   d.zones = [
-    { cell: [4, 4], project: 'alpha' },
-    { cell: [6, 3], project: 'beta' },
-    { cell: [10, 8], project: 'gamma' },
+    { cell: [6, 6], project: 'alpha' },
+    { cell: [8, 5], project: 'beta' },
+    { cell: [14, 10], project: 'gamma' },
   ]
   const b = LayoutBuild.build(doc(d))
-  assert.equal(zoneOfCell(b, [3, 3]).project, 'alpha')
+  assert.equal(zoneOfCell(b, [5, 5]).project, 'alpha')
   assert.equal(b.zones[1].project, null, 'the corridor takes no project')
   assert.deepEqual(b.zoneIssues, [
-    { code: 'zone.seed', id: null, cells: [[6, 3]] },
-    { code: 'zone.seed', id: null, cells: [[10, 8]] },
+    { code: 'zone.seed', id: null, cells: [[8, 5]] },
+    { code: 'zone.seed', id: null, cells: [[14, 10]] },
   ])
   // assign: a shallow copy with the projects set again, nothing flooded again
-  const again = BuildZones.assign(b.zones, [{ cell: [2, 5], project: 'delta' }])
+  const again = BuildZones.assign(b.zones, [{ cell: [4, 7], project: 'delta' }])
   assert.notEqual(again, b.zones)
   assert.equal(again[0].project, 'delta')
   assert.equal(again[0].cells, b.zones[0].cells)

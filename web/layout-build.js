@@ -32,8 +32,8 @@
 //           in legacy ZONES' order, then the rest; each with its project from the document's zones
 //   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
 //   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells })
-//   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its seat
-//           is in, -1 for none
+//   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
+//           seat on the floor is in, -1 for none
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
 //           way people path over it (BuildGrid.nav)
@@ -260,9 +260,12 @@ function build(layout, { events, own = false, prev = null } = {}) {
     if (sg.v) both(sg.X - 1 + ',' + sg.y, sg.X + ',' + sg.y);
     else both(sg.x + ',' + (sg.Y - 1), sg.x + ',' + sg.Y);
   SMOKE.shut.forEach(e => EDGE.add(e));
-  const deskZone = new Map();
-  for (const z of Z.zones) for (const id of z.desks) if (!deskZone.has(id)) deskZone.set(id, z.i);
-  const DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: deskZone.has(it.id) ? deskZone.get(it.id) : -1 }));
+  // a desk's zone: its first seat's on the floor (a work zone, as a seat is in it), -1 with none
+  const zoneOfDesk = id => {
+    for (const [x, y] of seatsOf.get(id)) if (Z.zoneAt(x, y) >= 0) return Z.zoneAt(x, y);
+    return -1;
+  };
+  const DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) }));
   // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground in the default (by
   // name: its items are not in the document): nobody walks over them, and the dogs and critters keep off the
   // cathedral. A user's own document takes only what its own event items' masks take (solid, above).

@@ -7,9 +7,9 @@
 //     desks   [{ id, seats: [[x, y]] }] in built.desks' order: a zone holding a seat's cell is a work zone
 //     seeds   the document's zones ([{ cell: [x, y], project }])
 //   1. An edge is shut when it has a wall, a low wall, a planter or a door (BuildShell.E). Along each line (each row of
-//      n edges, each column of w edges) a run of at most GAP open edges between floor cells, with a shut edge
-//      right at both its ends, is shut too (the zones' own `gap` bits, not the shell's); a run up to the floor's edge
-//      is not one.
+//      n edges, each column of w edges) a run of at most GAP open edges between floor cells with a wall right at both
+//      its ends (a shut edge on the line, or one across it at that point: a corner), one of them on the line, is shut
+//      too (the zones' own `gap` bits, not the shell's); a run up to the floor's edge is not one (gapsOf).
 //   2. The zones are the 4-connected floor cells across edges not shut, seeded in (y, x) order; a zone holding a seat
 //      is a work zone (desks the ids in desks' order). Work zones come first by (y0, x0) of their box, then the others
 //      by their first cell.
@@ -37,26 +37,41 @@ const SHUT = WALL | LOW | PLANTER | DOOR,
   GAP = 2,
   WOOD = Catalog.FLOOR_STYLES.indexOf('wood-light') + 1;
 
-// The gaps along every line: bit 1 an n edge, bit 2 a w edge, by grid.idx.
+// The gaps along every line: bit 1 an n edge, bit 2 a w edge, by grid.idx. A run of open edges between floor cells ends
+// in a wall at a point when the next edge on the line is shut, or an edge across the line at that point is (a corner:
+// the n line's point (x, y) meets w edges (x, y) and (x, y - 1), the w line's n edges (x, y) and (x - 1, y)). It is a
+// gap when it is at most GAP long, both its ends are walls and one of them is on its own line (two walls across, a
+// corridor between parallel walls, are no gap).
 function gapsOf(shell, w, h) {
   const { level, edgeN, edgeW } = shell,
     gap = new Uint8Array(w * h);
-  // one line: cell index of step k is at + k * by; inner(i): the edge is between two floor cells
-  const line = (at, by, len, edges, inner, bit) => {
-    let run = -1;
-    for (let k = 0; k < len; k++) {
-      const i = at + k * by;
-      if (edges[i] & SHUT) {
-        if (run > 0 && run <= GAP) for (let j = 1; j <= run; j++) gap[i - j * by] |= bit;
+  // one line: cell of edge k at + k * by; across, back: the edges across it at point k are cells i and i - back
+  const line = (at, by, len, edges, inner, bit, across, back) => {
+    let run = 0,
+      fromLine = false,
+      walled = false;
+    for (let k = 0; k <= len; k++) {
+      const i = at + k * by,
+        shut = k < len && (edges[i] & SHUT) !== 0,
+        open = k < len && !shut && inner(i),
+        corner = k < len && ((across[i] & SHUT) !== 0 || (back > 0 && (across[i - back] & SHUT) !== 0));
+      if (run > 0 && (!open || corner)) {
+        if (walled && run <= GAP && (shut || corner) && (fromLine || shut))
+          for (let j = 1; j <= run; j++) gap[i - j * by] |= bit;
         run = 0;
-      } else if (run >= 0 && inner(i)) run++;
-      else run = -1;
+      }
+      if (!open) continue;
+      if (run === 0) {
+        fromLine = k > 0 && (edges[i - by] & SHUT) !== 0;
+        walled = fromLine || corner;
+      }
+      run++;
     }
   };
   const innerN = i => i >= w && level[i] >= 0 && level[i - w] >= 0,
     innerW = i => i % w > 0 && level[i] >= 0 && level[i - 1] >= 0;
-  for (let v = 0; v < h; v++) line(v * w, 1, w, edgeN, innerN, 1);
-  for (let u = 0; u < w; u++) line(u, w, h, edgeW, innerW, 2);
+  for (let v = 0; v < h; v++) line(v * w, 1, w, edgeN, innerN, 1, edgeW, v > 0 ? w : 0);
+  for (let u = 0; u < w; u++) line(u, w, h, edgeW, innerW, 2, edgeN, u > 0 ? 1 : 0);
   return gap;
 }
 
@@ -191,13 +206,15 @@ function seedInto(zones, seeds, find) {
     if (k >= 0 && zones[k].work && !taken.has(k)) {
       taken.add(k);
       zones[k].project = s.project ?? null;
-    } else issues.push({ code: 'zone.seed', id: null, cells: [cell] });
+    } else issues.push({ code: 'zone.seed', id: null, cells: [Array.isArray(cell) ? [cell[0], cell[1]] : cell] });
   }
   return issues;
 }
 
 // The zone a cell is in by the zones' runs (no grid needed).
-function inRuns(zones, [x, y]) {
+function inRuns(zones, cell) {
+  const x = Math.floor(cell[0]),
+    y = Math.floor(cell[1]);
   for (let k = 0; k < zones.length; k++) {
     const r = zones[k].runs;
     for (let j = 0; j < r.length; j += 3) if (r[j] === y && x >= r[j + 1] && x < r[j + 2]) return k;
