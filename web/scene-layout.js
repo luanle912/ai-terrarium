@@ -1,13 +1,16 @@
-// The layout document the page shows (web/layout-schema.js) and the events its scene is built with. Phase 1 holds the
-// default (LayoutDefault.make()); the server's copy comes later (Task 9). Building is LayoutBuild's and adopting is
-// web/office-scene.js's: this module remembers what each scene was built from, so whatever changes one of its inputs
+// The layout document the page shows (web/layout-schema.js) and the events its scene is built with: the default
+// (LayoutDefault.make()) until the server's copy is used (web/layout-sync.js). Building is LayoutBuild's and adopting
+// is web/office-scene.js's: this module remembers what each scene was built from, so whatever changes one of its inputs
 // (a new document, an event coming or going) builds the scene again from all of them, and nothing is rewritten in
 // place (docs/specs/2026-11-20-island-builder-design.md §5.3: the event is an input of the build).
 //   SceneLayout.doc()             the document (the default until one is used)
 //   SceneLayout.build()           a new build of it with the current events (a Built, web/layout-build.js; the page
 //                                 adopts its legacy view)
 //   SceneLayout.built()           the last build made here
-//   SceneLayout.use(doc)          takes doc as the document and returns its build
+//   SceneLayout.use(doc)          takes doc as the document and returns its build (a doc whose build throws is not
+//                                 taken: the default is, and the build's first issue is { code: 'build.failed' })
+//   SceneLayout.events()          the events the scene is built with now
+//   SceneLayout.take(doc)         use() for a document from elsewhere: { built, why } (below)
 //   SceneLayout.sceneFor(scene, events)  the legacy scene to adopt instead of `scene` so that it has `events` on, or
 //                                 null when it already has: a scene built here is built again from its document; a
 //                                 scene adopted from elsewhere (a test hands in a buildLegacy() result, or one read
@@ -16,6 +19,8 @@
 //   SceneLayout.gridOf(scene)     the walking grid people path over in `scene` (web/build-grid.js BuildGrid.nav): a
 //                                 build's own grid for a scene built here, else a new one made from its sets
 import { LayoutDefault } from './layout-default.js';
+import { LayoutSchema } from './layout-schema.js';
+import { LayoutMigrate } from './layout-migrate.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildGrid } from './build-grid.js';
 import { SceneWire } from './scene-wire.js';
@@ -29,8 +34,16 @@ let doc = null,
 const made = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
+// A document whose build throws is not shown: the default (with the events' pieces) is built instead, and the failure
+// is the first issue of that build (web/layout-sync.js tells it once). The page never stops on a document.
 function build(d, on) {
-  last = LayoutBuild.build(d, { events: on });
+  try {
+    last = LayoutBuild.build(d, { events: on });
+  } catch (e) {
+    d = LayoutDefault.make({ events: on });
+    last = LayoutBuild.build(d, { events: on });
+    last.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
+  }
   made.set(last.legacy, { doc: d, ev: keyOf(on), grid: last.grid });
   return last;
 }
@@ -52,8 +65,23 @@ export const SceneLayout = {
   build: () => build(SceneLayout.doc(), events),
   built: () => last,
   use(next) {
-    doc = next;
-    return SceneLayout.build();
+    const b = build(next, events);
+    doc = made.get(b.legacy).doc;
+    return b;
+  },
+  events: () => events.slice(),
+  // A document from elsewhere (the server's: web/layout-sync.js), brought up to this version and checked first:
+  // { built, why } with why null when it is shown, else why the default (with the events' pieces) is shown instead.
+  take(next) {
+    const instead = why => ({ built: SceneLayout.use(LayoutDefault.make({ events })), why });
+    if (next === null) return instead(null);
+    const m = LayoutMigrate.up(next);
+    if (m.error) return instead(m.error);
+    const c = LayoutSchema.clean(m.doc);
+    if (!c.ok) return instead(c.errors[0]);
+    const built = SceneLayout.use(c.doc),
+      failed = built.issues.find(i => i.code === 'build.failed');
+    return { built, why: failed ? failed.why : null };
   },
   gridOf(scene) {
     const L = scene.legacy || scene,

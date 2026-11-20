@@ -49,12 +49,9 @@ mixin(
           es.onmessage = e => {
             try {
               const snap = JSON.parse(e.data);
-              // the local server's shared choices (ClaudeOffice.adoptSettings), posted back to the same server; they
-              // are the viewer's, so followed while viewing as another person too
-              if ('pageSettings' in snap) {
-                this.settingsUrl = new URL('/api/settings', new URL(url, location.href)).href;
-                this.adoptSettings(snap.pageSettings);
-              }
+              // what the local server shares with its pages, the settings and the layout (ClaudeOffice.fromServer):
+              // the viewer's, so followed while viewing as another person too
+              this.fromServer(snap, url);
               if (this.state.asOthers) return;
               this.syncLive(snap);
               this.state.live !== 'ok' && this.setState({ live: 'ok' });

@@ -84,12 +84,19 @@ function liveSessions() {
 let settingsOf = null;
 const pageSettings = () => (settingsOf ||= require('./lib/page-settings.js').createPageSettings(path.join(require('./lib/terrarium-config.js').configDir(), 'page-settings.json')));
 
+// The layout document (lib/layout-store.js): island-layout.json beside page-settings.json, served at GET /api/layout.
+// Loaded once (its checks are ES modules in web/, imported); main() waits for it before listening. The snapshot carries
+// only its revision (layoutRev): a page that sees a new one fetches the document (web/layout-sync.js).
+let layoutP = null, layoutNow = null;
+const layoutStore = () => (layoutP ||= require('./lib/layout-store.js')
+  .createLayoutStore(require('./lib/terrarium-config.js').configDir()).then(s => (layoutNow = s)));
+
 function snapshot() {
   const now = Date.now();
   const u = currentUsage(now);
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), version: VERSION };
+  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, version: VERSION };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');
@@ -157,7 +164,7 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date
   };
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
@@ -180,6 +187,17 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
         res.writeHead(saved ? 200 : 400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(saved ? { ok: true, settings: saved } : { ok: false }));
       });
+      return;
+    }
+    // The layout document, read-only in phase 1 (no PUT yet): guarded as /api/settings is.
+    if (route === '/api/layout' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!joinRequestAllowed(req, port, allowedHosts, 'layout')) { res.writeHead(403); res.end('Forbidden'); return; }
+      Promise.resolve().then(() => layout())
+        .then(st => {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(st.get()));
+        })
+        .catch(() => { res.writeHead(500); res.end('error'); });
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
@@ -266,6 +284,8 @@ async function main() {
     leave: log => cfgLib.runCommand(['leave'], { log, revokeSelf: pub.revokeSelf }),
     hub: process.env.TERRARIUM_HUB || DEFAULT_HUB, name: os.hostname(),
   });
+  // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
+  await layoutStore().catch(e => console.log('layout: ' + e.message));
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
   listenWithRetry(http.createServer(createHandler({ publicPreview, joinFlow, logLines: buf.lines })), PORT, '127.0.0.1')
     .then(() => {

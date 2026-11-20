@@ -14,6 +14,7 @@
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
+//           (a size other than 'm' is one: the island is built medium)
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
 //           the build's items and its table of device lights, not enumerable (legacy.items, legacy.propNames: PropUse
 //           follows it), so a scene adopted from its legacy view, or sent through SceneWire, still has them
@@ -142,8 +143,14 @@ function place(layout, on, issues) {
 
 function build(layout, { events } = {}) {
   const on = new Set(events || []),
-    issues = [],
-    items = place(layout, on, issues);
+    issues = [];
+  // Only the medium island is built until phase 4a: a document of another size is built as a medium one (the page
+  // never stops on a size a later version wrote), the document itself left as it is.
+  if (layout.size !== 'm') {
+    issues.push({ code: 'size', id: null, why: `size ${layout.size} is built as the medium island in this version` });
+    layout = { ...layout, size: 'm' };
+  }
+  const items = place(layout, on, issues);
   const frame = LayoutFrame.of(layout.size);
   const { W, H, FLOOR_Z, STAIRS, ISLAND } = BuildLand.make(layout, items, issues);
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind

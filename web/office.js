@@ -13,8 +13,10 @@ import { Theme } from './theme.js';
 import { LookChange } from './look-change.js';
 import { SettingsSync } from './settings-sync.js';
 import { SceneLayout } from './scene-layout.js';
+import { LayoutSync } from './layout-sync.js';
 import {
   adopt,
+  DESKS,
   DOG_PLACES,
   EVENT_LAND,
   LH,
@@ -317,6 +319,8 @@ export class ClaudeOffice extends React.Component {
     // Santa's sleigh sets off now (while the event is on), for checking the flight
     window.__sleigh = () => this.critterWorld && EventCritters.flyNow(this.critterWorld);
     window.__office = this; // for tools/shot.mjs --eval: switch to simulated agents, pose someone
+    // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
+    LayoutSync.start(this, { adopt, debug: new URLSearchParams(location.search).has('debug') });
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes
@@ -383,6 +387,30 @@ export class ClaudeOffice extends React.Component {
   // chosen here. The newest choice wins, and a server that has none yet gets this page's own (SettingsSync.receive).
   adoptSettings(ps) {
     SettingsSync.receive(this, ps);
+  }
+  // A snapshot of the local server (from its /events stream at `url`): the shared choices (adoptSettings), posted back
+  // to the same server, and the layout's revision, whose new document the page fetches and adopts (LayoutSync).
+  fromServer(snap, url) {
+    const at = p => new URL(p, new URL(url, location.href)).href;
+    if ('pageSettings' in snap) {
+      this.settingsUrl = at('/api/settings');
+      this.adoptSettings(snap.pageSettings);
+    }
+    LayoutSync.receive(this, snap, at('/api/layout'));
+  }
+  // A new layout was adopted (LayoutSync): whoever sits or sleeps at a desk is put where that desk now stands, and
+  // whoever is on the way somewhere finds the way again over the new grid.
+  // TODO(phase 2: moving or adding desks and spots): a desk or spot index the new layout no longer has.
+  layoutAdopted() {
+    for (const a of this.agents) {
+      const d = DESKS[a.desk];
+      if (d && a.sleeping) [a.x, a.y] = [d.gx + 0.75, d.gy + 0.62];
+      else if (d && a.seated) [a.x, a.y] = [d.gx + 1, d.gy + 1.45];
+      else {
+        a.goalKey = null;
+        a.path = [];
+      }
+    }
   }
   // The moment (web/moment.js) and its look (web/theme.js), worked out once a frame, paused or not, before anything
   // moves or is drawn: the choices and previews in Settings, the daylight and the snow on the lawn. Every scene reads
