@@ -11,23 +11,38 @@
 //                     With debug (?debug) host.useLayout(doc) shows a document at once, for tools that must never
 //                     write to the user's own (it is followed until the server's revision changes).
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
-//   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build
+//   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
+//                                        threw: the island stays as it was, and the console says why once)
 import { SceneLayout } from './scene-layout.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
 const RETRY_MS = 30_000;
 
+const say = (s, rev, text) => {
+  if (s.warned === rev) return;
+  s.warned = rev;
+  s.warn(`terrarium: layout ${rev} ${text}`);
+};
+// Shows doc and returns its build. Adopting it, or settling the people on it, that throws: said once, and the
+// document shown before is built and adopted again (null returned).
 function use(host, doc, rev = 'debug') {
   const s = host.layoutSync,
-    r = SceneLayout.take(doc);
-  s.own = doc !== null && !r.why;
-  if (r.why && s.warned !== rev) {
-    s.warned = rev;
-    s.warn(`terrarium: layout ${rev} not used (${r.why}); the default island stands in`);
+    keep = SceneLayout.doc();
+  try {
+    const r = SceneLayout.take(doc);
+    if (r.why) say(s, rev, `not used (${r.why}); the default island stands in`);
+    s.adopt(r.built.legacy);
+    if (host.layoutAdopted) host.layoutAdopted();
+    s.own = doc !== null && !r.why;
+    return r.built;
+  } catch (e) {
+    say(s, rev, `not adopted (${(e && e.message) || e}); the island stays as it was`);
+    try {
+      s.adopt(SceneLayout.use(keep).legacy);
+      if (host.layoutAdopted) host.layoutAdopted();
+    } catch (e2) {}
+    return null;
   }
-  s.adopt(r.built.legacy);
-  if (host.layoutAdopted) host.layoutAdopted();
-  return r.built;
 }
 
 async function pull(host, url) {

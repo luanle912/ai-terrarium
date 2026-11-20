@@ -177,3 +177,26 @@ test('the debug hook: useLayout(doc) only with debug', () => {
   const B = host.useLayout(moved())
   assert.equal(host.adopted[0], B.legacy)
 })
+
+test('adopting that throws: said once, the island shown before is adopted again, the revision not fetched again',
+  async () => {
+    const host = rig(() => ({ rev: 10, layout: D }))
+    LayoutSync.use(host, moved())
+    const kept = structuredClone(SceneLayout.doc())
+    let fail = true
+    host.layoutAdopted = () => {
+      if (fail) {
+        fail = false
+        throw new Error('people')
+      }
+    }
+    LayoutSync.receive(host, { layoutRev: 10 }, URL_)
+    await settle()
+    assert.equal(host.warned.length, 1)
+    assert.match(host.warned[0], /layout 10 not adopted \(people\)/)
+    assert.deepEqual(SceneLayout.doc(), kept, 'the document before is the one shown')
+    assert.equal(host.adopted.at(-1), SceneLayout.built().legacy)
+    LayoutSync.receive(host, { layoutRev: 10 }, URL_)
+    await settle()
+    assert.equal(host.asked.length, 1)
+  })

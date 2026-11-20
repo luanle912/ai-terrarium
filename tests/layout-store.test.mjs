@@ -14,7 +14,12 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutSchema } = loadWeb('layout-schema')
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'terr-layout-'))
-const write = (dir, text) => fs.writeFileSync(path.join(dir, FILE), text)
+// a file written now, dated 10 s ago: settled (a file saved under 2 s ago may be a hand edit half written)
+const write = (dir, text, { fresh = false } = {}) => {
+  const f = path.join(dir, FILE)
+  fs.writeFileSync(f, text)
+  if (!fresh) fs.utimesSync(f, new Date(Date.now() - 10_000), new Date(Date.now() - 10_000))
+}
 const saved = (rev, layout) => JSON.stringify({ rev, savedAt: 1, layout })
 const bads = dir => fs.readdirSync(dir).filter(f => /^island-layout\.bad-\d+(-\d+)?\.json$/.test(f)).sort()
 const D = LayoutDefault.make()
@@ -175,4 +180,59 @@ test('an older v is brought up to date, the original kept as pre-migrate-v<N>, n
   const s = await createLayoutStore(dir, { migrate })
   assert.deepEqual(s.get(), { rev: 5, layout: D, notice: 'migrated' })
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.pre-migrate-v0.json'), 'utf8')).layout, old)
+})
+
+test('a file saved under 2 s ago that reads badly is not set aside: the last good one stays served', async () => {
+  const dir = tmpDir()
+  write(dir, saved(1, D))
+  const s = await createLayoutStore(dir, { retryMs: 20 })
+  write(dir, saved(2, D).slice(0, 100), { fresh: true }) // a hand edit half written
+  assert.deepEqual(s.get(), { rev: 1, layout: D })
+  assert.deepEqual(bads(dir), [])
+  // saved in full a moment later: followed
+  const moved = structuredClone(D)
+  moved.items.find(i => i.d === 'desk').x += 1
+  write(dir, saved(2, moved), { fresh: true })
+  assert.deepEqual(s.get(), { rev: 2, layout: moved })
+  assert.deepEqual(bads(dir), [])
+})
+
+test('a settled bad file is set aside only when it is still bad on a look retryMs later', async () => {
+  const dir = tmpDir()
+  write(dir, saved(1, D))
+  const s = await createLayoutStore(dir, { retryMs: 30 })
+  write(dir, '{"rev": 2, "lay')
+  assert.equal(s.rev(), 1, 'the first look keeps the good one')
+  assert.deepEqual(bads(dir), [])
+  await new Promise(r => setTimeout(r, 40))
+  assert.equal(s.rev(), 0)
+  assert.equal(s.notice(), 'reset-bad')
+  assert.equal(bads(dir).length, 1)
+})
+
+test('a read that fails (EACCES) never sets a good file aside', { skip: process.getuid?.() === 0 }, async () => {
+  const dir = tmpDir()
+  write(dir, saved(1, D))
+  const s = await createLayoutStore(dir, { retryMs: 1 })
+  const f = path.join(dir, FILE)
+  write(dir, saved(2, D) + ' ')
+  fs.chmodSync(f, 0o000)
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.deepEqual(s.get(), { rev: 1, layout: D })
+      await new Promise(r => setTimeout(r, 5))
+    }
+    assert.deepEqual(bads(dir), [])
+  } finally {
+    fs.chmodSync(f, 0o600)
+  }
+  assert.equal(s.rev(), 2, 'readable again: read')
+  // and at start: no file is moved, nothing served yet
+  fs.chmodSync(f, 0o000)
+  try {
+    assert.deepEqual((await createLayoutStore(dir, { retryMs: 1 })).get(), { rev: 0, layout: null })
+    assert.ok(fs.existsSync(f))
+  } finally {
+    fs.chmodSync(f, 0o600)
+  }
 })

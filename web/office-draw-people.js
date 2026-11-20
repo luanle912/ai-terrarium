@@ -624,8 +624,9 @@ mixin(
     drawSleeper(G, a) {
       const { ctx, poly, box, rect, th, t } = G,
         o = outfitOf(a, G.look),
-        d = DESKS[a.desk],
-        x = d.gx,
+        d = DESKS[a.desk];
+      if (!d) return;
+      const x = d.gx,
         y = d.gy;
       poly(
         [P(x + 0.08, y + 0.3, 0.5), P(x + 1.32, y + 0.3, 0.5), P(x + 1.32, y + 1.12, 0.5), P(x + 0.08, y + 1.12, 0.5)],

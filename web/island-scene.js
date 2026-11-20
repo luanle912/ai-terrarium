@@ -34,6 +34,7 @@ export const SCENE_METHODS = [
   'pickFate',
   'doneSweep',
   'goalFor',
+  'standGoal',
   'updateAgent',
   'draw',
   'drawEventTree',

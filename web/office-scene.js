@@ -118,7 +118,7 @@ export const SIM_DEPTS = [
   ['mobile-app', 'MOB'],
   ['infra-tf', 'INF'],
 ];
-export const colOf = i => DESKS[i].zone;
+export const colOf = i => DESKS[i]?.zone ?? -1;
 
 // A scene a node test hands in to load with instead of today's (tests/adopt-diff.test.mjs): the file named by
 // TERRARIUM_SCENE_INJECT, written by SceneWire.encode. Inert in the page, which has no `process`.

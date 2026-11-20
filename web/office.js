@@ -16,7 +16,6 @@ import { SceneLayout } from './scene-layout.js';
 import { LayoutSync } from './layout-sync.js';
 import {
   adopt,
-  DESKS,
   DOG_PLACES,
   EVENT_LAND,
   LH,
@@ -295,11 +294,17 @@ export class ClaudeOffice extends React.Component {
     this.last = performance.now();
     setTimeout(() => this.frame(performance.now()), 0);
     // As a wallpaper only every WallpaperLogic.FPS-th of a second is drawn (wallpaper-logic.js).
+    // One frame that throws is told once and never stops the loop (a later frame may well draw).
     const loop = t => {
       if (!this.wallpaper || WallpaperLogic.frameDue(t, this.wallFrameAt)) {
         this.wallFrameAt = t;
         this.lastFrame = performance.now();
-        this.frame(t);
+        try {
+          this.frame(t);
+        } catch (e) {
+          if (!this.frameFailed) console.warn('terrarium: a frame failed', e);
+          this.frameFailed = true;
+        }
       }
       this.raf = requestAnimationFrame(loop);
     };
@@ -397,20 +402,6 @@ export class ClaudeOffice extends React.Component {
       this.adoptSettings(snap.pageSettings);
     }
     LayoutSync.receive(this, snap, at('/api/layout'));
-  }
-  // A new layout was adopted (LayoutSync): whoever sits or sleeps at a desk is put where that desk now stands, and
-  // whoever is on the way somewhere finds the way again over the new grid.
-  // TODO(phase 2: moving or adding desks and spots): a desk or spot index the new layout no longer has.
-  layoutAdopted() {
-    for (const a of this.agents) {
-      const d = DESKS[a.desk];
-      if (d && a.sleeping) [a.x, a.y] = [d.gx + 0.75, d.gy + 0.62];
-      else if (d && a.seated) [a.x, a.y] = [d.gx + 1, d.gy + 1.45];
-      else {
-        a.goalKey = null;
-        a.path = [];
-      }
-    }
   }
   // The moment (web/moment.js) and its look (web/theme.js), worked out once a frame, paused or not, before anything
   // moves or is drawn: the choices and previews in Settings, the daylight and the snow on the lawn. Every scene reads

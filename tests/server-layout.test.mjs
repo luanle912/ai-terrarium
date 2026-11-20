@@ -64,6 +64,7 @@ test('GET /api/layout: 403 without the X-Terrarium header or from another origin
 test('GET /api/layout passes on a notice; a store that fails to load answers 500', async () => {
   const dir = tmpDir()
   fs.writeFileSync(path.join(dir, FILE), '{"rev": 2, "lay')
+  fs.utimesSync(path.join(dir, FILE), new Date(Date.now() - 10_000), new Date(Date.now() - 10_000))
   const store = await createLayoutStore(dir)
   const srv = http.createServer()
   await new Promise(r => srv.listen(0, '127.0.0.1', r))

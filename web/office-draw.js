@@ -565,7 +565,7 @@ mixin(
       this.bearItems(G, items, false, dfB);
       this.idleXmasItems(G, items);
       this.agents.forEach(a => {
-        if (a.sleeping) {
+        if (a.sleeping && DESKS[a.desk]) {
           const d = DESKS[a.desk];
           items.push({ z: d.gx + d.gy + 0.5, f: () => this.drawSleeper(G, a) });
           items.push({
