@@ -6,12 +6,13 @@
 // canvas, its two sky canvases, its island bake and every prop sprite as PNGs, with their hashes in hashes.json, into
 // <dir> (keep it out of the repo; an existing <dir> must be empty or one this tool wrote). Props are named by their
 // tile, not their index (tools/golden-keys.mjs). Each scene is also drawn as the page really boots (boot, boot-back,
-// boot-front: the page's own ClaudeOffice and canvases, timers and frames stepped on the frozen clock). Chrome's
-// version goes in hashes.json. --check draws them again and compares pixels, image by image (equal, differ, gone,
-// new): it writes a diff image (red where they differ) and the count of differing pixels for each one that differs,
-// under <dir>/diff, and exits 1, as it does when a recorded scene is not drawn or a drawn one was not recorded; another
-// Chrome version is only a warning. --tolerance 2/255,0.1: a pixel
-// differs only when a channel is off by more than 2, and an image passes with at most 0.1 % of its pixels differing.
+// boot-front: the page's own ClaudeOffice and canvases, timers and frames stepped on the frozen clock, the answers
+// to its requests handed over between steps, its live stream a fixed one). Chrome's version goes in hashes.json.
+// --check draws them again and compares pixels, image by image (equal, differ, gone, new): it writes a diff image (red
+// where they differ) and the count of differing pixels for each one that differs, under <dir>/diff, and exits 1, as
+// it does when a recorded scene is not drawn or a drawn one was not recorded; another Chrome version is only a
+// warning. --tolerance 2/255,0.1: a pixel differs only when a channel is off by more than 2, and an image passes with
+// at most 0.1 % of its pixels differing.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -29,8 +30,15 @@ const ROOT = new URL('..', import.meta.url).pathname
 const ALLOWED = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'] // the page's React and fonts
 const FONTS = ["bold 6px 'JetBrains Mono'", "400 12px 'JetBrains Mono'", "600 12px 'JetBrains Mono'",
   "400 12px 'Pixelify Sans'", "600 12px 'Pixelify Sans'", "700 12px 'Pixelify Sans'"]
-// real time the booting page gets to load and answer its first requests before its clock is stepped
-const BOOT_SETTLE_MS = 1000
+// What the booting page's live stream says (web/office-agents.js syncLive): no session, no plan known. Never the
+// server's own: its usage probe runs the machine's `claude` under the temp HOME, which lists itself as a live session
+// for a few seconds, so whether the page seated (and walked out) an agent hung on real time.
+const VERSION = (() => { // as server.js says it
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version || 'dev' }
+  catch { return 'dev' }
+})()
+const BOOT_SNAPSHOT = { sessions: [], usage: [], usagePlan: null, usageSource: null, pageSettings: null,
+  version: VERSION }
 
 function options(argv) {
   const o = { mode: null, dir: null, tol: { n: 0, pct: 0 } }
@@ -213,29 +221,87 @@ function virtualTime(w) {
     for (const f of due) f.fn(perf.now())
   }
 }
+// The booting page's network on the frozen clock too. Each fetch goes to the server (or is failed by the tool) in
+// real time, but the page gets its answer only when the tool calls __net.flush() (after __net.idle(): every fetch
+// asked so far has its answer), all of them in the order they were asked, so they land at the same step every run.
+// The answer's body is read already: json() and text() take no real time. Its live stream (EventSource) is answered
+// the same way, in its turn: opened, the fixed `snap` sent once, nothing after. Without outside references.
+function virtualNet(w, snap) {
+  const real = w.fetch.bind(w), asked = []
+  const ask = (got, give) => {
+    const q = { give, ready: false }
+    q.got = got.then(() => { q.ready = true })
+    asked.push(q)
+  }
+  w.fetch = (...a) => new Promise((resolve, reject) => {
+    let out = null
+    ask(real(...a).then(async r => {
+      const body = [101, 204, 205, 304].includes(r.status) ? null : await r.arrayBuffer()
+      const text = body ? new TextDecoder().decode(body) : ''
+      const res = new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers })
+      res.text = () => Promise.resolve(text)
+      res.json = () => new Promise(ok => ok(JSON.parse(text)))
+      out = () => resolve(res)
+    }).catch(e => { out = () => reject(e) }), () => out())
+  })
+  w.__net = {
+    idle: () => Promise.all(asked.map(q => q.got)),
+    asked: () => asked.length,
+    flush: () => {
+      const ready = asked.filter(q => q.ready)
+      for (const q of ready) asked.splice(asked.indexOf(q), 1)
+      for (const q of ready) q.give()
+    },
+  }
+  class VirtualEventSource {
+    constructor(url) {
+      this.url = new URL(url, w.location.href).href
+      this.readyState = 0
+      this.onopen = this.onmessage = this.onerror = null
+      if (this.url !== w.location.origin + '/events') return
+      ask(Promise.resolve(), () => {
+        if (this.readyState === 2) return
+        this.readyState = 1
+        if (this.onopen) this.onopen({ type: 'open' })
+        if (this.onmessage) this.onmessage({ type: 'message', data: JSON.stringify({ at: w.Date.now(), ...snap }) })
+      })
+    }
+    close() { this.readyState = 2 }
+    addEventListener() {}
+    removeEventListener() {}
+  }
+  Object.assign(VirtualEventSource, { CONNECTING: 0, OPEN: 1, CLOSED: 2 })
+  w.EventSource = VirtualEventSource
+}
 const bootPreload = s => `${freezeClock(startOf(s.at))}
 Math.random = (${mulberry32})(${s.seed});
 localStorage.setItem('ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' }));
-(${virtualTime})(window);`
-// Once the page has settled (its requests answered, the clock not moved): with agents, the page switched to simulated
-// ones as its own settings would; then STEPS steps of DT, a macrotask after every fifth (each simTick's 250 ms) so
-// React renders (one after each step costs ~40 ms in headless Chrome, 11 s a scene), the sleigh and the first faller
-// sent off at the steps the scenes use (window.__sleigh, window.__fall); then its three canvases.
+(${virtualTime})(window);
+(${virtualNet})(window, ${JSON.stringify(BOOT_SNAPSHOT)});`
+// Once the page has mounted, the clock not moved: its requests answered until it asks nothing more (calm: every
+// request asked so far answered, in order, then a macrotask for what they set off; its config, then its live stream
+// and the public preview, then what those sent); with agents, the page switched to simulated ones as its own settings
+// would; then STEPS steps of DT, calm after every fifth (each simTick's 250 ms) so React renders (one after each step
+// costs ~40 ms in headless Chrome, 11 s a scene), the sleigh and the first faller sent off at the steps the scenes use
+// (window.__sleigh, window.__fall); then its three canvases.
 const bootScript = s => `(async () => {
   await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
   await document.fonts.ready
   const o = window.__office, settle = () => new Promise(r => {
     const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0) })
+  const calm = async () => { await window.__net.idle(); window.__net.flush(); await settle() }
+  for (let i = 0; i < 20 && window.__net.asked(); i++) await calm()
+  if (window.__net.asked()) throw new Error('the page kept asking the server')
   if (${s.agents}) {
     o.setState({ dataSource: 'sim', agentCount: ${s.agents} })
-    for (let i = 0; i < 100 && o.state.dataSource !== 'sim'; i++) await settle()
+    for (let i = 0; i < 100 && o.state.dataSource !== 'sim'; i++) await calm()
     if (o.state.dataSource !== 'sim') throw new Error('the page did not take the simulated agents')
   }
   for (let i = 0; i < ${STEPS}; i++) {
     if (i === ${FLY} && ${s.sleigh}) window.__sleigh()
     if (i === ${FALL} && ${s.agents}) window.__fall()
     window.__step(${Math.round(DT * 1000)})
-    if (i % 5 === 4) await settle()
+    if (i % 5 === 4) await calm()
   }
   const png = c => c.toDataURL('image/png')
   return { scene: png(o.canvas), back: png(o.backCanvas), front: png(o.frontCanvas) }
@@ -257,12 +323,11 @@ async function drawScenes(url, cdpPort) {
   const out = {}
   const run = async expression =>
     (await p.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result
-  // a fresh page with `source` run before its own scripts, then `script` in it once it has mounted (and `wait` ms)
-  const drawn = async (s, source, script, wait = 0) => {
+  // a fresh page with `source` run before its own scripts, then `script` in it once it has mounted
+  const drawn = async (s, source, script) => {
     const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source })).result.identifier
     await p.send('Page.navigate', { url: url + '?lang=vi' })
     await until('the page', async () => (await run('!!window.__office')).result.value)
-    await sleep(wait)
     const r = await run(script)
     await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id })
     const ex = r.exceptionDetails
@@ -274,7 +339,7 @@ async function drawScenes(url, cdpPort) {
     for (const s of SCENES) {
       const v = await drawn(s, preload(s), sceneScript(s))
       const props = v.props.map(q => ({ ...q, png: dec(q.png) }))
-      const b = await drawn(s, bootPreload(s), bootScript(s), BOOT_SETTLE_MS)
+      const b = await drawn(s, bootPreload(s), bootScript(s))
       out[sceneName(s)] = { scene: dec(v.scene), back: dec(v.back), front: dec(v.front), island: dec(v.island), props,
         boot: { scene: dec(b.scene), back: dec(b.back), front: dec(b.front) } }
       process.stdout.write('.')

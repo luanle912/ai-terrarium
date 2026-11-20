@@ -36,9 +36,12 @@ present falling (the event draws 20 and 24 Dec alike otherwise).
   props still matches), and `boot`, `boot-back`, `boot-front`: the page as it really boots, its own ClaudeOffice and
   canvases at the page's own size and k, with the clock frozen at the scene's start, Math.random seeded, the weather
   off, every timer and animation frame held and stepped by the tool (300 steps of 50 ms, the timers due run at their
-  own time, React let render every fifth step); with agents the page is switched to 16 simulated ones as its settings
-  would, and the sleigh and the first faller go off at the same steps as above. All 12 scenes are covered, with and
-  without agents (two runs equal). hashes.json keeps the commit and Chrome's version.
+  own time, React let render every fifth step), and its network too: each answer is held until the tool hands it over
+  between steps (every one asked so far, in the order asked; before the first step, until the page asks nothing
+  more), and its live stream is a fixed one (no session, no plan known), never the server's, whose usage probe runs
+  the machine's `claude`, listed as a live session for a few seconds; with agents the page is switched to 16
+  simulated ones as its settings would, and the sleigh and the first faller go off at the same steps as above. All
+  12 scenes are covered, with and without agents (two runs equal). hashes.json keeps the commit and Chrome's version.
 
 ```bash
 node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its sky, island bake and props, hashes.json
