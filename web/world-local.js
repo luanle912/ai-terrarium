@@ -28,6 +28,7 @@ Object.assign(ClaudeOffice.prototype, {
     const local = () => {
       if (done) return;
       done = true;
+      this.localBoot = true; // the local page: Build mode may open now (web/office-build.js canBuild)
       this.startSource();
       this.pollPreview();
     };

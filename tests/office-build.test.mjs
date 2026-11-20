@@ -17,17 +17,28 @@ import { loadPage, recordingCanvas } from './scene-oplog.mjs'
 
 // ---- in the worker ----
 function fakeServer() {
-  const srv = { rev: 0, layout: null, draft: null, log: [] }
+  const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null }
   const res = (status, b) => ({ ok: status === 200, status, json: async () => b })
   srv.fetch = async (url, opts = {}) => {
     const m = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null
     srv.log.push({ m, url, body })
     if (m === 'GET') return res(200, { rev: srv.rev, layout: srv.layout, ...(srv.draft ? { draft: srv.draft } : {}) })
     if (url.endsWith('/draft')) {
+      if (m === 'PUT' && srv.slow) {
+        // the rules still running (lib/layout-store.js vet): the answer waits, then is checked again as the store does
+        const began = srv.gen
+        await new Promise(r => (srv.release = r))
+        if (began !== srv.gen || body.baseRev !== srv.rev) {
+          srv.log.push({ m: 'END', url })
+          return res(409, { ok: false, stale: true, rev: srv.rev })
+        }
+      }
+      if (m === 'PUT' && body.baseRev !== srv.rev) return res(409, { ok: false, stale: true, rev: srv.rev })
       const held = srv.draft && srv.draft.editor !== body.tab && Date.now() - srv.draft.at < 60000
       if (held && !body.take) return res(409, { editor: srv.draft.editor, at: srv.draft.at })
-      if (m === 'DELETE') { srv.draft = null; return res(200, { ok: true }) }
+      if (m === 'DELETE') { srv.draft = null; srv.gen++; return res(200, { ok: true }) }
       srv.draft = { editor: body.tab, at: Date.now(), baseRev: body.baseRev, layout: body.layout }
+      srv.log.push({ m: 'END', url })
       return res(200, { ok: true, at: srv.draft.at })
     }
     if (body.baseRev !== srv.rev) return res(409, { rev: srv.rev })
@@ -36,6 +47,7 @@ function fakeServer() {
     srv.rev++
     srv.layout = body.layout
     srv.draft = null
+    srv.gen++
     return res(200, { ok: true, rev: srv.rev })
   }
   return srv
@@ -72,6 +84,7 @@ async function run() {
     o.wrapEl = { offsetLeft: 0, offsetTop: 60, offsetWidth: scene.LW, offsetHeight: scene.LH, style: {},
       appendChild: c => kids.push(c), removeChild: c => kids.splice(kids.indexOf(c), 1), kids }
     Object.assign(o.state, { dataSource: 'sim', agentCount: 0 })
+    o.localBoot = true // (web/world-local.js boot: the local page)
     o.startSource()
     return o
   }
@@ -179,6 +192,39 @@ async function run() {
   out.resumed = o.building && o.edit.draft.items.length === mine.items.length
   o.buildStop()
 
+  // ---- a draft save in flight, then Done / then Cancel: the draft lands first, then the PUT / the DELETE ----
+  const idx = (pred, from = 0) => srv.log.findIndex((l, i) => i >= from && pred(l))
+  for (const how of ['done', 'cancel']) {
+    srv.draft = null
+    await o.enterBuild()
+    for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+    const it = o.edit.draft.items.find(i => i.d === 'desk')
+    o.buildDo({ type: 'down', tile: { x: it.x, y: it.y, z: 8 }, id: it.id, shift: false })
+    o.buildDo({ type: 'up' })
+    o.buildDo({ type: 'delete' })
+    const from = srv.log.length
+    srv.slow = true
+    const saving = o.buildSaveDraft()
+    await tick()
+    srv.slow = false
+    let left
+    if (how === 'done') left = o.leaveBuild('done')
+    else { o.leaveBuild('cancel'); o.buildDo({ type: 'confirmYes' }) }
+    for (let i = 0; i < 5; i++) await tick()
+    const early = how === 'done' ? idx(l => l.m === 'PUT' && !l.url.endsWith('/draft'), from)
+      : idx(l => l.m === 'DELETE', from)
+    srv.release()
+    await saving
+    await left
+    for (let i = 0; i < 10; i++) await tick()
+    const end = idx(l => l.m === 'END', from)
+    const write = how === 'done' ? idx(l => l.m === 'PUT' && !l.url.endsWith('/draft'), from)
+      : idx(l => l.m === 'DELETE', from)
+    out['inflight_' + how] = {
+      waited: early === -1, order: end >= 0 && write > end, draft: srv.draft, building: o.building,
+    }
+  }
+
   // ---- the wallpaper never builds ----
   const n = srv.log.length
   const wp = office('?wallpaper=1')
@@ -188,9 +234,54 @@ async function run() {
 }
 if (!isMainThread && workerData?.officeBuild) run().then(r => parentPort.postMessage(r))
 
-function inWorker() {
+// The untouched default at 12-20 (Christmas on): the big tree and the cathedral join the draft as items, stay
+// standing, and are the user's after Done.
+async function runEvent() {
+  const { clockShim } = await import('../tools/cdp.mjs')
+  const clock = clockShim(globalThis, new Date('2026-12-20T12:00:00').getTime())
+  globalThis.requestAnimationFrame = f => setTimeout(() => f(0), 0)
+  globalThis.cancelAnimationFrame = id => clearTimeout(id)
+  loadPage()
+  const { ClaudeOffice } = loadWeb('office')
+  const { LayoutSync } = loadWeb('layout-sync')
+  const { SceneLayout } = loadWeb('scene-layout')
+  const scene = loadWeb('office-scene')
+  const o = new ClaudeOffice({})
+  o.setState = (p, cb) => { Object.assign(o.state, typeof p === 'function' ? p(o.state, o.props) : p); if (cb) cb() }
+  o.canvas = recordingCanvas()
+  o.canvas.clientWidth = scene.LW
+  o.backCanvas = recordingCanvas()
+  o.frontCanvas = recordingCanvas()
+  o.stageEl = { clientWidth: 1600, clientHeight: 1400, addEventListener() {}, removeEventListener() {} }
+  o.wrapEl = { offsetLeft: 0, offsetTop: 60, offsetWidth: scene.LW, offsetHeight: scene.LH, style: {},
+    appendChild() {}, removeChild() {} }
+  Object.assign(o.state, { dataSource: 'sim', agentCount: 0 })
+  o.localBoot = true
+  o.startSource()
+  const srv = fakeServer()
+  const store = new Map()
+  LayoutSync.start(o, { adopt: scene.adopt, fetch: srv.fetch,
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } })
+  let ts = 1000
+  for (let i = 0; i < 3; i++) { clock.tick(50); o.frame((ts += 50)) }
+  const out = { events: SceneLayout.events(), defaultShown: !SceneLayout.own() }
+  await o.enterBuild()
+  const ds = new Set(o.edit.draft.items.map(it => it.d))
+  out.inDraft = ['event.big-tree', 'block.church'].filter(d => ds.has(d))
+  out.standing = o.edit.built.items.filter(p => p.def.event).map(p => p.def.id).sort()
+  out.dirtyFree = o.edit.draft === o.edit.base
+  await o.leaveBuild('done')
+  out.saved = srv.layout ? srv.layout.items.filter(it => ds.has(it.d) && /event|church/.test(it.d)).map(it => it.d) : []
+  out.own = SceneLayout.own()
+  out.standingAfter = (scene.currentScene().items || []).filter(p => p.def.event).map(p => p.def.id).sort()
+  clock.restore()
+  return out
+}
+if (!isMainThread && workerData?.event) runEvent().then(r => parentPort.postMessage(r))
+
+function inWorker(data = { officeBuild: true }) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { officeBuild: true } })
+    const w = new Worker(new URL(import.meta.url), { workerData: data })
     w.once('message', resolve)
     w.once('error', reject)
   })
@@ -230,6 +321,22 @@ if (isMainThread) {
     assert.equal(R.took, true)
     assert.equal(R.takenLeft, 'build.taken')
   })
+  test('a draft save in flight: Done and Cancel wait for it, so the draft never lands after them', () => {
+    for (const how of ['done', 'cancel'])
+      assert.deepEqual(R['inflight_' + how], { waited: true, order: true, draft: null, building: false }, how)
+  })
+  test('12-20, the untouched default: the event pieces join the draft, stand, and are the user\'s after Done',
+    async () => {
+      const E = await inWorker({ event: true })
+      assert.deepEqual(E.events, ['christmas'])
+      assert.equal(E.defaultShown, true)
+      assert.deepEqual(E.inDraft, ['event.big-tree', 'block.church'])
+      assert.ok(E.standing.includes('event.big-tree') && E.standing.includes('block.church'), E.standing.join())
+      assert.equal(E.dirtyFree, true, 'nothing to throw away: Cancel asks nothing')
+      assert.deepEqual(E.saved.sort(), ['block.church', 'event.big-tree'])
+      assert.equal(E.own, true)
+      assert.ok(E.standingAfter.includes('event.big-tree') && E.standingAfter.includes('block.church'))
+    })
   test("a reload with this tab's draft opens it again; the wallpaper never builds", () => {
     assert.equal(R.resumed, true)
     assert.deepEqual(R.wallpaper, { entered: false, asked: 0, building: false })

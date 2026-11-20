@@ -426,3 +426,36 @@ test('repairModes leaves a symbolic link and its target alone', () => {
   assert.equal(fs.statSync(outside).mode & 0o777, 0o755, 'a linked dir')
   assert.deepEqual(told, [])
 })
+
+// GĐ2 Task 14 fix round: a draft write whose rules are still running when Done (put) or Cancel (dropDraft) goes
+// through is refused (409 stale) and writes nothing: the draft never comes back after them.
+test('a draft in flight then Done, or then Cancel: refused stale, no draft file left', async () => {
+  for (const after of ['done', 'cancel']) {
+    const dir = tmpDir()
+    let release = null
+    let slow = false
+    const check = async () => {
+      if (slow) await new Promise(r => (release = r))
+      return []
+    }
+    const s = await createLayoutStore(dir, { check })
+    slow = true
+    const inFlight = s.putDraft(D, { tab: 'A', baseRev: 0 })
+    await new Promise(r => setImmediate(r))
+    slow = false
+    if (after === 'done') assert.equal((await s.put(D, 0, { tab: 'A' })).ok, true, after)
+    else assert.deepEqual(s.dropDraft('A'), { ok: true }, after)
+    release()
+    const r = await inFlight
+    assert.deepEqual(r, { ok: false, status: 409, stale: true, rev: after === 'done' ? 1 : 0 }, after)
+    assert.equal(s.draft(), null, after)
+    assert.equal(fs.existsSync(path.join(dir, 'island-layout.draft.json')), false, after)
+  }
+})
+
+test('a draft over a revision that is no longer the document\'s is refused stale', async () => {
+  const s = await createLayoutStore(tmpDir(), { check: async () => [] })
+  assert.equal((await s.put(D, 0, { tab: 'A' })).ok, true)
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: false, status: 409, stale: true, rev: 1 })
+  assert.equal((await s.putDraft(D, { tab: 'A', baseRev: 1 })).ok, true)
+})

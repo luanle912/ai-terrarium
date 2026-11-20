@@ -1,5 +1,5 @@
-// The builder's shell on the page (docs/specs/2026-11-20-island-builder-design.md §7.4, 7.5, 8): Build mode entered and
-// left, the island standing still meanwhile, the draft saved as it goes, Done and Cancel, the pointer and the keys.
+// The builder's shell on the page (docs/specs/2026-11-20-island-builder-design.md §7.4, 7.5, 8): Build mode entered
+// and left, the island standing still meanwhile, the draft saved as it goes, Done and Cancel, the pointer and the keys.
 // What it shows is web/edit-ui.js's; the state is EditState's (web/edit-state.js), kept on the office (this.edit),
 // never in React's state: a pointer move reduces it and hands it to the overlay (web/edit-overlay.js, one picture per
 // animation frame at most), and React renders again only when what the toolbar shows changed (uiKey).
@@ -16,7 +16,10 @@
 //                     scene shown before building adopted again (the very same object, unless the server's document
 //                     changed meanwhile: then that one, the people settled on it).
 //   The draft: saved DRAFT_MS after the last edit, and again every HOLD_MS while nothing changes (the lock, 60 s on
-//   the server, held); taken by another tab: build.taken said, Build mode left (the draft is the other tab's now).
+//   the server, held); taken by another tab: build.taken said, Build mode left (the draft is the other tab's now). One
+//   save at a time, none while Done is under way; Done and Cancel wait for one in flight before they write, and the
+//   server refuses a draft begun before a Done or a drop (stale: the draft stays, over the revision now). A tab
+//   hidden or shown saves at once (a hidden tab's timers are throttled).
 //   The island stands still: office.js frame() steps nobody while this.building (as when paused; the user's pause is
 //   left alone), no finished sub-agent is swept out, and a snapshot of the sessions waits (syncLive keeps the newest
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
@@ -127,13 +130,16 @@ function unfadePeople(o) {
 
 // The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
 const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
-const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
+const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
+  CONTROL = 'button, a[href], [role="button"], [role="dialog"], [role="toolbar"]';
 
 mixin(
   ClaudeOffice,
   class {
+    // localBoot: the page knows it is the local page, not the world's (web/world-local.js boot), so no startWorld can
+    // come while building
     canBuild() {
-      return !this.wallpaper && !this.world && !this.hubPinned && !!this.layoutSync;
+      return !this.wallpaper && !!this.localBoot && !this.world && !this.hubPinned && !!this.layoutSync;
     }
     // The server's layout answer (GET, as LayoutSync's own).
     async buildGet() {
@@ -163,6 +169,8 @@ mixin(
         }
         if (this.building || !this.canBuild()) return false;
         this.buildOpen(d && d.layout ? d : null, j.rev);
+        // a draft over an older revision (Done elsewhere since): kept, over the revision now, and said so
+        if (d && d.layout && d.baseRev !== j.rev) this.buildSay('build.conflict');
         this.buildSaveDraft(take);
         return true;
       } catch (e) {
@@ -172,9 +180,16 @@ mixin(
         this.buildOpening = false;
       }
     }
-    // Build mode, on the document shown or the draft ({ layout, baseRev }).
+    // Build mode, on the document shown or the draft ({ layout }), over revision rev. The untouched default while an
+    // event is on: the event's pieces (the big tree, the cathedral) join the document as items, so they stay where
+    // they stand; after Done they are the user's (kept hidden out of season, on their place).
     buildOpen(draft, rev) {
       const events = SceneLayout.events();
+      let base = SceneLayout.doc();
+      if (!draft && !SceneLayout.own() && events.length) {
+        const adds = LayoutBuild.eventAdds(base.items, events);
+        if (adds.length) base = { ...base, items: [...base.items, ...adds] };
+      }
       this.buildFrom = currentScene();
       this.buildBuilt = SceneLayout.built();
       this.pendingSnap = null;
@@ -184,8 +199,8 @@ mixin(
       this.buildNote = null;
       this.buildT = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
       const st = EditState.init({
-        base: SceneLayout.doc(),
-        baseRev: draft ? draft.baseRev : rev,
+        base,
+        baseRev: rev,
         draft: draft ? draft.layout : null,
         events,
         rebuild: rebuilder(events),
@@ -271,10 +286,18 @@ mixin(
       clearTimeout(this.buildDraftT);
       this.buildDraftT = setTimeout(() => this.buildSaveDraft(), DRAFT_MS);
     }
-    async buildSaveDraft(take = false) {
+    // A draft save: none while Done is under way; one at a time, its promise kept (buildSavingP) so that Done and
+    // Cancel wait for it before they write (a draft must never land after them).
+    buildSaveDraft(take = false) {
       clearTimeout(this.buildDraftT);
-      if (!this.building) return;
-      if (this.buildSaving) return void (this.buildAgain = true);
+      if (!this.building || this.buildBusy) return Promise.resolve();
+      if (this.buildSavingP) {
+        this.buildAgain = true;
+        return this.buildSavingP;
+      }
+      return (this.buildSavingP = this.buildSaveOnce(take));
+    }
+    async buildSaveOnce(take) {
       const gen = this.buildGen,
         doc = this.edit.draft;
       this.buildSaving = true;
@@ -285,9 +308,15 @@ mixin(
         r = null;
       }
       this.buildSaving = false;
+      this.buildSavingP = null;
       if (gen !== this.buildGen || !this.building) return;
       this.buildSavedAt = Date.now();
-      if (r && r.ok) {
+      if (r && r.stale !== undefined) {
+        // the document's revision moved on (a Done elsewhere): the draft stays, over the revision now
+        this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
+        this.buildSay('build.conflict');
+        this.buildQueue();
+      } else if (r && r.ok) {
         if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
         this.buildDo({ type: 'saved', draft: doc });
       } else if (r && r.taken) return this.buildEnd('taken');
@@ -305,7 +334,8 @@ mixin(
       if (!this.building) return;
       const v = this.buildView();
       if (this.overlay) this.overlay.draw(this.edit, v);
-      if (!this.buildSaving && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS) this.buildSaveDraft();
+      if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
+        this.buildSaveDraft();
     }
 
     // ---- Done, Cancel ----
@@ -317,13 +347,17 @@ mixin(
       return this.buildEnd('cancel');
     }
     async buildDone({ take = false } = {}) {
-      const s = this.edit;
+      let s = this.edit;
       if (!this.building || this.buildBusy || s.issues.some(q => q.cls === 'pending' || q.cls === 'reject')) return;
       this.buildBusy = 'done';
       this.buildAsk = null;
       this.buildIssues = null;
       this.buildUi();
       clearTimeout(this.buildDraftT);
+      // a draft save under way lands first (else it could write the draft again after Done removed it)
+      if (this.buildSavingP) await this.buildSavingP.catch(() => {});
+      if (!this.building) return void (this.buildBusy = null);
+      s = this.edit;
       const gen = this.buildGen;
       let r = null;
       try {
@@ -370,7 +404,12 @@ mixin(
       this.buildAsk = null;
       this.buildIssues = null;
       this.buildBusy = null;
-      if (how === 'cancel') LayoutSync.dropDraft(this).catch(() => {});
+      // dropped after any draft save under way has landed (it would write the draft again after the drop)
+      if (how === 'cancel')
+        Promise.resolve(this.buildSavingP)
+          .catch(() => {})
+          .then(() => LayoutSync.dropDraft(this))
+          .catch(() => {});
       // the server's document changed while building (LayoutSync took it without adopting): that one, the people
       // settled on it; else the very scene shown before
       if (how !== 'done' && now && now !== was) {
@@ -459,6 +498,16 @@ mixin(
           },
           key: e => this.buildKey(e, true),
           keyUp: e => this.buildKey(e, false),
+          // hidden, a tab's timers are throttled (the 20 s hold could pass the 60 s lock): saved at once, hidden or
+          // shown
+          shown: () => {
+            if (this.building && !this.buildBusy) this.buildSaveDraft();
+          },
+          blur: () => {
+            if (!this.buildSpace) return;
+            this.buildSpace = false;
+            this.buildCursor();
+          },
           unload: e => {
             if (!this.building || !(this.edit.dirty || this.buildSaving)) return;
             e.preventDefault();
@@ -482,7 +531,10 @@ mixin(
         win[m]('keydown', H.key);
         win[m]('keyup', H.keyUp);
         win[m]('beforeunload', H.unload);
+        win[m]('blur', H.blur);
       }
+      const doc = typeof document !== 'undefined' && document[m] ? document : null;
+      if (doc) doc[m]('visibilitychange', H.shown);
       if (!on) {
         clearInterval(this.buildTimer);
         this.buildH = null;
@@ -524,6 +576,8 @@ mixin(
       const t = e.target;
       if (t && (TEXT_FIELD.test(t.tagName || '') || t.isContentEditable)) return;
       if (e.key === ' ' || e.code === 'Space') {
+        // on a button or a dialog's control Space is the keyboard's click (Done, Cancel, Take over)
+        if (down && t && t.closest && t.closest(CONTROL)) return;
         e.preventDefault();
         if (this.buildSpace !== down) {
           this.buildSpace = down;
@@ -540,6 +594,8 @@ mixin(
         if (this.buildIssues) return void ((this.buildIssues = null), this.buildUi(true));
         return this.buildDo({ type: 'esc' });
       }
+      // the browser's own (bookmark, reopen) never runs for these, a dialog open or not
+      if (mod && (lower === 'z' || lower === 'y' || lower === 'd')) e.preventDefault();
       if (this.buildHeld()) return;
       let a = null;
       if (mod && lower === 'z') a = { type: e.shiftKey ? 'redo' : 'undo' };

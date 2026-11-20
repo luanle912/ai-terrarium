@@ -20,6 +20,7 @@ import {
 } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
   startWorld(cfg) {
+    if (this.building) this.buildStop(); // (canBuild waits for the boot, so never expected)
     let view = 'all';
     try {
       const v = this.storage && this.storage.getItem(VIEW_KEY);

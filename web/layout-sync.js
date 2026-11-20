@@ -28,7 +28,8 @@
 //                     { conflict: rev } (baseRev is old) | { taken: { editor, at } } (another tab holds the draft) |
 //                     { issues } (refused: 422)
 //   LayoutSync.saveDraft(host, doc, baseRev, { take })  PUT /api/layout/draft -> { ok: true, at } | { taken: { editor,
-//                     at } } (another tab's lock, under 60 s old, and no take) | { issues }
+//                     at } } (another tab's lock, under 60 s old, and no take) | { stale: rev } (written by nobody:
+//                     the document is at revision rev now, or a Done or a drop came first) | { issues }
 //   LayoutSync.dropDraft(host)  DELETE /api/layout/draft -> { ok: true } | { taken: { editor, at } }
 //   Each rejects when the server cannot be reached or answers otherwise (400, 413, 500). A body over the server's
 //   limit (SceneLayout.MAX_BYTES, the document and its wrapper, in UTF-8) is never sent: { tooBig: { bytes, max } }.
@@ -203,7 +204,7 @@ async function save(host, doc, baseRev, { settle = null } = {}) {
 async function saveDraft(host, doc, baseRev, { take = false } = {}) {
   const r = await send(host, 'PUT', '/draft', { baseRev, layout: doc, take });
   if (r.status === 413) return tooBig(r);
-  if (r.status === 409) return takenOr(r, null);
+  if (r.status === 409) return r.body.stale ? { stale: r.body.rev } : takenOr(r, null);
   if (r.status === 422) return { issues: r.body.issues };
   return { ok: true, at: r.body.at };
 }
