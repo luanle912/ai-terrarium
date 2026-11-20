@@ -1,6 +1,5 @@
 import { SeasonTree } from './season-tree.js';
 import { OfficeDecor } from './office-decor.js';
-import { SkyLogic } from './sky-logic.js';
 import { CameraLogic } from './camera-logic.js';
 import { SkyRender } from './sky-render.js';
 import { SnowLogic } from './snow-logic.js';
@@ -8,7 +7,7 @@ import { IslandLife } from './island-life.js';
 import { IslandSeasonLife } from './island-season-life.js';
 import { SeasonIsland } from './season-island.js';
 import { PropUse } from './prop-use.js';
-import { CLOCK, EXIT, POTS, SHELF, WINDOWS } from './office-instances.js';
+import { EXIT, POTS, WINDOWS } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import {
   DESKS,
@@ -39,6 +38,7 @@ import { Labels, OUTDOOR_LABELS } from './labels.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
+import { drawOfficeClock, drawOfficePot, drawOfficeShelf, drawOfficeStairs } from './office-draw-fixtures.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
 const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
@@ -293,24 +293,7 @@ mixin(
             shade(stone, -52),
             null,
           );
-        // Stairs down from the pantry: the floor, two stone steps, then the lawn (back step first so the front one
-        // overlaps it). Each step is a stone box; on the east flight steps march out along +x, on the front flight
-        // along +y.
-        const run = SkyLogic.STAIR_RUN / 3;
-        const step = (x0, x1, y0, y1, zt, top) => {
-          poly([PG(x0, y1, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x0, y1, zt)], shade(top, -20), null);
-          poly([PG(x1, y0, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x1, y0, zt)], shade(top, -38), null);
-          poly([PG(x0, y0, zt), PG(x1, y0, zt), PG(x1, y1, zt), PG(x0, y1, zt)], top, null);
-        };
-        for (const s of STAIRS)
-          for (let i = 0; i < 2; i++) {
-            const zt = FLOOR_Z * (1 - (i + 1) / 3),
-              top = shade(stone, 8 - i * 4),
-              a = i * run,
-              b = a + run;
-            if (s.side === 'east') step(W + a, W + b, s.y, s.y + s.len, zt, top);
-            else step(s.x, s.x + s.len, H + a, H + b, zt, top);
-          }
+        for (const s of STAIRS) drawOfficeStairs(poly, stone, s);
       }
       G.t = t;
       G.df = df;
@@ -395,45 +378,7 @@ mixin(
         const hh = [8, 6, 9, 7, 8, 5, 7, 9][k];
         box(0.03, 9.68 + k * 0.27, 0.2, 0.2, 22, 22 + hh, col);
       });
-      {
-        const [cx, cy] = P(...CLOCK[0].at);
-        ctx.fillStyle = '#1a1c24';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 8, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f6f4ee';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, 6, 7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#8b93a7';
-        [
-          [0, -6],
-          [5, 0],
-          [0, 6],
-          [-5, 0],
-        ].forEach(([dx, dy]) => ctx.fillRect(cx + dx, cy + dy, 1, 1));
-        const d = new Date(),
-          mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2,
-          hA = (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI / 2,
-          sA = (d.getSeconds() / 60) * Math.PI * 2 - Math.PI / 2;
-        ctx.strokeStyle = '#2d3142';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(hA) * 3, cy + Math.sin(hA) * 3.5);
-        ctx.stroke();
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(mA) * 4.5, cy + Math.sin(mA) * 5);
-        ctx.stroke();
-        ctx.strokeStyle = '#e5484d';
-        ctx.lineWidth = 0.5;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(sA) * 5, cy + Math.sin(sA) * 5.5);
-        ctx.stroke();
-      }
+      drawOfficeClock(ctx);
       this.dressWalls(G);
       {
         const OD = OfficeDecor;
@@ -600,38 +545,8 @@ mixin(
       this.xmasItems(G, items);
       this.restroomItems(G, items, snow);
       this.dressItems(G, items);
-      POTS.forEach(({ x, y }) =>
-        items.push({
-          z: x + y,
-          f: () => {
-            box(x - 0.2, y - 0.2, 0.4, 0.4, 0, 7, th.pot);
-            const [px, py] = P(x, y, 7);
-            [
-              [-5, -8, 10, 8, 0],
-              [-3, -14, 6, 6, 1],
-              [-7, -5, 4, 4, 1],
-              [3, -6, 4, 4, 0],
-              [-1, -17, 3, 4, 0],
-            ].forEach(([a, b, w, hh, v]) => rect(px + a, py + b, w, hh, v ? shade(th.plant, -25) : th.plant));
-          },
-        }),
-      );
-      items.push({
-        z: 9,
-        f: () => {
-          const [sx, sy, sz] = SHELF[0].at,
-            [sw, sd, sh] = SHELF[0].size;
-          box(sx, sy, sw, sd, sz, sh, shade(th.trim, -5)); // in the middle of the corridor between the zones
-          [10, 20, 30, 40].forEach(z => box(sx + 0.03, sy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
-          [
-            [12, '#e5484d', '#3e8ed0', '#f5a524'],
-            [22, '#46a758', '#e8e2d6', '#8e4ec6'],
-            [32, '#12a594', '#5b5bd6', '#e93d82'],
-          ].forEach(([z, ...cs]) =>
-            cs.forEach((col, k) => box(sx + 0.1 + k * 0.24, sy + 0.07, 0.16, 0.28, z, z + 7 - (k % 2) * 2, col)),
-          );
-        },
-      });
+      POTS.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }));
+      items.push({ z: 9, f: () => drawOfficeShelf(box, th) });
 
       for (const d of this.dogs) if (!backOf(d)) items.push({ z: d.x + d.y, f: () => this.drawDog(G, d, t, dfB, snB) });
       this.critterItems(G, items, false, dfB);

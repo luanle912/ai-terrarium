@@ -41,9 +41,9 @@ matters; the cost is that the lit and shaded faces swap sides.
 | id | painter | kind | hash | context | text | flip | P' |
 |---|---|---|---|---|---|---|---|
 | desk | `office-decor.js:120 deskWorkstation` (`F.desk`, `F.chair`, `F.backrest`); wrapper `office-decor.js` | K | no | ground `both`: the caller puts K's origin on the floor (`P`) or the lawn (`PG`) of the anchor. Owner (`this.agents` by desk index) and `lit` (`PropUse` by desk index): the wrapper draws it empty, `inst.lit`; phase 1 passes the desk's index | no (screen lines only) | none: R1; propose mirror | yes |
-| pot | `office-draw.js:603` inline in `draw()` | M | no | `th.plant`, `th.pot`; look overlay `bauble` | no | none: R1; propose mirror | **not registered** (inline, no function) |
-| shelf | `office-draw.js:622` inline in `draw()` | M | no | `th.trim`; look overlay `garland-small` | no | none: against the back wall; propose kit | **not registered** (inline) |
-| clock | `office-draw.js:399` inline in `draw()` | M | no | real time (`new Date()`); look overlay `holly-sprig` | no (hands) | kit (def): the face is drawn flat (not skewed to a wall), so either wall would do | **not registered** (inline) |
+| pot | `office-draw-fixtures.js:13 drawOfficePot` (lifted out of `draw()`); wrapper there | M | no | `th.plant`, `th.pot` (G's theme); look overlay `bauble` (drawn by the office, not here). The art reads only its own (x, y): the wrapper draws it in the middle of the anchor cell, so any cell works | no | none: R1; propose mirror | yes in effect (`K.scene` on the anchor, no other context) |
+| shelf | `office-draw-fixtures.js:26 drawOfficeShelf`; wrapper there | M | no | scene-pinned `SHELF[0]` (position and size); `th.trim`; look overlay `garland-small` | no | none: against the back wall; propose kit | no: today's shelf, `K.scene` |
+| clock | `office-draw-fixtures.js:41 drawOfficeClock`; wrapper there | M | no | scene-pinned `CLOCK[0].at`; real time (`new Date()`); look overlay `holly-sprig` | no (hands) | kit: honoured; the face is flat (not skewed to a wall), so flipped the wrapper hangs the same face on the back wall, its offset from the anchor swapped (0, 0.8) → (0.8, 0) | no: today's clock, `K.scene` |
 | usage-board | `decor-boards.js:250 drawUsageBoard`; wrapper `decor-boards.js` | K-like (`ctx, X, Y, o, t, dir`) | no | the office's usage (`this.usage`, shown only with a plan): the wrapper takes `inst.variant`, `h5`, `d7`, `r5`, `r7` | yes | kit: honoured, `'left'` / flipped `'back'` (same span along the back wall) | yes |
 | wall.window | `decor-wall.js:157 F.window`; wrapper `decor-wall.js` | K | no | night; look overlays (`frost`, `star`); the light shaft on the floor is inline in `draw()` | no | kit (def): **painter draws the back wall only**; the wrapper ignores `flip` (test `FLIP_TODO`) | yes |
 | door.exit | `decor-wall.js:184 F.door`; wrapper `decor-wall.js` | K | no | look overlay `wreath` (`WREATHS`) | yes (EXIT) | kit (def): **painter draws the left wall only**; the wrapper ignores `flip` (test `FLIP_TODO`) | yes |
@@ -93,10 +93,10 @@ All pantry rows: kind PK, hash no, P' yes.
 | mushroom | `island-art.js:526 drawMushroom`; wrapper `island-art.js` | IP | yes (colour, one or two) | in the lawn's bake | no | none: R1; propose mirror | yes |
 | lamp | `island-art.js:371 drawLamp`; wrapper `island-art.js` | IP | no | **lamp index**: its glow (`island-life.js:561 drawLampLight`) and the pool under it (`drawPools`) find it as `geometry(island).lamps[i]`, and the candy cane (`drawCandyCane`) stands at each of `island.lamps`; the wrapper draws the post only. Phase 1: the light list from the instances with `light` | no | none: symmetric already | yes |
 | bench | `island-art.js:387 drawBench`; wrapper `island-art.js` | IP | no | none (the rest corner's fish spot is its own definition) | no | none: long along x by design (who sits looks over the lake); propose mirror | yes |
-| fishing-chair | none | — | — | — | — | none: no art | **not registered** (no chair is drawn today) |
+| fishing-chair | none | — | — | — | — | none: no art | **not registered**: art comes in Task 6 (new items) |
 | pavilion | `island-art-lake.js:241 drawPavilion`; wrapper `island-art-lake.js` | IP | no | reads `island.pavilion` (hall = pillar + 0.5): the wrapper builds that stub from the tile. Its lantern's glow (`island-life.js:577`) needs `geometry(island)`; its stepping stones are the lake's; the Christmas string is a scene-pinned overlay (`STRINGS`) | no | none: symmetric already | yes (hall only) |
 | igloo | `office-draw-bears.js:148 drawIgloo`; wrapper `office-draw-bears.js` | M | no | scene-pinned `BEARS.igloo`; shown while the look's extras have it | no | none: R1; propose mirror | no: `K.scene` |
-| stairs | `office-draw.js:305` inline (the plinth block, `step()`); again in `office-draw-restroom.js:109` | M | no | the floor's edge (`W`, `H`, `STAIRS`), stone colour by `df` | no | kit (def): both ways drawn today (east, south) | **not registered** (inline) |
+| stairs | `office-draw-fixtures.js:84 drawOfficeStairs` (one flight; `draw()` loops `STAIRS`); again inline in `office-draw-restroom.js:109`; wrapper `office-draw-fixtures.js` | M | no | **the floor's edge**: an east flight runs out from `x = W`, a south one from `y = H` (`W`, `H` of the office block), `s.len`, stone colour by `df`. The wrapper picks today's flight on the side `inst.flip` names (the one on the anchor if any). Phase 1 passes the flight `{ side, x, y, len }` from the block's edge | no | kit: honoured (east unflipped, south flipped) | no: scene-pinned to the block's edge |
 
 ### Blocks, event, scenery (all scene-pinned: drawn where today's are, moved by `K.scene`)
 
@@ -111,12 +111,12 @@ All pantry rows: kind PK, hash no, P' yes.
 | scenery.mountain.l | `island-art-mountain.js:89 drawMountain`, `:215 drawPool`; wrapper `item-paint-scene.js` | B | yes | `ISLAND.mountain` and its pool, snow; its fall is `drawLife`'s (not in the wrapper) | no | none: as the lake |
 | scenery.falls | `island-life.js:469 drawMainFall` (frozen: `island-season-life.js:69 iceColumn`); wrapper `item-paint-scene.js` | L | yes (geometry) | `ISLAND.waterfall` and the shore's lip in the lawn's bake; flow from `st.fx.rain` | no | none: pours off one edge; propose kit (rule `shore-edge`) |
 
-## Not registered (5)
+## Not registered (1)
 
-`pot`, `shelf`, `clock` and `stairs` are painted inline in `ClaudeOffice#draw` (`web/office-draw.js`): there is no
-function to wrap, and lifting the code out is a refactor this task may not do. `fishing-chair` has no art at all.
-Phase 1 must extract the four into functions (op-log unchanged) and draw the chair, then drop them from
-`UNREGISTERED` in `tests/item-paint.test.mjs`.
+`fishing-chair`: art comes in Task 6 (new items). `pot`, `shelf`, `clock` and `stairs` were painted inline in
+`ClaudeOffice#draw`; fix round 1 lifted them unchanged into `web/office-draw-fixtures.js` (`drawOfficePot`,
+`drawOfficeShelf`, `drawOfficeClock`, `drawOfficeStairs`), called from the same places with the same arguments, in the
+same order (op-log and golden unchanged), and registered them there.
 
 ## Lamps that glow
 
@@ -126,6 +126,8 @@ wide, the floor lamp's glowing shade and a 48 px pool round its foot); no light 
 limit can count them; their `limit` stays `total`.
 
 ## Exports added for the wrappers
+
+New module `web/office-draw-fixtures.js` (imported by `web/office-draw.js`): the four office fixtures above.
 
 `drawMainFall` (`web/island-life.js`), `iceColumn` and `palette as seasonPalette` (`web/island-season-life.js`). New
 module `web/item-paint-scene.js` (imported by `web/assets-main.js`): the lake, the mountain, the falls and the church

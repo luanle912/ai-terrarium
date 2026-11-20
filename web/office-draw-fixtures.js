@@ -1,0 +1,125 @@
+// What the office's draw (web/office-draw.js ClaudeOffice#draw) paints of its own fixtures, lifted out of it as they
+// were, so the catalogue can call them (web/item-paint.js): the pot plants, the shelf in the corridor, the round clock
+// on the left wall and a flight of stairs down from the floor to the lawn. Each draws in the scene's projection (P on
+// the floor, PG on the lawn) with what the office's draw hands it: G's box, rect and poly, the theme, the canvas.
+import { FLOOR_Z, H, P, PG, STAIRS, W } from './office-scene.js';
+import { CLOCK, SHELF } from './office-instances.js';
+import { SkyLogic } from './sky-logic.js';
+import { SkyRender } from './sky-render.js';
+import { shade } from './office-util.js';
+import { ItemPaint } from './item-paint.js';
+
+// A pot plant standing at (x, y), the middle of its cell.
+export function drawOfficePot(box, rect, th, x, y) {
+  box(x - 0.2, y - 0.2, 0.4, 0.4, 0, 7, th.pot);
+  const [px, py] = P(x, y, 7);
+  [
+    [-5, -8, 10, 8, 0],
+    [-3, -14, 6, 6, 1],
+    [-7, -5, 4, 4, 1],
+    [3, -6, 4, 4, 0],
+    [-1, -17, 3, 4, 0],
+  ].forEach(([a, b, w, hh, v]) => rect(px + a, py + b, w, hh, v ? shade(th.plant, -25) : th.plant));
+}
+
+// The shelf in the corridor against the back wall (SHELF), its books on three boards.
+export function drawOfficeShelf(box, th) {
+  const [sx, sy, sz] = SHELF[0].at,
+    [sw, sd, sh] = SHELF[0].size;
+  box(sx, sy, sw, sd, sz, sh, shade(th.trim, -5)); // in the middle of the corridor between the zones
+  [10, 20, 30, 40].forEach(z => box(sx + 0.03, sy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
+  [
+    [12, '#e5484d', '#3e8ed0', '#f5a524'],
+    [22, '#46a758', '#e8e2d6', '#8e4ec6'],
+    [32, '#12a594', '#5b5bd6', '#e93d82'],
+  ].forEach(([z, ...cs]) =>
+    cs.forEach((col, k) => box(sx + 0.1 + k * 0.24, sy + 0.07, 0.16, 0.28, z, z + 7 - (k % 2) * 2, col)),
+  );
+}
+
+// The round clock on the left wall (CLOCK), showing the real time.
+export function drawOfficeClock(ctx) {
+  const [cx, cy] = P(...CLOCK[0].at);
+  ctx.fillStyle = '#1a1c24';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 8, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f6f4ee';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 6, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8b93a7';
+  [
+    [0, -6],
+    [5, 0],
+    [0, 6],
+    [-5, 0],
+  ].forEach(([dx, dy]) => ctx.fillRect(cx + dx, cy + dy, 1, 1));
+  const d = new Date(),
+    mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2,
+    hA = (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI / 2,
+    sA = (d.getSeconds() / 60) * Math.PI * 2 - Math.PI / 2;
+  ctx.strokeStyle = '#2d3142';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(hA) * 3, cy + Math.sin(hA) * 3.5);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(mA) * 4.5, cy + Math.sin(mA) * 5);
+  ctx.stroke();
+  ctx.strokeStyle = '#e5484d';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(sA) * 5, cy + Math.sin(sA) * 5.5);
+  ctx.stroke();
+}
+
+// One flight of stairs down from the pantry (s, one of STAIRS): the floor, two stone steps, then the lawn (back step
+// first so the front one overlaps it). Each step is a stone box; on the east flight steps march out along +x, on the
+// front flight along +y. stone: the plinth's stone colour under the light.
+export function drawOfficeStairs(poly, stone, s) {
+  const run = SkyLogic.STAIR_RUN / 3;
+  const step = (x0, x1, y0, y1, zt, top) => {
+    poly([PG(x0, y1, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x0, y1, zt)], shade(top, -20), null);
+    poly([PG(x1, y0, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x1, y0, zt)], shade(top, -38), null);
+    poly([PG(x0, y0, zt), PG(x1, y0, zt), PG(x1, y1, zt), PG(x0, y1, zt)], top, null);
+  };
+  for (let i = 0; i < 2; i++) {
+    const zt = FLOOR_Z * (1 - (i + 1) / 3),
+      top = shade(stone, 8 - i * 4),
+      a = i * run,
+      b = a + run;
+    if (s.side === 'east') step(W + a, W + b, s.y, s.y + s.len, zt, top);
+    else step(s.x, s.x + s.len, H + a, H + b, zt, top);
+  }
+}
+
+// The catalogue's painters (web/item-paint.js), scene-pinned (K.scene): each draws in the scene's projection with the
+// anchor cell moved to the origin. A pot stands in the middle of its anchor cell, as today's do (POTS); the shelf and
+// the clock are today's (SHELF, CLOCK); a flight is today's on the side inst.flip names (south flipped, east not), the
+// one on the anchor if there is one there.
+ItemPaint.register('pot', (K, inst) =>
+  K.scene(inst.x, inst.y, 0, () => drawOfficePot(K.G.box, K.G.rect, K.G.th, inst.x + 0.5, inst.y + 0.5)),
+);
+ItemPaint.register('shelf', K =>
+  K.scene(Math.floor(SHELF[0].at[0]), Math.floor(SHELF[0].at[1]), 0, () => drawOfficeShelf(K.G.box, K.G.th)),
+);
+// The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
+// from the anchor's corner (0, 0.8 today) swapped to (0.8, 0).
+const [CX, CY] = CLOCK[0].at,
+  CDX = CX - Math.floor(CX),
+  CDY = CY - Math.floor(CY);
+ItemPaint.register('clock', (K, inst) =>
+  inst.flip
+    ? K.scene(CX - CDY, CY - CDX, 0, () => drawOfficeClock(K.ctx))
+    : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx)),
+);
+ItemPaint.register('stairs', (K, inst, t, st) => {
+  const side = STAIRS.filter(s => (s.side === 'south') === !!inst.flip),
+    s = side.find(f => f.x === inst.x && f.y === inst.y) || side[0];
+  K.scene(s.x, s.y, 0, () => drawOfficeStairs(K.G.poly, SkyRender.night('#b9b2a3', st.df), s), true);
+});

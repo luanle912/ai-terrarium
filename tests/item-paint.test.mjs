@@ -30,11 +30,7 @@ const { ItemPaint } = loadWeb('item-paint')
 
 // Placeable definitions with no painter to wrap yet, each with why (the audit's "not registered" list).
 const UNREGISTERED = {
-  pot: 'painted inline in ClaudeOffice#draw (web/office-draw.js POTS.forEach): no function to wrap',
-  shelf: 'painted inline in ClaudeOffice#draw (web/office-draw.js SHELF item): no function to wrap',
-  clock: 'painted inline in ClaudeOffice#draw (web/office-draw.js CLOCK block): no function to wrap',
-  stairs: 'painted inline in ClaudeOffice#draw (web/office-draw.js plinth block, step()): no function to wrap',
-  'fishing-chair': 'the fishing spot is a bare bank cell today: there is no chair to draw yet',
+  'fishing-chair': 'art comes in Task 6 (new items)',
 }
 // Definitions with flip 'kit' whose painter draws one way round only today, each with why.
 const FLIP_TODO = {
