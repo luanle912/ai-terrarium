@@ -1,0 +1,134 @@
+// The item catalogue (docs/specs/2026-11-20-island-builder-design.md §3): one pure-data definition per object on
+// the island, its footprint, ground, layer, colours, limits and agent spots. Painters live apart (item-paint.js).
+// Pure: no canvas, no React, no document, so the server can load it to check a layout.
+//   register(defs)       add definitions (a duplicate id is reported by problems(), not thrown)
+//   get(id) / all() / byGroup(group)
+//   problems()           every way the registered definitions break the rules, as strings ([] when sound)
+//   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
+//   placeable(def)       has an /assets entry and a painter (everything but the internal group)
+//   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
+//   LIMITS, ANIMALS, GROUNDS, LAYERS, GROUPS, FLIPS   the frozen tables
+const LIMITS = Object.freeze({
+  total: 400,
+  desk: 32,
+  plant: 120,
+  lamp: 20,
+  lake: 3,
+  mountain: 2,
+  falls: 2,
+  restroom: 1,
+  smoking: 1,
+  church: 1,
+  kennel: 3,
+});
+const ANIMALS = Object.freeze({ dog: 3, bear: 2, bird: 1 });
+const GROUNDS = Object.freeze(['floor', 'grass', 'both', 'water', 'shore']);
+const LAYERS = Object.freeze(['stand', 'low', 'flat', 'top', 'mount', 'ceiling', 'block', 'scenery']);
+const GROUPS = Object.freeze(['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal']);
+const FLIPS = Object.freeze(['kit', 'mirror', 'none']);
+
+let defs = []; // in registration order
+let byId = new Map();
+const COVER = new Set();
+
+const register = list => {
+  for (const d of list) {
+    defs.push(d);
+    if (!byId.has(d.id)) byId.set(d.id, d);
+  }
+};
+const get = id => byId.get(id);
+const all = () => defs.slice();
+const byGroup = group => defs.filter(d => d.group === group);
+const placeable = d => d.group !== 'internal';
+const registerCover = kinds => kinds.forEach(k => COVER.add(k));
+// Test support: empties the catalogue (definitions and cover), never called by the game.
+const reset = () => {
+  defs = [];
+  byId = new Map();
+  COVER.clear();
+};
+
+// The cells of the mask as [dx, dy, ch]; row = y, column = x.
+const cellsOf = d => {
+  const out = [];
+  d.mask.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && out.push([x, y, ch])));
+  return out;
+};
+
+function footprint(d, flip) {
+  const [w, h] = d.size;
+  const cells = cellsOf(d);
+  if (!flip) return { w, h, cells };
+  return { w: h, h: w, cells: cells.map(([x, y, ch]) => [y, x, ch]).sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
+}
+
+function maskProblems(d, at) {
+  const [w, h] = d.size || [];
+  const rows = Array.isArray(d.mask) ? d.mask : [];
+  const ok = rows.length === h && rows.every(r => typeof r === 'string' && r.length === w);
+  const out = ok ? [] : [`${at}: size ${JSON.stringify(d.size)} does not match mask`];
+  if (rows.some(r => /[^#s.]/.test(r))) out.push(`${at}: mask may hold only #, s and .`);
+  return out;
+}
+
+function spotProblems(d, at) {
+  const out = [];
+  const [w, h] = d.size || [];
+  for (const s of d.spots || []) {
+    const [x, y] = s.tile || [];
+    if (!(x >= 0 && x < w && y >= 0 && y < h)) out.push(`${at}: spot ${s.act} tile is outside the size`);
+    else if (d.mask?.[y]?.[x] === '#' && !s.host)
+      out.push(`${at}: spot ${s.act} is on a solid cell without host: true`);
+  }
+  return out;
+}
+
+function colorProblems(d, at) {
+  const axes = d.colors || [];
+  const bad = axes.length > 4 || axes.some(a => !Array.isArray(a) || a.length < 2 || a.length > 4);
+  return bad ? [`${at}: colors take at most 4 axes of 2-4 colors`] : [];
+}
+
+function defProblems(d) {
+  const at = d.id;
+  const out = maskProblems(d, at);
+  if (!GROUPS.includes(d.group)) out.push(`${at}: group ${d.group} is not in GROUPS`);
+  if (!GROUNDS.includes(d.ground)) out.push(`${at}: ground ${d.ground} is not in GROUNDS`);
+  if (!LAYERS.includes(d.layer)) out.push(`${at}: layer ${d.layer} is not in LAYERS`);
+  if (d.layer === 'top' && d.surface) out.push(`${at}: a top layer cannot have a surface`);
+  if (!(d.limit in LIMITS)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
+  if (d.seats?.length && d.limit !== 'desk') out.push(`${at}: seats belong to limit desk only`);
+  if (!FLIPS.includes(d.flip)) out.push(`${at}: flip ${d.flip} is not kit, mirror or none`);
+  return [...out, ...spotProblems(d, at), ...colorProblems(d, at)];
+}
+
+function problems() {
+  const seen = new Set();
+  const out = [];
+  for (const d of defs) {
+    if (seen.has(d.id)) out.push(`duplicate id ${d.id}`);
+    seen.add(d.id);
+    out.push(...defProblems(d));
+  }
+  return out;
+}
+
+export const Catalog = {
+  register,
+  get,
+  all,
+  byGroup,
+  problems,
+  footprint,
+  placeable,
+  registerCover,
+  reset,
+  COVER,
+  LIMITS,
+  ANIMALS,
+  GROUNDS,
+  LAYERS,
+  GROUPS,
+  FLIPS,
+};
