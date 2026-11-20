@@ -217,6 +217,9 @@ function place(layout, on, issues, own, hidden) {
   for (const it of [...layout.items, ...(own ? [] : eventAdds(layout.items, on))]) {
     const def = Catalog.get(it.d);
     if (!def) issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
+    // a place this version cannot work out (on + slot without x, y: phase 2 Task 16) is left out, never a NaN
+    else if (!it.at && !(Number.isInteger(it.x) && Number.isInteger(it.y)))
+      issues.push({ code: 'top.place', id: it.id, why: 'no x, y: on + slot is not placed in this version' });
     else if (!def.event || on.has(def.event)) out.push({ it, def });
     else hidden.push({ id: it.id, d: it.d, cells: it.at ? [] : cellsOf(it, def, c => c !== '.') });
   }

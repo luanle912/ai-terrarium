@@ -2,20 +2,24 @@
 // functions, each taking a document (web/layout-schema.js) and returning a new one that shares what it did not change;
 // the document handed in is never touched, so an undo is the document from before (a snapshot). Fast: one pass over
 // the items per edit. Pure: no office-scene, no React, no document; the server may import it.
-//   addItem(doc, { d, x, y, f, c, on, slot })  { doc, id }: a new item, id 'i' + nextId (the next free one). A 'top'
-//                     piece stands on hosts (on, slot: of the first host's surface slots), no x, y. An event's piece
-//                     only on its fixed cell (LayoutDefault.eventItems) until it is movable: the frame draws it there.
+//   addItem(doc, { d, x, y, f, c })  { doc, id }: a new item, id 'i' + nextId (the next free one). A 'top' piece is
+//                     refused (top.host) until LayoutBuild places one by on + slot (Task 16). An event's piece only on
+//                     its fixed cell (LayoutDefault.eventItems) until it is movable: the frame draws it there.
 //   moveItems(doc, ids, dx, dy)   doc: the items dx, dy cells along, the pieces on their tops with them. The first move
 //                     drops nudge (today's offset off the grid) and keeps the shape: s = the cell it left, unless s
-//                     is set. A top piece drops x, y and nudge and keeps on + slot (slot: its host's nearest slot
-//                     when it had none); it moves only with all its hosts. holiday stays.
+//                     is set; holiday stays. A top piece keeps its place on its host: x, y along too, its nudge less
+//                     the host's (on[0]) dropped one, whole cells carried into x, y; never slot or s. It moves only
+//                     with all its hosts.
 //   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc
-//   removeItems(doc, ids)         doc: the items and every piece standing on one of them
-//   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given) with d, f, c and s (the
-//                     source's anchor when it had none: the copy keeps the shape), never holiday, nudge or hide; the
-//                     pieces on a copied host are copied onto the copy; ids are the selected items' copies, in order
+//   removeItems(doc, ids)         doc: the items and every piece standing on one of them; a movable wall piece
+//                     standing on a cell (pantry.wallcab, pantry.neon) may go, a door or a piece on an edge may not
+//   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given) with d, f, c and s (set to
+//                     the source's anchor when it had none, so the copy keeps the source's shape), never holiday,
+//                     nudge or hide; the pieces on a copied host are copied onto the copy, at their place on it (as a
+//                     move puts them); ids are the selected items' copies, in order
 //   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
-//   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS; a field left out stays
+//   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
+//                     field left out stays
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size; nextId
 //                     never goes down
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why
@@ -36,7 +40,7 @@ const CODES = Object.freeze({
   mount: 'wall-mounted pieces and doors are edited with the walls (B7, phase 3)',
   'event.fixed': "an event's piece stands only on its fixed cell until it is movable",
   'item.unknown': 'the document has no item with this id',
-  'top.host': 'a top piece needs hosts with a surface and a slot of it; nothing else stands on another item',
+  'top.host': 'a top piece is not placed on its own until Task 16; nothing else stands on another item',
   'top.alone': 'a top piece moves or is copied only with its hosts',
   'top.split': 'a piece stands on two hosts, one moved and one not',
   range: `a cell outside ±${LayoutSchema.LIMITS.CELL}`,
@@ -78,6 +82,13 @@ function placeDef(d, at) {
   if (!Catalog.placeable(def) || (!def.movable && !def.event)) refuse('def.fixed', `${d} is not movable`);
   return def;
 }
+// An item the editor may remove: not a door, not on an edge, movable (a wall piece on a cell may go) or an event's.
+function removable(it) {
+  const def = Catalog.get(it.d);
+  if (isDoor(it.d) || it.at) refuse('mount', `${it.id} is a door or hangs on an edge`);
+  if (!def) refuse('def.unknown', `no definition ${it.d}`);
+  if (!Catalog.placeable(def) || (!def.movable && !def.event)) refuse('def.fixed', `${it.d} is not movable`);
+}
 // An item the editor may move, flip, copy or restyle: placeable, movable, not an event's piece.
 function editDef(it) {
   const def = placeDef(it.d, it.at);
@@ -109,27 +120,18 @@ function freshId(doc, taken, from) {
 }
 const takenIds = doc => new Set([...doc.items.map(it => it.id), ...(doc.paths || []).map(p => p.id)]);
 
-// The surface slot of host nearest a top piece's place today (x, y + nudge off the host's x, y + nudge).
-function nearestSlot(it, host) {
-  const sl = Catalog.get(host?.d)?.surface?.slots;
-  if (!sl || !Number.isInteger(it.x) || !Number.isInteger(host.x)) return 0;
-  const [nx, ny] = it.nudge || [0, 0],
-    [hx, hy] = host.nudge || [0, 0];
-  const rx = it.x + nx - host.x - hx,
-    ry = it.y + ny - host.y - hy;
-  let best = 0;
-  sl.forEach(([sx, sy], i) => {
-    const [ax, ay] = host.f ? [sy, sx] : [sx, sy];
-    const [bx, by] = host.f ? [sl[best][1], sl[best][0]] : sl[best];
-    if (Math.hypot(ax - rx, ay - ry) < Math.hypot(bx - rx, by - ry)) best = i;
-  });
-  return best;
-}
-// A top piece as it stands from the editor's first move on: on + slot, no x, y, nudge.
-function onTop(it, doc, ix) {
-  if (!('x' in it) && !('nudge' in it) && 'slot' in it) return it;
-  const { x, y, nudge, ...rest } = it;
-  return { ...rest, slot: it.slot ?? nearestSlot(it, doc.items[ix.get(it.on[0])]) };
+// A top piece dx, dy along with its host, keeping its place on it: the host (on[0]) drops its nudge, so the piece's
+// nudge loses the host's; whole cells of it go into x, y (each |nudge| < 1). No slot, no s (LayoutBuild places a piece
+// by x, y + nudge until Task 16).
+function onTop(it, doc, ix, dx, dy) {
+  const [hx, hy] = doc.items[ix.get(it.on[0])]?.nudge || [0, 0],
+    [nx, ny] = it.nudge || [0, 0];
+  const f = [nx - hx, ny - hy].map(v => Math.round(v * 1e6) / 1e6);
+  const [x, y] = [it.x + dx + Math.trunc(f[0]), it.y + dy + Math.trunc(f[1])];
+  if (!cellOk(x) || !cellOk(y)) refuse('range', `${it.id} would stand at ${x},${y}`);
+  const { nudge, ...rest } = it,
+    n = f.map(v => Math.round((v - Math.trunc(v)) * 1e6) / 1e6 + 0);
+  return n[0] || n[1] ? { ...rest, x, y, nudge: n } : { ...rest, x, y };
 }
 // An item dx, dy along: nudge dropped, the shape kept (s), the rest as it was.
 function shifted(it, dx, dy) {
@@ -155,27 +157,18 @@ function carried(doc, ids, ix) {
 }
 
 function addItem(doc, { d, x, y, f = 0, c, on, slot } = {}) {
-  const def = placeDef(d),
-    ix = index(doc);
+  const def = placeDef(d);
   const it = { id: null, d };
-  if (def.layer === 'top') {
-    const host = Array.isArray(on) && on.length ? on.map(h => doc.items[ix.get(h)]) : null;
-    const slots = host?.[0] && Catalog.get(host[0].d)?.surface?.slots;
-    const ok = host?.every(h => h && Catalog.get(h.d)?.surface && Catalog.get(h.d).layer !== 'top');
-    if (!ok || !slots || !(Number.isInteger(slot) && slot >= 0 && slot < slots.length))
-      refuse('top.host', `${d} on ${JSON.stringify(on)} slot ${slot}`);
-    Object.assign(it, { on: on.slice(), slot });
-  } else {
-    if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
-    if (!Number.isInteger(x) || !Number.isInteger(y)) refuse('value', `${x},${y} is not a cell`);
-    if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
-    if (def.event) {
-      const fixed = LayoutDefault.eventItems(def.event).find(e => e.d === d);
-      if (!fixed || fixed.x !== x || fixed.y !== y || (fixed.f || 0) !== f)
-        refuse('event.fixed', fixed ? `${d} stands at ${fixed.x},${fixed.y}` : `${d} has no fixed cell`);
-    }
-    Object.assign(it, { x, y });
+  if (def.layer === 'top') refuse('top.host', `${d} is placed on a host from Task 16 on`);
+  if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
+  if (!Number.isInteger(x) || !Number.isInteger(y)) refuse('value', `${x},${y} is not a cell`);
+  if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
+  if (def.event) {
+    const fixed = LayoutDefault.eventItems(def.event).find(e => e.d === d);
+    if (!fixed || fixed.x !== x || fixed.y !== y || (fixed.f || 0) !== f)
+      refuse('event.fixed', fixed ? `${d} stands at ${fixed.x},${fixed.y}` : `${d} has no fixed cell`);
   }
+  Object.assign(it, { x, y });
   if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
   const [id, nextId] = freshId(doc, takenIds(doc));
@@ -190,7 +183,7 @@ function moveItems(doc, ids, dx, dy) {
   if (!dx && !dy) return doc;
   const { group, tops } = carried(doc, ids, ix);
   const items = doc.items.map(it =>
-    !group.has(it.id) ? it : tops.has(it.id) ? onTop(it, doc, ix) : shifted(it, dx, dy),
+    !group.has(it.id) ? it : tops.has(it.id) ? onTop(it, doc, ix, dx, dy) : shifted(it, dx, dy),
   );
   return { ...doc, items };
 }
@@ -211,7 +204,7 @@ function flipItems(doc, ids) {
 function removeItems(doc, ids) {
   const ix = index(doc),
     gone = new Set(ids);
-  for (const id of ids) placeDef(itemOf(doc, ix, id).d, doc.items[ix.get(id)].at);
+  for (const id of ids) removable(itemOf(doc, ix, id));
   if (!gone.size) return doc;
   const items = doc.items.filter(it => !gone.has(it.id) && !(Array.isArray(it.on) && it.on.some(h => gone.has(h))));
   return { ...doc, items };
@@ -231,10 +224,9 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
       const [id, n] = freshId(doc, taken, next);
       next = n;
       copyOf.set(it.id, id);
-      const at = pass ? null : shifted(it, dx, dy);
-      const cp = pass
-        ? { id, d: it.d, on: it.on.map(h => copyOf.get(h)), slot: onTop(it, doc, ix).slot }
-        : { id, d: it.d, x: at.x, y: at.y };
+      const at = pass ? onTop(it, doc, ix, dx, dy) : shifted(it, dx, dy);
+      const cp = { id, d: it.d, x: at.x, y: at.y };
+      if (pass) Object.assign(cp, at.nudge ? { nudge: at.nudge } : {}, { on: it.on.map(h => copyOf.get(h)) });
       if (it.f) cp.f = 1;
       if (it.c) cp.c = it.c.slice();
       if (!pass) cp.s = it.s ? it.s.slice() : [it.x, it.y];
@@ -273,11 +265,12 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
     return Math.max(0, Math.min(max, Math.round(v)));
   };
   const A = Catalog.ANIMALS;
+  const bool = v => (typeof v === 'boolean' ? v : refuse('value', `birds ${v} is not true or false`));
   const critters = {
     ...was,
     dogs: count(dogs, A.dog, 'dogs'),
     bears: count(bears, A.bear, 'bears'),
-    birds: birds === undefined ? (was.birds ?? false) : A.bird > 0 && birds === true,
+    birds: birds === undefined ? (was.birds ?? false) : A.bird > 0 && bool(birds),
   };
   return { ...doc, critters };
 }
