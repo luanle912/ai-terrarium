@@ -292,3 +292,48 @@ this load); GC 0.2–3.3 % on both; no page errors. Boot builds the scene from t
 `LayoutBuild.build(LayoutDefault.make())` takes about 50–70 ms in node, and tests/layout-build-time.test.mjs keeps it
 under 120 ms (median of nine after two warm-up builds; a
 batch over the limit is measured again, up to three, so a busy machine does not fail it).
+
+## Island builder phase 2 (2026-11-20)
+
+### The heavy fixture
+
+`tools/fixtures/heavy-layout.js` (`heavy()`, node) is the default island plus items up to every limit of the
+catalogue: 400 items in all, 32 desks (16 more on the grass south of the office, an outdoor office), 120 plants
+(the default's 84 and 12 trees, 12 bushes, 12 mushrooms), 20 lamps, 3 kennels, the whole default pantry,
+`critters { dogs: 3, bears: 2, birds: true }`; 23 KB of JSON; the same document every call
+(tests/heavy-layout.test.mjs). New items stand on free lawn cells read from a build of the default.
+The page cannot import tools/, so `tools/fixtures/heavy-eval.js` is generated from it
+(`node tools/fixtures/heavy-layout.js`; the test fails when it is stale): a plain script (the `await` is inside an
+async function it returns) that calls `__office.useLayout(doc)` and `__office.setState({ dataSource: 'sim',
+agentCount: 32 })`, then waits 4 s. **`useLayout` exists only with `?debug`, so load the page with it:**
+
+```sh
+node tools/perf-frame.mjs --url "http://localhost:<port>/?debug" --port <chrome port> --at 2026-12-20T21:00:00 \
+  --eval @tools/fixtures/heavy-eval.js
+```
+
+(the perf procedure above: own server on a free port, never 4317, throwaway HOME, one headless Chrome, stop by PID).
+
+### Baseline of the heavy fixture, on the phase 1 head (8ad79ae)
+
+32 simulated agents, three alternating runs per scene, one server and one Chrome. The machine was loaded (load
+average 12–15 at the start of each run, see `uptime`), so read these as an upper bound and against runs of the same
+condition only. For scale, the default island with the same 32 agents at 20 Dec 21:00, two runs: 8.7 / 12.6 and
+8.3 / 12.0 ms, 17,650 calls.
+
+| Run | Scene | ms p50 / p95 | calls p50 | load average (1 min) |
+|---|---|---|---|---|
+| 1 | 20 Dec 21:00 | 7.3 / 12.7 | 20,349 | 13.4 |
+| 1 | 20 Jul 12:00 | 5.7 / 10.6 | 19,164 | 12.0 |
+| 2 | 20 Dec 21:00 | 10.0 / 16.2 | 20,423 | 11.9 |
+| 2 | 20 Jul 12:00 | 8.4 / 12.3 | 19,093 | 15.0 |
+| 3 | 20 Dec 21:00 | 5.9 / 8.3 | 20,430 | 14.5 |
+| 3 | 20 Jul 12:00 | 5.2 / 7.6 | 19,193 | 12.0 |
+
+Medians of the three: 20 Dec 21:00 p50 7.3 (5.9–10.0), p95 12.7, 20,423 calls; 20 Jul 12:00 p50 5.7 (5.2–8.4), p95
+10.6, 19,164 calls. The calls are steady (about +2,750 over the default island with 32 agents, 17,650), the times
+move with the load (the quietest run, 3, is 5.2–5.9 / 7.6–8.3 ms). GC 0.7–1.1 %, no page errors.
+
+`LayoutBuild.build(heavy())` in node, median of nine after two warm-up builds, at the same load: 26 ms (min 19.5,
+max 37); the default's 31 ms (min 21, max 38), so the heavy build costs no more than the default's (rocks, lamps
+and plants are one cell each).
