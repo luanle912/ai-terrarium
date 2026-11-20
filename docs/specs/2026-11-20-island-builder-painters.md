@@ -152,3 +152,29 @@ New module `web/office-draw-fixtures.js` (imported by `web/office-draw.js`): the
 module `web/item-paint-scene.js` (imported by `web/assets-main.js`): the lake, the mountain, the falls and the church
 read `office-scene.js`, which the art modules must not import, and `tests/office-draw-cathedral.test.mjs` loads
 `office-draw-cathedral.js` twice, so the church cannot register there.
+
+## Phase 1, Task 7: the move test
+
+`tests/move-test.test.mjs` builds the default layout with every item of one kind moved (+2, +1) cells and checks
+that the live page's own loop for that kind draws those items exactly as the default draws them shifted (+16, +24) px,
+in device pixels, the depth key (`z`) three more. The island's pieces are drawn under summer, spring, autumn and a
+Christmas winter's night, since their painters read the season.
+
+| kind | loop | result | why |
+|---|---|---|---|
+| desk | `deskItems` (`web/office-draw-items.js`) | PASS | |
+| pot | `office-draw.js`, from `sceneItems().pots` | PASS | |
+| block.kennel | `doghouseItems` (reads `DOG_HOUSES`, now the kennel items) | PASS | its x is still "the restroom's wall" in `DogLogic`; the roof colour is its number |
+| lamp | `renderProps` (`web/sky-island.js`) | PASS | its glow and pool follow `ISLAND.lamps`, which are the lamp items |
+| bench | `renderProps` | PASS | |
+| shelf | `office-draw.js`, from `sceneItems().shelves` | FAIL | scene-pinned: `drawOfficeShelf` draws `SHELF[0]` (today's place) whatever the item says |
+| pantry.* | `pantryItems` (`web/office-draw-furniture.js`) | FAIL (depth only) | every piece draws where it is moved, but `PantryItems.depths` keys the rug (19), the wall band (19.5 + rx / 100) and the planters (20 + ry / 100) by the wall, not x + y |
+| tree | `renderProps` | FAIL | `hash(x, y)`: spring blossoms, autumn, bare twigs, Christmas firs; holiday trees chosen by position |
+| bush | `renderProps` | FAIL | `hash(x, y)`: size and berries |
+| rock | `renderIsland`'s low decor | FAIL | `hash(x, y)`: size |
+| mushroom | `renderIsland`'s low decor | FAIL | `hash(x, y)`: colour, one or two caps |
+
+The failing ones are left for phase 2: the shape cell `s` and `P'` (spec §3.3) for the hashed island pieces, the
+item's cell for the shelf, the draw-order graph (spec §4.2) for the pantry's depth. The passing kinds are the ones whose
+definitions may become `movable: true`; `tests/catalog-coverage.test.mjs` still asserts every definition is
+`movable: false`, so the flag itself waits for a ruling (Task 7 report).
