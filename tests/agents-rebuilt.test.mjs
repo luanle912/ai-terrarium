@@ -15,18 +15,18 @@ const env = { ...process.env }
 delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // every case at once, each in its own process
-const CASES = ['desk3-zone', 'desk3-any', 'desk3-none', 'all', 'move5', 'spots', 'sub', 'pot', 'wake']
+const CASES = ['desk3-zone', 'desk3-any', 'desk3-none', 'all', 'move5', 'spots', 'sub', 'pot', 'xmas', 'wake']
 const results = Object.fromEntries(CASES.map(kase => [kase, (async () => {
   const scene = { at: AT, agents: kase === 'all' ? 20 : 16, seed: SEED, sleigh: false }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
   return JSON.parse(stdout)
 })()]))
 const of = (list, id) => list.find(a => a.id === id)
-const STAND = /^stand\d+$/
+const STAND = /^stand:-?\d+,-?\d+$/
 // someone arrived at their place to stand: there, still, holding it
 const standsAt = (r, a) => {
   assert.match(String(a.goalKey), STAND, JSON.stringify(a))
-  const s = r.stand[a.stand]
+  const s = r.stand.find(p => p.tile.join(',') === a.standAt)
   assert.ok(s && !a.moving && a.x === s.pt[0] && a.y === s.pt[1], JSON.stringify(a))
   return s
 }
@@ -121,8 +121,9 @@ test('a standing parent: its sub-agent stands beside it', async () => {
   const ps = standsAt(r, p).tile, ss = standsAt(r, s).tile
   const far = Math.hypot(ps[0] - ss[0], ps[1] - ss[1])
   // the nearest place nobody else holds
-  const others = new Set(r.after.filter(a => a.id !== s.id).map(a => a.stand))
-  const near = Math.min(...r.stand.map((c, i) => (others.has(i) ? Infinity : Math.hypot(c.tile[0] - ps[0], c.tile[1] - ps[1]))))
+  const others = new Set(r.after.filter(a => a.id !== s.id).map(a => a.standAt))
+  const near = Math.min(...r.stand.map(c => (others.has(c.tile.join(',')) ? Infinity
+    : Math.hypot(c.tile[0] - ps[0], c.tile[1] - ps[1]))))
   assert.equal(far, near)
   assert.ok(far <= 1.5, 'next to it: ' + far)
 })
@@ -131,6 +132,26 @@ test('someone on a cell a new item takes is put on the nearest cell people stand
   const r = await results.pot, a = of(r.now, r.setup.who), [x, y] = r.setup.cell
   assert.ok(Math.floor(a.x) !== x || Math.floor(a.y) !== y, 'off the pot')
   assert.ok(Math.hypot(a.x - (x + 0.5), a.y - (y + 0.5)) <= 1, 'beside it')
+})
+
+test('standers while the event comes and goes: none left on the big tree\'s cells, never two on one cell', async () => {
+  const r = await results.xmas
+  nobodyLeft(r)
+  assert.deepEqual([r.on.event, r.off.event], [true, false])
+  assert.ok(r.on.places < r.off.places, 'the event\'s scene has fewer places to stand')
+  for (const phase of [r.on, r.off]) {
+    const standing = phase.who.filter(a => a.standAt != null && !a.parent && a.desk < 0)
+    assert.ok(standing.length >= 16, String(standing.length))
+    const at = standing.map(a => a.standAt)
+    assert.equal(new Set(at).size, at.length, 'never two on one cell')
+    for (const a of phase.who) if (STAND.test(String(a.goalKey)) && !a.moving) {
+      assert.ok(!a.blocked && !a.tree, JSON.stringify(a))
+      assert.equal(a.cell, a.standAt, 'on the cell they hold')
+    }
+  }
+  const a = of(r.on.who, r.setup.who)
+  assert.notEqual(a.standAt, r.setup.tree, 'the one on the tree\'s cell moved off it')
+  assert.notEqual(a.cell, r.setup.tree)
 })
 
 test('B14: the wake branch of updateAgent with no desk does not throw', async () => {

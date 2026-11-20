@@ -17,7 +17,7 @@ mixin(
           d = DESKS[p ? p.desk : a.desk];
         // a standing parent: its sub-agent stands beside it (the parent's place taken first, if it has none yet)
         if (!d) {
-          if (p && p.stand == null && !p.leaving) this.standGoal(p);
+          if (p && p.standAt == null && !p.leaving) this.standGoal(p);
           return this.standGoal(a, p);
         }
         const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent);

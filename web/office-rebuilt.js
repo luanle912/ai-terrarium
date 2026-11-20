@@ -1,7 +1,8 @@
 // What people hold across layouts (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5): a desk by its item's
 // id (a.deskId; a.desk, its index into DESKS, is worked out again on each adopt), an idle spot by its key (a.spotKey,
-// 'pantry.fridge#0'; a.idleSpot the same), and, with no desk, a place to stand and work (a.stand, an index into the
-// build's places.stand, web/build-stand.js). A layout that moves or removes desks and spots sends nobody away.
+// 'pantry.fridge#0'; a.idleSpot the same), and, with no desk, a place to stand and work by its cell (a.standAt,
+// 'x,y', one of the scene's places.stand, web/build-stand.js: a scene with the event on has fewer, the big tree's
+// cells taken, and is adopted without layoutAdopted). A layout that moves or removes desks and spots sends nobody away.
 //   layoutAdopted()        a new layout was adopted (web/layout-sync.js): settles everyone on it (below)
 //   standGoal(a, near)     where someone with no desk stands: the first free place, or the free one nearest `near`'s
 //                          (a sub-agent beside its standing parent)
@@ -35,6 +36,7 @@ const keys = memoScene(() => {
     desks,
     spots,
     stand,
+    standAt: new Map(stand.map((p, i) => [p.tile[0] + ',' + p.tile[1], i])),
     desk: new Map(desks.map((id, i) => [id, i])),
     spot: new Map(spots.map((k, i) => [k, i])),
   };
@@ -100,25 +102,35 @@ const offSpot = a => Object.assign(a, { actNow: null, wcIn: false, wcT: 0, stool
 mixin(
   ClaudeOffice,
   class {
-    // Someone with no desk: their place to stand and work, kept while nobody else holds it, else the first free one
-    // (beside `near`'s, a standing parent's, for a sub-agent). With no place at all: where they stand.
+    // Someone with no desk: their place to stand and work, held by its cell (a.standAt) while the scene still has it
+    // and nobody before them in the list holds it; else the free one nearest the cell they had (or `near`'s, a
+    // standing parent's, for a sub-agent), the first free one for someone new. With no place at all: where they stand.
     standGoal(a, near = null) {
-      const list = keys().stand,
-        held = i => this.agents.some(o => o !== a && o.stand === i && !o.gone && !o.leaving);
-      if (a.stand == null || !list[a.stand] || held(a.stand)) {
-        a.stand = null;
-        const c = near && near.stand != null && list[near.stand] ? list[near.stand].tile : null;
+      const K = keys(),
+        list = K.stand;
+      // whether someone else has cell k: the first in the list who holds it keeps it
+      const held = k => {
+        for (const o of this.agents) if (o.standAt === k && !o.gone && !o.leaving) return o !== a;
+        return false;
+      };
+      let i = a.standAt != null ? K.standAt.get(a.standAt) : undefined;
+      if (i === undefined || held(a.standAt)) {
+        const from = near && near.standAt != null ? near.standAt : a.standAt,
+          c = from != null ? from.split(',').map(Number) : null;
         let best = Infinity;
-        for (let i = 0; i < list.length; i++) {
-          if (held(i)) continue;
-          const far = c ? Math.hypot(list[i].tile[0] - c[0], list[i].tile[1] - c[1]) : 0;
-          if (far < best) [best, a.stand] = [far, i];
+        i = undefined;
+        for (let j = 0; j < list.length; j++) {
+          const t = list[j].tile;
+          if (held(t[0] + ',' + t[1])) continue;
+          const far = c ? Math.hypot(t[0] - c[0], t[1] - c[1]) : 0;
+          if (far < best) [best, i] = [far, j];
           if (!c) break;
         }
+        a.standAt = i === undefined ? null : list[i].tile[0] + ',' + list[i].tile[1];
       }
-      if (a.stand == null) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
-      const s = list[a.stand];
-      return { key: 'stand' + a.stand, tile: s.tile, pt: s.pt };
+      if (i === undefined) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
+      const s = list[i];
+      return { key: 'stand:' + a.standAt, tile: s.tile, pt: s.pt };
     }
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
@@ -129,7 +141,8 @@ mixin(
     //           frame (LookChange.stagger, a.hold seconds), goes on to another; one on the way picks again at once.
     //   cells   someone on a cell nobody may stand on now is put on the nearest one; a walk across a cell whose walking
     //           changed (LookChange.crosses), or to a goal that moved, is worked out again.
-    //   places  to stand are numbered again on each build: a.stand is let go and picked again.
+    //   places  to stand are held by cell: whoever stands keeps theirs while the new scene has it (standGoal); whoever
+    //           has a desk again lets go of it.
     layoutAdopted() {
       const K = keys(),
         cur = legacyOf(currentScene()),
@@ -140,7 +153,6 @@ mixin(
       const live = this.agents.filter(a => !a.gone),
         moved = new Set();
       for (const a of live) {
-        a.stand = null;
         if (a.deskId === undefined) a.deskId = idsWas[a.desk] ?? null; // (set by hand, by index)
         if (!a.parent) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
       }
@@ -160,6 +172,7 @@ mixin(
         a.desk = p ? p.desk : -1;
         a.deskId = p ? p.deskId : null;
       }
+      for (const a of live) if (a.desk >= 0) a.standAt = null;
       const cells = prev ? changedCells(prev, cur) : null,
         sent = [];
       for (const a of live) {

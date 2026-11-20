@@ -62,6 +62,10 @@ test('built.seats: one seat at each desk', () => {
 
 test('built.props are PropUse\'s table: the 16 desks, then today\'s named devices, at the same indices', () => {
   assert.deepEqual(B.props.names, PropUse.NAMES)
+  // today's 16 desks, then the 17 devices in today's document order (literally: PropUse's today is this build's)
+  assert.deepEqual(B.props.names, [...Array.from({ length: 16 }, (_, i) => 'desk' + i),
+    'fridge', 'drinkfridge', 'espresso', 'grinder', 'sink', 'microwave', 'island', 'cafe0', 'cafe1', 'cafe2',
+    'arcade0', 'arcade1', 'foosball', 'basin-m0', 'basin-m1', 'basin-f0', 'basin-f1'])
   assert.equal(B.props.n, PropUse.N)
   for (let i = 0; i < 16; i++) assert.equal(B.props.index('desk.' + i, 'monitor'), PropUse.deskProp(i))
   assert.equal(B.props.index('pantry.fridge', 'fridge'), PropUse.ID.fridge)

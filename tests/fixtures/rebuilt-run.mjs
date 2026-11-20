@@ -8,11 +8,13 @@ import { loadWeb } from '../web.mjs'
 export const AT = 100, AFTER = 400
 const { scene, kase } = JSON.parse(process.argv[2])
 let office = null, now = null, out = {}
+// what a case does at later steps: step -> fn(office)
+const later = new Map()
 const warned = []
 const S = () => loadWeb('office-scene')
 const held = a => ({
   id: a.id, parent: a.parent, desk: a.desk, deskId: a.deskId, spotKey: a.spotKey, idleSpot: a.idleSpot,
-  stand: a.stand, hold: a.hold ?? 0, goalKey: a.goalKey, seated: !!a.seated, sleeping: !!a.sleeping,
+  standAt: a.standAt ?? null, hold: a.hold ?? 0, goalKey: a.goalKey, seated: !!a.seated, sleeping: !!a.sleeping,
   moving: !!a.moving, leaving: !!a.leaving, why: a.leftWhy || null, x: a.x, y: a.y, status: a.status,
 })
 const busy = a => Object.assign(a, { until: Infinity, target: null })
@@ -20,11 +22,11 @@ function seat(a, i) {
   const d = S().DESKS[i]
   Object.assign(busy(a), { desk: i, deskId: 'desk.' + i, seated: true, sleeping: false, moving: false, path: [],
     goalKey: 'seat', x: d.gx + 1, y: d.gy + 1.45, status: 'working', idleSpot: null, spotKey: null, actNow: null,
-    stand: null })
+    standAt: null })
 }
 function standing(a) {
   Object.assign(busy(a), { desk: -1, deskId: null, seated: false, sleeping: false, path: [], goalKey: null,
-    status: 'working', idleSpot: null, spotKey: null, actNow: null, stand: null })
+    status: 'working', idleSpot: null, spotKey: null, actNow: null, standAt: null })
 }
 function atSpot(a, key) {
   const { IDLE_SPOTS, currentScene } = S(), i = currentScene().spotKeys.indexOf(key), sp = IDLE_SPOTS[i]
@@ -99,6 +101,31 @@ const CASES = {
     adopt(o, doc => doc.items.push({ id: 'pot.t', d: 'pot', x: c[0], y: c[1] }))
     return { who: a.id, cell: c }
   },
+  // standers while the event comes and goes (its build, with the big tree's cells taken, adopted without
+  // layoutAdopted); one put on a cell the tree takes
+  xmas(o) {
+    adopt(o, noDesks)
+    for (const a of o.agents) busy(a)
+    const { EventLogic } = loadWeb('event-logic'), stand = S().currentScene().stand
+    const T = stand.map(p => p.tile.join(',')).find(k => EventLogic.TREE_CELLS.includes(k)), a = owners(o)[0]
+    const [x, y] = T.split(',').map(Number)
+    Object.assign(a, { standAt: T, x: x + 0.5, y: y + 0.5, path: [], moving: false, goalKey: 'stand:' + T,
+      status: 'working' })
+    const snap = name => {
+      const L = S(), tree = new Set(EventLogic.TREE_CELLS)
+      out[name] = { event: !!o.eventNow(), places: L.currentScene().stand.length,
+        who: o.agents.filter(b => !b.leaving).map(b => {
+          const cell = Math.floor(b.x) + ',' + Math.floor(b.y)
+          return { ...held(b), cell, blocked: L.BLOCK.has(cell), tree: tree.has(cell) }
+        }) }
+    }
+    const choose = c => { o.eventChoice = c; o.computeMoment() }
+    later.set(AT + 20, () => choose('on'))
+    later.set(AT + 160, () => snap('on'))
+    later.set(AT + 180, () => choose('off'))
+    later.set(AT + 320, () => snap('off'))
+    return { who: a.id, tree: T }
+  },
   // B14: the wake branch of updateAgent with no desk
   wake(o) {
     const a = owners(o)[0]
@@ -114,6 +141,7 @@ const CASES = {
 
 const each = (i, o) => {
   office = o
+  if (later.has(i)) later.get(i)(o)
   if (i !== AT) return
   out.setup = CASES[kase](o) || null
   now = o.agents.map(held)

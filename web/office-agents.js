@@ -274,7 +274,8 @@ mixin(
         if (a.status === 'working') a.tokens += Math.floor(rnd(20, 120));
         if (a.status === 'entering') {
           // (one with no desk starts once at the place they stand: office-rebuilt.js)
-          if (a.seated || (a.desk < 0 && !a.parent && !a.moving && /^stand\d/.test(a.goalKey || ''))) this.setWork(a);
+          if (a.seated || (a.desk < 0 && !a.parent && !a.moving && (a.goalKey || '').startsWith('stand:')))
+            this.setWork(a);
           continue;
         }
         if (a.waitSub) {

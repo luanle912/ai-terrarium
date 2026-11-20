@@ -100,8 +100,8 @@ function seats(items) {
 // event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's piece gives none.
 // The order is the document's: each item's spots where the item is (a block's and the lake's where their first item
 // is; a block with no item, the land's place standing in, after the items), then LayoutDefault.FREE_SPOTS' groups in
-// their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people hold a
-// spot by its key, a.spotKey, so the numbers moving moves nobody.)
+// their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people
+// hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
 function spots(items, { blocks: B, island, eventIdle }) {
   const num = numbers(items),
     all = [];

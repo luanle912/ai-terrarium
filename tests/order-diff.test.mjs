@@ -125,7 +125,20 @@ function compare(s, now) {
       [a1, b1] = near(old, 'i', p)
     if (a0 !== a1 || b0 !== b1) moves.push(`${p.label.slice(2)}: ${a1} < . < ${b1} (was ${a0} < . < ${b0})`)
   }
-  return { problems, pinned: { rims: rims.sort(), bound: bound.sort(), free: free.sort(), moves: moves.sort() } }
+  return { problems, breaks: breaks(s, units),
+    pinned: { rims: rims.sort(), bound: bound.sort(), free: free.sort(), moves: moves.sort() } }
+}
+// The graph's own property, with no reference to phase 1: no two nodes of today's walk drawn against it (the later one
+// drawn first where the graph says it precedes the earlier).
+function breaks(s, units) {
+  const byId = new Map(buildOf(s).draw.nodes.map(n => [n.id, n])),
+    drawn = units.map(u => u[0]).filter(l => l.startsWith('n:') && byId.has(l.slice(2))),
+    roots = drawn.map(l => rootOf(byId.get(l.slice(2)))),
+    out = []
+  for (let i = 0; i < roots.length; i++)
+    for (let j = i + 1; j < roots.length; j++)
+      if (roots[i] !== roots[j] && BuildOrder.precedes(roots[j], roots[i])) out.push(`${drawn[j]} / ${drawn[i]}`)
+  return out
 }
 
 const results = {}
@@ -141,10 +154,22 @@ if (process.env.UPDATE_ORDER_DIFF) {
 }
 const pinned = JSON.parse(readFileSync(FILE, 'utf8')).scenes
 
+// Ruled by the controller (GĐ2 Task 5, fix round 1): the idle spots were put in document order once (RANK gone,
+// tools/README.md "GĐ2 Task 5"), so in these scenes idle people pick other spots than phase 1's and their units cannot
+// match phase 1's op-log. For them only the graph's own property is held (no pair of today's walk drawn against
+// the graph); every 0-agent scene, and the other 16-agent ones, stay held to phase 1 as order-diff.json lists.
+const SPOTS_MOVED = new Set(['07-20T21h-16', '12-20T21h-16', '12-24T21h-16'])
 for (const s of SCENES) {
   const name = sceneName(s)
-  test(`the scene at ${s.at} with ${s.agents} agents differs from phase 1's only as order-diff.json lists`, () => {
-    assert.deepEqual(results[name].problems, [])
-    assert.deepEqual(results[name].pinned, pinned[name])
-  })
+  if (SPOTS_MOVED.has(name))
+    test(`the scene at ${s.at} with ${s.agents} agents: the walk never breaks the draw graph (spots moved)`, () => {
+      assert.deepEqual(results[name].breaks, [])
+      assert.deepEqual(results[name].problems.filter(p => /breaks the graph|wall strip before the floor/.test(p)), [])
+    })
+  else
+    test(`the scene at ${s.at} with ${s.agents} agents differs from phase 1's only as order-diff.json lists`, () => {
+      assert.deepEqual(results[name].problems, [])
+      assert.deepEqual(results[name].pinned, pinned[name])
+      assert.deepEqual(results[name].breaks, [])
+    })
 }
