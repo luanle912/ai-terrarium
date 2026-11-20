@@ -2,6 +2,7 @@
 // office-scene.js adopts the result (adopt(buildLegacy())) and exports its parts as live `let` bindings; the look-up
 // functions there (PG, P, PA, behindWalls, outdoors, zoneAt, colOf, addV, addH) read whichever scene is adopted.
 import { SkyLogic } from './sky-logic.js';
+import { LayoutFrame } from './layout-frame.js';
 import { DogLogic } from './dog-logic.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
@@ -26,7 +27,8 @@ export function buildLegacy(edit = {}) {
   // bubbles, clicks) is lifted by it, while PG is the bare lawn level used for trees, the waterfall and the plinth
   // itself.
   const FLOOR_Z = 8;
-  const { LW, LH, OX, OY, FH } = SkyLogic.sceneFrame(ISLAND, { W, H, TW, TH, WALL: WALL + FLOOR_Z, pad: 16 });
+  // The frame follows the island's size, not what stands on it (web/layout-frame.js).
+  const { LW, LH, OX, OY, FH } = LayoutFrame.of('m');
   // Agents can step down the stairs onto the lawn, so a person stands at the ground height of wherever they are.
   const STAIRS = SkyLogic.stairs(W, H),
     LAWN_WALK = SkyLogic.lawnWalk(ISLAND, W, H);

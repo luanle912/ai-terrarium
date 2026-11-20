@@ -11,6 +11,7 @@ import './island-grid.js';
 import './island-lake.js';
 import './island-land.js';
 import './sky-logic.js';
+import './layout-frame.js';
 import './camera-logic.js';
 import './bubble-logic.js';
 import './world-logic.js';
