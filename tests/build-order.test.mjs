@@ -9,12 +9,14 @@ import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
 import { steady, timed } from './timing.mjs'
+import { SHAPES, doc } from './fixtures/shell-shapes.mjs'
 
 const { BuildOrder } = loadWeb('build-order')
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { Catalog } = loadWeb('catalog')
 const { BuildGrid } = loadWeb('build-grid')
+const { BuildShell } = loadWeb('build-shell')
 
 const RUNS = Number(process.env.ORDER_RUNS || 1)
 const LAYOUTS = 2000 * RUNS,
@@ -27,11 +29,10 @@ const int = n => Math.floor(rnd() * n)
 const DOC = LayoutDefault.make()
 const B = LayoutBuild.build(DOC)
 // make()'s inputs from a build of `doc` with these items
-const input = (items, b = B, doc = DOC) => ({
+const input = (items, b = B) => ({
   items,
-  walls: doc.walls,
+  shell: b.shell,
   segs: b.legacy.SEGS,
-  floors: doc.floors,
   grid: b.grid,
   legacyZ: BuildOrder.legacyZ(items),
 })
@@ -416,6 +417,16 @@ test('the default has nodes of every kind, no issue, and a slot on every cell', 
   console.log('default nodes by kind:', JSON.stringify(kinds), 'of', draw.nodes.length)
   for (const k of ['item', 'part', 'wall', 'door', 'rim', 'seg']) assert.ok(kinds[k] > 0, k)
   assert.deepEqual(draw.issues, [])
+  // the strips and rims of the shell (web/build-shell.js): a node per wall strip (ref the strip), a node per rim run
+  // riding the strip on its edge (GD2 had a rim node per edge: 41)
+  assert.deepEqual(draw.nodes.filter(n => n.kind === 'wall' || n.kind === 'door').map(n => [n.id, n.ref]),
+    B.shell.strips.map(s => [(s.door ? 'door:' : 'wall:') + s.key, s]).sort((a, b) =>
+      draw.pos.get(a[0]) - draw.pos.get(b[0])))
+  const rims = draw.nodes.filter(n => n.kind === 'rim')
+  assert.deepEqual(rims.map(n => n.id).sort(), ['rim:0,0,n', 'rim:0,0,w', 'rim:0,7,w', 'rim:0,8,w'])
+  for (const n of rims) assert.equal(n.host.ref, B.shell.strips[n.ref.strip], n.id)
+  assert.equal(rims.reduce((a, n) => a + n.x1 - n.x0 + n.y1 - n.y0, 0), 41)
+  assert.equal(draw.nodes.length, 292 - 41 + 4, "GD2's nodes, the 41 rims now 4")
   assert.equal(draw.slot.length, B.grid.w * B.grid.h)
   // what is out of the grid is drawn first; a cell south of the office comes after the office's back wall
   assert.equal(BuildOrder.actorSlot(draw, B.grid, B.grid.x0 - 5, 0.5, B.grid.x0 - 4.5), 0)
@@ -458,10 +469,10 @@ test('a ring is reported and the page goes on: what is stuck in it is drawn last
 })
 
 // make() is a build-time step: about 1 ms on the default and 1.5 ms on the heavy layout alone, against the plan's
-// target of 2 ms / 10 ms (Task 2). This unit test runs beside the whole suite, so it reads the median of
-// nine after two warm-ups, up to three batches (tests/timing.mjs), and fails only past 4 ms on the default and 10 ms
-// on the heavy layout.
-test('make stays a build-time step: under 4 ms on the default and 10 ms on the heavy layout (median of 9)', () => {
+// target of 2 ms / 10 ms (GD2 Task 2, GD3 Task 4). This unit test runs beside the whole suite, so it reads the median
+// of nine after two warm-ups, up to three batches (tests/timing.mjs), and fails past 2 ms on the default and 10 ms on
+// the heavy layout (town(), GD3 Task 5, adds its own 10 ms).
+test('make stays a build-time step: under 2 ms on the default and 10 ms on the heavy layout (median of 9)', () => {
   const H = heavy(),
     HB = LayoutBuild.build(H)
   // no ring, no walkable cell inside a footprint with solid both ways, no cap below a block cell's slot
@@ -469,8 +480,8 @@ test('make stays a build-time step: under 4 ms on the default and 10 ms on the h
   assert.deepEqual(HB.draw.issues, [], 'heavy')
   assert.deepEqual(LayoutBuild.build(DOC, { events: ['christmas'] }).draw.issues, [], 'Christmas')
   const gate = (inp, limit) => steady(timed(() => BuildOrder.make(inp)), limit)
-  const dg = gate(input(B.items), 4),
-    hg = gate(input(HB.items, HB, H), 10),
+  const dg = gate(input(B.items), 2),
+    hg = gate(input(HB.items, HB), 10),
     d = dg.ms,
     h = hg.ms
   console.log(`make: default ${d.toFixed(2)} ms (${B.draw.nodes.length} nodes), heavy ${h.toFixed(2)} ms ` +
@@ -489,4 +500,175 @@ test('a piece on a wall comes after its strip, and the wall cabinet after the fr
   assert.equal(draw.nodes[draw.pos.get('pantry.wallcab')].wall.id, 'wall:0,0,n')
   assert.ok(draw.pos.get('pantry.fridge#0') < draw.pos.get('pantry.wallcab'))
   assert.ok(draw.pos.get('pantry.wallcab') < draw.pos.get('pantry.cabinet.0#0'))
+})
+
+// GD3 Task 4: a piece whose mask is not a rectangle (it has '.') is a part per rectangle of its mask's greedy cover (row
+// runs of its cells, merged down while [x0, x1) stays the same), drawn once at its first part. Its '.' cells inside
+// its box are walkable only when its definition says holes: 'front' (each such cell in front of every part whose
+// screen columns hold the cell's middle; Catalog.problems checks it), else they are blocked.
+const floorBox = (x0, y0, x1, y1, lv = 0) =>
+  Array.from({ length: y1 - y0 }, (_, i) => ({ y: y0 + i, x: x0, n: x1 - x0, st: 'wood-light', lv }))
+const openRoom = items => doc({ floors: floorBox(0, 0, 20, 14), walls: [], items })
+const walkOn = (b, x, y) => {
+  const i = b.grid.idx(x, y)
+  return i >= 0 && (b.grid.flags[i] & BuildGrid.PERSON) !== 0
+}
+
+test('a partition on open floor: two parts, no order.inside, its holes walkable and drawn after its first part', () => {
+  // unflipped: '###' over '..#', the holes (12, 11) and (13, 11); flipped: the same turned, the holes (13, 10), (13, 11)
+  for (const [f, holes, parts] of [
+    [0, [[12, 11], [13, 11]], [[12, 10, 15, 11], [14, 11, 15, 12]]],
+    [1, [[13, 10], [13, 11]], [[12, 10, 13, 12], [12, 12, 14, 13]]],
+  ]) {
+    const b = LayoutBuild.build(openRoom([{ id: 'p', d: 'partition', x: 12, y: 10, ...(f ? { f: 1 } : {}) }]),
+        { own: true }),
+      draw = b.draw
+    assert.deepEqual(draw.issues, [], `flip ${f}`)
+    const own = draw.nodes.filter(n => n.ref && n.ref.it && n.ref.it.id === 'p')
+    assert.deepEqual(own.map(n => [n.id, n.kind]), [['p#0', 'part'], ['p#1', 'part']], `flip ${f}`)
+    assert.deepEqual(own.map(n => [n.x0, n.y0, n.x1, n.y1]), parts, `flip ${f}`)
+    for (const [x, y] of holes) {
+      assert.ok(walkOn(b, x, y), `${x},${y} walkable (flip ${f})`)
+      assert.ok(BuildOrder.actorSlot(draw, b.grid, x + 0.5, y + 0.5, x + y + 1) > draw.pos.get('p#0'), `${x},${y}`)
+    }
+    // its '#' cells are not
+    for (const [dx, dy] of Catalog.footprint(Catalog.get('partition'), f).cells) assert.ok(!walkOn(b, 12 + dx, 10 + dy))
+  }
+})
+
+test("a piece with '.' cells that does not declare holes: 'front' blocks them", () => {
+  const P = Catalog.get('partition'),
+    was = P.holes
+  delete P.holes
+  try {
+    const b = LayoutBuild.build(openRoom([{ id: 'p', d: 'partition', x: 12, y: 10 }]), { own: true })
+    assert.ok(!walkOn(b, 12, 11) && !walkOn(b, 13, 11), 'the holes are blocked')
+    assert.ok(walkOn(b, 11, 11) && walkOn(b, 12, 12), 'the cells round it are not')
+  } finally {
+    P.holes = was
+  }
+  assert.equal(P.holes, 'front')
+})
+
+// The property on shells other than the default's: L, U and two (tests/fixtures/shell-shapes.mjs) with random walls on
+// their inner edges (cutting the strips and the rims) and random partitions (either way round) and pots on free cells,
+// each layout's shell made by BuildShell over one grid per shape (its flags filled per layout: the floor walkable, the
+// pieces' '#' cells not, the partitions' holes walkable). Each layout: no issue (no cycle, no order.inside), the nodes
+// a permutation, every pair the graph orders (behind, or overlapping by (z, ins)) drawn so; actor points on walkable
+// cells, half in a partition's hole where there is one: every root whose columns meet the cell's window
+// [cx - cy - 1, cx - cy + 1] (the slot's own) and whose solid is wholly behind the cell is drawn (its block) before the
+// actor, every root wholly in front of it after.
+const SHAPE_BASE = ['L', 'U', 'two'].map(name => {
+  const d = doc(SHAPES[name]),
+    cells = []
+  for (const f of d.floors) for (let x = f.x; x < f.x + f.n; x++) cells.push([x, f.y])
+  return { name, d, cells, on: new Set(cells.map(c => c.join())), grid: BuildGrid.make(B.island.bounds) }
+})
+function shapeLayout() {
+  const S = SHAPE_BASE[int(SHAPE_BASE.length)],
+    on = (x, y) => S.on.has(x + ',' + y),
+    walls = S.d.walls.slice(),
+    edges = new Set()
+  // an inner edge: a floor cell on each side
+  const inner = (x, y, side) => on(x, y) && (side === 'n' ? on(x, y - 1) : on(x - 1, y))
+  for (let k = int(5); k > 0; k--) {
+    const [x, y] = S.cells[int(S.cells.length)],
+      side = int(2) ? 'n' : 'w',
+      at = i => (side === 'n' ? [x + i, y] : [x, y + i])
+    if (!inner(x, y, side)) continue
+    let n = 1
+    while (n < 4 && inner(...at(n), side) && rnd() < 0.7) n++
+    walls.push({ e: `${x},${y},${side}`, n, k: 'wall', st: 'white' })
+  }
+  for (const w of walls) {
+    const [x, y, side] = w.e.split(',')
+    for (let i = 0; i < w.n; i++) edges.add(side === 'n' ? `${+x + i},${y},n` : `${x},${+y + i},w`)
+  }
+  // pieces: their box on the floor, apart, crossed by no wall
+  const taken = new Set(),
+    items = []
+  const place = (d, f) => {
+    const def = Catalog.get(d),
+      fp = Catalog.footprint(def, f)
+    for (let tries = 0; tries < 30; tries++) {
+      const [x, y] = S.cells[int(S.cells.length)]
+      let ok = true
+      for (let cx = x; ok && cx < x + fp.w; cx++)
+        for (let cy = y; ok && cy < y + fp.h; cy++)
+          ok = on(cx, cy) && !taken.has(cx + ',' + cy) &&
+            !(cy > y && edges.has(`${cx},${cy},n`)) && !(cx > x && edges.has(`${cx},${cy},w`))
+      if (!ok) continue
+      for (let cx = x; cx < x + fp.w; cx++) for (let cy = y; cy < y + fp.h; cy++) taken.add(cx + ',' + cy)
+      const it = { id: d + '.' + items.length, d, x, y, ...(f ? { f: 1 } : {}) }
+      return items.push({ it, def })
+    }
+  }
+  for (let k = 1 + int(4); k > 0; k--) place('partition', int(2))
+  for (let k = int(4); k > 0; k--) place('pot', 0)
+  const shell = BuildShell.make({ layout: { floors: S.d.floors, walls }, items: [], grid: S.grid }),
+    g = S.grid
+  g.flags.fill(0)
+  for (const [x, y] of S.cells) g.flags[g.idx(x, y)] = BuildGrid.FLOOR | BuildGrid.PERSON
+  const holes = []
+  for (const { it, def } of items) {
+    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) g.flags[g.idx(it.x + dx, it.y + dy)] &= ~BuildGrid.PERSON
+    const fp = Catalog.footprint(def, it.f),
+      solid = new Set(fp.cells.map(([dx, dy]) => dx + ',' + dy))
+    for (let dx = 0; dx < fp.w; dx++)
+      for (let dy = 0; dy < fp.h; dy++) if (!solid.has(dx + ',' + dy)) holes.push([it.x + dx, it.y + dy, it.id])
+  }
+  return { S, items, shell, holes }
+}
+
+test('random shells (L, U, two) with inner walls and partitions: no issue, pairs in order, actors in slot', () => {
+  seed = 20261121
+  const t0 = performance.now()
+  let pairs = 0,
+    pts = 0,
+    holePts = 0,
+    parts = 0,
+    rimRuns = 0
+  const child = {}
+  for (let l = 0; l < LAYOUTS; l++) {
+    const { S, items, shell, holes } = shapeLayout(),
+      g = S.grid,
+      draw = BuildOrder.make({ items, shell, segs: [], grid: g, legacyZ: BuildOrder.legacyZ(items) })
+    assert.deepEqual(draw.issues, [], `${S.name} #${l}`)
+    assert.equal(new Set(draw.nodes.map(n => n.id)).size, draw.nodes.length, 'each node once')
+    draw.nodes.forEach((n, i) => assert.equal(draw.pos.get(n.id), i))
+    checkChildren(draw)
+    pairs += checkPairs(draw, child)
+    parts += draw.nodes.filter(n => n.kind === 'part').length
+    rimRuns += draw.nodes.filter(n => n.kind === 'rim').length
+    const r = roots(draw),
+      end = ends(draw)
+    for (let a = 0; a < POINTS / LAYOUTS + (l % 2 ? 1 : 0) - 0.5; a++) {
+      let cx, cy, i
+      do {
+        ;[cx, cy] = a % 2 && holes.length ? holes[int(holes.length)] : S.cells[int(S.cells.length)]
+        i = g.idx(cx, cy)
+      } while (!(g.flags[i] & BuildGrid.PERSON))
+      const x = cx + rnd(),
+        y = cy + rnd(),
+        slot = BuildOrder.actorSlot(draw, g, x, y, x + y)
+      pts++
+      if (holes.some(h => h[0] === cx && h[1] === cy)) {
+        holePts++
+        const id = holes.find(h => h[0] === cx && h[1] === cy)[2]
+        assert.ok(slot > draw.pos.get(id + '#0'), `in ${id}'s hole ${cx},${cy}: after its first part`)
+      }
+      for (const n of r) {
+        if (!(n.c0 < cx - cy + 1 && cx - cy - 1 < n.c1)) continue
+        const back = cellBehind(n, cx, cy),
+          fore = n.solid.some(s => (cx + 1 <= s[0] || cy + 1 <= s[1]) && !(s[2] <= cx || s[3] <= cy)) &&
+            !n.solid.some(s => (s[2] <= cx || s[3] <= cy) && !(cx + 1 <= s[0] || cy + 1 <= s[1]))
+        if (back) assert.ok(end.get(n) < slot, `${S.name} #${l}: ${n.id} behind ${cx},${cy} but drawn after the actor`)
+        if (fore) assert.ok(draw.pos.get(n.id) >= slot, `${S.name} #${l}: ${n.id} in front of ${cx},${cy} drawn before`)
+      }
+    }
+  }
+  assert.deepEqual(child, {})
+  console.log(`${LAYOUTS} shell layouts: ${pairs} ordered pairs, ${parts} parts, ${rimRuns} rim runs, ${pts} actor ` +
+    `points (${holePts} in holes): ${(performance.now() - t0).toFixed(0)} ms`)
+  assert.ok(pts >= POINTS && holePts > POINTS / 5)
 })

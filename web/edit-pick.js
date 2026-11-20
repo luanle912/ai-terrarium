@@ -25,8 +25,8 @@
 //                     what it needs from a build (bases, the bake's items) is worked out once per Built.
 //   pickAny(built, view, sx, sy)   the same over every item, the fixed ones too: what the pointer is on when pickItem
 //                     finds nothing (the "can't move" hint)
-//   box(built, id, out)  out (7 numbers: x0, y0, x1, y1, z0, h, overhang) the box the item is picked by, or null when
-//                     it has none (hidden, scenery, a blocker)
+//   box(built, id, out)  out (7 numbers: x0, y0, x1, y1, z0, h, overhang) the box the item is picked by (an item
+//                     drawn as parts: the box of all of them), or null when it has none (hidden, scenery, a blocker)
 //   pickSlot(built, view, sx, sy, d, self)  { host, slot, ... } | null: where a counter-top piece of definition d
 //                     (layer 'top') goes under the point: the nearest free slot (none holds it but `self`, the piece
 //                     being dragged) of the front-most host (an item with a surface) whose pick box holds the point,
@@ -85,7 +85,8 @@ function raisedOf(built) {
 
 // Per Built: each draw node's pick box (B: x0, y0, x1, y1, z0, h, over, fixed; z0 NaN: not an item, never picked;
 // fixed 1: neither movable nor an event's piece, picked by pickAny only), the bake's items (back to front, each with
-// its box in U) and where each item's box is (at: id -> [array, offset], the first node of the item).
+// its box in U) and where each item's box is (at: id -> [array, offset]: its node's, or for an item of several nodes,
+// its parts, the box of them all, in M).
 const PICK = new WeakMap(),
   STRIDE = 8;
 const fixedOf = def => (Catalog.placeable(def) && (def.movable || def.event) ? 0 : 1);
@@ -132,14 +133,34 @@ function pickOf(built) {
     FZ = built.legacy.FLOOR_Z,
     B = new Float64Array(nodes.length * STRIDE),
     drawn = new Set(),
-    at = new Map();
+    at = new Map(),
+    many = new Map();
   nodes.forEach((n, i) => {
     const p = n.ref;
     if (!p || !p.it || !p.def || (n.kind !== 'item' && n.kind !== 'part')) return (B[i * STRIDE + 4] = NaN);
     drawn.add(p.it.id);
     boxOf(B, i * STRIDE, n, p, raised, FZ);
     if (!at.has(p.it.id)) at.set(p.it.id, [B, i * STRIDE]);
+    else (many.get(p.it.id) || many.set(p.it.id, [at.get(p.it.id)[1]]).get(p.it.id)).push(i * STRIDE);
   });
+  // a piece drawn as parts: its box holds them all (the lowest base to the highest top; overhang, fixed: its first's)
+  const M = new Float64Array(many.size * STRIDE);
+  let m = 0;
+  for (const [id, list] of many) {
+    const o = m++ * STRIDE;
+    for (let j = 0; j < STRIDE; j++) M[o + j] = B[list[0] + j];
+    let top = M[o + 4] + M[o + 5];
+    for (const b of list) {
+      M[o] = Math.min(M[o], B[b]);
+      M[o + 1] = Math.min(M[o + 1], B[b + 1]);
+      M[o + 2] = Math.max(M[o + 2], B[b + 2]);
+      M[o + 3] = Math.max(M[o + 3], B[b + 3]);
+      M[o + 4] = Math.min(M[o + 4], B[b + 4]);
+      top = Math.max(top, B[b + 4] + B[b + 5]);
+    }
+    M[o + 5] = top - M[o + 4];
+    at.set(id, [M, o]);
+  }
   // flat and low items are in the bake, under every node; the default's blockers and the scenery are not items to pick
   const under = built.items
     .filter(p => !drawn.has(p.it.id) && !p.it.hide && !p.it.at && p.def.layer !== 'scenery' && p.def.id !== 'blocker')

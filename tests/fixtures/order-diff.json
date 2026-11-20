@@ -4182,7 +4182,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -4670,7 +4670,7 @@
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]
@@ -4936,7 +4936,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -5430,7 +5430,7 @@
     "person:6: desk.11 < . < seg:12,6,n (was seg:12,8,n < . < pantry.cabinet.0#0)",
     "person:8: desk.1 < . < seg:1,6,n (was shelf < . < bush.21.-12)",
     "person:9: desk.1 < . < seg:1,6,n (was seg:1,8,n < . < tree.16.-6)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]
@@ -5696,7 +5696,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -6186,7 +6186,7 @@
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]
@@ -6452,7 +6452,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -6946,10 +6946,10 @@
     "person:11: desk.7 < . < seg:19,2,w (was seg:11,12,w < . < pantry.island#0)",
     "person:12: seg:11,13,w < . < seg:16,8,n (was pantry.microwave < . < desk.14)",
     "person:1: desk.2 < . < seg:0,6,n (was seg:1,6,n < . < tree.21.-13)",
-    "person:2: xmas-tree < . < desk.6 (was seg:12,8,n < . < pantry.cabinet.0#0)",
+    "person:2: xmas-tree#0 < . < desk.6 (was seg:12,8,n < . < pantry.cabinet.0#0)",
     "person:5: desk.12 < . < seg:16,6,n (was seg:11,12,w < . < pantry.island#0)",
-    "person:8: xmas-tree < . < desk.6 (was seg:8,10,w < . < seg:19,0,w)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "person:8: xmas-tree#0 < . < desk.6 (was seg:8,10,w < . < seg:19,0,w)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]
@@ -7215,7 +7215,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -7705,7 +7705,7 @@
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]
@@ -7971,7 +7971,7 @@
     "wc#7 < smoke#0",
     "wc#8 < smoke#0",
     "wc#9 < smoke#0",
-    "xmas-tree < smoke#0"
+    "xmas-tree#0 < smoke#0"
    ],
    "free": [
     "bush.15.22 < smoke#0",
@@ -8464,10 +8464,10 @@
     "person:11: desk.7 < . < seg:19,2,w (was seg:11,12,w < . < pantry.island#0)",
     "person:16: desk.12 < . < seg:16,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "person:1: desk.2 < . < seg:0,6,n (was seg:1,6,n < . < tree.21.-13)",
-    "person:2: xmas-tree < . < desk.6 (was seg:12,8,n < . < pantry.cabinet.0#0)",
+    "person:2: xmas-tree#0 < . < desk.6 (was seg:12,8,n < . < pantry.cabinet.0#0)",
     "person:5: desk.12 < . < seg:16,6,n (was seg:11,12,w < . < pantry.island#0)",
     "person:8: desk.8 < . < seg:5,6,n (was seg:11,1,w < . < seg:8,5,w)",
-    "prop: ^ < . < igloo (was xmas-tree < . < desk.6)",
+    "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
    ]

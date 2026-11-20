@@ -53,7 +53,7 @@
 //   SceneLayout.MAX_BYTES         the largest document the server takes (LayoutSchema.MAX_BYTES)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
-//                                 from the scene's items and the walls and floors its build kept (legacy `shell`)
+//                                 from the scene's items over its shell (shellOf)
 import { LayoutDefault } from './layout-default.js';
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutMigrate } from './layout-migrate.js';
@@ -310,15 +310,13 @@ export const SceneLayout = {
     if (!foreign.has(L)) {
       // a copy with events on (copyWith): its base's items and the events' own, as a build adds them
       const B = o && o.base ? o.base : L,
-        items = withEvents(B.items || [], o && o.base ? o.ev : ''),
-        shell = B.shell || { walls: [], floors: [] };
+        items = withEvents(B.items || [], o && o.base ? o.ev : '');
       foreign.set(
         L,
         BuildOrder.make({
           items,
-          walls: shell.walls,
+          shell: SceneLayout.shellOf(L),
           segs: L.SEGS || [],
-          floors: shell.floors,
           grid: SceneLayout.gridOf(L),
           legacyZ: BuildOrder.legacyZ(items),
         }),

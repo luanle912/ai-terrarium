@@ -1,12 +1,15 @@
 // The draw order as a graph over the items' rectangles (docs/specs/2026-11-20-island-builder-design.md §4.2;
 // docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
-//   make({ items, walls, segs, floors, grid, legacyZ }) -> Draw { nodes (drawing order), pos (id -> index), slot
+//   make({ items, shell, segs, grid, legacyZ }) -> Draw { nodes (drawing order), pos (id -> index), slot
 //     (Int16Array by grid.idx: an actor there goes before nodes[slot]), issues ('order.cycle' ids, 'order.inside' id,
 //     cell), inBlock, blocks (the restroom's and smoking corner's cells and tiles) }, once per Built (built.draw)
 //   Node { id, kind: item | part | wall | door | rim | seg, x0, y0, x1, y1, z, tall, over, host, ref, ins, c0, c1,
-//     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref), insertion
-//     rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a part);
-//     a piece hung on a wall is a root of its own with `wall`, the strip it hangs on
+//     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref: an item's
+//     { it, def }, a wall's or door's strip of shell.strips, a rim's run of shell.rims, a partition's segment),
+//     insertion rank, screen columns (x - y) widened for actors, the rectangles that stand (an item's '#' cells, in a
+//     part); a piece hung on a wall is a root of its own with `wall`, the strip it hangs on. A piece whose mask is
+//     not a rectangle (Catalog.parts) is a part per rectangle of its mask's cover, drawn once, at the first of them
+//     in the order (web/office-draw-static.js); the others only order it
 //   behind(A, B) A is drawn before B; precedes(A, B) adds overlapping pairs and a block's tiles, by (z, ins), and a
 //     piece hung on a wall after its strip and after what stands against that wall where their columns meet
 //   actorSlot(draw, grid, x, y, z) an actor's slot; z (required) is its depth as today's frame pushes it: a walker's
@@ -89,12 +92,15 @@ function itemNodes(p, z, r) {
       const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
       return part(k, [it.x + a, it.y + b, it.x + a + w, it.y + b + h], z, r + k / 100);
     });
+  // a mask with '.' cells: a part per rectangle of its cover (flip applied)
+  const cover = Catalog.parts(def, it.f);
+  if (cover) return cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
   const f = Catalog.footprint(def, it.f),
     rect = [it.x, it.y, it.x + f.w, it.y + f.h];
   return [node(it.id, 'item', rect, z, r, { ...o, solid: solidOf(p, rect) })];
 }
 
-function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
+function make({ items, shell, segs, grid, legacyZ: zOf }) {
   let count = 0;
   const ins = (rank = 0) => rank * 1e4 + count++;
   const nodes = [],
@@ -115,7 +121,7 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
     nodes.push(...own);
     byItem.set(it.id, own);
   });
-  const W = wallNodes(walls, ins);
+  const W = wallNodes(shell, ins);
   nodes.push(...W.out);
   for (const sg of segs) {
     // today's z of a partition (web/office-draw-static.js); glass and planter are under 24 px: never tall
@@ -123,7 +129,7 @@ function make({ items, walls, segs, floors, grid, legacyZ: zOf }) {
       z = sg.v ? sg.X + sg.y + 0.5 : sg.x + 0.5 + sg.Y;
     nodes.push(node('seg:' + edgeKey(x, y, side), 'seg', lineRect(x, y, side, 1), z, ins(30), { ref: sg }));
   }
-  const kids = rimNodes(floors, W.edges, ins),
+  const kids = rimNodes(shell, W.out, ins),
     tops = [];
   // a mount rides the strip its edge is on; a top piece one of the nodes it stands on, chosen once they are ordered
   for (const { p, doc } of later) {

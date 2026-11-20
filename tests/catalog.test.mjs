@@ -153,3 +153,22 @@ test('Catalog has no reset; nothing but the tests calls resetCatalogForTest', as
   const callers = files.filter(f => fs.readFileSync(path.join(root, f), 'utf8').includes('resetCatalogForTest'))
   assert.deepEqual(callers, [path.join('web', 'catalog.js')])
 })
+
+// GD3 Task 4: a mask with '.' cells may declare holes: 'front' only when each '.' cell is in front of (behind(part,
+// cell)) every part of the mask's greedy cover whose screen columns hold the cell's middle, both ways round.
+test("problems: holes 'front' only where every hole is in front of the parts over it, either way round", () => {
+  assert.deepEqual(problemsOf(def('t.l', { size: [3, 2], mask: ['###', '..#'], holes: 'front' })), [])
+  assert.deepEqual(problemsOf(def('t.tree', { size: [2, 2], mask: ['#.', '#.'], holes: 'front' })), [])
+  // the hole (1, 0) behind the bottom row, and flipped the hole (0, 1) behind the right column: both reported
+  const back = problemsOf(def('t.back', { size: [3, 2], mask: ['#..', '###'], holes: 'front' }))
+  assert.ok(has(back, /t\.back: holes 1,0 are behind a part/), back.join('; '))
+  assert.ok(has(back, /t\.back: holes 0,1 flipped are behind a part/), back.join('; '))
+  assert.ok(has(problemsOf(def('t.dot', { size: [2, 2], mask: ['.#', '##'], holes: 'front' })), /t\.dot: holes/))
+  assert.ok(has(problemsOf(def('t.what', { size: [2, 1], mask: ['#.'], holes: 'back' })), /t\.what: holes/))
+  assert.deepEqual(problemsOf(def('t.none', { size: [2, 1], mask: ['#.'] })), [])
+  assert.deepEqual(Catalog.parts(def('t.l', { size: [3, 2], mask: ['###', '..#'] }), false),
+    [[0, 0, 3, 1], [2, 1, 3, 2]])
+  assert.deepEqual(Catalog.parts(def('t.l', { size: [3, 2], mask: ['###', '..#'] }), true), [[0, 0, 1, 2], [0, 2, 2, 3]])
+  assert.deepEqual(Catalog.parts(def('t.u', { size: [3, 3], mask: ['#.#', '#.#', '###'] }), false),
+    [[0, 0, 1, 2], [2, 0, 3, 2], [0, 2, 3, 3]])
+})

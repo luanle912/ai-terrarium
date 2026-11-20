@@ -5,6 +5,12 @@
 //   get(id) / all() / byGroup(group)
 //   problems()           every way the registered definitions break the rules, as strings ([] when sound)
 //   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
+//   parts(def, flip)     null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
+//                        (relative, flip applied): each row's runs of cells, merged down while [x0, x1) stays the
+//                        same, in order of their first row, then x. The draw order makes a node of each (a part).
+//                        A '.' cell inside the box is walkable only when the definition says holes: 'front': each such
+//                        cell in front of (behind(part, cell)) every part whose screen columns (x - y) hold the
+//                        cell's middle, either way round (problems() checks it); else the build blocks it
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
 //   maxOf(def | id)      how many of it an island may hold: its own max (every placeable definition has one), Infinity
 //                        for the internal group or an unknown id
@@ -91,6 +97,60 @@ function footprint(d, flip) {
   return { w: h, h: w, cells: cells.map(([x, y, ch]) => [y, x, ch]).sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
 }
 
+// The greedy cover of a footprint's cells (above), or null when they fill its box.
+function parts(d, flip) {
+  const { w, h, cells } = footprint(d, flip);
+  if (cells.length === w * h) return null;
+  const on = new Uint8Array(w * h),
+    out = [];
+  for (const [x, y] of cells) on[y * w + x] = 1;
+  // the runs of the row above, by x0 and x1
+  let open = new Map();
+  for (let y = 0; y < h; y++) {
+    const next = new Map();
+    for (let x = 0; x < w; x++) {
+      if (!on[y * w + x]) continue;
+      let x1 = x + 1;
+      while (x1 < w && on[y * w + x1]) x1++;
+      const key = x * (w + 1) + x1;
+      let r = open.get(key);
+      if (r) r[3] = y + 1;
+      else out.push((r = [x, y, x1, y + 1]));
+      next.set(key, r);
+      x = x1 - 1;
+    }
+    open = next;
+  }
+  return out;
+}
+// The '.' cells of a footprint that are not in front of every part whose columns hold their middle, as 'x,y'.
+function holesBehind(d, flip) {
+  const { w, h } = footprint(d, flip),
+    rects = parts(d, flip) || [],
+    out = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (rects.some(r => x >= r[0] && x < r[2] && y >= r[1] && y < r[3])) continue;
+      const c = x - y;
+      for (const [x0, y0, x1, y1] of rects)
+        if (x0 - y1 < c && c < x1 - y0 && !((x1 <= x || y1 <= y) && x + 1 > x0 && y + 1 > y0)) {
+          out.push(x + ',' + y);
+          break;
+        }
+    }
+  return out;
+}
+function holeProblems(d, at) {
+  if (d.holes == null) return [];
+  if (d.holes !== 'front') return [`${at}: holes may only be 'front'`];
+  const out = [];
+  for (const flip of [false, true]) {
+    const bad = holesBehind(d, flip);
+    if (bad.length) out.push(`${at}: holes ${bad.join(' ')} ${flip ? 'flipped ' : ''}are behind a part`);
+  }
+  return out;
+}
+
 function maskProblems(d, at) {
   const [w, h] = d.size || [];
   const rows = Array.isArray(d.mask) ? d.mask : [];
@@ -121,7 +181,8 @@ function colorProblems(d, at) {
 
 function defProblems(d) {
   const at = d.id;
-  const out = maskProblems(d, at);
+  const out = maskProblems(d, at),
+    maskOk = !out.length;
   if (!GROUPS.includes(d.group)) out.push(`${at}: group ${d.group} is not in GROUPS`);
   if (!GROUNDS.includes(d.ground)) out.push(`${at}: ground ${d.ground} is not in GROUNDS`);
   if (!LAYERS.includes(d.layer)) out.push(`${at}: layer ${d.layer} is not in LAYERS`);
@@ -132,7 +193,7 @@ function defProblems(d) {
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
-  return [...out, ...spotProblems(d, at), ...colorProblems(d, at)];
+  return [...out, ...spotProblems(d, at), ...colorProblems(d, at), ...(maskOk ? holeProblems(d, at) : [])];
 }
 
 function problems() {
@@ -157,6 +218,7 @@ export const Catalog = {
   byGroup,
   problems,
   footprint,
+  parts,
   placeable,
   maxOf,
   registerCover,

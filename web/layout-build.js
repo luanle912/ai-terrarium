@@ -124,15 +124,26 @@ function boxOf(shell, grid, [x, y]) {
 const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
 // The cells an item's mask takes ('#'), as keys: none for a hidden item, a wall-mounted one, scenery (part of the
 // land), a block of OWN, or an event's piece in the default (whose cells the event reserves by name, see build); in a
-// user's own document (own) an event's piece standing blocks its mask like any item.
+// user's own document (own) an event's piece standing blocks its mask like any item. A mask drawn as parts of its cover
+// (Catalog.parts: no parts of its own) blocks its '.' cells too unless its definition says holes: 'front'.
 const cellsOf = (it, def, ok) =>
   Catalog.footprint(def, it.f)
     .cells.filter(c => ok(c[2]))
     .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy));
-function solidOf({ it, def }, own) {
+function holesOf({ it, def }) {
+  if (def.parts || def.holes === 'front' || !Catalog.parts(def, it.f)) return [];
+  const { w, h, cells } = Catalog.footprint(def, it.f),
+    taken = new Set(cells.map(([dx, dy]) => dx + ',' + dy)),
+    out = [];
+  for (let dy = 0; dy < h; dy++)
+    for (let dx = 0; dx < w; dx++) if (!taken.has(dx + ',' + dy)) out.push(it.x + dx + ',' + (it.y + dy));
+  return out;
+}
+function solidOf(p, own) {
+  const { it, def } = p;
   if (def.block !== 'mask' || it.hide || it.at || def.layer === 'scenery' || OWN.has(def.id)) return [];
   if (def.event && !own) return [];
-  return cellsOf(it, def, c => c === '#');
+  return [...cellsOf(it, def, c => c === '#'), ...holesOf(p)];
 }
 // The order today's code filled BLOCK in, after the desks: the shelf, the pots, the leftover
 // cell at 26,13, the kitchen row, the bar (column by column) and the sofa's back row. BLOCK is only ever asked has();
@@ -307,9 +318,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({
     items,
-    walls: layout.walls,
+    shell: SHELL,
     segs: LZ.SEGS,
-    floors: layout.floors,
     grid,
     legacyZ: BuildOrder.legacyZ(items),
   });

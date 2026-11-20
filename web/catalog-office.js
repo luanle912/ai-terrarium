@@ -125,8 +125,17 @@ export const OFFICE_DEFS = [
     },
     asset: 'office.bookshelf',
   }),
-  // the glass partition: 2.4 tiles along x, then 1.8 along y at its far end
-  office({ id: 'partition', max: 8, size: [3, 2], mask: ['###', '..#'], height: 21, asset: 'office.partition' }),
+  // the glass partition: 2.4 tiles along x, then 1.8 along y at its far end; drawn as two parts (Catalog.parts), the
+  // two cells its L leaves are in front of them both ways round, so people walk them (holes: 'front')
+  office({
+    id: 'partition',
+    max: 8,
+    size: [3, 2],
+    mask: ['###', '..#'],
+    holes: 'front',
+    height: 21,
+    asset: 'office.partition',
+  }),
   // three plants in pots: a fern, grass and a little tree
   office({
     id: 'plants',

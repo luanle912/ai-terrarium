@@ -228,29 +228,42 @@ function bands(nodes, kind) {
 }
 
 // The floor cells in front of the rims, drawn after the strips they ride (the floor was drawn after the walls): each
-// cell by the last-drawn rim on it; run[i] (the first rim of a strip) the strip's cells as [x0, y0, x1, y1] boxes of
-// cells, empty for the others; mask (by grid index) 1 on every such cell, which the flat pass leaves out.
+// cell by the last-drawn rim run on it; run[i] (the first rim of a strip) the strip's cells as [x0, y0, x1, y1] boxes
+// of cells, empty for the others; mask (by grid index) 1 on every such cell, which the flat pass leaves out.
 function rims(draw, grid, kind) {
-  const owner = new Map(),
+  const owner = new Int32Array(grid.w * grid.h).fill(-1),
     run = new Array(draw.nodes.length).fill(null),
     mask = new Uint8Array(grid.w * grid.h);
+  // a rim run's cells: along x on an n edge, along y on a w edge
+  const cells = (nd, f) => {
+    for (let k = 0; k < Math.max(nd.x1 - nd.x0, nd.y1 - nd.y0); k++)
+      f(nd.y0 === nd.y1 ? nd.x0 + k : nd.x0, nd.y0 === nd.y1 ? nd.y0 : nd.y0 + k);
+  };
   draw.nodes.forEach((nd, i) => {
-    if (kind[i] === NODE_DRAW.RIM && nd.host) owner.set(nd.x0 + ',' + nd.y0, i);
+    if (kind[i] === NODE_DRAW.RIM && nd.host)
+      cells(nd, (x, y) => {
+        const c = grid.idx(x, y);
+        if (c >= 0) owner[c] = i;
+      });
   });
   draw.nodes.forEach((nd, i) => {
     if (kind[i] !== NODE_DRAW.WALL) return;
-    const cells = nd.kids.filter(k => k.kind === 'rim' && owner.get(k.x0 + ',' + k.y0) === draw.pos.get(k.id));
     const first = nd.kids.find(k => k.kind === 'rim');
     if (!first) return;
     const boxes = [];
-    for (const k of cells) {
-      const c = grid.idx(k.x0, k.y0);
-      if (c >= 0) mask[c] = 1;
-      const b = boxes[boxes.length - 1];
-      // contiguous along the strip: one box
-      if (b && k.y0 === k.y1 && b[1] === k.y0 && b[2] === k.x0) b[2] = k.x0 + 1;
-      else if (b && k.x0 === k.x1 && b[0] === k.x0 && b[3] === k.y0) b[3] = k.y0 + 1;
-      else boxes.push([k.x0, k.y0, k.x0 + 1, k.y0 + 1]);
+    for (const k of nd.kids) {
+      if (k.kind !== 'rim') continue;
+      const at = draw.pos.get(k.id);
+      cells(k, (x, y) => {
+        const c = grid.idx(x, y);
+        if (c < 0 || owner[c] !== at) return;
+        mask[c] = 1;
+        const b = boxes[boxes.length - 1];
+        // contiguous along the strip: one box
+        if (b && k.y0 === k.y1 && b[1] === y && b[2] === x) b[2] = x + 1;
+        else if (b && k.x0 === k.x1 && b[0] === x && b[3] === y) b[3] = y + 1;
+        else boxes.push([x, y, x + 1, y + 1]);
+      });
     }
     run[draw.pos.get(first.id)] = boxes;
   });

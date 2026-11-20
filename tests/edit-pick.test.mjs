@@ -227,3 +227,23 @@ test('pickSlot costs well under 0.05 ms a pointer move on heavy() (O(hosts), rec
   per.sort((a, b) => a - b)
   assert.ok(per[0] < 0.05, `${per.map(v => v.toFixed(4)).join(', ')} ms a call`)
 })
+
+// GD3 Task 4 (C25): a piece whose mask is not a rectangle is a node per part; it is picked on any of them, and its box
+// is the box of all of them together.
+test('a partition: picked at the middle of its second part; its box holds both parts', () => {
+  const floors = Array.from({ length: 14 }, (_, y) => ({ y, x: 0, n: 20, st: 'wood-light', lv: 0 }))
+  for (const f of [0, 1]) {
+    const d = { ...LayoutDefault.blank('m'), floors, walls: [], items: [{ id: 'p', d: 'partition', x: 12, y: 10, f }] },
+      b = LayoutBuild.build(d, { own: true }),
+      second = b.draw.nodes[b.draw.pos.get('p#1')],
+      view = viewOf(2, 1.5, -40, 25),
+      out = new Float64Array(7)
+    assert.equal(second.kind, 'part')
+    const pt = EditPick.tileToScreen((second.x0 + second.x1) / 2, (second.y0 + second.y1) / 2, 10, view)
+    // the partition is not movable (pickItem leaves it): pickAny, the same pick over every item
+    assert.equal(EditPick.pickAny(b, view, ...pt), 'p', `flip ${f}`)
+    assert.ok(EditPick.box(b, 'p', out))
+    assert.deepEqual([...out.slice(0, 4)], f ? [12, 10, 14, 13] : [12, 10, 15, 12], `flip ${f}`)
+    assert.equal(out[5], 21)
+  }
+})
