@@ -119,7 +119,8 @@ test('the office: 16 desks, the pantry with nudges and what stands on what, the 
     ofDef(D, 'wall.window').map(i => [i.at, i.u]),
     [['1,0,n', 0.6], ['4,0,n', 0.8], ['11,0,n', 0.6], ['14,0,n', 0.8]],
   )
-  assert.deepEqual([byId(D, 'exit').at, byId(D, 'exit').u], ['0,5,w', 0.5])
+  // the one record of the way out: on the opening's edge, today's DOOR tile, the leaf's middle at the edge's start
+  assert.deepEqual(byId(D, 'exit'), { id: 'exit', d: 'door.exit', at: `0,${S.DOOR.tile[1]},w` })
   assert.deepEqual([byId(D, 'clock').at, byId(D, 'clock').u], ['0,12,w', 0.8])
   assert.equal(byId(D, 'board').at, '0,0,w')
 })
@@ -127,7 +128,8 @@ test('the office: 16 desks, the pantry with nudges and what stands on what, the 
 test('the walls: the two outer walls with the way out, the partitions, the pantry planter', () => {
   const at = e => D.walls.find(w => w.e === e)
   assert.deepEqual(at('0,0,n'), { e: '0,0,n', n: 27, k: 'wall', st: 'white' })
-  assert.deepEqual(at('0,7,w'), { e: '0,7,w', n: 1, k: 'wall', st: 'white', open: 'door', door: 'exit' })
+  assert.deepEqual(at('0,7,w'), { e: '0,7,w', n: 1, k: 'wall', st: 'white', open: 'door' })
+  assert.deepEqual(D.walls.filter(w => w.open).length, 1, 'one opening')
   assert.equal(at('0,0,w').n + at('0,8,w').n + 1, S.H)
   assert.deepEqual(at('8,0,w'), { e: '8,0,w', n: 3, k: 'low', st: 'glass' })
   // every partition segment of today's SEGS is on exactly one run

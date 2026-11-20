@@ -2,6 +2,7 @@
 import { F, mix, mount, text3 } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
+import { OFFICE_PLACES } from './office-places.js';
 export function windowDraw(g, night, t) {
   g.fillStyle = night ? '#3d4970' : '#f6f4ee';
   g.fillRect(0, 0, 38, 36);
@@ -221,7 +222,13 @@ ItemPaint.register('wall.window', (K, inst, t, st) => {
   NIGHT_O.night = Light.night(st.df);
   (inst.flip ? windowLeft : F.window)(K.kit, t, NIGHT_O);
 });
-ItemPaint.register('door.exit', (K, inst, t) => (inst.flip ? doorBack : F.door)(K.kit, t));
+// The EXIT door hangs on its opening's edge (the anchor; u the leaf's middle past the edge's start): today's art is
+// drawn from a kit standing OFFICE_PLACES.exitLeaf cells further back along the wall, along y (left wall) or x.
+const along = (kit, dx, dy) => ({ ...kit, P: (x, y, z) => kit.P(x + dx, y + dy, z) });
+ItemPaint.register('door.exit', (K, inst, t) => {
+  const d = (inst.u || 0) - OFFICE_PLACES.exitLeaf;
+  return inst.flip ? doorBack(along(K.kit, d, 0), t) : F.door(along(K.kit, 0, d), t);
+});
 ItemPaint.register('wall.decor', (K, inst, t) => F.walldecor(K.kit, t));
 ItemPaint.register('rug', (K, inst, t) => F.rug(K.kit, t));
 F.rug = (K, t) => {

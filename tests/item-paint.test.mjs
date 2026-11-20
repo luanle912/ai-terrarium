@@ -119,3 +119,23 @@ test('a colour axis changes the picture, but for the definitions listed in COLOR
   }
   for (const id of Object.keys(COLOR_TODO)) assert.ok(Catalog.get(id)?.colors?.length, `${id} declares colours`)
 })
+
+// The EXIT door's item hangs on the edge of the way out (its leaf's middle there, u 0), not on today's kit cell: the
+// painter draws today's door from a kit OFFICE_PLACES.exitLeaf cells back along the wall, so the picture is the one
+// F.door draws from today's kit, both ways round.
+test('the EXIT door drawn from the opening\'s edge is today\'s door, drawn from today\'s kit', () => {
+  const { F, kit } = loadWeb('decor-kit')
+  const { doorBack } = loadWeb('decor-wall')
+  const { OFFICE_PLACES } = loadWeb('office-places')
+  const p = ALL.find(q => q.id === 'door.exit')
+  assert.deepEqual([p.cell, p.u], [[0, 7], 0], 'on the edge of the DOOR tile, the leaf\'s middle at its start')
+  const back = OFFICE_PLACES.exitLeaf - p.u
+  for (const flip of [false, true]) {
+    const a = draw('door.exit', { id: 'door.exit', x: 0, y: 7, u: p.u, flip }, 'day')
+    const ctx = AssetsStage.recordingCtx()
+    // the kit `back` cells along -y (or -x flipped): on screen +16 px, -8 px a cell (or -16, -8)
+    const [dx, dy] = flip ? [-16 * back, -8 * back] : [16 * back, -8 * back]
+    ;(flip ? doorBack : F.door)(kit(ctx, 320 + dx, 320 + dy), T)
+    assert.equal(a.signature(), ctx.signature(), 'flip ' + flip)
+  }
+})

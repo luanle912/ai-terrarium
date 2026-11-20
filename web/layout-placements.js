@@ -54,7 +54,10 @@ function of(F, { events = false } = {}) {
   // on the edges: the windows along the back wall, the clock and the EXIT door on the left one
   put('clock', fl(A.clock[0]), fl(A.clock[1]), 'clock', { u: frac(A.clock[1]) });
   A.windows.forEach((x, i) => put('wall.window', fl(x), 0, `windows[${i}]`, { u: frac(x) }));
-  put('door.exit', fl(A.exit[0]), fl(A.exit[1]), 'exit', { u: frac(A.exit[1]) });
+  // the EXIT door on the edge of the way out: the cell its leaf's middle stands on (F.door draws the leaf exitLeaf
+  // cells along from today's kit)
+  const leaf = A.exit[1] + A.exitLeaf;
+  put('door.exit', fl(A.exit[0]), fl(leaf), 'exit', { u: frac(leaf) });
   // web/office-draw.js draws the board at P(0, 4.9, 50) on the left wall, 78 px toward the back corner (-y)
   put('usage-board', 0, 0, 'office-draw.js usage board', { u: 0 });
 

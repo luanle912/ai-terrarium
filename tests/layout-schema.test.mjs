@@ -49,7 +49,7 @@ test('a full document with every kind of entry passes', () => {
       { e: '0,0,n', n: 27, k: 'wall', st: 'white' },
       { e: '8,0,w', n: 3, k: 'low', st: 'glass' },
       { e: '20,0,w', n: 6, k: 'planter' },
-      { e: '0,7,w', n: 1, k: 'wall', st: 'white', open: 'door', door: 'exit' },
+      { e: '0,7,w', n: 1, k: 'wall', st: 'white', open: 'door' },
     ],
     items: [
       { id: 'desk.0', d: 'desk', x: 1, y: 1 },
@@ -57,12 +57,13 @@ test('a full document with every kind of entry passes', () => {
       { id: 'i32', d: 'pantry.espresso', on: ['i31'], slot: 0 },
       { id: 'i33', d: 'pantry.fridge', x: 20, y: 0, nudge: [0.45, -0.95] },
       { id: 'i40', d: 'wall.window', at: '1,0,n', u: 0.6 },
+      { id: 'exit', d: 'door.exit', at: '0,7,w' },
       { id: 'i50', d: 'scenery.lake.l', x: 21, y: 16, o: { ducks: true, fish: true, weed: true, lotus: true } },
       { id: 'tree.-3.-12', d: 'tree', x: -3, y: -12 },
       { id: 'fish', d: 'fishing-chair', x: 28, y: 20, hide: true },
     ],
     critters: { dogs: 3, bears: 2, birds: true },
-    zones: [{ at: [3, 2], project: 'ai-terrarium' }],
+    zones: [{ cell: [3, 2], project: 'ai-terrarium' }],
     nextId: 71,
   }
   const r = LayoutSchema.clean(full)
@@ -98,10 +99,12 @@ test('a field of the wrong type is caught with its path', () => {
   hasPath(doc({ walls: [{ e: '0,0,n', n: 1, k: 'wall', open: 'window' }] }), 'walls[0].open')
   hasPath(doc({ cover: [{ x: 1, y: 1, k: 4 }] }), 'cover[0].k')
   hasPath(doc({ paths: [{ id: 'p0', k: 'trail', pts: [[1, 'a']] }] }), 'paths[0].pts')
-  hasPath(doc({ paths: [{ id: 'p0', k: 'road' }] }), 'paths[0].k')
+  hasPath(doc({ paths: [{ id: 'p0', k: 7 }] }), 'paths[0].k')
+  hasPath(doc({ paths: [{ id: 'p0', k: 'tiles', x: 0, y: 0, n: 1 }] }), 'paths[0].st')
   hasPath(doc({ critters: { dogs: -1, bears: 0, birds: false } }), 'critters.dogs')
   hasPath(doc({ critters: { dogs: 1, bears: 0, birds: 'yes' } }), 'critters.birds')
-  hasPath(doc({ zones: [{ at: [1.5, 2], project: 'x' }] }), 'zones[0].at')
+  hasPath(doc({ zones: [{ cell: [1.5, 2], project: 'x' }] }), 'zones[0].cell')
+  hasPath(doc({ zones: [{ at: [1, 2], project: 'x' }] }), 'zones[0].cell')
   hasPath(doc({ nextId: -1 }), 'nextId')
 })
 
@@ -120,6 +123,41 @@ test('an item stands somewhere: on a cell, on an edge or on other items', () => 
   hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', u: 1 }] }), 'items[0].u')
   hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', x: 0, y: 12 }] }), 'items[0].at')
   assert.equal(LayoutSchema.clean(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', u: 0.8 }] })).ok, true)
+})
+
+test('u only with at; an item on an edge stands on no other item', () => {
+  hasPath(doc({ items: [item({ u: 0.5 })] }), 'items[0].u')
+  hasPath(doc({ items: [{ id: 'a', d: 'pantry.sink', on: ['b'], u: 0.5 }] }), 'items[0].u')
+  hasPath(doc({ items: [{ id: 'a', d: 'clock', at: '0,12,w', on: ['b'] }] }), 'items[0].on')
+})
+
+test('a kind of path or wall it does not know passes (forward compatible); a known one is checked', () => {
+  const d = doc({ paths: [{ id: 'p0', k: 'bridge', span: 3 }], walls: [{ e: '0,0,n', n: 2, k: 'fence' }] })
+  assert.equal(LayoutSchema.clean(d).ok, true)
+})
+
+// One door, one record: an opening is filled by a door item on its edge, and a door hangs only in an opening.
+const opening = (e = '0,7,w', n = 1) => ({ e, n, k: 'wall', st: 'white', open: 'door' })
+const door = (at, id = 'exit') => ({ id, d: 'door.exit', at })
+test('every edge of an opening holds exactly one door item', () => {
+  assert.equal(LayoutSchema.clean(doc({ walls: [opening()], items: [door('0,7,w')] })).ok, true)
+  hasPath(doc({ walls: [opening()] }), 'walls[0].open')
+  hasPath(doc({ walls: [opening()], items: [door('0,7,w'), door('0,7,w', 'd2')] }), 'walls[0].open')
+  // a two-edge opening needs a door on each edge
+  hasPath(doc({ walls: [opening('0,7,w', 2)], items: [door('0,7,w')] }), 'walls[0].open')
+  assert.equal(
+    LayoutSchema.clean(doc({ walls: [opening('3,0,n', 2)], items: [door('3,0,n'), door('4,0,n', 'd2')] })).ok,
+    true,
+  )
+  // a window in an opening is not a door: the opening stays empty
+  hasPath(doc({ walls: [opening()], items: [{ id: 'w', d: 'wall.window', at: '0,7,w' }] }), 'walls[0].open')
+})
+
+test('every door item hangs on an opening', () => {
+  hasPath(doc({ items: [door('0,7,w')] }), 'items[0].at')
+  hasPath(doc({ walls: [opening()], items: [door('0,7,w'), door('0,3,w', 'd2')] }), 'items[1].at')
+  hasPath(doc({ walls: [{ ...opening(), open: undefined }], items: [door('0,7,w')] }), 'items[0].at')
+  hasPath(doc({ walls: [opening()], items: [{ id: 'exit', d: 'door.exit', x: 0, y: 7 }] }), 'items[0].at')
 })
 
 test('a nudge is under one cell either way', () => {

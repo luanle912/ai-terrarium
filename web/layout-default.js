@@ -11,9 +11,10 @@
 // mushroom, lamp) and the blockers, stairs.east, stairs.south, wc, smoke, kennel.0.., igloo, bench, fish, pavilion,
 // lake, mountain, falls; with Christmas xmas-tree and church. Trails are p0... Wall-mounted pieces (the item-paint.js
 // mapping) hang on an edge: the windows on the back wall ('x,0,n'), the EXIT door, the clock and the usage board on
-// the left one ('0,y,w'), each unflipped on that side; u is today's place along the edge. The counter-top pieces of
-// the pantry keep today's x, y and nudge and say what they stand on (on), the base units PantryItems.depths sorts
-// them after.
+// the left one ('0,y,w'), each unflipped on that side; u is today's place along the edge. The EXIT door is the one
+// record of the way out: it hangs on the edge of the left wall's opening (open: 'door'), which holds nothing else.
+// The counter-top pieces of the pantry keep today's x, y and nudge and say what they stand on (on), the base units
+// PantryItems.depths sorts them after (LayoutBuild trusts x, y + nudge while the nudge is there).
 import { buildLegacy } from './scene-legacy.js';
 import { Placements } from './layout-placements.js';
 import { PantryItems } from './pantry-items.js';
@@ -132,7 +133,7 @@ function walls(S) {
   const out = [
     { e: '0,0,n', n: S.W, ...white },
     { e: '0,0,w', n: dy, ...white },
-    { e: `0,${dy},w`, n: 1, ...white, open: 'door', door: 'exit' },
+    { e: `0,${dy},w`, n: 1, ...white, open: 'door' },
     { e: `0,${dy + 1},w`, n: S.H - dy - 1, ...white },
   ];
   const seg = sg => (sg.v ? ['w', sg.X, sg.y] : ['n', sg.Y, sg.x]);

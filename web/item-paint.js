@@ -30,7 +30,8 @@
 //   a wall-mounted item has no x, y: its edge key at ('x,y,side') gives the cell (inst.x, inst.y = x, y) and u the
 //   place along the edge; the side picks the flip, per item (the painters' own convention today):
 //     wall.window   n (back wall) unflipped, w (left wall) flipped
-//     door.exit     w unflipped, n flipped
+//     door.exit     w unflipped, n flipped; its at is the edge of the opening it fills (the wall run's open: 'door'),
+//                   u the leaf's middle along it; the painter draws today's kit OFFICE_PLACES.exitLeaf cells back
 //     clock         w unflipped, n flipped
 //     usage-board   w unflipped, n flipped
 //   `at` means only that edge key; a placement's anchor cell is called `cell` in the tests.
