@@ -195,6 +195,9 @@ mixin(
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, LW, LH);
+      // the big tree's and the cathedral's cells follow the event on every scene this draws (an IslandScene of the
+      // world view has no envNow of its own to do it); first, as it may adopt the scene built with the event
+      this.eventNow();
       // The island is baked once per scene (web/office-scene.js currentScene) / resolution / light level / snow level /
       // season / outdoor look (the variants, decor and extras of the outdoor labels) and stamped under the office.
       const snow = this.snowShown || 0,
@@ -205,9 +208,6 @@ mixin(
         look = this.look,
         lookK = look.keyOf(ISLAND_PARTS),
         of = currentScene();
-      // the big tree's and the cathedral's cells follow the event on every scene this draws (an IslandScene of the
-      // world view has no envNow of its own to do it)
-      this.eventNow();
       if (
         !ic ||
         ic.of !== of ||

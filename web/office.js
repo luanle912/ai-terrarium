@@ -12,8 +12,9 @@ import { Moment } from './moment.js';
 import { Theme } from './theme.js';
 import { LookChange } from './look-change.js';
 import { SettingsSync } from './settings-sync.js';
+import { SceneLayout } from './scene-layout.js';
 import {
-  BLOCK,
+  adopt,
   DOG_PLACES,
   EVENT_LAND,
   LH,
@@ -401,19 +402,22 @@ export class ClaudeOffice extends React.Component {
     return this.moment;
   }
   // The moment's event ({ key, since }, as EventLogic.active gives it), one object while the event stays the same.
-  // When it comes or goes, the big tree's cells and the cathedral's ground are taken out of (or put back into) the
-  // walkable ones; and again on a new scene (web/office-scene.js adopt), whose walkable cells are its own.
-  // TODO(Task 6): the event becomes an input of the scene's build, and nothing is rewritten in place.
+  // The event is an input of the scene's build (web/layout-build.js): when it comes or goes, or a scene without it is
+  // adopted while it is on, the scene is built again with or without the big tree's cells and the cathedral's ground
+  // (web/scene-layout.js) and adopted; nothing is rewritten in place. Each scene of the world view asks too: the first
+  // to see the change builds, the others find the scene already built with it. Dogs on the cathedral's ground are sent
+  // off.
   eventNow() {
     const e = this.moment && this.moment.event,
-      k = e ? e.key + '@' + e.since : '';
-    if (this.evK !== k || this.evOf !== currentScene()) {
+      k = e ? e.key + '@' + e.since : '',
+      fresh = this.evK !== k;
+    if (fresh) {
       this.evK = k;
-      this.evOf = currentScene();
       this.evNow = e;
-      EventLogic.block(BLOCK, !!e); // nobody walks through the big tree while it stands
-      EventLandmark.reserve(EVENT_LAND, !!e, this.dogs); // nor through the cathedral
     }
+    const next = SceneLayout.sceneFor(currentScene(), e ? [e.key] : []);
+    if (next) adopt(next);
+    if (e && (fresh || next)) EventLandmark.shoo(EVENT_LAND, this.dogs || []);
     return this.evNow;
   }
   setEventChoice(choice, fromServer) {

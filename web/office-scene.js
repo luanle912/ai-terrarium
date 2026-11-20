@@ -1,6 +1,6 @@
 import { I18n, tr } from './i18n.js';
 import { SkyLogic } from './sky-logic.js';
-import { buildLegacy } from './scene-legacy.js';
+import { SceneLayout } from './scene-layout.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneWire } from './scene-wire.js';
@@ -42,8 +42,8 @@ export function assetsLink() {
   return h('a', { href: '/assets', style: { color: '#9cf' } }, tr('settings.assets'));
 }
 
-// The layout: built by web/scene-legacy.js and adopted below. Each is a live binding, so a module that imports one
-// sees whichever scene adopt() was last given.
+// The layout: built from the layout document (web/scene-layout.js) and adopted below. Each is a live binding, so a
+// module that imports one sees whichever scene adopt() was last given.
 export let W, H, TW, TH, WALL, ISLAND, FLOOR_Z, LW, LH, OX, OY, FH, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH;
 export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS;
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
@@ -314,5 +314,6 @@ function injected() {
   if (!file) return null;
   return SceneWire.decode(JSON.parse(process.getBuiltinModule('node:fs').readFileSync(file, 'utf8')));
 }
-// The scene at load, adopted last of all so that whatever a SceneHooks handler calls here is defined.
-adopt(injected() || buildLegacy());
+// The scene at load, adopted last of all so that whatever a SceneHooks handler calls here is defined. The page adopts
+// a build's legacy view (phase 1: currentScene() keeps the legacy shape; SceneLayout.built() is the Built).
+adopt(injected() || SceneLayout.build().legacy);

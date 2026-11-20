@@ -1,0 +1,62 @@
+// The layout document the page shows (web/layout-schema.js) and the events its scene is built with. Phase 1 holds the
+// default (LayoutDefault.make()); the server's copy comes later (Task 9). Building is LayoutBuild's and adopting is
+// web/office-scene.js's: this module remembers what each scene was built from, so whatever changes one of its inputs
+// (a new document, an event coming or going) builds the scene again from all of them, and nothing is rewritten in
+// place (docs/specs/2026-11-20-island-builder-design.md §5.3: the event is an input of the build).
+//   SceneLayout.doc()             the document (the default until one is used)
+//   SceneLayout.build()           a new build of it with the current events (a Built, web/layout-build.js; the page
+//                                 adopts its legacy view)
+//   SceneLayout.built()           the last build made here
+//   SceneLayout.use(doc)          takes doc as the document and returns its build
+//   SceneLayout.sceneFor(scene, events)  the legacy scene to adopt instead of `scene` so that it has `events` on, or
+//                                 null when it already has: a scene built here is built again from its document; a
+//                                 scene adopted from elsewhere (a test hands in a buildLegacy() result, or one read
+//                                 from a file) has no document, so it gets a copy of itself with the events' cells
+//                                 taken, and back without them
+import { LayoutDefault } from './layout-default.js';
+import { LayoutBuild } from './layout-build.js';
+import { SceneWire } from './scene-wire.js';
+import { EventLogic } from './event-logic.js';
+import { EventLandmark } from './event-landmark.js';
+
+let doc = null,
+  events = [],
+  last = null;
+// legacy scene -> { doc } or { base: the scene from elsewhere it is a copy of }, and the events it has on
+const made = new WeakMap();
+const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
+
+function build(d, on) {
+  last = LayoutBuild.build(d, { events: on });
+  made.set(last.legacy, { doc: d, ev: keyOf(on) });
+  return last;
+}
+// A scene from elsewhere with the events on: its own copy (what it shares stays shared), the events' cells taken as
+// the build takes them; the scene itself left as it was.
+function copyWith(base, on) {
+  if (!on.length) return base;
+  const copy = SceneWire.decode(SceneWire.encode(base));
+  if (on.includes('christmas')) {
+    EventLogic.block(copy.BLOCK, true);
+    EventLandmark.take(copy.EVENT_LAND);
+  }
+  made.set(copy, { base, ev: keyOf(on) });
+  return copy;
+}
+
+export const SceneLayout = {
+  doc: () => doc || (doc = LayoutDefault.make()),
+  build: () => build(SceneLayout.doc(), events),
+  built: () => last,
+  use(next) {
+    doc = next;
+    return SceneLayout.build();
+  },
+  sceneFor(scene, on) {
+    const o = made.get(scene),
+      k = keyOf(on);
+    events = on.slice();
+    if (o ? o.ev === k : !k) return null;
+    return o && o.doc ? build(o.doc, events).legacy : copyWith(o ? o.base : scene, events);
+  },
+};

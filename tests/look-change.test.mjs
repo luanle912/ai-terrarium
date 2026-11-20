@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import './page-env.mjs'
+import { BLOCK, IDLE_SPOTS } from '../web/office-scene.js'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -24,7 +26,6 @@ loadWeb('office-draw-critters')
 loadWeb('office-draw-bears')
 loadWeb('office-draw-idle-xmas')
 loadWeb('office-look')
-const { BLOCK, IDLE_SPOTS } = loadWeb('office-scene')
 
 const DEC20 = new Date(2026, 11, 20, 12)
 const momentOf = eventChoice =>

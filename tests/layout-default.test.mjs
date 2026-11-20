@@ -179,7 +179,8 @@ test('blank(size): an empty island of that size; an unknown size throws', () => 
 })
 
 // The server loads these with await import() (Node 18): no office-scene, no React, no DOM anywhere they reach. The
-// page reaches them only through main.js's bare import (every web/ module is on a page); nothing there calls them yet.
+// page reaches them through main.js's bare import (every web/ module is on a page) and, since Task 6, through
+// web/scene-layout.js, the holder of the page's layout document (LayoutDefault.make() by default).
 const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'layout-placements']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
@@ -195,6 +196,6 @@ test('the layout modules are pure, and the page only imports them, from main.js'
     for (const n of all) assert.doesNotMatch(readWeb(n), /\bReact\.|^\s*document\./m, `${name} reaches ${n}`)
   }
   const importers = allModuleGraphs().filter(n => importsOf(n).some(m => LAYOUT_MODULES.includes(m)))
-  assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)), ['main'])
+  assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(), ['main', 'scene-layout'])
   assert.match(readWeb('main'), /^import '\.\/layout-default\.js';$/m, 'a bare import, no binding')
 })
