@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"Parte de la isla no se pudo construir",
 "rules.order.cycle":"Piezas solapadas de un modo que no se puede dibujar",
 "rules.order.inside":"Un paso queda dentro de un edificio",
+"rules.order.parts":"Algo se dibuja encima de parte de una pieza",
 "rules.warn.unreached":"Nadie puede llegar aquí",
 "rules.warn.noDesk":"La isla no tiene escritorios",
 "rules.warn.eventHidden":"Una pieza de evento espera oculta hasta su evento",

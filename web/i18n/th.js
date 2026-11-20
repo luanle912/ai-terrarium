@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"สร้างบางส่วนของเกาะไม่ได้",
 "rules.order.cycle":"ชิ้นซ้อนกันจนวาดไม่ได้",
 "rules.order.inside":"มีทางเดินอยู่ในอาคาร",
+"rules.order.parts":"มีของถูกวาดทับบางส่วนของชิ้นงาน",
 "rules.warn.unreached":"ไม่มีใครไปถึงที่นี่ได้",
 "rules.warn.noDesk":"เกาะยังไม่มีโต๊ะ",
 "rules.warn.eventHidden":"ของอีเวนต์ซ่อนรอจนถึงอีเวนต์",

@@ -10,7 +10,9 @@
 //                        same, in order of their first row, then x. The draw order makes a node of each (a part).
 //                        A '.' cell inside the box is walkable only when the definition says holes: 'front': each such
 //                        cell in front of (behind(part, cell)) every part whose screen columns (x - y) hold the
-//                        cell's middle, either way round (problems() checks it); else the build blocks it
+//                        cell's middle, either way round (problems() checks it); else the build blocks it. A mask
+//                        with holes behind a part that still says 'front' is caught by problems() alone (the
+//                        catalog-coverage test runs it on every definition): nothing at build time checks it again
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
 //   maxOf(def | id)      how many of it an island may hold: its own max (every placeable definition has one), Infinity
 //                        for the internal group or an unknown id

@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"小岛的一部分无法建成",
 "rules.order.cycle":"物件重叠方式无法绘制",
 "rules.order.inside":"建筑内有通道",
+"rules.order.parts":"有物件画在了部件的一部分上",
 "rules.warn.unreached":"没人能到这里",
 "rules.warn.noDesk":"小岛上没有桌子",
 "rules.warn.eventHidden":"活动物件隐藏中,等活动开始",

@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"Một phần đảo không dựng được",
 "rules.order.cycle":"Các món chồng nhau không vẽ được",
 "rules.order.inside":"Có lối đi nằm trong một toà nhà",
+"rules.order.parts":"Có món vẽ đè lên một phần của món khác",
 "rules.warn.unreached":"Không ai tới được chỗ này",
 "rules.warn.noDesk":"Đảo chưa có bàn",
 "rules.warn.eventHidden":"Món event đang ẩn chờ tới event",

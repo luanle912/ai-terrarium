@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"島の一部を作れませんでした",
 "rules.order.cycle":"重なり方が描けません",
 "rules.order.inside":"建物の中に通路があります",
+"rules.order.parts":"部品の一部の上に別の物が描かれています",
 "rules.warn.unreached":"誰もここに来られません",
 "rules.warn.noDesk":"島に机がありません",
 "rules.warn.eventHidden":"イベントの品はイベントまで隠れています",

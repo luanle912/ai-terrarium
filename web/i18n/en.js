@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"Part of the island could not be built",
 "rules.order.cycle":"Pieces overlap in a way that can't be drawn",
 "rules.order.inside":"A walkway runs inside a building",
+"rules.order.parts":"Something is drawn over part of a piece",
 "rules.warn.unreached":"Nobody can reach this",
 "rules.warn.noDesk":"The island has no desk",
 "rules.warn.eventHidden":"An event piece waits hidden until its event",

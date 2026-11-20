@@ -9,7 +9,14 @@ export function node(id, kind, r, z, ins, o = {}) {
     over = o.over || 0,
     w = tall ? ACTOR : 0;
   const nd = { id, kind, x0, y0, x1, y1, z, tall, over, host: null, ref: o.ref || null, ins, kids: [], slot: 0 };
-  return Object.assign(nd, { c0: x0 - y1 - over - w, c1: x1 - y0 + over + w, doc: 0, solid: o.solid || [r] });
+  // sib: a piece drawn as parts, its parts (web/build-order.js), else null
+  return Object.assign(nd, {
+    c0: x0 - y1 - over - w,
+    c1: x1 - y0 + over + w,
+    doc: 0,
+    solid: o.solid || [r],
+    sib: null,
+  });
 }
 export const edgeKey = (x, y, side) => x + ',' + y + ',' + side;
 export const lineRect = (x, y, side, n) => (side === 'n' ? [x, y, x + n, y] : [x, y, x, y + n]);

@@ -1047,6 +1047,7 @@ export default {
 "rules.build.failed":"섬의 일부를 만들 수 없었어요",
 "rules.order.cycle":"겹친 모양을 그릴 수 없어요",
 "rules.order.inside":"건물 안에 통로가 있어요",
+"rules.order.parts":"다른 물건이 부품 일부 위에 그려져요",
 "rules.warn.unreached":"아무도 여기 올 수 없어요",
 "rules.warn.noDesk":"섬에 책상이 없어요",
 "rules.warn.eventHidden":"이벤트 물건이 이벤트까지 숨어 있어요",

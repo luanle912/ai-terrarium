@@ -326,7 +326,11 @@ function build(layout, { events, own = false, prev = null } = {}) {
   for (const d of draw.issues)
     issues.push({
       id: null,
-      why: d.ids ? `a ring in the drawing order: ${d.ids}` : `a walkable cell in ${d.id}`,
+      why: d.ids
+        ? `a ring in the drawing order: ${d.ids}`
+        : d.by
+          ? `${d.by} drawn over a part of ${d.id}`
+          : `a walkable cell in ${d.id}`,
       ...d,
     });
   const rev = ++REV,

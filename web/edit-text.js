@@ -27,6 +27,7 @@ const RULE_TEXT = {
   'build.failed': () => tr('rules.build.failed'),
   'order.cycle': () => tr('rules.order.cycle'),
   'order.inside': () => tr('rules.order.inside'),
+  'order.parts': () => tr('rules.order.parts'),
   'warn.unreached': () => tr('rules.warn.unreached'),
   'warn.noDesk': () => tr('rules.warn.noDesk'),
   'warn.eventHidden': () => tr('rules.warn.eventHidden'),

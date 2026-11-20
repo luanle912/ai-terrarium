@@ -515,3 +515,36 @@ test('limit.item: every placeable definition has its own max; the 13th bench is 
   assert.ok(Catalog.get('door.plain') && Catalog.COVER.has('flower'), "catalog-build's definitions and the cover too");
   assert.deepEqual(Catalog.all(), LOADED.defs, 'the catalogue as it was loaded');
 });
+
+// GD3 Task 4 fix round 1: a piece drawn as parts (the partition) is drawn whole at its first part, so nothing may
+// stand in its holes and no wall on an edge inside its box: fit.overlap and fit.edge refuse them; a document that
+// still holds one builds with order.parts (warn), the build's safety net.
+test("a partition's holes and box: a wall under it, a pot or another partition in its hole are refused", () => {
+  const floors = Array.from({ length: 14 }, (_, y) => ({ y, x: 0, n: 20, st: 'wood-light', lv: 0 }));
+  const P = { id: 'p', d: 'partition', x: 12, y: 10 };
+  const room = (walls, items) => ({ ...LayoutDefault.blank('m'), floors, walls, items });
+  const fit = list => list.filter(i => /^fit\./.test(i.code)).map(i => [i.code, i.id]);
+  const parts = list => of(list, 'order.parts').map(i => [i.id, i.cls, i.args.by, i.cells]);
+  assert.deepEqual(fit(check(room([], [P]), { own: true })), [], 'alone it fits');
+  // (a) a wall on its inner edges 12,11,n and 13,11,n
+  const a = check(room([{ e: '12,11,n', n: 2, k: 'wall', st: 'white' }], [P]), { own: true });
+  assert.deepEqual(fit(a), [['fit.edge', 'p']]);
+  assert.deepEqual(of(a, 'fit.edge')[0].cells, [[12, 10], [13, 10]]);
+  assert.deepEqual(parts(a), [['p', 'warn', 'wall:12,11,n', [[14, 11]]]]);
+  // (b) a pot in its hole 13,11
+  const b = check(room([], [P, { id: 'q', d: 'pot', x: 13, y: 11 }]), { own: true });
+  assert.deepEqual(fit(b), [['fit.overlap', 'q']]);
+  assert.deepEqual(of(b, 'fit.overlap')[0].args.with, ['p']);
+  assert.deepEqual(parts(b), [['p', 'warn', 'q', [[14, 11]]]]);
+  // (c) a second partition, turned, its '#' cell 13,11 in the first's hole
+  const c = check(room([], [P, { id: 'b', d: 'partition', x: 13, y: 11, f: 1 }]), { own: true });
+  assert.deepEqual(fit(c), [['fit.overlap', 'b']]);
+  assert.deepEqual(parts(c), [['p', 'warn', 'b#0', [[14, 11]]]]);
+  // the ghost too, and a wall along its box's outer edge is fine (the piece is ordered as a whole)
+  const base = LayoutBuild.build(room([], [P]), { own: true });
+  assert.deepEqual(codes(LayoutRules.fits(base, { d: 'pot', x: 12, y: 11 })), ['fit.overlap']);
+  assert.deepEqual(codes(LayoutRules.fits(base, { d: 'pot', x: 11, y: 11 })), []);
+  const edge = check(room([{ e: '12,12,w', n: 2, k: 'wall', st: 'white' }], [{ ...P, f: 1 }]), { own: true });
+  assert.deepEqual([fit(edge), parts(edge)], [[], []]);
+  assert.equal(LayoutRules.RULES['order.parts'], 'warn');
+});

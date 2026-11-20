@@ -2,7 +2,10 @@
 // docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
 //   make({ items, shell, segs, grid, legacyZ }) -> Draw { nodes (drawing order), pos (id -> index), slot
 //     (Int16Array by grid.idx: an actor there goes before nodes[slot]), issues ('order.cycle' ids, 'order.inside' id,
-//     cell), inBlock, blocks (the restroom's and smoking corner's cells and tiles) }, once per Built (built.draw)
+//     cell, 'order.parts' id, by, cells: a node `by` not the piece's own drawn after its first part and behind a
+//     later one, their columns meeting: it paints over the piece's art, drawn whole at the first part; cells the
+//     later part's), inBlock, blocks (the restroom's and smoking corner's cells and tiles) }, once per
+//     Built (built.draw)
 //   Node { id, kind: item | part | wall | door | rim | seg, x0, y0, x1, y1, z, tall, over, host, ref, ins, c0, c1,
 //     solid }: its rectangle (a wall's is a line), priority z, the Node it rides (host), what it draws (ref: an item's
 //     { it, def }, a wall's or door's strip of shell.strips, a rim's run of shell.rims, a partition's segment),
@@ -44,12 +47,18 @@ const against = (a, m) =>
   a.c0 < m.c1 &&
   m.c0 < a.c1 &&
   !behind(m, a);
+// A piece drawn as parts (sib: its parts) is drawn whole at the first of them, so it goes as a whole: what is behind
+// any of its parts comes before all of them, and the piece before what any of its parts is behind (a wall along its
+// box's outer edge, behind a later part though not the first)
+const whole = (a, b) => a.sib !== b.sib && (a.sib || [a]).some(x => (b.sib || [b]).some(y => behind(x, y)));
 const precedes = (a, b) =>
   b.wall === a ||
   against(a, b) ||
   (a.wall !== b &&
     !against(b, a) &&
-    (a.blk !== undefined && a.blk === b.blk ? before(a, b) < 0 : behind(a, b) || (overlap(a, b) && before(a, b) < 0)));
+    (a.blk !== undefined && a.blk === b.blk
+      ? before(a, b) < 0
+      : behind(a, b) || (overlap(a, b) && before(a, b) < 0) || (a.sib !== b.sib && whole(a, b))));
 // Kahn over every pair (n², only at build time); what is left stuck is a cycle, drawn by (z, ins) after the rest.
 function order(nodes, pairTest = precedes) {
   const n = nodes.length,
@@ -94,7 +103,11 @@ function itemNodes(p, z, r) {
     });
   // a mask with '.' cells: a part per rectangle of its cover (flip applied)
   const cover = Catalog.parts(def, it.f);
-  if (cover) return cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
+  if (cover) {
+    const sib = cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
+    for (const n of sib) n.sib = sib;
+    return sib;
+  }
   const f = Catalog.footprint(def, it.f),
     rect = [it.x, it.y, it.x + f.w, it.y + f.h];
   return [node(it.id, 'item', rect, z, r, { ...o, solid: solidOf(p, rect) })];
@@ -106,7 +119,8 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
   const nodes = [],
     byItem = new Map(),
     later = [],
-    blocks = [];
+    blocks = [],
+    covers = [];
   // the items that stand, by layer; what rides something (top, mount) once the hosts are known
   items.forEach((p, doc) => {
     const { it, def } = p;
@@ -120,6 +134,7 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
     if (BlockTiles[def.id]) own.forEach(n => (n.blk = blocks.length)), blocks.push({ p, own });
     nodes.push(...own);
     byItem.set(it.id, own);
+    if (own.length > 1 && !def.parts && !BlockTiles[def.id]) covers.push(own);
   });
   const W = wallNodes(shell, ins);
   nodes.push(...W.out);
@@ -184,9 +199,29 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
   }
   const pos = new Map(out.map((n, i) => [n.id, i]));
   const issues = stuck.length ? [{ code: 'order.cycle', ids: stuck }] : [];
+  for (const own of covers) partsIssue(own, out, pos, issues);
   const { inBlock, tiles } = blockCells(blocks, grid, pos);
   const { slot, cap } = slots(roots, end, pos, grid, issues, inBlock);
   return { nodes: out, pos, slot, issues, inBlock, blocks: tiles, cap };
+}
+
+// A piece drawn as parts (Catalog.parts) is drawn whole at the first of them: a node not its own drawn after that
+// and behind a later part, their columns meeting, paints over the piece (issue 'order.parts', the first such node per
+// part). The graph orders the piece as a whole (whole, above), so only a piece the rules refuse comes to this: a
+// thing in its hole or on an edge inside its box is both behind a part and in front of another.
+function partsIssue(own, out, pos, issues) {
+  const at = own.map(n => pos.get(n.id)).sort((a, b) => a - b);
+  for (let k = 1; k < at.length; k++) {
+    const t = out[at[k]];
+    for (let j = at[0] + 1; j < out.length; j++) {
+      const n = out[j];
+      if (own.includes(n) || !(n.x0 - n.y1 < t.x1 - t.y0 && t.x0 - t.y1 < n.x1 - n.y0) || !behind(n, t)) continue;
+      const cells = [];
+      for (let y = Math.floor(t.y0); y < t.y1; y++) for (let x = Math.floor(t.x0); x < t.x1; x++) cells.push([x, y]);
+      issues.push({ code: 'order.parts', id: t.ref.it.id, by: n.id, cells });
+      break;
+    }
+  }
 }
 
 // slot[cell] = 1 + the last index of the blocks (a node and what rides it) behind the cell whose columns meet the

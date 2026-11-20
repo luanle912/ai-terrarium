@@ -17,6 +17,7 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { Catalog } = loadWeb('catalog')
 const { BuildGrid } = loadWeb('build-grid')
 const { BuildShell } = loadWeb('build-shell')
+const { LayoutRules } = loadWeb('layout-rules')
 
 const RUNS = Number(process.env.ORDER_RUNS || 1)
 const LAYOUTS = 2000 * RUNS,
@@ -551,7 +552,10 @@ test("a piece with '.' cells that does not declare holes: 'front' blocks them", 
 })
 
 // The property on shells other than the default's: L, U and two (tests/fixtures/shell-shapes.mjs) with random walls on
-// their inner edges (cutting the strips and the rims) and random partitions (either way round) and pots on free cells,
+// their inner edges (cutting the strips and the rims) and random partitions (either way round) and pots, each on cells
+// no other's '#' takes (the layouts the rules refuse, a piece in a hole or a wall in a box, are made too, counted, and
+// must not slip past both the rules and the build: each such is refused by fit.overlap / fit.edge, as LayoutRules
+// itself says on a sample, and the build reports some of them as order.parts),
 // each layout's shell made by BuildShell over one grid per shape (its flags filled per layout: the floor walkable, the
 // pieces' '#' cells not, the partitions' holes walkable). Each layout: no issue (no cycle, no order.inside), the nodes
 // a permutation, every pair the graph orders (behind, or overlapping by (z, ins)) drawn so; actor points on walkable
@@ -584,40 +588,52 @@ function shapeLayout() {
     const [x, y, side] = w.e.split(',')
     for (let i = 0; i < w.n; i++) edges.add(side === 'n' ? `${+x + i},${y},n` : `${x},${+y + i},w`)
   }
-  // pieces: their box on the floor, apart, crossed by no wall
-  const taken = new Set(),
+  // pieces: their '#' cells on the floor and on no other's '#' cell (so a pot may land in a partition's hole, a
+  // partition's '#' in another's hole, a wall inside a partition's box: what LayoutRules refuses); `accepted` says
+  // whether the rules take the layout: no piece's cells or holes on another's, no wall on an edge inside a box
+  const solidAt = new Set(),
     items = []
   const place = (d, f) => {
     const def = Catalog.get(d),
       fp = Catalog.footprint(def, f)
     for (let tries = 0; tries < 30; tries++) {
       const [x, y] = S.cells[int(S.cells.length)]
-      let ok = true
-      for (let cx = x; ok && cx < x + fp.w; cx++)
-        for (let cy = y; ok && cy < y + fp.h; cy++)
-          ok = on(cx, cy) && !taken.has(cx + ',' + cy) &&
-            !(cy > y && edges.has(`${cx},${cy},n`)) && !(cx > x && edges.has(`${cx},${cy},w`))
-      if (!ok) continue
-      for (let cx = x; cx < x + fp.w; cx++) for (let cy = y; cy < y + fp.h; cy++) taken.add(cx + ',' + cy)
+      if (!fp.cells.every(([dx, dy]) => on(x + dx, y + dy) && !solidAt.has(x + dx + ',' + (y + dy)))) continue
+      for (const [dx, dy] of fp.cells) solidAt.add(x + dx + ',' + (y + dy))
       const it = { id: d + '.' + items.length, d, x, y, ...(f ? { f: 1 } : {}) }
       return items.push({ it, def })
     }
   }
   for (let k = 1 + int(4); k > 0; k--) place('partition', int(2))
   for (let k = int(4); k > 0; k--) place('pot', 0)
+  const boxCells = new Map()
+  let accepted = true
+  for (const { it, def } of items) {
+    const fp = Catalog.footprint(def, it.f)
+    for (let cx = it.x; cx < it.x + fp.w; cx++)
+      for (let cy = it.y; cy < it.y + fp.h; cy++) {
+        const k = cx + ',' + cy
+        if (boxCells.has(k)) accepted = false
+        boxCells.set(k, it.id)
+        if ((cy > it.y && edges.has(`${cx},${cy},n`)) || (cx > it.x && edges.has(`${cx},${cy},w`))) accepted = false
+      }
+  }
   const shell = BuildShell.make({ layout: { floors: S.d.floors, walls }, items: [], grid: S.grid }),
     g = S.grid
   g.flags.fill(0)
   for (const [x, y] of S.cells) g.flags[g.idx(x, y)] = BuildGrid.FLOOR | BuildGrid.PERSON
+  for (const { it, def } of items)
+    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) g.flags[g.idx(it.x + dx, it.y + dy)] &= ~BuildGrid.PERSON
   const holes = []
   for (const { it, def } of items) {
-    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) g.flags[g.idx(it.x + dx, it.y + dy)] &= ~BuildGrid.PERSON
     const fp = Catalog.footprint(def, it.f),
       solid = new Set(fp.cells.map(([dx, dy]) => dx + ',' + dy))
     for (let dx = 0; dx < fp.w; dx++)
-      for (let dy = 0; dy < fp.h; dy++) if (!solid.has(dx + ',' + dy)) holes.push([it.x + dx, it.y + dy, it.id])
+      for (let dy = 0; dy < fp.h; dy++)
+        if (!solid.has(dx + ',' + dy) && g.flags[g.idx(it.x + dx, it.y + dy)] & BuildGrid.PERSON)
+          holes.push([it.x + dx, it.y + dy, it.id])
   }
-  return { S, items, shell, holes }
+  return { S, items, walls, shell, holes, accepted }
 }
 
 test('random shells (L, U, two) with inner walls and partitions: no issue, pairs in order, actors in slot', () => {
@@ -628,11 +644,27 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
     holePts = 0,
     parts = 0,
     rimRuns = 0
-  const child = {}
-  for (let l = 0; l < LAYOUTS; l++) {
-    const { S, items, shell, holes } = shapeLayout(),
+  const child = {},
+    refused = { layouts: 0, ruled: 0 }
+  // LAYOUTS layouts the rules take, and the ones they refuse on the way
+  for (let l = 0, made = 0; l < LAYOUTS; made++) {
+    const { S, items, walls, shell, holes, accepted } = shapeLayout(),
       g = S.grid,
       draw = BuildOrder.make({ items, shell, segs: [], grid: g, legacyZ: BuildOrder.legacyZ(items) })
+    // now and then: the rules say the same (fit.overlap or fit.edge exactly when not accepted)
+    if (made % 100 === 0) {
+      const d = { ...S.d, walls, items: items.map(p => p.it) },
+        fit = LayoutRules.check(d, LayoutBuild.build(d, { own: true })).filter(i => /^fit\.(overlap|edge)$/.test(i.code))
+      assert.equal(fit.length === 0, accepted, `${S.name} #${l}: ${JSON.stringify(fit)}`)
+      refused.ruled++
+    }
+    if (!accepted) {
+      // refused by the rules: the build's safety net may report it, the property is not asked of it
+      refused.layouts++
+      for (const is of draw.issues) refused[is.code] = (refused[is.code] || 0) + 1
+      continue
+    }
+    l++
     assert.deepEqual(draw.issues, [], `${S.name} #${l}`)
     assert.equal(new Set(draw.nodes.map(n => n.id)).size, draw.nodes.length, 'each node once')
     draw.nodes.forEach((n, i) => assert.equal(draw.pos.get(n.id), i))
@@ -669,6 +701,25 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
   }
   assert.deepEqual(child, {})
   console.log(`${LAYOUTS} shell layouts: ${pairs} ordered pairs, ${parts} parts, ${rimRuns} rim runs, ${pts} actor ` +
-    `points (${holePts} in holes): ${(performance.now() - t0).toFixed(0)} ms`)
-  assert.ok(pts >= POINTS && holePts > POINTS / 5)
+    `points (${holePts} in holes); refused by the rules ${JSON.stringify(refused)}: ` +
+    `${(performance.now() - t0).toFixed(0)} ms`)
+  assert.ok(pts >= POINTS && holePts > POINTS / 5, `${pts} points, ${holePts} in holes`)
+  assert.ok(refused['order.parts'] > 0, 'the safety net reports some refused layout')
+})
+
+// Fix round 1: a piece drawn as parts goes as a whole (what is behind any part before all of them); what the rules
+// refuse and still reaches the build (a pot in the partition's hole: behind its second part, in front of its first)
+// is reported as order.parts.
+test('a partition goes as a whole; a pot forced into its hole is order.parts', () => {
+  const wall = { e: '12,12,w', n: 2, k: 'wall', st: 'white' },
+    turned = LayoutBuild.build({ ...openRoom([{ id: 'p', d: 'partition', x: 12, y: 10, f: 1 }]), walls: [wall] },
+      { own: true }),
+    at = id => turned.draw.pos.get(id)
+  // the wall along x = 12 below y 12 is behind the second part [12, 12, 14, 13] only: before both
+  assert.ok(at('wall:12,12,w') < at('p#0') && at('p#0') < at('p#1'))
+  assert.deepEqual(turned.draw.issues, [])
+  const potted = LayoutBuild.build(openRoom([{ id: 'p', d: 'partition', x: 12, y: 10 },
+    { id: 'q', d: 'pot', x: 13, y: 11 }]), { own: true })
+  assert.deepEqual(potted.draw.issues, [{ code: 'order.parts', id: 'p', by: 'q', cells: [[14, 11]] }])
+  assert.ok(potted.issues.some(i => i.code === 'order.parts' && /q drawn over a part of p/.test(i.why)))
 })

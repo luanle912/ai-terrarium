@@ -31,8 +31,10 @@
 //                items exactly where the default places them (same id, d, x, y, f and nudge as in
 //                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass; moved, either
 //                is checked. fits() also checks the ghost's own ways in and spots against what stands (check()
-//                finds the same on the item standing there)
-//   fit.edge     no two neighbouring cells of a footprint with a wall, a glass wall, a planter or a door between them
+//                finds the same on the item standing there). A piece drawn as parts (Catalog.parts: a mask with '.'
+//                cells and no parts of its own) takes its holes ('.' cells inside its box) as well: people walk them,
+//                nothing else stands there (its art, drawn whole at its first part, would be painted over)
+//   fit.edge     no wall, glass wall, planter or door on an edge inside the footprint's box (its holes' too)
 //   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
 //                within the first host's slots and free (a piece with no slot holds the slot nearest its place)
@@ -48,6 +50,8 @@
 //   build.failed (pending) what the build could not build as asked (built.issues)
 //   order.cycle  (pending) a ring in the drawing order
 //   order.inside (warn) a cell walked over inside a block's drawing (build-order.js)
+//   order.parts  (warn) something drawn between a piece's first part and a later one, behind that one (build-order.js:
+//                its art, drawn whole at the first part, is painted over); the fit rules above keep it from happening
 //   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
 //                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
 //                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).
@@ -88,6 +92,7 @@ const RULES = Object.freeze({
   'build.failed': 'pending',
   'order.cycle': 'pending',
   'order.inside': 'warn',
+  'order.parts': 'warn',
   'warn.unreached': 'warn',
   'warn.noDesk': 'warn',
   'warn.eventHidden': 'warn',
@@ -117,6 +122,24 @@ function feet(def, f) {
   const k = def.id + (f ? '|1' : '|0');
   let v = FEET.get(k);
   if (!v) FEET.set(k, (v = Catalog.footprint(def, f)));
+  return v;
+}
+// The cells a piece takes against others (fit.overlap): its footprint's, and for a piece drawn as parts its holes
+// too, as 'h' (made once).
+const BODY = new Map();
+function body(def, f) {
+  const k = def.id + (f ? '|1' : '|0');
+  let v = BODY.get(k);
+  if (v) return v;
+  const fp = feet(def, f);
+  v = fp.cells;
+  if (!def.parts && Catalog.parts(def, f)) {
+    const has = new Set(fp.cells.map(([dx, dy]) => dx * 64 + dy));
+    v = fp.cells.slice();
+    for (let dy = 0; dy < fp.h; dy++)
+      for (let dx = 0; dx < fp.w; dx++) if (!has.has(dx * 64 + dy)) v.push([dx, dy, 'h']);
+  }
+  BODY.set(k, v);
   return v;
 }
 // An edge as a number: 'x,y,n' | 'x,y,w' (coordinates within ±256).
@@ -175,7 +198,7 @@ function makeCtx(built) {
     const map = SOLID.has(def.layer) ? occ : def.layer === 'flat' ? flat : null;
     if (map) {
       const dflt = asDefault(it);
-      for (const [dx, dy, ch] of feet(def, it.f).cells) {
+      for (const [dx, dy, ch] of map === occ ? body(def, it.f) : feet(def, it.f).cells) {
         const i = idx(it.x + dx, it.y + dy);
         if (i < 0) continue;
         if (!map.has(i)) map.set(i, []);
@@ -337,10 +360,12 @@ function place(built, c, it, def, before, other, out, ghost = false) {
     z = anchor >= 0 && ground[anchor] === G_FLOOR ? built.legacy.FLOOR_Z : 0;
   if (!LayoutFrame.fits(built.frame, boxOf(built.frame, it.x, it.y, fp.w, fp.h, z, def.height)))
     out.push(issue('fit.frame', id, [[it.x, it.y]]));
-  const cut = edgeCuts(c, it, cells);
+  const cut = edgeCuts(c, it, fp);
   if (cut.length) out.push(issue('fit.edge', id, cut));
-  const hit = overlaps(c, it, def, cells, before);
-  if (ghost) hit.cells.push(...keptHit(c, it, def));
+  const hit = overlaps(c, it, def, body(def, it.f), before);
+  // (a spot in the ghost's own hole is met by both)
+  if (ghost)
+    for (const q of keptHit(c, it, def)) if (!hit.cells.some(r => r[0] === q[0] && r[1] === q[1])) hit.cells.push(q);
   if (hit.cells.length) out.push(issue('fit.overlap', id, hit.cells, { with: hit.with }));
 }
 const at = (it, [dx, dy]) => [it.x + dx, it.y + dy];
@@ -352,17 +377,16 @@ function groundOk(want, k, shore) {
   if (want === 'shore') return k === G_GRASS && shore === 1;
   return false;
 }
-// The neighbouring pairs of the footprint's cells a wall edge parts: the first cell of each.
-function edgeCuts(c, it, cells) {
+// The edges inside the footprint's box (between two of its box's cells) a wall stands on: the first cell of each.
+function edgeCuts(c, it, fp) {
   const out = [];
-  if (cells.length < 2) return out;
-  const has = new Set(cells.map(([dx, dy]) => dx * 64 + dy));
-  for (const [dx, dy] of cells) {
-    const x = it.x + dx,
-      y = it.y + dy;
-    if (has.has((dx + 1) * 64 + dy) && c.edges.has(edgeNo(x + 1, y, 1))) out.push([x, y]);
-    else if (has.has(dx * 64 + dy + 1) && c.edges.has(edgeNo(x, y + 1, 0))) out.push([x, y]);
-  }
+  for (let dy = 0; dy < fp.h; dy++)
+    for (let dx = 0; dx < fp.w; dx++) {
+      const x = it.x + dx,
+        y = it.y + dy;
+      if (dx + 1 < fp.w && c.edges.has(edgeNo(x + 1, y, 1))) out.push([x, y]);
+      else if (dy + 1 < fp.h && c.edges.has(edgeNo(x, y + 1, 0))) out.push([x, y]);
+    }
   return out;
 }
 // The default's own items where it places them, as signatures (made once): id, d, x, y, f, nudge.
@@ -398,7 +422,8 @@ function overlaps(c, it, def, cells, before) {
     let bad = false;
     for (const e of map.get(i) || []) {
       if (!before(e) || (dflt && e.dflt)) continue;
-      if (!solid || ch === '#' || e.ch === '#') {
+      // (a piece's hole, 'h', takes any other cell)
+      if (!solid || ch === '#' || e.ch === '#' || ch === 'h' || e.ch === 'h') {
         bad = true;
         if (!out.with.includes(e.p.it.id)) out.with.push(e.p.it.id);
       }
@@ -472,6 +497,7 @@ function check(doc, built, { before = null } = {}) {
   for (const b of built.issues) {
     if (b.code === 'order.cycle') out.push(issue('order.cycle', null, null, { ids: b.ids }));
     else if (b.code === 'order.inside') out.push(issue('order.inside', b.id, b.cell ? [b.cell] : null));
+    else if (b.code === 'order.parts') out.push(issue('order.parts', b.id, b.cells, { by: b.by }));
     else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
   }
   if (!doc.items.some(it => Catalog.get(it.d)?.limit === 'desk')) out.push(issue('warn.noDesk', null));
