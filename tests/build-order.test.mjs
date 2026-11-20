@@ -169,15 +169,11 @@ function randomLayout() {
 //                    [cx - cy - 1, cx - cy + 1] the slot reads: the actor stands at the cell's side edge
 //   behind fraction  a node whose solid is wholly behind the point but not the whole cell: a part's or a block
 //                    tile's fractional rectangle ends inside the actor's cell
-//   front fraction   drawn before the actor though wholly in front of the point: its solid's front edge lies inside
-//                    the actor's cell (a fractional rectangle), so it is not wholly in front of the cell
-//   front smoke#7    the smoking corner's back pergola post (a tile 0.12 x 0.12 at the pad's (1, 1)): the pergola
-//                    tile drawn after it (today's z, Z + 2.1 after Z + 2.08) takes the trough's '#' column clipped to
-//                    its beams ([X + 0.9, X + 1] x [Y, Y + 1.1]) as its solid, behind the cell (X + 1, Y), so an
-//                    actor there comes after both, past the post in front of it (the ruling's clip; see the report)
+//                    (110 of them the smoking corner's pergola: drawn above people, its solid is its own
+//                    rectangle, whose front beam ends at Y + 1.1, inside the bench row's cells)
 // Nothing else: no walkable cell inside a node has solid both ways (order.inside), no child's own rectangle is out of
 // order with a root (CHILD), no other kind of miss.
-const MISSES = { 'front fraction': 31, 'behind edge': 23, 'behind fraction': 24, 'front smoke#7': 6 }
+const MISSES = { 'behind fraction': 114, 'behind edge': 18 }
 const INSIDE = {}
 const CHILD = {}
 
@@ -234,7 +230,7 @@ test('random valid layouts: the nodes are a permutation, every ordered pair draw
         if (!wrong) continue
         const edge = !(cx - cy - 1 < c1 && c0 < cx - cy + 1),
           frac = sd === 'behind' ? !cellBehind(n, cx, cy) : !n.solid.some(s => s[0] >= cx + 1 || s[1] >= cy + 1)
-        tally(miss, `${sd} ${edge ? 'edge' : frac ? 'fraction' : n.id === 'smoke#7' ? n.id : 'OTHER ' + n.id}`)
+        tally(miss, `${sd} ${edge ? 'edge' : frac ? 'fraction' : 'OTHER ' + n.id}`)
       }
     }
   }

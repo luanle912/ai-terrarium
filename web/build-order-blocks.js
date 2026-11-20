@@ -3,7 +3,9 @@
 // the smoking corner (smokingItems, web/office-draw-smoking.js) push
 // many entries each, one per wall tile, stall, fitting, so people sort between them. Each is a node here: { z, r } in
 // the order and with the z those loops push, r the rectangle [x0, y0, x1, y1] of what the entry draws (its boxes'
-// footprint on the floor). Pure: the layouts come from the blocks' own logic, on the item's rectangle.
+// footprint on the floor), high: true for what is drawn above people (the pergola's beams), whose solid is its own
+// rectangle, not the block's '#' cells under it. Pure: the layouts come from the blocks' own logic, on the item's
+// rectangle.
 import { RestroomLogic } from './restroom-logic.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { PantryItems } from './pantry-items.js';
@@ -20,7 +22,7 @@ function restroom({ it, def }) {
     X1 = L.x1,
     F = L.front,
     out = [],
-    push = (z, r) => out.push({ z, r });
+    push = (z, r) => out.push({ z, r, high: false });
   // the room walls, a tile at a time; the urinal screens; the front wall between the doorways; the east wall's tiles
   for (const [wx, wt] of [
     [L.walls.pantry.x, L.walls.pantry.t],
@@ -73,7 +75,7 @@ function smoking({ it, def }) {
     Y = S.y,
     Z = X + Y,
     out = [],
-    push = (z, r) => out.push({ z, r });
+    push = (z, r, high = false) => out.push({ z, r, high });
   // the pavers, the trough a tile at a time, the bench, the pergola's two front posts, its back post with the vine,
   // its beams, the ash bin, the extinguisher by the entrance, the sign
   push(-1, box(X, Y, 4, 4));
@@ -82,7 +84,7 @@ function smoking({ it, def }) {
   push(Z + 2, box(X + 1.3, Y + 0.06, 2.5, 0.56));
   for (const x of [1.0, 3.83]) push(X + x + Y + 0.12, box(X + x, Y, 0.12, 0.12));
   push(Z + 2.08, box(X + 1.0, Y + 1.0, 0.12, 0.12));
-  push(Z + 2.1, box(X + 0.9, Y, 3.15, 1.1));
+  push(Z + 2.1, box(X + 0.9, Y, 3.15, 1.1), true);
   push(Z + 4.1, box(X + 2.15, Y + 1.45, 0.26, 0.26));
   push(Z + 4.05, [X + 0.06, Y + 2.9, X + 0.32, Y + 3.8]);
   push(Z + 5.85, [X + 1.75, Y + 3.7, X + 2.4, Y + 3.78]);

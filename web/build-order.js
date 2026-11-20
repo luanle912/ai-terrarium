@@ -147,12 +147,12 @@ function rimNodes(floors, edges, ins) {
 function itemNodes(p, z, r) {
   const { it, def } = p,
     o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },
-    part = (k, rect, pz, pr) =>
-      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect) });
+    part = (k, rect, pz, pr, high) =>
+      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: high ? [rect] : solidOf(p, rect) });
   // a tile's rectangle is kept inside the block's footprint (the pergola's beams and the east wall reach past it)
   const [w, h] = def.size,
     clip = ([a, b, c, d]) => [Math.max(a, it.x), Math.max(b, it.y), Math.min(c, it.x + w), Math.min(d, it.y + h)];
-  if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100));
+  if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100, t.high));
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {
       const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
