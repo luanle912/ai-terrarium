@@ -5,11 +5,10 @@ import { P, lerpHex, mix } from './office-scene.js';
 import { shade, vacantTheme } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
-import { memoScene } from './scene-hooks.js';
-// Each pantry piece's prop index (web/prop-use.js), worked out once per scene, and one options object reused for every
-// piece (drawing is synchronous), so the pieces read o.night and o.use without an object per piece per frame.
-const propOf = memoScene(() => PropUse.layoutProps(PantryItems.LAYOUT)),
-  PO = { night: false, use: 0 };
+import { sceneItems } from './office-draw-items.js';
+// One options object reused for every piece (drawing is synchronous), so the pieces read o.night and o.use without an
+// object per piece per frame.
+const PO = { night: false, use: 0 };
 mixin(
   ClaudeOffice,
   class {
@@ -99,27 +98,23 @@ mixin(
         PI = PantryItems;
       if (!PI) return;
       const isNight = Light.night(df),
-        lit = this.propLit || PropUse.DARK,
-        PROP_OF = propOf();
-      const Z = PI.depths(PI.LAYOUT);
-      PI.LAYOUT.forEach(([name, rx, ry, rz], i) => {
-        const it = PI.I[name];
-        if (!it) return;
-        const ox = 20 + rx,
-          oy = ry;
+        lit = this.propLit || PropUse.DARK;
+      // the scene's pantry pieces (web/office-draw-items.js), each at its item's place, sorted by today's depth rule
+      for (const { name, it, ox, oy, rz, z, light } of sceneItems().pantry) {
+        if (!it) continue;
         items.push({
-          z: Z[i],
+          z,
           f: () => {
             const [sx, sy] = P(ox, oy);
             const k = PI.kit(ctx, sx, sy - rz);
             if (!it.flat && !it.wall && name !== 'pendant' && rz === 0 && name !== 'planter')
               k.shadow(0, 0, it.size[0], it.size[1], 0.22);
             PO.night = isNight;
-            PO.use = PROP_OF[i] >= 0 ? lit[PROP_OF[i]] : 0;
+            PO.use = light >= 0 ? lit[light] : 0;
             it.draw(k, t, PO);
           },
         });
-      });
+      }
     }
 
     drawDesk(G, d, i) {

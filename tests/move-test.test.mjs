@@ -1,0 +1,230 @@
+// The move test (docs/specs/2026-11-20-island-builder-design.md §5.3; docs/plans/2026-11-20-island-builder-gd1-plan.md
+// Task 7 step 5): the default layout built with every item of one kind moved (+2, +1) cells must draw those items,
+// through the live page's own drawing loops, exactly as the default draws them shifted (+16, +24) px. A kind that
+// passes may be moved by the editor (its definition movable); one that fails is listed in FAILS with why (mostly a
+// painter that reads its tile: the phase-0 painter audit, docs/specs/2026-11-20-island-builder-painters.md) and left
+// for phase 2. The lists are checked both ways, so a kind that starts passing, or stops, fails here.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { loadWeb } from './web.mjs'
+import { loadI18n } from './load-i18n.mjs'
+
+loadI18n('vi')
+globalThis.React ??= { createElement: () => null, Component: class {} }
+
+// A canvas context that writes down what it is told in device pixels: the transform is followed (translate, scale,
+// setTransform, save, restore), every point argument mapped through it and rounded to 1e-6.
+function recorder() {
+  const ops = []
+  let m = [1, 0, 0, 1, 0, 0]
+  const stack = []
+  const pt = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]].map(v => Math.round(v * 1e6) / 1e6)
+  const PTS = {
+    moveTo: [0], lineTo: [0], rect: [0], fillRect: [0], strokeRect: [0], clearRect: [0], arc: [0], ellipse: [0],
+    arcTo: [0, 2], quadraticCurveTo: [0, 2], bezierCurveTo: [0, 2, 4], fillText: [1], strokeText: [1],
+    createLinearGradient: [0, 2], createRadialGradient: [0, 3],
+  }
+  const state = { canvas: { width: 64, height: 64 }, globalAlpha: 1 }
+  const own = {
+    save: () => stack.push(m.slice()),
+    restore: () => (m = stack.pop() || [1, 0, 0, 1, 0, 0]),
+    translate: (x, y) => (m = [m[0], m[1], m[2], m[3], ...pt(x, y)]),
+    scale: (sx, sy) => (m = [m[0] * sx, m[1] * sx, m[2] * sy, m[3] * sy, m[4], m[5]]),
+    setTransform: (a, b, c, d, e, f) => (m = [a, b, c, d, e, f]),
+    resetTransform: () => (m = [1, 0, 0, 1, 0, 0]),
+    measureText: s => ({ width: String(s).length * 5 }),
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData: (img, x, y) => {
+      let hsh = 0
+      for (const v of img.data) hsh = (Math.imul(hsh, 31) + v) | 0
+      ops.push('putImageData(' + hsh + ',' + pt(x, y) + ')')
+    },
+    ops,
+    origin: (x, y) => (m = [1, 0, 0, 1, x, y]),
+  }
+  const grad = name => ({ addColorStop: (o, c) => ops.push(name + '.stop ' + o + ' ' + c) })
+  return new Proxy(state, {
+    get(t, k) {
+      if (k in own) return own[k]
+      if (k in t) return t[k]
+      return (...a) => {
+        const args = a.map(v => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : typeof v === 'object' ? 'obj' : v))
+        if (k === 'drawImage') {
+          const at = a.length === 9 ? 5 : 1
+          args.splice(at, 2, ...pt(a[at], a[at + 1]))
+        } else for (const i of PTS[k] || []) args.splice(i, 2, ...pt(a[i], a[i + 1]))
+        ops.push(k + '(' + args.join(',') + ')')
+        if (k.startsWith('create') && k.endsWith('Gradient')) return grad(k)
+        if (k === 'createPattern') return {}
+      }
+    },
+    set(t, k, v) {
+      t[k] = v
+      ops.push(k + '=' + (typeof v === 'object' ? 'obj' : v))
+      return true
+    },
+  })
+}
+let sprites = []
+globalThis.document ??= {
+  documentElement: {},
+  addEventListener() {},
+  createElement: () => {
+    const ctx = recorder(), cv = { width: 0, height: 0, getContext: () => ctx, ctx }
+    sprites.push(cv)
+    return cv
+  },
+}
+
+const S = loadWeb('office-scene')
+const { ClaudeOffice } = loadWeb('office')
+for (const f of ['office-draw', 'office-draw-furniture', 'office-draw-doghouse']) loadWeb(f)
+const { sceneItems } = loadWeb('office-draw-items')
+const { drawOfficePot, drawOfficeShelf } = loadWeb('office-draw-fixtures')
+const { officeG } = loadWeb('office-util')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutDefault } = loadWeb('layout-default')
+const { renderProps, bakeTools } = loadWeb('sky-island')
+const { painter, drawRock, drawMushroom } = loadWeb('island-art')
+const { AssetsStage } = loadWeb('assets-stage')
+
+const D = LayoutDefault.make()
+const T = 1.5
+const th = S.THEMES.day
+// The island's pieces read the season (blossoms, bare twigs, firs, snow on top): each drawn under all of these.
+const ENVS = [
+  { light: 'day' },
+  { light: 'day', season: 'spring' },
+  { light: 'day', season: 'autumn' },
+  { light: 'night', snow: true, event: 'christmas' },
+].map(o => ({ ...AssetsStage.envOf(o), block: { W: 27, H: 14 } }))
+// The default built with every item whose definition is `def` (a test of the id) moved by (dx, dy), adopted.
+function adoptMoved(isKind, dx = 2, dy = 1) {
+  const d = structuredClone(D)
+  for (const it of d.items) if (isKind(it.d)) Object.assign(it, { x: it.x + dx, y: it.y + dy })
+  const b = LayoutBuild.build(d)
+  S.adopt(b.legacy)
+  return b
+}
+const office = () => Object.assign(Object.create(ClaudeOffice.prototype), { agents: [], dogs: [], propLit: null })
+
+// What the page's loop for that kind draws, in device px: the default's drawn on a canvas whose origin is moved
+// (+16, +24), the moved one's on a plain canvas.
+function officeDraw(isKind, run) {
+  const go = (moved, shift) => {
+    adoptMoved(isKind, moved ? 2 : 0, moved ? 1 : 0)
+    const ctx = recorder()
+    ctx.origin(...shift)
+    const items = []
+    run(ctx, items)
+    items.forEach(it => it.f())
+    return { ops: ctx.ops, z: items.map(it => Math.round(it.z * 1e9) / 1e9) }
+  }
+  // the depth it is sorted by moves with it: x + y, three more
+  const want = go(false, [16, 24])
+  return { want: { ...want, z: want.z.map(z => Math.round((z + 3) * 1e9) / 1e9) }, got: go(true, [0, 0]) }
+}
+const G = ctx => Object.assign(officeG(ctx, S.P, th), { ctx, th, t: T, df: 1 })
+const LOOPS = {
+  desk: (ctx, items) => office().deskItems(G(ctx), items),
+  pot: (ctx, items) => {
+    const { box, rect } = G(ctx)
+    sceneItems().pots.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }))
+  },
+  shelf: (ctx, items) => {
+    const { box } = G(ctx)
+    sceneItems().shelves.forEach(({ z }) => items.push({ z, f: () => drawOfficeShelf(box, th) }))
+  },
+  pantry: (ctx, items) => office().pantryItems(G(ctx), items),
+  kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
+}
+const KIND = {
+  desk: id => id === 'desk',
+  pot: id => id === 'pot',
+  shelf: id => id === 'shelf',
+  pantry: id => id.startsWith('pantry.'),
+  kennel: id => id === 'block.kennel',
+  tree: id => id === 'tree',
+  bush: id => id === 'bush',
+  rock: id => id === 'rock',
+  mushroom: id => id === 'mushroom',
+  lamp: id => id === 'lamp',
+  bench: id => id === 'bench',
+}
+// The island's sprites (renderProps, the trees, bushes, lamps and the bench) of one kind: each moved (+16, +24) px, its
+// picture the same.
+function propsDraw(kind) {
+  const go = moved => {
+    const b = adoptMoved(KIND[kind], moved ? 2 : 0, moved ? 1 : 0)
+    const own = pick(b.island, kind)
+    return ENVS.flatMap(env => renderProps(b.island, b.frame, 1, env))
+      .filter(p => !!p.tree === (kind === 'tree') && own.some(c => c.x === p.x && c.y === p.y))
+      .map(p => ({ at: [p.dx + (moved ? 0 : 16), p.dy + (moved ? 0 : 24)], z: p.z + (moved ? 0 : 3), ops: p.img.ctx.ops }))
+  }
+  return { want: go(false), got: go(true) }
+}
+const pick = (I, kind) =>
+  kind === 'lamp' ? I.lamps : kind === 'bench' ? [I.rest.bench] : I.decor.filter(d => d.kind === kind)
+// The lawn's low decor (renderIsland's loop): each rock or mushroom by its painter, on the island's bake projection.
+function lowDraw(kind) {
+  const draw = { rock: drawRock, mushroom: drawMushroom }[kind]
+  const go = (moved, shift) => {
+    const b = adoptMoved(KIND[kind], moved ? 2 : 0, moved ? 1 : 0)
+    const ctx = recorder()
+    ctx.origin(...shift)
+    for (const env of ENVS) {
+      const { P, C } = bakeTools(b.frame, env)
+      for (const d of b.island.decor) if (d.kind === kind) draw(painter(ctx, P), P, C, d)
+    }
+    return { ops: ctx.ops }
+  }
+  return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
+}
+const DRAW = {
+  ...Object.fromEntries(Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k])])),
+  ...Object.fromEntries(['tree', 'bush', 'lamp', 'bench'].map(k => [k, () => propsDraw(k)])),
+  rock: () => lowDraw('rock'),
+  mushroom: () => lowDraw('mushroom'),
+}
+
+// The kinds that fail, each with why (phase 2 makes them pass, then moves them to MOVABLE).
+const FAILS = {
+  shelf: 'scene-pinned: drawOfficeShelf (web/office-draw-fixtures.js) draws SHELF[0] (office-instances.js), today\'s ' +
+    'place, whatever the item says; phase 2 hands it the item\'s cell',
+  pantry: 'the pieces draw where they are moved, but PantryItems.depths keys the rug (flat: 19), the wall band ' +
+    '(19.5 + rx / 100: fridge, cabinets, drinks cooler, wall cabinet, neon) and the planters (20 + ry / 100) by the ' +
+    'wall, not by x + y, so their depth does not follow a move; phase 2\'s draw order (spec 4.2) replaces it',
+  tree: 'reads hash(x, y) at its tile: spring blossoms, autumn and bare twigs, the Christmas firs (island-art-season.js ' +
+    'drawSeasonTree); and the holiday trees are chosen by position (SeasonIsland.holidayTrees); needs the shape cell ' +
+    's and P\' (spec 3.3)',
+  bush: 'reads hash(x, y) at its tile: size and berries (island-art.js drawBush); needs s and P\'',
+  rock: 'reads hash(x, y) at its tile: its size (island-art.js drawRock); needs s and P\'',
+  mushroom: 'reads hash(x, y) at its tile: colour, one or two caps (island-art.js drawMushroom); needs s and P\'',
+}
+// The kinds that pass: their definitions may be marked movable.
+const MOVABLE = ['desk', 'pot', 'kennel', 'lamp', 'bench']
+
+const results = {}
+for (const kind of Object.keys(DRAW)) {
+  sprites = []
+  const { want, got } = DRAW[kind]()
+  let why = null
+  try {
+    assert.deepStrictEqual(got, want)
+  } catch (e) {
+    const a = JSON.stringify(want), b = JSON.stringify(got)
+    let i = 0
+    while (i < a.length && a[i] === b[i]) i++
+    why = `${a.length} / ${b.length} chars, first difference at ${i}: ${a.slice(Math.max(0, i - 60), i + 60)} | ${b.slice(Math.max(0, i - 60), i + 60)}`
+  }
+  results[kind] = why
+}
+S.adopt(LayoutBuild.build(D).legacy)
+for (const [k, why] of Object.entries(results)) if (!why !== MOVABLE.includes(k)) console.log(k, why || 'passes')
+
+test('the move test: the kinds that pass are MOVABLE, the others FAILS with why', () => {
+  const pass = Object.keys(results).filter(k => !results[k])
+  assert.deepEqual(pass, MOVABLE)
+  assert.deepEqual(Object.keys(results).filter(k => results[k]), Object.keys(FAILS))
+})

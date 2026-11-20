@@ -5,7 +5,8 @@
 //   rev     { all, land, shell, items, nav }: this build's number (phase 1 bumps every part on every build)
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
-//   items   [{ it, def }]: the document's items with their catalogue definitions, in document order; byId by item id
+//   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
+//           index of the device light each lights (props.light, -1 for none); byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js)
@@ -189,6 +190,8 @@ function build(layout, { events } = {}) {
   for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
   for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
   const { spots, idle } = BuildSpots.spots(items, { SMOKE, WC, island: ISLAND, eventIdle: places.EVENT_IDLE });
+  const props = BuildSpots.props(items);
+  for (const p of items) p.light = props.light(p.it.id);
   const rev = ++REV;
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
@@ -209,7 +212,7 @@ function build(layout, { events } = {}) {
     byId: new Map(items.map(p => [p.it.id, p])),
     seats: BuildSpots.seats(items),
     spots,
-    props: BuildSpots.props(items),
+    props,
     issues,
     legacy,
   };

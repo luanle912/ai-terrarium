@@ -6,8 +6,7 @@ import { SnowLogic } from './snow-logic.js';
 import { IslandLife } from './island-life.js';
 import { IslandSeasonLife } from './island-season-life.js';
 import { SeasonIsland } from './season-island.js';
-import { PropUse } from './prop-use.js';
-import { EXIT, POTS, WINDOWS } from './office-instances.js';
+import { EXIT, WINDOWS } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import {
@@ -41,6 +40,7 @@ import { Paint } from './paint.js';
 import { Light } from './light.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
 import { drawOfficeClock, drawOfficePot, drawOfficeShelf, drawOfficeStairs } from './office-draw-fixtures.js';
+import { sceneItems } from './office-draw-items.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
 const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
@@ -539,15 +539,7 @@ mixin(
         );
         ctx.globalAlpha = 1;
       });
-      {
-        const OD = OfficeDecor,
-          lit = this.propLit || PropUse.DARK;
-        DESKS.forEach((d, i) => {
-          const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent),
-            on = lit[PropUse.deskProp(i)] ?? 0; // DARK is as long as today's 16 desks
-          OD.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it => items.push(it));
-        });
-      }
+      this.deskItems(G, items);
       {
         const own = this.colOwners();
         SEGS.forEach(sg =>
@@ -561,8 +553,12 @@ mixin(
       this.xmasItems(G, items);
       this.restroomItems(G, items, snow);
       this.dressItems(G, items);
-      POTS.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }));
-      items.push({ z: 9, f: () => drawOfficeShelf(box, th) });
+      {
+        const S = sceneItems();
+        S.pots.forEach(({ x, y }) => items.push({ z: x + y, f: () => drawOfficePot(box, rect, th, x, y) }));
+        // the shelf draws today's (SHELF, web/office-draw-fixtures.js: scene-pinned)
+        S.shelves.forEach(({ z }) => items.push({ z, f: () => drawOfficeShelf(box, th) }));
+      }
 
       for (const d of this.dogs) if (!backOf(d)) items.push({ z: d.x + d.y, f: () => this.drawDog(G, d, t, dfB, snB) });
       this.critterItems(G, items, false, dfB);

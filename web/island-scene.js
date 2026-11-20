@@ -40,6 +40,7 @@ export const SCENE_METHODS = [
   'drawSeg',
   'drawPlanter',
   'pantryItems',
+  'deskItems',
   'drawDesk',
   'actArms',
   'drawPerson',
