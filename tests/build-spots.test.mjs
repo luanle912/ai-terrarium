@@ -141,9 +141,12 @@ test('the dogs\' den: the default\'s is the fixture\'s; a tree on the den point 
   assert.equal(b.legacy.DOG_PLACES.den.length, 3)
 })
 
-test('a flight of stairs off today\'s place is reported: the land keeps today\'s', () => {
+// GĐ3 Task 1: a flight elsewhere is no longer reported (stairs.anchor is gone): the shell's stairs follow the item.
+test('a flight of stairs off today\'s place is no issue: the shell\'s stairs follow the item', () => {
   const b = edit(d => { item(d, 'stairs.east').y += 1 })
-  assert.deepEqual(b.issues.map(i => [i.code, i.id]), [['stairs.anchor', 'stairs.east']])
+  assert.deepEqual(b.issues.map(i => [i.code, i.id]), [])
+  assert.deepEqual(b.legacy.STAIRS[0], { side: 'east', x: 27, y: 8, len: 2 })
+  assert.deepEqual(b.shell.stairs[0].top, ['27,8,w', '27,9,w'])
 })
 
 test('two builds share nothing the scene can reach (a module holding the old one reads nothing of the new)', () => {

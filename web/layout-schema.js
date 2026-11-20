@@ -15,13 +15,15 @@
 //
 // The document, every list optional but items:
 //   v: 1, size: 's' | 'm' | 'l'
-//   floors   [{ y, x, n, st, lv }]  a run of n cells along x from (x, y); st a floor style; lv 0 flat, 1 raised (8 px)
+//   floors   [{ y, x, n, st, lv, c? }]  a run of n cells along x from (x, y); st a floor style; lv 0 flat, 1 raised
+//            (8 px); c the style's colour (an index into its colour axis, a whole number >= 0; absent: the first)
 //   paths    [{ id, k: 'tiles', y, x, n, st }]  a run of path cells drawn by the user
 //            [{ id, k: 'trail', pts: [[x, y], ...] }]  today's garden path: a rounded line, removed whole, never edited
 //            k is any name (a newer kind passes unchecked, as a wall's k does); tiles and trail are checked
 //   cover    [{ x, y, k }]  the low cover (flowers): not blocking, not counted against the limits
-//   walls    [{ e, n, k, st?, open? }]  a straight run of n edges from edge e ('x,y,n' runs along +x, 'x,y,w'
+//   walls    [{ e, n, k, st?, c?, open? }]  a straight run of n edges from edge e ('x,y,n' runs along +x, 'x,y,w'
 //            along +y); k 'wall' | 'low' | 'planter' (any name passes); st its style (absent: the kind's own look);
+//            c its colour, as a floor's;
 //            open: 'door' a hole in the run, each of its edges filled by exactly one door item (d 'door.*') hanging on
 //            it, and every door item hangs on such an edge: one door, one record (the item; the wall only has the
 //            hole). People leave the island by the edge of the door.exit item.
@@ -100,9 +102,13 @@ const edge = (c, v, p) => {
 };
 const point = v => pair(isNum)(v) && v.every(inRange);
 
+// A colour: an index into a style's colour axis (Catalog.FLOOR_COLORS, WALL_COLORS), a whole number >= 0.
+const colourOf = v => isInt(v) && v >= 0;
+
 function floor(c, e, p) {
   run(c, e, p);
   c.want(e.lv === 0 || e.lv === 1, p + '.lv', 'is not 0 or 1');
+  c.opt(e, 'c', colourOf, p, 'is not a colour index (a whole number >= 0)');
 }
 
 function path(c, e, p) {
@@ -129,6 +135,7 @@ function wall(c, e, p) {
   length(c, e.n, ok ? (e.e.endsWith(',n') ? x : y) : null, p + '.n', 'edges');
   c.want(isStr(e.k), p + '.k', 'is not a wall kind');
   c.opt(e, 'st', isStr, p, 'is not a style name');
+  c.opt(e, 'c', colourOf, p, 'is not a colour index (a whole number >= 0)');
   c.opt(e, 'open', v => v === 'door', p, "is not 'door'");
 }
 

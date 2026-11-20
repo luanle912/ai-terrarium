@@ -14,11 +14,17 @@
 //           cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
 //   rev     { all, land, shell, items, nav }: the build's numbers, by part: land stays the same from build to build
 //           while the size and the scenery items (their definitions and places) do, so a bake of the land (web/
-//           sky-render.js) keyed by it can be kept; every other part, and all, is new on every build.
+//           sky-render.js) keyed by it can be kept; shell likewise while the floors, the paths and the cover do
+//           (BuildShell.key: what of the shell goes into the island's bake; the walls and what hangs on them are
+//           nodes, not baked); every other part, and all, is new on every build.
 //           LayoutBuild.revOf(scene) is rev.all of the build whose legacy view (or Built) the scene is; any other
 //           scene (a SceneWire copy, one read from a file) gets a number of its own below zero, once
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
+//   shell   the buildings, their levels, walls by edge, wall strips, rims, faces, stairs, doors and ground
+//           (web/build-shell.js); buildings is shell.buildings. legacy STAIRS is its stairs (without id and top), DOOR
+//           the EXIT door's (else the first door's, else the landing's: BuildLand.LANDING), W and H the box from the
+//           origin of DOOR's building (0 in none), DOORS (not enumerable) its doors
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
 //           index of the device light each lights (props.light, -1 for none); byId by item id
@@ -54,6 +60,7 @@ import './catalog-scenery.js';
 import './catalog-event.js';
 import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
+import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
 import { LayoutDefault } from './layout-default.js';
 import { BuildSpots } from './build-spots.js';
@@ -71,6 +78,8 @@ const TW = 16,
 let REV = 0;
 // the land's number by what it is made from (landKey): one per size and scenery
 const LANDS = new Map();
+// the shell's number by what of it goes into the island's bake (BuildShell.key): one per floors, paths and cover
+const SHELLS = new Map();
 // a Built -> the generated land it was made on (BuildLand.make's base), for a later build with { prev } (weakly)
 const BASES = new WeakMap();
 // a legacy view built here -> its build's rev; any other scene (a copy, one read from a file) -> a number of its own,
@@ -164,16 +173,19 @@ function zoner({ boxes, pantryX, W, H }) {
   };
 }
 
-// The way in: the EXIT door item on its opening, a person stepping in from 0.9 of a tile outside it.
-function doorOf(items, issues) {
-  const p = items.find(q => q.def.id === 'door.exit');
-  if (!p) {
-    issues.push({ code: 'door.missing', id: null, why: "no EXIT door: today's way in stands in" });
-    return null;
-  }
-  const [x, y] = p.it.at.split(',').slice(0, 2).map(Number),
-    u = p.it.u || 0;
-  return p.it.at.endsWith(',w') ? { tile: [x, y], pt: [x - 0.9, y + u] } : { tile: [x, y], pt: [x + u, y - 0.9] };
+// The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
+// in from a tenth of a tile outside the edge); with no door at all the island's landing (BuildLand.LANDING).
+function doorOf(doors, landing) {
+  const d = doors.find(q => q.d === 'door.exit') || doors[0];
+  if (d) return { tile: [...d.inner], pt: [...d.pt] };
+  return { tile: [...landing], pt: [landing[0] + 0.5, landing[1] + 0.5] };
+}
+// Legacy W, H, for the readers not moved onto the shell yet: the box from the origin of the building the way in is in,
+// 0 x 0 when it is in none.
+function boxOf(shell, grid, [x, y]) {
+  const i = grid.idx(x, y),
+    b = i >= 0 ? shell.bld[i] : -1;
+  return b < 0 ? { W: 0, H: 0 } : { W: shell.buildings[b].box[2], H: shell.buildings[b].box[3] };
 }
 
 // Blocks whose ground their own logic works out (web/build-spots.js: SMOKE, WC, DOG_HOUSES, BEARS), not their masks.
@@ -276,27 +288,31 @@ function build(layout, { events, own = false, prev = null } = {}) {
     lk = landKey(layout.size, items),
     same = prev && prev.rev && LANDS.has(lk) && LANDS.get(lk) === prev.rev.land;
   const land = BuildLand.make(layout, items, issues, own, (same && BASES.get(prev)) || null),
-    { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = land;
+    { FLOOR_Z, ISLAND, HOLIDAY } = land;
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
   // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
   // cell's middle, and the walls' outer faces are set back from the cells' edge.
   const WALL_REACH = Math.floor((WALL + 3 + FLOOR_Z) / (2 * TH)),
     DRAW_REACH = WALL_REACH + 1;
-  const shell = shellOf(layout.walls, W, H),
-    DOOR = doorOf(items, issues) || { tile: [0, 7], pt: [-0.9, 7] };
-  const desks = items.filter(p => p.def.limit === 'desk'),
-    DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
   // The blocks (the smoking corner, the restroom, the kennels, the igloo), each by its own logic on its item's
   // rectangle; the smoking corner's pad is entered only through its entrance. In the user's own document a smoking
   // corner, an igloo (and a bench, BuildLand) it does not hold is not there (SMOKE NO_SMOKE, no bears); the default
   // gets the land's own.
   const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, own),
     { SMOKE, WC, DOG_HOUSES } = blocks;
-  SMOKE.shut.forEach(e => shell.EDGE.add(e));
-  // Where people may stand: the walking grid over the island, read back as today's sets.
+  // Where people may stand: the walking grid over the island, read back as today's sets. The shell over it: the
+  // buildings, their walls by edge, stairs and doors (web/build-shell.js); legacy STAIRS, DOOR, W and H from it.
   const grid = BuildGrid.make(ISLAND.bounds),
     solid = items.flatMap(p => solidOf(p, own));
+  const SHELL = BuildShell.make({ layout, items, grid, wc: WC }),
+    STAIRS = SHELL.stairs.map(({ side, x, y, len }) => ({ side, x, y, len })),
+    DOOR = doorOf(SHELL.doors, BuildLand.LANDING[layout.size]),
+    { W, H } = boxOf(SHELL, grid, DOOR.tile);
+  const shell = shellOf(layout.walls, W, H);
+  SMOKE.shut.forEach(e => shell.EDGE.add(e));
+  const desks = items.filter(p => p.def.limit === 'desk'),
+    DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
   // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground in the default (by
   // name: its items are not in the document): nobody walks over them, and the dogs and critters keep off the
   // cathedral. A user's own document takes only what its own event items' masks take (solid, above).
@@ -351,8 +367,10 @@ function build(layout, { events, own = false, prev = null } = {}) {
       why: d.ids ? `a ring in the drawing order: ${d.ids}` : `a walkable cell in ${d.id}`,
       ...d,
     });
-  const rev = ++REV;
+  const rev = ++REV,
+    sk = BuildShell.key(layout);
   if (!LANDS.has(lk)) LANDS.set(lk, rev);
+  if (!SHELLS.has(sk)) SHELLS.set(sk, rev);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
@@ -369,6 +387,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'zoning', { value: shell.zoning });
   // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
+  // every door on its edge (BuildShell's doors; DOOR above is the way in among them)
+  Object.defineProperty(legacy, 'DOORS', { value: SHELL.doors });
   // what people hold across layouts (web/office-rebuilt.js): each idle spot's key, and where the deskless stand
   Object.defineProperty(legacy, 'spotKeys', { value: spots.map(s => s.key) });
   Object.defineProperty(legacy, 'stand', { value: stand });
@@ -381,13 +401,15 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'critters', { value: critters });
   Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
-  const revs = { all: rev, land: LANDS.get(lk), shell: rev, items: rev, nav: rev };
+  const revs = { all: rev, land: LANDS.get(lk), shell: SHELLS.get(sk), items: rev, nav: rev };
   REVS.set(legacy, revs);
   const built = {
     rev: revs,
     frame: { ...frame },
     island: ISLAND,
     holiday: HOLIDAY,
+    shell: SHELL,
+    buildings: SHELL.buildings,
     zones: shell.boxes,
     zoneAt: zoner(shell.zoning),
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),

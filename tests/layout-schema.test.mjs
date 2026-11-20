@@ -219,3 +219,15 @@ test('holiday only on a tree, and only true or false', () => {
   hasPath(doc({ items: [item({ holiday: true })] }), 'items[0].holiday')
   hasPath(doc({ items: [{ id: 'b', d: 'bush', x: 30, y: 2, holiday: false }] }), 'items[0].holiday')
 })
+
+// GĐ3 Task 1: a floor and a wall may name their colour, an index into their style's colour axis.
+test('c on a floor or a wall is optional, a whole number >= 0', () => {
+  const floor = c => ({ y: 0, x: 0, n: 2, st: 'tile', lv: 0, c })
+  const wall = c => ({ e: '0,0,n', n: 2, k: 'wall', st: 'brick', c })
+  assert.equal(LayoutSchema.clean(doc({ floors: [floor(0), floor(2)], walls: [wall(1)] })).ok, true)
+  assert.equal(LayoutSchema.clean(doc({ floors: [{ y: 0, x: 0, n: 2, st: 'tile', lv: 0 }] })).ok, true)
+  for (const bad of [-1, 1.5, '1', null]) {
+    hasPath(doc({ floors: [floor(bad)] }), 'floors[0].c')
+    hasPath(doc({ walls: [wall(bad)] }), 'walls[0].c')
+  }
+})
