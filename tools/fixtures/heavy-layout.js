@@ -13,7 +13,10 @@
 //     holds them, so they stand while the event is on and December's frames draw them);
 //   - 16 desks: a lattice of 2 x 2 desks at a 3-cell pitch on the lawn south of the office (the first 16 anchors, row
 //     by row, whose four cells are free): the office on the grass, a cell of lawn between desks and between rows;
-//   - indoors (INDOOR, TOPS below): the office's floor filled, each definition to its max;
+//   - indoors (INDOOR, TOPS below): the office's floor filled, each definition to its max where there is room, in
+//     two passes: the dining tables first, then the eight glass partitions on fixed cells (PARTITIONS, GĐ3 Task 5,
+//     C13), then the rest. No placement of eight partitions leaves the floor room for the second kitchen island and
+//     every office pot plant: those two stay under their max (1 of 2 and 2 of 8; tests/heavy-layout.test.mjs);
 //   - on the lawn: benches and zone signs to their max, lamps to their limit, the plant group to its limit (trees and
 //     bushes), then rocks up to the total, on the lawn's free cells (LAWN_WALK of a build with and without the
 //     Christmas event, so the fixture holds under both, off the garden paths and the footprints of what the default
@@ -67,8 +70,8 @@ function deskBlock(free) {
 }
 
 // `kinds` spread evenly over n slots, in a fixed order: kind j's q cells at ceil((i + .5) * n / q), the next free slot
-// when taken.
-function spread(counts, n) {
+// when taken. Exported for tools/fixtures/town-layout.js.
+export function spread(counts, n) {
   const out = new Array(n).fill(null);
   for (const [kind, q] of counts)
     for (let i = 0; i < q; i++) {
@@ -81,9 +84,10 @@ function spread(counts, n) {
 
 // What goes indoors, on the office floor, in this order (the larger first), each up to its definition's max less what
 // the default has (Catalog.maxOf): the pantry's and the office's furniture. A piece that blocks the way (block 'mask')
-// is placed only where every seat, the door and the restroom stay reached (with the big tree standing). Not the
-// partition: its L leaves walkable cells inside its drawing (an order.inside issue of the build wherever it stands
-// in the open), and the build must take heavy() with no issue.
+// is placed only where every seat, the door and the restroom stay reached (with the big tree standing). The dining
+// tables go first (DINING): placed after the partitions they would find no room left at all. The partition is not in
+// the list: its eight stand on PARTITIONS.
+const DINING = ['table.dining'];
 const INDOOR = [
   'pantry.island',
   'table.pantry',
@@ -91,7 +95,6 @@ const INDOOR = [
   'pantry.sofa',
   'pantry.cabinet',
   'bookshelf',
-  'table.dining',
   'coffee-bar',
   'pantry.booth',
   'pantry.cafetable',
@@ -115,6 +118,20 @@ const INDOOR = [
 ];
 // The counter-top pieces, onto the new cabinets' slots (x, y the slot's cell, on + slot), up to their max.
 const TOPS = ['pantry.espresso', 'pantry.grinder', 'pantry.microwave', 'pantry.sink'];
+// The eight glass partitions (Catalog.maxOf), placed after the dining tables and before the rest of INDOOR: found by
+// search over every place LayoutRules.fits takes on that floor (their 3 x 2 boxes apart and off every other item's,
+// every seat, door, the restroom and the spots still reached), the set that leaves the rest of INDOOR the most room.
+// Since GĐ3 Task 4 the partition's two holes are walked and kept free (holes: 'front'), so the build draws it whole.
+const PARTITIONS = [
+  [8, 2],
+  [5, 6],
+  [13, 6],
+  [16, 6],
+  [8, 8],
+  [21, 8],
+  [24, 8],
+  [8, 11],
+];
 const TOTAL = Catalog.LIMITS.total;
 
 const countOf = (doc, d) => doc.items.filter(it => it.d === d).length;
@@ -161,10 +178,17 @@ function reachedAll(base, blocked, extra = []) {
 // cabinets (TOPS): every one passes LayoutRules.fits on the base build, and its whole rectangle (size, '.' cells too)
 // lies on cells no other item's rectangle takes (what stands, what hangs from the ceiling): overlapping rectangles may
 // make a ring in the drawing order (order.cycle), which the rules leave pending. What lies flat keeps off what lies
-// flat only.
-function indoor(doc, base) {
+// flat only. A counter-top piece goes on the first free slot whose spots are reached. Exported for
+// tools/fixtures/town-layout.js: opts.box [x0, y0, x1, y1] the anchors tried (x1, y1 past the last; the office floor,
+// legacy W x H, by default), opts.count(d) how many more of d to place (by default up to its max, a plant up to the
+// plant group's room too), the tops' counts as well; opts.tops the counter-top pieces (TOPS by default), opts.keep
+// cells [x, y] left free (a way in).
+export function indoor(doc, base, list = INDOOR, opts = {}) {
   const g = base.grid,
     { W, H } = base.legacy,
+    [X0, Y0, X1, Y1] = opts.box || [0, 0, W, H],
+    count =
+      opts.count || (d => (Catalog.get(d).limit === 'plant' ? Math.min(room(doc, d), plantRoom(doc)) : room(doc, d))),
     taken = new Uint8Array(g.w * g.h), // a cell of an item's rectangle (stand, block, low, ceiling)
     flat = new Uint8Array(g.w * g.h),
     blocked = new Uint8Array(g.w * g.h),
@@ -181,6 +205,7 @@ function indoor(doc, base) {
     if (def.layer === 'flat') box.forEach(i => (flat[i] = 1));
     else if (['stand', 'block', 'low', 'ceiling'].includes(def.layer)) box.forEach(i => (taken[i] = 1));
   }
+  for (const [x, y] of opts.keep || []) if (g.idx(x, y) >= 0) taken[g.idx(x, y)] = 1;
   // where people stand to use what stands (the spots) is left free, and stays reached
   const reach = LayoutReach.of(base),
     spotCells = [];
@@ -190,11 +215,11 @@ function indoor(doc, base) {
     taken[i] = 1;
     if (LayoutReach.ok(base, reach, sp.tile)) spotCells.push(sp.tile);
   }
-  for (const d of INDOOR) {
+  for (const d of list) {
     const def = Catalog.get(d);
-    let n = def.limit === 'plant' ? Math.min(room(doc, d), plantRoom(doc)) : room(doc, d);
-    for (let y = 0; y < H && n > 0; y++)
-      for (let x = 0; x < W && n > 0; x++) {
+    let n = count(d);
+    for (let y = Y0; y < Y1 && n > 0; y++)
+      for (let x = X0; x < X1 && n > 0; x++) {
         if (!ok(LayoutRules.fits(base, { d, x, y }))) continue;
         const cells = Catalog.footprint(def, 0).cells.map(([dx, dy, ch]) => [g.idx(x + dx, y + dy), ch]);
         const box = rect(def, x, y),
@@ -218,12 +243,20 @@ function indoor(doc, base) {
       }
   }
   const slots = cabinets.flatMap(c => [0, 1].map(slot => ({ ...c, slot })));
-  for (const d of TOPS) {
+  // a piece goes on the first slot whose spots (where people stand to use it) are reached
+  const reached = (def, x, y) => {
+    const mine = def.spots.map(sp => [x + sp.tile[0], y + sp.tile[1]]);
+    return mine.every(([a, b]) => g.idx(a, b) >= 0 && !blocked[g.idx(a, b)]) && reachedAll(base, blocked, mine);
+  };
+  for (const d of opts.tops || TOPS) {
     const def = Catalog.get(d);
-    for (let n = room(doc, d); n > 0 && slots.length; n--) {
+    for (let n = count(d); n > 0 && slots.length; n--) {
       // a two-cell piece (the sink) takes a cabinet's first slot, both cells
-      const k =
-        def.size[0] > 1 ? slots.findIndex(s => s.slot === 0 && slots.some(t => t.id === s.id && t.slot === 1)) : 0;
+      const k = slots.findIndex(
+        s =>
+          (def.size[0] === 1 || (s.slot === 0 && slots.some(t => t.id === s.id && t.slot === 1))) &&
+          reached(def, s.x + s.slot, s.y),
+      );
       if (k < 0) break;
       const s = slots[k];
       slots.splice(k, 1);
@@ -244,6 +277,8 @@ function make() {
   const nDesks = doc.items.filter(it => it.d === 'desk').length;
   for (const it of LayoutDefault.eventItems('christmas')) doc.items.push({ ...it });
   desks.forEach(([x, y], i) => doc.items.push({ id: 'desk.' + (nDesks + i), d: 'desk', x, y }));
+  indoor(doc, LayoutBuild.build(doc, { own: true, events: ['christmas'] }), DINING);
+  for (const [x, y] of PARTITIONS) doc.items.push({ id: `partition.${x}.${y}`, d: 'partition', x, y });
   indoor(doc, LayoutBuild.build(doc, { own: true, events: ['christmas'] }));
   // the lawn: benches, zone signs and lamps to their max, the plant group to its limit (trees and bushes), then rocks
   // up to the total
@@ -292,21 +327,23 @@ const lines = doc => {
 };
 
 // The eval for tools/perf-frame.mjs (--eval @tools/fixtures/heavy-eval.js, the page loaded with ?debug): a plain script
-// run in the page, the document inline, 32 simulated agents.
-export function evalSource() {
-  return `// GENERATED by node tools/fixtures/heavy-layout.js from heavy() (tests/heavy-layout.test.mjs checks it).
-// perf-frame.mjs --eval @tools/fixtures/heavy-eval.js, with --url http://localhost:<port>/?debug (useLayout is only
+// run in the page, the document inline, 32 simulated agents. evalOf(doc, name) is any fixture's (town-layout.js too).
+export function evalOf(doc, name) {
+  const from = `node tools/fixtures/${name}-layout.js from ${name}()`;
+  return `// GENERATED by ${from} (tests/${name}-layout.test.mjs checks it).
+// perf-frame.mjs --eval @tools/fixtures/${name}-eval.js, with --url http://localhost:<port>/?debug (useLayout is only
 // there with ?debug). A plain script, not a module: the await sits in an async function whose promise it returns.
 (async () => {
-  const doc = ${lines(heavy())};
+  const doc = ${lines(doc)};
   if (!window.__office || !__office.useLayout) throw new Error('load the page with ?debug');
   __office.useLayout(doc);
   __office.setState({ dataSource: 'sim', agentCount: 32 });
   await new Promise(r => setTimeout(r, 4000));
-  return 'heavy layout shown, 32 agents';
+  return '${name} layout shown, 32 agents';
 })()
 `;
 }
+export const evalSource = () => evalOf(heavy(), 'heavy');
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
   writeFileSync(new URL('./heavy-eval.js', import.meta.url), evalSource());

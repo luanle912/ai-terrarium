@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { town } from '../tools/fixtures/town-layout.js'
 import { steady, timed } from './timing.mjs'
 import { SHAPES, doc } from './fixtures/shell-shapes.mjs'
 
@@ -489,6 +490,16 @@ test('make stays a build-time step: under 2 ms on the default and 10 ms on the h
     `(${HB.draw.nodes.length} nodes)`)
   assert.ok(dg.ok, `default ${dg.said}`)
   assert.ok(hg.ok, `heavy ${hg.said}`)
+})
+
+// The town (tools/fixtures/town-layout.js, GD3 Task 5): four buildings' wall strips, rims and partitions besides its
+// items, as the page builds it (the user's own); make() under 10 ms there too, read the same way.
+test('make stays a build-time step on the town: under 10 ms (median of 9)', () => {
+  const TB = LayoutBuild.build(town(), { own: true })
+  assert.deepEqual(TB.draw.issues, [], 'town')
+  const g = steady(timed(() => BuildOrder.make(input(TB.items, TB))), 10)
+  console.log(`make: town ${g.ms.toFixed(2)} ms (${TB.draw.nodes.length} nodes)`)
+  assert.ok(g.ok, `town ${g.said}`)
 })
 
 // A piece hung on a wall is drawn after its wall's strip and after what stands against that wall where their columns

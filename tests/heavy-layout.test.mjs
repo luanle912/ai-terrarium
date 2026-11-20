@@ -66,8 +66,25 @@ test('it is the same document every time, under 40 KB', () => {
 });
 
 test('the build takes it whole: no issues, with and without the Christmas event', () => {
-  assert.deepEqual(LayoutBuild.build(heavy()).issues, []);
-  assert.deepEqual(LayoutBuild.build(heavy(), { events: ['christmas'] }).issues, []);
+  for (const opts of [{}, { events: ['christmas'] }, { own: true }, { own: true, events: ['christmas'] }]) {
+    const built = LayoutBuild.build(heavy(), opts);
+    assert.deepEqual(built.issues, [], JSON.stringify(opts));
+    assert.deepEqual(built.draw.issues, [], JSON.stringify(opts));
+  }
+});
+
+// GĐ3 Task 5 (C13): eight glass partitions stand on the office floor, each drawn as its two parts with nothing in its
+// holes: the draw order puts no piece between them (order.parts) and no walked cell inside one (order.inside).
+test('eight partitions stand on the office floor, and the draw takes them whole', () => {
+  const doc = heavy(),
+    parts = doc.items.filter(it => it.d === 'partition');
+  assert.equal(parts.length, 8);
+  const built = LayoutBuild.build(doc, { own: true, events: ['christmas'] });
+  for (const it of parts)
+    for (const [dx, dy] of Catalog.footprint(Catalog.get('partition'), it.f).cells)
+      assert.ok(built.grid.has(`${it.x + dx},${it.y + dy}`, 16), `${it.id} off the office floor`);
+  const codes = built.draw.issues.map(i => i.code);
+  assert.ok(!codes.includes('order.parts') && !codes.includes('order.inside'), codes.join());
 });
 
 test('every added item stands on its own free cell', () => {
@@ -135,7 +152,9 @@ test('every definition at its own max where there is room, and it draws twice th
   for (const it of doc.items) n[it.d] = (n[it.d] || 0) + 1;
   for (const [d, k] of Object.entries(n)) assert.ok(k <= Catalog.maxOf(d), `${d}: ${k}`);
   // under their max: what the plant group (120), the lamp group (20) or the total (400) leaves no room for, what hangs
-  // on a wall (the editor places none yet) and the partition (above)
+  // on a wall (the editor places none yet), and what the eight partitions (GĐ3 Task 5, C13) take the office floor's
+  // room from: the second kitchen island and the office's pot plants (no placement of eight partitions leaves room
+  // for both: tools/fixtures/heavy-layout.js PARTITIONS)
   const under = Object.keys(n)
     .filter(d => n[d] < Catalog.maxOf(d))
     .sort();
@@ -144,14 +163,16 @@ test('every definition at its own max where there is room, and it draws twice th
     'bush',
     'clock',
     'mushroom',
+    'pantry.island',
     'pantry.neon',
     'pantry.wallcab',
+    'plants',
     'pot',
     'rock',
     'tree',
     'wall.window',
   ]);
-  assert.ok(!n.partition);
+  assert.equal(n.partition, Catalog.maxOf('partition'));
   for (const d of ['desk', 'bench', 'pantry.stool', 'pantry.cabinet', 'table.dining', 'sign.zone', 'block.kennel'])
     assert.equal(n[d], Catalog.maxOf(d), d);
   const at = '2026-07-20T12:00:00',

@@ -316,7 +316,7 @@ bookshelves, rugs, pendants...: `INDOOR` in the file; each blocking piece only w
 restroom and every spot stay reached), rocks to fill the total, `critters { dogs: 3, bears: 2, birds: true }`; 25 KB
 of JSON; the same document every call (tests/heavy-layout.test.mjs). Under their max: what the plant, lamp or total
 limits leave no room for, the wall pieces (the editor places none yet) and the partition (its L leaves walkable cells
-inside its drawing). The rules (web/layout-rules.js) find nothing to reject or mend in it and every seat is reached.
+inside its drawing; since GĐ3 Task 5 eight of them stand on the office floor, below). The rules (web/layout-rules.js) find nothing to reject or mend in it and every seat is reached.
 
 **Heavy per frame (GĐ2 Task 10).** Phase 1's fixture added 162 rocks, which lie in the lawn's bake and cost a frame
 nothing. Page canvas calls p50 and frame ms p50 / p95 (perf-frame, 32 simulated agents, one server and one headless
@@ -558,3 +558,51 @@ The diff images show people at other desks and spots (their monitors lit or dark
 walls' 1 px lines; every 0-agent scene and 24 Dec 21:00 with 16 agents (0.084 %) are within the tolerance, the ruled
 planter rects as in Task 3. hashes.json now also keeps each prop sprite's place in the bake (`places`, B16), so a
 sprite that only moved fails its own image; a base recorded before (golden-base-gd1, golden-base-gd2) skips that.
+
+## Island builder phase 3 (2026-11-21)
+
+### GĐ3 Task 5: partitions in the heavy fixture, and the town
+
+**heavy() with eight partitions (C13).** Since Task 4 a partition is drawn as its two parts and its two holes are
+walked and kept free, so heavy() now holds all eight (`PARTITIONS` in tools/fixtures/heavy-layout.js): the dining
+tables are placed first, then the partitions on cells found by search (every 3 x 2 box apart from the others and from
+every item's, every seat, door, spot and the restroom still reached), then the rest of `INDOOR`. The office floor has
+no room left for all of it: no placement of eight partitions leaves room for the second kitchen island and all eight
+office pot plants (now 1 of 2 and 2 of 8, under their max; the lawn's trees make up the plant group). Still 400
+items counted, no build or draw issue, nothing for the rules to reject or mend, 32 seats reached.
+
+Canvas calls of one frame in node (`node tests/heavy-calls.mjs`, 0 / 16 agents), eac8c4d against this fixture: 20 Jul
+12:00 97,821 / 100,386 → 97,574 / 100,503; 20 Dec 12:00 99,344 / 102,137 → 99,091 / 101,847 (the default's
+unchanged: 48,209 / 50,997 and 49,528 / 52,364).
+
+In the page (perf-frame, `/?debug`, `heavy-eval.js`, 32 simulated agents; two servers, eac8c4d and this branch, a
+throwaway HOME, one headless Chrome, stopped by PID; three rounds, base first; load 2.0–3.7). ms p50 / p95, calls p50:
+
+| Round | Scene | eac8c4d | this branch |
+|---|---|---|---|
+| 1 | 20 Jul 12:00 | 6.9 / 7.7, 30,278 | 6.7 / 7.7, 28,799 |
+| 1 | 20 Dec 21:00 | 7.3 / 8.2, 31,703 | 7.3 / 8.0, 30,267 |
+| 2 | 20 Jul 12:00 | 7.0 / 7.7, 30,342 | 6.8 / 7.5, 28,900 |
+| 2 | 20 Dec 21:00 | 7.4 / 8.2, 31,744 | 7.3 / 8.1, 30,275 |
+| 3 | 20 Jul 12:00 | 7.0 / 7.7, 30,253 | 6.8 / 7.5, 28,862 |
+| 3 | 20 Dec 21:00 | 7.3 / 8.1, 31,714 | 7.3 / 8.0, 30,290 |
+
+The new baseline of heavy(): 20 Jul 12:00 p50 6.8 ms, p95 7.5, 28,862 calls; 20 Dec 21:00 p50 7.3, p95 8.0, 30,275
+calls (medians of the three), about 1,450 calls fewer than before (the second kitchen island and six pot plants gone,
+the partitions drawn as two parts each); GC 0.7–0.8 %, no page errors. (Measured just before one grinder moved to a
+cabinet slot whose spot is reached, `indoor()`'s tops rule; the node calls above are the same either way.) In node (median of nine after two warm-ups,
+load ~2–3): `LayoutBuild.build(heavy(), { own: true })` 18.3 ms (eac8c4d 20.9), `BuildOrder.make` 3.3 ms (451 nodes;
+eac8c4d 3.0, 436), `LayoutRules.check` 0.41 ms.
+
+**The town** (`tools/fixtures/town-layout.js`, `town()`, node; `tools/fixtures/town-eval.js` for perf-frame): four
+buildings in the four corners of the blank medium island, A raised (two work zones split by a glass wall with a
+two-edge gap), B an L, C a U (raised, moved one cell west of the plan so it does not touch D), D the pantry with the
+toilet against it; 32 desks, 120 plants, 20 lamps, 3 kennels, a stone path of tiles joining them, three projects on
+their zones. Where the island has no more room: 324 items of 400, 2 partitions of 8 (the file's header says why). No
+build, draw or zone issue (tests/town-layout.test.mjs). In node: `LayoutBuild.build(town(), { own: true })` 18.0 ms,
+`BuildOrder.make` 2.1 ms (368 nodes; tests/build-order.test.mjs gates it at 10 ms), `BuildShell.make` +
+`BuildZones.make` 0.15 ms, `LayoutRules.check` 0.31 ms.
+
+> **town() in the page: TO BE MEASURED in GĐ3 Task 7** (the page loads door.plain / door.glass and draws the shell
+> from then on). perf-frame with `--eval @tools/fixtures/town-eval.js`, 20 Jul 12:00 and 20 Dec 21:00: ms p50 / p95,
+> calls p50 — _placeholder_.
