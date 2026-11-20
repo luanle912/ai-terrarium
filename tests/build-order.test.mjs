@@ -35,27 +35,20 @@ const input = (items, b = B, doc = DOC) => ({
   legacyZ: BuildOrder.legacyZ(items),
 })
 
-// Where the spec's slot may still draw an actor after a node in front of it. No wall end does (the brief allowed
-// listed wall-end pairs; the run finds none). The default's pantry pieces stand on overlapping rectangles (placed by
-// nudge, today's numbers), and a pair that overlaps has no order between its two: an actor south-east of one, behind
-// the other, can get a slot past the first. Those pairs, pinned here (the default must have exactly these), are the
-// only misses allowed; a layout of the editor's has no overlap (Task 10's rules).
-const OVERLAPS = [
-  ['pantry.planter.0', 'pantry.planter.1'],
-  ['pantry.pendant.0', 'pantry.stool.1'],
-  ['pantry.pendant.1', 'pantry.stool.3'],
-  ['pantry.cafetable.0', 'pantry.booth'],
-  ['pantry.planter.3', 'pantry.potplant.0'],
-  ['pantry.cafetable.1', 'pantry.booth'],
-  ['pantry.booth', 'pantry.cafetable.2'],
-]
-const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
-const MAY_MISS = new Set(OVERLAPS.flat())
-
 const roots = draw => draw.nodes.filter(n => !n.host)
 const colOf = n => {
   const w = n.tall ? 0.375 : 0
   return [n.x0 - n.y1 - n.over - w, n.x1 - n.y0 + n.over + w]
+}
+// where a node's last rider is drawn (the end of its block)
+const ends = draw => {
+  const end = new Map()
+  draw.nodes.forEach((n, i) => {
+    let r = n
+    while (r.host) r = r.host
+    end.set(r, i)
+  })
+  return end
 }
 // each child stands right after its host and the host's other children (its block is contiguous)
 function checkChildren(draw) {
@@ -70,17 +63,43 @@ function checkChildren(draw) {
     }
   })
 }
-function checkPairs(draw) {
+// Every pair of roots the graph orders (behind, or overlapping by (z, ins)) is drawn that way. A child's own rectangle
+// against the roots: tallied (CHILD below) by what rides what, as a child takes its host's place.
+function checkPairs(draw, child) {
   const r = roots(draw)
   let pairs = 0
   for (const a of r)
     for (const b of r)
-      if (a !== b && BuildOrder.behind(a, b)) {
+      if (a !== b && BuildOrder.precedes(a, b)) {
         pairs++
-        if (draw.pos.get(a.id) > draw.pos.get(b.id)) assert.fail(`${a.id} behind ${b.id} but drawn after it`)
+        if (draw.pos.get(a.id) > draw.pos.get(b.id)) assert.fail(`${a.id} before ${b.id} but drawn after it`)
       }
+  for (const c of draw.nodes) {
+    if (!c.host || c.kind === 'rim') continue
+    let h = c
+    while (h.host) h = h.host
+    for (const b of r)
+      if (b !== h && ((BuildOrder.behind(c, b) && draw.pos.get(c.id) > draw.pos.get(b.id)) ||
+        (BuildOrder.behind(b, c) && draw.pos.get(b.id) > draw.pos.get(c.id)))) {
+        const k = `${c.ref.def.id} on ${h.ref.def ? h.ref.def.id : h.kind} / ${b.kind}`
+        child[k] = (child[k] || 0) + 1
+      }
+  }
   return pairs
 }
+// The point P against a solid rectangle s: s wholly in front of it, wholly behind it.
+const front = (s, x, y) => (x <= s[0] || y <= s[1]) && !(s[2] <= x || s[3] <= y)
+const back = (s, x, y) => (s[2] <= x || s[3] <= y) && !(x <= s[0] || y <= s[1])
+// a node against an actor at (x, y), by its solid rectangles: 'front', 'behind', or null (neither, or inside it)
+function side(n, x, y) {
+  const f = n.solid.some(s => front(s, x, y)),
+    b = n.solid.some(s => back(s, x, y))
+  return f && !b ? 'front' : b && !f ? 'behind' : null
+}
+// the cell's own test (the slot's): solid wholly behind the cell (cx, cy), none wholly in front
+const cellBehind = (n, cx, cy) =>
+  n.solid.some(s => (s[2] <= cx || s[3] <= cy) && !(cx + 1 <= s[0] || cy + 1 <= s[1])) &&
+  !n.solid.some(s => (cx + 1 <= s[0] || cy + 1 <= s[1]) && !(s[2] <= cx || s[3] <= cy))
 
 // A random valid layout: the default with k items (1-60) of those that stand moved to free cells: on the walking
 // grid, under no other node's rectangle, crossed by no wall or partition. Their nudge goes (the editor's first move).
@@ -101,19 +120,23 @@ const crossed = ([x0, y0, x1, y1]) =>
   )
 const walkable = (x, y) => {
   const i = B.grid.idx(x, y)
-  return i >= 0 && (B.grid.flags[i] & (BuildGrid.PERSON | BuildGrid.FLOOR)) !== 0
+  return i >= 0 && (B.grid.flags[i] & BuildGrid.PERSON) !== 0
 }
 function randomLayout() {
   const items = B.items.slice(),
     z = BuildOrder.legacyZ(items),
     movable = []
+  // (not what a counter-top piece stands on: the piece keeps its own x, y)
+  const hosts = new Set(items.flatMap(p => p.it.on || []))
   items.forEach((p, i) => {
-    if (STANDS.has(p.def.layer) && !p.it.hide && !p.it.at && z(p) != null) movable.push(i)
+    if (STANDS.has(p.def.layer) && !p.it.hide && !p.it.at && z(p) != null && !hosts.has(p.it.id)) movable.push(i)
   })
-  const taken = new Set()
+  // how many rectangles take each cell (the default's pantry pieces overlap)
+  const taken = new Map()
   const mark = (p, v) => {
     const [x0, y0, x1, y1] = rectOf(p)
-    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) v ? taken.add(x + ',' + y) : taken.delete(x + ',' + y)
+    for (let x = x0; x < x1; x++)
+      for (let y = y0; y < y1; y++) taken.set(x + ',' + y, (taken.get(x + ',' + y) || 0) + (v ? 1 : -1))
   }
   for (const i of movable) mark(items[i], true)
   const k = 1 + int(60)
@@ -130,7 +153,7 @@ function randomLayout() {
       const r = rectOf(q)
       let free = !crossed(r)
       for (let cx = r[0]; free && cx < r[2]; cx++)
-        for (let cy = r[1]; free && cy < r[3]; cy++) free = walkable(cx, cy) && !taken.has(cx + ',' + cy)
+        for (let cy = r[1]; free && cy < r[3]; cy++) free = walkable(cx, cy) && !taken.get(cx + ',' + cy)
       if (free) {
         items[i] = q
         placed = true
@@ -141,58 +164,99 @@ function randomLayout() {
   return items
 }
 
-test('random valid layouts: the nodes are a permutation, every pair behind(A, B) draws A first, no cycle', () => {
+// The misses the property accepts, by kind, each counted (the seeded run gives exactly these; one more fails):
+//   behind edge      a node wholly behind the actor whose columns meet the actor's (12 px) but not the cell's window
+//                    [cx - cy - 1, cx - cy + 1] the slot reads: the actor stands at the cell's side edge
+//   behind fraction  a node whose solid is wholly behind the point but not the whole cell: a part's or a block
+//                    tile's fractional rectangle ends inside the actor's cell
+//   front fraction   drawn before the actor though wholly in front of the point: its solid's front edge lies inside
+//                    the actor's cell (a fractional rectangle), so it is not wholly in front of the cell
+//   front smoke#7    the smoking corner's back pergola post (a tile 0.12 x 0.12 at the pad's (1, 1)): the pergola
+//                    tile drawn after it (today's z, Z + 2.1 after Z + 2.08) takes the trough's '#' column clipped to
+//                    its beams ([X + 0.9, X + 1] x [Y, Y + 1.1]) as its solid, behind the cell (X + 1, Y), so an
+//                    actor there comes after both, past the post in front of it (the ruling's clip; see the report)
+// Nothing else: no walkable cell inside a node has solid both ways (order.inside), no child's own rectangle is out of
+// order with a root (CHILD), no other kind of miss.
+const MISSES = { 'front fraction': 31, 'behind edge': 23, 'behind fraction': 24, 'front smoke#7': 6 }
+const INSIDE = {}
+const CHILD = {}
+
+test('random valid layouts: the nodes are a permutation, every ordered pair drawn so, no cycle, actors in slot', () => {
   const t0 = performance.now()
   const points = POINTS / LAYOUTS
   let pairs = 0,
     pts = 0,
     moved = 0
-  const bad = new Map()
+  const miss = {},
+    inside = {},
+    child = {},
+    tally = (o, k) => (o[k] = (o[k] || 0) + 1)
   for (let l = 0; l < LAYOUTS; l++) {
     const items = randomLayout()
     moved += items.filter((p, i) => p !== B.items[i]).length
     const draw = BuildOrder.make(input(items))
-    assert.deepEqual(draw.issues, [], 'no cycle')
+    for (const is of draw.issues) {
+      assert.equal(is.code, 'order.inside', 'no cycle: ' + JSON.stringify(is))
+      tally(inside, draw.nodes[draw.pos.get(is.id)].ref.def.id)
+    }
     assert.equal(new Set(draw.nodes.map(n => n.id)).size, draw.nodes.length, 'each node once')
     draw.nodes.forEach((n, i) => assert.equal(draw.pos.get(n.id), i))
     checkChildren(draw)
-    pairs += checkPairs(draw)
-    // actor points on walkable cells: no node drawn before the actor stands wholly in front of it in its columns
-    const r = roots(draw)
+    pairs += checkPairs(draw, child)
+    // actor points: half on walkable cells, half on the walkable cells inside a node's rectangle that are not its
+    // solid (a desk's chair row, the smoking pad, the restroom's floor)
+    const r = roots(draw),
+      end = ends(draw),
+      within = r.filter(n => n.ref && n.ref.it && n.x1 > n.x0 && n.y1 > n.y0)
     for (let a = 0; a < points + (l % 2 ? 1 : 0) - 0.5; a++) {
-      let cx, cy
+      let x, y
       do {
-        cx = B.grid.x0 + int(B.grid.w)
-        cy = B.grid.y0 + int(B.grid.h)
-      } while (!walkable(cx, cy))
-      const x = cx + rnd(),
-        y = cy + rnd(),
+        if (a % 2) {
+          x = B.grid.x0 + rnd() * B.grid.w
+          y = B.grid.y0 + rnd() * B.grid.h
+        } else {
+          const n = within[int(within.length)]
+          x = n.x0 + rnd() * (n.x1 - n.x0)
+          y = n.y0 + rnd() * (n.y1 - n.y0)
+          if (n.solid.some(s => x >= s[0] && x < s[2] && y >= s[1] && y < s[3])) x = -1e9
+        }
+      } while (!walkable(Math.floor(x), Math.floor(y)))
+      const cx = Math.floor(x),
+        cy = Math.floor(y),
         c = x - y,
         slot = BuildOrder.actorSlot(draw, B.grid, x, y)
       pts++
       for (const n of r) {
-        const [c0, c1] = colOf(n)
-        const front = (x <= n.x0 || y <= n.y0) && !(n.x1 <= x || n.y1 <= y)
-        if (front && c - 0.375 < c1 && c0 < c + 0.375 && draw.pos.get(n.id) < slot) {
-          const key = n.kind + ' ' + n.id
-          bad.set(key, (bad.get(key) || 0) + 1)
-        }
+        const [c0, c1] = colOf(n),
+          sd = side(n, x, y)
+        if (!sd || !(c - 0.375 < c1 && c0 < c + 0.375)) continue
+        const wrong = sd === 'front' ? draw.pos.get(n.id) < slot : end.get(n) >= slot
+        if (!wrong) continue
+        const edge = !(cx - cy - 1 < c1 && c0 < cx - cy + 1),
+          frac = sd === 'behind' ? !cellBehind(n, cx, cy) : !n.solid.some(s => s[0] >= cx + 1 || s[1] >= cy + 1)
+        tally(miss, `${sd} ${edge ? 'edge' : frac ? 'fraction' : n.id === 'smoke#7' ? n.id : 'OTHER ' + n.id}`)
       }
     }
   }
   const ms = performance.now() - t0
   console.log(`${LAYOUTS} layouts (${moved} moves), ${pairs} ordered pairs, ${pts} actor points: ${ms.toFixed(0)} ms`)
-  const off = [...bad].filter(([k]) => !MAY_MISS.has(k.split(' ')[1]))
-  console.log('actor misses by node:', JSON.stringify([...bad]))
-  assert.deepEqual(off, [], 'only the overlapping pantry pieces')
+  console.log('misses', JSON.stringify(miss), 'inside', JSON.stringify(inside), 'children', JSON.stringify(child))
+  if (RUNS === 1) {
+    assert.deepEqual(miss, MISSES)
+    assert.deepEqual(inside, INSIDE)
+    assert.deepEqual(child, CHILD)
+  } else assert.ok(Object.keys(miss).every(k => !k.includes('OTHER')))
 })
 
-test("the default's overlapping rectangles are exactly the pantry pairs listed", () => {
+test("the default's overlapping rectangles keep today's order: the booth before the café tables", () => {
   const r = roots(B.draw),
-    got = []
-  for (let i = 0; i < r.length; i++)
-    for (let j = i + 1; j < r.length; j++) if (overlap(r[i], r[j])) got.push([r[i].id, r[j].id])
-  assert.deepEqual(got, OVERLAPS)
+    at = id => B.draw.pos.get(id)
+  for (const a of r)
+    for (const b of r)
+      if (a !== b && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 && (a.z - b.z || a.ins - b.ins) < 0)
+        assert.ok(at(a.id) < at(b.id), `${a.id} before ${b.id}`)
+  assert.ok(at('pantry.booth') < at('pantry.cafetable.0'))
+  assert.ok(at('pantry.booth') < at('pantry.cafetable.1'))
 })
 
 test('the island counter: a stool south of it draws after it, a pot north-west of it before it', () => {
@@ -207,10 +271,25 @@ test('the island counter: a stool south of it draws after it, a pot north-west o
   assert.ok(at('pot.0') < at('pantry.island#0'), 'the pot before the counter')
 })
 
-test('a counter-top piece stands right after its host: the espresso after the cabinet under it', () => {
+test('a counter-top piece rides the last drawn of its supports: the microwave after the cooler', () => {
   const draw = B.draw
   assert.equal(draw.pos.get('pantry.espresso'), draw.pos.get('pantry.cabinet.0#0') + 1)
   assert.equal(draw.nodes[draw.pos.get('pantry.espresso')].host.id, 'pantry.cabinet.0#0')
+  // on the cabinet and the drinks cooler, drawn after both
+  assert.equal(draw.nodes[draw.pos.get('pantry.microwave')].host.id, 'pantry.drinkfridge#0')
+  assert.equal(draw.pos.get('pantry.microwave'), draw.pos.get('pantry.drinkfridge#0') + 1)
+})
+
+test("walkable cells in a footprint: a desk's chair row and the smoking pad come after them", () => {
+  const draw = B.draw,
+    at = id => draw.pos.get(id)
+  for (const d of B.items.filter(p => p.def.id === 'desk'))
+    for (const dx of [0, 1])
+      assert.ok(BuildOrder.actorSlot(draw, B.grid, d.it.x + dx + 0.5, d.it.y + 1.5) > at(d.it.id), d.it.id)
+  // the pavers are under everyone on the pad
+  const s = B.byId.get('smoke').it
+  for (let x = s.x + 1; x < s.x + 4; x++)
+    for (let y = s.y; y < s.y + 4; y++) assert.ok(BuildOrder.actorSlot(draw, B.grid, x + 0.5, y + 0.5) > at('smoke#0'))
 })
 
 // The default: the priority only decides between nodes the pairs leave free. Each node drawn is the first by
@@ -221,7 +300,7 @@ test("the default: each node is the first by (legacyZ, insertion) of those free 
   const draw = B.draw,
     r = roots(draw),
     rank = (a, b) => a.z - b.z || a.ins - b.ins
-  const preds = new Map(r.map(b => [b, r.filter(a => BuildOrder.behind(a, b))]))
+  const preds = new Map(r.map(b => [b, r.filter(a => BuildOrder.precedes(a, b))]))
   const drawn = new Set(),
     seq = r.slice().sort((a, b) => draw.pos.get(a.id) - draw.pos.get(b.id))
   for (const n of seq) {
@@ -229,9 +308,25 @@ test("the default: each node is the first by (legacyZ, insertion) of those free 
     assert.equal(n.id, free[0].id, `at ${draw.pos.get(n.id)}`)
     drawn.add(n)
   }
-  let out = 0
-  for (const a of r) for (const b of r) if (rank(a, b) < 0 && draw.pos.get(a.id) > draw.pos.get(b.id)) out++
-  console.log(`default: ${r.length} roots, ${out} pairs drawn out of (legacyZ, insertion) order`)
+  // pairs drawn out of (legacyZ, insertion) order: bound (one reaches the other through the graph) or free
+  const n = r.length,
+    idx = new Map(r.map((a, i) => [a, i])),
+    reach = r.map(() => new Uint8Array(n))
+  for (const a of seq.slice().reverse()) {
+    const ra = reach[idx.get(a)]
+    for (const b of r)
+      if (BuildOrder.precedes(a, b)) {
+        const j = idx.get(b)
+        ra[j] = 1
+        for (let k = 0; k < n; k++) if (reach[j][k]) ra[k] = 1
+      }
+  }
+  let bound = 0,
+    free = 0
+  for (const a of r)
+    for (const b of r)
+      if (rank(a, b) < 0 && draw.pos.get(a.id) > draw.pos.get(b.id)) reach[idx.get(b)][idx.get(a)] ? bound++ : free++
+  console.log(`default: ${r.length} roots; out of (legacyZ, insertion) order: ${free} free pairs, ${bound} bound`)
 })
 
 test('the default has nodes of every kind, no issue, and a slot on every cell', () => {
@@ -284,8 +379,10 @@ test('a ring is reported and the page goes on: what is stuck in it is drawn last
 test('make takes at most 2 ms on the default and 10 ms on the heavy layout (median of 5)', () => {
   const H = heavy(),
     HB = LayoutBuild.build(H)
-  assert.deepEqual(HB.draw.issues, [], 'the heavy layout has no ring')
-  assert.deepEqual(LayoutBuild.build(DOC, { events: ['christmas'] }).draw.issues, [], 'nor the Christmas build')
+  // no ring, no walkable cell inside a footprint with solid both ways
+  assert.deepEqual(B.draw.issues, [])
+  assert.deepEqual(HB.draw.issues, [], 'heavy')
+  assert.deepEqual(LayoutBuild.build(DOC, { events: ['christmas'] }).draw.issues, [], 'Christmas')
   const median = (inp, limit) => {
     for (let i = 0; i < 3; i++) BuildOrder.make(inp)
     let best = Infinity

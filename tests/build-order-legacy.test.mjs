@@ -108,3 +108,12 @@ test("the Christmas event's items: the big tree at TREE_AT, the cathedral at its
   assert.equal(z(X.byId.get('church')), EventLandmark.SITE.z)
   assert.equal(of('stairs.east'), null)
 })
+
+test('the restroom and the smoking corner: a node per entry their loops push, with that z, in that order', () => {
+  S.adopt(B.legacy)
+  const tiles = id => B.draw.nodes.filter(n => n.id.startsWith(id + '#')).sort((a, b) => a.ins - b.ins).map(n => n.z)
+  assert.deepEqual(tiles('wc'), pushed(it => office().restroomItems(G(), it, 0)))
+  assert.deepEqual(tiles('smoke'), pushed(it => office().smokingItems(G(), it, 0)))
+  assert.equal(tiles('wc').length, 40)
+  assert.equal(tiles('smoke').length, 12)
+})

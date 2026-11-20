@@ -215,8 +215,12 @@ function build(layout, { events } = {}) {
     grid,
     legacyZ: BuildOrder.legacyZ(items),
   });
-  for (const { code, ids } of draw.issues)
-    issues.push({ code, id: null, why: `a ring in the drawing order: ${ids}`, ids });
+  for (const d of draw.issues)
+    issues.push({
+      id: null,
+      why: d.ids ? `a ring in the drawing order: ${d.ids}` : `a walkable cell in ${d.id}`,
+      ...d,
+    });
   const rev = ++REV;
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
