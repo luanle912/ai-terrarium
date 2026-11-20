@@ -77,7 +77,8 @@ function spotProblems(d, at) {
   const [w, h] = d.size || [];
   for (const s of d.spots || []) {
     const [x, y] = s.tile || [];
-    if (!(x >= 0 && x < w && y >= 0 && y < h)) out.push(`${at}: spot ${s.act} tile is outside the size`);
+    // in the footprint or the one-cell ring round it (a counter's user stands in front of it)
+    if (!(x >= -1 && x <= w && y >= -1 && y <= h)) out.push(`${at}: spot ${s.act} tile is beyond the size's ring`);
     else if (d.mask?.[y]?.[x] === '#' && !s.host)
       out.push(`${at}: spot ${s.act} is on a solid cell without host: true`);
   }

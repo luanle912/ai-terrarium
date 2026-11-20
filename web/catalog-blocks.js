@@ -101,9 +101,8 @@ export const BLOCK_DEFS = [
     asset: 'event.cathedral',
   }),
   // A cell people may not walk over though no item stands there: what today's BLOCK holds that no item explains.
-  // Today's five (tests/catalog-placements.mjs BLOCKERS, phase 5 cleans them up):
+  // Today's two (tests/catalog-placements.mjs BLOCKERS, phase 5 cleans them up):
   //   26,0         the end of the kitchen row by the restroom wall, no piece there
-  //   23..25,5     the sofa's back row: the sofa blocks nothing (spec 3.1), BLOCK keeps people off it
   //   26,13        left over from the first pantry layout, nothing there
   item({ id: 'blocker', group: 'internal', ground: 'both' }),
 ];

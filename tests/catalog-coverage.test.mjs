@@ -27,11 +27,6 @@ const def = id => Catalog.get(id)
 // Idle spots no definition owns today, each with why. Phase 1 keeps them as literal numbers in the default layout;
 // phase 5 gives them owners.
 const FREE_SPOTS = [
-  ...[10, 11, 12].map(y => ({
-    act: 'meal',
-    tile: [22, y],
-    why: 'the cafe tables stand .85/.05/.25 past their rows, so the seat is a different offset from each anchor',
-  })),
   ...[25, 26].map(x => ({
     act: 'arcade',
     tile: [x, 11],
@@ -52,7 +47,8 @@ const NO_ASSET_YET = {
 }
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
-const cellsOf = p => Catalog.footprint(def(p.def), p.flip).cells.map(([dx, dy, ch]) => [p.x + dx, p.y + dy, ch])
+const cellsOf = p =>
+  Catalog.footprint(def(p.id), p.flip).cells.map(([dx, dy, ch]) => [p.at[0] + dx, p.at[1] + dy, ch])
 const onFloor = (x, y) => x >= 0 && y >= 0 && x < W && y < H
 
 test('the six definition files register a sound catalogue', () => {
@@ -67,7 +63,7 @@ test('the six definition files register a sound catalogue', () => {
 })
 
 test('every definition is used by today\'s island (or the event)', () => {
-  const used = new Set(ALL.map(p => p.def))
+  const used = new Set(ALL.map(p => p.id))
   assert.deepEqual(Catalog.all().map(d => d.id).filter(id => !used.has(id)), [])
   assert.deepEqual([...used].filter(id => !def(id)), [], 'every placement names a definition')
 })
@@ -105,7 +101,7 @@ test('every list of web/office-instances.js has a definition', () => {
     assert.ok(ids.length > 0, name)
     for (const id of ids) assert.ok(id && def(id), `${name}: ${id}`)
   }
-  const count = id => TODAY.filter(p => p.def === id).length
+  const count = id => TODAY.filter(p => p.id === id).length
   assert.equal(count('wall.window'), OI.WINDOWS.length)
   assert.equal(count('pot'), OI.POTS.length)
   assert.equal(count('block.kennel'), OI.KENNELS.length)
@@ -115,24 +111,24 @@ test('every list of web/office-instances.js has a definition', () => {
 test('the blocked cells: the masks placed today plus the blockers are exactly BLOCK', () => {
   const got = new Set()
   for (const p of TODAY) {
-    if (def(p.def).block !== 'mask') continue
+    if (def(p.id).block !== 'mask') continue
     for (const [x, y, ch] of cellsOf(p)) if (ch === '#' && onFloor(x, y)) got.add(key(x, y))
   }
   const want = new Set(F.BLOCK)
   const extra = [...got].filter(k => !want.has(k)),
     missing = [...want].filter(k => !got.has(k))
   assert.deepEqual({ extra, missing }, { extra: [], missing: [] })
-  const blockers = TODAY.filter(p => p.def === 'blocker')
-  for (const b of blockers) assert.ok(b.why, `blocker at ${b.x},${b.y} says why`)
-  assert.ok(blockers.length <= 5, 'blockers stay few')
+  const blockers = TODAY.filter(p => p.id === 'blocker')
+  for (const b of blockers) assert.ok(b.why, `blocker at ${b.at} says why`)
+  assert.equal(blockers.length, 2, 'blockers stay few')
 })
 
 test('outdoors, a solid cell placed today is never walked on', () => {
   const walk = new Set(F.LAWN_WALK)
   const bad = []
   for (const p of TODAY) {
-    if (def(p.def).block !== 'mask') continue
-    for (const [x, y, ch] of cellsOf(p)) if (ch === '#' && !onFloor(x, y) && walk.has(key(x, y))) bad.push(p.def + '@' + key(x, y))
+    if (def(p.id).block !== 'mask') continue
+    for (const [x, y, ch] of cellsOf(p)) if (ch === '#' && !onFloor(x, y) && walk.has(key(x, y))) bad.push(p.id + '@' + key(x, y))
   }
   assert.deepEqual(bad, [])
 })
@@ -149,17 +145,25 @@ test('the pantry: layers and blocking as the brief has them', () => {
   assert.ok(def('pantry.island').parts?.length)
   assert.equal(def('pantry.microwave').layer, 'top')
   assert.equal(def('pantry.pendant').layer, 'ceiling')
-  for (const n of ['sofa', 'coffeetable', 'arcade', 'foosball', 'booth']) assert.equal(def('pantry.' + n).block, 'none', n)
+  // the sofa's back row is in today's BLOCK; the rest are walked past
+  assert.equal(def('pantry.sofa').block, 'mask')
+  for (const n of ['coffeetable', 'arcade', 'foosball', 'booth']) assert.equal(def('pantry.' + n).block, 'none', n)
   assert.equal(def('bench').block, 'none')
 })
 
-// A definition's spot placed at p: tile and pt (and a wash's) moved by the anchor, host left out.
+// A definition's spot placed at p: its tile moved by the anchor, its pt (and a wash's) by the anchor plus the nudge
+// (catalog-item.js), a numbered device's prop numbered, host left out.
 const near = v => (typeof v === 'number' ? Math.round(v * 1e9) / 1e9 : Array.isArray(v) ? v.map(near) : v)
 function placed(s, p) {
-  const at = ([x, y]) => (p.flip ? [p.y + y, p.x + x] : [p.x + x, p.y + y]).map(near)
+  const [ax, ay] = p.at,
+    [nx, ny] = p.nudge
+  const move = (ox, oy) => ([x, y]) => (p.flip ? [oy + y, ox + x] : [ox + x, oy + y]).map(near)
+  const cell = move(ax, ay),
+    point = move(ax + nx, ay + ny)
   const { host, ...o } = s
-  const out = { ...o, tile: at(s.tile), pt: at(s.pt) }
-  if (s.wash) out.wash = { ...s.wash, tile: at(s.wash.tile), pt: at(s.wash.pt) }
+  const out = { ...o, tile: cell(s.tile), pt: point(s.pt) }
+  if (p.n !== undefined && s.prop) out.prop = s.prop + p.n
+  if (s.wash) out.wash = { ...s.wash, tile: cell(s.wash.tile), pt: point(s.wash.pt) }
   return out
 }
 const roundSpot = s => {
@@ -177,7 +181,7 @@ const same = (a, b) => {
 }
 
 test('every idle spot is a definition\'s spot where it stands today, or a free spot with a reason', () => {
-  const offered = ALL.flatMap(p => (def(p.def).spots || []).map(s => ({ s: placed(s, p), p })))
+  const offered = ALL.flatMap(p => (def(p.id).spots || []).map(s => ({ s: placed(s, p), p })))
   const unexplained = []
   F.IDLE_SPOTS.forEach((spot, i) => {
     const want = roundSpot(spot)
@@ -187,7 +191,7 @@ test('every idle spot is a definition\'s spot where it stands today, or a free s
   })
   assert.deepEqual(unexplained, [])
   // and nothing more: every spot a placed definition offers is one of today's
-  const stray = offered.filter(o => !F.IDLE_SPOTS.some(s => same(o.s, roundSpot(s)))).map(o => o.p.def + ' ' + o.s.act)
+  const stray = offered.filter(o => !F.IDLE_SPOTS.some(s => same(o.s, roundSpot(s)))).map(o => o.p.id + ' ' + o.s.act)
   assert.deepEqual(stray, [])
   // a free spot names a real idle spot that no definition already gives
   for (const f of FREE_SPOTS) {
@@ -218,4 +222,23 @@ test('every placeable definition and its /assets entry point at each other', () 
   assert.deepEqual(problems, [])
   assert.equal(def('blocker').group, 'internal')
   assert.equal(Catalog.placeable(def('blocker')), false)
+})
+
+test('the blocks\' masks are today\'s walk and blocked cells exactly', () => {
+  const at = id => TODAY.find(p => p.id === id)
+  const cells = (id, ch) =>
+    cellsOf(at(id))
+      .filter(c => c[2] === ch)
+      .map(([x, y]) => key(x, y))
+      .sort()
+  assert.deepEqual(cells('block.restroom', 's'), [...F.WC.walk].sort(), 'restroom walk = WC.walk')
+  assert.deepEqual(cells('block.smoking', '#'), [...F.SMOKE.blocked].sort(), 'smoking solid = SMOKE.blocked')
+})
+
+test('a placement is a whole anchor cell and a nudge under one cell', () => {
+  for (const p of ALL) {
+    assert.ok(p.at.every(Number.isInteger), `${p.id} ${p.from} anchor`)
+    assert.ok(p.nudge.every(v => Math.abs(v) < 1), `${p.id} ${p.from} nudge ${p.nudge}`)
+    if (!p.id.startsWith('pantry.')) assert.deepEqual(p.nudge, [0, 0], p.id)
+  }
 })

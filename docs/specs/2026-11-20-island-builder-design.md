@@ -112,7 +112,7 @@ Tên gọi tránh chữ `world`: trong code hiện tại `this.world` và `web/w
   layer: 'stand',                           // 'stand' | 'low' (đá, nấm: vẽ trong ảnh nền, vẫn đặc) |
                                             // 'flat' (thảm) | 'top' (trên mặt) | 'mount' (treo tường) |
                                             // 'ceiling' (đèn thả) | 'block' (khối) | 'scenery'
-  block: 'mask',                            // 'mask' | 'none' — sofa, ghế băng, bàn cà phê hôm nay không chặn
+  block: 'mask',                            // 'mask' | 'none' — ghế băng, bàn cà phê hôm nay không chặn
   height: 30,                               // px: nhặt chuột, luật treo tường, tầm che
   surface: null,                            // hoặc { z: 14, slots: [[0.2, 0.1], [0.9, 0.1]] }
   flip: 'kit',                              // 'kit' (dựng lại với trục đổi chỗ) | 'mirror' | 'none'

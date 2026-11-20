@@ -1,9 +1,11 @@
-// Today's placements: which catalogue definition (web/catalog-*.js) stands at which anchor tile, flipped or not,
-// rebuilt from the scene fixture (tests/fixtures/scene-default.json), web/office-instances.js and PantryItems.LAYOUT.
-// Evidence for tests/catalog-coverage.test.mjs that the catalogue can describe today's island; phase 1 builds the real
-// default layout (LayoutDefault.make) and may take this as its starting point.
-//   placements({ events })  [{ def, x, y, flip, from, nudge?, event?, why? }]; events adds what the Christmas event
-//                           places while it is on (the big tree, the cathedral)
+// Today's placements: which catalogue definition (web/catalog-*.js) stands at which anchor cell, flipped or not, and
+// how far off the grid, rebuilt from the scene fixture (tests/fixtures/scene-default.json), web/office-instances.js
+// and PantryItems.LAYOUT. Evidence for tests/catalog-coverage.test.mjs that the catalogue can describe today's island;
+// phase 1 builds the real default layout (LayoutDefault.make) and may take this as its starting point.
+//   placements({ events })  [{ id, at: [x, y], flip, nudge: [dx, dy], from, n?, event?, why? }]; events adds what the
+//                           Christmas event places while it is on (the big tree, the cathedral)
+//     nudge  today's off-grid offset of the art from the anchor (signed); the editor clears it on the first move
+//     n      the piece's number among its kind, for the devices whose light is numbered (cafe0.., arcade0..)
 //   BLOCKERS                the blocked office cells no real item explains, each with why
 import { readFileSync } from 'node:fs'
 import { loadWeb } from './web.mjs'
@@ -13,14 +15,21 @@ export const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/scene-default
   .exports
 
 // Cells of today's BLOCK (web/office-scene.js) that no item's mask covers. Phase 5 cleans them up.
-const SOFA_ROW = "the sofa's back row: the sofa is block 'none' (spec 3.1), but BLOCK keeps people off this row"
 export const BLOCKERS = [
   [26, 0, 'the end of the kitchen row by the restroom wall: no piece stands there, BLOCK fills the row up to W'],
-  [23, 5, SOFA_ROW],
-  [24, 5, SOFA_ROW],
-  [25, 5, SOFA_ROW],
   [26, 13, 'left over from the first pantry layout (d696e7d): nothing stands there today'],
 ]
+
+// A pantry piece's anchor: its position rounded to the nearest cell, so the tight mask lands on the cells the art
+// covers most, the nudge (at most half a cell either way) is the rest. Two exceptions:
+const ANCHOR = {
+  // the sofa's back row (5) is the row BLOCK keeps people off; rounded, its y would be 6
+  sofa: (x, y) => [Math.round(x), Math.floor(y)],
+  // the bar stools stand 0.8 apart: rounded, two would share a cell; floored, each has its own
+  stool: (x, y) => [Math.floor(x), Math.floor(y)],
+}
+const NUMBERED = new Set(['cafetable', 'arcade'])
+const near = v => Math.round(v * 1e9) / 1e9
 
 const fl = Math.floor
 const bbox = keys => {
@@ -37,7 +46,7 @@ export function placements({ events = false } = {}) {
   const { EventLogic } = loadWeb('event-logic')
   const F = FIXTURE, I = F.ISLAND
   const out = []
-  const put = (def, x, y, from, more = {}) => out.push({ def, x, y, flip: false, from, ...more })
+  const put = (id, x, y, from, more = {}) => out.push({ id, at: [x, y], flip: false, nudge: [0, 0], from, ...more })
 
   // the office
   F.DESKS.forEach((d, i) => put('desk', d.gx, d.gy, `DESKS[${i}]`))
@@ -49,10 +58,16 @@ export function placements({ events = false } = {}) {
   // web/office-draw.js draws the board at P(0, 4.9, 50) on the left wall, 78 px toward the back corner (-y)
   put('usage-board', 0, 0, 'office-draw.js usage board')
 
-  // the pantry: anchor = the floor of the position, the rest is the nudge (spec 12.1)
+  // the pantry, off the grid today (spec 12.1)
+  const seen = {}
   PantryItems.LAYOUT.forEach(([name, rx, ry], i) => {
-    const x = 20 + rx
-    put('pantry.' + name, fl(x), fl(ry), `LAYOUT[${i}]`, { nudge: [x - fl(x), ry - fl(ry)] })
+    const x = 20 + rx,
+      [ax, ay] = (ANCHOR[name] || ((u, v) => [Math.round(u), Math.round(v)]))(x, ry)
+    const n = (seen[name] = (seen[name] ?? -1) + 1)
+    put('pantry.' + name, ax, ay, `LAYOUT[${i}]`, {
+      nudge: [near(x - ax), near(ry - ay)],
+      ...(NUMBERED.has(name) ? { n } : {}),
+    })
   })
 
   // the lawn
@@ -63,7 +78,7 @@ export function placements({ events = false } = {}) {
   put('pavilion', I.pavilion.pillar.x, I.pavilion.pillar.y, 'ISLAND.pavilion.pillar')
   put('igloo', F.BEARS.igloo.x, F.BEARS.igloo.y, 'BEARS.igloo')
   // east stairs unflipped (a run along x, the flight along y), the south ones flipped
-  F.STAIRS.forEach((s, i) => out.push({ def: 'stairs', x: s.x, y: s.y, flip: s.side === 'south', from: `STAIRS[${i}]` }))
+  F.STAIRS.forEach((s, i) => put('stairs', s.x, s.y, `STAIRS[${i}]`, { flip: s.side === 'south' }))
 
   // blocks
   put('block.restroom', F.WC.x0, F.WC.y0, 'WC')

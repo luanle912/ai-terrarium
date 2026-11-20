@@ -63,7 +63,11 @@ test('problems: a spot on a solid cell needs host: true', () => {
   assert.deepEqual(problemsOf(def('t.a', { spots: [spot(true)] })), [])
   const free = { ...spot(false), tile: [1, 0] }
   assert.deepEqual(problemsOf(def('t.a', { size: [2, 1], mask: ['#.'], spots: [free] })), [])
-  assert.ok(has(problemsOf(def('t.a', { spots: [{ ...free }] })), /spot.*(outside|size)/))
+  // the footprint's one-cell ring is fine (a fridge's user stands in front of it), two cells out is not
+  assert.deepEqual(problemsOf(def('t.a', { spots: [{ ...free }] })), [])
+  assert.deepEqual(problemsOf(def('t.a', { spots: [{ ...free, tile: [-1, 1] }] })), [])
+  assert.ok(has(problemsOf(def('t.a', { spots: [{ ...free, tile: [2, 0] }] })), /spot.*(ring|size)/))
+  assert.ok(has(problemsOf(def('t.a', { spots: [{ ...free, tile: [0, -2] }] })), /spot.*(ring|size)/))
 })
 
 test('problems: seats only on a desk', () => {

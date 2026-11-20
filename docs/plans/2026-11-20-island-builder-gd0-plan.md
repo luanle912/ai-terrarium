@@ -29,8 +29,9 @@ Game chưa đọc kho ở giai đoạn này.
 
 ## Review Focus
 
-1. Một định nghĩa khai `block: 'mask'` cho món mà hôm nay người đi xuyên qua (sofa, ghế băng, bàn cà phê, máy game,
-   bàn bi lắc): `BLOCK` của mặc định sẽ lệch ở GĐ1. Test ở Task 4 so vùng chiếm của kho với `BLOCK` hôm nay.
+1. Một định nghĩa khai `block: 'mask'` cho món mà hôm nay người đi xuyên qua (ghế băng, bàn cà phê, máy game, bàn bi
+   lắc), hoặc `block: 'none'` cho món hôm nay có chặn (sofa: hàng sau của nó nằm trong `BLOCK`): `BLOCK` của mặc định
+   sẽ lệch ở GĐ1. Test ở Task 4 so vùng chiếm của kho với `BLOCK` hôm nay.
 2. Hàm vẽ đọc ngữ cảnh tại ô (cao độ qua `PA`, tuyết, chỉ số đèn, cây lễ hội theo vị trí) bị coi là "dịch được": dời
    thử sẽ vẽ sai độ cao. Bảng soát ở Task 5 phải phủ mọi hàm vẽ của món đặt được.
 3. Món gác lên hai món đỡ (lò vi sóng) và món treo trần (đèn thả) không vừa mô hình "một chủ": test ở Task 3.
@@ -143,8 +144,9 @@ Game chưa đọc kho ở giai đoạn này.
   - mỗi định nghĩa đặt được có `asset` tồn tại trong `AssetsRegistry`, và mục đó trỏ ngược `def`.
 - [ ] **Bước 2:** viết định nghĩa theo nhóm. Bàn: `size [2,2]`, `mask ['##','ss']` (hàng ghế chừa), `seats`, `props`
   (màn hình), `limit 'desk'`, `ground 'both'`. Quầy bếp 7 ô và đảo bếp 4×2 là `layer: 'block'` với `parts`. Lò vi sóng:
-  `layer: 'top'`, ghi chú "hai chủ". Đèn thả: `layer: 'ceiling'`. Sofa, ghế băng, bàn cà phê, máy game, bi lắc:
-  `block: 'none'`. Đá, nấm: `layer: 'low'`. Mọi định nghĩa `movable: false`.
+  `layer: 'top'`, ghi chú "hai chủ". Đèn thả: `layer: 'ceiling'`. Ghế băng, bàn cà phê, máy game, bi lắc:
+  `block: 'none'`; sofa `block: 'mask'` (hàng sau của nó nằm trong `BLOCK` hôm nay). Đá, nấm: `layer: 'low'`. Mọi định
+  nghĩa `movable: false`.
 - [ ] **Bước 3:** thêm `def` vào các mục `/assets` tương ứng; test PASS.
 - [ ] **Bước 4:** `node --test tests/*.test.mjs` xanh; `tools/golden.mjs --check` bằng nhau từng bit (chưa có module
   cảnh nào đổi).

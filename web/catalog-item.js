@@ -1,12 +1,15 @@
 // A catalogue definition with every field of spec §3.1 (docs/specs/2026-11-20-island-builder-design.md) filled in,
 // so the definition files (web/catalog-*.js) list only what differs. Pure data, no imports.
 // Conventions of the files:
-//   anchor     the top-left cell of `size`; a definition's mask, spots and seats are relative to it. Pantry pieces
-//              stand off the grid today: their anchor is the floor of their position, the rest a nudge (spec 12.1).
+//   anchor     the top-left cell of `size`, a whole cell; the mask and spot and seat tiles are relative to it
+//   nudge      a placement's nudge is today's off-grid offset; the editor clears it on first move (spec 12.1). Masks
+//              are tight (the cells taken on the grid), so the nudge is the placement's, never the definition's.
+//   spots      tile: the cell, relative to the anchor; it may lie in the footprint or the one-cell ring round it.
+//              pt: where the person stands, relative to the art's origin (anchor + nudge), so it moves with the art.
 //   mask       '#' solid, 's' kept free (a chair row, a walk inside a block), '.' not part of the footprint
 //   height     px up from the floor, read roughly off the drawing; picking, hanging and hiding use it in later phases
 //   flip       'none' unless today's code already draws the thing both ways round ('kit')
-//   parts      for layer 'block': [x, y, w, h] rectangles from the item's position (anchor + nudge), for the drawing
+//   parts      for layer 'block': [x, y, w, h] rectangles from the art's origin (anchor + nudge), for the drawing
 //              order (spec 4.2)
 //   entrances  for layer 'block': the cells relative to the anchor that people come in by
 export const item = o => ({
