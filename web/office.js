@@ -406,10 +406,11 @@ export class ClaudeOffice extends React.Component {
   // adopted while it is on, the scene is built again with or without the big tree's cells and the cathedral's ground
   // (web/scene-layout.js) and adopted; nothing is rewritten in place. Each scene of the world view asks too: the first
   // to see the change builds, the others find the scene already built with it. Dogs on the cathedral's ground are sent
-  // off.
+  // off. Asked every frame: while the event object and the scene are the ones it last settled, it returns at once.
   eventNow() {
-    const e = this.moment && this.moment.event,
-      k = e ? e.key + '@' + e.since : '',
+    const e = this.moment && this.moment.event;
+    if (e === this.evE && currentScene() === this.evScene) return this.evNow;
+    const k = e ? e.key + '@' + e.since : '',
       fresh = this.evK !== k;
     if (fresh) {
       this.evK = k;
@@ -418,6 +419,8 @@ export class ClaudeOffice extends React.Component {
     const next = SceneLayout.sceneFor(currentScene(), e ? [e.key] : []);
     if (next) adopt(next);
     if (e && (fresh || next)) EventLandmark.shoo(EVENT_LAND, this.dogs || []);
+    this.evE = e;
+    this.evScene = currentScene();
     return this.evNow;
   }
   setEventChoice(choice, fromServer) {
