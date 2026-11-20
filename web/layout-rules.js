@@ -27,8 +27,11 @@
 //   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
 //                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
 //                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden),
-//                the event piece's own spot (the gift beside the big tree); flat on no flat. Two items placed off the
-//                grid (both with a nudge: only the default writes one, today's pantry has them overlap) pass
+//                the event piece's own spot (the gift beside the big tree); flat on no flat. Two of the default's own
+//                items exactly where the default places them (same id, d, x, y, f and nudge as in
+//                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass; moved, either
+//                is checked. fits() also checks the ghost's own ways in and spots against what stands (check()
+//                finds the same on the item standing there)
 //   fit.edge     no two neighbouring cells of a footprint with a wall, a glass wall, a planter or a door between them
 //   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
@@ -36,6 +39,7 @@
 //   limit.<group> Catalog.LIMITS: total counts every item but a blocker and a hidden one (cover is no item), each
 //                group its own definitions'; limit.walls / floors / paths / cover the document's lists, limit.wallEdges
 //                the wall runs' edges all together (ENTRIES)
+//   limit.item   a definition's own max (Catalog.maxOf), every item of it counted (hidden ones too); args { d, max }
 //   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped
 //   event.twice  one piece of each event definition
 //   reach.cut    (reject) a target (a seat, a door, the restroom's way in: LayoutReach) reached before the edit and
@@ -45,7 +49,9 @@
 //   order.cycle  (pending) a ring in the drawing order
 //   order.inside (warn) a cell walked over inside a block's drawing (build-order.js)
 //   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
-//                kept while its event is off; warn.bears bears with no igloo
+//                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
+//                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).
+//                In the user's own document a deleted bench, smoking corner or igloo is simply not there (LayoutBuild)
 // The check is worked out whole each time (O(cells + items) and one flood); what depends on the build alone is
 // worked out once per build and kept (by the build, weakly), so fits() under the mouse costs the item's own cells.
 import { Catalog } from './catalog.js';
@@ -68,6 +74,7 @@ const RULES = Object.freeze({
   'fit.edge': 'reject',
   'fit.surface': 'reject',
   ...Object.fromEntries(Object.keys(Catalog.LIMITS).map(k => ['limit.' + k, 'reject'])),
+  'limit.item': 'reject',
   'limit.walls': 'reject',
   'limit.wallEdges': 'reject',
   'limit.floors': 'reject',
@@ -84,6 +91,8 @@ const RULES = Object.freeze({
   'warn.noDesk': 'warn',
   'warn.eventHidden': 'warn',
   'warn.bears': 'warn',
+  'warn.noBench': 'warn',
+  'warn.noSmoking': 'warn',
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -168,7 +177,7 @@ function makeCtx(built) {
         const i = idx(it.x + dx, it.y + dy);
         if (i < 0) continue;
         if (!map.has(i)) map.set(i, []);
-        map.get(i).push({ n, p, ch, nudge: !!it.nudge });
+        map.get(i).push({ n, p, ch, dflt: asDefault(it) });
       }
     for (const [ex, ey] of def.entrances || []) {
       const [ax, ay] = it.f ? [ey, ex] : [ex, ey];
@@ -178,8 +187,8 @@ function makeCtx(built) {
   });
   const wc = built.items.find(p => p.def.id === 'block.restroom'),
     smoke = built.items.find(p => p.def.id === 'block.smoking');
-  for (const k of L.WC.walk) keepKey(keep, k, wc ? wc.it.id : null);
-  for (const [x, y] of L.SMOKE.entry) keep(x, y, smoke ? smoke.it.id : null);
+  for (const k of (L.WC && L.WC.walk) || []) keepKey(keep, k, wc ? wc.it.id : null);
+  for (const [x, y] of (L.SMOKE && L.SMOKE.entry) || []) keep(x, y, smoke ? smoke.it.id : null);
   for (const { it, def } of built.items)
     if (def.id.startsWith('door.') && typeof it.at === 'string') {
       const [x, y, side] = it.at.split(',');
@@ -193,7 +202,10 @@ function makeCtx(built) {
     if (def && fx) eventSpots(def, { id: hd.id, x: fx.x, y: fx.y, f: fx.f || 0 }, keep);
   }
   const slots = slotsOf(built);
-  return { g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(builtDocItems(built)) };
+  const mine = builtDocItems(built),
+    per = new Map();
+  for (const it of mine) per.set(it.d, (per.get(it.d) || 0) + 1);
+  return { g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(mine), per };
 }
 const land = (g, ground, x, y) => {
   const i = g.idx(x, y);
@@ -295,7 +307,7 @@ function boxOf(frame, x, y, fw, fh, z, height) {
 // The rules of one item's own place (`it` with whole x, y or on), against the build's context. `before(e)` says
 // whether another's cell entry is one to check against, `other(id)` the same of another piece on a counter (check:
 // earlier in the build's order, so each pair is met once; fits: any but the item's own). Pushes to out.
-function place(built, c, it, def, before, other, out) {
+function place(built, c, it, def, before, other, out, ghost = false) {
   const id = it.id ?? null;
   if (def.event) {
     const fx = fixedOf(def.id);
@@ -339,6 +351,7 @@ function place(built, c, it, def, before, other, out) {
   const cut = edgeCuts(c, it, cells);
   if (cut.length) out.push(issue('fit.edge', id, cut));
   const hit = overlaps(c, it, def, cells, before);
+  if (ghost) hit.cells.push(...keptHit(c, it, def));
   if (hit.cells.length) out.push(issue('fit.overlap', id, hit.cells, { with: hit.with }));
 }
 const at = (it, [dx, dy]) => [it.x + dx, it.y + dy];
@@ -363,12 +376,31 @@ function edgeCuts(c, it, cells) {
   }
   return out;
 }
+// The default's own items where it places them, as signatures (made once): id, d, x, y, f, nudge.
+let DEFAULTS = null;
+const sig = it => JSON.stringify([it.id, it.d, it.x, it.y, it.f || 0, it.nudge || null]);
+function asDefault(it) {
+  if (!DEFAULTS) DEFAULTS = new Set(LayoutDefault.make().items.map(sig));
+  return it.id != null && DEFAULTS.has(sig(it));
+}
+// A ghost's own kept cells (its ways in, an event piece's spots) on something solid standing there.
+function keptHit(c, it, def) {
+  const cells = [],
+    add = (x, y) => {
+      const i = c.g.idx(x, y);
+      if (i >= 0 && (c.occ.get(i) || []).some(e => e.ch === '#' && e.p.it.id !== it.id)) cells.push([x, y]);
+    };
+  for (const [ex, ey] of def.entrances || []) it.f ? add(it.x + ey, it.y + ex) : add(it.x + ex, it.y + ey);
+  if (def.event)
+    for (const s of def.spots) it.f ? add(it.x + s.tile[1], it.y + s.tile[0]) : add(it.x + s.tile[0], it.y + s.tile[1]);
+  return cells;
+}
 function overlaps(c, it, def, cells, before) {
   const solid = SOLID.has(def.layer),
     map = solid ? c.occ : def.layer === 'flat' ? c.flat : null,
     out = { cells: [], with: [] };
   if (!map) return out;
-  const nudge = !!it.nudge;
+  const dflt = asDefault(it);
   for (const [dx, dy, ch] of cells) {
     const x = it.x + dx,
       y = it.y + dy,
@@ -376,7 +408,7 @@ function overlaps(c, it, def, cells, before) {
     if (i < 0) continue;
     let bad = false;
     for (const e of map.get(i) || []) {
-      if (!before(e) || (nudge && e.nudge)) continue;
+      if (!before(e) || (dflt && e.dflt)) continue;
       if (!solid || ch === '#' || e.ch === '#') {
         bad = true;
         if (!out.with.includes(e.p.it.id)) out.with.push(e.p.it.id);
@@ -454,6 +486,8 @@ function check(doc, built, { before = null } = {}) {
     else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
   }
   if (!doc.items.some(it => Catalog.get(it.d)?.limit === 'desk')) out.push(issue('warn.noDesk', null));
+  if (!doc.items.some(it => it.d === 'bench')) out.push(issue('warn.noBench', null));
+  if (!doc.items.some(it => it.d === 'block.smoking')) out.push(issue('warn.noSmoking', null));
   if ((doc.critters?.bears || 0) > 0 && !doc.items.some(it => it.d === 'igloo'))
     out.push(issue('warn.bears', null, null, { bears: doc.critters.bears }));
   return out;
@@ -463,10 +497,14 @@ const wallEdges = doc => (Array.isArray(doc.walls) ? doc.walls.reduce((n, w) => 
 
 function docLimits(doc, out) {
   const n = { total: 0 },
-    seen = new Map();
+    seen = new Map(),
+    per = new Map();
   for (const it of doc.items) {
     const def = Catalog.get(it.d);
     if (!def) continue;
+    const k = (per.get(def.id) || 0) + 1;
+    per.set(def.id, k);
+    if (k === Catalog.maxOf(def) + 1) out.push(issue('limit.item', it.id, null, { d: def.id, max: def.max }));
     if (def.event) {
       if (seen.has(def.id)) out.push(issue('event.twice', it.id, null, { first: seen.get(def.id) }));
       else seen.set(def.id, it.id);
@@ -532,6 +570,8 @@ function fits(built, cand) {
       if (def.limit !== 'total') n[def.limit] = (n[def.limit] || 0) + 1;
     }
     limits(n, null, out);
+    if ((c.per.get(def.id) || 0) + 1 > Catalog.maxOf(def))
+      out.push(issue('limit.item', null, null, { d: def.id, max: def.max }));
     if (def.event && built.items.concat(built.hidden).some(p => (p.def ? p.def.id : p.d) === def.id))
       out.push(issue('event.twice', null));
   }
@@ -543,6 +583,7 @@ function fits(built, cand) {
     e => e.p.it.id !== id,
     o => o !== id,
     out,
+    true,
   );
   return out;
 }

@@ -22,7 +22,7 @@ function snowmanTiles(island, W, H, n = 3) {
     ...island.paths.cells,
   ]);
   for (const d of island.decor) if (d.kind !== 'flower') blocked.add(key(d.x, d.y));
-  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...island.pond.spots];
+  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...island.pond.spots].filter(Boolean);
   const lake = [...island.pond.cells].map(k => k.split(',').map(Number)),
     lx = lake.reduce((s, [x]) => s + x, 0) / lake.length,
     ly = lake.reduce((s, [, y]) => s + y, 0) / lake.length;

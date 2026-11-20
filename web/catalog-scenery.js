@@ -10,6 +10,7 @@ export const SCENERY_DEFS = [
   // the lake: 's' are the two cells of the inner bank where people bathe (ISLAND.pond.spots)
   scenery({
     id: 'scenery.lake.l',
+    max: 1,
     size: [14, 13],
     mask: [
       '....s#####....',
@@ -36,6 +37,7 @@ export const SCENERY_DEFS = [
   // the mountain: its two peaks and the pool under its falls (the pool's four cells are part of the mask)
   scenery({
     id: 'scenery.mountain.l',
+    max: 1,
     size: [13, 14],
     mask: [
       '###########..',
@@ -60,6 +62,7 @@ export const SCENERY_DEFS = [
   // the waterfall pouring off the island's edge from the lake's far corner
   scenery({
     id: 'scenery.falls',
+    max: 1,
     ground: 'shore',
     block: 'none',
     limit: 'falls',

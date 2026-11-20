@@ -149,9 +149,9 @@ mixin(
       const w = this.bearWorld;
       if (!w) return;
       const ig = BEARS.igloo;
-      if (w.igloo)
+      if (w.igloo && ig)
         list.push({ z: ig.x + ig.y + 2, f: () => this.drawIgloo(G, dfB), node: ig, x: ig.x + 1, y: ig.y + 1 });
-      if (this.bears[0].away) return;
+      if (!this.bears.length || this.bears[0].away) return;
       for (const b of this.bears) list.push({ x: b.x, y: b.y, z: b.x + b.y, f: () => this.drawBear(G, b, dfB) });
     }
     drawBear(G, b, dfB) {

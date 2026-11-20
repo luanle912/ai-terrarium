@@ -44,6 +44,7 @@ const CODES = Object.freeze({
   'top.alone': 'a top piece moves or is copied only with its hosts',
   'top.split': 'a piece stands on two hosts, one moved and one not',
   range: `a cell outside ±${LayoutSchema.LIMITS.CELL}`,
+  'limit.item': "more of this definition than its max (Catalog.maxOf; LayoutRules' limit.item)",
   value: 'a value the document cannot hold',
   'patch.key': 'setItem sets f, c and s only',
   'reset.kind': "reset is 'default' or 'blank'",
@@ -156,6 +157,15 @@ function carried(doc, ids, ix) {
   return { group, tops };
 }
 
+// Refuses (limit.item) when adding the definitions `ds` (one entry per new item) takes one past its max.
+function overMax(doc, ds) {
+  const n = new Map();
+  for (const d of ds) n.set(d, (n.get(d) || 0) + 1);
+  for (const it of doc.items) if (n.has(it.d)) n.set(it.d, n.get(it.d) + 1);
+  for (const [d, k] of n)
+    if (k > Catalog.maxOf(d)) refuse('limit.item', `${k} of ${d}, over its max ${Catalog.maxOf(d)}`);
+}
+
 function addItem(doc, { d, x, y, f = 0, c, on, slot } = {}) {
   const def = placeDef(d);
   const it = { id: null, d };
@@ -168,6 +178,7 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot } = {}) {
     if (!fixed || fixed.x !== x || fixed.y !== y || (fixed.f || 0) !== f)
       refuse('event.fixed', fixed ? `${d} stands at ${fixed.x},${fixed.y}` : `${d} has no fixed cell`);
   }
+  overMax(doc, [d]);
   Object.assign(it, { x, y });
   if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
@@ -233,6 +244,10 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
       out.push(cp);
     }
   if (!out.length) return { doc, ids: [] };
+  overMax(
+    doc,
+    out.map(cp => cp.d),
+  );
   return { doc: { ...doc, items: [...doc.items, ...out], nextId: next }, ids: ids.map(id => copyOf.get(id)) };
 }
 

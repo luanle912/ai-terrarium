@@ -20,7 +20,10 @@ const key = (x, y) => x + ',' + y,
 // Their places, worked out once: `walk` is the open lawn, `at` the igloo's back corner cell (it takes 2 × 2 cells).
 // { igloo: {x, y}, cells: Set (the igloo), door: [x, y] (the cell in front of its door), zone: [[x, y]], zoneSet,
 //   keep: Set (everything within KEEP_R of its middle, igloo included) }
+// With no igloo (at null: the user's own island holds none) there are no bears: an empty layout, create() makes none.
 function layout({ walk, at }) {
+  if (!at)
+    return { igloo: null, cells: new Set(), door: null, beside: null, zone: [], zoneSet: new Set(), keep: new Set() };
   const [ix, iy] = at,
     cx = ix + 1,
     cy = iy + 1,
@@ -47,6 +50,7 @@ function layout({ walk, at }) {
 }
 
 function create(L) {
+  if (!L.door) return [];
   const [dx, dy] = L.door;
   const bear = (kind, x, y) => ({ kind, x, y, act: 'stand', t: 2, path: [], face: 1, away: false, speed: 0 });
   return [bear('bear', dx + 0.5, dy + 0.5), bear('cub', dx + 0.5, dy + 1.5)].map(b =>

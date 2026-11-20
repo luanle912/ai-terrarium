@@ -15,6 +15,8 @@ mixin(
     // the entrance. It all stands on the grass, so it is drawn with PG (P is lifted by the plinth) and its colours go
     // through night() and the snow cover like the rest of the island.
     smokingItems(G, items, snow) {
+      // an island with no smoking corner (BuildSpots.NO_SMOKE)
+      if (SMOKE.x === null) return;
       const { ctx, poly, df } = G,
         X = SMOKE.x,
         Y = SMOKE.y,

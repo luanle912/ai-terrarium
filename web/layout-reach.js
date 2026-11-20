@@ -7,8 +7,8 @@
 //                seat  each desk's seat cell (built.seats; id the desk's item, key the seat's key)
 //                door  each door item's inner cell: of the two cells beside its edge the one on the floor
 //                wc    the restroom's way in: its walk cells (WC.walk) that a step from outside the block reaches
-//                      (from the lobby, the pantry's floor); ok when any one is (id the restroom's item, null when
-//                      the land's place stands in)
+//                      (from the lobby, the pantry's floor); ok when any one is (id the restroom's item); none when
+//                      the document has no restroom
 //              ok: the flood stood on the cell, or stepped next to it and may step onto it as a route's goal (a
 //              seat is a goal nobody stands on, grid.canStep(a, b, to))
 //   The flood starts (phase 2) on the cell just outside the EXIT door (⌊DOOR.pt⌋, where people step in from) and on
@@ -26,6 +26,8 @@ const SIDES = [
   [0, -1],
 ];
 
+// The seeds stay walkable: fit.overlap (web/layout-rules.js) keeps a door's cells, both sides of its edge, clear of
+// anything solid, and the stairs' cells are the stairs items' own (no other item's '#' on them).
 function seeds(built) {
   const L = built.legacy,
     out = [[Math.floor(L.DOOR.pt[0]), Math.floor(L.DOOR.pt[1])]];
@@ -102,10 +104,11 @@ function targets(built, seen) {
       const cell = doorCell(g, it.at);
       out.push({ kind: 'door', id: it.id, key: 'door:' + it.id, cell, ok: reached(g, seen, cell) });
     }
+  // the restroom's way in: only when the document has a restroom (a build without one has the land's standing in)
   const WC = built.legacy.WC,
     wc = built.items.find(p => p.def.id === 'block.restroom'),
     ways = [];
-  for (const k of WC.walk) {
+  for (const k of (wc && WC && WC.walk) || []) {
     const [x, y] = k.split(',').map(Number);
     const n = [0, 0];
     for (const [dx, dy] of SIDES) {
@@ -118,8 +121,7 @@ function targets(built, seen) {
   }
   if (ways.length) {
     const hit = ways.find(c => reached(g, seen, c));
-    const id = wc ? wc.it.id : null;
-    out.push({ kind: 'wc', id, key: 'wc:' + id, cell: hit || ways[0], ok: !!hit });
+    out.push({ kind: 'wc', id: wc.it.id, key: 'wc:' + wc.it.id, cell: hit || ways[0], ok: !!hit });
   }
   return out;
 }

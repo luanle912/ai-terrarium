@@ -11,11 +11,12 @@ import { item } from './catalog-item.js';
 const build = o => item({ group: 'build', ground: 'floor', layer: 'mount', block: 'none', flip: 'kit', ...o });
 export const BUILD_DEFS = [
   // a door in one edge of a wall: a wooden leaf, or a pane in a metal frame
-  build({ id: 'door.plain', height: 44, label: 'door', asset: 'build.door-plain' }),
-  build({ id: 'door.glass', height: 44, label: 'door', asset: 'build.door-glass' }),
+  build({ id: 'door.plain', max: 8, height: 44, label: 'door', asset: 'build.door-plain' }),
+  build({ id: 'door.glass', max: 8, height: 44, label: 'door', asset: 'build.door-glass' }),
   // a window across four edges of a wall, its sill 15 px up and its frame 52
   build({
     id: 'wall.window-wide',
+    max: 8,
     size: [4, 1],
     mask: ['####'],
     height: 52,

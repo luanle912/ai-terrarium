@@ -10,6 +10,7 @@ export const OFFICE_DEFS = [
   // a workstation: the desk on the back row, its chair on the front row (kept free), one seat and the monitor's light
   office({
     id: 'desk',
+    max: 32,
     movable: true,
     size: [2, 2],
     mask: ['##', 'ss'],
@@ -31,6 +32,7 @@ export const OFFICE_DEFS = [
   // pot's own day/night tones (office-draw-fixtures.js POT_TONES) and ignore the white theme
   office({
     id: 'pot',
+    max: 120,
     movable: true,
     height: 24,
     limit: 'plant',
@@ -42,6 +44,7 @@ export const OFFICE_DEFS = [
   // where its item stands, office-instances.js shelfOf). Its top (42 px) holds one thing, in its middle.
   office({
     id: 'shelf',
+    max: 4,
     movable: true,
     height: 42,
     surface: { z: 42, slots: [[0.5, 0.25]] },
@@ -51,6 +54,7 @@ export const OFFICE_DEFS = [
   // wall-mounted: they take no floor, so they block nothing
   office({
     id: 'clock',
+    max: 4,
     layer: 'mount',
     block: 'none',
     height: 18,
@@ -61,6 +65,7 @@ export const OFFICE_DEFS = [
   // the usage board: 78 px along the left wall from y 4.9 toward the back corner, 48 px tall, its foot 50 px up
   office({
     id: 'usage-board',
+    max: 1,
     size: [1, 5],
     mask: ['#', '#', '#', '#', '#'],
     layer: 'mount',
@@ -73,6 +78,7 @@ export const OFFICE_DEFS = [
   // a window on the back wall: the sill runs 2.55 tiles from 0.2 past its x
   office({
     id: 'wall.window',
+    max: 8,
     size: [3, 1],
     mask: ['###'],
     layer: 'mount',
@@ -85,6 +91,7 @@ export const OFFICE_DEFS = [
   // the EXIT door on the left wall: the kit stands at y 5.5, the leaf and the mat cover the next two rows
   office({
     id: 'door.exit',
+    max: 1,
     size: [1, 3],
     mask: ['#', '#', '#'],
     layer: 'mount',
@@ -101,6 +108,7 @@ export const OFFICE_DEFS = [
   // the books and the trophy today, one slot each
   office({
     id: 'bookshelf',
+    max: 8,
     movable: true,
     size: [2, 1],
     mask: ['##'],
@@ -115,10 +123,11 @@ export const OFFICE_DEFS = [
     asset: 'office.bookshelf',
   }),
   // the glass partition: 2.4 tiles along x, then 1.8 along y at its far end
-  office({ id: 'partition', size: [3, 2], mask: ['###', '..#'], height: 21, asset: 'office.partition' }),
+  office({ id: 'partition', max: 8, size: [3, 2], mask: ['###', '..#'], height: 21, asset: 'office.partition' }),
   // three plants in pots: a fern, grass and a little tree
   office({
     id: 'plants',
+    max: 8,
     movable: true,
     size: [2, 2],
     mask: ['##', '##'],
@@ -129,6 +138,7 @@ export const OFFICE_DEFS = [
   // the poster, the square clock and an EXIT sign along the back wall
   office({
     id: 'wall.decor',
+    max: 4,
     size: [5, 1],
     mask: ['#####'],
     layer: 'mount',
@@ -139,6 +149,7 @@ export const OFFICE_DEFS = [
   // the striped rug: 3 x 2 tiles flat on the floor, walked over
   office({
     id: 'rug',
+    max: 6,
     movable: true,
     size: [3, 2],
     mask: ['###', '###'],
@@ -151,6 +162,7 @@ export const OFFICE_DEFS = [
   // a desk lamp on a desk or a table: after dark its shade (z 14 over its host) lights a 32 px pool
   office({
     id: 'lamp.desk',
+    max: 20,
     layer: 'top',
     block: 'none',
     height: 16,
@@ -159,6 +171,6 @@ export const OFFICE_DEFS = [
     asset: 'office.desk-lamp',
   }),
   // a zone's name sign on a post, in the zone's colour (its project's, phase 3)
-  office({ id: 'sign.zone', ground: 'both', height: 28, asset: 'office.zone-sign' }),
+  office({ id: 'sign.zone', max: 8, ground: 'both', height: 28, asset: 'office.zone-sign' }),
 ];
 Catalog.register(OFFICE_DEFS);

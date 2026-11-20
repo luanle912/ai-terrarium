@@ -40,7 +40,8 @@ function drifts(island, W, H) {
     ...island.mountain.cells,
     ...island.mountain.pool.cells,
   ]);
-  for (const p of [...island.pond.spots, island.rest.bench, island.rest.fish, ...island.lamps]) no.add(key(p.x, p.y));
+  for (const p of [...island.pond.spots, island.rest.bench, island.rest.fish, ...island.lamps])
+    if (p) no.add(key(p.x, p.y));
   const out = [],
     seen = new Set(),
     add = (x, y, h, side) => {
@@ -56,8 +57,8 @@ function drifts(island, W, H) {
     if (d.kind === 'rock') add(d.x, d.y, 1, 'rock');
   }
   const b = island.rest.bench;
-  add(b.x - 1, b.y, 1, 'bench');
-  add(b.x, b.y - 1, 1, 'bench');
+  if (b) add(b.x - 1, b.y, 1, 'bench');
+  if (b) add(b.x, b.y - 1, 1, 'bench');
   return out;
 }
 

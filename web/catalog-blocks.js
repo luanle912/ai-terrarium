@@ -29,6 +29,7 @@ export const BLOCK_DEFS = [
   // level, entered from the pantry only.
   block({
     id: 'block.restroom',
+    max: 1,
     size: [6, 7],
     mask: ['######', '#sssss', '#ss#ss', '#ss#ss', '#s##s#', 'ss##s#', '#sssss'],
     height: 39,
@@ -56,6 +57,7 @@ export const BLOCK_DEFS = [
   // logic (SmokeLogic.layout) and drawing read the build's SMOKE, the rectangle of its item.
   block({
     id: 'block.smoking',
+    max: 1,
     movable: true,
     size: [4, 4],
     mask: ['#sss', '#sss', '#sss', 'ssss'],
@@ -78,6 +80,7 @@ export const BLOCK_DEFS = [
   // one dog's house against the restroom's east wall; its dog comes and goes by the cell east of it
   block({
     id: 'block.kennel',
+    max: 3,
     movable: true,
     height: 20,
     limit: 'kennel',
@@ -89,6 +92,7 @@ export const BLOCK_DEFS = [
   // (its MASS boxes) and, two rows in front, the bed of the statue of Our Lady
   block({
     id: 'block.church',
+    max: 1,
     size: [4, 6],
     mask: ['####', '####', '####', '####', '....', '.##.'],
     height: 48,

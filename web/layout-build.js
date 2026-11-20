@@ -238,7 +238,7 @@ function build(layout, { events, own = false } = {}) {
   }
   const items = place(layout, on, issues, own, hidden);
   const frame = LayoutFrame.of(layout.size);
-  const { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = BuildLand.make(layout, items, issues);
+  const { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = BuildLand.make(layout, items, issues, own);
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
   // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
@@ -250,8 +250,10 @@ function build(layout, { events, own = false } = {}) {
   const desks = items.filter(p => p.def.limit === 'desk'),
     DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
   // The blocks (the smoking corner, the restroom, the kennels, the igloo), each by its own logic on its item's
-  // rectangle; the smoking corner's pad is entered only through its entrance.
-  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues),
+  // rectangle; the smoking corner's pad is entered only through its entrance. In the user's own document a smoking
+  // corner, an igloo (and a bench, BuildLand) it does not hold is not there (SMOKE NO_SMOKE, no bears); the default
+  // gets the land's own.
+  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, own),
     { SMOKE, WC, DOG_HOUSES } = blocks;
   SMOKE.shut.forEach(e => shell.EDGE.add(e));
   // Where people may stand: the walking grid over the island, read back as today's sets.
@@ -295,7 +297,7 @@ function build(layout, { events, own = false } = {}) {
   const props = BuildSpots.props(items, blocks.extra),
     seats = BuildSpots.seats(items);
   // where people with no desk stand to work (web/build-stand.js)
-  const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC.floor });
+  const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [] });
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({
     items,

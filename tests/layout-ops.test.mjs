@@ -245,12 +245,15 @@ test('each edit takes at most 2 ms on the heavy layout', () => {
   const H = freeze(heavy())
   const desks = H.items.filter(it => it.d === 'desk').slice(0, 16).map(it => it.id)
   const rocks = H.items.filter(it => it.d === 'rock').slice(0, 40).map(it => it.id)
+  // (GĐ2 Task 10 fix round 1: heavy() holds every definition at its own max where it can, desks and cabinets too, so
+  // the copies are of 16 trees: Catalog.maxOf refuses a 33rd desk or a 9th cabinet)
+  const trees = H.items.filter(it => it.d === 'tree').slice(0, 16).map(it => it.id)
   const ops = {
     addItem: () => addItem(H, { d: 'rock', x: 40, y: 10 }),
     moveItems: () => moveItems(H, [...desks, ...rocks, 'pantry.cabinet.0'], 1, 1),
     flipItems: () => flipItems(H, ['pantry.sofa', ...rocks]),
     removeItems: () => removeItems(H, [...rocks, 'pantry.cabinet.1']),
-    duplicate: () => duplicate(H, [...desks, 'pantry.cabinet.0']),
+    duplicate: () => duplicate(H, trees),
     setItem: () => setItem(H, desks[0], { c: [1, 1] }),
     setCritters: () => setCritters(H, { dogs: 1 }),
     reset: () => reset(H, 'default'),

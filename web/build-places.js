@@ -54,7 +54,12 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
     W,
     H,
     pond: WATER,
-    avoid: [rects.wc, rects.smoke, { x: REST.bench.x, y: REST.bench.y, w: 1, h: 1 }, ...rects.kennels],
+    avoid: [
+      rects.wc,
+      rects.smoke,
+      REST.bench && { x: REST.bench.x, y: REST.bench.y, w: 1, h: 1 },
+      ...rects.kennels,
+    ].filter(Boolean),
     wallReach: WALL_REACH,
     backX1: WC.x1,
     tall: [...M.cells].map(k => {
@@ -93,9 +98,11 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
       ),
       DOG_CLEAR,
     ),
-    rest: DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, [FISH_PT]),
+    // (no bench, no rest corner: null, DogLogic's w.rest)
+    rest: REST.bench ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, [FISH_PT]) : null,
   };
-  // The polar bears' igloo (its item), right up against the mountain's foot. They walk where a dog could. Their lawn
+  // The polar bears' igloo (its item; none: no bears), right up against the mountain's foot. They walk where a dog
+  // could. Their lawn
   // and a ring round it are taken off everyone else's ground: off the people's lawn for good (the grid, web/
   // build-grid.js), off the dogs' in winter, when the bears are about, and off the Christmas critters'.
   const BEARS = PolarBears.layout({ walk: DOG_ROAM, at: igloo });
@@ -136,7 +143,9 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
   });
   // Where a leaving person's fate plays out (web/fate-logic.js): open lawn in front of the office and beside it, in
   // view and off the paths, and the bathing spots in the lake.
-  const outdoor = ISLAND.spots.map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s));
+  const outdoor = ISLAND.spots
+    .map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s))
+    .filter(Boolean);
   const FATE_PLACES = {
     lawn: DOG_PLACES.roamList.filter(
       ([x, y]) =>

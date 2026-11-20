@@ -11,7 +11,7 @@ const def = (id, over = {}) => ({
   id, group: 'office', name: 'catalog.' + id, size: [1, 1], mask: ['#'], ground: 'floor', layer: 'stand',
   block: 'mask', height: 20, surface: null, flip: 'none', colors: [], limit: 'total', spots: [], seats: [],
   props: [], light: null, label: null, asset: id, event: null, parts: null, entrances: null, rules: [],
-  movable: false, ...over,
+  movable: false, max: 4, ...over,
 })
 // Registers the defs in a fresh catalogue and returns its problems.
 const problemsOf = (...defs) => {

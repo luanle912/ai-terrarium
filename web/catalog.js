@@ -6,6 +6,8 @@
 //   problems()           every way the registered definitions break the rules, as strings ([] when sound)
 //   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
+//   maxOf(def | id)      how many of it an island may hold: its own max (every placeable definition has one), Infinity
+//                        for the internal group or an unknown id
 //   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
 //   LIMITS, ANIMALS, GROUNDS, LAYERS, GROUPS, FLIPS   the frozen tables
 //   FLOOR_STYLES, WALL_STYLES, WALL_KINDS   what a floor region and a wall run of the layout may be (spec §2: st, k)
@@ -62,6 +64,10 @@ const get = id => byId.get(id);
 const all = () => defs.slice();
 const byGroup = group => defs.filter(d => d.group === group);
 const placeable = d => d.group !== 'internal';
+function maxOf(d) {
+  const def = typeof d === 'string' ? byId.get(d) : d;
+  return def && Number.isInteger(def.max) ? def.max : Infinity;
+}
 const registerCover = kinds => kinds.forEach(k => COVER.add(k));
 // Test support: empties the catalogue (definitions and cover), never called by the game.
 const reset = () => {
@@ -122,6 +128,9 @@ function defProblems(d) {
   if (!Object.hasOwn(LIMITS, d.limit)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
   if (d.seats?.length && d.limit !== 'desk') out.push(`${at}: seats belong to limit desk only`);
   if (!FLIPS.includes(d.flip)) out.push(`${at}: flip ${d.flip} is not kit, mirror or none`);
+  if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
+    out.push(`${at}: a placeable definition needs max >= 1`);
+  if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
   return [...out, ...spotProblems(d, at), ...colorProblems(d, at)];
 }
 
@@ -148,6 +157,7 @@ export const Catalog = {
   problems,
   footprint,
   placeable,
+  maxOf,
   registerCover,
   reset,
   COVER,

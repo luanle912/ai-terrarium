@@ -77,7 +77,7 @@ test('every added item stands on its own free cell', () => {
     if (it.x === undefined) continue;
     for (const [dx, dy] of Catalog.footprint(Catalog.get(it.d), it.f).cells) {
       const k = `${it.x + dx},${it.y + dy}`;
-      if (['rock', 'lamp', 'tree', 'bush', 'mushroom', 'desk', 'bench'].includes(it.d))
+      if (['rock', 'lamp', 'tree', 'bush', 'mushroom', 'desk', 'bench', 'sign.zone'].includes(it.d))
         assert.ok(!seen.has(k), `${it.id} overlaps another at ${k}`);
       seen.add(k);
     }
@@ -125,15 +125,36 @@ test("it holds the Christmas event's pieces on their fixed cells, and they stand
   assert.deepEqual(LayoutBuild.build(doc, { own: true }).hidden.map(h => h.id).sort(), ['church', 'xmas-tree']);
 });
 
-// Heavy per frame (the controller's ruling on Task 1's fixture): most of what it adds is a stand item drawn in every
-// frame (152 benches, each by its painter: the rest corner's bake has one bench), few rocks (the lawn's bake).
-test('it is heavy per frame: its benches draw in every frame', async () => {
+// Heavy per frame (the controller's ruling on Task 1's fixture) and at every item's own max (the product owner's,
+// Task 10 fix round 1): each placeable definition up to Catalog.maxOf where the island has room for it, so its frame
+// draws about twice the default's canvas calls (tests/heavy-calls.mjs; the page's numbers are in tools/README.md).
+test('every definition at its own max where there is room, and it draws twice the default a frame', async () => {
   const { calls } = await import('./heavy-calls.mjs');
-  const doc = heavy();
-  assert.equal(doc.items.filter(it => it.d === 'bench').length, 153);
-  assert.ok(doc.items.filter(it => it.d === 'rock').length <= 25);
-  const bare = { ...doc, items: doc.items.filter(it => it.d !== 'bench' || it.id === 'bench') };
+  const doc = heavy(),
+    n = {};
+  for (const it of doc.items) n[it.d] = (n[it.d] || 0) + 1;
+  for (const [d, k] of Object.entries(n)) assert.ok(k <= Catalog.maxOf(d), `${d}: ${k}`);
+  // under their max: what the plant group (120), the lamp group (20) or the total (400) leaves no room for, what hangs
+  // on a wall (the editor places none yet) and the partition (above)
+  const under = Object.keys(n)
+    .filter(d => n[d] < Catalog.maxOf(d))
+    .sort();
+  assert.deepEqual(under, [
+    'blocker',
+    'bush',
+    'clock',
+    'mushroom',
+    'pantry.neon',
+    'pantry.wallcab',
+    'pot',
+    'rock',
+    'tree',
+    'wall.window',
+  ]);
+  assert.ok(!n.partition);
+  for (const d of ['desk', 'bench', 'pantry.stool', 'pantry.cabinet', 'table.dining', 'sign.zone', 'block.kennel'])
+    assert.equal(n[d], Catalog.maxOf(d), d);
   const at = '2026-07-20T12:00:00',
-    [a, b] = await Promise.all([calls(doc, at, 0), calls(bare, at, 0)]);
-  assert.ok(a - b >= 152 * 20, `the benches draw ${a - b} canvas calls a frame`);
+    [a, b] = await Promise.all([calls(doc, at, 0), calls(LayoutDefault.make(), at, 0)]);
+  assert.ok(a >= 1.8 * b, `heavy ${a} calls a frame, the default ${b}`);
 });

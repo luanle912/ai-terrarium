@@ -1,9 +1,15 @@
 // What the items offer people (docs/specs/2026-11-20-island-builder-design.md §5.1): the blocks' own layouts, the
 // seats at the desks, the idle spots and the table of device lights, worked out from a layout's items. Pure: no DOM,
 // no canvas, no React; the server can load it.
-//   BuildSpots.blocks(items, island, wall, issues)  { SMOKE, WC, DOG_HOUSES, igloo, rects, extra }: each block's logic
-//                       (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo) called with the rectangle of
-//                       its item's anchor and its definition's size (spec 11)
+//   BuildSpots.blocks(items, island, wall, issues, own)  { SMOKE, WC, DOG_HOUSES, igloo, rects, extra }: each
+//                       block's logic (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo) called with the
+//                       rectangle of its item's anchor and its definition's size (spec 11). A block with no item: in
+//                       the default (own false) the land's place stands in (issue block.missing); in the user's own
+//                       document (own) there is none: no smoking corner (SMOKE is NO_SMOKE: no pad, no spots,
+//                       x null), no igloo (igloo null: no bears, web/polar-bears.js). The restroom always stands (in
+//                       phase 2 it cannot be removed: LayoutOps def.fixed), the land's place for a document without
+//                       one
+//   BuildSpots.NO_SMOKE  the smoking corner of an island without one
 //   BuildSpots.seats(items)          [{ key, item, tile, pt }]: the desks' seats
 //   BuildSpots.spots(items, parts)   { spots: [{ key, ...IDLE_SPOTS' shape }], idle: IDLE_SPOTS }: the spots, in
 //                                    document order, the event's last; key is the item's id, '#' and the spot's
@@ -38,18 +44,29 @@ function one(items, d, issues, extra) {
   return all[0];
 }
 
-function blocks(items, island, wall, issues) {
+const NO_SMOKE = Object.freeze({
+  x: null,
+  y: null,
+  paved: Object.freeze([]),
+  entry: Object.freeze([]),
+  shut: Object.freeze([]),
+  blocked: Object.freeze([]),
+  spots: Object.freeze([]),
+});
+
+function blocks(items, island, wall, issues, own = false) {
   const land = id => island.spots.find(s => s.id === id),
     extra = new Set();
-  const at = (d, spot) => {
+  const at = (d, spot, always) => {
     const p = one(items, d, issues, extra);
     if (p) return rectOf(p, spot);
+    if (own && !always) return null;
     issues.push({ code: 'block.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...land(spot) };
   };
   const smoke = at('block.smoking', 'east-front'),
-    wc = at('block.restroom', 'east-back');
-  const SMOKE = SmokeLogic.layout(smoke),
+    wc = at('block.restroom', 'east-back', true);
+  const SMOKE = smoke ? SmokeLogic.layout(smoke) : NO_SMOKE,
     WC = RestroomLogic.layout(wc, wall);
   // a kennel's x is the wall it stands against, y the middle of its cell; its dog comes and goes by the cell east of it
   const DOG_HOUSES = items
@@ -59,8 +76,8 @@ function blocks(items, island, wall, issues) {
       return { x: it.x, y, door: [it.x + 1, it.y], front: [it.x + 1, y] };
     });
   const ig = one(items, 'igloo', issues, extra);
-  if (!ig) issues.push({ code: 'block.missing', id: null, why: 'no igloo: the bears keep to the back lawn' });
-  const igloo = ig ? [ig.it.x, ig.it.y] : [7, -10];
+  if (!ig && !own) issues.push({ code: 'block.missing', id: null, why: 'no igloo: the bears keep to the back lawn' });
+  const igloo = ig ? [ig.it.x, ig.it.y] : own ? null : [7, -10];
   const kennels = DOG_HOUSES.map(h => ({ x: h.x, y: fl(h.y), w: 1, h: 1 }));
   return { SMOKE, WC, DOG_HOUSES, igloo, rects: { smoke, wc, kennels }, extra };
 }
@@ -170,4 +187,4 @@ function props(items, extra = new Set()) {
   return { names, n: names.length, index, light: id => first.get(id) ?? -1 };
 }
 
-export const BuildSpots = { blocks, seats, spots, props };
+export const BuildSpots = { blocks, seats, spots, props, NO_SMOKE };

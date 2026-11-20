@@ -214,9 +214,11 @@ export function renderProps(island, frame, k, env) {
     out[out.length - 1].lantern = true;
   }
   island.lamps.forEach((l, i) => add(l.x, l.y, l.x + l.y + 1, [9, 25, 8, 3], pt => drawLamp(pt, P, C, island, l), i));
-  add(rest.bench.x, rest.bench.y, rest.bench.x + rest.bench.y + 1, [13, 15, 13, 8], pt =>
-    drawBench(pt, P, C, rest.bench),
-  );
+  // the rest corner's bench (none on an island without a bench)
+  if (rest.bench)
+    add(rest.bench.x, rest.bench.y, rest.bench.x + rest.bench.y + 1, [13, 15, 13, 8], pt =>
+      drawBench(pt, P, C, rest.bench),
+    );
   // Every bush and tree wears the look's variant of its label (env.look, web/theme.js), drawn by its painter
   // (web/paint.js): under the Christmas event holly and firs, the firs lightly snowed (they bring their own snow).
   // Holly lays its own small snow cap (bushSnowOnTop, web/island-art.js).

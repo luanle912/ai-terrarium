@@ -85,12 +85,14 @@ function layStrings() {
     const at = string([L(-HW - OV, ZE - 2), L(0, ZR - 2), L(HW + OV, ZE - 2)], 6, 5);
     add('kennel', 'kennel.' + i, h, at, h.x + X1 + h.y + HW + 0.01, { host: h });
   });
-  // under the pergola's front beam
-  const beam = [PG(SMOKE.x + 0.95, SMOKE.y + 1.1, 35), PG(SMOKE.x + 4.0, SMOKE.y + 1.1, 35)];
-  add('pergola', 'pergola', SMOKE, string(beam, 8, 7), SMOKE.x + SMOKE.y + 2.11, {
-    x: SMOKE.x + 2.5,
-    y: SMOKE.y + 0.5,
-  });
+  // under the pergola's front beam (an island with no smoking corner has none: SMOKE.x null)
+  if (SMOKE.x !== null) {
+    const beam = [PG(SMOKE.x + 0.95, SMOKE.y + 1.1, 35), PG(SMOKE.x + 4.0, SMOKE.y + 1.1, 35)];
+    add('pergola', 'pergola', SMOKE, string(beam, 8, 7), SMOKE.x + SMOKE.y + 2.11, {
+      x: SMOKE.x + 2.5,
+      y: SMOKE.y + 0.5,
+    });
+  }
   // round the two near eaves of the pavilion's lower roof
   const pv = ISLAND.pavilion;
   if (pv) {

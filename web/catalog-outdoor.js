@@ -12,6 +12,7 @@ export const OUTDOOR_DEFS = [
   // Movable since GĐ2 Task 6: a moved one keeps the shape of the cell it left (s, spec 3.3; ItemPaint.shape).
   outdoor({
     id: 'tree',
+    max: 120,
     movable: true,
     height: 40,
     limit: 'plant',
@@ -19,10 +20,11 @@ export const OUTDOOR_DEFS = [
     label: 'tree.island',
     asset: 'plants.island-tree',
   }),
-  outdoor({ id: 'bush', movable: true, height: 14, limit: 'plant', label: 'bush', asset: 'plants.bush' }),
-  outdoor({ id: 'rock', movable: true, layer: 'low', height: 6, label: 'rock', asset: 'outdoor.rock' }),
+  outdoor({ id: 'bush', max: 120, movable: true, height: 14, limit: 'plant', label: 'bush', asset: 'plants.bush' }),
+  outdoor({ id: 'rock', max: 60, movable: true, layer: 'low', height: 6, label: 'rock', asset: 'outdoor.rock' }),
   outdoor({
     id: 'mushroom',
+    max: 120,
     movable: true,
     layer: 'low',
     height: 6,
@@ -33,6 +35,7 @@ export const OUTDOOR_DEFS = [
   // a lamp post: its glass at LAMP_Z (web/island-art.js), a 40 px halo round it
   outdoor({
     id: 'lamp',
+    max: 20,
     movable: true,
     height: 25,
     limit: 'lamp',
@@ -44,6 +47,7 @@ export const OUTDOOR_DEFS = [
   // and walk past both (they block nothing today)
   outdoor({
     id: 'bench',
+    max: 12,
     movable: true,
     block: 'none',
     height: 8,
@@ -53,6 +57,7 @@ export const OUTDOOR_DEFS = [
   }),
   outdoor({
     id: 'fishing-chair',
+    max: 1,
     block: 'none',
     height: 8,
     rules: ['touches-water'],
@@ -64,6 +69,7 @@ export const OUTDOOR_DEFS = [
   // either side of the pillar's middle (PAVILION_EXT, web/island-art-lake.js), 15 px (15/16 of a column) past the cell
   outdoor({
     id: 'pavilion',
+    max: 1,
     ground: 'water',
     height: 44,
     overhang: 0.9375,
@@ -71,11 +77,12 @@ export const OUTDOOR_DEFS = [
     asset: 'outdoor.pavilion',
   }),
   // the polar bears' igloo: the bears need one (spec 12.9)
-  outdoor({ id: 'igloo', movable: true, size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
+  outdoor({ id: 'igloo', max: 1, movable: true, size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
   // a flight down from the office floor to the lawn: one tile wide, two long. Unflipped it runs down along +x (the
   // east stairs); flipped, along +y (the south stairs). People walk on it.
   outdoor({
     id: 'stairs',
+    max: 2,
     size: [1, 2],
     mask: ['#', '#'],
     block: 'none',

@@ -3,7 +3,9 @@
 // and mushroom items, each with its shape cell s; the holiday's trees, HOLIDAY), the flowers (cover), the
 // lamps, the rest corner (the bench and the fishing spot) and the garden paths (trails); the office's floors (W, H,
 // FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no canvas, no React; the server can load it.
-//   BuildLand.make(layout, placed, issues)  { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY }
+//   BuildLand.make(layout, placed, issues, own)  { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY }: ISLAND.rest.bench is the
+//                                           first bench item; with none, the land's own place in the default (issue
+//                                           rest.missing), null in the user's own document (own: no rest corner)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
@@ -63,7 +65,7 @@ const anchors = I => ({
   pavilion: [I.pavilion.pillar.x, I.pavilion.pillar.y],
 });
 
-function make(layout, placed, issues) {
+function make(layout, placed, issues, own = false) {
   const size = LAND[layout.size];
   if (!size) throw new Error(`LayoutBuild: phase 1 builds the medium island only, not size ${layout.size}`);
   const office = floorsOf(layout.floors);
@@ -87,9 +89,10 @@ function make(layout, placed, issues) {
         issues.push({ code: 'stairs.anchor', id: it.id, why: "the land's paths start at today's flights" });
     });
   const one = d => placed.find(p => p.def.id === d);
-  const cell = (d, fallback) => {
+  const cell = (d, fallback, none) => {
     const p = one(d);
     if (p) return { x: p.it.x, y: p.it.y };
+    if (none) return null;
     issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...fallback };
   };
@@ -100,7 +103,7 @@ function make(layout, placed, issues) {
       ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
     ].sort(byDepth),
     paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
-    rest: { bench: cell('bench', I.rest.bench), fish: cell('fishing-chair', I.rest.fish) },
+    rest: { bench: cell('bench', I.rest.bench, own), fish: cell('fishing-chair', I.rest.fish) },
     lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
   };
   // the trees that stand as the holiday's tree ('x,y'): the tree items flagged holiday (built.holiday)

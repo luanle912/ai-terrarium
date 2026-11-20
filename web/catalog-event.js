@@ -9,6 +9,7 @@ export const EVENT_DEFS = [
   // TREE_CELLS), nobody walks over them while it stands; the presents lie at its foot, where people come to look
   item({
     id: 'event.big-tree',
+    max: 1,
     group: 'event',
     size: [2, 2],
     mask: ['#.', '#.'],

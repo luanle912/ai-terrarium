@@ -100,10 +100,7 @@ test('fit.overlap: an armchair on desk.0 chair row, a tree on another, a rug on 
   assert.deepEqual(codes(LayoutRules.fits(DB, { id: 'desk.0', d: 'desk', x: 5, y: 1 })), ['fit.overlap']);
   // the default's pieces placed off the grid overlap as today (both nudged); one moved onto the grid does not pass
   const stool = D.items.find(it => it.id === 'pantry.stool.1');
-  assert.deepEqual(
-    codes(LayoutRules.fits(DB, { id: stool.id, d: stool.d, x: stool.x, y: stool.y })),
-    ['fit.overlap'],
-  );
+  assert.deepEqual(codes(LayoutRules.fits(DB, { id: stool.id, d: stool.d, x: stool.x, y: stool.y })), ['fit.overlap']);
 });
 
 test('fit.overlap: the cells kept clear (a door, the stairs, a block way in, the gift spot, a hidden piece)', () => {
@@ -177,9 +174,9 @@ test('limits: the 401st item, the 33rd desk; fits() counts the ghost', () => {
   const free = [...HB.island.list]
     .map(c => [c.x, c.y])
     .find(([x, y]) => codes(LayoutRules.fits(HB, { id: 'rock.probe', d: 'rock', x, y })).length === 0);
-  assert.deepEqual(codes(check(with_(H, { id: 't', d: 'rock', x: free[0], y: free[1] }), { own: true })).filter(
-    c => c !== 'warn.eventHidden',
-  ), ['limit.total']);
+  assert.deepEqual(codes(bad(check(with_(H, { id: 't', d: 'rock', x: free[0], y: free[1] }), { own: true }))), [
+    'limit.total',
+  ]);
   const desk = codes(check(with_(H, { id: 't', d: 'desk', x: free[0], y: free[1] }), { own: true }));
   assert.ok(desk.includes('limit.desk') && desk.includes('limit.total'), String(desk));
   assert.deepEqual(codes(LayoutRules.fits(HB, { d: 'rock', x: free[0], y: free[1] })), ['limit.total']);
@@ -194,9 +191,15 @@ test('limits: the 401st item, the 33rd desk; fits() counts the ghost', () => {
 test("the document's lists are capped (ENTRIES), and a document at every cap builds within the budget", () => {
   const E = LayoutRules.ENTRIES;
   const runs = { ...D, walls: [...D.walls, ...Array.from({ length: E.walls }, (_, i) => wallAt(i, 1))] };
-  assert.deepEqual(codes(check(runs)).filter(c => c.startsWith('limit.')), ['limit.walls']);
+  assert.deepEqual(
+    codes(check(runs)).filter(c => c.startsWith('limit.')),
+    ['limit.walls'],
+  );
   const long = { ...D, walls: [...D.walls, ...Array.from({ length: 12 }, (_, i) => wallAt(i, 128))] };
-  assert.deepEqual(codes(check(long)).filter(c => c.startsWith('limit.')), ['limit.wallEdges']);
+  assert.deepEqual(
+    codes(check(long)).filter(c => c.startsWith('limit.')),
+    ['limit.wallEdges'],
+  );
   const cover = Array.from({ length: E.cover + 1 }, () => D.cover[0]);
   assert.ok(codes(check({ ...D, cover })).includes('limit.cover'));
   // at every cap: heavy() with wall runs (12 edges each, scattered over the island, across the floors) up to both
@@ -212,7 +215,10 @@ test("the document's lists are capped (ENTRIES), and a document at every cap bui
     doc.cover.push({ x: -5 + (i % 48), y: -16 + Math.floor(i / 48), k: 'flower' });
   assert.ok(edges() > E.wallEdges - 12 && doc.walls.length > 140, `${doc.walls.length} runs, ${edges()} edges`);
   assert.equal(loadWeb('layout-schema').LayoutSchema.clean(doc).ok, true);
-  assert.deepEqual(codes(check(doc, { own: true })).filter(c => c.startsWith('limit.')), []);
+  assert.deepEqual(
+    codes(check(doc, { own: true })).filter(c => c.startsWith('limit.')),
+    [],
+  );
   const ts = [];
   for (let i = 0; i < 4; i++) {
     const t = performance.now();
@@ -256,7 +262,10 @@ test('reach.cut lists the desks a strip of bookshelves closes in', () => {
   const r = LayoutReach.of(LayoutBuild.build(with_(D, ...ZONE_SEAL)));
   assert.equal(r.seen[DB.grid.idx(2, 2)], 0);
   assert.equal(r.seen[DB.grid.idx(9, 3)], 1);
-  assert.deepEqual(r.targets.filter(t => !t.ok).map(t => t.id), ['desk.0', 'desk.1', 'desk.2', 'desk.3']);
+  assert.deepEqual(
+    r.targets.filter(t => !t.ok).map(t => t.id),
+    ['desk.0', 'desk.1', 'desk.2', 'desk.3'],
+  );
 });
 
 test('reach.lost (pending): a document that came so; a new desk where nobody reaches is reach.cut', () => {
@@ -275,9 +284,12 @@ test('reach.lost (pending): a document that came so; a new desk where nobody rea
   assert.deepEqual(check(D, {}, was), []);
 });
 
-test('deleting any item of the default never cuts a way', () => {
+// Deleting is an edit of the user's own document (built own: no stand-in from the land for a place it lacks).
+test('deleting any item of the default never cuts a way; a deleted bench, smoking corner or igloo is a warning', () => {
+  const before = LayoutReach.of(LayoutBuild.build(D, { own: true }));
+  assert.deepEqual(check(D, { own: true }, before), []);
   let n = 0;
-  const standIn = new Set();
+  const warned = {};
   for (const it of D.items) {
     let doc;
     try {
@@ -287,18 +299,43 @@ test('deleting any item of the default never cuts a way', () => {
       continue;
     }
     n++;
-    const out = check(doc, {}, BEFORE);
-    assert.deepEqual(of(out, 'reach.cut'), [], it.id);
-    // nothing else to refuse; to mend only what phase 2 cannot build without it (the land's own bench, smoking
-    // corner or igloo stands in: build.failed, pending)
-    for (const i of bad(out)) {
-      assert.equal(i.code, 'build.failed', it.id);
-      assert.ok(['rest.missing', 'block.missing'].includes(i.args.code), `${it.id}: ${i.args.code}`);
-      standIn.add(it.d);
-    }
+    const built = LayoutBuild.build(doc, { own: true });
+    assert.deepEqual(built.issues, [], it.id);
+    const out = LayoutRules.check(doc, built, { before });
+    assert.deepEqual(bad(out), [], it.id);
+    for (const i of out) warned[i.code] = [...(warned[i.code] || []), it.d];
   }
   assert.ok(n >= 140, `${n} items deleted`);
-  assert.deepEqual([...standIn].sort(), ['bench', 'block.smoking', 'igloo']);
+  assert.deepEqual(warned, { 'warn.noBench': ['bench'], 'warn.noSmoking': ['block.smoking'], 'warn.bears': ['igloo'] });
+  // the restroom stays in phase 2 (def.fixed)
+  assert.throws(
+    () => LayoutOps.removeItems(D, ['wc']),
+    e => e.code === 'def.fixed',
+  );
+});
+
+test('an island without its bench, smoking corner or igloo: nothing of it is built, nothing stands in', () => {
+  const without = d => ({ ...D, items: D.items.filter(it => it.d !== d) });
+  const bench = LayoutBuild.build(without('bench'), { own: true });
+  assert.equal(bench.island.rest.bench, null);
+  assert.equal(bench.legacy.DOG_PLACES.rest, null);
+  assert.ok(!bench.spots.some(sp => sp.act === 'bench'));
+  const smoke = LayoutBuild.build(without('block.smoking'), { own: true });
+  assert.equal(smoke.legacy.SMOKE.x, null);
+  assert.deepEqual(smoke.legacy.SMOKE.spots, []);
+  assert.ok(!smoke.spots.some(sp => sp.act === 'smoke'));
+  assert.equal(smoke.legacy.PAVED.size, 0);
+  const igloo = LayoutBuild.build(without('igloo'), { own: true });
+  assert.equal(igloo.legacy.BEARS.igloo, null);
+  assert.deepEqual(loadWeb('polar-bears').PolarBears.create(igloo.legacy.BEARS), []);
+  // the default (not own) keeps the land's own, as before
+  assert.ok(LayoutBuild.build(without('bench')).island.rest.bench);
+  // a document without a restroom has no restroom target (the build's stands in, phase 2)
+  const noWc = { ...D, items: D.items.filter(it => it.d !== 'block.restroom') };
+  assert.deepEqual(
+    LayoutReach.of(LayoutBuild.build(noWc, { own: true })).targets.filter(t => t.kind === 'wc'),
+    [],
+  );
 });
 
 test('deleting any desk, bench or tree of heavy() never cuts a way', () => {
@@ -327,7 +364,10 @@ test('pending: what the build could not build, a ring in the drawing order', () 
   assert.equal(out[0].cls, 'pending');
   assert.equal(out[0].args.code, 'item.def');
   const ring = LayoutRules.check(D, { ...DB, issues: [{ code: 'order.cycle', ids: ['a', 'b'], id: null }] }, {});
-  assert.deepEqual(ring.map(i => [i.code, i.cls]), [['order.cycle', 'pending']]);
+  assert.deepEqual(
+    ring.map(i => [i.code, i.cls]),
+    [['order.cycle', 'pending']],
+  );
 });
 
 test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears with no igloo', () => {
@@ -335,9 +375,17 @@ test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears
   assert.deepEqual(codes(check(none)), ['warn.noDesk']);
   const sealed = with_(D, ...ZONE_SEAL, { id: 'dt', d: 'table.dining', x: 3, y: 2 });
   const out = check(sealed, {}, LayoutReach.of(LayoutBuild.build(with_(D, ...ZONE_SEAL))));
-  assert.deepEqual(of(out, 'warn.unreached').map(i => i.id), ['dt']);
+  assert.deepEqual(
+    of(out, 'warn.unreached').map(i => i.id),
+    ['dt'],
+  );
   const own = with_(D, ...LayoutDefault.eventItems('christmas').map(it => ({ ...it })));
-  assert.deepEqual(of(check(own, { own: true }), 'warn.eventHidden').map(i => i.id).sort(), ['church', 'xmas-tree']);
+  assert.deepEqual(
+    of(check(own, { own: true }), 'warn.eventHidden')
+      .map(i => i.id)
+      .sort(),
+    ['church', 'xmas-tree'],
+  );
   assert.deepEqual(of(check(own, { own: true, events: ['christmas'] }), 'warn.eventHidden'), []);
   const bears = { ...D, items: D.items.filter(it => it.d !== 'igloo') };
   assert.ok(codes(check(bears)).includes('warn.bears'));
@@ -373,4 +421,91 @@ test('fast: check() within 2 ms and fits() within 0.2 ms on heavy() (median of 2
   assert.ok(c <= 2, `check ${c} ms`);
   assert.ok(f <= 0.2, `fits ${f} ms`);
   assert.ok(r <= 1, `reach ${r} ms`);
+});
+
+test("fit.overlap: only the default's own pieces where it places them overlap; any other nudged pair does not", () => {
+  const desk = (id, nudge) => ({ id, d: 'desk', x: -4, y: 2, nudge });
+  const two = check(with_(D, desk('a', [0, 0]), desk('b', [0, 0])));
+  assert.deepEqual(
+    of(two, 'fit.overlap').map(i => i.id),
+    ['b'],
+  );
+  assert.ok(codes(check(with_(D, desk('a', [0.2, 0]), desk('b', [0.3, 0])))).includes('fit.overlap'));
+  // the default's stool.1 with its own nudge but one cell along: on the island's counter, refused
+  const stool = D.items.find(it => it.id === 'pantry.stool.1');
+  const moved = { ...D, items: D.items.map(it => (it === stool ? { ...it, x: it.x + 1 } : it)) };
+  assert.ok(of(check(moved), 'fit.overlap').some(i => i.id === stool.id));
+});
+
+test("fits(): a ghost's own way in or spot on something solid is refused, as check() refuses it", () => {
+  const smoke = D.items.find(it => it.d === 'block.smoking');
+  // a smoking corner moved where its entry row (dy 3) lands on something solid, nothing else in the way
+  let hit = null;
+  for (const c of DB.island.list) {
+    const cand = { id: smoke.id, d: smoke.d, x: c.x, y: c.y },
+      out = LayoutRules.fits(DB, cand),
+      entry = [JSON.stringify([c.x, c.y + 3]), JSON.stringify([c.x + 1, c.y + 3])];
+    if (
+      out.length === 1 &&
+      out[0].code === 'fit.overlap' &&
+      out[0].cells.every(q => entry.includes(JSON.stringify(q)))
+    ) {
+      const [x, y] = out[0].cells[0];
+      hit = { cand, t: D.items.find(it => it.x === x && it.y === y) };
+      break;
+    }
+  }
+  assert.ok(hit && hit.t, 'a free 4 x 3 of lawn with something solid in front of it');
+  const moved = { ...D, items: D.items.map(it => (it === smoke ? { ...it, ...hit.cand } : it)) };
+  assert.ok(of(check(moved, { own: true }), 'fit.overlap').some(i => i.id === hit.t.id));
+  // the big tree's gift spot on a pot standing there
+  const potted = with_(D, { id: 'p', d: 'pot', x: 10, y: 7 });
+  const tree = LayoutDefault.eventItems('christmas').find(it => it.d === 'event.big-tree');
+  const out = LayoutRules.fits(LayoutBuild.build(potted), { d: tree.d, x: tree.x, y: tree.y });
+  assert.deepEqual(codes(out), ['fit.overlap']);
+  assert.deepEqual(out[0].cells, [[10, 7]]);
+});
+
+test('limit.item: every placeable definition has its own max; the 13th bench is refused by the rules and the ops', () => {
+  for (const d of Catalog.all().filter(Catalog.placeable)) assert.ok(Number.isInteger(d.max) && d.max >= 1, d.id);
+  assert.equal(Catalog.maxOf('bench'), 12);
+  assert.equal(Catalog.maxOf(Catalog.get('desk')), 32);
+  assert.equal(Catalog.maxOf('blocker'), Infinity);
+  // the default and the Christmas default are within every max
+  assert.deepEqual(codes(check(D, { events: ['christmas'] })), []);
+  const benches = Array.from({ length: 11 }, (_, i) => ({ id: 'b' + i, d: 'bench', x: -4, y: -4 + 2 * i }));
+  const twelve = with_(D, ...benches);
+  assert.deepEqual(of(check(twelve, { own: true }), 'limit.item'), []);
+  const thirteen = with_(twelve, { id: 'b13', d: 'bench', x: -2, y: 2 });
+  const [i] = of(check(thirteen, { own: true }), 'limit.item');
+  assert.deepEqual(i, {
+    code: 'limit.item',
+    cls: 'reject',
+    id: 'b13',
+    key: 'rules.limit.item',
+    args: { d: 'bench', max: 12 },
+  });
+  const built = LayoutBuild.build(twelve, { own: true });
+  assert.deepEqual(codes(LayoutRules.fits(built, { d: 'bench', x: -2, y: 2 })), ['limit.item']);
+  assert.deepEqual(codes(LayoutRules.fits(built, { id: 'b0', d: 'bench', x: -2, y: 2 })), [], 'a move');
+  assert.throws(
+    () => LayoutOps.addItem(twelve, { d: 'bench', x: -2, y: 2 }),
+    e => e.code === 'limit.item',
+  );
+  assert.throws(
+    () => LayoutOps.duplicate(twelve, ['b0']),
+    e => e.code === 'limit.item',
+  );
+  assert.doesNotThrow(() => LayoutOps.duplicate(D, ['bench']));
+  // a placeable definition without a max is a catalogue problem
+  Catalog.register([item({ id: 'test.nomax', group: 'outdoor' })]);
+  try {
+    assert.ok(Catalog.problems().some(p => p.startsWith('test.nomax') && /max/.test(p)));
+  } finally {
+    Catalog.reset();
+    for (const m of ['catalog-office', 'catalog-pantry', 'catalog-outdoor', 'catalog-blocks', 'catalog-scenery'])
+      Catalog.register(Object.values(loadWeb(m)).find(Array.isArray));
+    Catalog.register(loadWeb('catalog-event').EVENT_DEFS);
+  }
+  assert.ok(Catalog.get('desk') && !Catalog.get('test.nomax'));
 });
