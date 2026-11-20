@@ -32,6 +32,9 @@ function encode(v, path, skipped, stack = []) {
   return out
 }
 
+// One value as the fixture holds it (Set and Map in their order), for tests that compare a part of a scene.
+export const snapshotValue = v => encode(v, '', [])
+
 export function snapshotScene() {
   loadI18n('vi')
   globalThis.React ??= { createElement: () => null }

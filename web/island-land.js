@@ -407,17 +407,6 @@ function lawnPaths(W, H, st, { bath: baths, rest }) {
       pts: [[end[0], row], end],
     },
   ];
-  const cells = new Set();
-  for (const { pts } of legs)
-    for (let i = 1; i < pts.length; i++) {
-      const [a, b] = [pts[i - 1], pts[i]],
-        dx = Math.sign(b[0] - a[0]),
-        dy = Math.sign(b[1] - a[1]);
-      for (let x = a[0], y = a[1]; ; x += dx, y += dy) {
-        cells.add(key(x, y));
-        if (x === b[0] && y === b[1]) break;
-      }
-    }
   // A line starts on the lawn just past the bottom step and heads straight for the next tile centre, so a long first
   // run does not drift sideways from the stairs toward the next waypoint.
   const lines = legs.map(({ at, pts }) => {
@@ -432,6 +421,22 @@ function lawnPaths(W, H, st, { bath: baths, rest }) {
     }
     return out;
   });
+  return trailsOf(lines);
+}
+// The garden paths drawn along `lines` (a layout's trails, web/layout-schema.js): the tiles they cover, walked from
+// the tile under each line's first point to the tile under each next point along a row, then a column; the lines
+// themselves; their smoothed strips and the stepping stones. lawnPaths' own lines give back its legs' tiles, in order.
+function trailsOf(lines) {
+  const cells = new Set();
+  for (const l of lines) {
+    let [x, y] = l[0].map(Math.floor);
+    cells.add(key(x, y));
+    for (const p of l.slice(1)) {
+      const [bx, by] = p.map(Math.floor);
+      while (x !== bx) cells.add(key((x += Math.sign(bx - x)), y));
+      while (y !== by) cells.add(key(x, (y += Math.sign(by - y))));
+    }
+  }
   const strips = lines.map(smoothLine);
   return { cells, lines, strips, stones: layStones(strips) };
 }
@@ -523,4 +528,5 @@ export const IslandLand = {
   stairs,
   STAIR_RUN,
   lawnPaths,
+  trailsOf,
 };

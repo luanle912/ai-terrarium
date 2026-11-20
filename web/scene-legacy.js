@@ -13,7 +13,8 @@ import { EventIdle } from './event-idle.js';
 // Every call builds new objects: nothing is shared between two builds. `edit` changes the layout's inputs before
 // anything is worked out from them (tests/fixtures/perturb.mjs): edit.island(ISLAND) its land (its decor, say),
 // edit.desks(DESKS) the desks (each with the zone it counts in, -1 for none), edit.door(DOOR) the way in; each returns
-// what the build goes on with. Without it the build is today's.
+// what the build goes on with. LayoutBuild (web/layout-build.js) hands in what it read from a layout document instead:
+// edit.land the island itself (none is built here) and edit.stairs the flights. Without it the build is today's.
 const same = x => x;
 export function buildLegacy(edit = {}) {
   const W = 27,
@@ -22,7 +23,7 @@ export function buildLegacy(edit = {}) {
     TH = 8,
     WALL = 56;
   // The scene is framed by the hexagon island around the office (web/island-land.js), not by the office alone.
-  const ISLAND = (edit.island || same)(SkyLogic.buildIsland({ W, H }));
+  const ISLAND = edit.land || (edit.island || same)(SkyLogic.buildIsland({ W, H }));
   // The office stands on a plinth FLOOR_Z above the lawn, so P (everything in the office: floor, walls, people,
   // bubbles, clicks) is lifted by it, while PG is the bare lawn level used for trees, the waterfall and the plinth
   // itself.
@@ -30,7 +31,7 @@ export function buildLegacy(edit = {}) {
   // The frame follows the island's size, not what stands on it (web/layout-frame.js).
   const { LW, LH, OX, OY, FH } = LayoutFrame.of('m');
   // Agents can step down the stairs onto the lawn, so a person stands at the ground height of wherever they are.
-  const STAIRS = SkyLogic.stairs(W, H),
+  const STAIRS = edit.stairs || SkyLogic.stairs(W, H),
     LAWN_WALK = SkyLogic.lawnWalk(ISLAND, W, H);
   // The walls rise WALL_REACH tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before

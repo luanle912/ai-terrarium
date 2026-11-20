@@ -1,0 +1,87 @@
+// The land a layout document stands on (docs/specs/2026-11-20-island-builder-design.md §5.1): the island of its size,
+// drawn by today's generators (web/island-land.js), and on it what the document says: the decor (the tree, bush, rock
+// and mushroom items), the flowers (cover), the lamps, the rest corner (the bench and the fishing spot) and the garden
+// paths (trails); the office's floors (W, H, FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no
+// canvas, no React; the server can load it.
+//   BuildLand.make(layout, placed, issues)  { W, H, FLOOR_Z, STAIRS, ISLAND }
+//     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
+//     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
+//
+// Phase 1 builds the medium island only, and its big scenery (the lake with its pavilion, the mountain, the falls) is
+// part of that land: lakeOf and mountainOf run as today, at today's anchors. An item of the scenery found elsewhere is
+// reported, not moved (the editor cannot move scenery before phase 3).
+import { IslandLand } from './island-land.js';
+
+// Each size's island, drawn round an office of this many cells.
+const LAND = { m: { W: 27, H: 14 } };
+// A raised floor (lv 1) stands this many px above the lawn.
+const LIFT = 8;
+const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
+const bbox = cells => {
+  const c = [...cells].map(k => k.split(',').map(Number));
+  return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
+};
+const byDepth = (a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x;
+
+// The office's size and height: the box of its floors from the origin, the highest level's lift.
+function floorsOf(floors) {
+  let W = 0,
+    H = 0,
+    lv = 0;
+  for (const f of floors) {
+    W = Math.max(W, f.x + f.n);
+    H = Math.max(H, f.y + 1);
+    lv = Math.max(lv, f.lv || 0);
+  }
+  return { W, H, FLOOR_Z: lv * LIFT };
+}
+
+// A flight of stairs is the run of its footprint: unflipped it runs along y (the east flight, on the office's east
+// edge), flipped along x (the south one, on its front edge). Same shape as IslandLand.stairs.
+const stairsOf = placed =>
+  placed
+    .filter(p => p.def.id === 'stairs')
+    .map(({ it, def }) => ({ side: it.f ? 'south' : 'east', x: it.x, y: it.y, len: Math.max(...def.size) }));
+
+// Where today's land has its scenery, by the anchor rule of web/layout-placements.js.
+const anchors = I => ({
+  'scenery.lake.l': bbox(I.pond.cells),
+  'scenery.mountain.l': bbox([...I.mountain.cells, ...I.mountain.pool.cells]),
+  'scenery.falls': [I.waterfall.x, I.waterfall.y],
+  pavilion: [I.pavilion.pillar.x, I.pavilion.pillar.y],
+});
+
+function make(layout, placed, issues) {
+  const size = LAND[layout.size];
+  if (!size) throw new Error(`LayoutBuild: phase 1 builds the medium island only, not size ${layout.size}`);
+  const office = floorsOf(layout.floors);
+  if (office.W !== size.W || office.H !== size.H)
+    issues.push({ code: 'floors.office', id: null, why: `the floors are not the ${size.W} x ${size.H} office` });
+  const I = IslandLand.buildIsland(size);
+  for (const [d, [x, y]] of Object.entries(anchors(I))) {
+    const at = placed.filter(p => p.def.id === d);
+    for (const { it } of at)
+      if (it.x !== x || it.y !== y) issues.push({ code: 'scenery.anchor', id: it.id, why: `${d} stands at ${x},${y}` });
+    if (!at.length) issues.push({ code: 'scenery.missing', id: null, why: `${d} is part of the land` });
+  }
+  const one = d => placed.find(p => p.def.id === d);
+  const cell = (d, fallback) => {
+    const p = one(d);
+    if (p) return { x: p.it.x, y: p.it.y };
+    issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
+    return { ...fallback };
+  };
+  const ISLAND = {
+    ...I,
+    decor: [
+      ...placed.filter(p => DECOR.has(p.def.id)).map(({ it }) => ({ x: it.x, y: it.y, kind: it.d })),
+      ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
+    ].sort(byDepth),
+    paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
+    rest: { bench: cell('bench', I.rest.bench), fish: cell('fishing-chair', I.rest.fish) },
+    lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
+  };
+  return { ...office, STAIRS: stairsOf(placed), ISLAND };
+}
+
+export const BuildLand = { make, LAND };

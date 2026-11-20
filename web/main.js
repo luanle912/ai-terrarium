@@ -66,10 +66,12 @@ import './world-draw.js';
 import './world-render.js';
 import './world-panel.js';
 import './world-legend.js';
-// The layout document and today's island written as one (Task 6 builds the scene from it); nothing here uses them
-// yet, the import only puts them on the page (tests/i18n.test.mjs: every web/ module is reachable).
+// The layout document and today's island written as one, and the scene built from a document (web/layout-build.js);
+// nothing here uses them yet, the import only puts them on the page (tests/i18n.test.mjs: every web/ module is
+// reachable).
 import './layout-migrate.js';
 import './layout-default.js';
+import './layout-build.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 
