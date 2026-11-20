@@ -40,8 +40,6 @@
 //                                 build's own grid for a scene built here, else a new one made from its sets
 //   SceneLayout.order             the draw order's functions (web/build-order.js BuildOrder: walk, actorSlot), for
 //                                 the frame (the page reaches the layout modules only through here and main.js)
-//   SceneLayout.zoner(zoning)     a scene's zone look-up from its build's zoning (legacy.zoning, web/layout-build.js),
-//                                 for office-scene's zoneAt (through here, as `order`)
 //   SceneLayout.standOf(scene)    where people with no desk stand to work in `scene` (web/build-stand.js): a build's
 //                                 own (legacy.stand), else made once from the scene's own sets (personGrid)
 //   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
@@ -253,7 +251,6 @@ export const SceneLayout = {
         .filter(p => p.def && !p.def.event),
     ).names,
   order: BuildOrder,
-  zoner: LayoutBuild.zoner,
   drawOf(scene) {
     const L = scene.legacy || scene,
       o = made.get(L);

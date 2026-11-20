@@ -97,19 +97,29 @@ export const WEATHER_PREVIEW = [
   ['snow', tr('weather.preview.snow')],
   ['fog', tr('weather.preview.fog')],
 ];
-// The zone a cell is in (a desk zone's index, PANTRY_ZONE, -1 in none), as the build worked it out (SceneLayout
-// zoner over legacy.zoning), once per scene. A scene that carries no zoning (one copied by hand) gets today's rule:
-// 8 x 6 tiles from each zone's corner, the pantry from the planter's line.
+// The zone a cell is in (a desk zone's index, PANTRY_ZONE, -1 in none), as the build worked it out (legacy.zoning:
+// each cell's over the grid's box, web/build-zones.js legacy), once per scene. A scene that carries no zoning (one
+// copied by hand) gets today's rule: 8 x 6 tiles from each zone's corner, the pantry from the planter's line.
 const zoneOfScene = memoScene(() => {
   const L = scene.legacy || scene;
-  if (L.zoning) return SceneLayout.zoner(L.zoning);
-  const planter = SEGS.filter(sg => sg.zi === ZONES.length).map(sg => sg.X);
-  return SceneLayout.zoner({
-    boxes: ZONES.map(z => ({ x0: z.zx, y0: z.zy, x1: z.zx + 8, y1: z.zy + 6 })),
-    pantryX: planter.length ? Math.min(...planter) : W,
-    W,
-    H,
-  });
+  if (L.zoning) {
+    const { x0, y0, w, h, cellZone } = L.zoning;
+    return (x, y) => {
+      const u = Math.floor(x) - x0,
+        v = Math.floor(y) - y0;
+      return u < 0 || v < 0 || u >= w || v >= h ? -1 : cellZone[v * w + u];
+    };
+  }
+  const planter = SEGS.filter(sg => sg.zi === ZONES.length).map(sg => sg.X),
+    pantryX = planter.length ? Math.min(...planter) : W,
+    n = ZONES.length;
+  return (x, y) => {
+    for (let i = 0; i < n; i++) {
+      const z = ZONES[i];
+      if (x >= z.zx && x < z.zx + 8 && y >= z.zy && y < z.zy + 6) return i;
+    }
+    return x >= pantryX && x < W && y >= 0 && y < H ? n : -1;
+  };
 });
 export const zoneAt = (x, y) => zoneOfScene()(x, y);
 export const mix = (a, b, p) => {

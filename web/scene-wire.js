@@ -1,9 +1,12 @@
 // A layout (a build's legacy view, web/layout-build.js) as plain JSON and back, so a test can hand one process the
 // scene another built (TERRARIUM_SCENE_INJECT, web/office-scene.js). Sets, Maps, NaN, the infinities and undefined
 // are tagged; an object met a second time is written as a reference to the first, so what the layout shares (the
-// dogs' lawn is EVENT_LAND.roam too) is shared again after decode. Only plain objects, arrays, Sets and Maps; an
-// object's own properties that are not enumerable (a build's legacy.items) come back so, not enumerable.
+// dogs' lawn is EVENT_LAND.roam too) is shared again after decode. Only plain objects, arrays, typed arrays, Sets and
+// Maps; an object's own properties that are not enumerable (a build's legacy.items) come back so, not enumerable.
 const TAG = '$scene-wire';
+// the typed arrays a layout holds (a build's legacy.zoning.cellZone), written as their numbers
+const TYPED_BY = { Int8Array, Uint8Array, Int16Array, Int32Array, Float64Array },
+  TYPED = new Set(Object.values(TYPED_BY));
 
 function encode(root) {
   const seen = new Map();
@@ -20,6 +23,7 @@ function encode(root) {
     if (v instanceof Set) return { [TAG]: 'set', id, v: [...v].map(put) };
     if (v instanceof Map) return { [TAG]: 'map', id, v: [...v].map(([k, x]) => [put(k), put(x)]) };
     if (Array.isArray(v)) return { [TAG]: 'array', id, v: v.map(put) };
+    if (TYPED.has(v.constructor)) return { [TAG]: 'typed', id, t: v.constructor.name, v: [...v] };
     const proto = Object.getPrototypeOf(v);
     if (proto !== Object.prototype && proto !== null) throw new Error('not plain data: ' + v.constructor.name);
     const o = {},
@@ -51,6 +55,7 @@ function decode(root) {
       for (const [k, x] of w.v) m.set(get(k), get(x));
       return m;
     }
+    if (t === 'typed') return (made[w.id] = TYPED_BY[w.t].from(w.v));
     if (t === 'array') {
       const a = (made[w.id] = []);
       for (const x of w.v) a.push(get(x));

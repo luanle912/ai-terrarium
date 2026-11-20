@@ -28,9 +28,12 @@
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
 //           index of the device light each lights (props.light, -1 for none); byId by item id
-//   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
-//   zoneAt(x, y)  the zone a cell is in: a zone's index, zones.length for the pantry, -1 in none (zoner below)
-//   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone -1 outside every zone
+//   zones   the zones the walls close off (web/build-zones.js Zone[]): the work zones (a desk's seat in them) first,
+//           in legacy ZONES' order, then the rest; each with its project from the document's zones
+//   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
+//   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells })
+//   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its seat
+//           is in, -1 for none
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
 //           way people path over it (BuildGrid.nav)
@@ -61,6 +64,7 @@ import './catalog-event.js';
 import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
 import { BuildShell } from './build-shell.js';
+import { BuildZones } from './build-zones.js';
 import { BuildGrid } from './build-grid.js';
 import { LayoutDefault } from './layout-default.js';
 import { BuildSpots } from './build-spots.js';
@@ -100,80 +104,6 @@ const landKey = (size, items) =>
     .filter(p => p.def.layer === 'scenery')
     .map(({ it, def }) => `|${def.id}@${it.x},${it.y},${it.f || 0}`)
     .join('');
-
-// The edges of the wall runs of kind k: { side, x, y }, a run's edges in order along it.
-function edgesOf(walls, k) {
-  const out = [];
-  for (const w of walls) {
-    if (w.k !== k) continue;
-    const [x, y, side] = w.e.split(',');
-    for (let i = 0; i < w.n; i++) out.push(side === 'n' ? { side, x: +x + i, y: +y } : { side, x: +x, y: +y + i });
-  }
-  return out;
-}
-// Runs of the numbers in `cuts` ([a, b) between neighbours) in which `inside` finds something.
-const bands = (cuts, inside) =>
-  cuts
-    .slice(1)
-    .map((b, i) => [cuts[i], b])
-    .filter(([a, b]) => a < b && inside(a, b));
-const uniq = list => [...new Set(list)].sort((a, b) => a - b);
-
-// The shell (phase 1): the desk zones are the boxes the glass walls (k 'low') bound, still four rectangles as today
-// (general zones come in phase 3): the office's columns between the walls' x lines, up to the pantry's planter, that a
-// glass wall runs across, by its rows between the walls' y lines that a glass wall runs along. Each glass edge counts
-// in the zone on either side of it, the planter's in the pantry (zone ZONES.length, which drawSeg paints as such);
-// SEGS lists them by zone, upright ones first, along each line in turn, and EDGE closes both ways across each.
-function shellOf(walls, W, H) {
-  const low = edgesOf(walls, 'low'),
-    planter = edgesOf(walls, 'planter');
-  const up = low.filter(e => e.side === 'w'),
-    across = low.filter(e => e.side === 'n');
-  const end = planter.length ? Math.min(...planter.map(e => e.x)) : W;
-  const cols = bands(uniq([0, ...up.map(e => e.x).filter(x => x > 0 && x < end), end]), (a, b) =>
-    across.some(e => e.x >= a && e.x < b),
-  );
-  const rows = bands(uniq([0, ...across.map(e => e.y).filter(y => y > 0 && y < H), H]), (a, b) =>
-    up.some(e => e.y >= a && e.y < b),
-  );
-  const boxes = rows.flatMap(([y0, y1]) => cols.map(([x0, x1]) => ({ x0, y0, x1, y1 })));
-  const zoneOf = (x, y) => boxes.findIndex(z => x >= z.x0 && x < z.x1 && y >= z.y0 && y < z.y1);
-  const either = (a, b) => (a >= 0 ? a : b);
-  const SEGS = [
-    ...low.map(e =>
-      e.side === 'w'
-        ? { zi: either(zoneOf(e.x - 1, e.y), zoneOf(e.x, e.y)), v: true, X: e.x, y: e.y }
-        : { zi: either(zoneOf(e.x, e.y - 1), zoneOf(e.x, e.y)), v: false, Y: e.y, x: e.x },
-    ),
-    ...planter.map(e => ({ zi: boxes.length, v: true, X: e.x, y: e.y })),
-  ].sort((a, b) => a.zi - b.zi || b.v - a.v || (a.v ? a.X - b.X || a.y - b.y : a.Y - b.Y || a.x - b.x));
-  const EDGE = new Set(),
-    both = (a, b) => EDGE.add(a + '|' + b).add(b + '|' + a);
-  for (const sg of SEGS)
-    if (sg.v) both(sg.X - 1 + ',' + sg.y, sg.X + ',' + sg.y);
-    else both(sg.x + ',' + (sg.Y - 1), sg.x + ',' + sg.Y);
-  return {
-    ZONES: boxes.map(z => ({ zx: z.x0, zy: z.y0 })),
-    boxes,
-    zoneOf,
-    SEGS,
-    EDGE,
-    zoning: { boxes, pantryX: end, W, H },
-  };
-}
-// Which zone a cell is in, from a build's zoning ({ boxes, pantryX, W, H }): a desk zone's index (its box), the pantry
-// (boxes.length: the office floor from the planter's line on; none without a planter) or -1 (in none: a corridor, the
-// lawn, anywhere off the office floor). Nothing allocated per call.
-function zoner({ boxes, pantryX, W, H }) {
-  const n = boxes.length;
-  return (x, y) => {
-    for (let i = 0; i < n; i++) {
-      const z = boxes[i];
-      if (x >= z.x0 && x < z.x1 && y >= z.y0 && y < z.y1) return i;
-    }
-    return x >= pantryX && x < W && y >= 0 && y < H ? n : -1;
-  };
-}
 
 // The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
 // in from 0.9 of a tile outside the edge); with no door at all the island's landing (BuildLand.LANDING).
@@ -311,10 +241,28 @@ function build(layout, { events, own = false, prev = null } = {}) {
     STAIRS = SHELL.stairs.map(({ side, x, y, len }) => ({ side, x, y, len })),
     DOOR = doorOf(SHELL.doors, BuildLand.LANDING[layout.size]),
     { W, H } = boxOf(SHELL, grid, DOOR.tile);
-  const shell = shellOf(layout.walls, W, H);
-  SMOKE.shut.forEach(e => shell.EDGE.add(e));
+  // The zones from the shell's walls (web/build-zones.js): a desk is in the work zone its seat is in. Legacy ZONES,
+  // PANTRY_ZONE, SEGS and the zoning (zoneAt) from them, as today; EDGE closes both ways across each of SEGS.
   const desks = items.filter(p => p.def.limit === 'desk'),
-    DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: shell.zoneOf(it.x, it.y) }));
+    seats = BuildSpots.seats(items),
+    seatsOf = new Map(desks.map(({ it }) => [it.id, []]));
+  for (const s of seats) if (seatsOf.has(s.item)) seatsOf.get(s.item).push(s.tile);
+  const Z = BuildZones.make({
+      shell: SHELL,
+      grid,
+      desks: desks.map(({ it }) => ({ id: it.id, seats: seatsOf.get(it.id) })),
+      seeds: layout.zones,
+    }),
+    LZ = BuildZones.legacy(Z, SHELL, grid);
+  const EDGE = new Set(),
+    both = (a, b) => EDGE.add(a + '|' + b).add(b + '|' + a);
+  for (const sg of LZ.SEGS)
+    if (sg.v) both(sg.X - 1 + ',' + sg.y, sg.X + ',' + sg.y);
+    else both(sg.x + ',' + (sg.Y - 1), sg.x + ',' + sg.Y);
+  SMOKE.shut.forEach(e => EDGE.add(e));
+  const deskZone = new Map();
+  for (const z of Z.zones) for (const id of z.desks) if (!deskZone.has(id)) deskZone.set(id, z.i);
+  const DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: deskZone.has(it.id) ? deskZone.get(it.id) : -1 }));
   // The Christmas event, while on, takes the big tree's cells indoors and the cathedral's ground in the default (by
   // name: its items are not in the document): nobody walks over them, and the dogs and critters keep off the
   // cathedral. A user's own document takes only what its own event items' masks take (solid, above).
@@ -350,15 +298,14 @@ function build(layout, { events, own = false, prev = null } = {}) {
     places.EVENT_IDLE = { ...E, spots: E.spots.filter(s => s.act !== 'gift') };
   }
   const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
-  const props = BuildSpots.props(items, blocks.extra),
-    seats = BuildSpots.seats(items);
+  const props = BuildSpots.props(items, blocks.extra);
   // where people with no desk stand to work (web/build-stand.js)
   const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [] });
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({
     items,
     walls: layout.walls,
-    segs: shell.SEGS,
+    segs: LZ.SEGS,
     floors: layout.floors,
     grid,
     legacyZ: BuildOrder.legacyZ(items),
@@ -382,15 +329,15 @@ function build(layout, { events, own = false, prev = null } = {}) {
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
     ...places,
     EVENT_LAND,
-    ...{ ZONES: shell.ZONES, PANTRY_ZONE: shell.boxes.length, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: shell.SEGS },
-    ...{ EDGE: shell.EDGE, DOOR },
+    ...{ ZONES: LZ.ZONES, PANTRY_ZONE: LZ.PANTRY_ZONE, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: LZ.SEGS },
+    ...{ EDGE, DOOR },
   };
   // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
   BuildGrid.nav(grid, legacy);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
-  // the zones' boxes and the pantry's line, for zoneAt (web/office-scene.js: zoner over them)
-  Object.defineProperty(legacy, 'zoning', { value: shell.zoning });
+  // each cell's legacy zone (a work zone's index, PANTRY_ZONE, -1) over the grid's box, for office-scene's zoneAt
+  Object.defineProperty(legacy, 'zoning', { value: { ...LZ.box, cellZone: LZ.cellZone } });
   // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
   // every door on its edge (BuildShell's doors; DOOR above is the way in among them)
@@ -416,8 +363,9 @@ function build(layout, { events, own = false, prev = null } = {}) {
     holiday: HOLIDAY,
     shell: SHELL,
     buildings: SHELL.buildings,
-    zones: shell.boxes,
-    zoneAt: zoner(shell.zoning),
+    zones: Z.zones,
+    zoneAt: Z.zoneAt,
+    zoneIssues: Z.issues,
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     grid,
     items,
@@ -477,4 +425,4 @@ export function buildLegacy(edit = {}) {
   return build(doc).legacy;
 }
 
-export const LayoutBuild = { build, zoner, eventAdds, revOf };
+export const LayoutBuild = { build, eventAdds, revOf };

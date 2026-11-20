@@ -120,7 +120,7 @@ test('the way in is the EXIT door item, on its opening', () => {
 })
 
 // ---- group 3: desks, blocked cells and the lawn follow the items ----
-test('a desk is a desk item: moved, its cells move with it; in a corridor it counts in no zone', () => {
+test('a desk is a desk item: moved, its cells move with it; in a corridor it makes the corridor a work zone', () => {
   const b = edit(d => {
     d.items.find(i => i.id === 'desk.1').x += 1
     d.items.push({ id: 'i1', d: 'desk', x: 8, y: 1 })
@@ -128,7 +128,11 @@ test('a desk is a desk item: moved, its cells move with it; in a corridor it cou
   const { DESKS, BLOCK } = b.legacy
   assert.equal(DESKS.length, 17)
   assert.deepEqual(DESKS[1], { gx: 6, gy: 1, zone: 0 })
-  assert.deepEqual(DESKS[16], { gx: 8, gy: 1, zone: -1 })
+  // the corridor between the left and the right zones (x 8..10, every row) holds its seat: a work zone (phase 3,
+  // web/build-zones.js), second by (y0, x0)
+  assert.deepEqual(DESKS[16], { gx: 8, gy: 1, zone: 1 })
+  assert.deepEqual(b.legacy.ZONES.map(z => [z.zx, z.zy]), [[0, 0], [8, 0], [11, 0], [0, 8], [11, 8]])
+  assert.deepEqual(b.zones[1].desks, ['i1'])
   assert.ok(!BLOCK.has('5,1') && BLOCK.has('6,1') && BLOCK.has('7,1'))
   assert.ok(BLOCK.has('8,1') && BLOCK.has('9,1') && !BLOCK.has('8,2'), 'the chair row is kept free, not blocked')
   assert.deepEqual([...BLOCK].slice(0, 4), ['1,1', '2,1', '6,1', '7,1'], 'the desks\' cells first, as today')

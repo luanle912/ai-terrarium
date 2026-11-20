@@ -70,11 +70,18 @@ test('built.desks and built.zoneAt: the desks in DESKS\' order, the zones as the
   const b = LayoutBuild.build(LayoutDefault.make())
   assert.deepEqual(b.desks.map(({ gx, gy, zone }) => ({ gx, gy, zone })), b.legacy.DESKS)
   assert.ok(b.desks.every(d => b.byId.get(d.id).def.limit === 'desk'))
-  const n = b.zones.length
-  assert.equal(b.zoneAt(22, 5), n)
+  // the legacy view (a desk zone's index, the pantry one past them, -1 in none: office-scene's zoneAt) as before
+  // phase 3; built.zoneAt is every zone the walls close off (web/build-zones.js), the desk zones first
+  const { x0, y0, w, cellZone } = b.legacy.zoning,
+    legacyAt = (x, y) => cellZone[(y - y0) * w + (x - x0)]
+  const n = b.legacy.ZONES.length
+  assert.equal(legacyAt(22, 5), n)
+  assert.equal(legacyAt(30, 20), -1)
+  assert.equal(legacyAt(19, 5), -1, 'the corridor by the planter')
+  b.legacy.ZONES.forEach((z, i) => assert.equal(legacyAt(z.zx, z.zy), i))
+  b.zones.forEach((z, i) => assert.equal(b.zoneAt(...z.seed), i))
   assert.equal(b.zoneAt(30, 20), -1)
-  assert.equal(b.zoneAt(19, 5), -1, 'the corridor by the planter')
-  b.zones.forEach((z, i) => assert.equal(b.zoneAt(z.x0, z.y0), i))
+  assert.ok(b.zoneAt(22, 5) >= n && b.zoneAt(19, 5) >= n && b.zoneAt(22, 5) !== b.zoneAt(19, 5))
   const h = LayoutBuild.build(heavy())
   for (const d of h.desks) assert.equal(h.zoneAt(d.gx, d.gy), d.zone)
 })
