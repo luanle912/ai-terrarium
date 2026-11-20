@@ -48,7 +48,15 @@ present falling (the event draws 20 and 24 Dec alike otherwise).
 node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its sky, island bake and props, hashes.json
 node tools/golden.mjs --check /tmp/golden    # each image equal / differ (+px) / gone / new; diffs (red) under diff/
 node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1   # a channel may be off by 2, 0.1 % of pixels
+node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled.json
 ```
+
+`--ruled <file.json>` (since phase 2): picture changes ruled acceptable, `{ size: [w, h], rules: [{ scene: '*' |
+name, image: name or [names], rect: [x0, y0, x1, y1], why }] }`, each rect in the scene's own px (`size`, LW × LH)
+and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count, printed as
+`ruled: N px in <rect> (why)` and drawn blue in the diff image; everything outside still counts. An image that
+differs but passes prints `within the tolerance: N px (p %)`. The rects are kept tight round what was ruled
+(tools/fixtures/golden-ruled.json says which change and why).
 
 Record on the commit before a change, check after it; keep the directory out of the repo. `--record` takes only an
 empty directory or one it wrote (it has hashes.json) and replaces only its own files there; never `~/.claude*`. About
@@ -337,3 +345,68 @@ move with the load (the quietest run, 3, is 5.2–5.9 / 7.6–8.3 ms). GC 0.7–
 `LayoutBuild.build(heavy())` in node, median of nine after two warm-up builds, at the same load: 26 ms (min 19.5,
 max 37); the default's 31 ms (min 21, max 38), so the heavy build costs no more than the default's (rocks, lamps
 and plants are one cell each).
+
+### GĐ2: thứ tự chen của nhân vật (Task 3: the frame walks the draw graph)
+
+The frame draws the floor flat, then walks `built.draw` (web/office-draw-walk.js): the walls a strip at a time
+(web/office-draw-walls.js, today's wall pieces clipped to each strip's screen columns), the rims drawing the floor
+cells in front of each strip after it, the items, and the actors slotted among them. The strip behind the walls
+(`behindWalls`) is gone. tests/order-diff.test.mjs holds every difference from phase 1's op-log
+(tests/fixtures/oplog-gd1.json, cut into units) to the lists in tests/fixtures/order-diff.json: the walls' and the
+floor's calls are phase 1's (as sets), every other unit is phase 1's to the call, and only these moved:
+
+| Scenes | bound pairs | free pairs | actor moves | of which people |
+|---|---|---|---|---|
+| 20 Jul 12:00, 20 Oct 12:00, 0 agents | 244 | 388–389 | 4 (2 dogs, the rug, a restroom tile entry) | 0 |
+| same, 16 agents | 244 | 388–389 | 9 | 5 |
+| 20 Jul 21:00, 0 / 16 agents | 244 | 388 | 5 / 12 | 0 / 7 |
+| 20 Dec 12:00 / 21:00, 24 Dec 21:00, 0 agents | 254 | 445 | 41–43 (the event's overlays drawn with their node; strings, wreaths, a snowman) | 0 |
+| same, 16 agents | 254 | 445 | 47–50 | 6–7 |
+
+Bound pairs are pairs phase 1 drew against the graph (its strip behind the walls first, the pantry's hand-keyed
+depths); free pairs the graph leaves to the priority. The people move only within a few nodes, e.g. at 20 Jul 12:00
+with 16 agents (actor: before < . < after, then phase 1's):
+
+- person 1: desk.2 < . < seg:0,6,n (was seg:1,6,n < . < tree.21.-13)
+- person 3: desk.11 < . < seg:12,6,n (was pot.2 < . < pantry.planter.0)
+- person 4: desk.11 < . < seg:12,6,n (was seg:12,8,n < . < pantry.cabinet.0#0)
+- person 8: seg:11,6,n < . < seg:8,9,w (was seg:8,9,w < . < desk.5)
+- person 14: seg:8,10,w < . < seg:19,0,w (was seg:12,8,n < . < pantry.cabinet.0#0)
+
+An actor standing in an item's rectangle (at the arcade, on a sofa) goes after the item when its depth of today is at
+least the item's, as phase 1 merged them (without it the arcade covered its player: 2,000 px on 20 Dec 12:00 boot).
+
+Golden against phase 1 (fe3a434), `--tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled.json`: 12/12. Every
+differing image, by its pixels outside the ruled rects (scene / boot):
+
+| Scene | scene | boot |
+|---|---|---|
+| 20 Jul 12:00, 0 / 16 | 1,208 / 1,149 (0.029 / 0.028 %) | 2,403 / 4,668 (0.048 / 0.100 %) |
+| 20 Jul 21:00, 0 / 16 | 1,035 / 1,083 (0.025 / 0.026 %) | 1,909 / 3,342 (0.038 / 0.072 %) |
+| 20 Oct 12:00, 0 / 16 | 1,236 / 1,193 (0.030 / 0.029 %) | 2,209 / 4,232 (0.044 / 0.091 %) |
+| 20 Dec 12:00, 0 / 16 | 1,340 / 1,386 (0.033 / 0.034 %) | 3,502 / 4,359 (0.070 / 0.093 %) |
+| 20 Dec 21:00, 0 / 16 | 1,110 / 1,122 (0.027 / 0.027 %) | 3,774 / 3,652 (0.076 / 0.078 %) |
+| 24 Dec 21:00, 0 / 16 | 1,110 / 1,108 (0.027 / 0.027 %) | 3,848 / 3,657 (0.077 / 0.078 %) |
+
+Every diff image of the 16-agent scenes was looked at. What is left is 1 px lines: the walls' base lines (the floor's
+edge drawn after the strip where phase 1 drew it after all the walls), the row of rim cells' clip edges, and on the
+boot pictures (the page's own k, not a whole number) the walls' caps and trims drawn under a strip's clip (Chrome
+rasterizes their edges a level or two apart there). No person, dog or item is drawn over or under anything it was
+not before, outside the ruled rects. 20 Jul 12:00 with 16 agents' boot sits at the limit (0.100 %), all of it those
+lines.
+
+Ruled (tools/fixtures/golden-ruled.json, both rects on every scene's scene and boot pictures): the pantry planters now
+stand in front of the glass partitions at x = 19 and y = 8 (the graph: the glass is behind them); phase 1 drew the
+glass over their bamboo and leaves because PantryItems.depths keyed the planters by the wall (20 + y / 100). Ruled
+by the controller as right (the planters stand on the pantry side). 1,290–1,425 px per rect on a scene picture,
+1,595–1,884 on boot. Before / after crops (outside the repo, one-off): `planters-2-3.png` (the bamboo of planters 2
+and 3 over the y = 8 glass and the x = 19 glass south of the corridor, at scene px 490–547 × 395–436) and
+`planters-0-1.png` (planters 0 and 1 over the x = 19 glass north of the corridor, 597–666 × 328–385): on the left
+phase 1, the glass panes and their rails across the leaves; on the right the leaves whole in front of the panes.
+`wallcab-fridge.png` shows the wall cabinet drawn over the fridge's edge again, as in phase 1 (a piece hung on a wall
+is a node after its wall and after what stands against the wall where their columns meet).
+
+Canvas calls of the default, page paint calls p50 (perf-frame, three alternating runs, fe3a434 / now): 20 Dec 21:00
+16,737 / 16,827 (+0.5 %), ms p50 5.1 / 5.1; 20 Jul 12:00 15,722 / 15,782 (+0.4 %), ms p50 4.6 / 4.7. Op-log calls
+(every call, node, tests/scene-oplog.mjs's scenes): +0.7–0.8 % in July and October, +1.0–1.1 % in December (the
+clip of each strip, the wall polygons crossing a strip's edge, the rims' floor paint near their cells).
