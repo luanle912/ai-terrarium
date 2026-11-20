@@ -440,3 +440,25 @@ test('a new revision gives a new scene object, the same document too', async () 
   assert.equal(new Set(scenes).size, 3, 'three revisions, three scene objects')
   assert.equal(scenes[2], SceneLayout.built().legacy)
 })
+
+// Review carry: the revision refused as below is forgotten when a strictly newer one is adopted.
+test('s.below is cleared when a strictly newer revision is adopted (a pull, a save)', async () => {
+  const host = rig([{ rev: 5, layout: null }, { rev: 4, layout: null }, { rev: 7, layout: null }])
+  const s = host.layoutSync
+  LayoutSync.receive(host, { layoutRev: 5 }, URL_)
+  await settle()
+  LayoutSync.receive(host, { layoutRev: 4 }, URL_)
+  await settle()
+  assert.equal(s.seen, 5)
+  assert.equal(s.below, 4, 'refused as below')
+  LayoutSync.receive(host, { layoutRev: 7 }, URL_)
+  await settle()
+  assert.equal(s.seen, 7)
+  assert.equal(s.below, null, 'cleared by the newer adoption')
+  // the same revision again does not clear it
+  s.below = 3
+  LayoutSync.see(s, 7)
+  assert.equal(s.below, 3)
+  LayoutSync.see(s, 8)
+  assert.equal(s.below, null)
+})

@@ -273,6 +273,53 @@ async function run() {
   o.buildStop()
   out.staleMoved.expect = srv.rev + 5
 
+  // ---- the leave prompt: edit, saved, undone to the base: the server's draft is still the edited one ----
+  srv.draft = null
+  await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  const unload = () => {
+    const e = { prevented: false, returnValue: undefined, preventDefault() { this.prevented = true } }
+    o.buildH.unload(e)
+    return e.prevented
+  }
+  const pre = unload()
+  const dsk = o.edit.draft.items.find(i => i.d === 'desk')
+  o.buildDo({ type: 'down', tile: { x: dsk.x, y: dsk.y, z: 8 }, id: dsk.id, shift: false })
+  o.buildDo({ type: 'up' })
+  o.buildDo({ type: 'delete' })
+  const queued = unload()
+  await o.buildSaveDraft()
+  const savedEdit = { dirty: o.edit.dirty, prompt: unload() }
+  o.buildDo({ type: 'undo' })
+  const undone = { dirty: o.edit.dirty, base: o.edit.draft === o.edit.base, prompt: unload() }
+  await o.buildSaveDraft()
+  out.leave = { pre, queued, savedEdit, undone, settled: unload() }
+  o.buildStop()
+
+  // ---- a draft equal to its base: dropped on resume, Build mode not reopened; opened fresh when asked for ----
+  srv.draft = { editor: LayoutSync.tab(o), at: Date.now(), baseRev: srv.rev, layout: structuredClone(SceneLayout.doc()) }
+  const at = srv.log.length
+  out.sameResume = { entered: await o.enterBuild({ resume: true }), building: !!o.building }
+  await tick()
+  out.sameResume.deleted = srv.log.slice(at).some(l => l.m === 'DELETE')
+  out.sameResume.draft = srv.draft
+  srv.draft = { editor: LayoutSync.tab(o), at: Date.now(), baseRev: srv.rev, layout: structuredClone(SceneLayout.doc()) }
+  out.sameOpen = { entered: await o.enterBuild(), building: !!o.building }
+  o.buildStop()
+  // a draft that differs from its base is kept
+  srv.draft = { editor: LayoutSync.tab(o), at: Date.now(), baseRev: srv.rev, layout: mine }
+  out.diffResume = { entered: await o.enterBuild({ resume: true }), kept: !!srv.draft }
+  o.buildStop()
+
+  // ---- an answer below the revision seen: Build mode is not opened over it, seen is not lowered ----
+  const seen = o.layoutSync.seen
+  const was = srv.rev
+  srv.rev = seen - 1
+  out.below = { entered: await o.enterBuild(), seen: o.layoutSync.seen === seen, below: o.layoutSync.below === seen - 1,
+    building: !!o.building }
+  srv.rev = was
+  o.layoutSync.below = null
+
   // ---- the wallpaper never builds ----
   const n = srv.log.length
   const wp = office('?wallpaper=1')
@@ -396,6 +443,20 @@ if (isMainThread) {
     assert.deepEqual(R.staleRace, { note: null, baseRev: true, queued: true })
     assert.equal(R.staleMoved.note, 'build.conflict')
     assert.equal(R.staleMoved.baseRev, R.staleMoved.expect)
+  })
+  test('the leave prompt stays while a draft save is queued: edit, saved, undone to the base, reload at once', () => {
+    assert.deepEqual(R.leave, {
+      pre: false, queued: true, savedEdit: { dirty: false, prompt: false },
+      undone: { dirty: false, base: true, prompt: true }, settled: false,
+    })
+  })
+  test('a draft equal to its base is no draft: dropped on resume, not reopened; a different one is kept', () => {
+    assert.deepEqual(R.sameResume, { entered: false, building: false, deleted: true, draft: null })
+    assert.deepEqual(R.sameOpen, { entered: true, building: true })
+    assert.deepEqual(R.diffResume, { entered: true, kept: true })
+  })
+  test('Build mode never opens over a layout answer older than the revision seen', () => {
+    assert.deepEqual(R.below, { entered: false, seen: true, below: true, building: false })
   })
   test("the page's lock is the server's: OfficeBuild.LOCK_MS === lib/layout-store.js LOCK_MS", () => {
     const { LOCK_MS } = createRequire(import.meta.url)('../lib/layout-store.js')

@@ -34,6 +34,7 @@
 import { EditState } from './edit-state.js';
 import { EditPick } from './edit-pick.js';
 import { EditOverlay } from './edit-overlay.js';
+import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
 import { LayoutRules } from './layout-rules.js';
 import { LayoutReach } from './layout-reach.js';
@@ -155,7 +156,7 @@ mixin(
       if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
       return j;
     }
-    async enterBuild({ take = false } = {}) {
+    async enterBuild({ take = false, resume = false } = {}) {
       if (!this.canBuild() || this.building || this.buildOpening) return false;
       this.buildOpening = true;
       this.buildAsk = null;
@@ -163,14 +164,25 @@ mixin(
         await LayoutSync.tabReady(this);
         const s = this.layoutSync,
           j = await this.buildGet();
+        // an answer older than what this tab has seen: never shown over it (as LayoutSync's own pull)
+        if (s.seen !== null && j.rev < s.seen) {
+          s.below = j.rev;
+          throw new Error('layout answer older than seen');
+        }
         if (j.rev !== s.seen && (j.layout !== null || SceneLayout.own())) LayoutSync.use(this, j.layout, j.rev);
-        s.seen = j.rev;
-        const d = j.draft || null,
-          held = d && d.editor !== LayoutSync.tab(this) && Date.now() - d.at < LOCK_MS;
+        LayoutSync.see(s, j.rev);
+        let d = j.draft || null;
+        const held = d && d.editor !== LayoutSync.tab(this) && Date.now() - d.at < LOCK_MS;
         if (held && !take) {
           this.buildAsk = { kind: 'take', at: d.at };
           this.buildUi(true);
           return false;
+        }
+        // a draft equal to its base (an edit undone, then a reload) is no draft: dropped, and not opened again
+        if (d && d.layout && !held && d.baseRev === j.rev && LayoutEqual.equal(d.layout, SceneLayout.doc())) {
+          LayoutSync.dropDraft(this).catch(() => {});
+          d = null;
+          if (resume) return false;
         }
         if (this.building || !this.canBuild()) return false;
         this.buildOpen(d && d.layout ? d : null, j.rev);
@@ -202,6 +214,7 @@ mixin(
       this.buildGen = (this.buildGen || 0) + 1;
       this.buildIssues = null;
       this.buildNote = null;
+      this.buildDraftPending = false;
       this.buildT = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
       const st = EditState.init({
         base,
@@ -296,6 +309,8 @@ mixin(
 
     // ---- the draft ----
     buildQueue() {
+      // the server's draft is behind the edits until a save lands (buildSaveOnce): a reload before asks first
+      this.buildDraftPending = true;
       clearTimeout(this.buildDraftT);
       this.buildDraftT = setTimeout(() => this.buildSaveDraft(), DRAFT_MS);
     }
@@ -335,6 +350,7 @@ mixin(
         this.buildQueue();
       } else if (r && r.ok) {
         if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
+        if (this.edit.draft === doc) this.buildDraftPending = false;
         this.buildDo({ type: 'saved', draft: doc });
       } else if (r && r.taken) return this.buildEnd('taken');
       else if (r && r.tooBig) this.buildSay('build.tooBig', { kb: Math.ceil(r.tooBig.bytes / 1024) });
@@ -451,7 +467,7 @@ mixin(
       if (this.buildResumed || this.building || !d || !this.layoutSync) return;
       this.buildResumed = true;
       LayoutSync.tabReady(this).then(() => {
-        if (d.editor === LayoutSync.tab(this)) this.enterBuild();
+        if (d.editor === LayoutSync.tab(this)) this.enterBuild({ resume: true });
       });
     }
     // An answer to buildAsk: take the lock (and Build, or Done again), or not.
@@ -533,7 +549,7 @@ mixin(
             this.buildCursor();
           },
           unload: e => {
-            if (!this.building || !(this.edit.dirty || this.buildSaving)) return;
+            if (!this.building || !(this.edit.dirty || this.buildSaving || this.buildDraftPending)) return;
             e.preventDefault();
             e.returnValue = '';
           },

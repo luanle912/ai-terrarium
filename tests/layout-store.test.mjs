@@ -493,3 +493,46 @@ test('revisions never repeat: a save, the file deleted by hand, a save: the revi
   assert.equal(b.notice(), 'reset-bad')
   assert.equal((await b.put(D, 2)).rev, 3)
 })
+
+// Review carry: the rev side file (island-layout.rev.json).
+const REVF = dir => path.join(dir, 'island-layout.rev.json')
+test('rev file: mode 0600, written only when the served revision changes', async () => {
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir)
+  assert.deepEqual(await s.put(D, 0), { ok: true, rev: 1 })
+  assert.equal(fs.statSync(REVF(dir)).mode & 0o777, 0o600)
+  assert.deepEqual(JSON.parse(fs.readFileSync(REVF(dir), 'utf8')), { rev: 1, file: 1 })
+  const m1 = fs.statSync(REVF(dir)).mtimeMs
+  fs.utimesSync(REVF(dir), new Date(1000), new Date(1000))
+  for (let i = 0; i < 3; i++) { s.rev(); s.get() }
+  assert.equal(fs.statSync(REVF(dir)).mtimeMs, 1000, 'looking again writes nothing')
+  assert.ok(m1 > 1000)
+  await createLayoutStore(dir)
+  assert.equal(fs.statSync(REVF(dir)).mtimeMs, 1000, 'a restart with nothing changed writes nothing')
+  assert.ok((await s.put(D, 1)).ok)
+  assert.notEqual(fs.statSync(REVF(dir)).mtimeMs, 1000, 'a new revision is written')
+})
+
+test('rev file: missing or corrupt falls back safely and never serves below the layout file', async () => {
+  for (const bad of [null, '{"rev": 3, "fi', '[1]', '{"rev":-1,"file":2}', '{"rev":"x","file":1}', '{"rev":2}']) {
+    const dir = tmpDir()
+    write(dir, saved(6, D))
+    if (bad !== null) fs.writeFileSync(REVF(dir), bad)
+    const s = await createLayoutStore(dir)
+    assert.equal(s.rev(), 6, `rev file ${bad}`)
+    assert.equal(s.get().rev, 6)
+  }
+  // a record that stands below the file's own rev (edited by hand): not believed
+  const dir = tmpDir()
+  write(dir, saved(7, D))
+  fs.writeFileSync(REVF(dir), JSON.stringify({ rev: 3, file: 7 }))
+  assert.equal((await createLayoutStore(dir)).rev(), 7)
+  // a rev file above the layout file's: kept for the same file rev, and the next save goes on above it
+  const d2 = tmpDir()
+  write(d2, saved(2, D))
+  fs.writeFileSync(REVF(d2), JSON.stringify({ rev: 9, file: 2 }))
+  const s2 = await createLayoutStore(d2)
+  assert.equal(s2.rev(), 9)
+  const r = await s2.put(D, 9)
+  assert.ok(r.ok && r.rev > 9, JSON.stringify(r))
+})

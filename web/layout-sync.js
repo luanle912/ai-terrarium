@@ -77,6 +77,12 @@ function use(host, doc, rev = 'debug') {
   }
 }
 
+// Takes rev as seen. A strictly newer one clears the revision that was refused as below (receive).
+function see(s, rev) {
+  if (s.seen === null || rev > s.seen) s.below = null;
+  s.seen = rev;
+}
+
 async function pull(host, url) {
   const s = host.layoutSync;
   s.busy = true;
@@ -95,7 +101,7 @@ async function pull(host, url) {
         s.below = j.rev;
         continue;
       }
-      s.seen = j.rev;
+      see(s, j.rev);
       if (j.draft && s.onDraft) s.onDraft(j.draft);
       // the server's notice on its file (reset-bad, reset-newer, migrated), said once per page
       if (j.notice && s.onNotice && s.noticed !== j.notice) {
@@ -209,7 +215,7 @@ async function save(host, doc, baseRev, { settle = null } = {}) {
   if (r.status === 409) return takenOr(r, { conflict: r.body.rev });
   if (r.status === 422) return { issues: r.body.issues };
   const s = host.layoutSync;
-  s.seen = r.body.rev;
+  see(s, r.body.rev);
   if (settle) settle();
   use(host, doc, r.body.rev);
   return { ok: true, rev: r.body.rev };
@@ -228,4 +234,4 @@ async function dropDraft(host) {
   return { ok: true };
 }
 
-export const LayoutSync = { start, receive, use, save, saveDraft, dropDraft, tab, tabReady, HELLO_MS };
+export const LayoutSync = { start, see, receive, use, save, saveDraft, dropDraft, tab, tabReady, HELLO_MS };
