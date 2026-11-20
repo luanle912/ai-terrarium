@@ -3,9 +3,12 @@
 // and mushroom items, each with its shape cell s; the holiday's trees, HOLIDAY), the flowers (cover), the
 // lamps, the rest corner (the bench and the fishing spot) and the garden paths (trails); the office's floors (W, H,
 // FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no canvas, no React; the server can load it.
-//   BuildLand.make(layout, placed, issues, own)  { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY }: ISLAND.rest.bench is the
-//                                           first bench item; with none, the land's own place in the default (issue
-//                                           rest.missing), null in the user's own document (own: no rest corner)
+//   BuildLand.make(layout, placed, issues, own, base)  { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY, base }:
+//                                           ISLAND.rest.bench is the first bench item; with none, the land's own place
+//                                           in the default (issue rest.missing), null in the user's own document (own:
+//                                           no rest corner). base: the generated land of the size (IslandLand
+//                                           .buildIsland, ~8 ms), handed back; a later build of the same land may pass
+//                                           it in to skip the generators (never written to: ISLAND is a copy over it)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
@@ -65,13 +68,13 @@ const anchors = I => ({
   pavilion: [I.pavilion.pillar.x, I.pavilion.pillar.y],
 });
 
-function make(layout, placed, issues, own = false) {
+function make(layout, placed, issues, own = false, base = null) {
   const size = LAND[layout.size];
   if (!size) throw new Error(`LayoutBuild: phase 1 builds the medium island only, not size ${layout.size}`);
   const office = floorsOf(layout.floors);
   if (office.W !== size.W || office.H !== size.H)
     issues.push({ code: 'floors.office', id: null, why: `the floors are not the ${size.W} x ${size.H} office` });
-  const I = IslandLand.buildIsland(size);
+  const I = base || IslandLand.buildIsland(size);
   for (const [d, [x, y]] of Object.entries(anchors(I))) {
     const at = placed.filter(p => p.def.id === d);
     for (const { it } of at)
@@ -110,7 +113,7 @@ function make(layout, placed, issues, own = false) {
   const HOLIDAY = new Set(
     placed.filter(p => p.def.id === 'tree' && p.it.holiday === true).map(({ it }) => it.x + ',' + it.y),
   );
-  return { ...office, STAIRS, ISLAND, HOLIDAY };
+  return { ...office, STAIRS, ISLAND, HOLIDAY, base: I };
 }
 
 export const BuildLand = { make, LAND, DEN };

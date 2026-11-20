@@ -1,10 +1,13 @@
-// LayoutBuild.build(layout, { events, own }) -> Built (docs/specs/2026-11-20-island-builder-design.md §5.2): the scene
-// a layout document (web/layout-schema.js) describes. Pure: no DOM, no canvas, no React; every call builds new objects.
+// LayoutBuild.build(layout, { events, own, prev }) -> Built (docs/specs/2026-11-20-island-builder-design.md §5.2): the
+// scene a layout document (web/layout-schema.js) describes. Pure: no DOM, no canvas, no React; every call builds new
+// objects (the land's generated parts aside, shared with prev below; never written to).
 // `events` are the events on (['christmas']): an event is an input of the build (spec 5.3), so its items stand and its
 // cells are taken only in a build made with it, and turning it on or off is a new build, never a rewrite in place.
 // `own`: the document is the user's own (the server's, web/scene-layout.js own()), not the untouched default (spec 10,
-// 12.2). The default gets today's event: the build adds the event's pieces (LayoutDefault.eventItems) and takes their
-// cells by name (EventLogic.TREE_CELLS, EventLandmark.take). A user's own document gets nothing by itself: an event
+// 12.2). `prev`: the Built before an edit (the editor's); when the new build's land is the same (rev.land, landKey) the
+// generated land is taken from it (BuildLand.make's base) instead of made again, about half the build's time. The
+// default gets today's event: the build adds the event's pieces (LayoutDefault.eventItems) and takes their cells by
+// name (EventLogic.TREE_CELLS, EventLandmark.take). A user's own document gets nothing by itself: an event
 // item it holds stands, and blocks its mask's cells like any item, only while its event is on; while it is off the
 // item is in `hidden` and its cells are walked over.
 //   hidden  [{ id, d, cells }]: the document's event items whose event is off: not built, blocking nothing, their
@@ -64,6 +67,8 @@ const TW = 16,
 let REV = 0;
 // the land's number by what it is made from (landKey): one per size and scenery
 const LANDS = new Map();
+// a Built -> the generated land it was made on (BuildLand.make's base), for a later build with { prev } (weakly)
+const BASES = new WeakMap();
 // a legacy view built here -> its build's rev; any other scene (a copy, one read from a file) -> a number of its own,
 // below zero, so no two scenes share one (revOf)
 const REVS = new WeakMap();
@@ -226,7 +231,7 @@ function place(layout, on, issues, own, hidden) {
   return out;
 }
 
-function build(layout, { events, own = false } = {}) {
+function build(layout, { events, own = false, prev = null } = {}) {
   const on = new Set(events || []),
     issues = [],
     hidden = [];
@@ -237,8 +242,11 @@ function build(layout, { events, own = false } = {}) {
     layout = { ...layout, size: 'm' };
   }
   const items = place(layout, on, issues, own, hidden);
-  const frame = LayoutFrame.of(layout.size);
-  const { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = BuildLand.make(layout, items, issues, own);
+  const frame = LayoutFrame.of(layout.size),
+    lk = landKey(layout.size, items),
+    same = prev && prev.rev && LANDS.has(lk) && LANDS.get(lk) === prev.rev.land;
+  const land = BuildLand.make(layout, items, issues, own, (same && BASES.get(prev)) || null),
+    { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = land;
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
   // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
@@ -313,8 +321,7 @@ function build(layout, { events, own = false } = {}) {
       why: d.ids ? `a ring in the drawing order: ${d.ids}` : `a walkable cell in ${d.id}`,
       ...d,
     });
-  const rev = ++REV,
-    lk = landKey(layout.size, items);
+  const rev = ++REV;
   if (!LANDS.has(lk)) LANDS.set(lk, rev);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
@@ -342,7 +349,7 @@ function build(layout, { events, own = false } = {}) {
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
   const revs = { all: rev, land: LANDS.get(lk), shell: rev, items: rev, nav: rev };
   REVS.set(legacy, revs);
-  return {
+  const built = {
     rev: revs,
     frame: { ...frame },
     island: ISLAND,
@@ -362,6 +369,8 @@ function build(layout, { events, own = false } = {}) {
     hidden,
     legacy,
   };
+  BASES.set(built, land.base);
+  return built;
 }
 
 // Today's scene in the legacy shape: build(LayoutDefault.make()).legacy. `edit` (tests/fixtures/perturb.mjs,

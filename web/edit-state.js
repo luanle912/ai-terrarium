@@ -1,0 +1,265 @@
+// The builder's state and its reducer (docs/specs/2026-11-20-island-builder-design.md §7.1, 7.2; the state machine of
+// docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 12). Pure: no office-scene, no React, no DOM.
+//   EditState.init({ base, baseRev, draft, events, rebuild, fits }) -> State: draft the saved draft (null: the base);
+//                     rebuild(doc, prev) -> { built, issues } is handed in (the page: LayoutBuild.build(doc, { events,
+//                     own, prev: prev.built }) and LayoutRules.check(doc, built, { before }); a test: a fake), prev the
+//                     state before (null at init); fits the ghost's check (LayoutRules.fits unless given)
+//   EditState.reduce(state, action) -> State: a new state, or the same one when nothing changed; it never throws on
+//                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
+// State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
+//   'place', placing: { d, f, c, to, ok, why } | null, hover: { tile, id } | null, drag: null | { kind: 'move' | 'box',
+//   from, to, ids, ok, why }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light }, dirty, status:
+//   null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild, fits }
+//   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
+//   ids the selection it adds to (Shift), else []
+// Actions ({ type, ... }):
+//   move { tile, id }   the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in place, the
+//                       ghost's cell and ok/why; a box's corner
+//   down { tile, id, shift }  select: on an item a move drag (sel that item, kept when it is in sel already; Shift
+//                       toggles it, no drag), on empty ground a box drag; place: the ghost added where ok (command)
+//   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a box: sel = the
+//                       movable items anchored in it (Shift: added to sel)
+//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command); delete, dup (command;
+//                       sel the copies); prop { patch } setItem on each of sel (command); undo, redo; esc (a drag
+//                       dropped, else place left, else sel emptied; a question closed); reset { how } asks (confirm);
+//                       confirmYes does it (default, blank: LayoutOps.reset, a command; cancel: back to the base, the
+//                       history gone, closed 'cancel'); confirmNo; view { patch }; saved (dirty false)
+// A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
+// whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
+// built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
+// A document is never changed in place (web/layout-ops.js), so a snapshot is a reference: 200 of them cost little.
+import { Catalog } from './catalog.js';
+import { LayoutOps } from './layout-ops.js';
+import { LayoutRules } from './layout-rules.js';
+
+const CAP = 200;
+const VIEW = Object.freeze({ grid: true, light: 'auto' });
+
+function init({ base, baseRev, draft = null, events = [], rebuild, fits = LayoutRules.fits }) {
+  const doc = draft || base,
+    r = rebuild(doc, null);
+  return {
+    ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
+    ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
+    ...{ status: null, closed: null, events, rebuild, fits },
+  };
+}
+
+// The first issue fits() gives of class reject, leaving out an overlap with the group being moved (it moves too).
+function firstReject(issues, group) {
+  for (const q of issues) {
+    if (q.cls !== 'reject') continue;
+    const w = q.code === 'fit.overlap' && q.args && q.args.with;
+    if (group && w && w.length && w.every(id => group.includes(id))) continue;
+    return q;
+  }
+  return null;
+}
+// the build is the draft's (a command builds it), so its byId holds the draft's own items; a hidden one is looked up
+const itemOf = (s, id) => {
+  const p = s.built.byId.get(id);
+  return p ? p.it : s.draft.items.find(it => it.id === id);
+};
+// The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
+function moveFits(s, ids, dx, dy) {
+  for (const id of ids) {
+    const it = itemOf(s, id),
+      def = it && Catalog.get(it.d);
+    if (!it || !def || it.at || def.layer === 'top') continue;
+    const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 };
+    const why = firstReject(s.fits(s.built, cand), ids);
+    if (why) return why;
+  }
+  return null;
+}
+function placeFits(s, placing, tile) {
+  const why = firstReject(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, f: placing.f }), null);
+  return { ...placing, to: tile, ok: !why, why };
+}
+const sameTile = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+
+// A command: op(draft) -> the new draft (or { doc, ids }); selAfter(result) the selection after it.
+function commit(s, op, selAfter = () => s.sel) {
+  let out;
+  try {
+    out = op(s.draft);
+  } catch (e) {
+    if (!(e instanceof LayoutOps.OpError)) throw e;
+    return { ...s, drag: null, status: { code: e.code, why: e.message } };
+  }
+  const doc = out && out.doc ? out.doc : out;
+  if (doc === s.draft) return s.drag ? { ...s, drag: null } : s;
+  const r = s.rebuild(doc, s),
+    had = new Set(s.issues.filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id)),
+    bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
+  if (bad) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
+  const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
+  past.push({ draft: s.draft, sel: s.sel });
+  return {
+    ...s,
+    ...{ draft: doc, built: r.built, issues: r.issues, past, future: [], sel: selAfter(out), drag: null },
+    ...{ dirty: true, status: null },
+  };
+}
+// Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked).
+function travel(s, from, to) {
+  if (!s[from].length) return s;
+  const snap = s[from][s[from].length - 1],
+    r = s.rebuild(snap.draft, s);
+  return {
+    ...s,
+    [from]: s[from].slice(0, -1),
+    [to]: [...s[to], { draft: s.draft, sel: s.sel }],
+    ...{ draft: snap.draft, sel: snap.sel, built: r.built, issues: r.issues, drag: null, dirty: true, status: null },
+  };
+}
+
+// The movable items anchored in the box between two cells.
+function boxed(s, a, b) {
+  const [x0, x1] = a.x < b.x ? [a.x, b.x] : [b.x, a.x],
+    [y0, y1] = a.y < b.y ? [a.y, b.y] : [b.y, a.y],
+    out = [];
+  for (const it of s.draft.items) {
+    if (it.at || it.hide || !(it.x >= x0 && it.x <= x1 && it.y >= y0 && it.y <= y1)) continue;
+    const def = Catalog.get(it.d);
+    if (def && def.movable && def.layer !== 'top') out.push(it.id);
+  }
+  return out;
+}
+
+function down(s, { tile, id, shift }) {
+  if (s.tool === 'place') {
+    const p = sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile);
+    if (!p.ok) return { ...s, placing: p, status: { code: p.why.code, issue: p.why } };
+    const { d, f, c } = p;
+    return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, f, c }));
+  }
+  if (id && shift) {
+    const sel = s.sel.includes(id) ? s.sel.filter(q => q !== id) : [...s.sel, id];
+    return { ...s, sel, drag: null, status: null };
+  }
+  if (id) {
+    const sel = s.sel.includes(id) ? s.sel : [id];
+    return { ...s, sel, status: null, drag: { kind: 'move', from: tile, to: tile, ids: sel, ok: true, why: null } };
+  }
+  const ids = shift ? s.sel : [];
+  return { ...s, status: null, drag: { kind: 'box', from: tile, to: tile, ids, ok: true, why: null } };
+}
+
+function move(s, { tile, id = null }) {
+  const h = s.hover,
+    hover = h && sameTile(h.tile, tile) && h.id === id ? h : { tile, id };
+  const g = s.drag;
+  if (g && !sameTile(g.to, tile)) {
+    if (g.kind === 'box') return { ...s, hover, drag: { ...g, to: tile } };
+    const why = moveFits(s, g.ids, tile.x - g.from.x, tile.y - g.from.y);
+    return { ...s, hover, drag: { ...g, to: tile, ok: !why, why } };
+  }
+  if (!g && s.tool === 'place' && !sameTile(s.placing.to, tile))
+    return { ...s, hover, placing: placeFits(s, s.placing, tile) };
+  return hover === h ? s : { ...s, hover };
+}
+
+function up(s, { shift } = {}) {
+  const g = s.drag;
+  if (!g) return s;
+  if (g.kind === 'box') {
+    const got = boxed(s, g.from, g.to),
+      sel = shift ? [...g.ids, ...got.filter(id => !g.ids.includes(id))] : got;
+    return { ...s, sel, drag: null };
+  }
+  const dx = g.to.x - g.from.x,
+    dy = g.to.y - g.from.y;
+  if (!g.ok || (!dx && !dy)) return { ...s, drag: null };
+  return commit(s, doc => LayoutOps.moveItems(doc, g.ids, dx, dy));
+}
+
+function flip(s) {
+  if (s.tool === 'place') {
+    const def = Catalog.get(s.placing.d);
+    if (!def || def.flip === 'none') return s;
+    const p = { ...s.placing, f: s.placing.f ? 0 : 1 };
+    return { ...s, placing: p.to ? placeFits(s, p, p.to) : p };
+  }
+  return s.sel.length ? commit(s, doc => LayoutOps.flipItems(doc, s.sel)) : s;
+}
+
+function confirmYes(s) {
+  const how = s.confirm;
+  if (how === 'default' || how === 'blank')
+    return {
+      ...commit(
+        s,
+        doc => LayoutOps.reset(doc, how),
+        () => [],
+      ),
+      confirm: null,
+    };
+  if (how !== 'cancel') return s;
+  const r = s.rebuild(s.base, s);
+  return {
+    ...s,
+    ...{ draft: s.base, built: r.built, issues: r.issues, past: [], future: [], sel: [], drag: null, placing: null },
+    ...{ tool: 'select', confirm: null, dirty: false, status: null, closed: 'cancel' },
+  };
+}
+
+function esc(s) {
+  if (s.confirm) return { ...s, confirm: null };
+  if (s.drag) return { ...s, drag: null };
+  if (s.tool === 'place') return { ...s, tool: 'select', placing: null };
+  return s.sel.length ? { ...s, sel: [] } : s;
+}
+
+function reduce(s, a) {
+  switch (a.type) {
+    case 'move':
+      return move(s, a);
+    case 'down':
+      return down(s, a);
+    case 'up':
+      return up(s, a);
+    case 'pick':
+      return { ...s, tool: 'place', placing: { d: a.d, f: 0, c: a.c }, drag: null, status: null };
+    case 'flip':
+      return flip(s);
+    case 'delete':
+      return s.sel.length
+        ? commit(
+            s,
+            doc => LayoutOps.removeItems(doc, s.sel),
+            () => [],
+          )
+        : s;
+    case 'dup':
+      return s.sel.length
+        ? commit(
+            s,
+            doc => LayoutOps.duplicate(doc, s.sel),
+            out => out.ids,
+          )
+        : s;
+    case 'prop':
+      return s.sel.length ? commit(s, doc => s.sel.reduce((d, id) => LayoutOps.setItem(d, id, a.patch), doc)) : s;
+    case 'undo':
+      return travel(s, 'past', 'future');
+    case 'redo':
+      return travel(s, 'future', 'past');
+    case 'esc':
+      return esc(s);
+    case 'reset':
+      return { ...s, confirm: a.how, drag: null };
+    case 'confirmYes':
+      return confirmYes(s);
+    case 'confirmNo':
+      return s.confirm ? { ...s, confirm: null } : s;
+    case 'view':
+      return { ...s, view: { ...s.view, ...a.patch } };
+    case 'saved':
+      return s.dirty ? { ...s, dirty: false } : s;
+    default:
+      return s;
+  }
+}
+
+export const EditState = { init, reduce, CAP };
