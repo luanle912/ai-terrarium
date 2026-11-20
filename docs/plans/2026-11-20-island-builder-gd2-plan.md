@@ -495,7 +495,8 @@ lệnh, hợp lệ khi mọi món hợp lệ.
 
 **Khoá i18n mới** (tên món `catalog.*` đã có từ GĐ0): `build.button`, `build.done`, `build.cancel`, `build.undo`,
 `build.redo`, `build.flip`, `build.delete`, `build.duplicate`, `build.grid`, `build.light.auto|day|night`,
-`build.reset.default`, `build.reset.blank`, `build.confirm.default|blank|cancel|yes|no`, `build.inventory`,
+`build.reset.default`, `build.clear.button`, `build.clear.confirm`, `build.confirm.default|cancel|yes|no`,
+`build.inventory`,
 `build.group.office|pantry|outdoor|block|event`, `build.props`, `build.props.style|color|flip`, `build.count`
 (`{n}/{max}`), `build.pending`, `build.saving`, `build.saved`, `build.conflict`, `build.taken`, `build.lock.other`,
 `build.lock.take`, `build.event.new`, `build.event.hidden`, `build.critters`,

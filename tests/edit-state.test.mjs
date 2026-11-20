@@ -136,6 +136,27 @@ test('undo brings the selection back with the draft', () => {
   assert.equal(s.draft, BASE)
 })
 
+// Whole-branch review of phase 2: undone back to the base, the state is clean (Cancel asks nothing); one step away
+// from it, by undo or redo, it is dirty.
+test('undo back to the base is clean; redo away from it is dirty', () => {
+  let s = run(start(), { type: 'down', tile: T(1, 1), id: 'desk.0' }, { type: 'up' }, { type: 'dup' })
+  s = run(s, { type: 'delete' })
+  assert.equal(s.dirty, true)
+  s = run(s, { type: 'undo' })
+  assert.equal(s.dirty, true, 'one command still on: dirty')
+  s = run(s, { type: 'undo' })
+  assert.equal(s.draft, BASE)
+  assert.equal(s.dirty, false, 'the base again: nothing to throw away')
+  s = run(s, { type: 'redo' })
+  assert.notEqual(s.draft, BASE)
+  assert.equal(s.dirty, true)
+  // after a draft save: undone to the base, clean; redone (not the base), dirty again
+  const resumed = run(s, { type: 'saved', draft: s.draft })
+  assert.equal(resumed.dirty, false)
+  assert.equal(run(resumed, { type: 'undo' }).dirty, false, 'undone to the base')
+  assert.equal(run(resumed, { type: 'undo' }, { type: 'redo' }).dirty, true, 'redone: dirty again')
+})
+
 test('delete with nothing selected is no command', () => {
   const rb = fake()
   const s = run(start(rb), { type: 'delete' }, { type: 'flip' }, { type: 'dup' }, { type: 'prop', patch: { f: 1 } })

@@ -19,9 +19,13 @@ function run({ heavy: isHeavy }) {
   // the overlay's canvases: each call counted by name, a filter, a shadow or a read-back caught
   const calls = new Map(),
     bad = []
-  let n = 0
-  const tap = { put: s => { n++; const op = s.slice(0, s.indexOf('(')); calls.set(op, (calls.get(op) || 0) + 1) },
-    wipe() {} }
+  let n = 0, said = null
+  const tap = { put: s => {
+    n++
+    const op = s.slice(0, s.indexOf('('))
+    calls.set(op, (calls.get(op) || 0) + 1)
+    if (said) said.push(s)
+  }, wipe() {} }
   const canvas = () => {
     const cv = recordingCanvas(null, tap), ctx = cv.getContext('2d')
     for (const [k, ok] of [['shadowBlur', v => !v], ['filter', v => v === 'none']]) {
@@ -79,6 +83,23 @@ function run({ heavy: isHeavy }) {
       s = { ...s, sel: ids }
       ov.draw(s, view); flush()
       out.selected = { n, clears: calls.get('clearRect') || 0, strokes: calls.get('stroke') || 0 }
+      // an event's pieces kept while their event is off (built.hidden, cells as 'x,y' keys): their cells dashed, in
+      // the hidden colour, one diamond a cell; the same state with none hidden draws neither
+      const picture = hidden => {
+        said = []
+        ov.draw({ ...s, built: { ...s.built, hidden } }, view)
+        flush()
+        const got = said
+        said = null
+        return got
+      }
+      const none = picture([]),
+        two = picture([{ id: 'h.tree', d: 'event.big-tree', cells: ['3,4', '-2,6'] }])
+      const dashed = list => list.filter(c => c.startsWith('stroke(') && c.includes('#f5a524'))
+      const moves = list => list.filter(c => c.startsWith('moveTo(')).length
+      const at = two.findIndex(c => dashed([c]).length)
+      out.hidden = { none: dashed(none).length, two: dashed(two), moves: moves(two) - moves(none),
+        dash: two.slice(0, at).findLast(c => c.startsWith('setLineDash(')) }
       // build mode in full: the grid, five selected, a pot's ghost, the issues; timed over pictures that each move
       // the ghost a cell (the page's mouse at its fastest: one picture a frame)
       s = EditState.reduce(s, { type: 'pick', d: 'pot' })
@@ -153,6 +174,11 @@ if (isMainThread) {
       assert.equal(r.sameCell, 0, 'a move within the cell: no picture')
       assert.equal(r.selected.clears, 1, 'a new selection: a new picture')
       assert.ok(r.selected.strokes >= 5, 'each selected item outlined')
+      // built.hidden (cells as 'x,y' keys): one dashed stroke in the hidden colour, a diamond for each cell
+      assert.equal(r.hidden.none, 0, 'nothing hidden: no hidden stroke')
+      assert.equal(r.hidden.two.length, 1, 'the hidden cells: one stroke')
+      assert.match(r.hidden.dash, /^setLineDash\(\[?3,2\]?\)/, 'dashed (DASH [3, 2])')
+      assert.equal(r.hidden.moves, 2, 'one diamond a hidden cell')
       // heavy() is full to its edges: no free cell for a pot among the office's
       assert.ok(heavy ? r.ghostRed : r.ghostGreen && r.ghostRed, 'the ghost went green and red')
       assert.deepEqual(r.hiddenSize, [0, 0, 'none'], 'hidden: emptied and out of sight')

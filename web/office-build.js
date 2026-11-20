@@ -163,7 +163,7 @@ mixin(
         await LayoutSync.tabReady(this);
         const s = this.layoutSync,
           j = await this.buildGet();
-        if (j.rev !== s.seen && (j.layout !== null || s.own)) LayoutSync.use(this, j.layout, j.rev);
+        if (j.rev !== s.seen && (j.layout !== null || SceneLayout.own())) LayoutSync.use(this, j.layout, j.rev);
         s.seen = j.rev;
         const d = j.draft || null,
           held = d && d.editor !== LayoutSync.tab(this) && Date.now() - d.at < LOCK_MS;

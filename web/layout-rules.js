@@ -173,13 +173,15 @@ function makeCtx(built) {
     const { it, def } = p;
     if (it.at || it.hide || !Number.isInteger(it.x)) return;
     const map = SOLID.has(def.layer) ? occ : def.layer === 'flat' ? flat : null;
-    if (map)
+    if (map) {
+      const dflt = asDefault(it);
       for (const [dx, dy, ch] of feet(def, it.f).cells) {
         const i = idx(it.x + dx, it.y + dy);
         if (i < 0) continue;
         if (!map.has(i)) map.set(i, []);
-        map.get(i).push({ n, p, ch, dflt: asDefault(it) });
+        map.get(i).push({ n, p, ch, dflt });
       }
+    }
     for (const [ex, ey] of def.entrances || []) {
       const [ax, ay] = it.f ? [ey, ex] : [ex, ey];
       keep(it.x + ax, it.y + ay, it.id);
@@ -491,7 +493,8 @@ function docLimits(doc, out) {
     if (!def) continue;
     const k = (per.get(def.id) || 0) + 1;
     per.set(def.id, k);
-    if (k === Catalog.maxOf(def) + 1) out.push(issue('limit.item', it.id, null, { d: def.id, max: def.max }));
+    if (k === Catalog.maxOf(def) + 1)
+      out.push(issue('limit.item', it.id, null, { d: def.id, max: Catalog.maxOf(def) }));
     if (def.event) {
       if (seen.has(def.id)) out.push(issue('event.twice', it.id, null, { first: seen.get(def.id) }));
       else seen.set(def.id, it.id);
@@ -570,7 +573,7 @@ function fits(built, cand) {
     }
     limits(n, null, out);
     if ((c.per.get(def.id) || 0) + 1 > Catalog.maxOf(def))
-      out.push(issue('limit.item', null, null, { d: def.id, max: def.max }));
+      out.push(issue('limit.item', null, null, { d: def.id, max: Catalog.maxOf(def) }));
     if (def.event && eventDefsOf(built).has(def.id)) out.push(issue('event.twice', null));
   }
   place(

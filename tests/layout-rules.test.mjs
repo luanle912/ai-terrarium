@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadWeb } from './web.mjs';
 import { heavy } from '../tools/fixtures/heavy-layout.js';
+import { steady, timed } from './timing.mjs';
 
 const { LayoutRules } = loadWeb('layout-rules');
 const { LayoutReach } = loadWeb('layout-reach');
@@ -23,6 +24,15 @@ const check = (doc, opts = {}, before = null) => LayoutRules.check(doc, LayoutBu
 const codes = list => list.map(i => i.code);
 const of = (list, code) => list.filter(i => i.code === code);
 const bad = list => list.filter(i => i.cls !== 'warn');
+// The catalogue as it was loaded (every module's definitions, catalog-build's too, and the cover), put back whole
+// after a test that registered a test definition and emptied it.
+loadWeb('catalog-build');
+const LOADED = { defs: Catalog.all(), cover: [...Catalog.COVER] };
+const restoreCatalog = () => {
+  resetCatalogForTest();
+  Catalog.register(LOADED.defs);
+  Catalog.registerCover(LOADED.cover);
+};
 const median = f => {
   for (let i = 0; i < 5; i++) f();
   const ts = [];
@@ -160,11 +170,7 @@ test('fit.frame: what would rise past the frame', () => {
     assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'test.tower', x: 20, y: -5 })), ['fit.frame']);
     assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'tree', x: 20, y: -5 })), []);
   } finally {
-    resetCatalogForTest();
-    for (const m of ['catalog-office', 'catalog-pantry', 'catalog-outdoor', 'catalog-blocks', 'catalog-scenery'])
-      Catalog.register(Object.values(loadWeb(m)).find(Array.isArray));
-    Catalog.register(loadWeb('catalog-event').EVENT_DEFS);
-    loadWeb('catalog-outdoor');
+    restoreCatalog();
   }
   assert.ok(Catalog.get('desk') && Catalog.get('event.big-tree') && !Catalog.get('test.tower'));
 });
@@ -174,8 +180,12 @@ test('limits: the 401st item, the 33rd desk; fits() counts the ghost', () => {
   const free = [...HB.island.list]
     .map(c => [c.x, c.y])
     .find(([x, y]) => codes(LayoutRules.fits(HB, { id: 'rock.probe', d: 'rock', x, y })).length === 0);
-  assert.deepEqual(codes(bad(check(with_(H, { id: 't', d: 'rock', x: free[0], y: free[1] }), { own: true }))), [
+  // only the limit, beside heavy()'s own two warnings (its two event pieces kept hidden), never any other issue
+  assert.deepEqual(codes(check(H, { own: true })), ['warn.eventHidden', 'warn.eventHidden']);
+  assert.deepEqual(codes(check(with_(H, { id: 't', d: 'rock', x: free[0], y: free[1] }), { own: true })), [
     'limit.total',
+    'warn.eventHidden',
+    'warn.eventHidden',
   ]);
   const desk = codes(check(with_(H, { id: 't', d: 'desk', x: free[0], y: free[1] }), { own: true }));
   assert.ok(desk.includes('limit.desk') && desk.includes('limit.total'), String(desk));
@@ -219,13 +229,9 @@ test("the document's lists are capped (ENTRIES), and a document at every cap bui
     codes(check(doc, { own: true })).filter(c => c.startsWith('limit.')),
     [],
   );
-  const ts = [];
-  for (let i = 0; i < 4; i++) {
-    const t = performance.now();
-    LayoutBuild.build(doc, { own: true });
-    ts.push(performance.now() - t);
-  }
-  assert.ok(Math.min(...ts) <= 70, `the build at every cap takes ${Math.min(...ts)} ms`);
+  // read as the suite's timing gates read (tests/timing.mjs): the median of nine, up to three batches
+  const g = steady(timed(() => LayoutBuild.build(doc, { own: true })), 70, { warm: 1 });
+  assert.ok(g.ok, `the build at every cap takes ${g.said}`);
 });
 // Wall runs of n edges scattered over the island, both ways, every kind.
 const wallAt = (i, n) =>
@@ -485,6 +491,7 @@ test('limit.item: every placeable definition has its own max; the 13th bench is 
     key: 'rules.limit.item',
     args: { d: 'bench', max: 12 },
   });
+  assert.equal(i.args.max, Catalog.maxOf('bench'), 'the max it is counted against');
   const built = LayoutBuild.build(twelve, { own: true });
   assert.deepEqual(codes(LayoutRules.fits(built, { d: 'bench', x: -2, y: 2 })), ['limit.item']);
   assert.deepEqual(codes(LayoutRules.fits(built, { id: 'b0', d: 'bench', x: -2, y: 2 })), [], 'a move');
@@ -502,10 +509,9 @@ test('limit.item: every placeable definition has its own max; the 13th bench is 
   try {
     assert.ok(Catalog.problems().some(p => p.startsWith('test.nomax') && /max/.test(p)));
   } finally {
-    resetCatalogForTest();
-    for (const m of ['catalog-office', 'catalog-pantry', 'catalog-outdoor', 'catalog-blocks', 'catalog-scenery'])
-      Catalog.register(Object.values(loadWeb(m)).find(Array.isArray));
-    Catalog.register(loadWeb('catalog-event').EVENT_DEFS);
+    restoreCatalog();
   }
   assert.ok(Catalog.get('desk') && !Catalog.get('test.nomax'));
+  assert.ok(Catalog.get('door.plain') && Catalog.COVER.has('flower'), "catalog-build's definitions and the cover too");
+  assert.deepEqual(Catalog.all(), LOADED.defs, 'the catalogue as it was loaded');
 });

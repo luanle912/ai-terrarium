@@ -20,8 +20,10 @@ const moved = () => {
   return d
 }
 const URL_ = 'http://localhost:1/api/layout'
-// A host as the page is one: what it adopts, what it was told, what it fetched.
+// A host as the page is one: what it adopts, what it was told, what it fetched. A page loads with the default island
+// (SceneLayout.own() false: whether a document of the server's is shown is SceneLayout's alone, one per page).
 function rig(answers) {
+  SceneLayout.use(LayoutDefault.make())
   const host = { adopted: [], warned: [], asked: [], after: 0, layoutAdopted() { this.after++ } }
   const fetch = async (url, opts) => {
     host.asked.push({ url, opts })
@@ -107,6 +109,7 @@ test('a document the page cannot use: the default island, one warning per revisi
 
 test('a build that throws: the default island instead, the failure an issue of the build', async () => {
   const build = LayoutBuild.build
+  const host = rig([{ rev: 5, layout: moved() }])
   let once = true
   LayoutBuild.build = (...a) => {
     if (once) {
@@ -116,7 +119,6 @@ test('a build that throws: the default island instead, the failure an issue of t
     return build(...a)
   }
   try {
-    const host = rig([{ rev: 5, layout: moved() }])
     LayoutSync.receive(host, { layoutRev: 5 }, URL_)
     await settle()
     assert.equal(host.adopted.length, 1)
@@ -363,4 +365,78 @@ test("the GET's notice (a file reset or migrated) is handed to onNotice once per
   LayoutSync.receive(host, { layoutRev: 1 }, URL_)
   await settle()
   assert.deepEqual(told, ['reset-bad'])
+})
+
+// Whole-branch review of phase 2: a pull in flight while Done's PUT goes through is answered with the revision before
+// it; that answer never puts the old document back over the saved one, and that revision is not asked again.
+test('a pull answered below the revision seen (Done came first) is ignored; that revision is not asked again',
+  async () => {
+    const old = moved(), saved = structuredClone(D)
+    saved.items.find(i => i.id === 'desk.1').y += 1
+    let release
+    const answers = [
+      new Promise(r => (release = r)).then(() => ({ status: 200, body: { rev: 4, layout: old } })),
+      { status: 200, body: { ok: true, rev: 5 } },
+      { status: 200, body: { rev: 6, layout: D } },
+    ]
+    const host = { adopted: [], asked: [], after: 0, layoutAdopted() { this.after++ } }
+    const fetch = async (url, opts) => {
+      host.asked.push({ url, opts })
+      const a = await answers.shift()
+      return { ok: a.status === 200, status: a.status, json: async () => a.body }
+    }
+    const storage = new Map()
+    const store = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) }
+    SceneLayout.use(LayoutDefault.make())
+    LayoutSync.start(host, { adopt: L => host.adopted.push(L), fetch, warn: () => {}, storage: store })
+    LayoutSync.receive(host, { layoutRev: 4 }, URL_)
+    assert.equal(host.layoutSync.busy, true, 'the GET is in flight')
+    assert.deepEqual(await LayoutSync.save(host, saved, 3), { ok: true, rev: 5 })
+    const shown = SceneLayout.built()
+    release()
+    for (let i = 0; i < 5; i++) await settle()
+    assert.equal(host.layoutSync.seen, 5)
+    assert.deepEqual(SceneLayout.doc(), saved, 'the saved document stays shown')
+    assert.equal(SceneLayout.built(), shown, 'nothing built again')
+    assert.equal(host.adopted.at(-1), shown.legacy)
+    // a snapshot still at that older revision asks nothing; a newer one is followed
+    LayoutSync.receive(host, { layoutRev: 4 }, URL_)
+    await settle()
+    assert.equal(host.asked.length, 2)
+    LayoutSync.receive(host, { layoutRev: 6 }, URL_)
+    for (let i = 0; i < 5; i++) await settle()
+    assert.equal(host.asked.length, 3)
+    assert.deepEqual(SceneLayout.doc(), D)
+    assert.equal(host.layoutSync.seen, 6)
+  })
+
+// Whole-branch review of phase 2: whether a document of the server's is shown has one source, SceneLayout.own()
+// (layoutSync keeps no copy of it): after the server's document, a null answer builds the default again.
+test("SceneLayout.own() is the one source of 'own': the page's sync keeps none of its own", async () => {
+  const host = rig([{ rev: 1, layout: moved() }, { rev: 2, layout: null }])
+  assert.equal('own' in host.layoutSync, false)
+  assert.equal(SceneLayout.own(), false)
+  LayoutSync.receive(host, { layoutRev: 1 }, URL_)
+  await settle()
+  assert.equal(SceneLayout.own(), true)
+  LayoutSync.receive(host, { layoutRev: 2 }, URL_)
+  await settle()
+  assert.equal(SceneLayout.own(), false)
+  assert.equal(host.adopted.length, 2, 'null after a server document: the default built and adopted')
+})
+
+// Whole-branch review of phase 2: what walks the frame (walkState) is keyed on the scene object, so a new revision
+// must give a new scene object, even for the very same document.
+test('a new revision gives a new scene object, the same document too', async () => {
+  const doc = moved()
+  const host = rig([{ rev: 1, layout: doc }, { rev: 2, layout: structuredClone(doc) }, { rev: 3, layout: null }])
+  const scenes = []
+  for (const rev of [1, 2, 3]) {
+    LayoutSync.receive(host, { layoutRev: rev }, URL_)
+    await settle()
+    scenes.push(host.adopted.at(-1))
+  }
+  assert.equal(host.adopted.length, 3)
+  assert.equal(new Set(scenes).size, 3, 'three revisions, three scene objects')
+  assert.equal(scenes[2], SceneLayout.built().legacy)
 })

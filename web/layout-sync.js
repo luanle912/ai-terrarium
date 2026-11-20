@@ -63,7 +63,6 @@ function use(host, doc, rev = 'debug') {
       s.adopt(r.built.legacy);
       if (host.layoutAdopted) host.layoutAdopted();
     }
-    s.own = doc !== null && !r.why;
     return r.built;
   } catch (e) {
     say(s, rev, `not adopted (${(e && e.message) || e}); the island stays as it was`);
@@ -89,6 +88,13 @@ async function pull(host, url) {
       if (!r || !r.ok) throw new Error('layout not read');
       const j = await r.json();
       if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
+      // an answer older than what this tab has seen (a pull in flight while Done's PUT went through): never shown
+      // over it, and that revision not asked again (receive), so a server whose revision went back is not asked on
+      // every snapshot
+      if (s.seen !== null && j.rev < s.seen) {
+        s.below = j.rev;
+        continue;
+      }
       s.seen = j.rev;
       if (j.draft && s.onDraft) s.onDraft(j.draft);
       // the server's notice on its file (reset-bad, reset-newer, migrated), said once per page
@@ -96,8 +102,8 @@ async function pull(host, url) {
         s.noticed = j.notice;
         s.onNotice(j.notice);
       }
-      // null while the default stands (never a document of the server's): nothing to build again
-      if (j.layout !== null || s.own) use(host, j.layout, j.rev);
+      // null while the default stands (never a document of the server's: SceneLayout.own()): nothing to build again
+      if (j.layout !== null || SceneLayout.own()) use(host, j.layout, j.rev);
     } while (s.want !== asked && s.want !== s.seen);
   } catch (e) {
     s.retryAt = s.now() + RETRY_MS;
@@ -111,7 +117,7 @@ function receive(host, snap, url) {
   if (!s || !snap || typeof snap.layoutRev !== 'number') return;
   s.url = url;
   s.want = snap.layoutRev;
-  if (s.want !== s.seen && !s.busy && s.now() >= s.retryAt) pull(host, url);
+  if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) pull(host, url);
 }
 
 function start(host, opts = {}) {
@@ -119,7 +125,7 @@ function start(host, opts = {}) {
     channel = opts.channel || null;
   let f = opts.fetch;
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
-  host.layoutSync = { seen: null, want: null, busy: false, own: false, warned: null, retryAt: 0, tab: null };
+  host.layoutSync = { seen: null, want: null, below: null, busy: false, warned: null, retryAt: 0, tab: null };
   Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
   Object.assign(host.layoutSync, { onDraft, onNotice, ready: Promise.resolve() });
   if (debug) host.useLayout = doc => use(host, doc);

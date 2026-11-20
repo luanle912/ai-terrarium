@@ -20,7 +20,6 @@ const { SeasonIsland } = loadWeb('season-island')
 const { SnowLogic } = loadWeb('snow-logic')
 const { Theme } = loadWeb('theme')
 const { Moment } = loadWeb('moment')
-const { bfs } = loadWeb('office-util')
 const { ISLAND: I, W, H } = S
 
 const key = (x, y) => x + ',' + y
@@ -285,14 +284,9 @@ test('nobody walks through it while the event is on, and everything else is wher
     assert.equal(pieces(S.DOG_ROAM, true), 1, 'the dogs get everywhere')
     assert.equal(pieces(S.LAWN_WALK, false), 1, 'and so do people')
     assert.deepEqual(facts(), today)
-    // (B13) bfs paths over the scene's walking grid (BuildGrid.nav), which reserve() does not touch, so these hold
-    // with or without it; tests/event-user-layout.test.mjs shows over builds that routes cross the reserved cells
-    // with the event off and go round them with it on.
-    for (const s of S.EVENT_IDLE.spots) {
-      const way = bfs(S.DOOR.tile, s.tile)
-      assert.ok(way.length > 0, s.act)
-      for (const c of way) assert.ok(!L.WALK_OFF.has(key(...c)), `${s.act}: by way of ${c}`)
-    }
+    // (B13) the routes people take are not asserted here: bfs paths over the scene's walking grid (BuildGrid.nav),
+    // which reserve() does not touch, so a bfs loop here held with or without it. tests/event-user-layout.test.mjs
+    // (B13) shows over builds that routes cross the reserved cells with the event off and go round them with it on.
   } finally {
     L.reserve(S.EVENT_LAND, false)
   }

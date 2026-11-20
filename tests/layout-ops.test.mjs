@@ -8,6 +8,7 @@ import { loadWeb } from './web.mjs'
 import { drawn } from './layout-ops-draw.mjs'
 import { mulberry32 } from './scene-oplog.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { steady, timed } from './timing.mjs'
 
 const { LayoutOps } = loadWeb('layout-ops')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -266,17 +267,11 @@ test('each edit takes at most 2 ms on the heavy layout', () => {
     reset: () => reset(H, 'default'),
   }
   ops.reset()
+  // each op read as the suite's timing gates read (tests/timing.mjs): the median of nine, up to three batches
   for (const [name, fn] of Object.entries(ops)) {
-    const t = []
-    for (let i = 0; i < 25; i++) {
-      const t0 = performance.now()
-      fn()
-      t.push(performance.now() - t0)
-    }
-    t.sort((a, b) => a - b)
-    const p50 = t[12]
-    console.log(`  ${name}: p50 ${p50.toFixed(3)} ms, max ${t.at(-1).toFixed(3)} ms`)
-    assert.ok(p50 <= 2, `${name} p50 ${p50} ms`)
+    const g = steady(timed(fn), 2)
+    console.log(`  ${name}: p50 ${g.said}`)
+    assert.ok(g.ok, `${name} p50 ${g.said}`)
   }
 })
 
@@ -534,4 +529,21 @@ test('a desk lamp stands on a desk (one slot on its top), counted with the lamps
   const m = moveItems(freeze(doc), ['desk.0'], 0, -3)
   const q = LayoutBuild.build(m).byId.get(id)
   assert.deepEqual([q.it.x + q.it.nudge[0], q.it.y + q.it.nudge[1]], [2.15, -2])
+})
+
+// Whole-branch review of phase 2: a top piece in a slot (on + slot, no x, y) has no cell. Moved with its host it is
+// left in its slot; one that reaches a move by cells without a host is refused top.place (a code the user can be told
+// of), never 'range' on a cell NaN,NaN.
+test('a slot piece moves with its host, left in its slot; one with no host and no cell is top.place, not range', () => {
+  const d = freeze(LayoutOps.moveOn(D(), 'pantry.espresso', 'pantry.island'))
+  assert.deepEqual(get(d, 'pantry.espresso'), { id: 'pantry.espresso', d: 'pantry.espresso', on: ['pantry.island'],
+    slot: 0 })
+  const moved = moveItems(d, ['pantry.island'], 1, 0)
+  assert.equal(get(moved, 'pantry.espresso'), get(d, 'pantry.espresso'), 'the very item: it stands in the slot')
+  refused(() => moveItems(d, ['pantry.espresso'], 1, 0), 'top.alone')
+  // its host lost (a document that never went through the schema): no cell to move by
+  const { on, ...lost } = get(d, 'pantry.espresso')
+  const orphan = freeze({ ...d, items: d.items.map(it => (it.id === lost.id ? lost : it)) })
+  refused(() => moveItems(orphan, ['pantry.espresso'], 1, 0), 'top.place')
+  assert.ok(LayoutOps.CODES['top.place'])
 })

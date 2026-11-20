@@ -14,6 +14,7 @@ import assert from 'node:assert/strict'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { loadWeb } from './web.mjs'
 import { loadPage, recordingCanvas } from './scene-oplog.mjs'
+import { createRequire } from 'node:module'
 
 // ---- in the worker ----
 function fakeServer() {
@@ -67,7 +68,7 @@ async function run() {
   const { LayoutSync } = loadWeb('layout-sync')
   const { SceneLayout } = loadWeb('scene-layout')
   const scene = loadWeb('office-scene')
-  const out = {}
+  const out = { lockMs: loadWeb('office-build').OfficeBuild.LOCK_MS }
   const tick = () => new Promise(r => setTimeout(r, 0))
   const store = new Map()
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) }
@@ -395,6 +396,10 @@ if (isMainThread) {
     assert.deepEqual(R.staleRace, { note: null, baseRev: true, queued: true })
     assert.equal(R.staleMoved.note, 'build.conflict')
     assert.equal(R.staleMoved.baseRev, R.staleMoved.expect)
+  })
+  test("the page's lock is the server's: OfficeBuild.LOCK_MS === lib/layout-store.js LOCK_MS", () => {
+    const { LOCK_MS } = createRequire(import.meta.url)('../lib/layout-store.js')
+    assert.equal(R.lockMs, LOCK_MS)
   })
   test("a reload with this tab's draft opens it again; the wallpaper never builds", () => {
     assert.equal(R.resumed, true)

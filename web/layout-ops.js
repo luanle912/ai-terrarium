@@ -58,6 +58,7 @@ const CODES = Object.freeze({
   'top.full': 'the host has no free slot for the piece (or the slot asked for is held)',
   'top.alone': 'a top piece moves by cells only with its hosts (alone it moves into a slot: moveOn)',
   'top.split': 'a piece stands on two hosts, one moved and one not',
+  'top.place': 'a top piece in a slot (on + slot, no x, y) has no cell to move by: it moves with its host',
   range: `a cell outside ±${LayoutSchema.LIMITS.CELL}`,
   'limit.item': "more of this definition than its max (Catalog.maxOf; LayoutRules' limit.item)",
   value: 'a value the document cannot hold',
@@ -150,8 +151,11 @@ function onTop(it, doc, ix, dx, dy) {
     n = f.map(v => Math.round((v - Math.trunc(v)) * 1e6) / 1e6 + 0);
   return n[0] || n[1] ? { ...rest, x, y, nudge: n } : { ...rest, x, y };
 }
-// An item dx, dy along: nudge dropped, the shape kept (s), the rest as it was.
+// An item dx, dy along: nudge dropped, the shape kept (s), the rest as it was. One with no cell (a top piece in a
+// slot that reached here without its host): top.place, never a cell 'NaN' out of range.
 function shifted(it, dx, dy) {
+  if (!Number.isInteger(it.x) || !Number.isInteger(it.y))
+    refuse('slot' in it || it.on ? 'top.place' : 'value', `${it.id} stands in no cell`);
   const [x, y] = [it.x + dx, it.y + dy];
   if (!cellOk(x) || !cellOk(y)) refuse('range', `${it.id} would stand at ${x},${y}`);
   const { nudge, ...rest } = it;

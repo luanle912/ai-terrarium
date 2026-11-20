@@ -189,21 +189,23 @@ test("the default's event pieces are left out only for one of their own definiti
 // B13: the bfs assertions of tests/event-landmark.test.mjs pass with or without reserve() (it rewrites LAWN_WALK, the
 // scene's grid people path over does not follow). Here over builds: the route crosses the reserved cells with the
 // event off and goes round them with it on.
-test('B13: in the default, routes cross the tree\'s and the cathedral\'s cells with the event off, never with it on', () => {
-  const off = LayoutBuild.build(LayoutDefault.make()),
-    on = LayoutBuild.build(LayoutDefault.make(), { events: XMAS })
-  const t0 = route(off, ...TREE_WAY),
-    t1 = route(on, ...TREE_WAY),
-    s0 = route(off, ...SITE_WAY),
-    s1 = route(on, ...SITE_WAY)
-  assert.ok(t0.some(k => EventLogic.TREE_CELLS.includes(k)), `off, through the tree's cells: ${t0.join(' ')}`)
-  assert.ok(t1.length && !t1.some(k => EventLogic.TREE_CELLS.includes(k)), `on, round them: ${t1.join(' ')}`)
-  assert.ok(s0.some(k => EventLandmark.WALK_OFF.has(k)), `off, through the site: ${s0.join(' ')}`)
-  assert.ok(s1.length && !s1.some(k => EventLandmark.WALK_OFF.has(k)), `on, round it: ${s1.join(' ')}`)
-  // and from the door to every event spot, never across the reserved cells
-  for (const s of on.legacy.EVENT_IDLE.spots) {
-    const way = route(on, on.legacy.DOOR.tile, s.tile)
-    assert.ok(way.length > 0, s.act)
-    for (const k of way) assert.ok(!EventLandmark.WALK_OFF.has(k) && !EventLogic.TREE_CELLS.includes(k), `${s.act}: ${k}`)
-  }
-})
+test("B13: in the default, routes cross the tree's and the cathedral's cells with the event off, never with it on",
+  () => {
+    const off = LayoutBuild.build(LayoutDefault.make()),
+      on = LayoutBuild.build(LayoutDefault.make(), { events: XMAS })
+    const t0 = route(off, ...TREE_WAY),
+      t1 = route(on, ...TREE_WAY),
+      s0 = route(off, ...SITE_WAY),
+      s1 = route(on, ...SITE_WAY)
+    assert.ok(t0.some(k => EventLogic.TREE_CELLS.includes(k)), `off, through the tree's cells: ${t0.join(' ')}`)
+    assert.ok(t1.length && !t1.some(k => EventLogic.TREE_CELLS.includes(k)), `on, round them: ${t1.join(' ')}`)
+    assert.ok(s0.some(k => EventLandmark.WALK_OFF.has(k)), `off, through the site: ${s0.join(' ')}`)
+    assert.ok(s1.length && !s1.some(k => EventLandmark.WALK_OFF.has(k)), `on, round it: ${s1.join(' ')}`)
+    // and from the door to every event spot, never across the reserved cells
+    for (const s of on.legacy.EVENT_IDLE.spots) {
+      const way = route(on, on.legacy.DOOR.tile, s.tile)
+      assert.ok(way.length > 0, s.act)
+      for (const k of way)
+        assert.ok(!EventLandmark.WALK_OFF.has(k) && !EventLogic.TREE_CELLS.includes(k), `${s.act}: ${k}`)
+    }
+  })

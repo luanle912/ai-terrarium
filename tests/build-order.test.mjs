@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { steady, timed } from './timing.mjs'
 
 const { BuildOrder } = loadWeb('build-order')
 const { LayoutBuild } = loadWeb('layout-build')
@@ -458,7 +459,8 @@ test('a ring is reported and the page goes on: what is stuck in it is drawn last
 
 // make() is a build-time step: about 1 ms on the default and 1.5 ms on the heavy layout alone, against the plan's
 // target of 2 ms / 10 ms (Task 2). This unit test runs beside the whole suite, so it reads the median of
-// nine after two warm-ups and fails only past 4 ms on the default and 10 ms on the heavy layout.
+// nine after two warm-ups, up to three batches (tests/timing.mjs), and fails only past 4 ms on the default and 10 ms
+// on the heavy layout.
 test('make stays a build-time step: under 4 ms on the default and 10 ms on the heavy layout (median of 9)', () => {
   const H = heavy(),
     HB = LayoutBuild.build(H)
@@ -466,22 +468,15 @@ test('make stays a build-time step: under 4 ms on the default and 10 ms on the h
   assert.deepEqual(B.draw.issues, [])
   assert.deepEqual(HB.draw.issues, [], 'heavy')
   assert.deepEqual(LayoutBuild.build(DOC, { events: ['christmas'] }).draw.issues, [], 'Christmas')
-  const median = inp => {
-    for (let i = 0; i < 2; i++) BuildOrder.make(inp)
-    const ms = []
-    for (let i = 0; i < 9; i++) {
-      const t0 = performance.now()
-      BuildOrder.make(inp)
-      ms.push(performance.now() - t0)
-    }
-    return ms.sort((a, b) => a - b)[4]
-  }
-  const d = median(input(B.items)),
-    h = median(input(HB.items, HB, H))
+  const gate = (inp, limit) => steady(timed(() => BuildOrder.make(inp)), limit)
+  const dg = gate(input(B.items), 4),
+    hg = gate(input(HB.items, HB, H), 10),
+    d = dg.ms,
+    h = hg.ms
   console.log(`make: default ${d.toFixed(2)} ms (${B.draw.nodes.length} nodes), heavy ${h.toFixed(2)} ms ` +
     `(${HB.draw.nodes.length} nodes)`)
-  assert.ok(d <= 4, `default ${d.toFixed(2)} ms`)
-  assert.ok(h <= 10, `heavy ${h.toFixed(2)} ms`)
+  assert.ok(dg.ok, `default ${dg.said}`)
+  assert.ok(hg.ok, `heavy ${hg.said}`)
 })
 
 // A piece hung on a wall is drawn after its wall's strip and after what stands against that wall where their columns

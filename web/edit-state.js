@@ -130,7 +130,8 @@ function commit(s, op, selAfter = () => s.sel) {
     ...{ dirty: true, status: null },
   };
 }
-// Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked).
+// Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked). Dirty only
+// while it is not the base: undone back to the base, Cancel has nothing to throw away.
 function travel(s, from, to) {
   if (!s[from].length) return s;
   const snap = s[from][s[from].length - 1],
@@ -139,7 +140,8 @@ function travel(s, from, to) {
     ...s,
     [from]: s[from].slice(0, -1),
     [to]: [...s[to], { draft: s.draft, sel: s.sel }],
-    ...{ draft: snap.draft, sel: snap.sel, built: r.built, issues: r.issues, drag: null, dirty: true, status: null },
+    ...{ draft: snap.draft, sel: snap.sel, built: r.built, issues: r.issues, drag: null, status: null },
+    dirty: snap.draft !== s.base,
   };
 }
 

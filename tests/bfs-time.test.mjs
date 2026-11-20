@@ -6,12 +6,14 @@
 // page really walks, at the gate's number. The longest walks are the longest of 400 seeded routes between walkable
 // cells. A busy machine can stretch any one run, so: two warm-up batches, a batch reads the median of nine timings
 // (each the mean of the walks, run five times), and a batch over the limit is measured again, up to three batches.
-// A planner really slower than 1.5 ms fails all three.
+// A planner really slower than 1.5 ms fails all three. The reading is tests/timing.mjs's steady(), shared by the
+// suite's other timing gates.
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { loadWeb } from './web.mjs'
+import { steady } from './timing.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
 
 const { LayoutBuild } = loadWeb('layout-build')
@@ -51,14 +53,11 @@ function longestWalks(B, n) {
   return routes.sort((a, b) => b[0] - a[0]).slice(0, n)
 }
 
-function batch(walks) {
-  const ms = []
-  for (let i = 0; i < 9; i++) {
-    const t0 = performance.now()
-    for (let r = 0; r < 5; r++) for (const [, from, to] of walks) U.bfs(from, to)
-    ms.push((performance.now() - t0) / 5 / walks.length)
-  }
-  return ms.sort((a, b) => a - b)[4]
+// one sample: the mean of the walks, run five times
+function sample(walks) {
+  const t0 = performance.now()
+  for (let r = 0; r < 5; r++) for (const [, from, to] of walks) U.bfs(from, to)
+  return (performance.now() - t0) / 5 / walks.length
 }
 
 for (const [name, doc, opts] of [
@@ -71,15 +70,11 @@ for (const [name, doc, opts] of [
       S.adopt(B.legacy)
       const walks = longestWalks(B, 8)
       assert.ok(walks.length === 8 && walks[7][0] > 30, `the longest walks: ${walks.map(w => w[0])} steps`)
-      batch(walks), batch(walks)
-      const medians = []
-      for (let b = 0; b < 3; b++) {
-        medians.push(batch(walks))
-        if (medians.at(-1) <= LIMIT_MS) break
-      }
-      const said = `median of nine, each batch: ${medians.map(v => v.toFixed(3))} ms (walks of ${walks.map(w => w[0])} steps)`
+      const g = steady(() => sample(walks), LIMIT_MS)
+      const said = `median of nine, each batch: ${g.medians.map(v => v.toFixed(3))} ms ` +
+        `(walks of ${walks.map(w => w[0])} steps)`
       t.diagnostic(said)
-      assert.ok(medians.at(-1) <= LIMIT_MS, said)
+      assert.ok(g.ok, said)
     } finally {
       S.adopt(was)
     }
