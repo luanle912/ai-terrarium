@@ -31,8 +31,8 @@ const ALLOWED = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.
 const FONTS = ["bold 6px 'JetBrains Mono'", "400 12px 'JetBrains Mono'", "600 12px 'JetBrains Mono'",
   "400 12px 'Pixelify Sans'", "600 12px 'Pixelify Sans'", "700 12px 'Pixelify Sans'"]
 // What the booting page's live stream says (web/office-agents.js syncLive): no session, no plan known. Never the
-// server's own: its usage probe runs the machine's `claude` under the temp HOME, which lists itself as a live session
-// for a few seconds, so whether the page seated (and walked out) an agent hung on real time.
+// server's own, which changes in real time: its usage probe, when it ran `claude`, listed that as a live session for
+// a few seconds, so whether the page seated (and walked out) an agent hung on real time.
 const VERSION = (() => { // as server.js says it
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version || 'dev' }
   catch { return 'dev' }
@@ -225,9 +225,12 @@ function virtualTime(w) {
 // real time, but the page gets its answer only when the tool calls __net.flush() (after __net.idle(): every fetch
 // asked so far has its answer), all of them in the order they were asked, so they land at the same step every run.
 // The answer's body is read already: json() and text() take no real time. Its live stream (EventSource) is answered
-// the same way, in its turn: opened, the fixed `snap` sent once, nothing after. Without outside references.
+// the same way, in its turn: opened, the fixed `snap` sent once, nothing after. idle() fails after IDLE_MS of real
+// time (a request the server never answers). Run before virtualTime, so its own timer is a real one. Without outside
+// references.
 function virtualNet(w, snap) {
-  const real = w.fetch.bind(w), asked = []
+  const real = w.fetch.bind(w), realTimeout = w.setTimeout.bind(w), realClear = w.clearTimeout.bind(w), asked = []
+  const IDLE_MS = 10000
   const ask = (got, give) => {
     const q = { give, ready: false }
     q.got = got.then(() => { q.ready = true })
@@ -245,7 +248,13 @@ function virtualNet(w, snap) {
     }).catch(e => { out = () => reject(e) }), () => out())
   })
   w.__net = {
-    idle: () => Promise.all(asked.map(q => q.got)),
+    idle: () => {
+      let timer
+      const late = new Promise((_, no) => { timer = realTimeout(() => no(new Error(
+        `golden: ${asked.filter(q => !q.ready).length} request(s) of the page still unanswered after ${IDLE_MS} ms`)),
+      IDLE_MS) })
+      return Promise.race([Promise.all(asked.map(q => q.got)), late]).finally(() => realClear(timer))
+    },
     asked: () => asked.length,
     flush: () => {
       const ready = asked.filter(q => q.ready)
@@ -276,8 +285,8 @@ function virtualNet(w, snap) {
 const bootPreload = s => `${freezeClock(startOf(s.at))}
 Math.random = (${mulberry32})(${s.seed});
 localStorage.setItem('ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' }));
-(${virtualTime})(window);
-(${virtualNet})(window, ${JSON.stringify(BOOT_SNAPSHOT)});`
+(${virtualNet})(window, ${JSON.stringify(BOOT_SNAPSHOT)});
+(${virtualTime})(window);`
 // Once the page has mounted, the clock not moved: its requests answered until it asks nothing more (calm: every
 // request asked so far answered, in order, then a macrotask for what they set off; its config, then its live stream
 // and the public preview, then what those sent); with agents, the page switched to simulated ones as its own settings
@@ -424,8 +433,11 @@ try {
   fs.mkdirSync(path.join(home, '.claude', 'projects'), { recursive: true })
   // Only what they need from this environment: nothing inherited can point them at real sessions or a real hub.
   const base = { PATH: process.env.PATH, HOME: home, TMPDIR: tmp }
+  // TERRARIUM_CLAUDE: a path that is no program, so its usage probe (lib/usage.js findClaude) finds no `claude` to
+  // run: the real CLI would sign in with the login Keychain, which a temp HOME does not hide
   const server = start(process.execPath, [path.join(ROOT, 'server.js')], { ...base, PORT: String(port),
-    TERRARIUM_HUB: 'http://127.0.0.1:9', CLAUDE_DIR: path.join(home, '.claude', 'projects') })
+    TERRARIUM_HUB: 'http://127.0.0.1:9', CLAUDE_DIR: path.join(home, '.claude', 'projects'),
+    TERRARIUM_CLAUDE: path.join(tmp, 'no-claude') })
   const chrome = start(CHROME, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${tmp}/chrome`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
     '--use-mock-keychain', '--password-store=basic', '--disable-gpu', '--force-color-profile=srgb',

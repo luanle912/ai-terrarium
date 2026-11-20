@@ -29,19 +29,20 @@ present falling (the event draws 20 and 24 Dec alike otherwise).
   compared with tests/fixtures/scene-oplog.json, with the sky's canvases and the island's bakes. `UPDATE_OPLOG=1
   node --test tests/scene-oplog.test.mjs` writes the fixture again, only when a change in the picture is meant.
 - `golden.mjs`: the same scenes in pixels. It starts its own server (a free port, a temp HOME and CLAUDE_DIR, no hub,
-  nothing else from your environment) and its own headless Chrome, stops both by PID on every way out, and fails
-  every request but the page's GETs, React and the fonts. Each scene gives: `scene`, `back`, `front` (the fresh
-  ClaudeOffice above), `island` (its bake), `props/<x>,<y>` (each prop sprite of the bake, named by the tile
-  renderProps gives it, `#2`, `#3` … for a second or third at one tile in draw order, so a bake that reorders its
-  props still matches), and `boot`, `boot-back`, `boot-front`: the page as it really boots, its own ClaudeOffice and
-  canvases at the page's own size and k, with the clock frozen at the scene's start, Math.random seeded, the weather
-  off, every timer and animation frame held and stepped by the tool (300 steps of 50 ms, the timers due run at their
-  own time, React let render every fifth step), and its network too: each answer is held until the tool hands it over
-  between steps (every one asked so far, in the order asked; before the first step, until the page asks nothing
-  more), and its live stream is a fixed one (no session, no plan known), never the server's, whose usage probe runs
-  the machine's `claude`, listed as a live session for a few seconds; with agents the page is switched to 16
-  simulated ones as its settings would, and the sleigh and the first faller go off at the same steps as above. All
-  12 scenes are covered, with and without agents (two runs equal). hashes.json keeps the commit and Chrome's version.
+  no `claude` CLI for its usage probe, nothing else from your environment) and its own headless Chrome, stops both by
+  PID on every way out, and fails every request but the page's GETs, React and the fonts. Each scene gives: `scene`,
+  `back`, `front` (the fresh ClaudeOffice above), `island` (its bake), `props/<x>,<y>` (each prop sprite of the bake,
+  named by the tile renderProps gives it, `#2`, `#3` … for a second or third at one tile in draw order, so a bake that
+  reorders its props still matches), and `boot`, `boot-back`, `boot-front`: the page as it really boots, its own
+  ClaudeOffice and canvases at the page's own size and k, with the clock frozen at the scene's start, Math.random
+  seeded, the weather off, every timer and animation frame held and stepped by the tool (300 steps of 50 ms, the
+  timers due run at their own time, React let render every fifth step), and its network too: each answer is held until
+  the tool hands it over between steps (every one asked so far, in the order asked; before the first step, until the
+  page asks nothing more; a request unanswered for 10 s fails the run), and its live stream is a fixed one (no
+  session, no plan known), never the server's (whose usage probe, when it ran `claude`, listed it as a live session
+  for a few seconds); with agents the page is switched to 16 simulated ones as its settings would, and the sleigh and
+  the first faller go off at the same steps as above. All 12 scenes are covered, with and without agents (two runs
+  equal). hashes.json keeps the commit and Chrome's version.
 
 ```bash
 node tools/golden.mjs --record /tmp/golden   # PNGs of each scene, its sky, island bake and props, hashes.json
@@ -230,10 +231,12 @@ REPO=$PWD; T=$(mktemp -d)                      # the checkout under test; all te
 git worktree add "$T/base" <sha>                # the commit to compare against; the branch under test is this checkout
 mkdir -p "$T/home/.claude" "$T/chrome"
 # exec: the subshell becomes node, so the PID written is the server's and kill stops it
+# TERRARIUM_CLAUDE: no program there, so the usage probe never runs the real `claude` (its sign-in is in the
+# login Keychain, which the throwaway HOME does not hide)
 (cd "$T/base" && PORT=4411 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 \
-  exec node server.js) & echo $! > "$T/base.pid"
+  TERRARIUM_CLAUDE="$T/no-claude" exec node server.js) & echo $! > "$T/base.pid"
 (cd "$REPO"   && PORT=4412 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 \
-  exec node server.js) & echo $! > "$T/branch.pid"
+  TERRARIUM_CLAUDE="$T/no-claude" exec node server.js) & echo $! > "$T/branch.pid"
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$T/chrome" \
   --remote-debugging-port=9333 about:blank & echo $! > "$T/chrome.pid"
 # alternate, base first, 3 rounds; the same --at every time
