@@ -12,18 +12,27 @@
 //   band     a wall strip's screen columns [c0, c1] (x - y), the outermost open to the side
 //   ends     the walls' columns past an end a block stands at, drawn flat (web/office-draw-walls.js drawWallEnds)
 //   run      a strip's first rim: the floor cells in front of the strip, drawn after it (mask: those cells)
+//   flat     what lies flat with no loop of its own (a rug of the kit): [{ id, z, o }], id its item's, o its painter
+//            (web/office-draw-paint.js), drawn in the flat pass before anything stands
+// A node no loop draws (no frame loop, no bake sprite, no wall: the kit's pieces, the new tables, a second bench, any
+// later definition) is drawn by its catalogue painter: its own piece OWN.PAINT, o the item made once
+// (office-draw-paint.js painted).
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { PANTRY_ZONE } from './office-scene.js';
 import { shelfOf } from './office-instances.js';
+import { painted } from './office-draw-paint.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
-// What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf.
-export const OWN = Object.freeze({ PROP: 0, TREE: 1, SEG: 2, POT: 3, SHELF: 4 });
+// What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf, an item drawn
+// by its painter.
+export const OWN = Object.freeze({ PROP: 0, TREE: 1, SEG: 2, POT: 3, SHELF: 4, PAINT: 5 });
 // Items drawn by the bake's sprites; by the frame's own loops (the pantry's pieces too); hung on the office's walls
 // and drawn with them (web/office-draw-walls.js).
 const PROPS = new Set(['tree', 'bush', 'lamp', 'bench', 'pavilion']),
   ENTRY = new Set(['desk', 'block.kennel', 'block.smoking', 'block.restroom', 'igloo', 'event.big-tree']),
-  BLOCKS = ['block.smoking', 'block.restroom'];
+  BLOCKS = ['block.smoking', 'block.restroom'],
+  // drawn elsewhere: the church by the landmark's sprites (its site), the stairs with the plinth, the blocker never
+  ELSEWHERE = new Set(['block.church', 'stairs', 'blocker']);
 const byZ = (p, q) => p.z - q.z;
 // How far past a corner the columns go with the strip along y (tiles; past the walls' thickness, 0.35).
 const CORNER = 0.5;
@@ -45,7 +54,10 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     at = new Map(),
     last = new Map(),
     tiles = new Map(),
-    used = new Set();
+    used = new Set(),
+    byId = new Map(scene.items.map(p => [p.it.id, p])),
+    paintedIds = new Set(),
+    paintOf = p => !p.it.hide && !ELSEWHERE.has(p.def.id) && painted(p, byId);
   for (const p of props) {
     const key = p.x + ',' + p.y;
     if (!tiles.has(key)) tiles.set(key, []);
@@ -71,12 +83,23 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
         o: { x: it.x + 0.5, y: it.y + 0.5, c: (it.c && it.c[0]) || 0 },
       });
     else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: shelfOf(it.id, it.x, it.y) });
-    else if (PROPS.has(id)) {
+    else if (!PROPS.has(id) && def.layer !== 'mount' && !paintedIds.has(it.id)) {
+      // (once per item, on its first node)
+      paintedIds.add(it.id);
+      const o = paintOf(nd.ref);
+      if (o) add(i, { z: nd.z, g: OWN.PAINT, o });
+    } else if (PROPS.has(id)) {
       const d = id === 'tree' && decor.find(d => d.kind === 'tree' && d.x === it.x && d.y === it.y);
       if (d && held(d)) add(i, { z: d.x + d.y + 0.5, g: OWN.TREE, o: d });
       for (const p of tiles.get(it.x + ',' + it.y) || []) {
         used.add(p);
         if (!(p.tree && d && held(d))) add(i, { z: p.z, g: OWN.PROP, o: p });
+      }
+      // no sprite of the bake on its tile (a second bench: the land's rest corner has one): its painter draws it
+      if (!own[i] && !paintedIds.has(it.id)) {
+        paintedIds.add(it.id);
+        const o = paintOf(nd.ref);
+        if (o) add(i, { z: nd.z, g: OWN.PAINT, o });
       }
     }
     if (own[i]) kind[i] = NODE_DRAW.OWN;
@@ -144,6 +167,10 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     parts,
     loose,
     inside: insides(draw, grid),
+    flat: scene.items
+      .filter(p => p.def.layer === 'flat' && !p.def.id.startsWith('pantry.'))
+      .map(p => ({ id: p.it.id, z: p.it.x + p.it.y, o: paintOf(p) }))
+      .filter(e => e.o),
     ...bands(nodes, kind),
     ...rims(draw, grid, kind),
   };

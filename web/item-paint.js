@@ -60,13 +60,17 @@ function onTile(K, inst) {
 
 // The same for a loop that draws in the scene's projection P (web/sky-island.js): d on its shape cell s and P' (spec
 // §3.3), P'(x, y, z) = P(x + ax - hx, y + ay - hy, z), so it draws at its anchor (ax, ay) what the shape cell (hx, hy)
-// would draw. The shift is whole cells, so whole px. d and P themselves when s is missing or the anchor.
+// would draw. The shift is whole cells, so whole px: d.moved = [dx, dy], the px it moves the picture by, for a painter
+// that hashes its own screen pixels (island-art-season.js bareTree's twig snow) to hash them where the shape cell
+// would put them. d and P themselves when s is missing or the anchor (no d.moved: [0, 0]).
 function shape(d, P) {
   const s = d.s;
   if (!s || (s[0] === d.x && s[1] === d.y)) return [d, P];
   const ox = d.x - s[0],
-    oy = d.y - s[1];
-  return [{ ...d, x: s[0], y: s[1] }, (x, y, z = 0) => P(x + ox, y + oy, z)];
+    oy = d.y - s[1],
+    [x0, y0] = P(0, 0, 0),
+    [x1, y1] = P(ox, oy, 0);
+  return [{ ...d, x: s[0], y: s[1], moved: [x1 - x0, y1 - y0] }, (x, y, z = 0) => P(x + ox, y + oy, z)];
 }
 
 // M: what an office method pushes into the scene's sorted list ({ z, f }), drawn in its order.

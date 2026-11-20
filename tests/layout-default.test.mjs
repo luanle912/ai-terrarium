@@ -214,5 +214,7 @@ test('the default flags today\'s three holiday trees, and the build picks them',
   assert.equal(flagged.length, 3)
   assert.ok(D.items.filter(it => it.holiday).every(it => it.d === 'tree' && it.holiday === true))
   assert.deepEqual(flagged.sort(), [...today].sort())
-  assert.deepEqual([...SeasonIsland.holidayTrees(LayoutBuild.build(D).island, 27, 14)].sort(), [...today].sort())
+  const b = LayoutBuild.build(D)
+  assert.deepEqual([...b.holiday].sort(), [...today].sort())
+  assert.deepEqual([...SeasonIsland.holidayTrees(b.island, 27, 14, 3, b.holiday)].sort(), [...today].sort())
 })

@@ -2,7 +2,7 @@
 // defaults are today's: `wood-light` draws today's office floor and a `white` wall today's outer walls, call for call,
 // against the very lines of web/office-draw-floor.js and web/office-draw-walls.js that draw them (read out of its source and run, so a change to either
 // side fails here); a flight of stairs is today's drawOfficeStairs. The other styles, kinds and colours draw, and the
-// build modules stay out of the live page's module graph.
+// build modules stay out of the live page's module graph (but build-furniture, the new furniture's painters, GĐ2 Task 6).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -192,9 +192,12 @@ test('snow lies on a wall and on the steps only when there is snow', () => {
   }
 })
 
-test('the build modules are reached from /assets only, never by the live page', () => {
+test('the build modules are reached from /assets only, never by the live page (but the new furniture)', () => {
   const live = moduleGraph(), assets = moduleGraph('claude-assets.html')
-  for (const m of ['catalog-build', 'build-art', 'build-furniture', 'assets-cat-build']) {
+  // (build-furniture is on the live page since GĐ2 Task 6: the frame draws a placed dining table, desk lamp or zone sign
+  // by its painter, web/office-draw-paint.js)
+  assert.ok(live.includes('build-furniture') && assets.includes('build-furniture'), 'build-furniture on both')
+  for (const m of ['catalog-build', 'build-art', 'assets-cat-build']) {
     assert.ok(!live.includes(m), m + ' stays out of the live page')
     assert.ok(assets.includes(m), m + ' is on /assets')
   }

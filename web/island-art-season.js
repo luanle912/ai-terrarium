@@ -141,8 +141,12 @@ const BRANCHES = [
   [0, -24, 2, -29],
   [-3, -16, -7, -16],
 ];
+// The snow on the twigs is speckled by hash of each pixel where the tree's shape cell would put it (d.moved: the px a
+// moved tree is drawn off its shape cell, ItemPaint.shape), so a moved tree keeps its speckle.
+const STILL = [0, 0];
 function bareTree(pt, C, d, x, y) {
-  const ctx = pt.ctx,
+  const [mx, my] = d.moved || STILL,
+    ctx = pt.ctx,
     flip = hash(d.x, d.y, 180) > 0.5 ? -1 : 1,
     on = new Set(),
     rec = { fillStyle: '', fillRect: (a, b) => on.add(a + ',' + b) };
@@ -167,7 +171,7 @@ function bareTree(pt, C, d, x, y) {
   ctx.fillStyle = C('#f4f8fc');
   for (const p of on) {
     const [a, b] = p.split(',').map(Number);
-    if (!on.has(a + ',' + (b - 1)) && hash(a, b, 181) < 0.8) ctx.fillRect(a, b - 1, 1, 1);
+    if (!on.has(a + ',' + (b - 1)) && hash(a - mx, b - my, 181) < 0.8) ctx.fillRect(a, b - 1, 1, 1);
   }
   // a little drift of snow against the trunk's foot
   pt.rows(

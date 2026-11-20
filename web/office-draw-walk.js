@@ -51,12 +51,15 @@ mixin(
           looseSlot: S.loose.map(l => SceneLayout.order.actorSlot(draw, grid, l.x, l.y, l.z)),
         };
         w.drawNode = (node, i) => this.walkNode(node, i);
+        // what lies flat with no loop of its own, pushed each frame for the flat pass (entries made once)
+        w.flat = S.flat.map(e => ({ flat: true, z: e.z, node: e.id, f: () => e.o.draw(w.G, this) }));
         w.drawActor = a => this.walkActor(a);
       }
       w.G = G;
       w.plant = plant;
       w.dusk = dusk;
       w.items.length = 0;
+      for (const e of w.flat) w.items.push(e);
       return w.items;
     }
     // The flat pieces among the entries (the pantry's rug), by depth, on the floor before anything stands on it.
@@ -189,6 +192,7 @@ mixin(
       if (p.g === OWN.PROP) this.walkStamp(p.o);
       else if (p.g === OWN.TREE) w.plant(this, G.ctx, p.o, w.t, this.k, w.dusk);
       else if (p.g === OWN.SEG) this.drawSeg(G, p.o, w.own);
+      else if (p.g === OWN.PAINT) p.o.draw(G, this);
       else drawFixture(G, G.th, p);
     }
     // A sprite of the island's bake, with the lamp's pool or the pavilion's lantern over it.

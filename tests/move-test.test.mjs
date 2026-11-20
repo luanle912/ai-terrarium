@@ -99,15 +99,37 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { renderProps, bakeTools, drawLow } = loadWeb('sky-island')
 const { AssetsStage } = loadWeb('assets-stage')
 
-const D = LayoutDefault.make()
+// The default, and one item of each of the kit's kinds no loop of today's page drew (DEFS.kit: drawn by their painters,
+// web/office-draw-paint.js) on free lawn away from the office, with room to move.
+const D = (() => {
+  const d = LayoutDefault.make(),
+    free = new Set(LayoutBuild.build(d).legacy.LAWN_WALK),
+    cells = [...free].map(k => k.split(',').map(Number)).filter(([x, y]) => x >= 29 || y >= 16 || x < -1 || y < -1)
+  cells.sort((p, q) => p[1] - q[1] || p[0] - q[0])
+  const ok = (x, y, w, h) => {
+    for (let i = -1; i < w + 3; i++) for (let j = -1; j < h + 2; j++) if (!free.has(x + i + ',' + (y + j))) return false
+    return true
+  }
+  for (const id of DEFS.kit) {
+    const [w, h] = loadWeb('catalog').Catalog.get(id).size,
+      at = cells.find(([x, y]) => ok(x, y, w, h))
+    assert.ok(at, 'room for ' + id)
+    for (let i = -1; i < w + 3; i++) for (let j = -1; j < h + 2; j++) free.delete(at[0] + i + ',' + (at[1] + j))
+    d.items.push({ id: 'kit.' + id, d: id, x: at[0], y: at[1] })
+  }
+  return d
+})()
 const T = 1.5
 const th = S.THEMES.day
-// The island's pieces read the season (blossoms, bare twigs, firs, snow on top): each drawn under all of these.
+// The island's pieces read the season (blossoms, bare twigs, firs, snow on top): each drawn under all of these, the
+// four seasons (winter by day and by night) and a Christmas night.
 const ENVS = [
   { light: 'day' },
   { light: 'day', season: 'spring' },
   { light: 'day', season: 'autumn' },
   { light: 'night', snow: true, event: 'christmas' },
+  { light: 'day', season: 'winter', snow: true },
+  { light: 'night', season: 'winter', snow: true },
 ].map(o => ({ ...AssetsStage.envOf(o), block: { W: 27, H: 14 } }))
 // The default built with every item whose definition is `def` (a test of the id) moved by (dx, dy), adopted. A moved
 // item keeps its shape where it was, as the editor's first move writes it: s, the shape cell, the cell it left (spec
@@ -174,12 +196,26 @@ function strings(G, items, label) {
     if (s.label === label)
       for (const f of Paint.overlaysOf(label, G.look)) items.push({ z: s.z, f: () => f(office(), G, s.inst, s) })
 }
+// The items drawn by their painters (web/office-draw-paint.js): the draw graph's nodes' own OWN.PAINT pieces, and what
+// lies flat, as the walk draws them.
+function painted(ctx, items) {
+  const g = G(ctx), host = office(), of = S.currentScene(),
+    none = { items: of.items, desks: [], pots: [], shelves: [], houses: [] },
+    sd = staticDraw(SceneLayout.drawOf(of), SceneLayout.gridOf(of), [], [], () => false, none)
+  const n = items.length
+  for (const list of sd.own)
+    for (const e of list || [])
+      if (e.g === OWN.PAINT && KIND.kit(e.o.inst.id)) items.push({ z: e.z, f: () => e.o.draw(g, host) })
+  for (const e of sd.flat) items.push({ z: e.z, f: () => e.o.draw(g, host) })
+  assert.equal(items.length - n, DEFS.kit.length, 'every piece of the kit is drawn')
+}
 const LOOPS = {
   desk: (ctx, items) => office().deskItems(G(ctx), items),
   pot: (ctx, items) => fixtures(ctx, items, OWN.POT, dressPots),
   shelf: (ctx, items) => fixtures(ctx, items, OWN.SHELF, dressShelf),
   pantry: (ctx, items) => office().pantryItems(G(ctx), items),
   kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
+  kit: painted,
   // by day without snow, then on a snowy winter's night with the pergola's string of lights
   smoking: (ctx, items) => {
     office().smokingItems(G(ctx), items, 0)
@@ -281,7 +317,11 @@ test('the page draws the desks, the pots and the sofa in their items\' colours, 
 // The holiday's trees are items (their flag, holiday: true, LayoutDefault.make writes it on today's three): moved, each
 // is still the holiday's tree, drawn by the office where it now stands (office-draw.js, SeasonIsland.holidayTrees).
 test('a holiday tree moved is still the holiday tree', () => {
-  const keys = (dx, dy) => [...SeasonIsland.holidayTrees(adoptMoved(KIND.tree, dx, dy).island, 27, 14)].sort()
+  const keys = (dx, dy) => {
+    const b = adoptMoved(KIND.tree, dx, dy)
+    assert.equal(b.legacy.holiday, b.holiday, 'the scene carries the build\'s')
+    return [...SeasonIsland.holidayTrees(b.island, 27, 14, 3, b.holiday)].sort()
+  }
   const was = keys(0, 0)
   assert.equal(was.length, 3)
   const moved = was.map(k => k.split(',').map(Number)).map(([x, y]) => x + 2 + ',' + (y + 1)).sort()

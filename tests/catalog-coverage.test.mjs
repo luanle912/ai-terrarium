@@ -271,6 +271,9 @@ test('colour axes only on the palette-drawn items, today\'s colour first', () =>
   assert.deepEqual(rows('decor-furniture.js', 'DESK_WOOD'), wood, 'the desk\'s wood')
   assert.deepEqual(rows('decor-furniture.js', 'CHAIR_FAB'), fabric, 'the chair\'s fabric')
   assert.deepEqual(rows('pantry-lounge.js', 'VELVET'), def('pantry.sofa').colors[0], 'the sofa\'s velvet')
+  // the pot's first colour is the theme's (below); POT_TONES holds the others, null for the first
+  assert.deepEqual(rows('office-draw-fixtures.js', 'POT_TONES'), def('pot').colors[0].slice(1), 'the pot\'s others')
+  assert.match(src('office-draw-fixtures.js'), /const POT_TONES = \[null, /, 'the first is the theme\'s')
   assert.match(src('decor-furniture.js'), new RegExp(`\\['${wood[0]}', '#9c7148', '#86603c', '#b88a5c'\\]`), 'today\'s')
   const { THEMES } = loadWeb('office-scene')
   assert.equal(def('pot').colors[0][0], THEMES.day.pot, 'the pot by day')

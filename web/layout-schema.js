@@ -43,8 +43,8 @@
 //              nor occupying anything (no mask, no spots). Only LayoutDefault writes it, for the fishing chair today's
 //              island does not draw (LayoutDefault.HIDDEN); a later LayoutMigrate step drops it once the game draws
 //              the chair. A desk ('desk', 'desk.*') may not be hidden: a desk is a seat, so hide is refused on it
-//              rather than half-honoured; holiday true: a tree that stands as the holiday's tree on a holiday
-//              (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
+//              rather than half-honoured; holiday true (a 'tree' only): a tree that stands as the holiday's tree
+//              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
 const VERSION = 1;
 const MAX_BYTES = 262144;
@@ -161,6 +161,7 @@ function item(c, e, p) {
   );
   c.opt(e, 'hide', v => typeof v === 'boolean', p, 'is not true or false');
   c.opt(e, 'holiday', v => typeof v === 'boolean', p, 'is not true or false');
+  if ('holiday' in e) c.want(e.d === 'tree', p + '.holiday', "only a tree stands as the holiday's tree");
   // counter-top precedence (header): nudge only with x, y; slot only with on
   if ('nudge' in e) c.want(hasX && hasY, p + '.nudge', 'is an offset off x, y, but the item has no x, y');
   if ('slot' in e) c.want('on' in e, p + '.slot', 'is a slot of what the item stands on, but the item has no on');

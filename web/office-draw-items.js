@@ -40,7 +40,7 @@ function pantryOf(list) {
   return pieces;
 }
 // The scene's items by what draws them: the desks ({ gx, gy } as DESKS has them, by desk number), the pots (the middle
-// of their cell), the shelves and the pantry's pieces.
+// of their cell) and the pantry's pieces (the shelves are office-instances.js SHELF).
 export const sceneItems = memoScene(() => {
   const list = currentScene().items || [],
     shown = list.filter(p => !p.it.hide && !p.it.at);
@@ -50,7 +50,6 @@ export const sceneItems = memoScene(() => {
       .filter(p => p.def.limit === 'desk')
       .map(({ it, light }) => ({ id: it.id, gx: it.x, gy: it.y, light, c: it.c })),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
-    shelves: at('shelf').map(({ it }) => ({ z: it.x + it.y })),
     pantry: pantryOf(list),
   };
 });

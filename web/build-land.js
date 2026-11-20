@@ -1,9 +1,9 @@
 // The land a layout document stands on (docs/specs/2026-11-20-island-builder-design.md §5.1): the island of its size,
 // drawn by today's generators (web/island-land.js), and on it what the document says: the decor (the tree, bush, rock
-// and mushroom items, each with its shape cell s; the holiday's trees, ISLAND.holiday), the flowers (cover), the
+// and mushroom items, each with its shape cell s; the holiday's trees, HOLIDAY), the flowers (cover), the
 // lamps, the rest corner (the bench and the fishing spot) and the garden paths (trails); the office's floors (W, H,
 // FLOOR_Z) and the flights of stairs down from them. Pure: no DOM, no canvas, no React; the server can load it.
-//   BuildLand.make(layout, placed, issues)  { W, H, FLOOR_Z, STAIRS, ISLAND }
+//   BuildLand.make(layout, placed, issues)  { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY }
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
@@ -103,12 +103,11 @@ function make(layout, placed, issues) {
     rest: { bench: cell('bench', I.rest.bench), fish: cell('fishing-chair', I.rest.fish) },
     lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
   };
-  // the trees that stand as the holiday's tree ('x,y'): the tree items flagged holiday (SeasonIsland.holidayTrees reads
-  // it); not enumerable, so the island's data stays today's shape
-  Object.defineProperty(ISLAND, 'holiday', {
-    value: new Set(placed.filter(p => p.def.id === 'tree' && p.it.holiday === true).map(({ it }) => it.x + ',' + it.y)),
-  });
-  return { ...office, STAIRS, ISLAND };
+  // the trees that stand as the holiday's tree ('x,y'): the tree items flagged holiday (built.holiday)
+  const HOLIDAY = new Set(
+    placed.filter(p => p.def.id === 'tree' && p.it.holiday === true).map(({ it }) => it.x + ',' + it.y),
+  );
+  return { ...office, STAIRS, ISLAND, HOLIDAY };
 }
 
 export const BuildLand = { make, LAND, DEN };

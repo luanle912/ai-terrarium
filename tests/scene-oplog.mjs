@@ -136,7 +136,7 @@ const imageData = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(
 // canvas used again shows only its new picture. getImageData reads back nothing (transparent pixels); measureText is
 // 6 px a character. Given a `log` array, each call is also pushed to it as text with the names of the functions that
 // made it (slow: for finding where two runs part, tests/adopt-diff.test.mjs). Given a `tap` ({ put(s), wipe() }), each
-// call's text goes to tap.put and each start over to tap.wipe (tests/order-diff.mjs cuts the calls into units).
+// call's text goes to tap.put (with the transform it is drawn under) and each start over to tap.wipe (tests/order-diff.mjs cuts the calls into units).
 export function recordingCanvas(log = null, tap = null) {
   let w = 300, h = 150, ctx, m = [1, 0, 0, 1, 0, 0]
   const cv = { clientWidth: 0, clientHeight: 0, style: {}, getContext: () => ctx }
@@ -150,7 +150,7 @@ export function recordingCanvas(log = null, tap = null) {
   }
   const put = s => {
     if (log) log.push(s + '  <- ' + callers())
-    if (tap) tap.put(s)
+    if (tap) tap.put(s, m)
     rec.hash.update(s + '\n')
     rec.count++
     rec.memo = null

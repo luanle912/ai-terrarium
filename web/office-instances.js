@@ -75,7 +75,7 @@ SceneHooks.onBuilt(place);
 
 const islandTrees = memoScene(() => ISLAND.decor.filter(d => d.kind === 'tree'));
 const holidayTrees = () => {
-  const keys = SeasonIsland.holidayTrees(ISLAND, W, H);
+  const keys = SeasonIsland.holidayTrees(ISLAND, W, H, 3, currentScene().holiday);
   return islandTrees().filter(d => keys.has(d.x + ',' + d.y));
 };
 

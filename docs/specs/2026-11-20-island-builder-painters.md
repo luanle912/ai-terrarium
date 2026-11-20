@@ -182,12 +182,14 @@ editor's first move writes it. The pantry passes by the draw graph (Task 3). Tas
 
 | kind | what it read at its tile | how the tile flows now | result |
 |---|---|---|---|
-| tree | `hash(x, y)` (blossoms, autumn leaves, bare twigs, firs); holiday tree by position | `BuildLand` keeps `s` on the decor; `renderProps` draws it with `ItemPaint.shape(d, P)` (`d` on `s`, `P'`); the holiday's three are flagged items (`holiday: true`, `LayoutDefault.make`), handed to `SeasonIsland.holidayTrees` as `ISLAND.holiday` | PASS, 4 seasons and a Christmas night; a moved holiday tree stays one |
+| tree | `hash(x, y)` (blossoms, autumn leaves, bare twigs, firs); holiday tree by position | `BuildLand` keeps `s` on the decor; `renderProps` draws it with `ItemPaint.shape(d, P)` (`d` on `s`, `P'`); the holiday's three are flagged items (`holiday: true`, `LayoutDefault.make`), handed to `SeasonIsland.holidayTrees` as `built.holiday` (`legacy.holiday` on the scene); winter's bare twigs hash their snow speckle where the shape cell would put it (`d.moved`) | PASS, 4 seasons (winter by day and night) and a Christmas night; a moved holiday tree stays one |
 | bush | `hash(x, y)` (size, berries) | as the tree | PASS |
 | rock, mushroom | `hash(x, y)` (size; colour, caps) | `renderIsland`'s loop calls `drawLow` (`ItemPaint.shape`) | PASS |
 | shelf | `SHELF[0]` (today's place), the garland's `SHELF_AT`, the dressing depth 9.01 | `SHELF` is the scene's shelf items (`office-instances.js shelfOf`: today's box moved with its cell); the node draws its own item's shelf; the garland sorts at its `x + y` | PASS (with the garland) |
 | block.smoking | (already the build's `SMOKE`) | its pavers keep their fixed depth (-1); the pergola's string of lights moves with it | PASS |
 | igloo | (already the build's `BEARS.igloo`) | – | PASS, by day and by night |
+
+| kit (bookshelf, coffee-bar, fridge, cooler, vending, table.pantry, table.dining, plants, rug) | nothing: no loop drew them | any item node no loop draws (and a second bench, which the bake has no sprite for) is drawn by its catalogue painter, `fn(K, inst, t, st)`, made once per scene (`web/office-draw-paint.js`); a flat one in the flat pass | PASS (one of each placed on the lawn); `tests/live-items.test.mjs` checks every movable definition draws inside its box in the live frame |
 
 Nothing reads `hash` at a moved item's new tile through these loops; what does read the real tile stays the real
 tile: the sprite's place and depth, the snowmen and flowers kept off it, the falling leaves' trees. The passing kinds are the ones whose

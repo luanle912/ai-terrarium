@@ -5,6 +5,7 @@
 //   rev     { all, land, shell, items, nav }: this build's number (phase 1 bumps every part on every build)
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
 //   island  the land (web/build-land.js), the ISLAND of today's scene
+//   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
 //           index of the device light each lights (props.light, -1 for none); byId by item id
 //   zones   the desk zones' boxes ({ x0, y0, x1, y1 }, x1 and y1 past the last cell), in ZONES' order
@@ -185,7 +186,7 @@ function build(layout, { events } = {}) {
   }
   const items = place(layout, on, issues);
   const frame = LayoutFrame.of(layout.size);
-  const { W, H, FLOOR_Z, STAIRS, ISLAND } = BuildLand.make(layout, items, issues);
+  const { W, H, FLOOR_Z, STAIRS, ISLAND, HOLIDAY } = BuildLand.make(layout, items, issues);
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
   // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
@@ -271,10 +272,13 @@ function build(layout, { events } = {}) {
   // what people hold across layouts (web/office-rebuilt.js): each idle spot's key, and where the deskless stand
   Object.defineProperty(legacy, 'spotKeys', { value: spots.map(s => s.key) });
   Object.defineProperty(legacy, 'stand', { value: stand });
+  // the holiday's trees, for SeasonIsland.holidayTrees through the scene (web/office-draw.js, web/office-instances.js)
+  Object.defineProperty(legacy, 'holiday', { value: HOLIDAY });
   return {
     rev: { all: rev, land: rev, shell: rev, items: rev, nav: rev },
     frame: { ...frame },
     island: ISLAND,
+    holiday: HOLIDAY,
     zones: shell.boxes,
     zoneAt: zoner(shell.zoning),
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),

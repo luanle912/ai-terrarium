@@ -27,7 +27,8 @@ export const OFFICE_DEFS = [
     asset: 'office.desk',
   }),
   // the pot plant: a 0.4-tile box round the middle of its cell
-  // the pot's colour by day (THEMES.day.pot)
+  // the pot's colour by day (THEMES.day.pot); the first follows the theme (the white one's too), the others are the
+  // pot's own day/night tones (office-draw-fixtures.js POT_TONES) and ignore the white theme
   office({
     id: 'pot',
     movable: true,

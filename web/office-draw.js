@@ -23,7 +23,7 @@ const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', '
 // Drawing the office: sky, camera, the floor, walls, planters, pantry and desks.
 // On a holiday these few trees by the office turn into the holiday's tree; the rest keep the season's (a Set of
 // 'x,y', worked out once per scene).
-const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H));
+const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H, 3, currentScene().holiday));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;

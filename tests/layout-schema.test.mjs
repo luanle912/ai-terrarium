@@ -209,3 +209,13 @@ test('a desk may not be hidden; another item may', () => {
   assert.equal(LayoutSchema.clean(doc({ items: [item({ hide: false })] })).ok, true)
   assert.equal(LayoutSchema.clean(doc({ items: [item({ d: 'desk-lamp', hide: true })] })).ok, true)
 })
+
+// GĐ2 Task 6: holiday says a tree stands as the holiday's tree; on anything else it is refused.
+test('holiday only on a tree, and only true or false', () => {
+  const tree = { id: 't', d: 'tree', x: 30, y: 2 }
+  assert.equal(LayoutSchema.clean(doc({ items: [{ ...tree, holiday: true }] })).ok, true)
+  assert.equal(LayoutSchema.clean(doc({ items: [{ ...tree, holiday: false }] })).ok, true)
+  hasPath(doc({ items: [{ ...tree, holiday: 1 }] }), 'items[0].holiday')
+  hasPath(doc({ items: [item({ holiday: true })] }), 'items[0].holiday')
+  hasPath(doc({ items: [{ id: 'b', d: 'bush', x: 30, y: 2, holiday: false }] }), 'items[0].holiday')
+})
