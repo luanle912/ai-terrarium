@@ -1,0 +1,218 @@
+// The art of the shell's fixed pieces, made items in GĐ3 Task 6 (web/catalog-build.js) so nothing of today's walls and
+// floor is hard-coded: the left wall's two glass ledges and its row of books, an aisle's dashed line, a word painted on
+// the floor, the EXIT's mat and a window's light on the floor. Each is laid out once in a projection P(x, y, z) (its
+// points made then: ShellPaint lays them out once per Built, web/shell-paint.js) and drawn from that layout, call for
+// call as web/office-draw-walls.js and web/office-draw-floor.js draw them today, so a frame allocates nothing for them.
+// `on(c0, c1)` / `near(x0, y0, x1, y1)`, when given, leave out a piece whose screen columns (x - y) or floor box does
+// not reach what is drawn (a wall strip's band, a rim's cells). The catalogue's painters (web/item-paint.js) for
+// /assets lay them out on K.PG at the anchor (side 'w' unflipped, 'n' flipped).
+import { ItemPaint } from './item-paint.js';
+import { Light } from './light.js';
+import { shade, text3 } from './office-util.js';
+
+const R = Math.round;
+// officeG's poly (web/office-util.js) with its outline given, without a closure per call.
+export function fill(ctx, pts, col, stroke) {
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++)
+    i ? ctx.lineTo(R(pts[i][0]), R(pts[i][1])) : ctx.moveTo(R(pts[i][0]), R(pts[i][1]));
+  ctx.closePath();
+  if (col) {
+    ctx.fillStyle = col;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+// The last few results of a colour function of (a, b, p), so a frame that asks the same again makes no new string.
+export function memo(f, size = 32) {
+  const A = new Array(size),
+    B = new Array(size),
+    C = new Array(size),
+    V = new Array(size);
+  let next = 0;
+  return (a, b, p) => {
+    for (let i = 0; i < size; i++) if (A[i] === a && B[i] === b && C[i] === p) return V[i];
+    const v = f(a, b, p);
+    (A[next] = a), (B[next] = b), (C[next] = p), (V[next] = v);
+    next = (next + 1) % size;
+    return v;
+  };
+}
+export const shadeOf = memo(shade);
+// G.box's three faces of x..x+w × y..y+hh from z0 to z1 (web/office-util.js officeG): front, side, top.
+export const boxOf = (P, x, y, w, hh, z0, z1) => [
+  [P(x, y + hh, z0), P(x + w, y + hh, z0), P(x + w, y + hh, z1), P(x, y + hh, z1)],
+  [P(x + w, y, z0), P(x + w, y + hh, z0), P(x + w, y + hh, z1), P(x + w, y, z1)],
+  [P(x, y, z1), P(x + w, y, z1), P(x + w, y + hh, z1), P(x, y + hh, z1)],
+];
+// G.box's faces drawn: top, and the front and side shaded from it unless given (l, r); outlined as G.poly outlines.
+export function drawBox(ctx, b, top, l, r, stroke) {
+  fill(ctx, b[0], l || shadeOf(top, -22), stroke);
+  fill(ctx, b[1], r || shadeOf(top, -38), stroke);
+  fill(ctx, b[2], top, stroke);
+}
+
+// ---- the glass ledges: two, 1.2 and 1.4 cells long with 0.3 between, 18 px up ----
+const LEDGES = [
+  [0, 1.2],
+  [1.5, 2.9],
+];
+// A hung piece's start along its wall: on a w edge (x, y) at y + u, on an n edge at x + u.
+const startOf = (x, y, side, u) => (side === 'n' ? x + u : y + u);
+export function ledgesOf(P, x, y, side, u = 0) {
+  const s = startOf(x, y, side, u);
+  return LEDGES.map(([a, b]) => {
+    const A = s + a,
+      B = s + b,
+      Q = (v, z) => (side === 'n' ? P(v, y, z) : P(x, v, z));
+    return {
+      pts: [Q(A, 18), Q(B, 18), Q(B, 18.5), Q(A, 18.5)],
+      cols: side === 'n' ? [A - y, B - y] : [x - B, x - A],
+    };
+  });
+}
+export function drawLedges(ctx, list, on) {
+  for (const l of list) {
+    if (on && !on(l.cols[0], l.cols[1])) continue;
+    ctx.globalAlpha = 0.3;
+    fill(ctx, l.pts, '#c9cfdc', null);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---- the row of books: a board 2.4 cells long, 20 px up, 0.28 deep, and eight books on it ----
+const BOOKS = ['#e5484d', '#3e8ed0', '#f5a524', '#46a758', '#8e4ec6', '#12a594', '#e8e2d6', '#5b5bd6'],
+  BOOK_H = [8, 6, 9, 7, 8, 5, 7, 9];
+export function booksOf(P, x, y, side, u = 0) {
+  const s = startOf(x, y, side, u),
+    n = side === 'n';
+  return {
+    board: n ? boxOf(P, s, y, 2.4, 0.28, 20, 22) : boxOf(P, x, s, 0.28, 2.4, 20, 22),
+    books: BOOKS.map((col, k) => ({
+      box: n
+        ? boxOf(P, s + 0.08 + k * 0.27, y + 0.03, 0.2, 0.2, 22, 22 + BOOK_H[k])
+        : boxOf(P, x + 0.03, s + 0.08 + k * 0.27, 0.2, 0.2, 22, 22 + BOOK_H[k]),
+      col,
+      l: shade(col, -22),
+      r: shade(col, -38),
+    })),
+    cols: n ? [s - y - 0.28, s + 2.4 - y] : [x - (s + 2.4), x - s + 0.28],
+  };
+}
+export function drawBooks(ctx, b, th, on) {
+  if (on && !on(b.cols[0], b.cols[1])) return;
+  drawBox(ctx, b.board, shadeOf(th.trim, -10), null, null, th.stroke);
+  for (const k of b.books) drawBox(ctx, k.box, k.col, k.l, k.r, th.stroke);
+}
+
+// ---- an aisle's dashed line: from (a, b) to (c, d), a dash 0.4 of every half cell ----
+// x, y its anchor cell; along y from (x + mid, y), flipped along x from (x, y + mid); n cells long.
+export function aisleOf(P, x, y, flip, n, mid) {
+  const [a, b, c, d] = flip ? [x, y + mid, x + n, y + mid] : [x + mid, y, x + mid, y + n],
+    L = Math.max(c - a, d - b) * 2,
+    dashes = [];
+  for (let k = 0; k < L; k += 2) {
+    const u = a + ((c - a) * k) / L,
+      v = b + ((d - b) * k) / L,
+      u1 = a + ((c - a) * (k + 0.8)) / L,
+      v1 = b + ((d - b) * (k + 0.8)) / L;
+    dashes.push({ box: [u, v, u1, v1], p0: P(u, v), p1: P(u1, v1) });
+  }
+  return { box: [a, b, c, d], dashes };
+}
+// (the pen is set beforehand: drawFloor sets it once for all the aisles)
+export function drawAisle(ctx, A, near) {
+  if (near && !near(A.box[0], A.box[1], A.box[2], A.box[3])) return;
+  for (const s of A.dashes) {
+    if (near && !near(s.box[0], s.box[1], s.box[2], s.box[3])) continue;
+    ctx.beginPath();
+    ctx.moveTo(s.p0[0], s.p0[1]);
+    ctx.lineTo(s.p1[0], s.p1[1]);
+    ctx.stroke();
+  }
+}
+export const aislePen = (th, df) => (th.stroke ? '#c9d3e3' : Light.day(df) ? '#c9a77a' : '#3a4462');
+
+// ---- a word painted on the floor (and a zone's name): today's floor paint (web/office-draw-floor.js) ----
+// (a, b, c, d) the text's reading and downward direction on screen: along x, or along y (a zone's name)
+export const ALONG_X = Object.freeze([1, 0.5, -1, 0.5]),
+  ALONG_Y = Object.freeze([1, -0.5, 1, 0.5]);
+// The word from its top-left corner (x, y) on the floor, s its size: its point and each letter's floor box.
+export function wordOf(P, x, y, text, s, m) {
+  const ny = m === ALONG_Y;
+  return {
+    x,
+    y,
+    text,
+    s,
+    m,
+    at: P(x, y),
+    letters: [...text].map((_, i) => {
+      const u0 = (4 * i * s) / 16,
+        u1 = ((4 * i + 3) * s) / 16,
+        v = (5 * s) / 16;
+      return ny ? [x, y - u1, x + v, y - u0] : [x + u0, y, x + u1, y + v];
+    }),
+  };
+}
+// near: the whole word, else only the letters near the cells drawn (each letter on its own)
+export function drawWord(ctx, w, col, th, near) {
+  ctx.save();
+  ctx.translate(R(w.at[0]), R(w.at[1]));
+  ctx.transform(w.m[0], w.m[1], w.m[2], w.m[3], 0, 0);
+  ctx.scale(w.s, w.s);
+  ctx.globalAlpha = th.stroke ? 0.7 : 0.6;
+  if (!near) text3(ctx, w.text, 0, 0, col);
+  else
+    for (let i = 0; i < w.text.length; i++) {
+      const b = w.letters[i];
+      if (near(b[0], b[1], b[2], b[3])) text3(ctx, w.text[i], i * 4, 0, col);
+    }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+export const wordColour = df => (Light.day(df) ? '#8a5a2a' : '#a8763e');
+
+// ---- the EXIT's mat: in front of the door's leaf, its middle c along the wall ----
+export function matOf(P, x, y, side, c) {
+  const box = side === 'n' ? [c - 0.6, y, c + 0.6, y + 0.9] : [x, c - 0.6, x + 0.9, c + 0.6];
+  const pts =
+    side === 'n'
+      ? [P(c - 0.6, y + 0.05), P(c - 0.6, y + 0.9), P(c + 0.6, y + 0.9), P(c + 0.6, y + 0.05)]
+      : [P(x + 0.05, c - 0.6), P(x + 0.9, c - 0.6), P(x + 0.9, c + 0.6), P(x + 0.05, c + 0.6)];
+  return { box, pts };
+}
+// ---- a window's light on the floor: from the sill (its start at x along the wall), 1.6 cells into the room ----
+export function lightOf(P, x, y, side, n = 3) {
+  const a = n - 0.9,
+    b = n - 0.4;
+  if (side === 'w')
+    return {
+      box: [x, y, x + 1.6, y + b],
+      pts: [P(x + 0.05, y + 0.3), P(x + 0.05, y + a), P(x + 1.6, y + b), P(x + 1.6, y + 0.8)],
+    };
+  return {
+    box: [x, y, x + b, y + 1.6],
+    pts: [P(x + 0.3, y + 0.05), P(x + a, y + 0.05), P(x + b, y + 1.6), P(x + 0.8, y + 1.6)],
+  };
+}
+
+// ---- the catalogue's painters (/assets): each laid out on K.PG at its anchor, drawn once ----
+const sideOf = inst => (inst.flip ? 'n' : 'w');
+ItemPaint.register('wall.ledges', (K, inst) => drawLedges(K.ctx, ledgesOf(K.PG, 0, 0, sideOf(inst))));
+ItemPaint.register('wall.books', (K, inst, t, st) => drawBooks(K.ctx, booksOf(K.PG, 0, 0, sideOf(inst)), K.G.th));
+ItemPaint.register('floor.aisle', (K, inst, t, st) => {
+  const o = inst.o || {};
+  K.ctx.strokeStyle = aislePen(K.G.th, st.df);
+  K.ctx.lineWidth = 1;
+  drawAisle(K.ctx, aisleOf(K.PG, 0, 0, inst.flip, o.n || 3, o.mid ?? 0.5));
+});
+ItemPaint.register('floor.word', (K, inst, t, st) => {
+  const o = inst.o || {};
+  const w = wordOf(K.PG, o.dx || 0, o.dy || 0, o.text || 'PANTRY', 2.5, ALONG_X);
+  drawWord(K.ctx, w, wordColour(st.df), K.G.th);
+});

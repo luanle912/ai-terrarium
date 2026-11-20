@@ -167,8 +167,9 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     parts,
     loose,
     inside: insides(draw, grid),
+    // (the floor's paint, an aisle's line or a word, is the floor's: web/office-draw-floor.js, ShellPaint)
     flat: scene.items
-      .filter(p => p.def.layer === 'flat' && !p.def.id.startsWith('pantry.'))
+      .filter(p => p.def.layer === 'flat' && !p.def.id.startsWith('pantry.') && !p.def.id.startsWith('floor.'))
       .map(p => ({ id: p.it.id, z: p.it.x + p.it.y, o: paintOf(p) }))
       .filter(e => e.o),
     ...bands(nodes, kind),

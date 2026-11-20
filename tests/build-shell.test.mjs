@@ -12,6 +12,7 @@ import { SHAPES, doc } from './fixtures/shell-shapes.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
 const { BuildShell } = loadWeb('build-shell')
+const { Catalog } = loadWeb('catalog')
 const { BuildLand } = loadWeb('build-land')
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -43,7 +44,9 @@ test('the default: one raised building, the box of today\'s office, with both fl
         on = x >= 0 && x < 27 && y >= 0 && y < 14
       assert.equal(S.level[i], on ? 1 : -1, `level ${x},${y}`)
       assert.equal(S.bld[i], on ? 0 : -1, `bld ${x},${y}`)
-      assert.equal(S.style[i], on ? 1 : 0, `style ${x},${y}`)
+      // the boards, and the pantry's tiles (rows 0-8) and planks (GĐ3 Task 6) past its planter (x 20)
+      const st = !on ? 0 : x < 20 ? 'wood-light' : y < 9 ? 'tile' : 'wood-dark'
+      assert.equal(S.style[i], st && Catalog.FLOOR_STYLES.indexOf(st) + 1, `style ${x},${y}`)
     }
 })
 

@@ -1,0 +1,412 @@
+// ShellPaint (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 6): the office's walls and floor drawn from the
+// build's shell (built.shell, web/build-shell.js) and its hung items, side by side with today's painter
+// (web/office-draw-walls.js, web/office-draw-floor.js) behind office.shellPaint ('old' by default; 'new' draws with
+// this; ?debug adds __office.shellAB(which)). On today's island the two draw the same, call for call
+// (tests/shell-ab.test.mjs).
+//   ShellPaint.strip(G, s, o)  one strip of shell.strips (the draw graph's wall or door node; null: an end a block
+//       stands at, web/office-draw-walls.js drawWallEnds), clipped to its screen columns o.band [c0, c1] as today:
+//       every piece of its own line and the lines and runs that meet it (an end on the other: today's two walls meet
+//       at their corner, so each strip draws the other's corner too; another building's walls never) whose columns
+//       come within M of the band (an end: of every line), in today's order: the walls' faces, top
+//       trims, feet, caps (mitred where a corner is: cap0), cut ends (end1) and snow, a line at a time (a line: the
+//       strips of kind 'wall', style 'white' and no colour that follow on along one row or column, doors too: today's
+//       outer walls, drawn as one), every other strip by BuildArt.wallRun; the look's lights (xmasWallLights); the hung
+//       items by MOUNT_ORDER, then in the document's order; the look's dressing (dressWalls); the doors (door.*).
+//       o = { band, hide, host, built }: hide (view.hideWalls, Task 7) draws the walls' feet only, what hangs and
+//       the doors as ever; host the office (its usage, snow, look methods), built the Built the scene was adopted from
+//   ShellPaint.floor(G, built, box, host)  the floor (web/shell-paint-floor.js)
+//   ShellPaint.plan(built)  what both draw from, laid out once per Built (every point made then): nothing per frame
+import { BuildArt } from './build-art.js';
+import { WALL_BAND } from './decor-kit.js';
+import { OfficeDecor as OD } from './office-decor.js';
+import { doorBack } from './decor-wall.js';
+import { FLOOR_Z, OX, OY, P, TW } from './office-scene.js';
+import { ClaudeOffice, mixin } from './office.js';
+import { painted } from './office-draw-paint.js';
+import { snowTones } from './office-draw-winter.js';
+import { Light } from './light.js';
+import { SnowLogic } from './snow-logic.js';
+import { SceneLayout } from './scene-layout.js';
+import { OFFICE_PLACES } from './office-places.js';
+import { booksOf, drawBooks, drawLedges, fill, ledgesOf, shadeOf } from './shell-art.js';
+import { floorPlan, drawFloorPlan } from './shell-paint-floor.js';
+
+// The order the hung pieces are drawn in on a strip (today's: the windows, the usage board, the ledges, the books, the
+// clock); any other hung piece after them, the doors last.
+export const MOUNT_ORDER = Object.freeze([
+  'wall.window',
+  'wall.window-wide',
+  'wall.window-small',
+  'usage-board',
+  'wall.ledges',
+  'wall.books',
+  'clock',
+  'wall.decor',
+]);
+const { WT, WALL_Z: WALL } = BuildArt,
+  ZT = WALL + 3,
+  // a piece is drawn on a strip when its columns reach within M of the strip's (as today's)
+  M = 0.1;
+// the band being drawn, for on()
+let B0 = 0,
+  B1 = 0;
+const on = (a, b) => b > B0 - M && a < B1 + M;
+
+// ---- the plan ----
+// The white lines: runs of strips of today's outer wall look (kind wall, white, no colour) along one row or column.
+const plain = s => s.st === 'white' && !s.c;
+// (each strip's line or run in segOf, by the strip)
+function linesOf(strips, segOf) {
+  const lines = [],
+    other = [];
+  let L = null;
+  for (const s of strips) {
+    if (!plain(s)) {
+      const r = layRun(s);
+      other.push(r);
+      segOf.set(s, r);
+      L = null;
+      continue;
+    }
+    const n = s.side === 'n';
+    if (L && L.n === n && (n ? L.y === s.y && L.x1 === s.x : L.x === s.x && L.y1 === s.y)) {
+      if (n) L.x1 += s.n;
+      else L.y1 += s.n;
+      L.end = s.end1;
+      L.strips.push(s);
+      continue;
+    }
+    lines.push(
+      (L = {
+        ...{ n, x: s.x, y: s.y, x1: s.x + (n ? s.n : 0), y1: s.y + (n ? 0 : s.n) },
+        ...{ mitre: n && s.cap0 === 'mitre', end: s.end1, strips: [s] },
+      }),
+    );
+  }
+  // a line along y takes the other half of the corner an n line's mitre starts at
+  for (const l of lines) if (!l.n) l.mitre = lines.some(m => m.n && m.mitre && m.x === l.x && m.y === l.y);
+  const laid = lines.map(layLine);
+  laid.forEach(l => l.strips.forEach(s => segOf.set(s, l)));
+  return { lines: laid, other };
+}
+function layLine(l) {
+  const { n, x, y, x1, y1, mitre, end } = l,
+    face = (z0, z1) =>
+      n
+        ? [P(x, y, z0), P(x1, y, z0), P(x1, y, z1), P(x, y, z1)]
+        : [P(x, y, z0), P(x, y1, z0), P(x, y1, z1), P(x, y, z1)];
+  const cap = n
+    ? [P(mitre ? x - WT : x, y - WT, ZT), P(x1, y - WT, ZT), P(x1, y, ZT), P(x, y, ZT)]
+    : [P(x - WT, mitre ? y - WT : y, ZT), P(x, y, ZT), P(x, y1, ZT), P(x - WT, y1, ZT)];
+  return {
+    ...l,
+    // the columns: of the line and its cap, of its cut end, of its snow
+    cols: n ? [x - y - WT, x1 - y + WT] : [x - y1 - WT, x - y],
+    endCols: n ? [x1 - y, x1 - y + WT] : [x - y1 - WT, x - y1],
+    snowCols: n ? [x - y - WT, x1 - y] : [x - y1, x - y + WT],
+    face: face(0, WALL),
+    trim: face(WALL, WALL + 3),
+    foot: face(0, 4),
+    cap,
+    endPts: n
+      ? [P(x1, y - WT, 0), P(x1, y, 0), P(x1, y, ZT), P(x1, y - WT, ZT)]
+      : [P(x - WT, y1, 0), P(x, y1, 0), P(x, y1, ZT), P(x - WT, y1, ZT)],
+    snow: { d: 0, a: null, b: null },
+  };
+}
+// Whether two lines or runs meet: an end of one on the other (a corner, a T, one going on from the other).
+const onSeg = (px, py, S) => (S.n ? py === S.y && px >= S.x && px <= S.x1 : px === S.x && py >= S.y && py <= S.y1);
+const meet = (A, B) => onSeg(A.x, A.y, B) || onSeg(A.x1, A.y1, B) || onSeg(B.x, B.y, A) || onSeg(B.x1, B.y1, A);
+// The line or run an edge 'x,y,side' is on, or null.
+const segAt = (segs, ex, ey, side) =>
+  segs.find(
+    S => (side === 'n') === S.n && (S.n ? S.y === ey && ex >= S.x && ex < S.x1 : S.x === ex && ey >= S.y && ey < S.y1),
+  ) || null;
+// What a strip draws: the lines and runs that meet its own (today's two walls meet at their corner, so either draws
+// the other's corner), the hung pieces and the doors on them, each list in the plan's order; the pieces on no wall in
+// every strip's. One set per line or run, and `all` for an end (no strip).
+function setsOf(p, segOf) {
+  const segs = [...p.lines, ...p.other],
+    on = (pc, near) => !pc.seg || near.includes(pc.seg);
+  for (const pc of [...p.hung, ...p.doors]) {
+    const [x, y, side] = edge(pc.at0);
+    pc.seg = segAt(segs, x, y, side);
+  }
+  const bySeg = new Map(
+    segs.map(S => {
+      const near = segs.filter(T => T === S || meet(S, T));
+      return [
+        S,
+        {
+          lines: p.lines.filter(l => near.includes(l)),
+          other: p.other.filter(r => near.includes(r)),
+          hung: p.hung.filter(pc => on(pc, near)),
+          doors: p.doors.filter(pc => on(pc, near)),
+        },
+      ];
+    }),
+  );
+  const sets = new Map();
+  for (const [s, S] of segOf) sets.set(s, bySeg.get(S));
+  return { sets, all: { lines: p.lines, other: p.other, hung: p.hung, doors: p.doors } };
+}
+// snow d px deep on a line's cap (web/office-draw-winter.js snowOnWall), laid out again only when d changes
+function snowOf(L, d) {
+  const S = L.snow;
+  if (S.d === d) return S;
+  const { n, x, y, x1, y1, mitre } = L,
+    z = ZT;
+  if (n) {
+    const a0 = mitre ? x - WT : x;
+    S.a = [P(a0, y, z), P(x1, y, z), P(x1, y, z + d), P(a0, y, z + d)];
+    S.b = [P(a0, y - WT, z + d), P(x1, y - WT, z + d), P(x1, y, z + d), P(a0, y, z + d)];
+  } else {
+    S.a = [P(x, y, z), P(x, y1, z), P(x, y1, z + d), P(x, y, z + d)];
+    S.b = [P(x - WT, y, z + d), P(x, y, z + d), P(x, y1, z + d), P(x - WT, y1, z + d)];
+  }
+  S.d = d;
+  return S;
+}
+// a strip of another look: BuildArt.wallRun over it, its columns, its foot (for hide)
+function layRun(s) {
+  const n = s.side === 'n',
+    [x, y] = [s.x, s.y],
+    x1 = n ? x + s.n : x,
+    y1 = n ? y : y + s.n;
+  return {
+    s,
+    ...{ n, x, y, x1, y1 },
+    cols: n ? [x - y - WT, x1 - y + WT] : [x - y1 - WT, x - y],
+    foot: n ? [P(x, y, 0), P(x1, y, 0), P(x1, y, 4), P(x, y, 4)] : [P(x, y, 0), P(x, y1, 0), P(x, y1, 4), P(x, y, 4)],
+  };
+}
+
+// The hung pieces and the doors, each with its columns and what draws it.
+const edge = at => {
+  const p = at.split(',');
+  return [+p[0], +p[1], p[2]];
+};
+function hungOf(built) {
+  const rank = d => (MOUNT_ORDER.includes(d) ? MOUNT_ORDER.indexOf(d) : MOUNT_ORDER.length);
+  const hung = [],
+    doors = [];
+  built.items.forEach((p, doc) => {
+    const { it, def } = p;
+    if (it.hide || !it.at || def.layer !== 'mount') return;
+    const piece = layHung(p, built);
+    if (!piece) return;
+    piece.doc = doc;
+    piece.at0 = it.at;
+    (def.id.startsWith('door.') ? doors : hung).push(piece);
+  });
+  hung.sort((a, b) => rank(a.d) - rank(b.d) || a.doc - b.doc);
+  return { hung, doors };
+}
+function layHung(p, built) {
+  const { it, def } = p,
+    d = def.id,
+    [x, y, side] = edge(it.at),
+    n = side === 'n',
+    u = it.u || 0,
+    // the point u along the edge, its column
+    px = n ? x + u : x,
+    py = n ? y : y + u,
+    c = px - py;
+  if (d === 'wall.window' || d === 'clock' || d === 'wall.decor') {
+    const o = painted(p, built.byId);
+    if (!o) return null;
+    const cols =
+      d === 'clock'
+        ? [c - 0.6, c + 0.6]
+        : d === 'wall.decor'
+          ? n
+            ? [c, c + 5]
+            : [c - 5, c]
+          : n
+            ? [c + 0.2, c + 2.8]
+            : [c - 2.8, c - 0.2];
+    return { d, kind: 'painted', o, cols };
+  }
+  if (d === 'wall.window-wide') return { d, kind: 'wide', at: it.at, cols: n ? [c, c + 4] : [c - 4, c] };
+  if (d === 'usage-board') {
+    const w = OD.BW / TW,
+      at = n ? P(px + 4.9 - w, py, 50) : P(px, py + 4.9, 50),
+      b = n ? c + 4.9 - w : c - 4.9;
+    return { d, kind: 'board', at, dir: n ? 'back' : 'left', cols: [b, b + M + w - 0.2] };
+  }
+  if (d === 'wall.ledges') return { d, kind: 'ledges', list: ledgesOf(P, x, y, side, u), cols: null };
+  if (d === 'wall.books') return { d, kind: 'books', books: booksOf(P, x, y, side, u), cols: null };
+  if (d === 'door.exit') {
+    // today's kit stands OFFICE_PLACES.exitLeaf cells back from the leaf's middle (web/decor-wall.js)
+    const L = OFFICE_PLACES.exitLeaf,
+      [kx, ky] = n ? [px - L, py] : [px, py - L],
+      k = kx - ky;
+    return {
+      d,
+      kind: 'exit',
+      n,
+      at: P(kx, ky),
+      kit: null,
+      ctx: null,
+      cols: n ? [k + 0.5, k + 2.4] : [k - 2.4, k - 0.5],
+    };
+  }
+  if (d === 'door.plain' || d === 'door.glass')
+    return { d, kind: 'door', at: it.at, style: d.slice(5), cols: n ? [x - y, x - y + 1] : [x - y - 1, x - y] };
+  // a hung piece of a later definition: its painter, over its footprint's length
+  const o = painted(p, built.byId),
+    len = n ? def.size[0] : def.size[1];
+  return o ? { d, kind: 'painted', o, cols: n ? [c, c + len] : [c - len, c] } : null;
+}
+
+// The plan of a Built, made once (again only if the scene's projection moved: OX, OY, FLOOR_Z).
+const PLANS = new WeakMap();
+function plan(built) {
+  let p = PLANS.get(built);
+  if (p && p.ox === OX && p.oy === OY && p.fz === FLOOR_Z) return p;
+  const segOf = new Map();
+  p = { ox: OX, oy: OY, fz: FLOOR_Z, ...linesOf(built.shell.strips, segOf), ...hungOf(built), floor: null };
+  Object.assign(p, setsOf(p, segOf));
+  p.floor = floorPlan(built, p);
+  PLANS.set(built, p);
+  return p;
+}
+
+// ---- drawing ----
+// The usage board's numbers, filled in place each frame (today's: a plan's limits, minutes to their resets).
+const BOARD = { h5: null, d7: null, r5: 0, r7: 0, variant: 'led', night: false };
+const minutesTo = r => (r ? Math.max(0, ((typeof r === 'number' ? r : Date.parse(r)) - Date.now()) / 60000) : 0);
+function board(G, host, piece) {
+  if (!OD.drawUsageBoard || host.noUsage || !(host.usagePlan === undefined || host.usagePlan === true)) return;
+  if (!on(piece.cols[0], piece.cols[1])) return;
+  const u = host.usage || [];
+  let h5 = null,
+    d7 = null;
+  for (let i = 0; i < u.length; i++)
+    if (u[i].kind === 'five_hour' && !h5) h5 = u[i];
+    else if (u[i].kind === 'seven_day' && !d7) d7 = u[i];
+  BOARD.h5 = h5 && h5.pct != null ? h5.pct / 100 : null;
+  BOARD.d7 = d7 && d7.pct != null ? d7.pct / 100 : null;
+  BOARD.r5 = minutesTo(h5 && h5.resets);
+  BOARD.r7 = minutesTo(d7 && d7.resets);
+  BOARD.night = Light.night(G.df);
+  OD.drawUsageBoard(G.ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
+}
+function hungPiece(G, host, piece) {
+  const { ctx, th } = G;
+  if (piece.cols && !on(piece.cols[0], piece.cols[1])) return;
+  if (piece.kind === 'painted') piece.o.draw(G, host);
+  else if (piece.kind === 'board') board(G, host, piece);
+  else if (piece.kind === 'ledges') drawLedges(ctx, piece.list, on);
+  else if (piece.kind === 'books') drawBooks(ctx, piece.books, th, on);
+  else if (piece.kind === 'wide') BuildArt.window(ctx, P, piece.at, 4, th);
+  else if (piece.kind === 'door') BuildArt.door(ctx, P, piece.at, piece.style, th);
+  else if (piece.kind === 'exit') {
+    // the kit made once per canvas (OfficeDecor.kit at today's point)
+    if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.kit(ctx, piece.at[0], piece.at[1]));
+    (piece.n ? doorBack : OD.F.door)(piece.kit, G.t);
+  }
+}
+
+const RUN_O = { c: 0, snow: 0 };
+function pieces(G, plan, host, hide) {
+  // (plan: the set the strip draws, setsOf)
+  const { ctx, th } = G,
+    L = plan.lines,
+    line = th.stroke;
+  if (hide) {
+    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+    for (const r of plan.other) if (on(r.cols[0], r.cols[1])) fill(ctx, r.foot, th.trim, line);
+  } else {
+    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
+    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
+    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
+    for (const l of L)
+      if (l.end && on(l.endCols[0], l.endCols[1]))
+        fill(ctx, l.endPts, l.n ? shadeOf(th.wr, -34) : shadeOf(th.wl, -20), null);
+    const depth = SnowLogic.depth(host.snowShown || 0);
+    if (depth) {
+      const T = snowTones(G.df);
+      for (const l of L)
+        if (on(l.snowCols[0], l.snowCols[1])) {
+          const S = snowOf(l, depth + 1);
+          fill(ctx, S.a, l.n ? T.base : T.shade, null);
+          fill(ctx, S.b, T.lit, null);
+        }
+    }
+    RUN_O.snow = host.snowShown || 0;
+    for (const r of plan.other)
+      if (on(r.cols[0], r.cols[1])) {
+        RUN_O.c = r.s.c;
+        BuildArt.wallRun(ctx, P, r.s.key, r.s.n, r.s.k, r.s.st, th, RUN_O);
+      }
+    host.xmasWallLights(G, B0 - M, B1 + M);
+  }
+  for (const piece of plan.hung) hungPiece(G, host, piece);
+  if (!hide) host.dressWalls(G, B0 - M, B1 + M);
+  for (const piece of plan.doors) hungPiece(G, host, piece);
+}
+
+function strip(G, s, o) {
+  const p = plan(o.built),
+    { ctx } = G,
+    k = o.host.k,
+    cv = ctx.canvas,
+    c0 = o.band[0],
+    c1 = o.band[1],
+    xa = c0 === -Infinity ? -1 : Math.round((OX + c0 * TW) * k),
+    xb = c1 === Infinity ? cv.width + 1 : Math.round((OX + c1 * TW) * k);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(xa, -1, xb - xa, cv.height + 2);
+  ctx.clip();
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  // the wall pens and the strings leave out what the clip drops
+  WALL_BAND.k = k;
+  WALL_BAND.xa = xa;
+  WALL_BAND.xb = xb;
+  B0 = c0;
+  B1 = c1;
+  pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
+  WALL_BAND.xa = -Infinity;
+  WALL_BAND.xb = Infinity;
+  ctx.restore();
+}
+const floor = (G, built, box, host) => drawFloorPlan(G, plan(built), box, host);
+
+export const ShellPaint = { strip, floor, plan, MOUNT_ORDER };
+
+// The office's side: which painter (office.shellPaint), and the frame's calls into this one. Each office keeps one o
+// for strip(), filled per call.
+ClaudeOffice.prototype.shellPaint = 'old';
+mixin(
+  ClaudeOffice,
+  class {
+    // the Built of the scene now, or null (a scene from elsewhere: today's painter draws it)
+    shellBuilt() {
+      const w = this.walkState;
+      return w ? SceneLayout.builtOf(w.of) : null;
+    }
+    // a strip of the walls (s: its strip, null for an end), its columns c0..c1; false when there is no Built
+    shellStrip(G, s, c0, c1) {
+      const built = this.shellBuilt();
+      if (!built) return false;
+      const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, host: this, built: null });
+      o.band[0] = c0;
+      o.band[1] = c1;
+      o.hide = !!(this.view && this.view.hideWalls);
+      o.built = built;
+      ShellPaint.strip(G, s, o);
+      return true;
+    }
+    // the floor, or the cells of a rim's box; false when there is no Built
+    shellFloor(G, box) {
+      const built = this.shellBuilt();
+      if (!built) return false;
+      ShellPaint.floor(G, built, box, this);
+      return true;
+    }
+  },
+);

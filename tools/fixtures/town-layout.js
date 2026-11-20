@@ -30,8 +30,8 @@
 // partitions, 2 of 8 (one in each of A's walkways; no other floor has a free 3 x 2 box that leaves every seat
 // reached). LayoutRules.check finds nothing to reject or mend in it, every seat is reached (Task 9 makes it a test).
 // Node only (it builds the blank island to read the lawn). door.plain and door.glass are registered by
-// web/catalog-build.js, which the page does not load yet (GĐ3 Tasks 6/8): imported here, so Node's builds know them;
-// the page runs town-eval.js from Task 7. `node tools/fixtures/town-layout.js` writes town-eval.js again
+// web/catalog-build.js, which the layout modules load (the page too, since GĐ3 Task 6); imported here as well, so the
+// file says where they come from; the page runs town-eval.js from Task 7. `node tools/fixtures/town-layout.js` writes town-eval.js again
 // (tests/town-layout.test.mjs fails when it is stale).
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

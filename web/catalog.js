@@ -195,6 +195,11 @@ function defProblems(d) {
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
+  // a hung piece says how high it hangs on its wall: [z0, z1] px up from the floor
+  const m = d.mount;
+  if (d.layer === 'mount' && !(Array.isArray(m) && m.length === 2 && m[0] >= 0 && m[1] >= m[0]))
+    out.push(`${at}: a hung piece needs mount [z0, z1]`);
+  if (d.layer !== 'mount' && m != null) out.push(`${at}: mount is for hung pieces only`);
   return [...out, ...spotProblems(d, at), ...colorProblems(d, at), ...(maskOk ? holeProblems(d, at) : [])];
 }
 

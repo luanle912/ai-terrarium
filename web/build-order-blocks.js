@@ -101,8 +101,9 @@ const PLUS = { 'tree': 0.5, 'bush': 0.5, 'lamp': 1, 'bench': 1, 'pavilion': 1, '
   'block.church': 4, 'block.restroom': 0.3 };
 const FIXED = { 'block.smoking': -1 };
 // Not in the sorted list today: the stairs are drawn with the plinth, under everything; the blocker draws nothing;
-// the low decor and the scenery are in the island's bake, a hung piece is drawn with its wall.
-const NONE = new Set(['stairs', 'blocker']);
+// the low decor and the scenery are in the island's bake, a hung piece is drawn with its wall, the floor's paint (an
+// aisle's line, a word) with the floor.
+const NONE = new Set(['stairs', 'blocker', 'floor.aisle', 'floor.word']);
 const near = v => Math.round(v * 1e9) / 1e9;
 
 // The pantry's pieces by PantryItems.depths, exactly as web/office-draw-items.js pantryOf feeds it.

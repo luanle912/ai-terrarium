@@ -17,6 +17,7 @@
 //                                 handler: what an island draws per frame with its own Built finds its memoScene
 //                                 values kept (web/scene-hooks.js), but the handlers' rebuilds are not free
 //   SceneLayout.revOf(scene)      the scene's build's rev.all (LayoutBuild.revOf): a key for bakes per Built
+//   SceneLayout.builtOf(scene)    the Built a scene built here was adopted from (its legacy view), else null
 //   SceneLayout.use(doc, own)     takes doc as the document and returns its build (a doc whose build throws is not
 //                                 taken: the default is, and the build's first issue is { code: 'build.failed' });
 //                                 own: doc is the user's own (take() passes it for the server's document)
@@ -154,7 +155,16 @@ function make(d, on, mine, pinned = false) {
     b = LayoutBuild.build(d, { events: on });
     b.issues.unshift({ code: 'build.failed', id: null, why: String((e && e.message) || e) });
   }
-  made.set(b.legacy, { doc: d, own: mine, ev: keyOf(on), grid: b.grid, draw: b.draw, shell: b.shell, pinned });
+  made.set(b.legacy, {
+    doc: d,
+    own: mine,
+    ev: keyOf(on),
+    grid: b.grid,
+    draw: b.draw,
+    shell: b.shell,
+    pinned,
+    built: b,
+  });
   return b;
 }
 // The default's builds for the hub, by the events' key, and the one for the events now (defaultBuilt).
@@ -234,6 +244,11 @@ export const SceneLayout = {
     }
   },
   revOf: LayoutBuild.revOf,
+  // the Built a scene was adopted from, null for a scene from elsewhere (and a copy of one with the events on)
+  builtOf(scene) {
+    const o = made.get(scene.legacy || scene);
+    return (o && o.built) || null;
+  },
   use(next, mine = false) {
     const b = build(next, events, !!mine),
       o = made.get(b.legacy);
@@ -252,6 +267,7 @@ export const SceneLayout = {
         draw: b.draw,
         shell: b.shell,
         preview: true,
+        built: b,
       });
     return b;
   },

@@ -93,8 +93,8 @@ export const PANTRY_DEFS = [
     spots: [counter('microwave', -1, 0.25, 0.88, 'microwave')],
     props: ['microwave'],
   }),
-  def('wallcab', { max: 4, size: [2, 1], mask: ['##'], layer: 'mount', ...free, height: 50 }),
-  def('neon', { max: 2, size: [3, 1], mask: ['###'], layer: 'mount', ...free, height: 54 }),
+  def('wallcab', { max: 4, size: [2, 1], mask: ['##'], layer: 'mount', ...free, height: 50, mount: [30, 50] }),
+  def('neon', { max: 2, size: [3, 1], mask: ['###'], layer: 'mount', ...free, height: 54, mount: [40, 54] }),
 
   // ---- the kitchen island: 4 x 2 blocked cells (its top and the stools' row), four places at the bar in front ----
   // its top: the white slab 13..15 px up over 3.5 x 0.95 tiles (pantry-kitchen.js I.island); nothing stands on it

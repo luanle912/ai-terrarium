@@ -1,4 +1,5 @@
 // node tools/golden.mjs --record <dir> | --check <dir> [--tolerance <n/255>,<percent>] [--ruled <file.json>]
+//   | --ab shell [--tolerance ..] [--out <dir>]
 // Golden images of the scene: the scenes of tests/scene-oplog.mjs (6 moments × 0 and 16 simulated agents) drawn in
 // a headless Chrome of its own, against this checkout's server on a free port with an empty HOME and no hub. Each
 // scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
@@ -18,6 +19,10 @@
 // ({ size: [w, h] of the scene, rules: [{ scene: '*' | name, image: name or [names], rect: [x0, y0, x1, y1] in the
 // scene's px, why }]}): the pixels differing inside them are left out of the count, said apart ("ruled: N px in
 // <rect> (why)") and drawn blue in the diff image.
+// --ab shell [--tolerance ..] [--out <dir>]: the shell's two painters side by side (GĐ3 Task 6, web/shell-paint.js):
+// each scene's canvas drawn on a fresh page with office.shellPaint 'old' (today's) and again with 'new' (ShellPaint),
+// compared pixel by pixel with the tolerance (its getImageData, as PNGs); nothing recorded, the diff images of the
+// scenes that differ written under --out (else nowhere). Exits 1 when a scene is out of the tolerance.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -46,11 +51,14 @@ const BOOT_SNAPSHOT = { sessions: [], usage: [], usagePlan: null, usageSource: n
   version: VERSION }
 
 function options(argv) {
-  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 }, ruled: null }
+  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 }, ruled: null, out: null }
   for (let i = 0; i < argv.length; i += 2) {
     const [k, v] = [argv[i], argv[i + 1]]
     if (k === '--record' || k === '--check') { o.mode = k.slice(2); o.dir = v && path.resolve(v) }
-    else if (k === '--ab') throw new Error('--ab is not implemented until phase 3')
+    else if (k === '--ab') {
+      if (v !== 'shell') throw new Error('--ab takes shell (the shell\'s two painters)')
+      o.mode = 'ab'
+    } else if (k === '--out') o.out = path.resolve(v || '')
     else if (k === '--tolerance') {
       const m = /^(\d+)(?:\/255)?,(\d+(?:\.\d+)?)%?$/.exec(v || '')
       if (!m || +m[1] > 255 || +m[2] > 100) throw new Error('--tolerance takes <n/255>,<percent>, e.g. 2/255,0.1')
@@ -62,7 +70,12 @@ function options(argv) {
       o.ruled = r
     } else throw new Error('unknown option ' + k)
   }
-  if (!o.mode || !o.dir) throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> [--tolerance ..]')
+  if (o.mode === 'ab') {
+    if (o.out && (o.out + '/').startsWith(ROOT)) throw new Error('keep the diff images out of the repo: ' + o.out)
+    return o
+  }
+  if (!o.mode || !o.dir)
+    throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> | --ab shell [--tolerance ..]')
   if (fs.existsSync(o.dir)) o.dir = fs.realpathSync(o.dir)
   if ((o.dir + '/').startsWith(ROOT)) throw new Error('keep the golden images out of the repo: ' + o.dir)
   const home = fs.realpathSync(os.homedir()), under = path.relative(home, o.dir)
@@ -185,10 +198,12 @@ function cleanupNow() {
 
 // One scene on a fresh page, as in node: runScene on a canvas of its own, as wide as the scene (k = 2 on the 2×
 // screen, whatever the layout), then that canvas, the island bake and the prop sprites as PNG data URLs.
-const sceneScript = s => `(async () => {
+// (which: the shell's painter, 'old' or 'new', for --ab shell; none: the page's own)
+const sceneScript = (s, which) => `(async () => {
   await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
   await document.fonts.ready
   const { ClaudeOffice } = await import('/web/office.js'), { LW, LH } = await import('/web/office-scene.js')
+  ${which ? `ClaudeOffice.prototype.shellPaint = ${JSON.stringify(which)}` : ''}
   const { EventCritters } = await import('/web/event-critters.js'), make = () => document.createElement('canvas')
   const cv = { scene: make(), back: make(), front: make() }
   Object.defineProperty(cv.scene, 'clientWidth', { value: LW })
@@ -343,7 +358,7 @@ const bootScript = s => `(async () => {
   return { scene: png(o.canvas), back: png(o.backCanvas), front: png(o.frontCanvas) }
 })()`
 
-async function drawScenes(url, cdpPort) {
+async function drawScenes(url, cdpPort, ab = false) {
   const p = await page(cdpPort)
   const browser = (await p.send('Browser.getVersion')).result
   await p.send('Emulation.setDeviceMetricsOverride', { width: 1512, height: 982, deviceScaleFactor: 2, mobile: false })
@@ -377,6 +392,12 @@ async function drawScenes(url, cdpPort) {
   const dec = u => Buffer.from(u.slice(u.indexOf(',') + 1), 'base64')
   try {
     for (const s of SCENES) {
+      if (ab) {
+        const [a, b] = [await drawn(s, preload(s), sceneScript(s, 'old')), await drawn(s, preload(s), sceneScript(s, 'new'))]
+        out[sceneName(s)] = { old: dec(a.scene), new: dec(b.scene) }
+        process.stdout.write('.')
+        continue
+      }
       const v = await drawn(s, preload(s), sceneScript(s))
       const props = v.props.map(q => ({ ...q, png: dec(q.png) }))
       const b = await drawn(s, bootPreload(s), bootScript(s))
@@ -460,6 +481,27 @@ function check(dir, { browser, shots }, tol, ruledFile) {
   return same === n && !gap
 }
 
+// --ab shell: each scene's two drawings, compared with the tolerance
+function abCheck({ browser, shots }, tol, out) {
+  let same = 0
+  if (out) fs.rmSync(path.join(out, 'ab-shell'), { recursive: true, force: true })
+  for (const [name, { old, new: now }] of Object.entries(shots)) {
+    const a = readPng(old), b = readPng(now), c = compare(a, b, tol.n), pct = (100 * c.count) / (b.w * b.h)
+    const ok = !c.size && pct <= tol.pct
+    if (ok) same++
+    console.log(`${name}: ${ok ? (c.count ? 'within the tolerance' : 'equal') : 'differ'}: ${c.size || c.count} px ` +
+      `(${pct.toFixed(3)} %)`)
+    if (c.diff && out) {
+      const d = path.join(out, 'ab-shell', name + '.png')
+      fs.mkdirSync(path.dirname(d), { recursive: true })
+      fs.writeFileSync(d, writePng(c.diff))
+    }
+  }
+  const n = Object.keys(shots).length
+  console.log(`${same}/${n} scenes within the tolerance (${browser.product})`)
+  return same === n
+}
+
 let o
 try { o = options(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exit(2) }
 process.on('exit', cleanupNow)
@@ -487,8 +529,9 @@ try {
   const url = `http://localhost:${port}/`
   const gone = p => p.done.then(() => { throw new Error(`${p.spawnfile} stopped: ${p.failed?.message || p.exitCode}`) })
   await Promise.race([until('the server', async () => (await fetch(url)).ok), gone(server)])
-  const shots = await Promise.race([drawScenes(url, cdpPort), gone(server), gone(chrome)])
-  ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol, o.ruled)
+  const shots = await Promise.race([drawScenes(url, cdpPort, o.mode === 'ab'), gone(server), gone(chrome)])
+  ok = o.mode === 'ab' ? abCheck(shots, o.tol, o.out) : o.mode === 'record' ? record(o.dir, shots) :
+    check(o.dir, shots, o.tol, o.ruled)
 } catch (e) {
   console.error(e.message)
 } finally {

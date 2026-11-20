@@ -61,6 +61,7 @@ import './catalog-outdoor.js';
 import './catalog-blocks.js';
 import './catalog-scenery.js';
 import './catalog-event.js';
+import './catalog-build.js';
 import { LayoutFrame } from './layout-frame.js';
 import { BuildLand } from './build-land.js';
 import { BuildShell } from './build-shell.js';

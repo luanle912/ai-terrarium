@@ -15,6 +15,7 @@ import { EventLandmark } from './event-landmark.js';
 import { IslandLife } from './island-life.js';
 import { text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
+import './shell-paint.js';
 
 const walker = a => !a.sleeping && !a.seated && !a.wcIn;
 
@@ -165,7 +166,12 @@ mixin(
       const w = this.walkState,
         { S, G, items, next } = w,
         kind = S.kind[i];
-      if (kind === NODE_DRAW.WALL) return this.drawWallRun(G, S.band[i * 2], S.band[i * 2 + 1]);
+      // a wall strip: today's painter, or ShellPaint (office.shellPaint 'new', a scene built here: web/shell-paint.js)
+      if (kind === NODE_DRAW.WALL)
+        return (
+          (this.shellPaint === 'new' && this.shellStrip(G, node.ref, S.band[i * 2], S.band[i * 2 + 1])) ||
+          this.drawWallRun(G, S.band[i * 2], S.band[i * 2 + 1])
+        );
       if (kind === NODE_DRAW.RIM) return this.drawRim(G, S.run[i]);
       // its own pieces (or the frame's entry, at the node's depth), merged by depth with the entries that go with it
       let h = w.head[i];

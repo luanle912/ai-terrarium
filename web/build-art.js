@@ -9,7 +9,9 @@
 //   th    the office theme of the moment (office-scene.js THEMES, lerpTheme): fa, fb, wl, wr, trim, stroke, _day (the
 //         daylight, 0 night .. 1 day; 1 when missing)
 //   o     optional: c the colour's place on the style's axis (Catalog.FLOOR_COLORS / WALL_COLORS; 0 the style's own,
-//         for wood-light and white the theme's own), snow the snow lying (0..1, as env.snow), n a flight's width
+//         for wood-light and white the theme's own, for tile and wood-dark absent or 0 today's pantry: its kitchen
+//         tiles, the look's 'floor.pantry' painter o.tile (x, y, df) -> colour, the everyday checker without one, and
+//         its warm planks), snow the snow lying (0..1, as env.snow), n a flight's width
 import { Catalog } from './catalog.js';
 import { IslandLand } from './island-land.js';
 import { night } from './island-art.js';
@@ -17,6 +19,7 @@ import { Light } from './light.js';
 import { SnowLogic } from './snow-logic.js';
 import { mix, shade } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
+import { lerpHex } from './office-themes.js';
 
 // Today's measures (office-scene.js WALL, FLOOR_Z; office-draw.js WT): the wall's height, the floor's height over the
 // lawn, how thick a wall is (its cap and cut ends show).
@@ -86,15 +89,28 @@ function edgeOf(e) {
 const alongOf = (P, e) => (e.s === 'n' ? (u, v, z) => P(e.x + u, e.y + v, z) : (u, v, z) => P(e.x + v, e.y + u, z));
 
 // ---- floors ----
+// Today's pantry (web/office-draw-floor.js, its zone's branch): the everyday look's checker tiles
+// (office-draw-festive.js 'floor.pantry' 'checker'), and the warm planks, each by the day's light.
+const checker = (x, y, df) => ((x + y) % 2 ? lerpHex('#2e2d3a', '#ebe7dd', df) : lerpHex('#282734', '#dfdace', df));
+const plank = (y, df) => (y % 2 ? lerpHex('#3a2d2b', '#c99862', df) : lerpHex('#332725', '#c18f59', df));
 const hash2 = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 97;
 // One cell of floor. wood-light: today's boards (the light and dark checker, the day's grain line, the night's specks);
 // wood-dark: planks with a staggered joint; tile: grouted tiles; carpet: a flat pile with a few flecks; concrete:
-// slabs with a joint every two cells.
+// slabs with a joint every two cells. Tile and wood-dark of no colour: today's pantry (header).
 function floorTile(ctx, P, x, y, style, th, o = NONE) {
   const df = dayOf(th),
     c = o.c || 0,
     line = th.stroke ? '#dfe5ef' : null,
     cell = [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)];
+  if (!c && style === 'tile') return poly(ctx, cell, (o.tile || checker)(x, y, df), line);
+  if (!c && style === 'wood-dark') {
+    const col = plank(y, df),
+      sm = shade(col, -16),
+      jx = x + (y % 2 ? 0.3 : 0.7);
+    poly(ctx, cell, col, line);
+    poly(ctx, [P(x, y + 0.5), P(x + 1, y + 0.5), P(x + 1, y + 0.53), P(x, y + 0.53)], sm, null);
+    return poly(ctx, [P(jx, y), P(jx + 0.03, y), P(jx + 0.03, y + 0.5), P(jx, y + 0.5)], sm, null);
+  }
   let fa = th.fa,
     fb = th.fb;
   if (style !== 'wood-light' || c) {

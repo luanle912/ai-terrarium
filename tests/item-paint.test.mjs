@@ -29,6 +29,8 @@ loadWeb('item-paint-scene')
 // Task 6: the build parts and the new furniture register their painters beside their art
 loadWeb('build-art')
 loadWeb('build-furniture')
+// GĐ3 Task 6: the shell's fixed pieces (the ledges, the books, an aisle, a word) beside their art
+loadWeb('shell-art')
 const { ItemPaint } = loadWeb('item-paint')
 
 // Placeable definitions with no painter to wrap yet, each with why (the audit's "not registered" list).
@@ -66,7 +68,7 @@ function draw(id, inst, scene, ox = 320, oy = 320) {
 
 test('every placeable definition has a painter, but the ones listed with why', () => {
   const ids = PLACEABLE.map(d => d.id)
-  assert.equal(ids.length, 64, 'placeable count (update when adding defs)')
+  assert.equal(ids.length, 68, 'placeable count (update when adding defs)')
   assert.deepEqual(ItemPaint.missing(ids).sort(), Object.keys(UNREGISTERED).sort())
   for (const id of Object.keys(UNREGISTERED)) assert.ok(Catalog.get(id), id + ' is a definition')
 })

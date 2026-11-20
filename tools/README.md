@@ -51,6 +51,17 @@ node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1   # a channel ma
 node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled.json
 ```
 
+`--ab shell` (GĐ3 Task 6): the shell's two painters side by side, no recording: each scene drawn on a fresh page
+with `office.shellPaint` `'old'` (today's walls and floor, web/office-draw-walls.js and office-draw-floor.js) and again
+with `'new'` (ShellPaint, web/shell-paint.js, from `built.shell` and the hung items), compared pixel by pixel within
+`--tolerance`; `--out <dir>` (outside the repo) keeps the diff images of the scenes that differ. In node,
+tests/shell-ab.test.mjs compares the two op-logs call for call (every difference must be listed in
+tests/fixtures/shell-ab-diff.json, empty).
+
+```bash
+node tools/golden.mjs --ab shell --tolerance 2/255,0.1 --out /tmp/ab   # 12/12 scenes equal, 0 px (Task 6)
+```
+
 `--ruled <file.json>` (since phase 2): picture changes ruled acceptable, `{ size: [w, h], rules: [{ scene: '*' |
 name, image: name or [names], rect: [x0, y0, x1, y1], why }] }`, each rect in the scene's own px (`size`, LW × LH)
 and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count, printed as
@@ -606,3 +617,34 @@ build, draw or zone issue (tests/town-layout.test.mjs). In node: `LayoutBuild.bu
 > **town() in the page: TO BE MEASURED in GĐ3 Task 7** (the page loads door.plain / door.glass and draws the shell
 > from then on). perf-frame with `--eval @tools/fixtures/town-eval.js`, 20 Jul 12:00 and 20 Dec 21:00: ms p50 / p95,
 > calls p50 — _placeholder_.
+
+## Island builder phase 3
+
+### ShellPaint beside today's painter (GĐ3 Task 6)
+
+`office.shellPaint` (`'old'` by default; `?debug` adds `__office.shellAB('new' | 'old')`) picks who draws the walls
+and the floor. With `'new'`, ShellPaint draws them from the build: each wall strip of `built.shell` (the draw graph's
+wall and door nodes) draws its own line and the lines that meet it (an end on the other), the hung items in
+`MOUNT_ORDER` (the windows, the usage board, the left wall's glass ledges and books, the clock through its own item's
+painter, C24), the doors; the floor its cells, zones, names, shadows, aisles (floor.aisle with the look's runner),
+the pantry's word (floor.word), the EXIT's mat and the windows' light. The left wall's ledges and books, the three
+aisles and the word are items of the default now, and the pantry's floor is `tile` (rows 0-8) and `wood-dark` (9-13),
+which `BuildArt.floorTile` draws as today's pantry when they have no colour.
+
+Canvas calls of one frame in node (40 steps, the recording canvas of tests/scene-oplog.mjs, `office.shellPaint` set
+before the page's first frame; the document adopted through `SceneLayout.use(doc, true)`), 0 / 16 agents, `'old'` →
+`'new'`; the op-logs' hashes are equal where the counts are:
+
+| Scene | default | heavy() | town() |
+|---|---|---|---|
+| 20 Jul 12:00 | 48,209 / 50,997 → same | 97,574 / 100,522 → same | 52,105 / 54,729 → 67,088 / 69,654 |
+| 20 Dec 12:00 | 49,589 / 52,425 → same | 99,098 / 101,639 → same | 53,248 / 56,105 → 68,735 / 71,534 |
+
+On the default and heavy() (today's shell) the two painters draw the same calls: the op-log fixture and the golden
+images with `'old'` are unchanged (12/12 equal against the GĐ2 head's), and `--ab shell` finds 0 px in all 12
+scenes. On the town the old painter draws today's 27 × 14 office that is not there; ShellPaint draws the four
+buildings' floors (twice over a cell, today's boards then the zone or style) and their walls in every style
+(BuildArt.wallRun, with its brick and boards), about +15,000 calls: Task 7 moves the floors into the island's bake.
+Before strips drew only the lines that meet them, the town took 86,480 / 89,046 calls by July (a strip drew every
+wall within its columns, another building's too).
+

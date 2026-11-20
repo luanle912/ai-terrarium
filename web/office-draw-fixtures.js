@@ -50,9 +50,9 @@ export function drawOfficeShelf(box, th, s = SHELF[0]) {
   );
 }
 
-// The round clock on the left wall (CLOCK), showing the real time.
-export function drawOfficeClock(ctx) {
-  const [cx, cy] = P(...CLOCK[0].at);
+// The round clock (today's on the left wall, CLOCK; at [x, y, z] its face's middle), showing the real time.
+export function drawOfficeClock(ctx, at = CLOCK[0].at) {
+  const [cx, cy] = P(at[0], at[1], at[2]);
   ctx.fillStyle = '#1a1c24';
   ctx.beginPath();
   ctx.ellipse(cx, cy, 8, 9, 0, 0, Math.PI * 2);
@@ -124,11 +124,22 @@ ItemPaint.register('shelf', (K, inst) =>
   K.scene(inst.x, inst.y, 0, () => drawOfficeShelf(K.G.box, K.G.th, shelfOf(null, inst.x, inst.y))),
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
-// from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's.
+// from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's. A hung clock of a
+// build (inst.side: office-draw-paint.js hung) hangs at its own point u along its edge, CLOCK's height up, drawn there
+// through K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
 ItemPaint.register('clock', (K, inst) => {
-  const [CX, CY] = CLOCK[0].at,
+  const [CX, CY, CZ] = CLOCK[0].at,
     CDX = CX - Math.floor(CX),
     CDY = CY - Math.floor(CY);
+  if (inst.side) {
+    if (!inst.face) {
+      const n = inst.side === 'n',
+        at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, CZ];
+      inst.face = at;
+      inst.run = () => drawOfficeClock(K.ctx, at);
+    }
+    return K.scene(inst.face[0], inst.face[1], 0, inst.run);
+  }
   return inst.flip
     ? K.scene(CX - CDY, CY - CDX, 0, () => drawOfficeClock(K.ctx))
     : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx));

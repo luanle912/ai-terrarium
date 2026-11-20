@@ -1,8 +1,8 @@
 // The art of the build parts (web/build-art.js): floors, walls, doors, windows and stairs on any tile or edge. The
 // defaults are today's: `wood-light` draws today's office floor and a `white` wall today's outer walls, call for call,
 // against the very lines of web/office-draw-floor.js and web/office-draw-walls.js that draw them (read out of its source and run, so a change to either
-// side fails here); a flight of stairs is today's drawOfficeStairs. The other styles, kinds and colours draw, and the
-// build modules stay out of the live page's module graph (but build-furniture, the new furniture's painters, GĐ2 Task 6).
+// side fails here); a flight of stairs is today's drawOfficeStairs; tile and wood-dark with no colour are today's pantry
+// floor. The other styles, kinds and colours draw, and the build parts are on the live page (GĐ3 Task 6: ShellPaint).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -93,6 +93,48 @@ test('wood-light is today\'s office floor, call for call, by day, at dusk, by ni
     assert.ok(a.log.length > 6, name)
     assert.deepEqual(b.log, a.log, name)
   }
+})
+
+// Today's pantry floor: drawFloor's branch for a cell of PANTRY_ZONE (warm planks from row 9 on, the look's tiles
+// before), from `if (y >= 9) {` to the tile's colour, then the zone pass's closing polygon, run on one cell. (Its
+// `continue` leaves a do-while that runs once.)
+const PANTRY = (() => {
+  const a = SRC.findIndex(l => l.includes('if (y >= 9) {'))
+  const b = SRC.findIndex((l, i) => i > a && l.includes('col = tile(x, y, df);'))
+  const c = SRC.findIndex((l, i) => i > b && l.trim().startsWith('poly([P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)], col'))
+  assert.ok(a >= 0 && b > a && c > b, 'office-draw-floor.js still has the pantry branch and the zone pass\'s polygon')
+  return 'let col;\ndo {\n' + SRC.slice(a, b + 1).join('\n') + '\n' + SRC[c] + '\n} while (false)'
+})()
+const pantryPass = new Function('poly', 'P', 'th', 'df', 'tile', 'lerpHex', 'shade', 'x', 'y', PANTRY)
+const { lerpHex } = loadWeb('office-scene')
+const { Paint } = loadWeb('paint')
+loadWeb('office-draw-festive')
+
+test('tile and wood-dark with no colour are today\'s pantry floor, call for call, in either look', () => {
+  for (const [name, th] of Object.entries(THS))
+    for (const look of ['checker', 'checker-red']) {
+      const tile = Paint.painter('floor.pantry', look)
+      for (const [x, y] of [[20, 0], [21, 4], [22, 8], [20, 9], [23, 10], [26, 13]]) {
+        const a = logCtx(), G = officeG(a, P, th)
+        pantryPass(G.poly, P, th, th._day, tile, lerpHex, shade, x, y)
+        const b = logCtx()
+        BuildArt.floorTile(b, P, x, y, y >= 9 ? 'wood-dark' : 'tile', th, { tile })
+        assert.ok(a.log.length >= 4, `${name} ${look} ${x},${y}`)
+        assert.deepEqual(b.log, a.log, `${name} ${look} ${x},${y}`)
+      }
+      // with no tile painter: the everyday look's checker
+      if (look === 'checker') {
+        const a = logCtx(), b = logCtx()
+        pantryPass(officeG(a, P, th).poly, P, th, th._day, tile, lerpHex, shade, 21, 3)
+        BuildArt.floorTile(b, P, 21, 3, 'tile', th)
+        assert.deepEqual(b.log, a.log, name + ' default tile')
+      }
+    }
+  // a colour of the style's own is the catalogue's, not the pantry's
+  const a = logCtx(), b = logCtx()
+  BuildArt.floorTile(a, P, 21, 3, 'tile', day)
+  BuildArt.floorTile(b, P, 21, 3, 'tile', day, { c: 1 })
+  assert.notDeepEqual(a.log, b.log)
 })
 
 test('a white wall is today\'s outer wall: three edges along x, three along y, anywhere', () => {
@@ -192,13 +234,13 @@ test('snow lies on a wall and on the steps only when there is snow', () => {
   }
 })
 
-test('the build modules are reached from /assets only, never by the live page (but the new furniture)', () => {
+test('the build parts are on the live page (the shell painter and the catalogue\'s doors), their /assets cards not', () => {
   const live = moduleGraph(), assets = moduleGraph('claude-assets.html')
   // (build-furniture is on the live page since GĐ2 Task 6: the frame draws a placed dining table, desk lamp or zone sign
-  // by its painter, web/office-draw-paint.js)
-  assert.ok(live.includes('build-furniture') && assets.includes('build-furniture'), 'build-furniture on both')
-  for (const m of ['catalog-build', 'build-art', 'assets-cat-build']) {
-    assert.ok(!live.includes(m), m + ' stays out of the live page')
-    assert.ok(assets.includes(m), m + ' is on /assets')
-  }
+  // by its painter, web/office-draw-paint.js; catalog-build and build-art since GĐ3 Task 6: the page knows the doors and
+  // ShellPaint draws walls of any style and doors with BuildArt)
+  for (const m of ['build-furniture', 'catalog-build', 'build-art', 'shell-paint', 'shell-paint-floor'])
+    assert.ok(live.includes(m) && assets.includes(m), m + ' on both')
+  assert.ok(!live.includes('assets-cat-build'), 'assets-cat-build stays out of the live page')
+  assert.ok(assets.includes('assets-cat-build'), 'assets-cat-build is on /assets')
 })

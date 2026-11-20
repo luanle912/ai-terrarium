@@ -61,6 +61,17 @@ function of(F, { events = false } = {}) {
   put('door.exit', fl(A.exit[0]), fl(leaf), 'exit', { u: frac(leaf) });
   // web/office-draw.js draws the board at P(0, 4.9, 50) on the left wall, 78 px toward the back corner (-y)
   put('usage-board', 0, 0, 'office-draw.js usage board', { u: 0 });
+  // the left wall's fixed pieces (GĐ3 Task 6): its two glass ledges and its row of books
+  put('wall.ledges', 0, fl(A.ledges), 'office-draw-walls.js ledges', { u: frac(A.ledges) });
+  put('wall.books', 0, fl(A.books), 'office-draw-walls.js books', { u: frac(A.books) });
+  // the floor's paint: each aisle's dashed line (along y from its cell, `mid` across it; flipped along x), the word
+  A.aisles.forEach(([x0, y0, x1, y1], i) => {
+    const across = y0 === y1,
+      o = { n: across ? x1 - x0 : y1 - y0, mid: frac(across ? y0 : x0) };
+    put('floor.aisle', fl(x0), fl(y0), `aisles[${i}]`, { flip: across, o });
+  });
+  const [wx, wy] = A.word.at;
+  put('floor.word', fl(wx), fl(wy), 'word', { o: { text: A.word.text, dx: frac(wx), dy: frac(wy) } });
 
   // the pantry, off the grid today (spec 12.1)
   const seen = {};

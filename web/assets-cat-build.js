@@ -7,11 +7,25 @@ import { AssetsStage } from './assets-stage.js';
 import { BuildArt } from './build-art.js';
 import { deskLamp, diningTable, fishingChair, zoneSign } from './build-furniture.js';
 import { DEPT_PAL } from './office-scene.js';
+import {
+  ALONG_X,
+  aisleOf,
+  aislePen,
+  booksOf,
+  drawAisle,
+  drawBooks,
+  drawLedges,
+  drawWord,
+  ledgesOf,
+  wordColour,
+  wordOf,
+} from './shell-art.js';
 import './catalog-build.js';
 
 const { axis } = AssetsStage;
 const ART = 'web/build-art.js',
-  FURN = 'web/build-furniture.js';
+  FURN = 'web/build-furniture.js',
+  SHELL = 'web/shell-art.js';
 
 // ---- the axes ----
 const FLOOR_STYLE = axis('style', () => tr('assets.axis.style'), [
@@ -76,6 +90,13 @@ function wall(ctx, view, n, kind, style) {
   O.c = 0;
   return s;
 }
+// three cells by three of today's boards, under the floor's paint
+function boards(ctx, view) {
+  const s = AssetsStage.stage(ctx, view);
+  for (let y = 0; y < 3; y++)
+    for (let x = 0; x < 3; x++) BuildArt.floorTile(ctx, s.PG, x, y, 'wood-light', view.env.theme);
+  return s;
+}
 const base = (id, name, more) => ({
   id,
   cat: id.split('.')[0],
@@ -131,6 +152,49 @@ const BUILD = [
     draw(ctx, view) {
       const s = wall(ctx, view, 4, 'wall', view.pick.style);
       BuildArt.window(ctx, s.PG, edgeAt(view.pick, 0), 4, view.env.theme);
+    },
+  }),
+  // the shell's fixed pieces made items (GĐ3 Task 6): the ledges and the books on a white wall, the floor's paint
+  base('build.ledges', () => tr('assets.item.build.ledges'), {
+    def: 'wall.ledges',
+    source: [{ file: SHELL, fn: 'ledgesOf' }],
+    axes: [WALL_SIDE],
+    uses: ['light', 'snow'],
+    draw(ctx, view) {
+      const s = wall(ctx, view, 3, 'wall', 'white');
+      drawLedges(ctx, ledgesOf(s.PG, 0, 0, view.pick.wall === 'left' ? 'w' : 'n'));
+    },
+  }),
+  base('build.books', () => tr('assets.item.build.books'), {
+    def: 'wall.books',
+    source: [{ file: SHELL, fn: 'booksOf' }],
+    axes: [WALL_SIDE],
+    uses: ['light', 'snow'],
+    draw(ctx, view) {
+      const s = wall(ctx, view, 3, 'wall', 'white');
+      drawBooks(ctx, booksOf(s.PG, 0, 0, view.pick.wall === 'left' ? 'w' : 'n'), view.env.theme);
+    },
+  }),
+  base('build.aisle', () => tr('assets.item.build.aisle'), {
+    def: 'floor.aisle',
+    region: 'floor',
+    source: [{ file: SHELL, fn: 'aisleOf' }],
+    uses: ['light'],
+    draw(ctx, view) {
+      const s = boards(ctx, view);
+      ctx.strokeStyle = aislePen(view.env.theme, view.env.df);
+      ctx.lineWidth = 1;
+      drawAisle(ctx, aisleOf(s.PG, 1, 0, false, 3, 0.5));
+    },
+  }),
+  base('build.word', () => tr('assets.item.build.word'), {
+    def: 'floor.word',
+    region: 'floor',
+    source: [{ file: SHELL, fn: 'wordOf' }],
+    uses: ['light'],
+    draw(ctx, view) {
+      const s = boards(ctx, view);
+      drawWord(ctx, wordOf(s.PG, 0.3, 1.2, 'PANTRY', 2.5, ALONG_X), wordColour(view.env.df), view.env.theme);
     },
   }),
   base('build.stairs', () => tr('assets.item.build.stairs'), {

@@ -47,7 +47,8 @@ mixin(
     }
     // The walls' ends a block stands at (the office's back wall's, under the restroom's), in the flat pass.
     drawWallEnds(G) {
-      for (const [c0, c1] of this.walkState.S.ends) this.drawWallRun(G, c0, c1);
+      for (const [c0, c1] of this.walkState.S.ends)
+        (this.shellPaint === 'new' && this.shellStrip(G, null, c0, c1)) || this.drawWallRun(G, c0, c1);
     }
     // Today's walls, the pieces within M of the columns c0..c1.
     wallPieces(G, c0, c1) {

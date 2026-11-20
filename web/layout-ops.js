@@ -44,6 +44,7 @@ import './catalog-outdoor.js';
 import './catalog-blocks.js';
 import './catalog-scenery.js';
 import './catalog-event.js';
+import './catalog-build.js';
 import { LayoutDefault } from './layout-default.js';
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutSlots } from './layout-slots.js';

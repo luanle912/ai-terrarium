@@ -52,8 +52,10 @@ test('make() builds a fresh, equal document each call', () => {
 
 // Spec §2 wants the default under 12 KB. The brief's content (169 items, 57 flowers as cover, 26 wall runs, 14 floor
 // rows, 4 trails) written in the spec's own shape comes to about 12.6 KB, with nothing left out and every default
-// omitted; the budget here is 13 KB until that is settled (the exact size is pinned in the fixture above).
-const BUDGET = 13 * 1024
+// omitted; the budget here is 13 KB until that is settled (the exact size is pinned in the fixture above). GĐ3 Task 6
+// adds what was hard-coded in the walls and the floor (the pantry's own floor: 14 more floor runs; the ledges, the
+// books, three aisles and the pantry's word: six items), about 1 KB: 14 KB.
+const BUDGET = 14 * 1024
 test('the default stays within its size budget', () => {
   assert.ok(json(D).length < BUDGET, `${json(D).length} bytes`)
   assert.ok(json(DX).length < BUDGET, `${json(DX).length} bytes`)
@@ -146,7 +148,11 @@ test('the walls: the two outer walls with the way out, the partitions, the pantr
 })
 
 test('the floor, the stairs, the garden paths, the flowers, the lawn and the blocks', () => {
-  assert.deepEqual(D.floors, [...Array(S.H).keys()].map(y => ({ y, x: 0, n: S.W, st: 'wood-light', lv: 1 })))
+  // each row: the boards up to the pantry's planter (x 20), then the pantry's tiles (rows 0-8) or planks (GĐ3 Task 6)
+  assert.deepEqual(D.floors, [...Array(S.H).keys()].flatMap(y => [
+    { y, x: 0, n: 20, st: 'wood-light', lv: 1 },
+    { y, x: 20, n: S.W - 20, st: y < 9 ? 'tile' : 'wood-dark', lv: 1 },
+  ]))
   assert.deepEqual(ofDef(D, 'stairs').map(i => [i.id, i.f || 0]), [['stairs.east', 0], ['stairs.south', 1]])
   assert.deepEqual(D.paths.map(p => p.k), S.ISLAND.paths.lines.map(() => 'trail'))
   assert.deepEqual(D.paths.map(p => p.pts), S.ISLAND.paths.lines)

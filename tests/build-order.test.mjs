@@ -428,7 +428,8 @@ test('the default has nodes of every kind, no issue, and a slot on every cell', 
   assert.deepEqual(rims.map(n => n.id).sort(), ['rim:0,0,n', 'rim:0,0,w', 'rim:0,7,w', 'rim:0,8,w'])
   for (const n of rims) assert.equal(n.host.ref, B.shell.strips[n.ref.strip], n.id)
   assert.equal(rims.reduce((a, n) => a + n.x1 - n.x0 + n.y1 - n.y0, 0), 41)
-  assert.equal(draw.nodes.length, 292 - 41 + 4, "GD2's nodes, the 41 rims now 4")
+  // (and GĐ3 Task 6's two pieces hung on the left wall: its glass ledges and its row of books, items now)
+  assert.equal(draw.nodes.length, 292 - 41 + 4 + 2, "GD2's nodes, the 41 rims now 4, the ledges and the books")
   assert.equal(draw.slot.length, B.grid.w * B.grid.h)
   // what is out of the grid is drawn first; a cell south of the office comes after the office's back wall
   assert.equal(BuildOrder.actorSlot(draw, B.grid, B.grid.x0 - 5, 0.5, B.grid.x0 - 4.5), 0)

@@ -15,6 +15,8 @@
 //   max        how many of it one island may hold (the product's per-item cap, besides its limit group's and the
 //              total: LayoutRules limit.item); every placeable definition sets it (Catalog.problems), the internal
 //              group none
+//   mount      for layer 'mount' (a piece hung on a wall's edge): [z0, z1], the px up from the floor it takes on the
+//              wall (GĐ3 Task 6), read roughly off the drawing as height is; null for the rest
 //   overhang   how far (in screen columns x - y, 16 px each) the art reaches past its footprint's columns; required
 //              when that is more than half a cell (spec 4.2): the draw order (web/build-order.js) widens the node by it
 export const item = o => ({
@@ -39,6 +41,7 @@ export const item = o => ({
   parts: null,
   entrances: null,
   overhang: 0,
+  mount: null,
   max: null,
   rules: [],
   movable: false,

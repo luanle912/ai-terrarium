@@ -67,6 +67,7 @@ import './catalog-outdoor.js';
 import './catalog-blocks.js';
 import './catalog-scenery.js';
 import './catalog-event.js';
+import './catalog-build.js';
 import { LayoutDefault } from './layout-default.js';
 import { LayoutFrame } from './layout-frame.js';
 import { LayoutReach } from './layout-reach.js';

@@ -23,6 +23,8 @@ mixin(
   ClaudeOffice,
   class {
     drawFloor(G, box = null) {
+      // ShellPaint's floor instead (office.shellPaint 'new', a scene built here: web/shell-paint-floor.js)
+      if (this.shellPaint === 'new' && this.shellFloor(G, box)) return;
       const { ctx, poly, rect, th, df } = G,
         cell = box,
         [xa, ya, xb, yb] = box || [0, 0, W, H],

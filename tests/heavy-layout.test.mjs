@@ -154,7 +154,8 @@ test('every definition at its own max where there is room, and it draws twice th
   // under their max: what the plant group (120), the lamp group (20) or the total (400) leaves no room for, what hangs
   // on a wall (the editor places none yet), and what the eight partitions (GĐ3 Task 5, C13) take the office floor's
   // room from: the second kitchen island and the office's pot plants (no placement of eight partitions leaves room
-  // for both: tools/fixtures/heavy-layout.js PARTITIONS)
+  // for both: tools/fixtures/heavy-layout.js PARTITIONS); and the shell's fixed pieces made items in GĐ3 Task 6 (the
+  // left wall's ledges and books, the aisles' lines and the pantry's word: the default's, the editor places none yet)
   const under = Object.keys(n)
     .filter(d => n[d] < Catalog.maxOf(d))
     .sort();
@@ -162,6 +163,8 @@ test('every definition at its own max where there is room, and it draws twice th
     'blocker',
     'bush',
     'clock',
+    'floor.aisle',
+    'floor.word',
     'mushroom',
     'pantry.island',
     'pantry.neon',
@@ -170,6 +173,8 @@ test('every definition at its own max where there is room, and it draws twice th
     'pot',
     'rock',
     'tree',
+    'wall.books',
+    'wall.ledges',
     'wall.window',
   ]);
   assert.equal(n.partition, Catalog.maxOf('partition'));

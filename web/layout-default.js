@@ -13,10 +13,12 @@
 // Ids are readable, never 'i' + n: desk.0.., pot.0.., window.0.., exit, clock, board, shelf, pantry.<name> (and
 // pantry.<name>.<n> for a name used more than once), <kind>.<x>.<y> for what stands on the lawn (tree, bush, rock,
 // mushroom, lamp) and the blockers, stairs.east, stairs.south, wc, smoke, kennel.0.., igloo, bench, fish, pavilion,
-// lake, mountain, falls; with Christmas xmas-tree and church. Trails are p0... Wall-mounted pieces (the item-paint.js
-// mapping) hang on an edge: the windows on the back wall ('x,0,n'), the EXIT door, the clock and the usage board on
-// the left one ('0,y,w'), each unflipped on that side; u is today's place along the edge. The EXIT door is the one
-// record of the way out: it hangs on the edge of the left wall's opening (open: 'door'), which holds nothing else.
+// lake, mountain, falls, ledges, books, aisle.0.., word; with Christmas xmas-tree and church. Trails are p0...
+// Wall-mounted pieces (the item-paint.js mapping) hang on an edge: the windows on the back wall ('x,0,n'), the EXIT
+// door, the clock, the usage board, the glass ledges and the books on the left one ('0,y,w'), each unflipped on that
+// side; u is today's place along the edge. The floor's paint (the aisles' lines, the pantry's word) says its measure in
+// its o (web/catalog-build.js). The EXIT door is the one record of the way out: it hangs on the edge of the left
+// wall's opening (open: 'door'), which holds nothing else.
 // The counter-top pieces of the pantry keep today's x, y and nudge and say what they stand on (on), the base units
 // PantryItems.depths sorts them after (LayoutBuild trusts x, y + nudge while the nudge is there).
 import { IslandLand } from './island-land.js';
@@ -55,7 +57,14 @@ const FREE_SPOTS = deep({
 });
 
 // The side of its cell's edges a wall-mounted piece hangs on unflipped (web/item-paint.js); flipped, the other one.
-const MOUNT = { 'wall.window': 'n', 'door.exit': 'w', clock: 'w', 'usage-board': 'w' };
+const MOUNT = {
+  'wall.window': 'n',
+  'door.exit': 'w',
+  clock: 'w',
+  'usage-board': 'w',
+  'wall.ledges': 'w',
+  'wall.books': 'w',
+};
 const NAME = {
   'wall.window': 'window',
   'door.exit': 'exit',
@@ -69,6 +78,10 @@ const NAME = {
   'scenery.falls': 'falls',
   'event.big-tree': 'xmas-tree',
   'block.church': 'church',
+  'wall.ledges': 'ledges',
+  'wall.books': 'books',
+  'floor.aisle': 'aisle',
+  'floor.word': 'word',
 };
 const BY_CELL = new Set(['tree', 'bush', 'rock', 'mushroom', 'lamp', 'blocker']);
 
@@ -127,6 +140,7 @@ function items(placed, holiday) {
       if (p.flip) it.f = 1;
     }
     if (p.nudge[0] || p.nudge[1]) it.nudge = [...p.nudge];
+    if (p.o) it.o = { ...p.o };
     const m = /^LAYOUT\[(\d+)\]$/.exec(p.from);
     if (m && under[m[1]]) it.on = under[m[1]].map(j => idOfLayout[j]);
     if (HIDDEN[p.id]) it.hide = true;
@@ -170,6 +184,18 @@ function walls(S) {
     out.push({ e: edgeKey(r), n: r.n, k: 'low', st: 'glass' });
   for (const r of runs(S.SEGS.filter(sg => sg.zi === 4).map(seg))) out.push({ e: edgeKey(r), n: r.n, k: 'planter' });
   return out;
+}
+
+// The office's floor, row by row: the boards up to the pantry's planter, then the pantry's own (GĐ3 Task 6): its
+// kitchen tiles in the back rows, warm planks from row PLANKS on, where people sit (today's look, drawn as these
+// styles with no colour: web/build-art.js).
+const PLANKS = 9;
+function floors(S) {
+  const px = S.SEGS.find(sg => sg.zi === 4).X;
+  return Array.from({ length: S.H }, (_, y) => [
+    { y, x: 0, n: px, st: 'wood-light', lv: 1 },
+    { y, x: px, n: S.W - px, st: y < PLANKS ? 'tile' : 'wood-dark', lv: 1 },
+  ]).flat();
 }
 
 function blank(size) {
@@ -250,7 +276,7 @@ function make({ events } = {}) {
   const I = S.ISLAND;
   return {
     ...blank('m'),
-    floors: Array.from({ length: S.H }, (_, y) => ({ y, x: 0, n: S.W, st: 'wood-light', lv: 1 })),
+    floors: floors(S),
     paths: I.paths.lines.map((pts, i) => ({ id: 'p' + i, k: 'trail', pts: pts.map(p => [...p]) })),
     cover: I.decor.filter(d => d.kind === 'flower').map(d => ({ x: d.x, y: d.y, k: 'flower' })),
     walls: walls(S),

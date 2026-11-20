@@ -29,6 +29,8 @@ class Painted {
     this.host = null;
     this._kit = this._pantryKit = this._tools = null;
     this.tk = [NaN, NaN, null];
+    // a hung piece (hung below) is drawn in its wall's own pass: scene() at its own point runs fn as it stands
+    this.bare = false;
     this.PG = (x, y, z = 0) => [this.ox + (x - y) * TW, this.oy + (x + y) * TH - z];
   }
   get kit() {
@@ -59,6 +61,7 @@ class Painted {
   scene(x, y, z, fn, lawn) {
     const [sx, sy] = (lawn ? PG : P)(x, y, z || 0),
       ctx = this.ctx;
+    if (this.bare && sx === this.ox && sy === this.oy) return fn();
     ctx.save();
     ctx.translate(this.ox - sx, this.oy - sy);
     try {
@@ -97,6 +100,7 @@ function onFloor(x, y) {
 export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
   const { it, def } = p;
   if (!fn) return null;
+  if (it.at) return hung(p, fn);
   const [nx, ny] = it.nudge || [0, 0],
     ax = it.x + nx,
     ay = it.y + ny,
@@ -108,4 +112,21 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
   if (it.c) inst.c = it.c;
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   return new Painted(fn, inst, ox, oy);
+}
+// The side of its edge a hung piece takes unflipped (web/item-paint.js's mapping; web/layout-default.js MOUNT writes
+// the default's so): the left wall's ('w') for these, the back wall's ('n') for the rest.
+const ON_LEFT = new Set(['door.exit', 'clock', 'usage-board', 'wall.ledges', 'wall.books']);
+// A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on the floor; inst x, y its
+// edge's cell, u, side, and flip when it hangs on the side other than its own.
+function hung({ it, def }, fn) {
+  const [ex, ey, side] = it.at.split(','),
+    x = +ex,
+    y = +ey,
+    u = it.u || 0,
+    [ox, oy] = side === 'n' ? P(x + u, y, 0) : P(x, y + u, 0),
+    flip = side !== (ON_LEFT.has(def.id) ? 'w' : 'n'),
+    inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },
+    o = new Painted(fn, inst, ox, oy);
+  o.bare = true;
+  return o;
 }
