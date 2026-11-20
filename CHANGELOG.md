@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Build pieces and new furniture on the `/assets` page** — The wiki has a new Build category: floors in six styles, walls in four, doors, windows and stairs, all drawn live by the game. New furniture joins the office category: a dining table, a pantry table, a rug, a desk lamp, a zone sign and a fishing chair, and the office pieces that used to be in the catalogue only now show up as cards. Every item that can later be placed on the island shows how it sits on the grid: a footprint diagram, the ground it needs, whether it can be flipped, its limits and which agents use it, and a new "Placeable" filter lists just those. The office page looks and behaves exactly as before
+- **Build pieces and new furniture on the `/assets` page** — The wiki has a new Build category: floors in six styles, walls in four, doors, windows and stairs, all drawn live by the game's own drawing code (the game does not place them yet). New furniture joins the office category: a dining table, a pantry table, a rug, a desk lamp, a zone sign and a fishing chair, and the office pieces that used to be in the catalogue only now show up as cards. Every item that can later be placed on the island shows how it sits on the grid: a footprint diagram, the ground it needs, whether it can be flipped, its limits and which agents use it, and a new "Placeable" filter lists just those. The office page looks and behaves exactly as before
 
 ## [2.6.0] - 2026-11-19
 

@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import { args, page, sleep, dateShim } from './cdp.mjs'
 
 const o = args({ port: 9333, url: 'http://localhost:4317/', at: '', seconds: 9, w: 1512, h: 982, dpr: 2, eval: '' })
+if (!process.argv.includes('--url')) console.error('perf-frame: no --url given, using the default http://localhost:4317/ (a live server): pass your own')
 const p = await page(o.port)
 await p.send('Emulation.setDeviceMetricsOverride', { width: +o.w, height: +o.h, deviceScaleFactor: +o.dpr, mobile: false })
 const hook = `${o.at ? dateShim(o.at) : ''}

@@ -26,6 +26,28 @@ nguồn), **1b** từng nhóm hằng số chuyển sang suy từ layout.
 - `office-scene.js` sau GĐ1 dưới 300 dòng (hôm nay 577).
 - Khung cảnh cỡ vừa ghim: `LW 1104, LH 931, OX 368, OY 202` (và `FH` lấy từ fixture).
 
+## Bàn giao từ GĐ0
+
+Đồ GĐ0 để lại cho GĐ1 (làm trước khi task liên quan bắt đầu):
+
+- **Quy tắc neo + nudge có dấu** của các vị trí hôm nay nằm trong `tests/catalog-placements.mjs`: ô gần nhất; `sofa` lấy
+  `floor` theo y; ghế đẩu (`stool`) lấy `floor`; nudge = vị trí hôm nay − neo, editor xoá nudge ở lần di chuyển đầu.
+  `LayoutDefault` phải **dời** đoạn code đó sang `web/` rồi dùng lại, không tự suy lại. Trường `cell` của placements là ô
+  neo (`at` chỉ là khoá cạnh).
+- **`fishing-chair`** là vị trí mặc định nhưng đảo hôm nay không vẽ ghế: layout mặc định phải để nó không được vẽ thì mới
+  giữ đúng từng bit (`NOT_DRAWN_TODAY` trong `tests/catalog-placements.mjs`). Hình ghế tự vẽ cần câu, còn người câu cá
+  đã vẽ một cần: quyết ở GĐ2/4b.
+- **`web/item-paint-scene.js`** mới chỉ nằm trong đồ thị import của `/assets`: phải import từ `web/main.js` trước khi trang
+  thật vẽ bất cứ thứ gì qua `ItemPaint`.
+- **Ánh xạ** giữa `inst` của painter / placements và món layout của spec §2 (`d`→`id`, `f`→`flip`, cạnh `at`/`u`→ô + flip,
+  `c` bỏ qua, `s` đi thẳng): ghi ở đầu `web/item-paint.js`; `LayoutBuild` cài đặt nó.
+- **Công cụ golden** trước lần `--check` đầu của GĐ1: khoá ảnh prop theo vị trí (x,y) chứ không theo chỉ số; ghi bản
+  Chrome vào `hashes.json` và cảnh báo khi lệch; `--check` phải đỏ khi một cảnh đã ghi vắng trong lần chạy; thêm một phép
+  kiểm đi qua đường khởi động của trang (golden vẽ một `ClaudeOffice` mới ở k=2, bỏ qua boot/React, mà GĐ1a đổi boot qua
+  `adopt`).
+- **`Catalog.reset()`** chỉ dành cho test nhưng nằm trên export thật: dời ra sau một móc test khi server lần đầu import
+  danh mục.
+
 ## Review Focus
 
 1. **Chỗ chụp theo giá trị** (không giữ tham chiếu) lọt qua test đầu độc: chỉ test vi sai với layout đã xáo mới bắt

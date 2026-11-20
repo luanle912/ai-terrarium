@@ -1,8 +1,9 @@
 // Today's placements: which catalogue definition (web/catalog-*.js) stands at which anchor cell, flipped or not, and
 // how far off the grid, rebuilt from the scene fixture (tests/fixtures/scene-default.json), web/office-instances.js
 // and PantryItems.LAYOUT. Evidence for tests/catalog-coverage.test.mjs that the catalogue can describe today's island;
-// phase 1 builds the real default layout (LayoutDefault.make) and may take this as its starting point.
-//   placements({ events })  [{ id, at: [x, y], flip, nudge: [dx, dy], from, n?, event?, why? }]; events adds what the
+// phase 1 builds the real default layout (LayoutDefault.make): it must MOVE the anchor rule and the signed nudge below
+// into web/ and reuse them, not re-derive them (docs/plans/2026-11-20-island-builder-gd1-plan.md, "Bàn giao từ GĐ0").
+//   placements({ events })  [{ id, cell: [x, y], flip, nudge: [dx, dy], from, n?, event?, why? }]; events adds what the
 //                           Christmas event places while it is on (the big tree, the cathedral)
 //     nudge  today's off-grid offset of the art from the anchor (signed); the editor clears it on the first move
 //     n      the piece's number among its kind, for the devices whose light is numbered (cafe0.., arcade0..)
@@ -19,6 +20,13 @@ export const BLOCKERS = [
   [26, 0, 'the end of the kitchen row by the restroom wall: no piece stands there, BLOCK fills the row up to W'],
   [26, 13, 'left over from the first pantry layout (d696e7d): nothing stands there today'],
 ]
+
+// Default placements today's island does not draw, each with why: the default layout must keep them undrawn to stay
+// bit-exact. tests/catalog-coverage.test.mjs checks each is a default placement with a registered painter.
+export const NOT_DRAWN_TODAY = {
+  'fishing-chair':
+    "today the fishing spot is a bare bank cell; new art from GĐ0 Task 6 — the default layout must not draw it until GĐ2/4b (its art also draws a rod while the fisher draws one)",
+}
 
 // A pantry piece's anchor: its position rounded to the nearest cell, so the tight mask lands on the cells the art
 // covers most, the nudge (at most half a cell either way) is the rest. Two exceptions:
@@ -46,7 +54,7 @@ export function placements({ events = false } = {}) {
   const { EventLogic } = loadWeb('event-logic')
   const F = FIXTURE, I = F.ISLAND
   const out = []
-  const put = (id, x, y, from, more = {}) => out.push({ id, at: [x, y], flip: false, nudge: [0, 0], from, ...more })
+  const put = (id, x, y, from, more = {}) => out.push({ id, cell: [x, y], flip: false, nudge: [0, 0], from, ...more })
 
   // the office
   F.DESKS.forEach((d, i) => put('desk', d.gx, d.gy, `DESKS[${i}]`))

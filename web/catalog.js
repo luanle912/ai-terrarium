@@ -55,7 +55,7 @@ const COVER = new Set();
 const register = list => {
   for (const d of list) {
     defs.push(d);
-    if (!byId.has(d.id)) byId.set(d.id, d);
+    if (d?.id && !byId.has(d.id)) byId.set(d.id, d);
   }
 };
 const get = id => byId.get(id);
@@ -119,7 +119,7 @@ function defProblems(d) {
   if (!GROUNDS.includes(d.ground)) out.push(`${at}: ground ${d.ground} is not in GROUNDS`);
   if (!LAYERS.includes(d.layer)) out.push(`${at}: layer ${d.layer} is not in LAYERS`);
   if (d.layer === 'top' && d.surface) out.push(`${at}: a top layer cannot have a surface`);
-  if (!(d.limit in LIMITS)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
+  if (!Object.hasOwn(LIMITS, d.limit)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
   if (d.seats?.length && d.limit !== 'desk') out.push(`${at}: seats belong to limit desk only`);
   if (!FLIPS.includes(d.flip)) out.push(`${at}: flip ${d.flip} is not kit, mirror or none`);
   return [...out, ...spotProblems(d, at), ...colorProblems(d, at)];
@@ -129,6 +129,10 @@ function problems() {
   const seen = new Set();
   const out = [];
   for (const d of defs) {
+    if (!d || typeof d !== 'object' || d.id == null || d.id === '') {
+      out.push(`a definition without an id (${d === null ? 'null' : typeof d})`);
+      continue;
+    }
     if (seen.has(d.id)) out.push(`duplicate id ${d.id}`);
     seen.add(d.id);
     out.push(...defProblems(d));

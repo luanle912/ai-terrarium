@@ -58,7 +58,15 @@ function lines(from, to) {
 }
 // Today's floor: the first pass of draw() over every cell (the zones' colours are laid over it later), here over a
 // W x H block of cells.
-const FLOOR = lines('const grain = Light.grain(df),', "tile = Paint.painter('floor.pantry'").split('\n').slice(0, -3).join('\n')
+// (it ends before the block that opens with `const own = this.colOwners()`, i.e. before the `{` line above it)
+const FLOOR = (() => {
+  const a = SRC.findIndex(l => l.includes('const grain = Light.grain(df),'))
+  const own = SRC.findIndex(l => l.includes('const own = this.colOwners()'))
+  assert.ok(a >= 0 && own > a, 'office-draw.js still has the floor pass and the zone block after it')
+  const open = SRC.slice(a, own).map(l => l.trim()).lastIndexOf('{')
+  assert.ok(open >= 0, 'the zone block opens with a { line')
+  return SRC.slice(a, a + open).join('\n')
+})()
 const todayFloor = new Function('ctx', 'poly', 'rect', 'P', 'th', 'df', 'Light', 'shade', 'W', 'H', FLOOR)
 // Today's outer walls: the back wall along x and the left wall along y, W and H tiles long, each call in turn.
 const WALLS = lines('// Walls are WT tiles thick', 'P(-WT, H, ZT)], shade(th.wl, -20), null);')

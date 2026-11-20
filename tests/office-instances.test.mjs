@@ -52,7 +52,7 @@ test('the shelf and the clock are where the office draws them, read from the lis
   const src = readWeb('office-draw-fixtures')
   assert.deepEqual([SHELF[0].at, SHELF[0].size], [[9.05, 0.05, 0], [0.9, 0.4, 42]])
   assert.deepEqual(CLOCK[0].at, [0, 12.8, 42])
-  assert.doesNotMatch(src, /9\.05|12\.8, 42/)
+  for (const f of ['office-draw', 'office-draw-fixtures']) assert.doesNotMatch(readWeb(f), /9\.05|12\.8, 42/, f)
   assert.match(src, /SHELF\[0\]/)
   assert.match(src, /CLOCK\[0\]/)
 })

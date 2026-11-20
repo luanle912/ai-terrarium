@@ -30,6 +30,13 @@ test('a sound definition has no problems', () => {
   assert.equal(Catalog.byGroup('pantry').length, 0)
 })
 
+test('problems: a null definition, one without an id, and a limit named like an inherited property are reported, not thrown', () => {
+  assert.ok(has(problemsOf(null), /without an id/))
+  const { id, ...noId } = def('t.x')
+  assert.ok(has(problemsOf(noId), /without an id/))
+  assert.ok(has(problemsOf(def('t.a', { limit: 'toString' })), /limit toString/))
+})
+
 test('problems: duplicate id', () => {
   assert.ok(has(problemsOf(def('t.a'), def('t.a')), /duplicate.*t\.a/))
 })

@@ -204,3 +204,29 @@ registrations and one pure extraction (`web/office-draw-fixtures.js`). Checked a
 
 p50 3.7–3.9 on both sides and calls within 0.2 % (the people walking about move it by about ±20), so the page costs
 the same as before; bakes are in the same range too (island 37–45 ms cold, props 11–21 ms).
+
+### Perf procedure (phase 0), exact commands
+
+**Warning: `perf-frame.mjs` defaults to `--url http://localhost:4317/`, a live server. Always pass your own `--url`.**
+Two checkouts, two servers on their own ports and a throwaway home, one headless Chrome, rounds alternating:
+
+```sh
+REPO=$PWD; T=$(mktemp -d)                      # the checkout under test; all temp state lives in $T
+git worktree add "$T/base" <sha>                # the commit to compare against; the branch under test is this checkout
+mkdir -p "$T/home/.claude" "$T/chrome"
+(cd "$T/base" && PORT=4411 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 node server.js) & echo $! > "$T/base.pid"
+(cd "$REPO"   && PORT=4412 HOME="$T/home" CLAUDE_DIR="$T/home/.claude" TERRARIUM_HUB=http://127.0.0.1:9 node server.js) & echo $! > "$T/branch.pid"
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --user-data-dir="$T/chrome" \
+  --remote-debugging-port=9333 about:blank & echo $! > "$T/chrome.pid"
+# alternate, base first, 3 rounds; the same --at every time
+for i in 1 2 3; do
+  node tools/perf-frame.mjs --url http://localhost:4411/ --port 9333 --at 2026-12-20T21:00:00   # base
+  node tools/perf-frame.mjs --url http://localhost:4412/ --port 9333 --at 2026-12-20T21:00:00   # branch
+done
+# stop by PID only, then drop the second checkout
+kill $(cat "$T/base.pid") $(cat "$T/branch.pid") $(cat "$T/chrome.pid")
+git worktree remove --force "$T/base"
+```
+
+The ports (4411, 4412, 9333) are examples: any free ones will do, never 4317. Fake the 16 agents with the usual
+`--eval @file.js` if the comparison needs them.

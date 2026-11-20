@@ -36,14 +36,19 @@ const UNREGISTERED = {}
 // Definitions with flip 'kit' whose painter draws one way round only today, each with why.
 const FLIP_TODO = {}
 
+// Definitions whose colour axes the painter ignores today (inst.c is not read), each with why. Phase 2 must make the
+// painter honour them before the editor exposes the colour picker.
+const COLOR_REASON = 'colour axis declared, painter ignores inst.c — phase 2 must honour it before exposing the picker'
+const COLOR_TODO = { desk: COLOR_REASON, pot: COLOR_REASON, 'pantry.sofa': COLOR_REASON }
+
 const PLACEABLE = Catalog.all().filter(Catalog.placeable)
 const ALL = placements({ events: true })
 // An instance of the painter contract (web/item-paint.js) for each placement of the definition, or one at 0,0.
 const instancesOf = d => {
   const ps = ALL.filter(p => p.id === d.id)
-  const list = ps.length ? ps : [{ id: d.id, at: [0, 0], flip: false, nudge: [0, 0] }]
-  return list.map(({ id, at, flip, nudge, n }) =>
-    ({ id, x: at[0], y: at[1], flip, nudge, ...(n == null ? {} : { n }) }))
+  const list = ps.length ? ps : [{ id: d.id, cell: [0, 0], flip: false, nudge: [0, 0] }]
+  return list.map(({ id, cell, flip, nudge, n }) =>
+    ({ id, x: cell[0], y: cell[1], flip, nudge, ...(n == null ? {} : { n }) }))
 }
 const T = 1.5
 // by day, by night, and a winter's night under snow (the lake frozen, the Christmas look)
@@ -62,7 +67,7 @@ function draw(id, inst, scene, ox = 320, oy = 320) {
 
 test('every placeable definition has a painter, but the ones listed with why', () => {
   const ids = PLACEABLE.map(d => d.id)
-  assert.equal(ids.length, 64)
+  assert.equal(ids.length, 64, 'placeable count (update when adding defs)')
   assert.deepEqual(ItemPaint.missing(ids).sort(), Object.keys(UNREGISTERED).sort())
   for (const id of Object.keys(UNREGISTERED)) assert.ok(Catalog.get(id), id + ' is a definition')
 })
@@ -84,7 +89,7 @@ test('every painter draws each instance by day, night and in winter, both ways r
   }
 })
 
-test('a painter moved to another origin draws the same picture, moved', () => {
+test('a painter drawn at a shifted screen origin draws the same picture shifted (the real move test is phase 2)', () => {
   for (const d of PLACEABLE) {
     if (!ItemPaint.get(d.id)) continue
     const inst = instancesOf(d)[0],
@@ -95,4 +100,22 @@ test('a painter moved to another origin draws the same picture, moved', () => {
     assert.equal(b.drawn, a.drawn, d.id + ' draws as many commands')
     assert.deepEqual([B.x0 - A.x0, B.y0 - A.y0, B.x1 - A.x1, B.y1 - A.y1], [48, 24, 48, 24], d.id + ' moved')
   }
+})
+
+test('a colour axis changes the picture, but for the definitions listed in COLOR_TODO', () => {
+  for (const d of PLACEABLE) {
+    if (!ItemPaint.get(d.id) || !d.colors?.length) continue
+    const inst = instancesOf(d)[0]
+    d.colors.forEach((axis, a) => {
+      const sigs = axis.map((_, i) => {
+        const c = d.colors.map(() => 0)
+        c[a] = i
+        return draw(d.id, { ...inst, c }, 'day').signature()
+      })
+      const distinct = new Set(sigs).size
+      if (COLOR_TODO[d.id]) assert.equal(distinct, 1, `${d.id} axis ${a} now changes the picture: drop it from COLOR_TODO`)
+      else assert.ok(distinct >= 2, `${d.id} axis ${a} draws the same for every colour`)
+    })
+  }
+  for (const id of Object.keys(COLOR_TODO)) assert.ok(Catalog.get(id)?.colors?.length, `${id} declares colours`)
 })

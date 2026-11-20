@@ -7,7 +7,7 @@ import { Catalog } from './catalog.js';
 import { CatalogNames as N } from './catalog-names.js';
 import { h } from './assets-ui-parts.js';
 
-const CELL = 11; // px of a diamond's height; its width is twice that
+const CELL = 24; // px of a diamond's height; its width is twice that
 const PAD = 6;
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -59,7 +59,7 @@ function Footprint({ def }) {
           className: 'as-fp-' + (ch === '#' ? 'solid' : ch === 's' ? 'clear' : 'ring'),
         }),
       );
-      if (spot) tiles.push(h('circle', { key: 'd' + key(x, y), cx, cy, r: 2.4, className: 'as-fp-dot' }));
+      if (spot) tiles.push(h('circle', { key: 'd' + key(x, y), cx, cy, r: 4, className: 'as-fp-dot' }));
     }
   return h(
     'svg',

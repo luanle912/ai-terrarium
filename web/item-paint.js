@@ -20,6 +20,20 @@
 //         use (0..1, a pantry piece's use), z (px, a pantry piece on a counter), lit (0..1, the desk), n (which of
 //         today's kennels), gifts (the big tree), variant, h5, d7, r5, r7 (the usage board)
 //   t     seconds
+// Mapping from the spec's layout item (design §2: { id: instanceId, d: defId, x, y, f: 0|1, c, s, at: 'x,y,side', u })
+// to inst, which LayoutBuild will do (the placements of tests/catalog-placements.mjs say
+// { id: defId, cell, flip, nudge }):
+//   layout d -> inst.id (the instance id stays with the layout; painters never see it)
+//   f -> inst.flip (0 false, 1 true)   layout x, y -> inst.x, inst.y   s -> inst.s (passes through)
+//   nudge: not stored, the editor clears it on the first move
+//   c is ignored by the painters today (tests/item-paint.test.mjs COLOR_TODO); phase 2 must honour it
+//   a wall-mounted item has no x, y: its edge key at ('x,y,side') gives the cell (inst.x, inst.y = x, y) and u the
+//   place along the edge; the side picks the flip, per item (the painters' own convention today):
+//     wall.window   n (back wall) unflipped, w (left wall) flipped
+//     door.exit     w unflipped, n flipped
+//     clock         w unflipped, n flipped
+//     usage-board   w unflipped, n flipped
+//   `at` means only that edge key; a placement's anchor cell is called `cell` in the tests.
 //   st    the scene, shaped like the office's env (office.js envNow): df, season, fx, reduced, snow (the cover), look
 const PAINTERS = new Map(); // id -> fn
 

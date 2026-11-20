@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
-import { FIXTURE as F, placements } from './catalog-placements.mjs'
+import { FIXTURE as F, NOT_DRAWN_TODAY, placements } from './catalog-placements.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -17,6 +17,9 @@ const { Catalog } = loadWeb('catalog')
 const FILES = ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']
 for (const f of FILES) loadWeb('catalog-' + f)
 const { PantryItems } = loadWeb('pantry-items')
+// painters are registered beside the art that draws them
+for (const f of ['item-paint-scene', 'build-art', 'build-furniture']) loadWeb(f)
+const { ItemPaint } = loadWeb('item-paint')
 const { AssetsRegistry: R } = loadWeb('assets-registry')
 const { W, H } = F
 
@@ -53,7 +56,7 @@ const NOT_PLACED_TODAY = Object.fromEntries([
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>
-  Catalog.footprint(def(p.id), p.flip).cells.map(([dx, dy, ch]) => [p.at[0] + dx, p.at[1] + dy, ch])
+  Catalog.footprint(def(p.id), p.flip).cells.map(([dx, dy, ch]) => [p.cell[0] + dx, p.cell[1] + dy, ch])
 const onFloor = (x, y) => x >= 0 && y >= 0 && x < W && y < H
 
 test('the seven definition files register a sound catalogue', () => {
@@ -124,8 +127,8 @@ test('the blocked cells: the masks placed today plus the blockers are exactly BL
     missing = [...want].filter(k => !got.has(k))
   assert.deepEqual({ extra, missing }, { extra: [], missing: [] })
   const blockers = TODAY.filter(p => p.id === 'blocker')
-  for (const b of blockers) assert.ok(b.why, `blocker at ${b.at} says why`)
-  assert.equal(blockers.length, 2, 'blockers stay few')
+  for (const b of blockers) assert.ok(b.why, `blocker at ${b.cell} says why`)
+  assert.equal(blockers.length, 2, 'blockers stay few (update when adding blockers)')
 })
 
 test('outdoors, a solid cell placed today is never walked on', () => {
@@ -160,7 +163,7 @@ test('the pantry: layers and blocking as the brief has them', () => {
 // (catalog-item.js), a numbered device's prop numbered, host left out.
 const near = v => (typeof v === 'number' ? Math.round(v * 1e9) / 1e9 : Array.isArray(v) ? v.map(near) : v)
 function placed(s, p) {
-  const [ax, ay] = p.at,
+  const [ax, ay] = p.cell,
     [nx, ny] = p.nudge
   const move = (ox, oy) => ([x, y]) => (p.flip ? [oy + y, ox + x] : [ox + x, oy + y]).map(near)
   const cell = move(ax, ay),
@@ -242,7 +245,7 @@ test('the blocks\' masks are today\'s walk and blocked cells exactly', () => {
 
 test('a placement is a whole anchor cell and a nudge under one cell', () => {
   for (const p of ALL) {
-    assert.ok(p.at.every(Number.isInteger), `${p.id} ${p.from} anchor`)
+    assert.ok(p.cell.every(Number.isInteger), `${p.id} ${p.from} anchor`)
     assert.ok(p.nudge.every(v => Math.abs(v) < 1), `${p.id} ${p.from} nudge ${p.nudge}`)
     if (!p.id.startsWith('pantry.')) assert.deepEqual(p.nudge, [0, 0], p.id)
   }
@@ -274,4 +277,11 @@ test('the new definitions: doors and the wide window on a wall, the pantry table
   assert.deepEqual([def('lamp.desk').layer, def('lamp.desk').limit], ['top', 'lamp'])
   assert.ok(def('lamp.desk').light, 'the desk lamp glows')
   for (const d of Catalog.all()) assert.equal(d.movable, false, d.id)
+})
+
+test('NOT_DRAWN_TODAY lists only default placements that have a painter, so it cannot go stale silently', () => {
+  for (const id of Object.keys(NOT_DRAWN_TODAY)) {
+    assert.ok(TODAY.some(p => p.id === id), `${id} is a default placement`)
+    assert.ok(ItemPaint.get(id), `${id} has a registered painter`)
+  }
 })
