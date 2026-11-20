@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { DEFS, FAILS, MOVABLE } from './move-kinds.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -139,18 +140,10 @@ const LOOPS = {
   pantry: (ctx, items) => office().pantryItems(G(ctx), items),
   kennel: (ctx, items) => office().doghouseItems(G(ctx), items, 0, 10, 0),
 }
+// Each kind as a test of an item's d: its definitions (move-kinds.mjs DEFS), every pantry piece for the pantry.
 const KIND = {
-  desk: id => id === 'desk',
-  pot: id => id === 'pot',
-  shelf: id => id === 'shelf',
+  ...Object.fromEntries(Object.entries(DEFS).map(([k, ids]) => [k, id => ids.includes(id)])),
   pantry: id => id.startsWith('pantry.'),
-  kennel: id => id === 'block.kennel',
-  tree: id => id === 'tree',
-  bush: id => id === 'bush',
-  rock: id => id === 'rock',
-  mushroom: id => id === 'mushroom',
-  lamp: id => id === 'lamp',
-  bench: id => id === 'bench',
 }
 // The island's sprites (renderProps, the trees, bushes, lamps and the bench) of one kind: each moved (+16, +24) px, its
 // picture the same.
@@ -188,22 +181,6 @@ const DRAW = {
   mushroom: () => lowDraw('mushroom'),
 }
 
-// The kinds that fail, each with why (phase 2 makes them pass, then moves them to MOVABLE).
-const FAILS = {
-  shelf: 'scene-pinned: drawOfficeShelf (web/office-draw-fixtures.js) draws SHELF[0] (office-instances.js), today\'s ' +
-    'place, whatever the item says; phase 2 hands it the item\'s cell',
-  pantry: 'the pieces draw where they are moved, but PantryItems.depths keys the rug (flat: 19), the wall band ' +
-    '(19.5 + rx / 100: fridge, cabinets, drinks cooler, wall cabinet, neon) and the planters (20 + ry / 100) by the ' +
-    'wall, not by x + y, so their depth does not follow a move; phase 2\'s draw order (spec 4.2) replaces it',
-  tree: 'reads hash(x, y) at its tile: spring blossoms, autumn and bare twigs, the Christmas firs (island-art-season.js ' +
-    'drawSeasonTree); and the holiday trees are chosen by position (SeasonIsland.holidayTrees); needs the shape cell ' +
-    's and P\' (spec 3.3)',
-  bush: 'reads hash(x, y) at its tile: size and berries (island-art.js drawBush); needs s and P\'',
-  rock: 'reads hash(x, y) at its tile: its size (island-art.js drawRock); needs s and P\'',
-  mushroom: 'reads hash(x, y) at its tile: colour, one or two caps (island-art.js drawMushroom); needs s and P\'',
-}
-// The kinds that pass: their definitions may be marked movable.
-const MOVABLE = ['desk', 'pot', 'kennel', 'lamp', 'bench']
 
 const results = {}
 for (const kind of Object.keys(DRAW)) {

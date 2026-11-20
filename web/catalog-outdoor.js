@@ -14,6 +14,7 @@ export const OUTDOOR_DEFS = [
   // a lamp post: its glass at LAMP_Z (web/island-art.js), a 40 px halo round it
   outdoor({
     id: 'lamp',
+    movable: true,
     height: 25,
     limit: 'lamp',
     light: { z: 15, r: 20 },
@@ -24,6 +25,7 @@ export const OUTDOOR_DEFS = [
   // and walk past both (they block nothing today)
   outdoor({
     id: 'bench',
+    movable: true,
     block: 'none',
     height: 8,
     spots: [{ act: 'bench', tile: [0, 0], pt: [0.5, 0.66], stool: 1, front: true, host: true }],

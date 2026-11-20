@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
 import { FIXTURE as F, NOT_DRAWN_TODAY, placements } from './catalog-placements.mjs'
+// Task 7 step 5: a definition is movable once its kind passes the move test (tests/move-test.test.mjs)
+import { MOVABLE_DEFS } from './move-kinds.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -64,7 +66,7 @@ test('the seven definition files register a sound catalogue', () => {
   for (const g of ['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal'])
     assert.ok(Catalog.byGroup(g).length > 0, 'group ' + g + ' has definitions')
   for (const d of Catalog.all()) {
-    assert.equal(d.movable, false, d.id + ' is not movable yet')
+    assert.equal(d.movable, MOVABLE_DEFS.includes(d.id), d.id + ' is movable exactly when its kind passes the move test')
     assert.equal(d.name, 'catalog.' + d.id, d.id + ' name key')
     assert.match(d.id, /^[a-z]+([.-][a-z0-9]+)*$/, d.id + ' is lowercase and hyphenated')
   }
@@ -276,7 +278,7 @@ test('the new definitions: doors and the wide window on a wall, the pantry table
   assert.equal(def('rug').layer, 'flat')
   assert.deepEqual([def('lamp.desk').layer, def('lamp.desk').limit], ['top', 'lamp'])
   assert.ok(def('lamp.desk').light, 'the desk lamp glows')
-  for (const d of Catalog.all()) assert.equal(d.movable, false, d.id)
+  for (const d of Catalog.all()) assert.equal(d.movable, MOVABLE_DEFS.includes(d.id), d.id)
 })
 
 test('NOT_DRAWN_TODAY lists only default placements that have a painter, so it cannot go stale silently', () => {

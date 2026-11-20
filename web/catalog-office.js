@@ -10,6 +10,7 @@ export const OFFICE_DEFS = [
   // a workstation: the desk on the back row, its chair on the front row (kept free), one seat and the monitor's light
   office({
     id: 'desk',
+    movable: true,
     size: [2, 2],
     mask: ['##', 'ss'],
     ground: 'both',
@@ -29,6 +30,7 @@ export const OFFICE_DEFS = [
   // the pot's colour by day (THEMES.day.pot)
   office({
     id: 'pot',
+    movable: true,
     height: 24,
     limit: 'plant',
     colors: [['#d0743c', '#f6f4ee', '#3d4970']],

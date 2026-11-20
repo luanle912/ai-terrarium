@@ -76,6 +76,7 @@ export const BLOCK_DEFS = [
   // one dog's house against the restroom's east wall; its dog comes and goes by the cell east of it
   block({
     id: 'block.kennel',
+    movable: true,
     height: 20,
     limit: 'kennel',
     parts: [[0, 0, 1, 1]],
