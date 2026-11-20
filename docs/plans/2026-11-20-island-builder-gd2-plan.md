@@ -63,6 +63,9 @@ tab). **2c**: editor — `web/edit-state.js` (reducer), `web/edit-pick.js`, `web
 | B13 | `event-landmark.test.mjs`: khẳng định `bfs` rỗng nghĩa so với `reserve` | test đó | 7 |
 | B14 | Nhánh thức dậy của `updateAgent` đọc `DESKS[a.desk]` không gác | `office-agents.js:455` | 5 |
 | B15 | PO: cửa sổ 1 cạnh | – | GĐ3 |
+| B16 | Công cụ golden, việc nhỏ: khoá prop (`propKeys`) thiếu `dx`/`dy`; `__step` không chặn hẹn giờ 0 ms tự đặt lại mãi; nạp sẵn của `drawn()` không gỡ khi ném lỗi | `tools/golden-keys.mjs:7`, `tools/golden.mjs:208` | 3 |
+| B17 | Đo lại hiệu năng GĐ1 so với `dea7634` trên máy rảnh (người điều phối làm trước khi bắt đầu GĐ2); ghi kết quả vào dòng này | `tools/perf-frame.mjs` | trước Task 1 |
+| B18 | Test thời gian `bfs` ("longest walks", `< 3 ms`) chập chờn khi chạy song song: thay bằng cổng hiệu năng GĐ2 (`bfs` ≤ 1,5 ms, đo riêng) | `tests/sky-logic.test.mjs:502` | 18 (cổng hiệu năng) |
 
 ---
 
