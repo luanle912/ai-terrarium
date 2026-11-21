@@ -2,7 +2,7 @@
 // were, so the catalogue can call them (web/item-paint.js): the pot plants, the shelf in the corridor, the round clock
 // on the left wall and a flight of stairs down from the floor to the lawn. Each draws in the scene's projection (P on
 // the floor, PG on the lawn) with what the office's draw hands it: G's box, rect and poly, the theme, the canvas.
-import { P, PG, STAIRS, lerpHex } from './office-scene.js';
+import { FLOOR_Z, OX, OY, P, PG, STAIRS, lerpHex } from './office-scene.js';
 import { CLOCK, SHELF, shelfOf } from './office-instances.js';
 import { Catalog } from './catalog.js';
 import { OFFICE_PLACES } from './office-places.js';
@@ -54,8 +54,23 @@ export function drawOfficeShelf(box, th, s = SHELF[0]) {
 // The round clock (today's on the left wall, CLOCK; at [x, y, z] its face's middle), showing the real time.
 // (a scene with no clock item: today's place, for /assets)
 const TODAY_CLOCK = { at: OFFICE_PLACES.clock };
+// (its ticks, and one Date set to now each draw: a frame makes nothing)
+// a face's point on the canvas, kept per face and projection
+const FACES = new WeakMap();
+function faceAt(at) {
+  let f = FACES.get(at);
+  if (!f || f.ox !== OX || f.oy !== OY || f.fz !== FLOOR_Z) {
+    const p = P(at[0], at[1], at[2]);
+    FACES.set(at, (f = { x: p[0], y: p[1], ox: OX, oy: OY, fz: FLOOR_Z }));
+  }
+  return f;
+}
+const TICKS = [0, -6, 5, 0, 0, 6, -5, 0],
+  NOW = new Date();
 export function drawOfficeClock(ctx, at = (CLOCK[0] || TODAY_CLOCK).at) {
-  const [cx, cy] = P(at[0], at[1], at[2]);
+  const c = faceAt(at),
+    cx = c.x,
+    cy = c.y;
   ctx.fillStyle = '#1a1c24';
   ctx.beginPath();
   ctx.ellipse(cx, cy, 8, 9, 0, 0, Math.PI * 2);
@@ -65,14 +80,10 @@ export function drawOfficeClock(ctx, at = (CLOCK[0] || TODAY_CLOCK).at) {
   ctx.ellipse(cx, cy, 6, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#8b93a7';
-  [
-    [0, -6],
-    [5, 0],
-    [0, 6],
-    [-5, 0],
-  ].forEach(([dx, dy]) => ctx.fillRect(cx + dx, cy + dy, 1, 1));
-  const d = new Date(),
-    mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2,
+  for (let i = 0; i < TICKS.length; i += 2) ctx.fillRect(cx + TICKS[i], cy + TICKS[i + 1], 1, 1);
+  const d = NOW;
+  d.setTime(Date.now());
+  const mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2,
     hA = (((d.getHours() % 12) + d.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI / 2,
     sA = (d.getSeconds() / 60) * Math.PI * 2 - Math.PI / 2;
   ctx.strokeStyle = '#2d3142';
@@ -111,25 +122,29 @@ ItemPaint.register('shelf', (K, inst) =>
 // build (inst.side: office-draw-paint.js hung) hangs at its own point u along its edge, the middle of its mount up
 // (the clock's def.mount: CLOCK's height), drawn there
 // through K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
-ItemPaint.register('clock', (K, inst) => {
-  const [CX, CY] = (CLOCK[0] || TODAY_CLOCK).at,
-    M = Catalog.get('clock').mount,
-    CZ = (M[0] + M[1]) / 2,
+// (the hung clock apart from the catalogue's: a frame that draws it makes no closure context)
+ItemPaint.register('clock', (K, inst) => (inst.side ? hungClock(K, inst) : catalogueClock(K, inst)));
+function hungClock(K, inst) {
+  if (!inst.face) layClock(K, inst);
+  return K.scene(inst.face[0], inst.face[1], 0, inst.run);
+}
+function layClock(K, inst) {
+  const M = Catalog.get('clock').mount,
+    n = inst.side === 'n',
+    at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, (M[0] + M[1]) / 2];
+  inst.face = at;
+  inst.run = () => drawOfficeClock(K.ctx, at);
+}
+function catalogueClock(K, inst) {
+  const C = (CLOCK[0] || TODAY_CLOCK).at,
+    CX = C[0],
+    CY = C[1],
     CDX = CX - Math.floor(CX),
     CDY = CY - Math.floor(CY);
-  if (inst.side) {
-    if (!inst.face) {
-      const n = inst.side === 'n',
-        at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, CZ];
-      inst.face = at;
-      inst.run = () => drawOfficeClock(K.ctx, at);
-    }
-    return K.scene(inst.face[0], inst.face[1], 0, inst.run);
-  }
   return inst.flip
     ? K.scene(CX - CDY, CY - CDX, 0, () => drawOfficeClock(K.ctx))
     : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx));
-});
+}
 // A flight is BuildArt.stairs on its top edge (the east flight's 'x,y,w', the south one's 'x,y,n'), at the lawn's
 // level,
 // in the light of st.df (as the island's image bakes the scene's own: web/shell-paint-bake.js).

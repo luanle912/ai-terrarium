@@ -3,13 +3,15 @@
 // names and the floor's light drawn over it each frame, the walls a strip at a time, the rims stamped back from the
 // image. Here:
 //   (a) 600 frames in a row of heavy() and town(): nothing ShellPaint runs (it and what it calls) allocates: the heap's
-//       sampling profiler (every allocation, collected or not) finds nothing under a ShellPaint frame; no getImageData
+//       sampling profiler (every allocation, collected or not) finds no site under a ShellPaint frame that makes an
+//       array, object, closure or string frame after frame (a number the engine boxes aside); no getImageData
 //   (b) the default's canvas calls per frame are fewer than GĐ2's (tools/README.md), town()'s than with Task 6's
 //   (c) the shell moved: the default office (floor, walls, what hangs, what stands on the floor) moved by (+2, +1)
 //       draws its walls, rims and items exactly as before, (+16, +24) px over
 //   (d) the island's image is baked again only when what it holds changes: the default's document taken as the
 //       user's own, no; a wall strip changed, no; a floor cell changed, once; 30 steps of moving an item over the
-//       floor, none; the floor's paint (an aisle) moved, once
+//       floor, none; the floor's paint (an aisle) moved, once; a work zone's desks taken away (its cells a corridor
+//       now), once, and the image differs
 //   (e) C22: a low item of the bake (a rock) lies over the floor baked with it; C23: no image yet, the rim draws
 //       nothing and does not throw
 import { test } from 'node:test'
@@ -85,9 +87,6 @@ function page(doc, at, agents, scene = null) {
 
 async function allocJob(arg) {
   const { which, at } = arg
-  // no inlining: a function inlined into another would have its allocations put on its caller's frame
-  v8.setFlagsFromString('--no-turbo-inlining')
-  v8.setFlagsFromString('--no-maglev-inlining')
   const fx = which === 'town' ? await import('../tools/fixtures/town-layout.js') : await import('../tools/fixtures/heavy-layout.js')
   const seen = { getImageData: 0 }
   const { o, clock } = page(fx[which](), at, 16, quietCanvas(0, 0, seen))
@@ -122,7 +121,9 @@ async function allocJob(arg) {
       else if (S.kind[i] === NODE_DRAW.RIM) ShellPaint.rim(G, S.run[i])
   }
   // (warm: ShellPaint's own code optimized, as in a page drawing for a while)
-  for (let i = 0; i < 300; i++) (clock.tick(50), (t += 0.05), shellFrame())
+  // (long enough for every state of the pieces kept as calls to be recorded once: a window's 44 cloud steps, 20 star
+  // and light steps; web/draw-list.js)
+  for (let i = 0; i < 1500; i++) (clock.tick(50), (t += 0.05), shellFrame())
   await s.post('HeapProfiler.startSampling', {
     samplingInterval: 1,
     includeObjectsCollectedByMajorGC: true,
@@ -151,15 +152,23 @@ async function allocJob(arg) {
     for (const c of n.children) walk(c, f, here, here ? k : '')
   }
   walk(profile.head, null, false, '')
+  const sizes = new Map()
   for (const { size, nodeId } of profile.samples) {
     const w = where.get(nodeId)
     if (!w) continue
+    called += size
     if (size <= 16) boxed += size
-    else if (w.mine) (bytes += size), own.set(w.k, (own.get(w.k) || 0) + 1)
-    else (called += size), art.set(w.k, (art.get(w.k) || 0) + size)
+    else {
+      bytes += size
+      own.set(w.k, (own.get(w.k) || 0) + 1)
+      art.set(w.k, (art.get(w.k) || 0) + size)
+      sizes.set(w.k, (sizes.get(w.k) || '') + (sizes.has(w.k) && sizes.get(w.k).length > 60 ? '' : size + ' '))
+    }
   }
   const top = m => [...m].sort((a, b) => b[1] - a[1]).slice(0, arg.top || 12)
-  // (own: each site's count of objects; art: its bytes)
+  // (own: each site's count of objects, ShellPaint's and the art's it calls; art: its bytes; called: every byte,
+  // the engine's boxed numbers too)
+  if (arg.sizes) for (const [k] of top(own)) console.error(k.split(' > ').slice(-3).join(' > '), '|', sizes.get(k))
   return { bytes, sites: top(own), called, art: top(art), boxed, used, getImageData: seen.getImageData }
 }
 
@@ -283,6 +292,16 @@ function bakesJob() {
   frame()
   frame()
   out.paint = n.bake
+  n.bake = 0
+  // re-zoning: the first work zone's desks taken away, its cells a corridor now: baked once, and the image differs
+  const before = o.islandCache.img.rec.digest(),
+    rezoned = structuredClone(aisle)
+  rezoned.items = rezoned.items.filter(it => !(/^desk/.test(it.d) && it.x < 8 && it.y < 6))
+  use(rezoned)
+  frame()
+  frame()
+  out.rezone = n.bake
+  out.rezoneDiffers = o.islandCache.img.rec.digest() !== before
   // C23: no image yet
   const G = { ...o.walkState.G, bake: null }
   let threw = null
@@ -336,10 +355,13 @@ if (isMainThread) {
       assert.equal(r.getImageData, 0, `${which}: no getImageData`)
       // A site that allocates per frame makes FRAMES objects at the least; what the engine makes as it settles its
       // code (a feedback vector, a code object, when a function tiers up) comes a few times in all, whichever frame
-      // it lands on. So: no site of ShellPaint's own with an object for every fourth frame or more.
+      // it lands on. So: no site under ShellPaint (its own code and the art it calls: the decor kit, BuildArt, the
+      // look's lights and dressing) with an object for every fourth frame or more.
       const often = r.sites.filter(([, n]) => n >= FRAMES / 4)
       assert.deepEqual(often, [], `${which} ${at}: ShellPaint allocates per frame (${r.bytes} bytes in all)`)
-      t.diagnostic(`${which} ${at}: the art ShellPaint calls allocated ${r.called} bytes in ${FRAMES} frames`)
+      t.diagnostic(`${which} ${at}: ${(r.called / FRAMES / 1024).toFixed(2)} KB a frame in all, ` +
+        `${(r.bytes / FRAMES / 1024).toFixed(2)} KB of it arrays, objects, closures or strings (the rest numbers the ` +
+        `engine boxes)`)
     }
   })
 
@@ -396,6 +418,8 @@ if (isMainThread) {
     assert.equal(r.floor, 1, 'a floor cell changed: baked once')
     assert.equal(r.drag, 0, '30 steps of an item moved over the floor: not baked again')
     assert.equal(r.paint, 1, 'an aisle (the floor\'s paint) moved: baked once')
+    assert.equal(r.rezone, 1, "a work zone's desks taken away: baked once")
+    assert.ok(r.rezoneDiffers, 'and its cells are drawn otherwise (a corridor now)')
     assert.equal(r.rimWithout, null)
   })
 

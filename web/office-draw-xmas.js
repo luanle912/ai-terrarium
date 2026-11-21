@@ -20,9 +20,11 @@ export const BULB = ['#ff5a66', '#ffd166', '#5fd27a', '#5ec8ff'];
 const BULB_OFF = ['#7a2b33', '#7a6433', '#2f653b', '#2f6079'];
 // A soft round glow of one colour, size px across, made once and kept.
 const GLOWS = new Map();
+// (kept by size, then colour: a frame that finds one makes no key string)
 export function glowSprite(colour, size = 12) {
-  const k = size === 12 ? colour : colour + size;
-  let c = GLOWS.get(k);
+  let bySize = GLOWS.get(size);
+  if (!bySize) GLOWS.set(size, (bySize = new Map()));
+  let c = bySize.get(colour);
   if (!c) {
     c = document.createElement('canvas');
     c.width = c.height = size;
@@ -33,7 +35,7 @@ export function glowSprite(colour, size = 12) {
     r.addColorStop(1, colour + '00');
     g.fillStyle = r;
     g.fillRect(0, 0, size, size);
-    GLOWS.set(k, c);
+    bySize.set(colour, c);
   }
   return c;
 }
@@ -266,8 +268,10 @@ const meets = (w, c0, c1) =>
   Math.max(w.a[0] - w.a[1], w.b[0] - w.b[1]) - 0.15 > c0 && Math.min(w.a[0] - w.a[1], w.b[0] - w.b[1]) + 0.15 < c1;
 // A garland's tufts (fir: x, y px) in the light of dfB (0..10): a tuft of fir each, a red bow at every fixing.
 const GARLAND_AT = [];
+const garlandAt = dfB => (GARLAND_AT[dfB] = GARLAND.map(c => treeNight(c, dfB)));
 function drawGarland(ctx, fir, dfB) {
-  const tone = GARLAND_AT[dfB] || (GARLAND_AT[dfB] = GARLAND.map(c => treeNight(c, dfB)));
+  // (the tones made apart: a frame that finds them makes no closure context)
+  const tone = GARLAND_AT[dfB] || garlandAt(dfB);
   for (let i = 0; i < fir.length; i += 2) {
     ctx.fillStyle = tone[(i >> 1) & 1];
     if (inBand(fir[i] - 2, 4)) ctx.fillRect(fir[i] - 2, fir[i + 1] - 1, 4, 2);
@@ -280,7 +284,7 @@ function drawGarland(ctx, fir, dfB) {
 // The painters of what the event lays on the office's labels (web/paint.js), each on one instance: a wall piece's
 // garland and lights, a string's lights, a door's wreath, a desk's decoration.
 const lights = (host, G, inst, s) => host.xmasString(G, s.at);
-Paint.overlay('wall.outer', 'garland', (host, G, wall, s) => drawGarland(G.ctx, s.fir, Math.round(G.df * 10)));
+Paint.overlay('wall.outer', 'garland', (host, G, wall, s) => drawGarland(G.ctx, s.fir, Math.round(G.df * 10) | 0));
 Paint.overlay('wall.outer', 'lights', lights);
 Paint.overlay('kennel', 'lights', (...a) => lights(...a));
 Paint.overlay('pergola', 'lights', (...a) => lights(...a));
@@ -360,9 +364,13 @@ mixin(
     // What the look lays on the office's own walls, drawn right after them so everything in the room is in front:
     // the strings on walls whose screen columns (x - y) meet c0..c1 (a strip of them, ShellPaint.strip).
     xmasWallLights(G, c0 = -Infinity, c1 = Infinity) {
-      for (const s of STRINGS)
-        if (s.z === null && meets(s.inst, c0, c1))
-          for (const f of Paint.overlaysOf(s.label, G.look)) f(this, G, s.inst, s);
+      // (indexed: a frame makes no iterator)
+      for (let i = 0; i < STRINGS.length; i++) {
+        const s = STRINGS[i];
+        if (s.z !== null || !meets(s.inst, c0, c1)) continue;
+        const fs = Paint.overlaysOf(s.label, G.look);
+        for (let j = 0; j < fs.length; j++) fs[j](this, G, s.inst, s);
+      }
     }
     xmasString(G, at) {
       const { ctx, t, df } = G,

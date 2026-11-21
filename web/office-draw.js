@@ -15,6 +15,7 @@ import { Paint } from './paint.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
 import { CritterSync } from './office-critters-sync.js';
 import { ShellPaint } from './shell-paint.js';
+import { facesOf } from './shell-paint-bake.js';
 import './office-draw-walk.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn; its image also
@@ -27,8 +28,10 @@ const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', '
 const holidayTrees = holidayKeys;
 // What the island's image holds besides the light, the snow, the season and the look (once per Built): the land
 // (rev.land), the floors, paths and cover (rev.shell), the block it is laid round (the first building's box), the low
-// decor on the lawn (the rocks and mushrooms, which are items) and the paint on the floor (floor.* items: the aisles,
-// the words). A wall, or any other item moved, bakes nothing again.
+// decor on the lawn (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
+// the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks and
+// walls decide it) and the raised faces as laid out (a wall at a face's start moves it). Any other wall or item moved
+// bakes nothing again.
 const KEYS = new WeakMap();
 function imageKey(built) {
   let k = KEYS.get(built);
@@ -38,7 +41,12 @@ function imageKey(built) {
         .filter(p => p.def.id.startsWith('floor.') && !p.it.hide)
         .map(({ it }) => JSON.stringify([it.d, it.x, it.y, it.f, it.o]))
         .join('|');
-    k = `${built.rev.land}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}`;
+    const work = built.zones
+        .filter(z => z.work)
+        .map(z => [...z.runs].join(','))
+        .join('|'),
+      faces = JSON.stringify(facesOf(built.shell, built.grid));
+    k = `${built.rev.land}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
     KEYS.set(built, k);
   }
   return k;
@@ -188,13 +196,22 @@ mixin(
       ctx.setTransform(k, 0, 0, k, 0, 0);
     }
     // The island's image and its props (draw), each made again only when what it holds changes.
+    // (the check makes nothing; what a rebake needs is made in rebakeIsland)
     bakeIsland(built, of, k, dfB, snB, season, look) {
       const ic = this.islandCache,
         lookK = look.keyOf(ISLAND_PARTS),
         imgK = look.keyOf(IMAGE_PARTS),
         key = imageKey(built),
-        same = c => c && c.k === k && c.df === dfB && c.sn === snB && c.season === season,
+        same = ic && ic.k === k && ic.df === dfB && ic.sn === snB && ic.season === season,
+        img = same && ic.key === key && ic.imgLook === imgK && ic.ox === OX && ic.oy === OY ? ic.img : null,
+        props = same && ic.of === of && ic.look === lookK ? ic.props : null;
+      if (img && props) return;
+      this.rebakeIsland(built, of, k, dfB, snB, season, look, img, props, { key, imgK, lookK });
+    }
+    rebakeIsland(built, of, k, dfB, snB, season, look, img, props, keys) {
+      const ic = this.islandCache,
         frame = { LW, LH, OX, OY },
+        th = themeAt(dfB),
         // church: the props paint the cathedral (while the look has it) unless a user's own layout holds none
         light = {
           df: dfB / 10,
@@ -203,28 +220,24 @@ mixin(
           block: blockOf(built),
           look,
           church: SceneLayout.stands(of, 'block.church'),
-          shell: null,
+          shell: (ctx, Pb) => ShellPaint.bake(ctx, Pb, built, th, look, dfB / 10, snB / 10),
         };
-      const img = same(ic) && ic.key === key && ic.imgLook === imgK && ic.frame === OX + ',' + OY ? ic.img : null,
-        props = same(ic) && ic.of === of && ic.look === lookK ? ic.props : null;
-      if (img && props) return;
       // let the browser drop the old bake's canvases now rather than at the next collection
       if (ic && !img) ic.img.width = ic.img.height = 0;
       if (ic && !props) for (const p of ic.props) p.img.width = p.img.height = 0;
-      const th = themeAt(dfB);
-      light.shell = (ctx, Pb) => ShellPaint.bake(ctx, Pb, built, th, look, dfB / 10, snB / 10);
       this.islandCache = {
         img: img || SkyRender.renderIsland(ISLAND, frame, k, light),
         props: props || SkyRender.renderProps(ISLAND, frame, k, light),
         th,
-        key,
-        imgLook: imgK,
-        frame: OX + ',' + OY,
+        key: keys.key,
+        imgLook: keys.imgK,
+        ox: OX,
+        oy: OY,
         k,
         df: dfB,
         sn: snB,
         season,
-        look: lookK,
+        look: keys.lookK,
         of,
       };
     }

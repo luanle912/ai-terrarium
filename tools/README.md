@@ -662,10 +662,15 @@ Canvas calls of one frame in node (40 steps, as above), 0 / 16 agents, GĐ2 (= T
 
 | Scene | default | heavy() | town() |
 |---|---|---|---|
-| 20 Jul 12:00 | 48,209 / 50,997 → 39,590 / 42,378 | 97,574 / 100,522 → 88,955 / 91,903 | 67,088 / 69,654 → 61,516 / 64,082 |
-| 20 Dec 12:00 | 49,589 / 52,425 → 40,510 / 43,346 | 99,098 / 101,639 → 90,074 / 93,124 | 68,735 / 71,534 → 65,433 / 68,230 |
+| 20 Jul 12:00 | 48,209 / 50,997 → 39,590 / 42,378 | 97,574 / 100,522 → 88,955 / 91,903 | 67,088 / 69,654 → 61,233 / 63,799 |
+| 20 Dec 12:00 | 49,589 / 52,425 → 40,510 / 43,346 | 99,098 / 101,639 → 90,074 / 93,124 | 68,735 / 71,534 → 65,150 / 67,947 |
 
-(tests/shell-paint.test.mjs (b) holds the default under GĐ2 and town under Task 6.) town()'s shell is about 11,400 of
+(tests/shell-paint.test.mjs (b) holds the default under GĐ2 and town under Task 6.) The hung pieces' art (the
+decor kit's windows, EXIT door and usage board, BuildArt's other walls, doors and wide windows) is kept as its calls
+(web/draw-list.js) per state and replayed, the strip's band culling the pens' columns as before; so ShellPaint and
+everything it calls make no array, object, closure or string frame after frame (test (a)): 600 frames of heavy() at
+20 Dec 21:00, 58 KB a frame before (the art's), 1.9 KB after (0.06 KB of objects, the rest numbers the engine boxes);
+town() at 20 Dec 12:00, ~563 KB a frame before, 4.5 KB after (0.01 KB of objects). town()'s shell is about 11,400 of
 its calls (strips 9,800, rims 900, overlay 700); the rest are its items (catalogue painters ~15,300, the pantry
 ~8,800, chairs ~4,400, the restroom ~4,500): fewer item calls are GĐ3 Task 16's.
 

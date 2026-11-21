@@ -8,13 +8,15 @@ import { ClaudeOffice, mixin } from './office.js';
 // The snow's colours through the light, worked out once per light level (0..10) and kept.
 const TONES = new Map();
 export function snowTones(df) {
-  const b = Math.round(df * 10);
-  let t = TONES.get(b);
-  if (!t) {
-    const S = c => SnowLogic.night(c, b / 10),
-      { PAL } = SnowLogic;
-    TONES.set(b, (t = { lit: S(PAL.lit), base: S(PAL.base), shade: S(PAL.shade), rim: S(PAL.rim) }));
-  }
+  // (| 0: a small integer key; the tones made apart, so a frame that finds them makes no closure context)
+  const b = Math.round(df * 10) | 0;
+  return TONES.get(b) || tonesAt(b);
+}
+function tonesAt(b) {
+  const S = c => SnowLogic.night(c, b / 10),
+    { PAL } = SnowLogic,
+    t = { lit: S(PAL.lit), base: S(PAL.base), shade: S(PAL.shade), rim: S(PAL.rim) };
+  TONES.set(b, t);
   return t;
 }
 // Snow lying on top of a wall WT tiles thick whose cap is at height z: along x (from (x0, y) to (x1, y), the wall

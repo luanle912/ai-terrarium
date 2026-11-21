@@ -19,9 +19,11 @@ import { SceneHooks } from './scene-hooks.js';
 
 const R = Math.round;
 // A palette in the light of dfB (0..10), worked out once per level: dim(c, dfB) gives one colour.
+// (the palette made apart: a frame that finds it makes no closure context)
 const toned = (cs, dim) => {
-  const at = [];
-  return dfB => at[dfB] || (at[dfB] = cs.map(c => dim(c, dfB)));
+  const at = [],
+    make = dfB => (at[dfB] = cs.map(c => dim(c, dfB)));
+  return dfB => at[dfB] || make(dfB);
 };
 const xmasTone = cs => toned(cs, treeNight);
 // Floors darken much more than the things in the room after dark (as the office's own tiles do).
@@ -163,9 +165,14 @@ const FROST_DAY = ['#f4f9ff', '#cde3f6'],
   FROST_NIGHT = ['#aebde0', '#7f95c3'];
 function frost(G, win, x, y) {
   const { ctx } = G,
-    [body, rim] = Light.night(G.df) ? FROST_NIGHT : FROST_DAY;
-  for (const [c, h, top] of FROST) {
-    const r = top ? 2 : 32 - h,
+    tones = Light.night(G.df) ? FROST_NIGHT : FROST_DAY,
+    body = tones[0],
+    rim = tones[1];
+  for (let i = 0; i < FROST.length; i++) {
+    const c = FROST[i][0],
+      h = FROST[i][1],
+      top = FROST[i][2],
+      r = top ? 2 : 32 - h,
       sy = y + r + (c >> 1);
     ctx.fillStyle = body;
     ctx.fillRect(x + c, sy, 2, h);
@@ -283,7 +290,9 @@ let CLOCK_AT;
 const HOLLY = xmasTone(['#1f5e3a', '#2f7a4a', '#c8323a', '#e8505a']);
 function holly(G, clock) {
   const { ctx } = G,
-    [cx, cy] = CLOCK_AT[CLOCK.indexOf(clock)],
+    at = CLOCK_AT[CLOCK.indexOf(clock)],
+    cx = at[0],
+    cy = at[1],
     tone = HOLLY(R(G.df * 10));
   for (let i = 0; i < SPRIG_RUNS.length; i += 4) {
     ctx.fillStyle = tone[SPRIG_RUNS[i + 3]];
@@ -308,12 +317,17 @@ mixin(
     dressWalls(G, c0 = -Infinity, c1 = Infinity) {
       const wins = Paint.overlaysOf('window', G.look),
         clocks = Paint.overlaysOf('clock', G.look);
-      for (const f of wins)
+      for (let j = 0; j < wins.length; j++) {
+        const f = wins[j];
         for (let i = 0; i < WINDOWS.length; i++)
           if (WINDOWS[i].x - WINDOWS[i].y + 2.8 > c0 && WINDOWS[i].x - WINDOWS[i].y + 0.2 < c1)
             f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
-      for (const f of clocks)
-        for (const c of CLOCK) if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) f(G, c);
+      }
+      for (let j = 0; j < clocks.length; j++)
+        for (let i = 0; i < CLOCK.length; i++) {
+          const c = CLOCK[i];
+          if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) clocks[j](G, c);
+        }
     }
     // What it lays on the shelf and the pot plants, each just after the thing it dresses among the scene's sprites
     // (the shelf and a pot plant at its x + y).

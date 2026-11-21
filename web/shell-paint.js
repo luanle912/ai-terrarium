@@ -25,6 +25,7 @@
 //   ShellPaint.plan(built)  what all of them draw from, laid out once per Built (every point made then): nothing per
 //       frame
 import { BuildArt } from './build-art.js';
+import { DrawList } from './draw-list.js';
 import { WALL_BAND } from './decor-kit.js';
 import { OfficeDecor as OD } from './office-decor.js';
 import { doorBack } from './decor-wall.js';
@@ -182,6 +183,8 @@ function layRun(s) {
     x1 = n ? x + s.n : x,
     y1 = n ? y : y + s.n;
   return {
+    kind: 'run',
+    kept: null,
     s,
     ...{ n, x, y, x1, y1 },
     cols: n ? [x - y - WT, x1 - y + WT] : [x - y1 - WT, x - y],
@@ -300,22 +303,102 @@ function board(G, host, piece) {
   BOARD.r5 = minutesTo(h5 && h5.resets);
   BOARD.r7 = minutesTo(d7 && d7.resets);
   BOARD.night = Light.night(G.df);
-  OD.drawUsageBoard(G.ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
+  // (its numbers as one number for the key: the two shares in tenths of a percent, the minutes left)
+  const n =
+    ((BOARD.h5 === null ? -1 : Math.round(BOARD.h5 * 1000)) * 2003 +
+      (BOARD.d7 === null ? -1 : Math.round(BOARD.d7 * 1000))) *
+      1e7 +
+    Math.floor(BOARD.r5) * 20011 +
+    Math.floor(BOARD.r7);
+  kept(G, host, piece, stateOf(G, piece) + (BOARD.night ? 4 : 0), n);
 }
-function hungPiece(G, host, piece) {
+// The art of a hung piece or another look's wall run, kept as its calls (web/draw-list.js) per strip band and state:
+// the decor kit and BuildArt make arrays, closures and colour strings as they draw, so each drawing is recorded once
+// and replayed until what it is drawn from changes (EPOCH: the theme, the light, the look, the snow, the scale; the
+// piece's own state: a window's clouds and stars, the EXIT sign's blink, the usage board's numbers and blink).
+const REC = DrawList.recorder(),
+  RG = {};
+let EPOCH = 0;
+const SEEN = { wl: null, wr: null, trim: null, stroke: null, fa: null, df: NaN, look: null, snow: NaN, k: NaN };
+function epoch(G, host) {
+  const th = G.th,
+    snow = host.snowShown || 0,
+    S = SEEN;
+  if (
+    S.wl !== th.wl ||
+    S.wr !== th.wr ||
+    S.trim !== th.trim ||
+    S.stroke !== th.stroke ||
+    S.fa !== th.fa ||
+    S.df !== G.df ||
+    S.look !== G.look ||
+    S.snow !== snow ||
+    S.k !== host.k
+  ) {
+    (S.wl = th.wl), (S.wr = th.wr), (S.trim = th.trim), (S.stroke = th.stroke), (S.fa = th.fa);
+    (S.df = G.df), (S.look = G.look), (S.snow = snow), (S.k = host.k);
+    EPOCH++;
+  }
+}
+// what a piece's picture turns on besides EPOCH and the band, as a number (-1: drawn as it is every frame)
+function stateOf(G, piece) {
+  const t = G.t;
+  if (piece.kind === 'painted')
+    return piece.d === 'wall.window'
+      ? Light.night(G.df)
+        ? 100 + (Math.floor(t * 1.3) % 4) * 5 + (Math.floor(t * 0.5) % 5)
+        : Math.floor((t * 3) % 44)
+      : -1;
+  if (piece.kind === 'exit') return Math.floor(t * 4) % 2;
+  if (piece.kind === 'board') return (Math.floor(t * 3) % 2) + 2 * (Math.floor(t * 2.5) % 2);
+  return 0;
+}
+// draws piece (or a wall run r) on G, recorded or replayed; extra: a further part of its key (the board's numbers).
+// Recorded whole (the wall pens' band open: WALL_BAND), so one list serves every strip it is drawn in, the strip's
+// clip cutting it there.
+function kept(G, host, piece, state, extra) {
+  const c = piece.kept || (piece.kept = DrawList.cache(64));
+  let list = c.get(EPOCH, state, extra, 0, 0, 0);
+  if (!list) {
+    list = [];
+    const xa = WALL_BAND.xa,
+      xb = WALL_BAND.xb;
+    WALL_BAND.xa = -Infinity;
+    WALL_BAND.xb = Infinity;
+    Object.assign(RG, G);
+    RG.ctx = REC.start(list, G.ctx);
+    art(RG, host, piece);
+    WALL_BAND.xa = xa;
+    WALL_BAND.xb = xb;
+    c.put(list, EPOCH, state, extra, 0, 0, 0);
+  }
+  DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
+}
+function art(G, host, piece) {
   const { ctx, th } = G;
-  if (piece.cols && !on(piece.cols[0], piece.cols[1])) return;
   if (piece.kind === 'painted') piece.o.draw(G, host);
-  else if (piece.kind === 'board') board(G, host, piece);
-  else if (piece.kind === 'ledges') drawLedges(ctx, piece.list, on);
-  else if (piece.kind === 'books') drawBooks(ctx, piece.books, th, on);
+  else if (piece.kind === 'board') OD.drawUsageBoard(ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
   else if (piece.kind === 'wide') BuildArt.window(ctx, P, piece.at, 4, th);
   else if (piece.kind === 'door') BuildArt.door(ctx, P, piece.at, piece.style, th);
   else if (piece.kind === 'exit') {
     // the kit made once per canvas (OfficeDecor.kit at today's point)
     if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.kit(ctx, piece.at[0], piece.at[1]));
     (piece.n ? doorBack : OD.F.door)(piece.kit, G.t);
+  } else if (piece.kind === 'run') {
+    RUN_O.c = piece.s.c;
+    RUN_O.snow = host.snowShown || 0;
+    BuildArt.wallRun(ctx, P, piece.s.key, piece.s.n, piece.s.k, piece.s.st, th, RUN_O);
   }
+}
+function hungPiece(G, host, piece) {
+  const { ctx, th } = G;
+  if (piece.cols && !on(piece.cols[0], piece.cols[1])) return;
+  if (piece.kind === 'ledges') return drawLedges(ctx, piece.list, on);
+  if (piece.kind === 'books') return drawBooks(ctx, piece.books, th, on);
+  if (piece.kind === 'board') return board(G, host, piece);
+  const state = stateOf(G, piece);
+  if (state < 0) piece.o.draw(G, host);
+  else kept(G, host, piece, state, 0);
 }
 
 const RUN_O = { c: 0, snow: 0 };
@@ -367,13 +450,9 @@ function pieces(G, plan, host, hide) {
         }
       }
     }
-    RUN_O.snow = host.snowShown || 0;
     for (let i9 = 0; i9 < plan.other.length; i9++) {
       const r = plan.other[i9];
-      if (on(r.cols[0], r.cols[1])) {
-        RUN_O.c = r.s.c;
-        BuildArt.wallRun(ctx, P, r.s.key, r.s.n, r.s.k, r.s.st, th, RUN_O);
-      }
+      if (on(r.cols[0], r.cols[1])) kept(G, host, r, 0, 0);
     }
     host.xmasWallLights(G, B0 - M, B1 + M);
   }
@@ -409,6 +488,7 @@ function strip(G, s, o) {
   WALL_BAND.xb = xb;
   B0 = c0;
   B1 = c1;
+  epoch(G, o.host);
   pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
   WALL_BAND.xa = -Infinity;
   WALL_BAND.xb = Infinity;

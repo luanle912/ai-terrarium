@@ -46,12 +46,12 @@ export function bake(ctx, P, built, F, th, look, df, snow) {
 // flat floor, both at 0): for each shadow band, the south faces' shadows then the east
 // ones'; the faces, the lips, the joints. A face starts WT further back where a wall stands at its start (under the
 // wall's thickness), and its shadow turns the corner with the face meeting its end.
-function faces(ctx, P, shell, grid, df) {
-  const stone = night(STONE, df),
-    wallAt = (x, y, side) => {
-      const i = grid.idx(x, y);
-      return i >= 0 && ((side === 'n' ? shell.edgeN[i] : shell.edgeW[i]) & 1) !== 0;
-    };
+// The faces laid out: { S, E } (also the island image's key: a wall at a face's start moves it).
+export function facesOf(shell, grid) {
+  const wallAt = (x, y, side) => {
+    const i = grid.idx(x, y);
+    return i >= 0 && ((side === 'n' ? shell.edgeN[i] : shell.edgeW[i]) & 1) !== 0;
+  };
   const S = [],
     E = [];
   for (const f of shell.faces)
@@ -72,6 +72,11 @@ function faces(ctx, P, shell, grid, df) {
   // a south face whose end meets an east face's end (a corner of the floor): the shadows meet on its diagonal
   for (const s of S) s.corner = E.some(e => e.x === s.x1 && e.y1 === s.y);
   for (const e of E) e.corner = S.some(s => s.x1 === e.x && s.y === e.y1);
+  return { S, E };
+}
+function faces(ctx, P, shell, grid, df) {
+  const stone = night(STONE, df),
+    { S, E } = facesOf(shell, grid);
   for (const [b, a] of [
     [0.5, 0.07],
     [0.25, 0.1],

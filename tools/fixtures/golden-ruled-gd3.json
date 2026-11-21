@@ -24,29 +24,13 @@
     "boot"
    ],
    "rect": [
-    140,
-    190,
-    832,
-    505
-   ],
-   "maxPx": 10000,
-   "why": "rule (2), spec 4.3: a work zone's colour is an overlay over the baked boards, one fill a row run (zone.runs) and, by day, the cells' outlines stroked again over it: within the rounding (1/255) on the cells, but the seams between cells, where each cell's own fill let the boards and the lawn through its anti-aliased edge, are tinted evenly now"
-  },
-  {
-   "scene": "*",
-   "image": [
-    "scene",
-    "boot",
-    "island"
-   ],
-   "rect": [
-    140,
-    190,
-    832,
-    505
+    538,
+    455,
+    598,
+    485
    ],
    "maxPx": 0,
-   "why": "rule (1), spec 4.3: the floor is baked at the light's tenth (as the grass), so at dusk it steps by 1/10; the twelve scenes stand at noon and 21:00 (whole tenths: day 1, night 0), so nothing may differ for it here"
+   "why": "rule (1), spec 4.3: the floor is baked at the light's tenth (as the grass), so at dusk it steps by 1/10; the twelve scenes stand at noon and 21:00 (whole tenths: day 1, night 0), where the baked floor is the frame's own colour: nothing may differ on the floor outside the work zones (this rect: the pantry's planks, no work zone's seam in it). Listed before rule (2), whose rect holds it"
   },
   {
    "scene": "07-20T12h-16",
@@ -58,10 +42,55 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
   },
   {
    "scene": "07-20T21h-16",
@@ -73,10 +102,55 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "07-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
   },
   {
    "scene": "10-20T12h-16",
@@ -88,10 +162,55 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "10-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "10-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "10-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
   },
   {
    "scene": "12-20T12h-16",
@@ -103,10 +222,55 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
   },
   {
    "scene": "12-20T21h-16",
@@ -118,10 +282,55 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
   },
   {
    "scene": "12-24T21h-16",
@@ -133,10 +342,70 @@
     0,
     0,
     1104,
+    190
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-24T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    190,
+    140,
     931
    ],
    "maxPx": 0,
-   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-24T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    832,
+    190,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "12-24T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    505,
+    832,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it (the frame outside the office's rect; listed before rule (2))"
+  },
+  {
+   "scene": "*",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    190,
+    832,
+    505
+   ],
+   "maxPx": 9500,
+   "why": "rule (2), spec 4.3: a work zone's colour is an overlay over the baked boards, one fill a row run (zone.runs) and, by day, the cells' outlines stroked again over it: within the rounding (1/255) on the cells, but the seams between cells, where each cell's own fill let the boards and the lawn through its anti-aliased edge, are tinted evenly now; maxPx the most seen (8,263, 07-20T12h-0 and 12-20T12h-0 boot) and 15 %"
   }
  ]
 }

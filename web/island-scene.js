@@ -39,6 +39,7 @@ export const SCENE_METHODS = [
   'updateAgent',
   'draw',
   'bakeIsland',
+  'rebakeIsland',
   'shellBuilt',
   'shellStrip',
   'shellFlat',

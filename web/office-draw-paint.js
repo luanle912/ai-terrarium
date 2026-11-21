@@ -8,7 +8,7 @@ import { mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
-import { P, PG, currentScene } from './office-scene.js';
+import { FLOOR_Z, OX, OY, P, PG, currentScene } from './office-scene.js';
 import { bakeTools } from './sky-island.js';
 // the painters of the pieces drawn only here (the new tables, the desk lamp, the zone sign, the fishing chair)
 import './build-furniture.js';
@@ -60,7 +60,9 @@ class Painted {
   }
   // runs fn with the canvas moved so the scene's point (x, y, z) lands on the origin (web/item-paint.js, family M)
   scene(x, y, z, fn, lawn) {
-    const [sx, sy] = (lawn ? PG : P)(x, y, z || 0),
+    // (P / PG worked out in place: a frame makes no array)
+    const sx = OX + (x - y) * TW,
+      sy = OY + (x + y) * TH - (z || 0) - (lawn ? 0 : FLOOR_Z),
       ctx = this.ctx;
     if (this.bare && sx === this.ox && sy === this.oy) return fn();
     ctx.save();
