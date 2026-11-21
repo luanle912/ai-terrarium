@@ -148,11 +148,17 @@ function catalogueClock(K, inst) {
     : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx));
 }
 // A flight is BuildArt.stairs on its top edge (the east flight's 'x,y,w', the south one's 'x,y,n'), at the lawn's
-// level,
-// in the light of st.df (as the island's image bakes the scene's own: web/shell-paint-bake.js).
+// level, in the light of st.df (as the island's image bakes the scene's own: web/shell-paint-bake.js). A flight the
+// scene does not hold (the builder's ghost being placed: on a blank island there is none) is drawn where it stands,
+// two cells long (the catalogue's stairs).
 ItemPaint.register('stairs', (K, inst, t, st) => {
   const side = STAIRS.filter(s => (s.side === 'south') === !!inst.flip),
-    s = side.find(f => f.x === inst.x && f.y === inst.y) || side[0],
+    s = side.find(f => f.x === inst.x && f.y === inst.y) || {
+      side: inst.flip ? 'south' : 'east',
+      x: inst.x,
+      y: inst.y,
+      len: 2,
+    },
     edge = s.side === 'east' ? `${s.x},${s.y},w` : `${s.x},${s.y},n`,
     th = K.G.th._day === st.df ? K.G.th : { ...K.G.th, _day: st.df };
   K.scene(s.x, s.y, 0, () => BuildArt.stairs(K.ctx, PG, edge, th, { n: s.len }), true);
