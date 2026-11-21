@@ -310,7 +310,7 @@ test('an east and a south door: pt 0.9 of a tile outside the edge, ⌊pt⌋ the 
     assert.equal(b.shell.level[b.grid.idx(cell[0], cell[1])], -1, c.at + ': no floor at the step-in cell')
     // GĐ3 Task 9: the flood starts at the landing and every door's inner cell (no longer at ⌊DOOR.pt⌋ itself); it
     // still stands outside the door, over the lawn from the landing
-    assert.deepEqual(LayoutReach.seeds(b).slice(0, 2), [b.landing, c.inner], c.at)
+    assert.deepEqual(LayoutReach.seeds(b).slice(0, 2), [[-1, 7], c.inner], c.at)
     const reach = LayoutReach.of(b)
     assert.equal(reach.seen[b.grid.idx(c.outer[0], c.outer[1])], 1, c.at + ': the flood stands outside')
     // (through the door itself only once the walking grid reads the shell's doors, Task 3: today's grid lets people

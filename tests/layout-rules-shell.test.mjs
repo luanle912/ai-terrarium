@@ -187,6 +187,31 @@ test("fit.mount: the pantry's wall pieces moved by cell (carry 4): off the floor
   assert.deepEqual(of(ghost('pantry.neon', 24, 0), 'fit.mount'), []);
 });
 
+// Fix round 1 (I1): only a definition marked onCells (the pantry's wall cabinet and neon) may stand on cells with no
+// wall; any other hung piece written with x, y instead of an edge (a PUT, an imported file) is on no wall.
+test('fit.mount: a window or a clock given x, y instead of an edge hangs on no wall', () => {
+  const { Catalog } = loadWeb('catalog');
+  const onCells = Catalog.all().filter(d => d.onCells).map(d => d.id).sort();
+  assert.deepEqual(onCells, ['pantry.neon', 'pantry.wallcab']);
+  const D = LayoutDefault.make();
+  const doc = put(put(D, { id: 'w.x', d: 'wall.window', x: 10, y: 5 }), { id: 'c.x', d: 'clock', x: 3, y: 3 });
+  const out = check(doc);
+  assert.deepEqual(
+    of(out, 'fit.mount').map(i => [i.id, i.args.why, i.cells]),
+    [
+      ['w.x', 'wall', [[10, 5]]],
+      ['c.x', 'wall', [[3, 3]]],
+    ],
+  );
+  assert.ok(out.every(i => i.code !== 'fit.mount' || i.cls === 'reject'));
+  // the ghost under the mouse the same
+  const why = LayoutRules.fits(build(D), { d: 'wall.window', x: 10, y: 5 }).filter(i => i.code === 'fit.mount');
+  assert.deepEqual(
+    why.map(i => i.args.why),
+    ['wall'],
+  );
+});
+
 test('stairs.side and stairs.edge: on the north side, beside a flat building, onto a wall, moved off its face', () => {
   const L = shape(SHAPES.L);
   // a flight on L's north side: the floor is on the flight's side

@@ -13,9 +13,8 @@
 //                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
 //                   floor.margin; wall: wall.island; mount: fit.mount, stairs.*; erasing, a path, cover: nothing (what
 //                   they leave, fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
-//   LayoutRulesShell.pairOk(built, a, b)  whether two of the default's own pieces that overlap where it places them may
-//                   still (C12): every cell of both on the floor of one building and no wall on an edge inside the box
-//                   round the two (web/layout-rules.js fit.overlap)
+//   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
+//                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
 //   reject  floor.margin   a floor cell not on free land (water, off the island, the mountain, a big scenery piece's
 //                          cell) or less than a cell from the water or the shore (a neighbour across a side not land)
@@ -25,10 +24,10 @@
 //                          +y cell of an n edge, the +x cell of a w one) a floor, no door's edge among them, and its
 //                          band (along the line from at + u, its longest side long, by mount [z0, z1] up) clear of
 //                          every other hung piece's on the line; a door: its edge a wall of kind 'wall' (in check(),
-//                          opened for it). The pantry's wall pieces stand on cells (x, y; nudge along their line):
-//                          every cell a floor, no door's edge behind them (the cells' n edges; flipped, w), the band
-//                          as above. They need no wall (the town's hang off the low glass and in the room:
-//                          tools/fixtures/town-layout.js)
+//                          opened for it). A piece of def.onCells (the pantry's wall cabinet and neon) stands on
+//                          cells (x, y; nudge along its line): every cell a floor, no door's edge behind them (n
+//                          edges; flipped, w), the band as above, no wall (catalog-item.js). Any other hung piece with
+//                          no edge (at) is on no wall: why 'wall'
 //                          args.why 'wall' | 'face' | 'door' | 'overlap' (with)
 //           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
@@ -49,20 +48,12 @@ import { Catalog } from './catalog.js';
 import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
 
-const RULES = Object.freeze({
-  'floor.margin': 'reject',
-  'wall.island': 'reject',
-  'fit.mount': 'reject',
-  'stairs.side': 'reject',
-  'stairs.edge': 'reject',
-  'block.attach': 'reject',
-  'building.stairs': 'pending',
-  'building.levels': 'pending',
-  'door.need': 'pending',
-  'zone.seed': 'warn',
-  'door.step': 'warn',
-  'door.out': 'warn',
-});
+const CLASSES = {
+  reject: ['floor.margin', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
+  pending: ['building.stairs', 'building.levels', 'door.need'],
+  warn: ['zone.seed', 'door.step', 'door.out'],
+};
+const RULES = Object.freeze(Object.fromEntries(Object.entries(CLASSES).flatMap(([cls, l]) => l.map(c => [c, cls]))));
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
   SHUT = WALL | LOW | PLANTER,
   { WATER, PERSON, FLOOR } = BuildGrid;
@@ -73,7 +64,7 @@ const ROOM = 3;
 const isDoor = def => def.id.startsWith('door.');
 // a hung piece (on an edge) and a pantry wall piece (on cells: layer mount, no at)
 const hungAt = (it, def) => def.layer === 'mount' && typeof it.at === 'string';
-const onCells = (it, def) => def.layer === 'mount' && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y);
+const onCells = (it, def) => def.onCells && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y);
 
 // An edge 'x,y,n' | 'x,y,w' read into one record, reused (fitsShell allocates nothing).
 const PE = { x: 0, y: 0, n: false, ok: false };
@@ -250,7 +241,8 @@ function item(built, it, def, issue, out, ghost) {
       if (level(built, cx, cy) < 0) add(bad, 'face', cx, cy);
       if (bits(built, cx, cy, !it.f) & DOOR) add(bad, 'door', cx, cy);
     }
-  } else return;
+  } else if (Number.isInteger(it.x) && Number.isInteger(it.y)) add(bad, 'wall', it.x, it.y);
+  else return;
   for (let j = 0; j < WHYS.length; j++) {
     const why = WHYS[j];
     if (bad[why]) out.push(issue('fit.mount', id, bad[why], { why }));
@@ -311,18 +303,7 @@ function check(built, issue, out) {
       if (i < 0 || c.bad[i]) margin.push([x, f.y]);
     }
   if (margin.length) out.push(issue('floor.margin', null, margin));
-  for (const wl of L.shell.walls || []) {
-    const e = parseEdge(wl.e);
-    if (!e.ok) continue;
-    const { x, y, n } = e,
-      off = [];
-    for (let k = 0; k < wl.n; k++) {
-      const ex = n ? x + k : x,
-        ey = n ? y : y + k;
-      if (!landAt(c, g, ex, ey) && !landAt(c, g, n ? ex : ex - 1, n ? ey - 1 : ey)) off.push([ex, ey]);
-    }
-    if (off.length) out.push(issue('wall.island', null, off, { e: wl.e }));
-  }
+  for (const wl of L.shell.walls || []) offIsland(c, g, wl.e, wl.n, issue, out);
   // each item's own; the bands pair by pair (the later one in the build's order at fault)
   for (const { it, def } of built.items) item(built, it, def, issue, out);
   for (const list of c.lines.values())
@@ -359,6 +340,21 @@ const landAt = (c, g, x, y) => {
   const i = g.idx(x, y);
   return i >= 0 && c.land[i] === 1;
 };
+// wall.island: the edges of the run of n from edge e with land on neither side
+function offIsland(c, g, e0, n, issue, out) {
+  const e = parseEdge(e0);
+  if (!e.ok || !Number.isInteger(n) || n < 1) return;
+  const { x, y } = e,
+    side = e.n;
+  let cells = null;
+  for (let k = 0; k < n; k++) {
+    const ex = side ? x + k : x,
+      ey = side ? y : y + k;
+    if (!landAt(c, g, ex, ey) && !landAt(c, g, side ? ex : ex - 1, side ? ey - 1 : ey))
+      (cells || (cells = [])).push([ex, ey]);
+  }
+  if (cells) out.push(issue('wall.island', null, cells, { e: e0 }));
+}
 
 // door.need: a zone every edge round which is shut and none a door's (above).
 function doorNeed(built, issue, out) {
@@ -410,44 +406,32 @@ function fitsShell(built, cand, issue) {
         if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
       }
     if (cells) out.push(issue('floor.margin', null, cells));
-  } else if (cand.kind === 'wall') {
-    const e = parseEdge(cand.e),
-      n = cand.n;
-    if (!e.ok || !Number.isInteger(n) || n < 1) return out;
-    const { x, y } = e,
-      side = e.n;
-    let cells = null;
-    for (let k = 0; k < n; k++) {
-      const ex = side ? x + k : x,
-        ey = side ? y : y + k;
-      if (!landAt(c, g, ex, ey) && !landAt(c, g, side ? ex : ex - 1, side ? ey - 1 : ey))
-        (cells || (cells = [])).push([ex, ey]);
-    }
-    if (cells) out.push(issue('wall.island', null, cells, { e: cand.e }));
-  } else if (cand.kind === 'mount') {
+  } else if (cand.kind === 'wall') offIsland(c, g, cand.e, cand.n, issue, out);
+  else if (cand.kind === 'mount') {
     const def = Catalog.get(cand.d);
     if (def) item(built, cand, def, issue, out, cand.id ?? null);
   }
   return out;
 }
 
+// the building every cell of a footprint fp at p is on (want: that one, -2 any), -1 none or another
+function bldOf(g, sh, p, fp, want) {
+  for (const [dx, dy] of fp.cells) {
+    const i = g.idx(p.x + dx, p.y + dy),
+      k = i < 0 ? -1 : sh.bld[i];
+    if (k < 0 || (want !== -2 && k !== want)) return -1;
+    want = k;
+  }
+  return want;
+}
 // C12: two of the default's own pieces overlapping where it places them still may (above).
 function pairOk(built, a, b) {
   const g = built.grid,
     sh = built.shell,
     fa = feet(a.def, a.it.f),
     fb = feet(b.def, b.it.f);
-  let bld = -2;
-  for (const [p, fp] of [
-    [a.it, fa],
-    [b.it, fb],
-  ])
-    for (const [dx, dy] of fp.cells) {
-      const i = g.idx(p.x + dx, p.y + dy),
-        k = i < 0 ? -1 : sh.bld[i];
-      if (k < 0 || (bld !== -2 && k !== bld)) return false;
-      bld = k;
-    }
+  const k = bldOf(g, sh, a.it, fa, -2);
+  if (k < 0 || bldOf(g, sh, b.it, fb, k) < 0) return false;
   const x0 = Math.min(a.it.x, b.it.x),
     y0 = Math.min(a.it.y, b.it.y),
     x1 = Math.max(a.it.x + fa.w, b.it.x + fb.w),

@@ -17,6 +17,9 @@
 //              group none
 //   mount      for layer 'mount' (a piece hung on a wall's edge): [z0, z1], the px up from the floor it takes on the
 //              wall (GĐ3 Task 6), read roughly off the drawing as height is; null for the rest
+//   onCells    for layer 'mount': the piece stands on cells (x, y, nudge) instead of hanging on an edge (at), and
+//              needs no wall behind it (the pantry's wall cabinet and neon sign: the town hangs them off low glass
+//              and in the room); every other mount piece hangs on an edge (LayoutRules fit.mount)
 //   overhang   how far (in screen columns x - y, 16 px each) the art reaches past its footprint's columns; required
 //              when that is more than half a cell (spec 4.2): the draw order (web/build-order.js) widens the node by it
 export const item = o => ({
@@ -42,6 +45,7 @@ export const item = o => ({
   entrances: null,
   overhang: 0,
   mount: null,
+  onCells: false,
   max: null,
   rules: [],
   movable: false,
