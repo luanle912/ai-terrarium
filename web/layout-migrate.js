@@ -2,9 +2,87 @@
 //   up(doc)  { doc, from } (from: the version it was saved at; doc the same object when nothing changed)
 //            | { error }  not a document, an unknown version, or one newer than this page knows
 // STEPS[n] turns a version-n document into a version-(n + 1) one; none yet, version 1 is the first.
+// Then, at any version, the fix-ups (FIXES): a document saved from an older default whose shell is still that
+// default's, as shipped, takes what the default has gained since (oldDefault below). A document whose walls or floors
+// the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once.
 import { LayoutSchema } from './layout-schema.js';
 
 const STEPS = {};
+
+// ---- the default before GĐ3 Task 6 ----
+// Its floor was one wood-light run a row (the pantry drawn as tiles and planks by today's painter, from its zone) and
+// its glass ledges, books, aisles and pantry word were drawn from fixed lists. Its walls (the same since then) and its
+// floors, as shipped: 'e n k st open' a wall.
+const OLD_W = 27,
+  OLD_H = 14,
+  PLANTER_X = 20,
+  PLANKS = 9;
+const WALLS = [
+  '0,0,n 27 wall white ',
+  '0,0,w 7 wall white ',
+  '0,7,w 1 wall white door',
+  '0,8,w 6 wall white ',
+  ...['8,0,w 3', '8,4,w 2', '8,8,w 3', '8,12,w 2', '0,6,n 3', '5,6,n 3', '11,6,n 3', '16,6,n 3'],
+  ...['11,0,w 3', '11,4,w 2', '11,8,w 3', '11,12,w 2', '19,0,w 3', '19,4,w 2', '19,8,w 3', '19,12,w 2'],
+  ...['0,8,n 3', '5,8,n 3', '11,8,n 3', '16,8,n 3'],
+]
+  .map(w => (w.split(' ').length > 2 ? w : w + ' low glass '))
+  .concat(['20,0,w 6 planter  ', '20,8,w 6 planter  ']);
+const wallSig = w => [w.e, w.n, w.k, w.st || '', w.open || ''].join(' ');
+const plainKeys = (o, keys) => Object.keys(o).length === keys.length && keys.every(k => k in o);
+function oldDefault(doc) {
+  const { floors, walls } = doc;
+  if (!Array.isArray(floors) || !Array.isArray(walls) || floors.length !== OLD_H || walls.length !== WALLS.length)
+    return false;
+  const floorsOk = floors.every(
+    (f, y) =>
+      f &&
+      plainKeys(f, ['y', 'x', 'n', 'st', 'lv']) &&
+      f.y === y &&
+      f.x === 0 &&
+      f.n === OLD_W &&
+      f.st === 'wood-light' &&
+      f.lv === 1,
+  );
+  return floorsOk && walls.every((w, i) => w && !('c' in w) && wallSig(w) === WALLS[i]);
+}
+// What the default has gained since: the pantry's own floor (kitchen tiles in the back rows, planks from row PLANKS)
+// and the pieces, with the default's ids (another id when that one is taken).
+const FLOORS = Array.from({ length: OLD_H }, (_, y) => [
+  { y, x: 0, n: PLANTER_X, st: 'wood-light', lv: 1 },
+  { y, x: PLANTER_X, n: OLD_W - PLANTER_X, st: y < PLANKS ? 'tile' : 'wood-dark', lv: 1 },
+]).flat();
+const PIECES = [
+  { id: 'ledges', d: 'wall.ledges', at: '0,1,w', u: 0.3 },
+  { id: 'books', d: 'wall.books', at: '0,9,w', u: 0.6 },
+  { id: 'aisle.0', d: 'floor.aisle', x: 9, y: 0, o: { n: 14, mid: 0.5 } },
+  { id: 'aisle.1', d: 'floor.aisle', x: 0, y: 7, f: 1, o: { n: 20, mid: 0 } },
+  { id: 'aisle.2', d: 'floor.aisle', x: 19, y: 0, o: { n: 14, mid: 0.5 } },
+  { id: 'word', d: 'floor.word', x: 21, y: 13, o: { text: 'PANTRY', dx: 0.3, dy: 0.2 } },
+];
+const placeOf = it => JSON.stringify([it.d, it.at, it.u, it.x, it.y, it.f]);
+function gainedSinceTask6(doc) {
+  if (!oldDefault(doc)) return doc;
+  const items = Array.isArray(doc.items) ? doc.items : [],
+    ids = new Set(items.map(it => it && it.id)),
+    at = new Set(items.map(it => it && placeOf(it)));
+  let nextId = Number.isInteger(doc.nextId) ? doc.nextId : 1;
+  const add = [];
+  for (const p of PIECES) {
+    if (at.has(placeOf(p))) continue;
+    const it = JSON.parse(JSON.stringify(p));
+    if (ids.has(it.id)) {
+      while (ids.has('i' + nextId)) nextId++;
+      it.id = 'i' + nextId++;
+    }
+    ids.add(it.id);
+    add.push(it);
+  }
+  const out = { ...doc, floors: FLOORS.map(f => ({ ...f })), items: [...items, ...add] };
+  if (Number.isInteger(doc.nextId) || nextId !== (Number.isInteger(doc.nextId) ? doc.nextId : 1)) out.nextId = nextId;
+  return out;
+}
+const FIXES = [gainedSinceTask6];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };
@@ -16,6 +94,7 @@ function up(doc) {
     if (!STEPS[v]) return { error: `no step from version ${v}` };
     out = { ...STEPS[v](out), v: v + 1 };
   }
+  for (const f of FIXES) out = f(out);
   return { doc: out, from };
 }
 
