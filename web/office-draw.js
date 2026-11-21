@@ -30,8 +30,8 @@ const holidayTrees = holidayKeys;
 // (rev.land), the floors, paths and cover (rev.shell), the block it is laid round (the first building's box), the low
 // decor on the lawn (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
 // the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks and
-// walls decide it) and the raised faces as laid out (a wall at a face's start moves it). Any other wall or item moved
-// bakes nothing again.
+// walls decide it), the raised faces as laid out (a wall at a face's start moves it) and the flights of stairs
+// (movable from GĐ3 Task 8). Any other wall or item moved bakes nothing again.
 const KEYS = new WeakMap();
 function imageKey(built) {
   let k = KEYS.get(built);
@@ -45,8 +45,10 @@ function imageKey(built) {
         .filter(z => z.work)
         .map(z => [...z.runs].join(','))
         .join('|'),
-      faces = JSON.stringify(facesOf(built.shell, built.grid));
+      faces = JSON.stringify(facesOf(built.shell, built.grid)),
+      stairs = built.shell.stairs.map(s => `${s.side}${s.x},${s.y},${s.len}`).join('|');
     k = `${built.rev.land}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
+    k += `|${stairs}`;
     KEYS.set(built, k);
   }
   return k;

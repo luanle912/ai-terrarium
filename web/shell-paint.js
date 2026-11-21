@@ -238,7 +238,8 @@ function layHung(p, built) {
             : [c - 2.8, c - 0.2];
     return { d, kind: 'painted', o, cols };
   }
-  if (d === 'wall.window-wide') return { d, kind: 'wide', at: it.at, cols: n ? [c, c + 4] : [c - 4, c] };
+  if (d === 'wall.window-wide') return { d, kind: 'wide', at: it.at, n: 4, cols: n ? [c, c + 4] : [c - 4, c] };
+  if (d === 'wall.window-small') return { d, kind: 'wide', at: it.at, n: 1, cols: n ? [c, c + 1] : [c - 1, c] };
   if (d === 'usage-board') {
     const w = OD.BW / TW,
       at = n ? P(px + 4.9 - w, py, 50) : P(px, py + 4.9, 50),
@@ -396,7 +397,7 @@ function art(G, host, piece) {
   const { ctx, th } = G;
   if (piece.kind === 'painted') piece.o.draw(G, host);
   else if (piece.kind === 'board') OD.drawUsageBoard(ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
-  else if (piece.kind === 'wide') BuildArt.window(ctx, P, piece.at, 4, th);
+  else if (piece.kind === 'wide') BuildArt.window(ctx, P, piece.at, piece.n, th);
   else if (piece.kind === 'door') BuildArt.door(ctx, P, piece.at, piece.style, th);
   else if (piece.kind === 'exit') {
     // the kit made once per canvas (OfficeDecor.kit at today's point)

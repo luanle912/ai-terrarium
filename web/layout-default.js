@@ -7,7 +7,8 @@
 //                     never stores that: a document holds no event items, the build adds them (eventItems)
 //   eventItems(name)  the items the game places itself while that event is on (frozen; LayoutBuild adds them to a
 //                     build made with the event, unless the document has one of that definition already)
-//   blank(size)       an empty island of that size ('s' | 'm' | 'l')
+//   blank(size)       an empty island of that size ('s' | 'm' | 'l'): no floors, walls, paths or cover; on the medium
+//                     island the default's big scenery, fishing chair and restroom kept (KEPT, below), so it saves
 //   HIDDEN            {defId: why}: default placements today's island does not draw; their items say hide: true
 //
 // Ids are readable, never 'i' + n: desk.0.., pot.0.., window.0.., exit, clock, board, shelf, pantry.<name> (and
@@ -192,7 +193,7 @@ function floors(S) {
   ]).flat();
 }
 
-function blank(size) {
+function empty(size) {
   if (!LayoutSchema.SIZES.includes(size)) throw new Error(`LayoutDefault.blank: no island size ${size}`);
   return {
     v: LayoutSchema.VERSION,
@@ -206,6 +207,26 @@ function blank(size) {
     zones: [],
     nextId: 1,
   };
+}
+
+// What a blank island keeps of the default (GĐ3 Task 8): the land's big scenery (the lake, the mountain, the falls, the
+// pavilion) and the fishing chair by the lake, which the land builds round until phase 4b, and the restroom, which
+// always stands (movable from GĐ3 Task 11): without them the build stands the land's own in and a blank document could
+// not be saved. Only the medium island is built; another size keeps nothing yet.
+const KEPT = new Set([
+  'scenery.lake.l',
+  'scenery.mountain.l',
+  'scenery.falls',
+  'pavilion',
+  'fishing-chair',
+  'block.restroom',
+]);
+let keptJson = null;
+function blank(size) {
+  const doc = empty(size);
+  if (size !== 'm') return doc;
+  keptJson ??= JSON.stringify(make().items.filter(it => KEPT.has(it.d)));
+  return { ...doc, items: JSON.parse(keptJson) };
 }
 
 // Today's island as its generators lay it out, the parts the placements and the walls are read from: the office
@@ -269,7 +290,7 @@ function make({ events } = {}) {
   const placed = Placements.of(S, { events: on.size > 0 }).filter(p => !p.event || on.has(p.event));
   const I = S.ISLAND;
   return {
-    ...blank('m'),
+    ...empty('m'),
     floors: floors(S),
     paths: I.paths.lines.map((pts, i) => ({ id: 'p' + i, k: 'trail', pts: pts.map(p => [...p]) })),
     cover: I.decor.filter(d => d.kind === 'flower').map(d => ({ x: d.x, y: d.y, k: 'flower' })),

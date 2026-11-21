@@ -82,6 +82,7 @@ export const OUTDOOR_DEFS = [
   // east stairs); flipped, along +y (the south stairs). People walk on it.
   outdoor({
     id: 'stairs',
+    movable: true,
     max: 2,
     size: [1, 2],
     mask: ['#', '#'],

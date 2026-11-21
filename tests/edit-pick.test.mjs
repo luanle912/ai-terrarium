@@ -135,15 +135,15 @@ test('the pantry: wall pieces, pendants, the counter and what stands on it are p
   }
 })
 
-test('a click on the stairs falls through to the movable item behind; pickAny still finds the stairs', () => {
-  const { Catalog } = loadWeb('catalog')
-  const behindOf = {}
+// GĐ3 Task 8: the stairs, the clock and the usage board are movable (the shell's edits move them), so a click picks
+// them as it picks any movable item; until then they were fixed and a click fell through to the item behind.
+test('a click on the stairs picks them; the clock and the board on the walls are picked too', () => {
   for (const id of ['stairs.east', 'stairs.south']) {
     const view = viewOf(1.3478260869565217, 2.5, -412.5, 133.25),
       { it, def } = built.byId.get(id),
       [w, h] = it.f ? [def.size[1], def.size[0]] : def.size
     let any = 0,
-      behind = 0
+      picked = 0
     // a fine grid over the stairs' drawn box
     for (let i = 0; i <= 20; i++)
       for (let j = 0; j <= 20; j++)
@@ -151,21 +151,13 @@ test('a click on the stairs falls through to the movable item behind; pickAny st
           const pt = EditPick.tileToScreen(it.x + (w * i) / 20, it.y + (h * j) / 20, z, view),
             got = EditPick.pickItem(built, view, ...pt),
             all = EditPick.pickAny(built, view, ...pt)
-          assert.notEqual(got, id, 'the stairs are never picked')
-          if (got) {
-            const d = Catalog.get(built.byId.get(got).it.d)
-            assert.ok(d.movable || d.event, `${got} is movable`)
-          }
           if (all !== id) continue
           any++
-          if (got) behind++, (behindOf[got] = (behindOf[got] || 0) + 1)
+          if (got === id) picked++
         }
     assert.ok(any > 50, `${id}: pickAny finds the stairs (${any} points)`)
+    assert.equal(picked, any, `${id}: wherever pickAny finds the stairs, a click picks them`)
   }
-  // the east flight's top step meets the pantry's floor, where the rug (nudged 0.3 cell on) lies under it
-  assert.ok(Object.keys(behindOf).length > 0, 'some point on the stairs picks the movable item behind them')
-  console.log('# behind the stairs:', JSON.stringify(behindOf))
-  // the window and the clock on the walls: fixed, under them the wall's items or nothing
   const view = viewOf(2, 1, 0, 0)
   for (const id of ['clock', 'usage-board'])
     for (const p of built.items.filter(q => q.def.id === id)) {
@@ -173,7 +165,7 @@ test('a click on the stairs falls through to the movable item behind; pickAny st
       assert.ok(b, `${p.it.id} has a box`)
       const pt = EditPick.tileToScreen((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[4] + b[5] / 2, view)
       assert.equal(EditPick.pickAny(built, view, ...pt), p.it.id)
-      assert.notEqual(EditPick.pickItem(built, view, ...pt), p.it.id)
+      assert.equal(EditPick.pickItem(built, view, ...pt), p.it.id)
     }
 })
 

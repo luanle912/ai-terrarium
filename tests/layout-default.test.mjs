@@ -174,13 +174,23 @@ test('the fishing chair is placed but kept undrawn: the hidden items are NOT_DRA
   assert.equal(byId(D, 'fish').hide, true)
 })
 
+// GĐ3 Task 8: the medium island's blank keeps the default's big scenery, fishing chair and restroom (the land builds
+// round them until phase 4b; the restroom always stands), so a blank document saves; no other size is built yet.
 test('blank(size): an empty island of that size; an unknown size throws', () => {
+  const KEPT = ['fish', 'wc', 'pavilion', 'lake', 'mountain', 'falls']
   for (const size of ['s', 'm', 'l']) {
     const b = LayoutDefault.blank(size)
     assert.equal(LayoutSchema.clean(b).ok, true)
     assert.equal(b.size, size)
-    assert.deepEqual([b.items, b.walls, b.floors, b.paths, b.cover], [[], [], [], [], []])
+    assert.deepEqual([b.walls, b.floors, b.paths, b.cover], [[], [], [], []])
+    if (size !== 'm') assert.deepEqual(b.items, [])
+    else {
+      assert.deepEqual(b.items.map(it => it.id).sort(), [...KEPT].sort())
+      const D = LayoutDefault.make()
+      for (const it of b.items) assert.deepEqual(it, D.items.find(o => o.id === it.id), it.id + ' as the default has it')
+    }
   }
+  assert.notEqual(LayoutDefault.blank('m').items, LayoutDefault.blank('m').items, 'each its own copy')
   assert.throws(() => LayoutDefault.blank('xl'))
 })
 
@@ -191,7 +201,7 @@ test('blank(size): an empty island of that size; an unknown size throws', () => 
 const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'layout-placements',
   'layout-build', 'build-land', 'build-grid', 'build-spots', 'build-places', 'build-order', 'build-order-blocks',
   'build-order-nodes', 'build-stand', 'layout-ops', 'layout-rules', 'layout-reach', 'edit-state', 'edit-pick',
-  'layout-slots']
+  'layout-slots', 'layout-ops-shell', 'layout-op-base', 'layout-runs']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
   if (seen.has(name)) return seen

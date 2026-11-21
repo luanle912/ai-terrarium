@@ -140,7 +140,9 @@ test('a piece whose nudge reaches a whole cell carries it into x, y (each |nudge
   assert.deepEqual(get(m, 't'), { id: 't', d: 'pantry.espresso', x: 31, y: 11, nudge: [-0.4, 0.3], on: ['h'] })
 })
 
-test('a movable wall piece standing on a cell may be removed; moving, copying or adding one stays refused', () => {
+// GĐ3 Task 8: the code 'mount' is gone. A wall piece standing on a cell (the pantry's) is edited like any piece on a
+// cell; one on an edge moves along the walls (moveMount), never by cells (value).
+test('a movable wall piece standing on a cell is edited on cells; one on an edge never moves by cells', () => {
   const d = D()
   for (const id of ['pantry.wallcab', 'pantry.neon']) {
     const it = get(d, id)
@@ -148,9 +150,13 @@ test('a movable wall piece standing on a cell may be removed; moving, copying or
     const r = edit(d, x => removeItems(x, [id]))
     assert.equal(get(r, id), undefined)
     assert.equal(r.items.length, d.items.length - 1)
-    for (const op of [moveItems, duplicate]) refused(() => op(d, [id], 1, 0), 'mount')
-    refused(() => addItem(d, { d: it.d, x: 30, y: 10 }), 'mount')
+    const { nudge, ...rest } = it
+    assert.deepEqual(get(edit(d, x => moveItems(x, [id], 1, 0)), id), { ...rest, x: it.x + 1, s: [it.x, it.y] })
+    refused(() => addItem(d, { d: it.d, x: 30, y: 10, at: '1,0,n' }), 'value')
   }
+  for (const id of ['clock', 'window.0', 'exit'])
+    for (const op of [moveItems, duplicate, flipItems]) refused(() => op(d, [id], 1, 0), 'value')
+  refused(() => setItem(d, 'clock', { c: [] }), 'value')
 })
 
 test('removing a counter removes what stands on it', () => {
@@ -165,8 +171,10 @@ test('removing a counter removes what stands on it', () => {
 
 test('flip turns f over where the definition flips; otherwise the same document', () => {
   const d = D()
-  // no movable definition flips yet (every one is 'none'): one for this test only, in this process
-  assert.deepEqual(Catalog.all().filter(k => k.movable && k.flip !== 'none'), [])
+  // no movable definition on a cell flips yet (every one is 'none'; the stairs, which do, are the shell's, and what
+  // hangs on an edge never flips): one for this test only, in this process
+  assert.deepEqual(Catalog.all().filter(k => k.movable && k.flip !== 'none' && k.layer !== 'mount').map(k => k.id),
+    ['stairs'])
   assert.equal(flipItems(d, ['tree.11.-12', 'desk.0', 'pantry.cabinet.0']), d)
   Catalog.register([item({ id: 'test.flip', group: 'office', flip: 'kit', size: [2, 1], mask: ['##'], movable: true })])
   const r = addItem(d, { d: 'test.flip', x: 40, y: 10, f: 1 })
@@ -200,13 +208,11 @@ test('a top piece stands in a free slot of a host, never on a cell; anything els
 test('what the editor may not touch is refused, by code', () => {
   const d = D()
   refused(() => addItem(d, { d: 'nothing', x: 1, y: 1 }), 'def.unknown')
-  for (const k of ['blocker', 'fishing-chair', 'block.restroom', 'stairs', 'scenery.lake.l'])
+  for (const k of ['blocker', 'fishing-chair', 'block.restroom', 'scenery.lake.l'])
     refused(() => addItem(d, { d: k, x: 1, y: 1 }), 'def.fixed')
-  for (const k of ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'pantry.wallcab', 'clock'])
-    refused(() => addItem(d, { d: k, x: 1, y: 1 }), 'mount')
-  // the way out stays one door on one opening (the door invariant): never moved, flipped, copied or removed
-  for (const op of [moveItems, removeItems, flipItems, duplicate]) refused(() => op(d, ['exit'], 1, 0), 'mount')
-  refused(() => removeItems(d, ['clock']), 'mount')
+  // a door or a hung piece goes up on an edge (at), never on a cell
+  for (const k of ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'clock'])
+    refused(() => addItem(d, { d: k, x: 1, y: 1 }), 'value')
   refused(() => moveItems(d, ['wc'], 1, 0), 'def.fixed')
   refused(() => removeItems(d, ['lake']), 'def.fixed')
   refused(() => moveItems(d, ['nope'], 1, 0), 'item.unknown')

@@ -33,5 +33,12 @@ export const DEFS = {
   kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',
     'lamp.desk'],
 }
-// the definitions that may be moved: those of the MOVABLE kinds
-export const MOVABLE_DEFS = MOVABLE.flatMap(k => DEFS[k])
+// The shell's pieces (GĐ3 Task 8): movable by the shell's edits rather than the move test's (+2, +1) cells. The doors
+// and what hangs on the walls are put up, moved along the walls and taken down by web/layout-ops-shell.js (addDoor,
+// addMount, moveMount, removeItems: tests/layout-ops-shell.test.mjs); the stairs, the partition and the zone sign
+// stand on cells, edited by the shell's tools (GĐ3 Tasks 13-15; the stairs' place is in the island's bake key).
+export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'wall.window-wide',
+  'wall.window-small', 'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'stairs', 'partition',
+  'sign.zone']
+// the definitions that may be moved: those of the MOVABLE kinds, and the shell's
+export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS]

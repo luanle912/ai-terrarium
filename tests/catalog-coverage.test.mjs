@@ -55,6 +55,7 @@ const NOT_PLACED_TODAY = Object.fromEntries([
   'door.plain', 'door.glass', 'wall.window-wide', 'table.dining', 'table.pantry', 'rug', 'lamp.desk', 'sign.zone',
   'bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'partition', 'plants', 'wall.decor',
 ].map(id => [id, NEW]))
+NOT_PLACED_TODAY['wall.window-small'] = 'new in GĐ3 (Task 8, C2): the one-edge window the user puts up on a wall'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>

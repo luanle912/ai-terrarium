@@ -312,6 +312,14 @@ function bakesJob() {
   frame()
   out.rezone = n.bake
   out.rezoneDiffers = o.islandCache.img.rec.digest() !== before
+  n.bake = 0
+  // GĐ3 Task 8: the stairs are movable, and lie in the bake: a flight moved a cell along the office, baked once
+  const stairs = structuredClone(rezoned)
+  stairs.items.find(it => it.id === 'stairs.east').y += 1
+  use(stairs)
+  frame()
+  frame()
+  out.stairs = n.bake
   // C23: no image yet
   const G = { ...o.walkState.G, bake: null }
   let threw = null
@@ -481,6 +489,7 @@ if (isMainThread) {
     assert.equal(r.paint, 1, 'an aisle (the floor\'s paint) moved: baked once')
     assert.equal(r.rezone, 1, "a work zone's desks taken away: baked once")
     assert.ok(r.rezoneDiffers, 'and its cells are drawn otherwise (a corridor now)')
+    assert.equal(r.stairs, 1, 'a flight of stairs moved: baked once')
     assert.equal(r.rimWithout, null)
   })
 

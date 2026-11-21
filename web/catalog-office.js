@@ -54,9 +54,10 @@ export const OFFICE_DEFS = [
     label: 'shelf',
     asset: 'office.shelf',
   }),
-  // wall-mounted: they take no floor, so they block nothing
+  // wall-mounted: they take no floor, so they block nothing; moved along the walls (web/layout-ops-shell.js)
   office({
     id: 'clock',
+    movable: true,
     max: 4,
     layer: 'mount',
     block: 'none',
@@ -69,6 +70,7 @@ export const OFFICE_DEFS = [
   // the usage board: 78 px along the left wall from y 4.9 toward the back corner, 48 px tall, its foot 50 px up
   office({
     id: 'usage-board',
+    movable: true,
     max: 1,
     size: [1, 5],
     mask: ['#', '#', '#', '#', '#'],
@@ -83,6 +85,7 @@ export const OFFICE_DEFS = [
   // a window on the back wall: the sill runs 2.55 tiles from 0.2 past its x
   office({
     id: 'wall.window',
+    movable: true,
     max: 8,
     size: [3, 1],
     mask: ['###'],
@@ -97,6 +100,7 @@ export const OFFICE_DEFS = [
   // the EXIT door on the left wall: the kit stands at y 5.5, the leaf and the mat cover the next two rows
   office({
     id: 'door.exit',
+    movable: true,
     max: 1,
     size: [1, 3],
     mask: ['#', '#', '#'],
@@ -133,6 +137,7 @@ export const OFFICE_DEFS = [
   // two cells its L leaves are in front of them both ways round, so people walk them (holes: 'front')
   office({
     id: 'partition',
+    movable: true,
     max: 8,
     size: [3, 2],
     mask: ['###', '..#'],
@@ -154,6 +159,7 @@ export const OFFICE_DEFS = [
   // the poster, the square clock and an EXIT sign along the back wall
   office({
     id: 'wall.decor',
+    movable: true,
     max: 4,
     size: [5, 1],
     mask: ['#####'],
@@ -191,6 +197,6 @@ export const OFFICE_DEFS = [
     asset: 'office.desk-lamp',
   }),
   // a zone's name sign on a post, in the zone's colour (its project's, phase 3)
-  office({ id: 'sign.zone', max: 8, ground: 'both', height: 28, asset: 'office.zone-sign' }),
+  office({ id: 'sign.zone', max: 8, movable: true, ground: 'both', height: 28, asset: 'office.zone-sign' }),
 ];
 Catalog.register(OFFICE_DEFS);

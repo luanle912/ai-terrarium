@@ -1,8 +1,9 @@
 // The catalogue's build group: what the user builds into the walls from phase 3 on
-// (docs/specs/2026-11-20-island-builder-design.md §2, §4.3): the plain and the glass door, the wide window; and the
-// fixed pieces of today's two walls and floor made items (GĐ3 Task 6, so nothing of the shell's look is hard-coded):
-// the left wall's two glass ledges and its row of books, the aisles' dashed lines (with the look's runner) and a word
-// painted on the floor. Floors and walls are no definitions: a floor is a region and a wall a run of edges in the
+// (docs/specs/2026-11-20-island-builder-design.md §2, §4.3): the plain and the glass door, the wide and the small
+// window (movable: put up, moved and taken down along the walls, web/layout-ops-shell.js); and the fixed pieces of
+// today's two walls and floor made items (GĐ3 Task 6, so nothing of the shell's look is hard-coded): the left wall's
+// two glass ledges and its row of books, the aisles' dashed lines (with the look's runner) and a word painted on the
+// floor. Floors and walls are no definitions: a floor is a region and a wall a run of edges in the
 // layout, each with a style (Catalog.FLOOR_STYLES, WALL_STYLES, WALL_KINDS and their colour axes FLOOR_COLORS,
 // WALL_COLORS, in web/catalog.js). Today's window (wall.window), the EXIT door (door.exit) and the stairs (stairs) are
 // in catalog-office.js and catalog-outdoor.js. Art: web/build-art.js, web/shell-art.js. A hung piece is mounted on an
@@ -14,8 +15,9 @@
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
-const build = o => item({ group: 'build', ground: 'floor', layer: 'mount', block: 'none', flip: 'kit', ...o });
-const flat = o => build({ layer: 'flat', flip: 'kit', ...o });
+const build = o =>
+  item({ group: 'build', ground: 'floor', layer: 'mount', block: 'none', flip: 'kit', movable: true, ...o });
+const flat = o => build({ layer: 'flat', flip: 'kit', movable: false, ...o });
 export const BUILD_DEFS = [
   // a door in one edge of a wall: a wooden leaf, or a pane in a metal frame
   build({ id: 'door.plain', max: 8, height: 44, mount: [0, 44], label: 'door', asset: 'build.door-plain' }),
@@ -30,6 +32,15 @@ export const BUILD_DEFS = [
     mount: [15, 52],
     label: 'window',
     asset: 'build.window-wide',
+  }),
+  // a window in one edge of a wall (C2, B15), the wide one's frame and sill
+  build({
+    id: 'wall.window-small',
+    max: 8,
+    height: 52,
+    mount: [15, 52],
+    label: 'window',
+    asset: 'build.window-small',
   }),
   // two glass ledges 18 px up, 1.2 and 1.4 cells long with 0.3 between (today's on the left wall)
   build({ id: 'wall.ledges', max: 4, size: [3, 1], mask: ['###'], height: 19, mount: [18, 19], asset: 'build.ledges' }),

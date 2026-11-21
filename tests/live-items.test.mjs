@@ -54,7 +54,10 @@ function afterLoad() {
   const S = loadWeb('office-scene')
   const D = LayoutDefault.make()
   const B0 = LayoutBuild.build(D)
-  defs = Catalog.all().filter(d => d.movable)
+  // (the shell's doors and hung pieces are movable from GĐ3 Task 8 but hang on a wall's edge, never on the lawn:
+  // ShellPaint draws them, tests/shell-paint.test.mjs; the pantry's wall pieces stand on cells and stay here), and the
+  // stairs lie in the island's bake with the floors (shell-paint-bake.js), drawn from the shell's flights
+  defs = Catalog.all().filter(d => d.movable && d.id !== 'stairs' && !(d.layer === 'mount' && d.group !== 'pantry'))
   // free lawn: walkable cells, taken a footprint and the ring round it at a time
   const free = new Set(B0.legacy.LAWN_WALK)
   const cells = [...free].map(k => k.split(',').map(Number)).sort((p, q) => p[1] - q[1] || p[0] - q[0])

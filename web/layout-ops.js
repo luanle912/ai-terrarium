@@ -2,7 +2,8 @@
 // functions, each taking a document (web/layout-schema.js) and returning a new one that shares what it did not change;
 // the document handed in is never touched, so an undo is the document from before (a snapshot). Fast: one pass over
 // the items per edit. Pure: no office-scene, no React, no document; the server may import it.
-//   addItem(doc, { d, x, y, f, c, on, slot })  { doc, id }: a new item, id 'i' + nextId (the next free one). A 'top'
+//   addItem(doc, { d, x, y, f, c, on, slot, at, u })  { doc, id }: a new item, id 'i' + nextId (the next free one).
+//                     A door or a hung piece goes on edge at (LayoutOpsShell.addDoor, addMount; no at: value). A 'top'
 //                     piece (the espresso machine, a desk lamp) stands in a slot of a host, never on a cell: on [host]
 //                     an item whose definition has a surface (not itself on another), slot one of its slots no piece
 //                     holds (left out: the first free one); no host -> top.host, no free slot -> top.full. LayoutBuild
@@ -19,8 +20,8 @@
 //                     slot left out: the first free one; top.host when host has no top, top.full when the slot is
 //                     held (by another piece)
 //   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc
-//   removeItems(doc, ids)         doc: the items and every piece standing on one of them; a movable wall piece
-//                     standing on a cell (pantry.wallcab, pantry.neon) may go, a door or a piece on an edge may not
+//   removeItems(doc, ids)         doc: the items and every piece standing on one of them; a door's opening becomes
+//                     a plain wall again, joined to its neighbours of the same k, st, c (LayoutOpsShell.shutDoors)
 //   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given) with d, f, c and s (set to
 //                     the source's anchor when it had none, so the copy keeps the source's shape), never holiday,
 //                     nudge or hide; the pieces on a copied host are copied onto the copy, at their place on it (as a
@@ -29,13 +30,12 @@
 //   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
-//   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size; nextId
-//                     never goes down
-//   clear(doc)        doc: every item removeItems may remove gone (and the pieces on them); what stays is the
-//                     land's fixed part (doors, pieces on edges, the restroom, the stairs, scenery, blockers), the
-//                     floors, walls, paths, cover and animals: the builder's "clear all", a document Done can save in
-//                     phase 2 (a blank one cannot: its office floors and scenery are the land's until phase 3/4)
-//   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why
+//   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size (the
+//                     land's big scenery and the restroom kept: LayoutDefault.blank; it saves); nextId never goes down
+//   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
+//                     web/layout-ops-shell.js
+//   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why (layout-op-base.js)
+// Moving, flipping, copying or restyling an item on an edge (at) is refused (value): it moves along the walls.
 // Ids are never reused within a document: nextId only grows, and a new id skips any id the document already holds.
 import { Catalog } from './catalog.js';
 import './catalog-office.js';
@@ -48,38 +48,12 @@ import './catalog-build.js';
 import { LayoutDefault } from './layout-default.js';
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutSlots } from './layout-slots.js';
+import { LayoutOpBase } from './layout-op-base.js';
+import { LayoutOpsShell } from './layout-ops-shell.js';
 
-const CODES = Object.freeze({
-  'def.unknown': 'no catalogue definition has this d',
-  'def.fixed': 'the definition is not movable (or not placeable) in this phase',
-  mount: 'wall-mounted pieces and doors are edited with the walls (B7, phase 3)',
-  'event.fixed': "an event's piece stands only on its fixed cell until it is movable",
-  'item.unknown': 'the document has no item with this id',
-  'top.host': 'a top piece stands in a slot of a host with a surface, never on a cell; nothing else stands on another',
-  'top.full': 'the host has no free slot for the piece (or the slot asked for is held)',
-  'top.alone': 'a top piece moves by cells only with its hosts (alone it moves into a slot: moveOn)',
-  'top.split': 'a piece stands on two hosts, one moved and one not',
-  'top.place': 'a top piece in a slot (on + slot, no x, y) has no cell to move by: it moves with its host',
-  range: `a cell outside ±${LayoutSchema.LIMITS.CELL}`,
-  'limit.item': "more of this definition than its max (Catalog.maxOf; LayoutRules' limit.item)",
-  value: 'a value the document cannot hold',
-  'patch.key': 'setItem sets f, c and s only',
-  'reset.kind': "reset is 'default' or 'blank'",
-});
-
-class OpError extends Error {
-  constructor(code, why) {
-    super(`${code}: ${why || CODES[code]}`);
-    this.name = 'OpError';
-    this.code = code;
-  }
-}
-const refuse = (code, why) => {
-  throw new OpError(code, why);
-};
+const { OpError, CODES, refuse, cellOk, freshId, takenIds, overMax } = LayoutOpBase;
 
 const { CELL } = LayoutSchema.LIMITS;
-const cellOk = v => Number.isInteger(v) && Math.abs(v) <= CELL;
 const isDoor = d => typeof d === 'string' && d.startsWith('door.');
 
 // The document's items by id (index into doc.items).
@@ -91,25 +65,20 @@ function itemOf(doc, ix, id) {
 }
 
 // The definition of d, if the editor may place (or remove) it at all: an event's piece passes (addItem checks its
-// place); at, an item's edge: it hangs on a wall.
-function placeDef(d, at) {
-  if (isDoor(d) || at) refuse('mount', `${d} is a door or hangs on an edge`);
+// place). A hung piece or a door is put up on an edge (addItem with at: LayoutOpsShell.addMount, addDoor).
+function placeDef(d) {
   const def = Catalog.get(d);
   if (!def) refuse('def.unknown', `no definition ${d}`);
-  if (def.layer === 'mount') refuse('mount', `${d} hangs on a wall`);
   if (!Catalog.placeable(def) || (!def.movable && !def.event)) refuse('def.fixed', `${d} is not movable`);
   return def;
 }
-// An item the editor may remove: not a door, not on an edge, movable (a wall piece on a cell may go) or an event's.
-function removable(it) {
-  const def = Catalog.get(it.d);
-  if (isDoor(it.d) || it.at) refuse('mount', `${it.id} is a door or hangs on an edge`);
-  if (!def) refuse('def.unknown', `no definition ${it.d}`);
-  if (!Catalog.placeable(def) || (!def.movable && !def.event)) refuse('def.fixed', `${it.d} is not movable`);
-}
-// An item the editor may move, flip, copy or restyle: placeable, movable, not an event's piece.
+// An item the editor may remove: movable (a door, a hung piece, a wall piece on a cell) or an event's.
+const removable = it => placeDef(it.d);
+// An item the editor may move by cells, flip, copy or restyle: placeable, movable, not an event's piece, on no edge
+// (one on an edge moves along the walls: moveMount).
 function editDef(it) {
-  const def = placeDef(it.d, it.at);
+  const def = placeDef(it.d);
+  if (it.at) refuse('value', `${it.id} hangs on edge ${it.at}: it moves by moveMount`);
   if (def.event) refuse('event.fixed', `${it.id} is ${it.d}`);
   return def;
 }
@@ -128,15 +97,6 @@ function flipOf(def, f) {
   if (f && def.flip === 'none') refuse('value', `${def.id} does not flip`);
   return f;
 }
-
-// The id 'i' + n for the first n from nextId that no item or path holds; and the n after it.
-function freshId(doc, taken, from) {
-  let n = Number.isInteger(from) ? from : Number.isInteger(doc.nextId) ? doc.nextId : 1;
-  while (taken.has('i' + n)) n++;
-  taken.add('i' + n);
-  return ['i' + n, n + 1];
-}
-const takenIds = doc => new Set([...doc.items.map(it => it.id), ...(doc.paths || []).map(p => p.id)]);
 
 // A top piece dx, dy along with its host, keeping its place on it: the host (on[0]) drops its nudge, so the piece's
 // nudge loses the host's; whole cells of it go into x, y (each |nudge| < 1). No slot, no s. A piece in a slot
@@ -176,15 +136,6 @@ function carried(doc, ids, ix) {
   for (const id of group) if (!tops.has(id) && doc.items[ix.get(id)].on) refuse('top.alone', `${id} without its host`);
   tops.forEach(id => group.add(id));
   return { group, tops };
-}
-
-// Refuses (limit.item) when adding the definitions `ds` (one entry per new item) takes one past its max.
-function overMax(doc, ds) {
-  const n = new Map();
-  for (const d of ds) n.set(d, (n.get(d) || 0) + 1);
-  for (const it of doc.items) if (n.has(it.d)) n.set(it.d, n.get(it.d) + 1);
-  for (const [d, k] of n)
-    if (k > Catalog.maxOf(d)) refuse('limit.item', `${k} of ${d}, over its max ${Catalog.maxOf(d)}`);
 }
 
 // The host id h of a top piece: an item whose definition has a surface, standing on nothing itself.
@@ -228,8 +179,13 @@ function addTop(doc, def, { x, y, f, c, on, slot }) {
   return { doc: { ...doc, items: [...doc.items, it], nextId }, id };
 }
 
-function addItem(doc, { d, x, y, f = 0, c, on, slot } = {}) {
+function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   const def = placeDef(d);
+  if (def.layer === 'mount' && LayoutOpsShell.isHung(def)) {
+    if (at === undefined) refuse('value', `${d} hangs on an edge: at`);
+    return isDoor(d) ? LayoutOpsShell.addDoor(doc, { d, at }) : LayoutOpsShell.addMount(doc, { d, at, u });
+  }
+  if (at !== undefined || u !== undefined) refuse('value', `${d} stands on a cell, not on an edge`);
   const it = { id: null, d };
   if (def.layer === 'top') return addTop(doc, def, { x, y, f, c, on, slot });
   if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
@@ -290,10 +246,15 @@ function flipItems(doc, ids) {
 function removeItems(doc, ids) {
   const ix = index(doc),
     gone = new Set(ids);
-  for (const id of ids) removable(itemOf(doc, ix, id));
+  const doors = [];
+  for (const id of ids) {
+    const it = itemOf(doc, ix, id);
+    removable(it);
+    if (isDoor(it.d) && it.at) doors.push(it.at);
+  }
   if (!gone.size) return doc;
   const items = doc.items.filter(it => !gone.has(it.id) && !(Array.isArray(it.on) && it.on.some(h => gone.has(h))));
-  return { ...doc, items };
+  return { ...(doors.length ? LayoutOpsShell.shutDoors(doc, doors) : doc), items };
 }
 
 function duplicate(doc, ids, dx = 1, dy = 1) {
@@ -392,22 +353,6 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
   return { ...doc, critters };
 }
 
-function clear(doc) {
-  const ok = it => {
-    try {
-      removable(it);
-      return true;
-    } catch (e) {
-      if (e instanceof OpError) return false;
-      throw e;
-    }
-  };
-  const gone = new Set(doc.items.filter(ok).map(it => it.id));
-  if (!gone.size) return doc;
-  const items = doc.items.filter(it => !gone.has(it.id) && !(Array.isArray(it.on) && it.on.some(h => gone.has(h))));
-  return { ...doc, items };
-}
-
 // A third argument ({ events }) is taken and left: a user's default never holds an event's pieces (the plan's decision
 // for "back to default"). The default is made once, as JSON (make() takes ~10 ms): every reset parses its own copy.
 let defaultJson = null;
@@ -422,4 +367,4 @@ function reset(doc, kind) {
 
 // prettier-ignore
 export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
-  clear, OpError, CODES };
+  ...LayoutOpsShell, OpError, CODES };

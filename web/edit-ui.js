@@ -210,7 +210,7 @@ function bar(host) {
       ),
       h('span', { style: { flex: '1 1 12px' } }),
       btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), { off: busy }),
-      btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'clear' }), { off: busy }),
+      btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'blank' }), { off: busy }),
     ),
     h('div', { role: 'status', style: { color: colour, fontSize: 11 } }, line),
     h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11 } }, counts(s)),
@@ -253,7 +253,7 @@ const box = (kids, role = 'dialog') =>
 const CONFIRM = {
   cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
-  clear: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
+  blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
 };
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 

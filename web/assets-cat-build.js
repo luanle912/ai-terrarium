@@ -154,6 +154,17 @@ const BUILD = [
       BuildArt.window(ctx, s.PG, edgeAt(view.pick, 0), 4, view.env.theme);
     },
   }),
+  // the small window: the wide one's frame across one edge (C2)
+  base('build.window-small', () => tr('assets.item.build.window-small'), {
+    def: 'wall.window-small',
+    source: [{ file: ART, fn: 'windowRun' }],
+    axes: [WALL_STYLE, WALL_SIDE],
+    uses: ['light', 'snow'],
+    draw(ctx, view) {
+      const s = wall(ctx, view, 3, 'wall', view.pick.style);
+      BuildArt.window(ctx, s.PG, edgeAt(view.pick, 1), 1, view.env.theme);
+    },
+  }),
   // the shell's fixed pieces made items (GĐ3 Task 6): the ledges and the books on a white wall, the floor's paint
   base('build.ledges', () => tr('assets.item.build.ledges'), {
     def: 'wall.ledges',

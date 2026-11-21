@@ -8,7 +8,7 @@
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
 //   'place', placing: { d, f, c, to, at, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind:
-//   'move' | 'box', from, to, ids, ok, why, top?, d?, at? }, confirm: null | 'default' | 'blank' | 'clear' | 'cancel',
+//   'move' | 'box', from, to, ids, ok, why, top?, d?, at? }, confirm: null | 'default' | 'blank' | 'cancel',
 //   view: { grid, light }, dirty, status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild,
 //   fits }
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
@@ -38,7 +38,6 @@
 //   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
-//   reset { how: 'clear' }  asks; confirmYes: LayoutOps.clear (every piece the editor may remove), a command
 // A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
 // whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
 // built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
@@ -273,13 +272,15 @@ function flip(s) {
   return s.sel.length ? commit(s, doc => LayoutOps.flipItems(doc, s.sel)) : s;
 }
 
+// The questions reset asks (anything else is no question).
+const ASKS = new Set(['default', 'blank', 'cancel']);
 function confirmYes(s) {
   const how = s.confirm;
-  if (how === 'default' || how === 'blank' || how === 'clear')
+  if (how === 'default' || how === 'blank')
     return {
       ...commit(
         { ...s, tool: 'select', placing: null },
-        doc => (how === 'clear' ? LayoutOps.clear(doc) : LayoutOps.reset(doc, how)),
+        doc => LayoutOps.reset(doc, how),
         () => [],
       ),
       confirm: null,
@@ -344,7 +345,7 @@ function reduce(s, a) {
     case 'esc':
       return esc(s);
     case 'reset':
-      return { ...s, confirm: a.how, drag: null };
+      return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':
       return confirmYes(s);
     case 'confirmNo':

@@ -1,8 +1,7 @@
 // The builder's inventory and item panel (web/edit-inventory.js, web/edit-props.js, GĐ2 Task 15), with a fake h()
 // that keeps the element tree: the groups (the event's only while it is on or the document holds one of its pieces),
 // each item's count over its max, an item greyed with the limit that stops it, the panel's flip and colours. Also the
-// "clear" of the toolbar (EditState confirm 'clear': every piece the editor may remove gone, the land's fixed parts
-// kept, one undoable command).
+// "clear all" of the toolbar (EditState confirm 'blank': LayoutOps.reset to the blank island, one undoable command).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -127,25 +126,27 @@ test('the item panel: a tree cannot flip; a desk has colour swatches, the first 
   assert.equal(EditProps.model(two).kind, 'many')
 })
 
-test("clear: every piece the editor may remove gone, the land's fixed parts kept; one command, undone", () => {
+// GĐ3 Task 8 (C11): Clear all is reset 'blank' (LayoutOps.clear and the 'clear' question are gone): the island down to
+// its land, the big scenery and the restroom kept, a document that saves.
+test("clear all: the island blank but for the land's scenery and the restroom; one command, undone", () => {
   const rebuild = (doc, prev) => {
     const built = LayoutBuild.build(doc, { events: [], own: true, prev: prev ? prev.built : null })
     return { built, issues: LayoutRules.check(doc, built, {}) }
   }
   let s = EditState.init({ base: DEFAULT, baseRev: 0, rebuild })
-  s = EditState.reduce(s, { type: 'reset', how: 'clear' })
-  assert.equal(s.confirm, 'clear')
+  assert.equal(EditState.reduce(s, { type: 'reset', how: 'clear' }), s, "no 'clear' question any more")
+  s = EditState.reduce(s, { type: 'reset', how: 'blank' })
+  assert.equal(s.confirm, 'blank')
   assert.equal(s.draft, DEFAULT, 'only asked')
   s = EditState.reduce(s, { type: 'confirmYes' })
   assert.equal(s.status, null)
   assert.equal(s.past.length, 1)
   const left = s.draft.items.map(it => it.d)
-  assert.ok(!left.includes('desk') && !left.includes('tree') && !left.includes('bench'))
-  assert.ok(left.includes('block.restroom'), 'the restroom is fixed in phase 2')
-  assert.ok(left.includes('door.exit') && left.includes('stairs'))
-  assert.deepEqual(s.draft.floors, DEFAULT.floors)
+  assert.ok(!left.includes('desk') && !left.includes('tree') && !left.includes('bench') && !left.includes('stairs'))
+  assert.ok(left.includes('block.restroom') && left.includes('scenery.lake.l'))
+  assert.deepEqual([s.draft.floors, s.draft.walls], [[], []])
   assert.equal(s.issues.filter(q => q.cls !== 'warn').length, 0, 'nothing in the way of Done')
-  assert.deepEqual(LayoutOps.clear(s.draft), s.draft, 'nothing more to clear')
+  assert.equal(LayoutOps.clear, undefined)
   s = EditState.reduce(s, { type: 'undo' })
   assert.equal(s.draft, DEFAULT)
 })

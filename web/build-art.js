@@ -359,12 +359,13 @@ function stairs(ctx, P, edge, th, o = NONE) {
   }
 }
 
-// The catalogue's painters (web/item-paint.js): a door or the wide window on the anchor cell's north edge (the back
-// wall), on its west edge (the left wall) when flipped, in the theme of the moment (K.G.th).
+// The catalogue's painters (web/item-paint.js): a door, the wide or the small window on the anchor cell's north edge
+// (the back wall), on its west edge (the left wall) when flipped, in the theme of the moment (K.G.th).
 const DOOR_STYLE = { 'door.plain': 'plain', 'door.glass': 'glass' };
 const edgeFor = inst => (inst.flip ? '0,0,w' : '0,0,n');
 for (const id of Object.keys(DOOR_STYLE))
   ItemPaint.register(id, (K, inst) => door(K.ctx, K.PG, edgeFor(inst), DOOR_STYLE[id], K.G.th));
 ItemPaint.register('wall.window-wide', (K, inst) => windowRun(K.ctx, K.PG, edgeFor(inst), 4, K.G.th));
+ItemPaint.register('wall.window-small', (K, inst) => windowRun(K.ctx, K.PG, edgeFor(inst), 1, K.G.th));
 
 export const BuildArt = { floorTile, pathTile, wallRun, door, window: windowRun, stairs, WALL_Z, FLOOR_Z, KIND_Z, WT };

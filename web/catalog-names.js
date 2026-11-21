@@ -70,6 +70,7 @@ const NAME = {
   'door.plain': () => tr('catalog.door.plain'),
   'door.glass': () => tr('catalog.door.glass'),
   'wall.window-wide': () => tr('catalog.wall.window-wide'),
+  'wall.window-small': () => tr('catalog.wall.window-small'),
   'wall.ledges': () => tr('catalog.wall.ledges'),
   'wall.books': () => tr('catalog.wall.books'),
   'floor.aisle': () => tr('catalog.floor.aisle'),
