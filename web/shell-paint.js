@@ -547,7 +547,7 @@ mixin(
       const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, host: this, built: null });
       o.band[0] = c0;
       o.band[1] = c1;
-      o.hide = !!(this.view && this.view.hideWalls);
+      o.hide = !!(this.building && this.edit && this.edit.view.hideWalls);
       o.built = built;
       ShellPaint.strip(G, s, o);
     }

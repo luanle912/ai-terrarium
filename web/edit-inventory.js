@@ -2,15 +2,18 @@
 // group, each piece with its picture, its name and how many the island holds over its max (Catalog.maxOf); a piece
 // greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off. React elements
 // through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
-//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, block, and event while the
-//                     event is on or the document holds one of its pieces; cell = { def, group, n, max, off, why,
-//                     note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue that
-//                     greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the line
-//                     a place with people's or animals' life says (it works only where it is placed)
-//                     Only movable, placeable pieces the editor puts down: no wall piece (phase 3). A counter-top
-//                     piece (layer 'top': the espresso machine, the desk lamp) goes into a free slot of a table, a
-//                     counter or a shelf, its note says so. An event's pieces (the big tree, the church) are the
-//                     event group's; they stand only on their own cell, so a click puts one there.
+//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, build, block, and event
+//                     while the event is on or the document holds one of its pieces; cell = { def, group, n, max, off,
+//                     why, note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue
+//                     that greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the
+//                     line a place with people's or animals' life says (it works only where it is placed). Only
+//                     movable, placeable pieces the editor puts down. The build group (GĐ3 Task 15, BUILD in its order)
+//                     holds what goes into or onto the shell: the doors, the windows of three sizes, the pieces hung on
+//                     the walls (put up on the edge under the pointer, web/edit-tools.js), the bookshelf, the stairs
+//                     and the zone sign; no other hung piece is offered. A counter-top piece (layer 'top': the espresso
+//                     machine, the desk lamp) goes into a free slot of a table, a counter or a shelf, its note says so.
+//                     An event's pieces (the big tree, the church) are the event group's; they stand only on their own
+//                     cell, so a click puts one there.
 //   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
 //   EditInventory.panel(host)  the panel while building: the group tabs, the cells, the notes; the same element
 //                     while nothing it shows changed (React then leaves it alone: no render per pointer move)
@@ -26,11 +29,17 @@ import { EditText } from './edit-text.js';
 import { EditThumb } from './edit-thumb.js';
 import { h } from './office-scene.js';
 
-const GROUPS = ['office', 'pantry', 'outdoor', 'block', 'event'];
+const GROUPS = ['office', 'pantry', 'outdoor', 'build', 'block', 'event'];
+// the build group, in this order (taken out of their catalogue groups)
+const BUILD = Object.freeze([
+  ...['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide'],
+  ...['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf', 'stairs', 'sign.zone'],
+]);
 const GROUP_NAME = {
   office: () => tr('build.group.office'),
   pantry: () => tr('build.group.pantry'),
   outdoor: () => tr('build.group.outdoor'),
+  build: () => tr('build.group.build'),
   block: () => tr('build.group.block'),
   event: () => tr('build.group.event'),
 };
@@ -42,7 +51,14 @@ const NOTE = {
   'block.kennel': () => tr('build.place.kennel'),
   'lamp.desk': () => tr('build.place.desk'),
 };
-const noteOf = def => (NOTE[def.id] ? NOTE[def.id]() : def.layer === 'top' ? tr('build.place.top') : null);
+const noteOf = def =>
+  NOTE[def.id]
+    ? NOTE[def.id]()
+    : def.layer === 'top'
+      ? tr('build.place.top')
+      : def.layer === 'mount'
+        ? tr('build.place.wall')
+        : null;
 const CELL_W = 72,
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
@@ -51,8 +67,12 @@ let byGroup = null;
 function defs() {
   if (byGroup) return byGroup;
   byGroup = new Map(GROUPS.map(g => [g, []]));
+  for (const id of BUILD) {
+    const d = Catalog.get(id);
+    if (d && Catalog.placeable(d) && d.movable) byGroup.get('build').push(d);
+  }
   for (const d of Catalog.all()) {
-    if (!Catalog.placeable(d) || !(d.movable || d.event) || d.layer === 'mount') continue;
+    if (!Catalog.placeable(d) || !(d.movable || d.event) || d.layer === 'mount' || BUILD.includes(d.id)) continue;
     const g = d.event ? 'event' : d.group;
     if (byGroup.has(g)) byGroup.get(g).push(d);
   }
@@ -84,6 +104,7 @@ function groups({ doc, events = [] }) {
   const out = [];
   for (const [id, list] of defs()) {
     if (id === 'event' && !held && !list.some(d => events.includes(d.event))) continue;
+    if (!list.length) continue;
     const items = list.map(def => {
       const n = per.get(def.id) || 0,
         why = whyOff(def, n, counts, events);
@@ -223,7 +244,7 @@ function panel(host) {
   }
   const el = h(
     'div',
-    { role: 'region', 'aria-label': lang, style: PANEL },
+    { role: 'region', 'aria-label': lang, 'data-section': 'inventory', style: PANEL },
     h('strong', { style: { color: '#ffd166' } }, lang),
     h(
       'div',
@@ -234,6 +255,7 @@ function panel(host) {
           {
             key: q.id,
             role: 'tab',
+            'data-group': q.id,
             'aria-selected': q.id === tab,
             className: 'btn' + (q.id === tab ? ' btn-active' : ''),
             style: { padding: '2px 6px', fontSize: 11 },
@@ -262,4 +284,4 @@ function panel(host) {
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, GROUPS, CELL_W, WIDTH };
+export const EditInventory = { groups, grid, panel, GROUPS, BUILD, CELL_W, WIDTH };

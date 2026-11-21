@@ -88,10 +88,13 @@ function nearestCell(L, x, y) {
   return best;
 }
 
-// A free desk for someone who lost theirs or stood: one in the zone theirs was in, else by the usual rule
-// (freeDeskFor: their department's zone, a zone nobody holds, any); -1 for none.
+// A free desk for someone who lost theirs or stood: one in a zone the document gives their project (GĐ3 Task 15: a
+// zone's number is the old scene's, so a new layout's zones are another numbering), else one in the zone theirs was
+// in, else by the usual rule (freeDeskFor: their department's zone, a zone nobody holds, any); -1 for none.
 function deskAgain(o, a, zone) {
-  const used = new Set(o.agents.filter(x => !x.gone).map(x => x.desk));
+  const used = new Set(o.agents.filter(x => !x.gone).map(x => x.desk)),
+    mine = o.freeDeskFor(a.dept);
+  if (mine >= 0 && o.zoneProject(DESKS[mine].zone) === a.dept) return mine;
   if (zone != null && zone >= 0)
     for (let i = 0; i < DESKS.length; i++) if (!used.has(i) && DESKS[i].zone === zone) return i;
   return o.freeDeskFor(a.dept);

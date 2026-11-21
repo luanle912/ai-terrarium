@@ -7,9 +7,12 @@
 // builder state is read (web/office-build.js: host.edit, buildAsk, buildIssues, buildNote, buildBusy, buildSaving),
 // never kept here.
 //   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building)
-//   EditUi.bar(host)       the toolbar and its status line, while building
+//   EditUi.bar(host)       the toolbar and its status line, while building; the shell tools and their options are
+//                          sections of their own (web/edit-shell-ui.js); its buttons carry data-action (undo, redo,
+//                          cancel, done, grid, light, reset-default, clear)
 //   EditUi.panels(host)    the inventory and the item panel, while building
-//   EditUi.dialog(host)    the question or the list open now, or null
+//   EditUi.dialog(host)    the question or the list open now, or null (data-section "dialog", data-dialog its kind;
+//                          the server's newer revision at Done: keep mine / take theirs, data-action keep / theirs)
 //   EditUi.note(host)      the last note (NOTE_MS), or null
 //   EditUi.issueText(q)    an issue of web/layout-rules.js as one line of the language shown (web/edit-text.js)
 import { tr } from './i18n.js';
@@ -20,6 +23,7 @@ import { LayoutRules } from './layout-rules.js';
 import { EditText } from './edit-text.js';
 import { EditInventory } from './edit-inventory.js';
 import { EditProps } from './edit-props.js';
+import { EditShellUi } from './edit-shell-ui.js';
 
 const NOTE_MS = 10000;
 
@@ -27,6 +31,7 @@ const NOTE_MS = 10000;
 // (GET /api/layout notice, web/layout-sync.js onNotice) too.
 const NOTE_TEXT = {
   'build.saveFailed': () => tr('build.saveFailed'),
+  'build.behind': () => tr('build.behind'),
   'build.draftRefused': () => tr('build.draftRefused'),
   'build.tooBig': a => tr('build.tooBig', { kb: String((a && a.kb) ?? '') }),
   'build.conflict': () => tr('build.conflict'),
@@ -54,10 +59,11 @@ const PANEL = {
   fontSize: 12,
   boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
 };
-const btn = (label, onClick, { accent = false, off = false, title, active = false } = {}) =>
+const btn = (label, onClick, { accent = false, off = false, title, active = false, act } = {}) =>
   h(
     'button',
     {
+      'data-action': act,
       className: 'btn' + (accent ? ' btn-accent' : '') + (active ? ' btn-active' : ''),
       disabled: off,
       title,
@@ -74,6 +80,7 @@ function button(host) {
     'button',
     {
       className: 'btn',
+      'data-action': 'build',
       title: tr('build.title'),
       disabled: !!host.buildOpening,
       style: { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
@@ -91,6 +98,7 @@ function statusOf(host) {
     p = s.tool === 'place' ? s.placing : null;
   if (g && g.kind === 'move' && !g.ok && g.why) return [issueText(g.why), '#ff8b8f'];
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), '#ff8b8f'];
+  if (s.status && s.status.code === 'zone.cell') return [tr('build.zone.noDesk'), '#ffd166'];
   if (s.status) return [s.status.issue ? issueText(s.status.issue) : tr('build.refused'), '#ff8b8f'];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
   if (p) {
@@ -159,6 +167,7 @@ function bar(host) {
     'div',
     {
       role: 'toolbar',
+      'data-section': 'bar',
       'aria-label': tr('build.paused'),
       style: {
         ...PANEL,
@@ -181,11 +190,16 @@ function bar(host) {
       'div',
       { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
       h('strong', { style: { color: '#ffd166', marginRight: 6, whiteSpace: 'nowrap' } }, tr('build.paused')),
-      btn(tr('build.undo'), () => host.buildDo({ type: 'undo' }), { off: busy || !s.past.length, title: 'Ctrl+Z' }),
-      btn(tr('build.redo'), () => host.buildDo({ type: 'redo' }), { off: busy || !s.future.length }),
+      btn(tr('build.undo'), () => host.buildDo({ type: 'undo' }), {
+        off: busy || !s.past.length,
+        title: 'Ctrl+Z',
+        act: 'undo',
+      }),
+      btn(tr('build.redo'), () => host.buildDo({ type: 'redo' }), { off: busy || !s.future.length, act: 'redo' }),
       h('span', { style: { flex: '1 1 12px' } }),
-      btn(tr('build.cancel'), () => host.leaveBuild('cancel'), { off: busy }),
+      btn(tr('build.cancel'), () => host.leaveBuild('cancel'), { off: busy, act: 'cancel' }),
       btn(tr('build.done'), () => host.leaveBuild('done'), {
+        act: 'done',
         accent: true,
         off: busy || blocked,
         title: blocked ? tr('build.pending', { n: String(open.length) }) : undefined,
@@ -196,6 +210,7 @@ function bar(host) {
       { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
       btn(tr('build.grid'), () => host.buildDo({ type: 'view', patch: { grid: !s.view.grid } }), {
         active: s.view.grid,
+        act: 'grid',
       }),
       h(
         'span',
@@ -204,14 +219,22 @@ function bar(host) {
           h(
             'span',
             { key: k },
-            btn(name(), () => host.buildDo({ type: 'view', patch: { light: k } }), { active: s.view.light === k }),
+            btn(name(), () => host.buildDo({ type: 'view', patch: { light: k } }), {
+              active: s.view.light === k,
+              act: 'light-' + k,
+            }),
           ),
         ),
       ),
       h('span', { style: { flex: '1 1 12px' } }),
-      btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), { off: busy }),
-      btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'blank' }), { off: busy }),
+      btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), {
+        off: busy,
+        act: 'reset-default',
+      }),
+      btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'blank' }), { off: busy, act: 'clear' }),
     ),
+    EditShellUi.tools(host),
+    EditShellUi.options(host),
     h('div', { role: 'status', style: { color: colour, fontSize: 11 } }, line),
     h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 11 } }, counts(s)),
     blocked ? openList(host, open) : null,
@@ -225,11 +248,13 @@ function panels(host) {
   return [h('div', { key: 'inv' }, EditInventory.panel(host)), h('div', { key: 'props' }, EditProps.panel(host))];
 }
 
-const box = (kids, role = 'dialog') =>
+const box = (kids, kind, role = 'dialog') =>
   h(
     'div',
     {
       role,
+      'data-section': 'dialog',
+      'data-dialog': kind,
       style: {
         ...PANEL,
         zIndex: 101,
@@ -259,40 +284,62 @@ const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyCon
 
 function dialog(host) {
   const ask = host.buildAsk;
+  // the server's newer revision at Done (C16): whose wins
+  if (ask && ask.kind === 'conflict')
+    return box(
+      [
+        h('strong', null, tr('build.conflict.title')),
+        h('span', null, tr('build.conflict.ask')),
+        row(
+          btn(tr('build.conflict.theirs'), () => host.buildAnswer('theirs'), { act: 'theirs' }),
+          btn(tr('build.conflict.keep'), () => host.buildAnswer('keep'), { accent: true, act: 'keep' }),
+        ),
+      ],
+      'conflict',
+    );
   if (ask)
-    return box([
-      h('span', null, ask.kind === 'takeDone' ? tr('build.lock.takeDone') : tr('build.lock.take')),
-      row(
-        btn(tr('build.lock.no'), () => host.buildAnswer(false)),
-        btn(tr('build.lock.yes'), () => host.buildAnswer(true), { accent: true }),
-      ),
-    ]);
+    return box(
+      [
+        h('span', null, ask.kind === 'takeDone' ? tr('build.lock.takeDone') : tr('build.lock.take')),
+        row(
+          btn(tr('build.lock.no'), () => host.buildAnswer(false), { act: 'lock-no' }),
+          btn(tr('build.lock.yes'), () => host.buildAnswer(true), { accent: true, act: 'lock-yes' }),
+        ),
+      ],
+      ask.kind,
+    );
   const s = host.edit,
     q = host.building && s && CONFIRM[s.confirm];
   if (q)
-    return box([
-      h('span', null, q[0]()),
-      row(
-        btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' })),
-        btn(q[1](), () => host.buildDo({ type: 'confirmYes' }), { accent: true }),
-      ),
-    ]);
+    return box(
+      [
+        h('span', null, q[0]()),
+        row(
+          btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' }), { act: 'confirm-no' }),
+          btn(q[1](), () => host.buildDo({ type: 'confirmYes' }), { accent: true, act: 'confirm-yes' }),
+        ),
+      ],
+      'confirm-' + s.confirm,
+    );
   const list = host.buildIssues;
   if (host.building && list)
-    return box([
-      h('strong', null, tr('build.issues.title')),
-      h(
-        'ul',
-        { style: { margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 } },
-        list.slice(0, 12).map((q, i) => h('li', { key: i }, issueText(q))),
-      ),
-      row(
-        btn(tr('build.issues.close'), () => {
-          host.buildIssues = null;
-          host.buildUi(true);
-        }),
-      ),
-    ]);
+    return box(
+      [
+        h('strong', null, tr('build.issues.title')),
+        h(
+          'ul',
+          { style: { margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 } },
+          list.slice(0, 12).map((q, i) => h('li', { key: i }, issueText(q))),
+        ),
+        row(
+          btn(tr('build.issues.close'), () => {
+            host.buildIssues = null;
+            host.buildUi(true);
+          }),
+        ),
+      ],
+      'issues',
+    );
   return null;
 }
 
@@ -303,6 +350,8 @@ function note(host) {
     'div',
     {
       role: 'status',
+      'data-section': 'note',
+      'data-note': n.key,
       style: {
         ...PANEL,
         // while building: under the island, clear of the toolbar and the panels

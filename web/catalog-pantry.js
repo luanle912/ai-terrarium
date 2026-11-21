@@ -110,7 +110,8 @@ export const PANTRY_DEFS = [
     layer: 'mount',
     ...free,
     height: 54,
-    mount: [40, 54],
+    // its band from the tube's foot (32.5 px) to the sign's top, so the tube is picked too (GĐ3 Task 15)
+    mount: [32, 54],
     onCells: true,
   }),
 

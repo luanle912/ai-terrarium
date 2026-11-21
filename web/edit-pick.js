@@ -163,8 +163,8 @@ const fixedOf = def => (Catalog.placeable(def) && (def.movable || def.event) ? 0
 // The box an item is picked by: its footprint (nudge along) from its base up def.height, as drawn. A piece hung on a
 // wall (layer mount; its node a line along its strip) is drawn high on the wall, standing a little off it: half a cell
 // deep, over the band its def.mount says it takes and 4 px over it (GĐ3 Task 14b: the clock's 33-55 where its face is,
-// a window's 15-56, a door's 0-48; the wall cabinet's sprite, 38-51.5, in its 30-54; the neon sign's tube, 32.5-40,
-// under its 40-58), or with no mount from 0.6 of its height to 4 px over it. A
+// a window's 15-56, a door's 0-48; the wall cabinet's sprite, 38-51.5, in its 30-54; the neon sign, its tube
+// 32.5-40 too, in its 32-58), or with no mount from 0.6 of its height to 4 px over it. A
 // ceiling piece (the pendant) is picked by its shade only, round light.z (else just under its height), so it does not
 // cover what stands under it. A hung piece's base is its wall's floor (shell.edgeLv: the higher cell beside its edge,
 // as ShellPaint draws it, GĐ3 Task 14b), not the cell its node starts at (on a south or east wall, the lawn).

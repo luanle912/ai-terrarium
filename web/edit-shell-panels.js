@@ -1,0 +1,140 @@
+// The builder's building and zone panels (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 15), shown in the
+// item panel's place (web/edit-props.js) when nothing is selected:
+//   - the building panel, with Select or Floor, over a floor cell: the building under the pointer (BuildShell's
+//     buildings), its area in cells, a Raised floor switch (its level: EditTools level, LayoutOps.setLevel), its
+//     flights of stairs and its doors;
+//   - the zone panel, with Zone: the zone clicked (zonePick), its project chosen from the folder names of the sessions
+//     on the island now and the projects the document already gives a zone (so one can be kept or taken off with no
+//     session open), and "Unassign"; over a zone with no desk, "No desk in this zone yet".
+// Each is a section of its own (data-section "building" / "zone"); its controls carry data-action="raised" and
+// data-project (the name; "" unassigns).
+//   EditShellPanels.focus(state) -> the building (Select, Floor) or the zone (Zone) under the pointer, -1 none: what
+//                     the toolbar's render key holds (web/office-build.js buildUi), so the panel follows the pointer
+//                     from one building to the next and renders no more often. O(1), allocates nothing.
+//   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors }   (lv -1: of both levels)
+//   EditShellPanels.zone(state, projects) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list }
+//   EditShellPanels.projects(host) -> string[]: the sessions' project names (their departments: the folder of their
+//                     cwd, web/office-agents.js addAgent) and the document's, sorted, each once
+//   EditShellPanels.panel(host, style) -> the panel, or null (the animals' panel then); the same element while what
+//                     it shows is the same
+import { tr } from './i18n.js';
+import { h } from './office-scene.js';
+
+const tileOf = s => (s.hover && s.hover.tile) || null;
+function focus(s) {
+  const b = s.built,
+    t = tileOf(s);
+  if (!b) return -1;
+  if (s.tool === 'zone') {
+    if (s.zonePick) return s.zonePick.zone;
+    return t && b.zoneAt ? b.zoneAt(t.x, t.y) : -1;
+  }
+  if ((s.tool !== 'select' && s.tool !== 'floor') || s.sel.length || !t || !b.shell || !b.grid) return -1;
+  const i = b.grid.idx(t.x, t.y);
+  return i < 0 ? -1 : b.shell.bld[i];
+}
+
+function building(s) {
+  if (s.tool === 'zone') return null;
+  const k = focus(s),
+    B = k >= 0 ? s.built.shell.buildings[k] : null;
+  if (!B) return null;
+  return { k, area: B.cells.length, lv: B.lv, stairs: B.stairs.length, doors: B.doors.length };
+}
+
+function zone(s, projects = []) {
+  if (s.tool !== 'zone') return null;
+  const k = focus(s),
+    z = k >= 0 && s.built.zones ? s.built.zones[k] : null;
+  if (!z) return { k: -1, kind: 'none', project: null, pick: false, list: [] };
+  if (!z.work) return { k, kind: 'empty', project: null, pick: false, list: [] };
+  const pick = !!s.zonePick && s.zonePick.zone === k;
+  return { k, kind: 'work', project: z.project ?? null, pick, list: pick ? projects : [] };
+}
+
+function projects(host) {
+  const out = new Set(),
+    s = host.edit;
+  for (const a of host.agents || []) if (a && !a.gone && !a.leaving && !a.parent && a.dept) out.add(a.dept);
+  for (const z of (s && s.draft && s.draft.zones) || []) if (z && typeof z.project === 'string') out.add(z.project);
+  return [...out].sort();
+}
+
+const line = (text, key, extra = {}) => h('div', { key, style: { fontSize: 11, ...extra } }, text);
+function buildingBody(host, m) {
+  const raised = m.lv === 1;
+  return [
+    h('div', { key: 't', style: { fontSize: 10, color: '#ffd166' } }, tr('build.building')),
+    line(tr('build.building.area', { n: String(m.area) }), 'a'),
+    h(
+      'label',
+      { key: 'r', style: { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 11 } },
+      h('input', {
+        type: 'checkbox',
+        checked: raised,
+        'data-action': 'raised',
+        onChange: () => host.buildDo({ type: 'level', lv: raised ? 0 : 1 }),
+      }),
+      tr('build.building.raised'),
+    ),
+    line(tr('build.building.stairs', { n: String(m.stairs) }), 's'),
+    line(tr('build.building.doors', { n: String(m.doors) }), 'd'),
+  ];
+}
+function zoneBody(host, m) {
+  const out = [h('div', { key: 't', style: { fontSize: 10, color: '#ffd166' } }, tr('build.zone'))];
+  if (m.kind === 'none') return [...out, line(tr('build.zone.hint'), 'h', { color: 'var(--muted)' })];
+  if (m.kind === 'empty') return [...out, line(tr('build.zone.noDesk'), 'e', { color: '#ffd166' })];
+  out.push(line(m.project ? tr('build.zone.project', { name: m.project }) : tr('build.zone.unassigned'), 'p'));
+  if (!m.pick) return [...out, line(tr('build.zone.pick'), 'h', { color: 'var(--muted)' })];
+  const opt = (name, key, on) =>
+    h(
+      'button',
+      {
+        key,
+        className: 'btn' + (on ? ' btn-active' : ''),
+        'aria-pressed': on,
+        'data-project': name ?? '',
+        onClick: () => host.buildDo({ type: 'zone', project: name }),
+        style: { padding: '3px 8px', fontSize: 11, textAlign: 'left', overflowWrap: 'anywhere' },
+      },
+      name ?? tr('build.zone.unassign'),
+    );
+  if (!m.list.length) out.push(line(tr('build.zone.noProjects'), 'n', { color: 'var(--muted)' }));
+  out.push(
+    h(
+      'div',
+      { key: 'l', style: { display: 'flex', flexDirection: 'column', gap: 3 } },
+      m.list.map(p => opt(p, 'p:' + p, p === m.project)),
+      opt(null, 'none', m.project == null),
+    ),
+  );
+  return out;
+}
+
+function panel(host, style) {
+  const s = host.edit;
+  if (!s || s.sel.length) return null;
+  const isZone = s.tool === 'zone';
+  if (!isZone && focus(s) < 0) return null;
+  const list = isZone ? projects(host) : null,
+    m = isZone ? zone(s, list) : building(s),
+    key = JSON.stringify(m),
+    lang = tr('build.zone') + tr('build.building'),
+    c = host.shellPanelEl;
+  if (c && c.key === key && c.lang === lang) return c.el;
+  const el = h(
+    'div',
+    {
+      role: 'region',
+      'aria-label': isZone ? tr('build.zone') : tr('build.building'),
+      'data-section': isZone ? 'zone' : 'building',
+      style,
+    },
+    ...(isZone ? zoneBody(host, m) : buildingBody(host, m)),
+  );
+  host.shellPanelEl = { key, lang, el };
+  return el;
+}
+
+export const EditShellPanels = { focus, building, zone, projects, panel };

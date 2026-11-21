@@ -171,6 +171,23 @@ const CASES = {
       })
     },
   },
+  // GĐ3 Task 15: people seated on the default, then the town adopted (a reload: the sessions came before the layout):
+  // each takes a free desk in the zone the town gives their project, not the old scene's zone number
+  readopt: {
+    before: () => {},
+    at(o) {
+      const ppl = ['p3', 'p2', 'p1'].map(deptKey => o.addAgent({ deptKey, seated: true }))
+      loadWeb('layout-sync').LayoutSync.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
+      // (the town's desks other ids than the default's: built in the editor, nobody keeps theirs)
+      const t = town()
+      loadWeb('layout-sync').LayoutSync.use(o, { ...t, items: t.items.map(it => ({ ...it, id: 'n.' + it.id })) }, 1)
+      const B = SL().built()
+      out.readopt = ppl.map(a => {
+        const k = o.deskIx(a)
+        return [a.dept, k >= 0 ? (B.zones[B.desks[k].zone]?.project ?? null) : null]
+      })
+    },
+  },
   // colOwners and freeDeskFor with no work zone at all, then with five
   counts: {
     before: () => use(noDesks()),

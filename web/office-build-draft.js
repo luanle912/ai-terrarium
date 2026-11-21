@@ -2,8 +2,9 @@
 // changes (the lock, 60 s on the server, held); taken by another tab: build.taken said, Build mode left (the draft is
 // the other tab's now). One save at a time, none while Done is under way; Done and Cancel wait for one in flight
 // before they write (buildSavingP), and the server refuses a draft begun before a Done or a drop (stale: the draft
-// stays, over the revision now).
-//   buildQueue()        the draft is behind the edits: a save DRAFT_MS from now
+// stays, over the revision now). One refused as stale over the same revision (a put or a drop raced it) is tried
+// again later each time, 1.5 s, 3 s, 6 s ... at most BACK_MAX_MS (C18), back to DRAFT_MS once one lands.
+//   buildQueue(ms)      the draft is behind the edits: a save ms (DRAFT_MS) from now; buildDraftWait the wait asked
 //   buildSaveDraft(take)  a save now (one at a time; another asked meanwhile runs after it)
 //   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held
 import { LayoutSync } from './layout-sync.js';
@@ -11,17 +12,19 @@ import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 const DRAFT_MS = 1500,
-  HOLD_MS = 20000;
+  HOLD_MS = 20000,
+  BACK_MAX_MS = 60000;
 
 mixin(
   ClaudeOffice,
   class {
     // ---- the draft ----
-    buildQueue() {
+    buildQueue(ms = DRAFT_MS) {
       // the server's draft is behind the edits until a save lands (buildSaveOnce): a reload before asks first
       this.buildDraftPending = true;
       clearTimeout(this.buildDraftT);
-      this.buildDraftT = setTimeout(() => this.buildSaveDraft(), DRAFT_MS);
+      this.buildDraftWait = ms;
+      this.buildDraftT = setTimeout(() => this.buildSaveDraft(), ms);
     }
     // A draft save: none while Done is under way; one at a time, its promise kept (buildSavingP) so that Done and
     // Cancel wait for it before they write (a draft must never land after them).
@@ -55,9 +58,15 @@ mixin(
         if (r.stale !== sent) {
           this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
           this.buildSay('build.conflict');
+          this.buildQueue();
+        } else {
+          // the same revision: again later each time, so a race that keeps losing never spins
+          const wait = this.buildBack || DRAFT_MS;
+          this.buildBack = Math.min(wait * 2, BACK_MAX_MS);
+          this.buildQueue(wait);
         }
-        this.buildQueue();
       } else if (r && r.ok) {
+        this.buildBack = DRAFT_MS;
         if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
         if (this.edit.draft === doc) this.buildDraftPending = false;
         this.buildDo({ type: 'saved', draft: doc });
@@ -82,4 +91,4 @@ mixin(
   },
 );
 
-export const OfficeBuildDraft = { DRAFT_MS, HOLD_MS };
+export const OfficeBuildDraft = { DRAFT_MS, HOLD_MS, BACK_MAX_MS };

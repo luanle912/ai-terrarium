@@ -9,8 +9,9 @@
 //                     revision, or the document shown is. The draft is saved at once (the lock: a second tab is told).
 //   leaveBuild('done' | 'cancel')
 //                     done: LayoutSync.save; ok: the document adopted, the people settled on it (the scene they were
-//                     placed on put back first), the draft gone (the server drops it); conflict: the draft kept, the
-//                     base the server's now, build.conflict said, the next Done saves over that revision; taken:
+//                     placed on put back first), the draft gone (the server drops it); conflict: the draft kept, its
+//                     base the server's revision now, and asked (buildAsk 'conflict', C16): keep mine (Done again,
+//                     over that revision) or take theirs (buildTheirs: the draft dropped, the server's opened); taken:
 //                     another tab holds the lock (buildAsk 'takeDone'); issues: listed (buildIssues); tooBig: said.
 //                     cancel: asked first when anything changed (EditState's confirm 'cancel'); the draft dropped, the
 //                     scene shown before building adopted again (the very same object, unless the server's document
@@ -28,6 +29,7 @@
 import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
 import { EditOverlay } from './edit-overlay.js';
+import { EditShellPanels } from './edit-shell-panels.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
 import { LayoutRules } from './layout-rules.js';
@@ -158,7 +160,8 @@ mixin(
         // an answer older than what this tab has seen: never shown over it (as LayoutSync's own pull)
         if (s.seen !== null && j.rev < s.seen) {
           s.below = j.rev;
-          throw new Error('layout answer older than seen');
+          this.buildSay('build.behind');
+          return false;
         }
         if (j.rev !== s.seen && (j.layout !== null || SceneLayout.own())) LayoutSync.use(this, j.layout, j.rev);
         LayoutSync.see(s, j.rev);
@@ -171,7 +174,8 @@ mixin(
         }
         // a draft equal to its base (an edit undone, then a reload) is no draft: dropped, and not opened again
         if (d && d.layout && !held && d.baseRev === j.rev && LayoutEqual.equal(d.layout, SceneLayout.doc())) {
-          LayoutSync.dropDraft(this).catch(() => {});
+          // dropped before this tab's own draft is saved below (a DELETE landing after it would drop that one)
+          await LayoutSync.dropDraft(this).catch(() => {});
           d = null;
           if (resume) return false;
         }
@@ -206,6 +210,7 @@ mixin(
       this.buildIssues = null;
       this.buildNote = null;
       this.buildDraftPending = false;
+      this.buildBack = DRAFT_MS;
       this.buildT = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
       const st = EditState.init({
         base,
@@ -282,7 +287,8 @@ mixin(
         k.pl === placeKey(s) &&
         k.t === s.tool &&
         k.br === s.brush &&
-        k.zp === s.zonePick
+        k.zp === s.zonePick &&
+        k.fc === EditShellPanels.focus(s)
       )
         return;
       this.buildUiKey = s
@@ -293,6 +299,7 @@ mixin(
         Object.assign(this.buildUiKey, {
           ...{ h: !!(s.hover && s.hover.lock), w: (s.drag && s.drag.why) || null },
           ...{ sel: s.sel, v: s.view, pl: placeKey(s), t: s.tool, br: s.brush, zp: s.zonePick },
+          fc: EditShellPanels.focus(s), // the building or the zone under the pointer (its panel)
         });
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }
@@ -339,9 +346,9 @@ mixin(
       if (r && r.ok) return;
       if (!this.building) return;
       if (r && r.conflict !== undefined) {
-        // the server's document is the base now; the draft stays, the next Done saves over that revision
+        // the draft stays over the server's revision now (its saves go on); the user says whose wins
         this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.conflict };
-        this.buildSay('build.conflict');
+        this.buildAsk = { kind: 'conflict', rev: r.conflict };
       } else if (r && r.taken) this.buildAsk = { kind: 'takeDone', at: r.taken.at };
       else if (r && r.issues) this.buildIssues = r.issues;
       else if (r && r.tooBig) this.buildSay('build.tooBig', { kb: Math.ceil(r.tooBig.bytes / 1024) });
@@ -400,7 +407,8 @@ mixin(
         if (d.editor === LayoutSync.tab(this)) this.enterBuild({ resume: true });
       });
     }
-    // An answer to buildAsk: take the lock (and Build, or Done again), or not.
+    // An answer to buildAsk: take the lock (and Build, or Done again), or not; a conflict: 'keep' (Done again over
+    // the server's revision) or 'theirs' (buildTheirs); no answer (Esc) keeps the draft and saves nothing.
     buildAnswer(yes) {
       const ask = this.buildAsk;
       this.buildAsk = null;
@@ -408,6 +416,37 @@ mixin(
       if (!yes || !ask) return;
       if (ask.kind === 'take') this.enterBuild({ take: true });
       else if (ask.kind === 'takeDone') this.buildDone({ take: true });
+      else if (ask.kind === 'conflict') return yes === 'theirs' ? this.buildTheirs() : this.buildDone();
+    }
+    // The server's document taken over the draft (C16): the draft dropped, Build mode opened again on what the server
+    // holds now (its history gone); its build is shown, the draft saved again at once (the lock).
+    async buildTheirs() {
+      if (!this.building || this.buildBusy) return;
+      this.buildBusy = 'theirs';
+      this.buildUi();
+      clearTimeout(this.buildDraftT);
+      const gen = this.buildGen;
+      try {
+        if (this.buildSavingP) await this.buildSavingP.catch(() => {});
+        const j = await this.buildGet();
+        if (gen !== this.buildGen) return;
+        if (j.rev !== this.layoutSync.seen && (j.layout !== null || SceneLayout.own()))
+          LayoutSync.use(this, j.layout, j.rev);
+        LayoutSync.see(this.layoutSync, j.rev);
+        await LayoutSync.dropDraft(this).catch(() => {});
+        if (gen !== this.buildGen) return;
+        const events = SceneLayout.events();
+        this.buildBusy = null;
+        this.buildDraftPending = false;
+        const st = EditState.init({ base: SceneLayout.doc(), baseRev: j.rev, events, rebuild: rebuilder(events) });
+        this.buildSet(st);
+        this.buildSaveDraft();
+      } catch (e) {
+        this.buildSay('build.saveFailed');
+      } finally {
+        if (gen === this.buildGen) this.buildBusy = null;
+        this.buildUi(true);
+      }
     }
   },
 );

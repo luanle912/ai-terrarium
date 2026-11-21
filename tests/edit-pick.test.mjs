@@ -122,6 +122,10 @@ test('the pantry: wall pieces, pendants, the counter and what stands on it are p
     // the wall cabinet's sprite (38-51.5 px up the back wall, from x 21.45) and the neon sign's (40-52, from 23.6)
     assert.equal(at(22.45, 0.2, 8 + 45), 'pantry.wallcab')
     assert.equal(at(25.05, 0.05, 8 + 46), 'pantry.neon')
+    // its tube, under the sign, 32.5-40 px up (its mount [32, 54] since GĐ3 Task 15)
+    // (just off the wall, where the old 40-58 box missed its foot)
+    for (const x of [24.2, 25.2, 25.7])
+      for (const z of [32.5, 33, 36, 40]) assert.equal(at(x, 0.1, 8 + z), 'pantry.neon', `tube at ${x}, ${z}`)
     // each pendant's shade, round light.z 32 at its art's middle
     assert.equal(at(22.3, 2.85, 8 + 32), 'pantry.pendant.0')
     assert.equal(at(24.1, 2.85, 8 + 32), 'pantry.pendant.1')

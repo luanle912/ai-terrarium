@@ -2,9 +2,10 @@
 // zone, which free desk a newcomer takes, and the way each one comes in and goes out.
 //   colOwners()      by work zone (built.zones' work zones, legacy ZONES' order): the project the document gives it
 //                    (this.dept(project).key), else the department most of the people at its desks are in (by a.deskId,
-//                    the first to reach the most winning), else null. Read every frame (the floor's tint and words, the
-//                    partitions): it fills one array kept on the office and allocates nothing while the scene and the
-//                    number of people stay the same.
+//                    the first to reach the most winning), else null. The document's projects are registered as
+//                    departments once per scene, sorted (their colours the same every load). Read every frame (the
+//                    floor's tint and words, the partitions): it fills one array kept on the office and allocates
+//                    nothing while the scene and the number of people stay the same.
 //   freeDeskFor(dk)  a free desk (an index of DESKS) for someone of department dk: in a work zone whose project is dk,
 //                    else in one dk holds the most of, else in one nobody holds (or in no zone), else any; -1 none
 //                    (they stand and work). Sub-agents keep today's rule: their parent's desk (addAgent).
@@ -91,6 +92,12 @@ mixin(
       const V = view(),
         n = V.work,
         list = this.agents;
+      // the document's projects registered once per scene, sorted: a project's colour (its place in DEPT_PAL) is
+      // then the same every load, whichever of the first frame and the first session comes first (Task 10 M1)
+      if (this.ownV !== V) {
+        this.ownV = V;
+        for (const p of [...new Set(V.project.filter(p => p != null))].sort()) this.dept(p);
+      }
       let out = this.ownBuf;
       if (!out || out.length !== n) out = this.ownBuf = new Array(n).fill(null);
       if (zoneBuf.length < list.length) zoneBuf = new Int16Array(list.length * 2);
@@ -119,6 +126,11 @@ mixin(
         out[z] = best;
       }
       return out;
+    }
+    // the project the document gives work zone z, or null
+    zoneProject(z) {
+      const V = view();
+      return z >= 0 && z < V.work ? V.project[z] : null;
     }
     freeDeskFor(dk) {
       const V = view(),

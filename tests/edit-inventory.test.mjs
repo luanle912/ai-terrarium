@@ -39,11 +39,12 @@ const texts = el => {
 const groupIds = gs => gs.map(g => g.id)
 const cellOf = (gs, d) => gs.flatMap(g => g.items).find(c => c.def.id === d)
 
-test('the groups: office, pantry, outdoor, block; the event only while it is on or the document holds its piece', () => {
+test('the groups: office, pantry, outdoor, build, block; the event only while it is on or the document holds its piece',
+  () => {
   const off = EditInventory.groups({ doc: DEFAULT, events: [] })
-  assert.deepEqual(groupIds(off), ['office', 'pantry', 'outdoor', 'block'])
+  assert.deepEqual(groupIds(off), ['office', 'pantry', 'outdoor', 'build', 'block'])
   const on = EditInventory.groups({ doc: DEFAULT, events: ['christmas'] })
-  assert.deepEqual(groupIds(on), ['office', 'pantry', 'outdoor', 'block', 'event'])
+  assert.deepEqual(groupIds(on), ['office', 'pantry', 'outdoor', 'build', 'block', 'event'])
   // out of season with a piece kept: the group is there, its pieces greyed "hidden until Christmas"
   const kept = { ...DEFAULT, items: [...DEFAULT.items, ...LayoutDefault.eventItems('christmas')] }
   const gs = EditInventory.groups({ doc: kept, events: [] })
@@ -51,12 +52,12 @@ test('the groups: office, pantry, outdoor, block; the event only while it is on 
   const tree = cellOf(gs, 'event.big-tree')
   assert.equal(tree.off, true)
   assert.equal(tree.why.code, 'event.hidden')
-  // only movable, placeable pieces the editor can put down (no wall piece yet); the counter-top pieces (Task 16) go
-  // on a table or counter, their note says so
+  // only movable, placeable pieces the editor can put down; a piece hung on the walls only in the build group (GĐ3
+  // Task 15), never the pantry's own; the counter-top pieces (Task 16) go on a table or counter, their note says so
   for (const g of on)
     for (const c of g.items) {
       assert.ok(Catalog.placeable(c.def) && (c.def.movable || c.def.event), c.def.id)
-      assert.ok(!['mount'].includes(c.def.layer), c.def.id)
+      if (c.def.layer === 'mount') assert.equal(g.id, 'build', c.def.id)
     }
   for (const d of ['pantry.espresso', 'pantry.grinder', 'pantry.sink', 'pantry.microwave']) {
     const c = cellOf(on, d)
@@ -70,6 +71,24 @@ test('the groups: office, pantry, outdoor, block; the event only while it is on 
   assert.equal(cellOf(off, 'block.church').group, 'block')
   assert.equal(cellOf(off, 'block.church').off, false)
   assert.equal(cellOf(on, 'event.big-tree').group, 'event')
+})
+
+// GĐ3 Task 15: the build group (doors, windows of three sizes, the hung pieces, the bookshelf, the stairs, the zone
+// sign) and the block group (the restroom, the church), each piece in one group only
+test('the build group holds the shell pieces; the block group the restroom and the church', () => {
+  const gs = EditInventory.groups({ doc: DEFAULT, events: [] }),
+    ids = g => gs.find(q => q.id === g).items.map(c => c.def.id)
+  const build = ids('build')
+  for (const d of ['wall.window-small', 'wall.window', 'wall.window-wide', 'door.plain', 'door.glass', 'stairs',
+    'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf', 'sign.zone'])
+    assert.ok(build.includes(d), d)
+  assert.deepEqual(build, EditInventory.BUILD.filter(d => build.includes(d)), 'in BUILD order')
+  for (const d of ['block.restroom', 'block.church']) assert.ok(ids('block').includes(d), d)
+  const all = gs.flatMap(g => g.items.map(c => c.def.id))
+  assert.equal(all.length, new Set(all).size, 'each piece in one group')
+  assert.ok(!all.includes('pantry.neon') && !all.includes('pantry.wallcab'))
+  // a hung piece says where it goes
+  assert.equal(cellOf(gs, 'clock').note, "On a wall: click a wall's edge")
 })
 
 test('each item shows its count over its max: desk 16/32 on the default', () => {
@@ -191,6 +210,150 @@ test('every colour axis says what it paints, every swatch a colour name; the pic
     tree = DEFAULT.items.find(it => it.id === t.sel[0])
   EditProps.panel({ edit: t, buildDo() {} }, { thumb })
   assert.deepEqual(asked.find(a => a[0] === 'tree')[1], tree.s || [tree.x, tree.y])
+})
+
+// ---- GĐ3 Task 15: the toolbar's shell tools, the building and zone panels, Clear all, the conflict dialog ----
+const { EditUi } = loadWeb('edit-ui')
+const { EditShellUi } = loadWeb('edit-shell-ui')
+const { EditShellPanels } = loadWeb('edit-shell-panels')
+const nodes = (el, pred, out = []) => {
+  if (!el || typeof el !== 'object') return out
+  if (Array.isArray(el)) return (el.forEach(n => nodes(n, pred, out)), out)
+  if (el.props && pred(el.props)) out.push(el)
+  ;(el.kids || []).forEach(n => nodes(n, pred, out))
+  return out
+}
+const one = (el, k, v) => {
+  const got = nodes(el, p => p[k] === v)
+  assert.equal(got.length, 1, `${k}=${v}: ${got.length}`)
+  return got[0]
+}
+const realRebuild = (doc, prev) => {
+  const built = LayoutBuild.build(doc, { events: [], own: true, prev: prev ? prev.built : null })
+  return { built, issues: LayoutRules.check(doc, built, {}) }
+}
+function hostOf(agents = []) {
+  const host = {
+    building: true, agents, asked: [],
+    edit: EditState.init({ base: DEFAULT, baseRev: 0, rebuild: realRebuild }),
+    buildDo(a) { host.edit = EditState.reduce(host.edit, a) },
+    buildAnswer(v) { host.asked.push(v) },
+    buildUi() {}, leaveBuild() {}, buildSay() {},
+  }
+  return host
+}
+const click = el => (el.props.onClick || el.props.onChange)()
+
+test('Clear all from the toolbar: asked, then the draft is the blank island (C11)', () => {
+  const host = hostOf()
+  click(one(EditUi.bar(host), 'data-action', 'clear'))
+  assert.equal(host.edit.confirm, 'blank')
+  const d = EditUi.dialog(host)
+  assert.equal(d.props['data-dialog'], 'confirm-blank')
+  assert.ok(texts(d).some(t => /Clear the island/i.test(t) || /land/i.test(t)), texts(d).join(' | '))
+  click(one(d, 'data-action', 'confirm-yes'))
+  assert.deepEqual(host.edit.draft, LayoutOps.reset(DEFAULT, 'blank'))
+  assert.equal(host.edit.past.length, 1)
+})
+
+test('a conflict at Done: one dialog, two buttons, keep mine / take the new one', () => {
+  const host = hostOf()
+  host.buildAsk = { kind: 'conflict', rev: 3 }
+  const d = EditUi.dialog(host)
+  assert.equal(d.props['data-dialog'], 'conflict')
+  assert.equal(nodes(d, p => p['data-action'] !== undefined).length, 2)
+  assert.ok(texts(d).includes("The server's copy changed"))
+  click(one(d, 'data-action', 'keep'))
+  click(one(d, 'data-action', 'theirs'))
+  assert.deepEqual(host.asked, ['keep', 'theirs'])
+})
+
+test('the tool buttons and their options: floor 6 styles and colours, wall 3 kinds x 4 styles, path 3', () => {
+  const host = hostOf()
+  const tools = EditShellUi.tools(host)
+  assert.equal(tools.props['data-section'], 'tools')
+  assert.deepEqual(nodes(tools, p => p['data-tool']).map(n => n.props['data-tool']),
+    ['select', 'floor', 'path', 'cover', 'wall', 'zone'])
+  assert.equal(EditShellUi.tools(host), tools, 'the same element while nothing changed')
+  assert.equal(EditShellUi.options(host), null, 'select: no options')
+  click(one(tools, 'data-tool', 'floor'))
+  assert.equal(host.edit.tool, 'floor')
+  let o = EditShellUi.options(host)
+  assert.equal(nodes(o, p => p['data-floor-style']).length, Catalog.FLOOR_STYLES.length)
+  assert.equal(nodes(o, p => p['data-floor-colour'] !== undefined).length, 3)
+  click(one(o, 'data-floor-style', 'carpet-blue'))
+  click(one(EditShellUi.options(host), 'data-floor-colour', 2))
+  assert.deepEqual([host.edit.brush.floor.st, host.edit.brush.floor.c], ['carpet-blue', 2])
+  click(one(EditShellUi.tools(host), 'data-tool', 'wall'))
+  o = EditShellUi.options(host)
+  assert.equal(nodes(o, p => p['data-wall-kind']).length, 3)
+  assert.equal(nodes(o, p => p['data-wall-style']).length, 4)
+  assert.equal(nodes(o, p => p['data-wall-colour'] !== undefined).length, 3)
+  click(one(o, 'data-wall-kind', 'low'))
+  click(one(EditShellUi.options(host), 'data-wall-style', 'brick'))
+  assert.deepEqual([host.edit.brush.wall.k, host.edit.brush.wall.st], ['low', 'brick'])
+  click(one(EditShellUi.tools(host), 'data-tool', 'path'))
+  assert.equal(nodes(EditShellUi.options(host), p => p['data-path-style']).length, 3)
+  click(one(EditShellUi.tools(host), 'data-action', 'hide-walls'))
+  assert.equal(host.edit.view.hideWalls, true)
+  // the bar holds both sections; no raw key anywhere
+  const bar = EditUi.bar(host)
+  assert.ok(nodes(bar, p => p['data-section'] === 'tools').length === 1)
+  for (const t of texts(bar)) assert.doesNotMatch(t, /^(title:)?build\./, t)
+})
+
+test('the building panel: the building under the pointer, Raised floor switches its level', () => {
+  const host = hostOf()
+  host.buildDo({ type: 'reset', how: 'blank' })
+  host.buildDo({ type: 'confirmYes' })
+  // a flat 4 x 3 floor on the blank island (by the lake's island's middle), then pointed at with Select
+  const at = (x, y) => ({ tile: { x, y, z: 0 }, id: null, lock: null })
+  host.buildDo({ type: 'tool', tool: 'floor' })
+  host.buildDo({ type: 'down', ...at(10, 6), shift: false })
+  host.buildDo({ type: 'move', ...at(13, 8) })
+  host.buildDo({ type: 'up' })
+  assert.equal(host.edit.status, null, JSON.stringify(host.edit.status))
+  host.buildDo({ type: 'tool', tool: 'select' })
+  host.buildDo({ type: 'move', ...at(11, 7) })
+  const m = EditShellPanels.building(host.edit)
+  assert.deepEqual([m.area, m.lv, m.stairs, m.doors], [12, 0, 0, 0])
+  assert.equal(EditShellPanels.focus(host.edit), m.k)
+  const p = EditProps.panel(host, { thumb: () => null })
+  assert.equal(p.props['data-section'], 'building')
+  assert.ok(texts(p).includes('Raised floor') && texts(p).includes('Area: 12 cells'), texts(p).join(' | '))
+  click(one(p, 'data-action', 'raised'))
+  assert.equal(EditShellPanels.building(host.edit).lv, 1, JSON.stringify(host.edit.status))
+  click(one(EditProps.panel(host, { thumb: () => null }), 'data-action', 'raised'))
+  assert.equal(EditShellPanels.building(host.edit).lv, 0, JSON.stringify(host.edit.status))
+  // off the floor: the animals again
+  host.buildDo({ type: 'move', ...at(-40, -40) })
+  assert.equal(EditShellPanels.focus(host.edit), -1)
+  assert.equal(EditProps.panel(host, { thumb: () => null }).props['data-section'], 'animals')
+})
+
+test("the zone panel: the sessions' projects, the document's, Unassign; a zone with no desk says so", () => {
+  const host = hostOf([{ dept: 'beta' }, { dept: 'alpha' }, { dept: 'gone', gone: true }])
+  host.buildDo({ type: 'tool', tool: 'zone' })
+  const z = host.edit.built.zones.find(q => q.work)
+  host.buildDo({ type: 'down', tile: { x: z.seed[0], y: z.seed[1], z: 8 }, id: null, shift: false })
+  assert.ok(host.edit.zonePick)
+  let p = EditProps.panel(host, { thumb: () => null })
+  assert.equal(p.props['data-section'], 'zone')
+  assert.deepEqual(nodes(p, q => q['data-project'] !== undefined).map(n => n.props['data-project']),
+    ['alpha', 'beta', ''])
+  click(one(p, 'data-project', 'beta'))
+  assert.equal(host.edit.built.zones[z.i].project, 'beta')
+  // no session open: the document's project is still offered (kept or taken off)
+  host.agents = []
+  host.buildDo({ type: 'down', tile: { x: z.seed[0], y: z.seed[1], z: 8 }, id: null, shift: false })
+  p = EditProps.panel(host, { thumb: () => null })
+  assert.deepEqual(nodes(p, q => q['data-project'] !== undefined).map(n => n.props['data-project']), ['beta', ''])
+  click(one(p, 'data-project', ''))
+  assert.equal(host.edit.built.zones[z.i].project, null)
+  const empty = host.edit.built.zones.find(q => !q.work)
+  host.buildDo({ type: 'move', tile: { x: empty.seed[0], y: empty.seed[1], z: 8 }, id: null, lock: null })
+  p = EditProps.panel(host, { thumb: () => null })
+  assert.ok(texts(p).includes('No desk in this zone yet'), texts(p).join(' | '))
 })
 
 test.after(() => {

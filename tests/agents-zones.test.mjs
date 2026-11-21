@@ -16,7 +16,8 @@ const env = { ...process.env }
 delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // people at the start (seated, the sim's), and how many steps (the stand case runs 600 frames past its step 101)
-const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0] }
+const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0],
+  readopt: [0] }
 const results = Object.fromEntries(Object.entries(SETUP).map(([kase, [agents, steps]]) => [kase, (async () => {
   const scene = { at: AT, agents, seed: SEED, sleigh: false, ...(steps ? { steps } : {}) }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
@@ -147,3 +148,9 @@ test('building: a wall splitting a zone carries its project; the page paints and
   assert.equal(c.sign, 'P1', "the sign in p1's half says its name")
   assert.deepEqual(c.issues, c.freshIssues, 'the issues: the carried document\'s')
 })
+
+test('a new layout adopted under seated people: each takes a desk in their project\'s zone (GĐ3 Task 15)',
+  async () => {
+    const r = await results.readopt
+    assert.deepEqual(r.readopt, [['p3', 'p3'], ['p2', 'p2'], ['p1', 'p1']])
+  })

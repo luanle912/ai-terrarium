@@ -18,7 +18,8 @@ import { createRequire } from 'node:module'
 
 // ---- in the worker ----
 function fakeServer() {
-  const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null, stale: null }
+  const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null, stale: null,
+    holdDel: false, releaseDel: null }
   const res = (status, b) => ({ ok: status === 200, status, json: async () => b })
   srv.fetch = async (url, opts = {}) => {
     const m = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null
@@ -43,6 +44,10 @@ function fakeServer() {
       if (m === 'PUT' && body.baseRev !== srv.rev) return res(409, { ok: false, stale: true, rev: srv.rev })
       const held = srv.draft && srv.draft.editor !== body.tab && Date.now() - srv.draft.at < 60000
       if (held && !body.take) return res(409, { editor: srv.draft.editor, at: srv.draft.at })
+      if (m === 'DELETE' && srv.holdDel) {
+        await new Promise(r => (srv.releaseDel = r))
+        srv.log.push({ m: 'END-DEL', url })
+      }
       if (m === 'DELETE') { srv.draft = null; srv.gen++; return res(200, { ok: true }) }
       srv.draft = { editor: body.tab, at: Date.now(), baseRev: body.baseRev, layout: body.layout }
       srv.log.push({ m: 'END', url })
@@ -335,7 +340,19 @@ async function run() {
   out.sameResume.deleted = srv.log.slice(at).some(l => l.m === 'DELETE')
   out.sameResume.draft = srv.draft
   srv.draft = { editor: LayoutSync.tab(o), at: Date.now(), baseRev: srv.rev, layout: structuredClone(SceneLayout.doc()) }
-  out.sameOpen = { entered: await o.enterBuild(), building: !!o.building }
+  // (the DELETE held: the draft PUT of the open waits for it, Task 0 minor (b))
+  srv.holdDel = true
+  const at2 = srv.log.length,
+    opening = o.enterBuild()
+  for (let i = 0; i < 10 && !srv.releaseDel; i++) await tick()
+  const putEarly = srv.log.slice(at2).some(l => l.m === 'PUT')
+  srv.holdDel = false
+  srv.releaseDel()
+  srv.releaseDel = null
+  out.sameOpen = { entered: await opening, building: !!o.building }
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  const after = srv.log.slice(at2), endDel = after.findIndex(l => l.m === 'END-DEL')
+  out.sameOpen.order = !putEarly && endDel >= 0 && after.findIndex(l => l.m === 'PUT') > endDel
   o.buildStop()
   // a draft that differs from its base is kept
   srv.draft = { editor: LayoutSync.tab(o), at: Date.now(), baseRev: srv.rev, layout: mine }
@@ -347,9 +364,87 @@ async function run() {
   const was = srv.rev
   srv.rev = seen - 1
   out.below = { entered: await o.enterBuild(), seen: o.layoutSync.seen === seen, below: o.layoutSync.below === seen - 1,
-    building: !!o.building }
+    building: !!o.building, note: o.buildNote && o.buildNote.key }
   srv.rev = was
   o.layoutSync.below = null
+  o.buildSay(null)
+
+  // ---- C18: a draft refused as stale over the same revision, again and again: 1.5, 3, 6, 12, 24 s; one that lands
+  // puts the wait back to 1.5 s. The clock is a fake one: the timer's function is run by hand. ----
+  srv.draft = null
+  await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  {
+    const realST = globalThis.setTimeout, waits = []
+    let due = null
+    globalThis.setTimeout = (f, ms, ...a) => {
+      if (ms >= 1000) return waits.push(ms), (due = f), 0
+      return realST(f, ms, ...a)
+    }
+    const fire = async () => {
+      const f = due
+      due = null
+      f()
+      await o.buildSavingP
+    }
+    try {
+      srv.stale = srv.rev
+      await o.buildSaveDraft()
+      for (let i = 0; i < 4; i++) {
+        srv.stale = srv.rev
+        await fire()
+      }
+      const stale = waits.slice()
+      await fire() // this one lands
+      srv.stale = srv.rev
+      await o.buildSaveDraft()
+      out.backoff = { stale, landed: waits.length === 6 && waits[5], spins: waits.length }
+    } finally {
+      globalThis.setTimeout = realST
+    }
+  }
+  o.buildStop()
+
+  // ---- C16: Done meets a newer revision: asked; keep mine saves over it; take theirs opens the server's ----
+  const editOne = () => {
+    const it = o.edit.draft.items.find(i => i.d === 'desk')
+    o.buildDo({ type: 'down', tile: { x: it.x, y: it.y, z: 8 }, id: it.id, shift: false })
+    o.buildDo({ type: 'up' })
+    o.buildDo({ type: 'delete' })
+  }
+  srv.draft = null
+  await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  editOne()
+  srv.rev++ // a Done elsewhere
+  await o.leaveBuild('done')
+  out.conflict = { ask: o.buildAsk && o.buildAsk.kind, building: o.building, baseRev: o.edit.baseRev === srv.rev }
+  const newRev = srv.rev
+  o.buildAnswer('keep')
+  for (let i = 0; i < 20 && o.building; i++) await tick()
+  const keepPut = srv.log.filter(l => l.m === 'PUT' && !l.url.endsWith('/draft')).pop()
+  out.conflict.keep = { building: o.building, baseRev: keepPut.body.baseRev === newRev, rev: srv.rev === newRev + 1 }
+  srv.draft = null
+  await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  editOne()
+  srv.rev++
+  srv.layout = { ...srv.layout, items: srv.layout.items.filter(it => it.d !== 'plant') }
+  const theirs = srv.layout.items.map(it => it.id).join()
+  await o.leaveBuild('done')
+  const at3 = srv.log.length
+  out.conflict.theirsAsk = o.buildAsk && o.buildAsk.kind
+  await o.buildAnswer('theirs')
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  out.conflict.theirs = {
+    building: o.building,
+    shown: o.edit.draft.items.map(it => it.id).join() === theirs,
+    history: o.edit.past.length,
+    baseRev: o.edit.baseRev === srv.rev,
+    dropped: srv.log.slice(at3).some(l => l.m === 'DELETE'),
+    held: !!srv.draft && srv.draft.baseRev === srv.rev,
+  }
+  o.buildStop()
 
   // ---- the wallpaper never builds ----
   const n = srv.log.length
@@ -489,11 +584,23 @@ if (isMainThread) {
   })
   test('a draft equal to its base is no draft: dropped on resume, not reopened; a different one is kept', () => {
     assert.deepEqual(R.sameResume, { entered: false, building: false, deleted: true, draft: null })
-    assert.deepEqual(R.sameOpen, { entered: true, building: true })
+    assert.deepEqual(R.sameOpen, { entered: true, building: true, order: true })
     assert.deepEqual(R.diffResume, { entered: true, kept: true })
   })
   test('Build mode never opens over a layout answer older than the revision seen', () => {
-    assert.deepEqual(R.below, { entered: false, seen: true, below: true, building: false })
+    assert.deepEqual(R.below, { entered: false, seen: true, below: true, building: false, note: 'build.behind' })
+  })
+  test('C18: a draft stale over the same revision is tried again after 1.5, 3, 6, 12, 24 s; one landing resets it',
+    () => {
+      assert.deepEqual(R.backoff, { stale: [1500, 3000, 6000, 12000, 24000], landed: 1500, spins: 6 })
+    })
+  test('C16: Done meets a newer revision: asked; keep mine saves over it; take theirs opens the server\'s', () => {
+    assert.deepEqual(R.conflict, {
+      ask: 'conflict', building: true, baseRev: true,
+      keep: { building: false, baseRev: true, rev: true },
+      theirsAsk: 'conflict',
+      theirs: { building: true, shown: true, history: 0, baseRev: true, dropped: true, held: true },
+    })
   })
   test("the page's lock is the server's: OfficeBuild.LOCK_MS === lib/layout-store.js LOCK_MS", () => {
     const { LOCK_MS } = createRequire(import.meta.url)('../lib/layout-store.js')

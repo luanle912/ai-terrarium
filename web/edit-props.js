@@ -10,14 +10,16 @@
 //                     cur the axis's colour index now (0: today's); shape the index of the shape shown (-1: none)
 //   EditProps.animals(state) -> { dogs, bears, birds, needIgloo, max: { dogs, bears } }: the draft's animals, and
 //                     whether its build has no igloo (built.critters.why.bears 'need-igloo')
-//   EditProps.panel(host, { thumb })  the panel, or null; the same element while nothing it shows changed; its
-//                     picture the item as it stands (its colours, its shape tile: web/edit-thumb.js)
+//   EditProps.panel(host, { thumb })  the panel, or null (nothing selected: the building or zone panel when there
+//                     is one, web/edit-shell-panels.js, in its place); the same element while nothing it shows
+//                     changed; its picture the item as it stands (its colours, its shape tile: web/edit-thumb.js)
 //   EditProps.axisName(d, i, n) / colourName(d, i, j)  what axis i of d's colours paints, what its colour j is called
 //   EditProps.WIDTH    the panel's width (px, border box)
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
 import { CatalogNames } from './catalog-names.js';
 import { EditThumb } from './edit-thumb.js';
+import { EditShellPanels } from './edit-shell-panels.js';
 import { hash } from './island-land.js';
 import { h } from './office-scene.js';
 
@@ -333,6 +335,8 @@ const PANEL = {
 function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = {}) {
   const s = host.edit;
   if (!s) return null;
+  const shell = EditShellPanels.panel(host, PANEL);
+  if (shell) return shell;
   const lang = tr('build.props') + tr('build.critters'),
     c = host.propsEl;
   if (c && c.sel === s.sel && c.draft === s.draft && c.look === host.look && c.lang === lang) return c.el;
@@ -341,7 +345,7 @@ function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = 
     name = none ? tr('build.critters') : tr('build.props');
   const el = h(
     'div',
-    { role: 'region', 'aria-label': name, style: PANEL },
+    { role: 'region', 'aria-label': name, 'data-section': none ? 'animals' : 'item', style: PANEL },
     h('div', { style: { fontSize: 10, color: '#ffd166' } }, name),
     ...(none ? animalsBody(host, animals(s)) : body(host, m, thumb)),
   );
