@@ -190,9 +190,11 @@ function levelOf(zone, levelAt) {
   return 1;
 }
 // An island with no restroom (the user's own document without one): no floor, no walk, no spots, no doors; its
-// rectangle NaN so that no point is on it (onFloor). none: true.
+// rectangle empty at the origin (x0 = x1 = y0 = y1 = 0), so that no point is on it (onFloor, step) and every key made
+// of its corners compares equal to itself (a NaN would not: the editor's grid cache, web/edit-overlay.js). none: true.
 function none() {
-  const L = layout({ x: NaN, y: NaN, w: 6, h: 7 }, 56, 0);
+  const L = layout({ x: 0, y: 0, w: 6, h: 7 }, 56, 0);
+  L.x1 = L.y1 = 0;
   for (const key of ['floor', 'walk', 'shut', 'spots', 'stalls', 'doors']) L[key] = Object.freeze([]);
   L.floorSet = new Set();
   Object.defineProperty(L, 'none', { value: true });

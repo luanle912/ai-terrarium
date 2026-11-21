@@ -4,12 +4,14 @@
 // (RestroomLogic.step, BuildGrid.nav); with no restroom nobody goes to one. Step 2: the smoking corner and the kennel
 // placed at random valid cells keep the draw order's property (no order.inside, every ordered pair drawn so, actors in
 // slot) with BlockTiles and the kennel's one part, so neither needs more parts.
+import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { loadWeb } from './web.mjs'
 import { town } from '../tools/fixtures/town-layout.js'
 import { run } from './absent-places.mjs'
+import { recordingCanvas } from './scene-oplog.mjs'
 
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -137,6 +139,34 @@ test('against a raised floor\'s edge: WC.lv 1, walked and drawn 8 px up as the d
   const flat = RestroomLogic.layout({ x: 22, y: 15, w: 6, h: 7 }, 56, 1),
     isLv1 = (x, y) => TB.shell.level[TB.grid.idx(x, y)] === 1
   assert.equal(RestroomLogic.step(flat, [21, 20], [22, 20], isLv1), false)
+})
+
+// review I2: the polys restroomItems draws at once (before every sprite) with the scene adopted from doc
+function restroomPolys(doc) {
+  const S = loadWeb('office-scene'),
+    { ClaudeOffice } = loadWeb('office'),
+    { officeG } = loadWeb('office-util')
+  loadWeb('office-draw-restroom')
+  S.adopt(own(doc).legacy)
+  const out = [],
+    G = { ...officeG(recordingCanvas().getContext('2d'), S.P, S.THEMES.day), t: 0, df: 1, th: S.THEMES.day }
+  G.poly = (pts, fill) => out.push(fill)
+  const host = Object.assign(Object.create(ClaudeOffice.prototype), { agents: [], propLit: null })
+  ClaudeOffice.prototype.restroomItems.call(host, G, [], 0)
+  return { out, lv: S.WC.lv, east: S.STAIRS.filter(s => s.side === 'east').length }
+}
+test('a flat restroom (lv 0) draws no plinth: no slab shadow, faces, stripes or east stairs over the ground', () => {
+  // (the slab's outer shadow band is the only rgba(0,0,0,0.07) the block draws)
+  const shadow = f => f === 'rgba(0,0,0,0.07)'
+  const flat = restroomPolys(town()),
+    d = town()
+  for (const f of d.floors) if (f.x === 12 && f.n === 10) f.lv = 1
+  const raised = restroomPolys(d)
+  assert.deepEqual([flat.lv, raised.lv, flat.east], [0, 1, 1])
+  assert.equal(flat.out.filter(shadow).length, 0, 'no slab shadow')
+  assert.equal(raised.out.filter(shadow).length, 2, 'the raised one keeps its slab (the detector works)')
+  // the raised one's plinth: 4 shadows, 4 faces, 3 stripes (x 25; y 17, 21), the east flight's 2 steps x 3 faces
+  assert.equal(raised.out.length - flat.out.length, 4 + 4 + 3 + 6)
 })
 
 test('the restroom removed from the user\'s island: no restroom, no wc spot, nothing in the way of Done', () => {

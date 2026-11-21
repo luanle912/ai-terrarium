@@ -9,7 +9,7 @@ import { loadWeb } from './web.mjs'
 import { recordScene, recordingCanvas } from './scene-oplog.mjs'
 
 // ---- in the worker: one page, one layout ----
-function run({ heavy: isHeavy }) {
+function run({ heavy: isHeavy, blank = false }) {
   const out = {}
   let doc = null
   const afterLoad = () => {
@@ -78,8 +78,8 @@ function run({ heavy: isHeavy }) {
       s = EditState.reduce(s, { type: 'move', tile: { ...tile }, id: null })
       ov.draw(s, view); flush()
       out.sameCell = n
-      // a selection: a new picture
-      const ids = s.draft.items.filter(it => /^desk\./.test(it.id)).slice(0, 5).map(it => it.id)
+      // a selection: a new picture (blank: no desk, the land's pieces)
+      const ids = s.draft.items.filter(it => (blank ? true : /^desk\./.test(it.id))).slice(0, 5).map(it => it.id)
       s = { ...s, sel: ids }
       ov.draw(s, view); flush()
       out.selected = { n, clears: calls.get('clearRect') || 0, strokes: calls.get('stroke') || 0 }
@@ -146,7 +146,8 @@ function run({ heavy: isHeavy }) {
     }
   }
   return import('../tools/fixtures/heavy-layout.js').then(({ heavy }) => {
-    doc = isHeavy ? heavy() : loadWeb('layout-default').LayoutDefault.make()
+    const { LayoutDefault } = loadWeb('layout-default')
+    doc = isHeavy ? heavy() : blank ? LayoutDefault.blank('m') : LayoutDefault.make()
     recordScene({ at: '2026-07-20T12:00:00', agents: 0, seed: 1, sleigh: false }, { afterLoad, each, steps: 63 })
     out.bad = bad
     return out
@@ -187,6 +188,7 @@ if (isMainThread) {
       assert.ok(r.removed, 'destroyed: out of the wrapper')
       assert.deepEqual(r.bad, [], 'no filter, shadow or getImageData')
       assert.equal(r.build.ops.drawImage, 39, 'the grid stamped once a picture, baked once')
+      assert.ok((r.build.ops.moveTo || 0) / 39 < 100, 'no grid baked again (a bake is a diamond per island cell)')
       // a picture is a few dozen calls and the ghost's own, whatever the layout's size (heavy() has 400 items)
       assert.ok(r.build.calls < 400, `${r.build.calls} calls a picture`)
       assert.ok(r.build.ms < 10, `${r.build.ms.toFixed(2)} ms a picture (recording canvases)`)
@@ -195,4 +197,13 @@ if (isMainThread) {
       console.log(`# ${name}: ${r.build.calls.toFixed(1)} calls, ${r.build.ms.toFixed(3)} ms a picture`,
         JSON.stringify(r.build.ops))
     })
+  // GĐ3 Task 11 (review I1): an island with no restroom (blank: RestroomLogic.NONE) keeps its grid's cache key too, so
+  // the grid is baked once, not again at every picture (a NaN corner in the key never compared equal)
+  test('blank(\'m\'), no restroom: the grid baked once across the ghost\'s pictures', async () => {
+    const r = await inWorker({ heavy: false, blank: true })
+    console.log('# blank:', JSON.stringify(r.build.ops))
+    assert.equal(r.build.ops.drawImage, 39, 'the grid stamped once a picture')
+    assert.ok((r.build.ops.moveTo || 0) / 39 < 100, 'no grid baked again (a bake is a diamond per island cell)')
+    assert.deepEqual(r.bad, [])
+  })
 }

@@ -72,7 +72,8 @@ mixin(
       };
 
       // ---- at once: the plinth (office stone), the east stairs again (they stand in front of it), floors, rug ----
-      {
+      // (a flat block, level 0, has no plinth: nothing to stand in front of)
+      if (FLOOR_Z > 0) {
         const WT_ = 0.35,
           stone = SkyRender.night('#b9b2a3', df);
         [
