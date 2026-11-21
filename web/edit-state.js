@@ -10,7 +10,8 @@
 //   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
 //   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light, hideWalls }, dirty,
-//   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, events, rebuild, fits }
+//   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
+//   fits }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
 //   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
@@ -59,7 +60,7 @@ function init({ base, baseRev, draft = null, events = [], rebuild, fits = Layout
   return {
     ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
     ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
-    ...{ brush: EditTools.BRUSH, zonePick: null },
+    ...{ brush: EditTools.BRUSH, zonePick: null, edge: null },
     ...{ status: null, closed: null, events, rebuild, fits },
   };
 }

@@ -21,13 +21,18 @@
 //                  the piece being placed, or the items being moved at the drag's cell. The ghost is painted whole,
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
-//   built.hidden   an event's pieces kept while their event is off: their cells, dashed
+//   built.hidden   an event's pieces kept while their event is off: their cells, dashed (violet)
 //   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
 //                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
-//                  lighter; a fixed item under the pointer (hover.lock) grey, dashed
+//                  lighter; a fixed item under the pointer (hover.lock) slate #5d6578, dashed; neither while a
+//                  shell tool has the pointer
 //   the box drag   the cells between its corners
-//   issue marks    a dot over each item (or the first cell) an issue names: reject red, pending amber, warn grey
+//   the shell      the shell's tools (web/edit-overlay-shell.js, GĐ3 Task 14): the zones' tints and names, a
+//                  floor, path or flower stroke's frame, a wall stroke's edges, a hung piece's shadow, the edge lit
+//   issue marks    a dot over each item (or the first cell) an issue names: reject #e5484d, pending #f5a524, warn
+//                  #8b93a7 (C26: colours used for nothing else; the palette, EditOverlayShell.PALETTE, one meaning a
+//                  colour)
 // A group drag's cells are green when each item fits on its own (EditState's moveFits, the group's own overlaps left
 // out); the drop runs the whole check (the reach, the overlaps among the moved items and what is left behind), so a
 // green drop may still be refused (rare; the default's overlapping planters): the status line then says why.
@@ -35,6 +40,7 @@
 // hidden cells; nothing is drawn per frame.
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
+import { EditOverlayShell } from './edit-overlay-shell.js';
 import { painted } from './office-draw-paint.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
@@ -42,22 +48,24 @@ import { officeG } from './office-util.js';
 const TW = 16,
   TH = 8,
   FLOOR = EditPick.FLOOR;
-const GREEN = '#46a75880',
-  RED = '#e5484d80',
+// the palette (web/edit-overlay-shell.js PALETTE: one colour, one meaning; C26)
+const C = EditOverlayShell.PALETTE,
+  MARK = EditOverlayShell.MARK,
+  GREEN = C.fits + '80',
+  RED = C.refused + '80',
   TINT_OK = 'rgba(70,167,88,0.25)',
   TINT_BAD = 'rgba(229,72,77,0.55)',
-  EDGE_OK = '#46a758',
-  EDGE_BAD = '#e5484d',
-  GRID = 'rgba(255,255,255,0.28)',
+  EDGE_OK = C.fits,
+  EDGE_BAD = C.refused,
+  GRID = C.grid,
   // by day a light line vanishes on the lawn and the floors: a dark one
-  GRID_DAY = 'rgba(24,40,16,0.42)',
-  SEL = '#3e8ed0',
-  HOVER = 'rgba(255,255,255,0.9)',
-  LOCK = '#8e9ab0',
+  GRID_DAY = C.gridDay,
+  SEL = C.selected,
+  HOVER = C.hover,
+  LOCK = C.fixed,
   BOX_FILL = 'rgba(62,142,208,0.14)',
-  SLOT = 'rgba(255,209,102,0.75)',
-  HIDDEN = '#f5a524',
-  MARK = { reject: '#e5484d', pending: '#f5a524', warn: '#8e9ab0' },
+  SLOT = C.slot,
+  HIDDEN = C.hidden,
   DASH = [3, 2],
   SOLID = [];
 
@@ -253,7 +261,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ctx.arc(px, py, 4, 0, Math.PI * 2);
     ctx.fillStyle = colour;
     ctx.fill();
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = C.ink;
     ctx.fillText('!', px, py + 0.5);
   }
 
@@ -261,6 +269,8 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   const partsOf = st => [
     ...[st.built, st.sel, st.tool === 'place' ? st.placing : null, st.drag, st.issues, st.view.grid],
     ...[st.hover && st.hover.id, st.hover && st.hover.lock, v],
+    // the shell's tools (edit-overlay-shell.js): the tool (the zones' tint), the zone asked about, the edge lit
+    ...[st.tool, st.zonePick, st.edge],
   ];
 
   function render() {
@@ -377,8 +387,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.strokeStyle = SEL;
       ctx.stroke();
     }
-    // the hovered item, the fixed one under the pointer, the selection
-    const hv = g || st.tool === 'place' ? null : st.hover;
+    // the shell's tools: the zones, a stroke's frame or edges, a hung piece's shadow, the edge under the pointer
+    EditOverlayShell.draw(ctx, st, raised);
+    // the hovered item, the fixed one under the pointer, the selection (not while a shell tool has the pointer)
+    const hv = g || st.tool !== 'select' ? null : st.hover;
     if (hv && hv.id && !st.sel.includes(hv.id)) outline(st, hv.id, HOVER, SOLID);
     if (hv && !hv.id && hv.lock) outline(st, hv.lock, LOCK, DASH);
     for (const id of st.sel) outline(st, id, SEL, SOLID);

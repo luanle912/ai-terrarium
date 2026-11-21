@@ -11,7 +11,9 @@
 // at once and never kept, and erase: Alt held at the press):
 //   tool { tool }       one of TOOLS; a drag, the piece being placed and the zone asked about dropped
 //   brush { patch }     { floor?, path?, cover?, wall? } each merged into the brush (cover: a kind)
-//   move { tile, edge } floor, path, cover: a rect drag's corner (drag.rect the cells between the two, half open);
+//   move { tile, edge } wall, no drag: state.edge the key of the edge under the pointer (null: none near; the same
+//                       state while it is the same edge); floor, path, cover: a rect drag's corner (drag.rect the
+//                       cells between the two, half open);
 //                       wall: a line drag along its own line (an n line keeps its y, a w line its x; the pointer's
 //                       cell says how far): drag.e, drag.n; ok, why by LayoutRules.fitsShell (floor.margin,
 //                       wall.island; nothing for an erase, a path, cover), no build. A hung piece placed: placing.at
@@ -98,7 +100,7 @@ const mountWhy = (s, d, at, id = null) =>
 // --- the tool, the brush
 function setTool(s, tool) {
   if (!TOOLS.includes(tool)) return s;
-  return { ...s, tool, placing: null, drag: null, zonePick: null, status: null };
+  return { ...s, tool, placing: null, drag: null, zonePick: null, edge: null, status: null };
 }
 function setBrush(s, patch) {
   const b = { ...s.brush };
@@ -207,6 +209,12 @@ function move(s, a) {
     if (at === p.at && p.ok !== undefined) return withHover(s, a);
     const why = mountWhy(s, p.d, at);
     return { ...s, hover: hoverOf(s, a), placing: { ...p, at, ok: !why, why } };
+  }
+  // the wall tool, no drag: the edge under the pointer (its key; the overlay lights it)
+  if (s.tool === 'wall') {
+    const e = edge ? edge.e : null,
+      h = withHover(s, a);
+    return e === s.edge ? h : { ...h, edge: e };
   }
   return withHover(s, a);
 }

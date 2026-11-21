@@ -123,7 +123,8 @@ function layStrings() {
       oy = w.face === 'front' ? w.t : 0,
       A = [w.a[0] + ox + ux * 0.3, w.a[1] + oy + uy * 0.3],
       B = [w.b[0] + ox - ux * 0.3, w.b[1] + oy - uy * 0.3],
-      line = [P(A[0], A[1], w.z1 - 4), P(B[0], B[1], w.z1 - 4)],
+      // under the cap: 4 px under its top, from the wall's own foot (lift: the restroom block's level, GĐ3 Task 14)
+      line = [PG(A[0], A[1], w.lift + w.z1 - 4), PG(B[0], B[1], w.lift + w.z1 - 4)],
       at = string(line, 4, Math.floor((budget * len) / total)),
       fir = EventLogic.lightString(line, 4, 999);
     for (let i = 0; i < fir.length; i += 2) {
@@ -258,7 +259,8 @@ const wreathOf = door => {
       host,
     };
   }
-  const [x, y] = P(ax, ay, az);
+  // (from the door's own foot: a flat restroom's on the lawn, GĐ3 Task 14)
+  const [x, y] = PG(ax, ay, door.lift + az);
   const z = door.kind === 'wc' ? ax + WC.front + 0.01 : ax + ay + 0.55;
   return { door, x: Math.round(x), y: Math.round(y), z, small: false, wx: ax, wy: ay };
 };

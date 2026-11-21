@@ -9,7 +9,7 @@ import { loadWeb } from './web.mjs'
 import { recordScene, recordingCanvas } from './scene-oplog.mjs'
 
 // ---- in the worker: one page, one layout ----
-function run({ heavy: isHeavy, blank = false }) {
+function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = false }) {
   const out = {}
   let doc = null
   const afterLoad = () => {
@@ -56,6 +56,7 @@ function run({ heavy: isHeavy, blank = false }) {
         const built = LayoutBuild.build(d, { own: true })
         return { built, issues: LayoutRules.check(d, built, { before: null }) }
       }
+      if (shell) return shellChecks(o, rebuild)
       const ov = EditOverlay.create(wrap, { raf, caf })
       out.attached = children.length === 1 && children[0] === ov.canvas
       out.idle = n // made, never drawn
@@ -84,7 +85,8 @@ function run({ heavy: isHeavy, blank = false }) {
       ov.draw(s, view); flush()
       out.selected = { n, clears: calls.get('clearRect') || 0, strokes: calls.get('stroke') || 0 }
       // an event's pieces kept while their event is off (built.hidden, cells as 'x,y' keys): their cells dashed, in
-      // the hidden colour, one diamond a cell; the same state with none hidden draws neither
+      // the hidden colour (violet since GĐ3 Task 14: amber is an issue's, pending), one diamond a cell; the same
+      // state with none hidden draws neither
       const picture = hidden => {
         said = []
         ov.draw({ ...s, built: { ...s.built, hidden } }, view)
@@ -95,7 +97,7 @@ function run({ heavy: isHeavy, blank = false }) {
       }
       const none = picture([]),
         two = picture([{ id: 'h.tree', d: 'event.big-tree', cells: ['3,4', '-2,6'] }])
-      const dashed = list => list.filter(c => c.startsWith('stroke(') && c.includes('#f5a524'))
+      const dashed = list => list.filter(c => c.startsWith('stroke(') && c.includes('#b07cf0'))
       const moves = list => list.filter(c => c.startsWith('moveTo(')).length
       const at = two.findIndex(c => dashed([c]).length)
       out.hidden = { none: dashed(none).length, two: dashed(two), moves: moves(two) - moves(none),
@@ -145,9 +147,150 @@ function run({ heavy: isHeavy, blank = false }) {
       delete out.ov; delete out.view; delete out.state
     }
   }
-  return import('../tools/fixtures/heavy-layout.js').then(({ heavy }) => {
+  // GĐ3 Task 14: the shell's tools (web/edit-overlay-shell.js) on this page's layout
+  function shellChecks(o, rebuild) {
+    const { EditOverlay } = loadWeb('edit-overlay')
+    const { EditOverlayShell } = loadWeb('edit-overlay-shell')
+    const { EditState } = loadWeb('edit-state')
+    const { EditPick } = loadWeb('edit-pick')
+    const ov = EditOverlay.create(wrap, { raf, caf }),
+      view = { rk: 2, host: o, t: 10 },
+      red = EditOverlayShell.PALETTE.refused,
+      green = EditOverlayShell.PALETTE.fits,
+      lit = EditOverlayShell.PALETTE.edge
+    out.palette = { ...EditOverlayShell.PALETTE }
+    out.mark = { ...EditOverlayShell.MARK }
+    out.tints = [...EditOverlayShell.ZONE_TINTS]
+    // a state drawn: its calls (none when nothing changed)
+    const pic = st => {
+      said = []
+      ov.draw(st, view)
+      flush()
+      const got = said
+      said = null
+      return got
+    }
+    const pictures = list => list.filter(c => c.startsWith('clearRect(')).length
+    // the moveTo's of the path each paint call fills or strokes, by the call
+    const paths = list => {
+      const r = []
+      let m = 0
+      for (const c of list) {
+        if (c.startsWith('beginPath(')) m = 0
+        else if (c.startsWith('moveTo(')) m++
+        else if (c.startsWith('fill(') || c.startsWith('stroke(')) r.push({ c, m })
+      }
+      return r
+    }
+    const strokes = (list, colour) => paths(list).filter(p => p.c.startsWith('stroke(') && p.c.includes(colour))
+    const fills = (list, colour) => paths(list).filter(p => p.c.startsWith('fill(') && p.c.includes(colour))
+    const widthOf = c => +c.split('|')[9] // stroke(): ALL (7), then strokeStyle, lineWidth
+    let s = EditState.init({ base: doc, baseRev: 1, rebuild })
+    const B = s.built,
+      { minX, maxX, minY, maxY } = B.island.bounds,
+      T = (x, y) => ({ x, y, z: 0 }),
+      edge = (x, y, side) => ({ x, y, side, e: x + ',' + y + ',' + side })
+    pic(s)
+    // the wall tool: a line along a row with land and sea under it, from the island's west edge to its east one
+    const wall = EditState.reduce(s, { type: 'tool', tool: 'wall' })
+    let line = null
+    for (let y = minY; y <= maxY && !line; y++) {
+      let g = EditState.reduce(wall, { type: 'down', tile: T(minX, y), edge: edge(minX, y, 'n') })
+      g = EditState.reduce(g, { type: 'move', tile: T(maxX, y), edge: null })
+      if (g.drag.why && g.drag.why.cells.length < g.drag.n - 4) line = { y, g }
+    }
+    const lineDraw = pic(line.g)
+    out.line = {
+      n: line.g.drag.n,
+      refused: line.g.drag.why.cells.length,
+      red: strokes(lineDraw, red).map(p => ({ m: p.m, w: widthOf(p.c) })),
+      green: strokes(lineDraw, green).map(p => ({ m: p.m, w: widthOf(p.c) })),
+    }
+    // ten moves on one edge: the first changes the line's extent (a picture), nine more on that edge (the pointer on
+    // other rows: the line keeps its own) draw nothing; another edge: a picture
+    let g = EditState.reduce(wall, { type: 'down', tile: T(20, 6), edge: edge(20, 6, 'n') })
+    pic(g)
+    let n10 = 0
+    for (let j = 0; j < 10; j++) {
+      g = EditState.reduce(g, { type: 'move', tile: T(24, 6 + (j % 5)), edge: null })
+      n10 += pictures(pic(g))
+    }
+    g = EditState.reduce(g, { type: 'move', tile: T(25, 6), edge: null })
+    out.wallDrag = { ten: n10, other: pictures(pic(g)), n: g.drag.n }
+    // the edge under the pointer, no drag: lit; the same edge again, nothing; another, a picture
+    let h = EditState.reduce(wall, { type: 'move', tile: T(20, 6), edge: edge(20, 6, 'n') })
+    const e1 = pic(h)
+    h = EditState.reduce(h, { type: 'move', tile: T(20, 6), edge: edge(20, 6, 'n') })
+    const e2 = pic(h)
+    h = EditState.reduce(h, { type: 'move', tile: T(20, 6), edge: edge(20, 6, 'w') })
+    out.lit = { first: strokes(e1, lit).length, same: e2.length, other: strokes(pic(h), lit).length, key: h.edge }
+    // a floor stroke: its cells filled green or red, outlined; Alt: a red dashed outline only
+    const floor = EditState.reduce(s, { type: 'tool', tool: 'floor' })
+    let f = EditState.reduce(floor, { type: 'down', tile: T(20, 6) })
+    f = EditState.reduce(f, { type: 'move', tile: T(22, 7) })
+    const fd = pic(f)
+    let fe = EditState.reduce(floor, { type: 'down', tile: T(20, 6), erase: true })
+    fe = EditState.reduce(fe, { type: 'move', tile: T(22, 7) })
+    const ed = pic(fe)
+    const dashBefore = (list, colour) => {
+      const k = list.findIndex(c => c.startsWith('stroke(') && c.includes(colour))
+      return k < 0 ? null : list.slice(0, k).findLast(c => c.startsWith('setLineDash('))
+    }
+    out.rect = {
+      ok: f.drag.ok,
+      fill: fills(fd, f.drag.ok ? '#46a75880' : '#e5484d80').map(p => p.m),
+      erase: { dash: dashBefore(ed, red), fills: fills(ed, '#46a75880').length + fills(ed, '#e5484d80').length },
+    }
+    // a clock being hung: its shadow on the wall over the edge, the edge lit
+    let m = EditState.reduce(s, { type: 'pick', d: 'clock' })
+    m = EditState.reduce(m, { type: 'move', tile: T(20, 6), edge: edge(20, 6, 'n') })
+    const md = pic(m)
+    out.mount = { ok: m.placing.ok, shadow: fills(md, m.placing.ok ? '#46a75880' : '#e5484d80').length,
+      lit: strokes(md, lit).length }
+    // a fixed item under the pointer: slate, dashed (C26: not an issue mark's grey)
+    const fixed = B.items.find(q => !q.def.movable && EditPick.box(B, q.it.id, new Float64Array(7)))
+    if (fixed) {
+      const fl = pic({ ...s, hover: { tile: T(0, 0), id: null, lock: fixed.it.id } })
+      out.fixed = { dash: dashBefore(fl, '#5d6578'), grey: fl.filter(c => c.includes('#8e9ab0')).length }
+    }
+    // the zone tool: a polygon a row run of each zone, the work zones' projects named; the plan laid out once a Built
+    const runs = B.zones.reduce((a, z) => a + z.runs.length / 3, 0)
+    const zone = EditState.reduce(s, { type: 'tool', tool: 'zone' })
+    const plans = EditOverlayShell.STATS.zones,
+      zd = pic(zone)
+    const tinted = paths(zd).filter(p => p.c.startsWith('fill(') && out.tints.some(t => p.c.includes(t)))
+    const texts = list => list.filter(c => c.startsWith('fillText(') && !c.startsWith('fillText(!,'))
+    const named = B.zones.filter(z => z.project).map(z => z.project)
+    pic({ ...zone, zonePick: { zone: 0, cell: [0, 0] } })
+    out.zones = {
+      runs,
+      polys: tinted.reduce((a, p) => a + p.m, 0),
+      fills: tinted.length,
+      zones: B.zones.length,
+      names: texts(zd).map(c => c.slice(9, c.indexOf(','))),
+      named,
+      plans: EditOverlayShell.STATS.zones - plans,
+    }
+    // carry 2: a sliver (no seat, under 3 cells) is never named, even given a project
+    const slivers = B.zones.filter(z => !z.work && z.cells.length < 3)
+    const zones = B.zones.map(z => (slivers.includes(z) ? { ...z, project: 'p-sl' } : z)),
+      given = { ...zone, built: { ...B, zones } }
+    out.sliver = { n: slivers.length, x0: slivers.map(z => z.x0) }
+    out.sliver.named = texts(pic(given)).filter(c => /P-SL/.test(c)).length
+    // then hidden with the zone tool's picture up: 60 frames of the scene, no call
+    ov.draw({ ...zone }, view)
+    ov.hide()
+    out.hiddenSize = [ov.canvas.width, ov.canvas.height, ov.canvas.style.display]
+    calls.clear()
+    n = 0
+    out.ov = ov
+    out.view = view
+    out.state = zone
+  }
+  return Promise.all([import('../tools/fixtures/heavy-layout.js'), import('../tools/fixtures/town-layout.js')])
+    .then(([{ heavy }, { town }]) => {
     const { LayoutDefault } = loadWeb('layout-default')
-    doc = isHeavy ? heavy() : blank ? LayoutDefault.blank('m') : LayoutDefault.make()
+    doc = isTown ? town() : isHeavy ? heavy() : blank ? LayoutDefault.blank('m') : LayoutDefault.make()
     recordScene({ at: '2026-07-20T12:00:00', agents: 0, seed: 1, sleigh: false }, { afterLoad, each, steps: 63 })
     out.bad = bad
     return out
@@ -205,5 +348,61 @@ if (isMainThread) {
     assert.equal(r.build.ops.drawImage, 39, 'the grid stamped once a picture')
     assert.ok((r.build.ops.moveTo || 0) / 39 < 100, 'no grid baked again (a bake is a diamond per island cell)')
     assert.deepEqual(r.bad, [])
+  })
+}
+
+// GĐ3 Task 14: the overlay of the shell's tools (web/edit-overlay-shell.js), on town() and on the default
+const hex = c => {
+  const m = /^#([0-9a-f]{6})/i.exec(c)
+  if (m) return m[1].toLowerCase()
+  const r = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c)
+  return r.slice(1, 4).map(v => (+v).toString(16).padStart(2, '0')).join('')
+}
+if (isMainThread) {
+  test('town(): the shell tools\' overlay: wall edges, the lit edge, a frame, a hung shadow, the zones', async () => {
+    const r = await inWorker({ town: true, shell: true })
+    // a wall line over land and sea: a 3 px segment an edge, red where the rule refused it, green elsewhere
+    const L = r.line
+    assert.ok(L.refused > 0 && L.refused < L.n, `a line half refused (${L.refused} of ${L.n})`)
+    assert.deepEqual(L.red.map(p => [p.m, p.w]), [[L.refused, 3]], 'the refused edges: one red 3 px stroke')
+    assert.deepEqual(L.green.map(p => [p.m, p.w]), [[L.n - L.refused, 3]], 'the others: one green 3 px stroke')
+    // ten moves on one edge: one picture; another edge: one more
+    assert.equal(r.wallDrag.ten, 1, 'ten moves on one edge: one picture')
+    assert.equal(r.wallDrag.other, 1, 'another edge: a picture')
+    assert.equal(r.wallDrag.n, 6)
+    assert.deepEqual(r.lit, { first: 1, same: 0, other: 1, key: '20,6,w' }, 'the edge under the pointer lit')
+    // a floor stroke: its cells (3 x 2, one level: one run a row) filled; Alt: dashed red, no fill
+    assert.deepEqual(r.rect.fill, [2], 'the frame: one fill, a quad a row')
+    assert.match(r.rect.erase.dash, /^setLineDash\(\[?3,2\]?\)/, 'an erase: dashed')
+    assert.equal(r.rect.erase.fills, 0, 'an erase: no fill')
+    assert.deepEqual([r.mount.shadow, r.mount.lit], [1, 1], 'a hung piece: its shadow on the wall, the edge lit')
+    // the zone tool: a polygon a run (Σ zone.runs), a fill a zone, the projects named; laid out once a Built
+    assert.equal(r.zones.polys, r.zones.runs, `${r.zones.polys} polygons, Σ runs ${r.zones.runs}`)
+    assert.equal(r.zones.fills, r.zones.zones)
+    assert.deepEqual(r.zones.names, r.zones.named.map(p => p.toUpperCase()))
+    assert.equal(r.zones.named.length, 3, 'town(): three projects')
+    assert.equal(r.zones.plans, 1, 'the zones laid out once for two pictures of one Built')
+    // hidden: no call over 60 frames of the scene
+    assert.deepEqual(r.hiddenSize, [0, 0, 'none'])
+    assert.equal(r.hiddenCalls, 0, 'hidden: no call over 60 frames of the scene')
+    assert.ok(r.again > 0, 'drawn again once shown')
+    assert.deepEqual(r.bad, [], 'no filter, shadow or getImageData')
+  })
+  test('the default: a sliver never named (carry 2); a fixed item slate, dashed; one colour, one meaning', async () => {
+    const r = await inWorker({ shell: true })
+    assert.ok(r.sliver.n >= 1 && r.sliver.x0.includes(19), 'the default\'s x = 19 sliver')
+    assert.equal(r.sliver.named, 0, 'a sliver given a project: no name')
+    assert.match(r.fixed.dash, /^setLineDash\(\[?3,2\]?\)/, 'a fixed item: dashed')
+    assert.equal(r.fixed.grey, 0, 'not in the old grey')
+    // C26: the issue marks' colours, the fixed outline's, and no colour (its rgb) for two meanings
+    assert.deepEqual(r.mark, { reject: '#e5484d', pending: '#f5a524', warn: '#8b93a7' })
+    assert.equal(r.palette.fixed, '#5d6578')
+    const seen = new Map()
+    for (const [k, c] of [...Object.entries(r.palette), ...r.tints.map((c, i) => ['zone' + i, c])]) {
+      const h = hex(c)
+      assert.ok(!seen.has(h), `${k} and ${seen.get(h)} share ${c}`)
+      seen.set(h, k)
+    }
+    for (const k of ['reject', 'pending', 'warn']) assert.ok(Object.values(r.palette).includes(r.mark[k]), k)
   })
 }

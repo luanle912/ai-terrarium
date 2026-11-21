@@ -4,7 +4,7 @@
 // Cells are scene cells (x right-down, y left-down), z in px up from the floor; the same numbers the drawing used.
 import { Labels } from './labels.js';
 import { SeasonIsland } from './season-island.js';
-import { DESKS, DOG_HOUSES, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
+import { DESKS, DOG_HOUSES, FLOOR_Z, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { OFFICE_PLACES as AT } from './office-places.js';
@@ -12,7 +12,9 @@ import { OFFICE_PLACES as AT } from './office-places.js';
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
 // 'left' along y, 'front' the one at the foot of the restroom block, 'east' its far end). t: how far the face the
 // camera sees stands off the run (the restroom's front and east walls are seen from outside, across their thickness).
-const wall = (id, kind, a, b, z1, face, t = 0, z0 = 0) => ({ id, kind, a, b, z0, z1, face, t });
+// lift: the px its foot stands over the lawn (the office's FLOOR_Z for the shell's walls, which web/shell-paint.js
+// draws at the office's lift on every floor; the restroom block's at its own level, WC.lv: GĐ3 Task 14 carry 1).
+const wall = (id, kind, a, b, z1, face, t = 0, z0 = 0, lift = FLOOR_Z) => ({ id, kind, a, b, z0, z1, face, t, lift });
 // The lists below are worked out from the scene adopted (web/office-scene.js) by place(), at load and again in
 // SceneHooks.onBuilt, so an importer's live binding always reads the current scene's.
 export let WALLS, EXIT, DOORS, WINDOWS, POTS, CLOCK, SHELF, KENNELS;
@@ -51,18 +53,40 @@ function shellWalls() {
   });
 }
 function place() {
-  const { walls: WW, heights: WH } = WC;
+  const { walls: WW, heights: WH } = WC,
+    // the restroom block's floor (web/office-draw-restroom.js: its walls drawn from there)
+    wcLift = (WC.lv ?? 1) * FLOOR_Z;
   WALLS = [
     ...shellWalls(),
     // (an island with no restroom, RestroomLogic.NONE: none of its walls)
     ...(WC.none
       ? []
       : [
-          wall('wc.back', 'outer', [WC.x0, WC.y0], [WC.x1, WC.y0], WALL + 3, 'back'),
-          wall('wc.front', 'outer', [WC.x0, WW.front.y], [WW.east.x, WW.front.y], WH.outer + 3, 'front', WW.front.t),
-          wall('wc.east', 'outer', [WW.east.x, WW.east.y0], [WW.east.x, WW.east.y1], WH.outer + 3, 'east', WW.east.t),
-          wall('wc.pantry', 'inner', [WW.pantry.x, WC.y0], [WW.pantry.x, WC.front], WH.room, 'left'),
-          wall('wc.split', 'inner', [WW.split.x, WC.y0], [WW.split.x, WC.front], WH.room, 'left'),
+          wall('wc.back', 'outer', [WC.x0, WC.y0], [WC.x1, WC.y0], WALL + 3, 'back', 0, 0, wcLift),
+          wall(
+            'wc.front',
+            'outer',
+            [WC.x0, WW.front.y],
+            [WW.east.x, WW.front.y],
+            WH.outer + 3,
+            'front',
+            WW.front.t,
+            0,
+            wcLift,
+          ),
+          wall(
+            'wc.east',
+            'outer',
+            [WW.east.x, WW.east.y0],
+            [WW.east.x, WW.east.y1],
+            WH.outer + 3,
+            'east',
+            WW.east.t,
+            0,
+            wcLift,
+          ),
+          wall('wc.pantry', 'inner', [WW.pantry.x, WC.y0], [WW.pantry.x, WC.front], WH.room, 'left', 0, 0, wcLift),
+          wall('wc.split', 'inner', [WW.split.x, WC.y0], [WW.split.x, WC.front], WH.room, 'left', 0, 0, wcLift),
         ]),
   ];
   // The EXIT door: the kit stands on `kit` (the cell), the door's leaf and sign are drawn off it by F.door
@@ -71,14 +95,16 @@ function place() {
   // and the wall's; a kennel's is its house's cell (the gable's spot is the kennel's own,
   // web/office-draw-doghouse.js).
   EXIT = { kit: [...AT.exit] };
+  // (lift as a wall's: the px over the lawn its `at` z counts from; a kennel's door is the kennel's, on the lawn)
   DOORS = [
-    { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24] },
+    { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24], lift: FLOOR_Z },
     ...WC.doors.map(d => ({
       id: 'door.wc.' + d.room,
       kind: 'wc',
       at: [(d.x0 + d.x1) / 2, WW.front.y + WW.front.t + 0.01, (WH.door + WH.outer) / 2],
+      lift: wcLift,
     })),
-    ...DOG_HOUSES.map((h, i) => ({ id: 'door.kennel.' + i, kind: 'kennel', at: [h.x, h.y, 0] })),
+    ...DOG_HOUSES.map((h, i) => ({ id: 'door.kennel.' + i, kind: 'kennel', at: [h.x, h.y, 0], lift: 0 })),
   ];
   DOORS.forEach(d => Object.freeze(Object.freeze(d.at) && d));
   Object.freeze(DOORS);
