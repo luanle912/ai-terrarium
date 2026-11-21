@@ -150,6 +150,30 @@ if (isMainThread) {
     assert.ok(dec.props.some(p => p.x === site.at[0] && p.y === site.at[1] && p.z === site.z))
   })
 
+  // (review M5) a frame at Christmas pushes the place's own entries, made once per Built: nothing allocated per frame
+  test('the lights are the same three entries frame after frame, each drawing with its own frame', () => {
+    const { built } = SceneLayout.take(withChurch())
+    S.adopt(built.legacy)
+    const host = { env: { reduced: false } },
+      items = [],
+      push = G => {
+        items.length = 0
+        ClaudeOffice.prototype.cathedralItems.call(host, G, items, true)
+        return items.slice()
+      },
+      log = [],
+      ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => log.push(k)), set: (o, k, v) => ((o[k] = v), true) })
+    const first = push({ ctx: null, t: 0, df: 1, look: XMAS }),
+      again = push({ ctx, t: 1, df: 1, look: XMAS })
+    assert.equal(first.length, 3)
+    first.forEach((e, i) => assert.equal(again[i], e, `entry ${i} made again`))
+    // run, they draw with the last frame's G (its ctx; by day the strings' bulbs, nothing else)
+    for (const e of again) e.f()
+    assert.ok(log.includes('fillRect'), 'the strings, on the last frame\'s canvas')
+    // nothing is kept for July
+    assert.deepEqual(push({ ctx, t: 2, df: 0, look: JULY }), [])
+  })
+
   test('the bare church is the dressed one without its wreath, garlands, firs and star', () => {
     const A = loadWeb('island-art-cathedral'),
       bare = A.cathedralLayer(A.BARE, 0),

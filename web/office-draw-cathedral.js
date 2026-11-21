@@ -31,10 +31,17 @@ const SITE = EventLandmark.SITE,
   moved = (at, Q) => at.map((v, i) => v + (i % 2 ? Q.CY : Q.CX)),
   YARD = yardLights(),
   [MX, MY, MW, MH] = YARD.manger;
+// Its three entries for the frame's list (the halo, the building's lights, the yard's) are made here once, with the
+// place: a frame only sets the place's G, eve and still and pushes them, so nothing is allocated per frame. Each is
+// run in the frame that pushed it (the walk, or /assets and the painter at once), before the next push sets them again.
 function placeOf(site) {
   const [CX, CY] = corner(site.at, CATHEDRAL_EXT),
-    [LX, LY] = corner(site.lady, LADY_EXT);
-  return { site, CX, CY, LX, LY, lit: null };
+    [LX, LY] = corner(site.lady, LADY_EXT),
+    Q = { site, CX, CY, LX, LY, lit: null, G: null, eve: false, still: false };
+  Q.halo = { z: site.z - 0.01, f: () => eveHalo(Q.G.ctx, Q.G.df, Q), host: site };
+  Q.glow = { z: site.z + 0.01, f: () => cathedralGlow(Q.G.ctx, Q.G.t, Q.G.df, Q.eve, Q.still, Q), host: site };
+  Q.yard = { z: site.ladyZ + 0.01, f: () => yardGlow(Q.G.ctx, Q.G.df, Q), host: site.lady };
+  return Q;
 }
 let HERE, AT_HERE, AT_SITE;
 function place() {
@@ -137,12 +144,13 @@ mixin(
     cathedralItems(G, items, eve, at) {
       const Q = at === 'site' ? AT_SITE : AT_HERE;
       if (!Q || !G.look.extras.has('cathedral')) return;
-      const still = !!(this.env && this.env.reduced),
-        site = Q.site;
-      // each with its sprite (host: the landmark's site, the statue's cell; web/office-draw-walk.js)
-      if (eve) items.push({ z: site.z - 0.01, f: () => eveHalo(G.ctx, G.df, Q), host: site });
-      items.push({ z: site.z + 0.01, f: () => cathedralGlow(G.ctx, G.t, G.df, eve, still, Q), host: site });
-      items.push({ z: site.ladyZ + 0.01, f: () => yardGlow(G.ctx, G.df, Q), host: site.lady });
+      Q.G = G;
+      Q.eve = !!eve;
+      Q.still = !!(this.env && this.env.reduced);
+      // each with its sprite (host: the landmark's site, the statue's cell; web/office-draw-walk.js), made once
+      if (eve) items.push(Q.halo);
+      items.push(Q.glow);
+      items.push(Q.yard);
     }
   },
 );

@@ -240,6 +240,13 @@ test("the event's pieces are placed and moved like any movable piece; reset neve
     refused(() => duplicate(freeze(r.doc), ['i1'], 1, 0), 'limit.item')
     const doc = freeze(r.doc)
     assert.equal(flipItems(doc, ['i1']), doc, 'never flipped')
+    // restyled like any movable piece (neither has a colour axis: no colour but none; the shape tile is kept)
+    assert.deepEqual(get(setItem(doc, 'i1', { c: [], s: [fixed.x, fixed.y] }), 'i1'), {
+      ...r.doc.items.at(-1),
+      c: [],
+      s: [fixed.x, fixed.y],
+    })
+    refused(() => setItem(doc, 'i1', { c: [0] }), 'value')
     assert.equal(removeItems(freeze(r.doc), ['i1']).items.length, d.items.length, 'the user may take it away')
   }
   const event = new Set(LayoutDefault.eventItems('christmas').map(it => it.d))

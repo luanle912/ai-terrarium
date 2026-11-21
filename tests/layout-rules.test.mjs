@@ -363,8 +363,29 @@ test("event.fixed and event.twice: a movable event's piece anywhere, one of each
   assert.ok(codes(check(two, { own: true })).includes('event.twice'));
   const on = LayoutBuild.build(with_(D, { ...tree }), { own: true, events: ['christmas'] });
   assert.ok(codes(LayoutRules.fits(on, { d: tree.d, x: tree.x, y: tree.y })).includes('event.twice'));
-  assert.ok(!codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })).includes('event.fixed'));
+  assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })), []);
   assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: tree.x, y: tree.y })), []);
+});
+
+// The rule still holds an event's piece that is not movable to its fixed cell: the big tree as it was before GĐ3
+// Task 12 (its definition with movable: false, the catalogue put back after)
+test("event.fixed: an event's piece that does not move stays on its fixed cell, unflipped", () => {
+  const tree = LayoutDefault.eventItems('christmas').find(it => it.d === 'event.big-tree');
+  resetCatalogForTest();
+  Catalog.register(LOADED.defs.map(d => (d.id === tree.d ? { ...d, movable: false } : d)));
+  Catalog.registerCover(LOADED.cover);
+  try {
+    assert.equal(Catalog.get(tree.d).movable, false);
+    const moved = with_(D, { ...tree, x: 14, y: 6 });
+    assert.ok(codes(check(moved, { own: true })).includes('event.fixed'), 'kept hidden, moved');
+    assert.ok(codes(check(moved, { own: true, events: ['christmas'] })).includes('event.fixed'), 'standing, moved');
+    assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })), ['event.fixed']);
+    assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: tree.x, y: tree.y })), []);
+    assert.ok(!codes(check(with_(D, { ...tree }), { own: true })).includes('event.fixed'), 'on its own cell');
+  } finally {
+    restoreCatalog();
+  }
+  assert.equal(Catalog.get(tree.d).movable, true);
 });
 
 test('pending: what the build could not build, a ring in the drawing order', () => {
