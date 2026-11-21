@@ -3,29 +3,67 @@ import { CameraLogic } from './camera-logic.js';
 import { SkyRender } from './sky-render.js';
 import { IslandLife } from './island-life.js';
 import { IslandSeasonLife } from './island-season-life.js';
-import { SeasonIsland } from './season-island.js';
-import { EXIT } from './office-instances.js';
+import { EXIT, holidayKeys } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
-import { SceneHooks, memoScene } from './scene-hooks.js';
+import { SceneHooks } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
-import { FH, FLOOR_Z, H, ISLAND, LH, LW, OX, OY, P, PG, STAIRS, W, currentScene } from './office-scene.js';
-import { isCold, officeG, shade } from './office-util.js';
+import { FH, ISLAND, LH, LW, OX, OY, P, PG, THEMES, currentScene, lerpTheme } from './office-scene.js';
+import { isCold, officeG } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Labels, OUTDOOR_LABELS } from './labels.js';
 import { Paint } from './paint.js';
 import { eventTreeSprite } from './event-tree-sprite.js';
-import { drawOfficeStairs } from './office-draw-fixtures.js';
 import { CritterSync } from './office-critters-sync.js';
-import './office-draw-floor.js';
-import './office-draw-walls.js';
+import { ShellPaint } from './shell-paint.js';
 import './office-draw-walk.js';
 
-// What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn.
-const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']);
+// What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn; its image also
+// the floor's runner and the pantry's tiles (ShellPaint's bake).
+const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', 'cathedral', 'ourlady']),
+  IMAGE_PARTS = Object.freeze([...ISLAND_PARTS, 'floor.corridor', 'floor.pantry']);
 // Drawing the office: sky, camera, the floor, walls, planters, pantry and desks.
 // On a holiday these few trees by the office turn into the holiday's tree; the rest keep the season's (a Set of
-// 'x,y', worked out once per scene).
-const holidayTrees = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H, 3, currentScene().holiday));
+// 'x,y', worked out once per scene: web/office-instances.js).
+const holidayTrees = holidayKeys;
+// What the island's image holds besides the light, the snow, the season and the look (once per Built): the land
+// (rev.land), the floors, paths and cover (rev.shell), the block it is laid round (the first building's box), the low
+// decor on the lawn (the rocks and mushrooms, which are items) and the paint on the floor (floor.* items: the aisles,
+// the words). A wall, or any other item moved, bakes nothing again.
+const KEYS = new WeakMap();
+function imageKey(built) {
+  let k = KEYS.get(built);
+  if (k === undefined) {
+    const d = built.legacy.ISLAND.decor.map(d => `${d.kind}${d.x},${d.y},${d.s ? d.s.join(',') : ''}`).join('|'),
+      paint = built.items
+        .filter(p => p.def.id.startsWith('floor.') && !p.it.hide)
+        .map(({ it }) => JSON.stringify([it.d, it.x, it.y, it.f, it.o]))
+        .join('|');
+    k = `${built.rev.land}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}`;
+    KEYS.set(built, k);
+  }
+  return k;
+}
+// The block the island's lawn is laid round (the snow's, the season's flowers', the snowmen's): the first building's
+// box from the origin.
+const BLOCKS = new WeakMap();
+function blockOf(built) {
+  let b = BLOCKS.get(built);
+  if (!b) {
+    const box = built.shell.buildings.length ? built.shell.buildings[0].box : [0, 0, 0, 0];
+    BLOCKS.set(built, (b = Object.freeze({ W: box[2], H: box[3] })));
+  }
+  return b;
+}
+// The office's theme at a tenth of a day (what the image is baked in), kept.
+const THEME_AT = [];
+const themeAt = dfB =>
+  THEME_AT[dfB] ||
+  (THEME_AT[dfB] =
+    dfB <= 0
+      ? Object.assign({ _day: 0 }, THEMES.night)
+      : dfB >= 10
+        ? Object.assign({ _day: 1 }, THEMES.day)
+        : lerpTheme(dfB / 10));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;
@@ -149,6 +187,47 @@ mixin(
       ctx.drawImage(s.img, s.x, s.y);
       ctx.setTransform(k, 0, 0, k, 0, 0);
     }
+    // The island's image and its props (draw), each made again only when what it holds changes.
+    bakeIsland(built, of, k, dfB, snB, season, look) {
+      const ic = this.islandCache,
+        lookK = look.keyOf(ISLAND_PARTS),
+        imgK = look.keyOf(IMAGE_PARTS),
+        key = imageKey(built),
+        same = c => c && c.k === k && c.df === dfB && c.sn === snB && c.season === season,
+        frame = { LW, LH, OX, OY },
+        // church: the props paint the cathedral (while the look has it) unless a user's own layout holds none
+        light = {
+          df: dfB / 10,
+          snow: snB / 10,
+          season,
+          block: blockOf(built),
+          look,
+          church: SceneLayout.stands(of, 'block.church'),
+          shell: null,
+        };
+      const img = same(ic) && ic.key === key && ic.imgLook === imgK && ic.frame === OX + ',' + OY ? ic.img : null,
+        props = same(ic) && ic.of === of && ic.look === lookK ? ic.props : null;
+      if (img && props) return;
+      // let the browser drop the old bake's canvases now rather than at the next collection
+      if (ic && !img) ic.img.width = ic.img.height = 0;
+      if (ic && !props) for (const p of ic.props) p.img.width = p.img.height = 0;
+      const th = themeAt(dfB);
+      light.shell = (ctx, Pb) => ShellPaint.bake(ctx, Pb, built, th, look, dfB / 10, snB / 10);
+      this.islandCache = {
+        img: img || SkyRender.renderIsland(ISLAND, frame, k, light),
+        props: props || SkyRender.renderProps(ISLAND, frame, k, light),
+        th,
+        key,
+        imgLook: imgK,
+        frame: OX + ',' + OY,
+        k,
+        df: dfB,
+        sn: snB,
+        season,
+        look: lookK,
+        of,
+      };
+    }
     renderK() {
       return CameraLogic.renderScale(this.canvas.clientWidth, window.devicePixelRatio || 1, this.kZoom, LW);
     }
@@ -176,48 +255,19 @@ mixin(
       // the big tree's and the cathedral's cells follow the event on every scene this draws (an IslandScene of the
       // world view has no envNow of its own to do it); first, as it may adopt the scene built with the event
       this.eventNow();
-      // The island is baked once per scene (web/office-scene.js currentScene) / resolution / light level / snow level /
-      // season / outdoor look (the variants, decor and extras of the outdoor labels) and stamped under the office.
+      // The island is baked once per land, shell, block and low decor (imageKey) / resolution / light level / snow
+      // level
+      // / season / look (the outdoor labels' variants, decor and extras, the floor's runner and tiles), with the
+      // shell's floor, paths and faces in it (ShellPaint.bake); its props once per scene. Both are stamped under the
+      // office.
       const snow = this.snowShown || 0,
-        ic = this.islandCache,
         dfB = Math.round(df * 10),
         snB = Math.round(snow * 10),
         season = this.seasonNow(),
         look = this.look,
-        lookK = look.keyOf(ISLAND_PARTS),
-        of = currentScene();
-      if (
-        !ic ||
-        ic.of !== of ||
-        ic.k !== k ||
-        ic.df !== dfB ||
-        ic.sn !== snB ||
-        ic.season !== season ||
-        ic.look !== lookK
-      ) {
-        // let the browser drop the old bake's canvases now rather than at the next collection
-        if (ic) for (const c of [ic.img, ...ic.props.map(p => p.img)]) c.width = c.height = 0;
-        const frame = { LW, LH, OX, OY },
-          // church: the bake paints the cathedral (while the look has it) unless a user's own layout holds none
-          light = {
-            df: dfB / 10,
-            snow: snB / 10,
-            season,
-            block: { W, H },
-            look,
-            church: SceneLayout.stands(of, 'block.church'),
-          };
-        this.islandCache = {
-          img: SkyRender.renderIsland(ISLAND, frame, k, light),
-          props: SkyRender.renderProps(ISLAND, frame, k, light),
-          k,
-          df: dfB,
-          sn: snB,
-          season,
-          look: lookK,
-          of,
-        };
-      }
+        of = currentScene(),
+        built = SceneLayout.paintOf(of);
+      this.bakeIsland(built, of, k, dfB, snB, season, look);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(this.islandCache.img, 0, 0);
@@ -234,46 +284,16 @@ mixin(
         holiday = hv !== 'none',
         trees = holidayTrees(),
         held = d => holiday && trees.has(d.x + ',' + d.y);
-      const G = officeG(ctx, P, th),
-        { poly } = G;
-      {
-        // The plinth: a soft shadow on the lawn around it, then its two visible stone faces and a lit top lip.
-        const WT_ = 0.35,
-          stone = SkyRender.night('#b9b2a3', df);
-        [
-          [0.5, 0.07],
-          [0.25, 0.1],
-        ].forEach(([b, a]) => {
-          const sh = 'rgba(0,0,0,' + a + ')';
-          poly([PG(-WT_, H), PG(W, H), PG(W + b, H + b), PG(-WT_, H + b)], sh, null);
-          poly([PG(W, -WT_), PG(W + b, -WT_), PG(W + b, H + b), PG(W, H)], sh, null);
-        });
-        poly([PG(-WT_, H, 0), PG(W, H, 0), PG(W, H, FLOOR_Z), PG(-WT_, H, FLOOR_Z)], shade(stone, -18), null);
-        poly([PG(W, -WT_, 0), PG(W, H, 0), PG(W, H, FLOOR_Z), PG(W, -WT_, FLOOR_Z)], shade(stone, -40), null);
-        poly(
-          [PG(-WT_, H, FLOOR_Z - 1), PG(W, H, FLOOR_Z - 1), PG(W, H, FLOOR_Z), PG(-WT_, H, FLOOR_Z)],
-          shade(stone, 12),
-          null,
-        );
-        poly(
-          [PG(W, -WT_, FLOOR_Z - 1), PG(W, H, FLOOR_Z - 1), PG(W, H, FLOOR_Z), PG(W, -WT_, FLOOR_Z)],
-          shade(stone, -10),
-          null,
-        );
-        for (let x = 2; x < W; x += 4)
-          poly(
-            [PG(x, H, 1), PG(x + 0.06, H, 1), PG(x + 0.06, H, FLOOR_Z - 1), PG(x, H, FLOOR_Z - 1)],
-            shade(stone, -32),
-            null,
-          );
-        for (let y = 2; y < H; y += 4)
-          poly(
-            [PG(W, y, 1), PG(W, y + 0.06, 1), PG(W, y + 0.06, FLOOR_Z - 1), PG(W, y, FLOOR_Z - 1)],
-            shade(stone, -52),
-            null,
-          );
-        for (const s of STAIRS) drawOfficeStairs(poly, stone, s);
-      }
+      const G = officeG(ctx, P, th);
+      // what the shell's painter draws with this frame (web/shell-paint.js): the Built, the island's image (the rims
+      // stamp it back) at k, the projects, whether the image's floor is outlined
+      G.built = built;
+      G.bake = this.islandCache.img;
+      G.k = k;
+      G.lined = !!this.islandCache.th.stroke;
+      G.depts = this.depts;
+      // the projects working in each work zone this frame
+      G.own = this.colOwners();
       G.t = t;
       G.df = df;
       G.look = this.look;
@@ -290,8 +310,7 @@ mixin(
         Paint.painter('tree.holiday', hv),
         treeDusk(dfB),
       );
-      this.drawFloor(G);
-      this.drawWallEnds(G);
+      this.shellFlat(G);
       this.deskItems(G, items);
       this.pantryItems(G, items);
       const smokeAt = items.length;

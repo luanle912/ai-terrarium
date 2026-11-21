@@ -34,8 +34,8 @@ test('the lamp posts ramp across the same band: off at 0.8, full at 0.2 (IslandL
 
 test('no light threshold is written out in the drawing code any more: they all read web/light.js', () => {
   // (office-draw.js keeps the frame; the floor and the walls it drew moved to office-draw-floor.js and
-  // office-draw-walls.js in phase 2)
-  const files = ['office-draw-floor', 'office-draw-walls', 'office-draw-furniture', 'office-draw-restroom', 'office-draw-doghouse',
+  // office-draw-walls.js in phase 2, and to ShellPaint in GĐ3: shell-paint.js, shell-paint-floor.js)
+  const files = ['shell-paint', 'shell-paint-floor', 'office-draw-furniture', 'office-draw-restroom', 'office-draw-doghouse',
     'office-draw-smoking', 'office-draw-people', 'office-draw-critters', 'office-draw-festive', 'office-draw-xmas',
     'moment'] // (island-life's lamps are Light.lamp, above; its birds, fireflies and rainbow are wildlife, not lights)
   assert.doesNotMatch(readWeb('office-draw'), /\b(?:G\.|env\.)?df\s*(?:<|>|<=|>=)\s*0\.[25678]\b/, 'office-draw')

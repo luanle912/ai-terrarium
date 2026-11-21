@@ -18,6 +18,9 @@
 //                                 values kept (web/scene-hooks.js), but the handlers' rebuilds are not free
 //   SceneLayout.revOf(scene)      the scene's build's rev.all (LayoutBuild.revOf): a key for bakes per Built
 //   SceneLayout.builtOf(scene)    the Built a scene built here was adopted from (its legacy view), else null
+//   SceneLayout.paintOf(scene)    what its shell is drawn from (web/shell-paint.js): its Built (a copy with the events
+//                                 on: its base's), else made once from what the scene kept: { rev, shell, grid, items,
+//                                 byId, zones, legacy } (shellOf, gridOf, its items, its zones from that shell)
 //   SceneLayout.use(doc, own)     takes doc as the document and returns its build (a doc whose build throws is not
 //                                 taken: the default is, and the build's first issue is { code: 'build.failed' });
 //                                 own: doc is the user's own (take() passes it for the server's document)
@@ -64,6 +67,7 @@ import { BuildShell } from './build-shell.js';
 import { BuildOrder } from './build-order.js';
 import { BuildSpots } from './build-spots.js';
 import { BuildStand } from './build-stand.js';
+import { BuildZones } from './build-zones.js';
 import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
@@ -82,7 +86,8 @@ const made = new WeakMap(),
   pieces = new WeakMap();
 // a scene from elsewhere -> its walking grid and its shell, made once
 const grids = new WeakMap(),
-  shells = new WeakMap();
+  shells = new WeakMap(),
+  views = new WeakMap();
 const keyOf = list => (list.length < 2 ? list.join(',') : [...new Set(list)].sort().join(','));
 
 // A scene from elsewhere: who may stand where, as flags on a grid of its own (BuildGrid's FLOOR and PERSON) read from
@@ -248,6 +253,33 @@ export const SceneLayout = {
   builtOf(scene) {
     const o = made.get(scene.legacy || scene);
     return (o && o.built) || null;
+  },
+  paintOf(scene) {
+    const L = scene.legacy || scene,
+      o = made.get(L);
+    if (o && o.built) return o.built;
+    if (o && o.base && made.get(o.base) && made.get(o.base).built) return made.get(o.base).built;
+    if (!views.has(L)) {
+      const B = o && o.base ? o.base : L,
+        items = withEvents(B.items || [], o && o.base ? o.ev : ''),
+        shell = SceneLayout.shellOf(L),
+        grid = SceneLayout.gridOf(L),
+        seats = BuildSpots.seats(items),
+        desks = items
+          .filter(p => p.def.limit === 'desk')
+          .map(({ it }) => ({ id: it.id, seats: seats.filter(s => s.item === it.id).map(s => s.tile) })),
+        rev = LayoutBuild.revOf(L);
+      views.set(L, {
+        rev: { all: rev, land: rev, shell: rev },
+        shell,
+        grid,
+        items,
+        byId: new Map(items.map(p => [p.it.id, p])),
+        zones: BuildZones.make({ shell, grid, desks, seeds: [] }).zones,
+        legacy: L,
+      });
+    }
+    return views.get(L);
   },
   use(next, mine = false) {
     const b = build(next, events, !!mine),

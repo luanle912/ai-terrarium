@@ -19,6 +19,7 @@
 //   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
 //   LIMITS, ANIMALS, GROUNDS, LAYERS, GROUPS, FLIPS   the frozen tables
 //   FLOOR_STYLES, WALL_STYLES, WALL_KINDS   what a floor region and a wall run of the layout may be (spec §2: st, k)
+//   PATH_STYLES   what a user's path of tiles (layout paths, k 'tiles') may be (BuildArt.pathTile draws them)
 //   FLOOR_COLORS, WALL_COLORS   each style's colour axis (spec 12.8), day colours; the first is the style's own, for
 //                               wood-light and white today's office (THEMES.day fa and wr)
 const LIMITS = Object.freeze({
@@ -42,6 +43,7 @@ const FLIPS = Object.freeze(['kit', 'mirror', 'none']);
 const FLOOR_STYLES = Object.freeze(['wood-light', 'wood-dark', 'tile', 'carpet-grey', 'carpet-blue', 'concrete']);
 const WALL_STYLES = Object.freeze(['white', 'brick', 'wood', 'glass']);
 const WALL_KINDS = Object.freeze(['wall', 'low', 'planter']);
+const PATH_STYLES = Object.freeze(['stone', 'gravel', 'wood']);
 const colorTable = o => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze(v)])));
 const FLOOR_COLORS = colorTable({
   'wood-light': ['#d8b689', '#e6cfa6', '#c9a27a'],
@@ -239,6 +241,7 @@ export const Catalog = {
   FLOOR_STYLES,
   WALL_STYLES,
   WALL_KINDS,
+  PATH_STYLES,
   FLOOR_COLORS,
   WALL_COLORS,
 };

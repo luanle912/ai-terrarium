@@ -46,15 +46,16 @@ export function assetsLink() {
 }
 
 // The layout: built from the layout document (web/scene-layout.js) and adopted below. Each is a live binding, so a
-// module that imports one sees whichever scene adopt() was last given.
+// module that imports one sees whichever scene adopt() was last given. W, H (the office's box, legacy since GĐ3: the
+// shell's walls, floors and stairs are read from built.shell) keep two readers, the default's only users:
+// SeasonIsland.holidayTrees(ISLAND, W, H, …) (web/office-instances.js holidayKeys) and EventLandmark.site(ISLAND,
+// { W, H }) (web/office-draw-cathedral.js).
 export let W, H, TW, TH, WALL, ISLAND, FLOOR_Z, LW, LH, OX, OY, FH, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH;
 export let SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS;
 export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND;
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
 // The ground's height (px) under a point (web/build-shell.js ground: SceneLayout.shellOf the scene); allocates nothing.
 export let GROUND;
-// The pantry's zone number (zoneAt, a partition's SEGS zi): one past the desk zones.
-export let PANTRY_ZONE;
 let scene;
 // Takes a scene as the current one: a build's legacy view (web/layout-build.js), or a Built, whose `legacy` it is.
 // What other modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
@@ -65,7 +66,6 @@ export function adopt(next) {
   ({ SMOKE, WC, WC_WALK, BACK_X1, DOG_HOUSES, LAWN_WALK_ALL, PAVED, DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS } = L);
   ({ DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND } = L);
   ({ ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR } = L);
-  PANTRY_ZONE = L.PANTRY_ZONE ?? ZONES.length;
   GROUND = SceneLayout.shellOf(L).ground;
   scene = next;
   SceneHooks.fire(prev, next);
@@ -98,7 +98,8 @@ export const WEATHER_PREVIEW = [
   ['snow', tr('weather.preview.snow')],
   ['fog', tr('weather.preview.fog')],
 ];
-// The zone a cell is in (a desk zone's index, PANTRY_ZONE, -1 in none), as the build worked it out (legacy.zoning:
+// The zone a cell is in (a desk zone's index, the pantry's one past them, -1 in none), as the build worked it out
+// (legacy.zoning:
 // each cell's over the grid's box, web/build-zones.js legacy), once per scene. A scene that carries no zoning (one
 // copied by hand) gets today's rule: 8 x 6 tiles from each zone's corner, the pantry from the planter's line.
 const zoneOfScene = memoScene(() => {

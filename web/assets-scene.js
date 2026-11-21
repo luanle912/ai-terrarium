@@ -2,7 +2,16 @@
 // sprites painted once and kept, a prop baked as web/sky-island.js renderProps bakes it, and scene cards cut from the
 // island baked as the game bakes it, with what moves on it drawn over every frame. Built on web/assets-stage.js.
 import { AssetsStage } from './assets-stage.js';
-import { H as SCENE_H, ISLAND, LH, LW, OX, OY, PG as SCENE_PG, TH, TW, W as SCENE_W } from './office-scene.js';
+import { ISLAND, LH, LW, OX, OY, PG as SCENE_PG, TH, TW, currentScene } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
+
+// The block the island's lawn is laid round on these pages (its snow, the season's flowers, the snowmen): the scene's
+// first building's box from the origin (the office's W x H today).
+export function blockOf() {
+  const b = SceneLayout.shellOf(currentScene()).buildings[0],
+    box = b ? b.box : [0, 0, 0, 0];
+  return { W: box[2], H: box[3] };
+}
 import { SkyRender } from './sky-render.js';
 import { SkyLogic } from './sky-logic.js';
 import { IslandLife } from './island-life.js';
@@ -62,7 +71,7 @@ function region(x, y, w, h) {
 }
 function bake(env) {
   const frame = { LW, LH, OX, OY },
-    light = { df: env.df, snow: env.snow, season: env.season, block: { W: SCENE_W, H: SCENE_H }, look: env.look },
+    light = { df: env.df, snow: env.snow, season: env.season, block: blockOf(), look: env.look },
     land = SkyRender.renderIsland(ISLAND, frame, 1, light),
     props = SkyRender.renderProps(ISLAND, frame, 1, light).sort((a, b) => a.z - b.z),
     out = new Map();

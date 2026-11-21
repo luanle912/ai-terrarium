@@ -254,7 +254,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     DOOR = doorOf(SHELL.doors, BuildLand.LANDING[layout.size]),
     { W, H } = boxOf(SHELL, grid, DOOR.tile);
   // The zones from the shell's walls (web/build-zones.js): a desk is in the work zone its seat is in. Legacy ZONES,
-  // PANTRY_ZONE, SEGS and the zoning (zoneAt) from them, as today; EDGE closes both ways across each of SEGS.
+  // SEGS and the zoning (zoneAt; the pantry one past the work zones) from them, as today; EDGE closes both ways across
+  // each of SEGS.
   const desks = items.filter(p => p.def.limit === 'desk'),
     seats = BuildSpots.seats(items),
     seatsOf = new Map(desks.map(({ it }) => [it.id, []]));
@@ -347,14 +348,15 @@ function build(layout, { events, own = false, prev = null } = {}) {
     ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
     ...places,
     EVENT_LAND,
-    ...{ ZONES: LZ.ZONES, PANTRY_ZONE: LZ.PANTRY_ZONE, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: LZ.SEGS },
+    ...{ ZONES: LZ.ZONES, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: LZ.SEGS },
     ...{ EDGE, DOOR },
   };
   // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
   BuildGrid.nav(grid, legacy, SHELL);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
-  // each cell's legacy zone (a work zone's index, PANTRY_ZONE, -1) over the grid's box, for office-scene's zoneAt
+  // each cell's legacy zone (a work zone's index, the pantry's ZONES.length, -1) over the grid's box, for
+  // office-scene's zoneAt
   Object.defineProperty(legacy, 'zoning', { value: { ...LZ.box, cellZone: LZ.cellZone } });
   // what the draw order is made from besides the items, for a scene adopted from elsewhere (SceneLayout.drawOf)
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });

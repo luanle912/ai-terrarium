@@ -156,6 +156,9 @@ export function renderIsland(island, frame, k, env) {
       );
     }
   }
+  // The shell's still part (web/shell-paint-bake.js: the floors, the paths of tiles, the raised floors' faces), when
+  // the office gives it (env.shell): on the land, under the low decor.
+  if (env.shell) env.shell(ctx, P);
   // The low decor, back to front: rocks, mushrooms and flowers lie under anyone walking past. A season with fewer
   // flowers (look.flowers below 1) keeps that share of them; spring adds more over the open lawn.
   const flower = d => {

@@ -51,21 +51,18 @@ node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1   # a channel ma
 node tools/golden.mjs --check /tmp/golden --tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled.json
 ```
 
-`--ab shell` (GĐ3 Task 6): the shell's two painters side by side, no recording: each scene drawn on a fresh page
-with `office.shellPaint` `'old'` (today's walls and floor, web/office-draw-walls.js and office-draw-floor.js) and again
-with `'new'` (ShellPaint, web/shell-paint.js, from `built.shell` and the hung items), compared pixel by pixel within
-`--tolerance`; `--out <dir>` (outside the repo) keeps the diff images of the scenes that differ. In node,
-tests/shell-ab.test.mjs compares the two op-logs call for call (every difference must be listed in
-tests/fixtures/shell-ab-diff.json, empty).
+GĐ3 (since Task 7) checks against the GĐ2 base with its own rules (`tools/fixtures/golden-ruled-gd3.json`, a
+`maxPx` each):
 
 ```bash
-node tools/golden.mjs --ab shell --tolerance 2/255,0.1 --out /tmp/ab   # 12/12 scenes equal, 0 px (Task 6)
+node tools/golden.mjs --check <golden-base-gd3> --tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled-gd3.json
 ```
 
 `--ruled <file.json>` (since phase 2): picture changes ruled acceptable, `{ size: [w, h], rules: [{ scene: '*' |
-name, image: name or [names], rect: [x0, y0, x1, y1], why }] }`, each rect in the scene's own px (`size`, LW × LH)
-and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count, printed as
-`ruled: N px in <rect> (why)` and drawn blue in the diff image; everything outside still counts. An image that
+name, image: name or [names], rect: [x0, y0, x1, y1], why, maxPx? }] }`, each rect in the scene's own px (`size`,
+LW × LH) and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count,
+printed as `ruled: N px in <rect> (why)` and drawn blue in the diff image; everything outside still counts. A pixel
+goes to the first rule whose rect holds it; a rule with `maxPx` (C19, GĐ3 Task 7) fails its image past that many. An image that
 differs but passes prints `within the tolerance: N px (p %)`. The rects are kept tight round what was ruled
 (tools/fixtures/golden-ruled.json says which change and why).
 
@@ -614,9 +611,10 @@ build, draw or zone issue (tests/town-layout.test.mjs). In node: `LayoutBuild.bu
 `BuildOrder.make` 2.1 ms (368 nodes; tests/build-order.test.mjs gates it at 10 ms), `BuildShell.make` +
 `BuildZones.make` 0.15 ms, `LayoutRules.check` 0.31 ms.
 
-> **town() in the page: TO BE MEASURED in GĐ3 Task 7** (the page loads door.plain / door.glass and draws the shell
-> from then on). perf-frame with `--eval @tools/fixtures/town-eval.js`, 20 Jul 12:00 and 20 Dec 21:00: ms p50 / p95,
-> calls p50 — _placeholder_.
+**town() in the page** (GĐ3 Task 7, ShellPaint the only painter, `--eval @tools/fixtures/town-eval.js`, 32 simulated
+agents, a fresh headless Chrome per run, three rounds): 20 Jul 12:00 p50 17.5 ms, p95 19.0, 23,405 calls; 20 Dec
+21:00 p50 18.4, p95 19.7, 27,336 calls (medians); GC 0.2–0.3 %, no page errors. (No comparison with Task 6: its
+'old' painter drew today's office there, not the town.) The calls are mostly the items', not the shell's (below).
 
 ## Island builder phase 3
 
@@ -648,3 +646,36 @@ buildings' floors (twice over a cell, today's boards then the zone or style) and
 Before strips drew only the lines that meet them, the town took 86,480 / 89,046 calls by July (a strip drew every
 wall within its columns, another building's too).
 
+### ShellPaint the only shell painter; the floor baked by rev.shell (GĐ3 Task 7)
+
+`office.shellPaint`, `__office.shellAB`, `--ab shell`, web/office-draw-walls.js and office-draw-floor.js are gone.
+The island's image (`renderIsland`, through `env.shell`, after the land and before the low decor) holds what of the
+shell lies still (`ShellPaint.bake`, web/shell-paint-bake.js): the paths of tiles (`BuildArt.pathTile`), the raised
+floors' faces and stairs, every floor cell by style and colour (a corridor's darkened), the aisles, the runner and the
+floor's words, at the light's tenth. It is baked again only when the land, the floors / paths / cover (rev.shell), the
+first building's box, the low decor or the floor's paint change (web/office-draw.js `imageKey`); the props stay keyed
+by the scene. Each frame draws over it (`ShellPaint.overlay`): the work zones' tints (one fill a zone, a polygon a row
+run), names, the contact shadows, the EXIT's mat and the windows' light; each strip's first rim stamps the image back
+over its cells (`ShellPaint.rim`).
+
+Canvas calls of one frame in node (40 steps, as above), 0 / 16 agents, GĐ2 (= Task 6) → Task 7:
+
+| Scene | default | heavy() | town() |
+|---|---|---|---|
+| 20 Jul 12:00 | 48,209 / 50,997 → 39,590 / 42,378 | 97,574 / 100,522 → 88,955 / 91,903 | 67,088 / 69,654 → 61,516 / 64,082 |
+| 20 Dec 12:00 | 49,589 / 52,425 → 40,510 / 43,346 | 99,098 / 101,639 → 90,074 / 93,124 | 68,735 / 71,534 → 65,433 / 68,230 |
+
+(tests/shell-paint.test.mjs (b) holds the default under GĐ2 and town under Task 6.) town()'s shell is about 11,400 of
+its calls (strips 9,800, rims 900, overlay 700); the rest are its items (catalogue painters ~15,300, the pantry
+~8,800, chairs ~4,400, the restroom ~4,500): fewer item calls are GĐ3 Task 16's.
+
+In the page (perf-frame, a fresh headless Chrome per run; three rounds, medians), ms p50 / p95, calls p50,
+fc66b6c → Task 7:
+
+| Scene | default | heavy() |
+|---|---|---|
+| 20 Jul 12:00 | 4.3 / 4.9, 15,786 → 3.9 / 4.4, 14,457 | 21.3 / 23.4, 28,876 → 19.1 / 20.6, 27,511 |
+| 20 Dec 21:00 | 4.6 / 5.3, 16,818 → 4.3 / 4.7, 15,738 | 22.8 / 24.3, 30,329 → 20.8 / 22.4, 29,258 |
+
+Golden against the GĐ2 base (golden-base-gd3, a1ad2f5), `--tolerance 2/255,0.1 --ruled
+tools/fixtures/golden-ruled-gd3.json`: 12/12 (the rules and their counts: the file, and GĐ3 Task 7's report).

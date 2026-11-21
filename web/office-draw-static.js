@@ -1,7 +1,8 @@
 // What each node of the draw graph (web/build-order.js, built.draw) draws in the frame (web/office-draw-walk.js),
 // worked out once per scene, bake of the island (its prop sprites) and holiday tree, never per frame:
 //   kind[i]  NODE_DRAW: nothing; its own pieces (own[i]: the bake's prop sprites, a holiday tree, a partition, a pot or
-//            the shelf, each { z, g, o } by z); a wall strip (web/office-draw-walls.js); a rim; the frame's entry
+//            the shelf, each { z, g, o } by z); a wall strip (ShellPaint.strip); a rim (ShellPaint.rim); the frame's
+//            entry
 //            for it (a desk, a pantry piece, a kennel, the igloo, the big tree, a tile of the restroom or the smoking
 //            corner: what that frame's loop pushed for it, as phase 1 merged it)
 //   at       Map: what the frame's loops name a node by (an item id, or the scene's object for it: a desk of DESKS, a
@@ -10,15 +11,14 @@
 //   parts    Map: block item def id -> its tiles' node indexes in push order (the restroom's, the smoking corner's)
 //   loose    the bake's sprites that stand on no node (the lawn's snowmen): { x, y, z, o }, drawn as actors
 //   band     a wall strip's screen columns [c0, c1] (x - y), the outermost open to the side
-//   ends     the walls' columns past an end a block stands at, drawn flat (web/office-draw-walls.js drawWallEnds)
-//   run      a strip's first rim: the floor cells in front of the strip, drawn after it (mask: those cells)
+//   ends     the walls' columns past an end a block stands at, drawn flat (web/shell-paint.js shellFlat)
+//   run      a strip's first rim: the floor cells in front of the strip, stamped back after it (mask: those cells)
 //   flat     what lies flat with no loop of its own (a rug of the kit): [{ id, z, o }], id its item's, o its painter
 //            (web/office-draw-paint.js), drawn in the flat pass before anything stands
 // A node no loop draws (no frame loop, no bake sprite, no wall: the kit's pieces, the new tables, a second bench, any
 // later definition) is drawn by its catalogue painter: its own piece OWN.PAINT, o the item made once
 // (office-draw-paint.js painted).
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
-import { PANTRY_ZONE } from './office-scene.js';
 import { shelfOf } from './office-instances.js';
 import { painted } from './office-draw-paint.js';
 
@@ -27,7 +27,7 @@ export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY
 // by its painter.
 export const OWN = Object.freeze({ PROP: 0, TREE: 1, SEG: 2, POT: 3, SHELF: 4, PAINT: 5 });
 // Items drawn by the bake's sprites; by the frame's own loops (the pantry's pieces too); hung on the office's walls
-// and drawn with them (web/office-draw-walls.js).
+// and drawn with them (ShellPaint.strip, web/shell-paint.js).
 const PROPS = new Set(['tree', 'bush', 'lamp', 'bench', 'pavilion']),
   ENTRY = new Set(['desk', 'block.kennel', 'block.smoking', 'block.restroom', 'igloo', 'event.big-tree']),
   BLOCKS = ['block.smoking', 'block.restroom'],
@@ -68,8 +68,8 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     if (nd.kind === 'wall' || nd.kind === 'door') return (kind[i] = NODE_DRAW.WALL);
     if (nd.kind === 'rim') return (kind[i] = NODE_DRAW.RIM);
     if (nd.kind === 'seg') {
-      // a partition of the pantry (PANTRY_ZONE: its planter) draws nothing
-      if (nd.ref.zi !== PANTRY_ZONE) (kind[i] = NODE_DRAW.OWN), add(i, { z: nd.z, g: OWN.SEG, o: nd.ref });
+      // a planter's edge draws nothing here (the planter is the pantry's piece)
+      if (!nd.planter) (kind[i] = NODE_DRAW.OWN), add(i, { z: nd.z, g: OWN.SEG, o: nd.ref });
       return;
     }
     const { it, def } = nd.ref,
@@ -167,7 +167,7 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     parts,
     loose,
     inside: insides(draw, grid),
-    // (the floor's paint, an aisle's line or a word, is the floor's: web/office-draw-floor.js, ShellPaint)
+    // (the floor's paint, an aisle's line or a word, is the floor's: ShellPaint's bake)
     flat: scene.items
       .filter(p => p.def.layer === 'flat' && !p.def.id.startsWith('pantry.') && !p.def.id.startsWith('floor.'))
       .map(p => ({ id: p.it.id, z: p.it.x + p.it.y, o: paintOf(p) }))

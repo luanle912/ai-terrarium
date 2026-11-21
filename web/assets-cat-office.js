@@ -10,7 +10,7 @@ import { DECOR_SPOT, WREATH_SPOT, deskDecor, wreath } from './office-draw-xmas.j
 import { DOOR_KIT } from './office-draw.js';
 import { layWindow } from './office-draw-festive.js';
 import { doorBack, windowLeft } from './decor-wall.js';
-import { DEPT_PAL, DESKS, PANTRY_ZONE, SEGS, THEMES } from './office-scene.js';
+import { DEPT_PAL, DESKS, SEGS, THEMES, ZONES } from './office-scene.js';
 
 const F = OfficeDecor.F;
 const kitOf = (ctx, view) => AssetsStage.stage(ctx, view).kit;
@@ -204,7 +204,7 @@ function aim(ctx, view, t) {
   return s;
 }
 // A glass wall along x, between two zones of desks; owned, its cap takes the department's colour.
-const SEG = SEGS.find(sg => !sg.v && sg.zi < PANTRY_ZONE),
+const SEG = SEGS.find(sg => !sg.v && sg.zi >= 0 && sg.zi < ZONES.length),
   TEAM_DEPTS = new Map([['team', { color: DEPT_PAL[2] }]]),
   OWN_TEAM = ['team', 'team', 'team', 'team'],
   OWN_FREE = [null, null, null, null];

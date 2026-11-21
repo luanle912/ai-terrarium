@@ -22,6 +22,7 @@
 // The counter-top pieces of the pantry keep today's x, y and nudge and say what they stand on (on), the base units
 // PantryItems.depths sorts them after (LayoutBuild trusts x, y + nudge while the nudge is there).
 import { IslandLand } from './island-land.js';
+import { MOUNT_SIDE } from './mount-side.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { Placements } from './layout-placements.js';
 import { PantryItems } from './pantry-items.js';
@@ -56,15 +57,8 @@ const FREE_SPOTS = deep({
   ],
 });
 
-// The side of its cell's edges a wall-mounted piece hangs on unflipped (web/item-paint.js); flipped, the other one.
-const MOUNT = {
-  'wall.window': 'n',
-  'door.exit': 'w',
-  clock: 'w',
-  'usage-board': 'w',
-  'wall.ledges': 'w',
-  'wall.books': 'w',
-};
+// The side of its cell's edges a wall-mounted piece hangs on unflipped (web/mount-side.js); flipped, the other one.
+const MOUNT = MOUNT_SIDE;
 const NAME = {
   'wall.window': 'window',
   'door.exit': 'exit',

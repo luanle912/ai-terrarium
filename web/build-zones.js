@@ -22,10 +22,10 @@
 //     runs (y, xa, xb) each row's runs of cells (xb past the last), wood every cell 'wood-light'
 //   BuildZones.assign(zones, seeds) -> Zone[]  a shallow copy of each zone with the projects of `seeds` set again
 //     (nothing flooded again; for carryZones)
-//   BuildZones.legacy({ zones, cellZone, work }, shell, grid) -> { ZONES, PANTRY_ZONE, cellZone, SEGS, box }: today's
+//   BuildZones.legacy({ zones, cellZone, work }, shell, grid) -> { ZONES, cellZone, SEGS, box }: today's
 //     names for the readers not moved yet: ZONES the work zones' { zx, zy }; cellZone a work zone's index, ZONES.length
-//     (the pantry) in a zone with no desk whose floor is not all wood-light or that lies past a planter (east of a
-//     planter's w edge, south of its n one: today's pantry, whose floor is still wood-light), else -1; SEGS the low
+//     (the pantry) in a zone with no desk whose floor is not all wood-light (today's pantry: its tiles and planks),
+//     else -1; SEGS the low
 //     walls' and the planters' edges ({ zi, v, X, y } upright, { zi, v, Y, x } across) as today: zi the work zone on
 //     either side (the -x / -y one first), a planter's ZONES.length, by zi, upright first, along each line; box the
 //     grid's { x0, y0, w, h } cellZone is over
@@ -233,10 +233,9 @@ function legacy({ zones, cellZone, work }, shell, grid) {
     N = w * h,
     { edgeN, edgeW } = shell;
   const ZONES = zones.slice(0, work).map(z => ({ zx: z.x0, zy: z.y0 }));
-  // the pantry: a zone with no desk past a planter, or whose floor is not all wood-light
+  // the pantry: a zone with no desk whose floor is not all wood-light
   const pantry = new Uint8Array(zones.length);
   for (const z of zones) if (!z.work && !z.wood) pantry[z.i] = 1;
-  for (let i = 0; i < N; i++) if ((edgeW[i] | edgeN[i]) & PLANTER && cellZone[i] >= work) pantry[cellZone[i]] = 1;
   const cells = new Int16Array(N).fill(-1);
   for (let i = 0; i < N; i++) {
     const z = cellZone[i];
@@ -255,7 +254,7 @@ function legacy({ zones, cellZone, work }, shell, grid) {
     else if (edgeN[i] & PLANTER) SEGS.push({ zi: work, v: false, Y: y, x });
   }
   SEGS.sort((a, b) => a.zi - b.zi || b.v - a.v || (a.v ? a.X - b.X || a.y - b.y : a.Y - b.Y || a.x - b.x));
-  return { ZONES, PANTRY_ZONE: work, cellZone: cells, SEGS, box: { x0, y0, w, h } };
+  return { ZONES, cellZone: cells, SEGS, box: { x0, y0, w, h } };
 }
 
 export const BuildZones = { make, assign, legacy, GAP };

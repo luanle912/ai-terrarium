@@ -5,7 +5,7 @@
 // cards cut from the baked island (summer by default; in winter the lake freezes and they go, as in the game).
 import { tr } from './i18n.js';
 import { AssetsStage } from './assets-stage.js';
-import { AssetsScene } from './assets-scene.js';
+import { AssetsScene, blockOf } from './assets-scene.js';
 import { drawBench, drawLamp, drawRock } from './island-art.js';
 import { eventTone } from './sky-island.js';
 import { CANE_EXT, drawCandyCane } from './island-art-xmas.js';
@@ -14,7 +14,7 @@ import { drawSnowman, SNOWMAN_EXT } from './island-art-season.js';
 import { SeasonIsland } from './season-island.js';
 import { IslandLife } from './island-life.js';
 import { hash } from './island-land.js';
-import { ISLAND, H, PG, W } from './office-scene.js';
+import { ISLAND, PG } from './office-scene.js';
 import { findTile, onTile, paletteOf } from './assets-cat-plants.js';
 
 const { axis } = AssetsStage;
@@ -133,7 +133,8 @@ const PAVILION = {
 
 // ---- the snowmen of winter (web/island-art-season.js), on the tiles the game gives them ----
 const SNOWMEN = [0, 1, 2].map(
-  look => SeasonIsland.snowmanTiles(ISLAND, W, H).find(m => m.look % 3 === look) || { x: 0, y: 0, look },
+  look =>
+    SeasonIsland.snowmanTiles(ISLAND, blockOf().W, blockOf().H).find(m => m.look % 3 === look) || { x: 0, y: 0, look },
 );
 const snowmanOf = pick => SNOWMEN[Math.max(0, ['tall', 'stout', 'small'].indexOf(pick.look))];
 const paintSnowman = s => drawSnowman(s.pt, s.PG, s.C, snowmanOf(s.view.pick));

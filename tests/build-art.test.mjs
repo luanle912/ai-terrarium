@@ -1,8 +1,8 @@
 // The art of the build parts (web/build-art.js): floors, walls, doors, windows and stairs on any tile or edge. The
-// defaults are today's: `wood-light` draws today's office floor and a `white` wall today's outer walls, call for call,
-// against the very lines of web/office-draw-floor.js and web/office-draw-walls.js that draw them (read out of its source and run, so a change to either
-// side fails here); a flight of stairs is today's drawOfficeStairs; tile and wood-dark with no colour are today's pantry
-// floor. The other styles, kinds and colours draw, and the build parts are on the live page (GĐ3 Task 6: ShellPaint).
+// defaults are GĐ2's: `wood-light` draws its office floor and a `white` wall its outer walls, call for call, against
+// the very lines of its painters that drew them (web/office-draw-floor.js and web/office-draw-walls.js, kept since GĐ3
+// Task 7 deleted them in tests/fixtures/gd2-shell/, read out of the source and run); a flight of stairs is its
+// drawOfficeStairs (kept below); tile and wood-dark with no colour are its pantry floor. The other styles, kinds and colours draw, and the build parts are on the live page (GĐ3 Task 6: ShellPaint).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,11 +15,29 @@ globalThis.document ??= { documentElement: {}, addEventListener() {}, createElem
 
 const { BuildArt } = loadWeb('build-art')
 const { Catalog } = loadWeb('catalog')
-const { THEMES, lerpTheme, P, PG, W, H, WALL, STAIRS } = loadWeb('office-scene')
+const { THEMES, lerpTheme, P, PG, W, H, WALL, STAIRS, FLOOR_Z } = loadWeb('office-scene')
 const { officeG, shade } = loadWeb('office-util')
 const { Light } = loadWeb('light')
-const { drawOfficeStairs } = loadWeb('office-draw-fixtures')
 const { SkyRender } = loadWeb('sky-render')
+const { SkyLogic } = loadWeb('sky-logic')
+// GĐ2's flight of stairs (web/office-draw-fixtures.js drawOfficeStairs, deleted in GĐ3 Task 7 for BuildArt.stairs),
+// over today's office W x H.
+function drawOfficeStairs(poly, stone, s) {
+  const run = SkyLogic.STAIR_RUN / 3
+  const step = (x0, x1, y0, y1, zt, top) => {
+    poly([PG(x0, y1, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x0, y1, zt)], shade(top, -20), null)
+    poly([PG(x1, y0, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x1, y0, zt)], shade(top, -38), null)
+    poly([PG(x0, y0, zt), PG(x1, y0, zt), PG(x1, y1, zt), PG(x0, y1, zt)], top, null)
+  }
+  for (let i = 0; i < 2; i++) {
+    const zt = FLOOR_Z * (1 - (i + 1) / 3),
+      top = shade(stone, 8 - i * 4),
+      a = i * run,
+      b = a + run
+    if (s.side === 'east') step(W + a, W + b, s.y, s.y + s.len, zt, top)
+    else step(s.x, s.x + s.len, H + a, H + b, zt, top)
+  }
+}
 
 // A canvas that writes down every call, with the state each painting call is drawn with.
 function logCtx() {
@@ -49,7 +67,7 @@ const day = { _day: 1, ...THEMES.day }
 const THS = { day, dusk: lerpTheme(0.5), night: { _day: 0, ...THEMES.night }, blueprint: { _day: 1, ...THEMES.blueprint } }
 
 // The lines of a web/ file between the line holding `from` and the line holding `to` (both kept).
-const srcOf = f => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8').split('\n')
+const srcOf = f => readFileSync(new URL('./fixtures/gd2-shell/' + f, import.meta.url), 'utf8').split('\n')
 const SRC = srcOf('office-draw-floor.js'),
   WALL_SRC = srcOf('office-draw-walls.js')
 function lines(from, to, src = WALL_SRC) {

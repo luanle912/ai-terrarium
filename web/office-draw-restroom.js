@@ -5,7 +5,7 @@ import { SkyLogic } from './sky-logic.js';
 import { SkyRender } from './sky-render.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { PropUse } from './prop-use.js';
-import { FLOOR_Z, IDLE_SPOTS, P, PG, STAIRS, W, WALL, WC, lerpHex } from './office-scene.js';
+import { FLOOR_Z, IDLE_SPOTS, P, PG, STAIRS, WALL, WC, lerpHex } from './office-scene.js';
 import { RESTROOM_GLYPH, shade } from './office-util.js';
 import { SnowLogic } from './snow-logic.js';
 import { snowOnWall, snowTones } from './office-draw-winter.js';
@@ -111,7 +111,7 @@ mixin(
             for (let i = 0; i < 2; i++) {
               const zt = FLOOR_Z * (1 - (i + 1) / 3),
                 tp = shade(stone, 8 - i * 4),
-                x0 = W + i * run,
+                x0 = s.x + i * run,
                 x1 = x0 + run,
                 y0 = s.y,
                 y1 = s.y + s.len;

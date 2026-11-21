@@ -74,7 +74,8 @@ test('the default: four work zones, each exactly today\'s 8 x 6 box, labelled as
 test('the default: the legacy views are today\'s, cell for cell and in today\'s order', () => {
   const L = B.legacy
   assert.deepEqual(L.ZONES, today.ZONES)
-  assert.equal(L.PANTRY_ZONE, today.PANTRY_ZONE)
+  // (the pantry: one past the work zones)
+  assert.equal(L.ZONES.length, today.PANTRY_ZONE)
   assert.deepEqual(L.SEGS, today.SEGS)
   assert.deepEqual([...L.EDGE], today.EDGE)
   assert.deepEqual(L.DESKS, today.DESKS)

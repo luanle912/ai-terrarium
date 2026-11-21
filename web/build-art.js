@@ -89,8 +89,8 @@ function edgeOf(e) {
 const alongOf = (P, e) => (e.s === 'n' ? (u, v, z) => P(e.x + u, e.y + v, z) : (u, v, z) => P(e.x + v, e.y + u, z));
 
 // ---- floors ----
-// Today's pantry (web/office-draw-floor.js, its zone's branch): the everyday look's checker tiles
-// (office-draw-festive.js 'floor.pantry' 'checker'), and the warm planks, each by the day's light.
+// Today's pantry (GĐ2's floor painter's pantry branch, tests/fixtures/gd2-shell/office-draw-floor.js): the everyday
+// look's checker tiles (office-draw-festive.js 'floor.pantry' 'checker'), and the warm planks, each by the day's light.
 const checker = (x, y, df) => ((x + y) % 2 ? lerpHex('#2e2d3a', '#ebe7dd', df) : lerpHex('#282734', '#dfdace', df));
 const plank = (y, df) => (y % 2 ? lerpHex('#3a2d2b', '#c99862', df) : lerpHex('#332725', '#c18f59', df));
 const hash2 = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 97;
@@ -155,6 +155,39 @@ function floorTile(ctx, P, x, y, style, th, o = NONE) {
     const h = hash2(x, y);
     dot(ctx, P(x + 0.2 + (h % 5) * 0.12, y + 0.3), 1, 1, shade(fa, 12));
     dot(ctx, P(x + 0.7 - (h % 3) * 0.15, y + 0.75), 1, 1, shade(fa, -12));
+  }
+}
+
+// ---- paths ----
+// One cell of a user's path of tiles (layout paths, k 'tiles'; Catalog.PATH_STYLES), lying on the ground at P's level
+// (the island's bake, web/shell-paint-bake.js): stone flags with a joint, gravel with a few pebbles, a boardwalk's
+// planks. Under the light as the floors' own colours; snow (o.snow) lies on it as on the lawn's edge.
+const PATH_COLORS = { stone: '#b9b2a3', gravel: '#c9bfa6', wood: '#a8734a' };
+function pathTile(ctx, P, x, y, style, th, o = NONE) {
+  const df = dayOf(th),
+    base = lit(PATH_COLORS[style] || PATH_COLORS.stone, df),
+    col = (x + y) % 2 ? base : shade(base, -6),
+    cell = [P(x, y), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1)];
+  poly(ctx, cell, col, null);
+  const h = hash2(x, y);
+  if (style === 'gravel') {
+    for (let k = 0; k < 3; k++)
+      dot(ctx, P(x + 0.2 + ((h + k * 31) % 7) * 0.09, y + 0.2 + ((h + k * 17) % 5) * 0.14), 1, 1, shade(base, -18));
+  } else if (style === 'wood') {
+    const j = shade(base, -22);
+    for (const v of [0.33, 0.66])
+      poly(ctx, [P(x, y + v), P(x + 1, y + v), P(x + 1, y + v + 0.03), P(x, y + v + 0.03)], j, null);
+  } else {
+    const j = shade(base, -16),
+      u = 0.35 + (h % 4) * 0.1;
+    poly(ctx, [P(x + u, y), P(x + u + 0.03, y), P(x + u + 0.03, y + 1), P(x + u, y + 1)], j, null);
+    poly(ctx, [P(x, y), P(x + 1, y), P(x + 1, y + 0.03), P(x, y + 0.03)], j, null);
+  }
+  const d = SnowLogic.depth(o.snow || 0);
+  if (d) {
+    ctx.globalAlpha = Math.min(1, 0.3 + d * 0.15);
+    poly(ctx, cell, snowTones(df).lit, null);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -334,4 +367,4 @@ for (const id of Object.keys(DOOR_STYLE))
   ItemPaint.register(id, (K, inst) => door(K.ctx, K.PG, edgeFor(inst), DOOR_STYLE[id], K.G.th));
 ItemPaint.register('wall.window-wide', (K, inst) => windowRun(K.ctx, K.PG, edgeFor(inst), 4, K.G.th));
 
-export const BuildArt = { floorTile, wallRun, door, window: windowRun, stairs, WALL_Z, FLOOR_Z, KIND_Z, WT };
+export const BuildArt = { floorTile, pathTile, wallRun, door, window: windowRun, stairs, WALL_Z, FLOOR_Z, KIND_Z, WT };

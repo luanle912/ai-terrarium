@@ -10,7 +10,8 @@
 import { EventLogic } from './event-logic.js';
 import { CLOCK, POTS, SHELF, WINDOWS } from './office-instances.js';
 import { litStar, treeNight } from './office-draw-xmas.js';
-import { H, P, lerpHex, mix } from './office-scene.js';
+import { P, currentScene, lerpHex, mix } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
@@ -27,14 +28,26 @@ const xmasTone = cs => toned(cs, treeNight);
 const floorTone = cs => toned(cs, (c, dfB) => mix(c, '#141526', 0.72 * (1 - dfB / 10)));
 
 // ---- floor.corridor: the runner ----
-// Its strips in tiles [x0, y0, x1, y1]: down the corridor between the zones (column 9, from the shelf to the front)
-// and across between the back and the front zones (on the line y = 7, from the door's mat to the pantry), cut
-// where the big tree stands. Laid out with the pieces below for each scene (place, at the end).
+// Its strips in tiles [x0, y0, x1, y1]: along every aisle (floor.aisle) that runs down a corridor, 0.38 either side of
+// its line, from the aisle's second cell to its end (today's: down the corridor between the zones, column 9, from the
+// shelf to the front, and across between the back and the front zones on the line y = 7, from the door's mat to the
+// pantry), cut where the big tree stands. A corridor: the cells either side of the strip are floor of no work zone
+// (an aisle beside a glass wall, as the one by the pantry's planter, has none). Laid out with the pieces below for
+// each scene (place, at the end).
 let TREE;
 export let RUNNER;
+const HALF = 0.38;
 function layRunner() {
   TREE = new Set(EventLogic.TREE_CELLS);
   RUNNER = [];
+  const b = SceneLayout.paintOf(currentScene());
+  if (!b) return;
+  const { shell, grid } = b,
+    work = new Set(b.zones.filter(z => z.work).flatMap(z => [...z.cells])),
+    corridor = (x, y) => {
+      const i = grid.idx(x, y);
+      return i >= 0 && shell.level[i] >= 0 && !work.has(i);
+    };
   const strips = (from, to, free, put) => {
     let a = -1;
     for (let i = from; i <= to; i++) {
@@ -43,18 +56,38 @@ function layRunner() {
       if (!ok && a >= 0) put(a, i), (a = -1);
     }
   };
-  strips(
-    1,
-    H,
-    y => !TREE.has('9,' + y),
-    (a, b) => RUNNER.push([9.12, a, 9.88, b]),
-  );
-  strips(
-    1,
-    20,
-    x => !TREE.has(x + ',6') && !TREE.has(x + ',7'),
-    (a, b) => RUNNER.push([a, 6.62, b, 7.38]),
-  );
+  for (const { it, def } of b.items) {
+    if (it.hide || def.id !== 'floor.aisle') continue;
+    const o = it.o || {},
+      n = o.n ?? 1,
+      mid = o.mid ?? 0.5;
+    if (!it.f) {
+      const c = it.x + mid,
+        x0 = c - HALF,
+        x1 = c + HALF,
+        col = Math.floor(x0);
+      if (!corridor(Math.floor(x0 - 0.5), it.y + 1) || !corridor(Math.floor(x1 + 0.5), it.y + 1)) continue;
+      strips(
+        it.y + 1,
+        it.y + n,
+        y => !TREE.has(col + ',' + y),
+        (a, e) => RUNNER.push([x0, a, x1, e]),
+      );
+    } else {
+      const c = it.y + mid,
+        y0 = c - HALF,
+        y1 = c + HALF,
+        r0 = Math.floor(y0),
+        r1 = Math.floor(y1);
+      if (!corridor(it.x + 1, Math.floor(y0 - 0.5)) || !corridor(it.x + 1, Math.floor(y1 + 0.5))) continue;
+      strips(
+        it.x + 1,
+        it.x + n,
+        x => !TREE.has(x + ',' + r0) && !TREE.has(x + ',' + r1),
+        (a, e) => RUNNER.push([a, y0, e, y1]),
+      );
+    }
+  }
 }
 // The pieces to fill, in order, each { pts, k, box }: k the colour (0 gold edge, 1 red, 2 the dark red line, 3 a
 // motif), box its cells [x0, y0, x1, y1].
@@ -86,7 +119,7 @@ function layPieces() {
     }
   }
 }
-// (near(x0, y0, x1, y1), when given: only the pieces near the floor cells a rim draws, web/office-draw-floor.js)
+// (near(x0, y0, x1, y1), when given: only the pieces near those floor cells; ShellPaint's bake draws it whole)
 function runner(G, near) {
   const tone = RUN_TONE(R(G.df * 10));
   for (const p of RUN_PIECES) if (!near || near(...p.box)) G.poly(p.pts, tone[p.k], null);
@@ -271,13 +304,14 @@ mixin(
   ClaudeOffice,
   class {
     // What the look lays on the office's windows and clock, drawn right after the wall pieces.
-    // (only those whose screen columns, x - y, come near c0..c1: a strip of the walls, web/office-draw-walls.js)
+    // (only those whose screen columns, x - y, come near c0..c1: a strip of the walls, ShellPaint.strip)
     dressWalls(G, c0 = -Infinity, c1 = Infinity) {
       const wins = Paint.overlaysOf('window', G.look),
         clocks = Paint.overlaysOf('clock', G.look);
       for (const f of wins)
         for (let i = 0; i < WINDOWS.length; i++)
-          if (WINDOWS[i].x + 2.8 > c0 && WINDOWS[i].x + 0.2 < c1) f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
+          if (WINDOWS[i].x - WINDOWS[i].y + 2.8 > c0 && WINDOWS[i].x - WINDOWS[i].y + 0.2 < c1)
+            f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
       for (const f of clocks)
         for (const c of CLOCK) if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) f(G, c);
     }
@@ -320,7 +354,7 @@ export function dressPots(G, items) {
 function place() {
   layRunner();
   layPieces();
-  WIN_AT = WINDOWS.map(w => windowPen(...P(w.x + 0.3, 0, 54)));
+  WIN_AT = WINDOWS.map(w => windowPen(...P(w.x + 0.3, w.y, 54)));
   SHELF_AT = SHELF.map(shelfAt);
   POT_AT = POTS.map(potAt);
   CLOCK_AT = CLOCK.map(c => P(...c.at).map(R));

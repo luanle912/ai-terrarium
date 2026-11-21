@@ -4,6 +4,7 @@
 // definition. Each is made once per scene (`painted`): its K (the art's origin on the ground it stands on, its kits
 // made when first asked for and kept while the canvas is the same), its inst; a frame only sets the frame's G, host
 // and st on it and calls the painter, so nothing is allocated per frame for it.
+import { mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
@@ -113,9 +114,6 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   return new Painted(fn, inst, ox, oy);
 }
-// The side of its edge a hung piece takes unflipped (web/item-paint.js's mapping; web/layout-default.js MOUNT writes
-// the default's so): the left wall's ('w') for these, the back wall's ('n') for the rest.
-const ON_LEFT = new Set(['door.exit', 'clock', 'usage-board', 'wall.ledges', 'wall.books']);
 // A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on the floor; inst x, y its
 // edge's cell, u, side, and flip when it hangs on the side other than its own.
 function hung({ it, def }, fn) {
@@ -124,7 +122,8 @@ function hung({ it, def }, fn) {
     y = +ey,
     u = it.u || 0,
     [ox, oy] = side === 'n' ? P(x + u, y, 0) : P(x, y + u, 0),
-    flip = side !== (ON_LEFT.has(def.id) ? 'w' : 'n'),
+    // (flipped when it hangs on the side other than its own: web/mount-side.js)
+    flip = side !== mountSide(def.id),
     inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },
     o = new Painted(fn, inst, ox, oy);
   o.bare = true;

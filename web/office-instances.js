@@ -6,6 +6,7 @@ import { Labels } from './labels.js';
 import { SeasonIsland } from './season-island.js';
 import { DESKS, DOG_HOUSES, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 import { OFFICE_PLACES as AT } from './office-places.js';
 
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
@@ -25,11 +26,34 @@ export const shelfOf = (id, x, y) => ({
   face: 'back',
   z: x + y,
 });
+// The shell's walls (its strips of kind 'wall', doors among them) as lines: the strips that follow on along one row
+// (seen from the front: 'back') or one column ('left'); the first of each today's office.back and office.left.
+function shellWalls() {
+  const lines = [];
+  let L = null;
+  for (const s of SceneLayout.shellOf(currentScene()).strips) {
+    if (s.k !== 'wall') {
+      L = null;
+      continue;
+    }
+    const n = s.side === 'n';
+    if (L && L.n === n && (n ? L.b[1] === s.y && L.b[0] === s.x : L.b[0] === s.x && L.b[1] === s.y)) {
+      L.b = n ? [s.x + s.n, s.y] : [s.x, s.y + s.n];
+      continue;
+    }
+    lines.push((L = { n, a: [s.x, s.y], b: n ? [s.x + s.n, s.y] : [s.x, s.y + s.n] }));
+  }
+  const count = { true: 0, false: 0 };
+  return lines.map(l => {
+    const k = count[l.n]++,
+      id = (l.n ? 'office.back' : 'office.left') + (k ? '.' + k : '');
+    return wall(id, 'outer', l.a, l.b, WALL + 3, l.n ? 'back' : 'left');
+  });
+}
 function place() {
   const { walls: WW, heights: WH } = WC;
   WALLS = [
-    wall('office.back', 'outer', [0, 0], [W, 0], WALL + 3, 'back'),
-    wall('office.left', 'outer', [0, 0], [0, H], WALL + 3, 'left'),
+    ...shellWalls(),
     wall('wc.back', 'outer', [WC.x0, WC.y0], [WC.x1, WC.y0], WALL + 3, 'back'),
     wall('wc.front', 'outer', [WC.x0, WW.front.y], [WW.east.x, WW.front.y], WH.outer + 3, 'front', WW.front.t),
     wall('wc.east', 'outer', [WW.east.x, WW.east.y0], [WW.east.x, WW.east.y1], WH.outer + 3, 'east', WW.east.t),
@@ -54,7 +78,13 @@ function place() {
   DOORS.forEach(d => Object.freeze(Object.freeze(d.at) && d));
   Object.freeze(DOORS);
 
-  WINDOWS = AT.windows.map((x, i) => ({ id: 'window.' + i, x }));
+  // The windows: the scene's wall.window items on a back wall ('x,y,n'), x where the piece starts along it (its edge's
+  // x + u), y the wall's line, in the items' order (the default's are OFFICE_PLACES.windows).
+  const hung = d => (currentScene().items || []).filter(p => p.def.id === d && !p.it.hide && p.it.at);
+  WINDOWS = hung('wall.window')
+    .map(({ it }) => [...it.at.split(','), it.u || 0])
+    .filter(e => e[2] === 'n')
+    .map(([x, y, , u], i) => ({ id: 'window.' + i, x: +x + u, y: +y }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
   POTS = (currentScene().items || [])
@@ -64,7 +94,19 @@ function place() {
   // corridor between the zones (a free-standing box on the back wall; the scene's shelf items, each where it stands)
   // and the round clock on the left wall. The kit's own bookshelf and wall-decor clock are catalogue pieces, not
   // instances.
-  CLOCK = [{ id: 'clock.left', at: [...AT.clock], size: [16, 18], face: 'left' }];
+  // The clocks: the scene's clock items, each at its point u along its edge, the middle of its mount (def.mount) up;
+  // the first is today's clock.left.
+  CLOCK = hung('clock').map(({ it, def }, i) => {
+    const [x, y, side] = it.at.split(','),
+      u = it.u || 0,
+      n = side === 'n';
+    return {
+      id: i ? 'clock.' + i : 'clock.left',
+      at: [n ? +x + u : +x, n ? +y : +y + u, (def.mount[0] + def.mount[1]) / 2],
+      size: [16, 18],
+      face: n ? 'back' : 'left',
+    };
+  });
   SHELF = (currentScene().items || [])
     .filter(p => p.def.id === 'shelf' && !p.it.hide && !p.it.at)
     .map(({ it }) => shelfOf(it.id, it.x, it.y));
@@ -74,8 +116,11 @@ place();
 SceneHooks.onBuilt(place);
 
 const islandTrees = memoScene(() => ISLAND.decor.filter(d => d.kind === 'tree'));
+// The trees by the office that stand as the holiday's tree on a holiday (a Set of 'x,y', once per scene): round the
+// office's legacy box (one of the two readers of it left, the scene module's header says), as SeasonIsland lays them.
+export const holidayKeys = memoScene(() => SeasonIsland.holidayTrees(ISLAND, W, H, 3, currentScene().holiday));
 const holidayTrees = () => {
-  const keys = SeasonIsland.holidayTrees(ISLAND, W, H, 3, currentScene().holiday);
+  const keys = holidayKeys();
   return islandTrees().filter(d => keys.has(d.x + ',' + d.y));
 };
 

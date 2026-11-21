@@ -2,13 +2,14 @@
 // floor is hard-coded: the left wall's two glass ledges and its row of books, an aisle's dashed line, a word painted on
 // the floor, the EXIT's mat and a window's light on the floor. Each is laid out once in a projection P(x, y, z) (its
 // points made then: ShellPaint lays them out once per Built, web/shell-paint.js) and drawn from that layout, call for
-// call as web/office-draw-walls.js and web/office-draw-floor.js draw them today, so a frame allocates nothing for them.
+// call as GĐ2's painters drew them (web/office-draw-walls.js, office-draw-floor.js, gone since GĐ3 Task 7), so a frame
+// allocates nothing for them.
 // `on(c0, c1)` / `near(x0, y0, x1, y1)`, when given, leave out a piece whose screen columns (x - y) or floor box does
 // not reach what is drawn (a wall strip's band, a rim's cells). The catalogue's painters (web/item-paint.js) for
 // /assets lay them out on K.PG at the anchor (side 'w' unflipped, 'n' flipped).
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
-import { shade, text3 } from './office-util.js';
+import { FONT, shade } from './office-util.js';
 
 const R = Math.round;
 // officeG's poly (web/office-util.js) with its outline given, without a closure per call.
@@ -76,7 +77,8 @@ export function ledgesOf(P, x, y, side, u = 0) {
   });
 }
 export function drawLedges(ctx, list, on) {
-  for (const l of list) {
+  for (let i1 = 0, l; i1 < list.length; i1++) {
+    l = list[i1];
     if (on && !on(l.cols[0], l.cols[1])) continue;
     ctx.globalAlpha = 0.3;
     fill(ctx, l.pts, '#c9cfdc', null);
@@ -106,7 +108,10 @@ export function booksOf(P, x, y, side, u = 0) {
 export function drawBooks(ctx, b, th, on) {
   if (on && !on(b.cols[0], b.cols[1])) return;
   drawBox(ctx, b.board, shadeOf(th.trim, -10), null, null, th.stroke);
-  for (const k of b.books) drawBox(ctx, k.box, k.col, k.l, k.r, th.stroke);
+  for (let i2 = 0; i2 < b.books.length; i2++) {
+    const k = b.books[i2];
+    drawBox(ctx, k.box, k.col, k.l, k.r, th.stroke);
+  }
 }
 
 // ---- an aisle's dashed line: from (a, b) to (c, d), a dash 0.4 of every half cell ----
@@ -124,10 +129,11 @@ export function aisleOf(P, x, y, flip, n, mid) {
   }
   return { box: [a, b, c, d], dashes };
 }
-// (the pen is set beforehand: drawFloor sets it once for all the aisles)
+// (the pen is set beforehand, once for all the aisles: web/shell-paint-bake.js)
 export function drawAisle(ctx, A, near) {
   if (near && !near(A.box[0], A.box[1], A.box[2], A.box[3])) return;
-  for (const s of A.dashes) {
+  for (let i3 = 0, s; i3 < A.dashes.length; i3++) {
+    s = A.dashes[i3];
     if (near && !near(s.box[0], s.box[1], s.box[2], s.box[3])) continue;
     ctx.beginPath();
     ctx.moveTo(s.p0[0], s.p0[1]);
@@ -137,7 +143,7 @@ export function drawAisle(ctx, A, near) {
 }
 export const aislePen = (th, df) => (th.stroke ? '#c9d3e3' : Light.day(df) ? '#c9a77a' : '#3a4462');
 
-// ---- a word painted on the floor (and a zone's name): today's floor paint (web/office-draw-floor.js) ----
+// ---- a word painted on the floor (and a zone's name): the floor's paint ----
 // (a, b, c, d) the text's reading and downward direction on screen: along x, or along y (a zone's name)
 export const ALONG_X = Object.freeze([1, 0.5, -1, 0.5]),
   ALONG_Y = Object.freeze([1, -0.5, 1, 0.5]);
@@ -147,7 +153,7 @@ export function wordOf(P, x, y, text, s, m) {
   return {
     x,
     y,
-    text,
+    text: text.toUpperCase(),
     s,
     m,
     at: P(x, y),
@@ -159,6 +165,16 @@ export function wordOf(P, x, y, text, s, m) {
     }),
   };
 }
+// text3 (web/office-util.js) of a word already in capitals, a letter at a time from `from` to `to`, at x + 4 a letter
+// from the first: the same calls, without the array and the closure text3 makes per call.
+function glyphs(ctx, str, from, to, x, y, col) {
+  ctx.fillStyle = col;
+  for (let i = from; i < to; i++) {
+    const f = FONT[str[i]];
+    if (!f) continue;
+    for (let b = 0; b < 15; b++) if (f[b] === '1') ctx.fillRect(x + i * 4 + (b % 3), y + Math.floor(b / 3), 1, 1);
+  }
+}
 // near: the whole word, else only the letters near the cells drawn (each letter on its own)
 export function drawWord(ctx, w, col, th, near) {
   ctx.save();
@@ -166,11 +182,11 @@ export function drawWord(ctx, w, col, th, near) {
   ctx.transform(w.m[0], w.m[1], w.m[2], w.m[3], 0, 0);
   ctx.scale(w.s, w.s);
   ctx.globalAlpha = th.stroke ? 0.7 : 0.6;
-  if (!near) text3(ctx, w.text, 0, 0, col);
+  if (!near) glyphs(ctx, w.text, 0, w.text.length, 0, 0, col);
   else
     for (let i = 0; i < w.text.length; i++) {
       const b = w.letters[i];
-      if (near(b[0], b[1], b[2], b[3])) text3(ctx, w.text[i], i * 4, 0, col);
+      if (near(b[0], b[1], b[2], b[3])) glyphs(ctx, w.text, i, i + 1, 0, 0, col);
     }
   ctx.restore();
   ctx.globalAlpha = 1;

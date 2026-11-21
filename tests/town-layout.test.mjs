@@ -83,7 +83,7 @@ test('five zones: two work zones in A (the glass wall shut by its gap), one in B
     [x0, y0, x1, y1] = BOX.D;
   assert.equal(per('D').length, 1);
   for (let y = y0; y < y1; y++)
-    for (let x = x0; x < x1; x++) assert.equal(Z.cellZone[(y - Z.y0) * Z.w + (x - Z.x0)], L.PANTRY_ZONE, `${x},${y}`);
+    for (let x = x0; x < x1; x++) assert.equal(Z.cellZone[(y - Z.y0) * Z.w + (x - Z.x0)], L.ZONES.length, `${x},${y}`);
 });
 
 // What the island holds of the limits (the fixture's header): the desks, the plant group, the lamp group and the

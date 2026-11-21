@@ -358,7 +358,7 @@ mixin(
       this.cathedralItems(G, items, true); // the Eve look all the event long (D1b)
     }
     // What the look lays on the office's own walls, drawn right after them so everything in the room is in front:
-    // the strings on walls whose screen columns (x - y) meet c0..c1 (a strip of them, web/office-draw-walls.js).
+    // the strings on walls whose screen columns (x - y) meet c0..c1 (a strip of them, ShellPaint.strip).
     xmasWallLights(G, c0 = -Infinity, c1 = Infinity) {
       for (const s of STRINGS)
         if (s.z === null && meets(s.inst, c0, c1))

@@ -90,7 +90,7 @@ export function surf(key, w, h) {
   s.g.imageSmoothingEnabled = false;
   return s;
 }
-// While the office's walls are drawn a strip at a time (web/office-draw-walls.js), the strip's device-px columns
+// While the office's walls are drawn a strip at a time (ShellPaint.strip), the strip's device-px columns
 // [xa, xb) at scale k: a wall pen's 1 px columns wholly outside them are left out (the strip's clip would drop them;
 // the strip they fall in draws them). Open the rest of the time.
 export const WALL_BAND = { k: 1, xa: -Infinity, xb: Infinity };

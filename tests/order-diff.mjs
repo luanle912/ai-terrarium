@@ -1,7 +1,8 @@
 // The scene's draw cut into units (tests/order-diff.test.mjs): what one piece of the drawing drew, call by call, so
 // two drawings of a scene can be compared piece by piece and their order told apart from what each piece draws.
 // A unit is the calls between two marks: 'pre' (from the start: the island's bake, its life, the plinth, the prints),
-// 'floor' (the floor and everything drawn flat), each node and actor of the walk ('n:<node id>', 'a:<actor>'), and
+// 'floor' (the floor and everything drawn flat; since GĐ3 Task 7 the floor is in the island's bake and 'floor' what
+// lies on it this frame), each node and actor of the walk ('n:<node id>', 'a:<actor>'), and
 // 'post' (the fall and the storm). Phase 1's drawing (tests/fixtures/oplog-gd1.json) was cut the same way by marks put
 // into a copy of it: 'b:<z>' each entry of the strip behind the walls, 'walls', 'floor', 'e:<z>' each entry merged in
 // front, 'post'.
@@ -59,7 +60,8 @@ function markGraph(tap) {
   const { ClaudeOffice } = loadWeb('office')
   const { BuildOrder } = loadWeb('build-order')
   const P = ClaudeOffice.prototype,
-    floor = P.drawFloor,
+    floor = P.shellFlat,
+    strip = P.shellStrip,
     flat = P.drawFlatItems,
     walk = BuildOrder.walk,
     own = { walkPiece: P.walkPiece, walkEntry: P.walkEntry }
@@ -71,10 +73,11 @@ function markGraph(tap) {
       tap.mark('n:' + node)
       return f.apply(this, a)
     }
-  const ends = P.drawWallEnds
-  P.drawWallEnds = function (...a) {
+  // the walls' ends a block stands at, drawn in the flat pass (ShellPaint: shellStrip with no strip)
+  P.shellStrip = function (...a) {
+    if (a[1] !== null) return strip.apply(this, a)
     tap.mark('n:wall:ends')
-    const r = ends.apply(this, a)
+    const r = strip.apply(this, a)
     tap.mark('floor')
     return r
   }
@@ -83,8 +86,9 @@ function markGraph(tap) {
     tap.mark('h:' + Math.round(e.z * 100) / 100)
     return withF.call(this, e)
   }
-  P.drawFloor = function (...a) {
-    if (!a[1]) tap.mark('floor')
+  // the flat pass's floor (since GĐ3 Task 7 what lies on the floor this frame; the floor itself is in the island's image)
+  P.shellFlat = function (...a) {
+    tap.mark('floor')
     return floor.apply(this, a)
   }
   P.drawFlatItems = function (...a) {

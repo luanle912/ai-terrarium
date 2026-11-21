@@ -2,10 +2,11 @@
 // were, so the catalogue can call them (web/item-paint.js): the pot plants, the shelf in the corridor, the round clock
 // on the left wall and a flight of stairs down from the floor to the lawn. Each draws in the scene's projection (P on
 // the floor, PG on the lawn) with what the office's draw hands it: G's box, rect and poly, the theme, the canvas.
-import { FLOOR_Z, H, P, PG, STAIRS, W, lerpHex } from './office-scene.js';
+import { P, PG, STAIRS, lerpHex } from './office-scene.js';
 import { CLOCK, SHELF, shelfOf } from './office-instances.js';
-import { SkyLogic } from './sky-logic.js';
-import { SkyRender } from './sky-render.js';
+import { Catalog } from './catalog.js';
+import { OFFICE_PLACES } from './office-places.js';
+import { BuildArt } from './build-art.js';
 import { shade } from './office-util.js';
 import { ItemPaint } from './item-paint.js';
 
@@ -51,7 +52,9 @@ export function drawOfficeShelf(box, th, s = SHELF[0]) {
 }
 
 // The round clock (today's on the left wall, CLOCK; at [x, y, z] its face's middle), showing the real time.
-export function drawOfficeClock(ctx, at = CLOCK[0].at) {
+// (a scene with no clock item: today's place, for /assets)
+const TODAY_CLOCK = { at: OFFICE_PLACES.clock };
+export function drawOfficeClock(ctx, at = (CLOCK[0] || TODAY_CLOCK).at) {
   const [cx, cy] = P(at[0], at[1], at[2]);
   ctx.fillStyle = '#1a1c24';
   ctx.beginPath();
@@ -91,26 +94,6 @@ export function drawOfficeClock(ctx, at = CLOCK[0].at) {
   ctx.stroke();
 }
 
-// One flight of stairs down from the pantry (s, one of STAIRS): the floor, two stone steps, then the lawn (back step
-// first so the front one overlaps it). Each step is a stone box; on the east flight steps march out along +x, on the
-// front flight along +y. stone: the plinth's stone colour under the light.
-export function drawOfficeStairs(poly, stone, s) {
-  const run = SkyLogic.STAIR_RUN / 3;
-  const step = (x0, x1, y0, y1, zt, top) => {
-    poly([PG(x0, y1, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x0, y1, zt)], shade(top, -20), null);
-    poly([PG(x1, y0, 0), PG(x1, y1, 0), PG(x1, y1, zt), PG(x1, y0, zt)], shade(top, -38), null);
-    poly([PG(x0, y0, zt), PG(x1, y0, zt), PG(x1, y1, zt), PG(x0, y1, zt)], top, null);
-  };
-  for (let i = 0; i < 2; i++) {
-    const zt = FLOOR_Z * (1 - (i + 1) / 3),
-      top = shade(stone, 8 - i * 4),
-      a = i * run,
-      b = a + run;
-    if (s.side === 'east') step(W + a, W + b, s.y, s.y + s.len, zt, top);
-    else step(s.x, s.x + s.len, H + a, H + b, zt, top);
-  }
-}
-
 // The catalogue's painters (web/item-paint.js), scene-pinned (K.scene): each draws in the scene's projection with the
 // anchor cell moved to the origin. A pot stands in the middle of its anchor cell, as today's do (POTS), and so does the
 // shelf on its anchor (shelfOf); the clock is today's (CLOCK); a flight is today's on the side inst.flip names (south
@@ -125,10 +108,13 @@ ItemPaint.register('shelf', (K, inst) =>
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
 // from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's. A hung clock of a
-// build (inst.side: office-draw-paint.js hung) hangs at its own point u along its edge, CLOCK's height up, drawn there
+// build (inst.side: office-draw-paint.js hung) hangs at its own point u along its edge, the middle of its mount up
+// (the clock's def.mount: CLOCK's height), drawn there
 // through K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
 ItemPaint.register('clock', (K, inst) => {
-  const [CX, CY, CZ] = CLOCK[0].at,
+  const [CX, CY] = (CLOCK[0] || TODAY_CLOCK).at,
+    M = Catalog.get('clock').mount,
+    CZ = (M[0] + M[1]) / 2,
     CDX = CX - Math.floor(CX),
     CDY = CY - Math.floor(CY);
   if (inst.side) {
@@ -144,8 +130,13 @@ ItemPaint.register('clock', (K, inst) => {
     ? K.scene(CX - CDY, CY - CDX, 0, () => drawOfficeClock(K.ctx))
     : K.scene(CX - CDX, CY - CDY, 0, () => drawOfficeClock(K.ctx));
 });
+// A flight is BuildArt.stairs on its top edge (the east flight's 'x,y,w', the south one's 'x,y,n'), at the lawn's
+// level,
+// in the light of st.df (as the island's image bakes the scene's own: web/shell-paint-bake.js).
 ItemPaint.register('stairs', (K, inst, t, st) => {
   const side = STAIRS.filter(s => (s.side === 'south') === !!inst.flip),
-    s = side.find(f => f.x === inst.x && f.y === inst.y) || side[0];
-  K.scene(s.x, s.y, 0, () => drawOfficeStairs(K.G.poly, SkyRender.night('#b9b2a3', st.df), s), true);
+    s = side.find(f => f.x === inst.x && f.y === inst.y) || side[0],
+    edge = s.side === 'east' ? `${s.x},${s.y},w` : `${s.x},${s.y},n`,
+    th = K.G.th._day === st.df ? K.G.th : { ...K.G.th, _day: st.df };
+  K.scene(s.x, s.y, 0, () => BuildArt.stairs(K.ctx, PG, edge, th, { n: s.len }), true);
 });

@@ -1,21 +1,29 @@
-// ShellPaint (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 6): the office's walls and floor drawn from the
-// build's shell (built.shell, web/build-shell.js) and its hung items, side by side with today's painter
-// (web/office-draw-walls.js, web/office-draw-floor.js) behind office.shellPaint ('old' by default; 'new' draws with
-// this; ?debug adds __office.shellAB(which)). On today's island the two draw the same, call for call
-// (tests/shell-ab.test.mjs).
+// ShellPaint (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks 6, 7): the office's walls and floor drawn from
+// the build's shell (built.shell, web/build-shell.js) and its hung items; the only shell painter.
 //   ShellPaint.strip(G, s, o)  one strip of shell.strips (the draw graph's wall or door node; null: an end a block
-//       stands at, web/office-draw-walls.js drawWallEnds), clipped to its screen columns o.band [c0, c1] as today:
-//       every piece of its own line and the lines and runs that meet it (an end on the other: today's two walls meet
-//       at their corner, so each strip draws the other's corner too; another building's walls never) whose columns
-//       come within M of the band (an end: of every line), in today's order: the walls' faces, top
-//       trims, feet, caps (mitred where a corner is: cap0), cut ends (end1) and snow, a line at a time (a line: the
-//       strips of kind 'wall', style 'white' and no colour that follow on along one row or column, doors too: today's
-//       outer walls, drawn as one), every other strip by BuildArt.wallRun; the look's lights (xmasWallLights); the hung
-//       items by MOUNT_ORDER, then in the document's order; the look's dressing (dressWalls); the doors (door.*).
-//       o = { band, hide, host, built }: hide (view.hideWalls, Task 7) draws the walls' feet only, what hangs and
-//       the doors as ever; host the office (its usage, snow, look methods), built the Built the scene was adopted from
-//   ShellPaint.floor(G, built, box, host)  the floor (web/shell-paint-floor.js)
-//   ShellPaint.plan(built)  what both draw from, laid out once per Built (every point made then): nothing per frame
+//       stands at), clipped to its screen columns o.band [c0, c1]: every piece of its own line and the lines and runs
+//       that meet it (an end on the other: two walls meeting at a corner each draw the other's corner too; another
+//       building's walls never) whose columns come within M of the band (an end: of every line), in this order: the
+//       walls' faces, top trims, feet, caps (mitred where a corner is: cap0), cut ends (end1) and snow, a line at a
+//       time
+//       (a line: the strips of kind 'wall', style 'white' and no colour that follow on along one row or column, doors
+//       too), every other strip by BuildArt.wallRun; the look's lights (xmasWallLights); the hung items by MOUNT_ORDER,
+//       then in the document's order; the look's dressing (dressWalls); the doors (door.*).
+//       o = { band, hide, host, built }: hide (view.hideWalls, build mode only) draws the walls' feet only (a 4 px
+//       strip), what hangs and the doors as ever; host the office (its usage, snow, look methods), built the Built
+//   ShellPaint.bake(ctx, P, built, th, look, df, snow)  the still part of the floor into the island's image
+//       (web/shell-paint-bake.js; renderIsland calls it after the land), baked again only when rev.shell changes
+//   ShellPaint.overlay(G, built, own, depts, box)  what lies on the floor and changes frame to frame: the work zones'
+//       tints and names, the walls' contact shadow, the EXIT's mat, the windows' light (web/shell-paint-floor.js); box
+//       a
+//       rim's cells or null
+//   ShellPaint.rim(G, r)  a strip's first rim (r its boxes of cells, web/office-draw-static.js run): those cells
+//   stamped
+//       back from the island's image (G.bake, at G.k) after the strip, clipped to them, then overlay(…, box); nothing
+//       while there is no image (C23). G carries what the frame drew with: built, bake, k, own, depts, lined (the
+//       image's theme outlines the cells)
+//   ShellPaint.plan(built)  what all of them draw from, laid out once per Built (every point made then): nothing per
+//       frame
 import { BuildArt } from './build-art.js';
 import { WALL_BAND } from './decor-kit.js';
 import { OfficeDecor as OD } from './office-decor.js';
@@ -27,9 +35,9 @@ import { snowTones } from './office-draw-winter.js';
 import { Light } from './light.js';
 import { SnowLogic } from './snow-logic.js';
 import { SceneLayout } from './scene-layout.js';
-import { OFFICE_PLACES } from './office-places.js';
 import { booksOf, drawBooks, drawLedges, fill, ledgesOf, shadeOf } from './shell-art.js';
-import { floorPlan, drawFloorPlan } from './shell-paint-floor.js';
+import { floorPlan, overlay as overlayOf, rim as rimOf } from './shell-paint-floor.js';
+import { bake as bakeOf } from './shell-paint-bake.js';
 
 // The order the hung pieces are drawn in on a strip (today's: the windows, the usage board, the ledges, the books, the
 // clock); any other hung piece after them, the doors last.
@@ -237,8 +245,9 @@ function layHung(p, built) {
   if (d === 'wall.ledges') return { d, kind: 'ledges', list: ledgesOf(P, x, y, side, u), cols: null };
   if (d === 'wall.books') return { d, kind: 'books', books: booksOf(P, x, y, side, u), cols: null };
   if (d === 'door.exit') {
-    // today's kit stands OFFICE_PLACES.exitLeaf cells back from the leaf's middle (web/decor-wall.js)
-    const L = OFFICE_PLACES.exitLeaf,
+    // the kit stands half the door's length (its def's size along the wall) back from its edge (web/decor-wall.js
+    // draws the leaf off the kit: today's 1.5, OFFICE_PLACES.exitLeaf)
+    const L = def.size[1] / 2,
       [kx, ky] = n ? [px - L, py] : [px, py - L],
       k = kx - ky;
     return {
@@ -275,11 +284,12 @@ function plan(built) {
 // ---- drawing ----
 // The usage board's numbers, filled in place each frame (today's: a plan's limits, minutes to their resets).
 const BOARD = { h5: null, d7: null, r5: 0, r7: 0, variant: 'led', night: false };
+const NO_USAGE = Object.freeze([]);
 const minutesTo = r => (r ? Math.max(0, ((typeof r === 'number' ? r : Date.parse(r)) - Date.now()) / 60000) : 0);
 function board(G, host, piece) {
   if (!OD.drawUsageBoard || host.noUsage || !(host.usagePlan === undefined || host.usagePlan === true)) return;
   if (!on(piece.cols[0], piece.cols[1])) return;
-  const u = host.usage || [];
+  const u = host.usage || NO_USAGE;
   let h5 = null,
     d7 = null;
   for (let i = 0; i < u.length; i++)
@@ -315,37 +325,67 @@ function pieces(G, plan, host, hide) {
     L = plan.lines,
     line = th.stroke;
   if (hide) {
-    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
-    for (const r of plan.other) if (on(r.cols[0], r.cols[1])) fill(ctx, r.foot, th.trim, line);
+    for (let i1 = 0; i1 < L.length; i1++) {
+      const l = L[i1];
+      if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+    }
+    for (let i2 = 0; i2 < plan.other.length; i2++) {
+      const r = plan.other[i2];
+      if (on(r.cols[0], r.cols[1])) fill(ctx, r.foot, th.trim, line);
+    }
   } else {
-    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
-    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
-    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
-    for (const l of L) if (on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
-    for (const l of L)
+    for (let i3 = 0; i3 < L.length; i3++) {
+      const l = L[i3];
+      if (on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
+    }
+    for (let i4 = 0; i4 < L.length; i4++) {
+      const l = L[i4];
+      if (on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
+    }
+    for (let i5 = 0; i5 < L.length; i5++) {
+      const l = L[i5];
+      if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+    }
+    for (let i6 = 0; i6 < L.length; i6++) {
+      const l = L[i6];
+      if (on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
+    }
+    for (let i7 = 0; i7 < L.length; i7++) {
+      const l = L[i7];
       if (l.end && on(l.endCols[0], l.endCols[1]))
         fill(ctx, l.endPts, l.n ? shadeOf(th.wr, -34) : shadeOf(th.wl, -20), null);
+    }
     const depth = SnowLogic.depth(host.snowShown || 0);
     if (depth) {
       const T = snowTones(G.df);
-      for (const l of L)
+      for (let i8 = 0; i8 < L.length; i8++) {
+        const l = L[i8];
         if (on(l.snowCols[0], l.snowCols[1])) {
           const S = snowOf(l, depth + 1);
           fill(ctx, S.a, l.n ? T.base : T.shade, null);
           fill(ctx, S.b, T.lit, null);
         }
+      }
     }
     RUN_O.snow = host.snowShown || 0;
-    for (const r of plan.other)
+    for (let i9 = 0; i9 < plan.other.length; i9++) {
+      const r = plan.other[i9];
       if (on(r.cols[0], r.cols[1])) {
         RUN_O.c = r.s.c;
         BuildArt.wallRun(ctx, P, r.s.key, r.s.n, r.s.k, r.s.st, th, RUN_O);
       }
+    }
     host.xmasWallLights(G, B0 - M, B1 + M);
   }
-  for (const piece of plan.hung) hungPiece(G, host, piece);
+  for (let i10 = 0; i10 < plan.hung.length; i10++) {
+    const piece = plan.hung[i10];
+    hungPiece(G, host, piece);
+  }
   if (!hide) host.dressWalls(G, B0 - M, B1 + M);
-  for (const piece of plan.doors) hungPiece(G, host, piece);
+  for (let i11 = 0; i11 < plan.doors.length; i11++) {
+    const piece = plan.doors[i11];
+    hungPiece(G, host, piece);
+  }
 }
 
 function strip(G, s, o) {
@@ -374,39 +414,42 @@ function strip(G, s, o) {
   WALL_BAND.xb = Infinity;
   ctx.restore();
 }
-const floor = (G, built, box, host) => drawFloorPlan(G, plan(built), box, host);
+const bake = (ctx, P, built, th, look, df, snow) => bakeOf(ctx, P, built, plan(built).floor, th, look, df, snow);
+const overlay = (G, built, own, depts, box) => overlayOf(G, plan(built).floor, own, depts, box, G.lined);
+function rim(G, r) {
+  if (!G.bake || !G.built || !r || !r.length) return;
+  rimOf(G, plan(G.built).floor, r, G.bake, G.k, G.own, G.depts, G.lined);
+}
 
-export const ShellPaint = { strip, floor, plan, MOUNT_ORDER };
+export const ShellPaint = { strip, bake, overlay, rim, plan, MOUNT_ORDER };
 
-// The office's side: which painter (office.shellPaint), and the frame's calls into this one. Each office keeps one o
-// for strip(), filled per call.
-ClaudeOffice.prototype.shellPaint = 'old';
+// The office's side: the frame's calls into ShellPaint. Each office keeps one o for strip(), filled per call.
 mixin(
   ClaudeOffice,
   class {
-    // the Built of the scene now, or null (a scene from elsewhere: today's painter draws it)
+    // what the shell of the scene now is drawn from: its Built, or the view SceneLayout makes of a scene from elsewhere
     shellBuilt() {
       const w = this.walkState;
-      return w ? SceneLayout.builtOf(w.of) : null;
+      return w ? SceneLayout.paintOf(w.of) : null;
     }
-    // a strip of the walls (s: its strip, null for an end), its columns c0..c1; false when there is no Built
+    // a strip of the walls (s: its strip, null for an end), its columns c0..c1
     shellStrip(G, s, c0, c1) {
-      const built = this.shellBuilt();
-      if (!built) return false;
+      const built = G.built || this.shellBuilt();
+      if (!built) return;
       const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, host: this, built: null });
       o.band[0] = c0;
       o.band[1] = c1;
       o.hide = !!(this.view && this.view.hideWalls);
       o.built = built;
       ShellPaint.strip(G, s, o);
-      return true;
     }
-    // the floor, or the cells of a rim's box; false when there is no Built
-    shellFloor(G, box) {
-      const built = this.shellBuilt();
-      if (!built) return false;
-      ShellPaint.floor(G, built, box, this);
-      return true;
+    // The flat pass's shell (web/office-draw.js): what lies on the floor this frame, then the walls' ends a block
+    // stands at (the office's back wall's, under the restroom's).
+    shellFlat(G) {
+      if (!G.built) return;
+      ShellPaint.overlay(G, G.built, G.own, this.depts, null);
+      const ends = this.walkState.S.ends;
+      for (let i = 0; i < ends.length; i++) this.shellStrip(G, null, ends[i][0], ends[i][1]);
     }
   },
 );

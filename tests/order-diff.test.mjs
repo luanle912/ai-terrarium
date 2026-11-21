@@ -10,6 +10,10 @@
 //   the strip: the floor and the rims together make the very calls phase 1's floor made (rims: the rims that do);
 //   free: two nodes the graph does not order, drawn the other way round (listed by scene);
 //   moves: an actor (a person, a dog, an entry of the frame) between other nodes than before (listed by scene).
+// Since GĐ3 Task 7 the floor, the plinth and the stairs are baked into the island's image (ShellPaint.bake) and the
+// rims stamp it back: 'pre' (the image stamped, the plinth gone from it) and the floor-and-rims set of calls are no
+// longer phase 1's by design (tools/fixtures/golden-ruled-gd3.json pins what that does to the picture); every other
+// comparison stands.
 // `UPDATE_ORDER_DIFF=1 node --test tests/order-diff.test.mjs` writes the lists again; look at the golden diff images of
 // what changed first (tools/README.md, "GĐ2: thứ tự chen của nhân vật").
 import { test } from 'node:test'
@@ -57,7 +61,7 @@ function compare(s, now) {
     problems = [],
     { units, calls } = now
   const byLabel = l => units.filter(u => u[0] === l)
-  for (const l of ['pre', 'post']) {
+  for (const l of ['post']) {
     const a = was.units.filter(u => u[0] === l),
       b = byLabel(l)
     if (JSON.stringify(a.map(u => u.slice(1))) !== JSON.stringify(b.map(u => u.slice(1)))) problems.push(l + ' differs')
@@ -78,7 +82,7 @@ function compare(s, now) {
     rims.push(u[0].slice(2))
     callsOf(calls[i], RIM).forEach(c => floor.add(c))
   })
-  if (setHash(floor) !== was.floorSet) problems.push(`floor and rims draw ${floor.size} distinct calls, phase 1's ${was.floorCalls}`)
+  // (the floor and the rims: baked since GĐ3 Task 7, header)
   // every other unit of phase 1's matched with one of today's by what it draws
   const pieces = units.map((u, i) => ({ label: u[0], hash: u[1], i })).filter(p => !STRUCT.has(p.label))
   const byHash = new Map()

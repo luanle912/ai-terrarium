@@ -1,6 +1,7 @@
 // The draw order as a graph over the items' rectangles (docs/specs/2026-11-20-island-builder-design.md §4.2;
 // docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
-//   make({ items, shell, segs, grid, legacyZ }) -> Draw { nodes (drawing order), pos (id -> index), slot
+//   make({ items, shell, segs, grid, legacyZ }) -> Draw { nodes (drawing order; a partition's node, kind 'seg', says
+//     planter: true on a planter's edge), pos (id -> index), slot
 //     (Int16Array by grid.idx: an actor there goes before nodes[slot]), issues ('order.cycle' ids, 'order.inside' id,
 //     cell, 'order.parts' id, by, cells: a node `by` not the piece's own drawn after its first part and behind a
 //     later one, their columns meeting: it paints over the piece's art, drawn whole at the first part; cells the
@@ -23,8 +24,11 @@
 //     ({ order, stuck }); the restroom and the smoking corner: a node per entry their loops push (build-order-blocks)
 import { Catalog } from './catalog.js';
 import { BuildGrid } from './build-grid.js';
+import { BuildShell } from './build-shell.js';
 import { BlockTiles, blockCells, legacyZ, rankOf, solidOf } from './build-order-blocks.js';
 import { node, edgeKey, lineRect, wallNodes, rimNodes } from './build-order-nodes.js';
+
+const { PLANTER } = BuildShell.E;
 
 const NODE_LAYERS = new Set(['stand', 'block', 'ceiling']),
   TALL = 24,
@@ -142,7 +146,14 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
     // today's z of a partition (web/office-draw-static.js); glass and planter are under 24 px: never tall
     const [x, y, side] = sg.v ? [sg.X, sg.y, 'w'] : [sg.x, sg.Y, 'n'],
       z = sg.v ? sg.X + sg.y + 0.5 : sg.x + 0.5 + sg.Y;
-    nodes.push(node('seg:' + edgeKey(x, y, side), 'seg', lineRect(x, y, side, 1), z, ins(30), { ref: sg }));
+    // (planter: the edge is a planter's, drawn by the pantry's piece, not as a partition)
+    const i = grid.idx(x, y),
+      planter = i >= 0 && ((side === 'w' ? shell.edgeW[i] : shell.edgeN[i]) & PLANTER) !== 0;
+    nodes.push(
+      Object.assign(node('seg:' + edgeKey(x, y, side), 'seg', lineRect(x, y, side, 1), z, ins(30), { ref: sg }), {
+        planter,
+      }),
+    );
   }
   const kids = rimNodes(shell, W.out, ins),
     tops = [];

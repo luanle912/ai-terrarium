@@ -41,6 +41,7 @@
 //   doors  [{ id, d, at, inner, outer, pt, bld }]: the door items (d 'door.*') on their edges: inner the cell of the
 //           two either side with a floor (both: the +x / +y one), outer the other, pt the point a person steps in
 //           from (0.9 of a tile outside the edge: in the outer cell, ⌊pt⌋ = outer), bld inner's building (-1 none)
+//   paths  [{ x, y, n, st }]: the document's paths of tiles (k 'tiles'), each a run along x, in document order
 //   ground(x, y)  the height (px) of the ground at a point: 8 px a level on a floor cell, the slope of a flight within
 //           STAIR_RUN out from its top, the restroom's floor, else 0 (SkyLogic.groundZ for any shell); allocates
 //           nothing
@@ -326,7 +327,8 @@ function make({ layout, items, grid, wc = null }) {
     }
     return 0;
   }
-  return { level, bld, style, colour, edgeN, edgeW, buildings, strips, rims, faces, stairs, doors, ground };
+  const paths = (layout.paths || []).filter(p => p.k === 'tiles').map(({ x, y, n, st }) => ({ x, y, n, st }));
+  return { level, bld, style, colour, edgeN, edgeW, buildings, strips, rims, faces, stairs, doors, paths, ground };
 }
 
 export const BuildShell = { make, key, E, LIFT };

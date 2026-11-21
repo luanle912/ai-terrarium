@@ -1,7 +1,7 @@
 // Drawing the office furniture: desks with their workstation, planters, glass partitions and the pantry pieces.
 import { PantryItems } from './pantry-items.js';
 import { PropUse } from './prop-use.js';
-import { P, PANTRY_ZONE, lerpHex, mix } from './office-scene.js';
+import { P, lerpHex, mix } from './office-scene.js';
 import { shade, vacantTheme } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
@@ -13,8 +13,8 @@ mixin(
   ClaudeOffice,
   class {
     drawSeg(G, sg, own) {
-      // the pantry's planter is drawn by drawPlanter; a partition in no zone (zi -1) is uncoloured
-      if (sg.zi === PANTRY_ZONE) return;
+      // (a planter's edge is drawn by drawPlanter: no node of the walk brings it here, web/office-draw-static.js);
+      // a partition in no zone (zi -1) is uncoloured
       const { ctx, box, th } = G,
         dk = sg.zi >= 0 ? own[sg.zi] : null,
         col = dk ? this.depts.get(dk).color : shade(th.trim, 10),

@@ -42,7 +42,8 @@ const deskLights = new Set(S.DESKS.map((_, i) => PropUse.deskProp(i)))
 process.stdout.write(JSON.stringify({
   desks: S.DESKS.length,
   zones: S.ZONES.length,
-  pantry: S.PANTRY_ZONE,
+  // (the pantry: one past the desk zones, zoneAt's)
+  pantry: S.ZONES.length,
   own: office.colOwners(),
   zoneOut: S.zoneAt(...OUT),
   zonePantry: S.zoneAt(22, 5),

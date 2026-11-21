@@ -1,0 +1,142 @@
+{
+ "about": "Picture changes ruled acceptable in GĐ3 against the GĐ2 base (golden-base-gd3, recorded at a1ad2f5) with --tolerance 2/255,0.1 (tools/golden.mjs --ruled): each rect in the scene's own px (size), scaled to the image checked; a differing pixel goes to the first rule whose rect holds it, and a rule fails its image past maxPx such pixels.",
+ "size": [
+  1104,
+  931
+ ],
+ "rules": [
+  {
+   "scene": "*",
+   "image": "island",
+   "rect": [
+    126,
+    190,
+    818,
+    542
+   ],
+   "maxPx": 440000,
+   "why": "GĐ3 Task 7, the brief's bake: the island's image now holds the shell's still part (ShellPaint.bake: every floor cell by its style, the corridor darkened, the aisles, the runner, the pantry's word; the raised floor's faces, shadow and stairs), no longer drawn each frame; the scene images below show the picture stays"
+  },
+  {
+   "scene": "*",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    140,
+    190,
+    832,
+    505
+   ],
+   "maxPx": 10000,
+   "why": "rule (2), spec 4.3: a work zone's colour is an overlay over the baked boards, one fill a row run (zone.runs) and, by day, the cells' outlines stroked again over it: within the rounding (1/255) on the cells, but the seams between cells, where each cell's own fill let the boards and the lawn through its anti-aliased edge, are tinted evenly now"
+  },
+  {
+   "scene": "*",
+   "image": [
+    "scene",
+    "boot",
+    "island"
+   ],
+   "rect": [
+    140,
+    190,
+    832,
+    505
+   ],
+   "maxPx": 0,
+   "why": "rule (1), spec 4.3: the floor is baked at the light's tenth (as the grass), so at dusk it steps by 1/10; the twelve scenes stand at noon and 21:00 (whole tenths: day 1, night 0), so nothing may differ for it here"
+  },
+  {
+   "scene": "07-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  },
+  {
+   "scene": "07-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  },
+  {
+   "scene": "10-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  },
+  {
+   "scene": "12-20T12h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  },
+  {
+   "scene": "12-20T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  },
+  {
+   "scene": "12-24T21h-16",
+   "image": [
+    "scene",
+    "boot"
+   ],
+   "rect": [
+    0,
+    0,
+    1104,
+    931
+   ],
+   "maxPx": 0,
+   "why": "rule (3), GĐ3 Task 3: start() takes set D (grass cells y < 0, or x < 0 and y < 14) and set D' (the 224 unstandable cells: trees, water, rocks, the restroom's edge) to the nearest standable cell within 3 rings; no agent of this scene stands on such a cell when it starts, so nothing may differ for it"
+  }
+ ]
+}
