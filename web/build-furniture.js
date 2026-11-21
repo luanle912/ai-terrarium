@@ -47,17 +47,29 @@ export function deskLamp(K, df, z = 0) {
   rect(bx - 1, by, 3, 1, Light.night(df) ? '#fff3b0' : '#c9cfdc');
 }
 
-// A zone's name sign on a post: a board in the zone's colour with its name (3 or 4 letters, as the floor's zone names
-// are cut) on the back plane of its cell. Its colour comes from the zone's project, so it is not a colour axis.
+// A zone's name sign on a post: a board in the zone's colour with its name (up to 12 letters, cut as the floor's zone
+// names are: the caller's, web/office-draw-paint.js zoneSignOf) on the back plane of its cell, the board as wide as
+// the name needs (one cell for 4 letters or fewer); '' a blank board. Its colour comes from the zone's project, so it
+// is not a colour axis.
 export function zoneSign(K, df, text = 'ZONE', color = '#3e8ed0') {
   const { box, faceL, P, ctx } = K,
-    col = night(color, df);
+    col = night(color, df),
+    n = Math.min(12, text.length),
+    // half the name's width in tiles (4 px a letter, 16 px a tile), and the board's ends round it
+    half = (n * 4 - 1) / 32,
+    x0 = n <= 4 ? -0.06 : 0.4 - half;
   box(0.46, 0.46, 0.08, 0.08, 0, 18, night('#8b93a7', df));
-  faceL(-0.06, 1.06, 0.5, 15, 28, shade(col, -45));
-  faceL(-0.02, 1.02, 0.5, 16, 27, col);
-  const [hx, hy] = P(0.04, 0.5, 25);
-  text3(wallPen(ctx, hx, hy, 'back'), String(text).slice(0, 4), 1, 0, mix(col, '#ffffff', 0.85));
+  faceL(x0, 1 - x0, 0.5, 15, 28, shade(col, -45));
+  faceL(x0 + 0.04, 0.96 - x0, 0.5, 16, 27, col);
+  if (!n) return;
+  const [hx, hy] = P(n <= 4 ? 0.04 : 0.5 - half, 0.5, 25);
+  text3(wallPen(ctx, hx, hy, 'back'), n < text.length ? text.slice(0, 12) : text, 1, 0, mix(col, '#ffffff', 0.85));
 }
+// the sign's colour: its project's department's (inst.dk, the office's depts), else its own
+const signColour = (K, inst) => {
+  const D = inst.dk != null && K.host && K.host.depts ? K.host.depts.get(inst.dk) : null;
+  return D ? D.color : inst.color;
+};
 
 // A dining table for four on two cells: two chairs behind it, its legs and top with a fruit bowl, two chairs in front
 // with their backs to the viewer.
@@ -101,5 +113,5 @@ export function diningTable(K) {
 // sign with its zone's name and colour (inst.text, inst.color) when it has them.
 ItemPaint.register('fishing-chair', (K, inst, t, st) => fishingChair(K.kit, t, st.df));
 ItemPaint.register('lamp.desk', (K, inst, t, st) => deskLamp(K.kit, st.df, inst.z || 0));
-ItemPaint.register('sign.zone', (K, inst, t, st) => zoneSign(K.kit, st.df, inst.text, inst.color));
+ItemPaint.register('sign.zone', (K, inst, t, st) => zoneSign(K.kit, st.df, inst.text, signColour(K, inst)));
 ItemPaint.register('table.dining', K => diningTable(K.kit));

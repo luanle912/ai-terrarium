@@ -57,13 +57,13 @@ export const sceneItems = memoScene(() => {
 mixin(
   ClaudeOffice,
   class {
-    // Each desk's workstation, lit as far as its owner's use of it (PropUse); the owner is the agent at that desk
-    // number.
+    // Each desk's workstation, lit as far as its owner's use of it (PropUse); the owner is the agent whose desk (by its
+    // id, deskIx: web/office-zones.js) is that one.
     deskItems(G, items) {
       const { ctx, t } = G,
         lit = this.propLit || PropUse.DARK;
       sceneItems().desks.forEach((d, i) => {
-        const owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent),
+        const owner = this.agents.find(a => this.deskIx(a) === i && !a.leaving && !a.parent),
           on = lit[d.light] ?? 0; // d.light: built.props.index(desk, 'monitor')
         // (its node: the desk item's, web/office-draw-walk.js)
         OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it =>

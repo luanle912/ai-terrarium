@@ -211,10 +211,11 @@ export function rimPlan(F, boxes) {
 let BOX = null;
 const NB = new Float64Array(4);
 const near = (x0, y0, x1, y1) => !BOX || (x1 > NB[0] && x0 < NB[2] && y1 > NB[1] && y0 < NB[3]);
-// A zone's name: its project's, at most MAXC letters (a longer name drops its leading words first, then is cut)
+// A zone's name: its project's, at most MAXC letters (a longer name drops its leading words first, then is cut); a
+// zone's sign (web/office-draw-paint.js) is cut so too
 const MAXC = 12,
   FS = 2;
-function nameOf(dk) {
+export function nameOf(dk) {
   let name = dk.toUpperCase();
   while (name.length > MAXC && /[-_.]/.test(name)) name = name.replace(/^[^-_.]*[-_.]/, '');
   return name.slice(0, MAXC);

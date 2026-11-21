@@ -4,7 +4,7 @@ import { DogSprites } from './dog-sprites.js';
 import { DogXmas } from './dog-sprites-xmas.js';
 import { Paint } from './paint.js';
 import { SmokeLogic } from './smoke-logic.js';
-import { DESKS, ISLAND, OX, OY, P, PA, PG, TH, TW, outdoors } from './office-scene.js';
+import { ISLAND, OX, OY, P, PA, PG, TH, TW, outdoors } from './office-scene.js';
 import { WATER_Z } from './island-land.js';
 import { LOOK, PERSON } from './office-people.js';
 import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xmas.js';
@@ -628,7 +628,7 @@ mixin(
     drawSleeper(G, a) {
       const { ctx, poly, box, rect, th, t } = G,
         o = outfitOf(a, G.look),
-        d = DESKS[a.desk];
+        d = this.deskOf(a);
       if (!d) return;
       const x = d.gx,
         y = d.gy;

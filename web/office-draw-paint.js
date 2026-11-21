@@ -10,6 +10,8 @@ import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
 import { FLOOR_Z, OX, OY, P, PG, currentScene } from './office-scene.js';
 import { bakeTools } from './sky-island.js';
+import { SceneLayout } from './scene-layout.js';
+import { nameOf } from './shell-paint-floor.js';
 // the painters of the pieces drawn only here (the new tables, the desk lamp, the zone sign, the fishing chair)
 import './build-furniture.js';
 
@@ -129,5 +131,26 @@ function hung({ it, def }, fn) {
     inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },
     o = new Painted(fn, inst, ox, oy);
   o.bare = true;
+  return o;
+}
+
+// A zone's sign standing in the current scene (made once per scene, web/office-draw-static.js): in a work zone with a
+// project, the project's name cut as the floor's word is (nameOf) and its department's colour (inst.dk, the painter
+// reads host.depts); anywhere else a blank board. Names are kept by scene and project, so no frame makes one.
+const SIGN_NAMES = new WeakMap();
+export function zoneSignOf(o) {
+  const inst = o.inst,
+    s = currentScene(),
+    B = SceneLayout.paintOf(s),
+    i = B.grid.idx(inst.x, inst.y);
+  let z = -1;
+  if (B.zoneAt) z = B.zoneAt(inst.x, inst.y);
+  else if (i >= 0) z = B.zones.findIndex(q => q.cells.includes(i));
+  const p = z >= 0 && B.zones[z].work ? (B.zones[z].project ?? null) : null;
+  if (!SIGN_NAMES.has(B)) SIGN_NAMES.set(B, new Map());
+  const names = SIGN_NAMES.get(B);
+  if (p != null && !names.has(p)) names.set(p, nameOf(p));
+  inst.text = p != null ? names.get(p) : '';
+  inst.dk = p;
   return o;
 }

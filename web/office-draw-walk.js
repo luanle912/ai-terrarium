@@ -115,9 +115,11 @@ mixin(
         const z = d.x + d.y;
         this.walkPut('dog', d, this.walkSlot(d.x, d.y, z), z);
       }
-      for (const a of this.agents)
-        if (a.sleeping && DESKS[a.desk]) {
-          const d = DESKS[a.desk],
+      for (const a of this.agents) {
+        // a sleeper's desk by its id (a draft may have taken it away, or renumbered DESKS: web/office-zones.js deskIx)
+        const ix = a.sleeping ? this.deskIx(a) : -1;
+        if (ix >= 0) {
+          const d = DESKS[ix],
             z = d.gx + d.gy + 0.5,
             i = S.at.get(d);
           this.walkPut('sleeper', a, SceneLayout.order.actorSlot(draw, grid, d.gx, d.gy, z), z);
@@ -126,6 +128,7 @@ mixin(
           const z = a.x + a.y + (a.stool ? 0.1 : 0);
           this.walkPut('person', a, this.walkSlot(a.x, a.y, z), z);
         }
+      }
       for (let j = 0; j < S.loose.length; j++) this.walkPut('prop', S.loose[j], w.looseSlot[j], S.loose[j].z);
       SceneLayout.order.walk(draw, w.actors, w.m, w.drawNode, w.drawActor);
     }

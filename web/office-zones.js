@@ -1,0 +1,145 @@
+// People by zone, project and door (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 10): who holds each work
+// zone, which free desk a newcomer takes, and the way each one comes in and goes out.
+//   colOwners()      by work zone (built.zones' work zones, legacy ZONES' order): the project the document gives it
+//                    (this.dept(project).key), else the department most of the people at its desks are in (by a.deskId,
+//                    the first to reach the most winning), else null. Read every frame (the floor's tint and words, the
+//                    partitions): it fills one array kept on the office and allocates nothing while the scene and the
+//                    number of people stay the same.
+//   freeDeskFor(dk)  a free desk (an index of DESKS) for someone of department dk: in a work zone whose project is dk,
+//                    else in one dk holds the most of, else in one nobody holds (or in no zone), else any; -1 none
+//                    (they stand and work). Sub-agents keep today's rule: their parent's desk (addAgent).
+//   entryFor(a)      { tile, pt } where a comes in and goes out: the door of their desk's building with the shortest
+//                    route to the seat (built.entries; tile the door's inner cell, where the route starts, pt 0.9 of a
+//                    tile outside it); a desk no door reaches: the foot of its building's nearest flight of stairs; no
+//                    stairs either: the island's landing. Someone with no desk: the way in (legacy DOOR), as in GĐ2.
+//                    Each answer is made once per scene: nothing allocated per call.
+//   deskIx(a), deskOf(a)  the index of a's desk in the current scene by its id (built.deskIndex, a Map made once per
+//                    Built), -1 / null when that desk is not in the scene (taken out of the draft while building);
+//                    someone given a desk by hand (no deskId at all: /assets) by a.desk. What the frame draws at a
+//                    person's desk reads it so (C15), never DESKS[a.desk], which a draft may have renumbered.
+import { DESKS, DOOR, currentScene } from './office-scene.js';
+import { memoScene } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
+import { BuildEntries } from './build-entries.js';
+import { ClaudeOffice, mixin } from './office.js';
+import { deskIdsOf } from './office-rebuilt.js';
+
+// What a scene built elsewhere (no Built: a test's copy, a file) lacks, made once from what it kept.
+function foreignOf(L, P) {
+  const ids = deskIdsOf(L),
+    desks = L.DESKS.map((d, i) => ({ id: ids[i], gx: d.gx, gy: d.gy, zone: d.zone }));
+  return {
+    shell: P.shell,
+    zones: P.zones,
+    desks,
+    deskIndex: new Map(ids.map((id, i) => [id, i])),
+    grid: SceneLayout.gridOf(L),
+    entries: BuildEntries.make(P.shell, SceneLayout.gridOf(L), desks),
+    landing: L.DOOR.pt.map(Math.floor),
+  };
+}
+// The current scene's zones, desks and ways in, once per scene.
+const view = memoScene(() => {
+  const s = currentScene(),
+    L = s.legacy || s,
+    P = SceneLayout.paintOf(s),
+    B = P.entries && P.deskIndex && P.desks.length === L.DESKS.length ? P : foreignOf(L, P),
+    { shell, zones, desks, grid } = B,
+    work = zones.filter(z => z.work).length,
+    project = zones.slice(0, work).map(z => z.project ?? null),
+    wayIn = { tile: DOOR.tile, pt: DOOR.pt },
+    landing = { tile: [...B.landing], pt: [B.landing[0] + 0.5, B.landing[1] + 0.5] };
+  const entry = desks.map((d, k) => {
+    const e = B.entries[k];
+    if (e >= 0) return { tile: shell.doors[e].inner, pt: shell.doors[e].pt };
+    const seat = [d.gx, d.gy + 1],
+      i = grid.idx(seat[0], seat[1]);
+    return BuildEntries.foot(shell, i >= 0 ? shell.bld[i] : -1, seat) || landing;
+  });
+  return {
+    desks,
+    deskIndex: B.deskIndex,
+    deskZone: Int16Array.from(desks, d => d.zone),
+    work,
+    project,
+    entry,
+    wayIn,
+  };
+});
+// the zone of each person, by their place in the list: kept and grown, never shrunk
+let zoneBuf = new Int16Array(64);
+
+mixin(
+  ClaudeOffice,
+  class {
+    deskIx(a) {
+      if (a.deskId === undefined) return DESKS[a.desk] ? a.desk : -1;
+      if (a.deskId === null) return -1;
+      const k = view().deskIndex.get(a.deskId);
+      return k === undefined ? -1 : k;
+    }
+    deskOf(a) {
+      const k = this.deskIx(a);
+      return k < 0 ? null : view().desks[k];
+    }
+    entryFor(a) {
+      const V = view(),
+        k = this.deskIx(a);
+      return k >= 0 && k < V.entry.length ? V.entry[k] : V.wayIn;
+    }
+    colOwners() {
+      const V = view(),
+        n = V.work,
+        list = this.agents;
+      let out = this.ownBuf;
+      if (!out || out.length !== n) out = this.ownBuf = new Array(n).fill(null);
+      if (zoneBuf.length < list.length) zoneBuf = new Int16Array(list.length * 2);
+      const zs = zoneBuf;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i],
+          k = a.gone || a.leaving ? -1 : this.deskIx(a);
+        zs[i] = k >= 0 ? V.deskZone[k] : -1;
+      }
+      for (let z = 0; z < n; z++) {
+        if (V.project[z] != null) {
+          out[z] = this.dept(V.project[z]).key;
+          continue;
+        }
+        // the department most of the zone's people are in, the first to reach the most winning (as a count by
+        // department in the order first met would)
+        let best = null,
+          most = 0;
+        for (let i = 0; i < list.length; i++) {
+          if (zs[i] !== z) continue;
+          const dk = list[i].dept;
+          let c = 0;
+          for (let j = 0; j < list.length; j++) if (zs[j] === z && list[j].dept === dk) c++;
+          if (c > most) (most = c), (best = dk);
+        }
+        out[z] = best;
+      }
+      return out;
+    }
+    freeDeskFor(dk) {
+      const V = view(),
+        n = V.desks.length,
+        used = new Uint8Array(n),
+        own = this.colOwners();
+      for (const a of this.agents) {
+        const k = a.gone ? -1 : this.deskIx(a);
+        if (k >= 0) used[k] = 1;
+      }
+      // a zone's holder; a desk in no zone counts as in one nobody holds
+      const holder = k => (V.deskZone[k] >= 0 && V.deskZone[k] < own.length ? own[V.deskZone[k]] : null);
+      const first = ok => {
+        for (let k = 0; k < n; k++) if (!used[k] && ok(k)) return k;
+        return -1;
+      };
+      let k = first(k => V.deskZone[k] >= 0 && V.project[V.deskZone[k]] === dk);
+      if (k < 0) k = first(k => holder(k) === dk);
+      if (k < 0) k = first(k => holder(k) == null);
+      if (k < 0) k = first(() => true);
+      return k;
+    }
+  },
+);

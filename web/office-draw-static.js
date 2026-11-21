@@ -20,7 +20,7 @@
 // (office-draw-paint.js painted).
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { shelfOf } from './office-instances.js';
-import { painted } from './office-draw-paint.js';
+import { painted, zoneSignOf } from './office-draw-paint.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf, an item drawn
@@ -57,7 +57,10 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     used = new Set(),
     byId = new Map(scene.items.map(p => [p.it.id, p])),
     paintedIds = new Set(),
-    paintOf = p => !p.it.hide && !ELSEWHERE.has(p.def.id) && painted(p, byId);
+    paintOf = p => {
+      const o = !p.it.hide && !ELSEWHERE.has(p.def.id) && painted(p, byId);
+      return o && p.def.id === 'sign.zone' ? zoneSignOf(o) : o;
+    };
   for (const p of props) {
     const key = p.x + ',' + p.y;
     if (!tiles.has(key)) tiles.set(key, []);

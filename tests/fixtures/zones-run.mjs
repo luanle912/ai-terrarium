@@ -1,0 +1,169 @@
+// People by zone, project and door (tests/agents-zones.test.mjs; web/office-zones.js), in a process of its own
+// (tests/scene-oplog.mjs recordScene: one scene per process). `node tests/fixtures/zones-run.mjs '<{ scene, kase }>'`:
+// the case's layout is adopted before the office is made (afterLoad); at step AT the case does what it tests and
+// writes what it saw to `out`; the scene then runs on to its last step and is drawn once (a throw fails the run).
+import { recordScene } from '../scene-oplog.mjs'
+import { loadWeb } from '../web.mjs'
+import { town } from '../../tools/fixtures/town-layout.js'
+
+export const AT = 100
+const { scene, kase } = JSON.parse(process.argv[2])
+const out = {}
+const later = new Map()
+const S = () => loadWeb('office-scene')
+const SL = () => loadWeb('scene-layout').SceneLayout
+const use = doc => S().adopt(SL().use(doc, true).legacy)
+const busy = a => Object.assign(a, { until: Infinity, target: null, status: 'working' })
+const noDesks = () => {
+  const doc = loadWeb('layout-default').LayoutDefault.make()
+  doc.items = doc.items.filter(it => it.d !== 'desk')
+  return doc
+}
+// what someone holds, and the zone of their desk (built.desks)
+const held = (o, a) => {
+  const B = SL().built(), k = o.deskIx(a)
+  return { id: a.id, dept: a.dept, desk: a.desk, deskId: a.deskId, zone: k >= 0 ? B.desks[k].zone : -1, x: a.x, y: a.y,
+    parent: a.parent }
+}
+
+const CASES = {
+  // the town: 24 people of three projects come in one by one (p1 ten, p2 and p3 seven each), in turns
+  town: {
+    // (and a zone sign in A's west zone, project p1, besides those on the lawn)
+    before: () => use({ ...town(), items: [...town().items, { id: 'sign.A1', d: 'sign.zone', x: 15, y: -7 }] }),
+    at(o) {
+      const B = SL().built()
+      out.doors = B.shell.doors.map(d => ({ id: d.id, inner: d.inner, pt: d.pt, bld: d.bld }))
+      out.entries = [...B.entries]
+      out.zones = B.zones.filter(z => z.work).map(z => ({ i: z.i, project: z.project, bld: z.bld }))
+      const order = [...Array(7).keys()].flatMap(() => ['p1', 'p2', 'p3']).concat(['p1', 'p1', 'p1'])
+      out.people = order.map(dk => {
+        const a = o.addAgent({ deptKey: dk }), was = held(o, a)
+        // the first route, worked out as the frame does (no time passing: nobody moves)
+        o.updateAgent(a, 0)
+        const d = B.desks[o.deskIx(a)], seat = [d.gx, d.gy + 1], { bfs } = loadWeb('office-util')
+        return { ...was, bld: B.shell.bld[B.grid.idx(seat[0], seat[1])], goal: a.goalKey, route: a.path,
+          // the route from the inner cell of the door they came in by, as the frame paths (its cells' middles)
+          fromInner: bfs(o.entryFor(a).tile, seat).map(p => [p[0] + 0.5, p[1] + 0.5]) }
+      })
+      out.owners = [...o.colOwners()]
+      // one leaves: out by the door they came in by
+      const p2 = o.agents.find(a => a.dept === 'p2')
+      o.leave(p2)
+      p2.fateGoal = null
+      out.exit = { id: p2.id, goal: o.goalFor(p2) }
+    },
+  },
+  // the town without A's and B's doors: A's people come up its stairs, B's (no stairs) from the island's landing
+  nodoor: {
+    before: () => use({ ...town(), items: town().items.filter(it => it.id !== 'door.A' && it.id !== 'door.B') }),
+    at(o) {
+      const B = SL().built()
+      out.entries = [...B.entries]
+      out.landing = B.landing
+      out.people = ['p1', 'p2', 'p3'].map(dk => ({ ...held(o, o.addAgent({ deptKey: dk })) }))
+    },
+  },
+  // the default: everyone, sub-agents too, comes in by the EXIT door as in GĐ2
+  default: {
+    at(o) {
+      const B = SL().built()
+      out.entries = [...B.entries]
+      out.door = S().DOOR
+      out.desks = B.desks.length
+      for (let i = 0; i < 20; i++) o.addAgent({})
+      const first = o.agents.find(a => !a.parent)
+      out.sub = held(o, o.addAgent({ parent: first }))
+      out.people = o.agents.map(a => held(o, a))
+      out.entryFor = B.desks.map((d, k) => o.entryFor({ deskId: d.id, desk: k }))
+    },
+  },
+  // building: desk.3 taken out of the draft while its owner sits there, desk.5's owner asleep at it (C15)
+  build: {
+    at(o) {
+      const { LayoutBuild } = loadWeb('layout-build'), { OfficeDecor } = loadWeb('office-decor')
+      const own = o.agents.filter(a => !a.parent)
+      const at = id => own.find(a => a.deskId === id)
+      const sitter = at('desk.3'), sleeper = at('desk.5'), next = at('desk.4')
+      busy(sitter)
+      const d5 = S().DESKS[5]
+      Object.assign(busy(sleeper), { status: 'idle', sleeping: true, seated: false, x: d5.gx + 0.75, y: d5.gy + 0.62 })
+      out.setup = { sitter: sitter.id, sleeper: sleeper.id, next: next.id, d5: [d5.gx, d5.gy] }
+      const doc = structuredClone(SL().doc())
+      doc.items = doc.items.filter(it => it.id !== 'desk.3')
+      const b = SL().preview(LayoutBuild.build(doc, { own: true }), doc)
+      S().adopt(b.legacy)
+      o.building = true
+      // what the frame draws at the desks: each workstation's owner, each sleeper's bed
+      out.stations = []
+      out.sleepers = []
+      const ws = OfficeDecor.deskWorkstation
+      OfficeDecor.deskWorkstation = (ctx, P, d, owner, ...rest) => {
+        out.stations.push({ id: d.id, owner: owner ? owner.id : null })
+        return ws(ctx, P, d, owner, ...rest)
+      }
+      const sl = o.drawSleeper
+      o.drawSleeper = (G, a) => {
+        const d = o.deskOf(a)
+        out.sleepers.push({ id: a.id, at: d ? [d.gx, d.gy] : null })
+        return sl.call(o, G, a)
+      }
+    },
+  },
+  // 20 people with no desk stand and work; 600 frames on, standGoal has made nothing new (C17)
+  stand: {
+    before: () => use(noDesks()),
+    at(o) {
+      for (const a of o.agents) busy(a)
+      later.set(AT + 1, () => {
+        const sets = new Map(), goals = new Map(), sg = o.standGoal
+        for (const a of o.agents) {
+          let v = a.standKey
+          sets.set(a.id, 0)
+          Object.defineProperty(a, 'standKey', { get: () => v, set: x => (sets.set(a.id, sets.get(a.id) + 1), (v = x)),
+            configurable: true, enumerable: true })
+        }
+        o.standGoal = (a, near) => {
+          const g = sg.call(o, a, near)
+          if (!goals.has(a.id)) goals.set(a.id, new Set())
+          goals.get(a.id).add(g)
+          return g
+        }
+        later.set(AT + 601, () => {
+          out.people = o.agents.length
+          out.sets = [...sets.values()]
+          out.goals = [...goals.values()].map(s => s.size)
+          out.calls = goals.size
+          out.keys = o.agents.map(a => [a.standKey, a.standAt])
+        })
+      })
+    },
+  },
+  // colOwners and freeDeskFor with no work zone at all, then with five
+  counts: {
+    before: () => use(noDesks()),
+    at(o) {
+      out.none = { owners: [...o.colOwners()], free: o.freeDeskFor('acme-web') }
+      const doc = loadWeb('layout-default').LayoutDefault.make()
+      doc.items.push({ id: 'desk.x', d: 'desk', x: 8, y: 0 })
+      loadWeb('layout-sync').LayoutSync.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
+      loadWeb('layout-sync').LayoutSync.use(o, doc, 1)
+      out.work = SL().built().zones.filter(z => z.work).length
+      for (let i = 0; i < 5; i++) o.addAgent({ seated: true })
+      out.five = { owners: [...o.colOwners()], free: o.freeDeskFor('acme-web') }
+    },
+  },
+}
+
+const C = CASES[kase]
+let office = null
+const each = (i, o) => {
+  office = o
+  if (later.has(i)) later.get(i)(o)
+  if (i === AT) C.at(o)
+}
+recordScene(scene, { afterLoad: C.before, each, steps: scene.steps || AT + 2 })
+// the zone signs as the frame drew them (their painters' inst, made once per scene: web/office-draw-paint.js)
+out.signs = office.walkState.S.own.flat().filter(e => e && e.o && e.o.inst && e.o.inst.id === 'sign.zone')
+  .map(e => ({ x: e.o.inst.x, y: e.o.inst.y, text: e.o.inst.text, dk: e.o.inst.dk }))
+process.stdout.write(JSON.stringify(out))

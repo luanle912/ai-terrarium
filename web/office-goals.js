@@ -1,17 +1,22 @@
 // Where each agent goes next (goalFor: the desk, a sub-agent's spot by its parent, a visit, an idle spot, the way
-// out; with no desk, a place to stand and work). Split from web/office-agents.js; what a new layout does to them, and
-// where the deskless stand, is web/office-rebuilt.js.
+// out by their building's door; with no desk, a place to stand and work). Split from web/office-agents.js; what a new
+// layout does to them, and where the deskless stand, is web/office-rebuilt.js.
 import { RestroomLogic } from './restroom-logic.js';
 import { SeasonLogic } from './season-logic.js';
 import { EventIdle } from './event-idle.js';
-import { DESKS, DOOR, IDLE_SPOTS } from './office-scene.js';
+import { DESKS, IDLE_SPOTS } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { SceneKeys } from './office-rebuilt.js';
 mixin(
   ClaudeOffice,
   class {
     goalFor(a) {
-      if (a.leaving) return a.fateGoal ? { key: 'fate', ...a.fateGoal } : { key: 'exit', tile: DOOR.tile, pt: DOOR.pt };
+      if (a.leaving) {
+        if (a.fateGoal) return { key: 'fate', ...a.fateGoal };
+        // out by the door they came in by (web/office-zones.js entryFor)
+        const e = this.entryFor(a);
+        return { key: 'exit', tile: e.tile, pt: e.pt };
+      }
       if (a.parent) {
         const p = this.byId(a.parent),
           d = DESKS[p ? p.desk : a.desk];

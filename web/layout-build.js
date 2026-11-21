@@ -35,7 +35,8 @@
 //           source LayoutRules reads its zone.seed warnings from
 //   landing  [x, y] the cell people come onto the island by (BuildLand.LANDING): where the reach flood starts
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
-//           seat on the floor is in, -1 for none
+//           seat on the floor is in, -1 for none; deskIndex Map desk id -> its index there; entries (Int16Array by
+//           desk) the index in shell.doors of the door its owner comes in by, -1 none (web/build-entries.js)
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
 //           way people path over it (BuildGrid.nav)
@@ -76,6 +77,7 @@ import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 import { BuildOrder } from './build-order.js';
 import { BuildStand } from './build-stand.js';
+import { BuildEntries } from './build-entries.js';
 import { LayoutSlots } from './layout-slots.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
@@ -390,6 +392,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zoneIssues: Z.issues,
     landing: [...BuildLand.LANDING[layout.size]],
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
+    deskIndex: new Map(desks.map(({ it }, i) => [it.id, i])),
+    entries: BuildEntries.make(SHELL, grid, DESKS),
     grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),

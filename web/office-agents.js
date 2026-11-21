@@ -11,7 +11,6 @@ import {
   CRITTER_PLACES,
   DEPT_PAL,
   DESKS,
-  DOOR,
   EVENT_IDLE,
   FATE_PLACES,
   H,
@@ -19,12 +18,11 @@ import {
   LAWN_WALK,
   SIM_DEPTS,
   W,
-  ZONES,
-  colOf,
 } from './office-scene.js';
 import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, startCell } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import './office-goals.js';
+import './office-zones.js';
 import { SceneKeys } from './office-rebuilt.js';
 const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
@@ -108,31 +106,7 @@ mixin(
         });
       return this.depts.get(key);
     }
-    colOwners() {
-      // One map per zone (a desk in none, zone -1, counts nowhere), keyed by project names: no prototype ("__proto__").
-      const cnt = ZONES.map(() => Object.create(null));
-      this.agents.forEach(a => {
-        if (a.gone || a.leaving) return;
-        const c = colOf(a.desk);
-        if (c >= 0 && c < cnt.length) cnt[c][a.dept] = (cnt[c][a.dept] || 0) + 1;
-      });
-      return cnt.map(o => {
-        let best = null,
-          b = 0;
-        for (const k in o)
-          if (o[k] > b) {
-            b = o[k];
-            best = k;
-          }
-        return best;
-      });
-    }
-    freeDeskFor(dk) {
-      const used = new Set(this.agents.filter(a => !a.gone).map(a => a.desk)),
-        own = this.colOwners();
-      const free = DESKS.map((_, i) => i).filter(i => !used.has(i));
-      return free.find(i => own[colOf(i)] === dk) ?? free.find(i => own[colOf(i)] == null) ?? free[0] ?? -1;
-    }
+    // (colOwners, freeDeskFor: by zone and project, web/office-zones.js)
     freeDesk() {
       const used = new Set(this.agents.filter(a => !a.gone).map(a => a.desk));
       for (let i = 0; i < DESKS.length; i++) if (!used.has(i)) return i;
@@ -201,8 +175,8 @@ mixin(
         jobs: parent ? Math.floor(rnd(2, 5)) : 0,
         leaving: false,
         sleeping: false,
-        x: at ? d.gx + 1 : DOOR.pt[0],
-        y: at ? d.gy + 1.45 : DOOR.pt[1],
+        x: at ? d.gx + 1 : 0,
+        y: at ? d.gy + 1.45 : 0,
         path: [],
         goalKey: at ? 'seat' : null,
         moving: false,
@@ -214,6 +188,12 @@ mixin(
         stool: false,
         actNow: null,
       };
+      // not seated: in by the door of their desk's building (entryFor), their first route from its inner cell (a.from,
+      // while they still stand where they came in)
+      if (!at) {
+        a.from = this.entryFor(a);
+        [a.x, a.y] = a.from.pt;
+      }
       this.agents.push(a);
       this.log(
         a,
@@ -242,10 +222,11 @@ mixin(
       if (WorldLogic.leaveGone(document.visibilityState)) return void (a.gone = true);
       this.pickFate(a);
     }
-    // How they go (web/fate-logic.js): out of the EXIT door, or some other way that suits the weather, at a spot on
-    // the lawn, in the lake or a few steps along the way. A spot nobody can walk to falls back to the door.
+    // How they go (web/fate-logic.js): out of the door they came in by (entryFor), or some other way that suits the
+    // weather, at a spot on the lawn, in the lake or a few steps along the way. A spot nobody can walk to falls back to
+    // the door.
     pickFate(a) {
-      const way = bfs(startCell(a.x, a.y), DOOR.tile);
+      const way = bfs(startCell(a.x, a.y), this.entryFor(a).tile);
       a.fate = FateLogic.pick(this.fateCtx(), Math.random, this.lastFate, this.forceFate);
       a.fateGoal = FateLogic.goal(a.fate, FATE_PLACES, way, Math.random);
       if (a.fateGoal && !bfs(startCell(a.x, a.y), a.fateGoal.tile).length) a.fateGoal = null;
@@ -482,10 +463,13 @@ mixin(
         if (!g.keepWc) a.wcT = 0;
         // Out on the lawn (the rest corner too) or in the restroom block an agent paths from where it stands;
         // anywhere else (e.g. just in through the door) it starts inside.
-        a.path = bfs(startCell(a.x, a.y), g.tile)
+        const f = a.from,
+          from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
+        a.path = bfs(from, g.tile)
           .map(p => [p[0] + 0.5, p[1] + 0.5])
           .concat([[g.pt[0], g.pt[1]]]);
         if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
+        a.from = null;
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
       if (a.linger > 0) a.linger -= dt * this.speed;

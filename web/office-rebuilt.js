@@ -18,7 +18,7 @@ import { ClaudeOffice, mixin } from './office.js';
 const fl = Math.floor;
 const legacyOf = s => (s && (s.legacy || s)) || null;
 // Each desk's item id in DESKS' order; a scene from elsewhere with no items: 'desk.' and its number.
-function deskIdsOf(L) {
+export function deskIdsOf(L) {
   const desks = L.DESKS || [],
     ids = (L.items || []).filter(p => p.def && p.def.limit === 'desk').map(p => p.it.id);
   return ids.length === desks.length ? ids : desks.map((_, i) => 'desk.' + i);
@@ -129,8 +129,15 @@ mixin(
         a.standAt = i === undefined ? null : list[i].tile[0] + ',' + list[i].tile[1];
       }
       if (i === undefined) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
-      const s = list[i];
-      return { key: 'stand:' + a.standAt, tile: s.tile, pt: s.pt };
+      // the goal and its key kept on the person (a.standKey, a.standGoal) and made again only when the place changes:
+      // read every frame, it makes no string (C17)
+      const s = list[i],
+        g = a.standGoal;
+      if (!g || g.tile !== s.tile || g.pt !== s.pt) {
+        a.standKey = 'stand:' + a.standAt;
+        a.standGoal = { key: a.standKey, tile: s.tile, pt: s.pt };
+      }
+      return a.standGoal;
     }
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
