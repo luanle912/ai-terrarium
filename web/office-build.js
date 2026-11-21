@@ -15,19 +15,11 @@
 //                     cancel: asked first when anything changed (EditState's confirm 'cancel'); the draft dropped, the
 //                     scene shown before building adopted again (the very same object, unless the server's document
 //                     changed meanwhile: then that one, the people settled on it).
-//   The draft: saved DRAFT_MS after the last edit, and again every HOLD_MS while nothing changes (the lock, 60 s on
-//   the server, held); taken by another tab: build.taken said, Build mode left (the draft is the other tab's now). One
-//   save at a time, none while Done is under way; Done and Cancel wait for one in flight before they write, and the
-//   server refuses a draft begun before a Done or a drop (stale: the draft stays, over the revision now). A tab
-//   hidden or shown saves at once (a hidden tab's timers are throttled).
+//   The draft (saved as it goes, the lock held) is web/office-build-draft.js's; the pointer and the keys are
+//   web/office-build-input.js's. A hidden or shown tab saves at once (a hidden tab's timers are throttled).
 //   The island stands still: office.js frame() steps nobody while this.building (as when paused; the user's pause is
 //   left alone), no finished sub-agent is swept out, and a snapshot of the sessions waits (syncLive keeps the newest
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
-//   Pointer: the left button on an item drags it (on the ground: a box); Space + drag or the middle button pans; the
-//   wheel zooms as ever; with a shell tool (web/edit-tools.js) the left button strokes, Alt held at the press
-//   erasing. Keys (none while the focus is in a text field): R flip, F/L/T/Z the floor, path, wall, zone tools (T, not
-//   W: W pans), Delete/Backspace delete,
-//   Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, Esc (EditState's esc), arrows/WASD pan.
 //   buildResume(draft)  the draft GET /api/layout answered with (LayoutSync's onDraft): this tab's own, Build mode is
 //                     entered again (a reload goes on where it was)
 //   buildStop()        leaves at once with nothing saved or dropped (the page unmounts)
@@ -35,7 +27,6 @@
 // the overlay's grid once; a pointer move is two picks and a reduce (no build); an edit builds once and adopts it.
 import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
-import { EditPick } from './edit-pick.js';
 import { EditOverlay } from './edit-overlay.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
@@ -43,15 +34,13 @@ import { LayoutRules } from './layout-rules.js';
 import { LayoutReach } from './layout-reach.js';
 import { LayoutSync } from './layout-sync.js';
 import { SceneLayout } from './scene-layout.js';
-import { CameraLogic } from './camera-logic.js';
 import { adopt, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { OfficeBuildDraft } from './office-build-draft.js';
+import './office-build-input.js';
 
-const DRAFT_MS = 1500,
-  HOLD_MS = 20000,
-  VIEW_MS = 250,
+const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
-  PAN_PX = 48,
   FADE = 0.35;
 
 // The rules' reach of a build, once per build (the check of the next edit compares with it).
@@ -140,13 +129,6 @@ function unfadePeople(o) {
 // string per cell is no allocation: the code is the issue's own).
 const placeKey = s =>
   s.tool !== 'place' || !s.placing ? null : s.placing.ok === false && s.placing.why ? s.placing.why.code : s.placing.d;
-
-// The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
-const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
-// The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
-const TOOL_KEYS = Object.freeze({ f: 'floor', l: 'path', t: 'wall', z: 'zone' });
-const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
-  CONTROL = 'button, a[href], [role="button"], [role="dialog"], [role="toolbar"]';
 
 mixin(
   ClaudeOffice,
@@ -319,70 +301,6 @@ mixin(
       this.buildUi();
     }
 
-    // ---- the draft ----
-    buildQueue() {
-      // the server's draft is behind the edits until a save lands (buildSaveOnce): a reload before asks first
-      this.buildDraftPending = true;
-      clearTimeout(this.buildDraftT);
-      this.buildDraftT = setTimeout(() => this.buildSaveDraft(), DRAFT_MS);
-    }
-    // A draft save: none while Done is under way; one at a time, its promise kept (buildSavingP) so that Done and
-    // Cancel wait for it before they write (a draft must never land after them).
-    buildSaveDraft(take = false) {
-      clearTimeout(this.buildDraftT);
-      if (!this.building || this.buildBusy) return Promise.resolve();
-      if (this.buildSavingP) {
-        this.buildAgain = true;
-        return this.buildSavingP;
-      }
-      return (this.buildSavingP = this.buildSaveOnce(take));
-    }
-    async buildSaveOnce(take) {
-      const gen = this.buildGen,
-        doc = this.edit.draft,
-        sent = this.edit.baseRev;
-      this.buildSaving = true;
-      let r = null;
-      try {
-        r = await LayoutSync.saveDraft(this, doc, this.edit.baseRev, { take });
-      } catch (e) {
-        r = null;
-      }
-      this.buildSaving = false;
-      this.buildSavingP = null;
-      if (gen !== this.buildGen || !this.building) return;
-      this.buildSavedAt = Date.now();
-      if (r && r.stale !== undefined) {
-        // the document's revision moved on (a Done elsewhere): the draft stays, over the revision now, and that is
-        // said; the same revision (a put or a drop raced it): saved again, quietly
-        if (r.stale !== sent) {
-          this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
-          this.buildSay('build.conflict');
-        }
-        this.buildQueue();
-      } else if (r && r.ok) {
-        if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
-        if (this.edit.draft === doc) this.buildDraftPending = false;
-        this.buildDo({ type: 'saved', draft: doc });
-      } else if (r && r.taken) return this.buildEnd('taken');
-      else if (r && r.tooBig) this.buildSay('build.tooBig', { kb: Math.ceil(r.tooBig.bytes / 1024) });
-      else if (r && r.issues) this.buildSay('build.draftRefused');
-      else this.buildSay('build.saveFailed');
-      if (this.buildAgain) {
-        this.buildAgain = false;
-        if (this.edit.draft !== doc) this.buildSaveDraft();
-      }
-    }
-    // Every VIEW_MS: the overlay's view (a zoom settled, the light changed); the lock held when nothing was saved
-    // for HOLD_MS.
-    buildTick() {
-      if (!this.building) return;
-      const v = this.buildView();
-      if (this.overlay) this.overlay.draw(this.edit, v);
-      if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
-        this.buildSaveDraft();
-    }
-
     // ---- Done, Cancel ----
     leaveBuild(how) {
       if (!this.building || this.buildBusy) return;
@@ -490,199 +408,6 @@ mixin(
       if (!yes || !ask) return;
       if (ask.kind === 'take') this.enterBuild({ take: true });
       else if (ask.kind === 'takeDone') this.buildDone({ take: true });
-    }
-
-    // ---- pointer and keys ----
-    // The cell, the movable item and the fixed one under a pointer event. A fixed item drawn in front of the movable
-    // one (the stairs over the rug nudged under them) wins: the lock hint, nothing picked. While a counter-top piece
-    // is placed or dragged, the free slot under the pointer too (EditPick.pickSlot: O(hosts), no build).
-    buildPoint(e) {
-      const b = this.edit.built,
-        V = PICK_VIEW;
-      V.OX = b.frame.OX;
-      V.OY = b.frame.OY;
-      V.LW = b.frame.LW;
-      V.LH = b.frame.LH;
-      V.rect = this.wrapEl.getBoundingClientRect();
-      const raised = EditPick.raisedOf(b),
-        tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised),
-        edge = EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
-      let id = EditPick.pickItem(b, V, e.clientX, e.clientY),
-        lock = EditPick.pickAny(b, V, e.clientX, e.clientY);
-      if (lock === id) lock = null;
-      else id = null;
-      const s = this.edit,
-        g = s.drag,
-        d = g && g.top ? g.d : s.tool === 'place' && s.placing ? s.placing.d : null,
-        slot = d ? EditPick.pickSlot(b, V, e.clientX, e.clientY, d, g && g.top ? g.ids[0] : null) : null;
-      return { tile, id, lock, slot, edge };
-    }
-    buildCursor() {
-      const c = this.canvas,
-        s = this.edit;
-      if (!c || !s) return;
-      const h = s.hover,
-        cur = this.buildSpace
-          ? 'grab'
-          : s.drag && s.drag.kind === 'move'
-            ? s.drag.ok
-              ? 'grabbing'
-              : 'no-drop'
-            : h && h.id
-              ? 'move'
-              : h && h.lock
-                ? 'not-allowed'
-                : 'crosshair';
-      if (c.style.cursor !== cur) c.style.cursor = cur;
-    }
-    // A dialog or a save in flight: the island takes no edit.
-    buildHeld() {
-      return !!(this.buildBusy || this.buildAsk || this.buildIssues || (this.edit && this.edit.confirm));
-    }
-    buildListen(on) {
-      const st = this.stageEl,
-        win = typeof window !== 'undefined' && window.addEventListener ? window : null;
-      if (on && !this.buildH) {
-        this.buildH = {
-          down: e => this.buildPointerDown(e),
-          move: e => this.buildPointerMove(e),
-          up: e => this.buildPointerUp(e),
-          stop: e => {
-            if (this.building && this.onScene(e)) e.stopPropagation();
-          },
-          key: e => this.buildKey(e, true),
-          keyUp: e => this.buildKey(e, false),
-          // hidden, a tab's timers are throttled (the 20 s hold could pass the 60 s lock): saved at once, hidden or
-          // shown
-          shown: () => {
-            if (this.building && !this.buildBusy) this.buildSaveDraft();
-          },
-          blur: () => {
-            if (!this.buildSpace) return;
-            this.buildSpace = false;
-            this.buildCursor();
-          },
-          unload: e => {
-            if (!this.building || !(this.edit.dirty || this.buildSaving || this.buildDraftPending)) return;
-            e.preventDefault();
-            e.returnValue = '';
-          },
-        };
-        this.buildTimer = setInterval(() => this.buildTick(), VIEW_MS);
-      }
-      const H = this.buildH;
-      if (!H) return;
-      const m = on ? 'addEventListener' : 'removeEventListener';
-      if (st && st[m]) {
-        st[m]('pointerdown', H.down, true);
-        st[m]('pointermove', H.move, true);
-        st[m]('pointerup', H.up, true);
-        st[m]('pointercancel', H.up, true);
-        st[m]('click', H.stop, true);
-        st[m]('mousemove', H.stop, true);
-      }
-      if (win) {
-        win[m]('keydown', H.key);
-        win[m]('keyup', H.keyUp);
-        win[m]('beforeunload', H.unload);
-        win[m]('blur', H.blur);
-      }
-      const doc = typeof document !== 'undefined' && document[m] ? document : null;
-      if (doc) doc[m]('visibilitychange', H.shown);
-      if (!on) {
-        clearInterval(this.buildTimer);
-        this.buildH = null;
-        this.buildSpace = false;
-        this.buildPtr = null;
-      }
-    }
-    buildPointerDown(e) {
-      if (!this.building || !this.onScene(e) || this.buildHeld()) return;
-      // the camera: Space + the left button is the page's own drag (office.js onDown); the middle button starts it
-      if (e.button === 1) {
-        e.preventDefault();
-        e.stopPropagation();
-        this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: this.cam.tx, ty: this.cam.ty, on: false };
-        return;
-      }
-      if (e.button !== 0 || this.buildSpace) return;
-      e.stopPropagation();
-      const p = this.buildPoint(e);
-      this.buildDo({ type: 'move', ...p });
-      // Shift, Cmd or Ctrl + click adds the item to the selection or takes it out
-      // Alt held at the press: the shell tool's stroke erases (web/edit-tools.js)
-      const shift = e.shiftKey || e.metaKey || e.ctrlKey;
-      this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift, edge: p.edge, erase: !!e.altKey });
-      this.buildPtr = e.pointerId;
-      try {
-        this.stageEl.setPointerCapture(e.pointerId);
-      } catch (_) {}
-    }
-    buildPointerMove(e) {
-      if (!this.building || this.drag || this.pinchAt || this.buildHeld()) return;
-      if (this.buildPtr == null && !this.onScene(e)) return;
-      this.buildDo({ type: 'move', ...this.buildPoint(e) });
-    }
-    buildPointerUp(e) {
-      if (!this.building || this.buildPtr !== e.pointerId) return;
-      this.buildPtr = null;
-      this.buildDo({ type: 'up', shift: e.shiftKey || e.metaKey || e.ctrlKey });
-    }
-    buildKey(e, down) {
-      if (!this.building) return;
-      const t = e.target;
-      if (t && (TEXT_FIELD.test(t.tagName || '') || t.isContentEditable)) return;
-      if (e.key === ' ' || e.code === 'Space') {
-        // on a button or a dialog's control Space is the keyboard's click (Done, Cancel, Take over), which fires on
-        // keyup: neither key event is prevented there; a keyup still lets go of the pan
-        const control = !!(t && t.closest && t.closest(CONTROL));
-        if (control && down) return;
-        if (!control) e.preventDefault();
-        if (this.buildSpace !== down) {
-          this.buildSpace = down;
-          this.buildCursor();
-        }
-        return;
-      }
-      if (!down) return;
-      const k = e.key,
-        lower = k.length === 1 ? k.toLowerCase() : k,
-        mod = e.ctrlKey || e.metaKey;
-      if (k === 'Escape') {
-        if (this.buildAsk) return this.buildAnswer(false);
-        if (this.buildIssues) return void ((this.buildIssues = null), this.buildUi(true));
-        return this.buildDo({ type: 'esc' });
-      }
-      // the browser's own (bookmark, reopen) never runs for these, a dialog open or not
-      if (mod && (lower === 'z' || lower === 'y' || lower === 'd')) e.preventDefault();
-      if (this.buildHeld()) return;
-      let a = null;
-      if (mod && lower === 'z') a = { type: e.shiftKey ? 'redo' : 'undo' };
-      else if (mod && lower === 'y') a = { type: 'redo' };
-      else if (mod && lower === 'd') a = { type: 'dup' };
-      else if (mod || e.altKey) return;
-      else if (lower === 'r') a = { type: 'flip' };
-      else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
-      else if (k === 'Delete' || k === 'Backspace') a = { type: 'delete' };
-      else {
-        const pan = {
-          ArrowLeft: [1, 0],
-          a: [1, 0],
-          ArrowRight: [-1, 0],
-          d: [-1, 0],
-          ArrowUp: [0, 1],
-          w: [0, 1],
-          ArrowDown: [0, -1],
-          s: [0, -1],
-        }[lower];
-        const b = pan && this.camBox();
-        if (!pan) return;
-        e.preventDefault();
-        if (b) this.setCam(CameraLogic.panBy(this.cam, pan[0] * PAN_PX, pan[1] * PAN_PX, b));
-        return;
-      }
-      e.preventDefault();
-      this.buildDo(a);
     }
   },
 );

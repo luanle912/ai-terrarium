@@ -1,0 +1,85 @@
+// The builder's draft (web/office-build.js): saved DRAFT_MS after the last edit, and again every HOLD_MS while nothing
+// changes (the lock, 60 s on the server, held); taken by another tab: build.taken said, Build mode left (the draft is
+// the other tab's now). One save at a time, none while Done is under way; Done and Cancel wait for one in flight
+// before they write (buildSavingP), and the server refuses a draft begun before a Done or a drop (stale: the draft
+// stays, over the revision now).
+//   buildQueue()        the draft is behind the edits: a save DRAFT_MS from now
+//   buildSaveDraft(take)  a save now (one at a time; another asked meanwhile runs after it)
+//   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held
+import { LayoutSync } from './layout-sync.js';
+import { SceneLayout } from './scene-layout.js';
+import { ClaudeOffice, mixin } from './office.js';
+
+const DRAFT_MS = 1500,
+  HOLD_MS = 20000;
+
+mixin(
+  ClaudeOffice,
+  class {
+    // ---- the draft ----
+    buildQueue() {
+      // the server's draft is behind the edits until a save lands (buildSaveOnce): a reload before asks first
+      this.buildDraftPending = true;
+      clearTimeout(this.buildDraftT);
+      this.buildDraftT = setTimeout(() => this.buildSaveDraft(), DRAFT_MS);
+    }
+    // A draft save: none while Done is under way; one at a time, its promise kept (buildSavingP) so that Done and
+    // Cancel wait for it before they write (a draft must never land after them).
+    buildSaveDraft(take = false) {
+      clearTimeout(this.buildDraftT);
+      if (!this.building || this.buildBusy) return Promise.resolve();
+      if (this.buildSavingP) {
+        this.buildAgain = true;
+        return this.buildSavingP;
+      }
+      return (this.buildSavingP = this.buildSaveOnce(take));
+    }
+    async buildSaveOnce(take) {
+      const gen = this.buildGen,
+        doc = this.edit.draft,
+        sent = this.edit.baseRev;
+      this.buildSaving = true;
+      let r = null;
+      try {
+        r = await LayoutSync.saveDraft(this, doc, this.edit.baseRev, { take });
+      } catch (e) {
+        r = null;
+      }
+      this.buildSaving = false;
+      this.buildSavingP = null;
+      if (gen !== this.buildGen || !this.building) return;
+      this.buildSavedAt = Date.now();
+      if (r && r.stale !== undefined) {
+        // the document's revision moved on (a Done elsewhere): the draft stays, over the revision now, and that is
+        // said; the same revision (a put or a drop raced it): saved again, quietly
+        if (r.stale !== sent) {
+          this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.stale };
+          this.buildSay('build.conflict');
+        }
+        this.buildQueue();
+      } else if (r && r.ok) {
+        if (this.buildNote && /^build\.(saveFailed|tooBig|draftRefused)$/.test(this.buildNote.key)) this.buildSay(null);
+        if (this.edit.draft === doc) this.buildDraftPending = false;
+        this.buildDo({ type: 'saved', draft: doc });
+      } else if (r && r.taken) return this.buildEnd('taken');
+      else if (r && r.tooBig) this.buildSay('build.tooBig', { kb: Math.ceil(r.tooBig.bytes / 1024) });
+      else if (r && r.issues) this.buildSay('build.draftRefused');
+      else this.buildSay('build.saveFailed');
+      if (this.buildAgain) {
+        this.buildAgain = false;
+        if (this.edit.draft !== doc) this.buildSaveDraft();
+      }
+    }
+    // Every VIEW_MS: the overlay's view (a zoom settled, the light changed); the lock held when nothing was saved
+    // for HOLD_MS.
+    buildTick() {
+      if (!this.building) return;
+      const v = this.buildView();
+      if (this.overlay) this.overlay.draw(this.edit, v);
+      if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
+        this.buildSaveDraft();
+    }
+  },
+);
+
+export const OfficeBuildDraft = { DRAFT_MS, HOLD_MS };
