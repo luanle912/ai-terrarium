@@ -124,14 +124,16 @@ ItemPaint.register('shelf', (K, inst) =>
 // through K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
 // (the hung clock apart from the catalogue's: a frame that draws it makes no closure context)
 ItemPaint.register('clock', (K, inst) => (inst.side ? hungClock(K, inst) : catalogueClock(K, inst)));
+// On a flat wall (inst.flat, GĐ3 Task 14b) the face is laid out FLOOR_Z lower (drawOfficeClock draws in the office's
+// P) and K.scene is told the point is on the lawn: either way it lands on the origin and fn runs with no transform.
 function hungClock(K, inst) {
   if (!inst.face) layClock(K, inst);
-  return K.scene(inst.face[0], inst.face[1], 0, inst.run);
+  return K.scene(inst.face[0], inst.face[1], 0, inst.run, !!inst.flat);
 }
 function layClock(K, inst) {
   const M = Catalog.get('clock').mount,
     n = inst.side === 'n',
-    at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, (M[0] + M[1]) / 2];
+    at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, (M[0] + M[1]) / 2 - (inst.flat ? FLOOR_Z : 0)];
   inst.face = at;
   inst.run = () => drawOfficeClock(K.ctx, at);
 }

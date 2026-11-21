@@ -277,15 +277,17 @@ function litEdge(ctx, at, raised) {
   ctx.stroke();
   ctx.lineWidth = 1;
 }
-// A hung piece's shadow on the wall over edge `at`: the band def.mount up the wall from its floor (edgeZ, as the art
-// stands: GĐ3 Task 14b), as long as the piece; then the edge lit.
-function hungShadow(ctx, d, at, ok, raised) {
+// A hung piece's shadow on the wall over edge `at`: the band def.mount up the wall from its floor (shell.edgeLv, where
+// the art stands: GĐ3 Task 14b), as long as the piece; then the edge lit.
+function hungShadow(ctx, d, at, ok, raised, shell) {
   const def = Catalog.get(d),
     e = edgeOf(at);
   if (!def || !e) return;
   const len = d.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]),
     m = def.mount || [0, def.height || 0],
-    f = edgeZ(raised, e.x, e.y, e.n),
+    // (the level the art stands at: the shell's edgeLv, which a raised restroom block beside it does not lift)
+    f =
+      shell && shell.edgeLv ? (shell.edgeLv(e.x, e.y, e.n ? 'n' : 'w') >= 1 ? FLOOR : 0) : edgeZ(raised, e.x, e.y, e.n),
     z0 = f + m[0],
     z1 = f + m[1],
     x1 = e.n ? e.x + len : e.x,
@@ -314,9 +316,9 @@ function draw(ctx, st, raised) {
   if (st.tool === 'zone') drawZones(ctx, st, raised);
   if (g && g.kind === 'rect') drawRect(ctx, g, raised);
   else if (g && g.kind === 'line') drawLine(ctx, g, raised);
-  else if (g && g.hung) hungShadow(ctx, g.d, g.at, g.ok !== false, raised);
+  else if (g && g.hung) hungShadow(ctx, g.d, g.at, g.ok !== false, raised, st.built.shell);
   const p = hungPlacing(st);
-  if (p) hungShadow(ctx, p.d, p.at, p.ok !== false, raised);
+  if (p) hungShadow(ctx, p.d, p.at, p.ok !== false, raised, st.built.shell);
   if (st.tool === 'wall' && !g && st.edge) litEdge(ctx, st.edge, raised);
 }
 

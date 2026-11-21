@@ -162,9 +162,9 @@ const PICK = new WeakMap(),
 const fixedOf = def => (Catalog.placeable(def) && (def.movable || def.event) ? 0 : 1);
 // The box an item is picked by: its footprint (nudge along) from its base up def.height, as drawn. A piece hung on a
 // wall (layer mount; its node a line along its strip) is drawn high on the wall, standing a little off it: half a cell
-// deep, from 0.6 of its height to 4 px over it (the wall cabinet's sprite runs 38-51.5 px, the neon sign's 32.5-58),
-// and over the band its def.mount says it takes, 4 px over that too (the clock's face, 33-51, is above 0.6 of its
-// 18; GĐ3 Task 14b: a box holds the art it picks). A
+// deep, over the band its def.mount says it takes and 4 px over it (GĐ3 Task 14b: the clock's 33-55 where its face is,
+// a window's 15-56, a door's 0-48; the wall cabinet's sprite, 38-51.5, in its 30-54; the neon sign's tube, 32.5-40,
+// under its 40-58), or with no mount from 0.6 of its height to 4 px over it. A
 // ceiling piece (the pendant) is picked by its shade only, round light.z (else just under its height), so it does not
 // cover what stands under it. A hung piece's base is its wall's floor (shell.edgeLv: the higher cell beside its edge,
 // as ShellPaint draws it, GĐ3 Task 14b), not the cell its node starts at (on a south or east wall, the lawn).
@@ -184,8 +184,8 @@ function boxOf(B, o, n, p, raised, FZ, shell) {
   if (def.layer === 'mount') {
     if (y0 === y1) y1 += 0.5;
     if (x0 === x1) x1 += 0.5;
-    const m0 = def.mount ? Math.min(def.mount[0], def.height * 0.6) : def.height * 0.6,
-      m1 = def.mount ? Math.max(def.mount[1], def.height) : def.height;
+    const m0 = def.mount ? def.mount[0] : def.height * 0.6,
+      m1 = def.mount ? def.mount[1] : def.height;
     [z0, h] = [floor + m0, m1 + 4 - m0];
   } else if (def.layer === 'ceiling') [z0, h] = [floor + (def.light ? def.light.z - 8 : def.height - 12), 12];
   else if (def.layer === 'top') {

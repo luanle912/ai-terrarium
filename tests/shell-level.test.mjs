@@ -28,11 +28,14 @@ function townUp() {
   return d
 }
 // A user's flat building on the blank island (town()'s B corner, [34, -1, 40, 3)): white walls round, a plain door on
-// the south wall, a window on the north one, a clock on each of the four walls; lv 1 for the raised one
+// the south wall, a window on the north one, a clock on each of the four walls; lv 1 for the raised one. A raised slab
+// with no walls stands apart (in town()'s A corner) in both, so the scene's FLOOR_Z is 8 (BuildLand: the highest
+// level's lift; with no raised floor at all it is 0, P is PG and nothing could float)
 const FLAT_BOX = [34, -1, 40, 3]
 export function flatDoc(lv, LayoutDefault) {
   const d = LayoutDefault.blank('m')
   for (let y = -1; y < 3; y++) d.floors.push({ y, x: 34, n: 6, st: 'carpet-blue', lv })
+  for (let y = -6; y < -4; y++) d.floors.push({ y, x: 20, n: 4, st: 'wood-light', lv: 1 })
   const W = (e, n, more = {}) => ({ e, n, k: 'wall', st: 'white', ...more })
   d.walls.push(W('34,-1,n', 6), W('34,-1,w', 4), W('40,-1,w', 4), W('34,3,n', 2), W('36,3,n', 1, { open: 'door' }),
     W('37,3,n', 3))
@@ -69,37 +72,49 @@ function device(s, m) {
   else for (const i of POINTS[op] || []) at(i)
   return `${op}(${args})${rest}|m${[m[0], m[1], m[2], m[3]].map(v => Math.round(v * 100) / 100)}`
 }
-const down = (c, DY) => c.replace(/D:(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `D:${x},${Math.round((+y + DY) * 100) / 100}`)
+const down = (c, DY) =>
+  c.replace(/D:(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `D:${x},${Math.round((+y + DY) * 100) / 100}`)
 
 function unitsJob({ which }) {
-  const units = new Map()
-  let cur = null
-  const tap = { put: (s, m) => cur && cur.push(device(s, m)), wipe: () => units.clear() }
+  // (ops: each node's calls in all, and its save/translate/restore, by the node)
+  const units = new Map(),
+    ops = new Map()
+  let cur = null, own = null
+  const tap = {
+    put: (s, m) => {
+      if (!cur) return
+      cur.push(device(s, m))
+      own.n++
+      if (/^(save|restore|translate)\(/.test(s)) own.tr++
+    },
+    wipe: () => (units.clear(), ops.clear()),
+  }
   recordScene({ at: '2026-07-20T12:00:00', agents: 0, seed: 1, sleigh: false }, {
     steps: 40,
     tap,
     afterLoad() {
       const { LayoutBuild } = loadWeb('layout-build')
       const { LayoutDefault } = loadWeb('layout-default')
-      const doc = { town, townUp, flat: () => flatDoc(0, LayoutDefault), flatUp: () => flatDoc(1, LayoutDefault) }[which]()
+      const docs = { town, townUp, flat: () => flatDoc(0, LayoutDefault), flatUp: () => flatDoc(1, LayoutDefault) },
+        doc = docs[which]()
       loadWeb('office-scene').adopt(LayoutBuild.build(doc, { own: true }).legacy)
       const { BuildOrder } = loadWeb('build-order')
       const walk = BuildOrder.walk
       BuildOrder.walk = (draw, actors, n, drawNode, drawActor) =>
         walk(draw, actors, n, (nd, i) => {
-          if (/^(wall|door|seg):/.test(nd.id)) units.set(nd.id, (cur = []))
+          if (/^(wall|door|seg):/.test(nd.id)) units.set(nd.id, (cur = [])), ops.set(nd.id, (own = { n: 0, tr: 0 }))
           drawNode(nd, i)
           cur = null
         }, a => drawActor(a))
     },
   })
-  return [...units]
+  return { units: [...units], ops: [...ops] }
 }
 if (!isMainThread && workerData?.levelJob) parentPort.postMessage(unitsJob(workerData.levelJob))
 const inWorker = which =>
   new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { levelJob: { which } } })
-    w.once('message', r => resolve(new Map(r)))
+    w.once('message', r => resolve({ units: new Map(r.units), ops: new Map(r.ops) }))
     w.once('error', reject)
   })
 
@@ -128,7 +143,7 @@ function compare(flat, up, ids, DY) {
 }
 
 if (isMainThread) {
-  test('(1) town()\'s plan: B\'s walls, door laid out on the lawn\'s level, A\'s on FLOOR_Z; a wall cut at a level step',
+  test('(1) town()\'s plan: B\'s walls and door on the lawn\'s level, A\'s on FLOOR_Z; a wall cut at a level step',
     () => {
       loadWeb('office-draw-fixtures')
       const { LayoutBuild } = loadWeb('layout-build')
@@ -173,7 +188,8 @@ if (isMainThread) {
     })
 
   test('(2) the frame: flat walls, doors, partitions and hung pieces drawn as raised ones, 8 px lower', async () => {
-    const [flat, up, uFlat, uUp] = await Promise.all(['town', 'townUp', 'flat', 'flatUp'].map(inWorker))
+    const [T, TU, U, UU] = await Promise.all(['town', 'townUp', 'flat', 'flatUp'].map(inWorker)),
+      [flat, up, uFlat, uUp] = [T.units, TU.units, U.units, UU.units]
     // B and D: 8 scene px (16 device px at k 2) under the same raised
     const lower = compare(flat, up, id => inBox(BOX.B)(id) || inBox(BOX.D)(id), 16)
     assert.ok(lower.n >= 8 && lower.calls > 300, `${lower.n} nodes of B and D (${lower.calls} calls)`)
@@ -187,6 +203,11 @@ if (isMainThread) {
     const user = compare(uFlat, uUp, inBox(FLAT_BOX), 16)
     assert.ok(user.n >= 5 && user.calls > 100, `${user.n} nodes (${user.calls} calls)`)
     assert.deepEqual(user.bad, [])
+    // and with the same calls in all: a flat clock is laid out on its floor once, no save/translate/restore a frame
+    // (review I1); every node of the building, flat and raised, makes as many calls and as many of those
+    const count = (m, k) => [...m].filter(([id]) => inBox(FLAT_BOX)(id)).map(([id, o]) => [id, o[k]])
+    assert.deepEqual(count(U.ops, 'tr'), count(UU.ops, 'tr'), 'save/translate/restore, flat and raised')
+    assert.deepEqual(count(U.ops, 'n'), count(UU.ops, 'n'), 'calls, flat and raised')
   })
 
   test('(3) the Christmas strings on a flat building\'s walls hang under its walls\' top at the lawn\'s level', () => {
@@ -247,18 +268,29 @@ if (isMainThread) {
             lift = S.PG(x, y, 0)[1] - q.o.oy
           assert.equal(lift, lv * 8, `lv ${lv} ${id}: the art on its wall's floor`)
           assert.ok(EditPick.box(built, id, box), id)
-          assert.equal(box[4], lift + H * 0.6, `lv ${lv} ${id}: the box from the art's floor`)
-          assert.ok(box[4] + box[5] >= lift + M[1], `lv ${lv} ${id}: the box up to the art's top`)
+          // its mount's band from the art's floor, 4 px over its top (review M1: no bare wall under the face)
+          assert.equal(box[4], lift + M[0], `lv ${lv} ${id}: the box from the art's floor`)
+          assert.equal(box[4] + box[5], lift + M[1] + 4, `lv ${lv} ${id}: the box up to the art's top`)
           // the clock's face (the middle of its mount up from its floor) picks it
           const pt = EditPick.tileToScreen(x + (side === 'n' ? 0.5 : 0), y + (side === 'n' ? 0 : 0.5),
             lift + (M[0] + M[1]) / 2, view)
           assert.equal(EditPick.pickItem(built, view, ...pt), id, `lv ${lv} ${id}: its face picks it`)
           // its shadow while hung there: the band's foot at its floor + mount[0]
           const moves = []
-          const ctx = new Proxy({}, { get: (t, k) => (k === 'moveTo' ? (a, b) => moves.push([a, b]) : t[k] || (() => {})),
+          const get = (t, k) => (k === 'moveTo' ? (a, b) => moves.push([a, b]) : t[k] || (() => {}))
+          const ctx = new Proxy({}, { get,
             set: (t, k, v) => ((t[k] = v), true) })
           EditOverlayShell.draw(ctx, { built, tool: 'place', placing: { at: it.at, d: 'clock', ok: true } }, raised)
           assert.deepEqual(moves[0], [OX + (x - y) * 16, OY + (x + y) * 8 - (lv * 8 + M[0])], `lv ${lv} ${id}: shadow`)
+          // the shadow reads the level the art reads (the shell's edgeLv), not raisedOf (which a raised restroom block
+          // lifts; review M3): a shell saying flat, the cells saying raised, the shadow on the lawn's level
+          if (lv === 1) {
+            moves.length = 0
+            const flatShell = { ...built, shell: { ...built.shell, edgeLv: () => 0 } }
+            const placing = { at: it.at, d: 'clock', ok: true }
+            EditOverlayShell.draw(ctx, { built: flatShell, tool: 'place', placing }, raised)
+            assert.deepEqual(moves[0], [OX + (x - y) * 16, OY + (x + y) * 8 - M[0]], `${id}: shadow by edgeLv`)
+          }
         }
       }
       // town()'s A (raised): the door on its south wall is picked from FLOOR_Z, not the lawn (M5)

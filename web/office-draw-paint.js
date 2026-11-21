@@ -121,8 +121,8 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
 }
 // A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on its wall's floor (the
 // edge's level in shell: P on a raised one, PG on a flat one, GĐ3 Task 14b; a painter drawing through K.scene in the
-// office's P is moved down to it); inst x, y its edge's cell, u, side, and flip when it hangs on the side other than
-// its own.
+// office's P is moved down to it, unless it lays itself out on the flat floor: inst.flat); inst x, y its edge's cell,
+// u, side, and flip when it hangs on the side other than its own.
 function hung({ it, def }, fn, shell) {
   const [ex, ey, side] = it.at.split(','),
     x = +ex,
@@ -134,6 +134,9 @@ function hung({ it, def }, fn, shell) {
     flip = side !== mountSide(def.id),
     inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },
     o = new Painted(fn, inst, ox, oy);
+  // (flat: its wall stands on the lawn's level; a painter drawing through K.scene lays its art there once, the lawn
+  // flag then putting its point on the origin with no transform a frame: web/office-draw-fixtures.js hungClock)
+  if (Q === PG) inst.flat = true;
   o.bare = true;
   return o;
 }
