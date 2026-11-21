@@ -214,14 +214,16 @@ mixin(
       const ic = this.islandCache,
         frame = { LW, LH, OX, OY },
         th = themeAt(dfB),
-        // church: the props paint the cathedral (while the look has it) unless a user's own layout holds none
+        // church: where the props paint it (SceneLayout.churchOf: its site, and whether the scene is the user's own,
+        // where it stands all year; any other while the look has it), false for none
+        site = SceneLayout.churchOf(of),
         light = {
           df: dfB / 10,
           snow: snB / 10,
           season,
           block: blockOf(built),
           look,
-          church: SceneLayout.stands(of, 'block.church'),
+          church: site ? { site, own: SceneLayout.ownOf(of) } : false,
           shell: (ctx, Pb) => ShellPaint.bake(ctx, Pb, built, th, look, dfB / 10, snB / 10),
         };
       // let the browser drop the old bake's canvases now rather than at the next collection

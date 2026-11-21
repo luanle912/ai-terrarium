@@ -1,6 +1,7 @@
 // The Christmas event on what is drawn every frame: the bulbs and the star of the big tree and, after dark, their
 // glow. The still pieces are baked (web/island-art-xmas.js). A bulb is one rectangle; a glow is a small sprite made
 // once per colour and stamped, never a gradient made in the frame.
+import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { inBand } from './decor-kit.js';
 import { BIG_TREE_BULBS, BIG_TREE_EXT, BIG_TREE_TOP, drawBigTree } from './island-art-xmas.js';
@@ -294,18 +295,33 @@ Paint.overlay('desk', 'xmas-desk', (host, G, desk, i) => deskDecor(G.ctx, i, DES
 
 // Indoors the big tree keeps most of its colour after dark: colour c at light level dfB (0..10).
 export const treeNight = (c, dfB) => night(c, 1 - (1 - dfB / 10) * 0.45);
-// The big tree stands indoors, in the middle of the crossing of the two corridors (EventLogic.TREE_AT).
+// The big tree stands indoors, the default's in the middle of the crossing of the two corridors (EventLogic.TREE_AT);
+// movable since GĐ3 Task 12, it stands where its item does (SceneLayout.treeOf): its foot in the middle of its trunk's
+// cells ('#'). TREE is the frame's name for its node (web/office-draw-walk.js), whichever cell it stands on.
 const TREE = EventLogic.TREE_AT,
   [TL, TU, TR, TD] = BIG_TREE_EXT;
-// TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands)
-let TX, TY, TREE_HERE;
+function footOf(p) {
+  if (!p) return TREE;
+  let x = 0,
+    y = 0,
+    n = 0;
+  for (const [dx, dy, c] of Catalog.footprint(p.def, p.it.f).cells)
+    if (c === '#') (x += dx + 0.5), (y += dy + 0.5), n++;
+  return [p.it.x + x / n, p.it.y + y / n];
+}
+// TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands); TZ its
+// depth among the sprites; DX, DY the default's foot (TREE), where the catalogue's painter draws it
+let TX, TY, TZ, DX, DY, TREE_HERE;
 // Everything above that stands on the scene, worked out at load and again for each scene adopt() takes.
 function place() {
   layStrings();
   WREATH_SPOT = DOORS.find(d => d.kind === 'exit').at;
   placeDesks();
   WREATHS = DOORS.map(wreathOf);
-  [TX, TY] = P(TREE[0], TREE[1], 0).map(Math.round);
+  const foot = footOf(SceneLayout.treeOf(currentScene()));
+  [TX, TY] = P(foot[0], foot[1], 0).map(Math.round);
+  [DX, DY] = P(TREE[0], TREE[1], 0).map(Math.round);
+  TZ = foot[0] + foot[1] + 0.02;
   TREE_HERE = SceneLayout.stands(currentScene(), 'event.big-tree');
 }
 place();
@@ -345,7 +361,7 @@ mixin(
     xmasItems(G, items) {
       const look = G.look;
       if (TREE_HERE && look.extras.has('tree.big'))
-        items.push({ z: TREE[0] + TREE[1] + 0.02, f: () => this.xmasTree(G, look.build('gifts')), node: TREE });
+        items.push({ z: TZ, f: () => this.xmasTree(G, look.build('gifts')), node: TREE });
       for (const s of STRINGS) {
         const fs = s.z === null ? EMPTY : Paint.overlaysOf(s.label, look);
         if (fs.length)
@@ -380,12 +396,13 @@ mixin(
       drawString(ctx, at, t, glow, !!(this.env && this.env.reduced), glow > 0.01);
       ctx.imageSmoothingEnabled = smooth;
     }
-    // The big tree among the office's sprites with `gifts` presents: its still part as one sprite, then its lights.
-    xmasTree(G, gifts) {
-      G.ctx.drawImage(treeSprite(gifts, Math.round(G.df * 10)), TX - TL, TY - TU);
-      this.xmasTreeLights(G);
+    // The big tree among the office's sprites with `gifts` presents: its still part as one sprite, then its lights;
+    // its foot at (TX, TY) (where the scene's stands) unless given (the catalogue's painter: the default's).
+    xmasTree(G, gifts, x = TX, y = TY) {
+      G.ctx.drawImage(treeSprite(gifts, Math.round(G.df * 10)), x - TL, y - TU);
+      this.xmasTreeLights(G, x, y);
     }
-    xmasTreeLights(G) {
+    xmasTreeLights(G, x = TX, y = TY) {
       const { ctx, t, df } = G,
         glow = Light.glow(df),
         still = !!(this.env && this.env.reduced),
@@ -393,13 +410,13 @@ mixin(
       if (glow > 0.01) {
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha = 0.5 * glow;
-        ctx.drawImage(glowSprite('#ffd98a', 64), TX - 40, TY - 22, 80, 40);
+        ctx.drawImage(glowSprite('#ffd98a', 64), x - 40, y - 22, 80, 40);
       }
       for (let i = 0; i < 24; i++) {
         const g = i % 4,
           on = groupLit(g, t, still),
-          bx = TX + BIG_TREE_BULBS[i * 2],
-          by = TY - BIG_TREE_BULBS[i * 2 + 1];
+          bx = x + BIG_TREE_BULBS[i * 2],
+          by = y - BIG_TREE_BULBS[i * 2 + 1];
         if (on && glow > 0.01) {
           ctx.globalAlpha = 0.9 * glow;
           ctx.drawImage(glowSprite(BULB[g]), bx - 5, by - 5);
@@ -408,7 +425,7 @@ mixin(
         ctx.fillStyle = on ? BULB[g] : BULB_OFF[g];
         ctx.fillRect(bx, by, 2, 2);
       }
-      litStar(ctx, TX, TY - BIG_TREE_TOP - 5, still ? 0 : Math.floor(t * 2) % 2, glow);
+      litStar(ctx, x, y - BIG_TREE_TOP - 5, still ? 0 : Math.floor(t * 2) % 2, glow);
       ctx.imageSmoothingEnabled = smooth;
     }
   },
@@ -418,5 +435,5 @@ mixin(
 // with inst.gifts presents (else the look's), its anchor cell (TREE_CELLS[0]) moved to the origin.
 const TREE_ANCHOR = EventLogic.TREE_CELLS[0].split(',').map(Number);
 ItemPaint.register('event.big-tree', (K, inst, t, st) =>
-  K.scene(TREE_ANCHOR[0], TREE_ANCHOR[1], 0, () => K.host.xmasTree(K.G, inst.gifts ?? st.look.build('gifts'))),
+  K.scene(TREE_ANCHOR[0], TREE_ANCHOR[1], 0, () => K.host.xmasTree(K.G, inst.gifts ?? st.look.build('gifts'), DX, DY)),
 );

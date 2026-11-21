@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"เกาะรับเพิ่มไม่ได้แล้ว",
 "rules.event.fixed":"ของในอีเวนต์อยู่ได้แค่ที่ของมัน",
 "rules.event.twice":"ของอีเวนต์มีได้อย่างละชิ้น",
+"rules.event.blocked":"ไม่มีที่วางของอีเวนต์ จึงข้ามไป",
 "rules.reach.cut":"จะปิดทางไปที่นั่ง ประตู หรือห้องน้ำ",
 "rules.reach.lost":"มีที่ที่ไปไม่ถึง",
 "rules.build.failed":"สร้างบางส่วนของเกาะไม่ได้",

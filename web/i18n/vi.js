@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"Đảo không chứa thêm được nữa",
 "rules.event.fixed":"Món của event chỉ đứng ở chỗ riêng của nó",
 "rules.event.twice":"Mỗi món event chỉ một cái",
+"rules.event.blocked":"Món event không còn chỗ nên được bỏ qua",
 "rules.reach.cut":"Sẽ chặn lối tới chỗ ngồi, cửa hay toilet",
 "rules.reach.lost":"Có chỗ không tới được",
 "rules.build.failed":"Một phần đảo không dựng được",

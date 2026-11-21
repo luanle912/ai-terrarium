@@ -7,6 +7,7 @@
 //   shelf           a short garland along the shelf's top (SHELF), plant.pot red baubles and a bow (POTS), clock a
 //                   sprig of holly over it (CLOCK)
 // Rectangles and polygons only, every place worked out once; a frame without the event pushes nothing.
+import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { CLOCK, POTS, SHELF, WINDOWS } from './office-instances.js';
 import { litStar, treeNight } from './office-draw-xmas.js';
@@ -33,14 +34,22 @@ const floorTone = cs => toned(cs, (c, dfB) => mix(c, '#141526', 0.72 * (1 - dfB 
 // Its strips in tiles [x0, y0, x1, y1]: along every aisle (floor.aisle) that runs down a corridor, 0.38 either side of
 // its line, from the aisle's second cell to its end (today's: down the corridor between the zones, column 9, from the
 // shelf to the front, and across between the back and the front zones on the line y = 7, from the door's mat to the
-// pantry), cut where the big tree stands. A corridor: the cells either side of the strip are floor of no work zone
-// (an aisle beside a glass wall, as the one by the pantry's planter, has none). Laid out with the pieces below for
-// each scene (place, at the end).
+// pantry), cut where the big tree stands (its item's trunk cells). A corridor: the cells either side of the strip are
+// floor of no work zone (an aisle beside a glass wall, as the one by the pantry's planter, has none). Laid out with the
+// pieces below for each scene (place, at the end).
 let TREE;
 export let RUNNER;
 const HALF = 0.38;
 function layRunner() {
-  TREE = new Set(EventLogic.TREE_CELLS);
+  // (the big tree's trunk cells where its item stands, GĐ3 Task 12; the default's where none does)
+  const tp = SceneLayout.treeOf(currentScene());
+  TREE = new Set(
+    tp
+      ? Catalog.footprint(tp.def, tp.it.f)
+          .cells.filter(c => c[2] === '#')
+          .map(([dx, dy]) => tp.it.x + dx + ',' + (tp.it.y + dy))
+      : EventLogic.TREE_CELLS,
+  );
   RUNNER = [];
   const b = SceneLayout.paintOf(currentScene());
   if (!b) return;

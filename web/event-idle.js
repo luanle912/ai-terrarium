@@ -1,9 +1,9 @@
 // What people do with a free moment during the Christmas event, as logic (no DOM, no canvas;
 // tests/event-idle.test.mjs): two spots on the front lawn to throw snowballs across, one to roll a snowball, a rink
-// on the frozen lake and a place beside the big tree to set a present down. The spots join the office's idle spots
-// (IDLE_SPOTS, web/office-scene.js); open() says which of them can be used right now, and the rest of this file is
-// what moves there: the snowball in the air, the rolled snowball growing, the skater's round.
-import { EventLogic } from './event-logic.js';
+// on the frozen lake and a place beside the big tree to set a present down (where its item stands: the build's). The
+// spots join the office's idle spots (IDLE_SPOTS, web/office-scene.js); open() says which of them can be used right
+// now, and the rest of this file is what moves there: the snowball in the air, the rolled snowball growing, the
+// skater's round.
 
 const ACTS = ['snowball', 'snowman', 'skate', 'gift'];
 const THROW = 2.4,
@@ -20,9 +20,10 @@ const key = (x, y) => x + ',' + y,
 //   pitch { a, b }   two lawn cells in one row GAP apart, on the front lawn (y >= H), off the paths, clear of the
 //                    presents (drop) and of `avoid` (the elves' way), as near the middle of that lawn as can be
 //   rink { cx, cy, rx, ry, t0 }   the largest round on the ice (iceSet) that keeps 3 tiles from the penguins (huddle)
-//   spots            the idle spots, in a fixed order; one the island has no room for is left out
+//   spots            the idle spots, in a fixed order; one the island has no room for is left out; `gift` (the spot
+//                    beside the big tree, web/build-event.js BuildEvent.gift: its item's own, or null) the last
 // People step onto the ice from the lawn cell nearest the rink (the skate spot's `tile`).
-function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, H }) {
+function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, H, gift = null }) {
   const lawn = roamList.filter(
       c =>
         c[1] >= H && !clear.has(key(c[0], c[1])) && !(drop && cheb(c, drop) <= 2) && avoid.every(r => cheb(c, r) >= 2),
@@ -107,9 +108,8 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
   if (roll) spots.push(at(roll, { act: 'snowman', front: true }));
   if (rink && entry)
     spots.push({ act: 'skate', tile: [entry[0], entry[1]], pt: skateAt(rink, 0, [0, 0]), front: true, event: true });
-  // beside the tree, on the pantry's side of the crossing
-  const tx = Math.ceil(EventLogic.TREE_AT[0]);
-  spots.push({ act: 'gift', tile: [tx, 7], pt: [tx + 0.3, 7.4], front: false, event: true });
+  // beside the tree, where it stands (its definition's spot at its item)
+  if (gift) spots.push(gift);
   return { spots, pitch, rink };
 }
 

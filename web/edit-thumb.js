@@ -5,41 +5,17 @@
 //   EditThumb.of(host, def, s, c)  the picture's URL (s the shape tile, c the colour choice: an item's own), or null
 //                     (no document, no painter)
 //   EditThumb.W, EditThumb.H       its size in CSS px
-// The church: its catalogue painter lives with the scenery's (web/item-paint-scene.js), which only /assets loads (on
-// the game page it would make the frame draw the lake, the mountain and the falls a second time), so the same drawing
-// is done here for the picture alone, never registered: the landmark fully dressed round its site.
+// The church is drawn by its one painter (web/item-paint-church.js, C8), as /assets draws it: dressed while the look
+// has the cathedral.
 import { Catalog } from './catalog.js';
 import { ItemPaint } from './item-paint.js';
-import { EventLandmark } from './event-landmark.js';
-import { drawCathedral } from './island-art-cathedral.js';
-import { drawOurLady } from './island-art-cathedral-yard.js';
-import { painter } from './island-art.js';
-import { DRESSED, eventTone } from './sky-island.js';
+import './item-paint-church.js';
 import { painted } from './office-draw-paint.js';
-import { P, PG, THEMES } from './office-scene.js';
+import { P, THEMES } from './office-scene.js';
 import { officeG } from './office-util.js';
 
 const W = 64,
   H = 44;
-const SITE = EventLandmark.SITE;
-// web/item-paint-scene.js's block.church, for the picture only
-function church(K, inst, t, st) {
-  const T = eventTone(st.df),
-    pt = painter(K.ctx, PG);
-  K.scene(
-    SITE.x,
-    SITE.y,
-    0,
-    () =>
-      ItemPaint.drawSorted(items => {
-        items.push({ z: SITE.z, f: () => drawCathedral(pt, PG, T, K.S, K.depth, DRESSED, SITE.at) });
-        items.push({ z: SITE.ladyZ, f: () => drawOurLady(pt, PG, T, K.S, K.depth, DRESSED, SITE.lady) });
-        K.host.cathedralItems(K.G, items, true);
-      }),
-    true,
-  );
-}
-const OWN = { 'block.church': church };
 
 const THUMBS = new Map(); // key -> { look, k, url }
 const NO_HOSTS = new Map();
@@ -64,7 +40,7 @@ function paint(host, def, s, c, k) {
   const it = { id: '', d: def.id, x: 0, y: 0 };
   if (s) it.s = s;
   if (c && c.length) it.c = c;
-  const p = painted({ it, def }, NO_HOSTS, OWN[def.id] || ItemPaint.get(def.id));
+  const p = painted({ it, def }, NO_HOSTS, ItemPaint.get(def.id));
   if (!p) return null;
   const cv = document.createElement('canvas');
   cv.width = W * k;

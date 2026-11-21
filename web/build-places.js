@@ -5,7 +5,7 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
-//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 }
+//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1, gift }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
 //       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
@@ -13,6 +13,7 @@
 //               (denCell) seeds their den
 //       backX1  where the back wall's line ends (legacy BACK_X1: the restroom's east end while it continues the
 //               office's back wall, else W): no dog right behind it
+//       gift    the spot beside the big tree (BuildEvent.gift: where its item stands), null for none (C10)
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
@@ -31,7 +32,7 @@ function denCell(roam, [x, y]) {
   return best;
 }
 
-function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 = W }) {
+function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 = W, gift = null }) {
   const { DOG_HOUSES, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
   // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
@@ -136,10 +137,11 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     ],
   });
   // Where people idle during the Christmas event (web/event-idle.js): a snowball pitch and a spot to roll a snowball
-  // on the front lawn, a rink on the lake and a place beside the big tree.
+  // on the front lawn, a rink on the lake and a place beside the big tree (where it stands).
   const EVENT_IDLE = EventIdle.layout({
     ...CRITTER_PLACES,
     H,
+    gift,
     avoid: EventCritters.elfRoute({ ...CRITTER_PLACES }) || [],
     huddle: EventCritters.huddle(CRITTER_PLACES.ice),
   });

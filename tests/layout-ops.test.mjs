@@ -228,14 +228,18 @@ test('what the editor may not touch is refused, by code', () => {
   for (const birds of [1, 'yes', null]) refused(() => setCritters(d, { birds }), 'value')
 })
 
-test("an event's piece is placed only on its fixed cell, never moved or copied; reset never brings one", () => {
+// GĐ3 Task 12: the event's pieces the default places itself, the big tree and the church (no event's now), are
+// movable: placed and moved anywhere (the rules say where they may stand), one of each (their max), never flipped
+test("the event's pieces are placed and moved like any movable piece; reset never brings one", () => {
   const d = D()
   for (const fixed of LayoutDefault.eventItems('christmas')) {
     const r = addItem(d, { d: fixed.d, x: fixed.x, y: fixed.y })
     assert.deepEqual(r.doc.items.at(-1), { id: 'i1', d: fixed.d, x: fixed.x, y: fixed.y })
-    refused(() => addItem(d, { d: fixed.d, x: fixed.x + 1, y: fixed.y }), 'event.fixed')
-    for (const op of [moveItems, duplicate, flipItems]) refused(() => op(freeze(r.doc), ['i1'], 1, 0), 'event.fixed')
-    refused(() => setItem(freeze(r.doc), 'i1', { c: [] }), 'event.fixed')
+    assert.deepEqual(addItem(d, { d: fixed.d, x: fixed.x + 1, y: fixed.y }).doc.items.at(-1).x, fixed.x + 1)
+    assert.equal(get(moveItems(freeze(r.doc), ['i1'], 1, 0), 'i1').x, fixed.x + 1)
+    refused(() => duplicate(freeze(r.doc), ['i1'], 1, 0), 'limit.item')
+    const doc = freeze(r.doc)
+    assert.equal(flipItems(doc, ['i1']), doc, 'never flipped')
     assert.equal(removeItems(freeze(r.doc), ['i1']).items.length, d.items.length, 'the user may take it away')
   }
   const event = new Set(LayoutDefault.eventItems('christmas').map(it => it.d))

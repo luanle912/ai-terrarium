@@ -46,8 +46,11 @@
 //                group its own definitions'; limit.walls / floors / paths / cover the document's lists, limit.wallEdges
 //                the wall runs' edges all together (ENTRIES)
 //   limit.item   a definition's own max (Catalog.maxOf), every item of it counted (hidden ones too); args { d, max }
-//   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped
+//   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped, unless its definition
+//                is movable (the big tree, GĐ3 Task 12)
 //   event.twice  one piece of each event definition
+//   event.blocked (warn) an event's piece the build would place itself in a default (LayoutDefault.eventItems) left
+//                out, its spot taken (web/build-event.js)
 //   reach.cut    (reject) a target (a seat, a door, the restroom's way in: LayoutReach) reached before the edit and
 //                not after it, or a new one (a desk just placed) not reached
 //   reach.lost   (pending) a target not reached, not by the edit just made (the document came so)
@@ -81,6 +84,7 @@ import { LayoutReach } from './layout-reach.js';
 import { BuildGrid } from './build-grid.js';
 import { LayoutSlots } from './layout-slots.js';
 import { LayoutRulesShell } from './layout-rules-shell.js';
+import { BuildEvent } from './build-event.js';
 
 const RULES = Object.freeze({
   'fit.island': 'reject',
@@ -98,6 +102,7 @@ const RULES = Object.freeze({
   'limit.cover': 'reject',
   'event.fixed': 'reject',
   'event.twice': 'reject',
+  'event.blocked': 'warn',
   'reach.cut': 'reject',
   'reach.lost': 'pending',
   'build.failed': 'pending',
@@ -236,7 +241,7 @@ function makeCtx(built) {
   for (const hd of built.hidden) {
     for (const k of hd.cells) keepKey(keep, k, hd.id);
     const def = Catalog.get(hd.d),
-      fx = fixedOf(hd.d);
+      fx = Number.isInteger(hd.x) ? hd : fixedOf(hd.d);
     if (def && fx) eventSpots(def, { id: hd.id, x: fx.x, y: fx.y, f: fx.f || 0 }, keep);
   }
   const slots = slotsOf(built);
@@ -259,7 +264,7 @@ function keepKey(keep, k, owner) {
   keep(+k.slice(0, c), +k.slice(c + 1), owner);
 }
 // An event piece's own spots (the presents at the big tree's foot): kept clear like a way in. A hidden piece's spots
-// are kept at its event's fixed place (built.hidden holds no x, y; event.fixed holds it there).
+// are kept where it is (built.hidden's x, y), else at its event's fixed place.
 function eventSpots(def, it, keep) {
   for (const s of def.spots) {
     const [sx, sy] = it.f ? [s.tile[1], s.tile[0]] : s.tile;
@@ -267,11 +272,11 @@ function eventSpots(def, it, keep) {
   }
 }
 // The items a build stands for as the document's: what stands and what is hidden, without the event's pieces the
-// build adds itself to the default (not the document's: LayoutBuild eventAdds).
+// build adds itself to the default (not the document's: LayoutBuild eventAdds, BuildEvent.PIECES).
 function builtDocItems(built) {
   const own = built.legacy.own,
     out = [];
-  for (const { it, def } of built.items) if (own || !def.event) out.push(it);
+  for (const { it, def } of built.items) if (own || !(def.event || BuildEvent.PIECES.has(def.id))) out.push(it);
   for (const hd of built.hidden) out.push({ id: hd.id, d: hd.d });
   return out;
 }
@@ -292,10 +297,11 @@ function countsOf(items) {
   return n;
 }
 
-// The event's fixed place of definition d: its item in LayoutDefault.eventItems, null for no event's piece.
+// The event's fixed place of definition d: its item in LayoutDefault.eventItems, null for no event's piece or a
+// movable one.
 function fixedOf(d) {
   const def = Catalog.get(d);
-  if (!def || !def.event) return null;
+  if (!def || !def.event || def.movable) return null;
   return LayoutDefault.eventItems(def.event).find(e => e.d === d) || null;
 }
 
@@ -510,6 +516,7 @@ function check(doc, built, { before = null } = {}) {
     if (b.code === 'order.cycle') out.push(issue('order.cycle', null, null, { ids: b.ids }));
     else if (b.code === 'order.inside') out.push(issue('order.inside', b.id, b.cell ? [b.cell] : null));
     else if (b.code === 'order.parts') out.push(issue('order.parts', b.id, b.cells, { by: b.by }));
+    else if (b.code === 'event.blocked') out.push(issue('event.blocked', b.id, b.cells, { d: b.d }));
     else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
   }
   LayoutRulesShell.check(built, issue, out);

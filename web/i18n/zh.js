@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"小岛放不下更多了",
 "rules.event.fixed":"活动物件只能在固定位置",
 "rules.event.twice":"每种活动物件只能有一个",
+"rules.event.blocked":"活动物品没有位置，已略过",
 "rules.reach.cut":"会挡住通往座位、门或洗手间的路",
 "rules.reach.lost":"有地方到不了",
 "rules.build.failed":"小岛的一部分无法建成",

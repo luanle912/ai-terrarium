@@ -64,8 +64,12 @@ test('the groups: office, pantry, outdoor, block; the event only while it is on 
     assert.equal(c.note, 'On a table, a counter or a shelf', d)
   }
   assert.equal(cellOf(on, 'lamp.desk').note, 'On a desk')
-  // the event's pieces are in the event group only (the church is a block of the catalogue)
-  assert.equal(cellOf(on, 'block.church').group, 'event')
+  // the church is no event's since GĐ3 Task 12: a block of the catalogue, offered all year (not greyed out of season);
+  // the event group holds the big tree
+  assert.equal(cellOf(on, 'block.church').group, 'block')
+  assert.equal(cellOf(off, 'block.church').group, 'block')
+  assert.equal(cellOf(off, 'block.church').off, false)
+  assert.equal(cellOf(on, 'event.big-tree').group, 'event')
 })
 
 test('each item shows its count over its max: desk 16/32 on the default', () => {

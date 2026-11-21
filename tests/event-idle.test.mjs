@@ -18,12 +18,18 @@ const lookAt = (date, eventChoice = 'auto') =>
   Theme.resolve(Moment.at({ date, now: date.getTime(), seasonChoice: 'auto', eventChoice, df: 1, snow: 0.8 }))
 const XMAS = lookAt(new Date(2026, 11, 1, 12)) // the event's first day: every act is open (D1b)
 const WINTER = lookAt(new Date(2026, 11, 20, 12), 'off')
-const src = over => ({ ...PL, H: S.H, avoid: E.elfRoute({ ...PL }) || [], huddle: E.huddle(PL.ice), ...over })
+// (the spot beside the big tree is the build's, where the tree's item stands: GĐ3 Task 12, web/build-event.js)
+const GIFT = S.EVENT_IDLE.spots.find(s => s.act === 'gift')
+const src = over => ({
+  ...PL, H: S.H, avoid: E.elfRoute({ ...PL }) || [], huddle: E.huddle(PL.ice), gift: GIFT, ...over,
+})
 const L = I.layout(src())
 const C = { look: XMAS, snow: 2, frozen: true, calm: false }
 
 test('the layout: two snowball spots facing each other, a snowman spot, a rink on the ice, a place by the tree', () => {
   assert.deepEqual(L.spots.map(s => s.act), ['snowball', 'snowball', 'snowman', 'skate', 'gift'])
+  assert.deepEqual([GIFT.tile, GIFT.pt], [[10, 7], [10.3, 7.4]], "the default's, beside its tree")
+  assert.ok(!I.layout(src({ gift: null })).spots.some(s => s.act === 'gift'), 'no tree, no spot by it')
   assert.ok(L.spots.every(s => s.event === true && s.tile.length === 2 && s.pt.length === 2))
   const { a, b } = L.pitch
   assert.equal(a[1], b[1])

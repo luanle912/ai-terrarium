@@ -226,10 +226,14 @@ test('another layout built while the event is on keeps the tree and the cathedra
   released(B.legacy, 'default, off')
 })
 
+// (the church is no event's since GĐ3 Task 12: a document holding it has it all year, tests/church-item.test.mjs; here
+// the default's with the event's own item, the big tree, alone)
 test('the event\'s own items stand only while it is on, and the build reserves its cells by name either way', () => {
   const DX = LayoutDefault.make(XMAS)
+  DX.items = DX.items.filter(it => it.d !== 'block.church')
   const off = LayoutBuild.build(DX), on = LayoutBuild.build(DX, XMAS)
   assert.ok(!off.byId.has('xmas-tree') && on.byId.has('xmas-tree'))
+  assert.ok(LayoutBuild.build(LayoutDefault.make(XMAS)).byId.has('church'), 'the church stands with the event off')
   for (const k of DATA) {
     assert.deepStrictEqual(snapshotValue(off.legacy[k]), snapshotValue(B.legacy[k]), 'off ' + k)
     assert.deepStrictEqual(snapshotValue(on.legacy[k]), snapshotValue(LayoutBuild.build(D, XMAS).legacy[k]), 'on ' + k)

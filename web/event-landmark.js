@@ -33,6 +33,38 @@ const BED = ['20,-6', '21,-6'],
 const WALK_OFF = new Set([...FOOT, ...BED]),
   ROAM_OFF = new Set([...WALK_OFF, ...BEFORE_BED, ...SHADE]);
 
+// The church as an item (GĐ3 Task 12: block.church stands where its document puts it, all year): its anchor is its
+// item's cell, SITE's own (x, y) for the default's. siteAt(x, y) is SITE moved there; walkOff(r) and roamOff(r) are
+// WALK_OFF and ROAM_OFF moved with it (r: the item or a site, its x, y): the dogs keep off its forecourt and the shade
+// behind it wherever it stands (C9). Each made once per anchor and kept, so a scene's site is one object (the frame
+// hosts the lights on it) and a build reads its sets without making them (SITE, WALK_OFF, ROAM_OFF at SITE's).
+const SITES = new Map([[key(SITE.x, SITE.y), { site: SITE, walk: WALK_OFF, roam: ROAM_OFF }]]);
+const moved = (set, dx, dy) =>
+  new Set(
+    [...set].map(k => {
+      const c = k.indexOf(',');
+      return key(+k.slice(0, c) + dx, +k.slice(c + 1) + dy);
+    }),
+  );
+function at(x, y) {
+  const k = key(x, y);
+  let o = SITES.get(k);
+  if (!o) {
+    const dx = x - SITE.x,
+      dy = y - SITE.y;
+    const site = frozen({
+      ...{ x, y, w: SITE.w, h: SITE.h, at: [SITE.at[0] + dx, SITE.at[1] + dy], z: SITE.z + dx + dy },
+      ...{ lady: [SITE.lady[0] + dx, SITE.lady[1] + dy], ladyZ: SITE.ladyZ + dx + dy },
+    });
+    o = { site, walk: moved(WALK_OFF, dx, dy), roam: moved(ROAM_OFF, dx, dy) };
+    SITES.set(k, o);
+  }
+  return o;
+}
+const siteAt = (x, y) => at(x, y).site,
+  walkOff = r => at(r.x, r.y).walk,
+  roamOff = r => at(r.x, r.y).roam;
+
 // SITE when the island has an office (block) and every cell the landmark takes is free lawn, else null: an island of
 // another shape gets no landmark rather than one standing in a lake. The site lies behind the office (y < 0), so the
 // office itself never covers it.
@@ -49,14 +81,16 @@ function site(island, block) {
   return SITE;
 }
 
-// A dog sent off the site: it stands still and picks something new to do on its next step. shoo(land, dogs) sends
-// off the dogs standing on the site or heading across it (land: the lawn they roam, its roamList).
+// A dog sent off the site: it stands still and picks something new to do on its next step. shoo(land, dogs, roam)
+// sends off the dogs standing on the site or heading across it (land: the lawn they roam, its roamList; roam: the
+// cells they keep off: the build's church's roamOff, land.off; else, with none, ROAM_OFF).
 const stopped = () => ({ act: 'idle', path: [], until: 0, wag: false, partner: null, lead: false, playing: false });
-const off = p => ROAM_OFF.has(key(fl(p[0]), fl(p[1])));
-function shoo(land, dogs) {
+const offIn = (roam, p) => roam.has(key(fl(p[0]), fl(p[1])));
+const off = p => offIn(ROAM_OFF, p);
+function shoo(land, dogs, roam = land.off || ROAM_OFF) {
   for (const d of dogs) {
-    const inside = off([d.x, d.y]);
-    if (!inside && !(d.path || []).some(off)) continue;
+    const inside = offIn(roam, [d.x, d.y]);
+    if (!inside && !(d.path || []).some(p => offIn(roam, p))) continue;
     if (inside) {
       let best = null,
         near = Infinity;
@@ -120,18 +154,19 @@ function reserve(land, on, dogs) {
 
 // Takes the landmark's cells off a lawn just built (web/layout-build.js: the event is an input of the build), in place
 // before the scene is adopted, keeping the order of what stays: what reserve(land, true) leaves, with nothing kept to
-// give back (turning the event off builds the scene again).
+// give back (turning the event off builds the scene again). walk, roam: a church's (walkOff, roamOff), SITE's by
+// default.
 const keepIf = (list, ok) => {
   const kept = list.filter(ok);
   list.length = 0;
   list.push(...kept);
 };
-function take(land) {
-  for (const k of WALK_OFF) land.walk.delete(k);
+function take(land, walk = WALK_OFF, roam = ROAM_OFF) {
+  for (const k of walk) land.walk.delete(k);
   for (const o of [land, ...(land.also || [])]) {
-    for (const k of ROAM_OFF) o.roam.delete(k);
-    keepIf(o.roamList, c => !off(c));
+    for (const k of roam) o.roam.delete(k);
+    keepIf(o.roamList, c => !offIn(roam, c));
   }
 }
 
-export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, reserve, take, shoo };
+export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, siteAt, walkOff, roamOff, reserve, take, shoo };

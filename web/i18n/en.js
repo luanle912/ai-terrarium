@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"The island holds no more of these",
 "rules.event.fixed":"An event's piece stays on its own spot",
 "rules.event.twice":"Only one of each event piece",
+"rules.event.blocked":"An event piece has no room here and is left out",
 "rules.reach.cut":"Would block the way to a seat, a door or the restroom",
 "rules.reach.lost":"Something can't be reached",
 "rules.build.failed":"Part of the island could not be built",

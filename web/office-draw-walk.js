@@ -11,7 +11,6 @@ import { SceneLayout } from './scene-layout.js';
 import { BEARS, DESKS, DOG_HOUSES, ISLAND, PG, currentScene } from './office-scene.js';
 import { POTS, SHELF } from './office-instances.js';
 import { EventLogic } from './event-logic.js';
-import { EventLandmark } from './event-landmark.js';
 import { IslandLife } from './island-life.js';
 import { text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -39,7 +38,8 @@ mixin(
             houses: DOG_HOUSES,
             igloo: BEARS && BEARS.igloo,
             tree: EventLogic.TREE_AT,
-            site: EventLandmark.SITE,
+            // (the church's site: its lights' host, where its item stands; web/office-draw-cathedral.js)
+            site: SceneLayout.churchOf(of),
             pavilion: ISLAND.pavilion,
           });
         w = this.walkState = {

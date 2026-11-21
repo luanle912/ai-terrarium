@@ -58,9 +58,10 @@ function afterLoad() {
   // ShellPaint draws them, tests/shell-paint.test.mjs; the pantry's wall pieces stand on cells and stay here), and the
   // stairs lie in the island's bake with the floors (shell-paint-bake.js), drawn from the shell's flights; the restroom
   // (movable from GĐ3 Task 11) stands against a floor's edge, never on the lawn: it stays where the default has it
-  // (tests/restroom-move.test.mjs moves it against another floor)
-  defs = Catalog.all().filter(d => d.movable && d.id !== 'stairs' && d.id !== 'block.restroom' &&
-    !(d.layer === 'mount' && d.group !== 'pantry'))
+  // (tests/restroom-move.test.mjs moves it against another floor); the church and the big tree (movable from GĐ3 Task
+  // 12, the tree a floor's piece) are moved by tests/church-item.test.mjs (the church's bake and lights on its site)
+  const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree']
+  defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
   // free lawn: walkable cells, taken a footprint and the ring round it at a time
   const free = new Set(B0.legacy.LAWN_WALK)
   const cells = [...free].map(k => k.split(',').map(Number)).sort((p, q) => p[1] - q[1] || p[0] - q[0])

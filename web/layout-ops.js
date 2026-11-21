@@ -8,7 +8,7 @@
 //                     an item whose definition has a surface (not itself on another), slot one of its slots no piece
 //                     holds (left out: the first free one); no host -> top.host, no free slot -> top.full. LayoutBuild
 //                     stands it there (on + slot, no x, y: web/layout-slots.js). An event's piece only on its fixed
-//                     cell (LayoutDefault.eventItems) until it is movable: the frame draws it there.
+//                     cell (LayoutDefault.eventItems) unless it is movable (the big tree: GĐ3 Task 12).
 //   moveItems(doc, ids, dx, dy)   doc: the items dx, dy cells along, the pieces on their tops with them. The first move
 //                     drops nudge (today's offset off the grid) and keeps the shape: s = the cell it left, unless s
 //                     is set; holiday stays. A top piece keeps its place on its host: one in a slot (on + slot) is
@@ -74,12 +74,12 @@ function placeDef(d) {
 }
 // An item the editor may remove: movable (a door, a hung piece, a wall piece on a cell) or an event's.
 const removable = it => placeDef(it.d);
-// An item the editor may move by cells, flip, copy or restyle: placeable, movable, not an event's piece, on no edge
-// (one on an edge moves along the walls: moveMount).
+// An item the editor may move by cells, flip, copy or restyle: placeable, movable (an event's piece only when its
+// definition says so: the big tree, GĐ3 Task 12), on no edge (one on an edge moves along the walls: moveMount).
 function editDef(it) {
   const def = placeDef(it.d);
   if (it.at) refuse('value', `${it.id} hangs on edge ${it.at}: it moves by moveMount`);
-  if (def.event) refuse('event.fixed', `${it.id} is ${it.d}`);
+  if (def.event && !def.movable) refuse('event.fixed', `${it.id} is ${it.d}`);
   return def;
 }
 
@@ -191,7 +191,7 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
   if (!Number.isInteger(x) || !Number.isInteger(y)) refuse('value', `${x},${y} is not a cell`);
   if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
-  if (def.event) {
+  if (def.event && !def.movable) {
     const fixed = LayoutDefault.eventItems(def.event).find(e => e.d === d);
     if (!fixed || fixed.x !== x || fixed.y !== y || (fixed.f || 0) !== f)
       refuse('event.fixed', fixed ? `${d} stands at ${fixed.x},${fixed.y}` : `${d} has no fixed cell`);

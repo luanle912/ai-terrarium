@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"더는 놓을 수 없어요",
 "rules.event.fixed":"이벤트 물건은 정해진 자리에만",
 "rules.event.twice":"이벤트 물건은 하나씩만",
+"rules.event.blocked":"이벤트 장식을 놓을 자리가 없어 빼 두었어요",
 "rules.reach.cut":"자리·문·화장실로 가는 길을 막아요",
 "rules.reach.lost":"갈 수 없는 곳이 있어요",
 "rules.build.failed":"섬의 일부를 만들 수 없었어요",

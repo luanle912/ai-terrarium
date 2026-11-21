@@ -25,7 +25,7 @@ import { SeasonIsland } from './season-island.js';
 import { SeasonLogic } from './season-logic.js';
 import { SnowLogic } from './snow-logic.js';
 import { CANE_EXT, drawCandyCane } from './island-art-xmas.js';
-import { CATHEDRAL_EXT, drawCathedral } from './island-art-cathedral.js';
+import { BARE, CATHEDRAL_EXT, drawCathedral } from './island-art-cathedral.js';
 import { drawOurLady, LADY_EXT } from './island-art-cathedral-yard.js';
 import { EventLandmark } from './event-landmark.js';
 import { Paint } from './paint.js';
@@ -39,7 +39,9 @@ export const SNOW = '#eef3f7';
 // The island projection (lawn level) and its colours for one bake: through the island's light, toward snow white
 // by `s` of the current snow cover, and the grass toward the season's tint. env.season is the season's key
 // (SeasonLogic; summer, the standard, when missing), env.block the office block {W, H} the island is built round;
-// env.church false: no cathedral (a user's own layout that holds none, web/office-draw.js).
+// env.church: { site, own } where the church stands (web/office-draw.js: SceneLayout.churchOf), false for none; the
+// user's own (own) stands all year, dressed only while the look has the cathedral (the Christmas label); any other
+// (and env.church left out) as today: on the free back lawn (EventLandmark.site) while the look has it.
 const TW = 16,
   TH = 8;
 export function bakeTools(frame, env) {
@@ -264,19 +266,26 @@ export function renderProps(island, frame, k, env) {
     for (const m of SeasonIsland.snowmanTiles(island, env.block.W, env.block.H))
       add(m.x, m.y, m.x + m.y + 0.5, SNOWMAN_EXT, pt => drawSnowman(pt, P, C, m), -1, false);
   // The look's outdoor extras (the Christmas event's): they keep more of their colour after dark than the lawn. The
-  // candy canes, and the cathedral with the statue before it where the back lawn is free, fully dressed (D1).
-  if (env.block && (lk.extras.has('cane') || lk.extras.has('cathedral') || lk.extras.has('ourlady'))) {
+  // candy canes, and the cathedral with the statue before it where the back lawn is free, fully dressed (D1). The
+  // user's own church stands where its item does all year: bare (BARE) while the look has none of it.
+  const ch = env.church,
+    mine = !!(ch && ch.own),
+    cath = lk.extras.has('cathedral'),
+    lady = lk.extras.has('ourlady');
+  if (mine || (env.block && (lk.extras.has('cane') || cath || lady))) {
     const T = eventTone(env.df),
-      lm = env.church === false ? null : EventLandmark.site(island, env.block);
-    if (lk.extras.has('cane'))
+      lm = ch === false ? null : mine ? ch.site : EventLandmark.site(island, env.block);
+    if (env.block && lk.extras.has('cane'))
       for (const l of island.lamps) add(l.x, l.y, l.x + l.y + 1.3, CANE_EXT, pt => drawCandyCane(pt, P, T, l));
-    if (lm && lk.extras.has('cathedral')) {
-      const [cx, cy] = lm.at;
-      add(cx, cy, lm.z, CATHEDRAL_EXT, pt => drawCathedral(pt, P, T, S, depth, DRESSED, lm.at), -1, false);
+    if (lm && (mine || cath)) {
+      const [cx, cy] = lm.at,
+        level = cath ? DRESSED : BARE;
+      add(cx, cy, lm.z, CATHEDRAL_EXT, pt => drawCathedral(pt, P, T, S, depth, level, lm.at), -1, false);
     }
-    if (lm && lk.extras.has('ourlady')) {
-      const [lx, ly] = lm.lady;
-      add(lx, ly, lm.ladyZ, LADY_EXT, pt => drawOurLady(pt, P, T, S, depth, DRESSED, lm.lady), -1, false);
+    if (lm && (mine || lady)) {
+      const [lx, ly] = lm.lady,
+        level = lady ? DRESSED : BARE;
+      add(lx, ly, lm.ladyZ, LADY_EXT, pt => drawOurLady(pt, P, T, S, depth, level, lm.lady), -1, false);
     }
   }
   return out;

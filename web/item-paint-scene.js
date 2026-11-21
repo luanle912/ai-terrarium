@@ -5,8 +5,8 @@
 // new art (phase 4b).
 //   the lake, the mountain and the main waterfall: only in the island's bake (web/sky-island.js renderIsland) and its
 //     life (web/island-life.js drawLife); anchored at the corner of their cells' box
-//   the Christmas landmark: the cathedral and the statue as the bake stamps them, sorted with their lights
-//     (office-draw-cathedral.js cathedralItems); anchored at EventLandmark.SITE
+// (the church's painter is web/office-draw-cathedral.js paintChurch since GĐ3 Task 12: one for /assets and the
+// builder's inventory, C8)
 import { ItemPaint } from './item-paint.js';
 import { painter } from './island-art.js';
 import { drawLakeDecor, drawWater } from './island-art-lake.js';
@@ -15,10 +15,6 @@ import { IslandLife, drawMainFall, lifePalette } from './island-life.js';
 import { iceColumn, seasonPalette } from './island-season-life.js';
 import { SeasonLogic } from './season-logic.js';
 import { ISLAND, LH, LW, OX, OY, PG } from './office-scene.js';
-import { EventLandmark } from './event-landmark.js';
-import { drawCathedral } from './island-art-cathedral.js';
-import { drawOurLady } from './island-art-cathedral-yard.js';
-import { DRESSED, eventTone } from './sky-island.js';
 import { memoScene } from './scene-hooks.js';
 
 // the corner of the box round cells given as 'x,y' keys
@@ -82,21 +78,3 @@ ItemPaint.register('scenery.falls', (K, inst, t, st) =>
     true,
   ),
 );
-// the landmark fully dressed (D1), the building and the statue at their bake depths among its lights
-const SITE = EventLandmark.SITE;
-ItemPaint.register('block.church', (K, inst, t, st) => {
-  const T = eventTone(st.df),
-    pt = painter(K.ctx, PG);
-  K.scene(
-    SITE.x,
-    SITE.y,
-    0,
-    () =>
-      ItemPaint.drawSorted(items => {
-        items.push({ z: SITE.z, f: () => drawCathedral(pt, PG, T, K.S, K.depth, DRESSED, SITE.at) });
-        items.push({ z: SITE.ladyZ, f: () => drawOurLady(pt, PG, T, K.S, K.depth, DRESSED, SITE.lady) });
-        K.host.cathedralItems(K.G, items, true);
-      }),
-    true,
-  );
-});

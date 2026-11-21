@@ -115,7 +115,9 @@ test('take(null) while Christmas is on: the document has no event items, the sce
       const { built } = SceneLayout.take(next)
       assert.deepEqual(SceneLayout.doc(), LayoutDefault.make(), JSON.stringify(next))
       assert.equal(SceneLayout.doc().items.filter(eventDefs).length, 0)
-      assert.deepEqual(built.items.filter(p => p.def.event).map(p => p.def.id).sort(), ['block.church', 'event.big-tree'])
+      // (the church is no event's since GĐ3 Task 12, but the game still places it in the default while the event is on)
+      const pieces = built.items.filter(p => p.def.event || p.def.id === 'block.church')
+      assert.deepEqual(pieces.map(p => p.def.id).sort(), ['block.church', 'event.big-tree'])
       S.adopt(built.legacy)
       assert.ok(isReserved(), 'the event\'s cells are taken')
     }

@@ -1052,6 +1052,7 @@ export default {
 "rules.limit.list":"これ以上は置けません",
 "rules.event.fixed":"イベントの品は決まった場所だけです",
 "rules.event.twice":"イベントの品は各1つまで",
+"rules.event.blocked":"イベントの品を置く場所がないため、省きました",
 "rules.reach.cut":"席・ドア・トイレへの道をふさぎます",
 "rules.reach.lost":"たどり着けない場所があります",
 "rules.build.failed":"島の一部を作れませんでした",

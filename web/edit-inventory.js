@@ -187,11 +187,12 @@ const PANEL = {
   maxHeight: 'calc(100% - 72px)',
   overflowY: 'auto',
 };
-// A click: an event's piece straight onto its own cell; another piece taken up to place (again: put back).
+// A click: an event's piece that does not move straight onto its own cell; another piece (the big tree too, movable
+// since GĐ3 Task 12) taken up to place (again: put back).
 function pick(host, c) {
   const def = c.def,
     s = host.edit;
-  if (def.event) {
+  if (def.event && !def.movable) {
     const at = LayoutDefault.eventItems(def.event).find(e => e.d === def.id);
     if (at) host.buildDo({ type: 'add', d: def.id, x: at.x, y: at.y, f: at.f || 0 });
     return;

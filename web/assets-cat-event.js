@@ -192,7 +192,7 @@ function lights(s, eve, part) {
   const G = s.G,
     keep = G.look;
   G.look = XMAS_LOOK;
-  s.host.cathedralItems(G, LIT, eve);
+  s.host.cathedralItems(G, LIT, eve, 'site');
   G.look = keep;
   for (const it of LIT)
     if (part === 'back' ? it.z < SITE.z : part === 'front' ? it.z > SITE.z && it.z < SITE.ladyZ : it.z > SITE.ladyZ)

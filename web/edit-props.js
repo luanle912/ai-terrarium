@@ -66,7 +66,8 @@ function model(s) {
   const it = its[0],
     def = Catalog.get(it.d);
   if (!def) return { kind: 'none' };
-  const fixed = !!def.event || !def.movable,
+  // (an event's piece moves only when its definition says so: the big tree, GĐ3 Task 12)
+  const fixed = !def.movable,
     tiles = fixed ? null : tilesOf(def.id),
     [tx, ty] = it.s || [it.x, it.y];
   return {

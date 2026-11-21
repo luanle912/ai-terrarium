@@ -29,10 +29,18 @@
 //                                 (LayoutBuild's `own`; spec 10, 12.2)
 //   SceneLayout.stands(scene, d)  whether `scene` shows the event piece of definition d ('event.big-tree',
 //                                 'block.church') while the look has it: a user's own scene only where it stands as an
-//                                 item, any other (the default, a scene from elsewhere) as today. Once per scene.
+//                                 item, any other (the default, a scene from elsewhere) as today, but for a piece its
+//                                 build left out, its spot taken (BuildEvent.fit: event.blocked). Once per scene.
+//   SceneLayout.churchOf(scene)   where the church stands in `scene`: EventLandmark.siteAt of its item (one object per
+//                                 anchor); with none, null in the user's own (and where the build left it out), SITE
+//                                 in any other as today (drawn where its lawn is free, EventLandmark.site, while the
+//                                 look has it). The user's own draws it all year, any other while the look has it
+//                                 (web/office-draw-cathedral.js, web/sky-island.js). Once per scene
+//   SceneLayout.ownOf(scene)      whether `scene` is the user's own (a copy of one too: its base's). Once per scene
+//   SceneLayout.treeOf(scene)     the big tree's item standing in `scene` ({ it, def }), null with none. Once per scene
 //   SceneLayout.eventCells(scene) the cells the event's pieces take in `scene` (a Set; once per scene): by name in
 //                                 the default and in a scene from elsewhere, the standing event items' masks in a
-//                                 user's own
+//                                 user's own (the big tree's: the church is no event's, it stands all year)
 //   SceneLayout.events()          the events the scene is built with now
 //   SceneLayout.take(doc)         use() for a document from elsewhere: { built, why } (below)
 //   SceneLayout.sceneFor(scene, events)  the legacy scene to adopt instead of `scene` so that it has `events` on, or
@@ -73,6 +81,7 @@ import { SceneWire } from './scene-wire.js';
 import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 import { SceneHooks } from './scene-hooks.js';
+import { BuildEvent } from './build-event.js';
 
 let doc = null,
   own = false,
@@ -199,26 +208,58 @@ function withEvents(items, ev) {
   ).map(it => ({ it, def: Catalog.get(it.d) }));
   return [...items, ...added.filter(p => p.def)];
 }
-// The event's pieces in a scene: { has: the definitions standing, cells }, once per scene.
+// The items a scene stands for: its build's; for a scene from elsewhere what it kept (its base's for a copy, with the
+// events' pieces as a build adds them), null when it kept none (a scene read from a file).
+function itemsOf(L) {
+  const o = made.get(L);
+  if (o && o.built) return o.built.items;
+  const B = o && o.base ? o.base : L;
+  return B.items ? withEvents(B.items, o && o.base && !B.own ? o.ev : '') : null;
+}
+// Whether a scene is the user's own: its build's flag, a copy's (copyWith) its base's.
+function ownOf(L) {
+  const o = made.get(L);
+  return !!(L.own || (o && o.base && o.base.own));
+}
+// The event's pieces in a scene: { has: the definitions standing (null: as today, for a scene from elsewhere), cells,
+// church: its site, tree: the big tree's item }, once per scene.
 const TODAY_CELLS = [...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF];
 function piecesOf(L) {
   if (!pieces.has(L)) {
-    const mine = (L.items || []).filter(p => p.def.event);
-    pieces.set(
-      L,
-      L.own
-        ? {
-            has: new Set(mine.map(p => p.def.id)),
-            cells: new Set(
-              mine.flatMap(({ it, def }) =>
-                Catalog.footprint(def, it.f)
-                  .cells.filter(c => c[2] === '#')
-                  .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
-              ),
+    const o = made.get(L),
+      own = ownOf(L),
+      items = itemsOf(L),
+      mine = (items || []).filter(p => p.def.event || BuildEvent.PIECES.has(p.def.id)),
+      church = mine.find(p => p.def.id === 'block.church'),
+      events = mine.filter(p => p.def.event),
+      // (the default as today, the look saying what shows, but for a piece its build left out: BuildEvent.fit)
+      left = new Set(((o && o.built && o.built.issues) || []).filter(i => i.code === 'event.blocked').map(i => i.d)),
+      has = own
+        ? new Set(mine.map(p => p.def.id))
+        : left.size
+          ? new Set([...BuildEvent.PIECES].filter(d => !left.has(d)))
+          : null;
+    pieces.set(L, {
+      own,
+      has,
+      cells: own
+        ? new Set(
+            events.flatMap(({ it, def }) =>
+              Catalog.footprint(def, it.f)
+                .cells.filter(c => c[2] === '#')
+                .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
             ),
-          }
-        : { has: null, cells: new Set(TODAY_CELLS) },
-    );
+          )
+        : new Set(TODAY_CELLS),
+      // (any but the user's own: SITE as today while the build left none out, the frame and the bake asking whether its
+      // lawn is free and the look whether it shows)
+      church: church
+        ? EventLandmark.siteAt(church.it.x, church.it.y)
+        : !has || has.has('block.church')
+          ? EventLandmark.SITE
+          : null,
+      tree: mine.find(p => p.def.id === 'event.big-tree') || null,
+    });
   }
   return pieces.get(L);
 }
@@ -309,6 +350,9 @@ export const SceneLayout = {
     return !has || has.has(d);
   },
   eventCells: scene => piecesOf(scene.legacy || scene).cells,
+  churchOf: scene => piecesOf(scene.legacy || scene).church,
+  ownOf: scene => piecesOf(scene.legacy || scene).own,
+  treeOf: scene => piecesOf(scene.legacy || scene).tree,
   events: () => events.slice(),
   // A document from elsewhere (the server's: web/layout-sync.js), brought up to this version and checked first:
   // { built, why } with why null when it is shown, else why the default (with the events' pieces) is shown instead.

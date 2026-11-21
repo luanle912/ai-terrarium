@@ -43,6 +43,9 @@ export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window
 // The blocks moved by a rule of their own rather than the move test's (+2, +1) cells (GĐ3 Task 11): the restroom
 // moves as one block against a floor's edge (attach-floor, LayoutRules block.attach); moved (+2, +1) off the
 // default's office it would stand against no floor (tests/restroom-move.test.mjs moves it where it may stand).
-export const BLOCK_DEFS = ['block.restroom']
+// GĐ3 Task 12: the church and the big tree, the Christmas event's pieces, which the default holds only while the event
+// is on, so the move test's default has neither (tests/church-item.test.mjs moves them: the church's bake, lights and
+// dogs' cells at its item, the tree's presents' spot and drawing at its own).
+export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree']
 // the definitions that may be moved: those of the MOVABLE kinds, the shell's and the blocks'
 export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS, ...BLOCK_DEFS]

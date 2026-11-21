@@ -28,7 +28,10 @@
 // and zone signs at their max. NOT REACHED, the most that fits: the total, 324 of 400 (what counts only against the
 // total and stands on the lawn is at its max; the floors hold the desks, the pantry and their aisles), and the
 // partitions, 2 of 8 (one in each of A's walkways; no other floor has a free 3 x 2 box that leaves every seat
-// reached). LayoutRules.check finds nothing to reject or mend in it, every seat is reached (Task 9 makes it a test).
+// reached). LayoutRules.check finds nothing to reject or mend in it, every seat is reached (Task 9 makes it a test),
+// as the user's own and as a document of the default's, the Christmas event on or off: built as the default's at
+// Christmas, the event's pieces the build would place itself (the church under A, the big tree on the lawn) have no
+// room and are left out, each warning event.blocked (GĐ3 Task 12, web/build-event.js).
 // Node only (it builds the blank island to read the lawn). door.plain and door.glass are registered by
 // web/catalog-build.js, which the layout modules load (the page too, since GĐ3 Task 6); imported here as well, so the
 // file says where they come from; the page runs town-eval.js from Task 7. `node tools/fixtures/town-layout.js` writes town-eval.js again

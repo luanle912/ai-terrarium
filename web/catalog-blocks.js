@@ -1,4 +1,4 @@
-// The catalogue's blocks: the restroom, the smoking corner, the kennels and the Christmas cathedral, each one item
+// The catalogue's blocks: the restroom, the smoking corner, the kennels and the cathedral, each one item
 // whose logic already takes a rectangle (RestroomLogic.layout, SmokeLogic.layout, DOG_HOUSES, EventLandmark.SITE);
 // and the internal blocker. The spots and masks are today's, measured from the block's anchor; phase 1 calls the
 // blocks' own logic with the anchor's rectangle (spec 11), so these are the record of what it must give.
@@ -96,16 +96,19 @@ export const BLOCK_DEFS = [
     label: 'kennel',
     asset: 'animals.kennel',
   }),
-  // Notre-Dame of Saigon on the back lawn while the Christmas event is on (EventLandmark): the 4 x 4 building
-  // (its MASS boxes) and, two rows in front, the bed of the statue of Our Lady
+  // Notre-Dame of Saigon (EventLandmark): the 4 x 4 building (its MASS boxes) and, two rows in front, the bed of the
+  // statue of Our Lady. No event's since GĐ3 Task 12: an item like any, placed all year and moved as one block (never
+  // flipped: its art faces one way); the Christmas label dresses it (web/office-draw-cathedral.js). The default holds
+  // none and gets it while Christmas is on, as today (LayoutDefault.eventItems, where it has room: web/build-event.js).
   block({
     id: 'block.church',
     max: 1,
+    movable: true,
+    flip: 'none',
     size: [4, 6],
     mask: ['####', '####', '####', '####', '....', '.##.'],
     height: 48,
     limit: 'church',
-    event: 'christmas',
     parts: [
       [0.375, 0.375, 3.25, 2.625],
       [0.25, 3, 1, 1],

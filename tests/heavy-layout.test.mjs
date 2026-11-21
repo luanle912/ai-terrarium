@@ -140,7 +140,10 @@ test("it holds the Christmas event's pieces on their fixed cells, and they stand
   for (const it of LayoutDefault.eventItems('christmas')) assert.deepEqual(doc.items.find(q => q.d === it.d), it);
   const on = LayoutBuild.build(doc, { events: ['christmas'], own: true });
   assert.ok(on.byId.has('xmas-tree') && on.byId.has('church'));
-  assert.deepEqual(LayoutBuild.build(doc, { own: true }).hidden.map(h => h.id).sort(), ['church', 'xmas-tree']);
+  // with the event off the big tree is kept hidden; the church (no event's since GĐ3 Task 12) stands all year
+  const off = LayoutBuild.build(doc, { own: true });
+  assert.deepEqual(off.hidden.map(h => h.id).sort(), ['xmas-tree']);
+  assert.ok(off.byId.has('church'));
 });
 
 // Heavy per frame (the controller's ruling on Task 1's fixture) and at every item's own max (the product owner's,

@@ -20,6 +20,7 @@ const RULE_TEXT = {
   'limit.item': q => tr('rules.limit.item', { max: max(q) }),
   'event.fixed': () => tr('rules.event.fixed'),
   'event.twice': () => tr('rules.event.twice'),
+  'event.blocked': () => tr('rules.event.blocked'),
   // the inventory's own: an event's piece while its event is off
   'event.hidden': q => tr('build.event.hidden', { event: event(q.args && q.args.event) }),
   'reach.cut': () => tr('rules.reach.cut'),

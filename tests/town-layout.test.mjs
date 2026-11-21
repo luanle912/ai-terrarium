@@ -1,7 +1,7 @@
 // The town (tools/fixtures/town-layout.js; docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 5): four buildings
 // in four corners of the blank medium island, at every limit, for the shell's gates. It must be a document the game
 // accepts, the same every time, small enough to inline in an --eval, and one the build takes whole: four buildings
-// on their levels, five work zones (two in A, split by a glass wall with a two-edge gap), three of them a project's,
+// on their levels, five zones (two work zones in A, split by a glass wall with a two-edge gap), three a project's,
 // the pantry in D, no issue in the build, its draw or its zones; LayoutRules.check finds nothing to reject or mend
 // (GĐ3 Task 9: the shell's rules too), every seat reached.
 import { test } from 'node:test';
@@ -19,8 +19,18 @@ const { LayoutReach } = loadWeb('layout-reach');
 const { Catalog } = loadWeb('catalog');
 
 // as the page shows it (useLayout: the user's own), with and without the Christmas event, and as a document of the
-// default's (no event: the default's event pieces stand on the old office's cells, under A)
-const OPTS = [{ own: true }, { own: true, events: ['christmas'] }, {}];
+// default's, with and without it: with it the build would place the default's event pieces on their spots, the
+// church's under A and the big tree's on the lawn, off any floor; both are left out with a warning (event.blocked,
+// web/build-event.js; GĐ3 Task 12), so no ring of the draw order reaches the frame (tests/church-item.test.mjs)
+const OPTS = [{ own: true }, { own: true, events: ['christmas'] }, {}, { events: ['christmas'] }];
+// what the build says of the town: nothing, but the default's event pieces it left out in a default's at Christmas
+const left = opts =>
+  !opts.own && opts.events
+    ? [
+        ['event.blocked', 'xmas-tree'],
+        ['event.blocked', 'church'],
+      ]
+    : [];
 // the building whose box is the fixture's for that letter
 const building = (built, name) => {
   const b = built.buildings.find(q => q.box.join() === BOX[name].join());
@@ -53,7 +63,11 @@ test('four buildings: A and C raised, B and D flat', () => {
 test('the build takes it whole: no issue in the build, its draw or its zones', () => {
   for (const opts of OPTS) {
     const built = LayoutBuild.build(town(), opts);
-    assert.deepEqual(built.issues, [], JSON.stringify(opts));
+    assert.deepEqual(
+      built.issues.map(i => [i.code, i.id]),
+      left(opts),
+      JSON.stringify(opts),
+    );
     assert.deepEqual(built.draw.issues, [], JSON.stringify(opts));
     assert.deepEqual(built.zoneIssues, [], JSON.stringify(opts));
   }

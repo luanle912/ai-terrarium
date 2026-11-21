@@ -180,11 +180,11 @@ test('limits: the 401st item, the 33rd desk; fits() counts the ghost', () => {
   const free = [...HB.island.list]
     .map(c => [c.x, c.y])
     .find(([x, y]) => codes(LayoutRules.fits(HB, { id: 'rock.probe', d: 'rock', x, y })).length === 0);
-  // only the limit, beside heavy()'s own two warnings (its two event pieces kept hidden), never any other issue
-  assert.deepEqual(codes(check(H, { own: true })), ['warn.eventHidden', 'warn.eventHidden']);
+  // only the limit, beside heavy()'s own warning (its big tree kept hidden; its church, no event's since GĐ3 Task 12,
+  // stands), never any other issue
+  assert.deepEqual(codes(check(H, { own: true })), ['warn.eventHidden']);
   assert.deepEqual(codes(check(with_(H, { id: 't', d: 'rock', x: free[0], y: free[1] }), { own: true })), [
     'limit.total',
-    'warn.eventHidden',
     'warn.eventHidden',
   ]);
   const desk = codes(check(with_(H, { id: 't', d: 'desk', x: free[0], y: free[1] }), { own: true }));
@@ -351,16 +351,19 @@ test('deleting any desk, bench or tree of heavy() never cuts a way', () => {
     assert.deepEqual(of(check(LayoutOps.removeItems(H, [id]), { own: true }, before), 'reach.cut'), [], id);
 });
 
-test("event.fixed and event.twice: an event's piece only on its fixed cell, one of each", () => {
+// GĐ3 Task 12: the big tree, the one event's piece of the catalogue, is movable: event.fixed holds no movable piece
+// (the rule stays for an event's piece that is not)
+test("event.fixed and event.twice: a movable event's piece anywhere, one of each", () => {
   const tree = LayoutDefault.eventItems('christmas').find(it => it.d === 'event.big-tree');
   const moved = with_(D, { ...tree, x: 14, y: 6 });
-  assert.ok(codes(check(moved, { own: true })).includes('event.fixed'));
-  assert.ok(codes(check(moved, { own: true, events: ['christmas'] })).includes('event.fixed'));
+  assert.ok(Catalog.get(tree.d).movable);
+  assert.ok(!codes(check(moved, { own: true })).includes('event.fixed'));
+  assert.ok(!codes(check(moved, { own: true, events: ['christmas'] })).includes('event.fixed'));
   const two = with_(D, { ...tree }, { ...tree, id: 'xmas-tree.2' });
   assert.ok(codes(check(two, { own: true })).includes('event.twice'));
   const on = LayoutBuild.build(with_(D, { ...tree }), { own: true, events: ['christmas'] });
   assert.ok(codes(LayoutRules.fits(on, { d: tree.d, x: tree.x, y: tree.y })).includes('event.twice'));
-  assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })), ['event.fixed']);
+  assert.ok(!codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })).includes('event.fixed'));
   assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: tree.x, y: tree.y })), []);
 });
 
@@ -385,12 +388,13 @@ test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears
     of(out, 'warn.unreached').map(i => i.id),
     ['dt'],
   );
+  // (the church is no event's since GĐ3 Task 12: it stands all year, never kept hidden)
   const own = with_(D, ...LayoutDefault.eventItems('christmas').map(it => ({ ...it })));
   assert.deepEqual(
     of(check(own, { own: true }), 'warn.eventHidden')
       .map(i => i.id)
       .sort(),
-    ['church', 'xmas-tree'],
+    ['xmas-tree'],
   );
   assert.deepEqual(of(check(own, { own: true, events: ['christmas'] }), 'warn.eventHidden'), []);
   const bears = { ...D, items: D.items.filter(it => it.d !== 'igloo') };

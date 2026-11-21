@@ -1,16 +1,19 @@
-// The catalogue's event group: what the game places itself while the Christmas event is on (the cathedral is a
-// block, web/catalog-blocks.js). People who never built keep today's events; for the others the game places none
-// (spec 12.2).
+// The catalogue's event group: what the game places itself while the Christmas event is on (the cathedral, which it
+// places in the default too, is a block of no event's, web/catalog-blocks.js). People who never built keep today's
+// events; for the others the game places none (spec 12.2).
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
 export const EVENT_DEFS = [
-  // the big tree indoors, at the crossing of the corridors: its foot between its two cells (EventLogic.TREE_AT,
-  // TREE_CELLS), nobody walks over them while it stands; the presents lie at its foot, where people come to look
-  // (its '.' cells, in front of its trunk's cells either way round: holes 'front', walkable as before)
+  // the big tree indoors, the default's at the crossing of the corridors: its foot between its two cells
+  // (EventLogic.TREE_AT, TREE_CELLS), nobody walks over them while it stands; the presents lie at its foot, where
+  // people come to look (its '.' cells, in front of its trunk's cells either way round: holes 'front', walkable as
+  // before; its 'gift' spot, web/build-event.js). Movable since GĐ3 Task 12: it stands, and is drawn, where its item
+  // does; the default's is placed by the build while Christmas is on (LayoutDefault.eventItems)
   item({
     id: 'event.big-tree',
     max: 1,
+    movable: true,
     group: 'event',
     size: [2, 2],
     mask: ['#.', '#.'],

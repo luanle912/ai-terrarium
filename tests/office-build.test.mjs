@@ -363,12 +363,14 @@ async function runEvent() {
   await o.enterBuild()
   const ds = new Set(o.edit.draft.items.map(it => it.d))
   out.inDraft = ['event.big-tree', 'block.church'].filter(d => ds.has(d))
-  out.standing = o.edit.built.items.filter(p => p.def.event).map(p => p.def.id).sort()
+  // (the event's pieces: the big tree, and the church the game places in the default, no event's since GĐ3 Task 12)
+  const piece = p => p.def.event || p.def.id === 'block.church'
+  out.standing = o.edit.built.items.filter(piece).map(p => p.def.id).sort()
   out.dirtyFree = o.edit.draft === o.edit.base
   await o.leaveBuild('done')
   out.saved = srv.layout ? srv.layout.items.filter(it => ds.has(it.d) && /event|church/.test(it.d)).map(it => it.d) : []
   out.own = SceneLayout.own()
-  out.standingAfter = (scene.currentScene().items || []).filter(p => p.def.event).map(p => p.def.id).sort()
+  out.standingAfter = (scene.currentScene().items || []).filter(piece).map(p => p.def.id).sort()
   clock.restore()
   return out
 }
