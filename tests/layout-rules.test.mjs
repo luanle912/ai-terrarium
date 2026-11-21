@@ -397,9 +397,13 @@ test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears
   assert.ok(codes(check(bears)).includes('warn.bears'));
 });
 
-test('the flood starts outside the door and at the stairs; the targets are the seats, the doors, the restroom', () => {
+// GĐ3 Task 9: the flood starts at the landing (built.landing, the cell outside the EXIT door), the doors' inner cells
+// and the stairs; the doors are targets of the part from the landing and the stairs (web/layout-reach.js)
+test('the flood starts at the landing, the door and the stairs; the targets: seats, doors, the restroom', () => {
+  assert.deepEqual(DB.landing, [-1, 7]);
   assert.deepEqual(LayoutReach.seeds(DB), [
     [-1, 7],
+    [0, 7],
     [27, 7],
     [27, 8],
     [22, 14],
@@ -566,4 +570,33 @@ test('a piece hung on the wall a partition stands against is no order.parts', ()
     assert.deepEqual(b.draw.issues, [], d);
     assert.deepEqual(check(doc, { own: true }).filter(i => /^(fit|order)\./.test(i.code)), [], d);
   }
+});
+
+// C12, C20 (GĐ3 Task 9): the default's own overlapping pairs pass only where it places them, on one building's floor
+// with no wall between them; moved, or cut by a wall, each is checked as any other item.
+test('C20: the pantry island moved overlaps its stools as any item; a wall between a pair ends it', () => {
+  const pairs = ['pantry.stool.1', 'pantry.stool.2', 'pantry.stool.3'];
+  // one cell east: the island's place is no longer the default's, the stools under it overlap it
+  const moved = LayoutOps.moveItems(D, ['pantry.island'], 1, 0);
+  const hit = of(check(moved), 'fit.overlap');
+  assert.ok(hit.length > 0, 'fit.overlap');
+  assert.ok(
+    hit.every(i => i.cls === 'reject'),
+    JSON.stringify(hit),
+  );
+  assert.ok(hit.some(i => pairs.includes(i.id) || i.args.with.some(w => pairs.includes(w))), JSON.stringify(hit));
+  // the same overlap by an item of no default place (a stool's copy): the same refusal
+  const copy = with_(D, { id: 'stool.copy', d: 'pantry.stool', x: 24, y: 3 });
+  assert.deepEqual(of(check(copy), 'fit.overlap').map(i => i.args.with), [['pantry.island', 'pantry.stool.3']]);
+  // a glass wall drawn between the planters 0 and 1 (each where the default places it): the pair is checked
+  const before = of(check(D), 'fit.overlap');
+  assert.deepEqual(before, []);
+  const cut = LayoutOps.drawWall(D, '20,3,n', 1, { k: 'low', st: 'glass' });
+  const after = of(check(cut), 'fit.overlap');
+  assert.deepEqual(
+    after.map(i => [i.id, i.args.with]),
+    [['pantry.planter.1', ['pantry.planter.0']]],
+  );
+  // the same wall elsewhere on the floor ends no pair
+  assert.deepEqual(of(check(LayoutOps.drawWall(D, '14,3,n', 1, { k: 'low', st: 'glass' })), 'fit.overlap'), []);
 });

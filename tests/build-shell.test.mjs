@@ -262,7 +262,7 @@ test('BuildShell.make takes at most 1 ms on the default (median of 9)', () => {
 })
 
 // Fix round 1: a door whose outside is +x or +y steps people in from outside it too (⌊pt⌋ the outer cell), so the reach
-// flood (web/layout-reach.js, seeded at ⌊DOOR.pt⌋) starts outside.
+// flood (web/layout-reach.js; seeded at the landing and the door's inner cell since GĐ3 Task 9) stands outside.
 test('an east and a south door: pt 0.9 of a tile outside the edge, ⌊pt⌋ the outer cell, the flood starts there', () => {
   const room = (at, open) => {
     const flat = Array.from({ length: 5 }, (_, y) => ({ y, x: 0, n: 8, st: 'tile', lv: 0 }))
@@ -308,7 +308,9 @@ test('an east and a south door: pt 0.9 of a tile outside the edge, ⌊pt⌋ the 
     const cell = b.legacy.DOOR.pt.map(Math.floor)
     assert.deepEqual(cell, c.outer, c.at + ': ⌊pt⌋ is outside')
     assert.equal(b.shell.level[b.grid.idx(cell[0], cell[1])], -1, c.at + ': no floor at the step-in cell')
-    assert.deepEqual(LayoutReach.seeds(b)[0], c.outer, c.at)
+    // GĐ3 Task 9: the flood starts at the landing and every door's inner cell (no longer at ⌊DOOR.pt⌋ itself); it
+    // still stands outside the door, over the lawn from the landing
+    assert.deepEqual(LayoutReach.seeds(b).slice(0, 2), [b.landing, c.inner], c.at)
     const reach = LayoutReach.of(b)
     assert.equal(reach.seen[b.grid.idx(c.outer[0], c.outer[1])], 1, c.at + ': the flood stands outside')
     // (through the door itself only once the walking grid reads the shell's doors, Task 3: today's grid lets people

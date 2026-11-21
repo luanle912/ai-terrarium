@@ -31,7 +31,9 @@
 //   zones   the zones the walls close off (web/build-zones.js Zone[]): the work zones (a desk's seat in them) first,
 //           in legacy ZONES' order, then the rest; each with its project from the document's zones
 //   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
-//   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells })
+//   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells }): the
+//           source LayoutRules reads its zone.seed warnings from
+//   landing  [x, y] the cell people come onto the island by (BuildLand.LANDING): where the reach flood starts
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
 //           seat on the floor is in, -1 for none
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
@@ -386,6 +388,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zones: Z.zones,
     zoneAt: Z.zoneAt,
     zoneIssues: Z.issues,
+    landing: [...BuildLand.LANDING[layout.size]],
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     grid,
     items,

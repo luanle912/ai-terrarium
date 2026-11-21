@@ -2,8 +2,8 @@
 // in four corners of the blank medium island, at every limit, for the shell's gates. It must be a document the game
 // accepts, the same every time, small enough to inline in an --eval, and one the build takes whole: four buildings
 // on their levels, five work zones (two in A, split by a glass wall with a two-edge gap), three of them a project's,
-// the pantry in D, no issue in the build, its draw or its zones. (Task 9 adds: LayoutRules.check finds nothing to
-// reject or mend, every seat reached.)
+// the pantry in D, no issue in the build, its draw or its zones; LayoutRules.check finds nothing to reject or mend
+// (GĐ3 Task 9: the shell's rules too), every seat reached.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +15,7 @@ const { LayoutSchema } = loadWeb('layout-schema');
 const { LayoutBuild } = loadWeb('layout-build');
 const { LayoutDefault } = loadWeb('layout-default');
 const { LayoutRules } = loadWeb('layout-rules');
+const { LayoutReach } = loadWeb('layout-reach');
 const { Catalog } = loadWeb('catalog');
 
 // as the page shows it (useLayout: the user's own), with and without the Christmas event, and as a document of the
@@ -176,4 +177,33 @@ test('town-eval.js is current, and run as a plain script it shows town() and 32 
   assert.equal(JSON.stringify(seen.state), JSON.stringify({ dataSource: 'sim', agentCount: 32 }));
   const bare = vm.createContext({ window: {}, setTimeout: f => f() });
   await assert.rejects(vm.runInContext(file, bare), /\?debug/);
+});
+
+// GĐ3 Task 9: nothing to reject or mend, the shell's rules too (web/layout-rules-shell.js); its 32 seats, every door
+// and the restroom reached; what warns is the two doors on raised floors no flight meets (people appear at them).
+test('the rules find nothing to reject or mend in it, and its 32 seats are reached', () => {
+  const doc = town();
+  for (const opts of OPTS) {
+    const built = LayoutBuild.build(doc, opts),
+      r = LayoutReach.of(built),
+      out = LayoutRules.check(doc, built, { before: r });
+    assert.deepEqual(
+      out.filter(i => i.cls !== 'warn'),
+      [],
+      JSON.stringify(opts),
+    );
+    assert.equal(r.targets.filter(t => t.kind === 'seat').length, 32);
+    assert.ok(
+      r.targets.every(t => t.ok),
+      JSON.stringify(r.targets.filter(t => !t.ok)),
+    );
+    if (opts.own)
+      assert.deepEqual(
+        out.filter(i => i.code.startsWith('door.')).map(i => [i.code, i.id]),
+        [
+          ['door.step', 'door.A'],
+          ['door.step', 'door.C'],
+        ],
+      );
+  }
 });

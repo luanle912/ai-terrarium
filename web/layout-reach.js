@@ -11,11 +11,15 @@
 //                      the document has no restroom
 //              ok: the flood stood on the cell, or stepped next to it and may step onto it as a route's goal (a
 //              seat is a goal nobody stands on, grid.canStep(a, b, to))
-//   The flood starts (phase 2) on the cell just outside the EXIT door (⌊DOOR.pt⌋, where people step in from) and on
-//   every cell of every flight of stairs (STAIRS): the ways onto the office floor from the lawn. Four ways, by
-//   grid.canStep only.
+//   The flood starts where people appear (GĐ3 Task 9, spec 7.3): the island's landing (built.landing), every cell of
+//   every flight of stairs (STAIRS), and the inner cell of every door (people appear at a door and start inside).
+//   Four ways, by grid.canStep only. It runs in two parts over one seen: from the landing and the stairs first,
+//   where a door is a target (a way out people walk to: the doors' targets are read then, so a door shut in by what
+//   stands round it is still cut, and seeding it does not reach it), then on from the doors' inner cells, for the
+//   seats and the restroom. A door of a raised building no flight climbs to is no target: nobody walks to it from
+//   the lawn by design (building.stairs, pending, says what is missing)
 //   LayoutReach.ok(built, reach, cell)  whether a cell [x, y] was reached the way a target is (above)
-//   LayoutReach.seeds(built)            the cells the flood starts on
+//   LayoutReach.seeds(built)            the cells the flood starts on: the landing, the doors' inner cells, the stairs
 import { BuildGrid } from './build-grid.js';
 
 const { FLOOR } = BuildGrid;
@@ -28,18 +32,24 @@ const SIDES = [
 
 // The seeds stay walkable: fit.overlap (web/layout-rules.js) keeps a door's cells, both sides of its edge, clear of
 // anything solid, and the stairs' cells are the stairs items' own (no other item's '#' on them).
-function seeds(built) {
-  const L = built.legacy,
-    out = [[Math.floor(L.DOOR.pt[0]), Math.floor(L.DOOR.pt[1])]];
-  for (const s of L.STAIRS)
+// (a scene with no landing of its own, adopted from elsewhere: the cell outside its way in, ⌊DOOR.pt⌋)
+const landingOf = built => built.landing || built.legacy.DOOR.pt.map(Math.floor);
+function stairCells(built) {
+  const out = [];
+  for (const s of built.legacy.STAIRS)
     for (let i = 0; i < s.len; i++) out.push(s.side === 'east' ? [s.x, s.y + i] : [s.x + i, s.y]);
   return out;
 }
+const doorCells = built => (built.shell ? built.shell.doors.map(d => [d.inner[0], d.inner[1]]) : []);
+function seeds(built) {
+  const [x, y] = landingOf(built);
+  return [[x, y], ...doorCells(built), ...stairCells(built)];
+}
 
-function flood(grid, starts) {
-  const { x0, y0, w, h, idx } = grid,
-    seen = new Uint8Array(w * h),
-    queue = new Int32Array(w * h);
+// From starts over grid, on from seen (a flood before: every cell in it has been stepped out of already).
+function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h)) {
+  const { x0, y0, w, idx } = grid,
+    queue = new Int32Array(seen.length);
   let head = 0,
     tail = 0;
   for (const [x, y] of starts) {
@@ -92,18 +102,15 @@ function doorCell(grid, at) {
   return !floor(X, Y) && floor(out[0], out[1]) ? out : [X, Y];
 }
 
-function targets(built, seen) {
+// The targets; doors: the door targets read off the first part of the flood (above).
+function targets(built, seen, doors) {
   const g = built.grid,
     out = [];
   for (const s of built.seats) {
     const cell = [s.tile[0], s.tile[1]];
     out.push({ kind: 'seat', id: s.item, key: 'seat:' + s.key, cell, ok: reached(g, seen, cell) });
   }
-  for (const { it, def } of built.items)
-    if (def.id.startsWith('door.') && typeof it.at === 'string') {
-      const cell = doorCell(g, it.at);
-      out.push({ kind: 'door', id: it.id, key: 'door:' + it.id, cell, ok: reached(g, seen, cell) });
-    }
+  out.push(...doors);
   // the restroom's way in: only when the document has a restroom (a build without one has the land's standing in)
   const WC = built.legacy.WC,
     wc = built.items.find(p => p.def.id === 'block.restroom'),
@@ -126,9 +133,27 @@ function targets(built, seen) {
   return out;
 }
 
+// The doors as targets on the flood so far (above).
+function doorTargets(built, seen) {
+  const g = built.grid,
+    sh = built.shell,
+    out = [];
+  for (const { it, def } of built.items)
+    if (def.id.startsWith('door.') && typeof it.at === 'string') {
+      const d = sh && sh.doors.find(q => q.id === it.id),
+        b = d && d.bld >= 0 ? sh.buildings[d.bld] : null;
+      if (b && b.lv === 1 && !b.stairs.length) continue;
+      const cell = doorCell(g, it.at);
+      out.push({ kind: 'door', id: it.id, key: 'door:' + it.id, cell, ok: reached(g, seen, cell) });
+    }
+  return out;
+}
+
 function of(built) {
-  const seen = flood(built.grid, seeds(built));
-  return { seen, targets: targets(built, seen) };
+  const seen = flood(built.grid, [landingOf(built), ...stairCells(built)]),
+    doors = doorTargets(built, seen);
+  flood(built.grid, doorCells(built), seen);
+  return { seen, targets: targets(built, seen, doors) };
 }
 
 const ok = (built, reach, cell) => reached(built.grid, reach.seen, cell);

@@ -141,12 +141,14 @@ const plantRoom = doc => Catalog.LIMITS.plant - (LayoutRules.counts(doc).plant |
 
 // The way people walk the base build (the Christmas event on, the big tree standing), less the cells `blocked`:
 // whether every seat, the door, the restroom's way in and the cells `extra` (the spots) stay reached (LayoutReach's
-// flood, over base.grid.canStep).
+// flood, over base.grid.canStep), from the landing and the stairs: not from the doors' inner cells, which LayoutReach
+// seeds since GĐ3 Task 9 after its door targets are read (this stricter flood keeps the fixture as it was).
 function reachedAll(base, blocked, extra = []) {
   const g = base.grid,
     seen = new Uint8Array(g.w * g.h),
-    queue = [];
-  for (const [x, y] of LayoutReach.seeds(base)) {
+    queue = [],
+    inner = new Set(base.shell.doors.map(d => d.inner.join()));
+  for (const [x, y] of LayoutReach.seeds(base).filter(c => !inner.has(c.join()))) {
     const i = g.idx(x, y);
     if (i >= 0 && !blocked[i] && !seen[i]) (seen[i] = 1), queue.push([x, y]);
   }

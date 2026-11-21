@@ -116,7 +116,8 @@ test('heavy-eval.js is current, and run as a plain script it shows heavy() and 3
 
 // GĐ2 Task 10: a layout the game accepts, by its rules: nothing to reject or mend (the event's pieces wait for their
 // event: a warning only), with the event on and off, built as the user's own (as __office.useLayout shows it) and as
-// a document of the default's; its 32 desks' seats, the door and the restroom reached from where people come in.
+// a document of the default's; its 32 desks' seats, the door and the restroom reached from where people come in. Since
+// GĐ3 Task 9 the rules hold the shell's too (web/layout-rules-shell.js: floors, walls, what hangs, the stairs, rooms).
 test('the rules find nothing to reject or mend in it, and its 32 seats are reached', () => {
   const doc = heavy();
   for (const events of [[], ['christmas']])

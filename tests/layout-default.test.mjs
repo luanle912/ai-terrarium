@@ -201,7 +201,7 @@ test('blank(size): an empty island of that size; an unknown size throws', () => 
 const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'layout-placements',
   'layout-build', 'build-land', 'build-grid', 'build-spots', 'build-places', 'build-order', 'build-order-blocks',
   'build-order-nodes', 'build-stand', 'layout-ops', 'layout-rules', 'layout-reach', 'edit-state', 'edit-pick',
-  'layout-slots', 'layout-ops-shell', 'layout-op-base', 'layout-runs']
+  'layout-slots', 'layout-ops-shell', 'layout-op-base', 'layout-runs', 'layout-rules-shell']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
   if (seen.has(name)) return seen

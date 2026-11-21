@@ -7,7 +7,9 @@
 //   LayoutRules.fits(built, cand)  Issue[]: the rules of one item's own place only (no reach, no build), for the
 //                     ghost under the mouse while dragging: cand = { id?, d, x, y, f, on, slot } (id: an item of the
 //                     build being moved, left out of what it is checked against; none: a new item, counted
-//                     against the limits)
+//                     against the limits); the item's shell rules too (a hung piece, the stairs: layout-rules-shell.js)
+//   LayoutRules.fitsShell(built, cand)  Issue[]: the local rules of one stroke of a shell tool while it is dragged (a
+//                     floor, a wall, a hung piece or the stairs: web/layout-rules-shell.js), no build, no flood
 //   LayoutRules.counts(doc)       { group: n } what the limits count (below)
 //   RULES   { code: cls } every code and its class; ENTRIES the caps on the document's lists
 // Issue = { code, cls, id, cells?, key, args? }: key the tr() key ('rules.' + code with its dots), id the item at
@@ -29,11 +31,13 @@
 //                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden),
 //                the event piece's own spot (the gift beside the big tree); flat on no flat. Two of the default's own
 //                items exactly where the default places them (same id, d, x, y, f and nudge as in
-//                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass; moved, either
-//                is checked. fits() also checks the ghost's own ways in and spots against what stands (check()
-//                finds the same on the item standing there). A piece drawn as parts (Catalog.parts: a mask with '.'
-//                cells and no parts of its own) takes its holes ('.' cells inside its box) as well: people walk them,
-//                nothing else stands there (its art, drawn whole at its first part, would be painted over)
+//                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass while both stand
+//                on one building's floor with no wall on an edge between them (C12, LayoutRulesShell.pairOk); moved,
+//                or cut by a wall, either is checked. fits() also checks the ghost's own ways in and spots against
+//                what stands (check() finds the same on the item standing there). A piece drawn as parts
+//                (Catalog.parts: a mask with '.' cells and no parts of its own) takes its holes ('.' cells inside its
+//                box) as well: people walk them, nothing else stands there (its art, drawn whole at its first part,
+//                would be painted over)
 //   fit.edge     no wall, glass wall, planter or door on an edge inside the footprint's box (its holes' too)
 //   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
@@ -54,6 +58,9 @@
 //                drawn whole at the first part, is painted over); fit.overlap and fit.edge refuse what leads to it
 //                (a thing in its holes, a wall inside its box), the draw graph orders the piece as a whole, and a piece
 //                hung on a wall a part stands against is not counted: what is left warns as a safety net
+//   the shell's (web/layout-rules-shell.js): floor.margin, wall.island, fit.mount, stairs.side, stairs.edge,
+//                block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed, door.step,
+//                door.out (warn)
 //   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
 //                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
 //                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).
@@ -73,6 +80,7 @@ import { LayoutFrame } from './layout-frame.js';
 import { LayoutReach } from './layout-reach.js';
 import { BuildGrid } from './build-grid.js';
 import { LayoutSlots } from './layout-slots.js';
+import { LayoutRulesShell } from './layout-rules-shell.js';
 
 const RULES = Object.freeze({
   'fit.island': 'reject',
@@ -102,6 +110,7 @@ const RULES = Object.freeze({
   'warn.bears': 'warn',
   'warn.noBench': 'warn',
   'warn.noSmoking': 'warn',
+  ...LayoutRulesShell.RULES,
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -365,7 +374,7 @@ function place(built, c, it, def, before, other, out, ghost = false) {
     out.push(issue('fit.frame', id, [[it.x, it.y]]));
   const cut = edgeCuts(c, it, fp);
   if (cut.length) out.push(issue('fit.edge', id, cut));
-  const hit = overlaps(c, it, def, body(def, it.f), before);
+  const hit = overlaps(built, c, it, def, body(def, it.f), before);
   // (a spot in the ghost's own hole is met by both)
   if (ghost)
     for (const q of keptHit(c, it, def)) if (!hit.cells.some(r => r[0] === q[0] && r[1] === q[1])) hit.cells.push(q);
@@ -411,7 +420,7 @@ function keptHit(c, it, def) {
     for (const s of def.spots) it.f ? add(it.x + s.tile[1], it.y + s.tile[0]) : add(it.x + s.tile[0], it.y + s.tile[1]);
   return cells;
 }
-function overlaps(c, it, def, cells, before) {
+function overlaps(built, c, it, def, cells, before) {
   const solid = SOLID.has(def.layer),
     map = solid ? c.occ : def.layer === 'flat' ? c.flat : null,
     out = { cells: [], with: [] };
@@ -424,7 +433,7 @@ function overlaps(c, it, def, cells, before) {
     if (i < 0) continue;
     let bad = false;
     for (const e of map.get(i) || []) {
-      if (!before(e) || (dflt && e.dflt)) continue;
+      if (!before(e) || (dflt && e.dflt && LayoutRulesShell.pairOk(built, { it, def }, e.p))) continue;
       // (a piece's hole, 'h', takes any other cell)
       if (!solid || ch === '#' || e.ch === '#' || ch === 'h' || e.ch === 'h') {
         bad = true;
@@ -503,6 +512,7 @@ function check(doc, built, { before = null } = {}) {
     else if (b.code === 'order.parts') out.push(issue('order.parts', b.id, b.cells, { by: b.by }));
     else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
   }
+  LayoutRulesShell.check(built, issue, out);
   if (!doc.items.some(it => Catalog.get(it.d)?.limit === 'desk')) out.push(issue('warn.noDesk', null));
   if (!doc.items.some(it => it.d === 'bench')) out.push(issue('warn.noBench', null));
   if (!doc.items.some(it => it.d === 'block.smoking')) out.push(issue('warn.noSmoking', null));
@@ -615,7 +625,10 @@ function fits(built, cand) {
     out,
     true,
   );
+  LayoutRulesShell.item(built, it, def, issue, out, id);
   return out;
 }
+// The local rules of one stroke of a shell tool while it is dragged (web/layout-rules-shell.js).
+const fitsShell = (built, cand) => LayoutRulesShell.fitsShell(built, cand, issue);
 
-export const LayoutRules = { check, fits, counts, RULES, ENTRIES };
+export const LayoutRules = { check, fits, fitsShell, counts, RULES, ENTRIES };

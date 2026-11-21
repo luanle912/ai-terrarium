@@ -1,0 +1,463 @@
+// The rules of the shell (docs/specs/2026-11-20-island-builder-design.md §7.3; docs/plans/2026-11-20-island-builder-
+// gd3-plan.md, Task 9): where floors and walls may go, what hangs on the walls, the stairs, and what a building still
+// lacks. web/layout-rules.js runs them in check() and fits() and hands them out as LayoutRules.fitsShell; its RULES
+// holds these codes too. Pure: no office-scene, no React, no document; the server loads it.
+//   LayoutRulesShell.RULES   { code: cls } the codes below
+//   LayoutRulesShell.check(built, issue, out)   the rules over the whole build (its shell, zones, doors, hung pieces)
+//   LayoutRulesShell.item(built, it, def, issue, out, ghost)   one item's own (a hung piece, a pantry wall piece, the
+//                   stairs); ghost: the item is a ghost under the mouse (an id of the build, or null for a new one), so
+//                   its band is held against every other hung piece's, not met pair by pair as check() does
+//   LayoutRulesShell.fitsShell(built, cand, issue)  Issue[]: the local rules of one stroke of a shell tool while it is
+//                   dragged: cand = { kind: 'floor' | 'path' | 'cover' | 'wall' | 'mount', rect | e + n | d + at (or
+//                   d + x, y, f: a piece standing on cells, the stairs or the pantry's), id?, u?, erase }. No build, no
+//                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
+//                   floor.margin; wall: wall.island; mount: fit.mount, stairs.*; erasing, a path, cover: nothing (what
+//                   they leave, fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
+//   LayoutRulesShell.pairOk(built, a, b)  whether two of the default's own pieces that overlap where it places them may
+//                   still (C12): every cell of both on the floor of one building and no wall on an edge inside the box
+//                   round the two (web/layout-rules.js fit.overlap)
+// The rules, by code:
+//   reject  floor.margin   a floor cell not on free land (water, off the island, the mountain, a big scenery piece's
+//                          cell) or less than a cell from the water or the shore (a neighbour across a side not land)
+//           wall.island    a wall edge with land on neither side
+//           fit.mount      a hung piece: each edge it covers (LayoutOpsShell.hungEdges) a wall of kind 'wall' (a
+//                          low one also for a piece no higher than LOW_TOP px, mount[1]), the face it is seen on (the
+//                          +y cell of an n edge, the +x cell of a w one) a floor, no door's edge among them, and its
+//                          band (along the line from at + u, its longest side long, by mount [z0, z1] up) clear of
+//                          every other hung piece's on the line; a door: its edge a wall of kind 'wall' (in check(),
+//                          opened for it). The pantry's wall pieces stand on cells (x, y; nudge along their line):
+//                          every cell a floor, no door's edge behind them (the cells' n edges; flipped, w), the band
+//                          as above. They need no wall (the town's hang off the low glass and in the room:
+//                          tools/fixtures/town-layout.js)
+//                          args.why 'wall' | 'face' | 'door' | 'overlap' (with)
+//           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
+//           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
+//                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR)
+//           block.attach   (the restroom's attach-floor rule: GĐ3 Task 11; the code is held here)
+//   pending building.stairs a raised building no flight climbs to
+//           building.levels a building of both levels
+//           door.need      a zone (BuildZones) every edge round which is shut (WALL, LOW or PLANTER, no door): no gap,
+//                          no rim of the floor; a zone with no seat smaller than ROOM cells (a sliver between a wall
+//                          and a partition) is no room and never needs one
+//   warn    zone.seed      a zone seed that gives no work zone its project (built.zoneIssues, BuildZones)
+//           door.step      a door between heights (a raised floor and the lawn) that no flight meets: people only
+//                          appear at it, nobody walks through; the EXIT door (door.exit) is the way people appear by
+//                          and is not warned
+//           door.out       a door whose outer cell nobody stands on (water, the mountain, a big scenery piece, off the
+//                          island)
+import { Catalog } from './catalog.js';
+import { BuildShell } from './build-shell.js';
+import { BuildGrid } from './build-grid.js';
+
+const RULES = Object.freeze({
+  'floor.margin': 'reject',
+  'wall.island': 'reject',
+  'fit.mount': 'reject',
+  'stairs.side': 'reject',
+  'stairs.edge': 'reject',
+  'block.attach': 'reject',
+  'building.stairs': 'pending',
+  'building.levels': 'pending',
+  'door.need': 'pending',
+  'zone.seed': 'warn',
+  'door.step': 'warn',
+  'door.out': 'warn',
+});
+const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
+  SHUT = WALL | LOW | PLANTER,
+  { WATER, PERSON, FLOOR } = BuildGrid;
+// a low wall holds what hangs no higher than this (px: the glass ledges, 19)
+const LOW_TOP = 22;
+// a zone with no seat this small is no room (carry 6)
+const ROOM = 3;
+const isDoor = def => def.id.startsWith('door.');
+// a hung piece (on an edge) and a pantry wall piece (on cells: layer mount, no at)
+const hungAt = (it, def) => def.layer === 'mount' && typeof it.at === 'string';
+const onCells = (it, def) => def.layer === 'mount' && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y);
+
+// An edge 'x,y,n' | 'x,y,w' read into one record, reused (fitsShell allocates nothing).
+const PE = { x: 0, y: 0, n: false, ok: false };
+function parseEdge(s) {
+  PE.ok = false;
+  if (typeof s !== 'string') return PE;
+  let k = 0,
+    sign = 1,
+    num = 0,
+    digits = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (k === 2) {
+      if (i !== s.length - 1 || (c !== 110 && c !== 119)) return PE;
+      PE.n = c === 110;
+      PE.ok = true;
+    } else if (c === 45 && digits === 0 && sign === 1) sign = -1;
+    else if (c >= 48 && c <= 57 && digits < 6) (num = num * 10 + c - 48), digits++;
+    else if (c === 44 && digits > 0) {
+      if (k === 0) PE.x = sign * num;
+      else PE.y = sign * num;
+      (k += 1), (sign = 1), (num = 0), (digits = 0);
+    } else return PE;
+  }
+  return PE;
+}
+
+// What the rules read off a build, once per build: where floor may go (bad: 0 free land, 1 not land, 2 the mountain,
+// 3 a big scenery piece's cell, 4 at the margin), land (not water, on the island), the hung pieces' bands by line.
+const CTX = new WeakMap();
+function ctxOf(built) {
+  let c = CTX.get(built);
+  if (!c) CTX.set(built, (c = makeCtx(built)));
+  return c;
+}
+function makeCtx(built) {
+  const g = built.grid,
+    { w, h, idx } = g,
+    N = w * h,
+    I = built.island;
+  const land = new Uint8Array(N),
+    bad = new Uint8Array(N).fill(1);
+  for (const c of I.list) {
+    const i = idx(c.x, c.y);
+    if (i >= 0 && !(g.flags[i] & WATER)) land[i] = 1;
+  }
+  for (let i = 0; i < N; i++) if (land[i]) bad[i] = 0;
+  for (const k of I.mountain.cells) {
+    const j = k.indexOf(','),
+      i = idx(+k.slice(0, j), +k.slice(j + 1));
+    if (i >= 0 && land[i]) bad[i] = 2;
+  }
+  for (const { it, def } of built.items) {
+    if (def.layer !== 'scenery' || !Number.isInteger(it.x)) continue;
+    for (const [dx, dy] of feet(def, it.f).cells) {
+      const i = idx(it.x + dx, it.y + dy);
+      if (i >= 0 && !bad[i]) bad[i] = 3;
+    }
+  }
+  // the margin: a side's neighbour not land (off the grid is no land); a corner's is not counted (the town's C touches
+  // the shore so at (0, 21), tools/fixtures/town-layout.js)
+  for (let i = 0; i < N; i++) {
+    if (bad[i]) continue;
+    const cx = i % w,
+      cy = (i - cx) / w;
+    if (cx === 0 || cy === 0 || cx === w - 1 || cy === h - 1) bad[i] = 4;
+    else if (!land[i - 1] || !land[i + 1] || !land[i - w] || !land[i + w]) bad[i] = 4;
+  }
+  // the bands of what hangs, by line (an n line y: 2y, a w line x: 2x + 1)
+  const lines = new Map();
+  built.items.forEach((p, n) => {
+    const b = bandOf(p.it, p.def);
+    if (!b) return;
+    b.n = n;
+    b.id = p.it.id;
+    if (!lines.has(b.line)) lines.set(b.line, []);
+    lines.get(b.line).push(b);
+  });
+  return { g, land, bad, lines };
+}
+// The band of a hung piece or a pantry wall piece into b ({ line, a0, a1, z0, z1, door }; a new one when none is
+// given), null for anything else.
+const band = () => ({ line: 0, a0: 0, a1: 0, z0: 0, z1: 0, door: false, id: null, n: -1 });
+function bandOf(it, def, b = band()) {
+  if (it.hide || !def.mount) return null;
+  if (hungAt(it, def)) {
+    const e = parseEdge(it.at);
+    if (!e.ok) return null;
+    b.line = e.n ? 2 * e.y : 2 * e.x + 1;
+    b.a0 = (e.n ? e.x : e.y) + (it.u || 0);
+    b.a1 = b.a0 + (isDoor(def) ? 1 : longest(def));
+    b.door = isDoor(def);
+  } else if (onCells(it, def)) {
+    const fp = feet(def, it.f),
+      nu = it.nudge;
+    b.line = it.f ? 2 * it.x + 1 : 2 * it.y;
+    b.a0 = it.f ? it.y + (nu ? nu[1] : 0) : it.x + (nu ? nu[0] : 0);
+    b.a1 = b.a0 + (it.f ? fp.h : fp.w);
+    b.door = false;
+  } else return null;
+  b.z0 = def.mount[0];
+  b.z1 = def.mount[1];
+  return b;
+}
+// the ghost's band, reused (fitsShell allocates nothing)
+const GHOST = band();
+const longest = def => (def.size[0] > def.size[1] ? def.size[0] : def.size[1]);
+// a definition's footprints, unflipped and flipped, made once
+const FEET = new WeakMap();
+function feet(def, f) {
+  let v = FEET.get(def);
+  if (!v) FEET.set(def, (v = [Catalog.footprint(def, 0), Catalog.footprint(def, 1)]));
+  return v[f ? 1 : 0];
+}
+const crosses = (a, b) => a.a0 < b.a1 && b.a0 < a.a1 && a.z0 < b.z1 && b.z0 < a.z1;
+
+// The bits of edge (x, y, n | w), 0 off the grid.
+function bits(built, x, y, n) {
+  const i = built.grid.idx(x, y);
+  return i < 0 ? 0 : n ? built.shell.edgeN[i] : built.shell.edgeW[i];
+}
+const level = (built, x, y) => {
+  const i = built.grid.idx(x, y);
+  return i < 0 ? -1 : built.shell.level[i];
+};
+// The cells at fault by why, reused (the lists made go into the issues): reset() before an item.
+const BAD = { wall: null, face: null, door: null, side: null, edge: null },
+  WHYS = ['wall', 'face', 'door'];
+function reset() {
+  BAD.wall = BAD.face = BAD.door = BAD.side = BAD.edge = null;
+  return BAD;
+}
+function add(o, k, x, y) {
+  (o[k] || (o[k] = [])).push([x, y]);
+}
+
+// One item's own rules (above). ghost undefined: check(), the bands met pair by pair there.
+function item(built, it, def, issue, out, ghost) {
+  if (def.id === 'stairs' && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y))
+    return stairs(built, it, def, issue, out);
+  if (!def.mount || it.hide) return;
+  const id = it.id ?? null,
+    bad = reset();
+  if (hungAt(it, def)) {
+    const e = parseEdge(it.at);
+    if (!e.ok) return;
+    const { x, y, n } = e;
+    if (isDoor(def)) {
+      const b = bits(built, x, y, n),
+        own = ghost !== undefined && ghost !== null && built.byId.get(ghost)?.it.at === it.at;
+      // a ghost door opens its edge at the commit: a plain wall, or its own opening
+      if (!(b & WALL) || (ghost === undefined ? !(b & DOOR) : b & DOOR && !own)) add(bad, 'wall', x, y);
+      else if (ghost !== undefined) {
+        const list = lineOf(built, n ? 2 * y : 2 * x + 1);
+        for (let j = 0; j < list.length; j++) doorUnder(list[j], ghost, n ? x : y, bad, x, y);
+      }
+    } else {
+      const low = def.mount[1] <= LOW_TOP,
+        cnt = Math.ceil((it.u || 0) + longest(def));
+      for (let k = 0; k < cnt; k++) {
+        const ex = n ? x + k : x,
+          ey = n ? y : y + k,
+          b = bits(built, ex, ey, n);
+        if (b & DOOR) add(bad, 'door', ex, ey);
+        else if (!(b & WALL || (low && b & LOW))) add(bad, 'wall', ex, ey);
+        if (level(built, ex, ey) < 0) add(bad, 'face', ex, ey);
+      }
+    }
+  } else if (onCells(it, def)) {
+    const cells = feet(def, it.f).cells;
+    for (let j = 0; j < cells.length; j++) {
+      const cx = it.x + cells[j][0],
+        cy = it.y + cells[j][1];
+      if (level(built, cx, cy) < 0) add(bad, 'face', cx, cy);
+      if (bits(built, cx, cy, !it.f) & DOOR) add(bad, 'door', cx, cy);
+    }
+  } else return;
+  for (let j = 0; j < WHYS.length; j++) {
+    const why = WHYS[j];
+    if (bad[why]) out.push(issue('fit.mount', id, bad[why], { why }));
+  }
+  if (ghost === undefined || isDoor(def)) return;
+  const me = bandOf(it, def, GHOST);
+  if (!me) return;
+  const list = lineOf(built, me.line);
+  for (let j = 0; j < list.length; j++) {
+    const o = list[j];
+    if (o.id !== ghost && !o.door && crosses(me, o))
+      return void out.push(issue('fit.mount', id, [cellAt(me)], { why: 'overlap', with: o.id }));
+  }
+}
+const NONE = [];
+const lineOf = (built, line) => ctxOf(built).lines.get(line) || NONE;
+// a ghost door at (x, y) under hung piece o (not a door, not the ghost): its edge in o's edges
+function doorUnder(o, ghost, a, bad, x, y) {
+  if (o.door || o.id === ghost) return;
+  if (a >= Math.floor(o.a0) && a < Math.ceil(o.a1) && !bad.door) add(bad, 'door', x, y);
+}
+// the cell a band starts at
+const cellAt = b => (b.line & 1 ? [(b.line - 1) / 2, Math.floor(b.a0)] : [Math.floor(b.a0), b.line / 2]);
+
+// A flight: each edge of its top (unflipped, east: 'x,y+k,w', flipped, south: 'x+k,y,n') between the inner cell a
+// (west, north of it) and the flight's cell b.
+function stairs(built, it, def, issue, out) {
+  const south = !!it.f,
+    len = longest(def),
+    id = it.id ?? null,
+    bad = reset();
+  for (let k = 0; k < len; k++) {
+    const bx = south ? it.x + k : it.x,
+      by = south ? it.y : it.y + k,
+      ax = south ? bx : bx - 1,
+      ay = south ? by - 1 : by,
+      la = level(built, ax, ay),
+      lb = level(built, bx, by),
+      b = bits(built, bx, by, south);
+    if (lb >= 0 && la < 0) add(bad, 'side', bx, by);
+    else if (la !== 1 || lb === 1 || (b & SHUT && !(b & DOOR))) add(bad, 'edge', bx, by);
+  }
+  if (bad.side) out.push(issue('stairs.side', id, bad.side));
+  else if (bad.edge) out.push(issue('stairs.edge', id, bad.edge));
+}
+
+// The rules over the whole build.
+function check(built, issue, out) {
+  const c = ctxOf(built),
+    sh = built.shell,
+    g = built.grid,
+    L = built.legacy;
+  // floors and walls
+  const margin = [];
+  for (const f of L.shell.floors || [])
+    for (let x = f.x; x < f.x + f.n; x++) {
+      const i = g.idx(x, f.y);
+      if (i < 0 || c.bad[i]) margin.push([x, f.y]);
+    }
+  if (margin.length) out.push(issue('floor.margin', null, margin));
+  for (const wl of L.shell.walls || []) {
+    const e = parseEdge(wl.e);
+    if (!e.ok) continue;
+    const { x, y, n } = e,
+      off = [];
+    for (let k = 0; k < wl.n; k++) {
+      const ex = n ? x + k : x,
+        ey = n ? y : y + k;
+      if (!landAt(c, g, ex, ey) && !landAt(c, g, n ? ex : ex - 1, n ? ey - 1 : ey)) off.push([ex, ey]);
+    }
+    if (off.length) out.push(issue('wall.island', null, off, { e: wl.e }));
+  }
+  // each item's own; the bands pair by pair (the later one in the build's order at fault)
+  for (const { it, def } of built.items) item(built, it, def, issue, out);
+  for (const list of c.lines.values())
+    for (let j = 1; j < list.length; j++)
+      for (let i = 0; i < j; i++)
+        if (!list[i].door && !list[j].door && crosses(list[i], list[j])) {
+          out.push(issue('fit.mount', list[j].id, [cellAt(list[j])], { why: 'overlap', with: list[i].id }));
+          break;
+        }
+  // the buildings
+  const first = b => {
+    const i = b.cells[0];
+    return [(i % g.w) + g.x0, Math.floor(i / g.w) + g.y0];
+  };
+  for (const b of sh.buildings) {
+    if (b.lv < 0) out.push(issue('building.levels', null, [first(b)], { building: b.id }));
+    else if (b.lv === 1 && !b.stairs.length) out.push(issue('building.stairs', null, [first(b)], { building: b.id }));
+  }
+  doorNeed(built, issue, out);
+  // the doors
+  for (const d of sh.doors) {
+    const [ox, oy] = d.outer,
+      oi = g.idx(ox, oy),
+      e = parseEdge(d.at),
+      hi = Math.max(0, level(built, d.inner[0], d.inner[1])),
+      ho = Math.max(0, level(built, ox, oy));
+    if (oi < 0 || !(g.flags[oi] & (PERSON | FLOOR))) out.push(issue('door.out', d.id, [[ox, oy]]));
+    else if (hi !== ho && d.d !== 'door.exit' && !(bits(built, e.x, e.y, e.n) & STAIR))
+      out.push(issue('door.step', d.id, [[ox, oy]]));
+  }
+  for (const z of built.zoneIssues || []) out.push(issue('zone.seed', z.id, z.cells));
+}
+const landAt = (c, g, x, y) => {
+  const i = g.idx(x, y);
+  return i >= 0 && c.land[i] === 1;
+};
+
+// door.need: a zone every edge round which is shut and none a door's (above).
+function doorNeed(built, issue, out) {
+  const { grid: g, shell: sh } = built,
+    { w } = g,
+    { edgeN, edgeW } = sh;
+  const zoneOf = i => (i < 0 ? -1 : cellZoneOf(built)[i]);
+  const shut = b => (b & SHUT) !== 0 && !(b & DOOR);
+  for (const z of built.zones) {
+    if (!z.work && z.cells.length < ROOM) continue;
+    let closed = true;
+    for (let c = 0; c < z.cells.length && closed; c++) {
+      const i = z.cells[c],
+        cx = i % w,
+        e = i + 1 < w * g.h && cx < w - 1 ? i + 1 : -1,
+        s = i + w < w * g.h ? i + w : -1;
+      if (zoneOf(cx > 0 ? i - 1 : -1) !== z.i && !shut(edgeW[i])) closed = false;
+      else if (zoneOf(i >= w ? i - w : -1) !== z.i && !shut(edgeN[i])) closed = false;
+      else if (zoneOf(e) !== z.i && !(e >= 0 && shut(edgeW[e]))) closed = false;
+      else if (zoneOf(s) !== z.i && !(s >= 0 && shut(edgeN[s]))) closed = false;
+    }
+    if (closed) out.push(issue('door.need', null, [z.seed], { zone: z.i }));
+  }
+}
+// each cell's zone by grid index (once per build)
+const ZONED = new WeakMap();
+function cellZoneOf(built) {
+  let a = ZONED.get(built);
+  if (a) return a;
+  a = new Int16Array(built.grid.w * built.grid.h).fill(-1);
+  for (const z of built.zones) for (let c = 0; c < z.cells.length; c++) a[z.cells[c]] = z.i;
+  ZONED.set(built, a);
+  return a;
+}
+
+// The local rules of a stroke while it is dragged (above).
+function fitsShell(built, cand, issue) {
+  const out = [];
+  if (!cand || cand.erase) return out;
+  const c = ctxOf(built),
+    g = built.grid;
+  if (cand.kind === 'floor') {
+    const r = cand.rect;
+    if (!Array.isArray(r) || r.length !== 4) return out;
+    let cells = null;
+    for (let y = r[1]; y < r[3]; y++)
+      for (let x = r[0]; x < r[2]; x++) {
+        const i = g.idx(x, y);
+        if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
+      }
+    if (cells) out.push(issue('floor.margin', null, cells));
+  } else if (cand.kind === 'wall') {
+    const e = parseEdge(cand.e),
+      n = cand.n;
+    if (!e.ok || !Number.isInteger(n) || n < 1) return out;
+    const { x, y } = e,
+      side = e.n;
+    let cells = null;
+    for (let k = 0; k < n; k++) {
+      const ex = side ? x + k : x,
+        ey = side ? y : y + k;
+      if (!landAt(c, g, ex, ey) && !landAt(c, g, side ? ex : ex - 1, side ? ey - 1 : ey))
+        (cells || (cells = [])).push([ex, ey]);
+    }
+    if (cells) out.push(issue('wall.island', null, cells, { e: cand.e }));
+  } else if (cand.kind === 'mount') {
+    const def = Catalog.get(cand.d);
+    if (def) item(built, cand, def, issue, out, cand.id ?? null);
+  }
+  return out;
+}
+
+// C12: two of the default's own pieces overlapping where it places them still may (above).
+function pairOk(built, a, b) {
+  const g = built.grid,
+    sh = built.shell,
+    fa = feet(a.def, a.it.f),
+    fb = feet(b.def, b.it.f);
+  let bld = -2;
+  for (const [p, fp] of [
+    [a.it, fa],
+    [b.it, fb],
+  ])
+    for (const [dx, dy] of fp.cells) {
+      const i = g.idx(p.x + dx, p.y + dy),
+        k = i < 0 ? -1 : sh.bld[i];
+      if (k < 0 || (bld !== -2 && k !== bld)) return false;
+      bld = k;
+    }
+  const x0 = Math.min(a.it.x, b.it.x),
+    y0 = Math.min(a.it.y, b.it.y),
+    x1 = Math.max(a.it.x + fa.w, b.it.x + fb.w),
+    y1 = Math.max(a.it.y + fa.h, b.it.y + fb.h);
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      if (x > x0 && bits(built, x, y, false) & SHUT) return false;
+      if (y > y0 && bits(built, x, y, true) & SHUT) return false;
+    }
+  return true;
+}
+
+export const LayoutRulesShell = { RULES, check, item, fitsShell, pairOk };
