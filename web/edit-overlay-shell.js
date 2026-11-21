@@ -5,7 +5,8 @@
 //   EditOverlayShell.draw(ctx, st, raised)  what the shell's tools show, the transform the scene's (rk) already:
 //     the zones        tool 'zone': each zone of built.zones tinted a light colour of its own (ZONE_TINTS by its
 //                      index), a polygon per row run of its cells (zone.runs), and the name of a work zone's project
-//                      at its label (a sliver, no seat and under 3 cells, never one); the zone asked about
+//                      in the middle of a cell of its own (namePoint: its label's, else the zone's cell nearest its
+//                      cells' centre; a sliver, no seat and under 3 cells, never one); the zone asked about
 //                      (zonePick) outlined. The polygons and names are laid out once per Built (zonesOf), never per
 //                      draw
 //     a rect drag      floor, path, flower (drag.kind 'rect'): the cells of drag.rect filled green (fits) or red
@@ -16,8 +17,9 @@
 //                      band def.mount, its length a door's 1 or its longest side), green or red, and the edge lit
 //     the edge         tool 'wall' with no drag: the edge under the pointer (state.edge) lit
 //   EditOverlayShell.PALETTE, MARK, ZONE_TINTS, STATS (zones: plans laid out)
-// Walls (and so what hangs on them) are drawn at the office's lift on every floor (web/shell-paint.js P): a hung
-// piece's shadow is too; what lies on the floor (cells, edges) is at the cell's own level (raised: EditPick.FLOOR).
+// Walls (and so what hangs on them) stand on their edge's floor, the higher cell beside it (web/shell-paint.js, GĐ3
+// Task 14b): a hung piece's shadow too; what lies on the floor (cells, edges) is at the cell's own level (raised:
+// EditPick.FLOOR).
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 
@@ -109,14 +111,34 @@ function zonesOf(built, raised) {
     // label point is the middle of a strip of lawn-thin floor)
     const sliver = !z.work && z.cells.length < SLIVER;
     if (z.project && z.label && !sliver) {
-      const [lx, ly] = z.label,
+      const [lx, ly] = namePoint(z, built.grid),
         h = raised(Math.floor(lx), Math.floor(ly)) ? FLOOR : 0;
-      names.push({ x: ox + (lx - ly) * TW, y: oy + (lx + ly) * TH - h + TH, text: nameOf(z.project) });
+      names.push({ x: ox + (lx - ly) * TW, y: oy + (lx + ly) * TH - h, text: nameOf(z.project), at: [lx, ly] });
     }
   });
   at[zones.length] = r;
   ZONES.set(built, (p = { quad, at, names }));
   return p;
+}
+// Where a zone's name is written (cells x, y on its floor): the middle of a cell of its own, so the name sits on the
+// zone's floor (a cell is 32 px wide in its middle): the cell half a cell on from its label (down the screen 8 px,
+// where the floor's word is) when that is the zone's, else its cell nearest the centre of its cells (an L's or a U's
+// label can fall off its floor: GĐ3 Task 14 M2). Once per Built.
+function namePoint(z, grid) {
+  const lx = Math.floor(z.label[0] + 0.5),
+    ly = Math.floor(z.label[1] + 0.5);
+  if (z.cells.includes(grid.idx(lx, ly))) return [lx + 0.5, ly + 0.5];
+  let cx = 0,
+    cy = 0;
+  for (const i of z.cells) (cx += (i % grid.w) + grid.x0 + 0.5), (cy += Math.floor(i / grid.w) + grid.y0 + 0.5);
+  (cx /= z.cells.length), (cy /= z.cells.length);
+  let best = z.cells[0],
+    far = Infinity;
+  for (const i of z.cells) {
+    const d = Math.hypot((i % grid.w) + grid.x0 + 0.5 - cx, Math.floor(i / grid.w) + grid.y0 + 0.5 - cy);
+    if (d < far) (far = d), (best = i);
+  }
+  return [(best % grid.w) + grid.x0 + 0.5, Math.floor(best / grid.w) + grid.y0 + 0.5];
 }
 function runsPath(ctx, p, k) {
   const q = p.quad;
@@ -255,16 +277,17 @@ function litEdge(ctx, at, raised) {
   ctx.stroke();
   ctx.lineWidth = 1;
 }
-// A hung piece's shadow on the wall over edge `at`: the band def.mount up the wall (at the office's lift), as long
-// as the piece; then the edge lit.
+// A hung piece's shadow on the wall over edge `at`: the band def.mount up the wall from its floor (edgeZ, as the art
+// stands: GĐ3 Task 14b), as long as the piece; then the edge lit.
 function hungShadow(ctx, d, at, ok, raised) {
   const def = Catalog.get(d),
     e = edgeOf(at);
   if (!def || !e) return;
   const len = d.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]),
     m = def.mount || [0, def.height || 0],
-    z0 = FLOOR + m[0],
-    z1 = FLOOR + m[1],
+    f = edgeZ(raised, e.x, e.y, e.n),
+    z0 = f + m[0],
+    z1 = f + m[1],
     x1 = e.n ? e.x + len : e.x,
     y1 = e.n ? e.y : e.y + len;
   ctx.beginPath();
@@ -297,4 +320,4 @@ function draw(ctx, st, raised) {
   if (st.tool === 'wall' && !g && st.edge) litEdge(ctx, st.edge, raised);
 }
 
-export const EditOverlayShell = { draw, PALETTE, MARK, ZONE_TINTS, STATS };
+export const EditOverlayShell = { draw, zonesOf, PALETTE, MARK, ZONE_TINTS, STATS };

@@ -1,8 +1,9 @@
 // GĐ3 Task 14 carry 1: what the event hangs on a wall sits on that wall at its own level. The restroom block's walls
 // stand on its floor (WC.lv: web/office-draw-restroom.js FLOOR_Z = lv · 8), so on a flat block (town(): D flat, the
-// block against it, WC.lv 0) their garlands and its doors' wreaths come down 8 px; the shell's walls are drawn at the
-// office's lift on every floor (web/shell-paint.js, office-scene P), so their strings stay on them; the editor picks
-// the flat block from the lawn (EditPick.raisedOf by WC.lv, Task 13). The default (everything at level 1) unchanged.
+// block against it, WC.lv 0) their garlands and its doors' wreaths come down 8 px; the shell's walls stand on their
+// own floor (GĐ3 Task 14b: web/shell-paint.js draws a strip in its level's projection), so on a flat building (town()
+// B) their strings hang under a top 8 px lower than a raised one's; the editor picks the flat block from the lawn
+// (EditPick.raisedOf by WC.lv, Task 13). The default (everything at level 1) unchanged.
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -60,7 +61,7 @@ const flat = town(),
   raisedDoc = town()
 for (const f of raisedDoc.floors) if (f.x === 12 && f.n === 10) f.lv = 1 // D raised: the block at level 1
 
-test('town(): the flat restroom\'s garlands and wreaths on its walls at its level, B\'s on its walls as drawn', () => {
+test('town(): the flat restroom\'s garlands and wreaths on its walls at its level, B\'s on its walls at lv 0', () => {
   const F = scene(flat),
     R = scene(raisedDoc)
   assert.deepEqual([F.lv, R.lv], [0, 1])
@@ -77,12 +78,15 @@ test('town(): the flat restroom\'s garlands and wreaths on its walls at its leve
     assert.deepEqual(s.at.filter((_, i) => i % 2 === 0), rs[k].at.filter((_, i) => i % 2 === 0), s.id + ' x')
     s.at.forEach((v, i) => i % 2 && assert.equal(rs[k].at[i] - v, -8, s.id + ' y'))
   })
-  // B (lv 0, brick): its walls' strings under the top the shell paints them at (the office's lift)
-  const [x0, y0, x1, y1] = BOX.B,
-    inB = w => w.a[0] >= x0 && w.a[0] <= x1 && w.a[1] >= y0 && w.a[1] <= y1
-  const bIds = F.walls.filter(w => w.id.startsWith('office.') && inB(w)).map(w => w.id)
-  assert.ok(bIds.length >= 4, 'B\'s walls')
-  assert.ok(checkStrings(F, id => bIds.includes(id), w => F.lift + w.z1) > 0)
+  // B (lv 0, brick): its walls stand on the lawn's level (lift 0), their strings under that top; A (lv 1): FLOOR_Z
+  const inBox = ([x0, y0, x1, y1]) => w => w.a[0] >= x0 && w.a[0] <= x1 && w.a[1] >= y0 && w.a[1] <= y1
+  const bIds = F.walls.filter(w => w.id.startsWith('office.') && inBox(BOX.B)(w)).map(w => w.id),
+    aIds = F.walls.filter(w => w.id.startsWith('office.') && inBox(BOX.A)(w)).map(w => w.id)
+  assert.ok(bIds.length >= 4 && aIds.length >= 4, 'B\'s and A\'s walls')
+  for (const w of F.walls.filter(w => bIds.includes(w.id))) assert.equal(w.lift, 0, w.id)
+  for (const w of F.walls.filter(w => aIds.includes(w.id))) assert.equal(w.lift, F.lift, w.id)
+  assert.ok(checkStrings(F, id => bIds.includes(id), w => w.z1) > 0)
+  assert.ok(checkStrings(F, id => aIds.includes(id), w => F.lift + w.z1) > 0)
   // the doors' wreaths: halfway up the doorway's wall from the block's floor
   assert.equal(F.wreaths.length, 2)
   for (const [sc, lv] of [[F, 0], [R, 1]])

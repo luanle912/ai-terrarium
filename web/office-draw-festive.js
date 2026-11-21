@@ -11,7 +11,7 @@ import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { CLOCK, POTS, SHELF, WINDOWS } from './office-instances.js';
 import { litStar, treeNight } from './office-draw-xmas.js';
-import { P, currentScene, lerpHex, mix } from './office-scene.js';
+import { P, PG, currentScene, lerpHex, mix } from './office-scene.js';
 import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
@@ -35,7 +35,8 @@ const floorTone = cs => toned(cs, (c, dfB) => mix(c, '#141526', 0.72 * (1 - dfB 
 // its line, from the aisle's second cell to its end (today's: down the corridor between the zones, column 9, from the
 // shelf to the front, and across between the back and the front zones on the line y = 7, from the door's mat to the
 // pantry), cut where the big tree stands (its item's trunk cells). A corridor: the cells either side of the strip are
-// floor of no work zone (an aisle beside a glass wall, as the one by the pantry's planter, has none). Laid out with the
+// floor of no work zone (an aisle beside a glass wall, as the one by the pantry's planter, has none). A strip is cut
+// where the floor's level changes, and lies on its own ([x0, y0, x1, y1, lv]: GĐ3 Task 14b). Laid out with the
 // pieces below for each scene (place, at the end).
 let TREE;
 export let RUNNER;
@@ -58,13 +59,19 @@ function layRunner() {
     corridor = (x, y) => {
       const i = grid.idx(x, y);
       return i >= 0 && shell.level[i] >= 0 && !work.has(i);
+    },
+    lvOf = (x, y) => {
+      const i = grid.idx(x, y);
+      return i >= 0 && shell.level[i] >= 1 ? 1 : 0;
     };
-  const strips = (from, to, free, put) => {
+  // (lv(i): the level along the strip at step i; a strip is cut where it changes)
+  const strips = (from, to, free, put, lv) => {
     let a = -1;
     for (let i = from; i <= to; i++) {
       const ok = i < to && free(i);
+      if (ok && a >= 0 && lv(i) !== lv(a)) put(a, i, lv(a)), (a = -1);
       if (ok && a < 0) a = i;
-      if (!ok && a >= 0) put(a, i), (a = -1);
+      if (!ok && a >= 0) put(a, i, lv(a)), (a = -1);
     }
   };
   for (const { it, def } of b.items) {
@@ -82,7 +89,8 @@ function layRunner() {
         it.y + 1,
         it.y + n,
         y => !TREE.has(col + ',' + y),
-        (a, e) => RUNNER.push([x0, a, x1, e]),
+        (a, e, lv) => RUNNER.push([x0, a, x1, e, lv]),
+        y => lvOf(col, y),
       );
     } else {
       const c = it.y + mid,
@@ -95,7 +103,8 @@ function layRunner() {
         it.x + 1,
         it.x + n,
         x => !TREE.has(x + ',' + r0) && !TREE.has(x + ',' + r1),
-        (a, e) => RUNNER.push([a, y0, e, y1]),
+        (a, e, lv) => RUNNER.push([a, y0, e, y1, lv]),
+        x => lvOf(x, r0),
       );
     }
   }
@@ -106,15 +115,18 @@ const RUN_TONE = floorTone(['#e2b13c', '#b3262f', '#8e1c25', '#d79c2c']);
 let RUN_PIECES;
 function layPieces() {
   RUN_PIECES = [];
+  // (Q: the strip's floor's projection, P raised, PG flat)
+  let Q = P;
   const quad = (x0, y0, x1, y1, k) =>
-    RUN_PIECES.push({ pts: [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], k, box: [x0, y0, x1, y1] });
+    RUN_PIECES.push({ pts: [Q(x0, y0), Q(x1, y0), Q(x1, y1), Q(x0, y1)], k, box: [x0, y0, x1, y1] });
   const diamond = (x, y, k) =>
     RUN_PIECES.push({
-      pts: [P(x - 0.12, y), P(x, y - 0.12), P(x + 0.12, y), P(x, y + 0.12)],
+      pts: [Q(x - 0.12, y), Q(x, y - 0.12), Q(x + 0.12, y), Q(x, y + 0.12)],
       k,
       box: [x - 0.12, y - 0.12, x + 0.12, y + 0.12],
     });
-  for (const [x0, y0, x1, y1] of RUNNER) {
+  for (const [x0, y0, x1, y1, lv] of RUNNER) {
+    Q = lv >= 1 ? P : PG;
     const along = y1 - y0 > x1 - x0; // down the corridor (along y) or across (along x)
     quad(x0, y0, x1, y1, 0);
     if (along) {
@@ -377,10 +389,11 @@ export function dressPots(G, items) {
 function place() {
   layRunner();
   layPieces();
-  WIN_AT = WINDOWS.map(w => windowPen(...P(w.x + 0.3, w.y, 54)));
+  // (at the window's and the clock's own wall's floor: lift, web/office-instances.js)
+  WIN_AT = WINDOWS.map(w => windowPen(...PG(w.x + 0.3, w.y, 54 + w.lift)));
   SHELF_AT = SHELF.map(shelfAt);
   POT_AT = POTS.map(potAt);
-  CLOCK_AT = CLOCK.map(c => P(...c.at).map(R));
+  CLOCK_AT = CLOCK.map(c => PG(c.at[0], c.at[1], c.at[2] + c.lift).map(R));
 }
 place();
 SceneHooks.onBuilt(place);

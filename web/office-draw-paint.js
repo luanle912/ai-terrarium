@@ -101,11 +101,12 @@ function onFloor(x, y) {
 }
 // The item p ({ it, def }) as its painter draws it, or null when it has none. Its art's origin is its anchor plus its
 // nudge, on the floor (P) when it stands on a floor cell, else on the lawn (PG); a piece on others (it.on) stands its
-// hosts' top up (inst.z: the highest surface.z, else height).
-export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
+// hosts' top up (inst.z: the highest surface.z, else height). shell: the shell a hung piece's wall is in (its level:
+// web/build-shell.js edgeLv), the current scene's when left out.
+export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
   const { it, def } = p;
   if (!fn) return null;
-  if (it.at) return hung(p, fn);
+  if (it.at) return hung(p, fn, shell || SceneLayout.shellOf(currentScene()));
   const [nx, ny] = it.nudge || [0, 0],
     ax = it.x + nx,
     ay = it.y + ny,
@@ -118,14 +119,17 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id)) {
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   return new Painted(fn, inst, ox, oy);
 }
-// A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on the floor; inst x, y its
-// edge's cell, u, side, and flip when it hangs on the side other than its own.
-function hung({ it, def }, fn) {
+// A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on its wall's floor (the
+// edge's level in shell: P on a raised one, PG on a flat one, GĐ3 Task 14b; a painter drawing through K.scene in the
+// office's P is moved down to it); inst x, y its edge's cell, u, side, and flip when it hangs on the side other than
+// its own.
+function hung({ it, def }, fn, shell) {
   const [ex, ey, side] = it.at.split(','),
     x = +ex,
     y = +ey,
     u = it.u || 0,
-    [ox, oy] = side === 'n' ? P(x + u, y, 0) : P(x, y + u, 0),
+    Q = !shell || !shell.edgeLv || shell.edgeLv(x, y, side) >= 1 ? P : PG,
+    [ox, oy] = side === 'n' ? Q(x + u, y, 0) : Q(x, y + u, 0),
     // (flipped when it hangs on the side other than its own: web/mount-side.js)
     flip = side !== mountSide(def.id),
     inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },

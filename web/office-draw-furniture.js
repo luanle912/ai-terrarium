@@ -1,11 +1,16 @@
 // Drawing the office furniture: desks with their workstation, planters, glass partitions and the pantry pieces.
 import { PantryItems } from './pantry-items.js';
 import { PropUse } from './prop-use.js';
-import { P, lerpHex, mix } from './office-scene.js';
+import { FLOOR_Z, P, currentScene, lerpHex, mix } from './office-scene.js';
+import { memoScene } from './scene-hooks.js';
+import { SceneLayout } from './scene-layout.js';
 import { shade, vacantTheme } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { sceneItems } from './office-draw-items.js';
+// An edge's level in the current scene's shell (web/build-shell.js edgeLv: the floor a partition there stands on),
+// the function taken once per scene.
+const edgeLvOf = memoScene(() => SceneLayout.shellOf(currentScene()).edgeLv);
 // One options object reused for every piece (drawing is synchronous), so the pieces read o.night and o.use without an
 // object per piece per frame.
 const PO = { night: false, use: 0, c: 0 };
@@ -14,27 +19,30 @@ mixin(
   class {
     drawSeg(G, sg, own) {
       // (a planter's edge is drawn by drawPlanter: no node of the walk brings it here, web/office-draw-static.js);
-      // a partition in no zone (zi -1) is uncoloured
+      // a partition in no zone (zi -1) is uncoloured; it stands on its edge's floor (z: 0 raised, down FLOOR_Z flat,
+      // GĐ3 Task 14b: G.box draws in the office's P)
       const { ctx, box, th } = G,
         dk = sg.zi >= 0 ? own[sg.zi] : null,
         col = dk ? this.depts.get(dk).color : shade(th.trim, 10),
-        base = th.stroke ? '#ffffff' : shade(th.trim, -20);
+        base = th.stroke ? '#ffffff' : shade(th.trim, -20),
+        lvAt = edgeLvOf(),
+        z = (sg.v ? lvAt(sg.X, sg.y, 'w') : lvAt(sg.x, sg.Y, 'n')) >= 1 ? 0 : -FLOOR_Z;
       const [x, y, w, hh] = sg.v ? [sg.X - 0.06, sg.y, 0.12, 1] : [sg.x, sg.Y - 0.06, 1, 0.12];
-      box(x, y, w, hh, 0, 4, base);
+      box(x, y, w, hh, z, z + 4, base);
       ctx.globalAlpha = th.stroke ? 0.5 : 0.3;
       box(
         sg.v ? x + 0.02 : x,
         sg.v ? y : y + 0.02,
         sg.v ? 0.08 : 1,
         sg.v ? 1 : 0.08,
-        4,
-        11,
+        z + 4,
+        z + 11,
         '#bfe3ff',
         '#9fd3ff',
         '#7fbbea',
       );
       ctx.globalAlpha = 1;
-      box(x, y, w, hh, 11, 12.5, col);
+      box(x, y, w, hh, z + 11, z + 12.5, col);
     }
 
     // The pantry is screened from the office by a concrete planter: bamboo rising over a bed of leafy plants.

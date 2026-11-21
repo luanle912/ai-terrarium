@@ -22,9 +22,10 @@
 //           ignored, in the (y, x) order of their first cell, id 'b' + that order; cells their grid indices (sorted),
 //           box [x0, y0, x1, y1] (x1, y1 past the last cell), lv 0 or 1 when every cell has it, -1 when mixed;
 //           stairs and doors the ids of those set on it
-//   strips [{ key, side, x, y, n, k, st, c, door, cap0, cap1, end1 }]: the walls of kind 'wall' as straight runs, the
-//           n ones row by row, then the w ones column by column. A run is cut wherever a wall across it starts, ends or
-//           passes, where its style or colour changes, and round each door edge (open 'door': a strip of its own,
+//   strips [{ key, side, x, y, n, k, st, c, door, lv, cap0, cap1, end1 }]: the walls of kind 'wall' as straight runs,
+//           the n ones row by row, then the w ones column by column. A run is cut wherever a wall across it starts,
+//           ends or passes, where its style, colour or level changes (lv: its edges' edgeLv, the floor it stands on;
+//           GĐ3 Task 14b), and round each door edge (open 'door': a strip of its own,
 //           door true, n 1). cap0 'mitre' on an n strip whose start meets a w strip's start at a corner, no other wall
 //           strip touching it, and the cell behind the corner (x-1, y-1) no floor: that strip takes the corner square
 //           [-WT, 0]^2 and its top starts at -WT; every other end is 'flat' (a w strip at such a corner starts at 0,
@@ -45,6 +46,8 @@
 //   ground(x, y)  the height (px) of the ground at a point: 8 px a level on a floor cell, the slope of a flight within
 //           STAIR_RUN out from its top, the restroom's floor, else 0 (SkyLogic.groundZ for any shell); allocates
 //           nothing
+//   edgeLv(x, y, side)  an edge's level ('x,y,n' | 'x,y,w'): the higher of the two cells beside it, 0 at the least
+//           (a wall, a door and what hangs there stand on that floor: 8 px a level); allocates nothing
 // }
 import { Catalog } from './catalog.js';
 import { IslandLand } from './island-land.js';
@@ -74,6 +77,8 @@ function make({ layout, items, grid, wc = null }) {
     const i = idx(x, y);
     return i < 0 ? -1 : level[i];
   };
+  // an edge's level (x, y, side 'n' | 'w'): the higher of the two cells beside it, at the least 0 (the lawn's)
+  const edgeLv = (x, y, side) => Math.max(0, lv(x, y), side === 'n' ? lv(x, y - 1) : lv(x - 1, y));
   // 1. the cells
   for (const f of layout.floors || []) {
     const s = Math.max(1, Catalog.FLOOR_STYLES.indexOf(f.st) + 1);
@@ -158,26 +163,30 @@ function make({ layout, items, grid, wc = null }) {
     stripN = new Int16Array(N).fill(-1),
     stripW = new Int16Array(N).fill(-1);
   const same = (a, b) => walls[a].st === walls[b].st && (walls[a].c | 0) === (walls[b].c | 0);
+  // (lvAt(u, v): the level of the edge at (u, v) along the line, edgeLv)
   const runs = (side, edges, rec, at, across) => {
+    const lvAt = (u, v) => (side === 'n' ? edgeLv(u + x0, v + y0, 'n') : edgeLv(v + x0, u + y0, 'w'));
     // along: (u, v) -> cell; across(u, v): a wall across the line touches the point before cell (u, v)
     const [U, V] = side === 'n' ? [w, h] : [h, w];
     for (let v = 0; v < V; v++)
       for (let u = 0; u < U; u++) {
         const i = at(u, v);
         if (rec[i] < 0) continue;
-        const door = (edges[i] & E.DOOR) !== 0;
+        const door = (edges[i] & E.DOOR) !== 0,
+          el = lvAt(u, v);
         let n = 1;
         if (!door)
           while (u + n < U) {
             const j = at(u + n, v);
             if (rec[j] < 0 || edges[j] & E.DOOR || !same(rec[i], rec[j]) || across(u + n, v)) break;
+            if (lvAt(u + n, v) !== el) break;
             n++;
           }
         const r = walls[rec[i]],
           x = side === 'n' ? u + x0 : v + x0,
           y = side === 'n' ? v + y0 : u + y0;
         for (let k = 0; k < n; k++) (side === 'n' ? stripN : stripW)[at(u + k, v)] = strips.length;
-        strips.push({ key: `${x},${y},${side}`, side, x, y, n, k: 'wall', st: r.st, c: r.c | 0, door });
+        strips.push({ key: `${x},${y},${side}`, side, x, y, n, k: 'wall', st: r.st, c: r.c | 0, door, lv: el });
         u += n - 1;
       }
   };
@@ -325,7 +334,23 @@ function make({ layout, items, grid, wc = null }) {
     return 0;
   }
   const paths = (layout.paths || []).filter(p => p.k === 'tiles').map(({ x, y, n, st }) => ({ x, y, n, st }));
-  return { level, bld, style, colour, edgeN, edgeW, buildings, strips, rims, faces, stairs, doors, paths, ground };
+  return {
+    level,
+    bld,
+    style,
+    colour,
+    edgeN,
+    edgeW,
+    buildings,
+    strips,
+    rims,
+    faces,
+    stairs,
+    doors,
+    paths,
+    ground,
+    edgeLv,
+  };
 }
 
 export const BuildShell = { make, key, E, LIFT };

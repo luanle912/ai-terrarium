@@ -4,6 +4,7 @@
 // overlay's canvases recording every call (and any filter, shadow or read-back), on the default and on heavy().
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { loadWeb } from './web.mjs'
 import { recordScene, recordingCanvas } from './scene-oplog.mjs'
@@ -404,5 +405,22 @@ if (isMainThread) {
       seen.set(h, k)
     }
     for (const k of ['reject', 'pending', 'warn']) assert.ok(Object.values(r.palette).includes(r.mark[k]), k)
+    // GĐ3 Task 14 M3: the colours web/edit-overlay.js writes out itself (its code, not its comments) are each a
+    // palette colour with an alpha, the meaning named: TINT_OK fits, TINT_BAD refused, BOX_FILL selected; the ghost's
+    // mask (destination-in, black) shows no colour of its own
+    const src = readFileSync(new URL('../web/edit-overlay.js', import.meta.url), 'utf8')
+      .split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n')
+    const lits = [...src.matchAll(/'(#[0-9a-f]{6}[0-9a-f]{0,2}|rgba?\([^)]*\))'/gi)].map(m => m[1])
+    assert.ok(lits.length >= 3, `${lits.length} colours written out`)
+    const meaning = c => Object.keys(r.palette).filter(k => hex(r.palette[k]) === hex(c))
+    for (const c of lits) {
+      if (hex(c) === '000000') continue
+      assert.equal(meaning(c).length, 1, `${c}: one meaning (${meaning(c)})`)
+    }
+    for (const [name, k] of [['TINT_OK', 'fits'], ['TINT_BAD', 'refused'], ['BOX_FILL', 'selected']]) {
+      const m = new RegExp(name + " = '([^']+)'").exec(src)
+      assert.ok(m, name)
+      assert.deepEqual(meaning(m[1]), [k], `${name} ${m[1]} means ${k}`)
+    }
   })
 }

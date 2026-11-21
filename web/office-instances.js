@@ -12,9 +12,12 @@ import { OFFICE_PLACES as AT } from './office-places.js';
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
 // 'left' along y, 'front' the one at the foot of the restroom block, 'east' its far end). t: how far the face the
 // camera sees stands off the run (the restroom's front and east walls are seen from outside, across their thickness).
-// lift: the px its foot stands over the lawn (the office's FLOOR_Z for the shell's walls, which web/shell-paint.js
-// draws at the office's lift on every floor; the restroom block's at its own level, WC.lv: GĐ3 Task 14 carry 1).
+// lift: the px its foot stands over the lawn (a shell wall's its own floor's, strip.lv · FLOOR_Z, as
+// web/shell-paint.js draws it: GĐ3 Task 14b; the restroom block's at its own level, WC.lv: GĐ3 Task 14 carry 1).
 const wall = (id, kind, a, b, z1, face, t = 0, z0 = 0, lift = FLOOR_Z) => ({ id, kind, a, b, z0, z1, face, t, lift });
+// The lift of what stands on the edge 'x,y,side' of the current scene's shell: its floor's (edgeLv: the higher cell
+// beside it), FLOOR_Z raised, 0 flat or on the lawn.
+const liftAt = (x, y, side) => (SceneLayout.shellOf(currentScene()).edgeLv(x, y, side) >= 1 ? FLOOR_Z : 0);
 // The lists below are worked out from the scene adopted (web/office-scene.js) by place(), at load and again in
 // SceneHooks.onBuilt, so an importer's live binding always reads the current scene's.
 export let WALLS, EXIT, DOORS, WINDOWS, POTS, CLOCK, SHELF, KENNELS;
@@ -28,8 +31,9 @@ export const shelfOf = (id, x, y) => ({
   face: 'back',
   z: x + y,
 });
-// The shell's walls (its strips of kind 'wall', doors among them) as lines: the strips that follow on along one row
-// (seen from the front: 'back') or one column ('left'); the first of each today's office.back and office.left.
+// The shell's walls (its strips of kind 'wall', doors among them) as lines: the strips of one level that follow on
+// along one row (seen from the front: 'back') or one column ('left'); the first of each today's office.back and
+// office.left.
 function shellWalls() {
   const lines = [];
   let L = null;
@@ -39,17 +43,17 @@ function shellWalls() {
       continue;
     }
     const n = s.side === 'n';
-    if (L && L.n === n && (n ? L.b[1] === s.y && L.b[0] === s.x : L.b[0] === s.x && L.b[1] === s.y)) {
+    if (L && L.n === n && L.lv === s.lv && (n ? L.b[1] === s.y && L.b[0] === s.x : L.b[0] === s.x && L.b[1] === s.y)) {
       L.b = n ? [s.x + s.n, s.y] : [s.x, s.y + s.n];
       continue;
     }
-    lines.push((L = { n, a: [s.x, s.y], b: n ? [s.x + s.n, s.y] : [s.x, s.y + s.n] }));
+    lines.push((L = { n, lv: s.lv, a: [s.x, s.y], b: n ? [s.x + s.n, s.y] : [s.x, s.y + s.n] }));
   }
   const count = { true: 0, false: 0 };
   return lines.map(l => {
     const k = count[l.n]++,
       id = (l.n ? 'office.back' : 'office.left') + (k ? '.' + k : '');
-    return wall(id, 'outer', l.a, l.b, WALL + 3, l.n ? 'back' : 'left');
+    return wall(id, 'outer', l.a, l.b, WALL + 3, l.n ? 'back' : 'left', 0, 0, (l.lv >= 1 ? 1 : 0) * FLOOR_Z);
   });
 }
 function place() {
@@ -95,9 +99,10 @@ function place() {
   // and the wall's; a kennel's is its house's cell (the gable's spot is the kennel's own,
   // web/office-draw-doghouse.js).
   EXIT = { kit: [...AT.exit] };
-  // (lift as a wall's: the px over the lawn its `at` z counts from; a kennel's door is the kennel's, on the lawn)
+  // (lift as a wall's: the px over the lawn its `at` z counts from, the EXIT's its edge's floor's; a kennel's door is
+  // the kennel's, on the lawn)
   DOORS = [
-    { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24], lift: FLOOR_Z },
+    { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24], lift: liftAt(0, 7, 'w') },
     ...WC.doors.map(d => ({
       id: 'door.wc.' + d.room,
       kind: 'wc',
@@ -110,12 +115,13 @@ function place() {
   Object.freeze(DOORS);
 
   // The windows: the scene's wall.window items on a back wall ('x,y,n'), x where the piece starts along it (its edge's
-  // x + u), y the wall's line, in the items' order (the default's are OFFICE_PLACES.windows).
+  // x + u), y the wall's line, lift its wall's (liftAt), in the items' order (the default's are
+  // OFFICE_PLACES.windows).
   const hung = d => (currentScene().items || []).filter(p => p.def.id === d && !p.it.hide && p.it.at);
   WINDOWS = hung('wall.window')
     .map(({ it }) => [...it.at.split(','), it.u || 0])
     .filter(e => e[2] === 'n')
-    .map(([x, y, , u], i) => ({ id: 'window.' + i, x: +x + u, y: +y }));
+    .map(([x, y, , u], i) => ({ id: 'window.' + i, x: +x + u, y: +y, lift: liftAt(+x, +y, 'n') }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
   POTS = (currentScene().items || [])
@@ -125,8 +131,8 @@ function place() {
   // corridor between the zones (a free-standing box on the back wall; the scene's shelf items, each where it stands)
   // and the round clock on the left wall. The kit's own bookshelf and wall-decor clock are catalogue pieces, not
   // instances.
-  // The clocks: the scene's clock items, each at its point u along its edge, the middle of its mount (def.mount) up;
-  // the first is today's clock.left.
+  // The clocks: the scene's clock items, each at its point u along its edge, the middle of its mount (def.mount) up
+  // from its wall's floor (lift: liftAt); the first is today's clock.left.
   CLOCK = hung('clock').map(({ it, def }, i) => {
     const [x, y, side] = it.at.split(','),
       u = it.u || 0,
@@ -136,6 +142,7 @@ function place() {
       at: [n ? +x + u : +x, n ? +y : +y + u, (def.mount[0] + def.mount[1]) / 2],
       size: [16, 18],
       face: n ? 'back' : 'left',
+      lift: liftAt(+x, +y, side),
     };
   });
   SHELF = (currentScene().items || [])

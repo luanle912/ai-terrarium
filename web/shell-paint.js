@@ -23,13 +23,14 @@
 //       while there is no image (C23). G carries what the frame drew with: built, bake, k, own, depts, lined (the
 //       image's theme outlines the cells)
 //   ShellPaint.plan(built)  what all of them draw from, laid out once per Built (every point made then): nothing per
-//       frame
+//       frame. A line, a run, a door and a hung piece are laid out on their own floor (the strip's lv, the edge's
+//       built.shell.edgeLv: P raised, PG flat; GĐ3 Task 14b), so a kept list records them there
 import { BuildArt } from './build-art.js';
 import { DrawList } from './draw-list.js';
 import { WALL_BAND } from './decor-kit.js';
 import { OfficeDecor as OD } from './office-decor.js';
 import { doorBack } from './decor-wall.js';
-import { FLOOR_Z, OX, OY, P, TW } from './office-scene.js';
+import { FLOOR_Z, OX, OY, P, PG, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { painted } from './office-draw-paint.js';
 import { snowTones } from './office-draw-winter.js';
@@ -62,6 +63,10 @@ let B0 = 0,
 const on = (a, b) => b > B0 - M && a < B1 + M;
 
 // ---- the plan ----
+// The projection a wall, a door or a hung piece is laid out in: its own floor's (GĐ3 Task 14b): a raised floor's the
+// office's P (FLOOR_Z up), a flat one's and the lawn's PG. Chosen once a plan (one of the two functions, kept on the
+// line, run or piece): nothing per frame.
+const projOf = lv => (lv >= 1 ? P : PG);
 // The white lines: runs of strips of today's outer wall look (kind wall, white, no colour) along one row or column.
 const plain = s => s.st === 'white' && !s.c;
 // (each strip's line or run in segOf, by the strip)
@@ -78,7 +83,7 @@ function linesOf(strips, segOf) {
       continue;
     }
     const n = s.side === 'n';
-    if (L && L.n === n && (n ? L.y === s.y && L.x1 === s.x : L.x === s.x && L.y1 === s.y)) {
+    if (L && L.n === n && L.lv === s.lv && (n ? L.y === s.y && L.x1 === s.x : L.x === s.x && L.y1 === s.y)) {
       if (n) L.x1 += s.n;
       else L.y1 += s.n;
       L.end = s.end1;
@@ -88,7 +93,7 @@ function linesOf(strips, segOf) {
     lines.push(
       (L = {
         ...{ n, x: s.x, y: s.y, x1: s.x + (n ? s.n : 0), y1: s.y + (n ? 0 : s.n) },
-        ...{ mitre: n && s.cap0 === 'mitre', end: s.end1, strips: [s] },
+        ...{ mitre: n && s.cap0 === 'mitre', end: s.end1, strips: [s], lv: s.lv, Q: projOf(s.lv) },
       }),
     );
   }
@@ -99,14 +104,14 @@ function linesOf(strips, segOf) {
   return { lines: laid, other };
 }
 function layLine(l) {
-  const { n, x, y, x1, y1, mitre, end } = l,
+  const { n, x, y, x1, y1, mitre, Q } = l,
     face = (z0, z1) =>
       n
-        ? [P(x, y, z0), P(x1, y, z0), P(x1, y, z1), P(x, y, z1)]
-        : [P(x, y, z0), P(x, y1, z0), P(x, y1, z1), P(x, y, z1)];
+        ? [Q(x, y, z0), Q(x1, y, z0), Q(x1, y, z1), Q(x, y, z1)]
+        : [Q(x, y, z0), Q(x, y1, z0), Q(x, y1, z1), Q(x, y, z1)];
   const cap = n
-    ? [P(mitre ? x - WT : x, y - WT, ZT), P(x1, y - WT, ZT), P(x1, y, ZT), P(x, y, ZT)]
-    : [P(x - WT, mitre ? y - WT : y, ZT), P(x, y, ZT), P(x, y1, ZT), P(x - WT, y1, ZT)];
+    ? [Q(mitre ? x - WT : x, y - WT, ZT), Q(x1, y - WT, ZT), Q(x1, y, ZT), Q(x, y, ZT)]
+    : [Q(x - WT, mitre ? y - WT : y, ZT), Q(x, y, ZT), Q(x, y1, ZT), Q(x - WT, y1, ZT)];
   return {
     ...l,
     // the columns: of the line and its cap, of its cut end, of its snow
@@ -118,8 +123,8 @@ function layLine(l) {
     foot: face(0, 4),
     cap,
     endPts: n
-      ? [P(x1, y - WT, 0), P(x1, y, 0), P(x1, y, ZT), P(x1, y - WT, ZT)]
-      : [P(x - WT, y1, 0), P(x, y1, 0), P(x, y1, ZT), P(x - WT, y1, ZT)],
+      ? [Q(x1, y - WT, 0), Q(x1, y, 0), Q(x1, y, ZT), Q(x1, y - WT, ZT)]
+      : [Q(x - WT, y1, 0), Q(x, y1, 0), Q(x, y1, ZT), Q(x - WT, y1, ZT)],
     snow: { d: 0, a: null, b: null },
   };
 }
@@ -163,32 +168,34 @@ function setsOf(p, segOf) {
 function snowOf(L, d) {
   const S = L.snow;
   if (S.d === d) return S;
-  const { n, x, y, x1, y1, mitre } = L,
+  const { n, x, y, x1, y1, mitre, Q } = L,
     z = ZT;
   if (n) {
     const a0 = mitre ? x - WT : x;
-    S.a = [P(a0, y, z), P(x1, y, z), P(x1, y, z + d), P(a0, y, z + d)];
-    S.b = [P(a0, y - WT, z + d), P(x1, y - WT, z + d), P(x1, y, z + d), P(a0, y, z + d)];
+    S.a = [Q(a0, y, z), Q(x1, y, z), Q(x1, y, z + d), Q(a0, y, z + d)];
+    S.b = [Q(a0, y - WT, z + d), Q(x1, y - WT, z + d), Q(x1, y, z + d), Q(a0, y, z + d)];
   } else {
-    S.a = [P(x, y, z), P(x, y1, z), P(x, y1, z + d), P(x, y, z + d)];
-    S.b = [P(x - WT, y, z + d), P(x, y, z + d), P(x, y1, z + d), P(x - WT, y1, z + d)];
+    S.a = [Q(x, y, z), Q(x, y1, z), Q(x, y1, z + d), Q(x, y, z + d)];
+    S.b = [Q(x - WT, y, z + d), Q(x, y, z + d), Q(x, y1, z + d), Q(x - WT, y1, z + d)];
   }
   S.d = d;
   return S;
 }
-// a strip of another look: BuildArt.wallRun over it, its columns, its foot (for hide)
+// a strip of another look: BuildArt.wallRun over it (in Q, its floor's projection), its columns, its foot (for hide)
 function layRun(s) {
   const n = s.side === 'n',
     [x, y] = [s.x, s.y],
     x1 = n ? x + s.n : x,
-    y1 = n ? y : y + s.n;
+    y1 = n ? y : y + s.n,
+    Q = projOf(s.lv);
   return {
     kind: 'run',
     kept: null,
     s,
+    Q,
     ...{ n, x, y, x1, y1 },
     cols: n ? [x - y - WT, x1 - y + WT] : [x - y1 - WT, x - y],
-    foot: n ? [P(x, y, 0), P(x1, y, 0), P(x1, y, 4), P(x, y, 4)] : [P(x, y, 0), P(x, y1, 0), P(x, y1, 4), P(x, y, 4)],
+    foot: n ? [Q(x, y, 0), Q(x1, y, 0), Q(x1, y, 4), Q(x, y, 4)] : [Q(x, y, 0), Q(x, y1, 0), Q(x, y1, 4), Q(x, y, 4)],
   };
 }
 
@@ -222,9 +229,11 @@ function layHung(p, built) {
     // the point u along the edge, its column
     px = n ? x + u : x,
     py = n ? y : y + u,
-    c = px - py;
+    c = px - py,
+    // its wall's floor: the projection it is laid out in (projOf)
+    Q = projOf(built.shell.edgeLv(x, y, side));
   if (d === 'wall.window' || d === 'clock' || d === 'wall.decor') {
-    const o = painted(p, built.byId);
+    const o = painted(p, built.byId, undefined, built.shell);
     if (!o) return null;
     const cols =
       d === 'clock'
@@ -238,16 +247,16 @@ function layHung(p, built) {
             : [c - 2.8, c - 0.2];
     return { d, kind: 'painted', o, cols };
   }
-  if (d === 'wall.window-wide') return { d, kind: 'wide', at: it.at, n: 4, cols: n ? [c, c + 4] : [c - 4, c] };
-  if (d === 'wall.window-small') return { d, kind: 'wide', at: it.at, n: 1, cols: n ? [c, c + 1] : [c - 1, c] };
+  if (d === 'wall.window-wide') return { d, kind: 'wide', at: it.at, Q, n: 4, cols: n ? [c, c + 4] : [c - 4, c] };
+  if (d === 'wall.window-small') return { d, kind: 'wide', at: it.at, Q, n: 1, cols: n ? [c, c + 1] : [c - 1, c] };
   if (d === 'usage-board') {
     const w = OD.BW / TW,
-      at = n ? P(px + 4.9 - w, py, 50) : P(px, py + 4.9, 50),
+      at = n ? Q(px + 4.9 - w, py, 50) : Q(px, py + 4.9, 50),
       b = n ? c + 4.9 - w : c - 4.9;
     return { d, kind: 'board', at, dir: n ? 'back' : 'left', cols: [b, b + M + w - 0.2] };
   }
-  if (d === 'wall.ledges') return { d, kind: 'ledges', list: ledgesOf(P, x, y, side, u), cols: null };
-  if (d === 'wall.books') return { d, kind: 'books', books: booksOf(P, x, y, side, u), cols: null };
+  if (d === 'wall.ledges') return { d, kind: 'ledges', list: ledgesOf(Q, x, y, side, u), cols: null };
+  if (d === 'wall.books') return { d, kind: 'books', books: booksOf(Q, x, y, side, u), cols: null };
   if (d === 'door.exit') {
     // the kit stands half the door's length (its def's size along the wall) back from its edge (web/decor-wall.js
     // draws the leaf off the kit: today's 1.5, OFFICE_PLACES.exitLeaf)
@@ -258,16 +267,16 @@ function layHung(p, built) {
       d,
       kind: 'exit',
       n,
-      at: P(kx, ky),
+      at: Q(kx, ky),
       kit: null,
       ctx: null,
       cols: n ? [k + 0.5, k + 2.4] : [k - 2.4, k - 0.5],
     };
   }
   if (d === 'door.plain' || d === 'door.glass')
-    return { d, kind: 'door', at: it.at, style: d.slice(5), cols: n ? [x - y, x - y + 1] : [x - y - 1, x - y] };
+    return { d, kind: 'door', at: it.at, Q, style: d.slice(5), cols: n ? [x - y, x - y + 1] : [x - y - 1, x - y] };
   // a hung piece of a later definition: its painter, over its footprint's length
-  const o = painted(p, built.byId),
+  const o = painted(p, built.byId, undefined, built.shell),
     len = n ? def.size[0] : def.size[1];
   return o ? { d, kind: 'painted', o, cols: n ? [c, c + len] : [c - len, c] } : null;
 }
@@ -397,8 +406,8 @@ function art(G, host, piece) {
   const { ctx, th } = G;
   if (piece.kind === 'painted') piece.o.draw(G, host);
   else if (piece.kind === 'board') OD.drawUsageBoard(ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
-  else if (piece.kind === 'wide') BuildArt.window(ctx, P, piece.at, piece.n, th);
-  else if (piece.kind === 'door') BuildArt.door(ctx, P, piece.at, piece.style, th);
+  else if (piece.kind === 'wide') BuildArt.window(ctx, piece.Q, piece.at, piece.n, th);
+  else if (piece.kind === 'door') BuildArt.door(ctx, piece.Q, piece.at, piece.style, th);
   else if (piece.kind === 'exit') {
     // the kit made once per canvas (OfficeDecor.kit at today's point)
     if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.kit(ctx, piece.at[0], piece.at[1]));
@@ -406,7 +415,7 @@ function art(G, host, piece) {
   } else if (piece.kind === 'run') {
     RUN_O.c = piece.s.c;
     RUN_O.snow = host.snowShown || 0;
-    BuildArt.wallRun(ctx, P, piece.s.key, piece.s.n, piece.s.k, piece.s.st, th, RUN_O);
+    BuildArt.wallRun(ctx, piece.Q, piece.s.key, piece.s.n, piece.s.k, piece.s.st, th, RUN_O);
   }
 }
 function hungPiece(G, host, piece) {

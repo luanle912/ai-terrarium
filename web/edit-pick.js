@@ -162,21 +162,31 @@ const PICK = new WeakMap(),
 const fixedOf = def => (Catalog.placeable(def) && (def.movable || def.event) ? 0 : 1);
 // The box an item is picked by: its footprint (nudge along) from its base up def.height, as drawn. A piece hung on a
 // wall (layer mount; its node a line along its strip) is drawn high on the wall, standing a little off it: half a cell
-// deep, from 0.6 of its height to 4 px over it (the wall cabinet's sprite runs 38-51.5 px, the neon sign's 32.5-58). A
+// deep, from 0.6 of its height to 4 px over it (the wall cabinet's sprite runs 38-51.5 px, the neon sign's 32.5-58),
+// and over the band its def.mount says it takes, 4 px over that too (the clock's face, 33-51, is above 0.6 of its
+// 18; GĐ3 Task 14b: a box holds the art it picks). A
 // ceiling piece (the pendant) is picked by its shade only, round light.z (else just under its height), so it does not
-// cover what stands under it.
-function boxOf(B, o, n, p, raised, FZ) {
+// cover what stands under it. A hung piece's base is its wall's floor (shell.edgeLv: the higher cell beside its edge,
+// as ShellPaint draws it, GĐ3 Task 14b), not the cell its node starts at (on a south or east wall, the lawn).
+function boxOf(B, o, n, p, raised, FZ, shell) {
   const { it, def } = p,
     nx = it.nudge ? it.nudge[0] : 0,
     ny = it.nudge ? it.nudge[1] : 0,
-    floor = raised(Math.floor(n.x0), Math.floor(n.y0)) ? FZ : 0;
+    floor =
+      def.layer === 'mount' && typeof it.at === 'string' && shell && shell.edgeLv
+        ? wallLift(shell, it.at, FZ)
+        : raised(Math.floor(n.x0), Math.floor(n.y0))
+          ? FZ
+          : 0;
   let [x0, y0, x1, y1] = [n.x0 + nx, n.y0 + ny, n.x1 + nx, n.y1 + ny],
     z0 = floor,
     h = def.height;
   if (def.layer === 'mount') {
     if (y0 === y1) y1 += 0.5;
     if (x0 === x1) x1 += 0.5;
-    [z0, h] = [floor + def.height * 0.6, def.height * 0.4 + 4];
+    const m0 = def.mount ? Math.min(def.mount[0], def.height * 0.6) : def.height * 0.6,
+      m1 = def.mount ? Math.max(def.mount[1], def.height) : def.height;
+    [z0, h] = [floor + m0, m1 + 4 - m0];
   } else if (def.layer === 'ceiling') [z0, h] = [floor + (def.light ? def.light.z - 8 : def.height - 12), 12];
   else if (def.layer === 'top') {
     // a top piece stands on its host's top (web/office-draw-paint.js: surface.z, else its height); its art (the
@@ -195,6 +205,12 @@ function boxOf(B, o, n, p, raised, FZ) {
   B[o + 6] = def.layer === 'mount' || def.layer === 'ceiling' ? 0 : def.overhang || 0;
   B[o + 7] = fixedOf(def);
 }
+// the lift of a wall's edge 'x,y,side' (FZ on a raised floor, else 0)
+function wallLift(shell, at, FZ) {
+  const a = at.indexOf(','),
+    b = at.indexOf(',', a + 1);
+  return shell.edgeLv(+at.slice(0, a), +at.slice(a + 1, b), at.slice(b + 1)) >= 1 ? FZ : 0;
+}
 function pickOf(built) {
   let c = PICK.get(built);
   if (c) return c;
@@ -209,7 +225,7 @@ function pickOf(built) {
     const p = n.ref;
     if (!p || !p.it || !p.def || (n.kind !== 'item' && n.kind !== 'part')) return (B[i * STRIDE + 4] = NaN);
     drawn.add(p.it.id);
-    boxOf(B, i * STRIDE, n, p, raised, FZ);
+    boxOf(B, i * STRIDE, n, p, raised, FZ, built.shell);
     if (!at.has(p.it.id)) at.set(p.it.id, [B, i * STRIDE]);
     else (many.get(p.it.id) || many.set(p.it.id, [at.get(p.it.id)[1]]).get(p.it.id)).push(i * STRIDE);
   });
