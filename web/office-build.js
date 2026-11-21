@@ -34,6 +34,7 @@
 // Cost: entering builds the document once (none when the scene shown is the user's own document's build) and bakes
 // the overlay's grid once; a pointer move is two picks and a reduce (no build); an edit builds once and adopts it.
 import { EditState } from './edit-state.js';
+import { EditCommit } from './edit-commit.js';
 import { EditPick } from './edit-pick.js';
 import { EditOverlay } from './edit-overlay.js';
 import { LayoutEqual } from './layout-equal.js';
@@ -61,14 +62,18 @@ const reachOf = b => {
 };
 // The builder's rebuild (EditState): the draft built as the user's own (Done saves it so), with the events now,
 // reusing the land of the build before; known to SceneLayout (its grid and draw order) without being taken.
+// A shell edit (carry) has the zones' projects carried over it before the build is shown or checked (EditCommit).
 function rebuilder(events) {
-  return (doc, prev) => {
+  return (doc, prev, { carry = false } = {}) => {
     const cur = SceneLayout.built();
-    const built =
-      !prev && cur && doc === SceneLayout.doc() && SceneLayout.own() && cur.legacy === currentScene()
-        ? cur
-        : SceneLayout.preview(LayoutBuild.build(doc, { events, own: true, prev: prev ? prev.built : null }), doc);
-    return { built, issues: LayoutRules.check(doc, built, { before: prev ? reachOf(prev.built) : null }) };
+    let built;
+    if (!prev && cur && doc === SceneLayout.doc() && SceneLayout.own() && cur.legacy === currentScene()) built = cur;
+    else {
+      built = LayoutBuild.build(doc, { events, own: true, prev: prev ? prev.built : null });
+      if (carry && prev) ({ doc, built } = EditCommit.carried(doc, prev.built, built));
+      SceneLayout.preview(built, doc);
+    }
+    return { built, doc, issues: LayoutRules.check(doc, built, { before: prev ? reachOf(prev.built) : null }) };
   };
 }
 

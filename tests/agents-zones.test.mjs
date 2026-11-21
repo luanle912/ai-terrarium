@@ -16,7 +16,7 @@ const env = { ...process.env }
 delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // people at the start (seated, the sim's), and how many steps (the stand case runs 600 frames past its step 101)
-const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0] }
+const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0] }
 const results = Object.fromEntries(Object.entries(SETUP).map(([kase, [agents, steps]]) => [kase, (async () => {
   const scene = { at: AT, agents, seed: SEED, sleigh: false, ...(steps ? { steps } : {}) }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
@@ -133,4 +133,17 @@ test('built.entries: one flood per door, cheap on town() (median of 20)', () => 
   }
   t.sort((p, q) => p - q)
   assert.ok(t[10] < 2, `entries ${t[10].toFixed(3)} ms`)
+})
+
+test('building: a wall splitting a zone carries its project; the page paints and checks that one (I1)', async () => {
+  const c = (await results.carry).carry
+  assert.equal(c.builds, 1, 'one build for the stroke')
+  assert.equal(c.past, 1)
+  assert.ok(c.seeds.some(z => z.project === 'p1'), JSON.stringify(c.seeds))
+  assert.deepEqual(c.editor, c.fresh, 'the editor: a fresh build of the carried document')
+  assert.deepEqual(c.painted, c.fresh, 'painted (floor tint, zone signs): the carried projects')
+  assert.deepEqual(c.owners, c.fresh, 'colOwners: the carried projects')
+  assert.deepEqual(c.fresh, ['p1', null, null, 'p2', 'p3'], 'A split: p1 on its larger half')
+  assert.equal(c.sign, 'P1', "the sign in p1's half says its name")
+  assert.deepEqual(c.issues, c.freshIssues, 'the issues: the carried document\'s')
 })

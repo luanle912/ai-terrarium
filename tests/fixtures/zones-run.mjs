@@ -110,6 +110,38 @@ const CASES = {
       }
     },
   },
+  // building on the town: a wall across A's west zone (14,-4,n x 7, a one-edge gap left: the gap rule) splits it;
+  // the projects carried over the stroke are what the page paints (SceneLayout.paintOf: floor tint, zone signs),
+  // colOwners and the issues read; one build
+  carry: {
+    before: () => use({ ...town(), items: [...town().items, { id: 'sign.A1', d: 'sign.zone', x: 15, y: -7 }] }),
+    at(o) {
+      const { LayoutBuild } = loadWeb('layout-build'), { LayoutRules } = loadWeb('layout-rules')
+      const { zoneSignOf } = loadWeb('office-draw-paint')
+      o.buildOpen(null, 1)
+      const build = LayoutBuild.build
+      let builds = 0
+      LayoutBuild.build = (...args) => (builds++, build(...args))
+      const edge = { e: '14,-4,n', side: 'n', x: 14, y: -4 }
+      o.buildDo({ type: 'tool', tool: 'wall' })
+      o.buildDo({ type: 'down', tile: { x: 14, y: -4, z: 8 }, edge })
+      o.buildDo({ type: 'move', tile: { x: 20, y: -4, z: 8 }, edge: null })
+      o.buildDo({ type: 'up' })
+      LayoutBuild.build = build
+      const s = o.edit, work = B => B.zones.filter(z => z.work).map(z => z.project ?? null)
+      const fresh = LayoutBuild.build(s.draft, { own: true })
+      const sign = { inst: { x: 15, y: -7, text: '' } }
+      zoneSignOf(sign)
+      out.carry = {
+        ...{ builds, past: s.past.length, seeds: s.draft.zones, status: s.status },
+        editor: work(s.built), painted: work(SL().paintOf(S().currentScene())), fresh: work(fresh),
+        owners: [...o.colOwners()], sign: sign.inst.text,
+        issues: s.issues.map(q => q.code + '|' + q.id).sort(),
+        freshIssues: LayoutRules.check(s.draft, fresh).map(q => q.code + '|' + q.id).sort(),
+      }
+      o.buildStop()
+    },
+  },
   // 20 people with no desk stand and work; 600 frames on, standGoal has made nothing new (C17)
   stand: {
     before: () => use(noDesks()),

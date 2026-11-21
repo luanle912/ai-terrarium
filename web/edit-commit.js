@@ -5,9 +5,12 @@
 //                     CAP kept), empties future, calls rebuild once, dirty true. One whose result the rules reject (an
 //                     issue of class reject that the draft before did not have) is not taken: draft, built and
 //                     history stay, status says why; an OpError is status too. One that changes nothing is no command.
-//                     carry: a shell edit (a floor, a wall, a door): the zones' projects carried over it
-//                     (LayoutOps.carryZones from the build before to the new one) and set again on the new build's
-//                     zones (BuildZones.assign; nothing built twice)
+//                     carry: a shell edit (a floor, a wall, a door): the zones' projects carried over it. The
+//                     rebuild is asked rebuild(doc, s, { carry }) and does it (the page: carried() between the build
+//                     and SceneLayout.preview and the rules, so what is painted and checked is the carried
+//                     document), answering { built, issues, doc } with the carried doc; one that answers no doc (a
+//                     test's fake) is carried here. Built once either way
+//   EditCommit.carried(doc, before, built) -> { doc, built }  that carry (below)
 //   EditCommit.firstReject(issues, group)  the first issue of class reject, an overlap with the group being moved left
 //                     out (it moves too); null for none
 import { LayoutOps } from './layout-ops.js';
@@ -35,17 +38,16 @@ function commit(s, op, selAfter = () => s.sel, carry = false) {
   }
   let doc = out && out.doc ? out.doc : out;
   if (doc === s.draft) return s.drag ? { ...s, drag: null } : s;
-  let r = s.rebuild(doc, s);
+  let r = s.rebuild(doc, s, { carry });
+  // a rebuild that does not carry (a test's fake): carried here, the build's zones set again
+  if (r.doc) doc = r.doc;
+  else if (carry) {
+    const c = carried(doc, s.built, r.built);
+    if (c.doc !== doc) (doc = c.doc), (r = { ...r, built: c.built });
+  }
   const had = new Set(s.issues.filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id)),
     bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
   if (bad) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
-  if (carry && s.built.zones && r.built.zones) {
-    const kept = LayoutOps.carryZones(doc, s.built.zones, r.built.zones);
-    if (kept !== doc) {
-      doc = kept;
-      r = { ...r, built: { ...r.built, zones: BuildZones.assign(r.built.zones, doc.zones || []) } };
-    }
-  }
   const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
   past.push({ draft: s.draft, sel: s.sel });
   return {
@@ -55,4 +57,15 @@ function commit(s, op, selAfter = () => s.sel, carry = false) {
   };
 }
 
-export const EditCommit = { commit, firstReject, CAP };
+// The zones' projects carried over an edit (LayoutOps.carryZones, before: the build before it, built: the edit's):
+// { doc, built }, built a copy with its zones and zoneIssues set again by the carried seeds (BuildZones.reseed: no
+// flood, no build); the same doc and built when nothing moved.
+function carried(doc, before, built) {
+  if (!before || !before.zones || !built || !built.zones) return { doc, built };
+  const next = LayoutOps.carryZones(doc, before.zones, built.zones);
+  if (next === doc) return { doc, built };
+  const z = BuildZones.reseed(built.zones, next.zones || []);
+  return { doc: next, built: { ...built, zones: z.zones, zoneIssues: z.issues } };
+}
+
+export const EditCommit = { commit, carried, firstReject, CAP };

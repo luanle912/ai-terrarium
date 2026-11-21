@@ -22,6 +22,7 @@
 //     runs (y, xa, xb) each row's runs of cells (xb past the last), wood every cell 'wood-light'
 //   BuildZones.assign(zones, seeds) -> Zone[]  a shallow copy of each zone with the projects of `seeds` set again
 //     (nothing flooded again; for carryZones)
+//   BuildZones.reseed(zones, seeds) -> { zones, issues }: the same, with the zone.seed issues make() would give
 //   BuildZones.legacy({ zones, cellZone, work }, shell, grid) -> { ZONES, cellZone, SEGS, box }: today's
 //     names for the readers not moved yet: ZONES the work zones' { zx, zy }; cellZone a work zone's index, ZONES.length
 //     (the pantry) in a zone with no desk whose floor is not all wood-light (today's pantry: its tiles and planks),
@@ -222,11 +223,11 @@ function inRuns(zones, cell) {
   return -1;
 }
 
-function assign(zones, seeds) {
+function reseed(zones, seeds) {
   const out = zones.map(z => ({ ...z, project: null }));
-  seedInto(out, seeds, cell => inRuns(out, cell));
-  return out;
+  return { zones: out, issues: seedInto(out, seeds, cell => inRuns(out, cell)) };
 }
+const assign = (zones, seeds) => reseed(zones, seeds).zones;
 
 function legacy({ zones, cellZone, work }, shell, grid) {
   const { x0, y0, w, h } = grid,
@@ -257,4 +258,4 @@ function legacy({ zones, cellZone, work }, shell, grid) {
   return { ZONES, cellZone: cells, SEGS, box: { x0, y0, w, h } };
 }
 
-export const BuildZones = { make, assign, legacy, GAP };
+export const BuildZones = { make, assign, reseed, legacy, GAP };

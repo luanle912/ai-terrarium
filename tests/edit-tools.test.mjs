@@ -423,3 +423,19 @@ test('carry 4: a floor drop on town() costs its rows (≤ 4 ms with no build); t
   assert.equal(LayoutRuns.canonical(odd.floors), false)
   assert.deepEqual(LayoutOps.eraseFloor(odd, [0, 1, 1, 2]).floors, [{ y: 0, x: 0, n: 4, st: 'tile', lv: 0 }])
 })
+
+test('a stroke asks the rebuild to carry the zones; the document it answers is the draft (I1)', () => {
+  const seen = []
+  const rb = (doc, prev, opts = {}) => {
+    seen.push(!!opts.carry)
+    return prev ? { built: TB, issues: [], doc: { ...doc, zones: [] } } : { built: TB, issues: [] }
+  }
+  const [x, y] = freeLawn(2, 2)
+  const s = run(start(rb), { type: 'tool', tool: 'floor' }, { type: 'down', tile: T(x, y) }, { type: 'up' })
+  assert.deepEqual(seen, [false, true])
+  assert.deepEqual(s.draft.zones, [], "the rebuild's carried document")
+  assert.equal(s.past.length, 1)
+  // undo builds with no carry
+  run(s, { type: 'undo' })
+  assert.deepEqual(seen, [false, true, false])
+})
