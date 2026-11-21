@@ -3,8 +3,10 @@
 // names and the floor's light drawn over it each frame, the walls a strip at a time, the rims stamped back from the
 // image. Here:
 //   (a) 600 frames in a row of heavy() and town(): nothing ShellPaint runs (it and what it calls) allocates: the heap's
-//       sampling profiler (every allocation, collected or not) finds no site under a ShellPaint frame that makes an
-//       array, object, closure or string frame after frame (a number the engine boxes aside); no getImageData
+//       sampling profiler (every allocation, collected or not; inlining off) finds no site under a ShellPaint frame
+//       that makes an array, object, closure or string frame after frame (a number the engine boxes aside), the snow
+//       building through December's frames; no getImageData. The kept lists (web/draw-list.js): the usage board's
+//       blink still shows, and the snow building records a list again only when its depth steps
 //   (b) the default's canvas calls per frame are fewer than GĐ2's (tools/README.md), town()'s than with Task 6's
 //   (c) the shell moved: the default office (floor, walls, what hangs, what stands on the floor) moved by (+2, +1)
 //       draws its walls, rims and items exactly as before, (+16, +24) px over
@@ -87,6 +89,10 @@ function page(doc, at, agents, scene = null) {
 
 async function allocJob(arg) {
   const { which, at } = arg
+  // no inlining: a function inlined into another would have its allocations put on its caller's frame (so a site of
+  // ShellPaint's own is told from the art's it calls; both are held below)
+  v8.setFlagsFromString('--no-turbo-inlining')
+  v8.setFlagsFromString('--no-maglev-inlining')
   const fx = which === 'town' ? await import('../tools/fixtures/town-layout.js') : await import('../tools/fixtures/heavy-layout.js')
   const seen = { getImageData: 0 }
   const { o, clock } = page(fx[which](), at, 16, quietCanvas(0, 0, seen))
@@ -113,8 +119,12 @@ async function allocJob(arg) {
   const w = o.walkState,
     { S, draw } = w,
     G = w.G
+  // in December the snow builds through the measured frames (within one step of its depth: what the art reads)
+  const snowy = at.slice(5, 7) === '12'
+  let snow = 0.25
   const shellFrame = () => {
     G.t = t
+    o.snowShown = snowy ? snow : 0
     o.shellFlat(G)
     for (let i = 0; i < draw.nodes.length; i++)
       if (S.kind[i] === NODE_DRAW.WALL) o.shellStrip(G, draw.nodes[i].ref, S.band[i * 2], S.band[i * 2 + 1])
@@ -129,7 +139,7 @@ async function allocJob(arg) {
     includeObjectsCollectedByMajorGC: true,
     includeObjectsCollectedByMinorGC: true,
   })
-  for (let i = 0; i < FRAMES; i++) (clock.tick(50), (t += 0.05), shellFrame())
+  for (let i = 0; i < FRAMES; i++) (clock.tick(50), (t += 0.05), (snow = 0.25 + (0.19 * i) / FRAMES), shellFrame())
   const { profile } = await s.post('HeapProfiler.stopSampling')
   s.disconnect()
   // ShellPaint's own allocations: in its frames, and the built-ins they call straight (a for-of's iterator, a
@@ -332,9 +342,60 @@ function rockJob() {
   return { floor: [floor[0] ?? -1, floor.at(-1) ?? -1], rock: [rock[0] ?? -1, rock.at(-1) ?? -1] }
 }
 
+// The usage board at a share: its strips' calls at t = 0 and t = 0.25 (the last lit segment blinks at 4 Hz from 90 %).
+function boardJob({ pct }) {
+  const { o } = page(null, '2026-07-20T12:00:00', 0)
+  const { DrawList } = loadWeb('draw-list'),
+    { NODE_DRAW } = loadWeb('office-draw-static')
+  o.usagePlan = true
+  o.usage = [{ kind: 'five_hour', pct, resets: new Date(Date.now() + 3600e3).toISOString() }]
+  const w = o.walkState,
+    { S, draw } = w,
+    G = w.G,
+    real = G.ctx,
+    rec = DrawList.recorder()
+  const at = t => {
+    const list = []
+    G.t = t
+    G.ctx = rec.start(list, real)
+    for (let i = 0; i < draw.nodes.length; i++)
+      if (S.kind[i] === NODE_DRAW.WALL) o.shellStrip(G, draw.nodes[i].ref, S.band[i * 2], S.band[i * 2 + 1])
+    G.ctx = real
+    return list.map(c => JSON.stringify(c))
+  }
+  // (the calls of t = 0.25 not at t = 0: the EXIT sign blinks at 4 Hz too, at any share)
+  const a = at(0),
+    b = at(0.25),
+    a2 = at(0),
+    only = (x, y) => x.filter((c, i) => c !== y[i]).length
+  return { differ: only(b, a), back: only(a2, a) }
+}
+// The snow building across one step of its depth, the time standing: each kept list recorded once more at most.
+function snowJob() {
+  const { o } = page(null, '2026-12-20T21:00:00', 0)
+  const { ShellPaint } = loadWeb('shell-paint'),
+    { NODE_DRAW } = loadWeb('office-draw-static')
+  const w = o.walkState,
+    { S, draw } = w,
+    G = w.G
+  const frame = snow => {
+    o.snowShown = snow
+    for (let i = 0; i < draw.nodes.length; i++)
+      if (S.kind[i] === NODE_DRAW.WALL) o.shellStrip(G, draw.nodes[i].ref, S.band[i * 2], S.band[i * 2 + 1])
+  }
+  const n0 = ShellPaint.STATS.records
+  frame(0.3)
+  const lists = ShellPaint.STATS.records - n0
+  frame(0.3)
+  const again = ShellPaint.STATS.records - n0 - lists
+  const n1 = ShellPaint.STATS.records
+  for (let s = 0.3; s <= 0.6; s += 0.001) frame(s)
+  return { lists, again, ramp: ShellPaint.STATS.records - n1 }
+}
+
 if (!isMainThread && workerData?.shellJob) {
   const { kind, arg } = workerData.shellJob
-  const jobs = { alloc: allocJob, units: unitsJob, bakes: bakesJob, rock: rockJob }
+  const jobs = { alloc: allocJob, units: unitsJob, bakes: bakesJob, rock: rockJob, board: boardJob, snow: snowJob }
   Promise.resolve(jobs[kind](arg)).then(r => parentPort.postMessage(r), e => { throw e })
 }
 
@@ -421,6 +482,20 @@ if (isMainThread) {
     assert.equal(r.rezone, 1, "a work zone's desks taken away: baked once")
     assert.ok(r.rezoneDiffers, 'and its cells are drawn otherwise (a corridor now)')
     assert.equal(r.rimWithout, null)
+  })
+
+  test('the usage board kept as its calls still blinks its last segment at 90–99 %, and only there', async () => {
+    const hi = await inWorker('board', { pct: 95 }),
+      mid = await inWorker('board', { pct: 50 })
+    assert.equal(hi.back, 0, 'at 95 %: t = 0 again draws as at first')
+    assert.ok(hi.differ > mid.differ, `at 95 % ${hi.differ} calls change by t = 0.25, at 50 % ${mid.differ} (the EXIT sign's)`)
+  })
+
+  test('the snow building across a step of its depth records each kept list once more at most', async () => {
+    const r = await inWorker('snow')
+    assert.ok(r.lists > 0, `${r.lists} lists`)
+    assert.equal(r.again, 0, 'the same frame again: none')
+    assert.ok(r.ramp <= r.lists, `${r.ramp} recorded over 300 steps of the snow, ${r.lists} lists`)
   })
 
   test('(e) C22: a low item of the bake lies over the floor baked with it', async () => {

@@ -310,7 +310,7 @@ function board(G, host, piece) {
       1e7 +
     Math.floor(BOARD.r5) * 20011 +
     Math.floor(BOARD.r7);
-  kept(G, host, piece, stateOf(G, piece) + (BOARD.night ? 4 : 0), n);
+  kept(G, host, piece, stateOf(G, piece), n);
 }
 // The art of a hung piece or another look's wall run, kept as its calls (web/draw-list.js) per strip band and state:
 // the decor kit and BuildArt make arrays, closures and colour strings as they draw, so each drawing is recorded once
@@ -319,10 +319,14 @@ function board(G, host, piece) {
 const REC = DrawList.recorder(),
   RG = {};
 let EPOCH = 0;
+// how many lists were recorded (tests)
+const STATS = { records: 0 };
 const SEEN = { wl: null, wr: null, trim: null, stroke: null, fa: null, df: NaN, look: null, snow: NaN, k: NaN };
 function epoch(G, host) {
+  // (the snow as the art reads it: its depth, which steps at three tenths of the cover, not the cover itself, which
+  // changes every frame while snow builds or melts)
   const th = G.th,
-    snow = host.snowShown || 0,
+    snow = SnowLogic.depth(host.snowShown || 0),
     S = SEEN;
   if (
     S.wl !== th.wl ||
@@ -350,7 +354,20 @@ function stateOf(G, piece) {
         : Math.floor((t * 3) % 44)
       : -1;
   if (piece.kind === 'exit') return Math.floor(t * 4) % 2;
-  if (piece.kind === 'board') return (Math.floor(t * 3) % 2) + 2 * (Math.floor(t * 2.5) % 2);
+  if (piece.kind === 'board') {
+    // the board's blinks (web/decor-boards.js boardLED), each only while it shows: the lamp at a limit (3 Hz), a full
+    // bar (2.5 Hz), the last lit segment of a bar at 90–99 % (4 Hz); and the night
+    const h5 = BOARD.h5,
+      d7 = BOARD.d7,
+      worst = Math.max(h5 || 0, d7 || 0),
+      near = (h5 !== null && h5 >= 0.9 && h5 < 1) || (d7 !== null && d7 >= 0.9 && d7 < 1);
+    return (
+      (worst >= 1 ? Math.floor(t * 3) % 2 : 0) +
+      2 * (worst >= 1 ? Math.floor(t * 2.5) % 2 : 0) +
+      4 * (near ? Math.floor(t * 4) % 2 : 0) +
+      8 * (BOARD.night ? 1 : 0)
+    );
+  }
   return 0;
 }
 // draws piece (or a wall run r) on G, recorded or replayed; extra: a further part of its key (the board's numbers).
@@ -360,6 +377,7 @@ function kept(G, host, piece, state, extra) {
   const c = piece.kept || (piece.kept = DrawList.cache(64));
   let list = c.get(EPOCH, state, extra, 0, 0, 0);
   if (!list) {
+    STATS.records++;
     list = [];
     const xa = WALL_BAND.xa,
       xb = WALL_BAND.xb;
@@ -501,7 +519,7 @@ function rim(G, r) {
   rimOf(G, plan(G.built).floor, r, G.bake, G.k, G.own, G.depts, G.lined);
 }
 
-export const ShellPaint = { strip, bake, overlay, rim, plan, MOUNT_ORDER };
+export const ShellPaint = { strip, bake, overlay, rim, plan, MOUNT_ORDER, STATS };
 
 // The office's side: the frame's calls into ShellPaint. Each office keeps one o for strip(), filled per call.
 mixin(
