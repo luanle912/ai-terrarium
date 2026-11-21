@@ -20,7 +20,8 @@
 //                          cell) or less than a cell from the water or the shore (a neighbour across a side not land)
 //           wall.island    a wall edge with land on neither side
 //           fit.mount      a hung piece: each edge it covers (LayoutOpsShell.hungEdges) a wall of kind 'wall' (a
-//                          low one also for a piece no higher than LOW_TOP px, mount[1]), the face it is seen on (the
+//                          low one also for a piece no higher than Catalog.LOW_TOP px, mount[1]: Catalog.hangsOn,
+//                          which LayoutOps.addMount asks too), the face it is seen on (the
 //                          +y cell of an n edge, the +x cell of a w one) a floor, no door's edge among them, and its
 //                          band (along the line from at + u, its longest side long, by mount [z0, z1] up) clear of
 //                          every other hung piece's on the line; a door: its edge a wall of kind 'wall' (in check(),
@@ -58,11 +59,11 @@ const RULES = Object.freeze(Object.fromEntries(Object.entries(CLASSES).flatMap((
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
   SHUT = WALL | LOW | PLANTER,
   { WATER, PERSON, FLOOR } = BuildGrid;
-// a low wall holds what hangs no higher than this (px: the glass ledges, 19)
-const LOW_TOP = 22;
 // a zone with no seat this small is no room (carry 6)
 const ROOM = 3;
 const isDoor = def => def.id.startsWith('door.');
+// an edge's wall kind by its bits (Catalog.hangsOn reads it), null for none
+const kindOf = b => (b & WALL ? 'wall' : b & LOW ? 'low' : b & PLANTER ? 'planter' : null);
 // a hung piece (on an edge) and a pantry wall piece (on cells: layer mount, no at)
 const hungAt = (it, def) => def.layer === 'mount' && typeof it.at === 'string';
 const onCells = (it, def) => def.onCells && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y);
@@ -224,14 +225,13 @@ function item(built, it, def, issue, out, ghost) {
         for (let j = 0; j < list.length; j++) doorUnder(list[j], ghost, n ? x : y, bad, x, y);
       }
     } else {
-      const low = def.mount[1] <= LOW_TOP,
-        cnt = Math.ceil((it.u || 0) + longest(def));
+      const cnt = Math.ceil((it.u || 0) + longest(def));
       for (let k = 0; k < cnt; k++) {
         const ex = n ? x + k : x,
           ey = n ? y : y + k,
           b = bits(built, ex, ey, n);
         if (b & DOOR) add(bad, 'door', ex, ey);
-        else if (!(b & WALL || (low && b & LOW))) add(bad, 'wall', ex, ey);
+        else if (!Catalog.hangsOn(def, kindOf(b))) add(bad, 'wall', ex, ey);
         if (level(built, ex, ey) < 0) add(bad, 'face', ex, ey);
       }
     }

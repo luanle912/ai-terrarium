@@ -38,7 +38,7 @@ test('init builds once; the state has the shape the builder reads', () => {
     { past: s.past, future: s.future, sel: s.sel, tool: s.tool, placing: s.placing, drag: s.drag, confirm: s.confirm },
     { past: [], future: [], sel: [], tool: 'select', placing: null, drag: null, confirm: null },
   )
-  assert.deepEqual(s.view, { grid: true, light: 'auto' })
+  assert.deepEqual(s.view, { grid: true, light: 'auto', hideWalls: false })
   assert.equal(s.dirty, false)
   assert.equal(s.built, BUILT)
   const d = { ...BASE, items: BASE.items.slice(1) }
@@ -224,7 +224,7 @@ test('prop sets each selected item; view changes only the view', () => {
   assert.deepEqual(s.draft.items.find(it => it.id === 'desk.0').c, [1])
   assert.equal(s.past.length, 1)
   const v = run(s, { type: 'view', patch: { light: 'night' } })
-  assert.deepEqual(v.view, { grid: true, light: 'night' })
+  assert.deepEqual(v.view, { grid: true, light: 'night', hideWalls: false })
   assert.equal(v.draft, s.draft)
 })
 

@@ -19,6 +19,9 @@
 //   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
 //   LIMITS, ANIMALS, GROUNDS, LAYERS, GROUPS, FLIPS   the frozen tables
 //   FLOOR_STYLES, WALL_STYLES, WALL_KINDS   what a floor region and a wall run of the layout may be (spec §2: st, k)
+//   hangsOn(def, k)      whether hung piece def (layer mount) may hang on a wall edge of kind k: every one on 'wall',
+//                        on 'low' only one hung no higher than LOW_TOP px (mount[1]: the glass ledges), never on a
+//                        planter. The one test of it: the op (LayoutOps.addMount, moveMount) and the rule (fit.mount)
 //   PATH_STYLES   what a user's path of tiles (layout paths, k 'tiles') may be (BuildArt.pathTile draws them)
 //   FLOOR_COLORS, WALL_COLORS   each style's colour axis (spec 12.8), day colours; the first is the style's own, for
 //                               wood-light and white today's office (THEMES.day fa and wr)
@@ -44,6 +47,8 @@ const FLOOR_STYLES = Object.freeze(['wood-light', 'wood-dark', 'tile', 'carpet-g
 const WALL_STYLES = Object.freeze(['white', 'brick', 'wood', 'glass']);
 const WALL_KINDS = Object.freeze(['wall', 'low', 'planter']);
 const PATH_STYLES = Object.freeze(['stone', 'gravel', 'wood']);
+const LOW_TOP = 22;
+const hangsOn = (def, k) => k === 'wall' || (k === 'low' && !!def.mount && def.mount[1] <= LOW_TOP);
 const colorTable = o => Object.freeze(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.freeze(v)])));
 const FLOOR_COLORS = colorTable({
   'wood-light': ['#d8b689', '#e6cfa6', '#c9a27a'],
@@ -242,6 +247,8 @@ export const Catalog = {
   WALL_STYLES,
   WALL_KINDS,
   PATH_STYLES,
+  LOW_TOP,
+  hangsOn,
   FLOOR_COLORS,
   WALL_COLORS,
 };

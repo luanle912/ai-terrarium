@@ -11,11 +11,18 @@
 //                     raised(floor x, floor y) says that cell is on a raised floor, else z = 0. A lawn cell right
 //                     behind a raised floor's back edge (x + 1, y + 1 raised) is under that floor's top as drawn, so
 //                     the floor's cell comes back (the walls stand there anyway)
-//   raisedOf(built)    (x, y) => bool: the office's floor and the restroom block's, once per Built
+//   screenToEdge(sx, sy, view, raised) { e, side, x, y } | null: the nearest of the four edges of the cell under the
+//                     point (screenToTile's) when under EDGE_NEAR (1/4) of a cell from it, as 'x,y,n' | 'x,y,w' (a
+//                     south edge the next row's n, an east one the next column's w); one record reused, its key made
+//                     again only when the edge changed (GĐ3 Task 13)
+//   raisedOf(built)    (x, y) => bool: a cell of a floor at level 1 (built.shell.level) or of a raised restroom block
+//                     (legacy.WC.lv), from a typed array over the grid made once per Built (GĐ3 Task 13: lv 0
+//                     buildings and a flat restroom are not raised)
 //   pickItem(built, view, sx, sy)  id | null: the item drawn front-most under the point: built.draw.nodes back to
 //                     front, the first item (or part) whose box (its footprint, nudge along, from its base up
 //                     def.height; widened by def.overhang columns; a wall piece's and a pendant's as boxOf below says)
-//                     holds the point; then what the bake draws under
+//                     holds the point (C27: a piece on a counter or a pendant found there yields to a host whose
+//                     front, its south or east face, the point is on: hostFront); then what the bake draws under
 //                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first. Only what
 //                     the editor may move (or an event's piece) is picked: a click on the stairs, a window or the
 //                     restroom falls through to the movable item behind it. A box's
@@ -61,24 +68,87 @@ function tileToScreen(x, y, z, view) {
   return [view.rect.left + view.cam.tx + s * px, view.rect.top + view.cam.ty + s * py];
 }
 
-function screenToTile(sx, sy, view, raised) {
+// The point under the screen point into out ({ x, y, z, fx, fy }: the cell, its height, where in it 0..1).
+function tileInto(sx, sy, view, raised, out) {
   toScene(sx, sy, view, PT);
   const u = (PT[0] - view.OX) / TW;
   for (let z = FLOOR; ; z = 0) {
     const v = (PT[1] - view.OY + z) / TH,
       x = Math.floor((u + v) / 2),
       y = Math.floor((v - u) / 2);
-    if (!z || (raised && raised(x, y))) return { x, y, z };
+    if (!z || (raised && raised(x, y))) {
+      out.x = x;
+      out.y = y;
+      out.z = z;
+      out.fx = (u + v) / 2 - x;
+      out.fy = (v - u) / 2 - y;
+      return out;
+    }
   }
 }
+const AT = { x: 0, y: 0, z: 0, fx: 0, fy: 0 };
+function screenToTile(sx, sy, view, raised) {
+  const t = tileInto(sx, sy, view, raised, AT);
+  return { x: t.x, y: t.y, z: t.z };
+}
+// The edge nearest the point among the four of the cell under it, when under EDGE_NEAR of a cell from it: the cell's
+// own north (n) or west (w) edge, or its south (the next row's n) or east (the next column's w); else null. One record
+// reused: e (the key 'x,y,n' | 'x,y,w') is made again only when the edge changed.
+const EDGE_NEAR = 0.25,
+  EDGE = { e: '', side: 'n', x: NaN, y: NaN };
+function screenToEdge(sx, sy, view, raised) {
+  const t = tileInto(sx, sy, view, raised, AT),
+    n = t.fy,
+    s = 1 - t.fy,
+    w = t.fx,
+    e = 1 - t.fx,
+    min = Math.min(n, s, w, e);
+  if (!(min < EDGE_NEAR)) return null;
+  let x = t.x,
+    y = t.y,
+    side = 'n';
+  if (min !== n) {
+    if (min === s) y++;
+    else if (min === w) side = 'w';
+    else (side = 'w'), x++;
+  }
+  if (EDGE.x !== x || EDGE.y !== y || EDGE.side !== side) {
+    EDGE.x = x;
+    EDGE.y = y;
+    EDGE.side = side;
+    EDGE.e = x + ',' + y + ',' + side;
+  }
+  return EDGE;
+}
 
-// The office's floor (0..W, 0..H) and the restroom block's (legacy.WC), raised FLOOR_Z.
+// The raised cells, by level (Task 13 carry): a cell of a floor at level 1 (built.shell.level), the restroom block's
+// cells at its own level (legacy.WC.lv: the floor it is set against), once per Built in a typed array over the grid.
 const RAISED = new WeakMap();
 function raisedOf(built) {
   let f = RAISED.get(built);
   if (f) return f;
-  const { W, H, WC } = built.legacy;
-  f = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) || (!!WC && x >= WC.x0 && x < WC.x1 && y >= WC.y0 && y < WC.y1);
+  const g = built.grid,
+    lv = built.shell && built.shell.level,
+    WC = built.legacy.WC;
+  if (!g || !lv) {
+    // a build with no shell (none made since GĐ3): the office's box and the restroom's
+    const { W, H } = built.legacy;
+    f = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) || (!!WC && x >= WC.x0 && x < WC.x1 && y >= WC.y0 && y < WC.y1);
+  } else {
+    const up = new Uint8Array(g.w * g.h),
+      idx = g.idx;
+    for (let i = 0; i < up.length; i++) up[i] = lv[i] === 1 ? 1 : 0;
+    if (WC && !WC.none)
+      for (let y = WC.y0; y < WC.y1; y++)
+        for (let x = WC.x0; x < WC.x1; x++) {
+          const i = idx(x, y);
+          if (i >= 0) up[i] = WC.lv === 0 ? 0 : 1;
+        }
+    f = (x, y) => {
+      const i = idx(x, y);
+      return i >= 0 && up[i] === 1;
+    };
+  }
   RAISED.set(built, f);
   return f;
 }
@@ -196,6 +266,38 @@ function inBox(px, py, OX, OY, B, o) {
   return v0 <= hi && v1 >= lo;
 }
 
+// Is the scene point on the box's front: its south face (y = y1) or its east one (x = x1), from z0 to z0 + h?
+function onFront(px, py, OX, OY, B, o) {
+  const x0 = B[o],
+    y0 = B[o + 1],
+    x1 = B[o + 2],
+    y1 = B[o + 3],
+    z0 = B[o + 4],
+    top = z0 + B[o + 5],
+    u = (px - OX) / TW,
+    q = py - OY;
+  if (u >= x0 - y1 && u <= x1 - y1) {
+    const z = TH * (u + 2 * y1) - q;
+    if (z >= z0 && z <= top) return true;
+  }
+  if (u >= x1 - y1 && u <= x1 - y0) {
+    const z = TH * (2 * x1 - u) - q;
+    if (z >= z0 && z <= top) return true;
+  }
+  return false;
+}
+// C27: a piece on a counter or hanging from the ceiling is never in front of a counter's face: a point on the front of
+// a host (an item with a surface, front-most first) picks the host, not the sink on it or the pendant over it.
+function hostFront(built, px, py, OX, OY, any) {
+  const { hosts } = slotsOf(built);
+  for (let i = 0; i < hosts.length; i++) {
+    const hb = hosts[i].box;
+    if (hb && (any || !hb[0][hb[1] + 7]) && onFront(px, py, OX, OY, hb[0], hb[1])) return hosts[i].id;
+  }
+  return null;
+}
+const OVER = new Set(['top', 'ceiling']);
+
 // The front-most item under the point; any: the fixed ones too.
 function pick(built, view, sx, sy, any) {
   const { B, U, under } = pickOf(built),
@@ -206,7 +308,9 @@ function pick(built, view, sx, sy, any) {
     py = PT[1];
   for (let i = nodes.length - 1; i >= 0; i--) {
     const o = i * STRIDE;
-    if (B[o + 4] === B[o + 4] && (any || !B[o + 7]) && inBox(px, py, OX, OY, B, o)) return nodes[i].ref.it.id;
+    if (!(B[o + 4] === B[o + 4] && (any || !B[o + 7]) && inBox(px, py, OX, OY, B, o))) continue;
+    const ref = nodes[i].ref;
+    return (OVER.has(ref.def.layer) && hostFront(built, px, py, OX, OY, any)) || ref.it.id;
   }
   for (let i = 0; i < under.length; i++) {
     const o = i * STRIDE;
@@ -297,4 +401,7 @@ function pickSlot(built, view, sx, sy, d, self = null) {
   return best;
 }
 
-export const EditPick = { tileToScreen, screenToTile, raisedOf, pickItem, pickAny, box, pickSlot, slots, FLOOR };
+export const EditPick = {
+  ...{ tileToScreen, screenToTile, screenToEdge, raisedOf, pickItem, pickAny, box, pickSlot, slots },
+  ...{ FLOOR, EDGE_NEAR },
+};

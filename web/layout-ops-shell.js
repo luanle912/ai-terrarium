@@ -21,8 +21,9 @@
 //                     (Catalog.WALL_STYLES, or none: the kind's own look), colour c; a door edge among them: edge.door
 //   eraseWall(doc, e, n)    no wall on those edges; the doors on them and every piece hung over any of them go too
 //   addMount(doc, { d, at, u = 0 })  { doc, id }: a hung piece (layer 'mount', not a door, not the pantry's wall
-//                     pieces, which stand on cells) on edge at, u along it; every edge it covers (hungEdges) a wall of
-//                     kind 'wall' and no door, else mount.wall
+//                     pieces, which stand on cells) on edge at, u along it; every edge it covers (hungEdges) a wall
+//                     it hangs on (Catalog.hangsOn: 'wall', or 'low' for a piece hung low) and no door, else
+//                     mount.wall
 //   addDoor(doc, { d, at })  { doc, id }: one edit: edge at, of a wall of kind 'wall' with no door (else door.wall),
 //                     becomes an opening (its run cut in three: before, [at, n 1, open 'door'], after) and the door
 //                     item d ('door.*') hangs in it
@@ -130,22 +131,44 @@ function levelNear(m, [x0, y0, x1, y1]) {
     }
   return best ? best.lv : 0;
 }
+// The floors with f(m) done to the cells of rows y0..y1 - 1 (m: LayoutRuns.cells of those rows): the other rows' runs
+// kept as they are when the floors are in LayoutRuns' own form (the same runs floors(cells(all)) gives: Task 13 carry,
+// an edit costs its rows, not the island), else every row opened; null when f says nothing changed.
+function rowsEdit(floors, [, y0, , y1], f) {
+  const fl = floors || [];
+  if (!LayoutRuns.canonical(fl)) {
+    const m = LayoutRuns.cells(fl);
+    return f(m) ? LayoutRuns.floors(m) : null;
+  }
+  let a = 0;
+  while (a < fl.length && fl[a].y < y0) a++;
+  let b = a;
+  while (b < fl.length && fl[b].y < y1) b++;
+  const m = LayoutRuns.cells(fl.slice(a, b));
+  return f(m) ? [...fl.slice(0, a), ...LayoutRuns.floors(m), ...fl.slice(b)] : null;
+}
 function paintFloor(doc, rect, { st, c = 0, lv = null } = {}) {
   rectOf(rect);
   if (!Catalog.FLOOR_STYLES.includes(st)) refuse('value', `${st} is not a floor style`);
   colourIn(Catalog.FLOOR_COLORS, st, c);
   if (lv !== null && lv !== 0 && lv !== 1) refuse('value', `lv ${lv} is not 0, 1 or null`);
-  const m = LayoutRuns.cells(doc.floors),
-    v = { st, c, lv: lv === null ? levelNear(m, rect) : lv };
-  cellsIn(rect, (x, y, k) => m.set(k, v));
-  return { ...doc, floors: LayoutRuns.floors(m) };
+  if (lv === null) {
+    const m = LayoutRuns.cells(doc.floors),
+      v = { st, c, lv: levelNear(m, rect) };
+    cellsIn(rect, (x, y, k) => m.set(k, v));
+    return { ...doc, floors: LayoutRuns.floors(m) };
+  }
+  const v = { st, c, lv };
+  return { ...doc, floors: rowsEdit(doc.floors, rect, m => (cellsIn(rect, (x, y, k) => m.set(k, v)), true)) };
 }
 function eraseFloor(doc, rect) {
   rectOf(rect);
-  const m = LayoutRuns.cells(doc.floors);
-  let gone = 0;
-  cellsIn(rect, (x, y, k) => (gone += m.delete(k)));
-  return gone ? { ...doc, floors: LayoutRuns.floors(m) } : doc;
+  const floors = rowsEdit(doc.floors, rect, m => {
+    let gone = 0;
+    cellsIn(rect, (x, y, k) => (gone += m.delete(k)));
+    return gone > 0;
+  });
+  return floors ? { ...doc, floors } : doc;
 }
 function setLevel(doc, cell, lv) {
   if (!(Array.isArray(cell) && cell.length === 2 && cell.every(cellOk))) refuse('value', `${cell} is not a cell`);
@@ -244,8 +267,12 @@ function hungDef(d, door) {
   if (!Catalog.placeable(def) || !def.movable) refuse('def.fixed', `${d} is not movable`);
   return def;
 }
+// every edge a wall the piece may hang on (Catalog.hangsOn: the rule fit.mount asks the same), none a door's
 function onWall(m, it, def) {
-  for (const k of hungEdges(it, def)) if (!plainWall(m.get(k))) refuse('mount.wall', `${it.d} over ${k}: no wall`);
+  for (const k of hungEdges(it, def)) {
+    const v = m.get(k);
+    if (!v || v.open || !Catalog.hangsOn(def, v.k)) refuse('mount.wall', `${it.d} over ${k}: no wall it hangs on`);
+  }
 }
 function addMount(doc, { d, at, u = 0 } = {}) {
   const def = hungDef(d, false);

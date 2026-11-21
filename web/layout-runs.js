@@ -12,6 +12,8 @@
 //                  list (the default writes its walls so: walls(edges(w)) is w); { e, n, k } and st, c (not 0), open
 //                  when there
 //   wallOrder(a, b)  that order, for two runs
+//   canonical(floors)  whether floors are floors()'s own form: then a row's runs depend on that row alone, and an edit
+//                  of rows y0..y1 opens and closes those rows only (LayoutOpsShell paintFloor, eraseFloor)
 // Both ways are linear in the cells or edges (floors sorts the cells once).
 import { LayoutSchema } from './layout-schema.js';
 
@@ -47,6 +49,22 @@ function floors(map) {
   return out;
 }
 const same = (r, v) => r.st === v.st && (r.c | 0) === (v.c | 0) && r.lv === v.lv;
+// Whether floors are in floors()'s own form (floors(cells(f)) deep-equals f): runs by (y, x), none over another, none
+// that floors() would join to the one before, each { y, x, n, st, lv } and c only when not 0. O(runs), no key made.
+function canonical(list) {
+  let p = null;
+  for (const f of list || []) {
+    const keys = Object.keys(f).length;
+    if (!(Number.isInteger(f.y) && Number.isInteger(f.x) && Number.isInteger(f.n) && f.n >= 1 && f.n <= RUN))
+      return false;
+    if (!(f.lv === 0 || f.lv === 1) || typeof f.st !== 'string') return false;
+    if (f.c === undefined ? keys !== 5 : !(Number.isInteger(f.c) && f.c > 0 && keys === 6)) return false;
+    if (p && (f.y < p.y || (f.y === p.y && (f.x < p.x + p.n || (f.x === p.x + p.n && p.n < RUN && same(p, f))))))
+      return false;
+    p = f;
+  }
+  return true;
+}
 
 function edges(walls) {
   const m = new Map();
@@ -101,4 +119,4 @@ function wallOrder(a, b) {
   return +p[i] - +q[i] || +p[j] - +q[j];
 }
 
-export const LayoutRuns = { cells, floors, edges, walls, wallOrder };
+export const LayoutRuns = { cells, floors, edges, walls, wallOrder, canonical };

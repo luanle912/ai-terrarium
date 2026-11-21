@@ -7,10 +7,12 @@
 //   EditState.reduce(state, action) -> State: a new state, or the same one when nothing changed; it never throws on
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
-//   'place', placing: { d, f, c, to, at, ok, why } | null, hover: { tile, id, lock } | null, drag: null | { kind:
-//   'move' | 'box', from, to, ids, ok, why, top?, d?, at? }, confirm: null | 'default' | 'blank' | 'cancel',
-//   view: { grid, light }, dirty, status: null | { code, why?, issue? }, closed: null | 'cancel', events, rebuild,
-//   fits }
+//   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
+//   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
+//   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light, hideWalls }, dirty,
+//   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, events, rebuild, fits }
+//   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
+//   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
 //   ids the selection it adds to (Shift), else []; at a slot (EditPick.pickSlot's record { host, slot, ... }) where
 //   a counter-top piece (layer 'top') goes: the one being placed, or the one being dragged (drag.top, its d)
@@ -45,9 +47,11 @@
 import { Catalog } from './catalog.js';
 import { LayoutOps } from './layout-ops.js';
 import { LayoutRules } from './layout-rules.js';
+import { EditCommit } from './edit-commit.js';
+import { EditTools } from './edit-tools.js';
 
-const CAP = 200;
-const VIEW = Object.freeze({ grid: true, light: 'auto' });
+const { commit, firstReject, CAP } = EditCommit;
+const VIEW = Object.freeze({ grid: true, light: 'auto', hideWalls: false });
 
 function init({ base, baseRev, draft = null, events = [], rebuild, fits = LayoutRules.fits }) {
   const doc = draft || base,
@@ -55,20 +59,11 @@ function init({ base, baseRev, draft = null, events = [], rebuild, fits = Layout
   return {
     ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
     ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
+    ...{ brush: EditTools.BRUSH, zonePick: null },
     ...{ status: null, closed: null, events, rebuild, fits },
   };
 }
 
-// The first issue fits() gives of class reject, leaving out an overlap with the group being moved (it moves too).
-function firstReject(issues, group) {
-  for (const q of issues) {
-    if (q.cls !== 'reject') continue;
-    const w = q.code === 'fit.overlap' && q.args && q.args.with;
-    if (group && w && w.length && w.every(id => group.includes(id))) continue;
-    return q;
-  }
-  return null;
-}
 // the build is the draft's (a command builds it), so its byId holds the draft's own items; a hidden one is looked up
 const itemOf = (s, id) => {
   const p = s.built.byId.get(id);
@@ -106,29 +101,6 @@ function placeFits(s, placing, tile, slot) {
 }
 const sameTile = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
 
-// A command: op(draft) -> the new draft (or { doc, ids }); selAfter(result) the selection after it.
-function commit(s, op, selAfter = () => s.sel) {
-  let out;
-  try {
-    out = op(s.draft);
-  } catch (e) {
-    if (!(e instanceof LayoutOps.OpError)) throw e;
-    return { ...s, drag: null, status: { code: e.code, why: e.message } };
-  }
-  const doc = out && out.doc ? out.doc : out;
-  if (doc === s.draft) return s.drag ? { ...s, drag: null } : s;
-  const r = s.rebuild(doc, s),
-    had = new Set(s.issues.filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id)),
-    bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
-  if (bad) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
-  const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
-  past.push({ draft: s.draft, sel: s.sel });
-  return {
-    ...s,
-    ...{ draft: doc, built: r.built, issues: r.issues, past, future: [], sel: selAfter(out), drag: null },
-    ...{ dirty: true, status: null },
-  };
-}
 // Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked). Dirty only
 // while it is not the base: undone back to the base, Cancel has nothing to throw away.
 function travel(s, from, to) {
@@ -302,6 +274,9 @@ function esc(s) {
 }
 
 function reduce(s, a) {
+  // the shell's tools, a hung piece placed or moved along the walls (web/edit-tools.js)
+  const t = EditTools.reduce(s, a);
+  if (t) return t;
   switch (a.type) {
     case 'move':
       return move(s, a);

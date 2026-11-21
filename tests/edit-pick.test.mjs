@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { town } from '../tools/fixtures/town-layout.js'
 
 const { EditPick } = loadWeb('edit-pick')
 const { LayoutBuild } = loadWeb('layout-build')
@@ -244,4 +245,109 @@ test('a partition: picked at the middle of its second part; its box holds both p
     assert.deepEqual([...out.slice(0, 4)], f ? [12, 10, 14, 13] : [12, 10, 15, 12], `flip ${f}`)
     assert.equal(out[5], 21)
   }
+})
+
+// --- GĐ3 Task 13: the level of each cell (carry 1), the edge under the pointer, a host's front (C27)
+const TB = LayoutBuild.build(town())
+const viewAt = (b, k) => {
+  const { OX, OY, LW, LH } = b.frame
+  return { k, OX, OY, LW, LH, cam: { z: 1.5, tx: -40.25, ty: 18.5 }, rect: { left: 12.5, top: 7.25, width: LW * k } }
+}
+
+test('carry 1: every floor cell of town() (both levels) and its flat restroom come back from their middles', () => {
+  const raised = EditPick.raisedOf(TB),
+    WC = TB.legacy.WC,
+    g = TB.grid
+  assert.equal(WC.lv, 0, 'the town restroom is flat')
+  let n = 0,
+    up = 0
+  const check = (x, y, lv) => {
+    assert.equal(raised(x, y), lv === 1, `${x},${y}`)
+    for (const k of [1, 2, 4]) {
+      const view = viewAt(TB, k),
+        r = EditPick.screenToTile(...EditPick.tileToScreen(x + 0.5, y + 0.5, lv ? 8 : 0, view), view, raised)
+      assert.deepEqual(r, { x, y, z: lv ? 8 : 0 }, `${x},${y} lv ${lv} k ${k}`)
+    }
+    n++
+    up += lv
+  }
+  for (let y = g.y0; y < g.y0 + g.h; y++)
+    for (let x = g.x0; x < g.x0 + g.w; x++) {
+      const lv = TB.shell.level[g.idx(x, y)]
+      if (lv >= 0) check(x, y, lv)
+    }
+  for (let y = WC.y0; y < WC.y1; y++) for (let x = WC.x0; x < WC.x1; x++) check(x, y, 0)
+  assert.ok(n > 280 && up > 100 && n - up > 100, `${n} cells, ${up} raised`)
+  // the default's restroom stands raised, as its office
+  const DB = LayoutBuild.build(LayoutDefault.make()),
+    R = DB.legacy.WC
+  assert.equal(EditPick.raisedOf(DB)(R.x0, R.y0), R.lv !== 0)
+})
+
+test('screenToEdge: every edge of the island box comes back, at k 1, 2, 4; one record reused', () => {
+  for (const b of [TB, LayoutBuild.build(LayoutDefault.make())]) {
+    const raised = EditPick.raisedOf(b),
+      { minX, maxX, minY, maxY } = b.island.bounds
+    let n = 0,
+      hidden = 0,
+      rec = null
+    for (const k of [1, 2, 4]) {
+      const view = viewAt(b, k)
+      for (let y = minY; y <= maxY; y++)
+        for (let x = minX; x <= maxX; x++)
+          for (const [side, fx, fy] of [
+            ['n', 0.5, 0.1],
+            ['w', 0.1, 0.5],
+          ]) {
+            const z = raised(x, y) ? 8 : 0,
+              [sx, sy] = EditPick.tileToScreen(x + fx, y + fy, z, view),
+              t = EditPick.screenToTile(sx, sy, view, raised)
+            // behind a raised floor's back edge the floor's top is drawn: its own edge is not the one under the point
+            if (t.x !== x || t.y !== y) {
+              hidden++
+              continue
+            }
+            const e = EditPick.screenToEdge(sx, sy, view, raised)
+            assert.deepEqual({ ...e }, { e: `${x},${y},${side}`, side, x, y }, `${x},${y},${side} k ${k}`)
+            rec ??= e
+            assert.equal(e, rec, 'the same record')
+            n++
+            // the far side of the same edge (the cell before it), when that cell is at the same height
+            const bx = side === 'n' ? x : x - 1,
+              by = side === 'n' ? y - 1 : y
+            if (raised(bx, by) !== raised(x, y)) continue
+            const [px, py] = side === 'n' ? [x + 0.5, y - 0.1] : [x - 0.1, y + 0.5],
+              [ox, oy] = EditPick.tileToScreen(px, py, z, view),
+              o = EditPick.screenToTile(ox, oy, view, raised)
+            if (o.x !== bx || o.y !== by) continue
+            assert.equal(EditPick.screenToEdge(ox, oy, view, raised).e, `${x},${y},${side}`)
+          }
+      // the middle of a cell is no edge's
+      const [mx, my] = EditPick.tileToScreen(minX + 10.5, minY + 10.5, raised(minX + 10, minY + 10) ? 8 : 0, view)
+      assert.equal(EditPick.screenToEdge(mx, my, view, raised), null)
+    }
+    assert.ok(n > 3 * 2 * 1500, `${n} edges`)
+    assert.ok(hidden < n / 20, `${hidden} hidden behind a raised floor`)
+  }
+})
+
+test('C27: a point on the front of a counter or a desk picks it, not the piece on it or the pendant over it', () => {
+  const b = LayoutBuild.build(LayoutDefault.make()),
+    view = viewAt(b, 2),
+    hosts = [...new Set(EditPick.slots(b).map(r => r.host))],
+    B = new Array(7)
+  assert.ok(hosts.length >= 18)
+  let n = 0
+  for (const id of hosts) {
+    const [x0, , x1, y1, z0, h] = EditPick.box(b, id, B)
+    for (let i = 0; i < 20; i++)
+      for (const zf of [0.1, 0.5, 0.9]) {
+        const at = EditPick.tileToScreen(x0 + ((i + 0.5) / 20) * (x1 - x0), y1 - 0.001, z0 + h * zf, view),
+          got = EditPick.pickItem(b, view, ...at)
+        const layer = got && b.byId.get(got).def.layer
+        assert.ok(layer !== 'top' && layer !== 'ceiling', `${id}: ${got}`)
+        n += got === id
+      }
+  }
+  assert.ok(n > hosts.length * 60 * 0.85, `${n} of ${hosts.length * 60} on the host itself`)
 })

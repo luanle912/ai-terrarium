@@ -252,6 +252,37 @@ async function run() {
     controlDown: key(button, true), controlUp: key(button, false), panLetGo: o.buildSpace,
     groundDown: key(ground, true), held: o.buildSpace, groundUp: key(ground, false),
   }
+  // ---- the shell tools' keys: F, L, T, Z; W still pans; Esc back to select. Alt at the press: an erasing stroke ----
+  const press = k => {
+    o.buildKey({ key: k, target: ground, preventDefault() {} }, true)
+    return o.edit.tool
+  }
+  const setCam = o.setCam
+  let panned = 0
+  o.setCam = () => panned++
+  out.toolKeys = { f: press('f'), l: press('l'), t: press('t'), z: press('z'), w: press('w'), esc: press('Escape') }
+  o.setCam = setCam
+  out.toolKeys.panned = panned
+  press('f')
+  const hadWrap = !!o.wrapEl,
+    wrap = o.wrapEl || (o.wrapEl = {}),
+    gbr = wrap.getBoundingClientRect,
+    rect = { left: 0, top: 0, width: 800, height: 600 }
+  wrap.getBoundingClientRect = () => rect
+  {
+    const ev = { button: 0, pointerId: 7, clientX: rect.left + 20, clientY: rect.top + 20, altKey: true,
+      stopPropagation() {}, preventDefault() {}, target: o.canvas }
+    o.onScene = () => true
+    o.buildPointerDown(ev)
+    out.altErase = !!(o.edit.drag && o.edit.drag.kind === 'rect' && o.edit.drag.erase)
+    o.buildDo({ type: 'esc' })
+    o.buildPtr = null
+    delete o.onScene
+  }
+  if (gbr) wrap.getBoundingClientRect = gbr
+  else delete wrap.getBoundingClientRect
+  if (!hadWrap) delete o.wrapEl
+  press('Escape')
   // ---- a hidden (or shown) tab saves the draft at once ----
   let puts = srv.log.filter(l => l.m === 'PUT' && l.url.endsWith('/draft')).length
   for (const f of shown) f()
@@ -437,6 +468,10 @@ if (isMainThread) {
   test('Space on a control is left to the browser (keydown and keyup); on the island it pans', () => {
     assert.deepEqual(R.space, { controlDown: false, controlUp: false, panLetGo: false, groundDown: true, held: true,
       groundUp: true })
+  })
+  test('F, L, T, Z choose the floor, path, wall and zone tools; W still pans; Alt at the press erases', () => {
+    assert.deepEqual(R.toolKeys, { f: 'floor', l: 'path', t: 'wall', z: 'zone', w: 'zone', esc: 'select', panned: 1 })
+    assert.equal(R.altErase, true)
   })
   test('visibilitychange while building saves the draft at once', () => {
     assert.equal(R.visibilitySaved, true)

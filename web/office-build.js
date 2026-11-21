@@ -24,7 +24,9 @@
 //   left alone), no finished sub-agent is swept out, and a snapshot of the sessions waits (syncLive keeps the newest
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
 //   Pointer: the left button on an item drags it (on the ground: a box); Space + drag or the middle button pans; the
-//   wheel zooms as ever. Keys (none while the focus is in a text field): R flip, Delete/Backspace delete,
+//   wheel zooms as ever; with a shell tool (web/edit-tools.js) the left button strokes, Alt held at the press
+//   erasing. Keys (none while the focus is in a text field): R flip, F/L/T/Z the floor, path, wall, zone tools (T, not
+//   W: W pans), Delete/Backspace delete,
 //   Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, Esc (EditState's esc), arrows/WASD pan.
 //   buildResume(draft)  the draft GET /api/layout answered with (LayoutSync's onDraft): this tab's own, Build mode is
 //                     entered again (a reload goes on where it was)
@@ -136,6 +138,8 @@ const placeKey = s =>
 
 // The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
 const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
+// The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
+const TOOL_KEYS = Object.freeze({ f: 'floor', l: 'path', t: 'wall', z: 'zone' });
 const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
   CONTROL = 'button, a[href], [role="button"], [role="dialog"], [role="toolbar"]';
 
@@ -288,7 +292,10 @@ mixin(
         k.w === ((s.drag && s.drag.why) || null) &&
         k.sel === s.sel &&
         k.v === s.view &&
-        k.pl === placeKey(s)
+        k.pl === placeKey(s) &&
+        k.t === s.tool &&
+        k.br === s.brush &&
+        k.zp === s.zonePick
       )
         return;
       this.buildUiKey = s
@@ -298,7 +305,7 @@ mixin(
       if (s)
         Object.assign(this.buildUiKey, {
           ...{ h: !!(s.hover && s.hover.lock), w: (s.drag && s.drag.why) || null },
-          ...{ sel: s.sel, v: s.view, pl: placeKey(s) },
+          ...{ sel: s.sel, v: s.view, pl: placeKey(s), t: s.tool, br: s.brush, zp: s.zonePick },
         });
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }
@@ -492,7 +499,9 @@ mixin(
       V.LW = b.frame.LW;
       V.LH = b.frame.LH;
       V.rect = this.wrapEl.getBoundingClientRect();
-      const tile = EditPick.screenToTile(e.clientX, e.clientY, V, EditPick.raisedOf(b));
+      const raised = EditPick.raisedOf(b),
+        tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised),
+        edge = EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
       let id = EditPick.pickItem(b, V, e.clientX, e.clientY),
         lock = EditPick.pickAny(b, V, e.clientX, e.clientY);
       if (lock === id) lock = null;
@@ -501,7 +510,7 @@ mixin(
         g = s.drag,
         d = g && g.top ? g.d : s.tool === 'place' && s.placing ? s.placing.d : null,
         slot = d ? EditPick.pickSlot(b, V, e.clientX, e.clientY, d, g && g.top ? g.ids[0] : null) : null;
-      return { tile, id, lock, slot };
+      return { tile, id, lock, slot, edge };
     }
     buildCursor() {
       const c = this.canvas,
@@ -596,7 +605,9 @@ mixin(
       const p = this.buildPoint(e);
       this.buildDo({ type: 'move', ...p });
       // Shift, Cmd or Ctrl + click adds the item to the selection or takes it out
-      this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift: e.shiftKey || e.metaKey || e.ctrlKey });
+      // Alt held at the press: the shell tool's stroke erases (web/edit-tools.js)
+      const shift = e.shiftKey || e.metaKey || e.ctrlKey;
+      this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift, edge: p.edge, erase: !!e.altKey });
       this.buildPtr = e.pointerId;
       try {
         this.stageEl.setPointerCapture(e.pointerId);
@@ -646,6 +657,7 @@ mixin(
       else if (mod && lower === 'd') a = { type: 'dup' };
       else if (mod || e.altKey) return;
       else if (lower === 'r') a = { type: 'flip' };
+      else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
       else if (k === 'Delete' || k === 'Backspace') a = { type: 'delete' };
       else {
         const pan = {
