@@ -7,7 +7,7 @@
 //     grid    the walking grid (web/build-grid.js): every per-cell table is indexed by grid.idx; a cell or an edge off
 //             the grid is left out (the island's box holds every cell anyone can stand on)
 //     wc      the restroom's layout (RestroomLogic.layout: x0, y0, x1, y1) or null: its floor stands at the height of
-//             the building it is set against (8 px with none), as today
+//             the floor west of its way in (RestroomLogic.levelOf, as WC.lv; 8 px with no floor beside it)
 //   BuildShell.key(layout)  what goes into the island's bake besides the land (floors, paths, cover): rev.shell's key;
 //                           the walls and what hangs on them are drawn as nodes, not baked, so they are not in it
 //   BuildShell.E            the bits of an edge (edgeN, edgeW)
@@ -48,6 +48,7 @@
 // }
 import { Catalog } from './catalog.js';
 import { IslandLand } from './island-land.js';
+import { RestroomLogic } from './restroom-logic.js';
 
 const E = Object.freeze({ WALL: 1, LOW: 2, PLANTER: 4, DOOR: 8, STAIR: 16 });
 const KIND = { wall: E.WALL, low: E.LOW, planter: E.PLANTER };
@@ -304,14 +305,10 @@ function make({ layout, items, grid, wc = null }) {
     doors.push({ id: it.id, d: def.id, at: it.at, inner, outer, pt, bld: bi });
   }
   // 7. the ground: the restroom's floor at the height of the floor it is set against
+  // (RestroomLogic.levelOf: the floor west of its way in, the level LayoutBuild gives the block as WC.lv)
   let wcZ = LIFT;
-  if (wc) {
-    const side = [];
-    for (let y = wc.y0; y < wc.y1; y++) side.push([wc.x0 - 1, y], [wc.x1, y]);
-    for (let x = wc.x0; x < wc.x1; x++) side.push([x, wc.y0 - 1], [x, wc.y1]);
-    const on = side.find(([x, y]) => lv(x, y) >= 0);
-    if (on) wcZ = LIFT * lv(on[0], on[1]);
-  }
+  if (wc && !wc.none)
+    wcZ = LIFT * RestroomLogic.levelOf({ x: wc.x0, y: wc.y0, w: wc.x1 - wc.x0, h: wc.y1 - wc.y0 }, lv);
   const ns = stairs.length;
   function ground(x, y) {
     if (wc && x >= wc.x0 && x < wc.x1 && y >= wc.y0 && y < wc.y1) return wcZ;

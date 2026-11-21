@@ -5,12 +5,14 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
-//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }
+//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
 //       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
 //       den     [x, y] the land's point the dogs sleep round (BuildLand.DEN of its size): the roam cell nearest it
 //               (denCell) seeds their den
+//       backX1  where the back wall's line ends (legacy BACK_X1: the restroom's east end while it continues the
+//               office's back wall, else W): no dog right behind it
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
@@ -29,8 +31,8 @@ function denCell(roam, [x, y]) {
   return best;
 }
 
-function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
-  const { DOG_HOUSES, WC, igloo, rects } = blocks;
+function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 = W }) {
+  const { DOG_HOUSES, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
   // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
   // drink at the lake and, where they can reach it, at the pool. The mountain is part of the island picture under
@@ -61,7 +63,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den }) {
       ...rects.kennels,
     ].filter(Boolean),
     wallReach: WALL_REACH,
-    backX1: WC.x1,
+    backX1,
     tall: [...M.cells].map(k => {
       const [x, y] = k.split(',').map(Number);
       return [x, y, Math.max(2, Math.ceil(stoneH(x + 0.5, y + 0.5) / TH))];

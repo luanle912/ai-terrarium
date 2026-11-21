@@ -54,11 +54,16 @@ function place() {
   const { walls: WW, heights: WH } = WC;
   WALLS = [
     ...shellWalls(),
-    wall('wc.back', 'outer', [WC.x0, WC.y0], [WC.x1, WC.y0], WALL + 3, 'back'),
-    wall('wc.front', 'outer', [WC.x0, WW.front.y], [WW.east.x, WW.front.y], WH.outer + 3, 'front', WW.front.t),
-    wall('wc.east', 'outer', [WW.east.x, WW.east.y0], [WW.east.x, WW.east.y1], WH.outer + 3, 'east', WW.east.t),
-    wall('wc.pantry', 'inner', [WW.pantry.x, WC.y0], [WW.pantry.x, WC.front], WH.room, 'left'),
-    wall('wc.split', 'inner', [WW.split.x, WC.y0], [WW.split.x, WC.front], WH.room, 'left'),
+    // (an island with no restroom, RestroomLogic.NONE: none of its walls)
+    ...(WC.none
+      ? []
+      : [
+          wall('wc.back', 'outer', [WC.x0, WC.y0], [WC.x1, WC.y0], WALL + 3, 'back'),
+          wall('wc.front', 'outer', [WC.x0, WW.front.y], [WW.east.x, WW.front.y], WH.outer + 3, 'front', WW.front.t),
+          wall('wc.east', 'outer', [WW.east.x, WW.east.y0], [WW.east.x, WW.east.y1], WH.outer + 3, 'east', WW.east.t),
+          wall('wc.pantry', 'inner', [WW.pantry.x, WC.y0], [WW.pantry.x, WC.front], WH.room, 'left'),
+          wall('wc.split', 'inner', [WW.split.x, WC.y0], [WW.split.x, WC.front], WH.room, 'left'),
+        ]),
   ];
   // The EXIT door: the kit stands on `kit` (the cell), the door's leaf and sign are drawn off it by F.door
   // (web/decor-wall.js). A door's `at` is where its wreath hangs: on the EXIT's leaf; on the restroom's front wall

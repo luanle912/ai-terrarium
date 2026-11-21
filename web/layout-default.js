@@ -8,7 +8,7 @@
 //   eventItems(name)  the items the game places itself while that event is on (frozen; LayoutBuild adds them to a
 //                     build made with the event, unless the document has one of that definition already)
 //   blank(size)       an empty island of that size ('s' | 'm' | 'l'): no floors, walls, paths or cover; on the medium
-//                     island the default's big scenery, fishing chair and restroom kept (KEPT, below), so it saves
+//                     island the default's big scenery and fishing chair kept (KEPT, below), so it saves
 //   HIDDEN            {defId: why}: default placements today's island does not draw; their items say hide: true
 //
 // Ids are readable, never 'i' + n: desk.0.., pot.0.., window.0.., exit, clock, board, shelf, pantry.<name> (and
@@ -212,17 +212,11 @@ function empty(size) {
 }
 
 // What a blank island keeps of the default (GĐ3 Task 8): the land's big scenery (the lake, the mountain, the falls, the
-// pavilion) and the fishing chair by the lake, which the land builds round until phase 4b, and the restroom, which
-// always stands (movable from GĐ3 Task 11): without them the build stands the land's own in and a blank document could
-// not be saved. Only the medium island is built; another size keeps nothing yet.
-const KEPT = new Set([
-  'scenery.lake.l',
-  'scenery.mountain.l',
-  'scenery.falls',
-  'pavilion',
-  'fishing-chair',
-  'block.restroom',
-]);
+// pavilion) and the fishing chair by the lake, which the land builds round until phase 4b: without them the build
+// stands the land's own in and a blank document could not be saved. Not the restroom since GĐ3 Task 11: it moves and
+// goes like any block (a user's island without one has none), and with no floor to stand against it would be refused
+// (block.attach). Only the medium island is built; another size keeps nothing yet.
+const KEPT = new Set(['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', 'pavilion', 'fishing-chair']);
 let keptJson = null;
 function blank(size) {
   const doc = empty(size);

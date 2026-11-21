@@ -2,6 +2,11 @@
 // whose logic already takes a rectangle (RestroomLogic.layout, SmokeLogic.layout, DOG_HOUSES, EventLandmark.SITE);
 // and the internal blocker. The spots and masks are today's, measured from the block's anchor; phase 1 calls the
 // blocks' own logic with the anchor's rectangle (spec 11), so these are the record of what it must give.
+// GĐ3 Task 11, the draw order of the blocks that move: BlockTiles thay `parts` (BlockTiles instead of parts). The
+// smoking corner is ordered by BlockTiles (web/build-order-blocks.js, a node per piece its loop pushes) and a kennel
+// by its one part; at 50 random valid cells each (tests/restroom-move.test.mjs) no order.inside and the draw order's
+// property holds, so neither declares more parts. The restroom keeps BlockTiles too (in the draw order they take the
+// place of its `parts` below, its rooms' and lobby's boxes).
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -24,12 +29,15 @@ const M0 = basin(1, 3, 1.15, 3.55, 'basin-m0'),
 const smoke = (x, y, ptx, pty, stool) => ({ act: 'smoke', tile: [x, y], pt: [ptx, pty], ...stool, front: true });
 
 export const BLOCK_DEFS = [
-  // the restroom block (6 x 7 from the east-back spot): the men's and the women's rooms with their stalls and
-  // basins, the lobby along the front. 's' is its walk (WC.walk), '#' the fixtures and walls. On the office floor's
-  // level, entered from the pantry only.
+  // the restroom block (6 x 7, the default's from the east-back spot): the men's and the women's rooms with their
+  // stalls and basins, the lobby along the front. 's' is its walk (WC.walk), '#' the fixtures and walls. Movable since
+  // GĐ3 Task 11, as one block against a floor's edge (attach-floor: the floor west of its way in, entered from there
+  // only, its level the block's, WC.lv); never flipped (its way in is always on the west).
   block({
     id: 'block.restroom',
     max: 1,
+    movable: true,
+    flip: 'none',
     size: [6, 7],
     mask: ['######', '#sssss', '#ss#ss', '#ss#ss', '#s##s#', 'ss##s#', '#sssss'],
     height: 39,

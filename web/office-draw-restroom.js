@@ -5,7 +5,7 @@ import { SkyLogic } from './sky-logic.js';
 import { SkyRender } from './sky-render.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { PropUse } from './prop-use.js';
-import { FLOOR_Z, IDLE_SPOTS, P, PG, STAIRS, WALL, WC, lerpHex } from './office-scene.js';
+import { FLOOR_Z as LIFT, IDLE_SPOTS, PG, STAIRS, WALL, WC, lerpHex } from './office-scene.js';
 import { RESTROOM_GLYPH, shade } from './office-util.js';
 import { SnowLogic } from './snow-logic.js';
 import { snowOnWall, snowTones } from './office-draw-winter.js';
@@ -13,6 +13,11 @@ import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { ItemPaint } from './item-paint.js';
 // Drawing the smoking corner and the restroom block.
+// The block's floor stands at the level of the floor it is set against (WC.lv, the office's lift a level: GĐ3 Task
+// 11): FLOOR_Z and P are the office's own at that level, set as restroomItems starts (its entries draw later in the
+// frame with the same).
+let FLOOR_Z = 8;
+const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
 // Each room's two basins' props (web/prop-use.js), looked up in the current table when drawn.
 const BASIN = {
   m: ['basin-m0', 'basin-m1'],
@@ -40,7 +45,9 @@ mixin(
         F = L.front,
         HT = L.heights,
         PI = PantryItems;
-      if (!PI) return;
+      // an island with no restroom (RestroomLogic.NONE) draws none
+      if (!PI || L.none) return;
+      FLOOR_Z = (L.lv ?? 1) * LIFT;
       const K = PI.kit(ctx, ...P(0, 0)),
         { box, fL, fR, top, R } = K,
         night = Light.night(df);
@@ -92,13 +99,13 @@ mixin(
           shade(stone, -10),
           null,
         );
-        for (let x = 30; x < X1; x += 4)
+        for (let x = X + 3; x < X1; x += 4)
           poly(
             [PG(x, Y1, 1), PG(x + 0.06, Y1, 1), PG(x + 0.06, Y1, FLOOR_Z - 1), PG(x, Y1, FLOOR_Z - 1)],
             shade(stone, -32),
             null,
           );
-        for (let y = 2; y < Y1; y += 4)
+        for (let y = Y + 2; y < Y1; y += 4)
           poly(
             [PG(X1, y, 1), PG(X1, y + 0.06, 1), PG(X1, y + 0.06, FLOOR_Z - 1), PG(X1, y, FLOOR_Z - 1)],
             shade(stone, -52),

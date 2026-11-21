@@ -247,7 +247,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   // rectangle; the smoking corner's pad is entered only through its entrance. In the user's own document a smoking
   // corner, an igloo (and a bench, BuildLand) it does not hold is not there (SMOKE NO_SMOKE, no bears); the default
   // gets the land's own.
-  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, own),
+  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, own, layout.floors),
     { SMOKE, WC, DOG_HOUSES } = blocks;
   // Where people may stand: the walking grid over the island, read back as today's sets. The shell over it: the
   // buildings, their walls by edge, stairs and doors (web/build-shell.js); legacy STAIRS, DOOR, W and H from it.
@@ -296,7 +296,9 @@ function build(layout, { events, own = false, prev = null } = {}) {
   });
   // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
   const den = BuildLand.DEN[layout.size];
-  const places = BuildPlaces.make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn: LAWN_WALK_ALL, blocks, den });
+  // (the back wall's line runs on along the restroom only while it continues it, as the default's: GĐ3 Task 11)
+  const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W;
+  const places = BuildPlaces.make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn: LAWN_WALK_ALL, blocks, den, backX1 });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: xmas ? EventLandmark.WALK_OFF : [] });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
@@ -349,7 +351,15 @@ function build(layout, { events, own = false, prev = null } = {}) {
   if (SHELLS.size > SHELLS_KEPT) SHELLS.delete(SHELLS.keys().next().value);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
-    ...{ SMOKE, WC, WC_WALK: new Set(WC.walk), BACK_X1: WC.x1, DOG_HOUSES, LAWN_WALK_ALL, PAVED: new Set(SMOKE.paved) },
+    ...{
+      SMOKE,
+      WC,
+      WC_WALK: new Set(WC.walk),
+      BACK_X1: backX1,
+      DOG_HOUSES,
+      LAWN_WALK_ALL,
+      PAVED: new Set(SMOKE.paved),
+    },
     ...places,
     EVENT_LAND,
     ...{ ZONES: LZ.ZONES, DESKS, BLOCK, IDLE_SPOTS: idle, SEGS: LZ.SEGS },

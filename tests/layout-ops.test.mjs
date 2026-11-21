@@ -211,12 +211,13 @@ test('a top piece stands in a free slot of a host, never on a cell; anything els
 test('what the editor may not touch is refused, by code', () => {
   const d = D()
   refused(() => addItem(d, { d: 'nothing', x: 1, y: 1 }), 'def.unknown')
-  for (const k of ['blocker', 'fishing-chair', 'block.restroom', 'scenery.lake.l'])
+  // (the restroom is movable since GĐ3 Task 11: tests/restroom-move.test.mjs)
+  for (const k of ['blocker', 'fishing-chair', 'scenery.lake.l'])
     refused(() => addItem(d, { d: k, x: 1, y: 1 }), 'def.fixed')
   // a door or a hung piece goes up on an edge (at), never on a cell
   for (const k of ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'clock'])
     refused(() => addItem(d, { d: k, x: 1, y: 1 }), 'value')
-  refused(() => moveItems(d, ['wc'], 1, 0), 'def.fixed')
+  refused(() => moveItems(d, ['fish'], 1, 0), 'def.fixed')
   refused(() => removeItems(d, ['lake']), 'def.fixed')
   refused(() => moveItems(d, ['nope'], 1, 0), 'item.unknown')
   refused(() => setItem(d, 'desk.0', { x: 3 }), 'patch.key')

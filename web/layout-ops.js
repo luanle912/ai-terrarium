@@ -31,7 +31,7 @@
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size (the
-//                     land's big scenery and the restroom kept: LayoutDefault.blank; it saves); nextId never goes down
+//                     land's big scenery kept: LayoutDefault.blank; it saves); nextId never goes down
 //   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
 //                     web/layout-ops-shell.js
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why (layout-op-base.js)

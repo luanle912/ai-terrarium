@@ -271,8 +271,11 @@ function slots(roots, end, pos, grid, issues, inBlock) {
           [back, front] = [b && !f, f && !b];
         }
         if (back && slot[i] < s) slot[i] = s;
-        // on a block's cell: the first node outside it wholly in front, which no actor there may pass
-        else if (front && inBlock[i] >= 0 && p < cap[i]) cap[i] = p;
+        // on a block's cell: the first node outside it wholly in front, which no actor there may pass; by its art too
+        // (a piece hung on a wall keeps its art's solid past the strip its rectangle is cut to: the EXIT door's, GĐ3
+        // Task 11, a block moved right behind it)
+        else if (inBlock[i] >= 0 && p < cap[i] && (front || (!back && n.wall && n.solid.some(r => sFront(r, cx, cy)))))
+          cap[i] = p;
       }
     }
   }

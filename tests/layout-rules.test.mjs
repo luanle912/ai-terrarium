@@ -313,11 +313,11 @@ test('deleting any item of the default never cuts a way; a deleted bench, smokin
   }
   assert.ok(n >= 140, `${n} items deleted`);
   assert.deepEqual(warned, { 'warn.noBench': ['bench'], 'warn.noSmoking': ['block.smoking'], 'warn.bears': ['igloo'] });
-  // the restroom stays in phase 2 (def.fixed)
-  assert.throws(
-    () => LayoutOps.removeItems(D, ['wc']),
-    e => e.code === 'def.fixed',
-  );
+  // the restroom goes like any block since GĐ3 Task 11 (it stayed in phase 2, def.fixed): deleted above, with nothing
+  // to reject or mend, and its island has no restroom spot (tests/restroom-move.test.mjs: nobody goes there)
+  const noWc = LayoutBuild.build(LayoutOps.removeItems(D, ['wc']), { own: true });
+  assert.ok(!noWc.spots.some(s => s.act === 'wc'));
+  assert.equal(noWc.legacy.WC.none, true);
 });
 
 test('an island without its bench, smoking corner or igloo: nothing of it is built, nothing stands in', () => {

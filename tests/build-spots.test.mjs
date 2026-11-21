@@ -187,3 +187,39 @@ test('one rule for a block built once: a second one is an issue and gives nothin
   assert.equal(wc + 5, free)
   assert.deepEqual(c.props.names, B.props.names, 'its basins still light')
 })
+
+// C29 (GĐ3 Task 11): a block's spots stand where its definition puts them on the rectangle of its item in the build
+// (built.items: anchor x, y and the definition's size), wherever the block is moved: the tile by the anchor, the stand
+// point and the basin washed at after (the restroom's) by the anchor too, as RestroomLogic.layout and
+// SmokeLogic.layout give them.
+test('C29: the blocks\' spots relative to their item\'s rectangle in built.items, the default\'s and moved', () => {
+  const { Catalog } = loadWeb('catalog')
+  const near = v => Math.round(v * 1e9) / 1e9
+  const rel = ([x, y], it) => [near(x - it.x), near(y - it.y)]
+  const moved = edit(d => {
+    Object.assign(item(d, 'smoke'), { x: 24, y: 16 })
+    Object.assign(item(d, 'wc'), { x: 24, y: 9 })
+  })
+  for (const [label, b] of [['default', B], ['moved', moved]])
+    for (const id of ['wc', 'smoke']) {
+      const p = b.items.find(q => q.it.id === id),
+        def = Catalog.get(p.def.id),
+        got = b.spots.filter(s => s.key.startsWith(id + '#'))
+      assert.equal(got.length, def.spots.length, `${label} ${id}`)
+      assert.deepEqual(p.def.size, def.size)
+      got.forEach((s, i) => {
+        const want = def.spots[i]
+        assert.deepEqual(rel(s.tile, p.it), want.tile, `${label} ${s.key} tile`)
+        assert.deepEqual(rel(s.pt, p.it), want.pt.map(near), `${label} ${s.key} pt`)
+        assert.equal(s.act, want.act)
+        if (want.wash) {
+          assert.deepEqual(rel(s.wash.tile, p.it), want.wash.tile, `${label} ${s.key} basin tile`)
+          assert.deepEqual(rel(s.wash.pt, p.it), want.wash.pt.map(near), `${label} ${s.key} basin`)
+          assert.equal(s.wash.prop, want.wash.prop)
+        }
+        // every spot inside the rectangle
+        assert.ok(s.tile[0] >= p.it.x && s.tile[0] < p.it.x + def.size[0], `${label} ${s.key} x`)
+        assert.ok(s.tile[1] >= p.it.y && s.tile[1] < p.it.y + def.size[1], `${label} ${s.key} y`)
+      })
+    }
+})

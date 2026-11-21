@@ -127,8 +127,9 @@ test('the item panel: a tree cannot flip; a desk has colour swatches, the first 
 })
 
 // GĐ3 Task 8 (C11): Clear all is reset 'blank' (LayoutOps.clear and the 'clear' question are gone): the island down to
-// its land, the big scenery and the restroom kept, a document that saves.
-test("clear all: the island blank but for the land's scenery and the restroom; one command, undone", () => {
+// its land, the big scenery kept, a document that saves. GĐ3 Task 11: the restroom goes too (it moves and goes like any
+// block; with no floor left it would stand against none).
+test("clear all: the island blank but for the land's scenery; one command, undone", () => {
   const rebuild = (doc, prev) => {
     const built = LayoutBuild.build(doc, { events: [], own: true, prev: prev ? prev.built : null })
     return { built, issues: LayoutRules.check(doc, built, {}) }
@@ -143,7 +144,7 @@ test("clear all: the island blank but for the land's scenery and the restroom; o
   assert.equal(s.past.length, 1)
   const left = s.draft.items.map(it => it.d)
   assert.ok(!left.includes('desk') && !left.includes('tree') && !left.includes('bench') && !left.includes('stairs'))
-  assert.ok(left.includes('block.restroom') && left.includes('scenery.lake.l'))
+  assert.ok(!left.includes('block.restroom') && left.includes('scenery.lake.l'))
   assert.deepEqual([s.draft.floors, s.draft.walls], [[], []])
   assert.equal(s.issues.filter(q => q.cls !== 'warn').length, 0, 'nothing in the way of Done')
   assert.equal(LayoutOps.clear, undefined)

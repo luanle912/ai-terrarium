@@ -32,7 +32,8 @@
 //           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
 //                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR)
-//           block.attach   (the restroom's attach-floor rule: GĐ3 Task 11; the code is held here)
+//           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
+//                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
 //           building.levels a building of both levels
 //           door.need      a zone (BuildZones) every edge round which is shut (WALL, LOW or PLANTER, no door): no gap,
@@ -205,6 +206,7 @@ function add(o, k, x, y) {
 function item(built, it, def, issue, out, ghost) {
   if (def.id === 'stairs' && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y))
     return stairs(built, it, def, issue, out);
+  if (def.rules.includes('attach-floor')) return attach(built, it, def, issue, out);
   if (!def.mount || it.hide) return;
   const id = it.id ?? null,
     bad = reset();
@@ -287,6 +289,24 @@ function stairs(built, it, def, issue, out) {
   }
   if (bad.side) out.push(issue('stairs.side', id, bad.side));
   else if (bad.edge) out.push(issue('stairs.edge', id, bad.edge));
+}
+
+// block.attach (above); the entrances are unflipped (the block does not flip: catalog-blocks.js).
+function attach(built, it, def, issue, out) {
+  if (it.hide || !Number.isInteger(it.x) || !Number.isInteger(it.y)) return;
+  const en = def.entrances || NONE,
+    { bld, level: lvl } = built.shell;
+  let b = -1,
+    l = -1,
+    cells = null;
+  for (let j = 0; j < en.length; j++) {
+    const x = it.x + en[j][0],
+      y = it.y + en[j][1],
+      i = built.grid.idx(x - 1, y);
+    if (i < 0 || bld[i] < 0 || (j > 0 && (bld[i] !== b || lvl[i] !== l))) (cells || (cells = [])).push([x, y]);
+    else if (j === 0) (b = bld[i]), (l = lvl[i]);
+  }
+  if (cells) out.push(issue('block.attach', it.id ?? null, cells));
 }
 
 // The rules over the whole build.

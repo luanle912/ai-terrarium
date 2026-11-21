@@ -188,3 +188,46 @@ test('BuildStand: floor cells but seats, spots, the door and the stairs, in (y, 
   for (let i = 1; i < n.length; i++) assert.ok(far(n[i - 1]) <= far(n[i]))
   assert.ok(n.every(c => Math.abs(c.tile[0]) <= 6 && Math.abs(c.tile[1] - 7) <= 6))
 })
+
+// C28 (GĐ3 Task 11): the idle spots stay in document order, each block's where its item is, when the restroom and the
+// smoking corner move or go (each kept, moved or removed, all nine together): exactly the spots of the user's own
+// default less the removed block's, in the same order, the moved one's shifted with it; spotKeys (what people hold a
+// spot by, web/office-rebuilt.js) the same list, and nobody's spot index points at another's key.
+test('C28: the spots\' order is the document\'s when the restroom or the smoking corner moves or goes (move x remove)',
+  () => {
+    const { LayoutBuild } = loadWeb('layout-build')
+    const { LayoutDefault } = loadWeb('layout-default')
+    const { LayoutOps } = loadWeb('layout-ops')
+    const D = LayoutDefault.make(), base = LayoutBuild.build(D, { own: true })
+    const keys = b => b.spots.map(s => s.key)
+    const STEP = { wc: [1, 2], smoke: [-2, 3] }
+    for (const wc of ['kept', 'moved', 'removed'])
+      for (const smoke of ['kept', 'moved', 'removed']) {
+        let doc = D
+        const how = { wc, smoke }
+        for (const id of ['wc', 'smoke']) {
+          if (how[id] === 'moved') doc = LayoutOps.moveItems(doc, [id], ...STEP[id])
+          if (how[id] === 'removed') doc = LayoutOps.removeItems(doc, [id])
+        }
+        const b = LayoutBuild.build(doc, { own: true }), label = `restroom ${wc}, smoking corner ${smoke}`
+        const gone = id => how[id] === 'removed'
+        const want = keys(base).filter(k => !['wc', 'smoke'].some(id => gone(id) && k.startsWith(id + '#')))
+        assert.deepEqual(keys(b), want, label)
+        assert.deepEqual(b.legacy.spotKeys, want, label + ': spotKeys')
+        // document order: each item's spots where the item stands in the document (no block's after the items)
+        const at = id => doc.items.findIndex(it => it.id === id)
+        const order = b.spots.map(s => s.key.slice(0, s.key.lastIndexOf('#'))).filter(id => at(id) >= 0).map(at)
+        assert.deepEqual(order, [...order].sort((p, q) => p - q), label + ': in document order')
+        for (const id of ['wc', 'smoke']) {
+          const was = base.spots.filter(s => s.key.startsWith(id + '#')),
+            now = b.spots.filter(s => s.key.startsWith(id + '#'))
+          if (gone(id)) assert.deepEqual(now, [], label)
+          else {
+            const [dx, dy] = how[id] === 'moved' ? STEP[id] : [0, 0]
+            assert.deepEqual(now.map(s => s.tile), was.map(s => [s.tile[0] + dx, s.tile[1] + dy]), label + ' ' + id)
+          }
+        }
+        assert.equal(b.legacy.IDLE_SPOTS.some(s => s.act === 'wc'), !gone('wc'), label)
+        assert.equal(b.legacy.IDLE_SPOTS.some(s => s.act === 'smoke'), !gone('smoke'), label)
+      }
+  })

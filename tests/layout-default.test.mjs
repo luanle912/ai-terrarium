@@ -174,10 +174,11 @@ test('the fishing chair is placed but kept undrawn: the hidden items are NOT_DRA
   assert.equal(byId(D, 'fish').hide, true)
 })
 
-// GĐ3 Task 8: the medium island's blank keeps the default's big scenery, fishing chair and restroom (the land builds
-// round them until phase 4b; the restroom always stands), so a blank document saves; no other size is built yet.
+// GĐ3 Task 8: the medium island's blank keeps the default's big scenery and fishing chair (the land builds round them
+// until phase 4b), so a blank document saves; no other size is built yet. GĐ3 Task 11: not the restroom, which moves
+// and goes like any block now (with no floor it would stand against none: block.attach).
 test('blank(size): an empty island of that size; an unknown size throws', () => {
-  const KEPT = ['fish', 'wc', 'pavilion', 'lake', 'mountain', 'falls']
+  const KEPT = ['fish', 'pavilion', 'lake', 'mountain', 'falls']
   for (const size of ['s', 'm', 'l']) {
     const b = LayoutDefault.blank(size)
     assert.equal(LayoutSchema.clean(b).ok, true)

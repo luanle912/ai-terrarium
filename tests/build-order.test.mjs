@@ -179,7 +179,8 @@ function randomLayout() {
 //                    as today's merge drew it, whatever their rectangles say (the test below checks the sets)
 //   block cap        on a block's own free cells (20 points a layout): the actor's tiles are not exactly today's
 //                    set (z at most its own) because the first node outside the block wholly in front of the cell
-//                    stops it there (asserted to be that cap, never anything else)
+//                    stops it there (asserted to be that cap, never anything else); GĐ3 Task 11: a piece hung on a
+//                    wall caps by its art too where it reaches past its strip (the EXIT door's), 54, was 38
 //   block front edge on a block's free cells, an outside node wholly in front of the point drawn before the actor, at
 //                    the cell's side edge (as behind edge above); no other outside node is
 // Nothing else: no walkable cell inside a node has solid both ways (order.inside), no child's own rectangle is out of
@@ -187,7 +188,7 @@ function randomLayout() {
 const MISSES = {
   'behind block tile': 566,
   'front block tile': 201,
-  'block cap': 38,
+  'block cap': 54,
   'behind edge': 27,
   'behind fraction': 1,
   'block front edge': 1,

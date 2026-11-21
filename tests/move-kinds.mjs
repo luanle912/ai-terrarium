@@ -40,5 +40,9 @@ export const DEFS = {
 export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'wall.window-wide',
   'wall.window-small', 'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'stairs', 'partition',
   'sign.zone']
-// the definitions that may be moved: those of the MOVABLE kinds, and the shell's
-export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS]
+// The blocks moved by a rule of their own rather than the move test's (+2, +1) cells (GĐ3 Task 11): the restroom
+// moves as one block against a floor's edge (attach-floor, LayoutRules block.attach); moved (+2, +1) off the
+// default's office it would stand against no floor (tests/restroom-move.test.mjs moves it where it may stand).
+export const BLOCK_DEFS = ['block.restroom']
+// the definitions that may be moved: those of the MOVABLE kinds, the shell's and the blocks'
+export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS, ...BLOCK_DEFS]

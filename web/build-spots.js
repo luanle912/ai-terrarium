@@ -1,14 +1,16 @@
 // What the items offer people (docs/specs/2026-11-20-island-builder-design.md §5.1): the blocks' own layouts, the
 // seats at the desks, the idle spots and the table of device lights, worked out from a layout's items. Pure: no DOM,
 // no canvas, no React; the server can load it.
-//   BuildSpots.blocks(items, island, wall, issues, own)  { SMOKE, WC, DOG_HOUSES, kennelIds, igloo, rects, extra }:
-//                       each block's logic (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo)
+//   BuildSpots.blocks(items, island, wall, issues, own, floors)  { SMOKE, WC, DOG_HOUSES, kennelIds, igloo, rects,
+//                       extra }: each block's logic (SmokeLogic.layout, RestroomLogic.layout, the kennels, the igloo)
 //                       called with the rectangle of its item's anchor and its definition's size (spec 11). A block
 //                       with no item: in the default (own false) the land's place stands in (issue block.missing); in
 //                       the user's own document (own) there is none: no smoking corner (SMOKE is NO_SMOKE: no pad,
-//                       no spots, x null). No igloo item, in either: igloo null, no bears (web/polar-bears.js). The
-//                       restroom always stands (in phase 2 it cannot be removed: LayoutOps def.fixed), the land's
-//                       place for a document without one. kennelIds: each kennel's item id, in DOG_HOUSES' order
+//                       no spots, x null), no restroom (WC is RestroomLogic.NONE: no floor, no spots, none true; GĐ3
+//                       Task 11, the restroom moves and goes like any block). No igloo item, in either: igloo null, no
+//                       bears (web/polar-bears.js). The restroom's level (WC.lv) is the floor's it is set against
+//                       (RestroomLogic.levelOf over the document's floor runs `floors`).
+//                       kennelIds: each kennel's item id, in DOG_HOUSES' order
 //   BuildSpots.NO_SMOKE  the smoking corner of an island without one
 //   BuildSpots.seats(items)          [{ key, item, tile, pt }]: the desks' seats
 //   BuildSpots.spots(items, parts)   { spots: [{ key, ...IDLE_SPOTS' shape }], idle: IDLE_SPOTS }: the spots, in
@@ -58,20 +60,28 @@ const NO_SMOKE = Object.freeze({
   spots: Object.freeze([]),
 });
 
-function blocks(items, island, wall, issues, own = false) {
+// Each cell's floor level from the document's floor runs (a later run over an earlier one, as BuildShell fills them):
+// 0 flat, 1 raised, -1 off every floor; read a few times per build (RestroomLogic.levelOf), so a scan of the runs.
+const levelAt = floors => (x, y) => {
+  let lv = -1;
+  for (const f of floors || []) if (f.y === y && x >= f.x && x < f.x + f.n) lv = f.lv === 1 ? 1 : 0;
+  return lv;
+};
+
+function blocks(items, island, wall, issues, own = false, floors = []) {
   const land = id => island.spots.find(s => s.id === id),
     extra = new Set();
-  const at = (d, spot, always) => {
+  const at = (d, spot) => {
     const p = one(items, d, issues, extra);
     if (p) return rectOf(p, spot);
-    if (own && !always) return null;
+    if (own) return null;
     issues.push({ code: 'block.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...land(spot) };
   };
   const smoke = at('block.smoking', 'east-front'),
-    wc = at('block.restroom', 'east-back', true);
+    wc = at('block.restroom', 'east-back');
   const SMOKE = smoke ? SmokeLogic.layout(smoke) : NO_SMOKE,
-    WC = RestroomLogic.layout(wc, wall);
+    WC = wc ? RestroomLogic.layout(wc, wall, RestroomLogic.levelOf(wc, levelAt(floors))) : RestroomLogic.NONE;
   // a kennel's x is the wall it stands against, y the middle of its cell; its dog comes and goes by the cell east of it
   const DOG_HOUSES = items
     .filter(p => p.def.id === 'block.kennel')

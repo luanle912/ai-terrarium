@@ -120,6 +120,7 @@ const NEAR = 3,
 for (let d = 1; d <= NEAR; d++)
   for (let dy = -d; dy <= d; dy++)
     for (let dx = -d; dx <= d; dx++) if (Math.abs(dx) + Math.abs(dy) === d) RINGS.push(dx, dy);
+const rectOf = L => ({ x: L.x0, y: L.y0, w: L.x1 - L.x0, h: L.y1 - L.y0 });
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
   SHUT = WALL | LOW | PLANTER;
 // Fills `grid` with the way people walk a scene `L` (the legacy view: BLOCK, LAWN_WALK, WC, WC_WALK, SMOKE,
@@ -128,7 +129,8 @@ const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
 //   stand   a cell is stood on when it is floor (the shell's) off BLOCK, restroom floor on WC_WALK, else on LAWN_WALK
 //   cross   a step from a to b across edge E: (1) not when E has a WALL, LOW or PLANTER and no DOOR, nor across the
 //           smoking corner's rail (SMOKE.shut); one onto or off the restroom floor goes as RestroomLogic.step says
-//           (its walls; to and from a floor only); (2) between cells of one height (the lawn and a flat floor 0, a
+//           (its walls; out of its lobby's west side onto the building it is set against only, at its level); (2)
+//           between cells of one height (the lawn and a flat floor 0, a
 //           raised floor LIFT) it goes; (3) between heights only when E has STAIR (the top of a flight)
 // way[i] has bit s set when the step out of cell i across side s crosses and lands on a cell stood on, and bit 4 + s
 // when it crosses at all (the goal of a route may be a cell nobody stands on, a seat or a bed). cheap[i]: the cell
@@ -163,11 +165,21 @@ function nav(grid, L, shell) {
     return i < 0 ? 0 : a[1] === b[1] ? edgeW[i] : edgeN[i];
   };
   const rail = new Set(SMOKE.shut);
+  // the restroom steps onto the floor it is set against only: the building west of its way in (WC.entry), at its
+  // level (WC.lv); a scene from elsewhere whose WC lost its step table (sides) is laid out again on its rectangle
+  const wc = WC.none || WC.sides ? WC : RestroomLogic.layout(rectOf(WC), WC.heights.full, WC.lv ?? 1),
+    wi = wc.none ? -1 : idx(wc.entry[0] - 1, wc.entry[1]),
+    wb = wi >= 0 ? shell.bld[wi] : -1,
+    wl = wi >= 0 ? level[wi] : -1;
+  const wcFloor = (x, y) => {
+    const i = idx(x, y);
+    return i >= 0 && wb >= 0 && shell.bld[i] === wb && level[i] === wl;
+  };
   const cross = (a, b) => {
     const e = edge(a, b);
     if (e & SHUT && !(e & DOOR)) return false;
     if (rail.has(a[0] + ',' + a[1] + '|' + b[0] + ',' + b[1])) return false;
-    const s = RestroomLogic.step(WC, a, b, isFloor);
+    const s = RestroomLogic.step(wc, a, b, wcFloor);
     if (s !== null) return s;
     return height(a[0], a[1]) === height(b[0], b[1]) || (e & STAIR) !== 0;
   };
