@@ -31,6 +31,7 @@ import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { LayoutSchema } from './layout-schema.js';
 import { SeasonIsland } from './season-island.js';
+import { LayoutRuns } from './layout-runs.js';
 
 // B9, decided in GĐ2 Task 6: the fishing chair keeps hide and stays out of the editor's inventory (movable false,
 // tests/move-kinds.mjs) until GĐ4b, which reworks the rest corner: its art draws a rod while the angler draws one too.
@@ -164,7 +165,7 @@ function runs(edges) {
 const edgeKey = ({ side, line, from }) => (side === 'n' ? `${from},${line},n` : `${line},${from},w`);
 
 // The two outer walls (the way out an opening in the left one), the glass partitions between the desk zones and the
-// pantry's planter (SEGS zone 4).
+// pantry's planter (SEGS zone 4), in LayoutRuns' order.
 function walls(S) {
   const white = { k: 'wall', st: 'white' };
   const [, dy] = S.DOOR.tile;
@@ -178,7 +179,8 @@ function walls(S) {
   for (const r of runs(S.SEGS.filter(sg => sg.zi < 4).map(seg)))
     out.push({ e: edgeKey(r), n: r.n, k: 'low', st: 'glass' });
   for (const r of runs(S.SEGS.filter(sg => sg.zi === 4).map(seg))) out.push({ e: edgeKey(r), n: r.n, k: 'planter' });
-  return out;
+  // in the one order every edit writes walls in (LayoutRuns.wallOrder: the same shape, the same document)
+  return out.sort(LayoutRuns.wallOrder);
 }
 
 // The office's floor, row by row: the boards up to the pantry's planter, then the pantry's own (GĐ3 Task 6): its

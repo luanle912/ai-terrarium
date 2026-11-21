@@ -15,7 +15,8 @@
 //   erasePath(doc, rect)    no tiles there (a run cut in two keeps its id on the left part, the right one a new id);
 //                     a trail is never cut
 //   removePath(doc, id)     the path (tiles or trail) gone; item.unknown when there is none
-//   paintCover(doc, rect, k | null)  the cover in the rectangle gone, then (k) one of k on each of its cells
+//   paintCover(doc, rect, k | null)  the cover in the rectangle gone, then (k: one of Catalog.COVER, else value) one
+//                     of k on each of its cells
 //   drawWall(doc, e, n, { k, st, c = 0 })  those edges a wall of kind k (Catalog.WALL_KINDS), style st
 //                     (Catalog.WALL_STYLES, or none: the kind's own look), colour c; a door edge among them: edge.door
 //   eraseWall(doc, e, n)    no wall on those edges; the doors on them and every piece hung over any of them go too
@@ -40,6 +41,7 @@
 //                     projects again with BuildZones.assign(zones, doc.zones)
 //   hungEdges(it, def)      the edges a hung piece covers: a door its one edge, else ceil(u + its longest side) from at
 import { Catalog } from './catalog.js';
+import './catalog-outdoor.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutOpBase } from './layout-op-base.js';
 import { LayoutSchema } from './layout-schema.js';
@@ -204,7 +206,7 @@ function removePath(doc, id) {
 }
 function paintCover(doc, rect, k) {
   const [x0, y0, x1, y1] = rectOf(rect);
-  if (k !== null && !(typeof k === 'string' && k)) refuse('value', `${k} is not a cover name`);
+  if (k !== null && !Catalog.COVER.has(k)) refuse('value', `${k} is not a cover kind (Catalog.COVER)`);
   const cover = (doc.cover || []).filter(c => c.x < x0 || c.x >= x1 || c.y < y0 || c.y >= y1);
   if (k !== null) cellsIn(rect, (x, y) => cover.push({ x, y, k }));
   return { ...doc, cover };

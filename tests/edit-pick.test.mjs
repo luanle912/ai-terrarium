@@ -138,6 +138,7 @@ test('the pantry: wall pieces, pendants, the counter and what stands on it are p
 // GĐ3 Task 8: the stairs, the clock and the usage board are movable (the shell's edits move them), so a click picks
 // them as it picks any movable item; until then they were fixed and a click fell through to the item behind.
 test('a click on the stairs picks them; the clock and the board on the walls are picked too', () => {
+  const { Catalog } = loadWeb('catalog')
   for (const id of ['stairs.east', 'stairs.south']) {
     const view = viewOf(1.3478260869565217, 2.5, -412.5, 133.25),
       { it, def } = built.byId.get(id),
@@ -151,6 +152,11 @@ test('a click on the stairs picks them; the clock and the board on the walls are
           const pt = EditPick.tileToScreen(it.x + (w * i) / 20, it.y + (h * j) / 20, z, view),
             got = EditPick.pickItem(built, view, ...pt),
             all = EditPick.pickAny(built, view, ...pt)
+          // whatever a click picks there is movable or an event's piece (a fixed item is never picked)
+          if (got) {
+            const d = Catalog.get(built.byId.get(got).it.d)
+            assert.ok(d.movable || d.event, `${got} is movable`)
+          }
           if (all !== id) continue
           any++
           if (got === id) picked++

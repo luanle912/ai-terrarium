@@ -153,6 +153,9 @@ test('a movable wall piece standing on a cell is edited on cells; one on an edge
     const { nudge, ...rest } = it
     assert.deepEqual(get(edit(d, x => moveItems(x, [id], 1, 0)), id), { ...rest, x: it.x + 1, s: [it.x, it.y] })
     refused(() => addItem(d, { d: it.d, x: 30, y: 10, at: '1,0,n' }), 'value')
+    // added on a cell (where the 'mount' refusal stood): a new item there, as any piece on a cell
+    const add = edit(d, x => addItem(x, { d: it.d, x: 30, y: 10 }))
+    assert.deepEqual(add.doc.items.at(-1), { id: add.id, d: it.d, x: 30, y: 10 })
   }
   for (const id of ['clock', 'window.0', 'exit'])
     for (const op of [moveItems, duplicate, flipItems]) refused(() => op(d, [id], 1, 0), 'value')

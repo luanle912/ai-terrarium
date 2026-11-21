@@ -101,6 +101,35 @@ test("paintFloor's level: the first building the rectangle touches, else 0; setL
   refused(() => O.setLevel(d, [0, 0], 2), 'value')
 })
 
+test('walls: two edit histories that reach the same shape give the same document', () => {
+  const d = D()
+  // a glass run taken away and drawn again
+  const again = O.drawWall(freeze(O.eraseWall(d, '8,0,w', 3)), '8,0,w', 3, { k: 'low', st: 'glass' })
+  assert.deepEqual(again, d)
+  // two walls drawn in either order, one of them in two halves
+  const A = x => O.drawWall(x, '30,2,n', 4, { k: 'wall', st: 'brick' }),
+    B = x => O.drawWall(x, '30,2,w', 3, { k: 'low', st: 'glass', c: 1 }),
+    B2 = x => O.drawWall(O.drawWall(x, '30,3,w', 2, { k: 'low', st: 'glass', c: 1 }), '30,2,w', 1, { k: 'low',
+      st: 'glass', c: 1 })
+  const ab = B(A(d)), ba = A(B2(d))
+  assert.deepEqual(ab, ba)
+  // a door put in, moved and taken down by another route: the same walls
+  const one = O.addDoor(ab, { d: 'door.plain', at: '31,2,n' })
+  const two = O.addDoor(ba, { d: 'door.plain', at: '33,2,n' })
+  assert.deepEqual(O.moveMount(two.doc, two.id, '31,2,n'), one.doc)
+  assert.deepEqual(O.removeItems(one.doc, [one.id]).walls, ab.walls)
+  // the runs in LayoutRuns' order: n runs by (y, x), then w runs by (x, y)
+  const key = w => {
+    const [x, y, s] = w.e.split(',')
+    return [s === 'n' ? 0 : 1, s === 'n' ? +y : +x, s === 'n' ? +x : +y]
+  }
+  const keys = ab.walls.map(key)
+  for (let i = 1; i < keys.length; i++) {
+    const [p, q] = [keys[i - 1], keys[i]]
+    assert.ok(p[0] < q[0] || (p[0] === q[0] && (p[1] < q[1] || (p[1] === q[1] && p[2] < q[2]))), ab.walls[i].e)
+  }
+})
+
 test('rectangles, styles and colours are checked', () => {
   const d = D()
   for (const r of [[0, 0, 0, 1], [3, 0, 1, 1], [0, 0, 1.5, 2], [-65, 0, 1, 1], [0, 0, 66, 1], [0, 0, 1]])
@@ -110,6 +139,8 @@ test('rectangles, styles and colours are checked', () => {
   refused(() => O.paintFloor(d, [0, 0, 1, 1], { st: 'tile', c: 3 }), 'value')
   refused(() => O.paintPath(d, [0, 0, 1, 1], { st: 'tile' }), 'value')
   refused(() => O.paintCover(d, [0, 0, 1, 1], ''), 'value')
+  refused(() => O.paintCover(d, [0, 0, 1, 1], 'lava'), 'value')
+  refused(() => O.paintCover(d, [0, 0, 1, 1], 3), 'value')
   refused(() => O.drawWall(d, '30,30,n', 2, { k: 'fence' }), 'value')
   refused(() => O.drawWall(d, '30,30,n', 2, { k: 'wall', st: 'paper' }), 'value')
   refused(() => O.drawWall(d, '30,30,n', 0, { k: 'wall' }), 'value')

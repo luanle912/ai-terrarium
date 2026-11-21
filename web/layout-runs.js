@@ -7,10 +7,11 @@
 //   edges(walls)   Map<'x,y,n' | 'x,y,w', { k, st, c, open }>: each wall edge (a later run over an earlier one wins);
 //                  st undefined when the run has none, c 0 by default, open 'door' or undefined
 //   walls(map)     the runs: edges next along their line with the same k, st, c, none a door, in one run (at most
-//                  LIMITS.RUN long); a door edge is always a run of its own (n 1). The runs come in the order their
-//                  edges first stand in the map, so an edit that changes some edges leaves the others' runs where they
-//                  were (the default's walls are their own runs: walls(edges(w)) is w); { e, n, k } and st, c (not 0),
-//                  open when there
+//                  LIMITS.RUN long); a door edge is always a run of its own (n 1). The runs in one order whatever made
+//                  them (wallOrder): the n runs by (y, x), then the w runs by (x, y), so the same shape is the same
+//                  list (the default writes its walls so: walls(edges(w)) is w); { e, n, k } and st, c (not 0), open
+//                  when there
+//   wallOrder(a, b)  that order, for two runs
 // Both ways are linear in the cells or edges (floors sorts the cells once).
 import { LayoutSchema } from './layout-schema.js';
 
@@ -89,7 +90,15 @@ function walls(map) {
       out.push(r);
     }
   }
-  return out;
+  return out.sort(wallOrder);
+}
+// n runs before w runs; an n run by its row then its column, a w run by its column then its row
+function wallOrder(a, b) {
+  const p = a.e.split(','),
+    q = b.e.split(',');
+  if (p[2] !== q[2]) return p[2] === 'n' ? -1 : 1;
+  const [i, j] = p[2] === 'n' ? [1, 0] : [0, 1];
+  return +p[i] - +q[i] || +p[j] - +q[j];
 }
 
-export const LayoutRuns = { cells, floors, edges, walls };
+export const LayoutRuns = { cells, floors, edges, walls, wallOrder };

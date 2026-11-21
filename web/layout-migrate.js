@@ -6,6 +6,7 @@
 // default's, as shipped, takes what the default has gained since (oldDefault below). A document whose walls or floors
 // the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once.
 import { LayoutSchema } from './layout-schema.js';
+import { LayoutRuns } from './layout-runs.js';
 
 const STEPS = {};
 
@@ -29,6 +30,8 @@ const WALLS = [
   .map(w => (w.split(' ').length > 2 ? w : w + ' low glass '))
   .concat(['20,0,w 6 planter  ', '20,8,w 6 planter  ']);
 const wallSig = w => [w.e, w.n, w.k, w.st || '', w.open || ''].join(' ');
+// the old default's walls in any order (as shipped, or in LayoutRuns' order since GĐ3 Task 8)
+const SIGS = [...WALLS].sort().join('|');
 const plainKeys = (o, keys) => Object.keys(o).length === keys.length && keys.every(k => k in o);
 function oldDefault(doc) {
   const { floors, walls } = doc;
@@ -44,7 +47,7 @@ function oldDefault(doc) {
       f.st === 'wood-light' &&
       f.lv === 1,
   );
-  return floorsOk && walls.every((w, i) => w && !('c' in w) && wallSig(w) === WALLS[i]);
+  return floorsOk && walls.every(w => w && !('c' in w)) && walls.map(wallSig).sort().join('|') === SIGS;
 }
 // What the default has gained since: the pantry's own floor (kitchen tiles in the back rows, planks from row PLANKS)
 // and the pieces, with the default's ids (another id when that one is taken).
@@ -78,7 +81,9 @@ function gainedSinceTask6(doc) {
     ids.add(it.id);
     add.push(it);
   }
-  const out = { ...doc, floors: FLOORS.map(f => ({ ...f })), items: [...items, ...add] };
+  // the walls as they are, written in LayoutRuns' order (the same shape: the default's walls, GĐ3 Task 8)
+  const walls = LayoutRuns.walls(LayoutRuns.edges(doc.walls));
+  const out = { ...doc, floors: FLOORS.map(f => ({ ...f })), walls, items: [...items, ...add] };
   if (Number.isInteger(doc.nextId) || nextId !== (Number.isInteger(doc.nextId) ? doc.nextId : 1)) out.nextId = nextId;
   return out;
 }
