@@ -461,8 +461,23 @@ nội bộ `blocker` (vô hình, không có trong kho), để `BLOCK` bằng nha
   (`web/office.js:503`), không đụng nút tạm dừng của người dùng; người vẽ ở 35% alpha.
 - **Phím:** R lật; Delete/Backspace xoá; Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z; Ctrl/Cmd+D nhân bản; Esc bỏ chọn rồi
   thoát công cụ; Shift+bấm thêm vào lựa chọn; kéo trên nền trống với công cụ Chọn = kéo khung chọn (kéo camera
-  chuyển sang giữ Space hoặc nút giữa khi đang xây); mũi tên/WASD di chuyển camera.
+  chuyển sang giữ Space hoặc nút giữa khi đang xây); mũi tên/WASD di chuyển camera. Công cụ (GĐ3): H Di chuyển,
+  F Sàn, L Lối, T Tường (không phải W vì W kéo camera), Z Khu; giữ Alt khi kéo = xoá.
+- **Công cụ Di chuyển** (thêm 21/11 theo PO): nút bàn tay trên hàng công cụ; bật thì kéo chuột trái kéo camera, không
+  kéo khung chọn. Space/nút giữa vẫn kéo tạm ở mọi công cụ.
+- **Đặt tới `max`** (thêm 21/11 theo PO): lệnh đặt hay nhân bản đưa món tới đủ số tối đa thì thoát chế độ đặt, con
+  trỏ về công cụ Chọn.
+- **Đặt được thì thấy được** (thêm 21/11): món nào luật cho đặt thì phải vẽ được ở mọi mùa; không vẽ được (theo mùa,
+  theo chỗ) thì luật hoặc kho đồ từ chối trước. Mọi thẻ kho đồ có hình.
 - **Hình nền** (`?wallpaper=1`) không bao giờ vào chế độ xây.
+
+### 7.4b Bảng Xây (thêm 21/11 theo PO)
+
+Mọi điều khiển của chế độ xây nằm trong **một bảng cố định bên phải**, gọn, gập được thành dải hẹp, không còn kho đồ
+bên trái, thanh giữa trên và hộp Động vật riêng. Từ trên xuống: đầu bảng ghim (Hoàn tác, Làm lại, Huỷ, Xong); hàng công
+cụ và tuỳ chọn của công cụ đang dùng; một dòng trạng thái và bộ đếm; vùng giữa đổi theo công cụ (kho đồ, bảng toà, bảng
+khu, thuộc tính món); mục gập Hiển thị, Động vật, Đảo (Về mặc định, Xoá hết tách xa Xong); nút "?" cho phím tắt. Chi tiết:
+kế hoạch GĐ3, Task 15b.
 
 ### 7.5 Nháp, áp dụng
 
@@ -585,7 +600,11 @@ Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào th
 12. **Chế độ hub** vẫn vẽ mọi đảo, kể cả đảo của mình, theo mặc định cho tới giai đoạn hub.
 13. **File layout bản cũ** được nâng cấp (có sao lưu và thông báo) thay vì về mặc định.
 14. **Kéo camera khi đang xây** chuyển sang giữ Space hoặc nút giữa, vì kéo chuột trái trên nền trống là kéo
-    khung chọn.
+    khung chọn. Thêm 21/11 (PO không tìm ra cách này): có nút công cụ **Di chuyển** (H) để kéo bằng chuột trái.
+15. **"Xoá hết" giữ hồ, núi, thác, đình, ghế câu** cho tới GĐ4b (chúng là địa hình, chưa có công cụ sửa). PO đã hỏi
+    và biết (21/11).
+16. **Toà người dùng lát mặc định phẳng;** tường, cửa, đồ treo đứng đúng cao độ toà của chúng (lỗi lơ lửng 8 px của
+    Task 7 đã sửa ở Task 14b).
 
 ## 13. Rủi ro lớn nhất
 

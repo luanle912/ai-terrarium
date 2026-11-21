@@ -23,6 +23,14 @@ nhà thờ, đồ event dời được. **3e**: công cụ editor (`web/edit-too
 **Spec:** `docs/specs/2026-11-20-island-builder-design.md` mục 1, 2, 4.3–4.5, 5.2, 5.4, 5.5, 6, 7, 8, 9, 11, 12, 13;
 `…-requirements.md` R§3, R§4, R§6; lộ trình `…-roadmap.md` mục GĐ3.
 
+## Trạng thái (cập nhật 21/11)
+
+- Xong, qua review: Task 1–14 và 14b (thêm). Đang làm: Task 15. Còn: Task 15b (thêm, theo thử tay của PO), Task 16, review
+  toàn nhánh và một vòng sửa. PO dặn: xong GĐ3 thì dừng, chưa sang GĐ4a.
+- Quyết định đã ghi ở các task: `town()` ≤ 45k lệnh dời sang phần đồ vật (Task 7, 16); tủ treo và neon pantry đứng trên ô
+  không cần tường bằng cờ `onCells` (Task 9); phím công cụ Tường là **T** vì W đang kéo camera (Task 13); toilet vắng ở
+  `blank` (Task 11).
+
 ## Ràng buộc chung
 
 - Mọi ràng buộc ở "Ràng buộc chung" của lộ trình: module `web/` ≤ 700 dòng, dòng ≤ 120 ký tự, `npx --yes
@@ -550,6 +558,20 @@ món cố định (viền đó `#5d6578` đứt).
   nghĩa (đọc bảng màu).
 - [ ] **Bước 2:** commit `feat: the overlay of the shell tools`.
 
+### Task 14b (thêm 21/11, xong): vỏ đứng đúng cao độ của toà mình
+
+**Vì sao:** review Task 14 xác nhận từ Task 7 (`84e6957`) `ShellPaint` vẽ mọi dải tường, nóc, tuyết, cửa, bộ EXIT, cửa
+sổ, đồ treo, dây đèn Giáng sinh bằng `P` của cảnh (luôn cộng `FLOOR_Z` 8 px) → trên toà phẳng (`town()` B, D và mọi toà
+người dùng lát) tất cả lơ lửng 8 px; thảm lễ hội, vách thấp, `lift` tường trong editor, `hungShadow` cũng vậy. Golden không
+thấy vì mặc định toàn nền nâng.
+
+**Đã làm** (`fc114c5`, `408ebb5`): mỗi dải tường có cao độ trong `build-shell.js`, dải cắt ở chỗ đổi cao độ; `ShellPaint`,
+`hung()`, thảm, vách thấp, dây đèn, vòng hoa chọn nhấc theo dải lúc dựng/bake (0 cấp phát mỗi khung); hộp nhặt đồ treo
+theo dải `mount` của món ở đúng cao độ; tên khu đặt trong ô của khu; đồng hồ trên tường phẳng không `save/translate`.
+Mặc định: op-log và golden 12/12 không đổi. Test: `tests/shell-level.test.mjs`.
+
+**Còn lại (nhỏ):** tường chạy qua bậc đổi cao độ để khấc 8 px; thảm kéo ngang x đọc cao độ một hàng.
+
 ### Task 15: Thanh công cụ, kho đồ vỏ, bảng toà và khu; Xoá trắng; xung đột; nháp
 
 **Files:** Modify `web/edit-ui.js` (nút công cụ, chọn kiểu, Ẩn tường, Xoá trắng = `reset 'blank'`, C11; hộp xung đột,
@@ -576,6 +598,48 @@ cỡ, đồng hồ, bảng usage, tranh, gờ, kệ sách, bậc thang, `sign.zo
   ngồi khu đó. Console sạch. Ghi thời gian (mục tiêu ≤ 15 phút cho văn phòng cơ bản). Commit
   `feat: the shell tools in the toolbar, the building and zone panels`.
 
+Ghi thêm (21/11): Task 15 dựng mỗi phần UI (nút công cụ, tuỳ chọn, bảng toà, bảng khu, hộp xung đột, nhóm kho) thành
+một khối tự chứa và chọn phần tử bằng `data-*`, để Task 15b dời vào một bảng mà không làm lại; tách `office-build.js`
+(690 dòng) trước; khoá `build.enter.behind` riêng thay `build.saveFailed`; `await dropDraft`; `pantry.neon` `mount`
+`[32, 54]`; màu project ổn định giữa các lần tải.
+
+### Task 15b (thêm 21/11, theo góp ý của PO khi thử tay): một bảng Xây bên phải; nút Di chuyển; lỗi kho đồ
+
+**Vì sao:** thử tay ngày 21/11, PO thấy giao diện xây rải ba chỗ (kho đồ trái, thanh xây giữa trên, Động vật phải) che
+đảo và khó dùng; không tìm ra cách kéo màn hình (kéo chuột trái là kéo khung chọn); và gặp các lỗi kho đồ dưới đây.
+
+**Files:** Create `web/edit-panel.js` (bảng phải, ghép các khối của Task 15); Modify `web/edit-ui.js`,
+`web/edit-inventory.js`, `web/edit-thumb.js`, `web/edit-state.js` (công cụ `pan`), `web/office-build*.js` (chuột/phím),
+`web/i18n/*.js`, CSS của trang; tests tương ứng.
+
+**Bố cục** (một bảng cố định bên phải, gập được thành dải hẹp; từ trên xuống):
+1. Đầu bảng ghim: "Xây đảo", Hoàn tác, Làm lại, Huỷ, **Xong** (nổi bật).
+2. Hàng công cụ (biểu tượng + chú thích khi rê): **Di chuyển** (H), Chọn, Sàn (F), Lối (L), Hoa, Tường (T), Khu (Z);
+   dưới là tuỳ chọn của công cụ đang dùng (kiểu, màu, loại tường, Ẩn tường).
+3. Một dòng trạng thái (lỗi đỏ, chờ cam, cảnh báo xám) và bộ đếm gọn (Đồ, Bàn, Cây, Đèn).
+4. Vùng giữa đổi theo công cụ: kho đồ (tab Văn phòng, Bếp, Ngoài trời, Khu đặc biệt, Xây dựng; lưới thẻ có hình, tên,
+   `n/max`) khi Chọn/đặt; bảng toà khi Sàn; bảng khu khi Khu; thuộc tính món đang chọn.
+5. Mục gập: **Hiển thị** (Lưới, Tự động, Ngày, Đêm), **Động vật** (Chó, Gấu, Chim), **Đảo** (Về mặc định, Xoá hết — tách
+   xa nút Xong, qua hộp xác nhận); nút **?** mở bảng phím tắt (thay dòng gợi ý dài).
+
+**Công cụ Di chuyển:** bật thì kéo chuột trái kéo camera (con trỏ bàn tay / nắm), không kéo khung chọn; phím H; giữ Space
+hoặc nút giữa vẫn kéo tạm ở mọi công cụ; W/A/S/D vẫn kéo camera.
+
+**Lỗi kho đồ từ thử tay (phải sửa ở đây):**
+- Đặt món tới đủ `max` (vd nhà thờ 1/1) → thoát chế độ đặt, con trỏ về bình thường (không còn bóng đỏ trên con trỏ). Áp
+  cho cả nhân bản (Ctrl+D).
+- Thẻ không có hình: Restroom, Smoking area, Kennel (tab Places), Igloo, Stairs (Outdoors) chỉ hiện ô trống/khung đứt.
+  Mọi thẻ phải có hình qua cùng hàm vẽ với `/assets` (C8).
+- Món đặt được mà không thấy trên đảo: igloo (giả thuyết: chỉ vẽ mùa đông), bậc thang đặt rời trên cỏ (giả thuyết: chỉ vẽ
+  khi áp mặt toà nền nâng). Luật: món nào đặt được thì thấy được quanh năm, hoặc luật/kho đồ từ chối chỗ/mùa không vẽ được.
+  Quét: mọi định nghĩa trong kho, đặt ở chỗ hợp lệ, vẽ ngày 20/7 và 20/12 → có lệnh vẽ của món.
+
+- [ ] **Bước 1:** test hỏng trước: bảng phải chứa mọi khối (`data-panel` từng mục); công cụ `pan`: 30 `move` khi kéo →
+  camera dời, 0 khung chọn; đặt nhà thờ khi 0/1 → sau lệnh `state.tool === 'select'`, không `placing`; mọi thẻ kho có ≥ 1
+  lệnh vẽ trong hình; quét "đặt được → vẽ được" cho mọi định nghĩa ở hai ngày.
+- [ ] **Bước 2:** thử tay lại kịch bản Task 15 bước 2 trong bảng mới (trình duyệt tự động, cổng riêng, `HOME` tạm), ảnh
+  chụp bảng ở 1280 px và 1920 px. Commit `feat: the builder in one panel on the right; a pan tool; every placed piece shows`.
+
 ### Task 16: Đo, golden, i18n, tài liệu
 
 **Files:** Modify `tools/golden.mjs` (`--ruled` mỗi luật `maxPx`, C19), `tools/README.md`, `CHANGELOG.md`, `README.md`,
@@ -590,7 +654,12 @@ cỡ, đồng hồ, bảng usage, tranh, gờ, kệ sách, bậc thang, `sign.zo
   hai lần; CHANGELOG, đoạn "Xây dựng" của README (sàn, tường, khu, toilet). Review toàn nhánh
   (superpowers:requesting-code-review), một vòng sửa.
 
-**Khoá i18n mới:** `build.tool.select|floor|path|cover|wall|zone`, `build.style.floor.<6 kiểu>`, `build.style.wall.<4
+Ghi thêm (21/11): đo thêm một lần chốt lệnh thật trên `town()` (dựng + `check`, ≈ 10,6 ms lúc Task 13) và giảm lệnh vẽ
+của **đồ vật** trên `town()` (63,8k tháng 7 / 67,9k tháng 12 trong node, phần vỏ ≈ 11,4k: mục tiêu ≤ 45k của cổng đo nằm
+ở đồ vật, không ở vỏ — quyết định ở Task 7); câu riêng cho mọi mã luật mới (hôm nay mã lạ hiện câu chung "bị từ chối" kể
+cả với warn/pending).
+
+**Khoá i18n mới:** `build.tool.pan|select|floor|path|cover|wall|zone`, `build.panel.view|animals|island|keys`, `build.style.floor.<6 kiểu>`, `build.style.wall.<4
 kiểu>`, `build.kind.wall|low|planter`, `build.style.path.stone|gravel|wood`, `build.hideWalls`, `build.erase.hint` (Alt),
 `build.building`, `build.building.raised|area|stairs|doors`, `build.zone`, `build.zone.project|none|noDesk`,
 `build.conflict.title|mine|theirs`, `catalog.wall.window-small|ledges|books`, `catalog.floor.aisle|word`,
@@ -632,7 +701,8 @@ kiểu>`, `build.kind.wall|low|planter`, `build.style.path.stone|gravel|wood`, `
 
 - **GĐ4a:** ba cỡ đảo (`LAND`, `LANDING`, `DEN` theo cỡ), `maxOf(def, size)` và bảng giới hạn theo cỡ của sổ GĐ2,
   `town()` trên đảo lớn, `TAP` đo lúc nạp, độ tươi của khoá theo đồng hồ tường, chạm.
-- **GĐ4b:** hồ, núi, thác, đình thành món (bỏ các món cảnh lớn khỏi `blank`).
+- **GĐ4b:** hồ, núi, thác, đình thành món (bỏ các món cảnh lớn khỏi `blank`). Tới lúc đó "Xoá hết" cố ý giữ hồ, núi,
+  thác, đình, ghế câu (PO hỏi 21/11, đã giải thích).
 - **GĐ5:** sáu kiểu xuất hiện (thay `LANDING` bằng bến thuyền, đi bộ lên bậc thang vào cửa), "cửa gần nhất" khi rời, đứng
   làm việc theo nhóm; hai bầy chó (tách `dog-logic.js`), gấu nhảy khi dựng lại, đệ quy `syncCritters`/`seePlaces`, chỗ
   vắng tác động khi tới, chó với `rest = null`.
