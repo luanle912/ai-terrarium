@@ -124,6 +124,22 @@ can be undone. The draft saves itself as you go; **Done** saves the island for t
 drops the changes. Places work only when they are placed: no bench, nobody rests outside; no desks, people stand and
 work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
 
+The office itself is built the same way, from the panel on the right:
+
+- **Floor** (F): drag a box to lay floor in one of six styles and its colour, on the ground or raised a step. A raised
+  floor needs **stairs**, which go down from its south or east edge. Floor stays a cell back from the water.
+- **Wall** (T): drag along the cell edges for a full wall, a low wall or a planter, in white, brick, wood or glass.
+  Doors go into full walls; windows, the clock, the usage board and the shelves hang on them. A building can be any
+  shape (an L, a U) and there can be several, each with its own doors; a room shut in with no door is flagged.
+- **Path** (L) and **Flowers**: stone, gravel or wooden paths, and flower beds, on the lawn.
+- **Zone** (Z): walls split the floor into zones. Click a zone with desks to give it a project: that project's people
+  sit there and come in by their building's door.
+- **Toilet**: the restroom moves as one block, its doors against a building's floor.
+
+Hold **Alt** while dragging to erase. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
+shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** keeps the lake,
+the mountain, the waterfall, the pavilion and the fishing chair for now.
+
 ---
 
 ## 🔧 How It Works

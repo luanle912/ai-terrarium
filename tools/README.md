@@ -684,3 +684,86 @@ fc66b6c → Task 7:
 
 Golden against the GĐ2 base (golden-base-gd3, a1ad2f5), `--tolerance 2/255,0.1 --ruled
 tools/fixtures/golden-ruled-gd3.json`: 12/12 (the rules and their counts: the file, and GĐ3 Task 7's report).
+
+### The perf gate at the end of phase 3 (GĐ3 Task 16, 2026-11-23)
+
+Measured on 2032ad8 as in the phase 0 procedure (two servers on their own ports with a throwaway HOME,
+`TERRARIUM_CLAUDE` pointing at nothing, one headless Chrome **with its GPU** (no `--disable-gpu`: the Task 7 numbers
+above of ~20 ms for heavy() were taken with it, on both sides), all stopped by PID; the base a `git worktree` of
+a1ad2f5, the phase 2 head). The machine was not idle (1-minute load 2.8–5.2 for the default, up to 10 for the rest).
+
+**Default island, phase 2 (a1ad2f5) against phase 3**, 16 simulated agents, three rounds, base first, the three scenes
+in each round. ms p50 / p95, page canvas calls p50:
+
+| Round | Scene | base | base calls | phase 3 | phase 3 calls |
+|---|---|---|---|---|---|
+| 1 | 20 Dec 12:00 | 3.8 / 4.8 | 17,739 | 3.2 / 3.9 | 16,390 |
+| 1 | 20 Dec 21:00 | 3.6 / 4.2 | 17,739 | 3.3 / 3.8 | 16,643 |
+| 1 | 20 Jul 12:00 | 3.4 / 4.5 | 16,599 | 3.3 / 3.9 | 15,286 |
+| 2 | 20 Dec 12:00 | 3.9 / 4.5 | 17,771 | 3.4 / 4.0 | 16,343 |
+| 2 | 20 Dec 21:00 | 4.3 / 5.2 | 17,719 | 4.0 / 5.3 | 16,691 |
+| 2 | 20 Jul 12:00 | 3.9 / 4.5 | 16,584 | 3.3 / 3.7 | 15,258 |
+| 3 | 20 Dec 12:00 | 4.0 / 4.6 | 17,741 | 3.6 / 4.2 | 16,302 |
+| 3 | 20 Dec 21:00 | 4.0 / 4.6 | 17,754 | 3.8 / 4.4 | 16,676 |
+| 3 | 20 Jul 12:00 | 3.8 / 4.6 | 16,615 | 3.5 / 4.0 | 15,306 |
+
+Medians, phase 3 against phase 2: p50 3.9 → 3.4 ms (−13 %, 20 Dec 12:00), 4.0 → 3.8 (−5 %, 20 Dec 21:00), 3.8 → 3.3
+(−13 %, 20 Jul 12:00); calls 17,741 → 16,343 (−7.9 %), 17,739 → 16,676 (−6.0 %), 16,599 → 15,286 (−7.9 %): the floor
+is in the island's image (Task 7). GC 0.3–0.8 %, no page errors.
+
+**heavy() and town()** (`/?debug`, `--eval @tools/fixtures/heavy-eval.js` / `town-eval.js`, 32 simulated agents,
+three runs per scene; heavy() of phase 2 with phase 2's own fixture beside it), medians (worst run):
+
+| Scene | heavy() phase 2 | heavy() phase 3 | town() phase 3 |
+|---|---|---|---|
+| 20 Jul 12:00 | 7.4 / 9.0 (13.6), 30,271 | 7.2 / 8.1 (8.2), 27,253 | 5.8 / 6.7 (6.9), 22,324 |
+| 20 Dec 21:00 | 7.7 / 9.5 (12.3), 31,694 | 7.4 / 8.4 (12.5), 28,928 | 6.1 / 7.0 (7.3), 25,284 |
+
+Under the gate (p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45,000 calls in the page). The one p95 of 12.5 ms (heavy(), round 2,
+December) came with a load of 4.9 and a GC share of 1.6 %, the other two 8.3 and 8.4; phase 2 had its 13.6 and 12.3
+the same way. The ≤ 45,000 line is the page's count (the seven painting calls perf-frame counts); the node op-log
+counts every call of the context (save, restore, paths, transforms) and runs higher:
+
+| Canvas calls in node (`tests/heavy-calls.mjs`, 40 steps), Jul 0 / Jul 16 / Dec 0 / Dec 16 agents | phase 2 | phase 3 |
+|---|---|---|
+| default | 48,209 / 50,997 / 49,528 / 52,364 | 39,591 / 42,379 / 40,510 / 43,346 |
+| heavy() (phase 2's fixture; phase 3's has the partitions) | 97,821 / 100,386 / 99,344 / 102,137 | 88,672 / 91,456 / 89,778 / 92,664 |
+| town() | | 59,770 / 62,336 / 62,703 / 65,502 |
+
+**In node** (median of nine after two warm-ups; the page rounds were running, load ~4–6):
+
+| | default | heavy() | town() | gate |
+|---|---|---|---|---|
+| `LayoutBuild.build` | 21.4 ms | 23.4 | 20.8 | ≤ 70 |
+| with `prev` (one desk moved) | 10.3 | 12.0 | 11.4 | ≤ 20 |
+| `BuildShell.make` + `BuildZones.make` (inside the build) | 0.25 | 0.32 | 0.25 | ≤ 3 |
+| `LayoutRules.check` | 0.76 | 1.09 | 0.83 | ≤ 2 |
+| `bfs` (the longest 8 of 400 seeded walks) | 0.43 | 0.30 | 0.41 | ≤ 1.5 |
+
+**Build mode on town()** (in the page: the town PUT as the user's island on a third server with its own HOME, 32
+simulated agents, edits through `__office.buildDo`; three runs, the third at load 13–14):
+
+| | 20 Jul 12:00 | 20 Dec 21:00 |
+|---|---|---|
+| Frame, not building | 6.4–6.7 ms p50, 22.3k calls | 6.6, 25.3k |
+| Frame, building, panel open / folded | 5.9–7.9 / 5.8–10.1 ms, 22.6k calls | 6.9 / 6.9, 26.6k |
+| DOM mutations in 4 s: not building / panel open / folded | 4,000–5,800 (the people's labels) / 5–6 / 5–6 | 3,383 / 5 / 5 |
+| Floor drag, 30 moves: builds / island bakes / mean move | 0 / 0 / 0.003–0.007 ms | 0 / 0 / 0.003 ms |
+| Wall drag, 30 moves: builds / island bakes | 0 / 0 | 0 / 0 |
+| Floor commit (`up`: build + check + adopt) | 20.2 ms (build 16.1, check 1.9) | 19.6 (16.4, 1.8) |
+| The island's rebake after it (once, at the commit) | 35.4 ms | 33.8 |
+| Wall commit refused by the check (reach.cut): build + check | 16.3 ms | 15.1 |
+| Enter / Done (PUT, the server's check, adopt) | 18–33 / 114–394 ms | 31 / 314 |
+
+The rebake against phase 2's island bake: phase 2 baked the whole island again at every commit (any new scene) and
+on entering Build mode, 29.1 and 35.1 ms in two runs (cold 32–39 ms in the perf runs above); phase 3 bakes it only
+when the floor, paths or what lies on the lawn change, 33.8–35.4 ms after a floor commit, 23–28 ms (eight commits
+in a row, each undone; ShellPaint.bake 0.5–1.5 ms of it): ≤ 1.2 times phase 2's, under the gate's 1.6. The overlay
+makes no call outside Build mode and is gone after Done (tests/edit-overlay.test.mjs; checked in the page). The
+panel re-renders only on a change (the 300 ms render key): 5–6 DOM mutations in 4 s while building idle.
+
+**Golden** against the phase 2 head's pictures (golden-base-gd3, a1ad2f5), `--tolerance 2/255,0.1 --ruled
+tools/fixtures/golden-ruled-gd3.json`: 12/12 scenes equal. Ruled at most: the island image 431,448 px (maxPx
+440,000), the work zones' overlay 8,263 px (maxPx 9,500); the dusk and start-set rules 0 px (maxPx 0). Every rule has
+its maxPx (C19; tests/golden-ruled.test.mjs) and fails its image past it. `--ab shell` is gone with the old painter;
+its last result stands in GĐ3 Task 6 above: 12/12 scenes within 2/255, 0.1 %, 0 px on all 12.
