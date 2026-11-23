@@ -31,6 +31,7 @@ import { EventLandmark } from './event-landmark.js';
 import { Paint } from './paint.js';
 import { ItemPaint } from './item-paint.js';
 import { drawIcicles, drawSnowEdge, drawSnowLawn, snowOnTop, snowTile } from './island-art-snow.js';
+import { IslandScenery } from './island-scenery.js';
 export { hash, hex, mix, toHex, WATER_Z };
 // Night pulls every island colour toward the same deep blue the office uses after dark (web/island-art.js).
 export { night };
@@ -81,11 +82,13 @@ export function renderIsland(island, frame, k, env) {
     frozen = look.frozen;
   const lp = painter(lctx, P),
     pt = painter(ctx, P);
+  // (each lake, mountain, fall and pavilion of the island's lists, web/island-scenery.js)
   const has = (x, y) => island.cells.has(x + ',' + y),
-    f = island.waterfall;
+    falls = IslandScenery.of(island).falls,
+    mountains = IslandScenery.of(island).mountains;
   drawUnderside(lp, P, C, island, frame);
   // checker grass on every tile (the water is painted over it), the soil layer and the grass lip along the shore; under
-  // the main fall's lip only the soil
+  // a fall's lip only the soil
   for (const c of island.list) {
     const { x, y } = c,
       grass = (x + y) % 2 ? '#5eae4a' : '#5aa847';
@@ -93,16 +96,16 @@ export function renderIsland(island, frame, k, env) {
       [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y + 1, 0), P(x, y + 1, 0)],
       depth ? snowTile(S, C(grass), x, y, depth) : C(grass, 0.85),
     );
-    if (!has(x, y + 1)) shoreFace(lp, P, C, x, y, 'y', x === f.x && y === f.y);
+    if (!has(x, y + 1)) shoreFace(lp, P, C, x, y, 'y', IslandScenery.fallAt(falls, x, y));
     if (!has(x + 1, y)) shoreFace(lp, P, C, x, y, 'x');
   }
   // snow that lies: over the lawn and hanging over the edge (the water and the mountain are painted over it)
   if (depth) {
     drawSnowLawn(lp, P, S, C, island, env.block, depth);
-    drawSnowEdge(lp, P, S, island, depth, f);
+    drawSnowEdge(lp, P, S, island, depth, falls);
   }
   drawWater(lp, P, C, island, frame, frozen);
-  drawMountain(lp, P, C, island, env.snow);
+  for (let i = 0; i < mountains.length; i++) drawMountain(lp, P, C, mountains[i], env.snow);
   // The 1 px outline: the land's silhouette pushed out a pixel each way and filled with the outline colour, straight
   // onto the still empty island image, then the land itself on top, so only the ring outside it shows.
   {
@@ -126,7 +129,7 @@ export function renderIsland(island, frame, k, env) {
   }
   if (depth) drawIcicles(ctx, P, S, island, depth);
   // the small pool the mountain fall drops into, in its stone rim, against the rock of the gap
-  drawPool(pt, P, C, island, frozen);
+  for (let i = 0; i < mountains.length; i++) drawPool(pt, P, C, mountains[i], frozen);
   drawLakeDecor(pt, P, C, island, frozen);
   // Garden paths (SkyLogic.lawnPaths): a faint worn strip in the grass where feet go, and flat stepping stones on it
   // that sit 1 px proud of the grass.
@@ -189,9 +192,9 @@ export function drawLow(ctx, P, C, d) {
 // Everything that stands up off the lawn, each baked into its own small sprite at the island image's resolution and
 // light: [{ x, y, z, img, dx, dy, lamp, lantern }]. (x, y) is its tile, z its depth among the scene's sorted sprites
 // (x + y of the point that decides what it hides), dx, dy where the sprite goes in canvas px, lamp the lamp's index or
-// -1, lantern true for the pavilion. The island's trees, in the look's variant (tree.island), are marked tree: true,
-// so the office can draw the look's holiday tree (tree.holiday) in place of the few by it (web/office-draw.js); in
-// winter the snowmen stand among them (SeasonIsland.snowmanTiles).
+// -1, lantern true for a pavilion (pav its index in ISLAND.pavilions). The island's trees, in the look's variant
+// (tree.island), are marked tree: true, so the office can draw the look's holiday tree (tree.holiday) in place of the
+// few by it (web/office-draw.js); in winter the snowmen stand among them (SeasonIsland.snowmanTiles).
 // Someone behind a lamp post, a bush, the bench, a tree, a snowman or the pavilion is hidden by it.
 export function renderProps(island, frame, k, env) {
   const { P, C, depth, S } = bakeTools(frame, env),
@@ -211,13 +214,15 @@ export function renderProps(island, frame, k, env) {
     if (snowy) snowOnTop(img, k, S, depth);
     out.push({ x, y, z, img, dx, dy, lamp });
   };
-  const { pavilion, rest } = island;
-  // the pavilion stands in the lake on its pillar; its lantern glows right after it is drawn (web/office-draw.js)
-  if (pavilion) {
-    const { x, y } = pavilion.pillar;
-    add(x, y, x + y + 1, PAVILION_EXT, pt => drawPavilion(pt, P, C, island));
+  const { rest } = island,
+    pavilions = IslandScenery.of(island).pavilions;
+  // each pavilion stands in its lake on its pillar; its lantern glows right after it is drawn (web/office-draw-walk.js)
+  pavilions.forEach((pav, i) => {
+    const { x, y } = pav.pillar;
+    add(x, y, x + y + 1, PAVILION_EXT, pt => drawPavilion(pt, P, C, pav));
     out[out.length - 1].lantern = true;
-  }
+    out[out.length - 1].pav = i;
+  });
   island.lamps.forEach((l, i) => add(l.x, l.y, l.x + l.y + 1, [9, 25, 8, 3], pt => drawLamp(pt, P, C, island, l), i));
   // the rest corner's bench (none on an island without a bench)
   if (rest.bench)

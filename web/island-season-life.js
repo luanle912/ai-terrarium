@@ -97,13 +97,13 @@ function iceColumn(ctx, ox, oy, f, reach, cap, P) {
     }
   }
 }
-// Both falls as ice: g is web/island-life.js's geometry for the island (g.fall the main fall's sheet, g.mfall the
-// mountain fall's).
+// Every fall as ice: g is web/island-life.js's geometry for the island (g.mfalls the mountains' falls, g.falls the
+// sheets of the falls over the shore).
 function drawIceFalls(ctx, g, df) {
   const P = palette(df).ice;
   ctx.globalAlpha = 0.95;
-  iceColumn(ctx, g.ox, g.oy, g.mfall, 1, false, P);
-  iceColumn(ctx, g.ox, g.oy, g.fall, 0.22, true, P);
+  for (let i = 0; i < g.mfalls.length; i++) iceColumn(ctx, g.ox, g.oy, g.mfalls[i], 1, false, P);
+  for (let i = 0; i < g.falls.length; i++) iceColumn(ctx, g.ox, g.oy, g.falls[i], 0.22, true, P);
   ctx.globalAlpha = 1;
 }
 

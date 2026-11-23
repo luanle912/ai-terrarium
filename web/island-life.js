@@ -26,6 +26,7 @@ import { SeasonIsland } from './season-island.js';
 import { SeasonLogic } from './season-logic.js';
 import { Light } from './light.js';
 import { SceneHooks } from './scene-hooks.js';
+import { IslandScenery } from './island-scenery.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const TW = 16,
@@ -155,23 +156,29 @@ const state = { lastRainAt: -Infinity },
 // in turn would work this out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
 const GEO = new WeakMap();
 const VINES = 18;
+// (the check alone in its own function: the layout's closures would otherwise make a context on every call)
 function geometry(island, PG) {
-  const hit = GEO.get(island),
-    of = SceneHooks.scene();
-  if (hit && hit.PG === PG && hit.of === of) return hit;
-  const o = PG(0, 0, 0),
+  const hit = GEO.get(island);
+  if (hit && hit.PG === PG && hit.of === SceneHooks.scene()) return hit;
+  return layOut(island, PG);
+}
+function layOut(island, PG) {
+  const of = SceneHooks.scene(),
+    o = PG(0, 0, 0),
     has = (x, y) => island.cells.has(x + ',' + y),
     g = { PG, of, ox: o[0], oy: o[1] };
-  // the water: glints, rings, the main fall and the mountain fall (web/island-life-water.js)
-  const lake = waterGeometry(island, g),
-    f = island.waterfall;
+  // the water: glints, rings, the falls and the mountains' falls (web/island-life-water.js)
+  const tiles = waterGeometry(island, g),
+    lakes = IslandScenery.of(island).lakes,
+    falls = IslandScenery.of(island).falls,
+    byFall = c => falls.some(f => c.y === f.y && Math.abs(c.x - f.x) <= 1);
   // cone tip: the deepest column
   const tip = island.list.reduce((a, c) => (c.d > a.d ? c : a));
   g.tip = { x: o[0] + (tip.x - tip.y) * TW, y: o[1] + (tip.x + tip.y + 1) * TH + tip.d };
   // vines and roots under the rim: front-facing shore edges, spread out, none behind the main fall
   const edges = [];
   for (const c of island.list) {
-    if (!has(c.x, c.y + 1) && !(c.y === f.y && Math.abs(c.x - f.x) <= 1)) edges.push([c.x, c.y, 0]);
+    if (!has(c.x, c.y + 1) && !byFall(c)) edges.push([c.x, c.y, 0]);
     if (!has(c.x + 1, c.y)) edges.push([c.x, c.y, 1]);
   }
   edges.sort((a, b) => hash(a[0], a[1], 46 + a[2]) - hash(b[0], b[1], 46 + b[2]));
@@ -191,10 +198,14 @@ function geometry(island, PG) {
     };
   });
   g.lamps = island.lamps.map(l => ({ x: o[0] + (l.x - l.y) * TW, y: o[1] + (l.x + l.y + 1) * TH }));
-  // fireflies gather round the lotus, the flowering ones first, and over the lake's banks where there is none
-  const shoreTiles = lake.filter(([x, y]) => !island.pond.cells.has(x + ',' + (y - 1)) || !has(x, y + 1));
-  const lotus = island.lotus.filter(l => l.flower).concat(island.lotus.filter(l => !l.flower));
-  g.anchors = Array.from({ length: FLIES }, (_, i) => {
+  // fireflies gather round the lotus, the flowering ones first, and over the lakes' banks where there is none (no lake:
+  // no fireflies)
+  const shoreTiles = lakes.flatMap((l, i) =>
+    tiles[i].filter(([x, y]) => !l.cells.has(x + ',' + (y - 1)) || !has(x, y + 1)),
+  );
+  const all = lakes.flatMap(l => l.lotus),
+    lotus = all.filter(l => l.flower).concat(all.filter(l => !l.flower));
+  g.anchors = Array.from({ length: shoreTiles.length ? FLIES : 0 }, (_, i) => {
     const l = i < FLIES - 2 && lotus.length ? lotus[Math.floor((i * lotus.length) / (FLIES - 2))] : null,
       s = l ? null : shoreTiles[Math.floor((i / FLIES) * shoreTiles.length)];
     return l ? { x: l.x + 0.5, y: l.y + 0.5 } : { x: s[0] + 0.5, y: s[1] + 0.5 };
@@ -315,10 +326,10 @@ function drawLampLight(ctx, island, PG, i, t, env) {
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = smooth;
 }
-// The pavilion's lantern and its halo, drawn right after the pavilion's sorted sprite (web/office-draw.js) so the roof
-// never covers it; it hangs where the art puts it (pavilionLantern).
-function drawLanternLight(ctx, island, PG, t, env) {
-  const at = pavilionLantern(island),
+// The lantern of pavilion i (ISLAND.pavilions) and its halo, drawn right after that pavilion's sorted sprite
+// (web/office-draw-walk.js) so the roof never covers it; it hangs where the art puts it (pavilionLantern).
+function drawLanternLight(ctx, island, PG, t, env, i = 0) {
+  const at = pavilionLantern(island, i),
     glow = lampGlow(env.df);
   if (!at || glow <= 0.01) return;
   const smooth = ctx.imageSmoothingEnabled;
@@ -328,9 +339,11 @@ function drawLanternLight(ctx, island, PG, t, env) {
   ctx.imageSmoothingEnabled = smooth;
 }
 function drawFlies(ctx, g, life, dark, still) {
-  if (!life.flies.length || dark <= 0.01) return;
+  // (as many as there are places for: none without a lake)
+  const n = Math.min(life.flies.length, g.anchors.length);
+  if (!n || dark <= 0.01) return;
   const glow = sprite('fly', 16, 16, GLOW);
-  for (let i = 0; i < life.flies.length; i++) {
+  for (let i = 0; i < n; i++) {
     const f = life.flies[i],
       an = g.anchors[i],
       x = sx(g, an.x + f.dx, an.y + f.dy),
@@ -393,7 +406,7 @@ function drawLife(ctx, island, PG, t, env, birds = true) {
   L.drawFish(ctx, g, L.fish(island, tw, env.frozen), df);
   L.drawWeed(ctx, g, L.weed(island, tw, env.frozen), df);
   L.drawDucks(ctx, g, L.ducks(island, t, df, still, env.frozen), df, tw);
-  L.drawLanternWater(ctx, g, island, glow, tw);
+  for (let i = 0; i < IslandScenery.of(island).pavilions.length; i++) L.drawLanternWater(ctx, g, island, glow, tw, i);
   if (frozen) IslandSeasonLife.drawIceFalls(ctx, g, df);
   else drawMountainFall(ctx, g, P, tw, flow, fp);
   drawVines(ctx, g, P, ph.wind, wind, still, look.wind * 9 * SeasonIsland.breeze(still ? 0 : t));

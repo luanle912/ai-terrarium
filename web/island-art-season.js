@@ -9,6 +9,7 @@ import { blob, linePx, lit3, mix, OUTLINE, painter } from './island-art.js';
 import { Labels } from './labels.js';
 import { Paint } from './paint.js';
 import { ItemPaint } from './item-paint.js';
+import { IslandScenery } from './island-scenery.js';
 
 // ---- the grass of a season ----
 // Every grass colour of the island (the lawn's checker, the lip over the shore, the mountain's skirt) leans toward the
@@ -325,12 +326,11 @@ const PETALS = ['#ff9ec4', '#ffffff', '#c9a7f0', '#ffd166'];
 export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
   const extra = look.flowers - 1;
   if (!(extra > 0)) return;
-  const busy = new Set([
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-    ...island.paths.cells,
-  ]);
+  const busy = new Set();
+  for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) busy.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.cells) busy.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.pool.cells) busy.add(k);
+  for (const k of island.paths.cells) busy.add(k);
   for (const d of island.decor) busy.add(key(d.x, d.y));
   for (const l of island.lamps) busy.add(key(l.x, l.y));
   const near = (x, y) => busy.has(key(x, y)) || busy.has(key(x + 1, y)) || busy.has(key(x, y + 1));

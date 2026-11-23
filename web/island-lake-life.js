@@ -1,6 +1,7 @@
-// Life on the big lake (drawn by web/island-life.js over the baked island): two or three ducks swimming slow loops
-// on island.ducks.lanes and now and then diving, dim fish shadows gliding under the water, duckweed drifting round
-// its home tiles, and the pavilion's lantern after dark. Everything is slow and soft on purpose.
+// Life on the island's lakes (drawn by web/island-life.js over the baked island; each lake of ISLAND.lakes): two or
+// three ducks a lake swimming slow loops on its lanes and now and then diving, dim fish shadows gliding under the
+// water, duckweed drifting round its home tiles, and the pavilions' lanterns after dark. Everything is slow and soft on
+// purpose.
 // ducks, fish and weed are pure apart from the ducks' running swim distance (kept per island, like motionPhases in
 // web/island-life.js) and are tested in tests/island-life.test.mjs. None of them allocates per call: they fill and
 // return the same arrays and objects every time.
@@ -8,6 +9,7 @@ import { hash, WATER_Z } from './island-grid.js';
 import { night } from './sky-island.js';
 import { pavilionLantern } from './island-art.js';
 import { SceneHooks } from './scene-hooks.js';
+import { IslandScenery } from './island-scenery.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const TW = 16,
@@ -42,15 +44,26 @@ const WEED_OPEN = 0.32,
 // TODO(Hub phase): one scene per island here (d.of): islands drawn each with its own Built (SceneLayout.withBuilt) in
 // turn would lay it out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
 const DATA = new WeakMap();
+// Every lake of the island's list (ISLAND.lakes) laid out on its own, the outs of all of them in one list each (ducks,
+// fish, weed: the first lake's first), so the frame walks one list per kind.
 function setup(island) {
   let d = DATA.get(island);
   if (d && d.of === SceneHooks.scene()) return d;
-  const lake = island.pond.cells,
-    pav = island.pavilion,
+  d = { of: SceneHooks.scene(), ducks: [], swim: { s: 0, t: null }, fish: [], weed: [] };
+  for (const lake of IslandScenery.of(island).lakes) layLake(lake, d);
+  d.duckOut = d.ducks.map(k => k.out);
+  d.fishOut = d.fish.map(p => p.out);
+  d.weedOut = d.weed.map(w => w.out);
+  DATA.set(island, d);
+  return d;
+}
+// One lake's ducks, fish and duckweed, pushed onto d's lists.
+function layLake(L, d) {
+  const lake = L.cells,
+    pav = L.pavilion,
     blocked = new Set([
-      K(pav.pillar.x, pav.pillar.y),
-      ...pav.path.map(p => K(p.x, p.y)),
-      ...island.lotus.map(l => K(l.x, l.y)),
+      ...(pav ? [K(pav.pillar.x, pav.pillar.y), ...pav.path.map(p => K(p.x, p.y))] : []),
+      ...L.lotus.map(l => K(l.x, l.y)),
     ]);
   const clear = (x, y, r) => {
     const q = r * 0.7; // the diagonals too, so a path never shaves a bank's corner
@@ -69,7 +82,7 @@ function setup(island) {
     return true;
   };
   // ducks: one to a lane, a second on the first lane if there are only two lanes or fewer
-  const lanes = island.ducks.lanes.map(pts => {
+  const lanes = L.lanes.map(pts => {
     const seg = pts.map((p, i) => {
       const q = pts[(i + 1) % pts.length];
       return Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -77,9 +90,9 @@ function setup(island) {
     return { pts, seg, len: seg.reduce((a, b) => a + b, 0) };
   });
   const nd = lanes.length ? Math.min(DUCKS, Math.max(2, lanes.length)) : 0;
-  const ducks = Array.from({ length: nd }, (_, i) => {
+  for (let i = 0; i < nd; i++) {
     const lane = lanes[i % lanes.length];
-    return {
+    d.ducks.push({
       lane,
       s0: (hash(i, 3, 71) + (i >= lanes.length ? 0.5 : 0)) * lane.len,
       sp: 0.85 + 0.3 * hash(i, 4, 71),
@@ -87,8 +100,8 @@ function setup(island) {
       every: DIVE_EVERY + DIVE_SPREAD * hash(i, 6, 71),
       d0: hash(i, 7, 73), // where in its dive cycle each duck starts, so they never all dive at once
       out: { x: 0, y: 0, face: 1, dive: 0, asleep: false, go: 0 },
-    };
-  });
+    });
+  }
   // fish: try ellipses round lake tiles in hash order, widest first; keep up to FISH, two tiles apart
   const tiles = [...lake]
     .map(k => k.split(',').map(Number))
@@ -119,10 +132,11 @@ function setup(island) {
         out: { x: 0, y: 0, hx: 1, hy: 0, a: 1 },
       });
     }
+  d.fish.push(...paths);
   // duckweed: how far each home may drift each way before it would reach a bank, a lotus leaf or the stones
-  const weed = island.duckweed.map((h, i) => {
+  L.duckweed.forEach((h, i) => {
     const room = (a, b) => (lake.has(K(h.x + a, h.y + b)) && !blocked.has(K(h.x + a, h.y + b)) ? WEED_OPEN : WEED_BANK);
-    return {
+    d.weed.push({
       x: h.x + 0.5,
       y: h.y + 0.5,
       xp: room(1, 0),
@@ -134,20 +148,8 @@ function setup(island) {
       px: hash(i, 3, 74) * 6.28,
       py: hash(i, 4, 74) * 6.28,
       out: { x: 0, y: 0 },
-    };
+    });
   });
-  d = {
-    of: SceneHooks.scene(),
-    ducks,
-    duckOut: ducks.map(k => k.out),
-    swim: { s: 0, t: null },
-    fish: paths,
-    fishOut: paths.map(p => p.out),
-    weed,
-    weedOut: weed.map(w => w.out),
-  };
-  DATA.set(island, d);
-  return d;
 }
 
 // ---- pure logic ----
@@ -215,7 +217,7 @@ function fish(island, t, frozen) {
   }
   return d.fishOut;
 }
-// Duckweed at time t: x, y in tiles, one per island.duckweed home, never more than WEED_OPEN from its middle.
+// Duckweed at time t: x, y in tiles, one per duckweed home of each lake, never more than WEED_OPEN from its middle.
 function weed(island, t, frozen) {
   if (frozen) return NONE;
   const d = setup(island);
@@ -384,9 +386,9 @@ function drawDucks(ctx, g, list, df, t) {
   ctx.globalAlpha = 1;
 }
 // The lantern's warm light on the water in front of the pillar: a few wavering dashes (drawn with the lake, under the
-// pavilion).
-function drawLanternWater(ctx, g, island, glow, t) {
-  const l = pavilionLantern(island);
+// pavilion), under pavilion i of the island's list.
+function drawLanternWater(ctx, g, island, glow, t, i = 0) {
+  const l = pavilionLantern(island, i);
   if (glow <= 0.01 || !l) return;
   const X = Math.round(sx(g, l.x, l.y)),
     Y = Math.round(sy(g, l.x, l.y, WATER_Z)) - 4;

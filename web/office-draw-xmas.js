@@ -15,6 +15,7 @@ import { Light } from './light.js';
 import { ItemPaint } from './item-paint.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
+import { IslandScenery } from './island-scenery.js';
 
 const EMPTY = Object.freeze([]);
 export const BULB = ['#ff5a66', '#ffd166', '#5fd27a', '#5ec8ff'];
@@ -96,9 +97,8 @@ function layStrings() {
       y: SMOKE.y + 0.5,
     });
   }
-  // round the two near eaves of the pavilion's lower roof
-  const pv = ISLAND.pavilion;
-  if (pv) {
+  // round the two near eaves of each pavilion's lower roof (ISLAND.pavilions)
+  for (const pv of IslandScenery.of(ISLAND).pavilions) {
     const r = PAVILION.r.eave,
       z = PAVILION.z.eave - 1,
       c = pv.pillar,
@@ -107,7 +107,7 @@ function layStrings() {
         PG(c.x + 0.5 + r, c.y + 0.5 + r, z),
         PG(c.x + 0.5 + r, c.y + 0.5 - r, z),
       ];
-    add('pavilion', 'pavilion', pv, string(eaves, 7, 8), c.x + c.y + 1.01, { host: pv });
+    add('pavilion', pv.id, pv, string(eaves, 7, 8), c.x + c.y + 1.01, { host: pv });
   }
   // under the cap of every outer wall, the office's and the restroom block's, a garland with the bulbs on it
   const outer = WALLS.filter(w => w.kind === 'outer'),

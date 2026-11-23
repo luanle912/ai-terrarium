@@ -13,6 +13,7 @@
 //   PERSON DOG BEAR CRITTER FLOOR PAVED WATER   the flags: who may stand on a cell, and what the cell is
 import { RestroomLogic } from './restroom-logic.js';
 import { BuildShell } from './build-shell.js';
+import { IslandScenery } from './island-scenery.js';
 const PERSON = 1,
   DOG = 2,
   BEAR = 4,
@@ -67,16 +68,24 @@ function make({ minX, maxX, minY, maxY }) {
 // Returns LAWN_WALK_ALL, the lawn's cells in the island's order; keep() takes the rest off after.
 function walk(grid, { floors, island, solid, blocks }) {
   for (const f of floors) for (let x = f.x; x < f.x + f.n; x++) grid.set(x + ',' + f.y, FLOOR | PERSON);
-  const bath = new Set(island.pond.spots.map(s => s.x + ',' + s.y)),
-    { mountain } = island;
-  for (const k of island.pond.cells) grid.set(k, WATER);
-  for (const k of mountain.pool.cells) grid.set(k, WATER);
+  // (each lake and mountain of the island's lists, web/island-scenery.js)
+  const bath = new Set(),
+    rock = new Set(),
+    lake = new Set(),
+    lakes = IslandScenery.of(island).lakes,
+    mountains = IslandScenery.of(island).mountains;
+  for (const l of lakes) for (const s of l.baths) bath.add(s.x + ',' + s.y);
+  for (const l of lakes) for (const k of l.cells) lake.add(k);
+  for (const m of mountains) for (const k of m.pool.cells) rock.add(k);
+  for (const k of lake) grid.set(k, WATER);
+  for (const k of rock) grid.set(k, WATER);
+  for (const m of mountains) for (const k of m.cells) rock.add(k);
   for (const k of island.paths.cells) grid.set(k, PAVED);
   for (const k of blocks.smoke.paved) grid.set(k, PAVED);
   for (const c of island.list) {
     const k = c.x + ',' + c.y;
-    if (grid.has(k, FLOOR) || mountain.cells.has(k) || mountain.pool.cells.has(k)) continue;
-    if (!island.pond.cells.has(k) || bath.has(k)) grid.set(k, PERSON);
+    if (grid.has(k, FLOOR) || rock.has(k)) continue;
+    if (!lake.has(k) || bath.has(k)) grid.set(k, PERSON);
   }
   for (const k of solid) grid.clear(k, PERSON);
   for (const k of blocks.smoke.blocked) grid.clear(k, PERSON);

@@ -5,6 +5,7 @@
 import { hash } from './island-grid.js';
 import { SnowLogic } from './snow-logic.js';
 import { mix } from './island-art.js';
+import { IslandScenery } from './island-scenery.js';
 
 const { PAL } = SnowLogic;
 const ICE = '#cfe9f8';
@@ -33,13 +34,15 @@ function mound(ctx, S, px, py, w, h) {
 // through a thin cover, a glint here and there, and the drifts.
 export function drawSnowLawn(pt, P, S, C, island, block, depth) {
   const { ctx } = pt,
-    // tiles the office, the lake or the mountain cover anyway are skipped
-    covered = new Set([...island.pond.cells, ...island.mountain.cells]),
+    // tiles the office, the lakes or the mountains cover anyway are skipped
+    covered = new Set(),
     inside = (x, y) => (block && x >= 0 && y >= 0 && x < block.W && y < block.H) || covered.has(x + ',' + y),
     lit = S(PAL.lit),
     shade = S(PAL.shade),
     tip = C('#7d9550'),
     glint = S(PAL.glint);
+  for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) covered.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.cells) covered.add(k);
   for (const { x, y } of island.list) {
     if (inside(x, y)) continue;
     for (let i = 0; i < 2; i++) {
@@ -74,13 +77,13 @@ export function drawSnowLawn(pt, P, S, C, island, block, depth) {
 }
 
 // The snow over the island's two near edges: a white lip hanging lower than the grass lip did, a rim of shade under
-// it. `bare` is the tile the main fall pours over.
-export function drawSnowEdge(pt, P, S, island, depth, bare) {
+// it. `falls` are the tiles the falls pour over (ISLAND.falls), left bare.
+export function drawSnowEdge(pt, P, S, island, depth, falls) {
   const has = (x, y) => island.cells.has(x + ',' + y);
   for (const { x, y } of island.list)
     for (const plane of ['y', 'x']) {
       if (plane === 'y' ? has(x, y + 1) : has(x + 1, y)) continue;
-      if (bare && plane === 'y' && x === bare.x && y === bare.y) continue;
+      if (plane === 'y' && IslandScenery.fallAt(falls, x, y)) continue;
       const lit = plane === 'y',
         at = (t, z) => (lit ? P(x + t, y + 1.04, z) : P(x + 1.04, y + t, z)),
         wave = [];

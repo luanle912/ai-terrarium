@@ -10,7 +10,8 @@
 //                                           no rest corner). base: this build's own copy of the land of the size
 //                                           (IslandLand.landOf, generated once per size), handed back; a later build
 //                                           of the same land may pass it in (never written to: ISLAND is a copy over
-//                                           it)
+//                                           it). ISLAND carries base's scenery lists (lakes, mountains, falls,
+//                                           pavilions, occluded: not enumerable, web/island-scenery.js)
 //   BuildLand.LAND  { size: { office } } the office each size's land was drawn round: the medium island's W x H; the
 //                   small and large islands have none (their hexagon is IslandLand.SHAPES[size], no annex)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
@@ -32,6 +33,7 @@
 // [-4, 7] (3); DEN s [29, 8], l [35, 8]. None had to move to the nearest passing cell, nor did IslandLand.SHIFT
 // (Task 12's R: s 16, l 26; Task 1's were s [3, 7] / [30, 8] and l [-6, 7] / [37, 8] at R 18 and 29).
 import { IslandLand } from './island-land.js';
+import { IslandScenery } from './island-scenery.js';
 
 const F = Object.freeze;
 // Each size's island, drawn round an office of this many cells (none: the bare hexagon of its size).
@@ -44,10 +46,6 @@ const LANDING = F({ s: F([5, 7]), m: F([-1, 7]), l: F([-4, 7]) });
 // A raised floor (lv 1) stands this many px above the lawn.
 const LIFT = 8;
 const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
-const bbox = cells => {
-  const c = [...cells].map(k => k.split(',').map(Number));
-  return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
-};
 // A tree, bush, rock or mushroom item as the land's decor: its cell and its shape cell s when it has one (spec §3.3,
 // drawn by ItemPaint.shape).
 const decorOf = it => {
@@ -64,20 +62,34 @@ function floorsOf(floors) {
   return { FLOOR_Z: lv * LIFT };
 }
 
-// Where today's land has its scenery, by the anchor rule of web/layout-placements.js.
-const anchors = I => ({
-  'scenery.lake.l': bbox(I.pond.cells),
-  'scenery.mountain.l': bbox([...I.mountain.cells, ...I.mountain.pool.cells]),
-  'scenery.falls': [I.waterfall.x, I.waterfall.y],
-  pavilion: [I.pavilion.pillar.x, I.pavilion.pillar.y],
-});
+// Where today's land has its scenery, by the anchor rule of web/layout-placements.js: the first of each of its lists
+// (web/island-scenery.js: x, y the corner of the cells' box; a land without one has no anchor for it).
+function anchors(I) {
+  const { lakes, mountains, falls, pavilions } = IslandScenery.of(I),
+    out = {};
+  if (lakes.length) out['scenery.lake.l'] = [lakes[0].x, lakes[0].y];
+  if (mountains.length) out['scenery.mountain.l'] = [mountains[0].x, mountains[0].y];
+  if (falls.length) out['scenery.falls'] = [falls[0].x, falls[0].y];
+  if (pavilions.length) out.pavilion = [pavilions[0].pillar.x, pavilions[0].pillar.y];
+  return out;
+}
+
+// A land's own copy, its scenery's lists (not enumerable) with it.
+function cloneLand(L) {
+  const lists = {};
+  for (const k of IslandScenery.KEYS) lists[k] = L[k];
+  const c = structuredClone({ L, lists });
+  return IslandScenery.attach(c.L, c.lists);
+}
 
 function make(layout, placed, issues, own = false, base = null) {
   if (!LAND[layout.size]) throw new Error(`LayoutBuild: no island of size ${layout.size}`);
   const office = floorsOf(layout.floors);
   // the size's land is generated once (IslandLand.landOf, ~10 ms for the medium one) and each build takes its own copy
   // (~1.5 ms): two builds share nothing (a module holding the old one never sees the new: tests/adopt-poison.test.mjs)
-  const I = base || structuredClone(IslandLand.landOf(layout.size));
+  // (a clone keeps no property that is not enumerable: the scenery's lists go in the same clone, sharing what they
+  // share with the land's fields, and are put back on it)
+  const I = base || cloneLand(IslandLand.landOf(layout.size));
   for (const [d, [x, y]] of Object.entries(anchors(I))) {
     const at = placed.filter(p => p.def.id === d);
     for (const { it } of at)
@@ -92,16 +104,19 @@ function make(layout, placed, issues, own = false, base = null) {
     issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...fallback };
   };
-  const ISLAND = {
-    ...I,
-    decor: [
-      ...placed.filter(p => DECOR.has(p.def.id)).map(({ it }) => decorOf(it)),
-      ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
-    ].sort(byDepth),
-    paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
-    rest: { bench: cell('bench', I.rest.bench, own), fish: cell('fishing-chair', I.rest.fish) },
-    lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
-  };
+  const ISLAND = IslandScenery.attach(
+    {
+      ...I,
+      decor: [
+        ...placed.filter(p => DECOR.has(p.def.id)).map(({ it }) => decorOf(it)),
+        ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
+      ].sort(byDepth),
+      paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
+      rest: { bench: cell('bench', I.rest.bench, own), fish: cell('fishing-chair', I.rest.fish) },
+      lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
+    },
+    I,
+  );
   // the trees that stand as the holiday's tree ('x,y'): the tree items flagged holiday (built.holiday)
   const HOLIDAY = new Set(
     placed.filter(p => p.def.id === 'tree' && p.it.holiday === true).map(({ it }) => it.x + ',' + it.y),

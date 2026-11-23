@@ -8,6 +8,7 @@ import { hash, N4 } from './island-land.js';
 import { Paint } from './paint.js';
 import { ItemPaint } from './item-paint.js';
 import { SnowLogic } from './snow-logic.js';
+import { IslandScenery } from './island-scenery.js';
 
 // Colour helpers for '#rrggbb' strings, shared by the island modules (web/sky-island.js re-exports them).
 export const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -322,17 +323,19 @@ export const PAVILION = {
   // the lantern: this far out toward the front corner (x and y, tiles) and this high (px, its middle)
   lantern: { out: 0.6, z: 30 },
 };
-// Where the pavilion's lantern hangs, in island coordinates: x, y in tiles, z px above the lawn (the middle of the
-// lantern), or null on an island without a pavilion.
-// Worked out once per island (it is read every frame).
+// Where a pavilion's lantern hangs (pav: { x, y } the middle of its hall), in island coordinates: x, y in tiles, z px
+// above the lawn (the middle of the lantern).
+export function lanternOf(pav) {
+  const l = PAVILION.lantern;
+  return { x: pav.x + l.out, y: pav.y + l.out, z: l.z };
+}
+// The lantern of pavilion i of the island's list (ISLAND.pavilions), or null on an island without one. Worked out once
+// per island (it is read every frame).
 const lanterns = new WeakMap();
-export function pavilionLantern(island) {
-  if (!lanterns.has(island)) {
-    const p = island.pavilion,
-      l = PAVILION.lantern;
-    lanterns.set(island, p ? { x: p.x + l.out, y: p.y + l.out, z: l.z } : null);
-  }
-  return lanterns.get(island);
+export function pavilionLantern(island, i = 0) {
+  let all = lanterns.get(island);
+  if (!all) lanterns.set(island, (all = IslandScenery.of(island).pavilions.map(lanternOf)));
+  return all[i] || null;
 }
 
 // ---- the lamps, the bench ----

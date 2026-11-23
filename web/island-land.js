@@ -6,6 +6,7 @@
 import { key, pos, N4, hash } from './island-grid.js';
 import { lakeOf } from './island-lake.js';
 import { IslandLandSize } from './island-land-size.js';
+import { IslandScenery } from './island-scenery.js';
 export { key, N4, hash, WATER_Z } from './island-grid.js';
 
 // east-back runs along the pantry's east side, flush with the office's back wall, and holds the restroom block (raised
@@ -203,7 +204,8 @@ function buildIsland({ W, H, shape: bare }) {
   const paths = lawnPaths(W, H, stairs(W, H), { bath: pond.spots, rest });
   const lamps = lampsOf(H, paths, pond.spots);
   const decor = decorOf({ cells, free, pond, mountain, rest, paths, lamps });
-  return {
+  // the big scenery as lists too, not enumerable (web/island-scenery.js, GĐ4b Q2)
+  return IslandScenery.attach({
     cells,
     list,
     depth,
@@ -221,7 +223,7 @@ function buildIsland({ W, H, shape: bare }) {
     mountain,
     rest,
     lamps,
-  };
+  });
 }
 
 // ---- the mountain ----
@@ -560,13 +562,14 @@ const SHIFT = Object.freeze({
 // on their own hexagon (web/island-land-size.js). Every build of that size reads it, so it is frozen all through (a
 // write throws; its Sets and Maps are only read by contract): what one build holds never changes under another.
 // freeze(v) the deep freeze landOf keeps each land under (exported for its test): an object frozen already is still
-// walked into (what it holds may not be); seen keeps a shared one to one visit
+// walked into (what it holds may not be); seen keeps a shared one to one visit. Its own properties that are not
+// enumerable too (the scenery's lists, web/island-scenery.js).
 const freeze = (v, seen = new WeakSet()) => {
   if (typeof v !== 'object' || v === null || seen.has(v)) return v;
   seen.add(v);
   Object.freeze(v);
   if (v instanceof Map) for (const e of v.values()) freeze(e, seen);
-  else if (!(v instanceof Set)) for (const k in v) freeze(v[k], seen);
+  else if (!(v instanceof Set)) for (const k of Reflect.ownKeys(v)) freeze(v[k], seen);
   return v;
 };
 const LANDS = new Map();

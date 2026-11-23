@@ -106,8 +106,8 @@ const BENCH = {
 };
 
 // ---- the pavilion in the lake (web/island-art-lake.js) and its lantern (web/island-life.js) ----
-const PILLAR = ISLAND.pavilion.pillar;
-const paintPavilion = s => drawPavilion(s.pt, s.PG, s.C, ISLAND);
+const PILLAR = ISLAND.pavilions[0].pillar;
+const paintPavilion = s => drawPavilion(s.pt, s.PG, s.C, ISLAND.pavilions[0]);
 const PAVILION = {
   id: 'outdoor.pavilion',
   def: 'pavilion',

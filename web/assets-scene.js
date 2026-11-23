@@ -138,7 +138,7 @@ function islandScene(ctx, view, t, r, over) {
   ctx.drawImage(c.props, view.ox, view.oy);
   enter(ctx, view, r);
   for (let i = 0; i < ISLAND.lamps.length; i++) IslandLife.drawLampLight(ctx, ISLAND, SCENE_PG, i, t, env);
-  IslandLife.drawLanternLight(ctx, ISLAND, SCENE_PG, t, env);
+  for (let i = 0; i < ISLAND.pavilions.length; i++) IslandLife.drawLanternLight(ctx, ISLAND, SCENE_PG, t, env, i);
   if (over) over(ctx, view, t);
   ctx.restore();
 }

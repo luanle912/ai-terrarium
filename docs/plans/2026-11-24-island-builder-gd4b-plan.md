@@ -183,7 +183,7 @@ windowPen(X, Y, side) → [x, y]       // side 'w': khung kính dốc ngược (
 
 | # | Việc | Nguồn | Xử lý |
 |---|---|---|---|
-| D0 | Ghi `<base-gd4a>` golden (12 cảnh mặc định) và nền `s`/`l` (`blank('s')`, `blank('l')`, `town('l')`, `--eval`) ở `43e22df`; đo nền hiệu năng (mặc định 3 cảnh, `heavy()`, `town()`, `town('s')`, `town('l')` zoom nhà và zoom 1). Ghi đường dẫn vào dòng này (nền `town-l` của Task 11 M4 được kiểm lại một lần ở đây) | final review Task 11 M4 | trước Task 1 |
+| D0 | Ghi `<base-gd4a>` golden (12 cảnh mặc định) và nền `s`/`l` (`blank('s')`, `blank('l')`, `town('l')`, `--eval`) ở `43e22df`; đo nền hiệu năng (mặc định 3 cảnh, `heavy()`, `town()`, `town('s')`, `town('l')` zoom nhà và zoom 1). Ghi đường dẫn vào dòng này (nền `town-l` của Task 11 M4 được kiểm lại một lần ở đây). **Xong (Task 1):** ở `43e22df`, trong scratchpad của phiên: `golden-base-gd4b` (mặc định, `<base-gd4a>` của các task sau), `golden-base-gd4b-blank-s`, `-blank-l`, `-town-l`; nền hiệu năng `gd4b/base-rounds.log` (3 vòng) | final review Task 11 M4 | trước Task 1 |
 | D1 | US-L1…US-L7: cảnh lớn đặt được, tuỳ chọn hồ, đình và ghế câu, không hồ không tắm/câu, trần 3/2/2, Xoá trắng xoá cảnh và bỏ `SHIFT`, cửa sổ cạnh `w` | `us-audit.md` | 1–9 |
 | D2 | M2: hình cửa sổ vẽ lại ~1,2 lần mỗi khung trên `l` khi thời gian chạy (`ImageBitmap` mới mỗi đổi trạng thái) | final review | **GĐ4b**, Task 9 (đụng cửa sổ) |
 | D3 | M5: chi phí vẽ lại hình đã dán khi zoom dừng trên `l` (chưa đo) | final review | **GĐ4b**, Task 11 (đo; > 100 ms thì rải qua nhiều khung) |

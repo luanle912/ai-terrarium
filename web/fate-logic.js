@@ -3,10 +3,11 @@
 // place where it happens and how long its scene plays. Pure (no DOM, no canvas): the page and
 // tests/fate-logic.test.mjs both run this block; randomness comes in as `rand`.
 //
-// c (the conditions) = { wet, storm, windy, cold, frozen, night, hot, calm, look }:
+// c (the conditions) = { wet, storm, windy, cold, frozen, night, hot, calm, noLake, look }:
 //   wet     it is raining            storm  a thunderstorm          windy  a storm, or autumn's steady wind
 //   cold    winter or snow falling   frozen the lake is iced over   night  after dark
 //   hot     a clear summer day       calm   reduced motion: only the door
+//   noLake  the island has no lake (no bathing spot): no way out by the lake
 //   look    the Look (web/theme.js): the event's ways out are its rules, a weight each (fate.sleigh, ...)
 // at: 'door' the EXIT door · 'lawn' open lawn in front of the office · 'lake' the bathing spots in the lake
 //     'way' a few steps along the way to the door, wherever the person was
@@ -40,7 +41,8 @@ const KINDS = Object.keys(FATES);
 // else is possible, so two people in a row never go the same way.
 function weights(c, last) {
   const out = {};
-  for (const k of KINDS) out[k] = c.calm ? (k === 'exit' ? 1 : 0) : FATES[k].w(c);
+  for (const k of KINDS)
+    out[k] = c.calm || (c.noLake && FATES[k].at === 'lake') ? (k === 'exit' ? 1 : 0) : FATES[k].w(c);
   if (last && out[last] > 0 && KINDS.some(k => k !== last && out[k] > 0)) out[last] = 0;
   return out;
 }
@@ -76,7 +78,8 @@ function goal(kind, places, way, rand) {
 // The conditions from what the page knows: fx is the weather mix (0..1 each), look the season's row
 // (SeasonLogic.look), day the daylight factor (0 night .. 1 day), theme the Look (web/theme.js; none: no event).
 const NO_LOOK = { has: () => false };
-function conditions({ fx, look, day, summer, calm, theme }) {
+// lake false: the island has no lake (no bathing spot), so nobody leaves by it.
+function conditions({ fx, look, day, summer, calm, theme, lake = true }) {
   const f = fx || {},
     wet = Math.max(f.rain || 0, f.storm || 0) > 0.4,
     storm = (f.storm || 0) > 0.4;
@@ -89,6 +92,7 @@ function conditions({ fx, look, day, summer, calm, theme }) {
     night: day < 0.3,
     hot: !!summer && day > 0.7 && !wet && (f.cloud || 0) < 0.5 && !((f.snow || 0) > 0.1),
     calm: !!calm,
+    noLake: !lake,
     look: theme || NO_LOOK,
   };
 }

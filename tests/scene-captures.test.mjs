@@ -205,6 +205,34 @@ test('KNOWN lists no capture that is gone (its ceilings only come down)', () => 
   assert.deepEqual(gone, {}, 'take these out of KNOWN')
 })
 
+// GĐ4b Task 1 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q2): the island's pavilion and falls are read from
+// its lists (ISLAND.pavilions, ISLAND.falls, web/island-scenery.js); the old single fields are the lists' merged view,
+// read only where the view is made or by the legacy paths. A second ratchet: no new reader of an island's .pavilion or
+// .waterfall (ISLAND, island, I or m, the medium land) outside these files, each at most this many times.
+const VIEW_READERS = {
+  'island-scenery.js': 4, // the lists made from the old fields
+  'island-land-size.js': 4, // the medium lake moved whole (lakeMoved): the land's own fields
+  'layout-placements.js': 4, // the anchor rule of today's items (legacy)
+  'item-paint-scene.js': 1, // the falls' anchor for the catalogue's painter (the view, until the falls are items)
+}
+function viewReaders() {
+  const out = {}
+  for (const f of readdirSync(new URL('../web/', import.meta.url))) {
+    if (!f.endsWith('.js')) continue
+    const n = [...blank(readWeb(f.slice(0, -3))).matchAll(/\b(?:ISLAND|island|I|m)\.(?:pavilion|waterfall)\b/g)].length
+    if (n) out[f] = n
+  }
+  return out
+}
+
+test('no new reader of ISLAND.pavilion or ISLAND.waterfall: the lists are read (VIEW_READERS only come down)', () => {
+  const found = viewReaders(), over = {}, gone = {}
+  for (const f in found) if (found[f] > (VIEW_READERS[f] || 0)) over[f] = found[f]
+  for (const f in VIEW_READERS) if ((found[f] || 0) < VIEW_READERS[f]) gone[f] = found[f] || 0
+  assert.deepEqual(over, {}, 'read ISLAND.pavilions / ISLAND.falls (IslandScenery.of) instead')
+  assert.deepEqual(gone, {}, 'fewer readers: lower VIEW_READERS')
+})
+
 test('the ratchet sees a capture, and not a getter, a memoScene or a key', () => {
   const d = declarations(`import { DESKS, P } from './office-scene.js';
 export const A = DESKS.map(d => d.gx),

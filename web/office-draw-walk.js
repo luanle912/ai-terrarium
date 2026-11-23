@@ -46,7 +46,7 @@ mixin(
             tree: EventLogic.TREE_AT,
             // (the church's site: its lights' host, where its item stands; web/office-draw-cathedral.js)
             site: SceneLayout.churchOf(of),
-            pavilion: ISLAND.pavilion,
+            pavilions: ISLAND.pavilions,
             cull: this.cullFrame(of),
           });
         w = this.walkState = {
@@ -251,7 +251,7 @@ mixin(
       }
       if (p.lamp >= 0 && env) IslandLife.drawLampLight(ctx, ISLAND, PG, p.lamp, t, env);
       // the pavilion's lantern glows over its own sprite (web/island-life.js, when it draws one)
-      if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env);
+      if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env, p.pav);
     }
     walkActor(a) {
       const { G, t, dfB, snB } = this.walkState;

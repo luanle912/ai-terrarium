@@ -18,6 +18,7 @@ import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
+import { IslandScenery } from './island-scenery.js';
 
 // (a key 'x,y' read as [x, y] without a split: GĐ4a Task 7)
 const cellOf = k => {
@@ -46,24 +47,31 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
   // stone above that cell rises (8 px a row), and at least the two rows behind its grassy foot. The strip right behind
   // the walls is left out too: web/office-draw.js would draw a dog there correctly, before the walls, but they would
   // hide it whole.
+  // (each lake, mountain and pavilion of the island's lists, web/island-scenery.js; an empty list: none)
   const REST = ISLAND.rest,
-    WATER = new Set([...ISLAND.pond.cells, ...ISLAND.mountain.pool.cells]),
+    LAKES = IslandScenery.of(ISLAND).lakes,
+    MOUNTAINS = IslandScenery.of(ISLAND).mountains,
+    PAVILIONS = IslandScenery.of(ISLAND).pavilions,
+    WATER = new Set(),
     FISH_PT = [REST.fish.x + 0.6, REST.fish.y + 0.5],
-    M = ISLAND.mountain,
-    // the height of the stone over a point: each cone as if it rose straight from its foot to its tip, and the rock of
-    // the gap the falls pour out of
-    stoneH = (x, y) =>
+    // the height of a mountain M's stone over a point: each cone as if it rose straight from its foot to its tip, and
+    // the rock of the gap the falls pour out of (none without a gap)
+    stoneH = (M, x, y) =>
       Math.max(
         0,
         ...M.peaks.map(p => p.h * (1 - Math.hypot(x - p.x - 0.5, y - p.y - 0.5) / (1.12 * p.R))),
-        Math.abs(x - M.gap.x) < 1.5 && Math.abs(y - M.gap.y) < 1 ? M.gap.z + 7 : 0,
+        M.gap && Math.abs(x - M.gap.x) < 1.5 && Math.abs(y - M.gap.y) < 1 ? M.gap.z + 7 : 0,
       );
+  for (const l of LAKES) for (const k of l.cells) WATER.add(k);
+  for (const m of MOUNTAINS) for (const k of m.pool.cells) WATER.add(k);
   // (the cells the stone hides, DogLogic's hidden() for its `tall`, taken off the lawn first: a set, not every
   // mountain cell tried at every lawn cell; the same cells, in the same order, GĐ4a Task 7)
-  const tall = [...M.cells].map(k => {
-      const [x, y] = cellOf(k);
-      return [x, y, Math.max(2, Math.ceil(stoneH(x + 0.5, y + 0.5) / TH))];
-    }),
+  const tall = MOUNTAINS.flatMap(M =>
+      [...M.cells].map(k => {
+        const [x, y] = cellOf(k);
+        return [x, y, Math.max(2, Math.ceil(stoneH(M, x + 0.5, y + 0.5) / TH))];
+      }),
+    ),
     behind = new Set();
   for (const [tx, ty, r] of tall)
     for (let d = tx - ty - 1; d <= tx - ty + 1; d++)
@@ -94,6 +102,8 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
       for (let o = 0; o < 2; o++)
         DOG_CLEAR.add(s.side === 'east' ? s.x + o + ',' + (s.y + i) : s.x + i + ',' + (s.y + o));
   });
+  const STONES = new Set(PAVILIONS.flatMap(p => p.path.map(q => q.x + ',' + q.y))),
+    BATHS = new Set(LAKES.flatMap(l => l.baths.map(q => q.x + ',' + q.y)));
   const DOG_PLACES = {
     W,
     H,
@@ -102,18 +112,8 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     clear: DOG_CLEAR,
     den: DogLogic.denCells(DOG_ROAM, denCell(DOG_ROAM, den) || den, DOG_CLEAR),
     houses: DOG_HOUSES,
-    // not at the pavilion's stepping stones or where an agent bathes
-    drink: DogLogic.drinkSpots(
-      DOG_ROAM,
-      new Set(
-        [...WATER].filter(
-          k =>
-            !ISLAND.pavilion.path.some(p => p.x + ',' + p.y === k) &&
-            !ISLAND.pond.spots.some(p => p.x + ',' + p.y === k),
-        ),
-      ),
-      DOG_CLEAR,
-    ),
+    // not at a pavilion's stepping stones or where an agent bathes
+    drink: DogLogic.drinkSpots(DOG_ROAM, new Set([...WATER].filter(k => !STONES.has(k) && !BATHS.has(k))), DOG_CLEAR),
     // (no bench, no rest corner: null, DogLogic's w.rest)
     rest: REST.bench ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, [FISH_PT]) : null,
   };
@@ -130,22 +130,27 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     drink: DOG_PLACES.drink.filter(d => DOG_ROAM_WINTER.has(d.x + ',' + d.y)),
   };
   // Where the Christmas critters go (web/event-critters.js): the dogs' winter lawn, a spot for the presents by the
-  // front stairs, the island's front edge, and the lake's ice away from the pavilion, its stepping stones and the
-  // bathers.
-  const PAV = ISLAND.pavilion.pillar;
+  // front stairs, the island's front edge, and the lakes' ice away from their pavilions, the stepping stones and the
+  // bathers (no lake: no ice).
+  const ICE_WATER = LAKES.length === 1 ? LAKES[0].cells : new Set(LAKES.flatMap(l => [...l.cells]));
   const CRITTER_PLACES = EventCritters.places({
     roam: DOG_ROAM_WINTER,
     roamList: DOG_PLACES_WINTER.roamList,
     clear: DOG_CLEAR,
     houses: DOG_HOUSES,
     stairs: STAIRS,
-    water: ISLAND.pond.cells,
+    water: ICE_WATER,
     skip: [
-      ...ISLAND.pavilion.path.map(p => p.x + ',' + p.y),
-      ...ISLAND.pond.spots.map(p => p.x + ',' + p.y),
-      ...[...ISLAND.pond.cells].filter(k => {
-        const [x, y] = k.split(',').map(Number);
-        return Math.abs(x - PAV.x) <= 2 && Math.abs(y - PAV.y) <= 2;
+      ...STONES,
+      ...BATHS,
+      ...LAKES.flatMap(l => {
+        const PAV = l.pavilion && l.pavilion.pillar;
+        return PAV
+          ? [...l.cells].filter(k => {
+              const [x, y] = k.split(',').map(Number);
+              return Math.abs(x - PAV.x) <= 2 && Math.abs(y - PAV.y) <= 2;
+            })
+          : [];
       }),
     ],
   });
@@ -176,7 +181,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
         // hide the scene
         !outdoor.some(s => x >= s.x - 3 && x < s.x + s.w + 1 && y >= s.y - 3 && y < s.y + s.h + 1),
     ),
-    lake: ISLAND.pond.spots.map(s => [s.x, s.y]),
+    lake: LAKES.flatMap(l => l.baths.map(s => [s.x, s.y])),
   };
   return {
     DOG_ROAM,

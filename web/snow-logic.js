@@ -2,6 +2,7 @@
 // colours, where it drifts and where icicles hang off the island's edge, and the footprints people and dogs leave.
 // Everything about a place comes from the island data and hash(), so every machine shows the same island.
 import { hash, key } from './island-grid.js';
+import { IslandScenery } from './island-scenery.js';
 
 // 0 none, 1 thin (grass tips show, no drifts), 2 medium (covered, low drifts), 3 deep (high drifts, long icicles).
 // Winter's lasting cover (SeasonLogic minSnow 0.65) is medium. The island is baked per tenth of the cover, so the
@@ -34,14 +35,14 @@ function night(c, df) {
 // rocks and behind the bench. [{ x, y, h, side }], h 1..3 (drawn 2 px a step). Never on a path, the water, the office
 // or where someone stands.
 function drifts(island, W, H) {
-  const no = new Set([
-    ...island.paths.cells,
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-  ]);
-  for (const p of [...island.pond.spots, island.rest.bench, island.rest.fish, ...island.lamps])
-    if (p) no.add(key(p.x, p.y));
+  const no = new Set(island.paths.cells),
+    lakes = IslandScenery.of(island).lakes,
+    mountains = IslandScenery.of(island).mountains;
+  for (const l of lakes) for (const k of l.cells) no.add(k);
+  for (const m of mountains) for (const k of m.cells) no.add(k);
+  for (const m of mountains) for (const k of m.pool.cells) no.add(k);
+  for (const l of lakes) for (const p of l.baths) no.add(key(p.x, p.y));
+  for (const p of [island.rest.bench, island.rest.fish, ...island.lamps]) if (p) no.add(key(p.x, p.y));
   const out = [],
     seen = new Set(),
     add = (x, y, h, side) => {

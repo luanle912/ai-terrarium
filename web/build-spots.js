@@ -25,6 +25,7 @@ import './catalog-blocks.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { LayoutDefault } from './layout-default.js';
+import { IslandScenery } from './island-scenery.js';
 
 const near = v => Math.round(v * 1e9) / 1e9;
 const fl = Math.floor;
@@ -156,13 +157,13 @@ function clear(sp, it, hosts) {
 // parts: { blocks, island, eventIdle, free } of this build (free false: no FREE_SPOTS, a land not drawn round today's
 // office; else each group only while its owner, FREE_OWNER, is among the items). What the build itself lays out gives
 // its spots once, whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks:
-// the first block of its kind, or the land's place standing in), the lake's the land's bathing spots (scenery is part
-// of the land in phase 1), the event's EventIdle's. Every other item gives its definition's spots; an extra block or
-// an event's piece gives none.
-// The order is the document's: each item's spots where the item is (a block's and the lake's where their first item
-// is; a block with no item, the land's place standing in, after the items), then LayoutDefault.FREE_SPOTS' groups in
-// their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people
-// hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
+// the first block of its kind, or the land's place standing in), each lake's its bathing spots (ISLAND.lakes, keyed by
+// its item), the event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's
+// piece gives none.
+// The order is the document's: each item's spots where the item is (a block's where its first item is; a block with
+// no item, the land's place standing in, after the items, then a lake with no item), then LayoutDefault.FREE_SPOTS'
+// groups in their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once:
+// people hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
 // Each FREE_SPOTS group's owner: the piece the group stands round (the arcades, the sofa of the lounge).
 const FREE_OWNER = Object.freeze({ arcade: 'pantry.arcade', lounge: 'pantry.sofa' });
 function spots(items, { blocks: B, island, eventIdle, free = true }) {
@@ -173,16 +174,20 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
   const built = new Map([
     ['block.smoking', B.SMOKE.spots],
     ['block.restroom', B.WC.spots],
-    [
-      'scenery.lake.l',
-      island.pond.spots.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true })),
-    ],
   ]);
+  // each lake's bathing spots (ISLAND.lakes), where its item is, keyed by the item (the lake of that id, else the
+  // first one not yet given out); a lake with no item after the blocks'
+  const lakes = IslandScenery.of(island).lakes.slice(),
+    baths = l => l.baths.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true }));
   const done = new Set();
   items.forEach((p, i) => {
     const { it, def } = p;
     if (def.event || B.extra.has(it.id) || done.has(def.id)) return;
-    if (built.has(def.id)) {
+    if (def.id.startsWith('scenery.lake.')) {
+      const at = lakes.findIndex(l => l.id === it.id),
+        lake = lakes.splice(at < 0 ? 0 : at, 1)[0];
+      if (lake) keyed(it.id, baths(lake));
+    } else if (built.has(def.id)) {
       done.add(def.id);
       keyed(it.id, built.get(def.id));
     } else
@@ -192,6 +197,7 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
       );
   });
   for (const [d, list] of built) if (!done.has(d)) keyed(d, list);
+  for (const l of lakes) keyed(l.id, baths(l));
   // each group only while its owner piece stands (PO: a place people act at is there only once placed); copied:
   // nothing is shared between two builds
   const has = free ? new Set(items.map(p => p.def.id)) : null;

@@ -62,7 +62,8 @@ test('the pavilion lantern hangs under the front corner of its lower roof, over 
 
 // ---- the pool at the mountain's foot (web/island-art-mountain.js poolShape, which drawPool paints) ----
 const { poolShape } = loadWeb('island-art-mountain')
-const pool = poolShape(island)
+// (poolShape takes a Mountain of the island's list since GĐ4b Task 1)
+const pool = poolShape(island.mountains[0])
 const { gap } = island.mountain
 
 test('the mountain fall lands in the pool\'s water, foam and all', () => {
@@ -83,7 +84,7 @@ test('the pool has a stone rim on its open sides, none on the back where the roc
   for (let y = pool.y0 - 1; y < pool.y1 + 1; y += 0.1)
     for (let x = pool.x0 - 1; x < pool.x1 + 1; x += 0.1)
       if (pool.foot(x, y)) assert.ok(island.mountain.pool.cells.has(Math.floor(x) + ',' + Math.floor(y)), `pool at ${x},${y} is off its tiles`)
-  assert.equal(poolShape({ ...island, mountain: null }), null)
+  assert.equal(poolShape(null), null)
 })
 
 test('one outline colour: no #2b2350 left anywhere in web/', () => {

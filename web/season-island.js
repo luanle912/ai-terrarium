@@ -4,6 +4,7 @@
 // come from the island data and hash(), particles from time alone, so every machine shows the same island.
 // web/island-art-season.js draws the still pieces into the island bake, web/island-season-life.js the moving ones.
 import { hash, key, N4 } from './island-grid.js';
+import { IslandScenery } from './island-scenery.js';
 
 const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Distance (tiles) from a tile's middle to the office block (x 0..W, y 0..H).
@@ -14,18 +15,21 @@ const toOffice = (x, y, W, H) => Math.hypot(Math.max(0, -x, x + 1 - W), Math.max
 // mountain, a tree, a bush, a lamp, the rest corner or where someone bathes, never on the shore or by the office
 // block's annexes, and at least SNOWMAN_GAP tiles apart. The first goes by the lake, the others by the office.
 const SNOWMAN_GAP = 5;
+// (The island's lakes and mountains: ISLAND.lakes, .mountains, web/island-scenery.js; with no lake, "by the lake" is
+// by the office too.)
 function snowmanTiles(island, W, H, n = 3) {
-  const blocked = new Set([
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-    ...island.paths.cells,
-  ]);
+  const lakes = IslandScenery.of(island).lakes,
+    mountains = IslandScenery.of(island).mountains,
+    blocked = new Set();
+  for (const l of lakes) for (const k of l.cells) blocked.add(k);
+  for (const m of mountains) for (const k of m.cells) blocked.add(k);
+  for (const m of mountains) for (const k of m.pool.cells) blocked.add(k);
+  for (const k of island.paths.cells) blocked.add(k);
   for (const d of island.decor) if (d.kind !== 'flower') blocked.add(key(d.x, d.y));
-  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...island.pond.spots].filter(Boolean);
-  const lake = [...island.pond.cells].map(k => k.split(',').map(Number)),
-    lx = lake.reduce((s, [x]) => s + x, 0) / lake.length,
-    ly = lake.reduce((s, [, y]) => s + y, 0) / lake.length;
+  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...lakes.flatMap(l => l.baths)].filter(Boolean);
+  const lake = lakes.flatMap(l => [...l.cells].map(k => k.split(',').map(Number))),
+    lx = lake.length ? lake.reduce((s, [x]) => s + x, 0) / lake.length : W / 2,
+    ly = lake.length ? lake.reduce((s, [, y]) => s + y, 0) / lake.length : H / 2;
   const open = [];
   for (const c of island.list) {
     const { x, y } = c;

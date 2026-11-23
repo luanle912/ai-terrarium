@@ -6,8 +6,11 @@
 //   sizedLand(m, shape, shift, { buildIsland, mountainOf, trailsOf })  -> Island
 //     m      the medium island (IslandLand.landOf('m')), only read
 //     shift  { lake: [dx, dy], mountain: [dx, dy] } (IslandLand.SHIFT[size])
+//   lakeMoved(m, d)  the medium island's lake moved whole by d = [dx, dy]: { pond, waterfall, pavilion, lotus,
+//                    duckweed, ducks, rest }, new objects (tests/scenery-lists.test.mjs lays two of them on one land)
 // The helpers come in as arguments so this module imports nothing of web/island-land.js (no import cycle).
 import { key, pos } from './island-grid.js';
+import { IslandScenery } from './island-scenery.js';
 
 const moved = (cells, [dx, dy]) => {
   const out = new Set();
@@ -44,7 +47,8 @@ function sizedLand(m, shape, shift, { buildIsland, mountainOf, trailsOf }) {
     // nobody stands where the peaks hide them), and every cell of the medium island's mountain moved
     mountain = mountainOf(land.cells, shift.mountain);
   for (const k of moved(m.mountain.cells, shift.mountain)) mountain.cells.add(k);
-  return {
+  // the big scenery as lists too, not enumerable (web/island-scenery.js, GĐ4b Q2)
+  return IslandScenery.attach({
     ...land,
     spots: [],
     decor: [],
@@ -52,7 +56,7 @@ function sizedLand(m, shape, shift, { buildIsland, mountainOf, trailsOf }) {
     paths: trailsOf([]),
     mountain,
     lamps: [],
-  };
+  });
 }
 
-export const IslandLandSize = { sizedLand };
+export const IslandLandSize = { sizedLand, lakeMoved };

@@ -11,7 +11,8 @@ import { ItemPaint } from './item-paint.js';
 import { painter } from './island-art.js';
 import { drawLakeDecor, drawWater } from './island-art-lake.js';
 import { drawMountain, drawPool } from './island-art-mountain.js';
-import { IslandLife, drawMainFall, lifePalette } from './island-life.js';
+import { IslandLife, lifePalette } from './island-life.js';
+import { drawFall } from './island-life-water.js';
 import { iceColumn, seasonPalette } from './island-season-life.js';
 import { SeasonLogic } from './season-logic.js';
 import { ISLAND, LH, LW, OX, OY, PG } from './office-scene.js';
@@ -22,7 +23,8 @@ const corner = keys => {
   const c = [...keys].map(k => k.split(',').map(Number));
   return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
 };
-// The scene's frame and the anchors of its lake, mountain and main fall, worked out once per scene.
+// The scene's frame and the anchors of its lake, mountain and main fall, worked out once per scene (still the merged
+// view, GĐ4b Task 1: one of each on every land so far).
 const at = memoScene(() => ({
   frame: { LW, LH, OX, OY },
   lake: corner(ISLAND.pond.cells),
@@ -53,9 +55,10 @@ ItemPaint.register('scenery.mountain.l', (K, inst, t, st) =>
     at().mountain[1],
     0,
     () => {
-      const pt = painter(K.ctx, PG);
-      drawMountain(pt, PG, K.C, ISLAND, st.snow || 0);
-      drawPool(pt, PG, K.C, ISLAND, frozenIn(st));
+      const pt = painter(K.ctx, PG),
+        M = ISLAND.mountains;
+      for (let i = 0; i < M.length; i++) drawMountain(pt, PG, K.C, M[i], st.snow || 0);
+      for (let i = 0; i < M.length; i++) drawPool(pt, PG, K.C, M[i], frozenIn(st));
     },
     true,
   ),
@@ -68,12 +71,14 @@ ItemPaint.register('scenery.falls', (K, inst, t, st) =>
     0,
     () => {
       const g = IslandLife.geometry(ISLAND, PG),
+        f = g.falls[0],
         tw = st.reduced ? 0 : t;
+      if (!f) return;
       if (frozenIn(st)) {
         K.ctx.globalAlpha = 0.95;
-        iceColumn(K.ctx, g.ox, g.oy, g.fall, 0.22, true, seasonPalette(st.df).ice);
+        iceColumn(K.ctx, g.ox, g.oy, f, 0.22, true, seasonPalette(st.df).ice);
         K.ctx.globalAlpha = 1;
-      } else drawMainFall(K.ctx, g, lifePalette(st.df), tw, IslandLife.fallFlow(st.fx), tw);
+      } else drawFall(K.ctx, g, f, lifePalette(st.df), tw, IslandLife.fallFlow(st.fx), tw);
     },
     true,
   ),

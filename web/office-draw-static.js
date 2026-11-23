@@ -49,7 +49,7 @@ export function drawFixture({ box, rect }, th, e) {
 
 // draw: the scene's Draw, over grid (its walking grid); props: the bake's sprites; decor: the island's decor (a
 // holiday tree draws it); held(d): a tree standing as the holiday's tree; scene: the scene's items (document order)
-// and the objects its loops name things by ({ items, desks, pots, shelves, houses, igloo, tree, site, pavilion }).
+// and the objects its loops name things by ({ items, desks, pots, shelves, houses, igloo, tree, site, pavilions }).
 export function staticDraw(draw, grid, props, decor, held, scene) {
   const nodes = draw.nodes,
     n = nodes.length,
@@ -156,7 +156,9 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
   };
   one(scene.igloo, 'igloo');
   one(scene.tree, 'event.big-tree');
-  one(scene.pavilion, 'pavilion');
+  // each pavilion of the island's list goes with the pavilion item of its rank
+  const pavs = items.filter(p => p.def.id === 'pavilion');
+  (scene.pavilions || []).forEach((pv, i) => pavs[i] && last.has(pavs[i].it.id) && at.set(pv, last.get(pavs[i].it.id)));
   if (scene.site) {
     const { at: a, lady } = scene.site;
     if (site.has(a[0] + ',' + a[1])) at.set(scene.site, site.get(a[0] + ',' + a[1]));
