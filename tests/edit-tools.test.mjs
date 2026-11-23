@@ -122,6 +122,28 @@ test('a floor dropped at the shore: no command, the status is floor.margin', () 
   }
 })
 
+test('a path or flowers dragged from the land out past the shore: no command, the status is surface.land', () => {
+  const { minX, minY, maxY } = TB.island.bounds,
+    y = Math.floor((minY + maxY) / 2)
+  // the westmost land cell on the middle row, the stroke from 2 cells east of it to 3 cells west (off the island)
+  const x = TB.island.list.filter(c => c.y === y).reduce((a, c) => Math.min(a, c.x), Infinity)
+  assert.ok(x >= minX)
+  for (const tool of ['path', 'cover']) {
+    const rb = fake()
+    let s = run(start(rb), { type: 'tool', tool }, { type: 'down', tile: T(x + 2, y) }, { type: 'move', tile: T(x - 3, y) })
+    assert.equal(s.drag.ok, false, tool)
+    assert.equal(s.drag.why.code, 'surface.land', tool)
+    s = run(s, { type: 'up' })
+    assert.equal(rb.calls, 1, `${tool}: nothing built`)
+    assert.equal(s.past.length, 0, tool)
+    assert.equal(s.draft, TOWN, tool)
+    assert.equal(s.status.code, 'surface.land', tool)
+    // on the land alone it is laid
+    const ok = run(start(), { type: 'tool', tool }, { type: 'down', tile: T(x + 2, y) }, { type: 'move', tile: T(x, y) })
+    assert.equal(ok.drag.ok, true, tool)
+  }
+})
+
 test('a wall dragged from 0,3,n with the pointer on other rows stays on the line y = 3', () => {
   const rb = fake()
   let s = run(start(rb), { type: 'tool', tool: 'wall' }, { type: 'down', tile: T(0, 3), edge: E('0,3,n') })

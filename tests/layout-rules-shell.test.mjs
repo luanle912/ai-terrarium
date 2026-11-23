@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Session } from 'node:inspector/promises';
 import { loadWeb } from './web.mjs';
 import { heavy } from '../tools/fixtures/heavy-layout.js';
@@ -48,7 +49,7 @@ const median = f => {
 
 test('every shell code has its class', () => {
   const want = {
-    reject: ['floor.margin', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
+    reject: ['floor.margin', 'surface.land', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
     pending: ['building.stairs', 'door.need', 'building.levels'],
     warn: ['zone.seed', 'door.step', 'door.out'],
   };
@@ -92,6 +93,86 @@ test('floor.margin: a floor at (-4, 20) off the shore, on the shore, on the moun
   assert.deepEqual(LayoutRules.fitsShell(build(blank()), { kind: 'floor', rect: [1, 20, 4, 21] }), []);
   // erasing is the check's at the commit
   assert.deepEqual(LayoutRules.fitsShell(build(blank()), { kind: 'floor', rect: [-4, 20, -3, 21], erase: true }), []);
+});
+
+// The cells of a size's blank island the rules tell apart: off it (west of its westmost cell), on the lake, on the
+// mountain, at the shore (land, a side's neighbour not land) and free land a cell in.
+function placesOf(size) {
+  const B = build(LayoutDefault.blank(size)),
+    I = B.island,
+    g = B.grid,
+    has = (x, y) => I.cells.has(x + ',' + y),
+    water = (x, y) => g.idx(x, y) >= 0 && (g.flags[g.idx(x, y)] & 64) !== 0,
+    mount = (x, y) => I.mountain.cells.has(x + ',' + y),
+    plain = (x, y) => has(x, y) && !water(x, y) && !mount(x, y),
+    pick = f => I.list.find(c => f(c.x, c.y)),
+    mid = Math.floor((I.bounds.minY + I.bounds.maxY) / 2);
+  const shore = pick((x, y) => plain(x, y) && !has(x - 1, y)),
+    free = pick((x, y) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]
+      .every(([dx, dy]) => plain(x + dx, y + dy)) && !B.items.some(p => p.def.layer === 'scenery' && p.it.x === x && p.it.y === y));
+  return {
+    B,
+    off: [I.bounds.minX - 3, mid],
+    lake: [pick(water).x, pick(water).y],
+    mountain: [pick((x, y) => mount(x, y) && !water(x, y)).x, pick((x, y) => mount(x, y) && !water(x, y)).y],
+    shore: [shore.x, shore.y],
+    free: [free.x, free.y],
+  };
+}
+const path = (doc, rect, st = 'wood') => LayoutOps.paintPath(doc, rect, { st });
+const flowers = (doc, rect) => LayoutOps.paintCover(doc, rect, 'flower');
+
+test('surface.land: a path of tiles or a flower off the island, on the lake, on the mountain, on every size', () => {
+  for (const size of ['s', 'm', 'l']) {
+    const P = placesOf(size),
+      blankOf = () => LayoutDefault.blank(size);
+    for (const where of ['off', 'lake', 'mountain']) {
+      const [x, y] = P[where],
+        rect = [x, y, x + 1, y + 1];
+      for (const [kind, lay] of [['path', path], ['cover', flowers]]) {
+        const name = `${size} ${kind} ${where} ${x},${y}`,
+          out = check(lay(blankOf(), rect));
+        assert.deepEqual(of(out, 'surface.land')[0]?.cells, [[x, y]], name);
+        assert.equal(of(out, 'surface.land')[0].cls, 'reject', name);
+        // the stroke under the mouse finds the same, with no build
+        assert.deepEqual(codes(LayoutRules.fitsShell(P.B, { kind, rect })), ['surface.land'], name);
+        // erasing is the check's at the commit
+        assert.deepEqual(LayoutRules.fitsShell(P.B, { kind, rect, erase: true }), [], name);
+      }
+    }
+    // at the shore and a cell in: free to lay a path or flowers on (a path may reach the water's edge)
+    for (const where of ['shore', 'free']) {
+      const [x, y] = P[where],
+        rect = [x, y, x + 1, y + 1];
+      for (const [kind, lay] of [['path', path], ['cover', flowers]]) {
+        assert.deepEqual(of(check(lay(blankOf(), rect)), 'surface.land'), [], `${size} ${kind} ${where}`);
+        assert.deepEqual(LayoutRules.fitsShell(P.B, { kind, rect }), [], `${size} ${kind} ${where}`);
+      }
+    }
+  }
+});
+
+// The product owner's small-island draft (tests/fixtures/offisland-s.json): its floors all on free land, but wood and
+// stone paths laid from the land out over the sky, the lake and the mountain, which the island's image then drew
+// there. Each tile not on the land is caught, and only those.
+test('surface.land: the small-island draft whose paths ran off the land', () => {
+  const doc = JSON.parse(readFileSync(new URL('./fixtures/offisland-s.json', import.meta.url), 'utf8')),
+    B = build(doc),
+    I = B.island,
+    g = B.grid,
+    onLand = (x, y) =>
+      I.cells.has(x + ',' + y) && !I.mountain.cells.has(x + ',' + y) && !(g.flags[g.idx(x, y)] & 64),
+    want = [];
+  for (const p of doc.paths) for (let x = p.x; x < p.x + p.n; x++) if (!onLand(x, p.y)) want.push([x, p.y]);
+  assert.ok(want.length > 100, `${want.length} tiles off the land`);
+  const out = LayoutRules.check(doc, B),
+    got = of(out, 'surface.land');
+  assert.equal(got.length, 1);
+  const key = ([x, y]) => x + ',' + y;
+  // (a big scenery piece's own cells are caught as well: they are no free land either)
+  assert.deepEqual(new Set(want.map(key)).difference(new Set(got[0].cells.map(key))), new Set());
+  for (const [x, y] of got[0].cells) assert.ok(!onLand(x, y) || B.items.some(p => p.def.layer === 'scenery'), `${x},${y}`);
+  assert.deepEqual(of(out, 'floor.margin'), [], 'the floors are fine');
 });
 
 test("wall.island: a wall '60,0,n' with land on neither side", () => {
@@ -157,8 +238,11 @@ test('fitsShell: a hung piece or a door dragged along the walls, with no build',
   assert.deepEqual(why({ d: 'door.plain', at: '0,2,w' }), ['door']);
   assert.deepEqual(why({ d: 'door.plain', at: '4,2,w' }), []);
   assert.deepEqual(why({ d: 'door.plain', at: '2,2,n' }), ['wall']);
-  // a path, cover, an erase: nothing local
-  for (const kind of ['path', 'cover']) assert.deepEqual(LayoutRules.fitsShell(B, { kind, rect: [-9, 0, -8, 1] }), []);
+  // a path, cover off the island: surface.land (once nothing local, so laid in the sky); an erase: nothing local
+  for (const kind of ['path', 'cover']) {
+    assert.deepEqual(codes(LayoutRules.fitsShell(B, { kind, rect: [-9, 0, -8, 1] })), ['surface.land']);
+    assert.deepEqual(LayoutRules.fitsShell(B, { kind, rect: [-9, 0, -8, 1], erase: true }), []);
+  }
   assert.deepEqual(LayoutRules.fitsShell(B, { kind: 'wall', e: '60,0,n', n: 1, erase: true }), []);
 });
 

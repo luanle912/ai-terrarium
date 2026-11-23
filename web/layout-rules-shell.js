@@ -3,7 +3,8 @@
 // lacks. web/layout-rules.js runs them in check() and fits() and hands them out as LayoutRules.fitsShell; its RULES
 // holds these codes too. Pure: no office-scene, no React, no document; the server loads it.
 //   LayoutRulesShell.RULES   { code: cls } the codes below
-//   LayoutRulesShell.check(built, issue, out)   the rules over the whole build (its shell, zones, doors, hung pieces)
+//   LayoutRulesShell.check(built, issue, out, doc)   the rules over the whole build (its shell, zones, doors, hung
+//                   pieces) and doc's cover
 //   LayoutRulesShell.item(built, it, def, issue, out, ghost)   one item's own (a hung piece, a pantry wall piece, the
 //                   stairs); ghost: the item is a ghost under the mouse (an id of the build, or null for a new one), so
 //                   its band is held against every other hung piece's, not met pair by pair as check() does
@@ -11,13 +12,17 @@
 //                   dragged: cand = { kind: 'floor' | 'path' | 'cover' | 'wall' | 'mount', rect | e + n | d + at (or
 //                   d + x, y, f: a piece standing on cells, the stairs or the pantry's), id?, u?, erase }. No build, no
 //                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
-//                   floor.margin; wall: wall.island; mount: fit.mount, stairs.*; erasing, a path, cover: nothing (what
-//                   they leave, fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
+//                   floor.margin; path, cover: surface.land; wall: wall.island; mount: fit.mount, stairs.*; erasing:
+//                   nothing (what it leaves, fit.ground of an item on a floor erased, reach.cut, is the check's at the
+//                   commit)
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
 //   reject  floor.margin   a floor cell not on free land (water, off the island, the mountain, a big scenery piece's
 //                          cell) or less than a cell from the water or the shore (a neighbour across a side not land)
+//           surface.land   a path's tile (k 'tiles') or a flower (cover) not on land: off the island, the water, the
+//                          mountain, a big scenery piece's cell (the shore is fine). The island's image draws them
+//                          where they are, so one laid off the land hung in the sky, over the lake or the mountain
 //           wall.island    a wall edge with land on neither side
 //           fit.mount      a hung piece: each edge it covers (LayoutOpsShell.hungEdges) a wall of kind 'wall' (a
 //                          low one also for a piece no higher than Catalog.LOW_TOP px, mount[1]: Catalog.hangsOn,
@@ -51,7 +56,7 @@ import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
 
 const CLASSES = {
-  reject: ['floor.margin', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
+  reject: ['floor.margin', 'surface.land', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
   pending: ['building.stairs', 'building.levels', 'door.need'],
   warn: ['zone.seed', 'door.step', 'door.out'],
 };
@@ -309,8 +314,12 @@ function attach(built, it, def, issue, out) {
   if (cells) out.push(issue('block.attach', it.id ?? null, cells));
 }
 
+// A cell a path's tile or a flower may not lie on (ctx.bad 1 not land, 2 the mountain, 3 a big scenery piece's; the
+// margin, 4, is land).
+const offLand = (c, i) => i < 0 || (c.bad[i] > 0 && c.bad[i] < 4);
+
 // The rules over the whole build.
-function check(built, issue, out) {
+function check(built, issue, out, doc = null) {
   const c = ctxOf(built),
     sh = built.shell,
     g = built.grid,
@@ -323,6 +332,11 @@ function check(built, issue, out) {
       if (i < 0 || c.bad[i]) margin.push([x, f.y]);
     }
   if (margin.length) out.push(issue('floor.margin', null, margin));
+  const off = [];
+  for (const p of sh.paths || [])
+    for (let x = p.x; x < p.x + p.n; x++) if (offLand(c, g.idx(x, p.y))) off.push([x, p.y]);
+  for (const f of (doc && doc.cover) || []) if (offLand(c, g.idx(f.x, f.y))) off.push([f.x, f.y]);
+  if (off.length) out.push(issue('surface.land', null, off));
   for (const wl of L.shell.walls || []) offIsland(c, g, wl.e, wl.n, issue, out);
   // each item's own; the bands pair by pair (the later one in the build's order at fault)
   for (const { it, def } of built.items) item(built, it, def, issue, out);
@@ -426,6 +440,13 @@ function fitsShell(built, cand, issue) {
         if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
       }
     if (cells) out.push(issue('floor.margin', null, cells));
+  } else if (cand.kind === 'path' || cand.kind === 'cover') {
+    const r = cand.rect;
+    if (!Array.isArray(r) || r.length !== 4) return out;
+    let cells = null;
+    for (let y = r[1]; y < r[3]; y++)
+      for (let x = r[0]; x < r[2]; x++) if (offLand(c, g.idx(x, y))) (cells || (cells = [])).push([x, y]);
+    if (cells) out.push(issue('surface.land', null, cells));
   } else if (cand.kind === 'wall') offIsland(c, g, cand.e, cand.n, issue, out);
   else if (cand.kind === 'mount') {
     const def = Catalog.get(cand.d);

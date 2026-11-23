@@ -1215,6 +1215,7 @@ export default {
 "build.eraseHint.wall":"沿格子边缘拖动以拆除墙",
 "build.toolHint.zone":"点击有桌子的区域分配项目",
 "rules.floor.margin":"地板要铺在离水一格以外的空地上",
+"rules.surface.land":"小路和花要铺在陆地上，不能在水上、山上或岛外",
 "rules.wall.island":"墙至少一侧要有陆地",
 "rules.fit.mount":"需要一面墙来挂（矮墙只能挂小件）",
 "rules.fit.mount.face":"它朝向的那一侧需要有地板",

@@ -1215,6 +1215,7 @@ export default {
 "build.eraseHint.wall":"칸 가장자리를 따라 끌어서 벽 없애기",
 "build.toolHint.zone":"책상이 있는 구역을 클릭해 프로젝트 지정",
 "rules.floor.margin":"바닥은 물가에서 한 칸 떨어진 빈 땅에만 깔 수 있어요",
+"rules.surface.land":"길과 꽃은 땅 위에만 놓을 수 있어요. 물, 산, 섬 밖에는 안 돼요",
 "rules.wall.island":"벽은 적어도 한쪽에 땅이 있어야 해요",
 "rules.fit.mount":"걸 벽이 필요해요 (낮은 벽엔 작은 것만)",
 "rules.fit.mount.face":"바라보는 쪽에 바닥이 있어야 해요",

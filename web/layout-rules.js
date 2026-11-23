@@ -62,9 +62,9 @@
 //                drawn whole at the first part, is painted over); fit.overlap and fit.edge refuse what leads to it
 //                (a thing in its holes, a wall inside its box), the draw graph orders the piece as a whole, and a piece
 //                hung on a wall a part stands against is not counted: what is left warns as a safety net
-//   the shell's (web/layout-rules-shell.js): floor.margin, wall.island, fit.mount, stairs.side, stairs.edge,
-//                block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed, door.step,
-//                door.out (warn)
+//   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
+//                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
+//                door.step, door.out (warn)
 //   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
 //                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
 //                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).
@@ -524,7 +524,7 @@ function check(doc, built, { before = null } = {}) {
     else if (b.code === 'event.blocked') out.push(issue('event.blocked', b.id, b.cells, { d: b.d }));
     else out.push(issue('build.failed', b.id, null, { code: b.code, why: b.why }));
   }
-  LayoutRulesShell.check(built, issue, out);
+  LayoutRulesShell.check(built, issue, out, doc);
   if (!doc.items.some(it => Catalog.get(it.d)?.limit === 'desk')) out.push(issue('warn.noDesk', null));
   if (!doc.items.some(it => it.d === 'bench')) out.push(issue('warn.noBench', null));
   if (!doc.items.some(it => it.d === 'block.smoking')) out.push(issue('warn.noSmoking', null));

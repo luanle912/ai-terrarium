@@ -1215,6 +1215,7 @@ export default {
 "build.eraseHint.wall":"arrastra por los bordes de las celdas para quitar muros",
 "build.toolHint.zone":"haz clic en una zona con mesas para darle un proyecto",
 "rules.floor.margin":"El suelo necesita tierra libre, a una casilla del agua",
+"rules.surface.land":"Los caminos y las flores van sobre tierra: ni en el agua, ni en la montaña, ni fuera de la isla",
 "rules.wall.island":"Una pared necesita tierra al menos a un lado",
 "rules.fit.mount":"Necesita una pared donde colgarse (una baja solo admite piezas pequeñas)",
 "rules.fit.mount.face":"El lado de la pared hacia el que mira necesita suelo",

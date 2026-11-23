@@ -42,6 +42,7 @@ const RULE_TEXT = {
   'warn.noSmoking': () => tr('rules.warn.noSmoking'),
   // the shell's (web/layout-rules-shell.js); a hung piece says why it does not fit (args.why)
   'floor.margin': () => tr('rules.floor.margin'),
+  'surface.land': () => tr('rules.surface.land'),
   'wall.island': () => tr('rules.wall.island'),
   'fit.mount': q => MOUNT_WHY[q.args && q.args.why]?.() ?? tr('rules.fit.mount'),
   'block.attach': () => tr('rules.block.attach'),
