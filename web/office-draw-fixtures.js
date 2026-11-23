@@ -24,9 +24,10 @@ function potColour(th, c) {
   return m.c;
 }
 // A pot plant standing at (x, y), the middle of its cell; c the pot's colour index (absent: today's).
-export function drawOfficePot(box, rect, th, x, y, c = 0) {
-  box(x - 0.2, y - 0.2, 0.4, 0.4, 0, 7, potColour(th, c));
-  const [px, py] = P(x, y, 7);
+// dz: how far up from the office floor it stands (-FLOOR_Z: on the lawn)
+export function drawOfficePot(box, rect, th, x, y, c = 0, dz = 0) {
+  box(x - 0.2, y - 0.2, 0.4, 0.4, dz, dz + 7, potColour(th, c));
+  const [px, py] = P(x, y, dz + 7);
   [
     [-5, -8, 10, 8, 0],
     [-3, -14, 6, 6, 1],

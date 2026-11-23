@@ -244,3 +244,13 @@ test('Ctrl+D (dup) at the small island\'s desk cap: back to select at the 20th, 
   assert.match(s.status.code, /^limit\.(item|desk)$/)
   assert.equal(LayoutRules.counts(s.draft).desk, 20)
 })
+
+// US-13 / G4 (GĐ4a fix wave): the stairs by size (s 4, m 6, l 8), so a raised building can be added beside the
+// default office, whose two flights stand already
+test('the stairs: 4 on the small island, 6 on the medium, 8 on the large; the default leaves room for more', () => {
+  assert.deepEqual(['s', 'm', 'l'].map(z => Catalog.maxOf('stairs', z)), [4, 6, 8])
+  const D = LayoutDefault.make(), B = LayoutBuild.build(D)
+  assert.equal(D.items.filter(it => it.d === 'stairs').length, 2)
+  assert.ok(!LayoutRules.fits(B, { d: 'stairs', x: 30, y: 2 }).some(q => q.code === 'limit.item'), 'a third flight')
+  assert.deepEqual(LayoutRules.check(D, B).filter(q => q.cls === 'reject' || q.cls === 'pending'), [])
+})

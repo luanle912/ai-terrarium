@@ -31,13 +31,14 @@ export const OFFICE_DEFS = [
     label: 'desk',
     asset: 'office.desk',
   }),
-  // the pot plant: a 0.4-tile box round the middle of its cell
+  // the pot plant: a 0.4-tile box round the middle of its cell, on the floor or the lawn (US-22)
   // the pot's colour by day (THEMES.day.pot); the first follows the theme (the white one's too), the others are the
   // pot's own day/night tones (office-draw-fixtures.js POT_TONES) and ignore the white theme
   office({
     id: 'pot',
     max: 120,
     maxBy: { s: 80, l: 180 },
+    ground: 'both',
     movable: true,
     height: 24,
     limit: 'plant',

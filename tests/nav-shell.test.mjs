@@ -230,3 +230,22 @@ test('a scene from elsewhere with no shell kept (an older file) walks as today\'
   assert.equal(SceneLayout.shellOf(bare).ground(3, 3), 8)
   assert.equal(SceneLayout.shellOf(bare).ground(27.5, 7.5), B.shell.ground(27.5, 7.5))
 })
+
+// US-12 (GĐ4a fix wave): a path the user paints (k 'tiles') costs 1 as the default's trails do (spec §5.5), grass 2,
+// so people keep to it. On a blank medium island: from (4, 4) to (14, 4), a straight line over grass (10 steps,
+// cost 20) against a painted path one row down (12 steps, 1 onto it, 10 along at 1, 1 off at 2: cost 13): the route
+// takes the path.
+test('US-12: a painted path costs 1 and a route keeps to it', () => {
+  const { LayoutOps } = loadWeb('layout-ops')
+  const base = LayoutDefault.blank('m')
+  const doc = LayoutOps.paintPath(base, [4, 5, 15, 6], { st: 'stone' })
+  const b = LayoutBuild.build(doc, { own: true }), gr = b.grid
+  assert.equal(gr.cost([9, 5]), 1, 'on the path')
+  assert.equal(gr.cost([9, 4]), BuildGridOf().GRASS, 'on the grass')
+  const route = SkyLogic.cheapestPath([4, 4], [14, 4], (a, c) => gr.canStep(a, c, [14, 4]), c => gr.cost(c))
+  assert.ok(route.some(([x, y]) => y === 5 && x > 5 && x < 13), 'along the path: ' + JSON.stringify(route))
+  // the blank island without it: the straight line
+  const b0 = LayoutBuild.build(base, { own: true })
+  assert.equal(b0.grid.cost([9, 5]), BuildGridOf().GRASS)
+})
+const BuildGridOf = () => loadWeb('build-grid').BuildGrid

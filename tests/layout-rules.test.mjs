@@ -81,7 +81,7 @@ test('an issue names its code, class, item, cells and tr() key', () => {
 test('fit.ground: a tree on the office floor', () => {
   assert.deepEqual(codes(check(with_(D, { id: 't', d: 'tree', x: 10, y: 3 }))), ['fit.ground']);
   assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'tree', x: 10, y: 3 })), ['fit.ground']);
-  assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'pot', x: -2, y: 3 })), ['fit.ground'], 'a pot on the lawn');
+  // (a pot on the lawn fits since the fix wave's US-22: ground 'both', below)
   // a desk with its chair row on the lawn and its top on the floor: both, but not the same ground
   assert.ok(codes(LayoutRules.fits(DB, { d: 'desk', x: 3, y: 13 })).includes('fit.ground'));
   assert.deepEqual(LayoutRules.fits(DB, { d: 'desk', x: 3, y: 0 }), [], 'a desk on the floor');
@@ -635,4 +635,12 @@ test('the zone assignments are capped (ENTRIES.zones): one over is a limit.zones
   assert.ok(over, 'limit.zones');
   assert.equal(over.cls, 'reject');
   assert.deepEqual(over.args, { n: E.zones + 1, max: E.zones });
+});
+
+// US-22 (GĐ4a fix wave): a pot plant stands on the floor or the lawn (ground 'both', as desks)
+test('fit.ground: a pot on the lawn fits; on the floor too', () => {
+  assert.equal(Catalog.get('pot').ground, 'both');
+  assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'pot', x: -2, y: 3 })), [], 'on the lawn');
+  assert.deepEqual(codes(LayoutRules.fits(DB, { d: 'pot', x: 10, y: 3 })), [], 'on the floor');
+  assert.deepEqual(codes(check(with_(D, { id: 'p', d: 'pot', x: -2, y: 3 }))), []);
 });

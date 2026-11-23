@@ -99,9 +99,9 @@ function keep(grid, island, { bears, off = [] }) {
   return grid.keys(island.list, lawn);
 }
 
-// What one step costs (SkyLogic.cheapestPath): 1 on the office and restroom floors, the garden paths and the smoking
-// corner's pad, GRASS on the lawn (SkyLogic.GRASS_COST: tests/nav-parity.test.mjs holds the two the same), so people
-// keep to the paths unless it is a long way round.
+// What one step costs (SkyLogic.cheapestPath): 1 on the office and restroom floors, the garden paths, the user's
+// paths of tiles and the smoking corner's pad, GRASS on the lawn (SkyLogic.GRASS_COST: tests/nav-parity.test.mjs
+// holds the two the same), so people keep to the paths unless it is a long way round.
 const GRASS = 2;
 // The four sides of a cell, by the step (dx, dy) across it: 0 east, 1 west, 2 south, 3 north; -1 for no neighbour.
 const side = (dx, dy) =>
@@ -212,6 +212,12 @@ function nav(grid, L, shell) {
         floor = level[i] >= 0;
       if (floor || wc || ISLAND.paths.cells.has(k) || pad.has(k)) cheap[i] = CHEAP;
       if (floor || wc || LAWN_WALK.has(k)) here[i] = 1;
+    }
+  // the user's paths of tiles (shell.paths, k 'tiles') cost 1 as the land's trails do, PAVED as they are (US-12)
+  for (const p of shell.paths || [])
+    for (let x = p.x; x < p.x + p.n; x++) {
+      const i = idx(x, p.y);
+      if (i >= 0) (cheap[i] = CHEAP), (grid.flags[i] |= PAVED);
     }
   // start's table: a door's outer cell its inner (before all: someone coming in by the door appears outside it, on
   // the lawn, and starts inside, as today), here itself, else the nearest here within NEAR

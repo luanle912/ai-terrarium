@@ -24,6 +24,8 @@ import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { shelfOf } from './office-instances.js';
 import { painted, zoneSignOf } from './office-draw-paint.js';
 import { DrawCull } from './draw-cull.js';
+import { FLOOR_Z } from './office-scene.js';
+import { BuildGrid } from './build-grid.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf, an item drawn
@@ -39,10 +41,10 @@ const PROPS = new Set(['tree', 'bush', 'lamp', 'bench', 'pavilion']),
 const byZ = (p, q) => p.z - q.z;
 // How far past a corner the columns go with the strip along y (tiles; past the walls' thickness, 0.35).
 const CORNER = 0.5;
-// A pot plant or the shelf, one of a node's own pieces: e.o is the pot ({ x, y, c }, the middle of its cell and its
-// colour index) or the shelf (shelfOf, where its item stands).
+// A pot plant or the shelf, one of a node's own pieces: e.o is the pot ({ x, y, c, lawn }, the middle of its cell, its
+// colour index, and lawn when it stands off every floor) or the shelf (shelfOf, where its item stands).
 export function drawFixture({ box, rect }, th, e) {
-  if (e.g === OWN.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y, e.o.c);
+  if (e.g === OWN.POT) drawOfficePot(box, rect, th, e.o.x, e.o.y, e.o.c, e.o.lawn ? -FLOOR_Z : 0);
   else drawOfficeShelf(box, th, e.o);
 }
 
@@ -82,13 +84,16 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
       id = def.id;
     last.set(it.id, i);
     if (ENTRY.has(id) || id.startsWith('pantry.')) return (kind[i] = NODE_DRAW.ENTRY), at.set(it.id, i);
-    if (id === 'pot')
+    if (id === 'pot') {
+      // (a pot on the lawn, off every floor, stands on the lawn's level: US-22)
+      const g = grid.idx(it.x, it.y),
+        lawn = !(g >= 0 && grid.flags[g] & BuildGrid.FLOOR);
       add(i, {
         z: it.x + 0.5 + (it.y + 0.5),
         g: OWN.POT,
-        o: { x: it.x + 0.5, y: it.y + 0.5, c: (it.c && it.c[0]) || 0 },
+        o: { x: it.x + 0.5, y: it.y + 0.5, c: (it.c && it.c[0]) || 0, ...(lawn ? { lawn } : {}) },
       });
-    else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: shelfOf(it.id, it.x, it.y) });
+    } else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: shelfOf(it.id, it.x, it.y) });
     else if (!PROPS.has(id) && def.layer !== 'mount' && !paintedIds.has(it.id)) {
       // (once per item, on its first node)
       paintedIds.add(it.id);

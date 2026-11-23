@@ -101,11 +101,13 @@ export const OUTDOOR_DEFS = [
   // the polar bears' igloo: the bears need one (spec 12.9)
   outdoor({ id: 'igloo', max: 1, movable: true, size: [2, 2], mask: ['##', '##'], height: 20, asset: 'animals.igloo' }),
   // a flight down from the office floor to the lawn: one tile wide, two long. Unflipped it runs down along +x (the
-  // east stairs); flipped, along +y (the south stairs). People walk on it.
+  // east stairs); flipped, along +y (the south stairs). People walk on it. As many as a few raised buildings need,
+  // by size (GĐ4a fix wave, US-13: the default's two left none for a second raised building)
   outdoor({
     id: 'stairs',
     movable: true,
-    max: 2,
+    max: 6,
+    maxBy: { s: 4, l: 8 },
     size: [1, 2],
     mask: ['#', '#'],
     block: 'none',
