@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { perturb } from './fixtures/perturb.mjs'
 
 const I18n = loadI18n('vi')
 // The office's wall clock and the pantry's show the time of day (web/decor-wall.js clockDraw, web/pantry-kitchen.js):
@@ -602,4 +603,27 @@ test('a cell of the table draws an entry of its own row, set from the look where
   const tree = ROWS.find(r => r.id === 'tree.island')
   assert.equal(L.tableCell(tree, packLook('christmas')).pick.kind, 'fir')
   assert.equal(L.tableCell(tree, packLook('none')).pick.kind, 'green', 'summer, the page\'s season')
+})
+
+// GĐ4a Task 10: the restroom's tap is sized to the scene adopted when it is drawn, not when the module loads.
+test('rooms.restroom: after a scene of 32 desks is adopted the tap array is as long as PropUse.DARK, the basin lit', () => {
+  const { PropUse } = loadWeb('prop-use'), { adopt } = loadWeb('office-scene')
+  const { buildLegacy } = loadWeb('layout-build')
+  const e = R.byId('rooms.restroom'), view = pick => ({ ox: 64, oy: 64, env: AssetsStage.envOf(L.sceneOf(e, L.DEFAULTS)), pick })
+  const lit = () => {
+    let got = null
+    const stage = AssetsStage.stage
+    AssetsStage.stage = (...a) => (got = stage(...a))
+    try { atPinnedClock(() => e.draw(AssetsStage.recordingCtx(), view({ ...L.defaultPick(e), state: 'busy' }), 1)) }
+    finally { AssetsStage.stage = stage }
+    return got.host.propLit
+  }
+  const before = lit()
+  assert.equal(before.length, PropUse.DARK.length)
+  adopt(perturb(buildLegacy))
+  assert.equal(PropUse.DARK.length > before.length, true, '32 desks: longer arrays')
+  const tap = lit()
+  assert.equal(tap.length, PropUse.DARK.length)
+  assert.equal(tap.filter(v => v === 1).length, 1)
+  assert.equal(lit(), tap, 'the same array while nothing changes')
 })

@@ -536,3 +536,54 @@ test('rev file: missing or corrupt falls back safely and never serves below the 
   const r = await s2.put(D, 9)
   assert.ok(r.ok && r.rev > 9, JSON.stringify(r))
 })
+
+// GĐ4a Task 10 (Q12): the lock is fresh by the server's steady clock; `at` on the file is for show.
+test('the lock by the steady clock: the wall clock back an hour after A saved, B is refused until 60 s of steady time', async () => {
+  let wall = 1_000_000, steady = 5000
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir, { now: () => wall, mono: () => steady })
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: true, at: 1_000_000 })
+  wall -= 3_600_000
+  steady += 59_999
+  const no = await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })
+  assert.deepEqual(no, { ok: false, status: 409, editor: 'A', at: 1_000_000 }, 'at is as written, still refused')
+  steady += 1
+  assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).ok, true, 'won at 60 s steady')
+  assert.equal(s.draft().editor, 'B')
+})
+
+test('the lock by the steady clock: the wall clock ahead an hour, A still holds until 60 s of steady time', async () => {
+  let wall = 1_000_000, steady = 0
+  const s = await createLayoutStore(tmpDir(), { now: () => wall, mono: () => steady })
+  await s.putDraft(D, { tab: 'A', baseRev: 0 })
+  wall += 3_600_000
+  steady += 59_999
+  assert.equal((await s.putDraft(D, { tab: 'B', baseRev: 0 })).status, 409)
+  assert.equal(s.dropDraft('B').status, 409)
+  steady += 1
+  assert.deepEqual(s.dropDraft('B'), { ok: true })
+})
+
+test('a lock first read by a new server (a draft a day old) is fresh for 60 s of steady time from the reading', async () => {
+  const dir = tmpDir()
+  const first = await createLayoutStore(dir, { now: () => 1_000_000, mono: () => 0 })
+  await first.putDraft(D, { tab: 'A', baseRev: 0 })
+  let wall = 1_000_000 + 86_400_000, steady = 777
+  const s = await createLayoutStore(dir, { now: () => wall, mono: () => steady })
+  // first read at steady 777 (the draft is a day old by the wall)
+  assert.deepEqual(s.draft(), first.draft())
+  assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 }), { ok: false, status: 409, editor: 'A',
+    at: 1_000_000 })
+  steady += 59_999
+  assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).status, 409, 'not yet')
+  steady += 1
+  assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).ok, true)
+})
+
+test('by default the steady clock is the process\'s own: a real store refuses B at once, and GET still carries at', async () => {
+  const s = await createLayoutStore(tmpDir())
+  const { at } = await s.putDraft(D, { tab: 'A', baseRev: 0 })
+  assert.ok(Math.abs(at - Date.now()) < 5000)
+  assert.equal((await s.putDraft(D, { tab: 'B', baseRev: 0 })).status, 409)
+  assert.equal(s.get().draft.at, at)
+})

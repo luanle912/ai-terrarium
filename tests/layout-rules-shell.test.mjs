@@ -4,6 +4,8 @@
 // strokes of the shell tools checked under the mouse without a build, and both fast enough on the town.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { Session } from 'node:inspector/promises';
 import { loadWeb } from './web.mjs';
 import { heavy } from '../tools/fixtures/heavy-layout.js';
 import { town } from '../tools/fixtures/town-layout.js';
@@ -354,4 +356,88 @@ test('fast on town(): check within 2 ms, fits and fitsShell within 0.2 ms (media
   assert.ok(c <= 2, `check ${c} ms`);
   assert.ok(f <= 0.2, `fits ${f} ms`);
   assert.ok(s <= 0.2, `fitsShell ${s} ms`);
+});
+
+// GĐ4a Task 10: fits runs on every mouse move; the default's overlapping pairs it asks pairOk about allocate nothing.
+test('pairOk: the same answers as before, and 200 fits of a dragged default piece allocate nothing in pairOk', async () => {
+  const D = LayoutDefault.make(),
+    B = build(D),
+    ps = B.items.map(p => ({ it: p.it, def: p.def }));
+  let bits = '',
+    yes = 0;
+  for (const a of ps)
+    for (const b of ps)
+      if (a !== b && Math.abs(a.it.x - b.it.x) < 4 && Math.abs(a.it.y - b.it.y) < 4) {
+        const r = LayoutRulesShell.pairOk(B, a, b);
+        bits += +r;
+        yes += +r;
+      }
+  // (the answers of the version that built an array and an object per call, over every near pair of the default)
+  assert.deepEqual([ps.length, bits.length, yes], [175, 1194, 508]);
+  assert.equal(createHash('sha1').update(bits).digest('hex').slice(0, 12), 'bd7ae4d66e83');
+  // a stool dragged (its own place, over the island: the exempt pair), fits many times
+  const stool = D.items.find(i => i.id === 'pantry.stool.1');
+  const fitsOnce = () => LayoutRules.fits(B, { ...stool });
+  // the trap: the record fits hands pairOk is one object for every ask; and while pairOk runs, no iterator is made
+  // (a for-of or a destructured pair) and no Math.min/max is called (the arrays and objects the old one built)
+  const records = new Set();
+  let calls = 0,
+    iterators = 0,
+    mins = 0;
+  {
+    const f = LayoutRulesShell.pairOk,
+      it = Array.prototype[Symbol.iterator],
+      mn = Math.min,
+      mx = Math.max;
+    LayoutRulesShell.pairOk = (bt, a, b) => {
+      calls++;
+      records.add(a);
+      Array.prototype[Symbol.iterator] = function () {
+        iterators++;
+        return it.call(this);
+      };
+      Math.min = Math.max = (...v) => (mins++, mn(...v));
+      try {
+        return f(bt, a, b);
+      } finally {
+        Array.prototype[Symbol.iterator] = it;
+        Math.min = mn;
+        Math.max = mx;
+      }
+    };
+    try {
+      for (let i = 0; i < 200; i++) assert.deepEqual(fitsOnce(), []);
+    } finally {
+      LayoutRulesShell.pairOk = f;
+    }
+  }
+  assert.ok(calls >= 200, 'the dragged piece meets the exempt pair: ' + calls);
+  assert.deepEqual([records.size, iterators, mins], [1, 0, 0], 'one record, no iterator, no Math.min/max');
+  for (let i = 0; i < 30000; i++) fitsOnce(); // warm: optimized before the sampling starts
+  const s = new Session();
+  s.connect();
+  await s.post('HeapProfiler.enable');
+  await s.post('HeapProfiler.startSampling', {
+    samplingInterval: 1,
+    includeObjectsCollectedByMajorGC: true,
+    includeObjectsCollectedByMinorGC: true,
+  });
+  for (let i = 0; i < 200; i++) fitsOnce();
+  const { profile } = await s.post('HeapProfiler.stopSampling');
+  s.disconnect();
+  // the samples under a pairOk frame (it and what it calls: bldOf, feet, bits, idx); a boxed number (16 bytes) aside
+  const under = new Map();
+  const mark = (n, inside) => {
+    const f = n.callFrame,
+      here = inside || (f.functionName === 'pairOk' && /layout-rules-shell/.test(f.url));
+    if (here) under.set(n.id, (inside ? inside + ' > ' : '') + (f.functionName || '(anon)') + ':' + f.lineNumber);
+    for (const c of n.children) mark(c, here && under.get(n.id));
+  };
+  mark(profile.head, '');
+  const hits = profile.samples.filter(x => under.has(x.nodeId) && x.size > 16);
+  assert.deepEqual(
+    hits.map(h => [h.size, under.get(h.nodeId)]),
+    [],
+    'nothing allocated under pairOk',
+  );
 });

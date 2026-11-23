@@ -428,12 +428,15 @@ function keptHit(c, it, def) {
     for (const s of def.spots) it.f ? add(it.x + s.tile[1], it.y + s.tile[0]) : add(it.x + s.tile[0], it.y + s.tile[1]);
   return cells;
 }
+const PAIR = { it: null, def: null }; // (the record pairOk is handed: one, so a pair asks allocate nothing)
 function overlaps(built, c, it, def, cells, before) {
   const solid = SOLID.has(def.layer),
     map = solid ? c.occ : def.layer === 'flat' ? c.flat : null,
     out = { cells: [], with: [] };
   if (!map) return out;
   const dflt = asDefault(it);
+  PAIR.it = it;
+  PAIR.def = def;
   for (const [dx, dy, ch] of cells) {
     const x = it.x + dx,
       y = it.y + dy,
@@ -441,7 +444,7 @@ function overlaps(built, c, it, def, cells, before) {
     if (i < 0) continue;
     let bad = false;
     for (const e of map.get(i) || []) {
-      if (!before(e) || (dflt && e.dflt && LayoutRulesShell.pairOk(built, { it, def }, e.p))) continue;
+      if (!before(e) || (dflt && e.dflt && LayoutRulesShell.pairOk(built, PAIR, e.p))) continue;
       // (a piece's hole, 'h', takes any other cell)
       if (!solid || ch === '#' || e.ch === '#' || ch === 'h' || e.ch === 'h') {
         bad = true;

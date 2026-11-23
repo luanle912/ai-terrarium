@@ -436,8 +436,9 @@ function fitsShell(built, cand, issue) {
 
 // the building every cell of a footprint fp at p is on (want: that one, -2 any), -1 none or another
 function bldOf(g, sh, p, fp, want) {
-  for (const [dx, dy] of fp.cells) {
-    const i = g.idx(p.x + dx, p.y + dy),
+  const cells = fp.cells;
+  for (let c = 0; c < cells.length; c++) {
+    const i = g.idx(p.x + cells[c][0], p.y + cells[c][1]),
       k = i < 0 ? -1 : sh.bld[i];
     if (k < 0 || (want !== -2 && k !== want)) return -1;
     want = k;
@@ -452,10 +453,19 @@ function pairOk(built, a, b) {
     fb = feet(b.def, b.it.f);
   const k = bldOf(g, sh, a.it, fa, -2);
   if (k < 0 || bldOf(g, sh, b.it, fb, k) < 0) return false;
-  const x0 = Math.min(a.it.x, b.it.x),
-    y0 = Math.min(a.it.y, b.it.y),
-    x1 = Math.max(a.it.x + fa.w, b.it.x + fb.w),
-    y1 = Math.max(a.it.y + fa.h, b.it.y + fb.h);
+  const ax = a.it.x,
+    ay = a.it.y,
+    bx = b.it.x,
+    by = b.it.y,
+    ex = ax + fa.w,
+    ey = ay + fa.h,
+    fx = bx + fb.w,
+    fy = by + fb.h;
+  // (the box round the two, by comparison: no Math.min/max call on the way)
+  const x0 = ax < bx ? ax : bx,
+    y0 = ay < by ? ay : by,
+    x1 = ex > fx ? ex : fx,
+    y1 = ey > fy ? ey : fy;
   for (let y = y0; y < y1; y++)
     for (let x = x0; x < x1; x++) {
       if (x > x0 && bits(built, x, y, false) & SHUT) return false;
