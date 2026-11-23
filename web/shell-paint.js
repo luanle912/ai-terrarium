@@ -39,10 +39,11 @@ import { snowTones } from './office-draw-winter.js';
 import { Light } from './light.js';
 import { SnowLogic } from './snow-logic.js';
 import { SceneLayout } from './scene-layout.js';
-import { booksOf, drawBooks, drawLedges, fill, ledgesOf, shadeOf } from './shell-art.js';
+import { booksOf, drawBooks, drawLedges, edge, fill, ledgesOf, setsOf, shadeOf } from './shell-art.js';
 import { floorPlan, overlay as overlayOf, rim as rimOf } from './shell-paint-floor.js';
 import { bake as bakeOf } from './shell-paint-bake.js';
 import { ShellCut } from './shell-paint-cut.js';
+import { DrawCull } from './draw-cull.js';
 
 // The order the hung pieces are drawn in on a strip (today's: the windows, the usage board, the ledges, the books, the
 // clock); any other hung piece after them, the doors last.
@@ -63,9 +64,12 @@ const { WT, WALL_Z: WALL } = BuildArt,
 // the band being drawn, for on(); CUT: the cutaway on (outside Build mode), a front line or run drawn low (`cut`)
 let B0 = 0,
   B1 = 0,
-  CUT = false;
+  CUT = false,
+  VIEW = null;
 const cut = l => CUT && l.front === true;
 const on = (a, b) => b > B0 - M && a < B1 + M;
+// (and in the view, VIEW: web/draw-cull.js, null: all; x.vb its box, DrawCull.shell)
+const onv = (x, c) => on(c[0], c[1]) && (!VIEW || !x.vb || DrawCull.sees(VIEW, x.vb, 0));
 
 // ---- the plan ----
 // The projection a wall, a door or a hung piece is laid out in: its own floor's (GĐ3 Task 14b): a raised floor's the
@@ -144,42 +148,6 @@ function layLine(l) {
     snow: { d: 0, a: null, b: null },
   };
 }
-// Whether two lines or runs meet: an end of one on the other (a corner, a T, one going on from the other).
-const onSeg = (px, py, S) => (S.n ? py === S.y && px >= S.x && px <= S.x1 : px === S.x && py >= S.y && py <= S.y1);
-const meet = (A, B) => onSeg(A.x, A.y, B) || onSeg(A.x1, A.y1, B) || onSeg(B.x, B.y, A) || onSeg(B.x1, B.y1, A);
-// The line or run an edge 'x,y,side' is on, or null.
-const segAt = (segs, ex, ey, side) =>
-  segs.find(
-    S => (side === 'n') === S.n && (S.n ? S.y === ey && ex >= S.x && ex < S.x1 : S.x === ex && ey >= S.y && ey < S.y1),
-  ) || null;
-// What a strip draws: the lines and runs that meet its own (today's two walls meet at their corner, so either draws
-// the other's corner), the hung pieces and the doors on them, each list in the plan's order; the pieces on no wall in
-// every strip's. One set per line or run, and `all` for an end (no strip).
-function setsOf(p, segOf) {
-  const segs = [...p.lines, ...p.other],
-    on = (pc, near) => !pc.seg || near.includes(pc.seg);
-  for (const pc of [...p.hung, ...p.doors]) {
-    const [x, y, side] = edge(pc.at0);
-    pc.seg = segAt(segs, x, y, side);
-  }
-  const bySeg = new Map(
-    segs.map(S => {
-      const near = segs.filter(T => T === S || meet(S, T));
-      return [
-        S,
-        {
-          lines: p.lines.filter(l => near.includes(l)),
-          other: p.other.filter(r => near.includes(r)),
-          hung: p.hung.filter(pc => on(pc, near)),
-          doors: p.doors.filter(pc => on(pc, near)),
-        },
-      ];
-    }),
-  );
-  const sets = new Map();
-  for (const [s, S] of segOf) sets.set(s, bySeg.get(S));
-  return { sets, all: { lines: p.lines, other: p.other, hung: p.hung, doors: p.doors } };
-}
 // snow d px deep on a line's cap (web/office-draw-winter.js snowOnWall), laid out again only when d changes
 function snowOf(L, d) {
   const S = L.snow;
@@ -215,11 +183,7 @@ function layRun(s) {
   };
 }
 
-// The hung pieces and the doors, each with its columns and what draws it.
-const edge = at => {
-  const p = at.split(',');
-  return [+p[0], +p[1], p[2]];
-};
+// The hung pieces and the doors, each with its columns and what draws it (edge: an edge key's x, y and side).
 function hungOf(built) {
   const rank = d => (MOUNT_ORDER.includes(d) ? MOUNT_ORDER.indexOf(d) : MOUNT_ORDER.length);
   const hung = [],
@@ -315,6 +279,7 @@ function plan(built) {
       pc.sill.style = pc.kind === 'door' ? pc.style : 'plain';
     }
   p.floor = floorPlan(built, p);
+  DrawCull.shell(p, ZT);
   PLANS.set(built, p);
   return p;
 }
@@ -449,7 +414,8 @@ function art(G, host, piece) {
 }
 function hungPiece(G, host, piece) {
   const { ctx, th } = G;
-  if (piece.cols && !on(piece.cols[0], piece.cols[1])) return;
+  if ((piece.cols && !on(piece.cols[0], piece.cols[1])) || (VIEW && piece.vb && !DrawCull.sees(VIEW, piece.vb, 0)))
+    return;
   if (piece.kind === 'ledges') return drawLedges(ctx, piece.list, on);
   if (piece.kind === 'books') return drawBooks(ctx, piece.books, th, on);
   if (piece.kind === 'board') return board(G, host, piece);
@@ -458,7 +424,8 @@ function hungPiece(G, host, piece) {
   else kept(G, host, piece, state, 0);
 }
 
-const RUN_O = { c: 0, snow: 0 };
+const RUN_O = { c: 0, snow: 0 },
+  VC = new Float64Array(2);
 function pieces(G, plan, host, hide) {
   // (plan: the set the strip draws, setsOf)
   const { ctx, th } = G,
@@ -467,32 +434,32 @@ function pieces(G, plan, host, hide) {
   if (hide) {
     for (let i1 = 0; i1 < L.length; i1++) {
       const l = L[i1];
-      if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+      if (onv(l, l.cols)) fill(ctx, l.foot, th.trim, line);
     }
     for (let i2 = 0; i2 < plan.other.length; i2++) {
       const r = plan.other[i2];
-      if (on(r.cols[0], r.cols[1])) fill(ctx, r.foot, th.trim, line);
+      if (onv(r, r.cols)) fill(ctx, r.foot, th.trim, line);
     }
   } else {
     for (let i3 = 0; i3 < L.length; i3++) {
       const l = L[i3];
-      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
+      if (!cut(l) && onv(l, l.cols)) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
     }
     for (let i4 = 0; i4 < L.length; i4++) {
       const l = L[i4];
-      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
+      if (!cut(l) && onv(l, l.cols)) fill(ctx, l.trim, th.trim, line);
     }
     for (let i5 = 0; i5 < L.length; i5++) {
       const l = L[i5];
-      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+      if (!cut(l) && onv(l, l.cols)) fill(ctx, l.foot, th.trim, line);
     }
     for (let i6 = 0; i6 < L.length; i6++) {
       const l = L[i6];
-      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
+      if (!cut(l) && onv(l, l.cols)) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
     }
     for (let i7 = 0; i7 < L.length; i7++) {
       const l = L[i7];
-      if (l.end && !cut(l) && on(l.endCols[0], l.endCols[1]))
+      if (l.end && !cut(l) && onv(l, l.endCols))
         fill(ctx, l.endPts, l.n ? shadeOf(th.wr, -34) : shadeOf(th.wl, -20), null);
     }
     // a front line cut: its low walls, as another look's runs are drawn
@@ -508,7 +475,7 @@ function pieces(G, plan, host, hide) {
       const T = snowTones(G.df);
       for (let i8 = 0; i8 < L.length; i8++) {
         const l = L[i8];
-        if (!cut(l) && on(l.snowCols[0], l.snowCols[1])) {
+        if (!cut(l) && onv(l, l.snowCols)) {
           const S = snowOf(l, depth + 1);
           fill(ctx, S.a, l.n ? T.base : T.shade, null);
           fill(ctx, S.b, T.lit, null);
@@ -518,15 +485,15 @@ function pieces(G, plan, host, hide) {
     for (let i9 = 0; i9 < plan.other.length; i9++) {
       const r = plan.other[i9],
         w = cut(r) ? r.low : r;
-      if (w && on(r.cols[0], r.cols[1])) kept(G, host, w, 0, 0);
+      if (w && onv(r, r.cols)) kept(G, host, w, 0, 0);
     }
-    host.xmasWallLights(G, B0 - M, B1 + M);
+    host.xmasWallLights(G, Math.max(B0 - M, VC[0]), Math.min(B1 + M, VC[1]));
   }
   for (let i10 = 0; i10 < plan.hung.length; i10++) {
     const piece = plan.hung[i10];
     if (!cut(piece)) hungPiece(G, host, piece);
   }
-  if (!hide) host.dressWalls(G, B0 - M, B1 + M);
+  if (!hide) host.dressWalls(G, Math.max(B0 - M, VC[0]), Math.min(B1 + M, VC[1]));
   for (let i11 = 0; i11 < plan.doors.length; i11++) {
     const piece = plan.doors[i11];
     if (!cut(piece)) hungPiece(G, host, piece);
@@ -556,20 +523,25 @@ function strip(G, s, o) {
   B0 = c0;
   B1 = c1;
   CUT = !!o.cut;
+  VIEW = o.view || null;
+  // the view's columns (the look's lights and dressing: by columns), ±Infinity with none
+  VC[0] = VIEW ? (VIEW[0] - OX) / TW - 1 : -Infinity;
+  VC[1] = VIEW ? (VIEW[2] - OX) / TW + 1 : Infinity;
   epoch(G, o.host);
   pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
   WALL_BAND.xa = -Infinity;
   WALL_BAND.xb = Infinity;
+  VIEW = null;
   ctx.restore();
 }
 const bake = (ctx, P, built, th, look, df, snow) => bakeOf(ctx, P, built, plan(built).floor, th, look, df, snow);
-const overlay = (G, built, own, depts, box) => overlayOf(G, plan(built).floor, own, depts, box, G.lined);
+const overlay = (G, built, own, depts, box, vis) => overlayOf(G, plan(built).floor, own, depts, box, G.lined, vis);
 function rim(G, r) {
   if (!G.bake || !G.built || !r || !r.length) return;
   rimOf(G, plan(G.built).floor, r, G.bake, G.k, G.own, G.depts, G.lined);
 }
 
-export const ShellPaint = { strip, bake, overlay, rim, plan, MOUNT_ORDER, STATS };
+export const ShellPaint = { strip, bake, overlay, rim, plan, setsOf, MOUNT_ORDER, STATS };
 
 // The office's side: the frame's calls into ShellPaint. Each office keeps one o for strip(), filled per call.
 mixin(
@@ -584,7 +556,9 @@ mixin(
     shellStrip(G, s, c0, c1) {
       const built = G.built || this.shellBuilt();
       if (!built) return;
-      const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, cut: false, host: this, built: null });
+      const o =
+        this.shellO || (this.shellO = { band: [0, 0], hide: false, cut: false, host: this, built: null, view: null });
+      o.view = this.cullView || null;
       o.band[0] = c0;
       o.band[1] = c1;
       o.hide = !!(this.building && this.edit && this.edit.view.hideWalls);
@@ -598,7 +572,7 @@ mixin(
     shellFlat(G) {
       if (!G.built) return;
       G.cut = !this.building;
-      ShellPaint.overlay(G, G.built, G.own, this.depts, null);
+      ShellPaint.overlay(G, G.built, G.own, this.depts, null, this.viewCells());
       const ends = this.walkState.S.ends;
       for (let i = 0; i < ends.length; i++) this.shellStrip(G, null, ends[i][0], ends[i][1]);
     }

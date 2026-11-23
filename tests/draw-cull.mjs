@@ -1,0 +1,294 @@
+// The frame culled to the view (web/draw-cull.js) against the same frame drawn whole, in node (tests/scene-oplog.mjs
+// recordScene, one page per worker), for tests/draw-cull.test.mjs:
+//   cullFrame({ doc, at, agents, cam, off, stage, who, steps }) -> { k, view, frame: { LW, LH }, nodes, culled,
+//     wrong, calls: [[text, x0, y0, x1, y1, who?]] }: one frame with the camera at cam ({ z, tx, ty }; none: the
+//     frame's home), on a stage laid out as the page lays it (PAGE), every canvas call with the box it paints in device
+//     px (a path's points under its transform, cut by the clip; no box: NaN), who the functions that made it; off:
+//     DrawCull.off, the frame drawn whole; view the view it was culled to (frame px, null: none); nodes the draw
+//     graph's nodes, culled how many the view left out, wrong how many of those meet it
+//   allocFrames({ doc, at, agents, cam, frames, stage }) -> { frames, culled, nodes, sites }: the culling's part of
+//     that many frames (the view, the island's blit on a canvas that draws nothing, the floor's cells, each node's
+//     box, each person and dog) under the heap's sampling profiler; culled the nodes left out a frame; sites: what
+//     web/draw-cull.js, the walk's culling (walkSees, viewCells) and the island's blit (blitView) allocated, [site,
+//     objects]
+//   diff(whole, culled, view, k) the calls of a frame drawn whole that the culled one lacks, matched in order: {
+//     missing (the left-out calls whose box meets the view, not widened), extra (calls of the culled frame not in the
+//     whole one), left (how many were left out) }
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
+import { Session } from 'node:inspector/promises'
+import v8 from 'node:v8'
+import { loadWeb } from './web.mjs'
+import { loadPage, mulberry32, recordScene, recordingCanvas, runScene, sceneOptions, startOf } from './scene-oplog.mjs'
+import { clockShim } from '../tools/cdp.mjs'
+import { PAD } from '../web/draw-cull.js'
+
+// The page's stage at 1512 × 982 CSS px (tools/perf-frame.mjs) with the large island: its size, the island wrapper's
+// left, top and width (fitted to the stage's height, CameraLogic.fitStyle), as Chrome lays them out.
+export const PAGE = Object.freeze({ w: 1474, h: 889, left: 148, top: 0, cw: 1178 })
+
+const inWorker = (kind, opts) =>
+  new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { [kind]: opts } })
+    w.once('message', resolve)
+    w.once('error', reject)
+  })
+export const cullFrame = opts => inWorker('cullFrame', opts)
+export const allocFrames = opts => inWorker('allocFrames', opts)
+
+export function diff(whole, culled, view, k) {
+  const v = [(view[0] + PAD) * k, (view[1] + PAD) * k, (view[2] - PAD) * k, (view[3] - PAD) * k],
+    meets = w => !Number.isNaN(w[1]) && w[1] <= v[2] && w[3] >= v[0] && w[2] <= v[3] && w[4] >= v[1],
+    missing = [],
+    extra = []
+  let i = 0,
+    left = 0
+  const skip = j => {
+    for (; i < j; i++) (left++, meets(whole[i]) && missing.push(whole[i]))
+  }
+  for (const c of culled) {
+    let j = i
+    while (j < whole.length && whole[j][0] !== c[0]) j++
+    if (j === whole.length) {
+      extra.push(c[0])
+      continue
+    }
+    skip(j)
+    i = j + 1
+  }
+  skip(whole.length)
+  return { missing, extra, left }
+}
+
+// ---- the boxes of the calls ----
+const PAINTS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText',
+  'drawImage', 'putImageData'])
+const num = t => (t === undefined || t === '' ? NaN : Number(t))
+function boxTap(who = false) {
+  const out = [],
+    stack = []
+  let m = [1, 0, 0, 1, 0, 0],
+    path = null,
+    clip = null
+  const pt = (x, y, b) => {
+    const X = m[0] * x + m[2] * y + m[4],
+      Y = m[1] * x + m[3] * y + m[5]
+    b[0] = Math.min(b[0], X)
+    b[1] = Math.min(b[1], Y)
+    b[2] = Math.max(b[2], X)
+    b[3] = Math.max(b[3], Y)
+  }
+  const fresh = () => [Infinity, Infinity, -Infinity, -Infinity]
+  const rect = (b, x, y, w, h) => (pt(x, y, b), pt(x + w, y, b), pt(x, y + h, b), pt(x + w, y + h, b))
+  const cut = (b, c) =>
+    c ? [Math.max(b[0], c[0]), Math.max(b[1], c[1]), Math.min(b[2], c[2]), Math.min(b[3], c[3])] : b
+  return {
+    out,
+    wipe() {
+      out.length = 0
+    },
+    put(s, tm) {
+      m = tm
+      const name = s.slice(0, s.indexOf('(')),
+        end = s.indexOf(')|') >= 0 ? s.indexOf(')|') : s.lastIndexOf(')'),
+        inner = s.slice(s.indexOf('(') + 1, end),
+        a = inner.split(',')
+      const P = () => path || (path = fresh())
+      if (name === 'save') stack.push(clip)
+      else if (name === 'restore') clip = stack.length ? stack.pop() : null
+      else if (name === 'beginPath') path = fresh()
+      else if (name === 'moveTo' || name === 'lineTo') pt(num(a[0]), num(a[1]), P())
+      else if (name === 'bezierCurveTo' || name === 'quadraticCurveTo' || name === 'arcTo')
+        for (let j = 0; j + 1 < a.length; j += 2) pt(num(a[j]), num(a[j + 1]), P())
+      else if (name === 'arc' || name === 'ellipse') {
+        const r = name === 'arc' ? num(a[2]) : Math.max(num(a[2]), num(a[3]))
+        rect(P(), num(a[0]) - r, num(a[1]) - r, 2 * r, 2 * r)
+      } else if (name === 'rect' || name === 'roundRect') rect(P(), num(a[0]), num(a[1]), num(a[2]), num(a[3]))
+      else if (name === 'clip') clip = cut(P().slice(), clip)
+      let b = null
+      if (PAINTS.has(name)) {
+        b = fresh()
+        if (name === 'fill' || name === 'stroke') {
+          // (a stroke's width: 4 device px past its path, more than any the scene draws with)
+          if (path) b = name === 'stroke' ? [path[0] - 4, path[1] - 4, path[2] + 4, path[3] + 4] : path.slice()
+        } else if (name === 'fillRect' || name === 'strokeRect' || name === 'clearRect')
+          rect(b, num(a[0]), num(a[1]), num(a[2]), num(a[3]))
+        else if (name === 'fillText' || name === 'strokeText') {
+          // (its text's width unknown here: wider than any)
+          const n = a.length,
+            w = 6 * (inner.length + 4)
+          rect(b, num(a[n - 2]) - w, num(a[n - 1]) - 24, 2 * w, 36)
+        } else if (name === 'drawImage') {
+          const im = /^(?:cv|id)\((\d+)x(\d+)/.exec(a[0]),
+            n = a.slice(1).map(num),
+            iw = im ? +im[1] : 1e5,
+            ih = im ? +im[2] : 1e5
+          if (n.length === 2) rect(b, n[0], n[1], iw, ih)
+          else if (n.length === 4) rect(b, n[0], n[1], n[2], n[3])
+          else rect(b, n[4], n[5], n[6], n[7])
+        } else rect(b, -1e6, -1e6, 2e6, 2e6)
+        b = cut(b, clip)
+      }
+      const row = b ? [s, b[0], b[1], b[2], b[3]] : [s, NaN, NaN, NaN, NaN]
+      if (who && b) row.push(new Error().stack.split('\n').slice(4, 12).map(l => l.trim().slice(3, 60)).join(' < '))
+      out.push(row)
+    },
+  }
+}
+
+// ---- in a worker ----
+// The stage and the island wrapper as the page lays them out, and the camera put where the test says as the frame
+// goes home (its first draw), its zoom the render's too.
+function placeOf(o, stage, cam) {
+  if (stage) {
+    const { LW, LH } = loadWeb('office-scene')
+    o.stageEl = { clientWidth: stage.w, clientHeight: stage.h }
+    o.wrapEl = {
+      offsetLeft: stage.left,
+      offsetTop: stage.top,
+      offsetWidth: stage.cw,
+      offsetHeight: Math.round((stage.cw * LH) / LW),
+      style: { setProperty() {} },
+    }
+  }
+  if (cam)
+    o.camHome = function () {
+      clearTimeout(this.kTimer)
+      this.kZoom = cam.z
+      this.cam = { ...cam }
+    }
+}
+const adoptOf = (doc, at) => () => {
+  if (!doc) return
+  const { LayoutBuild } = loadWeb('layout-build')
+  const events = at.slice(5, 7) === '12' ? ['christmas'] : []
+  loadWeb('office-scene').adopt(LayoutBuild.build(doc, { events, own: true }).legacy)
+}
+// how many nodes the view leaves out, and how many of those meet it
+function nodesOf(o) {
+  const { DrawCull } = loadWeb('draw-cull'),
+    w = o.walkState,
+    n = w.draw.nodes.length,
+    v = o.cullView,
+    b = w.S.box
+  let culled = 0,
+    wrong = 0
+  if (v)
+    for (let i = 0; i < n; i++)
+      if (!DrawCull.sees(v, b, i)) {
+        culled++
+        if (b[i * 4] <= v[2] && b[i * 4 + 2] >= v[0] && b[i * 4 + 1] <= v[3] && b[i * 4 + 3] >= v[1]) wrong++
+      }
+  return { nodes: n, culled, wrong }
+}
+function frameJob({ doc, at, agents, cam, off, steps = 40, stage, who }) {
+  const tap = boxTap(who),
+    adopt = adoptOf(doc, at)
+  let office = null
+  const afterLoad = () => {
+    loadWeb('draw-cull').DrawCull.off = !!off
+    adopt()
+  }
+  const each = (i, o) => {
+    office = o
+    if (!i) placeOf(o, stage, cam)
+  }
+  recordScene({ at, agents, seed: 1, sleigh: false }, { afterLoad, each, steps, tap })
+  const { LW, LH } = loadWeb('office-scene')
+  return {
+    k: office.k,
+    view: office.cullView ? [...office.cullView] : null,
+    frame: { LW, LH },
+    ...nodesOf(office),
+    calls: tap.out,
+  }
+}
+
+// A canvas that draws nothing and allocates nothing.
+function quietCanvas() {
+  const noop = () => {}
+  const ctx = { globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '' }
+  for (const k of ['save', 'restore', 'scale', 'rotate', 'translate', 'transform', 'setTransform', 'resetTransform',
+    'beginPath', 'closePath', 'moveTo', 'lineTo', 'bezierCurveTo', 'quadraticCurveTo', 'arc', 'arcTo', 'ellipse',
+    'rect', 'roundRect', 'clip', 'setLineDash', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText',
+    'strokeText', 'drawImage', 'putImageData'])
+    ctx[k] = noop
+  const grad = { addColorStop: noop }
+  ctx.createLinearGradient = ctx.createRadialGradient = () => grad
+  ctx.getImageData = () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) })
+  ctx.measureText = () => ({ width: 6 })
+  const cv = { width: 0, height: 0, clientWidth: 0, clientHeight: 0, style: {}, getContext: () => ctx }
+  ctx.canvas = cv
+  return cv
+}
+const OWN = /\/web\/draw-cull\.js$/,
+  CALLERS = new Set(['walkSees', 'viewCells', 'blitView'])
+async function allocJob({ doc, at, agents, cam, frames, stage }) {
+  // no inlining: an allocation is put on the frame that makes it
+  v8.setFlagsFromString('--no-turbo-inlining')
+  v8.setFlagsFromString('--no-maglev-inlining')
+  const clock = clockShim(globalThis, startOf(at, 40))
+  Math.random = mulberry32(1)
+  loadPage()
+  adoptOf(doc, at)()
+  const { LW, LH } = loadWeb('office-scene')
+  const Office = loadWeb('office').ClaudeOffice
+  const cv = { scene: quietCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+  cv.scene.clientWidth = LW
+  const flyNow = loadWeb('event-critters').EventCritters.flyNow
+  const each = (i, o) => i || placeOf(o, stage, cam)
+  const o = runScene(Office, cv, clock, { ...sceneOptions({ agents, sleigh: false }, LW, LH), steps: 40, each, flyNow })
+  o.drawSky = () => {}
+  let t = 1
+  for (let i = 0; i < 20; i++) (clock.tick(50), o.draw((t += 0.05)))
+  // the culling's part of a frame, as the frame runs it (web/office-draw.js, office-draw-walk.js): the view, the
+  // island's blit, the floor's cells, each node's box, each person and dog
+  const { DrawCull } = loadWeb('draw-cull'),
+    w = o.walkState,
+    ctx = cv.scene.getContext('2d'),
+    img = o.islandCache.img,
+    n = w.draw.nodes.length
+  let culled = 0
+  const cull = () => {
+    const v = (o.cullView = DrawCull.view(o, LW, o.cullBuf))
+    w.v = v
+    if (!v) return
+    o.blitView(ctx, img, v, o.k)
+    o.viewCells()
+    for (let i = 0; i < n; i++) if (!DrawCull.sees(v, w.S.box, i)) culled++
+    for (let i = 0; i < w.S.loose.length; i++) DrawCull.sees(v, w.S.loose[i].b, 0)
+    for (const a of o.agents) o.walkSees(a.x, a.y, 72)
+    for (const d of o.dogs) o.walkSees(d.x, d.y, 72)
+  }
+  for (let i = 0; i < 2000; i++) cull()
+  culled = 0
+  const s = new Session()
+  s.connect()
+  await s.post('HeapProfiler.enable')
+  await s.post('HeapProfiler.startSampling', {
+    samplingInterval: 1,
+    includeObjectsCollectedByMajorGC: true,
+    includeObjectsCollectedByMinorGC: true,
+  })
+  for (let i = 0; i < frames; i++) cull()
+  const { profile } = await s.post('HeapProfiler.stopSampling')
+  s.disconnect()
+  const where = new Map()
+  const walk = (n, k, under) => {
+    const f = n.callFrame,
+      here = under || OWN.test(f.url) || CALLERS.has(f.functionName),
+      key = here ? (k ? k + ' > ' : '') + `${f.functionName || '(anon)'}:${f.lineNumber + 1}` : ''
+    if (here) where.set(n.id, key)
+    for (const c of n.children) walk(c, key, here)
+  }
+  walk(profile.head, '', false)
+  const sites = new Map()
+  for (const { size, nodeId } of profile.samples) {
+    const k = where.get(nodeId)
+    // (a number the engine boxes, 16 bytes, is no array, object, closure or string)
+    if (k && size > 16) sites.set(k, (sites.get(k) || 0) + 1)
+  }
+  return { frames, culled: culled / frames, nodes: n, sites: [...sites] }
+}
+
+if (!isMainThread && workerData?.cullFrame) parentPort.postMessage(frameJob(workerData.cullFrame))
+if (!isMainThread && workerData?.allocFrames) parentPort.postMessage(await allocJob(workerData.allocFrames))

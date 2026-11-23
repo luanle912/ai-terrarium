@@ -8,15 +8,20 @@
 // and holiday tree and reused; each frame only fills it.
 import { NODE_DRAW, OWN, drawFixture, staticDraw } from './office-draw-static.js';
 import { SceneLayout } from './scene-layout.js';
-import { BEARS, DESKS, DOG_HOUSES, ISLAND, PG, currentScene } from './office-scene.js';
+import { BEARS, DESKS, DOG_HOUSES, FLOOR_Z, ISLAND, OX, OY, PG, TH, TW, WALL, currentScene } from './office-scene.js';
 import { POTS, SHELF } from './office-instances.js';
 import { EventLogic } from './event-logic.js';
 import { IslandLife } from './island-life.js';
 import { text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { ShellPaint } from './shell-paint.js';
+import { DrawCull } from './draw-cull.js';
 
 const walker = a => !a.sleeping && !a.seated && !a.wcIn;
+// How tall an actor is above its foot for the view (web/draw-cull.js): a person or a dog (a raised floor, a hat), a
+// sleeper with its Z's rising.
+const UP = DrawCull.ACTOR_UP + 24,
+  UP_ZZZ = UP + 40;
 
 mixin(
   ClaudeOffice,
@@ -41,6 +46,7 @@ mixin(
             // (the church's site: its lights' host, where its item stands; web/office-draw-cathedral.js)
             site: SceneLayout.churchOf(of),
             pavilion: ISLAND.pavilion,
+            cull: this.cullFrame(of),
           });
         w = this.walkState = {
           ...{ of, props, hv, S, draw, grid, items: (w && w.items) || [], actors: [], m: 0 },
@@ -53,14 +59,16 @@ mixin(
         };
         w.drawNode = (node, i) => this.walkNode(node, i);
         // what lies flat with no loop of its own, pushed each frame for the flat pass (entries made once)
-        w.flat = S.flat.map(e => ({ flat: true, z: e.z, node: e.id, f: () => e.o.draw(w.G, this) }));
+        w.flat = S.flat.map(e => ({ flat: true, z: e.z, node: e.id, f: () => e.o.draw(w.G, this), b: e.b }));
         w.drawActor = a => this.walkActor(a);
       }
       w.G = G;
       w.plant = plant;
       w.dusk = dusk;
       w.items.length = 0;
-      for (const e of w.flat) w.items.push(e);
+      // (the view: web/office-draw.js, worked out before this; a flat piece off it is left out)
+      const v = this.cullView;
+      for (const e of w.flat) if (!v || !e.b || DrawCull.sees(v, e.b, 0)) w.items.push(e);
       return w.items;
     }
     // The flat pieces among the entries (the pantry's rug), by depth, on the floor before anything stands on it.
@@ -92,6 +100,8 @@ mixin(
       w.snB = snB;
       w.own = G.own || this.colOwners();
       w.m = 0;
+      // the view this frame (web/office-draw.js drawView), null: nothing culled
+      w.v = S.box ? this.cullView : null;
       const smoke = S.parts.get('block.smoking'),
         wc = S.parts.get('block.restroom');
       for (let k = 0; k < smoke.length; k++) if (smokeAt + k < items.length) entryOf[smoke[k]] = smokeAt + k;
@@ -113,7 +123,7 @@ mixin(
       }
       for (const d of this.dogs) {
         const z = d.x + d.y;
-        this.walkPut('dog', d, this.walkSlot(d.x, d.y, z), z);
+        if (this.walkSees(d.x, d.y, UP)) this.walkPut('dog', d, this.walkSlot(d.x, d.y, z), z);
       }
       for (const a of this.agents) {
         // a sleeper's desk by its id (a draft may have taken it away, or renumbered DESKS: web/office-zones.js deskIx)
@@ -122,15 +132,38 @@ mixin(
           const d = DESKS[ix],
             z = d.gx + d.gy + 0.5,
             i = S.at.get(d);
+          if (!this.walkSees(d.gx + 0.5, d.gy + 0.5, UP_ZZZ)) continue;
           this.walkPut('sleeper', a, SceneLayout.order.actorSlot(draw, grid, d.gx, d.gy, z), z);
           this.walkPut('zzz', a, i === undefined ? 0 : i + 1, z + 1.5);
-        } else if (walker(a)) {
+        } else if (walker(a) && this.walkSees(a.x, a.y, UP)) {
           const z = a.x + a.y + (a.stool ? 0.1 : 0);
           this.walkPut('person', a, this.walkSlot(a.x, a.y, z), z);
         }
       }
-      for (let j = 0; j < S.loose.length; j++) this.walkPut('prop', S.loose[j], w.looseSlot[j], S.loose[j].z);
+      for (let j = 0; j < S.loose.length; j++)
+        if (!w.v || DrawCull.sees(w.v, S.loose[j].b, 0)) this.walkPut('prop', S.loose[j], w.looseSlot[j], S.loose[j].z);
       SceneLayout.order.walk(draw, w.actors, w.m, w.drawNode, w.drawActor);
+    }
+    // What the nodes' boxes are worked out in (web/draw-cull.js): the frame, the walls' height and lines (ShellPaint's
+    // plan of the scene's Built), the bake's k.
+    cullFrame(of) {
+      const built = SceneLayout.paintOf(of),
+        p = built && built.shell ? ShellPaint.plan(built) : null,
+        k = this.islandCache ? this.islandCache.k : this.k || 1;
+      return { OX, OY, TW, TH, lift: FLOOR_Z + 8, wall: WALL + 3, k, lines: p ? [...p.lines, ...p.other] : null };
+    }
+    // The cells the view can show this frame, or null (all): what the floor's overlay leaves out past them.
+    viewCells() {
+      const v = this.cullView;
+      if (!v) return null;
+      const C = this.cellCull || (this.cellCull = { OX: 0, OY: 0, TW: 0, TH: 0, lift: 0, out: new Float64Array(4) });
+      (C.OX = OX), (C.OY = OY), (C.TW = TW), (C.TH = TH), (C.lift = FLOOR_Z + 8);
+      return DrawCull.cells(v, C, C.out);
+    }
+    // Whether an actor at (x, y), up px tall, meets the view (none: every one does).
+    walkSees(x, y, up) {
+      const v = this.walkState.v;
+      return !v || DrawCull.actor(v, OX + (x - y) * TW, OY + (x + y) * TH, up);
     }
     // An actor's slot at (x, y), z its depth of today (BuildOrder.actorSlot); in an item's rectangle (a chair, the
     // arcade's spot), after that item when z is at least its depth, as phase 1 merged them.
@@ -169,6 +202,8 @@ mixin(
       const w = this.walkState,
         { S, G, items, next } = w,
         kind = S.kind[i];
+      // off the view: not drawn, nor what goes with it (web/draw-cull.js)
+      if (w.v && !DrawCull.sees(w.v, S.box, i)) return;
       // a wall strip and a rim: ShellPaint (web/shell-paint.js)
       if (kind === NODE_DRAW.WALL) return this.shellStrip(G, node.ref, S.band[i * 2], S.band[i * 2 + 1]);
       if (kind === NODE_DRAW.RIM) return ShellPaint.rim(G, S.run[i]);

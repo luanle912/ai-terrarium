@@ -15,12 +15,15 @@
 //   run      a strip's first rim: the floor cells in front of the strip, stamped back after it (mask: those cells)
 //   flat     what lies flat with no loop of its own (a rug of the kit): [{ id, z, o }], id its item's, o its painter
 //            (web/office-draw-paint.js), drawn in the flat pass before anything stands
+//   box      each node's box in frame px (web/draw-cull.js; scene.cull: the frame, the walls' height and lines, the
+//            bake's k): what it draws, a node off the view skipped; a loose sprite's in loose[j].b
 // A node no loop draws (no frame loop, no bake sprite, no wall: the kit's pieces, the new tables, a second bench, any
 // later definition) is drawn by its catalogue painter: its own piece OWN.PAINT, o the item made once
 // (office-draw-paint.js painted).
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { shelfOf } from './office-instances.js';
 import { painted, zoneSignOf } from './office-draw-paint.js';
+import { DrawCull } from './draw-cull.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf, an item drawn
@@ -155,7 +158,9 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     if (site.has(a[0] + ',' + a[1])) at.set(scene.site, site.get(a[0] + ',' + a[1]));
     if (site.has(lady[0] + ',' + lady[1])) at.set(lady, site.get(lady[0] + ',' + lady[1]));
   }
-  const parts = new Map();
+  const parts = new Map(),
+    B = bands(nodes, kind),
+    R = rims(draw, grid, kind);
   for (const id of BLOCKS) {
     const p = items.find(p => p.def.id === id),
       list = [];
@@ -173,11 +178,75 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     // (the floor's paint, an aisle's line or a word, is the floor's: ShellPaint's bake)
     flat: scene.items
       .filter(p => p.def.layer === 'flat' && !p.def.id.startsWith('pantry.') && !p.def.id.startsWith('floor.'))
-      .map(p => ({ id: p.it.id, z: p.it.x + p.it.y, o: paintOf(p) }))
+      .map(p => ({ id: p.it.id, z: p.it.x + p.it.y, o: paintOf(p), b: scene.cull ? flatBox(p, scene.cull) : null }))
       .filter(e => e.o),
-    ...bands(nodes, kind),
-    ...rims(draw, grid, kind),
+    ...B,
+    ...R,
+    box: scene.cull ? cullBoxes(draw, kind, own, loose, B.band, R.run, scene.cull) : null,
   };
+}
+
+// Each node's box (web/draw-cull.js): its rectangle's; a wall strip's from the walls its columns reach; a rim's from
+// the cells it stamps back; widened by its sprites (exact, at the bake's k; a lamp's pool, the pavilion's lantern round
+// it) and a holiday tree. A loose sprite's box in its entry (b).
+// what lies flat: its footprint either way round (flipped or not), TOP over it
+function flatBox({ it, def }, f) {
+  const [w, h] = def.size || [1, 1],
+    n = Math.max(w, h);
+  return Float64Array.of(
+    (it.x - it.y - n) * f.TW + f.OX - DrawCull.ACTOR_HALF,
+    (it.x + it.y) * f.TH + f.OY - DrawCull.TOP - f.lift,
+    (it.x - it.y + n) * f.TW + f.OX + DrawCull.ACTOR_HALF,
+    (it.x + it.y + 2 * n) * f.TH + f.OY + f.TH,
+  );
+}
+const GLOW = 24,
+  TREE_W = 40,
+  TREE_UP = 120;
+function cullBoxes(draw, kind, own, loose, band, run, f) {
+  const box = DrawCull.boxes(draw, f),
+    sprite = (o, out, i) => {
+      const g = o.lamp >= 0 || o.lantern ? GLOW : 0;
+      DrawCull.grow(
+        out,
+        i,
+        o.dx / f.k - g,
+        o.dy / f.k - g,
+        (o.dx + o.img.width) / f.k + g,
+        (o.dy + o.img.height) / f.k + g,
+      );
+    };
+  draw.nodes.forEach((nd, i) => {
+    if (kind[i] === NODE_DRAW.WALL) {
+      if (f.lines) DrawCull.strip(f.lines, band[i * 2], band[i * 2 + 1], box, i, f);
+      else DrawCull.always(box, i);
+    } else if (kind[i] === NODE_DRAW.RIM && run[i]) {
+      for (const [x0, y0, x1, y1] of run[i])
+        DrawCull.grow(
+          box,
+          i,
+          (x0 - y1) * f.TW + f.OX - 8,
+          (x0 + y0) * f.TH + f.OY - f.lift - 8,
+          (x1 - y0) * f.TW + f.OX + 8,
+          (x1 + y1) * f.TH + f.OY + 8,
+        );
+    }
+    for (const p of own[i] || []) {
+      if (p.g === OWN.PROP) sprite(p.o, box, i);
+      else if (p.g === OWN.TREE) {
+        const sx = (p.o.x - p.o.y) * f.TW + f.OX,
+          sy = (p.o.x + p.o.y + 1) * f.TH + f.OY;
+        DrawCull.grow(box, i, sx - TREE_W, sy - TREE_UP, sx + TREE_W, sy + f.TH);
+      }
+    }
+  });
+  const one = new Float64Array(4);
+  for (const l of loose) {
+    (one[0] = one[1] = Infinity), (one[2] = one[3] = -Infinity);
+    sprite(l.o, one, 0);
+    l.b = Float64Array.from(one);
+  }
+  return box;
 }
 
 // The item each cell lies in (by grid index: its last-drawn root node standing on that cell, a block's tiles left out;

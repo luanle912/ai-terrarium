@@ -18,6 +18,7 @@ import { eventTreeSprite } from './event-tree-sprite.js';
 import { CritterSync } from './office-critters-sync.js';
 import { ShellPaint } from './shell-paint.js';
 import { facesOf } from './shell-paint-bake.js';
+import { DrawCull } from './draw-cull.js';
 import './office-draw-walk.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn; its image also
@@ -265,6 +266,14 @@ mixin(
         of,
       };
     }
+    // The image's pixels under the view (frame px v, at k), copied one to one.
+    blitView(ctx, img, v, k) {
+      const x0 = Math.max(0, Math.floor(v[0] * k)),
+        y0 = Math.max(0, Math.floor(v[1] * k)),
+        x1 = Math.min(img.width, Math.ceil(v[2] * k)),
+        y1 = Math.min(img.height, Math.ceil(v[3] * k));
+      if (x1 > x0 && y1 > y0) ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    }
     renderK() {
       return CameraLogic.renderScale(this.canvas.clientWidth, window.devicePixelRatio || 1, this.kZoom, LW, K_MAX);
     }
@@ -346,9 +355,12 @@ mixin(
         of = currentScene(),
         built = SceneLayout.paintOf(of);
       this.bakeIsland(built, of, k, dfB, snB, season, look);
+      // the part of the frame the view shows (web/draw-cull.js; null: all of it), the island's image only there
+      const view = (this.cullView = DrawCull.view(this, LW, this.cullBuf || (this.cullBuf = new Float64Array(4))));
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(this.islandCache.img, 0, 0);
+      if (view) this.blitView(ctx, this.islandCache.img, view, k);
+      else ctx.drawImage(this.islandCache.img, 0, 0);
       ctx.restore();
       // Water, falls, mist, lamp pools, vines, birds, fireflies and the rainbow (web/island-life.js).
       // (the flock only on an island that keeps birds: its critters, web/layout-build.js)
@@ -405,7 +417,7 @@ mixin(
       this.drawFlatItems(items);
       this.drawWalk(G, items, smokeAt, wcAt, dfB, snB);
       // The season's petals, leaves or snow drift down over everything on the island.
-      if (env) IslandSeasonLife.drawFall(ctx, ISLAND, PG, t, env);
+      if (env) IslandSeasonLife.drawFall(ctx, ISLAND, PG, t, env, view);
       // A storm darkens the island and office; source-atop only tints what is already drawn, never the sky behind.
       if (env && env.fx.storm > 0) {
         ctx.save();

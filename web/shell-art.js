@@ -232,3 +232,114 @@ ItemPaint.register('floor.word', (K, inst, t, st) => {
   const w = wordOf(K.PG, o.dx || 0, o.dy || 0, o.text || 'PANTRY', 2.5, ALONG_X);
   drawWord(K.ctx, w, wordColour(st.df), K.G.th);
 });
+
+// An edge key 'x,y,side' as [x, y, side].
+export const edge = at => {
+  const p = at.split(',');
+  return [+p[0], +p[1], p[2]];
+};
+// ---- the plan's sets (web/shell-paint.js plan) ----
+// Whether two lines or runs ({ n, x, y, x1, y1 }: along x on row y, or along y on column x) meet: an end of one on
+// the other (a corner, a T, one going on from the other).
+const onSeg = (px, py, S) => (S.n ? py === S.y && px >= S.x && px <= S.x1 : px === S.x && py >= S.y && py <= S.y1);
+const meet = (A, B) => onSeg(A.x, A.y, B) || onSeg(A.x1, A.y1, B) || onSeg(B.x, B.y, A) || onSeg(B.x1, B.y1, A);
+// The lines and runs by the points of the grid (a row and a column) they touch: ends, the point -> the indexes (in
+// order) of those with an end there; on, those passing through it, ends included. A point's key: one number.
+const key = (x, y) => (x + 4096) * 8192 + (y + 4096);
+const whole = S => Number.isInteger(S.x) && Number.isInteger(S.y) && Number.isInteger(S.x1) && Number.isInteger(S.y1);
+function indexOf(segs) {
+  const ends = new Map(),
+    on = new Map(),
+    put = (m, k, i) => {
+      const l = m.get(k);
+      if (!l) m.set(k, [i]);
+      else if (l[l.length - 1] !== i) l.push(i);
+    };
+  segs.forEach((S, i) => {
+    if (!whole(S)) return;
+    put(ends, key(S.x, S.y), i);
+    put(ends, key(S.x1, S.y1), i);
+    if (S.n) for (let x = S.x; x <= S.x1; x++) put(on, key(x, S.y), i);
+    else for (let y = S.y; y <= S.y1; y++) put(on, key(S.x, y), i);
+  });
+  // (a line or run off the grid's points, none so far: tried against every other)
+  return { segs, ends, on, odd: segs.some(S => !whole(S)), mark: new Int32Array(segs.length) };
+}
+// The first line or run edge 'x,y,side' is on, or null.
+function segAt(I, ex, ey, side) {
+  const n = side === 'n',
+    on = S => n === S.n && (n ? S.y === ey && ex >= S.x && ex < S.x1 : S.x === ex && ey >= S.y && ey < S.y1);
+  if (I.odd) return I.segs.find(on) || null;
+  for (const i of I.on.get(key(ex, ey)) || []) if (on(I.segs[i])) return I.segs[i];
+  return null;
+}
+// The indexes, in order, of S (index i) and every line or run that meets it: one with an end on a point of S, or
+// passing through an end of S.
+function nearOf(I, S, i) {
+  const { segs, mark } = I,
+    out = [i],
+    look = list => {
+      if (list)
+        for (const j of list)
+          if (mark[j] !== i + 1 && j !== i && meet(S, segs[j])) {
+            mark[j] = i + 1;
+            out.push(j);
+          }
+    };
+  if (I.odd || !whole(S)) segs.forEach((T, j) => j !== i && meet(S, T) && out.push(j));
+  else {
+    if (S.n) for (let x = S.x; x <= S.x1; x++) look(I.ends.get(key(x, S.y)));
+    else for (let y = S.y; y <= S.y1; y++) look(I.ends.get(key(S.x, y)));
+    look(I.on.get(key(S.x, S.y)));
+    look(I.on.get(key(S.x1, S.y1)));
+  }
+  return out.sort((a, b) => a - b);
+}
+// What a strip draws: the lines and runs that meet its own (today's two walls meet at their corner, so either draws
+// the other's corner), the hung pieces and the doors on them, each list in the plan's order; the pieces on no wall in
+// every strip's. One set per line or run (segOf: strip -> its line or run), and `all` for an end (no strip). Found by
+// row and column (D8: indexOf), the same sets as every line tried against every other.
+export function setsOf(p, segOf) {
+  const segs = [...p.lines, ...p.other],
+    I = indexOf(segs),
+    ix = new Map(segs.map((S, i) => [S, i])),
+    // the pieces by the index of the line or run they hang on (-1: none)
+    byOf = list => {
+      const by = new Map();
+      list.forEach((pc, k) => {
+        const i = pc.seg ? ix.get(pc.seg) : -1;
+        if (!by.has(i)) by.set(i, []);
+        by.get(i).push(k);
+      });
+      return by;
+    },
+    pick = (list, by, near) => {
+      const ks = [...(by.get(-1) || [])];
+      for (const i of near) for (const k of by.get(i) || []) ks.push(k);
+      return ks.sort((a, b) => a - b).map(k => list[k]);
+    };
+  for (const pc of [...p.hung, ...p.doors]) {
+    const [x, y, side] = edge(pc.at0);
+    pc.seg = segAt(I, x, y, side);
+  }
+  const hungBy = byOf(p.hung),
+    doorsBy = byOf(p.doors),
+    L = p.lines.length;
+  const bySeg = new Map(
+    segs.map((S, i) => {
+      const near = nearOf(I, S, i);
+      return [
+        S,
+        {
+          lines: near.filter(j => j < L).map(j => segs[j]),
+          other: near.filter(j => j >= L).map(j => segs[j]),
+          hung: pick(p.hung, hungBy, near),
+          doors: pick(p.doors, doorsBy, near),
+        },
+      ];
+    }),
+  );
+  const sets = new Map();
+  for (const [s, S] of segOf) sets.set(s, bySeg.get(S));
+  return { sets, all: { lines: p.lines, other: p.other, hung: p.hung, doors: p.doors } };
+}

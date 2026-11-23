@@ -14,6 +14,7 @@
 //       that come within N of it
 //   rimPlan(plan, boxes)  a rim's boxes of cells as polygons and pixel boxes, made once per Built and rim
 // A frame allocates nothing here: the colours it mixes are kept (shell-art.js memo), the points made with the plan.
+import { DrawCull } from './draw-cull.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
 import { FLOOR_Z, P, lerpHex } from './office-scene.js';
@@ -213,9 +214,13 @@ export function rimPlan(F, boxes) {
 // ---- drawing ----
 // the box drawn (null: the whole floor), for near()
 // (its edges N out, kept unboxed)
-let BOX = null;
+let BOX = null,
+  VIS = null;
 const NB = new Float64Array(4);
-const near = (x0, y0, x1, y1) => !BOX || (x1 > NB[0] && x0 < NB[2] && y1 > NB[1] && y0 < NB[3]);
+// (and the cells the view can show, VIS or null: web/draw-cull.js cells)
+const seen = (x0, y0, x1, y1) => !VIS || DrawCull.meets(VIS, x0, y0, x1, y1);
+const near = (x0, y0, x1, y1) =>
+  (!BOX || (x1 > NB[0] && x0 < NB[2] && y1 > NB[1] && y0 < NB[3])) && seen(x0, y0, x1, y1);
 // A zone's name: its project's, at most MAXC letters (a longer name drops its leading words first, then is cut); a
 // zone's sign (web/office-draw-paint.js) is cut so too
 const MAXC = 12,
@@ -241,15 +246,17 @@ function polys(ctx, list) {
 }
 
 // lined: the floor's cells are outlined (the theme the island was baked in outlines them)
-export function overlay(G, F, own, depts, box, lined) {
+// vis: the cells the view can show (null: all), what lies wholly past them left out
+export function overlay(G, F, own, depts, box, lined, vis = null) {
   const { ctx, th, df } = G;
   BOX = box;
+  VIS = vis;
   if (box) (NB[0] = box[0] - N), (NB[1] = box[1] - N), (NB[2] = box[2] + N), (NB[3] = box[3] + N);
   const night = Light.night(df);
   // each work zone's tint, its outlines over it
   for (let k = 0; k < F.zones.length; k++) {
     const Z = F.zones[k];
-    if (box && !near(Z.box[0], Z.box[1], Z.box[2], Z.box[3])) continue;
+    if ((box || vis) && !near(Z.box[0], Z.box[1], Z.box[2], Z.box[3])) continue;
     const dk = own[Z.zi];
     ctx.globalAlpha = dk ? (lined ? 0.14 : night ? 0.3 : 0.34) : lined ? 0.06 : 0.24;
     ctx.fillStyle = dk ? depts.get(dk).color : '#000000';
@@ -271,15 +278,17 @@ export function overlay(G, F, own, depts, box, lined) {
   for (let k = 0; k < SHADOW.length; k++) {
     for (let i1 = 0; i1 < F.shadowN.length; i1++) {
       const L = F.shadowN[i1];
-      if (!box || (ya === L.y && xa < L.x1 && xb > L.x)) fill(ctx, L.pts[k], SHADOW[k][1], null);
+      if (!box ? seen(L.x, L.y - 1, L.x1, L.y) : ya === L.y && xa < L.x1 && xb > L.x)
+        fill(ctx, L.pts[k], SHADOW[k][1], null);
     }
     for (let i2 = 0; i2 < F.shadowW.length; i2++) {
       const L = F.shadowW[i2];
-      if (!box || (xa === L.x && ya < L.y1 && yb > L.y)) fill(ctx, L.pts[k], SHADOW[k][1], null);
+      if (!box ? seen(L.x - 1, L.y, L.x, L.y1) : xa === L.x && ya < L.y1 && yb > L.y)
+        fill(ctx, L.pts[k], SHADOW[k][1], null);
     }
   }
   // each work zone's name along its middle aisle (EMPTY in grey while nobody works there)
-  const each = box ? near : null;
+  const each = box || vis ? near : null;
   for (let k = 0; k < F.zones.length; k++) {
     const Z = F.zones[k],
       dk = own[Z.zi];
@@ -317,6 +326,7 @@ export function overlay(G, F, own, depts, box, lined) {
     ctx.globalAlpha = 1;
   }
   BOX = null;
+  VIS = null;
 }
 
 // The rim: each box's cells stamped back from the island's image (img, at scale k), clipped to them, then the overlay

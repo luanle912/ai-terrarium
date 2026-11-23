@@ -44,6 +44,11 @@ export const SCENE_METHODS = [
   'followFrame',
   'bakeIsland',
   'rebakeIsland',
+  // (the view's culling: an island of the world view has no camera, so no view, nothing culled; web/draw-cull.js)
+  'blitView',
+  'cullFrame',
+  'walkSees',
+  'viewCells',
   'shellBuilt',
   'shellStrip',
   'shellFlat',

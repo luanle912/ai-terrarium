@@ -30,7 +30,8 @@ function palette(df) {
 const BUF = SeasonIsland.fallBuffer();
 // Over the island and everyone on it. PG is the island projection, t seconds, env the frame's {df, fx, reduced,
 // season}. Snow stops while it rains or storms (the rain falls instead); the weather's own snow comes on top of it.
-function drawFall(ctx, island, PG, t, env) {
+// (v: the view, frame px, web/draw-cull.js; a flake past it is not drawn; null: all)
+function drawFall(ctx, island, PG, t, env, v = null) {
   const look = SeasonLogic.look(env.season),
     kind = look.fall,
     fx = env.fx;
@@ -47,6 +48,7 @@ function drawFall(ctx, island, PG, t, env) {
     if (p.a <= 0.02) continue;
     const X = Math.round(ox + (p.x - p.y) * TW + p.dx),
       Y = Math.round(oy + (p.x + p.y) * TH - p.z);
+    if (v && (X < v[0] || X > v[2] || Y < v[1] || Y > v[3])) continue;
     ctx.globalAlpha = p.a * (kind === 'snow' ? 0.9 : 1);
     ctx.fillStyle = cols[p.c];
     // a leaf or a petal tumbles: flat, then edge on; a snowflake is a dot, a third of them bigger. A flat leaf is a
