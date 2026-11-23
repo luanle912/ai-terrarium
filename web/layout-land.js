@@ -6,12 +6,15 @@
 //                               IslandLand.landOf(size): a byte a cell over the land's box, nothing made per call
 //   LayoutLand.clean(doc)       doc without its paths' tiles (k 'tiles') and flowers off the land of doc.size: a run
 //                               cut round them (a later piece of a cut run takes a fresh id, nextId moved on); the
-//                               same doc when none is off, or its size or lists are not ones to read
+//                               same doc when none is off, or its size or lists are not ones to read; an entry past
+//                               the schema's bounds is left for LayoutSchema to refuse
 import { IslandLand } from './island-land.js';
 import { BuildLand } from './build-land.js';
 import { Catalog } from './catalog.js';
 import './catalog-scenery.js';
+import { LayoutSchema } from './layout-schema.js';
 
+const { CELL, RUN } = LayoutSchema.LIMITS;
 // Each size's free land as one byte a cell over the land's box (1 free), made once.
 const OFF = new Map();
 function off(size) {
@@ -51,7 +54,19 @@ function clean(doc) {
   if (!doc || !SIZES.has(doc.size)) return doc;
   const paths = Array.isArray(doc.paths) ? doc.paths : [],
     cover = Array.isArray(doc.cover) ? doc.cover : [];
-  const tiles = p => p && p.k === 'tiles' && isInt(p.x) && isInt(p.y) && isInt(p.n) && p.n > 0;
+  // (only what the schema takes: a run or a cell past its bounds is left as it is, for LayoutSchema to refuse, and no
+  // loop here is longer than RUN)
+  const inside = v => isInt(v) && Math.abs(v) <= CELL,
+    tiles = p =>
+      p &&
+      p.k === 'tiles' &&
+      inside(p.x) &&
+      inside(p.y) &&
+      isInt(p.n) &&
+      p.n >= 1 &&
+      p.n <= RUN &&
+      inside(p.x + p.n - 1),
+    flower = c => c && inside(c.x) && inside(c.y);
   if (!paths.some(tiles) && !cover.length) return doc;
   const out = off(doc.size);
   const bad = p => {
@@ -59,10 +74,10 @@ function clean(doc) {
     return false;
   };
   const cut = paths.some(p => tiles(p) && bad(p)),
-    gone = cover.some(c => c && isInt(c.x) && isInt(c.y) && out(c.x, c.y));
+    gone = cover.some(c => flower(c) && out(c.x, c.y));
   if (!cut && !gone) return doc;
   const res = { ...doc };
-  if (gone) res.cover = cover.filter(c => !(c && isInt(c.x) && isInt(c.y) && out(c.x, c.y)));
+  if (gone) res.cover = cover.filter(c => !(flower(c) && out(c.x, c.y)));
   if (cut) {
     const taken = new Set();
     for (const list of [doc.items, doc.paths]) if (Array.isArray(list)) for (const e of list) e && taken.add(e.id);

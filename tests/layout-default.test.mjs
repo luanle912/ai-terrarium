@@ -203,7 +203,7 @@ const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'la
   'layout-build', 'build-land', 'build-grid', 'build-spots', 'build-places', 'build-order', 'build-order-blocks',
   'build-order-nodes', 'build-stand', 'layout-ops', 'layout-rules', 'layout-reach', 'edit-state', 'edit-pick',
   'layout-slots', 'layout-ops-shell', 'layout-op-base', 'layout-runs', 'layout-rules-shell', 'build-event',
-  'edit-commit', 'edit-tools', 'edit-overlay-shell']
+  'edit-commit', 'edit-tools', 'edit-overlay-shell', 'layout-land']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
   if (seen.has(name)) return seen

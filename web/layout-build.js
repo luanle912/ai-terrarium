@@ -405,6 +405,9 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zoneAt: Z.zoneAt,
     zoneIssues: Z.issues,
     landing: [...BuildLand.LANDING[layout.size]],
+    // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
+    // bake draws no tile there (web/shell-paint-bake.js)
+    offLand: (x, y) => LayoutLand.off(layout.size)(x, y),
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     deskIndex: new Map(desks.map(({ it }, i) => [it.id, i])),
     entries: BuildEntries.make(SHELL, grid, DESKS),
