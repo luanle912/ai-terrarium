@@ -19,6 +19,7 @@ import { CritterSync } from './office-critters-sync.js';
 import { ShellPaint } from './shell-paint.js';
 import { facesOf } from './shell-paint-bake.js';
 import { DrawCull } from './draw-cull.js';
+import { DrawSprite } from './draw-sprite.js';
 import './office-draw-walk.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn; its image also
@@ -355,6 +356,8 @@ mixin(
         of = currentScene(),
         built = SceneLayout.paintOf(of);
       this.bakeIsland(built, of, k, dfB, snB, season, look);
+      // whether this frame draws the still things from images (the large island's: web/draw-sprite.js)
+      DrawSprite.frame(built, k);
       // the part of the frame the view shows (web/draw-cull.js; null: all of it), the island's image only there
       const view = (this.cullView = DrawCull.view(this, LW, this.cullBuf || (this.cullBuf = new Float64Array(4))));
       ctx.save();

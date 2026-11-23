@@ -17,78 +17,143 @@ const CHAIR_FAB = [
   ['#46a758', '#6cc27d'],
 ];
 const tone = (list, i) => list[i] || list[0];
+// The desk drawn in parts (D): F.desk draws them all in this order; on the large island the still ones are drawn
+// once into an image (F.deskStill, web/desk-sprite.js) and the moving ones over it each frame (F.deskLive).
+const SCREEN_GLOW = {
+  code: '#5ef2ff',
+  read: '#ffffff',
+  term: '#50fa7b',
+  think: '#5b8def',
+  perm: '#f5a524',
+  error: '#ff5a5f',
+  done: '#46a758',
+};
+const DESK_METAL = '#2d3142';
+const D = {
+  // the legs, the drawers, the top, its grain and the papers
+  base(K, w) {
+    const { box, faceL, line, P } = K,
+      [wood, woodD, woodF, grain] = tone(DESK_WOOD, w);
+    box(0.06, 0.1, 0.07, 0.72, 0, 10, woodD);
+    box(1.3, 0.1, 0.62, 0.72, 0, 10, '#d9cbb5', '#c4b39a', '#a8987f');
+    [3.6, 7].forEach(z => faceL(1.32, 1.9, 0.82, z, z + 0.7, '#9c8d76'));
+    [1.6, 5.2, 8.5].forEach(z => faceL(1.55, 1.68, 0.82, z, z + 0.9, '#5c5248'));
+    box(0, 0.06, 2, 0.82, 10, 12, wood, woodD, woodF);
+    [0.32, 0.6].forEach(y => line(P(0.12, y, 12), P(1.88, y, 12), grain));
+    box(0.18, 0.18, 0.32, 0.38, 12, 12.6, '#f0ede6');
+    box(0.22, 0.15, 0.32, 0.38, 12.6, 13.2, '#ffffff');
+    [0.24, 0.31, 0.38].forEach(y => line(P(0.27, y, 13.2), P(0.47, y, 13.2), '#c9d3e3'));
+  },
+  // the screen's glow on the top, the monitor's stand and back
+  glow(K, SG) {
+    const { alpha, poly, P } = K;
+    if (SG) alpha(0.14, () => poly([P(0.5, 0.24, 12), P(1.5, 0.24, 12), P(1.7, 0.85, 12), P(0.3, 0.85, 12)], SG));
+  },
+  monitor(K) {
+    const { box } = K;
+    box(0.86, 0.16, 0.28, 0.18, 12, 12.8, DESK_METAL);
+    box(0.97, 0.2, 0.06, 0.06, 12.8, 17, '#4a5066');
+    box(0.52, 0.12, 0.96, 0.1, 16, 31, '#1a1c24', '#23262f', '#14161c');
+  },
+  // How far the workstation is on (o.lit, web/prop-use.js): the screen fades up as the owner sits down; after they
+  // get up it is already 'off' and a dimming afterglow fades out.
+  dim(K, o, on) {
+    const { alpha, faceL } = K;
+    if (on < 1 && o.screen !== 'off') alpha(1 - on, () => faceL(0.57, 1.43, 0.22, 17.2, 30, '#08090d'));
+    else if (on > 0 && o.screen === 'off') alpha(0.5 * on, () => faceL(0.57, 1.43, 0.22, 17.2, 30, '#2a3a55'));
+  },
+  keyboard(K) {
+    K.box(0.62, 0.48, 0.66, 0.2, 12, 12.8, '#2b2f3c');
+  },
+  // The keyboard is backlit and its keys flash only while on.
+  keys(K, t, o, on, SG) {
+    const { poly, rect, P } = K,
+      ctx = K.ctx;
+    if (on > 0) {
+      const g = ctx.globalAlpha;
+      ctx.globalAlpha = g * 0.45 * on;
+      poly([P(0.6, 0.46, 12.81), P(1.3, 0.46, 12.81), P(1.3, 0.7, 12.81), P(0.6, 0.7, 12.81)], SG || '#5ef2ff');
+      ctx.globalAlpha = g;
+    }
+    const lit = on > 0.5 && o.screen !== 'off';
+    for (let i = 0; i < 8; i++)
+      for (let r = 0; r < 2; r++) {
+        const [kx, ky] = P(0.67 + i * 0.075, 0.52 + r * 0.07, 12.8);
+        rect(kx, ky, 1, 1, !lit ? '#3e4352' : (Math.floor(t * 10) + i * 3 + r) % 11 === 0 ? '#ffffff' : '#8a93ad');
+      }
+  },
+  mouse(K) {
+    const { box } = K;
+    box(1.36, 0.46, 0.36, 0.3, 12, 12.3, '#3e4a6b');
+    box(1.48, 0.55, 0.09, 0.12, 12.3, 13.4, '#e6e9ef');
+  },
+  mug(K) {
+    const { cyl, rect, P } = K;
+    cyl(1.8, 0.26, 12, 16, 0.07, '#c0392b', '#e5484d');
+    const [mx, my] = P(1.8, 0.26, 14);
+    rect(mx + 2, my - 1, 2, 3, '#c0392b');
+  },
+  steam(K, t) {
+    const { alpha, rect, P } = K;
+    for (let k = 0; k < 2; k++) {
+      const p = (t * 0.8 + k * 0.5) % 1,
+        [sx, sy] = P(1.8, 0.26, 17 + p * 9);
+      alpha(0.7 * (1 - p), () => rect(sx + (Math.floor(p * 4) % 2) - 1, sy, 1, 2, '#e6e9ef'));
+    }
+  },
+  // the desk lamp, lit while the screen is on
+  lamp(K, o) {
+    const { alpha, box, line, poly, rect, P } = K;
+    box(0.12, 0.62, 0.18, 0.18, 12, 13, DESK_METAL);
+    line(P(0.21, 0.71, 13), P(0.21, 0.55, 25), '#4a5066', 2);
+    line(P(0.21, 0.55, 25), P(0.36, 0.42, 27), '#4a5066', 2);
+    box(0.3, 0.34, 0.18, 0.14, 24, 27.5, DESK_METAL);
+    if (o.screen !== 'off') {
+      alpha(0.2, () => poly([P(0.2, 0.3, 12), P(0.6, 0.3, 12), P(0.7, 0.7, 12), P(0.3, 0.7, 12)], '#ffd166'));
+      const [lx, ly] = P(0.39, 0.48, 24);
+      rect(lx - 2, ly, 4, 1, '#ffd166');
+    }
+  },
+};
+const onOf = o => (o.lit == null ? (o.screen === 'off' ? 0 : 1) : o.lit);
 // o: screen, noMug, lit (below) and wood, the colour index of the desk's wood
 F.desk = (K, t, o) => {
   o = o || {};
-  const { box, poly, rect, P, faceL, line, cyl, alpha } = K,
-    [wood, woodD, woodF, grain] = tone(DESK_WOOD, o.wood),
-    metal = '#2d3142';
-  box(0.06, 0.1, 0.07, 0.72, 0, 10, woodD);
-  box(1.3, 0.1, 0.62, 0.72, 0, 10, '#d9cbb5', '#c4b39a', '#a8987f');
-  [3.6, 7].forEach(z => faceL(1.32, 1.9, 0.82, z, z + 0.7, '#9c8d76'));
-  [1.6, 5.2, 8.5].forEach(z => faceL(1.55, 1.68, 0.82, z, z + 0.9, '#5c5248'));
-  box(0, 0.06, 2, 0.82, 10, 12, wood, woodD, woodF);
-  [0.32, 0.6].forEach(y => line(P(0.12, y, 12), P(1.88, y, 12), grain));
-  box(0.18, 0.18, 0.32, 0.38, 12, 12.6, '#f0ede6');
-  box(0.22, 0.15, 0.32, 0.38, 12.6, 13.2, '#ffffff');
-  [0.24, 0.31, 0.38].forEach(y => line(P(0.27, y, 13.2), P(0.47, y, 13.2), '#c9d3e3'));
-  const SG = {
-    code: '#5ef2ff',
-    read: '#ffffff',
-    term: '#50fa7b',
-    think: '#5b8def',
-    perm: '#f5a524',
-    error: '#ff5a5f',
-    done: '#46a758',
-  }[o.screen || 'code'];
-  if (SG) alpha(0.14, () => poly([P(0.5, 0.24, 12), P(1.5, 0.24, 12), P(1.7, 0.85, 12), P(0.3, 0.85, 12)], SG));
-  box(0.86, 0.16, 0.28, 0.18, 12, 12.8, metal);
-  box(0.97, 0.2, 0.06, 0.06, 12.8, 17, '#4a5066');
-  box(0.52, 0.12, 0.96, 0.1, 16, 31, '#1a1c24', '#23262f', '#14161c');
+  const SG = SCREEN_GLOW[o.screen || 'code'],
+    on = onOf(o);
+  D.base(K, o.wood);
+  D.glow(K, SG);
+  D.monitor(K);
   SCREEN(K, t, o.screen || 'code');
-  // How far the workstation is on (o.lit, web/prop-use.js): the screen fades up as the owner sits down; after they get
-  // up it is already 'off' and a dimming afterglow fades out. The keyboard is backlit and its keys flash only while on.
-  const on = o.lit == null ? (o.screen === 'off' ? 0 : 1) : o.lit,
-    ctx = K.ctx;
-  if (on < 1 && o.screen !== 'off') alpha(1 - on, () => faceL(0.57, 1.43, 0.22, 17.2, 30, '#08090d'));
-  else if (on > 0 && o.screen === 'off') alpha(0.5 * on, () => faceL(0.57, 1.43, 0.22, 17.2, 30, '#2a3a55'));
-  box(0.62, 0.48, 0.66, 0.2, 12, 12.8, '#2b2f3c');
-  if (on > 0) {
-    const g = ctx.globalAlpha;
-    ctx.globalAlpha = g * 0.45 * on;
-    poly([P(0.6, 0.46, 12.81), P(1.3, 0.46, 12.81), P(1.3, 0.7, 12.81), P(0.6, 0.7, 12.81)], SG || '#5ef2ff');
-    ctx.globalAlpha = g;
-  }
-  const lit = on > 0.5 && o.screen !== 'off';
-  for (let i = 0; i < 8; i++)
-    for (let r = 0; r < 2; r++) {
-      const [kx, ky] = P(0.67 + i * 0.075, 0.52 + r * 0.07, 12.8);
-      rect(kx, ky, 1, 1, !lit ? '#3e4352' : (Math.floor(t * 10) + i * 3 + r) % 11 === 0 ? '#ffffff' : '#8a93ad');
-    }
-  box(1.36, 0.46, 0.36, 0.3, 12, 12.3, '#3e4a6b');
-  box(1.48, 0.55, 0.09, 0.12, 12.3, 13.4, '#e6e9ef');
+  D.dim(K, o, on);
+  D.keyboard(K);
+  D.keys(K, t, o, on, SG);
+  D.mouse(K);
   if (!o.noMug) {
-    cyl(1.8, 0.26, 12, 16, 0.07, '#c0392b', '#e5484d');
-    {
-      const [mx, my] = P(1.8, 0.26, 14);
-      rect(mx + 2, my - 1, 2, 3, '#c0392b');
-    }
-    if (o.screen !== 'off')
-      for (let k = 0; k < 2; k++) {
-        const p = (t * 0.8 + k * 0.5) % 1,
-          [sx, sy] = P(1.8, 0.26, 17 + p * 9);
-        alpha(0.7 * (1 - p), () => rect(sx + (Math.floor(p * 4) % 2) - 1, sy, 1, 2, '#e6e9ef'));
-      }
+    D.mug(K);
+    if (o.screen !== 'off') D.steam(K, t);
   }
-  box(0.12, 0.62, 0.18, 0.18, 12, 13, metal);
-  line(P(0.21, 0.71, 13), P(0.21, 0.55, 25), '#4a5066', 2);
-  line(P(0.21, 0.55, 25), P(0.36, 0.42, 27), '#4a5066', 2);
-  box(0.3, 0.34, 0.18, 0.14, 24, 27.5, metal);
-  if (o.screen !== 'off') {
-    alpha(0.2, () => poly([P(0.2, 0.3, 12), P(0.6, 0.3, 12), P(0.7, 0.7, 12), P(0.3, 0.7, 12)], '#ffd166'));
-    const [lx, ly] = P(0.39, 0.48, 24);
-    rect(lx - 2, ly, 4, 1, '#ffd166');
-  }
+  D.lamp(K, o);
+};
+// The desk's still parts (no time, no lit: its wood, screen mode and mug), and the parts that move over them; drawn
+// one after the other they are F.desk but for the order of parts that do not meet (the keyboard, mouse, mug and lamp
+// before the screen and the keys).
+F.deskStill = (K, o) => {
+  D.base(K, o.wood);
+  D.glow(K, SCREEN_GLOW[o.screen || 'code']);
+  D.monitor(K);
+  D.keyboard(K);
+  D.mouse(K);
+  if (!o.noMug) D.mug(K);
+  D.lamp(K, o);
+};
+F.deskLive = (K, t, o) => {
+  const SG = SCREEN_GLOW[o.screen || 'code'],
+    on = onOf(o);
+  SCREEN(K, t, o.screen || 'code');
+  D.dim(K, o, on);
+  D.keys(K, t, o, on, SG);
+  if (!o.noMug && o.screen !== 'off') D.steam(K, t);
 };
 // c: the colour index of the chair's fabric
 F.chairBase = (K, t, c) => {

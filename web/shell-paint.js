@@ -44,6 +44,7 @@ import { floorPlan, overlay as overlayOf, rim as rimOf } from './shell-paint-flo
 import { bake as bakeOf } from './shell-paint-bake.js';
 import { ShellCut } from './shell-paint-cut.js';
 import { DrawCull } from './draw-cull.js';
+import { DrawSprite } from './draw-sprite.js';
 
 // The order the hung pieces are drawn in on a strip (today's: the windows, the usage board, the ledges, the books, the
 // clock); any other hung piece after them, the doors last.
@@ -64,6 +65,7 @@ const { WT, WALL_Z: WALL } = BuildArt,
 // the band being drawn, for on(); CUT: the cutaway on (outside Build mode), a front line or run drawn low (`cut`)
 let B0 = 0,
   B1 = 0,
+  SPRITES = false,
   CUT = false,
   VIEW = null;
 const cut = l => CUT && l.front === true;
@@ -393,7 +395,9 @@ function kept(G, host, piece, state, extra) {
     }
     c.put(list, EPOCH, state, extra, 0, 0, 0);
   }
-  DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
+  // (on the large island, from an image of the list: web/draw-sprite.js)
+  if (!SPRITES || !DrawSprite.draw(G.ctx, piece, list, WALL_BAND.k, WALL_BAND.xa, WALL_BAND.xb))
+    DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
 }
 function art(G, host, piece) {
   const { ctx, th } = G;
@@ -523,6 +527,7 @@ function strip(G, s, o) {
   B0 = c0;
   B1 = c1;
   CUT = !!o.cut;
+  SPRITES = DrawSprite.on(o.built);
   VIEW = o.view || null;
   // the view's columns (the look's lights and dressing: by columns), ±Infinity with none
   VC[0] = VIEW ? (VIEW[0] - OX) / TW - 1 : -Infinity;

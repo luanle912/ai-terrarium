@@ -16,6 +16,7 @@ import { text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { ShellPaint } from './shell-paint.js';
 import { DrawCull } from './draw-cull.js';
+import { DrawSprite } from './draw-sprite.js';
 
 const walker = a => !a.sleeping && !a.seated && !a.wcIn;
 // How tall an actor is above its foot for the view (web/draw-cull.js): a person or a dog (a raised floor, a hat), a
@@ -241,9 +242,13 @@ mixin(
         k = this.k,
         env = this.env,
         t = this.walkState.t;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(p.img, p.dx, p.dy);
-      ctx.setTransform(k, 0, 0, k, 0, 0);
+      // (on the large island under the frame's scale, a device px to a device px: no setTransform, web/draw-sprite.js)
+      if (DrawSprite.state.now) ctx.drawImage(p.img, p.dx / k, p.dy / k, p.img.width / k, p.img.height / k);
+      else {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(p.img, p.dx, p.dy);
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+      }
       if (p.lamp >= 0 && env) IslandLife.drawLampLight(ctx, ISLAND, PG, p.lamp, t, env);
       // the pavilion's lantern glows over its own sprite (web/island-life.js, when it draws one)
       if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env);

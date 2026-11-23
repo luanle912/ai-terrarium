@@ -6,6 +6,7 @@ import { BH, BW, boardSurface, drawUsageBoard, fmtReset } from './decor-boards.j
 import { F, dyOf, kit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
 import { clockDraw, doorDraw, exitDraw, posterDraw, windowDraw } from './decor-wall.js';
 import { ItemPaint } from './item-paint.js';
+import { DeskSprite } from './desk-sprite.js';
 export function SCREEN(K, t, mode) {
   const f = (x0, x1, z0, z1, c) => K.faceL(x0, x1, 0.22, z0, z1, c);
   const bg =
@@ -118,8 +119,9 @@ const SCREEN_MAP = {
 };
 const NO_C = [];
 // lit (0..1, web/prop-use.js): how far the desk is "on"; it eases up as the owner sits down and down as they leave.
-// d.c: the desk item's colour indices (its wood, its chair's fabric; absent: today's).
-function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit) {
+// d.c: the desk item's colour indices (its wood, its chair's fabric; absent: today's). still: the frame draws its
+// still parts from images (the large island's, web/draw-sprite.js; the frame's desks only, never a thumbnail).
+function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false) {
   const seated = owner && owner.seated && !owner.sleeping;
   const empty = !seated;
   const push = empty ? [0.62, 1.05] : [0.52, 1.05];
@@ -133,8 +135,21 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit) {
   items.push({
     z: z0 + 1.5,
     f: () => {
-      const K = kit(ctx, ...PF(d.gx, d.gy));
       const c = d.c || NO_C;
+      // (on the large island its still parts from images: web/desk-sprite.js)
+      if (still)
+        return DeskSprite.draw(
+          ctx,
+          PF,
+          d,
+          t,
+          { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 },
+          empty,
+          push,
+          c[1] || 0,
+          drawPersonFn,
+        );
+      const K = kit(ctx, ...PF(d.gx, d.gy));
       F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
       F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
       if (!empty) {

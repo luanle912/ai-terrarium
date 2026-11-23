@@ -11,6 +11,7 @@ import { PropUse } from './prop-use.js';
 import { P, currentScene } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { DrawSprite } from './draw-sprite.js';
 
 const near = v => Math.round(v * 1e9) / 1e9;
 // The pantry's pieces as PantryItems.LAYOUT has them: [name, rx, ry, rz] from the pantry's origin (x 20), rz the top
@@ -61,12 +62,13 @@ mixin(
     // id, deskIx: web/office-zones.js) is that one.
     deskItems(G, items) {
       const { ctx, t } = G,
-        lit = this.propLit || PropUse.DARK;
+        lit = this.propLit || PropUse.DARK,
+        still = DrawSprite.state.now;
       sceneItems().desks.forEach((d, i) => {
         const owner = this.agents.find(a => this.deskIx(a) === i && !a.leaving && !a.parent),
           on = lit[d.light] ?? 0; // d.light: built.props.index(desk, 'monitor')
         // (its node: the desk item's, web/office-draw-walk.js)
-        OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on).forEach(it =>
+        OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on, still).forEach(it =>
           items.push(((it.node = d.id), it)),
         );
       });
