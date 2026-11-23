@@ -219,6 +219,7 @@ test('600 frames of two lakes\' life allocate nothing (no array, object, closure
   }
   // the samples under the lake's life and the water's (island-life*.js, island-lake-life.js); a boxed number aside
   const OWN = /\/web\/island-(life|life-water|lake-life)\.js$/
+  const NUMERIC = new Set(['sx', 'sy'])
   async function sampled(e, n) {
     for (let i = 0; i < 3000; i++) frame(e) // warm: laid out, coloured and optimized before the sampling starts
     const s = new Session()
@@ -232,20 +233,26 @@ test('600 frames of two lakes\' life allocate nothing (no array, object, closure
     for (let i = 0; i < n; i++) frame(e)
     const { profile } = await s.post('HeapProfiler.stopSampling')
     s.disconnect()
-    const under = new Map()
+    const under = new Map(),
+      numeric = new Set()
     const mark = (nd, inside) => {
       const f = nd.callFrame,
         here = inside || OWN.test(f.url)
       if (here) under.set(nd.id, (inside ? inside + ' > ' : '') + (f.functionName || '(anon)') + ':' + (f.lineNumber + 1))
+      if (here && NUMERIC.has(f.functionName) && OWN.test(f.url)) numeric.add(nd.id)
       for (const c of nd.children) mark(c, here && under.get(nd.id))
     }
     mark(profile.head, '')
     // by site: what the frame makes (an array, object, closure or context, a string) is sampled on every frame it
     // runs, once per lake, duck or fall; the engine's own now and then (a few of n, in functions that make nothing:
-    // sx, sy, the canvas's noop) is not
+    // the canvas's noop) is not. The water's screen helpers sx and sy (island-life-water.js) only return a number:
+    // what is sampled in them is the engine boxing that number, as often as the machine is loaded (32 of 300 once,
+    // beside other test files: GĐ4b Task 1 review I1), so they are left out; a real allocation is still put on the
+    // frame that makes it (no inlining), never on sx or sy.
     const by = new Map()
     for (const x of profile.samples)
-      if (under.has(x.nodeId) && x.size > 16) by.set(under.get(x.nodeId), (by.get(under.get(x.nodeId)) || 0) + 1)
+      if (under.has(x.nodeId) && !numeric.has(x.nodeId) && x.size > 16)
+        by.set(under.get(x.nodeId), (by.get(under.get(x.nodeId)) || 0) + 1)
     return [...by].filter(([, k]) => k >= n / 10)
   }
   // 300 by day in the sun (glints, rings, the falls, the ducks, the birds), 300 at night in the rain (the rain's rings,

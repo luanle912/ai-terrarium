@@ -212,12 +212,21 @@ function cleanupNow() {
 const sceneScript = s => `(async () => {
   await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
   await document.fonts.ready
-  const DOC = ${JSON.stringify(DOC)}
+  const DOC = ${JSON.stringify(DOC)}, S = await import('/web/office-scene.js')
+  let layout = null // SceneLayout, once the document is shown
   if (DOC) {
-    const { SceneLayout } = await import('/web/scene-layout.js'), { adopt } = await import('/web/office-scene.js')
-    adopt(SceneLayout.take(DOC).built.legacy)
+    // the page's own office (stopped, but still following the server's layout, web/layout-sync.js) would adopt the
+    // server's answer to its first snapshot, the default, over the document once that is its own: it pulls no more,
+    // the pull in flight is waited out, then the document is adopted
+    const sync = window.__pageOffice && window.__pageOffice.layoutSync
+    if (sync) {
+      sync.retryAt = Infinity
+      for (let i = 0; i < 500 && sync.busy; i++) await new Promise(r => setTimeout(r, 20))
+      if (sync.busy) throw new Error("the page's layout pull never settled")
+    }
+    S.adopt((layout = (await import('/web/scene-layout.js')).SceneLayout).take(DOC).built.legacy)
   }
-  const { ClaudeOffice } = await import('/web/office.js'), { LW, LH } = await import('/web/office-scene.js')
+  const { ClaudeOffice } = await import('/web/office.js'), { LW, LH } = S
   const { EventCritters } = await import('/web/event-critters.js'), make = () => document.createElement('canvas')
   const cv = { scene: make(), back: make(), front: make() }
   Object.defineProperty(cv.scene, 'clientWidth', { value: LW })
@@ -225,6 +234,10 @@ const sceneScript = s => `(async () => {
   Math.random = (${mulberry32})(${s.seed})
   const opts = { ...${JSON.stringify(sceneOptions(s))}, LW, LH, flyNow: EventCritters.flyNow }
   const o = (${runScene})(ClaudeOffice, cv, __clock, opts)
+  // drawn on the document all through (the scene's own rebuilds for its events aside, nothing adopted another
+  // document, such as the default), at its size
+  if (layout && (!layout.own() || S.LW !== LW || S.LH !== LH))
+    throw new Error('another document was adopted while the scene drew (' + S.LW + ' wide, not ' + LW + ')')
   const png = c => c.toDataURL('image/png'), ic = o.islandCache
   return { scene: png(cv.scene), back: png(cv.back), front: png(cv.front), island: png(ic.img),
     props: ic.props.map(p => ({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, png: png(p.img) })) }

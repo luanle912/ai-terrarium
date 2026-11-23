@@ -62,6 +62,9 @@ node tools/golden.mjs --check <golden-base-gd3> --tolerance 2/255,0.1 --ruled to
 (`tools/fixtures/town-l-eval.js`, or a script of your own whose `__office.useLayout(doc)` names it). The document is
 taken from the script in node (nothing else of it runs: the scenes keep their own agents and camera), the fresh
 ClaudeOffice's scene adopts its build and the booting page (opened with `?debug`) is handed it once it has mounted.
+(GĐ4b Task 2: before that adopt, the page's own stopped office stops following the server's layout and its pull in
+flight is waited out: its answer, the default, used to be adopted over the document now and then, and the scene drawn
+at the medium island's size; a scene during which another document was adopted now fails instead of being kept.)
 Record and check each island in a directory of its own:
 
 ```bash
