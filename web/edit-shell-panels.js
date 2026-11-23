@@ -14,11 +14,14 @@
 //   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors }   (lv -1: of both levels)
 //   EditShellPanels.zone(state, projects) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list }
 //   EditShellPanels.projects(host) -> string[]: the sessions' project names (their departments: the folder of their
-//                     cwd, web/office-agents.js addAgent) and the document's, sorted, each once
+//                     cwd, web/office-agents.js addAgent) and the document's, sorted, each once. While building the
+//                     sessions wait in host.pendingSnap (the newest snapshot): those, once there is one (a session
+//                     opened or closed since Build mode began shows at once: Task 15 review M2)
 //   EditShellPanels.panel(host, style) -> the panel, or null (the animals' panel then); the same element while what
 //                     it shows is the same
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
+import { cwdKey } from './office-util.js';
 
 const tileOf = s => (s.hover && s.hover.tile) || null;
 function focus(s) {
@@ -54,8 +57,15 @@ function zone(s, projects = []) {
 
 function projects(host) {
   const out = new Set(),
-    s = host.edit;
-  for (const a of host.agents || []) if (a && !a.gone && !a.leaving && !a.parent && a.dept) out.add(a.dept);
+    s = host.edit,
+    snap = host.pendingSnap;
+  if (snap && Array.isArray(snap.sessions))
+    for (const q of snap.sessions) {
+      // (a top session's department as addAgent names it)
+      const own = q && !q.parentId && (q.project || cwdKey(q.cwd) || q.name);
+      if (own) out.add(own);
+    }
+  else for (const a of host.agents || []) if (a && !a.gone && !a.leaving && !a.parent && a.dept) out.add(a.dept);
   for (const z of (s && s.draft && s.draft.zones) || []) if (z && typeof z.project === 'string') out.add(z.project);
   return [...out].sort();
 }

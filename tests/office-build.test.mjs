@@ -288,6 +288,53 @@ async function run() {
   else delete wrap.getBoundingClientRect
   if (!hadWrap) delete o.wrapEl
   press('Escape')
+  // ---- the pan tool (GĐ3 Task 15b): H; the left button drags the camera (30 moves), no box; ? shows the shortcuts ----
+  {
+    o.onScene = () => true
+    o.setCam = c => (o.cam = c) // (the wrapper's transform left out: a node page has no style.setProperty)
+    press('h')
+    const tool = o.edit.tool,
+      cam0 = { ...o.cam },
+      sel0 = o.edit.sel,
+      ev = (x, y) => ({ button: 0, pointerId: 9, isPrimary: true, clientX: x, clientY: y, target: o.canvas,
+        stopPropagation() {}, preventDefault() {} })
+    o.buildPointerDown(ev(300, 300))
+    for (let i = 1; i <= 30; i++) {
+      const e = ev(300 + i * 4, 300 + i * 2)
+      o.buildPointerMove(e)
+      o.onDrag(e)
+    }
+    const moved = o.cam.tx !== cam0.tx || o.cam.ty !== cam0.ty
+    o.onUp(ev(420, 360))
+    out.pan = { tool, moved, box: o.edit.drag, sel: o.edit.sel === sel0, cursor: o.canvas.style.cursor }
+    press('?')
+    out.pan.keys = o.buildKeys
+    press('Escape')
+    out.pan.keysEsc = o.buildKeys
+    out.pan.tool2 = o.edit.tool
+    press('Escape')
+    out.pan.esc = o.edit.tool
+    o.cam = { z: 1, tx: 0, ty: 0 }
+    o.setCam = setCam
+    delete o.onScene
+  }
+  // ---- Task 15 review M2: a zone picked and a snapshot of the sessions waiting: the builder's tick renders again ----
+  {
+    o.buildDo({ type: 'tool', tool: 'zone' })
+    const z = o.edit.built.zones.find(q => q.work)
+    o.buildDo({ type: 'down', tile: { x: z.seed[0], y: z.seed[1], z: 8 }, id: null, shift: false })
+    o.buildTick()
+    const t0 = o.state.buildTick
+    o.buildTick()
+    const idle = o.state.buildTick - t0
+    o.pendingSnap = { sessions: [S('A'), S('D')] }
+    o.buildTick()
+    o.buildTick()
+    out.zoneSnap = { picked: !!o.edit.zonePick, idle, renders: o.state.buildTick - t0 - idle }
+    o.pendingSnap = null
+    press('Escape')
+    press('Escape')
+  }
   // ---- a hidden (or shown) tab saves the draft at once ----
   let puts = srv.log.filter(l => l.m === 'PUT' && l.url.endsWith('/draft')).length
   for (const f of shown) f()
@@ -567,6 +614,13 @@ if (isMainThread) {
   test('F, L, T, Z choose the floor, path, wall and zone tools; W still pans; Alt at the press erases', () => {
     assert.deepEqual(R.toolKeys, { f: 'floor', l: 'path', t: 'wall', z: 'zone', w: 'zone', esc: 'select', panned: 1 })
     assert.equal(R.altErase, true)
+  })
+  test('the pan tool (H): 30 moves of a left-button drag move the camera and draw no box; ? the shortcuts', () => {
+    assert.deepEqual(R.pan, { tool: 'pan', moved: true, box: null, sel: true, cursor: 'grab', keys: true,
+      keysEsc: false, tool2: 'pan', esc: 'select' })
+  })
+  test('M2: a zone picked, the sessions changed meanwhile: the panel renders again on the tick, once', () => {
+    assert.deepEqual(R.zoneSnap, { picked: true, idle: 0, renders: 1 })
   })
   test('visibilitychange while building saves the draft at once', () => {
     assert.equal(R.visibilitySaved, true)

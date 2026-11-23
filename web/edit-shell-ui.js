@@ -1,5 +1,6 @@
-// The shell tools in the builder's toolbar (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 15): the tool
-// buttons (Select, Floor, Path, Flowers, Wall, Zone, and Hide walls) and the chosen tool's options (Floor: its six
+// The shell tools in the builder's panel (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks 15, 15b): the tool
+// buttons (Pan, Select, Floor, Path, Flowers, Wall, Zone: an icon each, its name and key on hover; and Hide walls on a
+// row of its own under them) and the chosen tool's options (Floor: its six
 // styles, Catalog.FLOOR_STYLES, and the style's colours, FLOOR_COLORS; Wall: its three kinds, WALL_KINDS, its four
 // styles, WALL_STYLES, and the style's colours, WALL_COLORS; Path: its three styles, PATH_STYLES). Each is a section
 // of its own (its root carries data-section), placed by whoever shows it; the buttons carry data-tool,
@@ -15,6 +16,7 @@ import { h } from './office-scene.js';
 import { Catalog } from './catalog.js';
 
 const TOOL_NAME = {
+  pan: () => tr('build.tool.pan'),
   select: () => tr('build.tool.select'),
   floor: () => tr('build.tool.floor'),
   path: () => tr('build.tool.path'),
@@ -22,8 +24,9 @@ const TOOL_NAME = {
   wall: () => tr('build.tool.wall'),
   zone: () => tr('build.tool.zone'),
 };
-const TOOL_KEY = { select: 'Esc', floor: 'F', path: 'L', wall: 'T', zone: 'Z' };
-const TOOLS = ['select', 'floor', 'path', 'cover', 'wall', 'zone'];
+const TOOL_KEY = { pan: 'H', select: 'Esc', floor: 'F', path: 'L', wall: 'T', zone: 'Z' };
+const TOOL_ICON = { pan: '✋', select: '↖', floor: '▦', path: '⋯', cover: '✿', wall: '▮', zone: '◩' };
+const TOOLS = ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'];
 const FLOOR_NAME = {
   'wood-light': () => tr('build.floorStyle.woodLight'),
   'wood-dark': () => tr('build.floorStyle.woodDark'),
@@ -53,7 +56,7 @@ const PATH_SWATCH = { stone: '#b9b2a3', gravel: '#c9bfa6', wood: '#a8734a' };
 const nameOf = (table, k) => (table[k] ? table[k]() : k);
 
 const ROW = { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' };
-const chip = (label, onClick, { on = false, title, data = {}, swatch = null } = {}) =>
+const chip = (label, onClick, { on = false, title, data = {}, swatch = null, icon = false } = {}) =>
   h(
     'button',
     {
@@ -70,6 +73,7 @@ const chip = (label, onClick, { on = false, title, data = {}, swatch = null } = 
         gap: 4,
         outline: on ? '2px solid #ffd166' : 'none',
         ...(swatch && !label ? { width: 22, height: 22, background: swatch } : null),
+        ...(icon ? { width: 34, height: 30, padding: 0, justifyContent: 'center', fontSize: 15 } : null),
       },
     },
     swatch && label
@@ -88,19 +92,20 @@ function tools(host) {
   if (c && c.tool === s.tool && c.hide === hide && c.lang === lang) return c.el;
   const el = h(
     'div',
-    { role: 'group', 'aria-label': lang, 'data-section': 'tools', style: ROW },
+    { role: 'group', 'aria-label': lang, 'data-section': 'tools', style: { ...ROW, rowGap: 6 } },
     TOOLS.map(t =>
       h(
         'span',
         { key: t },
-        chip(TOOL_NAME[t](), () => host.buildDo({ type: 'tool', tool: t }), {
+        chip(TOOL_ICON[t], () => host.buildDo({ type: 'tool', tool: t }), {
           on: s.tool === t || (t === 'select' && s.tool === 'place'),
-          title: TOOL_KEY[t],
-          data: { 'data-tool': t },
+          title: TOOL_NAME[t]() + (TOOL_KEY[t] ? ' (' + TOOL_KEY[t] + ')' : ''),
+          data: { 'data-tool': t, 'aria-label': TOOL_NAME[t]() },
+          icon: true,
         }),
       ),
     ),
-    h('span', { style: { flex: '1 1 8px' } }),
+    h('span', { style: { flexBasis: '100%', height: 0 } }),
     chip(tr('build.hideWalls'), () => host.buildDo({ type: 'view', patch: { hideWalls: !hide } }), {
       on: hide,
       data: { 'data-action': 'hide-walls' },

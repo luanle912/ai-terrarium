@@ -41,6 +41,9 @@
 //   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
+// After a command that leaves the piece being placed at its limit (its own max, its group's, the island's total:
+// atMax), place is left for select: the pointer is the plain one again, no red ghost (placing, a hung piece, a copy).
+// The tool pan (web/edit-tools.js): the pointer's down takes nothing (the page pans).
 // A command pushes { draft, sel } onto past (the last 200 kept), empties future, calls rebuild once, dirty true. One
 // whose result the rules reject (an issue of class reject that the draft before did not have) is not taken: draft,
 // built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
@@ -52,6 +55,20 @@ import { EditCommit } from './edit-commit.js';
 import { EditTools } from './edit-tools.js';
 
 const { commit, firstReject, CAP } = EditCommit;
+
+// Whether one more d would pass a limit of doc (as the inventory greys a piece: web/edit-inventory.js whyOff). O(items)
+// per command, never per pointer move.
+function atMax(doc, d) {
+  const def = Catalog.get(d);
+  if (!def) return false;
+  let n = 0;
+  for (const it of doc.items) if (it.d === d) n++;
+  if (n >= Catalog.maxOf(def)) return true;
+  const c = LayoutRules.counts(doc),
+    L = Catalog.LIMITS;
+  if (def.limit && def.limit !== 'total' && (c[def.limit] || 0) >= L[def.limit]) return true;
+  return (c.total || 0) >= L.total;
+}
 const VIEW = Object.freeze({ grid: true, light: 'auto', hideWalls: false });
 
 function init({ base, baseRev, draft = null, events = [], rebuild, fits = LayoutRules.fits }) {
@@ -275,6 +292,13 @@ function esc(s) {
 }
 
 function reduce(s, a) {
+  const out = step(s, a);
+  // the piece being placed at its limit after a command: back to select
+  if (out !== s && out.draft !== s.draft && out.tool === 'place' && out.placing && atMax(out.draft, out.placing.d))
+    return { ...out, tool: 'select', placing: null };
+  return out;
+}
+function step(s, a) {
   // the shell's tools, a hung piece placed or moved along the walls (web/edit-tools.js)
   const t = EditTools.reduce(s, a);
   if (t) return t;
@@ -336,4 +360,4 @@ function reduce(s, a) {
   }
 }
 
-export const EditState = { init, reduce, CAP };
+export const EditState = { init, reduce, atMax, CAP };

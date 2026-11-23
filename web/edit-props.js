@@ -13,8 +13,10 @@
 //   EditProps.panel(host, { thumb })  the panel, or null (nothing selected: the building or zone panel when there
 //                     is one, web/edit-shell-panels.js, in its place); the same element while nothing it shows
 //                     changed; its picture the item as it stands (its colours, its shape tile: web/edit-thumb.js)
+//   EditProps.animalsPanel(host)  the animals' part alone (the builder's panel, web/edit-panel.js, folds it), the same
+//                     element while the draft's animals and the language stay
 //   EditProps.axisName(d, i, n) / colourName(d, i, j)  what axis i of d's colours paints, what its colour j is called
-//   EditProps.WIDTH    the panel's width (px, border box)
+// Both panels lie in the builder's panel (web/edit-panel.js), in its flow.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
 import { CatalogNames } from './catalog-names.js';
@@ -311,27 +313,8 @@ function body(host, m, thumb) {
   return out;
 }
 
-// the panel's width (px, border box): the toolbar keeps clear of it (web/edit-ui.js)
-const WIDTH = 220;
-const PANEL = {
-  position: 'absolute',
-  zIndex: 100,
-  top: 10,
-  right: 10,
-  width: WIDTH,
-  boxSizing: 'border-box',
-  background: 'var(--surface)',
-  border: '2px solid var(--border)',
-  color: 'var(--fg)',
-  fontSize: 12,
-  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
-  padding: 8,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-  maxHeight: 'calc(100% - 72px)',
-  overflowY: 'auto',
-};
+// (in the builder's panel's flow)
+const PANEL = { display: 'flex', flexDirection: 'column', gap: 4 };
 function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = {}) {
   const s = host.edit;
   if (!s) return null;
@@ -353,4 +336,16 @@ function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = 
   return el;
 }
 
-export const EditProps = { model, animals, panel, axisName, colourName, WIDTH };
+function animalsPanel(host) {
+  const s = host.edit;
+  if (!s) return null;
+  const a = animals(s),
+    lang = tr('build.critters'),
+    c = host.animalsEl;
+  if (c && c.critters === s.draft.critters && c.need === a.needIgloo && c.lang === lang) return c.el;
+  const el = h('div', { 'data-section': 'animals', style: PANEL }, ...animalsBody(host, a));
+  host.animalsEl = { critters: s.draft.critters, need: a.needIgloo, lang, el };
+  return el;
+}
+
+export const EditProps = { model, animals, panel, animalsPanel, axisName, colourName };

@@ -6,7 +6,8 @@
 // again later each time, 1.5 s, 3 s, 6 s ... at most BACK_MAX_MS (C18), back to DRAFT_MS once one lands.
 //   buildQueue(ms)      the draft is behind the edits: a save ms (DRAFT_MS) from now; buildDraftWait the wait asked
 //   buildSaveDraft(take)  a save now (one at a time; another asked meanwhile runs after it)
-//   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held
+//   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held, the
+//                       panel asked whether it shows something new (buildUi: the sessions waiting, for the zone panel)
 import { LayoutSync } from './layout-sync.js';
 import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -87,6 +88,7 @@ mixin(
       if (this.overlay) this.overlay.draw(this.edit, v);
       if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
         this.buildSaveDraft();
+      this.buildUi();
     }
   },
 );

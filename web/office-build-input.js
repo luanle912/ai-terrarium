@@ -1,8 +1,10 @@
 // The builder's pointer and keys (web/office-build.js): the left button on an item drags it (on the ground: a box);
-// Space + drag or the middle button pans; the wheel zooms as ever; with a shell tool (web/edit-tools.js) the left
-// button strokes, Alt held at the press erasing. Keys (none while the focus is in a text field): R flip, F/L/T/Z the
+// with the pan tool (GĐ3 Task 15b) the left button drags the camera instead (the hand; no box), as Space + drag or the
+// middle button do with any tool; the wheel zooms as ever; with a shell tool (web/edit-tools.js) the left button
+// strokes, Alt held at the press erasing. Keys (none while the focus is in a text field): R flip, H pan, F/L/T/Z the
 // floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or
-// Ctrl+Y) redo, Ctrl/Cmd+D duplicate, Esc (EditState's esc), arrows/WASD pan.
+// Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the shortcuts shut, else EditState's esc), arrows/WASD
+// pan.
 //   buildListen(on)     the stage's pointer events, the window's keys, the tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
 //   buildHeld()         a dialog or a save in flight: the island takes no edit
@@ -17,7 +19,7 @@ const VIEW_MS = 250,
 // The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
 const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
 // The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
-const TOOL_KEYS = Object.freeze({ f: 'floor', l: 'path', t: 'wall', z: 'zone' });
+const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z: 'zone' });
 const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
   CONTROL = 'button, a[href], [role="button"], [role="dialog"], [role="toolbar"]';
 
@@ -56,20 +58,30 @@ mixin(
       const h = s.hover,
         cur = this.buildSpace
           ? 'grab'
-          : s.drag && s.drag.kind === 'move'
-            ? s.drag.ok
+          : s.tool === 'pan'
+            ? this.drag && this.drag.on
               ? 'grabbing'
-              : 'no-drop'
-            : h && h.id
-              ? 'move'
-              : h && h.lock
-                ? 'not-allowed'
-                : 'crosshair';
+              : 'grab'
+            : s.drag && s.drag.kind === 'move'
+              ? s.drag.ok
+                ? 'grabbing'
+                : 'no-drop'
+              : h && h.id
+                ? 'move'
+                : h && h.lock
+                  ? 'not-allowed'
+                  : 'crosshair';
       if (c.style.cursor !== cur) c.style.cursor = cur;
     }
     // A dialog or a save in flight: the island takes no edit.
     buildHeld() {
-      return !!(this.buildBusy || this.buildAsk || this.buildIssues || (this.edit && this.edit.confirm));
+      return !!(
+        this.buildBusy ||
+        this.buildAsk ||
+        this.buildIssues ||
+        this.buildKeys ||
+        (this.edit && this.edit.confirm)
+      );
     }
     buildListen(on) {
       const st = this.stageEl,
@@ -130,8 +142,9 @@ mixin(
     }
     buildPointerDown(e) {
       if (!this.building || !this.onScene(e) || this.buildHeld()) return;
-      // the camera: Space + the left button is the page's own drag (office.js onDown); the middle button starts it
-      if (e.button === 1) {
+      // the camera: Space + the left button is the page's own drag (office.js onDown); the middle button starts it, and
+      // the left one with the pan tool
+      if (e.button === 1 || (e.button === 0 && this.edit.tool === 'pan' && !this.buildSpace)) {
         e.preventDefault();
         e.stopPropagation();
         this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: this.cam.tx, ty: this.cam.ty, on: false };
@@ -181,12 +194,14 @@ mixin(
         lower = k.length === 1 ? k.toLowerCase() : k,
         mod = e.ctrlKey || e.metaKey;
       if (k === 'Escape') {
+        if (this.buildKeys) return this.buildKeysShow(false);
         if (this.buildAsk) return this.buildAnswer(false);
         if (this.buildIssues) return void ((this.buildIssues = null), this.buildUi(true));
         return this.buildDo({ type: 'esc' });
       }
       // the browser's own (bookmark, reopen) never runs for these, a dialog open or not
       if (mod && (lower === 'z' || lower === 'y' || lower === 'd')) e.preventDefault();
+      if (k === '?' && !this.buildAsk && !this.buildIssues) return this.buildKeysShow(!this.buildKeys);
       if (this.buildHeld()) return;
       let a = null;
       if (mod && lower === 'z') a = { type: e.shiftKey ? 'redo' : 'undo' };

@@ -6,7 +6,8 @@
 //                     floor lv null: the level of the building the stroke touches (LayoutOps.paintFloor's own rule,
 //                     read here off the build: BuildShell's buildings are in the order of their first cells), flat
 //                     for a new one
-//   EditTools.TOOLS   the tools: select, and the shell's floor, path, cover, wall, zone
+//   EditTools.TOOLS   the tools: pan (the left button drags the camera: the page's, web/office-build-input.js; the
+//                     reducer takes no stroke and no box), select, and the shell's floor, path, cover, wall, zone
 // Actions (besides EditState's; the page's pointer actions carry edge, EditPick.screenToEdge's reused record, read
 // at once and never kept, and erase: Alt held at the press):
 //   tool { tool }       one of TOOLS; a drag, the piece being placed and the zone asked about dropped
@@ -30,7 +31,7 @@
 //                       command, status says why (its own code: floor.margin, wall.island, fit.mount)
 //   zone { project }    setZone of zonePick's cell (null: the project taken off; command), zonePick closed
 //   level { lv }        setLevel of the building under the pointer (hover.tile; command)
-//   esc                 zonePick closed, else a shell tool's drag dropped, else the tool left for select
+//   esc                 zonePick closed, else a shell tool's drag dropped, else the tool (pan too) left for select
 // Cost of a move: one fitsShell when the stroke's cells or edges changed (its ok/why), a new drag record; no build,
 // no flood; the edge key is EditPick's (made once per edge).
 import { Catalog } from './catalog.js';
@@ -41,7 +42,7 @@ import { EditCommit } from './edit-commit.js';
 const { commit, firstReject } = EditCommit;
 const SHELL = new Set(['floor', 'path', 'cover', 'wall', 'zone']),
   RECT = new Set(['floor', 'path', 'cover']),
-  TOOLS = Object.freeze(['select', ...SHELL]);
+  TOOLS = Object.freeze(['pan', 'select', ...SHELL]);
 const BRUSH = Object.freeze({
   floor: Object.freeze({ st: 'wood-light', c: 0, lv: null }),
   path: Object.freeze({ st: 'stone' }),
@@ -246,6 +247,7 @@ function level(s, lv) {
 
 function esc(s) {
   if (s.zonePick) return { ...s, zonePick: null };
+  if (s.tool === 'pan') return { ...s, tool: 'select', status: null };
   if (!SHELL.has(s.tool) && !(s.drag && s.drag.hung)) return null;
   if (s.drag) return { ...s, drag: null };
   return { ...s, tool: 'select', status: null };
@@ -267,7 +269,8 @@ function reduce(s, a) {
     case 'esc':
       return s.confirm ? null : esc(s);
     case 'down':
-      return down(s, a);
+      // the pan tool: the page drags the camera; nothing is picked, stroked or boxed
+      return s.tool === 'pan' ? s : down(s, a);
     case 'move':
       return pointerMine(s) ? move(s, a) : null;
     case 'up':

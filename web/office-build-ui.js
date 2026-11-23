@@ -1,0 +1,64 @@
+// What the builder asks React to show again (web/office-build.js; the panel is web/edit-panel.js's, the dialogs and the
+// note web/edit-ui.js's): React renders again only when what the panel shows changed (the render key), never per
+// frame, and per pointer move only when the key moved (the piece's fit, the building or the zone under the pointer).
+//   buildView()       the overlay's view (web/edit-overlay.js): a new one only when the scene's resolution, the look or
+//                     the light changed
+//   buildUi(force)    a render when the key changed (force: at once). The zone panel's project list follows the
+//                     sessions waiting while building (this.pendingSnap, web/office-agents.js syncLive) while a zone
+//                     is picked (Task 15 review M2): the builder's tick asks (office-build-draft.js buildTick)
+//   buildSay(key, args)  a note (EditUi.note), or none
+//   buildKeysShow(on) the shortcuts dialog shown or shut
+import { EditShellPanels } from './edit-shell-panels.js';
+import { ClaudeOffice, mixin } from './office.js';
+
+// What the panel shows of the piece being placed: its definition and why it may not go where the pointer is (a
+// string per cell is no allocation: the code is the issue's own).
+const placeKey = s =>
+  s.tool !== 'place' || !s.placing ? null : s.placing.ok === false && s.placing.why ? s.placing.why.code : s.placing.d;
+// the sessions waiting, while the zone panel lists the projects
+const snapKey = (o, s) => (s.tool === 'zone' && s.zonePick ? o.pendingSnap || null : null);
+
+mixin(
+  ClaudeOffice,
+  class {
+    buildView() {
+      const rk = this.k || 1,
+        look = this.look,
+        day = this.islandCache ? this.islandCache.df : -1,
+        v = this.editView;
+      if (v && v.rk === rk && v.look === look && v.day === day) return v;
+      return (this.editView = { rk, host: this, t: this.buildT, look, day });
+    }
+    buildUi(force = false) {
+      const s = this.edit,
+        k = this.buildUiKey,
+        busy = this.buildBusy || null,
+        ask = this.buildAsk || null,
+        note = this.buildNote || null,
+        list = this.buildIssues || null;
+      if (!force && k && s && k.on === this.building && k.b === busy && k.a === ask && k.n === note && k.l === list)
+        if (k.s === s.status && k.d === s.dirty && k.p === s.past.length && k.f === s.future.length)
+          if (k.c === s.confirm && k.i === s.issues && k.sel === s.sel && k.v === s.view && k.t === s.tool)
+            if (k.br === s.brush && k.zp === s.zonePick && k.pl === placeKey(s) && k.zs === snapKey(this, s))
+              if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
+                if (k.fc === EditShellPanels.focus(s) && k.sv === !!this.buildSaving) return;
+      const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
+      if (s) {
+        Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
+        Object.assign(K, { i: s.issues, sel: s.sel, v: s.view, t: s.tool, br: s.brush, zp: s.zonePick });
+        Object.assign(K, { pl: placeKey(s), zs: snapKey(this, s), h: !!(s.hover && s.hover.lock) });
+        // the building or the zone under the pointer (its panel)
+        Object.assign(K, { w: (s.drag && s.drag.why) || null, fc: EditShellPanels.focus(s) });
+      }
+      this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
+    }
+    buildSay(key, args = null) {
+      this.buildNote = key ? { key, args, at: Date.now() } : null;
+      this.buildUi();
+    }
+    buildKeysShow(on) {
+      this.buildKeys = !!on;
+      this.buildUi(true);
+    }
+  },
+);

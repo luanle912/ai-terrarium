@@ -423,3 +423,48 @@ test('a group with a counter piece but not its host: the ghost is red (top.alone
   s = run(s, { type: 'down', tile: T(21, 0), id: 'pantry.cabinet.0' }, { type: 'move', tile: T(21, 1) })
   assert.notEqual(s.drag.why && s.drag.why.code, 'top.alone')
 })
+
+// GĐ3 Task 15b (the owner's hand test, 21/11): a placement that brings the piece to its max leaves place mode, so the
+// pointer is the plain one again (no red ghost of a church that can no longer go anywhere); a copy (Ctrl+D) too
+test('placing up to the max (the church, 0/1) leaves place for select; a copy up to its max too', () => {
+  let s = run(start(real()), { type: 'pick', d: 'block.church' })
+  let at = null
+  for (let y = 0; y < 44 && !at; y++)
+    for (let x = 0; x < 44 && !at; x++) {
+      s = run(s, { type: 'move', tile: T(x, y) })
+      if (s.placing && s.placing.ok) at = [x, y]
+    }
+  assert.ok(at, 'somewhere for the church')
+  s = run(s, { type: 'down', tile: T(...at) })
+  assert.equal(s.draft.items.filter(it => it.d === 'block.church').length, 1)
+  assert.equal(s.tool, 'select')
+  assert.equal(s.placing, null)
+  assert.equal(EditState.atMax(s.draft, 'block.church'), true)
+  // below the max place stays: a pot (0 of 120 on the default)
+  let p = run(start(fake()), { type: 'pick', d: 'pot' }, { type: 'move', tile: T(0, 0) }, { type: 'down', tile: T(0, 0) })
+  assert.equal(p.tool, 'place')
+  // the vending machine (max 2): one put down (1 of 2: place stays), then copied while placing one: place is left
+  p = run(start(real()), { type: 'pick', d: 'vending' })
+  for (let y = 0; y < 44 && !(p.placing.ok && p.placing.to); y++)
+    for (let x = 0; x < 44 && !(p.placing.ok && p.placing.to); x++) p = run(p, { type: 'move', tile: T(x, y) })
+  p = run(p, { type: 'down', tile: p.placing.to })
+  const one = p.draft.items.filter(it => it.d === 'vending')
+  assert.deepEqual([one.length, p.tool], [1, 'place'])
+  p = run(p, { type: 'select', ids: [one[0].id] }, { type: 'pick', d: 'vending' }, { type: 'dup' })
+  assert.equal(p.status, null, JSON.stringify(p.status))
+  assert.equal(p.draft.items.filter(it => it.d === 'vending').length, 2)
+  assert.deepEqual([p.tool, p.placing], ['select', null])
+})
+
+test('the pan tool: the pointer takes nothing (no box, no stroke, no pick); Esc goes back to select', () => {
+  let s = run(start(fake()), { type: 'tool', tool: 'pan' })
+  assert.equal(s.tool, 'pan')
+  const before = s
+  s = run(s, { type: 'down', tile: T(5, 5), id: null, shift: false })
+  assert.equal(s, before, 'the down takes nothing')
+  for (let i = 0; i < 30; i++) s = run(s, { type: 'move', tile: T(5 + i, 5) })
+  s = run(s, { type: 'up' })
+  assert.deepEqual([s.drag, s.sel, s.draft], [null, [], BASE])
+  s = run(s, { type: 'esc' })
+  assert.equal(s.tool, 'select')
+})

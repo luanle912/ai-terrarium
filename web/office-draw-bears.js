@@ -1,6 +1,8 @@
 // Winter's polar bears and their igloo on the canvas (their behaviour is web/polar-bears.js, their pixels
 // web/critter-sprites.js). Each bear is one drawImage a frame from the critters' sprite cache; the igloo is painted
 // once per light and kept for all islands. While the bears are about, the dogs' lawn leaves out the ring round them.
+// The igloo stands while the look has it (winter's); in the user's own island all year (as the church: SceneLayout's
+// ownOf), so a piece put down is seen whatever the season (GĐ3 Task 15b). The untouched default: as today.
 import { SkyRender } from './sky-render.js';
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
@@ -18,6 +20,7 @@ import {
 } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { ItemPaint } from './item-paint.js';
+import { SceneLayout } from './scene-layout.js';
 import './office-critters-sync.js';
 
 const NIGHT = '#0d1322',
@@ -151,8 +154,9 @@ mixin(
     bearItems(G, list, dfB) {
       const w = this.bearWorld;
       if (!w) return;
-      const ig = BEARS.igloo;
-      if (w.igloo && ig)
+      const ig = BEARS.igloo,
+        sc = currentScene();
+      if (ig && (w.igloo || SceneLayout.ownOf(sc.legacy || sc)))
         list.push({ z: ig.x + ig.y + 2, f: () => this.drawIgloo(G, dfB), node: ig, x: ig.x + 1, y: ig.y + 1 });
       if (!this.bears.length || this.bears[0].away) return;
       for (const b of this.bears) list.push({ x: b.x, y: b.y, z: b.x + b.y, f: () => this.drawBear(G, b, dfB) });
@@ -162,16 +166,17 @@ mixin(
         img = this.critterSprite(b.kind, p.frame, dfB, false, p.flip);
       G.ctx.drawImage(img, Math.round(OX + (b.x - b.y) * TW) - img.ax, Math.round(OY + (b.x + b.y) * TH) - img.fh);
     }
-    drawIgloo(G, dfB) {
-      const ig = BEARS.igloo,
-        img = IGLOOS[dfB] || (IGLOOS[dfB] = paintIgloo(dfB));
+    // (ig: the igloo's cell, the scene's own unless given: the catalogue's painter's, below)
+    drawIgloo(G, dfB, ig = BEARS.igloo) {
+      const img = IGLOOS[dfB] || (IGLOOS[dfB] = paintIgloo(dfB));
       G.ctx.drawImage(img, Math.round(OX + (ig.x - ig.y) * TW) - CX, Math.round(OY + (ig.x + ig.y + 2) * TH) - CY);
     }
   },
 );
 
-// The catalogue's painter (web/item-paint.js): today's igloo (BEARS.igloo), its anchor cell moved to the origin.
+// The catalogue's painter (web/item-paint.js): today's igloo (BEARS.igloo), its anchor cell moved to the origin; on an
+// island with none (the builder's ghost of the first one) the igloo at its own cell.
 ItemPaint.register('igloo', (K, inst, t, st) => {
-  const ig = BEARS.igloo;
-  K.scene(ig.x, ig.y, 0, () => K.host.drawIgloo(K.G, Math.round(st.df * 10)), true);
+  const ig = BEARS.igloo || inst;
+  K.scene(ig.x, ig.y, 0, () => K.host.drawIgloo(K.G, Math.round(st.df * 10), ig), true);
 });

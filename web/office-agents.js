@@ -352,7 +352,8 @@ mixin(
     }
 
     syncLive(snap) {
-      // while building the island stands still: the newest snapshot waits, leaveBuild applies it (web/office-build.js)
+      // while building the island stands still: the newest snapshot waits, leaveBuild applies it (web/office-build.js);
+      // the zone panel's projects follow it (web/office-build-ui.js buildUi, asked on the builder's tick)
       if (this.building) return void (this.pendingSnap = snap);
       if (snap.usage) this.usage = snap.usage;
       // The 5H / 7D limits exist only with a claude.ai plan: the server says whether one is known (lib/usage.js).

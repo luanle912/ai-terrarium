@@ -17,6 +17,9 @@ const RULE_TEXT = {
   'fit.overlap': () => tr('rules.fit.overlap'),
   'fit.edge': () => tr('rules.fit.edge'),
   'fit.surface': () => tr('rules.fit.surface'),
+  // the stairs' (web/layout-rules-shell.js): a flight goes down from a raised floor's south or east edge
+  'stairs.side': () => tr('rules.stairs.side'),
+  'stairs.edge': () => tr('rules.stairs.edge'),
   'limit.item': q => tr('rules.limit.item', { max: max(q) }),
   'event.fixed': () => tr('rules.event.fixed'),
   'event.twice': () => tr('rules.event.twice'),

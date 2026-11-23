@@ -142,12 +142,13 @@ mixin(
       }
     }
     // The wrapper's place and focus box on the stage, in stage pixels (layout, before the camera transform).
+    // (while building, the stage's right is the builder's panel: stagePad, the stage's padding, set as it renders)
     camBox() {
       const st = this.stageEl,
         w = this.wrapEl;
       if (!st || !w) return null;
       return {
-        stageW: st.clientWidth,
+        stageW: st.clientWidth - (this.stagePad || 0),
         stageH: st.clientHeight,
         ox: w.offsetLeft,
         oy: w.offsetTop - (this.wrapTop || 0),

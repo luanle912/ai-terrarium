@@ -214,6 +214,7 @@ test('every colour axis says what it paints, every swatch a colour name; the pic
 
 // ---- GĐ3 Task 15: the toolbar's shell tools, the building and zone panels, Clear all, the conflict dialog ----
 const { EditUi } = loadWeb('edit-ui')
+const { EditPanel } = loadWeb('edit-panel')
 const { EditShellUi } = loadWeb('edit-shell-ui')
 const { EditShellPanels } = loadWeb('edit-shell-panels')
 const nodes = (el, pred, out = []) => {
@@ -246,7 +247,7 @@ const click = el => (el.props.onClick || el.props.onChange)()
 
 test('Clear all from the toolbar: asked, then the draft is the blank island (C11)', () => {
   const host = hostOf()
-  click(one(EditUi.bar(host), 'data-action', 'clear'))
+  click(one(EditPanel.panel(host), 'data-action', 'clear'))
   assert.equal(host.edit.confirm, 'blank')
   const d = EditUi.dialog(host)
   assert.equal(d.props['data-dialog'], 'confirm-blank')
@@ -273,7 +274,7 @@ test('the tool buttons and their options: floor 6 styles and colours, wall 3 kin
   const tools = EditShellUi.tools(host)
   assert.equal(tools.props['data-section'], 'tools')
   assert.deepEqual(nodes(tools, p => p['data-tool']).map(n => n.props['data-tool']),
-    ['select', 'floor', 'path', 'cover', 'wall', 'zone'])
+    ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'])
   assert.equal(EditShellUi.tools(host), tools, 'the same element while nothing changed')
   assert.equal(EditShellUi.options(host), null, 'select: no options')
   click(one(tools, 'data-tool', 'floor'))
@@ -296,8 +297,8 @@ test('the tool buttons and their options: floor 6 styles and colours, wall 3 kin
   assert.equal(nodes(EditShellUi.options(host), p => p['data-path-style']).length, 3)
   click(one(EditShellUi.tools(host), 'data-action', 'hide-walls'))
   assert.equal(host.edit.view.hideWalls, true)
-  // the bar holds both sections; no raw key anywhere
-  const bar = EditUi.bar(host)
+  // the panel holds both sections; no raw key anywhere
+  const bar = EditPanel.panel(host)
   assert.ok(nodes(bar, p => p['data-section'] === 'tools').length === 1)
   for (const t of texts(bar)) assert.doesNotMatch(t, /^(title:)?build\./, t)
 })

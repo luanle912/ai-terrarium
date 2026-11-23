@@ -5,6 +5,7 @@ import { actLabel, FH, LH, LW, P, PA, h } from './office-scene.js';
 import { ST, fmtK } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { EditUi } from './edit-ui.js';
+import { EditPanel } from './edit-panel.js';
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
 const WALLPAPER_APP = {
   paddingTop: 0,
@@ -208,7 +209,7 @@ mixin(
         })),
         performance.now(),
       );
-      // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own bar
+      // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own panel
       const building = !!this.building;
       const bubbles =
         others || building
@@ -268,6 +269,8 @@ mixin(
       const hdrCtl = { padding: '4px 10px', fontSize: 11 };
       const narrow = !!(this.narrowMq && this.narrowMq.matches),
         wp = this.wallpaper;
+      // the island laid out left of the builder's panel while building (the stage's padding; camBox leaves it out)
+      this.stagePad = wp ? 0 : EditPanel.pad(this);
       // As the desktop wallpaper (?wallpaper=1) the page is the scene alone: no header, frame, error box, buttons or
       // panels, and it takes no pointer input (the app's window lets every click through to the desktop anyway).
       const top =
@@ -359,6 +362,7 @@ mixin(
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              paddingRight: this.stagePad,
             },
           },
           h('canvas', {
@@ -427,8 +431,7 @@ mixin(
           !wp && !building && this.renderOthersPanel({ others, s, selData }),
           !wp && !building && this.renderDetailPanel({ others, s, selData }),
           !wp && EditUi.button(this),
-          !wp && EditUi.bar(this),
-          !wp && EditUi.panels(this),
+          !wp && EditPanel.panel(this),
           !wp && EditUi.dialog(this),
           !wp && EditUi.note(this),
 

@@ -309,6 +309,8 @@ ItemPaint.register('block.kennel', (K, inst, t, st) => {
     i = inst.n ?? Math.max(0, at),
     h = DOG_HOUSES[i],
     snow = st.snow || 0;
+  // an island with no kennel (the builder's ghost of the first one): none to draw (its cells show where it goes)
+  if (!h) return;
   K.scene(
     h.x,
     Math.floor(h.y),

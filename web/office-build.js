@@ -17,7 +17,8 @@
 //                     scene shown before building adopted again (the very same object, unless the server's document
 //                     changed meanwhile: then that one, the people settled on it).
 //   The draft (saved as it goes, the lock held) is web/office-build-draft.js's; the pointer and the keys are
-//   web/office-build-input.js's. A hidden or shown tab saves at once (a hidden tab's timers are throttled).
+//   web/office-build-input.js's; what React is asked to show again, web/office-build-ui.js's. A hidden or shown tab
+//   saves at once (a hidden tab's timers are throttled).
 //   The island stands still: office.js frame() steps nobody while this.building (as when paused; the user's pause is
 //   left alone), no finished sub-agent is swept out, and a snapshot of the sessions waits (syncLive keeps the newest
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
@@ -29,7 +30,7 @@
 import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
 import { EditOverlay } from './edit-overlay.js';
-import { EditShellPanels } from './edit-shell-panels.js';
+import { EditPanel } from './edit-panel.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
 import { LayoutRules } from './layout-rules.js';
@@ -40,6 +41,7 @@ import { adopt, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { OfficeBuildDraft } from './office-build-draft.js';
 import './office-build-input.js';
+import './office-build-ui.js';
 
 const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
@@ -126,11 +128,6 @@ function unfadePeople(o) {
   const f = o.canvas && FADERS.get(o.canvas.getContext('2d'));
   if (f) f.remove();
 }
-
-// What the toolbar shows of the piece being placed: its definition and why it may not go where the pointer is (a
-// string per cell is no allocation: the code is the issue's own).
-const placeKey = s =>
-  s.tool !== 'place' || !s.placing ? null : s.placing.ok === false && s.placing.why ? s.placing.why.code : s.placing.d;
 
 mixin(
   ClaudeOffice,
@@ -221,6 +218,8 @@ mixin(
       });
       this.edit = null;
       this.buildUiKey = null;
+      this.buildKeys = false;
+      EditPanel.restore(this);
       fadePeople(this);
       this.buildListen(true);
       const w = this.wrapEl;
@@ -247,67 +246,6 @@ mixin(
       this.buildCursor();
       this.buildUi();
     }
-    // The overlay's view: a new one only when the scene's resolution, the look or the light changed.
-    buildView() {
-      const rk = this.k || 1,
-        look = this.look,
-        day = this.islandCache ? this.islandCache.df : -1,
-        v = this.editView;
-      if (v && v.rk === rk && v.look === look && v.day === day) return v;
-      return (this.editView = { rk, host: this, t: this.buildT, look, day });
-    }
-    // React renders again only when what the toolbar shows changed.
-    buildUi(force = false) {
-      const s = this.edit,
-        k = this.buildUiKey,
-        busy = this.buildBusy || null,
-        ask = this.buildAsk || null,
-        note = this.buildNote || null,
-        list = this.buildIssues || null;
-      if (
-        !force &&
-        k &&
-        s &&
-        k.s === s.status &&
-        k.d === s.dirty &&
-        k.p === s.past.length &&
-        k.f === s.future.length &&
-        k.c === s.confirm &&
-        k.g === s.view.grid &&
-        k.i === s.issues &&
-        k.b === busy &&
-        k.a === ask &&
-        k.n === note &&
-        k.l === list &&
-        k.on === this.building &&
-        k.h === !!(s.hover && s.hover.lock) &&
-        k.w === ((s.drag && s.drag.why) || null) &&
-        k.sel === s.sel &&
-        k.v === s.view &&
-        k.pl === placeKey(s) &&
-        k.t === s.tool &&
-        k.br === s.brush &&
-        k.zp === s.zonePick &&
-        k.fc === EditShellPanels.focus(s)
-      )
-        return;
-      this.buildUiKey = s
-        ? { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm, g: s.view.grid, i: s.issues }
-        : {};
-      Object.assign(this.buildUiKey, { b: busy, a: ask, n: note, l: list, on: this.building });
-      if (s)
-        Object.assign(this.buildUiKey, {
-          ...{ h: !!(s.hover && s.hover.lock), w: (s.drag && s.drag.why) || null },
-          ...{ sel: s.sel, v: s.view, pl: placeKey(s), t: s.tool, br: s.brush, zp: s.zonePick },
-          fc: EditShellPanels.focus(s), // the building or the zone under the pointer (its panel)
-        });
-      this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
-    }
-    buildSay(key, args = null) {
-      this.buildNote = key ? { key, args, at: Date.now() } : null;
-      this.buildUi();
-    }
-
     // ---- Done, Cancel ----
     leaveBuild(how) {
       if (!this.building || this.buildBusy) return;
@@ -374,6 +312,7 @@ mixin(
       this.buildAsk = null;
       this.buildIssues = null;
       this.buildBusy = null;
+      this.buildKeys = false;
       // dropped after any draft save under way has landed (it would write the draft again after the drop)
       if (how === 'cancel')
         Promise.resolve(this.buildSavingP)

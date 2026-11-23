@@ -17,7 +17,7 @@
 //   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
 //   EditInventory.panel(host)  the panel while building: the group tabs, the cells, the notes; the same element
 //                     while nothing it shows changed (React then leaves it alone: no render per pointer move)
-//   EditInventory.WIDTH  the panel's width (px, border box): the toolbar keeps clear of it (web/edit-ui.js)
+//   It lies in the builder's panel (web/edit-panel.js), four cells to a row.
 // The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
@@ -50,6 +50,8 @@ const NOTE = {
   'block.smoking': () => tr('build.place.smoking'),
   'block.kennel': () => tr('build.place.kennel'),
   'lamp.desk': () => tr('build.place.desk'),
+  // the stairs go down from a raised floor's edge, nowhere else (layout-rules-shell.js stairs.side, stairs.edge)
+  stairs: () => tr('build.place.stairs'),
 };
 const noteOf = def =>
   NOTE[def.id]
@@ -60,6 +62,7 @@ const noteOf = def =>
         ? tr('build.place.wall')
         : null;
 const CELL_W = 72,
+  COLS = 4,
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
@@ -182,32 +185,14 @@ function cell(c, { thumb: pic, active, onPick }) {
 function grid(group, opts) {
   return h(
     'div',
-    { style: { display: 'grid', gridTemplateColumns: `repeat(3, ${CELL_W}px)`, gap: 4 } },
+    { style: { display: 'grid', gridTemplateColumns: `repeat(${COLS}, ${CELL_W}px)`, gap: 4 } },
     group.items.map(c => cell(c, opts)),
   );
 }
 
-// three cells and their gaps, the padding, the border and room for a scroll bar
-const WIDTH = 3 * CELL_W + 2 * 4 + 16 + 4 + 14;
-const PANEL = {
-  position: 'absolute',
-  zIndex: 100,
-  top: 10,
-  left: 10,
-  width: WIDTH,
-  boxSizing: 'border-box',
-  background: 'var(--surface)',
-  border: '2px solid var(--border)',
-  color: 'var(--fg)',
-  fontSize: 12,
-  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
-  padding: 8,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 6,
-  maxHeight: 'calc(100% - 72px)',
-  overflowY: 'auto',
-};
+// (in the builder's panel's flow: four cells and their gaps wide)
+const ROW_W = COLS * CELL_W + (COLS - 1) * 4;
+const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: ROW_W };
 // A click: an event's piece that does not move straight onto its own cell; another piece (the big tree too, movable
 // since GĐ3 Task 12) taken up to place (again: put back).
 function pick(host, c) {
@@ -248,7 +233,7 @@ function panel(host) {
     h('strong', { style: { color: '#ffd166' } }, lang),
     h(
       'div',
-      { role: 'tablist', style: { display: 'flex', flexWrap: 'wrap', gap: 3, maxWidth: 3 * CELL_W + 8 } },
+      { role: 'tablist', style: { display: 'flex', flexWrap: 'wrap', gap: 3 } },
       gs.map(q =>
         h(
           'button',
@@ -268,14 +253,12 @@ function panel(host) {
         ),
       ),
     ),
-    tab === 'event' && fresh
-      ? h('div', { style: { fontSize: 10, color: '#ffd166', maxWidth: 3 * CELL_W + 8 } }, tr('build.event.new'))
-      : null,
+    tab === 'event' && fresh ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, tr('build.event.new')) : null,
     grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: c => pick(host, c) }),
     notes.length
       ? h(
           'ul',
-          { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)', maxWidth: 3 * CELL_W } },
+          { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)' } },
           notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
         )
       : null,
@@ -284,4 +267,4 @@ function panel(host) {
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, GROUPS, BUILD, CELL_W, WIDTH };
+export const EditInventory = { groups, grid, panel, GROUPS, BUILD, CELL_W };

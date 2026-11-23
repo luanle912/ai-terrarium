@@ -6,13 +6,17 @@
 //                     (no document, no painter)
 //   EditThumb.W, EditThumb.H       its size in CSS px
 // The church is drawn by its one painter (web/item-paint-church.js, C8), as /assets draws it: dressed while the look
-// has the cathedral.
+// has the cathedral. Every picture is painted with the default island the scene (SceneLayout.withBuilt of
+// defaultBuilt, as /assets's scene is): the painters of today's pieces (the restroom, the smoking corner, the kennels,
+// the igloo, the stairs) draw the scene's own one, and an island with none of them (a blank one) would give an empty
+// card (GĐ3 Task 15b). Two adopts per picture made, never per frame.
 import { Catalog } from './catalog.js';
 import { ItemPaint } from './item-paint.js';
 import './item-paint-church.js';
 import { painted } from './office-draw-paint.js';
 import { P, THEMES } from './office-scene.js';
 import { officeG } from './office-util.js';
+import { SceneLayout } from './scene-layout.js';
 
 const W = 64,
   H = 44;
@@ -28,7 +32,7 @@ function of(host, def, s = null, c = null) {
   if (had && had.look === look && had.k === k) return had.url;
   let url = null;
   try {
-    url = paint(host, def, s, c, k);
+    url = SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => paint(host, def, s, c, k));
   } catch (e) {
     url = null;
   }
