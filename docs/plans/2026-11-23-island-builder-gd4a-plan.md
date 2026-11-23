@@ -264,6 +264,7 @@ phỏng (`l`: 48).
   ≤ 1,5 ms (`tests/bfs-time.test.mjs` thêm `town('l')`).
 - [ ] **Bước 2:** đo nền node (`tests/heavy-calls.mjs` thêm `town('s')`, `town('l')`) vào `tools/README.md`. Commit
   `test: a town at every size's limits, a fifth building on the large island`.
+- Phán quyết (Task 4): ngưỡng dựng lạnh của `l` theo diện tích đất: ≤ 110 ms (70 × diện tích `l`/`m` ≈ 1,59); `s`, `m` giữ ≤ 70 ms; có `prev` ≤ 20 ms và `check` ≤ 2 ms giữ nguyên mọi cỡ.
 
 **Điều kiện xong 4a-A:** mặc định: op-log và golden y hệt; `blank` và `town` của ba cỡ dựng và qua luật; giới hạn theo cỡ ở
 mọi người đọc.

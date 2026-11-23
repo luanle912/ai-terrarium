@@ -36,6 +36,26 @@
 // web/catalog-build.js, which the layout modules load (the page too, since GĐ3 Task 6); imported here as well, so the
 // file says where they come from; the page runs town-eval.js from Task 7. `node tools/fixtures/town-layout.js` writes town-eval.js again
 // (tests/town-layout.test.mjs fails when it is stale).
+// The town of each size (GĐ4a Task 4, docs/plans/2026-11-23-island-builder-gd4a-plan.md): town(size = 'm'). town()
+// and town('m') are the medium town above, byte for byte (GĐ3's). The others start from LayoutDefault.blank(size) and
+// are filled the same way, in the same order, to that size's caps (Catalog.limitsOf, Catalog.maxOf(d, size)):
+//   town('l')  the four buildings at the medium town's coordinates (the large land holds them as they are: none
+//      moved), and E [-8, -4, 2, 8) west of A, north of C: flat, wood-dark, wooden walls round, 16 desks in four rows
+//      of four either side of a walkway, one wooden door on its south wall (-4, 8), a stone path from it to the town's
+//      (E_BOX, E below). Holds desk 48, plant 180, lamp 30, kennel 3 at their limits; rocks (90), benches (18) and
+//      zone signs (8) at their max. NOT REACHED, the most that fits: the total, 452 of 600 (what counts only against
+//      the total and stands on the lawn is at its max, as on the medium island), the partitions 2 of 8 (A's, as on
+//      the medium island; E's walkway is the only way to its rows).
+//   town('s')  A' (box A [16, -7, 26, 2): raised, 12 desks, a flight of stairs) on the north-east lawn and D' (box D
+//      [4, 5, 14, 12): flat, the default's pantry, the toilet against its east edge) on the south-west one; the other
+//      8 of the 20 desks on the lawn below D' (heavy()'s outdoor office: the brief names two buildings and 20 desks).
+//      Holds desk 20, plant 80, lamp 12, kennel 3 at their limits, benches (8) and zone signs (8) at their max. NOT
+//      REACHED, the most that fits: the total, 202 of 250, and the rocks, 17 of 38: the lawn's free cells (the
+//      pattern above) run out, so lawn() gives up rocks first; no partition (no floor has a free 3 x 2 box that
+//      leaves every seat reached). A bench the fillers shut in, by the mountain on the north shore, changes places
+//      with a rock (lawn(), below).
+//   Both: LayoutRules.check finds nothing to reject or mend, every seat is reached, built as the user's own and as a
+//   document of the default's, the Christmas event on or off (its pieces left out as on the medium island).
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import '../../web/catalog-build.js';
@@ -43,6 +63,7 @@ import { LayoutBuild } from '../../web/layout-build.js';
 import { LayoutDefault } from '../../web/layout-default.js';
 import { Catalog } from '../../web/catalog.js';
 import { LayoutRules } from '../../web/layout-rules.js';
+import { LayoutReach } from '../../web/layout-reach.js';
 import { indoor, spread, evalOf } from './heavy-layout.js';
 
 const key = (x, y) => x + ',' + y;
@@ -176,7 +197,73 @@ const ZONES = [
   { cell: [5, 18], project: 'p3' },
 ];
 
-const TOTAL = Catalog.LIMITS.total;
+// The large island (GĐ4a Task 4): the four buildings where the medium town has them (the large land holds them all
+// as they are, so none is moved), and a fifth, E, west of A and north of C: flat, wood-dark, wooden walls round, 16
+// desks in four rows of four either side of a walkway two cells wide (x -4, -3) that runs down to its one door on the
+// south wall (-4, 8); a stone path from the door down to y 12 and east to the town's path.
+const E_BOX = Object.freeze([-8, -4, 2, 8]);
+const E = {
+  floors: rows(-8, -4, 2, 8, 'wood-dark', 0),
+  walls: [
+    wall('-8,-4,n', 10, 'wall', 'wood'),
+    wall('-8,-4,w', 12, 'wall', 'wood'),
+    wall('2,-4,w', 12, 'wall', 'wood'),
+    wall('-8,8,n', 4, 'wall', 'wood'),
+    wall('-4,8,n', 1, 'wall', 'wood', door),
+    wall('-3,8,n', 5, 'wall', 'wood'),
+  ],
+  shell: [{ id: 'door.E', d: 'door.plain', at: '-4,8,n' }],
+  desks: [-4, -1, 2, 5].flatMap(y => [-8, -6, -2, 0].map(x => [x, y])),
+  paths: [...Array.from({ length: 4 }, (_, i) => [-4, 8 + i, 1]), [-4, 12, 10]],
+  zones: [{ cell: [-7, -3], project: 'p4' }],
+};
+
+// The small island (GĐ4a Task 4), in its two lawns: the north-east one holds A' (box A: raised, wood-light, white
+// walls round, 12 desks in three rows of four either side of a walkway two cells wide, x 20, 21, a flight of stairs
+// south, flipped, at (20, 2) through the south wall's opening), the south-west one D' (box D: the medium town's D
+// moved by (-8, -10): the pantry, the toilet at (14, 5) against its east edge, the kennels against the toilet's east
+// wall, low glass on the north and south edges, planters on the west edge open at y 8, 9) and, below it, the other 8
+// desks on the lawn (heavy()'s outdoor office: two rows of four at a 3-cell pitch, a lawn cell round each); the
+// smoking corner east of A'. The stone path: along y 3 from the stairs' foot west, down x 3 past D''s way in, along
+// y 13 above the outdoor desks.
+const S_BOX = Object.freeze({ A: Object.freeze([16, -7, 26, 2]), D: Object.freeze([4, 5, 14, 12]) });
+const S = {
+  floors: [...rows(16, -7, 26, 2, 'wood-light', 1), ...rows(4, 5, 14, 12, 'tile', 0)],
+  walls: [
+    wall('16,-7,n', 10, 'wall', 'white'),
+    wall('16,-7,w', 9, 'wall', 'white'),
+    wall('26,-7,w', 9, 'wall', 'white'),
+    wall('16,2,n', 4, 'wall', 'white'),
+    wall('22,2,n', 4, 'wall', 'white'),
+    wall('4,5,n', 10, 'low', 'glass'),
+    wall('4,12,n', 10, 'low', 'glass'),
+    wall('4,5,w', 3, 'planter'),
+    wall('4,10,w', 2, 'planter'),
+  ],
+  shell: [{ id: 'stairs.A', d: 'stairs', x: 20, y: 2, f: 1 }],
+  blocks: [
+    { id: 'wc', d: 'block.restroom', x: 14, y: 5 },
+    { id: 'kennel.0', d: 'block.kennel', x: 20, y: 9 },
+    { id: 'kennel.1', d: 'block.kennel', x: 20, y: 10 },
+    { id: 'kennel.2', d: 'block.kennel', x: 20, y: 11 },
+    { id: 'smoke', d: 'block.smoking', x: 28, y: -2 },
+  ],
+  desks: [
+    ...[-7, -4, -1].flatMap(y => [16, 18, 22, 24].map(x => [x, y])),
+    ...[14, 17].flatMap(y => [6, 9, 12, 15].map(x => [x, y])),
+  ],
+  paths: [[3, 3, 18], ...Array.from({ length: 9 }, (_, i) => [3, 4 + i, 1]), [3, 13, 14]],
+  zones: [{ cell: [17, -6], project: 'p1' }],
+  keep: [
+    [4, 8],
+    [4, 9],
+    [13, 10],
+  ],
+};
+// Each size's buildings by letter (A' and D' as A and D on the small island).
+export const BOXES = Object.freeze({ s: S_BOX, m: BOX, l: Object.freeze({ ...BOX, E: E_BOX }) });
+const tilesOf = runs => runs.map(([x, y, n]) => ({ id: `path.${x}.${y}`, k: 'tiles', y, x, n, st: 'stone' }));
+
 const countOf = (doc, d) => doc.items.filter(it => it.d === d).length;
 const counts = doc => LayoutRules.counts(doc);
 // the default's pantry: each definition and how many it has, and a third cabinet: the default's microwave rests on its
@@ -219,32 +306,93 @@ const KEEP = [
 ];
 const own = doc => LayoutBuild.build(doc, { own: true });
 
-function make() {
+// The land's pieces of the default (LAND): the medium island's where the default has them; on another size those its
+// blank island keeps (moved with its land), and the igloo against the mountain's foot where the medium one has it
+// (12, 6 from the mountain's anchor).
+function landItems(size) {
   const def = LayoutDefault.make();
+  if (size === 'm') return LAND.map(id => ({ ...def.items.find(it => it.id === id) }));
+  const kept = LayoutDefault.blank(size).items,
+    mountain = kept.find(it => it.id === 'mountain'),
+    igloo = def.items.find(it => it.id === 'igloo');
+  return LAND.map(id =>
+    id === 'igloo' ? { ...igloo, x: mountain.x + 12, y: mountain.y + 6 } : { ...kept.find(it => it.id === id) },
+  );
+}
+
+// What each size builds: its floors, walls, shell items, blocks, desks, paths and zones, the pantry's box and the
+// cells kept free in it, the buildings the partitions and the rugs are tried in (in that order).
+function plan(size) {
+  if (size === 'm')
+    return {
+      floors: FLOORS,
+      walls: WALLS,
+      shell: SHELL_ITEMS,
+      blocks: BLOCKS,
+      desks: DESKS,
+      paths: PATHS,
+      zones: ZONES,
+      box: BOX,
+      keep: KEEP,
+      parts: ['A', 'D', 'C', 'B'],
+      rugs: ['A', 'B', 'C', 'D'],
+    };
+  if (size === 'l')
+    return {
+      floors: [...FLOORS, ...E.floors].sort((a, b) => a.y - b.y || a.x - b.x),
+      walls: [...WALLS, ...E.walls],
+      shell: [...SHELL_ITEMS, ...E.shell],
+      blocks: BLOCKS,
+      desks: [...DESKS, ...E.desks],
+      paths: [...PATHS, ...tilesOf(E.paths)],
+      zones: [...ZONES, ...E.zones],
+      box: BOXES.l,
+      keep: KEEP,
+      parts: ['A', 'D', 'C', 'B', 'E'],
+      rugs: ['A', 'B', 'C', 'D', 'E'],
+    };
+  if (size === 's')
+    return {
+      floors: [...S.floors].sort((a, b) => a.y - b.y || a.x - b.x),
+      walls: S.walls,
+      shell: S.shell,
+      blocks: S.blocks,
+      desks: S.desks,
+      paths: tilesOf(S.paths),
+      zones: S.zones,
+      box: S_BOX,
+      keep: S.keep,
+      parts: ['A', 'D'],
+      rugs: ['A', 'D'],
+    };
+  throw new Error(`town: no island size ${size}`);
+}
+
+function make(size) {
+  const P = plan(size);
   const doc = {
-    ...LayoutDefault.blank('m'),
-    floors: FLOORS.map(f => ({ ...f })),
-    paths: PATHS.map(p => ({ ...p })),
-    walls: WALLS.map(w => ({ ...w })),
+    ...LayoutDefault.blank(size),
+    floors: P.floors.map(f => ({ ...f })),
+    paths: P.paths.map(p => ({ ...p })),
+    walls: P.walls.map(w => ({ ...w })),
     items: [
-      ...SHELL_ITEMS.map(it => ({ ...it })),
-      ...LAND.map(id => ({ ...def.items.find(it => it.id === id) })),
-      ...BLOCKS.map(it => ({ ...it })),
-      ...DESKS.map(([x, y, f], i) => ({ id: 'desk.' + i, d: 'desk', x, y, ...(f ? { f } : {}) })),
+      ...P.shell.map(it => ({ ...it })),
+      ...landItems(size),
+      ...P.blocks.map(it => ({ ...it })),
+      ...P.desks.map(([x, y, f], i) => ({ id: 'desk.' + i, d: 'desk', x, y, ...(f ? { f } : {}) })),
     ],
     critters: { dogs: 3, bears: 2, birds: true },
-    zones: ZONES.map(z => ({ cell: [...z.cell], project: z.project })),
+    zones: P.zones.map(z => ({ cell: [...z.cell], project: z.project })),
   };
-  // D's pantry, the default's count of each
+  // the pantry, the default's count of each
   const want = d => (PANTRY.get(d) || 0) - countOf(doc, d);
-  indoor(doc, own(doc), [...PANTRY_FLOOR], { box: BOX.D, count: want, tops: PANTRY_TOPS, keep: KEEP });
-  // the partitions, up to their max (eight), wherever a building has room (two do: the header)
-  for (const b of ['A', 'D', 'C', 'B'])
-    indoor(doc, own(doc), ['partition'], { box: BOX[b], count: d => Catalog.maxOf(d) - countOf(doc, d), tops: [] });
-  // what lies on the floor or hangs from the ceiling where there is still room: the office rugs, D's pendants
-  const toMax = d => Catalog.maxOf(d) - countOf(doc, d);
-  for (const b of ['A', 'B', 'C', 'D']) indoor(doc, own(doc), ['rug'], { box: BOX[b], count: toMax, tops: [] });
-  indoor(doc, own(doc), ['pantry.pendant'], { box: BOX.D, count: toMax, tops: [], keep: KEEP });
+  indoor(doc, own(doc), [...PANTRY_FLOOR], { box: P.box.D, count: want, tops: PANTRY_TOPS, keep: P.keep });
+  // the partitions, up to their max (eight), wherever a building has room (the header)
+  const toMax = d => Catalog.maxOf(d, size) - countOf(doc, d);
+  for (const b of P.parts) indoor(doc, own(doc), ['partition'], { box: P.box[b], count: toMax, tops: [] });
+  // what lies on the floor or hangs from the ceiling where there is still room: the office rugs, the pantry's pendants
+  for (const b of P.rugs) indoor(doc, own(doc), ['rug'], { box: P.box[b], count: toMax, tops: [] });
+  indoor(doc, own(doc), ['pantry.pendant'], { box: P.box.D, count: toMax, tops: [], keep: P.keep });
   mounts(doc);
   lawn(doc);
   return doc;
@@ -276,7 +424,7 @@ function mounts(doc) {
     if (edges.every(inside)) runs[side].push(edges);
   }
   for (const d of MOUNT_ON) {
-    let n = Catalog.maxOf(d) - countOf(doc, d);
+    let n = Catalog.maxOf(d, doc.size) - countOf(doc, d);
     for (const side of ['n', 'w'])
       for (const edges of runs[side])
         for (const [x, y] of edges) {
@@ -321,7 +469,8 @@ function lawn(doc) {
   for (const { it, def } of b.items) {
     if (!Number.isInteger(it.x) || it.at) continue;
     const [w, h] = it.f ? [def.size[1], def.size[0]] : def.size;
-    const mark = def.layer === 'block' ? ring : (x, y) => off.add(key(x, y));
+    // a block and a desk (the small island's on the lawn) keep a ring of lawn round them
+    const mark = def.layer === 'block' || it.d === 'desk' ? ring : (x, y) => off.add(key(x, y));
     for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) mark(it.x + dx, it.y + dy);
   }
   const mod = (v, m) => ((v % m) + m) % m;
@@ -331,35 +480,72 @@ function lawn(doc) {
     .filter(([x, y]) => (mod(x, 2) === 0 && mod(y, 2) === 0) || (mod(x, 4) === 1 && mod(y, 4) === 1))
     .sort((p, q) => p[1] - q[1] || p[0] - q[0]);
   const c = counts(doc),
-    plants = Catalog.LIMITS.plant - (c.plant || 0),
+    lim = Catalog.limitsOf(doc.size),
+    toMax = d => Catalog.maxOf(d, doc.size) - countOf(doc, d),
+    plants = lim.plant - (c.plant || 0),
     add = [
-      ['lamp', Catalog.LIMITS.lamp - (c.lamp || 0)],
+      ['lamp', lim.lamp - (c.lamp || 0)],
       ['tree', Math.ceil(plants / 2)],
       ['bush', Math.floor(plants / 2)],
-      ['bench', Catalog.maxOf('bench') - countOf(doc, 'bench')],
-      ['sign.zone', Catalog.maxOf('sign.zone') - countOf(doc, 'sign.zone')],
+      ['bench', toMax('bench')],
+      ['sign.zone', toMax('sign.zone')],
     ];
   const before = c.total + add.reduce((n, [, q]) => n + q, 0);
-  add.push(['rock', Math.min(Catalog.maxOf('rock') - countOf(doc, 'rock'), TOTAL - before)]);
+  add.push(['rock', Math.min(toMax('rock'), lim.total - before)]);
+  // where the lawn has fewer free cells than that (the small island): the most that fits, the rocks given up first,
+  // then the zone signs (they count only against the total; the groups' limits and the benches are the fixture's)
+  for (const d of ['rock', 'sign.zone']) {
+    const short = add.reduce((n, [, q]) => n + q, 0) - slots.length,
+      e = add.find(([k]) => k === d);
+    if (short > 0) e[1] = Math.max(0, e[1] - short);
+  }
   const total = add.reduce((n, [, q]) => n + q, 0);
   if (slots.length < total) throw new Error(`only ${slots.length} free lawn cells for ${total} items`);
   const kinds = spread(add, total);
   const at = Array.from({ length: total }, (_, i) => slots[Math.floor((i * slots.length) / total)]);
+  const first = doc.items.length;
   kinds.forEach((d, i) => doc.items.push({ id: `${d}.${at[i][0]}.${at[i][1]}`, d, x: at[i][0], y: at[i][1] }));
+  // a bench the lawn's fillers shut in (on the small island a strip of lawn between the mountain and the north shore)
+  // changes places with the first rock after it beside a cell the flood reached (none on the medium and large islands)
+  for (let left = 8; left > 0; left--) {
+    const B = own(doc),
+      reach = LayoutReach.of(B),
+      cut = LayoutRules.check(doc, B, { before: reach }).find(i => i.code === 'warn.unreached');
+    if (!cut) break;
+    const i = doc.items.findIndex(it => it.id === cut.id),
+      open = (x, y) =>
+        [x - 1, x + 1].some(a => reach.seen[B.grid.idx(a, y)]) ||
+        [y - 1, y + 1].some(b => reach.seen[B.grid.idx(x, b)]),
+      j = doc.items.findIndex((it, k) => k > i && it.d === 'rock' && open(it.x, it.y));
+    if (i < first || j < 0) throw new Error(`town: ${cut.id} is not reached`);
+    const [a, b] = [doc.items[i], doc.items[j]];
+    [a.d, b.d] = [b.d, a.d];
+    [a.id, b.id] = [`${a.d}.${a.x}.${a.y}`, `${b.d}.${b.x}.${b.y}`];
+  }
 }
 
-// made once per process, handed out as a fresh copy each call
-let MADE = null;
-export function town() {
-  if (!MADE) MADE = JSON.stringify(make());
-  return JSON.parse(MADE);
+// made once per process and size, handed out as a fresh copy each call
+const MADE = new Map();
+export function town(size = 'm') {
+  if (!MADE.has(size)) MADE.set(size, JSON.stringify(make(size)));
+  return JSON.parse(MADE.get(size));
 }
 
-// The eval for tools/perf-frame.mjs (--eval @tools/fixtures/town-eval.js, the page loaded with ?debug), as
-// heavy-eval.js: a plain script, the document inline, 32 simulated agents.
-export function evalSource() {
-  return evalOf(town(), 'town');
+// The evals for tools/perf-frame.mjs (--eval @tools/fixtures/town-eval.js, the page loaded with ?debug), as
+// heavy-eval.js: a plain script, the document inline, 32 simulated agents (48 on the large island, a seat each).
+// EVALS: each file's name, its document and how it shows it; town-l-fit-eval.js shows town('l') with the camera at
+// zoom 1 (the whole island), town-l-eval.js at the page's own (the home zoom from GĐ4a Task 6).
+const FIT = '__office.setCam({ z: 1, tx: 0, ty: 0 });';
+export const EVALS = Object.freeze({
+  town: { size: 'm' },
+  'town-s': { size: 's', call: "town('s')" },
+  'town-l': { size: 'l', call: "town('l')", agents: 48 },
+  'town-l-fit': { size: 'l', call: "town('l')", agents: 48, after: FIT },
+});
+export function evalSource(file = 'town') {
+  const { size, ...o } = EVALS[file];
+  return evalOf(town(size), 'town', { file, ...o });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
-  writeFileSync(new URL('./town-eval.js', import.meta.url), evalSource());
+  for (const file of Object.keys(EVALS)) writeFileSync(new URL(`./${file}-eval.js`, import.meta.url), evalSource(file));

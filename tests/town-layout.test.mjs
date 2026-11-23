@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { loadWeb } from './web.mjs';
-import { town, evalSource, BOX } from '../tools/fixtures/town-layout.js';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { steady, timed } from './timing.mjs';
+import { town, evalSource, BOX, BOXES } from '../tools/fixtures/town-layout.js';
 
 const { LayoutSchema } = loadWeb('layout-schema');
 const { LayoutBuild } = loadWeb('layout-build');
@@ -38,6 +41,8 @@ const building = (built, name) => {
   return b;
 };
 const inBox = ([x, y], [x0, y0, x1, y1]) => x >= x0 && y >= y0 && x < x1 && y < y1;
+// the sha-256 of JSON.stringify(town()) at a134bbc (GĐ3's head)
+const GD3_TOWN = '5a612bfed8d9f12dc2c35dd1818b73d4f4fa2e1c9ca762da2f4cedca819ebbc5';
 
 test('the town passes the schema, is the same every time and under 40 KB', () => {
   const r = LayoutSchema.clean(town());
@@ -221,3 +226,276 @@ test('the rules find nothing to reject or mend in it, and its 32 seats are reach
       );
   }
 });
+
+// ---- GĐ4a Task 4: town(size), at each size's limits (docs/plans/2026-11-23-island-builder-gd4a-plan.md) ----
+
+// town() is GĐ3's to the byte: the sha-256 of its JSON at a134bbc (the GĐ3 head), and town('m') is town()
+test("town() is GĐ3's town, byte for byte; town('m') is town()", () => {
+  const json = JSON.stringify(town());
+  assert.equal(createHash('sha256').update(json).digest('hex'), GD3_TOWN);
+  assert.equal(json.length, 20723);
+  assert.deepEqual(town('m'), town());
+  assert.throws(() => town('xl'), /no island size xl/);
+});
+
+// the size, the bytes (the large one may take 60 KB: 48 desks, 180 plants and five buildings; it holds about 28),
+// what the limits count, and the most that fits where a cap is not reached (the fixture's header)
+const SIZES = {
+  s: { bytes: 40, desk: 20, plant: 80, lamp: 12, bench: 8, total: 202, rock: 17, sign: 8, buildings: 1 + 1 },
+  l: { bytes: 60, desk: 48, plant: 180, lamp: 30, bench: 18, total: 452, rock: 90, sign: 8, buildings: 5 },
+};
+for (const [z, want] of Object.entries(SIZES)) {
+  test(`town('${z}') passes the schema, is the same every time and under ${want.bytes} KB`, () => {
+    const doc = town(z),
+      r = LayoutSchema.clean(doc);
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+    assert.equal(doc.size, z);
+    const a = JSON.stringify(doc);
+    assert.equal(a, JSON.stringify(town(z)));
+    assert.ok(a.length < want.bytes * 1024, `${a.length} bytes`);
+  });
+
+  const caps = `desk ${want.desk}, plant ${want.plant}, lamp ${want.lamp}, bench ${want.bench}`;
+  test(`town('${z}') at its limits: ${caps}; the total ${want.total}`, () => {
+    const doc = town(z),
+      counted = LayoutRules.counts(doc),
+      L = Catalog.limitsOf(z),
+      n = d => doc.items.filter(it => it.d === d).length;
+    assert.deepEqual(
+      [counted.desk, counted.plant, counted.lamp, n('bench')],
+      [want.desk, want.plant, want.lamp, want.bench],
+    );
+    for (const k of ['desk', 'plant', 'lamp', 'kennel']) assert.equal(counted[k], L[k], k);
+    assert.equal(n('bench'), Catalog.maxOf('bench', z));
+    // the total: not reached, the most that fits (the header): on the small island the lawn's free cells run out
+    // (rocks 17 of 38); on the large one what counts only against the total is at its max (rocks 90, signs 8)
+    assert.equal(counted.total, want.total);
+    assert.ok(counted.total < L.total);
+    assert.deepEqual([n('rock'), n('sign.zone')], [want.rock, want.sign]);
+    if (z === 'l') assert.equal(n('rock'), Catalog.maxOf('rock', z));
+    for (const it of doc.items) assert.ok(n(it.d) <= Catalog.maxOf(it.d, z), it.d);
+    assert.deepEqual(doc.critters, { dogs: 3, bears: 2, birds: true });
+  });
+
+  test(`town('${z}'): built whole, nothing to reject or mend, its ${want.desk} seats reached`, () => {
+    const doc = town(z);
+    for (const opts of OPTS) {
+      const built = LayoutBuild.build(doc, opts),
+        r = LayoutReach.of(built),
+        out = LayoutRules.check(doc, built, { before: r });
+      assert.deepEqual(
+        built.issues.map(i => [i.code, i.id]),
+        left(opts),
+        JSON.stringify(opts),
+      );
+      assert.deepEqual(built.draw.issues, [], JSON.stringify(opts));
+      assert.deepEqual(built.zoneIssues, [], JSON.stringify(opts));
+      assert.deepEqual(
+        out.filter(i => i.cls !== 'warn'),
+        [],
+        JSON.stringify(opts),
+      );
+      // what warns: the raised buildings' doors no flight meets (A and C on the large island, as on the medium one),
+      // the event's pieces left out; no piece unreached
+      assert.deepEqual(
+        out.filter(i => i.code === 'warn.unreached'),
+        [],
+        JSON.stringify(opts),
+      );
+      assert.equal(r.targets.filter(t => t.kind === 'seat').length, want.desk);
+      assert.ok(
+        r.targets.every(t => t.ok),
+        JSON.stringify(r.targets.filter(t => !t.ok)),
+      );
+      assert.equal(built.buildings.length, want.buildings);
+    }
+  });
+
+  test(`town('${z}'): a stone path of tiles in one piece joins every building's way in`, () => {
+    const doc = town(z),
+      built = LayoutBuild.build(doc, { own: true }),
+      tiles = new Set();
+    for (const p of doc.paths) for (let i = 0; i < p.n; i++) tiles.add(`${p.x + i},${p.y}`);
+    const [first] = tiles,
+      seen = new Set([first]),
+      queue = [first];
+    while (queue.length) {
+      const [x, y] = queue.pop().split(',').map(Number);
+      for (const k of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
+        if (tiles.has(k) && !seen.has(k)) seen.add(k), queue.push(k);
+    }
+    assert.equal(seen.size, tiles.size, 'the path is one piece');
+    for (const k of tiles) assert.ok(!built.grid.has(k, 16), `${k} on a floor`);
+    const near = ([x, y]) =>
+      [`${x},${y}`, `${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`].some(k => tiles.has(k));
+    const foot = s => (s.side === 'east' ? [s.x + 1, s.y] : [s.x, s.y + 1]);
+    for (const s of built.shell.stairs) assert.ok(near(foot(s)), `the stairs ${s.id}`);
+    // every door of a flat building (a raised one's is reached by its stairs: A's and C's on the large island)
+    const flat = built.buildings.filter(b => b.lv === 0).map(b => b.box);
+    for (const d of built.shell.doors)
+      if (flat.some(box => inBox(d.inner, box))) assert.ok(near(d.outer), `door ${d.id}`);
+    assert.ok(near([BOXES[z].D[0] - 1, BOXES[z].D[1] + 3]), "the pantry's opening");
+  });
+}
+
+test("town('l'): the medium town's four buildings, and E: west, flat, 16 desks, wooden walls, a door", () => {
+  const doc = town('l'),
+    built = LayoutBuild.build(doc, { own: true }),
+    B = BOXES.l;
+  for (const [name, lv] of [
+    ['A', 1],
+    ['B', 0],
+    ['C', 1],
+    ['D', 0],
+    ['E', 0],
+  ]) {
+    const b = built.buildings.find(q => q.box.join() === B[name].join());
+    assert.ok(b, name);
+    assert.equal(b.lv, lv, name);
+  }
+  for (const n of ['A', 'B', 'C', 'D']) assert.deepEqual(B[n], BOX[n], `${n} not moved`);
+  const desks = doc.items.filter(it => it.d === 'desk');
+  assert.deepEqual(
+    ['A', 'B', 'C', 'E'].map(n => desks.filter(it => inBox([it.x, it.y], B[n])).length),
+    [16, 8, 8, 16],
+  );
+  // E west of A, B and D, north of C; its walls wood, one door (on its south wall, the path at its outer cell)
+  assert.ok(['A', 'B', 'D'].every(n => B.E[2] <= B[n][0]));
+  assert.ok(B.E[3] <= B.C[1]);
+  const inE = w => {
+    const [x, y] = w.e.split(',').map(Number);
+    return x >= B.E[0] && x <= B.E[2] && y >= B.E[1] && y <= B.E[3];
+  };
+  const walls = doc.walls.filter(inE);
+  assert.ok(walls.length && walls.every(w => w.k === 'wall' && w.st === 'wood'));
+  const doors = built.shell.doors.filter(d => inBox(d.inner, B.E));
+  assert.equal(doors.length, 1);
+  // one work zone of 16 desks in E
+  const e = built.buildings.findIndex(q => q.box.join() === B.E.join());
+  assert.deepEqual(
+    built.zones.filter(z => z.bld === e).map(z => [z.work, z.desks.length]),
+    [[true, 16]],
+  );
+  // the medium town's walls, floors and paths are all there
+  const m = town();
+  for (const k of ['walls', 'paths'])
+    for (const w of m[k])
+      assert.ok(
+        doc[k].some(v => JSON.stringify(v) === JSON.stringify(w)),
+        k,
+      );
+});
+
+test("town('s'): A' raised, 12 desks, stairs; D' the pantry, the toilet east; 8 desks on the lawn", () => {
+  const doc = town('s'),
+    built = LayoutBuild.build(doc, { own: true }),
+    B = BOXES.s;
+  const bld = n => built.buildings.find(q => q.box.join() === B[n].join());
+  assert.equal(bld('A').lv, 1);
+  assert.equal(bld('D').lv, 0);
+  const desks = doc.items.filter(it => it.d === 'desk');
+  assert.equal(desks.filter(it => inBox([it.x, it.y], B.A)).length, 12);
+  const lawn = desks.filter(it => !built.grid.has(`${it.x},${it.y}`, 16));
+  assert.equal(lawn.length, 8, 'the outdoor office');
+  assert.equal(built.shell.stairs.length, 1);
+  const wc = doc.items.find(it => it.d === 'block.restroom');
+  assert.deepEqual([wc.x, wc.y], [B.D[2], B.D[1]], "against D''s east edge");
+  for (const it of doc.items)
+    if (it.d.startsWith('pantry.')) assert.ok(inBox([it.x, it.y], B.D), `${it.id} outside D'`);
+  const have = new Set(doc.items.filter(it => it.d.startsWith('pantry.')).map(it => it.d)),
+    want = new Set(
+      LayoutDefault.make()
+        .items.filter(it => it.d.startsWith('pantry.'))
+        .map(it => it.d),
+    );
+  assert.deepEqual([...have].sort(), [...want].sort(), "the default's whole pantry");
+});
+
+test('the size evals are current; run, they show their town and its agents (48 on the large island)', async () => {
+  for (const [file, size, agents, cam] of [
+    ['town-s', 's', 32, null],
+    ['town-l', 'l', 48, null],
+    ['town-l-fit', 'l', 48, { z: 1, tx: 0, ty: 0 }],
+  ]) {
+    const src = readFileSync(new URL(`../tools/fixtures/${file}-eval.js`, import.meta.url), 'utf8');
+    assert.equal(src, evalSource(file), 'run: node tools/fixtures/town-layout.js');
+    const seen = {};
+    const __office = {
+      useLayout: d => (seen.doc = d),
+      setState: s => (seen.state = s),
+      setCam: c => (seen.cam = c),
+    };
+    const ctx = vm.createContext({ window: { __office }, __office, setTimeout: f => f() });
+    assert.equal(await vm.runInContext(src, ctx), `${file} layout shown, ${agents} agents`);
+    assert.equal(JSON.stringify(seen.doc), JSON.stringify(town(size)));
+    assert.equal(JSON.stringify(seen.state), JSON.stringify({ dataSource: 'sim', agentCount: agents }));
+    assert.equal(JSON.stringify(seen.cam), JSON.stringify(cam ?? undefined), `${file}: the camera`);
+  }
+});
+
+// Timings (the plan's gates, GĐ4a Q5, Q11): a build of town('l') cold, as the page meets it (after its boot: the
+// default built; the controller's ruling on the Task 2 review), the large land not made yet, as the user's own: at
+// most 70 ms, the lowest of up to ten processes (tests/layout-sizes.test.mjs); with prev (the editor's: one rock moved
+// and back, each build over the one before) at most 20 ms; check at most 2 ms (medians of nine, tests/timing.mjs).
+// The cold limit grows with the land (the controller's ruling on Task 4): 70 ms on the medium island, 110 on the
+// large one (70 x its area over the medium one's, about 1.59).
+const COLD_L = 110;
+const COLD = `
+const doc = JSON.parse(process.argv[1])
+const { LayoutDefault } = require(process.argv[2] + 'layout-default.js')
+const { LayoutBuild } = require(process.argv[2] + 'layout-build.js')
+LayoutBuild.build(LayoutDefault.make())
+const t0 = performance.now()
+LayoutBuild.build(doc, { own: true })
+process.stdout.write(String(performance.now() - t0))
+`;
+// one rock moved by a cell: the editor's command, built over the build before
+const withPrev = doc => {
+  const rock = doc.items.findIndex(it => it.d === 'rock'),
+    moved = { ...doc, items: doc.items.map((it, i) => (i === rock ? { ...it, x: it.x + 1 } : it)) };
+  let B = LayoutBuild.build(doc, { own: true }),
+    flip = 0;
+  return steady(() => {
+    const t0 = performance.now();
+    B = LayoutBuild.build(flip++ % 2 ? doc : moved, { own: true, prev: B });
+    return performance.now() - t0;
+  }, 20);
+};
+
+// check: at most 2 ms on every size (a test of its own, so the build gates' result never hides it)
+for (const z of ['s', 'm', 'l'])
+  test(`check() on town('${z}') takes at most 2 ms (median of nine)`, t => {
+    const doc = town(z),
+      built = LayoutBuild.build(doc, { own: true }),
+      before = LayoutReach.of(built);
+    const c = steady(
+      timed(() => LayoutRules.check(doc, { ...built }, { before })),
+      2,
+    );
+    t.diagnostic('check: ' + c.said);
+    assert.ok(c.ok, 'check: ' + c.said);
+  });
+
+test("town('s') builds in at most 20 ms with prev (median of nine)", t => {
+  const p = withPrev(town('s'));
+  t.diagnostic('with prev: ' + p.said);
+  assert.ok(p.ok, 'with prev: ' + p.said);
+});
+
+// The large island's build budget is left to Task 7 (it owns performance; the controller's ruling: the machine the
+// suite runs on is loaded by others): run and logged, not yet a gate
+test(
+  "town('l') builds in at most 110 ms cold, 20 ms with prev",
+  { todo: 'Task 7: l build budget, quiet machine' },
+  t => {
+    const doc = town('l'),
+      web = new URL('../web/', import.meta.url).pathname,
+      cold = [];
+    while (cold.length < 10 && !(Math.min(...cold) <= COLD_L))
+      cold.push(Number(execFileSync(process.execPath, ['-e', COLD, JSON.stringify(doc), web])));
+    const p = withPrev(doc),
+      said = `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms; with prev: ${p.said}`;
+    t.diagnostic(said);
+    assert.ok(Math.min(...cold) <= COLD_L && p.ok, said);
+  },
+);

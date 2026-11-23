@@ -767,3 +767,27 @@ tools/fixtures/golden-ruled-gd3.json`: 12/12 scenes equal. Ruled at most: the is
 440,000), the work zones' overlay 8,263 px (maxPx 9,500); the dusk and start-set rules 0 px (maxPx 0). Every rule has
 its maxPx (C19; tests/golden-ruled.test.mjs) and fails its image past it. `--ab shell` is gone with the old painter;
 its last result stands in GĐ3 Task 6 above: 12/12 scenes within 2/255, 0.1 %, 0 px on all 12.
+
+## Island builder phase 4a (2026-11-23)
+
+### GĐ4a Task 4: the town at every size
+
+`town(size = 'm')` (`tools/fixtures/town-layout.js`): `town()` / `town('m')` is GĐ3's town byte for byte
+(tests/town-layout.test.mjs pins the sha-256 of its JSON; `town-eval.js` is unchanged). `town('l')`: the four
+buildings where the medium town has them and a fifth, E (west, flat, 16 desks, wooden walls, one door); desk 48,
+plant 180, lamp 30, bench 18, rocks 90, 452 of 600 items (the most that fits: what counts only against the total is at
+its max), 27.8 KB. `town('s')`: A' (raised, 12 desks, stairs), D' (the pantry, the toilet on its east edge) and 8
+desks on the lawn; desk 20, plant 80, lamp 12, bench 8, 202 of 250 items (the lawn's free cells run out: rocks 17 of
+38), 12.0 KB. `node tools/fixtures/town-layout.js` writes `town-eval.js`, `town-s-eval.js` (32 agents),
+`town-l-eval.js` (48 agents, the page's own camera) and `town-l-fit-eval.js` (48 agents, then the camera at zoom 1,
+`__office.setCam({ z: 1, tx: 0, ty: 0 })`, after the 4 s settle).
+
+| Canvas calls in node (`node tests/heavy-calls.mjs`, 40 steps), Jul 0 / Jul 16 / Dec 0 / Dec 16 agents | |
+|---|---|
+| default (unchanged) | 39,591 / 42,379 / 40,510 / 43,346 |
+| heavy() (unchanged) | 88,672 / 91,456 / 89,778 / 92,664 |
+| town('s') | 36,416 / 38,904 / 37,274 / 39,782 |
+| town('l') | 79,881 / 82,673 / 83,831 / 86,638 |
+
+The s and l scenes are recorded on today's scene canvas (the canvas follows the size from Task 5), so their counts
+are a baseline for Tasks 5–11, not the page's.
