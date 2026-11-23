@@ -197,7 +197,8 @@ if (!isMainThread && workerData?.spritesFrame !== undefined) {
   parentPort.postMessage(recordScene(scene, { afterLoad, steps: 40 }).count)
 }
 
-test("(e) town('l'): far fewer calls on the frame's canvas", async () => {
+test("(e) town('l'): far fewer calls on the frame's canvas", async t => {
   const [off, on] = [await frameCalls(false), await frameCalls(true)]
+  t.diagnostic(`${on} calls with images, ${off} without`)
   assert.ok(on < off * 0.75, `${on} calls with images, ${off} without`)
 })

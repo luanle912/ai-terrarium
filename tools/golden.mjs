@@ -1,4 +1,5 @@
 // node tools/golden.mjs --record <dir> | --check <dir> [--tolerance <n/255>,<percent>] [--ruled <file.json>]
+//   [--eval @file.js]
 // Golden images of the scene: the scenes of tests/scene-oplog.mjs (6 moments × 0 and 16 simulated agents) drawn in
 // a headless Chrome of its own, against this checkout's server on a free port with an empty HOME and no hub. Each
 // scene runs on a fresh page, with the clock standing still (freezeClock), Math.random seeded, the weather off (clear)
@@ -19,18 +20,26 @@
 // scene's px, why, maxPx? }]}): the pixels differing inside them are left out of the count, said apart ("ruled: N px
 // in <rect> (why)") and drawn blue in the diff image; a rule with maxPx fails its image past that many (the rules
 // come in order: a pixel goes to the first whose rect holds it).
+// --eval @file.js (GĐ4a Task 11): the scenes of another island than the default: the document a perf-frame eval script
+// shows (tools/fixtures/*-eval.js, its __office.useLayout(doc)), taken in node from the script (nothing else of it
+// runs: its agents, waits and camera are the scenes' own) and shown on each scene's page before it draws: the fresh
+// ClaudeOffice's scene adopts its build (SceneLayout.take), the booting page (opened with ?debug) is handed it by
+// useLayout once it has mounted. Record and check such pictures in a directory of their own.
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { page, sleep, freezeClock } from './cdp.mjs'
 import { SCENES, STEPS, DT, FLY, FALL, sceneName, sceneOptions, startOf, mulberry32, runScene }
   from '../tests/scene-oplog.mjs'
 import { imagesOf, lineUp, sceneGaps, propPlaces, movedProps } from './golden-keys.mjs'
 
+// the document of --eval, or null (the default island)
+let DOC = null
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const ROOT = new URL('..', import.meta.url).pathname
 const ALLOWED = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'] // the page's React and fonts
@@ -47,7 +56,7 @@ const BOOT_SNAPSHOT = { sessions: [], usage: [], usagePlan: null, usageSource: n
   version: VERSION }
 
 function options(argv) {
-  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 }, ruled: null }
+  const o = { mode: null, dir: null, tol: { n: 0, pct: 0 }, ruled: null, doc: null }
   for (let i = 0; i < argv.length; i += 2) {
     const [k, v] = [argv[i], argv[i + 1]]
     if (k === '--record' || k === '--check') { o.mode = k.slice(2); o.dir = v && path.resolve(v) }
@@ -61,7 +70,8 @@ function options(argv) {
         (u.maxPx !== undefined && !(Number.isInteger(u.maxPx) && u.maxPx >= 0))))
         throw new Error('--ruled takes a JSON file { size: [w, h], rules: [{ scene, image, rect, why, maxPx? }] }')
       o.ruled = r
-    } else throw new Error('unknown option ' + k)
+    } else if (k === '--eval') o.doc = docOf(fs.readFileSync(path.resolve((v || '').replace(/^@/, '')), 'utf8'))
+    else throw new Error('unknown option ' + k)
   }
   if (!o.mode || !o.dir) throw new Error('usage: node tools/golden.mjs --record <dir> | --check <dir> [--tolerance ..]')
   if (fs.existsSync(o.dir)) o.dir = fs.realpathSync(o.dir)
@@ -74,6 +84,18 @@ function options(argv) {
   if (o.mode === 'record' && !ours && fs.existsSync(o.dir) && fs.readdirSync(o.dir).length)
     throw new Error('not empty and not a golden directory (no hashes.json): ' + o.dir)
   return o
+}
+
+// The document an eval script shows: the script run in a sandbox whose __office only keeps what useLayout is given
+// (its other calls do nothing, its waits end at once).
+function docOf(src) {
+  let doc = null
+  const office = { useLayout: d => (doc = d), setState() {}, setCam() {} }
+  const box = { __office: office, setTimeout: f => f(), Promise, JSON, Math }
+  box.window = box
+  vm.runInNewContext(src, box)
+  if (!doc) throw new Error('--eval: the script shows no document (__office.useLayout(doc))')
+  return JSON.parse(JSON.stringify(doc))
 }
 
 // ---- PNG: 8-bit RGB or RGBA, not interlaced (what Chrome's canvas writes), to RGBA and back ----
@@ -189,6 +211,11 @@ function cleanupNow() {
 const sceneScript = s => `(async () => {
   await Promise.all(${JSON.stringify(FONTS)}.map(f => document.fonts.load(f)))
   await document.fonts.ready
+  const DOC = ${JSON.stringify(DOC)}
+  if (DOC) {
+    const { SceneLayout } = await import('/web/scene-layout.js'), { adopt } = await import('/web/office-scene.js')
+    adopt(SceneLayout.take(DOC).built.legacy)
+  }
   const { ClaudeOffice } = await import('/web/office.js'), { LW, LH } = await import('/web/office-scene.js')
   const { EventCritters } = await import('/web/event-critters.js'), make = () => document.createElement('canvas')
   const cv = { scene: make(), back: make(), front: make() }
@@ -329,6 +356,10 @@ const bootScript = s => `(async () => {
   const calm = async () => { await window.__net.idle(); window.__net.flush(); await settle() }
   for (let i = 0; i < 20 && window.__net.asked(); i++) await calm()
   if (window.__net.asked()) throw new Error('the page kept asking the server')
+  if (${JSON.stringify(DOC)}) {
+    o.useLayout(${JSON.stringify(DOC)})
+    await calm()
+  }
   if (${s.agents}) {
     o.setState({ dataSource: 'sim', agentCount: ${s.agents} })
     for (let i = 0; i < 100 && o.state.dataSource !== 'sim'; i++) await calm()
@@ -365,7 +396,7 @@ async function drawScenes(url, cdpPort) {
     const id = (await p.send('Page.addScriptToEvaluateOnNewDocument', { source })).result.identifier
     let r
     try {
-      await p.send('Page.navigate', { url: url + '?lang=vi' })
+      await p.send('Page.navigate', { url: url + '?lang=vi' + (DOC ? '&debug' : '') })
       await until('the page', async () => (await run('!!window.__office')).result.value)
       r = await run(script)
     } finally { // never left to run before the next scene's page, whatever threw
@@ -466,7 +497,7 @@ function check(dir, { browser, shots }, tol, ruledFile) {
 }
 
 let o
-try { o = options(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exit(2) }
+try { o = options(process.argv.slice(2)); DOC = o.doc } catch (e) { console.error(e.message); process.exit(2) }
 process.on('exit', cleanupNow)
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => cleanup().then(() => process.exit(130)))
 for (const ev of ['uncaughtException', 'unhandledRejection'])
