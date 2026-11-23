@@ -7,8 +7,10 @@
 // delete, critters). React elements through h(); the state is the office's (host.edit).
 //   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
 //                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
-//                         shapes: [{ i, s }], shape }   fixed: an event's piece (it stays on its cell, no restyle);
-//                     cur the axis's colour index now (0: today's); shape the index of the shape shown (-1: none)
+//                         shapes: [{ i, s }], shape, lake? }   fixed: an event's piece (it stays on its cell, no
+//                     restyle); cur the axis's colour index now (0: today's); shape the index of the shape shown (-1:
+//                     none); lake { o: { ducks, fish, weed, lotus } } when the item is a lake (GĐ4b Q10: its four
+//                     switches, each click one command: prop { id, patch: { o } })
 //   EditProps.animals(state) -> { dogs, bears, birds, needIgloo, max: { dogs, bears } }: the draft's animals, and
 //                     whether its build has no igloo (built.critters.why.bears 'need-igloo')
 //   EditProps.panel(host, { thumb })  the panel, or null (nothing selected: the building or zone panel when there
@@ -84,7 +86,45 @@ function model(s) {
     colours: fixed ? [] : def.colors.map((list, i) => ({ i, list, cur: (it.c && it.c[i]) || 0 })),
     shapes: tiles ? tiles.map((t, i) => ({ i, s: t })) : [],
     shape: tiles ? LOOKS[def.id].findIndex(ok => ok(tx, ty)) : -1,
+    ...(def.id.startsWith('scenery.lake.') ? { lake: { o: optionsOf(it) } } : null),
   };
+}
+// A lake's options (GĐ4b Q10): each on unless its item says false
+const LAKE_O = ['ducks', 'fish', 'weed', 'lotus'];
+function optionsOf(it) {
+  const o = {};
+  for (const k of LAKE_O) o[k] = !(it.o && it.o[k] === false);
+  return o;
+}
+const LAKE_LABEL = {
+  ducks: () => tr('build.lake.ducks'),
+  fish: () => tr('build.lake.fish'),
+  weed: () => tr('build.lake.weed'),
+  lotus: () => tr('build.lake.lotus'),
+};
+// The lake's four switches, each click one command (prop on the lake: its o with that one turned over)
+function lakeBody(host, m) {
+  const o = m.lake.o;
+  return [
+    label(tr('build.lake.life')),
+    h(
+      'div',
+      { key: 'lake', style: { display: 'flex', flexWrap: 'wrap', gap: '2px 10px' } },
+      LAKE_O.map(k =>
+        h(
+          'label',
+          { key: k, style: { display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 11 } },
+          h('input', {
+            type: 'checkbox',
+            checked: o[k],
+            'data-lake': k,
+            onChange: () => host.buildDo({ type: 'prop', id: m.it.id, patch: { o: { ...o, [k]: !o[k] } } }),
+          }),
+          LAKE_LABEL[k](),
+        ),
+      ),
+    ),
+  ];
 }
 
 // What each colour axis paints and what its colours are called (def.colors, in order; the first today's): the desk's
@@ -288,6 +328,7 @@ function body(host, m, thumb) {
         }),
       ),
     );
+  if (m.lake) out.push(...lakeBody(host, m));
   for (const ax of m.colours)
     out.push(
       label(axisName(m.def.id, ax.i, m.colours.length)),

@@ -272,8 +272,9 @@ function makePick(built) {
   return c;
 }
 // The big scenery by cell (GĐ4b Task 4): over the build's grid, the item each cell picks (index + 1 into ids, 0 none):
-// top any, topM the first movable; ranked falls, a fishing chair (not hidden), a lake's or mountain's mask, a
-// mountain's shadow. A lake's and a mountain's box goes into at (its mask's box, its definition's height).
+// top any, topM the first movable; ranked falls, a fishing chair (hidden too: the default's, GĐ4b Q8), a lake's or
+// mountain's mask, a mountain's shadow. A lake's and a mountain's box goes into at (its mask's box, its definition's
+// height).
 const RANK = { falls: 0, chair: 1, mask: 2, shadow: 3 };
 function sceneryOf(built, at) {
   const g = built.grid,
@@ -292,16 +293,23 @@ function sceneryOf(built, at) {
     if (!fixed[n - 1] && r < rankM[i]) (rankM[i] = r), (topM[i] = n);
   };
   for (const { it, def } of built.items) {
-    if (it.hide || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) continue;
+    const chair = def.id === 'fishing-chair';
+    // (a hidden fishing chair, the default's, is picked too: the builder shows it dashed, GĐ4b Q8)
+    if ((it.hide && !chair) || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) continue;
     const S = def.layer === 'scenery' ? SceneryStamp.of(def.id) : null,
-      falls = def.id === 'scenery.falls',
-      chair = def.id === 'fishing-chair';
+      falls = def.id === 'scenery.falls';
     if (!falls && !chair && !(S && (S.kind === 'lake' || S.kind === 'mountain'))) continue;
     ids.push(it.id);
     fixed.push(fixedOf(def) === 1);
     const n = ids.length;
     if (falls || chair) {
       put(it.x, it.y, n, falls ? RANK.falls : RANK.chair);
+      // a hidden chair is no node: its box its cell, up its height
+      if (chair && !at.has(it.id)) {
+        const o = new Float64Array(STRIDE);
+        o.set([it.x, it.y, it.x + 1, it.y + 1, 0, def.height || 0, 0, fixedOf(def)]);
+        at.set(it.id, [o, 0]);
+      }
       continue;
     }
     const cells = S.kind === 'lake' ? S.cells : [...S.cells, ...S.pool];

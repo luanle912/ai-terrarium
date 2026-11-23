@@ -2,8 +2,8 @@
 // group, each piece with its picture, its name and how many the island holds over its max (Catalog.maxOf by
 // size); a piece greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off.
 // React elements through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
-//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, scenery (the lake and the
-//                     mountain, GĐ4b Q14), build, block, and event
+//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, scenery (the lake, the
+//                     mountain, the falls, the pavilion and the fishing chair, GĐ4b Q14), build, block, and event
 //                     while the event is on or the document holds one of its pieces; cell = { def, group, n, max, off,
 //                     why, note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue
 //                     that greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the
@@ -59,6 +59,10 @@ const NOTE = {
   'scenery.lake.l': () => tr('build.place.lake'),
   'scenery.mountain.l': () => tr('build.place.mountain'),
   'scenery.falls': () => tr('build.place.falls'),
+  // a pavilion on a lake's open water with a line of stones to the bank, one a lake; a fishing chair is a place to
+  // fish only while it faces a lake's water (GĐ4b Q7, Q8)
+  pavilion: () => tr('build.place.pavilion'),
+  'fishing-chair': () => tr('build.place.fishing'),
 };
 const noteOf = def =>
   NOTE[def.id]

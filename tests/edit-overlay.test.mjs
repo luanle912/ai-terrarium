@@ -320,7 +320,9 @@ if (isMainThread) {
       assert.equal(r.selected.clears, 1, 'a new selection: a new picture')
       assert.ok(r.selected.strokes >= 5, 'each selected item outlined')
       // built.hidden (cells as 'x,y' keys): one dashed stroke in the hidden colour, a diamond for each cell
-      assert.equal(r.hidden.none, 0, 'nothing hidden: no hidden stroke')
+      // (no event piece hidden: the one dashed stroke is the hidden fishing chair's cell, the default's and heavy()'s,
+      // shown in the builder since GĐ4b Task 6, Q8)
+      assert.equal(r.hidden.none, 1, 'no event piece hidden: the hidden chair\'s stroke alone')
       assert.equal(r.hidden.two.length, 1, 'the hidden cells: one stroke')
       assert.match(r.hidden.dash, /^setLineDash\(\[?3,2\]?\)/, 'dashed (DASH [3, 2])')
       assert.equal(r.hidden.moves, 2, 'one diamond a hidden cell')

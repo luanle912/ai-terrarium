@@ -26,7 +26,10 @@
 //                  ghost is painted whole,
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
-//   built.hidden   an event's pieces kept while their event is off: their cells, dashed (violet)
+//   stranded falls a falls the island does not pour (falls.shore: its lake moved inland), painted dim at its cell
+//                  (made once per Built), so it can be seen, clicked and deleted
+//   built.hidden   an event's pieces kept while their event is off, and the hidden items (hide: the default's
+//                  fishing chair, GĐ4b Q8, picked by EditPick): their cells, dashed (violet)
 //   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
 //                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
@@ -88,15 +91,36 @@ function diamond(ctx, OX, OY, x, y, z) {
   ctx.closePath();
 }
 
-// The cells of built.hidden as numbers (x, y pairs), parsed once per Built.
+// The cells of built.hidden and of the hidden items (hide: the default's fishing chair, GĐ4b Q8: picked, shown dashed)
+// as numbers (x, y pairs), parsed once per Built.
 const HIDDEN_CELLS = new WeakMap();
 function hiddenCells(built) {
   let c = HIDDEN_CELLS.get(built);
   if (c) return c;
   const all = [];
   for (const h of built.hidden || []) for (const k of h.cells) all.push(...k.split(',').map(Number));
+  for (const { it, def } of built.items)
+    if (it.hide && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y))
+      for (const q of feet(def, it.f)) all.push(it.x + q[0], it.y + q[1]);
   HIDDEN_CELLS.set(built, (c = Int32Array.from(all)));
   return c;
+}
+// The falls a build does not pour (falls.shore: its lake moved inland, or none under it), each painted at its own
+// cell, so a piece placed is seen in the builder (PO: placed means visible) and can be clicked (EditPick) and deleted;
+// made once per Built ({ id, o: the painted item }). Out of the builder it is not drawn (pending: Done is off).
+const STRANDED = new WeakMap();
+function strandedOf(built) {
+  let list = STRANDED.get(built);
+  if (list) return list;
+  list = [];
+  const poured = new Set((built.island.falls || []).map(f => f.id));
+  for (const p of built.items)
+    if (p.def.id === 'scenery.falls' && !p.it.hide && !p.it.at && !poured.has(p.it.id)) {
+      const o = painted(p, built.byId);
+      if (o) list.push(o);
+    }
+  STRANDED.set(built, list);
+  return list;
 }
 // A definition's footprint cells, flipped or not, kept per definition.
 const FEET = new WeakMap();
@@ -233,14 +257,18 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       for (const q of built.items) {
         const it = q.it,
           rides = (!!it.on && it.on.some(id => ids.has(id))) || (!!lake && lake.has(it.id));
-        if (it.at || it.hide || (!ids.has(it.id) && !rides)) continue;
+        // (a hidden item moved itself is drawn: its move shows it, LayoutOps; one riding a lake stays hidden)
+        if (it.at || (it.hide && !ids.has(it.id)) || (!ids.has(it.id) && !rides)) continue;
         if (SceneryGhost.has(q.def)) {
           list.push(sceneryGhost(q.def, it.x + dx, it.y + dy, v, shade));
           for (const c of feet(q.def, 0)) cells.push(it.x + dx + c[0], it.y + dy + c[1]);
           continue;
         }
         const moved = { ...it, x: it.x + dx, y: it.y + dy };
-        if (!rides) delete moved.nudge;
+        if (!rides) {
+          delete moved.nudge;
+          delete moved.hide;
+        }
         list.push(painted({ it: moved, def: q.def }, built.byId));
         if (rides || q.def.layer === 'top') continue;
         for (const c of feet(q.def, it.f)) cells.push(moved.x + c[0], moved.y + c[1]);
@@ -396,7 +424,22 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.lineWidth = 1;
-    // an event's pieces kept while their event is off
+    // a falls the island does not pour (falls.shore), dimmed at its cell; its issue's dot marks it (below)
+    const sf = v.host ? strandedOf(built) : null;
+    if (sf && sf.length) {
+      const host = v.host,
+        th = host.theme;
+      (G.th = th), (G.t = v.t || 0), (G.df = th && th._day != null ? th._day : 1), (G.look = host.look);
+      (G.cold = false), (G.OX0 = OX), (G.OY0 = OY);
+      for (const o of sf) {
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        o.draw(G, host);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // an event's pieces kept while their event is off, and the hidden items (the default's fishing chair)
     const hc = hiddenCells(built);
     if (hc.length) {
       ctx.beginPath();

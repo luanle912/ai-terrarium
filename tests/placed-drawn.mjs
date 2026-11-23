@@ -4,7 +4,8 @@
 //   placements(at)   [{ d, doc, base? } | { d, skip }]: each inventory definition at the first place the builder takes
 //                    it (EditState's own commit rules: fits, its ghost not red, then the whole check with no new
 //                    refusal) on BASE; the falls (GĐ4b Task 5), which stands only on a lake's lip over the sea, on the
-//                    lake of its size's place put down first (base: BASE with that lake, what it is drawn against)
+//                    lake of its size's place put down first (base: BASE with that lake, what it is drawn against);
+//                    the pavilion and the fishing chair (Task 6) likewise, on that lake as the default has them
 //   drawnAt(at, docs, bases?)  in a worker: per doc drawn at `at` (no people, no animals), the painting calls it makes
 //                    that BASE (or its own base) does not (added), and how far the scene's calls reach past the frame
 //                    (over, logical px: tests/scene-sizes.mjs reach, the season's fall not counted)
@@ -57,7 +58,7 @@ function taker(doc, events) {
   return { built, take }
 }
 // the pending codes that still turn the ghost red (web/edit-state.js RED)
-const red = q => q.cls === 'reject' || q.code === 'falls.shore'
+const red = q => q.cls === 'reject' || q.code === 'falls.shore' || q.code === 'chair.water'
 // The first place the builder takes d on doc (null: none).
 function placeOn(doc, def, events) {
   const { LayoutOps } = loadWeb('layout-ops')
@@ -112,6 +113,22 @@ function fallsOn(doc, events) {
   const got = take(D => LayoutOps.addItem(D, { d: 'scenery.falls', x, y }))
   return got ? { doc: got, base: lake } : null
 }
+// The pavilion and the fishing chair (GĐ4b Task 6) on doc: the lake of its size's place put down (as for the falls),
+// then the piece where the default has it on its lake (the pavilion on its pillar, the chair on the bank facing it);
+// { doc, base: doc with the lake } or null.
+const ON_LAKE = { pavilion: [7, 6], 'fishing-chair': [0, 3] }
+function onLake(doc, events, d) {
+  const { LayoutOps } = loadWeb('layout-ops')
+  const { LayoutRules } = loadWeb('layout-rules')
+  const { LayoutShrink } = loadWeb('layout-shrink')
+  const at = (SEA[doc.size] || { lake: LayoutShrink.AT[doc.size]['scenery.lake.l'] }).lake
+  const lake = taker(doc, events).take(D => LayoutOps.addItem(D, { d: 'scenery.lake.l', x: at[0], y: at[1] }))
+  if (!lake) return null
+  const { built, take } = taker(lake, events), x = at[0] + ON_LAKE[d][0], y = at[1] + ON_LAKE[d][1]
+  if (LayoutRules.fits(built, { d, x, y, f: 0 }).some(red)) return null
+  const got = take(D => LayoutOps.addItem(D, { d, x, y }))
+  return got ? { doc: got, base: lake } : null
+}
 
 export function placements(at, doc = base()) {
   const { EditInventory } = loadWeb('edit-inventory')
@@ -122,6 +139,11 @@ export function placements(at, doc = base()) {
       if (c.off) { out.push({ d: c.def.id, skip: c.why.code }); continue }
       if (c.def.id === 'scenery.falls') {
         const got = fallsOn(doc, events)
+        out.push(got ? { d: c.def.id, ...got } : { d: c.def.id, skip: 'nowhere' })
+        continue
+      }
+      if (ON_LAKE[c.def.id]) {
+        const got = onLake(doc, events, c.def.id)
         out.push(got ? { d: c.def.id, ...got } : { d: c.def.id, skip: 'nowhere' })
         continue
       }

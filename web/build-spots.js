@@ -159,7 +159,7 @@ function clear(sp, it, hosts) {
 // its spots once, whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks:
 // the first block of its kind, or the land's place standing in), each lake's its bathing spots (ISLAND.lakes, keyed by
 // its item), the event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's
-// piece gives none.
+// piece gives none, nor a fishing chair that faces no lake's water (its +x cell; hidden or not: the default's).
 // The order is the document's: each item's spots where the item is (a block's where its first item is; a block with
 // no item, the land's place standing in, after the items, then a lake with no item), then LayoutDefault.FREE_SPOTS'
 // groups in their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once:
@@ -178,8 +178,16 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
   // each lake's bathing spots (ISLAND.lakes), where its item is, keyed by the item: the lake of that id (the lakes are
   // built from their items, web/build-land.js); a lake with no item (an island's lists made otherwise) after the
   // blocks'
-  const lakes = IslandScenery.of(island).lakes.slice(),
+  const allLakes = IslandScenery.of(island).lakes,
+    lakes = allLakes.slice(),
     baths = l => l.baths.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true }));
+  // a fishing chair is a place to fish only while it faces a lake's water (its +x cell; GĐ4b Q8, chair.water): no
+  // lake, no fishing
+  const wet = it => {
+    const k = it.x + 1 + ',' + it.y;
+    for (let i = 0; i < allLakes.length; i++) if (allLakes[i].cells.has(k)) return true;
+    return false;
+  };
   const done = new Set();
   items.forEach((p, i) => {
     const { it, def } = p;
@@ -187,6 +195,8 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
     if (def.id.startsWith('scenery.lake.')) {
       const at = lakes.findIndex(l => l.id === it.id);
       if (at >= 0) keyed(it.id, baths(lakes.splice(at, 1)[0]));
+    } else if (def.id === 'fishing-chair' && !wet(it)) {
+      return;
     } else if (built.has(def.id)) {
       done.add(def.id);
       keyed(it.id, built.get(def.id));

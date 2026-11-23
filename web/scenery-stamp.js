@@ -19,7 +19,9 @@
 //     p = { it, def } the lake's item; pavilion, chair: its pavilion's and fishing chair's items ({ it } or the item,
 //     null: none); falls: the falls pouring off it ([items] or one, null: none); seed: its shape tile (default it.s,
 //     else [it.x, it.y]). The pavilion's pillar is its item's cell, its stones stonesOf (none when they find no line:
-//     the rules refuse that pavilion). The last 16 asked are kept (the oldest goes).
+//     the rules refuse that pavilion). The last 16 asked are kept (the oldest goes). o: the item's options (GĐ4b
+//     Q10, all on unless it says otherwise): lotus off leaves the lake no lotus; ducks, fish and duckweed off are
+//     left out by its life (web/island-lake-life.js)
 //   SceneryStamp.mountainAt(p)  -> Mountain (web/island-scenery.js) with its shadow, frozen
 //   A Lake's and a Mountain's shift [dx, dy]: its shape tile less its anchor (it.s), plus its art offset (it.a: a GĐ4a
 //   small or large island's lake, LayoutShrink.seed, whose life is the medium lake's but whose picture was hashed
@@ -188,7 +190,9 @@ function lakeAt(p, { pavilion = null, falls = null, chair = null, seed = null } 
     baths,
     o,
     pavilion: pav ? { id: pav.id, x: pillar.x + 0.5, y: pillar.y + 0.5, pillar, path } : null,
-    lotus: life.lotus,
+    // (lotus off, Q10: none on the water, so the bake draws none and the fireflies, glints and fish do not keep to
+    // them; the life round them is laid out as with them, so switching them back changes nothing else)
+    lotus: o.lotus ? life.lotus : [],
     duckweed: life.duckweed,
     lanes: life.lanes,
   });

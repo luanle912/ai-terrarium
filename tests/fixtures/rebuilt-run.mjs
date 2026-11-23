@@ -82,6 +82,16 @@ const CASES = {
     adopt(o, doc => (doc.items = doc.items.filter(it => it.id !== 'pantry.fridge' && it.id !== 'pantry.island')))
     return { at, gone: [own[0].id, own[1].id, own[2].id], kept: own[3].id }
   },
+  // GĐ4b Task 6: the lake deleted (with what rides it: the pavilion, the falls, the fishing chair) while two bathe and
+  // one fishes; one more at the bench
+  nolake(o) {
+    const { LayoutOps } = loadWeb('layout-ops'), own = owners(o)
+    own.forEach((a, k) => seat(a, k))
+    const at = { [own[0].id]: atSpot(own[0], 'lake#0'), [own[1].id]: atSpot(own[1], 'lake#1'),
+      [own[2].id]: atSpot(own[2], 'fish#0'), [own[3].id]: atSpot(own[3], 'bench#0') }
+    adopt(o, doc => (doc.items = LayoutOps.removeItems(doc, ['lake']).items))
+    return { at, gone: [own[0].id, own[1].id, own[2].id], kept: own[3].id }
+  },
   // a parent standing (every desk removed): its sub-agent stands beside it
   sub(o) {
     owners(o).forEach((a, k) => seat(a, k))

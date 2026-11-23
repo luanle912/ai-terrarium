@@ -120,6 +120,9 @@ const D = (() => {
     for (let i = -1; i < w + 3; i++) for (let j = -1; j < h + 2; j++) free.delete(at[0] + i + ',' + (at[1] + j))
     d.items.push({ id: 'kit.' + id, d: id, x: at[0], y: at[1] })
   }
+  // the fishing chair shown (GĐ4b Task 6: hidden in the default until its first edit, which drops hide), so the move
+  // test sees it drawn
+  delete d.items.find(it => it.d === 'fishing-chair').hide
   return d
 })()
 const T = 1.5
@@ -206,6 +209,17 @@ function strings(G, items, label) {
 }
 // The items drawn by their painters (web/office-draw-paint.js): the draw graph's nodes' own OWN.PAINT pieces, and what
 // lies flat, as the walk draws them.
+// The fishing chair, drawn by its painter as the walk draws it (its node's OWN.PAINT piece).
+function chair(ctx, items) {
+  const g = G(ctx), host = office(), of = S.currentScene(),
+    none = { items: of.items, desks: [], pots: [], shelves: [], houses: [] },
+    sd = staticDraw(SceneLayout.drawOf(of), SceneLayout.gridOf(of), [], [], () => false, none)
+  const n = items.length
+  for (const list of sd.own)
+    for (const e of list || [])
+      if (e.g === OWN.PAINT && e.o.inst.id === 'fishing-chair') items.push({ z: e.z, f: () => e.o.draw(g, host) })
+  assert.equal(items.length - n, 1, 'the chair is drawn')
+}
 function painted(ctx, items) {
   const g = G(ctx), host = office(), of = S.currentScene(),
     none = { items: of.items, desks: [], pots: [], shelves: [], houses: [] },
@@ -259,7 +273,8 @@ function propsDraw(kind) {
   return { want: go(false), got: go(true) }
 }
 const pick = (I, kind) =>
-  kind === 'lamp' ? I.lamps : kind === 'bench' ? [I.rest.bench] : I.decor.filter(d => d.kind === kind)
+  kind === 'lamp' ? I.lamps : kind === 'bench' ? [I.rest.bench]
+    : kind === 'pavilion' ? I.pavilions.map(p => p.pillar) : I.decor.filter(d => d.kind === kind)
 // The lawn's low decor (renderIsland's loop, drawLow): each rock or mushroom on the island's bake projection.
 function lowDraw(kind) {
   const go = (moved, shift) => {
@@ -351,6 +366,8 @@ const DRAW = {
   lake: () => sceneryDraw('lake'),
   mountain: () => sceneryDraw('mountain'),
   falls: fallsDraw,
+  pavilion: () => propsDraw('pavilion'),
+  'fishing-chair': () => officeDraw(KIND['fishing-chair'], chair, false),
 }
 
 

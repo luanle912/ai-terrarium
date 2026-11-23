@@ -60,7 +60,7 @@ if (isMainThread) {
   // a cell of the lake's water away from its pavilion (row 8, column 3 of its mask)
   const WATER = [3, 8]
 
-  test('pick: the water picks the lake, the pavilion (fixed: the hint) and the falls themselves, never the lake', () => {
+  test('pick: the water picks the lake, the pavilion and the falls themselves, never the lake', () => {
     const built = LayoutBuild.build(LayoutDefault.make())
     const { OX, OY, LW, LH } = built.frame
     const view = { k: 2, OX, OY, LW, LH, cam: { z: 1.5, tx: -40, ty: 25 }, rect: { left: 10, top: 5, width: LW * 2 } }
@@ -75,7 +75,8 @@ if (isMainThread) {
     const lake = built.byId.get('lake').it
     assert.deepEqual(point(lake.x + WATER[0] + 0.5, lake.y + WATER[1] + 0.5), { id: 'lake', lock: null })
     const pav = built.byId.get('pavilion').it
-    assert.deepEqual(point(pav.x + 0.5, pav.y + 0.5, 30), { id: null, lock: 'pavilion' }, 'the pavilion, not its lake')
+    // (movable since GĐ4b Task 6: picked itself)
+    assert.deepEqual(point(pav.x + 0.5, pav.y + 0.5, 30), { id: 'pavilion', lock: null }, 'the pavilion, not its lake')
     const falls = built.byId.get('falls').it
     // (movable since GĐ4b Task 5: picked itself)
     assert.deepEqual(point(falls.x + 0.5, falls.y + 0.5), { id: 'falls', lock: null }, 'the falls, not its lake')
@@ -193,8 +194,10 @@ if (isMainThread) {
     let s = stateOf(LayoutDefault.blank('m'))
     const gs = EditInventory.groups({ doc: s.draft, events: [] })
     const tab = gs.find(g => g.id === 'scenery')
-    // (the falls since GĐ4b Task 5: tests/falls-item.test.mjs)
-    assert.deepEqual(tab.items.map(c => c.def.id), ['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls'])
+    // (the falls since GĐ4b Task 5: tests/falls-item.test.mjs; the fishing chair and the pavilion since Task 6:
+    // tests/lake-pieces.test.mjs)
+    assert.deepEqual(tab.items.map(c => c.def.id),
+      ['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', 'fishing-chair', 'pavilion'])
     assert.ok(tab.items.every(c => c.note && !c.off))
     s = reduce(s, { type: 'pick', d: 'scenery.lake.l' }, { type: 'move', tile: tile(14, 2) })
     assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)

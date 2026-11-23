@@ -36,8 +36,9 @@
 //                       status flip.none, nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
-//                       a top piece alone goes into a free slot of its host; prop { patch } setItem on each of sel
-//                       (command); undo, redo; esc (a drag dropped, else place left, else sel emptied; a question
+//                       a top piece alone goes into a free slot of its host; prop { patch, id? } setItem on each of
+//                       sel, or on id alone (a lake's switches, patch { o }: GĐ4b Q10) (command); undo, redo;
+//                       esc (a drag dropped, else place left, else sel emptied; a question
 //                       closed); reset { how, size? } asks (confirm; how 'size' with another size: confirmSize);
 //                       confirmYes does it (default, blank: LayoutOps.reset, size: LayoutOps.resize, each a command;
 //                       cancel: back to the base, the history gone, closed 'cancel'); confirmNo; view { patch };
@@ -94,9 +95,11 @@ const itemOf = (s, id) => {
   const p = s.built.byId.get(id);
   return p ? p.it : s.draft.items.find(it => it.id === id);
 };
-// The pending codes that still turn a piece's own ghost red (plan Q4): a falls is put down, or moved alone, only onto
-// a lake's water over the sea; carried off it by its lake, or in a group with it, it is only pending (falls.shore).
-const RED = new Set(['falls.shore']);
+// The pending codes that still turn a piece's own ghost red (plan Q4, Q8): a falls is put down, or moved alone, only
+// onto a lake's water over the sea (falls.shore), a fishing chair only facing a lake's water (chair.water); carried
+// off it by its lake, or in a group with it, either is only pending. (A pavilion's codes are rejects: red alone,
+// riding its lake it stays on its water.)
+const RED = new Set(['falls.shore', 'chair.water']);
 const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
 // A piece on a counter in a group without all its hosts: the drop is refused (LayoutOps top.alone): the ghost red.
@@ -369,6 +372,8 @@ function step(s, a) {
     case 'dup':
       return dup(s);
     case 'prop':
+      // (id: that item alone, the lake's switches; else each of sel)
+      if (a.id) return commit(s, doc => LayoutOps.setItem(doc, a.id, a.patch));
       return s.sel.length ? commit(s, doc => s.sel.reduce((d, id) => LayoutOps.setItem(d, id, a.patch), doc)) : s;
     case 'critters':
       return commit(s, doc => LayoutOps.setCritters(doc, a.patch));

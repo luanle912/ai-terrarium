@@ -17,8 +17,11 @@ export const FAILS = {}
 // lake's life from its shape tile s; the move test moves one alone in the middle of the large island.
 // falls since GĐ4b Task 5: poured by the island's life wherever its item stands on a lake's lip over the sea, its
 // sheet's length from its shape tile's lip; the move test moves one along the large island's south-west shore.
+// pavilion, fishing-chair since GĐ4b Task 6: the pavilion is the bake's sprite on its pillar's cell (its stones the
+// lake's life), the chair its painter's on its own cell (no rod since Task 6); the move test moves each (+2, +1) on the
+// default (the pavilion stays on the lake's water, the chair shown: its hide dropped, as its first edit does).
 export const MOVABLE = ['desk', 'pot', 'shelf', 'pantry', 'kennel', 'kit', 'smoking', 'igloo', 'tree', 'bush', 'lamp',
-  'bench', 'rock', 'mushroom', 'lake', 'mountain', 'falls']
+  'bench', 'rock', 'mushroom', 'lake', 'mountain', 'falls', 'pavilion', 'fishing-chair']
 // Each kind's definitions (the pantry's: every pantry.<name>).
 export const DEFS = {
   desk: ['desk'],
@@ -35,6 +38,8 @@ export const DEFS = {
   lake: ['scenery.lake.l'],
   mountain: ['scenery.mountain.l'],
   falls: ['scenery.falls'],
+  pavilion: ['pavilion'],
+  'fishing-chair': ['fishing-chair'],
   smoking: ['block.smoking'],
   igloo: ['igloo'],
   kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',

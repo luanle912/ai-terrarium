@@ -7,10 +7,11 @@ import { night } from './island-art.js';
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
 
-// A folding chair on the bank at the fishing spot (the middle of its cell), its back to the room, a rod reaching out
-// over the water from it and the float bobbing at the line's end. Outdoors, so it darkens with the lawn (df).
+// A folding chair on the bank at the fishing spot (the middle of its cell), its back to the room, facing +x (the
+// water), a bait box beside it. No rod (GĐ4b Q8, B9): the angler sitting there holds their own
+// (web/office-draw-people.js). Outdoors, so it darkens with the lawn (df).
 export function fishingChair(K, t, df) {
-  const { box, P, line, faceL, rect, alpha } = K,
+  const { box, P, line, faceL } = K,
     N = c => night(c, df),
     metal = N('#5d6578'),
     canvas = N('#3e8ed0');
@@ -23,13 +24,6 @@ export function fishingChair(K, t, df) {
   line(P(0.7, 0.7, 0), P(0.3, 0.7, 9), metal);
   box(0.26, 0.32, 0.04, 0.36, 12, 13, metal);
   box(0.7, 0.32, 0.04, 0.36, 12, 13, metal);
-  const tip = P(2.0, 0.7, 26),
-    bob = Math.round(Math.sin(t * 2.2) * 1.2),
-    [fx, fy] = P(2.1, 1.0, 0);
-  line(P(0.72, 0.55, 11), tip, N('#6b4428'), 2);
-  alpha(0.6, () => line(tip, [fx, fy + bob], '#e6e9ef'));
-  rect(fx - 1, fy + bob - 1, 3, 2, N('#e5484d'));
-  rect(fx - 1, fy + bob + 1, 3, 1, N('#f6f4ee'));
 }
 
 // A desk lamp standing z px up (on its host's top): a round foot, a bent arm and a red shade; after dark the bulb is

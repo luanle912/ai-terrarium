@@ -44,6 +44,7 @@ const WEED_OPEN = 0.32,
 // TODO(Hub phase): one scene per island here (d.of): islands drawn each with its own Built (SceneLayout.withBuilt) in
 // turn would lay it out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
 const DATA = new WeakMap();
+const ON = Object.freeze({ ducks: true, fish: true, weed: true, lotus: true });
 // Every lake of the island's list (ISLAND.lakes) laid out on its own, the outs of all of them in one list each (ducks,
 // fish, weed: the first lake's first), so the frame walks one list per kind.
 function setup(island) {
@@ -57,8 +58,10 @@ function setup(island) {
   DATA.set(island, d);
   return d;
 }
-// One lake's ducks, fish and duckweed, pushed onto d's lists.
+// One lake's ducks, fish and duckweed, pushed onto d's lists; those its options switch off (Lake.o, GĐ4b Q10) left
+// out here, once per island, so the frame walks only what swims.
 function layLake(L, d) {
+  const o = L.o || ON;
   const lake = L.cells,
     pav = L.pavilion,
     blocked = new Set([
@@ -89,7 +92,7 @@ function layLake(L, d) {
     });
     return { pts, seg, len: seg.reduce((a, b) => a + b, 0) };
   });
-  const nd = lanes.length ? Math.min(DUCKS, Math.max(2, lanes.length)) : 0;
+  const nd = lanes.length && o.ducks ? Math.min(DUCKS, Math.max(2, lanes.length)) : 0;
   for (let i = 0; i < nd; i++) {
     const lane = lanes[i % lanes.length];
     d.ducks.push({
@@ -107,49 +110,52 @@ function layLake(L, d) {
     .map(k => k.split(',').map(Number))
     .sort((a, b) => hash(a[0], a[1], 72) - hash(b[0], b[1], 72));
   const paths = [];
-  for (const [rx, ry] of FISH_RADII)
-    for (const [tx, ty] of tiles) {
-      if (paths.length >= FISH) break;
-      const cx = tx + 0.5,
-        cy = ty + 0.5;
-      if (paths.some(p => Math.hypot(p.cx - cx, p.cy - cy) < 2)) continue;
-      let ok = true;
-      for (let s = 0; s < 64 && ok; s++) {
-        const a = (s / 64) * Math.PI * 2;
-        ok = clear(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 0.34);
+  if (o.fish)
+    for (const [rx, ry] of FISH_RADII)
+      for (const [tx, ty] of tiles) {
+        if (paths.length >= FISH) break;
+        const cx = tx + 0.5,
+          cy = ty + 0.5;
+        if (paths.some(p => Math.hypot(p.cx - cx, p.cy - cy) < 2)) continue;
+        let ok = true;
+        for (let s = 0; s < 64 && ok; s++) {
+          const a = (s / 64) * Math.PI * 2;
+          ok = clear(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 0.34);
+        }
+        if (!ok) continue;
+        const i = paths.length;
+        paths.push({
+          cx,
+          cy,
+          rx,
+          ry,
+          w: FISH_SPEED / ((rx + ry) / 2),
+          a0: hash(i, 1, 73) * 6.28,
+          ph: hash(i, 2, 73) * 6.28,
+          dir: i % 2 ? -1 : 1,
+          out: { x: 0, y: 0, hx: 1, hy: 0, a: 1 },
+        });
       }
-      if (!ok) continue;
-      const i = paths.length;
-      paths.push({
-        cx,
-        cy,
-        rx,
-        ry,
-        w: FISH_SPEED / ((rx + ry) / 2),
-        a0: hash(i, 1, 73) * 6.28,
-        ph: hash(i, 2, 73) * 6.28,
-        dir: i % 2 ? -1 : 1,
-        out: { x: 0, y: 0, hx: 1, hy: 0, a: 1 },
-      });
-    }
   d.fish.push(...paths);
   // duckweed: how far each home may drift each way before it would reach a bank, a lotus leaf or the stones
-  L.duckweed.forEach((h, i) => {
-    const room = (a, b) => (lake.has(K(h.x + a, h.y + b)) && !blocked.has(K(h.x + a, h.y + b)) ? WEED_OPEN : WEED_BANK);
-    d.weed.push({
-      x: h.x + 0.5,
-      y: h.y + 0.5,
-      xp: room(1, 0),
-      xm: room(-1, 0),
-      yp: room(0, 1),
-      ym: room(0, -1),
-      wx: (Math.PI * 2) / (240 + 180 * hash(i, 1, 74)),
-      wy: (Math.PI * 2) / (240 + 180 * hash(i, 2, 74)),
-      px: hash(i, 3, 74) * 6.28,
-      py: hash(i, 4, 74) * 6.28,
-      out: { x: 0, y: 0 },
+  if (o.weed)
+    L.duckweed.forEach((h, i) => {
+      const room = (a, b) =>
+        lake.has(K(h.x + a, h.y + b)) && !blocked.has(K(h.x + a, h.y + b)) ? WEED_OPEN : WEED_BANK;
+      d.weed.push({
+        x: h.x + 0.5,
+        y: h.y + 0.5,
+        xp: room(1, 0),
+        xm: room(-1, 0),
+        yp: room(0, 1),
+        ym: room(0, -1),
+        wx: (Math.PI * 2) / (240 + 180 * hash(i, 1, 74)),
+        wy: (Math.PI * 2) / (240 + 180 * hash(i, 2, 74)),
+        px: hash(i, 3, 74) * 6.28,
+        py: hash(i, 4, 74) * 6.28,
+        out: { x: 0, y: 0 },
+      });
     });
-  });
 }
 
 // ---- pure logic ----

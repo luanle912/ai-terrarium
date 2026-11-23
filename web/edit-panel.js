@@ -138,7 +138,7 @@ function statusOf(host) {
     return [top ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name }), 'var(--muted)'];
   }
   const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject');
-  if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + issueText(open[0]), ORANGE];
+  if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + EditText.open(open[0]), ORANGE];
   if (host.buildBusy || host.buildSaving) return [tr('build.saving'), 'var(--muted)'];
   return [s.dirty ? tr('build.unsaved') : tr('build.draftSaved'), 'var(--muted)'];
 }

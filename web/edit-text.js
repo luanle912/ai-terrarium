@@ -4,6 +4,7 @@
 // test checks each one used).
 //   EditText.issue(q)   an issue ({ code, args }) as one line; an op's code (EditText.op) too; else build.refused
 //                       a limit the document is over names its group and how many to take away (over)
+//   EditText.open(q)    an open issue as the status line says it (a stranded falls: how to select it)
 //   EditText.op(code)   what a refused edit (LayoutOps' OpError code, web/layout-op-base.js CODES) says; an unknown
 //                       code: build.refused. Every RULES code and every CODES code has its own line (i18n test)
 //   EditText.event(e)   an event's name ('christmas')
@@ -122,4 +123,10 @@ function op(code) {
   return f ? f() : tr('build.refused');
 }
 
-export const EditText = { issue, op, event };
+// What keeps Done off, as the status line says it: a falls left off the island's edge (falls.shore of a placed one,
+// its lake moved inland: not poured) says how to get at it (Task 5 carry M4); else the issue's line.
+function open(q) {
+  if (q && q.code === 'falls.shore' && q.id) return tr('rules.falls.shore.pick');
+  return issue(q);
+}
+export const EditText = { issue, open, op, event };

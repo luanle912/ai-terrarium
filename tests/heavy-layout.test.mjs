@@ -161,7 +161,9 @@ test('every definition at its own max where there is room, and it draws twice th
   // for both: tools/fixtures/heavy-layout.js PARTITIONS); and the shell's fixed pieces made items in GĐ3 Task 6 (the
   // left wall's ledges and books, the aisles' lines and the pantry's word: the default's, the editor places none yet);
   // the stairs (6 on the medium island since the GĐ4a fix wave, US-13): the fixture keeps the office's two flights,
-  // more need more raised buildings, which it does not build
+  // more need more raised buildings, which it does not build; the pavilion and the fishing chair (GĐ4b Task 6: their
+  // max is the size's lake cap, Q3, and the medium island has one lake until Task 8's: one pavilion a lake, its chair
+  // the default's)
   const under = Object.keys(n)
     .filter(d => n[d] < Catalog.maxOf(d))
     .sort();
@@ -169,12 +171,14 @@ test('every definition at its own max where there is room, and it draws twice th
     'blocker',
     'bush',
     'clock',
+    'fishing-chair',
     'floor.aisle',
     'floor.word',
     'mushroom',
     'pantry.island',
     'pantry.neon',
     'pantry.wallcab',
+    'pavilion',
     'plants',
     'pot',
     'rock',

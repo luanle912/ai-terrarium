@@ -43,12 +43,16 @@
 //            Counter-top precedence, enforced here: nudge only with x, y; slot only with on. An item with both
 //            x, y (+ nudge) and on + slot stands at x, y (+ nudge).
 //            and what it may say besides:
-//              f 0|1 flipped; c [colour index per axis]; s [x, y] the shape tile (spec §3.3); o {} options (the lake);
+//              f 0|1 flipped; c [colour index per axis]; s [x, y] the shape tile (spec §3.3); o {} options (a
+//              lake's { ducks, fish, weed, lotus }, each false to switch it off, one left out on: GĐ4b Q10,
+//              LayoutOps.setItem; the default writes none);
 //              slot which of its support's slots; nudge [fx, fy] today's offset off the anchor, each |f| < 1 (only
-//              the default writes it; the editor drops it on the first move); hide true: placed but neither drawn
-//              nor occupying anything (no mask, no spots). Only LayoutDefault writes it, for the fishing chair today's
-//              island does not draw (LayoutDefault.HIDDEN); a later LayoutMigrate step drops it once the game draws
-//              the chair. A desk ('desk', 'desk.*') may not be hidden: a desk is a seat, so hide is refused on it
+//              the default writes it; the editor drops it on the first move); hide true: placed but not drawn and
+//              occupying nothing (no mask; its spots still offered: the default's fishing chair, whose spot is
+//              today's). Only LayoutDefault writes it, for the fishing chair today's island does not draw
+//              (LayoutDefault.HIDDEN); the editor shows it dashed and drops hide on the item's first edit (a move,
+//              a restyle: GĐ4b Q8); saved documents are not migrated. A desk ('desk', 'desk.*') may not be hidden:
+//              a desk is a seat, so hide is refused on it
 //              rather than half-honoured; holiday true (a 'tree' only): a tree that stands as the holiday's tree
 //              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id

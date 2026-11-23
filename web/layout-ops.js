@@ -33,7 +33,11 @@
 //                     copied onto the copy, at their place on it (as a move puts them); a top piece selected without
 //                     its host is copied into a free slot of the same host (on[0]), top.full when it has none; ids
 //                     are the selected items' copies, in order
-//   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
+//   setItem(doc, id, patch)       doc: patch sets f, c, s or o only (null drops c, s or o); o a lake's options
+//                     { ducks, fish, weed, lotus } (GĐ4b Q10: each a boolean, one left out on; all on is written as
+//                     no o), on a lake only. The first edit of a hidden item (the default's fishing chair) drops
+//                     its hide: it is drawn from then on (Q8); a move does too, for the items moved (not what rides
+//                     a moved lake)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size
@@ -269,12 +273,26 @@ function moveItems(doc, ids, dx, dy) {
   const ix = index(doc);
   for (const id of ids) editDef(itemOf(doc, ix, id));
   if (!dx && !dy) return doc;
-  const { group, tops } = carried(doc, withRiders(doc, ids), ix);
+  const { group, tops } = carried(doc, withRiders(doc, ids), ix),
+    own = new Set(ids);
   const items = doc.items.map(it =>
-    !group.has(it.id) ? it : tops.has(it.id) ? onTop(it, doc, ix, dx, dy) : shifted(it, dx, dy),
+    !group.has(it.id)
+      ? it
+      : tops.has(it.id)
+        ? onTop(it, doc, ix, dx, dy)
+        : own.has(it.id)
+          ? shown(shifted(it, dx, dy))
+          : shifted(it, dx, dy),
   );
   return { ...doc, items };
 }
+// An item's first edit shows it (GĐ4b Q8: the default's hidden fishing chair, moved or restyled, is drawn from then
+// on); one only riding a moved lake stays as it was
+const shown = it => {
+  if (!it.hide) return it;
+  const { hide, ...rest } = it;
+  return rest;
+};
 
 function moveOn(doc, id, on, slot) {
   const ix = index(doc),
@@ -374,13 +392,33 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
   return { doc: { ...doc, items: [...doc.items, ...out], nextId: next }, ids: ids.map(id => copyOf.get(id)) };
 }
 
+// a lake's options (GĐ4b Q10): each true or false; one left out is on
+const LAKE_O = ['ducks', 'fish', 'weed', 'lotus'];
+function options(it, o) {
+  if (!lakeStamp(it)) refuse('value', `${it.d} has no options`);
+  const ok =
+    o &&
+    typeof o === 'object' &&
+    !Array.isArray(o) &&
+    Object.entries(o).every(([k, v]) => LAKE_O.includes(k) && typeof v === 'boolean');
+  if (!ok) refuse('value', `o ${JSON.stringify(o)} is not a lake's options`);
+  // (all on: no o, as the default writes none)
+  const out = {};
+  for (const k of LAKE_O) if (o[k] === false) out[k] = false;
+  return Object.keys(out).length ? out : null;
+}
 function setItem(doc, id, patch = {}) {
   const ix = index(doc),
     it = itemOf(doc, ix, id),
     def = editDef(it);
-  const bad = Object.keys(patch).filter(k => !['f', 'c', 's'].includes(k));
+  const bad = Object.keys(patch).filter(k => !['f', 'c', 's', 'o'].includes(k));
   if (bad.length) refuse('patch.key', `setItem cannot set ${bad.join(', ')}`);
-  const next = { ...it };
+  const next = shown({ ...it });
+  if (patch.o !== undefined) {
+    const o = patch.o === null ? null : options(it, patch.o);
+    if (o) next.o = o;
+    else delete next.o;
+  }
   if (patch.f !== undefined) flipOf(def, patch.f) ? (next.f = 1) : delete next.f;
   if (patch.c === null) delete next.c;
   else if (patch.c !== undefined) next.c = colours(def, patch.c);

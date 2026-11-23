@@ -33,12 +33,14 @@ import { LayoutSchema } from './layout-schema.js';
 import { SeasonIsland } from './season-island.js';
 import { LayoutRuns } from './layout-runs.js';
 
-// B9, decided in GĐ2 Task 6: the fishing chair keeps hide and stays out of the editor's inventory (movable false,
-// tests/move-kinds.mjs) until GĐ4b, which reworks the rest corner: its art draws a rod while the angler draws one too.
+// B9, decided in GĐ2 Task 6 and settled in GĐ4b Task 6 (Q8): the default's fishing chair keeps hide, so the default
+// island stays today's (its fishing spot a bare bank cell, the angler's own rod the only one). The chair is a piece of
+// the scenery tab since GĐ4b: in the builder it shows dashed and can be picked, and its first edit (a move, a restyle:
+// LayoutOps) drops hide; its new art has no rod (web/build-furniture.js). A chair placed new is always drawn.
 const HIDDEN = Object.freeze({
   'fishing-chair':
-    'today the fishing spot is a bare bank cell; new art from phase 0 Task 6 — the default layout must not draw ' +
-    'it until phase 4b (its art also draws a rod while the fisher draws one); not in the inventory until then',
+    'today the fishing spot is a bare bank cell: the default must draw no chair there ' +
+    '(phase 4b Q8: the builder shows it dashed, its first edit draws it)',
 });
 
 // The idle spots no item owns yet (tests/catalog-coverage.test.mjs FREE_SPOTS says why each), written as today's

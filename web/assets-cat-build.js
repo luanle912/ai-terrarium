@@ -224,7 +224,6 @@ const BUILD = [
   base('outdoor.fishing-chair', () => tr('assets.item.outdoor.fishing-chair'), {
     def: 'fishing-chair',
     where: 'lake',
-    tags: ['animated'],
     source: [{ file: FURN, fn: 'fishingChair' }],
     uses: ['light'],
     draw: (ctx, view, t) => fishingChair(AssetsStage.stage(ctx, view).kit, t, view.env.df),

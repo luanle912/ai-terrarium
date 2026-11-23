@@ -1,5 +1,6 @@
 // The catalogue's outdoor group: what stands on the island's lawn today (ISLAND.decor, lamps, the rest corner, the
-// pavilion, the bears' igloo, the stairs down from the office). Flowers are no definition: a painted cover layer the
+// bears' igloo, the stairs down from the office); the pavilion and the fishing chair, defined here, are in the scenery
+// group (GĐ4b Task 6: the builder's "Lakes & mountains" tab). Flowers are no definition: a painted cover layer the
 // limits do not count (spec 12.3), registered here as cover.
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
@@ -77,21 +78,32 @@ export const OUTDOOR_DEFS = [
     label: 'bench',
     asset: 'outdoor.bench',
   }),
+  // the fishing chair on a lake's bank, facing +x (GĐ4b Q8: in the scenery tab, movable; it is a fishing spot only
+  // while its +x cell is a lake's water, chair.water, web/build-spots.js). Its art has no rod: the angler holds one.
+  // As many as the size's lakes (Q3: s 2, m 3, l 4)
   outdoor({
     id: 'fishing-chair',
-    max: 1,
+    group: 'scenery',
+    max: 3,
+    maxBy: { s: 2, l: 4 },
+    movable: true,
     block: 'none',
     height: 8,
     rules: ['touches-water'],
     spots: [{ act: 'fish', tile: [0, 0], pt: [0.6, 0.5], front: true, host: true }],
-    // its art is new (web/build-furniture.js): today the fishing spot is a bare bank cell
+    // its art is new (web/build-furniture.js): today the fishing spot is a bare bank cell (the default's chair is
+    // hidden, LayoutDefault.HIDDEN, until its first edit)
     asset: 'outdoor.fishing-chair',
   }),
   // the one-pillar pavilion in the lake, on its pillar's cell (its stepping stones are the lake's); its roof is 31 px
-  // either side of the pillar's middle (PAVILION_EXT, web/island-art-lake.js), 15 px (15/16 of a column) past the cell
+  // either side of the pillar's middle (PAVILION_EXT, web/island-art-lake.js), 15 px (15/16 of a column) past the cell.
+  // GĐ4b Q7: in the scenery tab, movable, one a lake (pavilion.one), as many as the size's lakes (Q3)
   outdoor({
     id: 'pavilion',
-    max: 1,
+    group: 'scenery',
+    max: 3,
+    maxBy: { s: 2, l: 4 },
+    movable: true,
     ground: 'water',
     height: 44,
     overhang: 0.9375,
