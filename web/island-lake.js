@@ -1,7 +1,9 @@
 // The big lake at the island's bottom point (6 o'clock on screen) and everything on it: the water, the main
 // waterfall, the bathing spots, the one-pillar pavilion and its stepping stones, lotus, duckweed, the ducks' swimming
 // lanes and the rest corner on its inner bank. Pure data from the grid and hash(), like web/island-land.js, which
-// builds the island and calls lakeOf() once.
+// builds the island and calls lakeOf() once. stonesOf and lifeOf are the pavilion's stones and the lake's life on
+// their own, for a lake made from its item (web/scenery-stamp.js, GĐ4b Task 2): lakeOf reads them too, so there is
+// one source.
 import { key, pos, N4, hash } from './island-grid.js';
 
 // The lake in the island's screen axes, from the shape's centre: u = dx + dy runs down the screen (8 px a unit), v =
@@ -47,27 +49,22 @@ export function lakeOf({ cells, shape, free }) {
   ].find(([x, y]) => lake.has(key(x, y)));
   const pond = { cells: lake, spots: [{ x: bx, y: by }, ...(next ? [{ x: next[0], y: next[1] }] : [])] };
   const pavilion = pavilionOf(lake, pond.spots);
-  // nothing floats at the lip, where the water runs over into the main waterfall
-  const calm = new Set(
-    [...lake].filter(k => {
-      const [x, y] = pos(k);
-      return Math.max(Math.abs(x - fx), Math.abs(y - fy)) > 2;
-    }),
-  );
   const rest = restOf(lake, cells, pavilion, free);
-  // the fishing line lands a tile and a half out from the fishing spot: no lotus there
-  const lotus = lotusOf(
-    new Set([...calm].filter(k => !(pos(k)[1] === rest.fish.y && pos(k)[0] - rest.fish.x <= 2))),
-    pavilion,
-  );
-  const duckweed = duckweedOf(calm, pavilion, lotus, pond.spots);
+  const { lotus, duckweed, lanes } = lifeOf({
+    cells: lake,
+    baths: pond.spots,
+    pillar: pavilion.pillar,
+    path: pavilion.path,
+    falls: [{ x: fx, y: fy }],
+    fish: rest.fish,
+  });
   return {
     pond,
     waterfall: { x: fx, y: fy },
     pavilion,
     lotus,
     duckweed,
-    ducks: { lanes: duckLanes(lake, pavilion, lotus) },
+    ducks: { lanes },
     rest,
   };
 }
@@ -129,23 +126,82 @@ function pavilionOf(lake, baths) {
         a[0] - b[0] ||
         a[1] - b[1],
     )[0];
-  // out toward the inner bank, west (-x) or north (-y), whichever is shorter and clear of the bathers
+  const path = stonesOf(lake, { x: px, y: py }, baths);
+  if (!path) throw new Error('island-lake: no clear line of stepping stones out to the pavilion at ' + px + ',' + py);
+  return { x: px + 0.5, y: py + 0.5, pillar: { x: px, y: py }, path };
+}
+
+// The pavilion's stepping stones: a straight line of lake tiles out from the pillar toward the inner bank, west (-x)
+// or north (-y), whichever is shorter and clear of the bathers; from the first stone (the bank beside it) to the last
+// (right beside the pillar). null when both lines cross a bathing spot.
+export function stonesOf(lake, pillar, baths) {
+  const px = pillar.x,
+    py = pillar.y,
+    bath = new Set(baths.map(s => key(s.x, s.y)));
   const lineTo = ([a, b]) => {
     const out = [];
     for (let x = px + a, y = py + b; lake.has(key(x, y)); x += a, y += b) out.unshift({ x, y });
     return out.some(p => bath.has(key(p.x, p.y))) ? null : out;
   };
-  const path = [lineTo([-1, 0]), lineTo([0, -1])].filter(Boolean).sort((a, b) => a.length - b.length)[0];
-  if (!path) throw new Error('island-lake: no clear line of stepping stones out to the pavilion at ' + px + ',' + py);
-  return { x: px + 0.5, y: py + 0.5, pillar: { x: px, y: py }, path };
+  return [lineTo([-1, 0]), lineTo([0, -1])].filter(Boolean).sort((a, b) => a.length - b.length)[0] || null;
+}
+
+// The lake's life: its lotus, duckweed and the ducks' lanes (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q7).
+//   cells   the lake's water (Set 'x,y'), baths its bathing spots [{ x, y }]
+//   pillar  the pavilion's pillar { x, y } (null: no pavilion, so no ring of lotus round it and nothing kept off its
+//           hall); path its stepping stones (stonesOf when not given; none when they find no line)
+//   falls   the falls pouring off this lake [{ x, y }]: nothing floats within two tiles of one (none: all calm)
+//   fish    the fishing spot { x, y } (its chair's cell) or null: no lotus where its line lands, in its row out to two
+//           tiles in front of it
+//   at, seed  [x, y] the lake's anchor and its shape tile (spec §3.3; none: at): the life is worked out with the lake
+//           standing at seed (the hash reads the cells there) and moved back to at, so a lake moved with its seed
+//           kept looks the same wherever it stands
+// -> { lotus, duckweed, lanes } (new arrays; lane points kept to hundredths of a tile)
+export function lifeOf({ cells, baths, pillar = null, path = null, falls = [], fish = null, at = null, seed = null }) {
+  const dx = at && seed ? seed[0] - at[0] : 0,
+    dy = at && seed ? seed[1] - at[1] : 0;
+  if (dx || dy) {
+    const mv = p => p && { ...p, x: p.x + dx, y: p.y + dy },
+      back = p => ({ ...p, x: p.x - dx, y: p.y - dy }),
+      lake = new Set();
+    for (const k of cells) {
+      const [x, y] = pos(k);
+      lake.add(key(x + dx, y + dy));
+    }
+    const r = lifeAt(lake, baths.map(mv), mv(pillar), path && path.map(mv), falls.map(mv), mv(fish));
+    return {
+      lotus: r.lotus.map(back),
+      duckweed: r.duckweed.map(back),
+      lanes: r.lanes.map(l => l.map(([x, y]) => [Math.round((x - dx) * 100) / 100, Math.round((y - dy) * 100) / 100])),
+    };
+  }
+  return lifeAt(cells, baths, pillar, path, falls, fish);
+}
+
+function lifeAt(lake, baths, pillar, path, falls, fish) {
+  const pav = pillar ? { pillar, path: path || stonesOf(lake, pillar, baths) || [] } : null;
+  // nothing floats at the lip, where the water runs over into a waterfall
+  const calm = new Set(
+    [...lake].filter(k => {
+      const [x, y] = pos(k);
+      return falls.every(f => Math.max(Math.abs(x - f.x), Math.abs(y - f.y)) > 2);
+    }),
+  );
+  // the fishing line lands a tile and a half out from the fishing spot: no lotus there
+  const lotus = lotusOf(
+    fish ? new Set([...calm].filter(k => !(pos(k)[1] === fish.y && pos(k)[0] - fish.x <= 2))) : calm,
+    pav,
+  );
+  const duckweed = duckweedOf(calm, pav, lotus, baths);
+  return { lotus, duckweed, lanes: duckLanes(lake, pav, lotus) };
 }
 
 // Lotus leaves gather round the pillar's foot (never on it, its stones, right under the hall's eaves or just behind
 // it on screen) and in a few clumps by the banks; about half carry a flower, pink more often than white.
 const LOTUS_CLUMPS = 3;
 function lotusOf(lake, pav) {
-  const { pillar } = pav,
-    stones = new Set(pav.path.map(p => key(p.x, p.y))),
+  const pillar = pav && pav.pillar,
+    stones = new Set(pav ? pav.path.map(p => key(p.x, p.y)) : []),
     out = [],
     used = new Set();
   const put = (x, y) => {
@@ -157,13 +213,15 @@ function lotusOf(lake, pav) {
     lake.has(key(x, y)) &&
     !stones.has(key(x, y)) &&
     !used.has(key(x, y)) &&
-    Math.max(Math.abs(x - pillar.x), Math.abs(y - pillar.y)) >= 2 &&
-    // not right behind the pavilion on screen, where a leaf would peek out over its roof
-    !(x + y < pillar.x + pillar.y && Math.abs(x - y - (pillar.x - pillar.y)) <= 1);
-  for (let y = pillar.y - 3; y <= pillar.y + 3; y++)
-    for (let x = pillar.x - 3; x <= pillar.x + 3; x++)
-      if (open(x, y) && Math.max(Math.abs(x - pillar.x), Math.abs(y - pillar.y)) === 2 && hash(x, y, 60) < 0.5)
-        put(x, y);
+    (!pillar ||
+      (Math.max(Math.abs(x - pillar.x), Math.abs(y - pillar.y)) >= 2 &&
+        // not right behind the pavilion on screen, where a leaf would peek out over its roof
+        !(x + y < pillar.x + pillar.y && Math.abs(x - y - (pillar.x - pillar.y)) <= 1)));
+  if (pillar)
+    for (let y = pillar.y - 3; y <= pillar.y + 3; y++)
+      for (let x = pillar.x - 3; x <= pillar.x + 3; x++)
+        if (open(x, y) && Math.max(Math.abs(x - pillar.x), Math.abs(y - pillar.y)) === 2 && hash(x, y, 60) < 0.5)
+          put(x, y);
   // clumps by the banks: lake tiles beside the shore, spread round the lake by their hash
   const banks = [...lake]
     .map(pos)
@@ -185,8 +243,7 @@ function lotusOf(lake, pav) {
 const WEED_PATCHES = 3;
 function duckweedOf(lake, pav, lotus, baths) {
   const taken = new Set([
-    key(pav.pillar.x, pav.pillar.y),
-    ...pav.path.map(p => key(p.x, p.y)),
+    ...(pav ? [key(pav.pillar.x, pav.pillar.y), ...pav.path.map(p => key(p.x, p.y))] : []),
     ...lotus.map(l => key(l.x, l.y)),
     ...baths.map(s => key(s.x, s.y)),
   ]);
@@ -194,7 +251,7 @@ function duckweedOf(lake, pav, lotus, baths) {
   const seeds = [];
   for (const [x, y] of [...lake].map(pos).sort((a, b) => hash(a[0], a[1], 64) - hash(b[0], b[1], 64))) {
     if (seeds.length >= WEED_PATCHES) break;
-    if (!open(x, y) || Math.hypot(x - pav.pillar.x, y - pav.pillar.y) < 3) continue;
+    if (!open(x, y) || (pav && Math.hypot(x - pav.pillar.x, y - pav.pillar.y) < 3)) continue;
     if (seeds.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 5)) continue;
     seeds.push([x, y]);
   }
@@ -215,17 +272,19 @@ function duckweedOf(lake, pav, lotus, baths) {
 const LANE_PTS = 12,
   MAX_LANES = 3;
 function duckLanes(lake, pav, lotus) {
-  const { pillar } = pav,
-    stones = new Set(pav.path.map(p => key(p.x, p.y))),
+  const pillar = pav && pav.pillar,
+    stones = new Set(pav ? pav.path.map(p => key(p.x, p.y)) : []),
     leaves = new Set(lotus.map(l => key(l.x, l.y)));
   const water = (x, y) => {
     const cx = Math.floor(x),
       cy = Math.floor(y);
-    if (Math.max(Math.abs(cx - pillar.x), Math.abs(cy - pillar.y)) <= 1) return false;
-    // nor right behind the pavilion on screen, where a duck would show between its roofs
-    const across = x - y - (pillar.x - pillar.y),
-      back = pillar.x + pillar.y + 1 - (x + y);
-    if (Math.abs(across) < 2.2 && back > 0 && back < 7) return false;
+    if (pillar) {
+      if (Math.max(Math.abs(cx - pillar.x), Math.abs(cy - pillar.y)) <= 1) return false;
+      // nor right behind the pavilion on screen, where a duck would show between its roofs
+      const across = x - y - (pillar.x - pillar.y),
+        back = pillar.x + pillar.y + 1 - (x + y);
+      if (Math.abs(across) < 2.2 && back > 0 && back < 7) return false;
+    }
     if (stones.has(key(cx, cy)) || leaves.has(key(cx, cy))) return false;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!lake.has(key(cx + a, cy + b))) return false;
     return true;

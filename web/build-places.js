@@ -19,6 +19,7 @@ import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
 import { IslandScenery } from './island-scenery.js';
+import { SceneryStamp } from './scenery-stamp.js';
 
 // (a key 'x,y' read as [x, y] without a split: GĐ4a Task 7)
 const cellOf = k => {
@@ -53,30 +54,14 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     MOUNTAINS = IslandScenery.of(ISLAND).mountains,
     PAVILIONS = IslandScenery.of(ISLAND).pavilions,
     WATER = new Set(),
-    FISH_PT = [REST.fish.x + 0.6, REST.fish.y + 0.5],
-    // the height of a mountain M's stone over a point: each cone as if it rose straight from its foot to its tip, and
-    // the rock of the gap the falls pour out of (none without a gap)
-    stoneH = (M, x, y) =>
-      Math.max(
-        0,
-        ...M.peaks.map(p => p.h * (1 - Math.hypot(x - p.x - 0.5, y - p.y - 0.5) / (1.12 * p.R))),
-        M.gap && Math.abs(x - M.gap.x) < 1.5 && Math.abs(y - M.gap.y) < 1 ? M.gap.z + 7 : 0,
-      );
+    FISH_PT = [REST.fish.x + 0.6, REST.fish.y + 0.5];
   for (const l of LAKES) for (const k of l.cells) WATER.add(k);
   for (const m of MOUNTAINS) for (const k of m.pool.cells) WATER.add(k);
   // (the cells the stone hides, DogLogic's hidden() for its `tall`, taken off the lawn first: a set, not every
-  // mountain cell tried at every lawn cell; the same cells, in the same order, GĐ4a Task 7)
-  const tall = MOUNTAINS.flatMap(M =>
-      [...M.cells].map(k => {
-        const [x, y] = cellOf(k);
-        return [x, y, Math.max(2, Math.ceil(stoneH(M, x + 0.5, y + 0.5) / TH))];
-      }),
-    ),
-    behind = new Set();
-  for (const [tx, ty, r] of tall)
-    for (let d = tx - ty - 1; d <= tx - ty + 1; d++)
-      for (let z = tx + ty - Math.floor(r); z < tx + ty; z++)
-        if ((z + d) % 2 === 0) behind.add((z + d) / 2 + ',' + (z - d) / 2);
+  // mountain cell tried at every lawn cell, GĐ4a Task 7; the stone's height over a cell is SceneryStamp.stoneH, the
+  // formula the mountain's stamp works out its shadow with, web/scenery-stamp.js)
+  const behind = new Set();
+  for (const M of MOUNTAINS) for (const k of SceneryStamp.shadowOf(M, TH)) behind.add(k);
   const DOG_ROAM = DogLogic.roamCells(new Set([...lawn].filter(k => !behind.has(k))), {
     W,
     H,
