@@ -23,8 +23,10 @@
 //                          (it reads the scenery's stamps at AT, not the build's grid): it runs on old documents only.
 //   LayoutShrink.OLD       { s, l: { lake, mountain } } IslandLand.SHIFT before Task 12 (how far the medium island's
 //                          lake and mountain stood moved on Task 1's land)
-//   LayoutShrink.seed(doc) the same doc, or a GĐ4a small or large island's lake at AT with no s given the medium
-//                          lake's anchor as s (below)
+//   LayoutShrink.seed(doc) the same doc, or a GĐ4a small or large island's lake at AT with no s (or the medium
+//                          lake's s but no a) given the medium lake's anchor as s and AT less it as a, its art offset
+//                          (below: its life worked out as the medium lake's, its picture hashed where it stands, as
+//                          GĐ4a drew it)
 //   LayoutShrink.AT        { s, l: { defId: [x, y] } } where Task 12's land had the five scenery pieces a blank island
 //                          kept (the lake, mountain, falls, pavilion's pillar and fishing chair), frozen as numbers:
 //                          IslandLand.SHIFT (s lake [-7, -7], mountain [7, 7]; l [3, 3], [-3, -3]) is gone since
@@ -227,9 +229,16 @@ const MEDIUM_LAKE = F([28, 17]);
 function seed(doc) {
   if (!doc || (doc.size !== 's' && doc.size !== 'l') || !Array.isArray(doc.items)) return doc;
   const [x, y] = AT[doc.size]['scenery.lake.l'],
-    old = it => it && it.d === 'scenery.lake.l' && it.x === x && it.y === y && it.s === undefined;
+    [mx, my] = MEDIUM_LAKE,
+    medium = s => Array.isArray(s) && s[0] === mx && s[1] === my,
+    old = it =>
+      it &&
+      it.d === 'scenery.lake.l' &&
+      it.x === x &&
+      it.y === y &&
+      (it.s === undefined || (medium(it.s) && it.a === undefined));
   if (!doc.items.some(old)) return doc;
-  return { ...doc, items: doc.items.map(it => (old(it) ? { ...it, s: [...MEDIUM_LAKE] } : it)) };
+  return { ...doc, items: doc.items.map(it => (old(it) ? { ...it, s: [mx, my], a: [x - mx, y - my] } : it)) };
 }
 
 export const LayoutShrink = { fix, seed, OLD, AT };

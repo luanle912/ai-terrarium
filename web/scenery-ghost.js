@@ -13,8 +13,9 @@
 //                     (def, season, light step, snow step, k): the last KEEP made are kept
 //   SceneryGhost.box(def)  [x0, y0, x1, y1] the sprite's box from the anchor's top corner (scene px)
 //   SceneryGhost.STATS  { painted }: how many times a land was painted (a test counts the pointer's moves paint none)
-// The lake's life (lotus, duckweed) is worked out at the definition's home (HOME: its place on the medium island), so
-// the picture is today's lake; it has no pavilion (its stones and pillar are the pavilion's own).
+// It is the definition's picture, not a given lake's: the lake's life (lotus, duckweed) is worked out at the
+// definition's home (HOME: its place on the medium island), with no pavilion (its stones and pillar are the
+// pavilion's own), and an item's s and a (its art offset) are not read.
 import { painter } from './island-art.js';
 import { drawLakeDecor, drawWater } from './island-art-lake.js';
 import { drawMountain, drawPool } from './island-art-mountain.js';

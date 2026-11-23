@@ -102,17 +102,22 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     const it = itemOf(s, id);
     if (it && Array.isArray(it.on) && !it.on.every(h => ids.includes(h))) return ALONE;
   }
-  const group = rides.length ? [...ids, ...rides] : ids;
+  const group = rides.length ? [...ids, ...rides] : ids,
+    many = ids.length > 1,
+    cands = [];
   for (const id of ids) {
     const it = itemOf(s, id),
       def = it && Catalog.get(it.d);
     if (!it || !def || it.at || def.layer === 'top') continue;
     const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 };
     if (rides.length) cand.rides = rides;
+    // (several: each one's own rules, then one flood for them all, the others off their old cells too: G9)
+    if (many) cand.group = true;
     const why = firstReject(s.fits(s.built, cand), group);
     if (why) return why;
+    cands.push(cand);
   }
-  return null;
+  return many && cands.length ? LayoutRules.reachGroup(s.built, cands, group) : null;
 }
 const NONE = Object.freeze([]);
 // what rides the lakes of ids (LayoutOps.riders), [] for none: once per press

@@ -167,6 +167,9 @@ function item(c, e, p) {
   c.opt(e, 'f', v => v === 0 || v === 1, p, 'is not 0 or 1');
   c.opt(e, 'c', v => Array.isArray(v) && v.length <= 4 && v.every(n => isInt(n) && n >= 0), p, 'is not colour indices');
   c.opt(e, 's', pair(cellIn), p, `is not a cell [x, y] within ±${CELL}`);
+  // a: a lake's art offset (GĐ4b Task 4: a GĐ4a small or large island's lake, LayoutShrink.seed)
+  c.opt(e, 'a', pair(cellIn), p, `is not a cell offset [x, y] within ±${CELL}`);
+  if ('a' in e) c.want(e.d === 'scenery.lake.l', p + '.a', 'only a lake has an art offset');
   c.opt(e, 'o', isObj, p, 'is not an object');
   c.opt(e, 'on', v => Array.isArray(v) && v.length >= 1 && v.every(isStr), p, 'is not a list of ids');
   c.opt(e, 'slot', v => isInt(v) && v >= 0, p, 'is not a slot number');

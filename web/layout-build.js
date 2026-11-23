@@ -15,7 +15,7 @@
 //   hidden  [{ id, d, cells, x, y, f }]: the document's event items whose event is off: not built, blocking nothing,
 //           their cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
 //   rev     { all, land, shell, items, nav }: the build's numbers, by part: land stays the same from build to build
-//           while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s and o) do, so a
+//           while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s, a and o) do, so a
 //           bake of the land (web/sky-render.js) keyed by it can be kept; shell likewise while the floors, the paths
 //           and the cover do (BuildShell.key: what of the shell goes into the island's bake; the walls and what hangs
 //           on them are nodes, not baked); every other part, and all, is new on every build.
@@ -116,8 +116,9 @@ const landKey = (size, items) =>
     .filter(p => BuildLand.LAND_DEFS.has(p.def.id))
     .map(({ it, def }) => {
       const s = it.s ? it.s[0] + ',' + it.s[1] : '',
+        a = it.a ? it.a[0] + ',' + it.a[1] : '',
         o = it.o ? JSON.stringify(it.o) : '';
-      return `|${def.id}@${it.x},${it.y},${it.f || 0},${s},${o},${it.hide ? 1 : 0}`;
+      return `|${def.id}@${it.x},${it.y},${it.f || 0},${s},${a},${o},${it.hide ? 1 : 0}`;
     })
     .join('');
 

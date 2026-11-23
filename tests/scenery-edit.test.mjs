@@ -252,6 +252,58 @@ if (isMainThread) {
     assert.deepEqual(open(s), [])
   })
 
+  test('G9 for a group (fix round 1): two desks moved together are one flood, both off their old cells: green, ' +
+    'one command', () => {
+    // a room four wide and seven deep; moved (0, +1) together. Each checked alone, with the other on its old cells,
+    // the far desk's seat was cut (review I2: a false red)
+    let doc = LayoutDefault.blank('m')
+    const W = 4, H = 7
+    doc = LayoutOps.paintFloor(doc, [X0, Y0, X0 + W, Y0 + H], { st: 'wood-light' })
+    doc = LayoutOps.drawWall(doc, `${X0},${Y0},n`, W, { k: 'wall', st: 'white' })
+    doc = LayoutOps.drawWall(doc, `${X0},${Y0 + H},n`, W, { k: 'wall', st: 'white' })
+    doc = LayoutOps.drawWall(doc, `${X0},${Y0},w`, H, { k: 'wall', st: 'white' })
+    doc = LayoutOps.drawWall(doc, `${X0 + W},${Y0},w`, H, { k: 'wall', st: 'white' })
+    doc = LayoutOps.addItem(doc, { d: 'door.plain', at: `${X0},${Y0},n` }).doc
+    for (const [x, y] of [[X0, Y0 + 1], [X0 + 2, Y0 + 3]]) doc = LayoutOps.addItem(doc, { d: 'desk', x, y }).doc
+    let s = stateOf(doc)
+    assert.deepEqual(open(s), [])
+    const ids = doc.items.filter(it => it.d === 'desk').map(it => it.id)
+    s = { ...s, sel: ids }
+    let floods = 0
+    const many = LayoutReach.ghostMany
+    LayoutReach.ghostMany = (...a) => (floods++, many(...a))
+    try {
+      s = drag(s, ids[0], [X0, Y0 + 1], [0, 1])
+    } finally {
+      LayoutReach.ghostMany = many
+    }
+    assert.equal(s.drag.ok, true, s.drag.why && s.drag.why.code)
+    assert.equal(floods, 1, 'one flood for the group')
+    s = reduce(s, { type: 'up' })
+    assert.equal(s.past.length, 1)
+    assert.deepEqual(open(s), [])
+  })
+
+  test('a GĐ4a small or large lake (seeded s and art offset a) draws as GĐ4a did; moved, its picture goes along', () => {
+    for (const z of ['s', 'l']) {
+      const doc = LayoutMigrate.up(oldBlank(z)).doc, L = item(doc, 'lake')
+      assert.deepEqual([L.s, L.a], [[28, 17], [L.x - 28, L.y - 17]], z)
+      assert.equal(LayoutBuild.build(doc, { own: true }).island.lakes[0].shift, undefined, z + ': hashed where it stands')
+      const moved = LayoutOps.moveItems(doc, ['lake'], 2, 1), M = item(moved, 'lake')
+      assert.deepEqual([M.s, M.a], [L.s, L.a], z + ': kept')
+      assert.deepEqual(LayoutBuild.build(moved, { own: true }).island.lakes[0].shift, [-2, -1], z)
+      assert.deepEqual(LayoutMigrate.up(moved).doc.items.find(it => it.id === 'lake'), M, z + ': seeded once')
+    }
+  })
+
+  test('the art offset a: a whole-cell pair on a lake only (the schema)', () => {
+    const { LayoutSchema } = loadWeb('layout-schema')
+    const d = LayoutDefault.make(), with_ = (id, a) => ({ ...d, items: d.items.map(it => (it.id === id ? { ...it, a } : it)) })
+    assert.equal(LayoutSchema.clean(with_('lake', [3, 3])).ok, true)
+    assert.equal(LayoutSchema.clean(with_('lake', [0.5, 3])).ok, false)
+    assert.equal(LayoutSchema.clean(with_('desk.0', [3, 3])).ok, false)
+  })
+
   test('120 pointer moves dragging the lake: no water painted, no build, a flood only when the hovered cell changes',
     () => {
       const { SceneryGhost } = loadWeb('scenery-ghost')

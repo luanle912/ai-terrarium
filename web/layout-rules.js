@@ -7,6 +7,7 @@
 //   LayoutRules.fits(built, cand)  Issue[]: the rules of one item's own place only (no build), for the
 //                     ghost under the mouse while dragging: cand = { id?, d, x, y, f, on, slot, rides? } (id: an item
 //                     of the build being moved, left out of what it is checked against, with what rides it, rides;
+//                     group: one of a group moved together, whose flood the group asks once, reachGroup below;
 //                     none: a new item, counted against the limits); the item's shell rules too (a hung piece, the
 //                     stairs: layout-rules-shell.js) and, with nothing else against it, reach.cut when it would leave a
 //                     seat, a door or the restroom (its own seat too) out of reach, a moved one off its old cells
@@ -664,7 +665,7 @@ function fits(built, cand) {
   // a piece, new or moved (with what rides it, cand.rides, off its old cells), that would leave its own seat, or a
   // seat, a door or the restroom, out of reach: what check() says after the click, said by the ghost (G9; one flood,
   // the ghost asks once per hovered cell)
-  if (!cand.on && Number.isInteger(cand.x) && !out.some(q => q.cls === 'reject')) {
+  if (!cand.on && !cand.group && Number.isInteger(cand.x) && !out.some(q => q.cls === 'reject')) {
     const cut = LayoutReach.ghost(built, it, def, id === null ? null : movedIds(id, cand.rides));
     if (cut.length) out.push(issue('reach.cut', id, cut));
   }
@@ -672,5 +673,16 @@ function fits(built, cand) {
 }
 // The local rules of one stroke of a shell tool while it is dragged (web/layout-rules-shell.js).
 const fitsShell = (built, cand) => LayoutRulesShell.fitsShell(built, cand, issue);
+// A group moved together (G9, GĐ4b Task 4 fix round): cands [{ id, d, x, y, f }] each where it would stand, ids every
+// item moving (the group, what rides it); reach.cut of the one flood (LayoutReach.ghostMany), else null.
+function reachGroup(built, cands, ids) {
+  const list = [];
+  for (const c of cands) {
+    const def = Catalog.get(c.d);
+    if (def && Number.isInteger(c.x)) list.push({ it: { ...c }, def });
+  }
+  const cut = LayoutReach.ghostMany(built, list, ids);
+  return cut.length ? issue('reach.cut', cands[0].id ?? null, cut) : null;
+}
 
-export const LayoutRules = { check, fits, fitsShell, counts, RULES, ENTRIES };
+export const LayoutRules = { check, fits, fitsShell, reachGroup, counts, RULES, ENTRIES };

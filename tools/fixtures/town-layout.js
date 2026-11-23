@@ -320,8 +320,11 @@ function landItems(size) {
   const at = LayoutShrink.AT[size],
     kept = id => {
       const it = def.items.find(q => q.id === id);
-      // (the lake with the medium lake's shape tile, as LayoutShrink.seed gives a GĐ4a one: its life drawn as then)
-      return { ...it, x: at[it.d][0], y: at[it.d][1], ...(it.d === 'scenery.lake.l' ? { s: [it.x, it.y] } : {}) };
+      // (the lake with the medium lake's shape tile, and its art offset, as LayoutShrink.seed gives a GĐ4a
+      // one: its life and picture drawn as then)
+      const [x, y] = at[it.d],
+        lake = it.d === 'scenery.lake.l' ? { s: [it.x, it.y], a: [x - it.x, y - it.y] } : {};
+      return { ...it, x, y, ...lake };
     },
     mountain = kept('mountain'),
     igloo = def.items.find(it => it.id === 'igloo');

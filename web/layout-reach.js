@@ -33,6 +33,8 @@
 //                                       stand now are free first (a cell nothing else takes, on a floor or the land),
 //                                       and their own targets (a moved desk's seats) are not compared. One flood per
 //                                       call: the ghost asks it when the hovered cell changes, never per mouse move
+//   LayoutReach.ghostMany(built, list, ids)  the same for a group moved together (list [{ it, def }] each where it
+//                                       would stand): one flood, every new cell taken, every old one of ids free
 import { BuildGrid } from './build-grid.js';
 import { Catalog } from './catalog.js';
 import { BuildSpots } from './build-spots.js';
@@ -258,18 +260,20 @@ function freed(built, ids) {
   for (const i of at) own[i] = 0;
   return open;
 }
-function ghost(built, it, def, ids = null) {
-  const cells = solidOf(def, !!it.f),
-    seats = def.seats && def.seats.length ? BuildSpots.seats([{ it, def }]) : [];
-  if (!cells.length && !seats.length) return [];
-  const g = built.grid,
-    base = cached(built);
-  let block = null;
-  if (cells.length) {
-    block = new Uint8Array(g.w * g.h);
-    solidInto(g, block, it, def, 1);
+const ghost = (built, it, def, ids = null) => ghostMany(built, [{ it, def }], ids);
+// A group of pieces at once (list [{ it, def }] where each would stand; ids every item being moved, what rides and
+// stands on them too): their old cells free, all their new ones taken, their own targets left out, one flood.
+function ghostMany(built, list, ids = null) {
+  const g = built.grid;
+  let block = null,
+    seats = [];
+  for (const { it, def } of list) {
+    if (solidOf(def, !!it.f).length) solidInto(g, (block ??= new Uint8Array(g.w * g.h)), it, def, 1);
+    if (def.seats && def.seats.length) seats = seats.concat(BuildSpots.seats([{ it, def }]));
   }
-  const moved = !!ids && ids.length > 0,
+  if (!block && !seats.length) return [];
+  const base = cached(built),
+    moved = !!ids && ids.length > 0,
     now = block || moved ? of(built, block, moved ? freed(built, ids) : null) : base,
     out = [];
   if (block || moved)
@@ -280,4 +284,4 @@ function ghost(built, it, def, ids = null) {
   return out;
 }
 
-export const LayoutReach = { of, ok, seeds, cached, ghost };
+export const LayoutReach = { of, ok, seeds, cached, ghost, ghostMany };
