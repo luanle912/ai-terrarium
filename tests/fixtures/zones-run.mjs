@@ -188,6 +188,35 @@ const CASES = {
       })
     },
   },
+  // Fix round 1 (I1): the default with p1, p2, p3 on its first three work zones, people seated in them; then the same
+  // desks (ids kept) under rotated projects: each moves to a free desk of their own project's zone. With no free desk
+  // there (the other desks taken out), each stays where they sit.
+  rotate: {
+    before: () => {},
+    at(o) {
+      const LS = loadWeb('layout-sync').LayoutSync, D = loadWeb('layout-default').LayoutDefault
+      const seeds = [[0, 0], [11, 0], [0, 8]]
+      const withZones = (doc, names) => ({ ...doc, zones: seeds.map((cell, i) => ({ cell, project: names[i] })) })
+      LS.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
+      LS.use(o, withZones(D.make(), ['p1', 'p2', 'p3']), 1)
+      const ppl = ['p1', 'p2', 'p3'].map(deptKey => o.addAgent({ deptKey, seated: true }))
+      const where = () => ppl.map(a => {
+        const B = SL().built(), k = o.deskIx(a)
+        return [a.dept, k >= 0 ? (B.zones[B.desks[k].zone]?.project ?? null) : null, a.deskId]
+      })
+      out.rotateBefore = where()
+      LS.use(o, withZones(D.make(), ['p2', 'p3', 'p1']), 2)
+      out.rotate = where()
+      // back to p1, p2, p3, then rotated again with only the three desks they hold: none free in their zones
+      LS.use(o, withZones(D.make(), ['p1', 'p2', 'p3']), 3)
+      out.backAgain = where()
+      const held = new Set(ppl.map(a => a.deskId)), only = D.make()
+      only.items = only.items.filter(it => it.d !== 'desk' || held.has(it.id))
+      LS.use(o, withZones(only, ['p2', 'p3', 'p1']), 4)
+      out.noFree = where()
+      out.noFreeHeld = ppl.every(a => held.has(a.deskId))
+    },
+  },
   // colOwners and freeDeskFor with no work zone at all, then with five
   counts: {
     before: () => use(noDesks()),

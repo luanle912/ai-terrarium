@@ -145,8 +145,10 @@ mixin(
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
     //           desk in the zone it was in, else by the usual rule, else stands and works (standGoal); those who stood
-    //           take a free desk too, after them. A sub-agent goes with its parent. Whoever sits or sleeps at a desk
-    //           kept is put where it now stands; one whose desk changed gets up and walks to the new one.
+    //           take a free desk too, after them. One whose kept desk is in a zone the document gives another project
+    //           takes a free desk in a zone of their own project, if there is one (GĐ3 Task 15). A sub-agent goes
+    //           with its parent. Whoever sits or sleeps at a desk kept is put where it now stands; one whose desk
+    //           changed gets up and walks to the new one.
     //   spots   kept by key (a.spotKey); whoever was at a spot that is gone lets go of it and, not all in the same
     //           frame (LookChange.stagger, a.hold seconds), goes on to another; one on the way picks again at once.
     //   cells   someone on a cell nobody may stand on now is put on the nearest one; a walk across a cell whose walking
@@ -174,6 +176,18 @@ mixin(
         if (a.deskId != null || i >= 0) moved.add(a);
         a.desk = i;
         a.deskId = i >= 0 ? K.desks[i] : null;
+      }
+      // someone whose kept desk now stands in a zone the document gives another project moves to a free desk in a
+      // zone of their own project, when there is one (else they stay: nobody is shuffled for nothing)
+      for (const a of live) {
+        if (a.parent || a.leaving || a.desk < 0 || moved.has(a)) continue;
+        const p = this.zoneProject(DESKS[a.desk].zone);
+        if (p == null || p === a.dept) continue;
+        const i = this.freeDeskFor(a.dept);
+        if (i < 0 || this.zoneProject(DESKS[i].zone) !== a.dept) continue;
+        a.desk = i;
+        a.deskId = K.desks[i];
+        moved.add(a);
       }
       for (const a of live) {
         if (a.leaving && !a.parent && a.desk < 0) a.deskId = null;

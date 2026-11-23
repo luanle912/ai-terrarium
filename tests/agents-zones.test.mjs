@@ -17,7 +17,7 @@ delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // people at the start (seated, the sim's), and how many steps (the stand case runs 600 frames past its step 101)
 const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0],
-  readopt: [0] }
+  readopt: [0], rotate: [0] }
 const results = Object.fromEntries(Object.entries(SETUP).map(([kase, [agents, steps]]) => [kase, (async () => {
   const scene = { at: AT, agents, seed: SEED, sleigh: false, ...(steps ? { steps } : {}) }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
@@ -153,4 +153,17 @@ test('a new layout adopted under seated people: each takes a desk in their proje
   async () => {
     const r = await results.readopt
     assert.deepEqual(r.readopt, [['p3', 'p3'], ['p2', 'p2'], ['p1', 'p1']])
+  })
+
+test('I1: a kept desk in a zone now given another project: moved to a free desk of their own; none free, stay',
+  async () => {
+    const r = await results.rotate
+    const zones = list => list.map(([dept, project]) => [dept, project])
+    assert.deepEqual(zones(r.rotateBefore), [['p1', 'p1'], ['p2', 'p2'], ['p3', 'p3']])
+    assert.deepEqual(zones(r.rotate), [['p1', 'p1'], ['p2', 'p2'], ['p3', 'p3']], 'each moved to their project')
+    assert.notDeepEqual(r.rotate.map(p => p[2]), r.rotateBefore.map(p => p[2]), 'to other desks')
+    assert.deepEqual(zones(r.backAgain), [['p1', 'p1'], ['p2', 'p2'], ['p3', 'p3']])
+    // no free desk in their own zone: nobody shuffled
+    assert.deepEqual(r.noFree.map(p => p[2]), r.backAgain.map(p => p[2]))
+    assert.equal(r.noFreeHeld, true)
   })
