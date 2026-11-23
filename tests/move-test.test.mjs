@@ -294,27 +294,31 @@ function lowDraw(kind) {
 // stones and lotus; the mountain and the pool at its foot) under every look; the layers the water and the pool are
 // painted on (their putImageData, by a hash of their pixels) compared too. Moved, with its shape tile kept (s: the
 // lake's life is worked out there, spec §3.3), the same calls (+16, +24) px along.
-const MIDDLE = { lake: ['scenery.lake.l', -2, -6], mountain: ['scenery.mountain.l', -4, -8] }
+// (every definition of the kind, one after the other: the small ones since GĐ4b Task 7)
+const MIDDLE = { 'scenery.lake.l': [-2, -6], 'scenery.mountain.l': [-4, -8], 'scenery.lake.s': [1, -3],
+  'scenery.mountain.s': [0, -4] }
 function sceneryDraw(kind) {
-  const [d, x, y] = MIDDLE[kind]
   const go = (moved, shift) => {
-    const doc = LayoutDefault.blank('l')
-    doc.items.push(moved ? { id: 'sc', d, x: x + 2, y: y + 1, s: [x, y] } : { id: 'sc', d, x, y })
-    const b = LayoutBuild.build(doc, { own: true })
-    assert.deepEqual(b.issues, [], kind + ' built')
     const ctx = recorder()
     ctx.origin(...shift)
     sprites = []
-    for (const env of ENVS) {
-      const { P, C, look } = bakeTools(b.frame, env), pt = painter(ctx, P), I = b.island
-      if (kind === 'lake') {
-        drawWater(pt, P, C, I, b.frame, look.frozen)
-        drawLakeDecor(pt, P, C, I, look.frozen)
-      } else
-        for (const m of I.mountains) {
-          drawMountain(pt, P, C, m, env.snow)
-          drawPool(pt, P, C, m, look.frozen)
-        }
+    for (const d of DEFS[kind]) {
+      const [x, y] = MIDDLE[d]
+      const doc = LayoutDefault.blank('l')
+      doc.items.push(moved ? { id: 'sc', d, x: x + 2, y: y + 1, s: [x, y] } : { id: 'sc', d, x, y })
+      const b = LayoutBuild.build(doc, { own: true })
+      assert.deepEqual(b.issues, [], d + ' built')
+      for (const env of ENVS) {
+        const { P, C, look } = bakeTools(b.frame, env), pt = painter(ctx, P), I = b.island
+        if (kind === 'lake') {
+          drawWater(pt, P, C, I, b.frame, look.frozen)
+          drawLakeDecor(pt, P, C, I, look.frozen)
+        } else
+          for (const m of I.mountains) {
+            drawMountain(pt, P, C, m, env.snow)
+            drawPool(pt, P, C, m, look.frozen)
+          }
+      }
     }
     // (the layers' own pixels: where they are stamped is in ops)
     return { ops: ctx.ops, layers: sprites.map(cv => cv.ctx.ops.filter(o => o.startsWith('putImageData')).join(';')) }

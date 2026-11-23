@@ -608,7 +608,7 @@ function maskCanvas() {
   return cv
 }
 
-test('the cards of the lake, the mountain, the pavilion and the fishing chair: each at least 200 px painted', () => {
+test('the cards of the lakes and mountains (both sizes), the pavilion, the fishing chair: >= 200 px each', () => {
   const { EditThumb } = loadWeb('edit-thumb')
   const had = { document: globalThis.document, dpr: globalThis.devicePixelRatio, window: globalThis.window }
   const made = []
@@ -617,7 +617,8 @@ test('the cards of the lake, the mountain, the pavilion and the fishing chair: e
   globalThis.devicePixelRatio = 1
   try {
     const host = { look: 'gd4b-t4-' + Date.now(), env: { season: 'summer' } }
-    for (const id of ['scenery.lake.l', 'scenery.mountain.l', 'pavilion', 'fishing-chair']) {
+    for (const id of ['scenery.lake.l', 'scenery.mountain.l', 'scenery.lake.s', 'scenery.mountain.s', 'pavilion',
+      'fishing-chair']) {
       const n = made.length
       assert.ok(EditThumb.of(host, Catalog.get(id)), id + ': a picture')
       // the card: the first canvas made for it that is the card's size

@@ -43,6 +43,8 @@ const stamped = def => (K, inst, t, st) =>
   SceneryGhost.paint(K.ctx, K.PG, K.C, Catalog.get(def), { frozen: frozenIn(st), snow: st.snow || 0 });
 ItemPaint.register('scenery.lake.l', stamped('scenery.lake.l'));
 ItemPaint.register('scenery.mountain.l', stamped('scenery.mountain.l'));
+ItemPaint.register('scenery.lake.s', stamped('scenery.lake.s'));
+ItemPaint.register('scenery.mountain.s', stamped('scenery.mountain.s'));
 // the falls as drawLife pours one, at the item's own cell (GĐ4b Task 5: any falls, placed, moved or a ghost under the
 // mouse); frozen, its column of ice as drawIceFalls stands it
 ItemPaint.register('scenery.falls', (K, inst, t, st) => {

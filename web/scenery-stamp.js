@@ -1,9 +1,10 @@
 // The big scenery's stamps (docs/plans/2026-11-24-island-builder-gd4b-plan.md, "Tên mới chốt", Q1, Q7): each lake's
 // and mountain's shape, the same data wherever its item stands. scenery.lake.l and scenery.mountain.l are cut once
 // from the medium island (IslandLand.landOf('m')), relative to their anchor (the corner of the box round their cells,
-// the item's x, y). A lake's life (its stepping stones, lotus, duckweed, the ducks' lanes) is worked out again for
-// each lake from its own water, pavilion, falls and fishing chair, in the frame of its shape tile `s` (spec §3.3), so
-// a lake moved with its `s` kept looks the same. A mountain carries a shadow (Q1): the cells behind its peaks that its
+// the item's x, y); scenery.lake.s and scenery.mountain.s are worked out from data (GĐ4b Task 7, Q9: below). A lake's
+// life (its stepping stones, lotus, duckweed, the ducks' lanes) is worked out again for each lake from its own water,
+// pavilion, falls and fishing chair, in the frame of its shape tile `s` (spec §3.3), so a lake moved with its `s`
+// kept looks the same. A mountain carries a shadow (Q1): the cells behind its peaks that its
 // picture covers on screen, where nothing may stand (worked out with stoneH, the one formula build-places.js uses for
 // the dogs too). Pure: no DOM, no canvas, no React; the server can load it.
 //   SceneryStamp.of(defId)  the definition's stamp, made once and frozen; null for a definition without one
@@ -33,9 +34,9 @@
 //   SceneryStamp.shadowOf(M, row = 8)  the cells (Set 'x,y') behind M's cells that its stone hides: up to as many
 //                                 diagonal rows behind a cell as the stone over it rises (row px a row, at least two),
 //                                 one column either side
-import { key, pos } from './island-grid.js';
+import { key, pos, N4 } from './island-grid.js';
 import { IslandLand } from './island-land.js';
-import { stonesOf, lifeOf } from './island-lake.js';
+import { stonesOf, lifeOf, bathsOf, smoothLake, LAKE, LIP } from './island-lake.js';
 
 // a lake's options (spec §2 `o`): all on unless the item says otherwise
 const ON = Object.freeze({ ducks: true, fish: true, weed: true, lotus: true });
@@ -86,6 +87,68 @@ const boxOf = list => {
   return [w, h];
 };
 
+// The small ones (GĐ4b Q9), worked out from data rather than cut from an island:
+// the small lake: lakeOf's own superellipse (web/island-lake.js LAKE) with its back, ru and rv times SMALL, on a
+// make-believe land, a corner of lawn whose point is the bottom one, so it is cut at the point as the large lake is
+// at the medium island's (and the water runs to the shore there, LIP, where a falls may pour); its rim rounded off by
+// smoothLake, its baths at its north tip (bathsOf): about 40 cells, 7 x 7
+const SMALL = 0.55;
+function smallLake() {
+  const land = new Set(),
+    n = 12;
+  for (let y = -n; y <= 0; y++) for (let x = -n; x <= 0; x++) land.add(key(x, y));
+  // (u down the screen from the corner's point, v across it, as lakeOf's uv)
+  const uv = (x, y) => [x + y - 1, x - y],
+    wettable = (x, y) =>
+      land.has(key(x, y)) && (uv(x, y)[0] >= -LIP || N4.every(([a, b]) => land.has(key(x + a, y + b))));
+  const lake = new Set();
+  for (const k of land) {
+    const [x, y] = pos(k),
+      [u, v] = uv(x, y);
+    const q =
+      Math.abs((u + LAKE.back * SMALL) / (LAKE.ru * SMALL)) ** LAKE.p + Math.abs(v / (LAKE.rv * SMALL)) ** LAKE.p;
+    if (q <= 1 && wettable(x, y)) lake.add(k);
+  }
+  smoothLake(lake, wettable);
+  const list = [...lake].map(pos).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
+    x0 = Math.min(...list.map(c => c[0])),
+    y0 = Math.min(...list.map(c => c[1])),
+    cells = list.map(([x, y]) => [x - x0, y - y0]),
+    [w, h] = boxOf(cells);
+  return { kind: 'lake', w, h, cells, baths: bathsOf(lake, land, uv).map(b => [b.x - x0, b.y - y0]) };
+}
+// the small mountain: one peak (SMALL_PEAK, relative to the anchor), no falls (gap null), no pool. Its mask is the
+// peak's foot (the cells within R of its middle) and the cells of its shadow inside its 7 x 7 box (the rock behind
+// the peak out to the mask's edge); its shadow what the stone hides beyond that.
+const SMALL_PEAK = Object.freeze({ dx: 3, dy: 3, h: 64, R: 3.6, main: true }),
+  SMALL_BOX = 7;
+function smallMountain() {
+  const p = SMALL_PEAK,
+    peaks = [{ x: p.dx, y: p.dy, h: p.h, R: p.R, main: p.main }],
+    inBox = (x, y) => x >= 0 && y >= 0 && x < SMALL_BOX && y < SMALL_BOX,
+    mask = new Set();
+  for (let y = 0; y < SMALL_BOX; y++)
+    for (let x = 0; x < SMALL_BOX; x++) if (Math.hypot(x - p.dx, y - p.dy) <= p.R) mask.add(key(x, y));
+  for (const k of shadowOf({ cells: new Set(mask), peaks, gap: null })) if (inBox(...pos(k))) mask.add(k);
+  const shadow = [];
+  for (const k of shadowOf({ cells: mask, peaks, gap: null })) if (!mask.has(k)) shadow.push(pos(k));
+  const cells = [...mask].map(pos).sort((a, b) => a[1] - b[1] || a[0] - b[0]),
+    [w, h] = boxOf(cells);
+  return {
+    kind: 'mountain',
+    w,
+    h,
+    cells,
+    peaks: [{ ...p }],
+    gap: null,
+    pool: [],
+    rim: [],
+    shadow,
+    walkable: [],
+    clear: shadow.map(c => [...c]),
+  };
+}
+
 const MAKERS = {
   'scenery.lake.l'() {
     const L = IslandLand.landOf('m').lakes[0],
@@ -118,6 +181,8 @@ const MAKERS = {
       ),
     };
   },
+  'scenery.lake.s': smallLake,
+  'scenery.mountain.s': smallMountain,
 };
 
 function make(defId) {

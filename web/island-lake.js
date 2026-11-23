@@ -10,10 +10,10 @@ import { key, pos, N4, hash } from './island-grid.js';
 // dx - dy across it (16 px a unit). A rounded superellipse of power p, its middle `back` units up from the bottom point
 // (u = 2R), ru down and rv across, so it reaches into the point and reads wider than tall on screen. About twice the
 // first island's lake (60 tiles).
-const LAKE = { back: 11, ru: 11, rv: 9.5, p: 2.4 };
+export const LAKE = { back: 11, ru: 11, rv: 9.5, p: 2.4 };
 // Water may run right up to the shore only this close to the bottom point (in u), where it spills over as the main
 // waterfall; everywhere else a bank of lawn rings it.
-const LIP = 3;
+export const LIP = 3;
 
 export function lakeOf({ cells, shape, free }) {
   const { cx, cy, R } = shape,
@@ -35,19 +35,7 @@ export function lakeOf({ cells, shape, free }) {
     .map(pos)
     .filter(([x, y]) => !cells.has(key(x, y + 1)))
     .sort((a, b) => uv(...b)[0] - uv(...a)[0] || Math.abs(uv(...a)[1]) - Math.abs(uv(...b)[1]))[0];
-  // Agents bathe at the north tip of the lake, where the garden path arrives from the north: the northmost lake tile
-  // with plain lawn north of it (the middlemost across the screen), and the lake tile beside it.
-  const bank = (x, y) => cells.has(key(x, y)) && !lake.has(key(x, y));
-  const [bx, by] = [...lake]
-    .map(pos)
-    .filter(([x, y]) => bank(x, y - 1))
-    .sort((a, b) => a[1] - b[1] || Math.abs(uv(...a)[1]) - Math.abs(uv(...b)[1]) || a[0] - b[0])[0];
-  const next = [
-    [bx, by + 1],
-    [bx + 1, by],
-    [bx - 1, by],
-  ].find(([x, y]) => lake.has(key(x, y)));
-  const pond = { cells: lake, spots: [{ x: bx, y: by }, ...(next ? [{ x: next[0], y: next[1] }] : [])] };
+  const pond = { cells: lake, spots: bathsOf(lake, cells, uv) };
   const pavilion = pavilionOf(lake, pond.spots);
   const rest = restOf(lake, cells, pavilion, free);
   const { lotus, duckweed, lanes } = lifeOf({
@@ -69,9 +57,25 @@ export function lakeOf({ cells, shape, free }) {
   };
 }
 
+// Agents bathe at the north tip of the lake, where the garden path arrives from the north: the northmost lake tile
+// with plain lawn north of it (the middlemost across the screen, by uv's v), and the lake tile beside it.
+export function bathsOf(lake, cells, uv) {
+  const bank = (x, y) => cells.has(key(x, y)) && !lake.has(key(x, y));
+  const [bx, by] = [...lake]
+    .map(pos)
+    .filter(([x, y]) => bank(x, y - 1))
+    .sort((a, b) => a[1] - b[1] || Math.abs(uv(...a)[1]) - Math.abs(uv(...b)[1]) || a[0] - b[0])[0];
+  const next = [
+    [bx, by + 1],
+    [bx + 1, by],
+    [bx - 1, by],
+  ].find(([x, y]) => lake.has(key(x, y)));
+  return [{ x: bx, y: by }, ...(next ? [{ x: next[0], y: next[1] }] : [])];
+}
+
 // Round off the lake's rim the way the shore is kept free of one-tile bumps: a water tile with at most one water
 // neighbour (a spur) dries up and a free tile with three or more (a notch) fills in, until nothing changes.
-function smoothLake(lake, wettable) {
+export function smoothLake(lake, wettable) {
   const wet = (x, y) => N4.filter(([a, b]) => lake.has(key(x + a, y + b))).length;
   for (let changed = true; changed; ) {
     changed = false;

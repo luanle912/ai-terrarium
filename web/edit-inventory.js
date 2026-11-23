@@ -58,6 +58,8 @@ const NOTE = {
   // lake's water whose +y side is the sea (layout-rules-scenery.js falls.shore)
   'scenery.lake.l': () => tr('build.place.lake'),
   'scenery.mountain.l': () => tr('build.place.mountain'),
+  'scenery.lake.s': () => tr('build.place.lake'),
+  'scenery.mountain.s': () => tr('build.place.mountain'),
   'scenery.falls': () => tr('build.place.falls'),
   // a pavilion on a lake's open water with a line of stones to the bank, one a lake; a fishing chair is a place to
   // fish only while it faces a lake's water (GĐ4b Q7, Q8)

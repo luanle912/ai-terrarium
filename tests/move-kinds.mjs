@@ -14,7 +14,8 @@ export const FAILS = {}
 // kit since GĐ2 Task 6 (fix round 1): the furniture kit's pieces the game never stood anywhere and the new tables,
 // drawn by their painters (web/office-draw-paint.js); the move test places one of each on the lawn.
 // lake, mountain since GĐ4b Task 4: drawn from their stamps (web/scenery-stamp.js) wherever their item stands, the
-// lake's life from its shape tile s; the move test moves one alone in the middle of the large island.
+// lake's life from its shape tile s; the move test moves one alone in the middle of the large island (each size:
+// the small ones since GĐ4b Task 7).
 // falls since GĐ4b Task 5: poured by the island's life wherever its item stands on a lake's lip over the sea, its
 // sheet's length from its shape tile's lip; the move test moves one along the large island's south-west shore.
 // pavilion, fishing-chair since GĐ4b Task 6: the pavilion is the bake's sprite on its pillar's cell (its stones the
@@ -35,8 +36,8 @@ export const DEFS = {
   bush: ['bush'],
   rock: ['rock'],
   mushroom: ['mushroom'],
-  lake: ['scenery.lake.l'],
-  mountain: ['scenery.mountain.l'],
+  lake: ['scenery.lake.l', 'scenery.lake.s'],
+  mountain: ['scenery.mountain.l', 'scenery.mountain.s'],
   falls: ['scenery.falls'],
   pavilion: ['pavilion'],
   'fishing-chair': ['fishing-chair'],

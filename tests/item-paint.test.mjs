@@ -68,7 +68,7 @@ function draw(id, inst, scene, ox = 320, oy = 320) {
 
 test('every placeable definition has a painter, but the ones listed with why', () => {
   const ids = PLACEABLE.map(d => d.id)
-  assert.equal(ids.length, 69, 'placeable count (update when adding defs)')
+  assert.equal(ids.length, 71, 'placeable count (update when adding defs; the small lake and mountain: GĐ4b Task 7)')
   assert.deepEqual(ItemPaint.missing(ids).sort(), Object.keys(UNREGISTERED).sort())
   for (const id of Object.keys(UNREGISTERED)) assert.ok(Catalog.get(id), id + ' is a definition')
 })

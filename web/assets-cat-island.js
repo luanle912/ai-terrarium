@@ -16,6 +16,9 @@ import { SeasonLogic } from './season-logic.js';
 import { paintFarIsland } from './sky-mist.js';
 import { Paint } from './paint.js';
 import { ISLAND, PG } from './office-scene.js';
+import { SceneryGhost } from './scenery-ghost.js';
+import { Catalog } from './catalog.js';
+import './catalog-scenery.js';
 
 const { axis } = AssetsStage;
 const ALL = ['light', 'season', 'snow', 'event'];
@@ -77,6 +80,36 @@ const WATERFALL = islandCard(
     { file: 'web/island-life-water.js', fn: 'drawMist' },
   ],
   { def: 'scenery.falls' },
+);
+
+// The small lake and the small mountain (GĐ4b Task 7, plan Q9): no island holds them today, so not scene cards: each
+// is its definition's stamp on a small land of its own, drawn by the bake's own functions (web/scenery-ghost.js), as
+// the builder's card and ghost show it
+const smallCard = (key, name, def, source) => ({
+  id: 'island.' + key,
+  cat: 'island',
+  def,
+  name,
+  tags: [],
+  when: { always: true },
+  where: def === 'scenery.lake.s' ? 'lake' : 'lawn',
+  source,
+  // (event: the island's colours follow the event's tone, sky-island.js bakeTools)
+  uses: ALL,
+  draw(ctx, view) {
+    const s = AssetsStage.stage(ctx, view);
+    SceneryGhost.paint(ctx, s.PG, s.C, Catalog.get(def), { frozen: s.look.frozen, snow: view.env.snow || 0 });
+  },
+});
+const LAKE_SMALL = smallCard('lake-small', () => tr('assets.item.island.lake-small'), 'scenery.lake.s', [
+  { file: 'web/island-art-lake.js', fn: 'drawWater' },
+  { file: 'web/island-art-lake.js', fn: 'drawLakeDecor' },
+]);
+const MOUNTAIN_SMALL = smallCard(
+  'mountain-small',
+  () => tr('assets.item.island.mountain-small'),
+  'scenery.mountain.s',
+  [{ file: 'web/island-art-mountain.js', fn: 'drawMountain' }],
 );
 
 // The rainbow over the main fall once the rain has stopped (web/island-life.js), at its fullest: by day only, as
@@ -247,4 +280,17 @@ const FAR = {
   },
 };
 
-export const ISLAND_SKY = [SHORE, UNDERSIDE, MOUNTAIN, LAKE, WATERFALL, RAINBOW, FALL, SKY, WEATHER, FAR];
+export const ISLAND_SKY = [
+  SHORE,
+  UNDERSIDE,
+  MOUNTAIN,
+  LAKE,
+  LAKE_SMALL,
+  MOUNTAIN_SMALL,
+  WATERFALL,
+  RAINBOW,
+  FALL,
+  SKY,
+  WEATHER,
+  FAR,
+];

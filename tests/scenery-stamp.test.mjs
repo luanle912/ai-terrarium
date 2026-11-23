@@ -174,7 +174,7 @@ test('the stamps and what lakeAt and mountainAt give are frozen', () => {
 })
 
 test('timing: a stamp cold <= 2 ms, lakeAt cold <= 3 ms (median of 9), a kept one <= 0.05 ms', () => {
-  for (const d of [LAKE.id, MOUNTAIN.id]) {
+  for (const d of [LAKE.id, MOUNTAIN.id, 'scenery.lake.s', 'scenery.mountain.s']) {
     SceneryStamp.make(d)
     const t = []
     for (let i = 0; i < 9; i++) {
@@ -200,3 +200,87 @@ test('timing: a stamp cold <= 2 ms, lakeAt cold <= 3 ms (median of 9), a kept on
   const each = (performance.now() - t0) / N
   assert.ok(each <= 0.05, `lakeAt kept: ${each.toFixed(4)} ms`)
 })
+
+// GĐ4b Task 7 (plan Q9): the small lake and the small mountain, their stamps worked out from data (lakeOf's shape at
+// 0.55 on a make-believe land; one peak 64 px tall), made once and frozen; their masks the definitions' exactly.
+const LAKE_S = Catalog.get('scenery.lake.s'),
+  MOUNTAIN_S = Catalog.get('scenery.mountain.s')
+const sorted = list => list.map(([x, y]) => key(x, y)).sort()
+
+test('the small lake\'s stamp: its definition\'s mask exactly, about 40 cells, its baths on its water at its north tip',
+  () => {
+    const S = SceneryStamp.of(LAKE_S.id)
+    assert.equal(S, SceneryStamp.of(LAKE_S.id), 'made once')
+    assert.ok(Object.isFrozen(S) && Object.isFrozen(S.cells) && Object.isFrozen(S.cells[0]), 'frozen')
+    assert.throws(() => S.cells.push([0, 0]))
+    assert.deepEqual(sorted(S.cells), sorted(Catalog.footprint(LAKE_S).cells))
+    assert.deepEqual([S.kind, S.w, S.h], ['lake', ...LAKE_S.size])
+    assert.ok(S.cells.length >= 35 && S.cells.length <= 45, S.cells.length + ' cells')
+    // every cell of its box: water exactly where the mask says so (exhaustive)
+    const water = new Set(S.cells.map(([x, y]) => key(x, y)))
+    for (let y = 0; y < S.h; y++)
+      for (let x = 0; x < S.w; x++) assert.equal(water.has(key(x, y)), LAKE_S.mask[y][x] !== '.', key(x, y))
+    assert.deepEqual(S.baths, LAKE_S.spots.map(s => s.tile))
+    assert.equal(S.baths.length, 2)
+    for (const [x, y] of S.baths) assert.ok(water.has(key(x, y)), 'a bath on the water: ' + key(x, y))
+    // the north tip: the first bath is on the lake's top row, with no water north of it
+    assert.equal(S.baths[0][1], Math.min(...S.cells.map(c => c[1])))
+    // the same when worked out afresh
+    assert.deepEqual(SceneryStamp.make(LAKE_S.id), JSON.parse(JSON.stringify(S)))
+  })
+
+test('the small lake placed: its life (at least one duck lane and three lotus pads) on its own water, moved whole',
+  () => {
+    for (const [x, y] of [[0, 0], [20, 12], [-7, 31]]) {
+      const lake = SceneryStamp.lakeAt({ it: { id: 'ls', d: LAKE_S.id, x, y }, def: LAKE_S })
+      assert.equal(lake.cells.size, SceneryStamp.of(LAKE_S.id).cells.length)
+      assert.ok(lake.lanes.length >= 1, 'lanes ' + lake.lanes.length)
+      assert.ok(lake.lotus.length >= 3, 'lotus ' + lake.lotus.length)
+      for (const p of lake.lotus) assert.ok(lake.cells.has(key(Math.floor(p.x), Math.floor(p.y))), 'a pad on water')
+      for (const lane of lake.lanes)
+        for (const [px, py] of lane) assert.ok(lake.cells.has(key(Math.floor(px), Math.floor(py))), 'a lane on water')
+      assert.equal(lake.pavilion, null)
+      assert.throws(() => lake.lotus.push({ x: 0, y: 0 }))
+    }
+    // moved with its shape tile kept: the same life, moved
+    const at = SceneryStamp.lakeAt({ it: { id: 'mv', d: LAKE_S.id, x: 20, y: 12 }, def: LAKE_S }),
+      mv = SceneryStamp.lakeAt({ it: { id: 'mv', d: LAKE_S.id, x: 23, y: 10, s: [20, 12] }, def: LAKE_S })
+    assert.deepEqual(mv.lotus.map(p => [p.x - 3, p.y + 2]), at.lotus.map(p => [p.x, p.y]))
+    assert.deepEqual(mv.shift, [-3, 2])
+  })
+
+test('the small mountain\'s stamp: one peak 64 px tall, no falls, no pool; the definition\'s mask; its shadow beyond',
+  () => {
+    const S = SceneryStamp.of(MOUNTAIN_S.id)
+    assert.equal(S, SceneryStamp.of(MOUNTAIN_S.id), 'made once')
+    assert.ok(Object.isFrozen(S) && Object.isFrozen(S.peaks[0]) && Object.isFrozen(S.shadow), 'frozen')
+    assert.throws(() => (S.peaks[0].h = 1))
+    assert.deepEqual(sorted(S.cells), sorted(Catalog.footprint(MOUNTAIN_S).cells))
+    assert.deepEqual([S.kind, S.w, S.h], ['mountain', ...MOUNTAIN_S.size])
+    const rock = new Set(S.cells.map(([x, y]) => key(x, y)))
+    for (let y = 0; y < S.h; y++)
+      for (let x = 0; x < S.w; x++) assert.equal(rock.has(key(x, y)), MOUNTAIN_S.mask[y][x] !== '.', key(x, y))
+    assert.equal(S.peaks.length, 1)
+    assert.deepEqual([S.peaks[0].h, S.peaks[0].R, S.peaks[0].main], [64, 3.6, true])
+    assert.equal(MOUNTAIN_S.height, 64)
+    assert.equal(S.gap, null)
+    assert.deepEqual([S.pool, S.rim, S.walkable], [[], [], []])
+    assert.deepEqual(sorted(S.clear), sorted(S.shadow), 'all of its shadow is kept clear')
+    // the shadow: what the stone hides (shadowOf, the stoneH rule) less the mask, exhaustively; a peak's foot and the
+    // rock behind it inside its box are the mask
+    const M = SceneryStamp.mountainAt({ it: { id: 'ms', d: MOUNTAIN_S.id, x: 10, y: -4 }, def: MOUNTAIN_S })
+    const want = [...SceneryStamp.shadowOf(M)].filter(k => !M.cells.has(k)).sort()
+    assert.deepEqual([...M.shadow].sort(), want)
+    assert.ok(M.shadow.size > 0)
+    // (each shadow cell off the rock and behind some cell of it on screen: further up, at most a column aside)
+    const rockList = [...M.cells].map(pos)
+    for (const k of M.shadow) {
+      const [x, y] = pos(k)
+      assert.ok(!M.cells.has(k) && rockList.some(([a, b]) => a + b > x + y && Math.abs(a - b - (x - y)) <= 1), k)
+    }
+    assert.equal(M.gap, null)
+    assert.equal(M.pool.cells.size, 0)
+    assert.deepEqual(M.pool.rim, [])
+    assert.deepEqual(M.peaks, [{ x: 13, y: -1, h: 64, R: 3.6, main: true }])
+    assert.deepEqual(SceneryStamp.make(MOUNTAIN_S.id), JSON.parse(JSON.stringify(S)))
+  })
