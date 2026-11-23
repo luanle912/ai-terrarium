@@ -81,7 +81,7 @@ function init({ base, baseRev, draft = null, events = [], rebuild, fits = Layout
   return {
     ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
     ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
-    ...{ brush: EditTools.BRUSH, zonePick: null, edge: null },
+    ...{ brush: EditTools.BRUSH, zonePick: null, edge: null, erase: false },
     ...{ status: null, closed: null, events, rebuild, fits },
   };
 }

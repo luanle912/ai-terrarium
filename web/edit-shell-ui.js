@@ -6,12 +6,14 @@
 // styles, WALL_STYLES, and the style's colours, WALL_COLORS; Path: its three styles, PATH_STYLES). Each is a section
 // of its own (its root carries data-section), placed by whoever shows it; the buttons carry data-tool,
 // data-action="hide-walls", data-floor-style, data-floor-colour, data-wall-kind, data-wall-style, data-wall-colour and
-// data-path-style. React elements through h(); every string through tr(); the state is the office's (host.edit).
+// data-path-style, data-floor-style="grass" (Erase on). React elements through h(); every string through tr(); the
+// state is the office's (host.edit).
 //   EditShellUi.tools(host)    the tool buttons; the same element while the tool, Hide walls, Select many, the
 //                              screen's pointer and the language stay. On a touch screen ((pointer: coarse), office.js
 //                              coarseMq) each tool's name under its icon, and Select many (data-action="multi",
 //                              view.multi: a tap adds to the selection or takes out, as Shift), shown there or while on
-//   EditShellUi.options(host)  the chosen tool's options, or null (Select, Zone, Flowers: none); the same element
+//   EditShellUi.options(host)  the chosen tool's options, or null (Select, Zone, Pan: none); Floor, Path, Flowers and
+//                              Wall: the Erase toggle (data-action="erase") first; the same element
 //                              while the tool, the brush and the language stay
 // Nothing here runs per frame or per pointer move: the toolbar renders when what it shows changed (office-build.js
 // buildUi), and each section answers from its cache then.
@@ -41,10 +43,22 @@ const TOOL_HINT = {
   wall: () => tr('build.toolHint.wall'),
   zone: () => tr('build.toolHint.zone'),
 };
+// with Erase on (the toggle, state.erase): what a stroke does then
+const ERASE_HINT = {
+  floor: () => tr('build.eraseHint.floor'),
+  path: () => tr('build.eraseHint.path'),
+  cover: () => tr('build.eraseHint.cover'),
+  wall: () => tr('build.eraseHint.wall'),
+};
 // the caption: the tool on, its key, what it does (Select on a touch screen in a finger's words)
-function caption(tool, coarse = false) {
+function caption(tool, coarse = false, erase = false) {
   const t = TOOL_NAME[tool] ? tool : 'select',
-    hint = coarse && t === 'select' ? tr('build.toolHint.selectTouch') : TOOL_HINT[t]();
+    hint =
+      erase && ERASE_HINT[t]
+        ? tr('build.erase') + ': ' + ERASE_HINT[t]()
+        : coarse && t === 'select'
+          ? tr('build.toolHint.selectTouch')
+          : TOOL_HINT[t]();
   return h(
     'div',
     { 'data-tool-caption': t, style: { flexBasis: '100%', fontSize: 11, color: 'var(--muted)' } },
@@ -53,6 +67,7 @@ function caption(tool, coarse = false) {
   );
 }
 const FLOOR_NAME = {
+  grass: () => tr('build.floorStyle.grass'),
   'wood-light': () => tr('build.floorStyle.woodLight'),
   'wood-dark': () => tr('build.floorStyle.woodDark'),
   tile: () => tr('build.floorStyle.tile'),
@@ -77,6 +92,7 @@ const PATH_NAME = {
   wood: () => tr('build.pathStyle.wood'),
 };
 // the path tiles' own colours (web/build-art.js PATH_COLORS), for the swatch
+const GRASS_SWATCH = '#6aa84f';
 const PATH_SWATCH = { stone: '#b9b2a3', gravel: '#c9bfa6', wood: '#a8734a' };
 const nameOf = (table, k) => (table[k] ? table[k]() : k);
 
@@ -145,10 +161,19 @@ function tools(host) {
   if (!s) return null;
   const hide = !!s.view.hideWalls,
     multi = !!s.view.multi,
+    erase = !!s.erase,
     coarse = coarseOf(host),
     lang = tr('build.tools'),
     c = host.shellToolsEl;
-  if (c && c.tool === s.tool && c.hide === hide && c.lang === lang && c.multi === multi && c.coarse === coarse)
+  if (
+    c &&
+    c.tool === s.tool &&
+    c.hide === hide &&
+    c.lang === lang &&
+    c.multi === multi &&
+    c.coarse === coarse &&
+    c.erase === erase
+  )
     return c.el;
   const el = h(
     'div',
@@ -169,7 +194,7 @@ function tools(host) {
             }),
       );
     }),
-    caption(s.tool, coarse),
+    caption(s.tool, coarse, erase),
     chip(tr('build.hideWalls'), () => host.buildDo({ type: 'view', patch: { hideWalls: !hide } }), {
       on: hide,
       data: { 'data-action': 'hide-walls' },
@@ -184,7 +209,7 @@ function tools(host) {
         })
       : null,
   );
-  host.shellToolsEl = { tool: s.tool, hide, lang, multi, coarse, el };
+  host.shellToolsEl = { tool: s.tool, hide, lang, multi, coarse, erase, el };
   return el;
 }
 
@@ -203,19 +228,46 @@ function colours(list, cur, pick, attr, name) {
     ),
   );
 }
-function floorRows(host, b) {
-  const set = patch => host.buildDo({ type: 'brush', patch: { floor: patch } });
+// The Erase toggle of the four strokes' tools (data-action="erase"): a stroke erases, as with Alt held
+function eraseRow(host, erase) {
+  return h(
+    'div',
+    { key: 'e', style: ROW },
+    chip(tr('build.erase'), () => host.buildDo({ type: 'erase' }), {
+      on: erase,
+      title: tr('build.keys.erase'),
+      data: { 'data-action': 'erase' },
+    }),
+  );
+}
+const coverRows = (host, b, erase) => [eraseRow(host, erase)];
+function floorRows(host, b, erase) {
+  const set = patch => {
+    host.buildDo({ type: 'erase', on: false });
+    host.buildDo({ type: 'brush', patch: { floor: patch } });
+  };
   return [
+    eraseRow(host, erase),
     h(
       'div',
       { key: 's', style: ROW },
       label(tr('build.props.style')),
+      // Grass: no floor, so choosing it is Erase on (no style in the document)
+      h(
+        'span',
+        { key: 'grass' },
+        chip(nameOf(FLOOR_NAME, 'grass'), () => host.buildDo({ type: 'erase', on: true }), {
+          on: erase,
+          swatch: GRASS_SWATCH,
+          data: { 'data-floor-style': 'grass' },
+        }),
+      ),
       Catalog.FLOOR_STYLES.map(st =>
         h(
           'span',
           { key: st },
           chip(nameOf(FLOOR_NAME, st), () => set({ st, c: 0 }), {
-            on: b.st === st,
+            on: !erase && b.st === st,
             swatch: Catalog.FLOOR_COLORS[st][0],
             data: { 'data-floor-style': st },
           }),
@@ -230,9 +282,10 @@ function floorRows(host, b) {
     ),
   ];
 }
-function wallRows(host, b) {
+function wallRows(host, b, erase) {
   const set = patch => host.buildDo({ type: 'brush', patch: { wall: patch } });
   return [
+    eraseRow(host, erase),
     h(
       'div',
       { key: 'k', style: ROW },
@@ -269,8 +322,9 @@ function wallRows(host, b) {
     ),
   ];
 }
-function pathRows(host, b) {
+function pathRows(host, b, erase) {
   return [
+    eraseRow(host, erase),
     h(
       'div',
       { key: 's', style: ROW },
@@ -289,21 +343,22 @@ function pathRows(host, b) {
     ),
   ];
 }
-const ROWS = { floor: floorRows, wall: wallRows, path: pathRows };
+const ROWS = { floor: floorRows, wall: wallRows, path: pathRows, cover: coverRows };
 
 function options(host) {
   const s = host.edit;
   if (!s || !ROWS[s.tool]) return null;
   const b = s.brush[s.tool],
+    erase = !!s.erase,
     lang = tr('build.tools'),
     c = host.shellOptsEl;
-  if (c && c.tool === s.tool && c.b === b && c.lang === lang) return c.el;
+  if (c && c.tool === s.tool && c.b === b && c.lang === lang && c.erase === erase) return c.el;
   const el = h(
     'div',
     { 'data-section': 'tool-options', 'data-for': s.tool, style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-    ...ROWS[s.tool](host, b),
+    ...ROWS[s.tool](host, b, erase),
   );
-  host.shellOptsEl = { tool: s.tool, b, lang, el };
+  host.shellOptsEl = { tool: s.tool, b, lang, erase, el };
   return el;
 }
 

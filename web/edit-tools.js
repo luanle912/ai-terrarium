@@ -11,6 +11,8 @@
 // Actions (besides EditState's; the page's pointer actions carry edge, EditPick.screenToEdge's reused record, read
 // at once and never kept, and erase: Alt held at the press):
 //   tool { tool }       one of TOOLS; a drag, the piece being placed and the zone asked about dropped
+//   erase { on? }       the Erase toggle (floor, path, cover, wall; state.erase): a stroke erases like Alt; reset by
+//                       another tool (tool), set or cleared by the Grass swatch
 //   brush { patch }     { floor?, path?, cover?, wall? } each merged into the brush (cover: a kind)
 //   move { tile, edge } wall, no drag: state.edge the key of the edge under the pointer (null: none near; the same
 //                       state while it is the same edge); floor, path, cover: a rect drag's corner (drag.rect the
@@ -101,7 +103,17 @@ const mountWhy = (s, d, at, id = null) =>
 // --- the tool, the brush
 function setTool(s, tool) {
   if (!TOOLS.includes(tool)) return s;
-  return { ...s, tool, placing: null, drag: null, zonePick: null, edge: null, status: null };
+  // the Erase toggle belongs to the tool it was turned on in: another tool, off
+  const erase = tool === s.tool && !!s.erase;
+  return { ...s, tool, erase, placing: null, drag: null, zonePick: null, edge: null, status: null };
+}
+// The Erase toggle (floor, path, cover, wall): on, a stroke erases as with Alt (drag.erase, the one way). { on } sets
+// (the Grass swatch), none flips it. A stroke begun is left as it is (its erase was fixed at the press).
+const ERASABLE = new Set(['floor', 'path', 'cover', 'wall']);
+function setErase(s, on) {
+  if (!ERASABLE.has(s.tool)) return s;
+  const e = typeof on === 'boolean' ? on : !s.erase;
+  return e === !!s.erase ? s : { ...s, erase: e };
 }
 function setBrush(s, patch) {
   const b = { ...s.brush };
@@ -150,13 +162,13 @@ function strokeOp(s, g) {
 function down(s, a) {
   const { tile, edge = null, erase = false } = a;
   if (RECT.has(s.tool)) {
-    const g = { kind: 'rect', tool: s.tool, from: tile, to: null, ids: [], erase: !!erase };
+    const g = { kind: 'rect', tool: s.tool, from: tile, to: null, ids: [], erase: !!erase || !!s.erase };
     return { ...s, status: null, drag: rectDrag(s, g, tile) };
   }
   if (s.tool === 'wall') {
     if (!edge) return s.drag || s.status ? { ...s, drag: null, status: null } : s;
     const a0 = edge.side === 'n' ? edge.x : edge.y,
-      g = { kind: 'line', side: edge.side, x: edge.x, y: edge.y, a0, from: tile, ids: [], erase: !!erase };
+      g = { kind: 'line', side: edge.side, x: edge.x, y: edge.y, a0, from: tile, ids: [], erase: !!erase || !!s.erase };
     return { ...s, status: null, drag: lineDrag(s, g, a0) };
   }
   if (s.tool === 'zone') {
@@ -262,6 +274,8 @@ function reduce(s, a) {
       return setTool(s, a.tool);
     case 'brush':
       return setBrush(s, a.patch);
+    case 'erase':
+      return setErase(s, a.on);
     case 'zone':
       return chooseZone(s, a.project);
     case 'level':

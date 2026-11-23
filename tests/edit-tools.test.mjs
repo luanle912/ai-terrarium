@@ -194,6 +194,49 @@ test('Alt at the press erases: a floor rect, a wall line', () => {
   assert.equal(g.draft.cover.length, f.draft.cover.length - 1)
 })
 
+// ---- GĐ4a Task 11b: the Erase toggle, the same erase as Alt ----
+test('Erase on: a floor stroke is the Alt stroke (one command, the same document)', () => {
+  const alt = run(start(), { type: 'tool', tool: 'floor' }, { type: 'down', tile: T(15, -8), erase: true },
+    { type: 'move', tile: T(16, -7) }, { type: 'up' })
+  let s = run(start(), { type: 'tool', tool: 'floor' }, { type: 'erase' })
+  assert.equal(s.erase, true)
+  s = run(s, { type: 'down', tile: T(15, -8) })
+  assert.equal(s.drag.erase, true)
+  s = run(s, { type: 'move', tile: T(16, -7) }, { type: 'up' })
+  assert.equal(s.past.length, 1)
+  assert.deepEqual(s.draft, alt.draft)
+  assert.notDeepEqual(s.draft.floors, TOWN.floors)
+  assert.equal(s.erase, true, 'it stays on for the next stroke')
+  // off: it paints again; Alt with the toggle on is still an erase
+  const off = run(s, { type: 'erase' }, { type: 'down', tile: T(15, -8) })
+  assert.equal(off.drag.erase, false)
+  assert.equal(run(s, { type: 'down', tile: T(15, -8), erase: true }).drag.erase, true)
+  assert.equal(run(s, { type: 'erase', on: true }).erase, true)
+  assert.equal(run(s, { type: 'erase', on: false }).erase, false)
+})
+
+test('Erase: another tool resets it; Select, Zone and Pan take none; a path, flowers and a wall erase by it', () => {
+  const s = run(start(), { type: 'tool', tool: 'floor' }, { type: 'erase' })
+  assert.equal(run(s, { type: 'tool', tool: 'floor' }).erase, true, 'the same tool again: kept')
+  for (const t of ['path', 'select', 'wall', 'cover', 'zone', 'pan']) assert.equal(run(s, { type: 'tool', tool: t }).erase, false, t)
+  for (const t of ['select', 'zone', 'pan']) {
+    const x = run(start(), { type: 'tool', tool: t }, { type: 'erase' })
+    assert.equal(x.erase, false, t)
+  }
+  const [x, y] = freeLawn(2, 2)
+  const f = run(start(), { type: 'tool', tool: 'cover' }, { type: 'down', tile: T(x, y) }, { type: 'up' })
+  const g = run(f, { type: 'erase' }, { type: 'down', tile: T(x, y) }, { type: 'up' })
+  assert.equal(g.draft.cover.length, f.draft.cover.length - 1)
+  const p = run(start(), { type: 'tool', tool: 'path' }, { type: 'down', tile: T(x, y) }, { type: 'up' })
+  assert.equal(p.draft.paths.length, TOWN.paths.length + 1)
+  const q = run(p, { type: 'erase' }, { type: 'down', tile: T(x, y) }, { type: 'up' })
+  assert.equal(q.draft.paths.length, TOWN.paths.length)
+  let w = run(start(), { type: 'tool', tool: 'wall' }, { type: 'erase' }, { type: 'down', tile: T(34, -1), edge: E('34,-1,n') })
+  w = run(w, { type: 'move', tile: T(36, 0) }, { type: 'up' })
+  assert.equal(edgesOf(w.draft).has('35,-1,n'), false)
+  assert.equal(w.past.length, 1)
+})
+
 // the first edge of a plain wall a door fits on
 function doorEdge() {
   for (const [k, v] of edgesOf(TOWN)) {

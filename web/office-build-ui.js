@@ -39,13 +39,20 @@ mixin(
       if (!force && k && s && k.on === this.building && k.b === busy && k.a === ask && k.n === note && k.l === list)
         if (k.s === s.status && k.d === s.dirty && k.p === s.past.length && k.f === s.future.length)
           if (k.c === s.confirm && k.i === s.issues && k.sel === s.sel && k.v === s.view && k.t === s.tool)
-            if (k.br === s.brush && k.zp === s.zonePick && k.pl === placeKey(s) && k.zs === snapKey(this, s))
+            if (
+              k.er === s.erase &&
+              k.br === s.brush &&
+              k.zp === s.zonePick &&
+              k.pl === placeKey(s) &&
+              k.zs === snapKey(this, s)
+            )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
                 if (k.fc === EditShellPanels.focus(s) && k.sv === !!this.buildSaving) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       if (s) {
         Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
         Object.assign(K, { i: s.issues, sel: s.sel, v: s.view, t: s.tool, br: s.brush, zp: s.zonePick });
+        K.er = s.erase;
         Object.assign(K, { pl: placeKey(s), zs: snapKey(this, s), h: !!(s.hover && s.hover.lock) });
         // the building or the zone under the pointer (its panel)
         Object.assign(K, { w: (s.drag && s.drag.why) || null, fc: EditShellPanels.focus(s) });
