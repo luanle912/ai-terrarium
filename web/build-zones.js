@@ -20,6 +20,8 @@
 //     (sorted), the box x1, y1 past the last cell, seed its first cell, label the point its name is written at
 //     ([x0 + ⌊w/2⌋ − 0.88, y0 + h/2], else the middle of the zone's cell nearest it: Manhattan, ties by (y, x)),
 //     runs (y, xa, xb) each row's runs of cells (xb past the last), wood every cell 'wood-light'
+//   BuildZones.relabel(zones, cellZone, grid, taken)  a work zone's label on a cell taken(x, y) (a desk's) moved to
+//     a free one (below); the build calls it once the walking grid is made
 //   BuildZones.assign(zones, seeds) -> Zone[]  a shallow copy of each zone with the projects of `seeds` set again
 //     (nothing flooded again; for carryZones)
 //   BuildZones.reseed(zones, seeds) -> { zones, issues }: the same, with the zone.seed issues make() would give
@@ -197,6 +199,42 @@ function labelOf(z, cellZone, { x0, y0, w, idx }) {
   return [(best % w) + x0 + 0.5, Math.floor(best / w) + y0 + 0.5];
 }
 
+// A work zone's label off what stands on the floor (GĐ4a fix wave, US-39: the name was written under a desk). Once
+// per build, after the walking grid: taken(x, y) whether a cell is taken (BLOCK). A label whose cell is free stays;
+// else it goes to the zone's free cell with the longest run of free zone cells down its column (the word runs along
+// y), nearest the label's cell on ties (Manhattan, then the zone's order), written at the same place in its cell.
+const RUN_MAX = 6;
+function relabel(zones, cellZone, { x0, y0, w, idx }, taken) {
+  for (const z of zones) {
+    if (!z.work || !z.label) continue;
+    const cx = Math.floor(z.label[0]),
+      cy = Math.floor(z.label[1]);
+    if (!taken(cx, cy)) continue;
+    const free = (x, y) => {
+      const i = idx(x, y);
+      return i >= 0 && cellZone[i] === z.i && !taken(x, y);
+    };
+    let best = -1,
+      most = 0,
+      far = Infinity;
+    for (let c = 0; c < z.cells.length; c++) {
+      const i = z.cells[c],
+        x = (i % w) + x0,
+        y = Math.floor(i / w) + y0;
+      if (taken(x, y)) continue;
+      let run = 1;
+      for (let d = 1; d < RUN_MAX && free(x, y - d); d++) run++;
+      for (let d = 1; d < RUN_MAX && free(x, y + d); d++) run++;
+      const dd = Math.abs(x - cx) + Math.abs(y - cy);
+      if (run > most || (run === most && dd < far)) (best = i), (most = run), (far = dd);
+    }
+    if (best < 0) continue;
+    const bx = (best % w) + x0,
+      by = Math.floor(best / w) + y0;
+    z.label = [bx + (z.label[0] - cx), by === cy ? z.label[1] : by + 0.5];
+  }
+}
+
 // Each seed's project onto the work zone find(cell) gives (the first seed there winning); the issues of the rest.
 function seedInto(zones, seeds, find) {
   const issues = [],
@@ -258,4 +296,4 @@ function legacy({ zones, cellZone, work }, shell, grid) {
   return { ZONES, cellZone: cells, SEGS, box: { x0, y0, w, h } };
 }
 
-export const BuildZones = { make, assign, reseed, legacy, GAP };
+export const BuildZones = { make, assign, reseed, legacy, relabel, GAP };

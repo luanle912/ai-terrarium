@@ -208,3 +208,28 @@ test('BuildZones.make on the default takes at most 1 ms', () => {
   const r = steady(timed(() => BuildZones.make({ shell: B.shell, grid: B.grid, desks, seeds: [] })), 1)
   assert.ok(r.ok, r.said)
 })
+
+// US-39 (GĐ4a fix wave): the name is written on the floor, under what stands there. A room 7 x 6 with two columns of
+// desks (as the audit built it): the box's middle (x0 + 3 - 0.88) falls on a desk's cell, so the name hid under it.
+// It goes to the free column nearest, with the longest run of free cells (the aisle); a free middle stays (the
+// default and the town keep theirs).
+test('a label on a cell a desk takes goes to the nearest free column (the aisle); a free one stays', () => {
+  const x0 = 10, y0 = 4
+  const doc = {
+    ...LayoutDefault.blank('m'),
+    floors: flat(x0, y0, x0 + 7, y0 + 6),
+    walls: [wall(`${x0},${y0},n`, 7), wall(`${x0},${y0 + 6},n`, 7), wall(`${x0},${y0},w`, 6),
+      wall(`${x0 + 7},${y0},w`, 6)],
+    items: [...LayoutDefault.blank('m').items, ...[[1, 1], [4, 1], [1, 3], [4, 3]].map(([dx, dy], i) =>
+      ({ id: 'd' + i, d: 'desk', x: x0 + dx, y: y0 + dy }))],
+  }
+  const b = LayoutBuild.build(doc, { own: true })
+  const z = b.zones.find(q => q.work)
+  const [lx, ly] = z.label
+  assert.ok(!b.legacy.BLOCK.has(Math.floor(lx) + ',' + Math.floor(ly)), `label ${z.label} on a free cell`)
+  assert.equal(Math.floor(lx), x0 + 3, 'the aisle between the two columns')
+  assert.ok(Math.abs(lx - Math.floor(lx) - 0.12) < 1e-9, 'the same offset in its cell as the middle\'s')
+  assert.equal(b.zoneAt(Math.floor(lx), Math.floor(ly)), z.i)
+  // the default's are as today
+  assert.deepEqual(B.zones.filter(q => q.work).map(q => q.label), [[3.12, 3], [14.12, 3], [3.12, 11], [14.12, 11]])
+})

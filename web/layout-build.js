@@ -293,6 +293,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: ev.walk });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
   const BLOCK = grid.keys([...desks.flatMap(p => solidOf(p)), ...todayOrder(W), ...solid, ...tree], blocked);
+  // a zone's name written where nothing stands over it (US-39)
+  BuildZones.relabel(Z.zones, Z.cellZone, grid, (x, y) => BLOCK.has(x + ',' + y));
   // The lawn the Christmas landmark stands on (web/event-landmark.js): the very collections people and dogs path over.
   const EVENT_LAND = {
     walk: LAWN_WALK,

@@ -13,6 +13,11 @@
 //                     the GET's notice ('reset-bad' | 'reset-newer' | 'migrated'), once per page each; channel a
 //                     BroadcastChannel class (the page's: guardTab below); adopt(legacy)
 //                     takes a build (web/office-scene.js adopt), host.layoutAdopted() then settles the page's people.
+//                     host.layoutSync.fresh: set when the page's first GET answers with a document of the server's,
+//                     until it is adopted: the sessions of the first snapshots were seated on the default before it
+//                     came, so that adopt seats them again (web/office-rebuilt.js layoutAdopted reads and clears it).
+//                     A first answer that is the default (shown already) sets nothing; use() alone (Done, ?debug's
+//                     useLayout) never does
 //                     With debug (?debug) host.useLayout(doc) shows a document at once, for tools that must never
 //                     write to the user's own (it is followed until the server's revision changes).
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
@@ -108,8 +113,17 @@ async function pull(host, url) {
         s.noticed = j.notice;
         s.onNotice(j.notice);
       }
-      // null while the default stands (never a document of the server's: SceneLayout.own()): nothing to build again
-      if (j.layout !== null || SceneLayout.own()) use(host, j.layout, j.rev);
+      // the page's first answer: the sessions of the snapshots before it were seated on the default, so the document
+      // it brings seats them again when adopted (fresh: host.layoutAdopted reads and clears it; while building or
+      // pinned to the hub, the adopt that leaves does)
+      const first = !s.answered;
+      s.answered = true;
+      // null while the default stands (never a document of the server's: SceneLayout.own()): nothing to build again,
+      // and the people seated on it sit where they belong
+      if (j.layout !== null || SceneLayout.own()) {
+        if (first) s.fresh = true;
+        use(host, j.layout, j.rev);
+      }
     } while (s.want !== asked && s.want !== s.seen);
   } catch (e) {
     s.retryAt = s.now() + RETRY_MS;
@@ -132,6 +146,7 @@ function start(host, opts = {}) {
   let f = opts.fetch;
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
   host.layoutSync = { seen: null, want: null, below: null, busy: false, warned: null, retryAt: 0, tab: null };
+  Object.assign(host.layoutSync, { answered: false, fresh: false });
   Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
   Object.assign(host.layoutSync, { onDraft, onNotice, ready: Promise.resolve() });
   if (debug) host.useLayout = doc => use(host, doc);

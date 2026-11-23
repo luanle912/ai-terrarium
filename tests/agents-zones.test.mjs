@@ -17,7 +17,7 @@ delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // people at the start (seated, the sim's), and how many steps (the stand case runs 600 frames past its step 101)
 const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0],
-  readopt: [0], rotate: [0] }
+  readopt: [0], rotate: [0], reload: [0] }
 const results = Object.fromEntries(Object.entries(SETUP).map(([kase, [agents, steps]]) => [kase, (async () => {
   const scene = { at: AT, agents, seed: SEED, sleigh: false, ...(steps ? { steps } : {}) }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
@@ -166,4 +166,26 @@ test('I1: a kept desk in a zone now given another project: moved to a free desk 
     // no free desk in their own zone: nobody shuffled
     assert.deepEqual(r.noFree.map(p => p[2]), r.backAgain.map(p => p[2]))
     assert.equal(r.noFreeHeld, true)
+  })
+
+test('US-39: a reload: the first document adopted seats everyone again by the zone rules, at once', async () => {
+  const r = await results.reload
+  assert.equal(r.freshAfter, false)
+  assert.ok(r.reloadBefore.slice(0, 3).every(p => p === null), 'seated on the default first: no project zone')
+  for (const p of r.reload.filter(p => p.dept === 'p2')) {
+    assert.equal(p.project, 'p2', 'in p2\'s zone')
+    assert.equal(p.seated, true, 'still seated: put at the new desk, no walk')
+    assert.ok(near(p.at, [1, 1.45]), 'at the new desk: ' + p.at)
+  }
+  assert.equal(r.reloadSub.desk, true, 'the sub-agent goes with its parent')
+  assert.ok(near(r.reloadSub.at, [2.45, 0.55]), 'beside the parent\'s new desk: ' + r.reloadSub.at)
+  assert.equal(r.reloadSub.goal, r.reloadSub.key)
+})
+
+test('G3: a zone given a project at Done pulls that project\'s seated sessions to its free desks; others stay',
+  async () => {
+    const r = await results.reload
+    assert.equal(r.g3.p1, 'p1')
+    assert.equal(r.g3.p1Walks, true, 'a later adopt: they get up and walk')
+    assert.equal(r.g3.p2Kept, true)
   })

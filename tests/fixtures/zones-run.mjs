@@ -217,6 +217,45 @@ const CASES = {
       out.noFreeHeld = ppl.every(a => held.has(a.deskId))
     },
   },
+  // US-39 (GĐ4a fix wave): a reload. The page seats the sessions of its first snapshot on the default before the
+  // server's document comes (three p2 seated at the default's desks, a sub-agent beside the first); that document,
+  // the default's desks (ids kept) with p2 on the south-west zone, is the first one adopted: everyone is seated again
+  // by the zone rules at once (p2 in p2's zone, still seated, at their new desks; the sub-agent beside its parent),
+  // not kept at desks picked on a scene that was never the user's. A later adopt keeps desks as before.
+  reload: {
+    before: () => {},
+    at(o) {
+      const LS = loadWeb('layout-sync').LayoutSync, D = loadWeb('layout-default').LayoutDefault
+      const ppl = ['p2', 'p2', 'p2', 'p1'].map(deptKey => o.addAgent({ deptKey, seated: true }))
+      const sub = o.addAgent({ parent: ppl[0] })
+      const d0 = S().DESKS[ppl[0].desk]
+      Object.assign(sub, { x: d0.gx + 2.45, y: d0.gy + 0.55, moving: false, path: [], goalKey: 'sub' + ppl[0].id + '-0' })
+      const zoneOf = a => {
+        const B = SL().built(), k = o.deskIx(a)
+        return k >= 0 ? (B.zones[B.desks[k].zone]?.project ?? null) : null
+      }
+      out.reloadBefore = ppl.map(zoneOf)
+      LS.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
+      // (what the page's first GET answering with a document sets: tests/layout-sync.test.mjs)
+      o.layoutSync.fresh = true
+      const doc = { ...D.make(), zones: [{ cell: [0, 8], project: 'p2' }] }
+      LS.use(o, doc, 1)
+      out.freshAfter = o.layoutSync.fresh
+      out.reload = ppl.map(a => {
+        const d = S().DESKS[a.desk]
+        return { dept: a.dept, project: zoneOf(a), seated: a.seated, at: d ? [a.x - d.gx, a.y - d.gy] : null }
+      })
+      const pd = S().DESKS[ppl[0].desk], g = o.goalFor(sub)
+      out.reloadSub = { desk: sub.deskId === ppl[0].deskId, at: [sub.x - pd.gx, sub.y - pd.gy], goal: sub.goalKey,
+        key: g.key }
+      // G3: a later Done gives p1 the north-west zone: p1's sessions seated outside it move to a free desk there;
+      // p2's stay where they sit
+      const p2Desks = ppl.slice(0, 3).map(a => a.deskId)
+      LS.use(o, { ...doc, zones: [...doc.zones, { cell: [0, 0], project: 'p1' }] }, 2)
+      out.g3 = { p1: zoneOf(ppl[3]), p1Walks: !ppl[3].seated, p2Kept: ppl.slice(0, 3).map(a => a.deskId).join() ===
+        p2Desks.join() }
+    },
+  },
   // colOwners and freeDeskFor with no work zone at all, then with five
   counts: {
     before: () => use(noDesks()),

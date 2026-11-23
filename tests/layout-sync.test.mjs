@@ -465,3 +465,29 @@ test('s.below is cleared when a strictly newer revision is adopted (a pull, a sa
   LayoutSync.see(s, 8)
   assert.equal(s.below, null)
 })
+
+// US-39: the page's first answer, a document of the server's, seats everyone again when adopted (web/office-rebuilt.js
+// reads and clears fresh); a first answer that is the default sets nothing, nor does a later one or use() alone
+test('fresh: set by the first answer that brings a document, for its adopt; never by the default or later', async () => {
+  const a = rig([{ rev: 0, layout: null }, { rev: 1, layout: moved() }])
+  assert.equal(a.layoutSync.fresh, false)
+  LayoutSync.receive(a, { layoutRev: 0 }, URL_)
+  await settle()
+  assert.equal(a.adopted.length, 0)
+  assert.equal(a.layoutSync.fresh, false, 'the default stands: nobody to seat again')
+  LayoutSync.receive(a, { layoutRev: 1 }, URL_)
+  await settle()
+  assert.equal(a.adopted.length, 1)
+  assert.equal(a.layoutSync.fresh, false, 'a later answer')
+  const b = rig([{ rev: 1, layout: moved() }])
+  let seen = null
+  b.layoutAdopted = function () {
+    seen = this.layoutSync.fresh
+  }
+  LayoutSync.receive(b, { layoutRev: 1 }, URL_)
+  await settle()
+  assert.equal(seen, true, 'the first adopt sees fresh (the host clears it)')
+  const c = rig([])
+  LayoutSync.use(c, moved(), 3)
+  assert.equal(c.layoutSync.fresh, false, 'use() alone')
+})

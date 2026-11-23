@@ -145,10 +145,13 @@ mixin(
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
     //           desk in the zone it was in, else by the usual rule, else stands and works (standGoal); those who stood
-    //           take a free desk too, after them. One whose kept desk is in a zone the document gives another project
-    //           takes a free desk in a zone of their own project, if there is one (GĐ3 Task 15). A sub-agent goes
-    //           with its parent. Whoever sits or sleeps at a desk kept is put where it now stands; one whose desk
-    //           changed gets up and walks to the new one.
+    //           take a free desk too, after them. One whose kept desk is outside every zone the document gives their
+    //           project takes a free desk in a zone of their own project, if there is one (GĐ3 Task 15; G3: a zone
+    //           given a project at Done pulls them in). A sub-agent goes with its parent. The page's first document
+    //           (host.layoutSync.fresh, US-39): nobody keeps a desk; each takes one by freeDeskFor as they came, and
+    //           whoever sat (a sub-agent beside its parent) is put at the new desk at once, no walk. Whoever sits or
+    //           sleeps at a desk kept is put where it now stands; one whose desk changed gets up and walks to the new
+    //           one.
     //   spots   kept by key (a.spotKey); whoever was at a spot that is gone lets go of it and, not all in the same
     //           frame (LookChange.stagger, a.hold seconds), goes on to another; one on the way picks again at once.
     //   cells   someone on a cell nobody may stand on now is put on the nearest one; a walk across a cell whose walking
@@ -164,10 +167,22 @@ mixin(
       if (prev) idsWas.forEach((id, i) => zoneWas.set(id, prev.DESKS[i].zone));
       const live = this.agents.filter(a => !a.gone),
         moved = new Set();
+      // the page's first document (US-39): whoever came before it was seated on the default, a scene that was never
+      // the user's; everyone gets a desk again by the zone rules (freeDeskFor, in the list's order, as they came)
+      const sync = this.layoutSync,
+        fresh = !!(sync && sync.fresh);
+      if (sync) sync.fresh = false;
       for (const a of live) {
         if (a.deskId === undefined) a.deskId = idsWas[a.desk] ?? null; // (set by hand, by index)
+        if (fresh && !a.parent) a.deskId = null;
         if (!a.parent) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
       }
+      if (fresh)
+        for (const a of live) {
+          if (a.parent || a.leaving) continue;
+          a.desk = this.freeDeskFor(a.dept);
+          a.deskId = a.desk >= 0 ? K.desks[a.desk] : null;
+        }
       const owner = a => !a.parent && !a.leaving && a.desk < 0,
         lost = live.filter(a => owner(a) && a.deskId != null),
         stood = live.filter(a => owner(a) && a.deskId == null);
@@ -177,12 +192,12 @@ mixin(
         a.desk = i;
         a.deskId = i >= 0 ? K.desks[i] : null;
       }
-      // someone whose kept desk now stands in a zone the document gives another project moves to a free desk in a
-      // zone of their own project, when there is one (else they stay: nobody is shuffled for nothing)
+      // someone whose kept desk stands outside every zone the document gives their project (in another project's,
+      // or one given none: G3, a zone given their project at Done) moves to a free desk in a zone of their own
+      // project, when there is one (else they stay: nobody is shuffled for nothing)
       for (const a of live) {
-        if (a.parent || a.leaving || a.desk < 0 || moved.has(a)) continue;
-        const p = this.zoneProject(DESKS[a.desk].zone);
-        if (p == null || p === a.dept) continue;
+        if (fresh || a.parent || a.leaving || a.desk < 0 || moved.has(a)) continue;
+        if (this.zoneProject(DESKS[a.desk].zone) === a.dept) continue;
         const i = this.freeDeskFor(a.dept);
         if (i < 0 || this.zoneProject(DESKS[i].zone) !== a.dept) continue;
         a.desk = i;
@@ -229,6 +244,12 @@ mixin(
         if (a.seated || a.sleeping || a.goalKey == null || a.goalKey === 'hold') continue;
         const g = this.goalFor(a),
           end = a.path.length ? a.path[a.path.length - 1] : [a.x, a.y];
+        // the first document: a sub-agent standing beside its parent's desk stands beside the new one at once
+        if (fresh && a.parent && !a.path.length && a.goalKey.startsWith('sub') && g.key.startsWith('sub')) {
+          [a.x, a.y] = g.pt;
+          a.goalKey = g.key;
+          continue;
+        }
         if (Math.abs(end[0] - g.pt[0]) <= 1e-6 && Math.abs(end[1] - g.pt[1]) <= 1e-6) a.goalKey = g.key;
         else {
           a.goalKey = null;
