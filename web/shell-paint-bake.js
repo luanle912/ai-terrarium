@@ -10,6 +10,7 @@
 //   th the office's theme at the bake's light df (a tenth of a day), look the scene's look, snow the snow lying
 // The bake runs once per image, so it may lay its points out as it goes.
 import { BuildArt } from './build-art.js';
+import { LayoutLand } from './layout-land.js';
 import { night } from './island-art.js';
 import { Paint } from './paint.js';
 import { FLOOR_Z, P as OP, lerpHex, mix } from './office-scene.js';
@@ -24,8 +25,10 @@ const WT = BuildArt.WT;
 
 export function bake(ctx, P, built, F, th, look, df, snow) {
   const { shell, grid } = built;
+  // (a tile off the land, in a document saved before surface.land and not brought up: never drawn)
+  const off = shell.paths.length ? LayoutLand.off(built.size || 'm') : null;
   for (const p of shell.paths)
-    for (let x = p.x; x < p.x + p.n; x++) BuildArt.pathTile(ctx, P, x, p.y, p.st, th, { snow });
+    for (let x = p.x; x < p.x + p.n; x++) if (!off(x, p.y)) BuildArt.pathTile(ctx, P, x, p.y, p.st, th, { snow });
   faces(ctx, P, shell, grid, df);
   for (const s of shell.stairs)
     BuildArt.stairs(ctx, P, s.side === 'east' ? `${s.x},${s.y},w` : `${s.x},${s.y},n`, th, { n: s.len });

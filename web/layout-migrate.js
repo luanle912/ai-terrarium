@@ -5,9 +5,11 @@
 // Then, at any version, the fix-ups (FIXES): a document saved from an older default whose shell is still that
 // default's, as shipped, takes what the default has gained since (oldDefault below). A document whose walls or floors
 // the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once. A zone's project name
-// saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects).
+// saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects). A path's
+// tile or a flower off the land (before surface.land) is dropped (LayoutLand.clean).
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutRuns } from './layout-runs.js';
+import { LayoutLand } from './layout-land.js';
 
 const STEPS = {};
 
@@ -98,7 +100,9 @@ function longProjects(doc) {
     zones: zones.map(z => (long(z) ? { ...z, project: LayoutSchema.clipProject(z.project) } : z)),
   };
 }
-const FIXES = [gainedSinceTask6, longProjects];
+// Path tiles and flowers off the land of the document's size (saved before surface.land, GĐ4a fix wave): dropped, a
+// run cut round them (LayoutLand.clean), so the document builds with no reject and draws nothing in the sky.
+const FIXES = [gainedSinceTask6, longProjects, LayoutLand.clean];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };

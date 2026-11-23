@@ -82,6 +82,7 @@ import { BuildOrder } from './build-order.js';
 import { BuildStand } from './build-stand.js';
 import { BuildEntries } from './build-entries.js';
 import { LayoutSlots } from './layout-slots.js';
+import { LayoutLand } from './layout-land.js';
 
 // The projection's tile (px) and the walls' height (px), as today.
 const TW = 16,
@@ -224,6 +225,12 @@ function build(layout, { events, own = false, prev = null } = {}) {
     bare = own || !office;
   const land = BuildLand.make(layout, items, issues, bare, (same && BASES.get(prev)) || null),
     { FLOOR_Z, ISLAND, HOLIDAY } = land;
+  // a flower off the land (a document saved before surface.land, not brought up by LayoutMigrate): never drawn
+  if (layout.cover.length) {
+    const off = LayoutLand.off(layout.size);
+    if (layout.cover.some(c => off(c.x, c.y)))
+      ISLAND.decor = ISLAND.decor.filter(d => !Catalog.COVER.has(d.kind) || !off(d.x, d.y));
+  }
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
   // the walls (web/office-draw.js). For the drawing order one row more: what stands on a cell has its foot at the
