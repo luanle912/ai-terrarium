@@ -2,7 +2,9 @@
 // one line per issue of web/layout-rules.js, in the language shown, shared by the toolbar (web/edit-ui.js), the
 // inventory (web/edit-inventory.js) and the item panel (web/edit-props.js). Every key a literal tr() call (the i18n
 // test checks each one used).
-//   EditText.issue(q)   an issue ({ code, args }) as one line; an unknown code: build.refused
+//   EditText.issue(q)   an issue ({ code, args }) as one line; an op's code (EditText.op) too; else build.refused
+//   EditText.op(code)   what a refused edit (LayoutOps' OpError code, web/layout-op-base.js CODES) says; an unknown
+//                       code: build.refused. Every RULES code and every CODES code has its own line (i18n test)
 //   EditText.event(e)   an event's name ('christmas')
 import { tr } from './i18n.js';
 
@@ -38,6 +40,45 @@ const RULE_TEXT = {
   'warn.bears': () => tr('rules.warn.bears'),
   'warn.noBench': () => tr('rules.warn.noBench'),
   'warn.noSmoking': () => tr('rules.warn.noSmoking'),
+  // the shell's (web/layout-rules-shell.js); a hung piece says why it does not fit (args.why)
+  'floor.margin': () => tr('rules.floor.margin'),
+  'wall.island': () => tr('rules.wall.island'),
+  'fit.mount': q => MOUNT_WHY[q.args && q.args.why]?.() ?? tr('rules.fit.mount'),
+  'block.attach': () => tr('rules.block.attach'),
+  'building.stairs': () => tr('rules.building.stairs'),
+  'building.levels': () => tr('rules.building.levels'),
+  'door.need': () => tr('rules.door.need'),
+  'door.step': () => tr('rules.door.step'),
+  'door.out': () => tr('rules.door.out'),
+  'zone.seed': () => tr('rules.zone.seed'),
+};
+// LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
+const OP_TEXT = {
+  'def.unknown': () => tr('ops.def.unknown'),
+  'def.fixed': () => tr('ops.def.fixed'),
+  'event.fixed': () => tr('rules.event.fixed'),
+  'item.unknown': () => tr('ops.item.unknown'),
+  'top.host': () => tr('rules.fit.surface'),
+  'top.full': () => tr('ops.top.full'),
+  'top.alone': () => tr('ops.top.alone'),
+  'top.split': () => tr('ops.top.split'),
+  'top.place': () => tr('ops.top.place'),
+  range: () => tr('ops.range'),
+  'limit.item': () => tr('ops.limit.item'),
+  value: () => tr('ops.value'),
+  'patch.key': () => tr('ops.patch.key'),
+  'reset.kind': () => tr('ops.reset.kind'),
+  'edge.door': () => tr('ops.edge.door'),
+  'door.wall': () => tr('ops.door.wall'),
+  'mount.wall': () => tr('ops.mount.wall'),
+  rect: () => tr('ops.rect'),
+  'zone.cell': () => tr('build.zone.noDesk'),
+};
+const MOUNT_WHY = {
+  wall: () => tr('rules.fit.mount'),
+  face: () => tr('rules.fit.mount.face'),
+  door: () => tr('rules.fit.mount.door'),
+  overlap: () => tr('rules.fit.mount.overlap'),
 };
 const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover']);
 function issue(q) {
@@ -46,7 +87,11 @@ function issue(q) {
   if (f) return f(q);
   if (LISTS.has(q.code)) return tr('rules.limit.list');
   if (/^limit\./.test(q.code)) return tr('rules.limit.group', { max: max(q) });
-  return tr('build.refused');
+  return op(q.code);
+}
+function op(code) {
+  const f = OP_TEXT[code];
+  return f ? f() : tr('build.refused');
 }
 
-export const EditText = { issue, event };
+export const EditText = { issue, op, event };

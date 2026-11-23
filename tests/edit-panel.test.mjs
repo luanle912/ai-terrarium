@@ -186,6 +186,20 @@ test('the stairs say where they go: a note in the inventory, a sentence for thei
   assert.match(EditText.issue({ code: 'stairs.side' }), /south or east/)
 })
 
+// GĐ3 Task 16: an OpError's status (code and message, no issue) said in its own words
+test('the status line says a refused op in its own words, the generic line only for an unknown code', () => {
+  const line = status => {
+    const host = hostOf()
+    host.edit = { ...BASE, status }
+    return texts(nodes(EditPanel.panel(host), q => q.role === 'status')[0]).join('')
+  }
+  assert.equal(line({ code: 'edge.door', why: 'edge.door: …' }), 'A door is in the way: move or remove it first')
+  assert.equal(line({ code: 'mount.wall', why: '' }), 'Hangs only on a wall, not over a door')
+  const door = { code: 'fit.mount', args: { why: 'door' } }
+  assert.equal(line({ code: 'fit.mount', issue: door }), "Can't hang over a door")
+  assert.equal(line({ code: 'no.such' }), "That can't be done here")
+})
+
 test('M2: while building, the zone panel lists the sessions waiting (a session opened or closed shows at once)', () => {
   const host = hostOf([{ dept: 'alpha' }, { dept: 'beta' }])
   assert.deepEqual(EditShellPanels.projects(host), ['alpha', 'beta'])

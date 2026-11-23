@@ -102,7 +102,7 @@ function statusOf(host) {
   if (g && g.kind === 'move' && !g.ok && g.why) return [issueText(g.why), RED];
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), RED];
   if (s.status && s.status.code === 'zone.cell') return [tr('build.zone.noDesk'), GOLD];
-  if (s.status) return [s.status.issue ? issueText(s.status.issue) : tr('build.refused'), RED];
+  if (s.status) return [s.status.issue ? issueText(s.status.issue) : EditText.op(s.status.code), RED];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
   if (p) {
     const top = Catalog.get(p.d)?.layer === 'top';
