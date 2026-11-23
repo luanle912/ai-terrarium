@@ -73,8 +73,8 @@ const WATERFALL = islandCard(
   'waterfall',
   () => tr('assets.item.island.waterfall'),
   [
-    { file: 'web/island-life.js', fn: 'drawMainFall' },
-    { file: 'web/island-life.js', fn: 'drawMist' },
+    { file: 'web/island-life-water.js', fn: 'drawMainFall' },
+    { file: 'web/island-life-water.js', fn: 'drawMist' },
   ],
   { def: 'scenery.falls' },
 );
@@ -93,7 +93,7 @@ const RAINBOW_AT = REGION.rainbow;
 const RAINBOW = islandCard(
   'rainbow',
   () => tr('assets.item.island.rainbow'),
-  [{ file: 'web/island-life.js', fn: 'drawRainbow' }],
+  [{ file: 'web/island-life-water.js', fn: 'drawRainbow' }],
   { where: 'sky', draw: (ctx, view, t) => AssetsScene.islandScene(ctx, view, t, RAINBOW_AT, rainbowOver) },
 );
 
