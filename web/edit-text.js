@@ -67,6 +67,7 @@ const OP_TEXT = {
   'limit.item': () => tr('ops.limit.item'),
   value: () => tr('ops.value'),
   'patch.key': () => tr('ops.patch.key'),
+  'size.same': () => tr('ops.size.same'),
   'reset.kind': () => tr('ops.reset.kind'),
   'edge.door': () => tr('ops.edge.door'),
   'door.wall': () => tr('ops.door.wall'),

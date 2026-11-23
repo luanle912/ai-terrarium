@@ -9,7 +9,8 @@
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
 //   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
-//   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'cancel', view: { grid, light, hideWalls }, dirty,
+//   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'size' | 'cancel',
+//   confirmSize, view: { grid, light, hideWalls }, dirty,
 //   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
 //   fits }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
@@ -33,11 +34,11 @@
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
 //                       a top piece alone goes into a free slot of its host; prop { patch } setItem on each of sel
-//                       (command); undo, redo; esc (a drag
-//                       dropped, else place left, else sel emptied; a question closed); reset { how } asks (confirm);
-//                       confirmYes does it (default, blank: LayoutOps.reset, a command; cancel: back to the base, the
-//                       history gone, closed 'cancel'); confirmNo; view { patch }; saved { draft } (dirty false when
-//                       draft is still the state's: the draft the save sent)
+//                       (command); undo, redo; esc (a drag dropped, else place left, else sel emptied; a question
+//                       closed); reset { how, size? } asks (confirm; how 'size' with another size: confirmSize);
+//                       confirmYes does it (default, blank: LayoutOps.reset, size: LayoutOps.resize, each a command;
+//                       cancel: back to the base, the history gone, closed 'cancel'); confirmNo; view { patch };
+//                       saved { draft } (dirty false when draft is still the state's: the draft the save sent)
 //   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
@@ -264,8 +265,18 @@ function flip(s) {
 
 // The questions reset asks (anything else is no question).
 const ASKS = new Set(['default', 'blank', 'cancel']);
+const SIZES = new Set(['s', 'm', 'l']);
 function confirmYes(s) {
   const how = s.confirm;
+  if (how === 'size')
+    return {
+      ...commit(
+        { ...s, tool: 'select', placing: null },
+        doc => LayoutOps.resize(doc, s.confirmSize),
+        () => [],
+      ),
+      confirm: null,
+    };
   if (how === 'default' || how === 'blank')
     return {
       ...commit(
@@ -345,6 +356,10 @@ function step(s, a) {
     case 'esc':
       return esc(s);
     case 'reset':
+      if (a.how === 'size')
+        return SIZES.has(a.size) && a.size !== s.draft.size
+          ? { ...s, confirm: 'size', confirmSize: a.size, drag: null }
+          : s;
       return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':
       return confirmYes(s);

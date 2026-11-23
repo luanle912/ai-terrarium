@@ -568,3 +568,24 @@ test('a slot piece moves with its host, left in its slot; one with no host and n
   refused(() => moveItems(orphan, ['pantry.espresso'], 1, 0), 'top.place')
   assert.ok(LayoutOps.CODES['top.place'])
 })
+
+test("resize: blank(size), the animals kept, nextId never down; the same size is refused (GĐ4a Task 8)", () => {
+  const { LayoutRules } = loadWeb('layout-rules')
+  const { LayoutBuild } = loadWeb('layout-build')
+  let d = D()
+  d = setCritters(addItem(d, { d: 'tree', x: 40, y: 10 }).doc, { dogs: 2, birds: false })
+  assert.equal(d.nextId, 2)
+  for (const size of ['l', 's']) {
+    const out = edit(freeze(d), x => LayoutOps.resize(x, size))
+    assert.equal(out.size, size)
+    assert.deepEqual(out.items, LayoutDefault.blank(size).items)
+    assert.deepEqual(out.critters, d.critters)
+    assert.ok(out.nextId >= d.nextId)
+    const b = LayoutBuild.build(out)
+    assert.deepEqual(LayoutRules.check(out, b).filter(q => q.cls === 'reject' || q.cls === 'pending'), [])
+  }
+  const big = { ...d, nextId: 900 }
+  assert.equal(LayoutOps.resize(big, 'l').nextId, 900)
+  refused(() => LayoutOps.resize(d, 'm'), 'size.same')
+  refused(() => LayoutOps.resize(d, 'xl'), 'reset.kind')
+})

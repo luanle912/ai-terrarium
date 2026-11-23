@@ -153,6 +153,7 @@ const CONFIRM = {
   cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
+  size: [() => tr('build.size.title') + ' ' + tr('build.size.warn'), () => tr('build.size.yes')],
 };
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 

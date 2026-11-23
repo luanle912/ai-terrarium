@@ -11,7 +11,8 @@
 //            panel, Zone: the zone panel (web/edit-shell-panels.js); else the inventory (web/edit-inventory.js)
 //   view     (folded) Grid, Auto / Day / Night
 //   animals  (folded) dogs, polar bears, birds (EditProps.animalsPanel)
-//   island   (folded) Back to default, Clear all: far from Done, each asked first (EditUi.dialog)
+//   island   (folded) the three sizes (a row, caps under), Back to default,
+//            Clear all: far from Done, each asked first (EditUi.dialog)
 // The panel is as tall as what it holds (at most the stage's height, the middle scrolling then): with the Floor or the
 // Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3).
 // Folded: a strip of Unfold, Undo, Redo and Done. React elements through h(); every string through tr(); the state is
@@ -84,7 +85,7 @@ const btn = (label, onClick, { accent = false, off = false, title, active = fals
       style: {
         padding: big ? '5px 14px' : '3px 8px',
         fontSize: big ? 12 : 11,
-        opacity: off ? 0.5 : 1,
+        opacity: off && !active ? 0.5 : 1,
         cursor: off ? 'default' : 'pointer',
       },
       onClick,
@@ -258,10 +259,40 @@ function view(host, s) {
     ),
   );
 }
-function island(host, busy) {
+// The three sizes in one row, the one in use off and bold, its cap (the most pieces) under each.
+const SIZES = [
+  ['s', () => tr('build.size.s')],
+  ['m', () => tr('build.size.m')],
+  ['l', () => tr('build.size.l')],
+];
+function sizes(host, s, busy) {
+  const now = s.draft.size || 'm';
+  return h(
+    'div',
+    { role: 'group', 'aria-label': tr('build.size.title'), style: { display: 'flex', gap: 4 } },
+    SIZES.map(([k, name]) =>
+      h(
+        'div',
+        { key: k, style: { flex: '1 1 0', display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 2 } },
+        btn(name(), () => host.buildDo({ type: 'reset', how: 'size', size: k }), {
+          off: busy || k === now,
+          active: k === now,
+          act: 'size-' + k,
+        }),
+        h(
+          'span',
+          { style: { fontSize: 10, textAlign: 'center', color: 'var(--muted)' } },
+          tr('build.size.cap', { n: String(Catalog.limitsOf(k).total) }),
+        ),
+      ),
+    ),
+  );
+}
+function island(host, s, busy) {
   return part(
     'island',
     tr('build.part.island'),
+    sizes(host, s, busy),
     h(
       'div',
       { style: ROW },
@@ -350,7 +381,7 @@ function panel(host) {
           main(host, s),
           view(host, s),
           part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
-          island(host, busy),
+          island(host, s, busy),
         ]),
   );
   host.panelEl = { k, min, lang, look: host.look, el };

@@ -211,3 +211,22 @@ test('M2: while building, the zone panel lists the sessions waiting (a session o
 test.after(() => {
   globalThis.React.createElement = realCreate
 })
+
+test('the Island part: three size buttons in one row above Back to default; the one in use is off; the box asks', () => {
+  const host = hostOf()
+  const p = EditPanel.panel(host)
+  const island = one(p, 'data-panel', 'island')
+  const acts = nodes(island, q => q['data-action']).map(n => n.props['data-action'])
+  assert.deepEqual(acts, ['size-s', 'size-m', 'size-l', 'reset-default', 'clear'])
+  const b = k => one(island, 'data-action', 'size-' + k)
+  assert.deepEqual(['s', 'm', 'l'].map(k => !!b(k).props.disabled), [false, true, false])
+  assert.match(b('m').props.className, /btn-active/)
+  assert.match(texts(island).join('|'), /Small.*up to 250.*Medium.*up to 400.*Large.*up to 600/)
+  b('l').props.onClick()
+  assert.equal(host.edit.confirm, 'size')
+  host.buildAsk = null
+  const q = texts(EditUi.dialog(host)).join(' ')
+  assert.match(q, /removes every piece/)
+  assert.match(q, /Change size/)
+  host.buildKeysShow(false)
+})

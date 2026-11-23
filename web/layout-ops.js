@@ -32,6 +32,7 @@
 //                     field left out stays; nothing changed: doc itself
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size (the
 //                     land's big scenery kept: LayoutDefault.blank; it saves); nextId never goes down
+//   resize(doc, 'm' | 's' | 'l')  an empty island of that size with doc's animal switches; the same size: 'size.same'
 //   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
 //                     web/layout-ops-shell.js
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why (layout-op-base.js)
@@ -365,6 +366,17 @@ function reset(doc, kind) {
   return { ...fresh, nextId: Math.max(was, fresh.nextId) };
 }
 
+// Another size (GĐ4a Q5): an empty island of that size, the animals' switches kept (they are no pieces), the zones gone
+// (a blank island has none), nextId never down. The same size is refused (nothing to change).
+function resize(doc, size) {
+  if (!['s', 'm', 'l'].includes(size)) refuse('reset.kind', `no size ${size}`);
+  if (doc.size === size) refuse('size.same', `already ${size}`);
+  const fresh = LayoutDefault.blank(size),
+    was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
+  return { ...fresh, critters: doc.critters, nextId: Math.max(was, fresh.nextId) };
+}
+
 // prettier-ignore
 export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
+  resize,
   ...LayoutOpsShell, OpError, CODES };

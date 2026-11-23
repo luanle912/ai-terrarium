@@ -24,6 +24,7 @@ const CODES = Object.freeze({
   'limit.item': "more of this definition than its max (Catalog.maxOf; LayoutRules' limit.item)",
   value: 'a value the document cannot hold (or an item on an edge asked to move by cells: moveMount)',
   'patch.key': 'setItem sets f, c and s only',
+  'size.same': 'the island is already that size',
   'reset.kind': "reset is 'default' or 'blank'",
   'edge.door': 'a wall drawn over a door edge: the door is moved or removed first',
   'door.wall': "a door goes only into an edge of a wall of kind 'wall' (no door there yet)",
