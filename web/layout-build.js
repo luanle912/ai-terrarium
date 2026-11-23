@@ -15,10 +15,10 @@
 //   hidden  [{ id, d, cells, x, y, f }]: the document's event items whose event is off: not built, blocking nothing,
 //           their cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
 //   rev     { all, land, shell, items, nav }: the build's numbers, by part: land stays the same from build to build
-//           while the size and the scenery items (their definitions and places) do, so a bake of the land (web/
-//           sky-render.js) keyed by it can be kept; shell likewise while the floors, the paths and the cover do
-//           (BuildShell.key: what of the shell goes into the island's bake; the walls and what hangs on them are
-//           nodes, not baked); every other part, and all, is new on every build.
+//           while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s and o) do, so a
+//           bake of the land (web/sky-render.js) keyed by it can be kept; shell likewise while the floors, the paths
+//           and the cover do (BuildShell.key: what of the shell goes into the island's bake; the walls and what hangs
+//           on them are nodes, not baked); every other part, and all, is new on every build.
 //           LayoutBuild.revOf(scene) is rev.all of the build whose legacy view (or Built) the scene is; any other
 //           scene (a SceneWire copy, one read from a file) gets a number of its own below zero, once
 //   frame   { LW, LH, OX, OY, FH } of the island's size (web/layout-frame.js)
@@ -95,7 +95,8 @@ const LANDS = new Map();
 // last SHELLS_KEPT kept (a key dropped and seen again gets a new number: a bake keyed by it is only made again)
 const SHELLS = new Map(),
   SHELLS_KEPT = 4;
-// a Built -> the generated land it was made on (BuildLand.make's base), for a later build with { prev } (weakly)
+// a Built -> the generated land it was made on with its scenery built (BuildLand.make's base), for a later build with
+// { prev } and the same landKey (weakly)
 const BASES = new WeakMap();
 // a legacy view built here -> its build's rev; any other scene (a copy, one read from a file) -> a number of its own,
 // below zero, so no two scenes share one (revOf)
@@ -107,11 +108,17 @@ function revOf(scene) {
   if (!r) REVS.set(L, (r = { all: --OTHER }));
   return r.all;
 }
+// the land's key (BuildLand.LAND_DEFS: the scenery, the pavilions, the fishing chairs; their place, flip, shape tile
+// s, options o and hide), so the land and its scenery are built again only when one of them changes
 const landKey = (size, items) =>
   size +
   items
-    .filter(p => p.def.layer === 'scenery')
-    .map(({ it, def }) => `|${def.id}@${it.x},${it.y},${it.f || 0}`)
+    .filter(p => BuildLand.LAND_DEFS.has(p.def.id))
+    .map(({ it, def }) => {
+      const s = it.s ? it.s[0] + ',' + it.s[1] : '',
+        o = it.o ? JSON.stringify(it.o) : '';
+      return `|${def.id}@${it.x},${it.y},${it.f || 0},${s},${o},${it.hide ? 1 : 0}`;
+    })
     .join('');
 
 // The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
@@ -227,7 +234,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     { FLOOR_Z, ISLAND, HOLIDAY } = land;
   // a flower off the land (a document saved before surface.land, not brought up by LayoutMigrate): never drawn
   if (layout.cover.length) {
-    const off = LayoutLand.off(layout.size);
+    const off = LayoutLand.off(layout);
     if (layout.cover.some(c => off(c.x, c.y)))
       ISLAND.decor = ISLAND.decor.filter(d => !Catalog.COVER.has(d.kind) || !off(d.x, d.y));
   }
@@ -345,6 +352,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     });
   const rev = ++REV,
     sk = BuildShell.key(layout);
+  let offLand = null;
   if (!LANDS.has(lk)) LANDS.set(lk, rev);
   // the last few shells only (an editor session makes one per floor edit): a key used again moves to the newest
   const shellRev = SHELLS.has(sk) ? SHELLS.get(sk) : rev;
@@ -407,7 +415,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     landing: [...BuildLand.LANDING[layout.size]],
     // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
     // bake draws no tile there (web/shell-paint-bake.js)
-    offLand: (x, y) => LayoutLand.off(layout.size)(x, y),
+    offLand: (x, y) => (offLand ??= LayoutLand.off(layout))(x, y),
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     deskIndex: new Map(desks.map(({ it }, i) => [it.id, i])),
     entries: BuildEntries.make(SHELL, grid, DESKS),

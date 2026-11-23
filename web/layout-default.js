@@ -7,8 +7,8 @@
 //                     never stores that: a document holds no event items, the build adds them (eventItems)
 //   eventItems(name)  the items the game places itself while that event is on (frozen; LayoutBuild adds them to a
 //                     build made with the event, unless the document has one of that definition already)
-//   blank(size)       an empty island of that size ('s' | 'm' | 'l'): no floors, walls, paths or cover; the default's
-//                     big scenery and fishing chair kept where that size's land has them (KEPT, below), so it saves
+//   blank(size)       an empty island of that size ('s' | 'm' | 'l'): no floors, walls, paths, cover or items (no lake,
+//                     mountain, falls, pavilion or fishing chair either since GĐ4b: below), so it saves
 //   HIDDEN            {defId: why}: default placements today's island does not draw; their items say hide: true
 //
 // Ids are readable, never 'i' + n: desk.0.., pot.0.., window.0.., exit, clock, board, shelf, pantry.<name> (and
@@ -23,7 +23,6 @@
 // The counter-top pieces of the pantry keep today's x, y and nudge and say what they stand on (on), the base units
 // PantryItems.depths sorts them after (LayoutBuild trusts x, y + nudge while the nudge is there).
 import { IslandLand } from './island-land.js';
-import { BuildLand } from './build-land.js';
 import { MOUNT_SIDE } from './mount-side.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { Placements } from './layout-placements.js';
@@ -212,25 +211,12 @@ function empty(size) {
   };
 }
 
-// What a blank island keeps of the default (GĐ3 Task 8): the land's big scenery (the lake, the mountain, the falls, the
-// pavilion) and the fishing chair by the lake, which the land builds round until phase 4b: without them the build
-// stands the land's own in and a blank document could not be saved. Not the restroom since GĐ3 Task 11: it moves and
-// goes like any block (a user's island without one has none), and with no floor to stand against it would be refused
-// (block.attach). The small and large islands keep the same items, with the same ids (the fishing chair hidden as on
-// the medium one), where their land has the scenery (GĐ4a Q2: today's lake and mountain moved whole):
-// BuildLand.anchors of IslandLand.landOf(size), the chair at its rest.fish.
-const KEPT = new Set(['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', 'pavilion', 'fishing-chair']);
-let keptJson = null;
+// A blank island (GĐ4b Task 3, Q11, US-L6): nothing at all, the land bare. Until GĐ4b it kept the default's big
+// scenery and fishing chair (the land built round them: without them the build stood the land's own in), on the small
+// and large islands where their land had them (GĐ4a's SHIFT); since the lake, the mountain, the falls, the pavilion
+// and the fishing chair are built from their items wherever they stand, a blank island has none, on every size.
 function blank(size) {
-  const doc = empty(size);
-  keptJson ??= JSON.stringify(make().items.filter(it => KEPT.has(it.d)));
-  const items = JSON.parse(keptJson);
-  if (size !== 'm') {
-    const I = IslandLand.landOf(size),
-      at = { ...BuildLand.anchors(I), 'fishing-chair': [I.rest.fish.x, I.rest.fish.y] };
-    for (const it of items) [it.x, it.y] = at[it.d];
-  }
-  return { ...doc, items };
+  return empty(size);
 }
 
 // Today's island as its generators lay it out, the parts the placements and the walls are read from: the office

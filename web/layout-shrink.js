@@ -5,10 +5,10 @@
 //   LayoutShrink.fix(doc)  the same doc when it is not one of those (its size is not s or l, or no scenery item stands
 //                          where the old land had it), else a new doc:
 //                          - the lake, the falls, the pavilion and the fishing chair moved by the lake's change of
-//                            IslandLand.SHIFT, the mountain by the mountain's (OLD below), to where the land has them
+//                            place, the mountain by the mountain's (OLD below), to where Task 12's land had them (AT)
 //                          - floor runs cut round the cells where a floor may not stand now (off the land, the water,
-//                            the mountain, a big scenery piece's cell, or beside a cell that is not such land:
-//                            floor.margin's cells, a little stricter)
+//                            the mountain or its shadow, a big scenery piece's cell, or beside a cell that is not such
+//                            land: floor.margin's cells, a little stricter)
 //                          - wall runs cut round edges with neither side on the land (a wall may be left standing on
 //                            the lawn with no floor beside it: no rule refuses that)
 //                          - an item dropped when a cell of its footprint is off the land (on water only for an item
@@ -20,10 +20,15 @@
 //                          (paths' tiles and flowers: LayoutLand.clean, the next fix-up). LayoutMigrate tells a
 //                          shrunk document by fix() handing back another object (the same one when it has nothing to
 //                          do). floorOk below is a second copy of floor.margin's cells, on purpose a little stricter
-//                          (it reads the land's lake and pool, not the build's grid): it runs on old documents only.
-//   LayoutShrink.OLD       { s, l: { lake, mountain } } IslandLand.SHIFT before Task 12
+//                          (it reads the scenery's stamps at AT, not the build's grid): it runs on old documents only.
+//   LayoutShrink.OLD       { s, l: { lake, mountain } } IslandLand.SHIFT before Task 12 (how far the medium island's
+//                          lake and mountain stood moved on Task 1's land)
+//   LayoutShrink.AT        { s, l: { defId: [x, y] } } where Task 12's land had the five scenery pieces a blank island
+//                          kept (the lake, mountain, falls, pavilion's pillar and fishing chair), frozen as numbers:
+//                          IslandLand.SHIFT (s lake [-7, -7], mountain [7, 7]; l [3, 3], [-3, -3]) is gone since
+//                          GĐ4b Task 3 (the scenery is items; the small and large lands are bare)
 import { IslandLand } from './island-land.js';
-import { BuildLand } from './build-land.js';
+import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutLand } from './layout-land.js';
 import { LayoutOpsShell } from './layout-ops-shell.js';
 import { Catalog } from './catalog.js';
@@ -41,7 +46,29 @@ const OLD = F({
   s: F({ lake: F([-5, -5]), mountain: F([5, 5]) }),
   l: F({ lake: F([6, 6]), mountain: F([-6, -6]) }),
 });
-// each scenery piece the blank island keeps, and which of the two it moves with
+// Task 12's places (above), and how far each has moved since Task 1's: the lake's and the mountain's SHIFT then, s
+// [-7, -7] / [7, 7] and l [3, 3] / [-3, -3]
+const AT = F({
+  s: F({
+    'scenery.lake.l': F([21, 10]),
+    'scenery.mountain.l': F([2, -9]),
+    'scenery.falls': F([34, 22]),
+    pavilion: F([28, 16]),
+    'fishing-chair': F([21, 13]),
+  }),
+  l: F({
+    'scenery.lake.l': F([31, 20]),
+    'scenery.mountain.l': F([-8, -19]),
+    'scenery.falls': F([44, 32]),
+    pavilion: F([38, 26]),
+    'fishing-chair': F([31, 23]),
+  }),
+});
+const SHIFT12 = F({
+  s: F({ lake: F([-7, -7]), mountain: F([7, 7]) }),
+  l: F({ lake: F([3, 3]), mountain: F([-3, -3]) }),
+});
+// each scenery piece the blank island kept, and which of the two it moves with
 const WITH = F({
   'scenery.lake.l': 'lake',
   'scenery.falls': 'lake',
@@ -58,17 +85,27 @@ const N4 = [
 const isInt = Number.isInteger;
 const arr = v => (Array.isArray(v) ? v : []);
 
-// Where the size's land has each kept piece today, and how far it moved since Task 12.
+// Where Task 12's land had each kept piece, and where Task 1's had it.
 function moves(size) {
-  const I = IslandLand.landOf(size),
-    a = BuildLand.anchors(I),
-    now = { ...a, 'fishing-chair': [I.rest.fish.x, I.rest.fish.y] },
-    d = k => [IslandLand.SHIFT[size][k][0] - OLD[size][k][0], IslandLand.SHIFT[size][k][1] - OLD[size][k][1]];
+  const d = k => [SHIFT12[size][k][0] - OLD[size][k][0], SHIFT12[size][k][1] - OLD[size][k][1]];
   return Object.entries(WITH).map(([id, k]) => {
-    const [x, y] = now[id],
+    const [x, y] = AT[size][id],
       [dx, dy] = d(k);
     return { id, to: [x, y], from: [x - dx, y - dy] };
   });
+}
+// The cells of the lake's and the mountain's stamps at AT: the water (the lake, the pool) and the land's scenery
+// items over the bare land (off: LayoutLand.off of the pieces at AT, the mountain's shadow with it).
+function sceneryAt(size) {
+  const at = AT[size],
+    items = Object.entries(at).map(([d, [x, y]]) => ({ id: d, d, x, y })),
+    water = new Set(),
+    add = (list, [x, y]) => {
+      for (const [dx, dy] of list) water.add(x + dx + ',' + (y + dy));
+    };
+  add(SceneryStamp.of('scenery.lake.l').cells, at['scenery.lake.l']);
+  add(SceneryStamp.of('scenery.mountain.l').pool, at['scenery.mountain.l']);
+  return { off: LayoutLand.off({ size, items }), water };
 }
 
 // a run { x, n, ... } along a row cut round the cells bad(x) leaves out, each piece the run's other fields (floors and
@@ -98,9 +135,10 @@ function fix(doc) {
     old = it => M.find(m => m.id === it.d && it.x === m.from[0] && it.y === m.from[1]);
   if (!doc.items.some(it => it && old(it))) return doc;
   const I = IslandLand.landOf(doc.size),
-    off = LayoutLand.off(doc.size),
+    S = sceneryAt(doc.size),
+    off = S.off,
     land = (x, y) => I.cells.has(x + ',' + y),
-    water = (x, y) => I.pond.cells.has(x + ',' + y) || I.mountain.pool.cells.has(x + ',' + y),
+    water = (x, y) => S.water.has(x + ',' + y),
     floorOk = (x, y) =>
       !off(x, y) && N4.every(([a, b]) => !off(x + a, y + b) || (land(x + a, y + b) && !water(x + a, y + b)));
   // floors, cut round where a floor may not stand
@@ -179,4 +217,4 @@ function fix(doc) {
   return { ...doc, floors, walls: shut, items, paths };
 }
 
-export const LayoutShrink = { fix, OLD };
+export const LayoutShrink = { fix, OLD, AT };

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { loadWeb } from './web.mjs'
 import { town } from '../tools/fixtures/town-layout.js'
+import { oldBlank as gd4aBlank } from './gd4a-docs.mjs'
 
 const { LayoutShrink } = loadWeb('layout-shrink')
 const { LayoutMigrate } = loadWeb('layout-migrate')
@@ -23,11 +24,14 @@ const TOWN4 = JSON.parse(readFileSync(new URL('./fixtures/town-l-task4.json', im
 // the lands as Task 1 drew them (the bare hexagons; the scenery moved by the old SHIFT)
 const OLD_SHAPE = { s: { cx: 18.5, cy: 7, R: 18, K: 23.5 }, l: { cx: 18.5, cy: 7, R: 29, K: 38.5 } }
 const oldLand = z => IslandLand.buildIsland({ shape: OLD_SHAPE[z] }).cells
-// blank(size) as it was saved before Task 12: the kept pieces where the old land had them
+// blank(size) as it was saved before Task 12: the kept pieces where the old land had them (GĐ4a's blank, its pieces at
+// Task 12's places, LayoutShrink.AT, moved back by the SHIFT's change: GĐ4b Task 3 made blank(size) bare, and took
+// IslandLand.SHIFT, s lake [-7, -7], mountain [7, 7], l [3, 3], [-3, -3], with it)
+const SHIFT12 = { s: { lake: [-7, -7], mountain: [7, 7] }, l: { lake: [3, 3], mountain: [-3, -3] } }
 const oldBlank = z => {
-  const d = LayoutDefault.blank(z),
-    dl = IslandLand.SHIFT[z].lake.map((v, i) => LayoutShrink.OLD[z].lake[i] - v),
-    dm = IslandLand.SHIFT[z].mountain.map((v, i) => LayoutShrink.OLD[z].mountain[i] - v)
+  const d = gd4aBlank(z),
+    dl = SHIFT12[z].lake.map((v, i) => LayoutShrink.OLD[z].lake[i] - v),
+    dm = SHIFT12[z].mountain.map((v, i) => LayoutShrink.OLD[z].mountain[i] - v)
   d.items = d.items.map(it => {
     const [dx, dy] = it.d === 'scenery.mountain.l' ? dm : dl
     return { ...it, x: it.x + dx, y: it.y + dy }
@@ -45,7 +49,7 @@ const loaded = doc => {
 test('OLD is the SHIFT before Task 12; a document of today (any size) is left as it is', () => {
   assert.deepEqual(LayoutShrink.OLD, { s: { lake: [-5, -5], mountain: [5, 5] }, l: { lake: [6, 6], mountain: [-6, -6] } })
   for (const d of [LayoutDefault.make(), LayoutDefault.blank('m'), LayoutDefault.blank('s'), LayoutDefault.blank('l'),
-    town(), town('s'), town('l')]) {
+    gd4aBlank('m'), gd4aBlank('s'), gd4aBlank('l'), town(), town('s'), town('l')]) {
     assert.equal(LayoutShrink.fix(d), d, d.size)
     const m = LayoutMigrate.up(d)
     assert.equal(m.doc, d)
@@ -57,11 +61,12 @@ test("an old blank small or large island: its scenery moved to the land's, nothi
   for (const z of ['s', 'l']) {
     const old = oldBlank(z),
       before = structuredClone(old)
-    assert.notDeepEqual(old.items, LayoutDefault.blank(z).items)
+    assert.notDeepEqual(old.items, gd4aBlank(z).items)
     const m = LayoutMigrate.up(old)
     assert.deepEqual(old, before, 'the saved document is not written to')
     assert.equal(m.shrunk, true)
-    assert.deepEqual(m.doc, LayoutDefault.blank(z), z)
+    // (GĐ4a's blank island: its pieces at Task 12's places, LayoutShrink.AT; since GĐ4b Task 3 they stay items there)
+    assert.deepEqual(m.doc, gd4aBlank(z), z)
     // run again: nothing more to do
     assert.equal(LayoutMigrate.up(m.doc).doc, m.doc)
   }
@@ -89,7 +94,9 @@ test('an old large island built on its old west edge: what stands off the land n
   doc.nextId = 8
   assert.ok(LayoutSchema.clean(doc).ok)
   const B0 = LayoutBuild.build(doc, { own: true })
-  assert.ok(B0.issues.some(i => i.code === 'scenery.anchor'), 'as saved: its scenery off the land\'s')
+  // (as saved: its scenery where the old land had it, built there since GĐ4b Task 3, and what stands off the land)
+  assert.notDeepEqual(doc.items.filter(it => it.d.startsWith('scenery.')).map(it => [it.x, it.y]),
+    gd4aBlank('l').items.filter(it => it.d.startsWith('scenery.')).map(it => [it.x, it.y]), 'as saved: elsewhere')
   assert.ok(open(doc, B0).length > 0, 'as saved: refused')
   const { m, doc: d, B } = loaded(doc)
   assert.equal(m.shrunk, true)
@@ -98,7 +105,7 @@ test('an old large island built on its old west edge: what stands off the land n
   const ids = d.items.map(it => it.id)
   assert.ok(!ids.includes('i1') && !ids.includes('i3') && !ids.includes('i5'), 'the edge\'s desk, window, tree gone')
   assert.ok(ids.includes('i2') && ids.includes('i4') && ids.includes('i6'), 'the rest kept')
-  const off = LayoutLand.off('l')
+  const off = LayoutLand.off(d)
   for (const f of d.floors) for (let x = f.x; x < f.x + f.n; x++) assert.ok(!off(x, f.y), `floor ${x},${f.y}`)
   for (const p of d.paths) for (let x = p.x; x < p.x + p.n; x++) assert.ok(!off(x, p.y), `tile ${x},${p.y}`)
   assert.ok(d.floors.every(f => f.x > x0 && f.x + f.n === x0 + 10), 'the runs cut at their west ends')

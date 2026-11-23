@@ -241,9 +241,10 @@ test("town() is GĐ3's town, byte for byte; town('m') is town()", () => {
 // the size, the bytes (the large one may take 60 KB: 38 desks, 144 plants and five buildings; it holds about 25),
 // what the limits count, and the most that fits where a cap is not reached (the fixture's header). GĐ4a Task 12: the
 // small and large islands a fifth smaller, their caps a fifth lower (Task 4's towns: s desk 20, plant 80, lamp 12,
-// bench 8, total 202, rocks 17; l 48, 180, 30, 18, 452, 90)
+// bench 8, total 202, rocks 17; l 48, 180, 30, 18, 452, 90). GĐ4b Task 3: the small mountain's shadow on the land
+// (10..12, -10) is no lawn for anything (fit.shadow): s total 161 -> 159, zone signs 8 -> 6
 const SIZES = {
-  s: { bytes: 40, desk: 16, plant: 64, lamp: 10, bench: 6, total: 161, rock: 0, sign: 8, buildings: 1 + 1 },
+  s: { bytes: 40, desk: 16, plant: 64, lamp: 10, bench: 6, total: 159, rock: 0, sign: 6, buildings: 1 + 1 },
   l: { bytes: 60, desk: 38, plant: 144, lamp: 24, bench: 14, total: 384, rock: 72, sign: 8, buildings: 5 },
 };
 for (const [z, want] of Object.entries(SIZES)) {

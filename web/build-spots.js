@@ -175,8 +175,9 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
     ['block.smoking', B.SMOKE.spots],
     ['block.restroom', B.WC.spots],
   ]);
-  // each lake's bathing spots (ISLAND.lakes), where its item is, keyed by the item (the lake of that id, else the
-  // first one not yet given out); a lake with no item after the blocks'
+  // each lake's bathing spots (ISLAND.lakes), where its item is, keyed by the item: the lake of that id (the lakes are
+  // built from their items, web/build-land.js); a lake with no item (an island's lists made otherwise) after the
+  // blocks'
   const lakes = IslandScenery.of(island).lakes.slice(),
     baths = l => l.baths.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true }));
   const done = new Set();
@@ -184,9 +185,8 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
     const { it, def } = p;
     if (def.event || B.extra.has(it.id) || done.has(def.id)) return;
     if (def.id.startsWith('scenery.lake.')) {
-      const at = lakes.findIndex(l => l.id === it.id),
-        lake = lakes.splice(at < 0 ? 0 : at, 1)[0];
-      if (lake) keyed(it.id, baths(lake));
+      const at = lakes.findIndex(l => l.id === it.id);
+      if (at >= 0) keyed(it.id, baths(lakes.splice(at, 1)[0]));
     } else if (built.has(def.id)) {
       done.add(def.id);
       keyed(it.id, built.get(def.id));

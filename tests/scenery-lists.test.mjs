@@ -91,9 +91,10 @@ test('the medium land: one lake, mountain, falls and pavilion, not enumerable; t
   assert.deepEqual([I.lakes[0].x, I.lakes[0].y], corner(I.pond.cells))
   assert.deepEqual([I.mountains[0].x, I.mountains[0].y], corner([...I.mountain.cells, ...I.mountain.pool.cells]))
   assert.deepEqual([I.falls[0].x, I.falls[0].y], [I.waterfall.x, I.waterfall.y])
+  // (GĐ4b Task 3: the small and large lands are bare, their lists empty; the scenery is the document's items)
   for (const z of ['s', 'l']) {
     const J = IslandLand.landOf(z)
-    assert.deepEqual([J.lakes.length, J.mountains.length, J.falls.length, J.pavilions.length], [1, 1, 1, 1], z)
+    assert.deepEqual([J.lakes.length, J.mountains.length, J.falls.length, J.pavilions.length], [0, 0, 0, 0], z)
   }
 })
 
@@ -118,15 +119,16 @@ function landWith(moves) {
   const rest = parts.length ? parts[0].rest : L0.rest
   return IslandLand.freeze(IslandScenery.attach({ ...L0, ...IslandScenery.view(lists), rest }, lists))
 }
+// (GĐ4b Task 3: the scenery is built from the items, so the land's lists are laid out as items on the bare large
+// island: a lake item at each lake's corner, a pavilion at its pillar, a falls at each fall's cell, the chair of the
+// first; the build makes the same lakes from their stamps)
 function buildOn(land) {
-  const own = IslandLand.landOf,
-    doc = LayoutDefault.blank('l')
-  IslandLand.landOf = z => (z === 'l' ? land : own(z))
-  try {
-    return LayoutBuild.build(doc, { own: true })
-  } finally {
-    IslandLand.landOf = own
-  }
+  const doc = LayoutDefault.blank('l')
+  for (const l of land.lakes) doc.items.push({ id: l.id, d: 'scenery.lake.l', x: l.x, y: l.y })
+  for (const p of land.pavilions) doc.items.push({ id: p.id, d: 'pavilion', x: p.pillar.x, y: p.pillar.y })
+  for (const f of land.falls) doc.items.push({ id: f.id, d: 'scenery.falls', x: f.x, y: f.y })
+  if (land.rest.fish) doc.items.push({ id: 'fish', d: 'fishing-chair', x: land.rest.fish.x, y: land.rest.fish.y })
+  return LayoutBuild.build(doc, { own: true })
 }
 const TWO = landWith([[3, 3], [-12, -12]]),
   NONE = landWith([])

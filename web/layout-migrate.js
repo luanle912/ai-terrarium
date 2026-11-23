@@ -106,9 +106,13 @@ function longProjects(doc) {
 }
 // Path tiles and flowers off the land of the document's size (saved before surface.land, GĐ4a fix wave): dropped, a
 // run cut round them (LayoutLand.clean), so the document builds with no reject and draws nothing in the sky.
-// A small or large island saved before GĐ4a Task 12 made it a fifth smaller: its scenery moved to where the land has
-// it, what lies off the land now dropped (LayoutShrink.fix, before LayoutLand.clean cuts the paths' tiles and flowers);
-// up() says so (shrunk), and the server tells the page as it does of a migrated file.
+// A small or large island saved before GĐ4a Task 12 made it a fifth smaller: its scenery moved to where the land had
+// it then (LayoutShrink.AT), what lies off the land now dropped (LayoutShrink.fix, before LayoutLand.clean cuts the
+// paths' tiles and flowers); up() says so (shrunk), and the server tells the page as it does of a migrated file.
+// GĐ4b Task 3 adds no step (Q12): a small or large island saved in GĐ4a holds its lake, mountain, falls, pavilion and
+// fishing chair as items where the land had them (IslandLand.SHIFT, now gone); since the scenery is built from its
+// items, they stay just where they are and the island looks as it did (its mountain's cells now the stamp's mask and
+// shadow, not every land cell behind the ridge). A blank medium island saved before keeps them likewise.
 const FIXES = [gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutLand.clean];
 
 function up(doc) {

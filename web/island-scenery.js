@@ -2,10 +2,10 @@
 // the mountain, the falls and the pavilion reads ISLAND.lakes, .mountains, .falls, .pavilions (and .occluded), which
 // are NOT enumerable (like legacy.items: Object.keys(ISLAND) and the scene's fixture stay as they are). The island's
 // old single fields (pond, waterfall, pavilion, lotus, duckweed, ducks, mountain) stay as the lists' merged view, read
-// only by the legacy paths (the anchors, the placements, the rules of today's land). Pure: no DOM, no canvas.
+// only by the legacy view (Object.keys(ISLAND), scene-default.json, a scene from elsewhere). Pure: no DOM, no canvas.
 //   IslandScenery.listsOf(I, ids?)  { lakes, mountains, falls, pavilions, occluded } from the old fields of I, one of
-//                                   each it has (GĐ4b Task 1: still from the land, not yet from the items); ids names
-//                                   them ({ lake, mountain, falls, pavilion }: the default document's item ids)
+//                                   each it has (the medium land's own, and an island made without lists: of()); ids
+//                                   names them ({ lake, mountain, falls, pavilion }: the default document's item ids)
 //   IslandScenery.attach(I, lists?)  defines the lists on I (not enumerable) and hands I back
 //   IslandScenery.of(I)  I's lists (I itself when it has them; else listsOf(I), once per I): what every reader reads
 //   IslandScenery.view(lists)  the merged view's fields { pond, waterfall, pavilion, lotus, duckweed, ducks,
@@ -16,7 +16,9 @@
 //               duckweed, lanes }   (x, y: the corner of its cells' box, as the item's anchor)
 //   Mountain  { id, d, x, y, cells: Set, peaks, gap | null, pool: { cells: Set, rim }, shadow: Set }
 //   falls     [{ id, x, y }];  pavilions: [Lake.pavilion = { id, x, y, pillar: { x, y }, path: [{ x, y }] }]
-//   occluded  Set<'x,y'>: the mountains' shadows (empty until phase 4b's Task 2 works them out)
+//   occluded  Set<'x,y'>: the mountains' shadows (SceneryStamp: off people's lawn but for the stamp's walkable cells,
+//             web/build-grid.js; off the dogs' too; nothing stands there); empty in lists made from old fields
+// Since GĐ4b Task 3 a build's lists are made from its items (web/build-land.js), not from the land's fields.
 // A list's entries share the land's Sets and arrays (cells, baths, lotus, ...): nothing is copied, nothing is written.
 import { pos } from './island-grid.js';
 
@@ -88,26 +90,35 @@ function attach(I, lists = listsOf(I)) {
 }
 
 // The merged view (Q2): the lakes' cells joined and their lists one after another, the first fall and pavilion, the
-// mountains' cells and peaks joined with the first one's gap.
+// mountains' cells and peaks joined with the first one's gap. With one lake (one mountain) the view holds that
+// lake's (mountain's) own Sets and arrays, as the land's fields share them with its lists.
 function view({ lakes, mountains, falls, pavilions }) {
-  const pond = { cells: new Set(), spots: [] },
-    lotus = [],
-    duckweed = [],
-    lanes = [];
-  for (const l of lakes) {
-    for (const k of l.cells) pond.cells.add(k);
-    pond.spots.push(...l.baths);
-    lotus.push(...l.lotus);
-    duckweed.push(...l.duckweed);
-    lanes.push(...l.lanes);
+  let pond, lotus, duckweed, lanes, mountain;
+  if (lakes.length === 1) {
+    const l = lakes[0];
+    (pond = { cells: l.cells, spots: l.baths }), (lotus = l.lotus), (duckweed = l.duckweed), (lanes = l.lanes);
+  } else {
+    (pond = { cells: new Set(), spots: [] }), (lotus = []), (duckweed = []), (lanes = []);
+    for (const l of lakes) {
+      for (const k of l.cells) pond.cells.add(k);
+      pond.spots.push(...l.baths);
+      lotus.push(...l.lotus);
+      duckweed.push(...l.duckweed);
+      lanes.push(...l.lanes);
+    }
   }
-  const mountain = { cells: new Set(), peaks: [], gap: mountains.length ? mountains[0].gap : null };
-  mountain.pool = { cells: new Set(), rim: [] };
-  for (const m of mountains) {
-    for (const k of m.cells) mountain.cells.add(k);
-    mountain.peaks.push(...m.peaks);
-    for (const k of m.pool.cells) mountain.pool.cells.add(k);
-    mountain.pool.rim.push(...m.pool.rim);
+  if (mountains.length === 1) {
+    const m = mountains[0];
+    mountain = { cells: m.cells, peaks: m.peaks, gap: m.gap, pool: m.pool };
+  } else {
+    mountain = { cells: new Set(), peaks: [], gap: mountains.length ? mountains[0].gap : null };
+    mountain.pool = { cells: new Set(), rim: [] };
+    for (const m of mountains) {
+      for (const k of m.cells) mountain.cells.add(k);
+      mountain.peaks.push(...m.peaks);
+      for (const k of m.pool.cells) mountain.pool.cells.add(k);
+      mountain.pool.rim.push(...m.pool.rim);
+    }
   }
   const f = falls[0],
     p = pavilions[0];

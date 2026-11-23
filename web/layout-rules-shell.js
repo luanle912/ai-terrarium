@@ -18,8 +18,9 @@
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
-//   reject  floor.margin   a floor cell not on free land (water, off the island, the mountain, a big scenery piece's
-//                          cell) or less than a cell from the water or the shore (a neighbour across a side not land)
+//   reject  floor.margin   a floor cell not on free land (water, off the island, a mountain or its shadow, a big
+//                          scenery piece's cell) or less than a cell from the water or the shore (a neighbour across
+//                          a side not land)
 //           surface.land   a path's tile (k 'tiles') or a flower (cover) not on land: off the island, the water, the
 //                          mountain, a big scenery piece's cell (the shore is fine). The island's image draws them
 //                          where they are, so one laid off the land hung in the sky, over the lake or the mountain
@@ -54,6 +55,8 @@
 import { Catalog } from './catalog.js';
 import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
+import { IslandScenery } from './island-scenery.js';
+import { SceneryStamp } from './scenery-stamp.js';
 
 const CLASSES = {
   reject: ['floor.margin', 'surface.land', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
@@ -99,8 +102,9 @@ function parseEdge(s) {
   return PE;
 }
 
-// What the rules read off a build, once per build: where floor may go (bad: 0 free land, 1 not land, 2 the mountain,
-// 3 a big scenery piece's cell, 4 at the margin), land (not water, on the island), the hung pieces' bands by line.
+// What the rules read off a build, once per build: where floor may go (bad: 0 free land, 1 not land, 2 a mountain or
+// its shadow, 3 a big scenery piece's cell, by its item, 4 at the margin), land (not water, on the island), the hung
+// pieces' bands by line.
 const CTX = new WeakMap();
 function ctxOf(built) {
   let c = CTX.get(built);
@@ -119,10 +123,18 @@ function makeCtx(built) {
     if (i >= 0 && !(g.flags[i] & WATER)) land[i] = 1;
   }
   for (let i = 0; i < N; i++) if (land[i]) bad[i] = 0;
-  for (const k of I.mountain.cells) {
-    const j = k.indexOf(','),
-      i = idx(+k.slice(0, j), +k.slice(j + 1));
-    if (i >= 0 && land[i]) bad[i] = 2;
+  // (the mountains and their shadows: the island's lists, built from the items, web/build-land.js)
+  const sc = IslandScenery.of(I),
+    rock = k => {
+      const j = k.indexOf(','),
+        i = idx(+k.slice(0, j), +k.slice(j + 1));
+      if (i >= 0 && land[i]) bad[i] = 2;
+    };
+  for (const m of sc.mountains) {
+    for (const k of m.cells) rock(k);
+    // its shadow but the cells people still walk (SceneryStamp's clear, Q13)
+    const S = SceneryStamp.of(m.d);
+    if (S && S.clear) for (const [dx, dy] of S.clear) rock(m.x + dx + ',' + (m.y + dy));
   }
   for (const { it, def } of built.items) {
     if (def.layer !== 'scenery' || !Number.isInteger(it.x)) continue;

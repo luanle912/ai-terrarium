@@ -64,6 +64,8 @@
 //                drawn whole at the first part, is painted over); fit.overlap and fit.edge refuse what leads to it
 //                (a thing in its holes, a wall inside its box), the draw graph orders the piece as a whole, and a piece
 //                hung on a wall a part stands against is not counted: what is left warns as a safety net
+//   the scenery's (web/layout-rules-scenery.js): scenery.clear, fit.shadow, pavilion.stones, pavilion.one (reject);
+//                lake.spill, falls.shore, chair.water (pending)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
 //                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
 //                door.step, door.out (warn)
@@ -87,6 +89,7 @@ import { LayoutReach } from './layout-reach.js';
 import { BuildGrid } from './build-grid.js';
 import { LayoutSlots } from './layout-slots.js';
 import { LayoutRulesShell } from './layout-rules-shell.js';
+import { LayoutRulesScenery } from './layout-rules-scenery.js';
 import { BuildEvent } from './build-event.js';
 
 const RULES = Object.freeze({
@@ -120,6 +123,7 @@ const RULES = Object.freeze({
   'warn.noBench': 'warn',
   'warn.noSmoking': 'warn',
   ...LayoutRulesShell.RULES,
+  ...LayoutRulesScenery.RULES,
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -179,6 +183,9 @@ function ctxOf(built) {
   if (!c) CTX.set(built, (c = makeCtx(built)));
   return c;
 }
+// (what web/layout-rules-scenery.js reads besides: the issues, the wall edges)
+const scn = c => ((c.issue = issue), (c.edgeCuts = (it, fp) => edgeCuts(c, it, fp)), (c.edge = edgeAt(c)), c);
+const edgeAt = c => (x, y, w) => c.edges.has(edgeNo(x, y, w));
 function makeCtx(built) {
   const g = built.grid,
     L = built.legacy,
@@ -252,7 +259,7 @@ function makeCtx(built) {
   const mine = builtDocItems(built),
     per = new Map();
   for (const it of mine) per.set(it.d, (per.get(it.d) || 0) + 1);
-  return { g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(mine), per };
+  return scn({ g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(mine), per });
 }
 const land = (g, ground, x, y) => {
   const i = g.idx(x, y);
@@ -349,7 +356,10 @@ function place(built, c, it, def, before, other, out, ghost = false) {
       out.push(issue('event.fixed', id, [[fx.x, fx.y]], { x: fx.x, y: fx.y }));
   }
   if (def.layer === 'top' || it.on) return surface(built, c, it, def, other, out);
-  if (def.layer === 'scenery' || def.layer === 'mount' || it.at || it.hide) return;
+  // the big scenery's own (web/layout-rules-scenery.js): a lake's, mountain's or falls' whole place (true), a
+  // pavilion's, a fishing chair's and a ghost's in a mountain's shadow besides the rules below
+  if (LayoutRulesScenery.check(built, c, it, def, out, ghost)) return;
+  if (def.layer === 'mount' || it.at || it.hide) return;
   const { g, ground } = c,
     fp = feet(def, it.f),
     cells = fp.cells;

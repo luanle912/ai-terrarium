@@ -30,9 +30,11 @@
 //   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
-//   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size (the
-//                     land's big scenery kept: LayoutDefault.blank; it saves); nextId never goes down
-//   resize(doc, 'm' | 's' | 'l')  an empty island of that size with doc's animal switches; the same size: 'size.same'
+//   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size
+//                     (LayoutDefault.blank: since GĐ4b no lake, mountain, falls, pavilion or fishing chair either, Q11;
+//                     it saves); nextId never goes down
+//   resize(doc, 'm' | 's' | 'l')  an empty island of that size (as blank: nothing at all) with doc's animal switches;
+//                     the same size: 'size.same'
 //   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
 //                     web/layout-ops-shell.js
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why (layout-op-base.js)

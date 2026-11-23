@@ -2,8 +2,9 @@
 // of another size adopted at runtime sizes the scene canvas to that frame at the same k (not only when k changes),
 // sends the camera home (Task 6 makes the home each size's), bakes the island at the new frame, and sizes nothing on
 // the frames after. No canvas passes the medium one's at 4 (about 16.4 MP): the large island's k stops at its kMax.
-// Every scene (tests/scene-oplog.mjs, 6 moments x 0 / 16 agents) on the small and large blank islands and the large
-// town draws without throwing and paints nothing past its frame; the builder's overlay takes each size's frame.
+// Every scene (tests/scene-oplog.mjs, 6 moments x 0 / 16 agents) on the small and large blank islands (GĐ4a's, their
+// lake and mountain items where that land had them, and since GĐ4b Task 3 the bare ones too) and the large town draws
+// without throwing and paints nothing past its frame; the builder's overlay takes each size's frame.
 // Each run is a page of its own (tests/scene-sizes.mjs, a worker).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -11,6 +12,7 @@ import { loadWeb } from './web.mjs'
 import { SCENES, sceneName } from './scene-oplog.mjs'
 import { followRun, framedRun, overlayRun } from './scene-sizes.mjs'
 import { town } from '../tools/fixtures/town-layout.js'
+import { oldBlank } from './gd4a-docs.mjs'
 
 const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutFrame } = loadWeb('layout-frame')
@@ -71,19 +73,21 @@ test('zoomed in all the way, no scene canvas passes the medium one at k 4 (the l
   assert.ok(l.k < 3.7 && l.w * l.h > 16e6, JSON.stringify(l))
 })
 
-const DOCS = [["blank('s')", () => LayoutDefault.blank('s')], ["blank('l')", () => LayoutDefault.blank('l')],
-  ["town('l')", () => town('l')]]
+// (the least a scene draws: over 300 calls with a lake and a mountain; a bare island, its land and sky alone, over 60)
+const DOCS = [["GĐ4a blank('s')", () => oldBlank('s'), 300], ["GĐ4a blank('l')", () => oldBlank('l'), 300],
+  ["town('l')", () => town('l'), 300], ["blank('s')", () => LayoutDefault.blank('s'), 60],
+  ["blank('l')", () => LayoutDefault.blank('l'), 60]]
 test('every scene on the small and large islands and the large town draws, and nothing past its frame', async () => {
-  const docs = DOCS.map(([name, make]) => [name, make()])
+  const docs = DOCS.map(([name, make, least]) => [name, make(), least])
   const runs = await Promise.all(docs.flatMap(([, doc]) => SCENES.map(s => framedRun(s, doc))))
   const bad = [], M = LayoutFrame.MARGIN
   runs.forEach((r, j) => {
-    const [name, doc] = docs[Math.floor(j / SCENES.length)], s = SCENES[j % SCENES.length]
+    const [name, doc, least] = docs[Math.floor(j / SCENES.length)], s = SCENES[j % SCENES.length]
     const at = `${name} ${sceneName(s)}`
     if (r.threw) return bad.push(`${at} threw: ${r.threw.split('\n').slice(0, 4).join(' | ')}`)
     const f = F(doc.size)
     if (r.LW !== f.LW || r.LH !== f.LH) bad.push(`${at}: drawn at ${r.LW} x ${r.LH}`)
-    if (!(r.count > 300)) bad.push(`${at}: ${r.count} calls`)
+    if (!(r.count > least)) bad.push(`${at}: ${r.count} calls`)
     for (const side of ['left', 'top', 'right', 'bottom'])
       if (r.over[side] > M[side]) bad.push(`${at}: ${r.over[side]} px past the ${side}: ${r.worst[side]}`)
   })

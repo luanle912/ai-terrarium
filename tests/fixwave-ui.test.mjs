@@ -32,7 +32,8 @@ const nodes = (el, pred, out = []) => {
 }
 const texts = el => nodes(el, () => true).flatMap(n => n.kids.filter(k => typeof k === 'string')).join(' ')
 
-test('US-33: Clear all says the lake, the mountain, the waterfall and the pagoda stay; not the restroom', () => {
+// GĐ4b Task 3 (Q11, US-L6): Clear all takes the lake, the mountain, the waterfall and the pagoda too, and says so
+test('US-33: Clear all names the lake, the mountain, the waterfall and the pagoda, and the restroom; all go', () => {
   const kept = LayoutDefault.blank('m').items.map(it => it.d).sort()
   assert.ok(!kept.includes('block.restroom'), 'blank() drops the restroom')
   for (const l of I18n.CODES) {
@@ -43,7 +44,8 @@ test('US-33: Clear all says the lake, the mountain, the waterfall and the pagoda
   }
   I18n.setLang('en', { persist: false })
   assert.match(I18n.tr('build.clear.confirm'), /the restroom too/)
-  assert.doesNotMatch(I18n.tr('build.clear.confirm'), /restroom stay/)
+  assert.doesNotMatch(I18n.tr('build.clear.confirm'), /stay/)
+  assert.deepEqual(kept, [], 'blank() keeps nothing')
 })
 
 const rebuild = doc => {

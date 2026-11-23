@@ -1,39 +1,50 @@
 // The land a layout document stands on (docs/specs/2026-11-20-island-builder-design.md §5.1): the island of its size,
-// drawn by today's generators (web/island-land.js), and on it what the document says: the decor (the tree, bush, rock
-// and mushroom items, each with its shape cell s; the holiday's trees, HOLIDAY), the flowers (cover), the
-// lamps, the rest corner (the bench and the fishing spot) and the garden paths (trails); the floors' highest level
-// (FLOOR_Z). The buildings, their walls, stairs and doors are the shell's (web/build-shell.js). Pure: no DOM, no
-// canvas, no React; the server can load it.
+// drawn by today's generators (web/island-land.js), and on it what the document says: the big scenery (the lakes with
+// their pavilions, the mountains, the falls: their items, web/scenery-stamp.js), the decor (the tree, bush, rock and
+// mushroom items, each with its shape cell s; the holiday's trees, HOLIDAY), the flowers (cover), the lamps, the rest
+// corner (the bench and the fishing spot) and the garden paths (trails); the floors' highest level (FLOOR_Z). The
+// buildings, their walls, stairs and doors are the shell's (web/build-shell.js). Pure: no DOM, no canvas, no React;
+// the server can load it.
 //   BuildLand.make(layout, placed, issues, own, base)  { FLOOR_Z, ISLAND, HOLIDAY, base }:
-//                                           ISLAND.rest.bench is the first bench item; with none, the land's own place
-//                                           in the default (issue rest.missing), null in the user's own document (own:
-//                                           no rest corner). base: this build's own copy of the land of the size
-//                                           (IslandLand.landOf, generated once per size), handed back; a later build
-//                                           of the same land may pass it in (never written to: ISLAND is a copy over
-//                                           it). ISLAND carries base's scenery lists (lakes, mountains, falls,
-//                                           pavilions, occluded: not enumerable, web/island-scenery.js)
+//                                           ISLAND.rest.bench is the first bench item, rest.fish the first fishing
+//                                           chair's cell; with none, the land's own place in the default (issue
+//                                           rest.missing), null in the user's own document and on a land drawn round
+//                                           no office (own: no rest corner). base: this build's own land (a copy of
+//                                           IslandLand.landOf of the size, generated once per size, with the scenery
+//                                           built from the items over it), handed back; a later build with the same
+//                                           land (the same size and LAND_DEFS items: LayoutBuild's landKey) may pass
+//                                           it in (never written to: ISLAND is a copy over it). ISLAND carries base's
+//                                           scenery lists (lakes, mountains, falls, pavilions, occluded: not
+//                                           enumerable, web/island-scenery.js) and their merged view in its old fields
+//   BuildLand.LAND_DEFS  Set of the definitions that go into the land (and so its key and its bake): the scenery's,
+//                   the pavilion and the fishing chair (the lake's life follows them)
+//   BuildLand.scenery(placed, land)  { lakes, mountains, falls, pavilions, occluded } of the items (below), frozen and
+//                   shared (SceneryStamp keeps them): make() copies them into its base
 //   BuildLand.LAND  { size: { office } } the office each size's land was drawn round: the medium island's W x H; the
 //                   small and large islands have none (their hexagon is IslandLand.SHAPES[size], no annex)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //   BuildLand.LANDING  { size: [x, y] } the cell people come onto the island by when no building has a door (until
 //                      phase 5's boat landing): on the medium island today's step outside the EXIT door
-//   BuildLand.anchors(island)  { 'scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', pavilion: [x, y] } where
-//                      the land has its scenery (the anchor rule of web/layout-placements.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
 //
-// The big scenery (the lake with its pavilion, the mountain, the falls) is part of each size's land: on the medium
-// island lakeOf and mountainOf run as today, at today's anchors; on the small and large ones the same lake and mountain
-// moved whole (IslandLand.SHIFT, GĐ4a Q2), until phase 4b makes them items. An item of the scenery found elsewhere is
-// reported, not moved (the editor cannot move scenery before phase 3). The land's paths still start at today's flights
-// of stairs wherever the stairs items stand (the shell's stairs follow the items).
+// The big scenery (GĐ4b Task 3) is built from the items, wherever they stand, by their stamps: each lake item a Lake
+// (SceneryStamp.lakeAt) with the first pavilion standing on its water, the falls on its water that pour into the sea
+// (their cell's +y side is no land: a falls anywhere else is not built, nor drawn; the rules say why, falls.shore) and
+// the first fishing chair facing it (its +x cell its water, hidden or not: the default's is hidden); each mountain item
+// a Mountain (SceneryStamp.mountainAt, once per item per build), its shadow in occluded. A pavilion on no lake is not
+// built either (pavilion.stones). The medium island's land still has today's lake and mountain (its decor, paths and
+// rest corner were laid out round them); their fields here are the items' view, so the default (whose items stand
+// where the land has them) builds today's island, and a medium island without them has none.
 //
 // The small and large islands' LANDING and DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23,
 // rounded. Each passes as it is (tests/island-land-sizes.test.mjs): LANDING s [5, 7] (2 cells from the shore), l
-// [-4, 7] (3); DEN s [29, 8], l [35, 8]. None had to move to the nearest passing cell, nor did IslandLand.SHIFT
-// (Task 12's R: s 16, l 26; Task 1's were s [3, 7] / [30, 8] and l [-6, 7] / [37, 8] at R 18 and 29).
+// [-4, 7] (3); DEN s [29, 8], l [35, 8]. None had to move to the nearest passing cell (Task 12's R: s 16, l 26; Task
+// 1's were s [3, 7] / [30, 8] and l [-6, 7] / [37, 8] at R 18 and 29).
 import { IslandLand } from './island-land.js';
 import { IslandScenery } from './island-scenery.js';
+import { SceneryStamp } from './scenery-stamp.js';
+import { SCENERY_DEFS } from './catalog-scenery.js';
 
 const F = Object.freeze;
 // Each size's island, drawn round an office of this many cells (none: the bare hexagon of its size).
@@ -43,6 +54,10 @@ const LAND = F({ s: F({ office: null }), m: F({ office: F({ W: 27, H: 14 }) }), 
 const DEN = F({ s: F([29, 8]), m: F([33, 8]), l: F([35, 8]) });
 // Each size's landing (LANDING above).
 const LANDING = F({ s: F([5, 7]), m: F([-1, 7]), l: F([-4, 7]) });
+// What goes into the land (LAND_DEFS above).
+const LAND_DEFS = F(new Set([...SCENERY_DEFS.map(d => d.id), 'pavilion', 'fishing-chair']));
+// The scenery's old single fields (the lists' merged view, IslandScenery.view).
+const VIEW = F(['waterfall', 'pond', 'pavilion', 'lotus', 'duckweed', 'ducks', 'mountain']);
 // A raised floor (lv 1) stands this many px above the lawn.
 const LIFT = 8;
 const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
@@ -62,45 +77,92 @@ function floorsOf(floors) {
   return { FLOOR_Z: lv * LIFT };
 }
 
-// Where today's land has its scenery, by the anchor rule of web/layout-placements.js: the first of each of its lists
-// (web/island-scenery.js: x, y the corner of the cells' box; a land without one has no anchor for it).
-function anchors(I) {
-  const { lakes, mountains, falls, pavilions } = IslandScenery.of(I),
-    out = {};
-  if (lakes.length) out['scenery.lake.l'] = [lakes[0].x, lakes[0].y];
-  if (mountains.length) out['scenery.mountain.l'] = [mountains[0].x, mountains[0].y];
-  if (falls.length) out['scenery.falls'] = [falls[0].x, falls[0].y];
-  if (pavilions.length) out.pavilion = [pavilions[0].pillar.x, pavilions[0].pillar.y];
-  return out;
+// Whether a lake stamp S holds the cell (dx, dy) from its anchor: a byte a cell over its box, made once per stamp.
+const HOLDS = new WeakMap();
+function holds(S, dx, dy) {
+  if (dx < 0 || dy < 0 || dx >= S.w || dy >= S.h) return false;
+  let a = HOLDS.get(S);
+  if (!a) {
+    a = new Uint8Array(S.w * S.h);
+    for (const [x, y] of S.cells) a[y * S.w + x] = 1;
+    HOLDS.set(S, a);
+  }
+  return a[dy * S.w + dx] === 1;
+}
+const whole = it => Number.isInteger(it.x) && Number.isInteger(it.y);
+
+// The big scenery of the items (above). land: the land they stand on (its cells: where the sea is).
+function scenery(placed, land) {
+  const lakes = [],
+    mountains = [],
+    falls = [],
+    pavilions = [],
+    occluded = new Set();
+  const lakeItems = [],
+    pavs = [],
+    fallItems = [],
+    chairs = [];
+  for (const p of placed) {
+    const { it, def } = p;
+    if (!LAND_DEFS.has(def.id) || !whole(it)) continue;
+    if (def.id === 'fishing-chair') chairs.push(p);
+    else if (it.hide) continue;
+    else if (def.id === 'pavilion') pavs.push(p);
+    else if (def.id === 'scenery.falls') fallItems.push(p);
+    else {
+      const S = SceneryStamp.of(def.id);
+      if (S && S.kind === 'lake') lakeItems.push({ p, S });
+      else if (S && S.kind === 'mountain') {
+        const M = SceneryStamp.mountainAt(p);
+        mountains.push(M);
+        for (const k of M.shadow) occluded.add(k);
+      }
+    }
+  }
+  // a falls pours into the sea: its cell's +y side is no land
+  const sea = it => !land.cells.has(it.x + ',' + (it.y + 1)),
+    built = new Set(),
+    taken = new Set();
+  for (const { p, S } of lakeItems) {
+    const { x, y } = p.it,
+      on = it => holds(S, it.x - x, it.y - y),
+      pav = pavs.find(q => !taken.has(q) && on(q.it)) || null,
+      fl = fallItems.filter(q => on(q.it) && sea(q.it)),
+      chair = chairs.find(q => holds(S, q.it.x + 1 - x, q.it.y - y)) || null;
+    if (pav) taken.add(pav);
+    for (const q of fl) built.add(q);
+    const lake = SceneryStamp.lakeAt(p, { pavilion: pav, falls: fl, chair });
+    lakes.push(lake);
+    if (lake.pavilion) pavilions.push(lake.pavilion);
+  }
+  for (const q of fallItems) if (built.has(q)) falls.push({ id: q.it.id, x: q.it.x, y: q.it.y });
+  return { lakes, mountains, falls, pavilions, occluded };
 }
 
-// A land's own copy, its scenery's lists (not enumerable) with it.
-function cloneLand(L) {
-  const lists = {};
-  for (const k of IslandScenery.KEYS) lists[k] = L[k];
-  const c = structuredClone({ L, lists });
-  return IslandScenery.attach(c.L, c.lists);
+// The land of the size with the items' scenery over it: one copy, nothing shared with the land kept in IslandLand or
+// with the stamps' kept lakes (a build's lists are its own: tests/adopt-poison.test.mjs empties a scene's Sets).
+function baseOf(size, placed) {
+  const L = IslandLand.landOf(size),
+    land = {};
+  for (const k of Object.keys(L)) land[k] = VIEW.includes(k) ? null : L[k];
+  const c = structuredClone({ land, lists: scenery(placed, L) }),
+    view = IslandScenery.view(c.lists);
+  for (const k of VIEW) if (k in c.land) c.land[k] = view[k];
+  return IslandScenery.attach(c.land, c.lists);
 }
 
 function make(layout, placed, issues, own = false, base = null) {
   if (!LAND[layout.size]) throw new Error(`LayoutBuild: no island of size ${layout.size}`);
   const office = floorsOf(layout.floors);
   // the size's land is generated once (IslandLand.landOf, ~10 ms for the medium one) and each build takes its own copy
-  // (~1.5 ms): two builds share nothing (a module holding the old one never sees the new: tests/adopt-poison.test.mjs)
-  // (a clone keeps no property that is not enumerable: the scenery's lists go in the same clone, sharing what they
-  // share with the land's fields, and are put back on it)
-  const I = base || cloneLand(IslandLand.landOf(layout.size));
-  for (const [d, [x, y]] of Object.entries(anchors(I))) {
-    const at = placed.filter(p => p.def.id === d);
-    for (const { it } of at)
-      if (it.x !== x || it.y !== y) issues.push({ code: 'scenery.anchor', id: it.id, why: `${d} stands at ${x},${y}` });
-    if (!at.length) issues.push({ code: 'scenery.missing', id: null, why: `${d} is part of the land` });
-  }
+  // (~1.5 ms) with its scenery: two builds share nothing (a module holding the old one never sees the new:
+  // tests/adopt-poison.test.mjs); a build with the same land (prev) takes the one before's
+  const I = base || baseOf(layout.size, placed);
   const one = d => placed.find(p => p.def.id === d);
   const cell = (d, fallback, none) => {
     const p = one(d);
     if (p) return { x: p.it.x, y: p.it.y };
-    if (none) return null;
+    if (none || !fallback) return null;
     issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...fallback };
   };
@@ -112,7 +174,7 @@ function make(layout, placed, issues, own = false, base = null) {
         ...layout.cover.map(c => ({ x: c.x, y: c.y, kind: c.k })),
       ].sort(byDepth),
       paths: IslandLand.trailsOf(layout.paths.filter(p => p.k === 'trail').map(p => p.pts.map(q => [...q]))),
-      rest: { bench: cell('bench', I.rest.bench, own), fish: cell('fishing-chair', I.rest.fish) },
+      rest: { bench: cell('bench', I.rest.bench, own), fish: cell('fishing-chair', I.rest.fish, own) },
       lamps: placed.filter(p => p.def.id === 'lamp').map(({ it }) => ({ x: it.x, y: it.y })),
     },
     I,
@@ -124,4 +186,4 @@ function make(layout, placed, issues, own = false, base = null) {
   return { ...office, ISLAND, HOLIDAY, base: I };
 }
 
-export const BuildLand = { make, anchors, LAND, DEN, LANDING };
+export const BuildLand = { make, scenery, LAND, DEN, LANDING, LAND_DEFS };

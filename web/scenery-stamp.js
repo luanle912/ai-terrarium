@@ -9,9 +9,11 @@
 //   SceneryStamp.of(defId)  the definition's stamp, made once and frozen; null for a definition without one
 //     lake      { kind: 'lake', w, h, cells: [[dx, dy]], baths: [[dx, dy]] }
 //     mountain  { kind: 'mountain', w, h, cells: [[dx, dy]], peaks: [{ dx, dy, h, R, main }], gap: { dx, dy, z, w } |
-//               null, pool: [[dx, dy]], rim: [[dx, dy]], shadow: [[dx, dy]], walkable: [[dx, dy]] }
+//               null, pool: [[dx, dy]], rim: [[dx, dy]], shadow: [[dx, dy]], walkable: [[dx, dy]],
+//               clear: [[dx, dy]] }
 //               (cells and pool together are the definition's mask; rim the land round the pool; shadow outside the
-//               mask, off the land too; walkable: shadow cells people may still walk, Q13)
+//               mask, off the land too; walkable: shadow cells people may still walk, Q13; clear: the shadow's cells
+//               but those, where nothing may stand: web/layout-rules-scenery.js fit.shadow)
 //   SceneryStamp.make(defId)  the same, worked out afresh (not kept, not frozen; for the tests' timing)
 //   SceneryStamp.lakeAt(p, { pavilion, falls, chair, seed })  -> Lake (web/island-scenery.js), frozen
 //     p = { it, def } the lake's item; pavilion, chair: its pavilion's and fishing chair's items ({ it } or the item,
@@ -30,10 +32,15 @@ import { stonesOf, lifeOf } from './island-lake.js';
 
 // a lake's options (spec §2 `o`): all on unless the item says otherwise
 const ON = Object.freeze({ ducks: true, fish: true, weed: true, lotus: true });
-// Q13: the shadow cells people still walk, relative to the anchor. Of the main mountain's two shadow cells on the
-// medium island's land (6,-16 and 7,-13), people walk 6,-16 today (7,-13 is already off their lawn): it stays theirs,
-// so the default's walking grid and its people's walks are kept bit for bit rather than recorded again.
-const WALKABLE = Object.freeze({ 'scenery.mountain.l': Object.freeze([Object.freeze([11, 0])]) });
+// Q13: the shadow cells people still walk, relative to the anchor. The main mountain's two shadow cells on the
+// medium island's land (6,-16 and 7,-13) are both on today's lawn as the build first lays it (LAWN_WALK_ALL, which
+// the dogs' lawn is cut from): 6,-16 is walked (LAWN_WALK, PERSON on the grid), 7,-13 is then taken off people's lawn
+// by the polar bears' ring (BuildGrid.keep). Both stay lawn, so the default's walking grid, its lawn lists and its
+// people's walks are kept bit for bit rather than recorded again (GĐ4b Task 3: with 6,-16 alone, LAWN_WALK_ALL lost
+// 7,-13 and scene-default.json moved).
+const WALKABLE = Object.freeze({
+  'scenery.mountain.l': Object.freeze([Object.freeze([11, 0]), Object.freeze([12, 3])]),
+});
 
 function stoneH(M, x, y) {
   let h = 0;
@@ -58,6 +65,8 @@ function shadowOf(M, row = 8) {
   return out;
 }
 
+// the shadow's cells nothing may stand on: all but the walkable ones (people walk there, so may what stands)
+const shadowClear = (shadow, walkable) => shadow.filter(([a, b]) => !walkable.some(([c, d]) => a === c && b === d));
 const rel = (cells, x0, y0) =>
   [...cells].map(k => {
     const [x, y] = pos(k);
@@ -96,6 +105,10 @@ const MAKERS = {
       rim: M.pool.rim.map(q => [q.x - x, q.y - y]),
       shadow: shadow.map(([a, b]) => [a - x, b - y]),
       walkable: WALKABLE['scenery.mountain.l'].map(c => [...c]),
+      clear: shadowClear(
+        shadow.map(([a, b]) => [a - x, b - y]),
+        WALKABLE['scenery.mountain.l'],
+      ),
     };
   },
 };

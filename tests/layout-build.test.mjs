@@ -88,10 +88,13 @@ test('the stairs are the stairs items: unflipped east, flipped south', () => {
   assert.deepEqual(b.legacy.STAIRS[1], B.legacy.STAIRS[1])
 })
 
-test('scenery away from its anchor is reported, not moved (phase 1)', () => {
+// GĐ4b Task 3: the scenery is built from its items wherever they stand (phase 1 reported it and kept the land's)
+test('scenery moved is built where its item stands, the same shape moved', () => {
   const b = edit(d => { d.items.find(i => i.id === 'lake').x += 1 })
-  assert.deepEqual(b.issues.map(i => i.id), ['lake'])
-  assert.deepStrictEqual(snapshotValue(b.legacy.ISLAND.pond), snapshotValue(B.legacy.ISLAND.pond))
+  assert.deepEqual(b.issues.map(i => i.id), [])
+  const at = s => s.map(k => k.split(',').map(Number)).map(([x, y]) => x - 1 + ',' + y)
+  assert.deepStrictEqual(at(snapshotValue(b.legacy.ISLAND.pond).cells), snapshotValue(B.legacy.ISLAND.pond).cells)
+  assert.deepEqual([b.island.lakes[0].x, b.island.lakes[0].y], [B.island.lakes[0].x + 1, B.island.lakes[0].y])
 })
 
 // ---- group 2: the shell follows the walls ----

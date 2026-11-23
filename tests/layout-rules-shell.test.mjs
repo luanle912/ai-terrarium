@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Session } from 'node:inspector/promises';
 import { loadWeb } from './web.mjs';
+import { oldBlank } from './gd4a-docs.mjs';
 import { heavy } from '../tools/fixtures/heavy-layout.js';
 import { town } from '../tools/fixtures/town-layout.js';
 import { SHAPES, doc as shape } from './fixtures/shell-shapes.mjs';
@@ -26,7 +27,9 @@ const check = (doc, before = null) => LayoutRules.check(doc, build(doc), { befor
 const codes = list => list.map(i => i.code);
 const of = (list, code) => list.filter(i => i.code === code);
 const bad = list => list.filter(i => i.cls !== 'warn');
-const blank = () => LayoutDefault.blank('m');
+// (GĐ4a's blank island: its lake, mountain and falls are the cells these rules tell apart; LayoutDefault.blank is
+// bare since GĐ4b Task 3, tests/gd4a-docs.mjs)
+const blank = () => oldBlank('m');
 const floor = (doc, rect, lv = 0) => LayoutOps.paintFloor(doc, rect, { st: 'wood-light', lv });
 const wall = (doc, e, n, k = 'wall') => LayoutOps.drawWall(doc, e, n, { k, st: k === 'planter' ? undefined : 'white' });
 const glass = (doc, e, n) => LayoutOps.drawWall(doc, e, n, { k: 'low', st: 'glass' });
@@ -61,6 +64,7 @@ test('the default, blank, heavy() and town() hold nothing to reject or mend, and
     ['default', LayoutDefault.make(), {}],
     ['default own', LayoutDefault.make(), OWN],
     ['blank', blank(), OWN],
+    ['bare', LayoutDefault.blank('m'), OWN],
     ['heavy', heavy(), OWN],
     ['town', town(), OWN],
     ['town xmas', town(), { own: true, events: ['christmas'] }],
@@ -98,13 +102,14 @@ test('floor.margin: a floor at (-4, 20) off the shore, on the shore, on the moun
 // The cells of a size's blank island the rules tell apart: off it (west of its westmost cell), on the lake, on the
 // mountain, at the shore (land, a side's neighbour not land) and free land a cell in.
 function placesOf(size) {
-  const B = build(LayoutDefault.blank(size)),
+  const B = build(oldBlank(size)),
     I = B.island,
     g = B.grid,
     has = (x, y) => I.cells.has(x + ',' + y),
     water = (x, y) => g.idx(x, y) >= 0 && (g.flags[g.idx(x, y)] & 64) !== 0,
     mount = (x, y) => I.mountain.cells.has(x + ',' + y),
-    plain = (x, y) => has(x, y) && !water(x, y) && !mount(x, y),
+    // (off the mountains' shadows too: GĐ4b Task 3, a shadow is no land for a tile or a flower)
+    plain = (x, y) => has(x, y) && !water(x, y) && !mount(x, y) && !I.occluded.has(x + ',' + y),
     pick = f => I.list.find(c => f(c.x, c.y)),
     mid = Math.floor((I.bounds.minY + I.bounds.maxY) / 2);
   const shore = pick((x, y) => plain(x, y) && !has(x - 1, y)),
@@ -125,7 +130,7 @@ const flowers = (doc, rect) => LayoutOps.paintCover(doc, rect, 'flower');
 test('surface.land: a path of tiles or a flower off the island, on the lake, on the mountain, on every size', () => {
   for (const size of ['s', 'm', 'l']) {
     const P = placesOf(size),
-      blankOf = () => LayoutDefault.blank(size);
+      blankOf = () => oldBlank(size);
     for (const where of ['off', 'lake', 'mountain']) {
       const [x, y] = P[where],
         rect = [x, y, x + 1, y + 1];

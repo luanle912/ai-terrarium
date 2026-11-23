@@ -1,6 +1,7 @@
 // The Christmas event's landmark as logic (no DOM, no canvas; tests/event-landmark.test.mjs): Notre-Dame of Saigon on
 // the back lawn while the event is on. Where it stands, its massing (the art is drawn from the same boxes), and the
 // lawn cells it takes from people and dogs, given back in their old order when the event ends.
+import { IslandScenery } from './island-scenery.js';
 
 const key = (x, y) => x + ',' + y,
   fl = Math.floor;
@@ -70,9 +71,11 @@ const siteAt = (x, y) => at(x, y).site,
 // office itself never covers it.
 function site(island, block) {
   if (!island || !block) return null;
-  const { cells, paths, pond, mountain, decor = [], lamps = [], spots = [], rest } = island,
+  // (the lakes and the mountains with their pools: the island's lists, web/island-scenery.js)
+  const { cells, paths, decor = [], lamps = [], spots = [], rest } = island,
+    { lakes, mountains } = IslandScenery.of(island),
     taken = new Set([...decor, ...lamps, ...(rest ? [rest.bench, rest.fish] : [])].map(d => d && key(d.x, d.y))),
-    sets = [paths && paths.cells, pond && pond.cells, mountain && mountain.cells, mountain && mountain.pool.cells];
+    sets = [paths && paths.cells, ...lakes.map(l => l.cells), ...mountains.flatMap(m => [m.cells, m.pool.cells])];
   for (const k of WALK_OFF) {
     const [x, y] = k.split(',').map(Number);
     if (!cells.has(k) || taken.has(k) || sets.some(s => s && s.has(k))) return null;

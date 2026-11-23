@@ -1,0 +1,323 @@
+// The rules of the big scenery (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 3, Q4, Q5, Q7, Q8): where a
+// lake, a mountain, a falls, a pavilion and a fishing chair may stand, and what a mountain's shadow keeps clear.
+// web/layout-rules.js runs it for every item in check() and fits() (its place()); its RULES holds these codes too.
+// Pure: no office-scene, no React, no document; the server loads it.
+//   LayoutRulesScenery.check(built, ctx, it, def, out, ghost)  pushes the item's issues to out; true when the item is a
+//                   piece of the scenery layer (a lake, a mountain, a falls), whose place these rules check whole (the
+//                   general ones, fit.island, fit.ground, fit.overlap, do not apply: its own cells are water or rock),
+//                   false for every other item, whose general rules run after. ctx: web/layout-rules.js's context of
+//                   the build (its grounds, who stands where, the wall edges) with its issue(), edgeCuts() and edge();
+//                   ghost: fits() (the item is the ghost under the mouse, held against every other item but itself),
+//                   else check() (each pair met once: an item against those before it in the build's order)
+//   LayoutRulesScenery.RULES  { code: cls } the codes below
+// The rules, by code:
+//   reject   scenery.clear  a cell of a lake's, a mountain's or a falls' mask not on the island's land, on another
+//                           item (a stand, block, low or flat one; a lake's pavilion on its water aside), on another
+//                           lake or mountain (two lakes overlapping: US-L1) or a falls (a lake's falls aside), on a
+//                           floor, a path's tile, a flower, the size's landing (BuildLand.LANDING), or a wall on an
+//                           edge inside its box; a garden path (trail) may touch a lake's water, not a mountain
+//            fit.shadow     a mountain's shadow (SceneryStamp's clear: the cells behind it its picture covers on
+//                           screen, but its walkable ones, Q13) over
+//                           an item, a floor, a path (tiles or a trail), a flower, a wall, a lake or another mountain:
+//                           the mountain at fault in check(), and in fits() the mountain, or any item put into a
+//                           shadow (a tree's ghost). A shadow off the land is fine (the sky)
+//            floor.margin   fits() only: a lake's ghost with a floor's cell beside its water (check() finds it as the
+//                           floor's, web/layout-rules-shell.js), so the ghost is red at once
+//            fit.frame      the mask's drawn box (raised by the definition's height: the mountain's 102 px) outside
+//                           the frame of the island's size (LayoutFrame.fits), as for every item
+//            pavilion.stones  a pavilion whose 3 x 3 round its pillar is not all water of one lake, or whose stepping
+//                           stones find no line to the shore (IslandLake.stonesOf null)
+//            pavilion.one   a pavilion on a lake that already has one (the earlier in the build's order; in fits()
+//                           any other)
+//   pending  lake.spill     check() only: a lake with a cell of water whose +y or +x side is the sea, and no falls on
+//                           any such cell of it (place the lake first, its falls after: fits() leaves it out)
+//            falls.shore    a falls not on a lake's water, or whose +y side is not the sea (it is not built, nor
+//                           drawn: web/build-land.js); fits() says it too, so its ghost is red
+//            chair.water    a fishing chair whose +x cell (the side it faces) is not a lake's water (hidden or not)
+// What these read off a build is worked out once per build (kept weakly); fits() under the mouse costs the item's own
+// cells and, for a mountain, its shadow's.
+import { Catalog } from './catalog.js';
+import './catalog-scenery.js';
+import { LayoutFrame } from './layout-frame.js';
+import { SceneryStamp } from './scenery-stamp.js';
+import { stonesOf } from './island-lake.js';
+
+const RULES = Object.freeze({
+  'scenery.clear': 'reject',
+  'fit.shadow': 'reject',
+  'pavilion.stones': 'reject',
+  'pavilion.one': 'reject',
+  'lake.spill': 'pending',
+  'falls.shore': 'pending',
+  'chair.water': 'pending',
+});
+const G_FLOOR = 2; // web/layout-rules.js's ground of a floor cell
+const SOLID = new Set(['stand', 'block', 'low']);
+const FALLS = 'scenery.falls';
+const N4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+// a definition's footprint, made once
+const FEET = new Map();
+function feet(def, f) {
+  const k = def.id + (f ? '|1' : '|0');
+  let v = FEET.get(k);
+  if (!v) FEET.set(k, (v = Catalog.footprint(def, f)));
+  return v;
+}
+const whole = it => Number.isInteger(it.x) && Number.isInteger(it.y);
+const kindOf = def => {
+  if (def.id === FALLS) return 'falls';
+  if (def.id === 'pavilion') return 'pavilion';
+  if (def.id === 'fishing-chair') return 'chair';
+  const S = def.layer === 'scenery' ? SceneryStamp.of(def.id) : null;
+  return S ? S.kind : null;
+};
+const push = (map, i, e) => {
+  const l = map.get(i);
+  l ? l.push(e) : map.set(i, [e]);
+};
+
+// What the rules read off a build, once per build.
+const CTX = new WeakMap();
+function sceneOf(built, c) {
+  let s = CTX.get(built);
+  if (!s) CTX.set(built, (s = make(built, c)));
+  return s;
+}
+function make(built, c) {
+  const g = c.g,
+    N = g.w * g.h,
+    I = built.island,
+    land = new Uint8Array(N),
+    tiles = new Uint8Array(N),
+    trail = new Uint8Array(N),
+    flower = new Uint8Array(N),
+    lake = new Int16Array(N).fill(-1),
+    mask = new Map(), // cell -> [{ n, id, kind }] the lakes' and mountains' masks
+    falls = new Map(), // cell -> [{ n, id }]
+    shadow = new Map(), // cell -> [{ n, id }] the mountains' shadows (on the grid)
+    rank = new Map(),
+    pavs = [];
+  const at = (x, y) => g.idx(x, y),
+    key = k => {
+      const j = k.indexOf(',');
+      return g.idx(+k.slice(0, j), +k.slice(j + 1));
+    };
+  for (const q of I.list) land[at(q.x, q.y)] = 1;
+  for (const p of (built.shell && built.shell.paths) || [])
+    for (let x = p.x; x < p.x + p.n; x++) if (at(x, p.y) >= 0) tiles[at(x, p.y)] = 1;
+  for (const k of I.paths.cells) if (key(k) >= 0) trail[key(k)] = 1;
+  for (const d of I.decor) if (Catalog.COVER.has(d.kind) && at(d.x, d.y) >= 0) flower[at(d.x, d.y)] = 1;
+  const lakes = I.lakes || [];
+  for (let li = lakes.length - 1; li >= 0; li--) for (const k of lakes[li].cells) if (key(k) >= 0) lake[key(k)] = li;
+  built.items.forEach(({ it, def }, n) => {
+    rank.set(it.id, n);
+    if (it.hide || it.at || !whole(it)) return;
+    const kind = kindOf(def);
+    if (kind === 'lake' || kind === 'mountain') {
+      for (const [dx, dy] of feet(def, it.f).cells) {
+        const i = at(it.x + dx, it.y + dy);
+        if (i >= 0) push(mask, i, { n, id: it.id, kind });
+      }
+      if (kind === 'mountain')
+        for (const [dx, dy] of SceneryStamp.of(def.id).clear) {
+          const i = at(it.x + dx, it.y + dy);
+          if (i >= 0 && land[i]) push(shadow, i, { n, id: it.id });
+        }
+    } else if (kind === 'falls') {
+      const i = at(it.x, it.y);
+      if (i >= 0) push(falls, i, { n, id: it.id });
+    } else if (kind === 'pavilion') pavs.push({ n, id: it.id, x: it.x, y: it.y });
+  });
+  return { land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, landing: at(...built.landing) };
+}
+
+// the entries of list that count against the item: in check() those before it (n), in fits() any but its own (id)
+const counts = (e, me) => (me.ghost ? e.id !== me.id : e.n < me.n);
+const ME = { ghost: false, id: null, n: 0 };
+
+// Why a cell i of a lake's, mountain's or falls' mask is no place for it ('' for fine); the ids it meets go to with.
+function blocked(c, s, i, kind, with_) {
+  if (i < 0 || !s.land[i]) return 'off';
+  let bad = '';
+  for (const e of c.occ.get(i) || [])
+    if (e.p.it.id !== ME.id && !(kind === 'lake' && e.p.def.id === 'pavilion')) {
+      bad = 'item';
+      if (!with_.includes(e.p.it.id)) with_.push(e.p.it.id);
+    }
+  for (const e of c.flat.get(i) || [])
+    if (e.p.it.id !== ME.id) {
+      bad = 'item';
+      if (!with_.includes(e.p.it.id)) with_.push(e.p.it.id);
+    }
+  for (const e of s.mask.get(i) || [])
+    if (counts(e, ME) && !(kind === 'falls' && e.kind === 'lake')) {
+      bad = 'scenery';
+      if (!with_.includes(e.id)) with_.push(e.id);
+    }
+  if (kind !== 'lake')
+    for (const e of s.falls.get(i) || [])
+      if (counts(e, ME)) {
+        bad = 'scenery';
+        if (!with_.includes(e.id)) with_.push(e.id);
+      }
+  if (c.ground[i] === G_FLOOR) bad = bad || 'floor';
+  if (s.tiles[i] || s.flower[i] || (kind === 'mountain' && s.trail[i])) bad = bad || 'path';
+  if (i === s.landing) bad = bad || 'landing';
+  return bad;
+}
+// Whether a shadow cell i holds anything (above): an item, a floor, a path, a flower, a wall on its edges, a lake or a
+// mountain (not its own), a falls.
+function covers(c, s, i, x, y) {
+  for (const e of c.occ.get(i) || []) if (e.p.it.id !== ME.id) return true;
+  for (const e of c.flat.get(i) || []) if (e.p.it.id !== ME.id) return true;
+  for (const e of s.mask.get(i) || []) if (e.id !== ME.id && (ME.ghost || e.n < ME.n)) return true;
+  for (const e of s.falls.get(i) || []) if (e.id !== ME.id) return true;
+  if (c.ground[i] === G_FLOOR || s.tiles[i] || s.trail[i] || s.flower[i]) return true;
+  return c.edge(x, y, false) || c.edge(x, y, true) || c.edge(x + 1, y, true) || c.edge(x, y + 1, false);
+}
+
+// The drawn box of a footprint at (x, y) on the lawn (web/layout-rules.js boxOf), raised by the definition's height;
+// a mountain's top is its peaks' (each its height above its foot's middle), not its mask's corner raised by the
+// tallest: its picture rises from its peaks, which stand inside the mask.
+function frameOk(built, it, def, fp) {
+  const F = built.frame,
+    { x, y } = it,
+    S = SceneryStamp.of(def.id);
+  let top = F.OY + (x + y) * 8 - (S && S.kind === 'mountain' ? 0 : def.height);
+  if (S && S.kind === 'mountain')
+    for (const p of S.peaks) top = Math.min(top, F.OY + (x + p.dx + y + p.dy + 1) * 8 - p.h);
+  return LayoutFrame.fits(F, {
+    x0: F.OX + (x - (y + fp.h)) * 16,
+    x1: F.OX + (x + fp.w - y) * 16,
+    y0: top,
+    y1: F.OY + (x + fp.w + y + fp.h) * 8,
+  });
+}
+
+function check(built, c, it, def, out, ghost = false) {
+  const kind = kindOf(def);
+  if (!whole(it) || it.at) return kind === 'lake' || kind === 'mountain' || kind === 'falls';
+  if (kind === null && (!ghost || it.hide)) return false;
+  const s = sceneOf(built, c),
+    id = it.id ?? null;
+  ME.ghost = ghost;
+  ME.id = id;
+  ME.n = ghost ? -1 : (s.rank.get(id) ?? -1);
+  if (kind === 'lake' || kind === 'mountain' || kind === 'falls') {
+    if (!it.hide) big(built, c, s, it, def, kind, out, ghost);
+    return true;
+  }
+  if (kind === 'pavilion' && !it.hide) pavilion(c, s, it, out, ghost);
+  else if (kind === 'chair') {
+    const i = c.g.idx(it.x + 1, it.y);
+    if (i < 0 || s.lake[i] < 0) out.push(c.issue('chair.water', id, [[it.x + 1, it.y]]));
+  }
+  // any other item put into a mountain's shadow (a tree's ghost; check() finds it as the mountain's)
+  if (kind === null && s.shadow.size) {
+    const cells = [];
+    for (const [dx, dy] of feet(def, it.f).cells) {
+      const i = c.g.idx(it.x + dx, it.y + dy);
+      if (i >= 0 && s.shadow.has(i)) cells.push([it.x + dx, it.y + dy]);
+    }
+    if (cells.length) out.push(c.issue('fit.shadow', id, cells, { with: s.shadow.get(c.g.idx(...cells[0]))[0].id }));
+  }
+  return false;
+}
+
+// A lake's, a mountain's or a falls' own place (above).
+function big(built, c, s, it, def, kind, out, ghost) {
+  const id = it.id ?? null,
+    g = c.g,
+    fp = feet(def, it.f),
+    clear = [],
+    shade = [],
+    with_ = [];
+  for (const [dx, dy] of fp.cells) {
+    const x = it.x + dx,
+      y = it.y + dy,
+      i = g.idx(x, y);
+    if (blocked(c, s, i, kind, with_)) clear.push([x, y]);
+    else if (kind !== 'mountain' && s.shadow.has(i) && s.shadow.get(i).some(e => counts(e, ME))) shade.push([x, y]);
+  }
+  for (const q of c.edgeCuts(it, fp)) if (!clear.some(r => r[0] === q[0] && r[1] === q[1])) clear.push(q);
+  if (clear.length) out.push(c.issue('scenery.clear', id, clear, with_.length ? { with: with_ } : null));
+  if (shade.length) out.push(c.issue('fit.shadow', id, shade));
+  if (!frameOk(built, it, def, fp)) out.push(c.issue('fit.frame', id, [[it.x, it.y]]));
+  if (kind === 'mountain') {
+    const hid = [];
+    for (const [dx, dy] of SceneryStamp.of(def.id).clear) {
+      const x = it.x + dx,
+        y = it.y + dy,
+        i = g.idx(x, y);
+      if (i >= 0 && s.land[i] && covers(c, s, i, x, y)) hid.push([x, y]);
+    }
+    if (hid.length) out.push(c.issue('fit.shadow', id, hid));
+  } else if (kind === 'lake') {
+    if (ghost) margin(c, s, it, fp, out);
+    else spill(c, s, it, fp, out);
+  } else {
+    const i = g.idx(it.x, it.y),
+      j = g.idx(it.x, it.y + 1);
+    if (i < 0 || s.lake[i] < 0 || (j >= 0 && s.land[j])) out.push(c.issue('falls.shore', id, [[it.x, it.y]]));
+  }
+}
+// fits(): a lake's ghost beside a floor (floor.margin, the floor's cells)
+function margin(c, s, it, fp, out) {
+  const g = c.g,
+    cells = [];
+  for (const [dx, dy] of fp.cells)
+    for (const [a, b] of N4) {
+      const x = it.x + dx + a,
+        y = it.y + dy + b,
+        i = g.idx(x, y);
+      if (i >= 0 && c.ground[i] === G_FLOOR && !cells.some(q => q[0] === x && q[1] === y)) cells.push([x, y]);
+    }
+  if (cells.length) out.push(c.issue('floor.margin', it.id ?? null, cells));
+}
+// check(): water whose +y or +x side is the sea, with no falls on any such cell (lake.spill)
+function spill(c, s, it, fp, out) {
+  const g = c.g,
+    edge = [];
+  let fall = false;
+  for (const [dx, dy] of fp.cells) {
+    const x = it.x + dx,
+      y = it.y + dy,
+      i = g.idx(x, y);
+    if (i < 0 || !s.land[i]) continue;
+    const ey = g.idx(x, y + 1),
+      ex = g.idx(x + 1, y);
+    if (ey >= 0 && s.land[ey] && ex >= 0 && s.land[ex]) continue;
+    edge.push([x, y]);
+    if (s.falls.has(i)) fall = true;
+  }
+  if (edge.length && !fall) out.push(c.issue('lake.spill', it.id ?? null, edge));
+}
+// A pavilion: its 3 x 3 the water of one lake, a line of stones, the lake's only one (above).
+function pavilion(c, s, it, out, ghost) {
+  const g = c.g,
+    id = it.id ?? null,
+    i = g.idx(it.x, it.y),
+    li = i < 0 ? -1 : s.lake[i];
+  let ok = li >= 0;
+  for (let dy = -1; dy <= 1 && ok; dy++)
+    for (let dx = -1; dx <= 1 && ok; dx++) {
+      const j = g.idx(it.x + dx, it.y + dy);
+      if (j < 0 || s.lake[j] !== li) ok = false;
+    }
+  const L = ok ? s.lakes[li] : null;
+  if (!ok || !stonesOf(L.cells, { x: it.x, y: it.y }, L.baths))
+    return void out.push(c.issue('pavilion.stones', id, [[it.x, it.y]]));
+  for (const p of s.pavs) {
+    const j = g.idx(p.x, p.y);
+    if (p.id !== id && j >= 0 && s.lake[j] === li && (ghost || p.n < ME.n))
+      return void out.push(c.issue('pavilion.one', id, [[it.x, it.y]], { with: p.id }));
+  }
+}
+
+export const LayoutRulesScenery = { check, RULES };

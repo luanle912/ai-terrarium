@@ -174,22 +174,16 @@ test('the fishing chair is placed but kept undrawn: the hidden items are NOT_DRA
   assert.equal(byId(D, 'fish').hide, true)
 })
 
-// GĐ3 Task 8: the medium island's blank keeps the default's big scenery and fishing chair (the land builds round them
-// until phase 4b), so a blank document saves. GĐ3 Task 11: not the restroom, which moves and goes like any block now
-// (with no floor it would stand against none: block.attach). GĐ4a Task 2: the small and large islands keep the same
-// items where their land has them (tests/layout-sizes.test.mjs).
+// GĐ3 Task 8 kept the default's big scenery and fishing chair on the medium island's blank (the land built round them
+// until phase 4b); GĐ3 Task 11 let the restroom go; GĐ4a Task 2 kept the same items on the small and large islands.
+// GĐ4b Task 3 (Q11, US-L6): the scenery is items built wherever they stand, so a blank island is bare, on every size,
+// and still saves.
 test('blank(size): an empty island of that size; an unknown size throws', () => {
-  const KEPT = ['fish', 'pavilion', 'lake', 'mountain', 'falls']
   for (const size of ['s', 'm', 'l']) {
     const b = LayoutDefault.blank(size)
     assert.equal(LayoutSchema.clean(b).ok, true)
     assert.equal(b.size, size)
-    assert.deepEqual([b.walls, b.floors, b.paths, b.cover], [[], [], [], []])
-    assert.deepEqual(b.items.map(it => it.id).sort(), [...KEPT].sort())
-    if (size === 'm') {
-      const D = LayoutDefault.make()
-      for (const it of b.items) assert.deepEqual(it, D.items.find(o => o.id === it.id), it.id + ' as the default has it')
-    }
+    assert.deepEqual([b.walls, b.floors, b.paths, b.cover, b.items], [[], [], [], [], []])
   }
   assert.notEqual(LayoutDefault.blank('m').items, LayoutDefault.blank('m').items, 'each its own copy')
   assert.throws(() => LayoutDefault.blank('xl'))

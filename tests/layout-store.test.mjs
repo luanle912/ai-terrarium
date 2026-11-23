@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { loadWeb } from './web.mjs'
+import { oldBlank } from './gd4a-docs.mjs'
 const require = createRequire(import.meta.url)
 const { createLayoutStore, retryingLoader, FILE } = require('../lib/layout-store.js')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -187,13 +188,14 @@ test('an older v is brought up to date, the original kept as pre-migrate-v<N>, n
 // by LayoutMigrate (shrunk), served so, the file kept as it was, and the page told as of a migrated file
 test('a large island saved before Task 12 shrank it: served fitted to its land, notice migrated, the original kept',
   async () => {
+    // (GĐ4a's blank island, tests/gd4a-docs.mjs, its pieces where the land before Task 12 had them)
     const dir = tmpDir(),
-      old = LayoutDefault.blank('l')
+      old = oldBlank('l')
     old.items = old.items.map(it =>
       it.d === 'scenery.mountain.l' ? { ...it, x: it.x - 3, y: it.y - 3 } : { ...it, x: it.x + 3, y: it.y + 3 })
     write(dir, saved(4, old))
     const s = await createLayoutStore(dir)
-    assert.deepEqual(s.get(), { rev: 4, layout: LayoutDefault.blank('l'), notice: 'migrated' })
+    assert.deepEqual(s.get(), { rev: 4, layout: oldBlank('l'), notice: 'migrated' })
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.pre-migrate-v1.json'), 'utf8')).layout, old)
     // one of today: no notice
     const dir2 = tmpDir()

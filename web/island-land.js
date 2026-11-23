@@ -551,16 +551,10 @@ const SHAPES = Object.freeze({
   m: Object.freeze({ cx: 18.5, cy: 7, R: 23, K: 30.5 }),
   l: Object.freeze({ cx: 18.5, cy: 7, R: 26, K: 34.5 }),
 });
-// How far each size moves the medium island's lake (with the bottom point: (dR, dR)) and mountain (with the top
-// point: (-dR, -dR)), dR = R - 23.
-const SHIFT = Object.freeze({
-  s: Object.freeze({ lake: Object.freeze([-7, -7]), mountain: Object.freeze([7, 7]) }),
-  m: Object.freeze({ lake: Object.freeze([0, 0]), mountain: Object.freeze([0, 0]) }),
-  l: Object.freeze({ lake: Object.freeze([3, 3]), mountain: Object.freeze([-3, -3]) }),
-});
-// Each size's land, made once and kept: the medium island is today's office island; the others its lake and mountain
-// on their own hexagon (web/island-land-size.js). Every build of that size reads it, so it is frozen all through (a
-// write throws; its Sets and Maps are only read by contract): what one build holds never changes under another.
+// Each size's land, made once and kept: the medium island is today's office island; the others their bare hexagon
+// (web/island-land-size.js: no lake, no mountain since GĐ4b Task 3, which builds both from their items). Every build
+// of that size reads it, so it is frozen all through (a write throws; its Sets and Maps are only read by contract):
+// what one build holds never changes under another.
 // freeze(v) the deep freeze landOf keeps each land under (exported for its test): an object frozen already is still
 // walked into (what it holds may not be); seen keeps a shared one to one visit. Its own properties that are not
 // enumerable too (the scenery's lists, web/island-scenery.js).
@@ -580,14 +574,13 @@ function landOf(size) {
   I =
     size === 'm'
       ? buildIsland({ W: 27, H: 14 })
-      : IslandLandSize.sizedLand(landOf('m'), { ...SHAPES[size] }, SHIFT[size], { buildIsland, mountainOf, trailsOf });
+      : IslandLandSize.sizedLand({ ...SHAPES[size] }, { buildIsland, trailsOf });
   LANDS.set(size, freeze(I));
   return I;
 }
 
 export const IslandLand = {
   SHAPES,
-  SHIFT,
   landOf,
   freeze,
   buildIsland,

@@ -1,11 +1,12 @@
-// The small and large islands' land (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q1 and Q2): the bare hexagon
-// of the size (IslandLand.buildIsland({ shape })), with the medium island's lake (its water, falls, pavilion, lotus,
-// duckweed, ducks and rest corner) and mountain moved whole by whole cells, so they keep their shape, their art and
-// the masks of scenery.lake.l and scenery.mountain.l. No office, no outdoor spots, decor, lamps or paths: the user
-// builds those. Pure; IslandLand.landOf calls it once per size and keeps the result (never written to).
-//   sizedLand(m, shape, shift, { buildIsland, mountainOf, trailsOf })  -> Island
-//     m      the medium island (IslandLand.landOf('m')), only read
-//     shift  { lake: [dx, dy], mountain: [dx, dy] } (IslandLand.SHIFT[size])
+// The small and large islands' land (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 3): the bare hexagon
+// of the size (IslandLand.buildIsland({ shape })). No lake, no mountain, no falls, no pavilion (since GĐ4b they are
+// items, built where the document puts them: web/build-land.js), no office, outdoor spots, decor, lamps, paths or
+// rest corner: the user builds those. Its scenery's fields are the merged view of no scenery (an empty pond and
+// mountain, no falls or pavilion) and its lists are empty, so every reader of a land reads one shape. Pure;
+// IslandLand.landOf calls it once per size and keeps the result (never written to). (GĐ4a's land had the medium
+// island's lake and mountain moved whole onto it, IslandLand.SHIFT; that is gone: a document saved then keeps them
+// as its own items, at the places LayoutShrink.AT froze.)
+//   sizedLand(shape, { buildIsland, trailsOf })  -> Island
 //   lakeMoved(m, d)  the medium island's lake moved whole by d = [dx, dy]: { pond, waterfall, pavilion, lotus,
 //                    duckweed, ducks, rest }, new objects (tests/scenery-lists.test.mjs lays two of them on one land)
 // The helpers come in as arguments so this module imports nothing of web/island-land.js (no import cycle).
@@ -41,22 +42,33 @@ function lakeMoved(m, d) {
   };
 }
 
-function sizedLand(m, shape, shift, { buildIsland, mountainOf, trailsOf }) {
-  const land = buildIsland({ shape }),
-    // the mountain's own rule on this land with its peaks moved (everything behind the ridge out to the shore, so
-    // nobody stands where the peaks hide them), and every cell of the medium island's mountain moved
-    mountain = mountainOf(land.cells, shift.mountain);
-  for (const k of moved(m.mountain.cells, shift.mountain)) mountain.cells.add(k);
-  // the big scenery as lists too, not enumerable (web/island-scenery.js, GĐ4b Q2)
-  return IslandScenery.attach({
-    ...land,
-    spots: [],
-    decor: [],
-    ...lakeMoved(m, shift.lake),
-    paths: trailsOf([]),
-    mountain,
-    lamps: [],
-  });
+function sizedLand(shape, { buildIsland, trailsOf }) {
+  const { cells, list, depth, bounds } = buildIsland({ shape }),
+    lists = { lakes: [], mountains: [], falls: [], pavilions: [], occluded: new Set() },
+    view = IslandScenery.view(lists);
+  // (the medium land's keys, in its order)
+  return IslandScenery.attach(
+    {
+      cells,
+      list,
+      depth,
+      bounds,
+      spots: [],
+      decor: [],
+      waterfall: view.waterfall,
+      pond: view.pond,
+      pavilion: view.pavilion,
+      lotus: view.lotus,
+      duckweed: view.duckweed,
+      ducks: view.ducks,
+      paths: trailsOf([]),
+      shape,
+      mountain: view.mountain,
+      rest: { bench: null, fish: null },
+      lamps: [],
+    },
+    lists,
+  );
 }
 
 export const IslandLandSize = { sizedLand, lakeMoved };

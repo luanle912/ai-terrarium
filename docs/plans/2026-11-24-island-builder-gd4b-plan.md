@@ -54,7 +54,7 @@ Spec, yêu cầu và sổ để ngỏ các điểm dưới đây. Mỗi dòng l�
 | Q10 | **Tuỳ chọn hồ** `o: { ducks, fish, weed, lotus }`, thiếu = bật (mặc định không ghi `o`). Bốn công tắc trong bảng thuộc tính khi chọn một hồ, mỗi lần bấm một lệnh. Sen nằm trong ảnh nền (đổi `o.lotus` vẽ lại ảnh nền một lần); vịt, cá, bèo bỏ qua ở lượt sinh hoạt. | R§2; spec 2 đã có trường `o`. | 6 |
 | Q11 | **"Xoá trắng" và đổi cỡ xoá sạch**: không hồ, núi, thác, đình, ghế câu (US-L6). "Về mặc định" (mọi cỡ) trả đảo hôm nay. Chữ hộp xác nhận đổi ở 7 bảng. | US-L6; spec 12.15 chỉ giữ chúng "cho tới GĐ4b". | 3, 4 |
 | Q12 | Tài liệu `s`/`l` đã lưu ở GĐ4a (cảnh lớn tại chỗ `SHIFT`): **không nâng cấp** — món ở nguyên toạ độ, nay là món thường. Ô núi ở đó thành mặt nạ + bóng thay cho "mọi ô sau dãy tới bờ" của `sizedLand`; ảnh `s`/`l` có thể khác vài điểm ảnh ở chân núi (không phải mặc định: xem bằng mắt, ghi nền mới). `LayoutShrink` giữ vị trí Task 12 thành hằng số đóng băng (không đọc `SHIFT` nữa). | Không vứt công người dùng, không cần bước nâng cấp. Ràng buộc từng bit chỉ cho mặc định cỡ vừa. | 3 |
-| Q13 | Bóng núi bỏ khỏi bãi cỏ của **người**. Nếu op-log mặc định xê dịch vì ô `7,-13` (người hôm nay đi qua), con dấu `mountain.l` ghi ô đó là ngoại lệ đi được (`walkable`, có chú thích), **không** ghi lại fixture. | Mặc định từng bit (PO). Một ô sau sườn trái của đỉnh chính, lệch hình không đáng kể. | 3 |
+| Q13 | Bóng núi bỏ khỏi bãi cỏ của **người**. *(Sửa ở Task 3.)* Cả hai ô bóng trên đất của mặc định đều thuộc bãi cỏ hôm nay: `6,-16` người đi (`LAWN_WALK`, `PERSON`), `7,-13` có trong `LAWN_WALK_ALL` (bãi chó cắt từ đó) rồi bị vòng gấu (`BuildGrid.keep`) lấy khỏi bãi người. Con dấu `mountain.l` ghi **cả hai** là ngoại lệ đi được (`walkable` `[[11, 0], [12, 3]]`, có chú thích); chỉ `6,-16` thì `scene-default.json` lệch (`LAWN_WALK_ALL` mất `7,-13`). **Không** ghi lại fixture. | Mặc định từng bit (PO). Một ô sau sườn trái của đỉnh chính, lệch hình không đáng kể. | 3 |
 | Q14 | Tab kho mới **"Hồ & núi"** (`build.group.scenery`): `lake.l`, `lake.s`, `mountain.l`, `mountain.s`, thác, đình, ghế câu, mỗi thẻ có dòng chú thích (`build.place.*`). | Bảng Xây một bảng bên phải (PO); nhóm theo việc người dùng làm. | 4, 7 |
 | Q15 | G11: nút Xây dựng giữ chỗ dưới phải; thêm **gợi ý một lần** ("Tự xây đảo của bạn") cạnh nút cho tới lần đầu vào chế độ xây (`localStorage`, bọc `try/catch`; hình nền không bao giờ hiện). | Ít thay đổi giao diện nhất; R§5 nói thanh trên, nhưng 15b đã dời nút (PO đã thấy). | 10 |
 | Q16 | G6: đảo **thôi nhấp nhô** trong chế độ xây (`wrapTop` 0). Ngoài chế độ xây như cũ. | Ô dưới con trỏ đứng yên không đổi giữa bóng và lúc bấm. | 10 |
@@ -320,7 +320,8 @@ băng bằng số; `floorOk` đọc con dấu tại `AT`), `web/layout-default.j
   `check` mặc định ≤ 2 ms; op-log mặc định y hệt; ảnh `blank('s'|'l')` (giờ trần) và `town('l')` cũ xem bằng mắt, ghi nền mới.
   Commit `feat: the lake, the mountain, the falls and the pavilion built from their items; bare small and large lands; the
   scenery's rules`.
-- Ghi chú: nếu op-log mặc định đổi vì bóng núi trên bãi người (`7,-13`), làm theo Q13 (ngoại lệ `walkable`), không ghi lại.
+- Ghi chú: bóng núi trên bãi người của mặc định (`6,-16`, `7,-13`): làm theo Q13 (ngoại lệ `walkable` của con dấu, cả hai ô),
+  không ghi lại.
 
 ### Task 4: Editor — dời, xoá, đặt một hồ và một núi; món đi theo; bóng đặt thật cho lệnh dời (G9)
 

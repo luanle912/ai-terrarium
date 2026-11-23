@@ -1,7 +1,8 @@
 // The three island sizes built (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 2, Q7, Q9): each size's
 // frame (LayoutFrame.of, pinned; worked out again here by tests/frame-derive.mjs), the render scale it may take
-// (LayoutFrame.kMax), LayoutBuild.build of the small and large islands as themselves, and LayoutDefault.blank(size)
-// keeping its land's scenery. The medium island stays GĐ3's: its frame, its kMax 4 and its blank document.
+// (LayoutFrame.kMax), LayoutBuild.build of the small and large islands as themselves, and LayoutDefault.blank(size):
+// bare since GĐ4b Task 3 (Q11; GĐ4a's kept its land's scenery: tests/gd4a-docs.mjs oldBlank, still built here). The
+// medium island stays GĐ3's: its frame and its kMax 4.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -10,6 +11,7 @@ import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
 import { landBox, marginOf, derive } from './frame-derive.mjs'
 import { steady } from './timing.mjs'
+import { oldBlank, oldLand } from './gd4a-docs.mjs'
 
 loadI18n('vi')
 const { LayoutFrame } = loadWeb('layout-frame')
@@ -20,6 +22,7 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutRules } = loadWeb('layout-rules')
 const { LayoutSchema } = loadWeb('layout-schema')
 const { Catalog } = loadWeb('catalog')
+const { LayoutShrink } = loadWeb('layout-shrink')
 
 const SL = ['s', 'l']
 // GĐ3's blank('m') (a134bbc), as it was
@@ -40,7 +43,8 @@ test("the medium frame is GĐ3's; MARGIN is its reach past the medium land's box
 
 test('the small and large frames are their land with the margin round it, pinned', () => {
   for (const z of SL) {
-    assert.deepEqual(LayoutFrame.of(z), derive(IslandLand.landOf(z)), z)
+    // (pinned round GĐ4a's land, its scenery where that land had it: the frame is the size's, never what stands on it)
+    assert.deepEqual(LayoutFrame.of(z), derive(oldLand(z)), z)
     assert.notEqual(LayoutFrame.of(z), LayoutFrame.of(z), z + ' a fresh copy')
   }
   assert.ok(LayoutFrame.of('s').LW < 1104 && 1104 < LayoutFrame.of('l').LW)
@@ -74,18 +78,25 @@ test('kMax: 4 on the medium and small frames, about 3.6 on the large one (no can
   assert.ok(px <= 1104 * 4 * 931 * 4 + 1, String(px))
 })
 
-test("blank('m') is GĐ3's; blank('s' | 'l') keeps the same items where its land has the scenery", () => {
-  assert.deepEqual(LayoutDefault.blank('m').items, BLANK_M)
+// GĐ4b Task 3 (Q11, US-L6): blank(size) is bare on every size, no lake, mountain, falls, pavilion or fishing chair.
+// GĐ4a's (tests/gd4a-docs.mjs oldBlank) kept GĐ3's blank('m') items, on the small and large islands the medium ones
+// moved whole by the land's old SHIFT (LayoutShrink.AT, frozen): still loaded as they are.
+test("blank(size) is bare; GĐ4a's blank('m') was GĐ3's, its blank('s' | 'l') the same items moved whole (AT)", () => {
+  for (const z of ['s', 'm', 'l']) {
+    const b = LayoutDefault.blank(z)
+    assert.deepEqual(b.items, [], z)
+    assert.equal(LayoutSchema.clean(b).ok, true, z)
+  }
+  assert.deepEqual(oldBlank('m').items, BLANK_M)
+  const SHIFT = { s: { lake: [-7, -7], mountain: [7, 7] }, l: { lake: [3, 3], mountain: [-3, -3] } }
   for (const z of SL) {
-    const b = LayoutDefault.blank(z), I = IslandLand.landOf(z), at = BuildLand.anchors(I)
-    assert.equal(b.size, z)
+    const b = oldBlank(z)
     assert.equal(LayoutSchema.clean(b).ok, true, z)
     assert.deepEqual(b.items.map(it => it.id), BLANK_M.map(it => it.id), z + ' the same ids, in the same order')
     for (const it of b.items) {
-      const want = it.d === 'fishing-chair' ? [I.rest.fish.x, I.rest.fish.y] : at[it.d]
-      assert.deepEqual([it.x, it.y], want, `${z} ${it.id}`)
+      assert.deepEqual([it.x, it.y], LayoutShrink.AT[z][it.d], `${z} ${it.id}`)
       const m = BLANK_M.find(o => o.id === it.id),
-        d = IslandLand.SHIFT[z][it.d === 'scenery.mountain.l' ? 'mountain' : 'lake']
+        d = SHIFT[z][it.d === 'scenery.mountain.l' ? 'mountain' : 'lake']
       assert.deepEqual({ ...it, x: it.x - d[0], y: it.y - d[1] }, m, `${z} ${it.id}: the medium one moved whole`)
     }
   }
@@ -93,11 +104,11 @@ test("blank('m') is GĐ3's; blank('s' | 'l') keeps the same items where its land
 
 test('build makes the small and large islands as themselves: their frame, no issue, saved as they are', () => {
   for (const z of SL)
+    for (const [name, doc] of [['blank', LayoutDefault.blank(z)], ['GĐ4a blank', oldBlank(z)]])
     for (const own of [true, false]) {
-      const doc = LayoutDefault.blank(z)
       let B
       assert.doesNotThrow(() => (B = LayoutBuild.build(doc, { own })), z)
-      const at = `${z} own ${own}`
+      const at = `${name} ${z} own ${own}`
       assert.equal(B.size, z, at)
       assert.deepEqual(B.frame, LayoutFrame.of(z), at)
       for (const k of ['LW', 'LH', 'OX', 'OY', 'FH']) assert.equal(B.legacy[k], B.frame[k], at + ' ' + k)
@@ -114,15 +125,17 @@ test('build makes the small and large islands as themselves: their frame, no iss
 })
 
 // PO: a place people act at is there only once placed. A blank small or large island has no bench, restroom, smoking
-// corner or desk, so no spot of theirs (the land stands none in, as it does on the medium island's default); the
-// lake's (bathing) and the fishing chair's are the land's, as on blank('m'). The snow's play (EventIdle: event true,
-// on only while it snows) is the land's and the season's, not an item's, and stays.
-test("blank('s' | 'l'): only the lake's spots, people stand to work, the way in is the landing", () => {
+// corner or desk, so no spot of theirs (the land stands none in, as it does on the medium island's default); since
+// GĐ4b Task 3 no lake or fishing chair either, so no bathing or fishing; GĐ4a's blank island (its lake and fishing
+// chair its items) has those two. The snow's play (EventIdle: event true, on only while it snows) is the land's and
+// the season's, not an item's, and stays.
+test("blank('s' | 'l'): no item's spot (GĐ4a's: the lake's); people stand to work, the way in is the landing", () => {
   for (const z of SL)
+    for (const [name, doc, want] of [['blank', LayoutDefault.blank(z), []], ['GĐ4a', oldBlank(z), ['bath', 'fish']]])
     for (const own of [true, false]) {
-      const B = LayoutBuild.build(LayoutDefault.blank(z), { own }), at = `${z} own ${own}`
+      const B = LayoutBuild.build(doc, { own }), at = `${name} ${z} own ${own}`
       const acts = new Set(B.spots.filter(s => !s.event).map(s => s.act))
-      assert.deepEqual([...acts].sort(), ['bath', 'fish'], at)
+      assert.deepEqual([...acts].sort(), want, at)
       assert.ok(B.spots.every(s => !s.key.startsWith('free.')), at)
       assert.ok(B.places.stand.length > 0, at)
       assert.deepEqual(B.legacy.DOOR.tile, BuildLand.LANDING[z], at)
@@ -137,12 +150,14 @@ test("blank('s' | 'l'): only the lake's spots, people stand to work, the way in 
 // GĐ4a Task 2 review I1: today's free spots (LayoutDefault.FREE_SPOTS: the arcades', the lounge's) only while their
 // owner piece stands, on the medium island too: a blank island offers no arcade on bare lawn; the default keeps them.
 test("blank('m'): no arcade or lounge spot on bare lawn; an arcade placed brings the arcade's back", () => {
-  for (const own of [true, false]) {
-    const B = LayoutBuild.build(LayoutDefault.blank('m'), { own }), at = 'own ' + own
-    const acts = new Set(B.spots.filter(s => !s.event).map(s => s.act))
-    assert.deepEqual([...acts].sort(), own ? ['bath', 'fish'] : ['bath', 'fish', 'smoke', 'wc'], at)
-    assert.ok(B.spots.every(s => !s.key.startsWith('free.')), at)
-  }
+  // (GĐ4b Task 3: blank('m') has no lake or fishing chair, so no bathing or fishing; GĐ4a's had both)
+  for (const [doc, lake] of [[LayoutDefault.blank('m'), []], [oldBlank('m'), ['bath', 'fish']]])
+    for (const own of [true, false]) {
+      const B = LayoutBuild.build(doc, { own }), at = 'own ' + own + ' ' + lake
+      const acts = new Set(B.spots.filter(s => !s.event).map(s => s.act))
+      assert.deepEqual([...acts].sort(), own ? lake : [...lake, 'smoke', 'wc'], at)
+      assert.ok(B.spots.every(s => !s.key.startsWith('free.')), at)
+    }
   const doc = LayoutDefault.blank('m')
   doc.items.push({ id: 'arcade.0', d: 'pantry.arcade', x: 25, y: 10 })
   const keys = LayoutBuild.build(doc, { own: true }).spots.map(s => s.key).filter(k => k.startsWith('free.'))

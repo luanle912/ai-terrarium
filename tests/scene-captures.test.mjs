@@ -212,8 +212,7 @@ test('KNOWN lists no capture that is gone (its ceilings only come down)', () => 
 const VIEW_READERS = {
   'island-scenery.js': 4, // the lists made from the old fields
   'island-land-size.js': 4, // the medium lake moved whole (lakeMoved): the land's own fields
-  'layout-placements.js': 4, // the anchor rule of today's items (legacy)
-  'item-paint-scene.js': 1, // the falls' anchor for the catalogue's painter (the view, until the falls are items)
+  'layout-placements.js': 4, // the anchor rule of today's items (legacy: the medium land's own fields)
 }
 function viewReaders() {
   const out = {}

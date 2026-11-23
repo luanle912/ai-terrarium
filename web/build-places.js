@@ -54,14 +54,20 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     MOUNTAINS = IslandScenery.of(ISLAND).mountains,
     PAVILIONS = IslandScenery.of(ISLAND).pavilions,
     WATER = new Set(),
-    FISH_PT = [REST.fish.x + 0.6, REST.fish.y + 0.5];
+    // (no fishing chair: no fishing spot, GĐ4b Task 3)
+    FISH_PT = REST.fish ? [REST.fish.x + 0.6, REST.fish.y + 0.5] : null;
   for (const l of LAKES) for (const k of l.cells) WATER.add(k);
   for (const m of MOUNTAINS) for (const k of m.pool.cells) WATER.add(k);
   // (the cells the stone hides, DogLogic's hidden() for its `tall`, taken off the lawn first: a set, not every
-  // mountain cell tried at every lawn cell, GĐ4a Task 7; the stone's height over a cell is SceneryStamp.stoneH, the
-  // formula the mountain's stamp works out its shadow with, web/scenery-stamp.js)
-  const behind = new Set();
-  for (const M of MOUNTAINS) for (const k of SceneryStamp.shadowOf(M, TH)) behind.add(k);
+  // mountain cell tried at every lawn cell, GĐ4a Task 7: the mountains' shadows, ISLAND.occluded, each worked out by
+  // its stamp with SceneryStamp.stoneH at TH px a row, web/scenery-stamp.js; an island whose lists come from its old
+  // fields has none, so they are worked out here as before)
+  const OCC = IslandScenery.of(ISLAND).occluded;
+  let behind = OCC;
+  if (!OCC.size && MOUNTAINS.length) {
+    behind = new Set();
+    for (const M of MOUNTAINS) for (const k of SceneryStamp.shadowOf(M, TH)) behind.add(k);
+  }
   const DOG_ROAM = DogLogic.roamCells(new Set([...lawn].filter(k => !behind.has(k))), {
     W,
     H,
@@ -81,7 +87,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
   // (33, 8) on the medium island, by the grove on the east lawn), or the roam cell nearest it when an item stands
   // there. While someone sits on the bench, one dog lies on the cell beside it (DOG_PLACES.rest).
   const DOG_CLEAR = new Set(ISLAND.paths.cells);
-  DOG_CLEAR.add(REST.fish.x + ',' + REST.fish.y);
+  if (REST.fish) DOG_CLEAR.add(REST.fish.x + ',' + REST.fish.y);
   STAIRS.forEach(s => {
     for (let i = 0; i < s.len; i++)
       for (let o = 0; o < 2; o++)
@@ -100,7 +106,9 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     // not at a pavilion's stepping stones or where an agent bathes
     drink: DogLogic.drinkSpots(DOG_ROAM, new Set([...WATER].filter(k => !STONES.has(k) && !BATHS.has(k))), DOG_CLEAR),
     // (no bench, no rest corner: null, DogLogic's w.rest)
-    rest: REST.bench ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, [FISH_PT]) : null,
+    rest: REST.bench
+      ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, FISH_PT ? [FISH_PT] : [])
+      : null,
   };
   // The polar bears' igloo (its item; none: no bears), right up against the mountain's foot. They walk where a dog
   // could. Their lawn

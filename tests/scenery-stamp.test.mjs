@@ -43,8 +43,9 @@ test('the stamps are the medium island\'s lake and mountain from their anchors, 
   assert.equal(M.pool.length, 4)
   assert.equal(M.peaks.filter(p => p.main).length, 1)
   assert.deepEqual(M.gap, { dx: 6, dy: 8, z: 26, w: 0.45 })
-  // Q13: of its two shadow cells on today's land, people walk 6,-16 today: it stays walkable
-  assert.deepEqual(M.walkable, [[11, 0]])
+  // Q13: its two shadow cells on today's land are both on today's lawn (6,-16 walked, 7,-13 in LAWN_WALK_ALL before
+  // the bears' ring takes it: GĐ4b Task 3): both stay walkable
+  assert.deepEqual(M.walkable, [[11, 0], [12, 3]])
   assert.equal(SceneryStamp.of('scenery.falls'), null)
   assert.equal(SceneryStamp.of(LAKE.id), L, 'made once')
 })

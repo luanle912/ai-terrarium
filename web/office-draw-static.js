@@ -156,9 +156,8 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
   };
   one(scene.igloo, 'igloo');
   one(scene.tree, 'event.big-tree');
-  // each pavilion of the island's list goes with the pavilion item of its rank
-  const pavs = items.filter(p => p.def.id === 'pavilion');
-  (scene.pavilions || []).forEach((pv, i) => pavs[i] && last.has(pavs[i].it.id) && at.set(pv, last.get(pavs[i].it.id)));
+  // each pavilion of the island's list goes with its item, by id (the list is built from the items, web/build-land.js)
+  for (const pv of scene.pavilions || []) if (last.has(pv.id)) at.set(pv, last.get(pv.id));
   if (scene.site) {
     const { at: a, lady } = scene.site;
     if (site.has(a[0] + ',' + a[1])) at.set(scene.site, site.get(a[0] + ',' + a[1]));

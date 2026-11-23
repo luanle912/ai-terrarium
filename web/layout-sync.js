@@ -126,7 +126,8 @@ async function pull(host, url) {
       }
     } while (s.want !== asked && s.want !== s.seen);
   } catch (e) {
-    s.retryAt = s.now() + RETRY_MS;
+    // (a page told to stop following, retryAt Infinity: the golden tool's stopped office, stays stopped)
+    if (s.retryAt !== Infinity) s.retryAt = s.now() + RETRY_MS;
   } finally {
     s.busy = false;
   }

@@ -48,11 +48,12 @@
 //   town('s')  A' (box A [16, -7, 26, 2): raised, 12 desks, a flight of stairs) on the north-east lawn and D' (box D
 //      [4, 5, 14, 12): flat, the default's pantry, the toilet against its east edge) on the south-west one; the other
 //      4 of the 16 desks on the lawn below D' (heavy()'s outdoor office). Holds desk 16, plant 64, lamp 10, kennel 3 at
-//      their limits, benches (6) and zone signs (8) at their max. NOT REACHED, the most that fits: the total, 161 of
-//      200, and the rocks, 0 of 30: the lawn's free cells (the pattern above, and the cells both 3 mod 4 as well, which
-//      this lawn needs for the groups' limits) run out, so lawn() gives up rocks first; no partition (no floor has a
-//      free 3 x 2 box that leaves every seat reached). A bench the fillers shut in changes places with a rock or a tree
-//      (lawn(), below).
+//      their limits, benches (6) at their max. NOT REACHED, the most that fits: the total, 159 of 200, the zone signs,
+//      6 of 8, and the rocks, 0 of 30: the lawn's free cells (the pattern above, and the cells both 3 mod 4 as well,
+//      which this lawn needs for the groups' limits) run out, so lawn() gives up rocks first; no partition (no floor
+//      has a free 3 x 2 box that leaves every seat reached). A bench the fillers shut in changes places with a rock or a
+//      tree (lawn(), below). GĐ4b Task 3: the mountain's shadow (10..12, -10 on this land) is no lawn for anything
+//      (fit.shadow): the town lost those cells (GĐ4a's held 161, zone signs 8).
 //   GĐ4a Task 12 (PO, 23/11): the small and large islands a fifth smaller and their caps a fifth lower. Task 4's large
 //      town had E at [-8, -4, 2, 8) with 16 desks (452 of 600); its small one 8 lawn desks (202 of 250, rocks 17).
 //   Both: LayoutRules.check finds nothing to reject or mend, every seat is reached, built as the user's own and as a
@@ -62,6 +63,7 @@ import { fileURLToPath } from 'node:url';
 import '../../web/catalog-build.js';
 import { LayoutBuild } from '../../web/layout-build.js';
 import { LayoutDefault } from '../../web/layout-default.js';
+import { LayoutShrink } from '../../web/layout-shrink.js';
 import { Catalog } from '../../web/catalog.js';
 import { LayoutRules } from '../../web/layout-rules.js';
 import { LayoutReach } from '../../web/layout-reach.js';
@@ -309,18 +311,20 @@ const KEEP = [
 ];
 const own = doc => LayoutBuild.build(doc, { own: true });
 
-// The land's pieces of the default (LAND): the medium island's where the default has them; on another size those its
-// blank island keeps (moved with its land), and the igloo against the mountain's foot where the medium one has it
-// (12, 6 from the mountain's anchor).
+// The land's pieces of the default (LAND): the medium island's where the default has them; on another size where
+// GĐ4a's blank island kept them (moved with its land: LayoutShrink.AT, frozen since GĐ4b Task 3 made the blank island
+// bare), and the igloo against the mountain's foot where the medium one has it (12, 6 from the mountain's anchor).
 function landItems(size) {
   const def = LayoutDefault.make();
   if (size === 'm') return LAND.map(id => ({ ...def.items.find(it => it.id === id) }));
-  const kept = LayoutDefault.blank(size).items,
-    mountain = kept.find(it => it.id === 'mountain'),
+  const at = LayoutShrink.AT[size],
+    kept = id => {
+      const it = def.items.find(q => q.id === id);
+      return { ...it, x: at[it.d][0], y: at[it.d][1] };
+    },
+    mountain = kept('mountain'),
     igloo = def.items.find(it => it.id === 'igloo');
-  return LAND.map(id =>
-    id === 'igloo' ? { ...igloo, x: mountain.x + 12, y: mountain.y + 6 } : { ...kept.find(it => it.id === id) },
-  );
+  return LAND.map(id => (id === 'igloo' ? { ...igloo, x: mountain.x + 12, y: mountain.y + 6 } : kept(id)));
 }
 
 // What each size builds: its floors, walls, shell items, blocks, desks, paths and zones, the pantry's box and the

@@ -100,6 +100,8 @@ export const BLOCK_DEFS = [
   // statue of Our Lady. No event's since GĐ3 Task 12: an item like any, placed all year and moved as one block (never
   // flipped: its art faces one way); the Christmas label dresses it (web/office-draw-cathedral.js). The default holds
   // none and gets it while Christmas is on, as today (LayoutDefault.eventItems, where it has room: web/build-event.js).
+  // Its height is its spires' (52 px: GĐ4b Task 3, when the small island's bare top point let it stand there first, its
+  // art rose 4 px past the 48 fit.frame took, past the frame)
   block({
     id: 'block.church',
     max: 1,
@@ -107,7 +109,7 @@ export const BLOCK_DEFS = [
     flip: 'none',
     size: [4, 6],
     mask: ['####', '####', '####', '####', '....', '.##.'],
-    height: 48,
+    height: 52,
     limit: 'church',
     parts: [
       [0.375, 0.375, 3.25, 2.625],

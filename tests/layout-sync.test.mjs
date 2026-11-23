@@ -69,6 +69,20 @@ test('a new layoutRev: the page fetches the layout with the X-Terrarium header, 
   assert.equal(host.asked.length, 1)
 })
 
+// GĐ4b Task 2 review (carry 5): a page told to stop following (retryAt Infinity, tools/golden.mjs) while a pull is in
+// flight stays stopped when that pull fails
+test('a pull that fails while the page is told to stop following leaves it stopped', async () => {
+  let fail
+  const host = rig(() => new Promise((_, no) => (fail = no)))
+  LayoutSync.receive(host, { layoutRev: 1 }, URL_)
+  host.layoutSync.retryAt = Infinity
+  fail(new Error('network'))
+  await settle()
+  await settle()
+  assert.equal(host.layoutSync.retryAt, Infinity)
+  assert.equal(host.layoutSync.busy, false)
+})
+
 test('no layoutRev in the snapshot (an older server, the golden tool): nothing is fetched', async () => {
   const host = rig([])
   LayoutSync.receive(host, { sessions: [] }, URL_)

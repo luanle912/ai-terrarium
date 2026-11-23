@@ -54,6 +54,14 @@ const RULE_TEXT = {
   'door.step': () => tr('rules.door.step'),
   'door.out': () => tr('rules.door.out'),
   'zone.seed': () => tr('rules.zone.seed'),
+  // the big scenery's (web/layout-rules-scenery.js)
+  'scenery.clear': () => tr('rules.scenery.clear'),
+  'fit.shadow': () => tr('rules.fit.shadow'),
+  'lake.spill': () => tr('rules.lake.spill'),
+  'falls.shore': () => tr('rules.falls.shore'),
+  'pavilion.stones': () => tr('rules.pavilion.stones'),
+  'pavilion.one': () => tr('rules.pavilion.one'),
+  'chair.water': () => tr('rules.chair.water'),
 };
 // LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
 const OP_TEXT = {
