@@ -101,13 +101,16 @@ const D = {
       alpha(0.7 * (1 - p), () => rect(sx + (Math.floor(p * 4) % 2) - 1, sy, 1, 2, '#e6e9ef'));
     }
   },
-  // the desk lamp, lit while the screen is on
-  lamp(K, o) {
-    const { alpha, box, line, poly, rect, P } = K;
+  // the desk lamp, lit while the screen is on: its stand and head, then its light (over the keyboard's corner)
+  lamp(K) {
+    const { box, line, P } = K;
     box(0.12, 0.62, 0.18, 0.18, 12, 13, DESK_METAL);
     line(P(0.21, 0.71, 13), P(0.21, 0.55, 25), '#4a5066', 2);
     line(P(0.21, 0.55, 25), P(0.36, 0.42, 27), '#4a5066', 2);
     box(0.3, 0.34, 0.18, 0.14, 24, 27.5, DESK_METAL);
+  },
+  lampLight(K, o) {
+    const { alpha, poly, rect, P } = K;
     if (o.screen !== 'off') {
       alpha(0.2, () => poly([P(0.2, 0.3, 12), P(0.6, 0.3, 12), P(0.7, 0.7, 12), P(0.3, 0.7, 12)], '#ffd166'));
       const [lx, ly] = P(0.39, 0.48, 24);
@@ -133,11 +136,13 @@ F.desk = (K, t, o) => {
     D.mug(K);
     if (o.screen !== 'off') D.steam(K, t);
   }
-  D.lamp(K, o);
+  D.lamp(K);
+  D.lampLight(K, o);
 };
-// The desk's still parts (no time, no lit: its wood, screen mode and mug), and the parts that move over them; drawn
-// one after the other they are F.desk but for the order of parts that do not meet (the keyboard, mouse, mug and lamp
-// before the screen and the keys).
+// The desk's still parts (no time, no lit: its wood, screen mode and mug), and the parts drawn over them each frame;
+// one after the other they are F.desk's calls, only the keyboard, mouse, mug and the lamp's stand drawn before the
+// screen and the keys, which none of them meets. The lamp's light does meet the keyboard's backlit corner: it stays
+// after the keys, as F.desk draws it.
 F.deskStill = (K, o) => {
   D.base(K, o.wood);
   D.glow(K, SCREEN_GLOW[o.screen || 'code']);
@@ -145,7 +150,7 @@ F.deskStill = (K, o) => {
   D.keyboard(K);
   D.mouse(K);
   if (!o.noMug) D.mug(K);
-  D.lamp(K, o);
+  D.lamp(K);
 };
 F.deskLive = (K, t, o) => {
   const SG = SCREEN_GLOW[o.screen || 'code'],
@@ -154,6 +159,7 @@ F.deskLive = (K, t, o) => {
   D.dim(K, o, on);
   D.keys(K, t, o, on, SG);
   if (!o.noMug && o.screen !== 'off') D.steam(K, t);
+  D.lampLight(K, o);
 };
 // c: the colour index of the chair's fabric
 F.chairBase = (K, t, c) => {

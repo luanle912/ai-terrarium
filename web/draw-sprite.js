@@ -9,26 +9,29 @@
 //   DrawSprite.frame(built, k)  at the start of a frame: state.now (on(built)) and state.k for what it draws
 //   DrawSprite.draw(ctx, holder, list, k, xa, xb)  the list on ctx (whose transform is (k, 0, 0, k, 0, 0)) from
 //       holder's image (holder: the piece the list is of, its image kept on it as `spr`); drawn again into that image
-//       only when the list, k or what the list takes from the canvas it is drawn on (INHERIT, read before it sets
+//       only when the list, k or what the list takes from the canvas it is drawn on (READS, read before it sets
 //       them) changes; only its device columns xa..xb (the strip's clip) copied. false: the list cannot be drawn so
 //       (it moves the canvas, clips, writes text, draws an image, clears, dashes or composites other than
 //       source-over, or its image would pass MAX_PX): replay it.
 // After the copy the canvas's state is the replay's: what the list left set (outside its save/restore) is set.
 // Nothing is made per frame: one canvas per piece, made the first time, drawn into again on a change (its image taken
 // off as an ImageBitmap where the browser has OffscreenCanvas: the frame copies from one far faster than from a
-// canvas).
+// canvas); a replaced Built's images let go KEEP frames after it was last drawn (frame()).
 import { DrawList } from './draw-list.js';
 
 // the largest image a list is drawn into (device px)
 const MAX_PX = 4e6;
 const NO = new Set(['translate', 'scale', 'rotate', 'transform', 'setTransform', 'resetTransform', 'clip']);
 const NO_TOO = new Set(['drawImage', 'fillText', 'strokeText', 'clearRect', 'setLineDash']);
-const DRAWS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect']);
-// what a list may take from the canvas it is drawn on
-const INHERIT = ['fillStyle', 'strokeStyle', 'globalAlpha', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit'];
+// what each drawing call reads from the canvas's state (a fill: its fill style and alpha; a stroke: its pen and alpha)
+const FILL = ['fillStyle', 'globalAlpha'],
+  PEN = ['strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'globalAlpha'],
+  READS = { fill: FILL, fillRect: FILL, stroke: PEN, strokeRect: PEN };
 
-// What a list is, worked out once (kept on the list): its box in css px (b: [x0, y0, x1, y1]) or null when it cannot be
-// drawn as an image; what it leaves set (end: [[name, value]]); which of INHERIT it reads before it sets them (inh).
+// What a list is, worked out once (kept on the list): the box of its points in css px (b: [x0, y0, x1, y1]) and the
+// widest line it sets (lw), or null when it cannot be drawn as an image; what it leaves set (end: [[name, value]]);
+// which properties its draws read from the canvas before it sets them (inh: a fill only its fill style and alpha, a
+// stroke only its pen and alpha; never one it does not draw with, so a leftover pen never draws a fill's image again).
 function shape(list) {
   if (list.spr !== undefined) return list.spr;
   let x0 = Infinity,
@@ -63,11 +66,10 @@ function shape(list) {
     else if (n === 'quadraticCurveTo') pt(c[1], c[2], 0), pt(c[3], c[4], 0);
     else if (n === 'bezierCurveTo') pt(c[1], c[2], 0), pt(c[3], c[4], 0), pt(c[5], c[6], 0);
     else if (n === 'arcTo') pt(c[1], c[2], 0), pt(c[3], c[4], Math.abs(c[5]));
-    if (DRAWS.has(n)) for (const p of INHERIT) if (!top.has(p) && !inh.includes(p)) inh.push(p);
+    const reads = READS[n];
+    if (reads) for (const p of reads) if (!top.has(p) && !inh.includes(p)) inh.push(p);
   }
-  // (a stroke's half width and a pixel of antialiasing round the box)
-  const m = lw / 2 + 1;
-  list.spr = ok && x1 >= x0 ? { b: [x0 - m, y0 - m, x1 + m, y1 + m], end: [...top], inh } : null;
+  list.spr = ok && x1 >= x0 ? { b: [x0, y0, x1, y1], lw, end: [...top], inh } : null;
   return list.spr;
 }
 
@@ -77,17 +79,22 @@ const canvas = (w, h) =>
 function draw(ctx, holder, list, k, xa = -Infinity, xb = Infinity) {
   const s = shape(list);
   if (!s) return false;
-  const b = s.b,
-    X = Math.floor(b[0] * k) - 1,
-    Y = Math.floor(b[1] * k) - 1,
-    W = Math.ceil(b[2] * k) + 1 - X,
-    H = Math.ceil(b[3] * k) + 1 - Y;
-  if (W * H > MAX_PX) return false;
   let h = holder.spr;
-  if (!h) holder.spr = h = { c: null, g: null, img: null, W: 0, H: 0, list: null, k: 0, X: 0, Y: 0, inh: [] };
+  if (!h) holder.spr = h = held(holder);
   let fresh = h.list !== list || h.k !== k;
   for (let i = 0; !fresh && i < s.inh.length; i++) if (h.inh[i] !== ctx[s.inh[i]]) fresh = true;
   if (fresh) {
+    // the box round its points: a miter's reach at the widest line it sets or reads (a miter at the island's
+    // angles goes out up to 2.24 half widths), and a pixel of antialiasing
+    const b = s.b,
+      m = Math.max(s.lw, s.inh.includes('lineWidth') ? ctx.lineWidth : 0) * 1.2 + 1,
+      X = Math.floor((b[0] - m) * k) - 1,
+      Y = Math.floor((b[1] - m) * k) - 1,
+      W = Math.ceil((b[2] + m) * k) + 1 - X,
+      H = Math.ceil((b[3] + m) * k) + 1 - Y;
+    if (W * H > MAX_PX) return false;
+    STATS.redraws++;
+    STATS[h.list !== list ? 'list' : h.k !== k ? 'k' : 'inh']++;
     if (!h.c) (h.c = canvas(W, H)), (h.g = h.c.getContext('2d'));
     const g = h.g;
     if (h.c.width !== W || h.c.height !== H) (h.c.width = W), (h.c.height = H);
@@ -122,8 +129,45 @@ function draw(ctx, holder, list, k, xa = -Infinity, xb = Infinity) {
 // state.force (tests, the A/B in the page): true on every size, false on none, null by size.
 // now, k: the frame being drawn's (frame(built, k), at the start of each frame): whether its still things are drawn
 // so, at what scale.
-const state = { force: null, now: false, k: 1 };
+const state = { force: null, now: false, k: 1, built: null, frames: 0 };
 const on = built => (state.force === null ? !!built && built.size === 'l' : state.force);
-const frame = (built, k) => ((state.now = on(built)), (state.k = k));
 
-export const DrawSprite = { draw, shape, on, frame, state, MAX_PX };
+// The images a Built's pieces hold, by the Built that was drawn when each was made: let go (ImageBitmap.close, the
+// canvas dropped) once that Built has not been drawn for KEEP frames, so a run of edits or size changes (a new Built
+// each) never waits on the GC for the large island's images. A piece drawn again makes its image again.
+const KEEP = 60,
+  GROUPS = [];
+function held(holder) {
+  const h = { holder, c: null, g: null, img: null, W: 0, H: 0, list: null, k: 0, X: 0, Y: 0, inh: [] };
+  let g = null;
+  for (let i = 0; i < GROUPS.length && !g; i++) if (GROUPS[i].built === state.built) g = GROUPS[i];
+  if (!g) GROUPS.push((g = { built: state.built, seen: state.frames, list: [] }));
+  g.list.push(h);
+  return h;
+}
+function release(g) {
+  for (const h of g.list) {
+    if (h.img && h.img !== h.c && h.img.close) h.img.close();
+    h.img = h.c = h.g = h.list = null;
+    if (h.holder.spr === h) h.holder.spr = null;
+  }
+  g.list.length = 0;
+}
+// at the start of each frame: whether it draws its still things from images (now), at what scale (k); the groups of
+// Builts not drawn for KEEP frames let go (a few groups at most: nothing made)
+function frame(built, k) {
+  state.now = on(built);
+  state.k = k;
+  state.frames++;
+  state.built = built;
+  for (let i = GROUPS.length - 1; i >= 0; i--) {
+    const g = GROUPS[i];
+    if (g.built === built) g.seen = state.frames;
+    else if (state.frames - g.seen > KEEP) release(g), GROUPS.splice(i, 1);
+  }
+}
+// what draw() drew into an image again, and why (tests): a new list (a window's next state), a new k, what it reads
+// from the canvas
+const STATS = { redraws: 0, list: 0, k: 0, inh: 0 };
+
+export const DrawSprite = { draw, shape, on, frame, state, STATS, GROUPS, MAX_PX };
