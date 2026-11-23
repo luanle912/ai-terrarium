@@ -803,6 +803,14 @@ desks on the lawn; desk 20, plant 80, lamp 12, bench 8, 202 of 250 items (the la
 The s and l scenes are recorded on today's scene canvas (the canvas follows the size from Task 5), so their counts
 are a baseline for Tasks 5–11, not the page's.
 
+GĐ4a Task 12 (the product owner, 23/11) made the small and large islands a fifth smaller and their caps a fifth lower,
+so both towns were made again (the tables below are Task 4's): `town('l')` keeps A–D where they were and E moves east
+to [-5, -4, 5, 8) with 6 desks; desk 38, plant 144, lamp 24, bench 14, rocks 72, partitions 8, 384 of 480 items, 24.8
+KB. `town('s')` keeps A' and D' and has 4 desks on the lawn; desk 16, plant 64, lamp 10, bench 6, rocks 0 of 30 (its
+lawn takes the cells both 3 mod 4 too, and still runs out), 161 of 200 items, 10.6 KB. The evals keep 32 agents (s)
+and 48 (l: 10 of them stand, so the frame gate is no lighter than Task 11's). Canvas calls in node now: town('s')
+33,677 / 36,288 / 34,523 / 37,088; town('l') 74,451 / 77,251 / 78,195 / 81,004 (default and heavy() unchanged).
+
 ### The perf gate at the end of phase 4a (GĐ4a Task 11, 2026-11-23)
 
 Measured as in the phase 0 procedure, all in one headless Chrome **with its GPU**, three servers on their own ports
@@ -872,3 +880,38 @@ node tools/golden.mjs --record <golden-gd4a-town-l> --eval @tools/fixtures/town-
 A blank eval is one line: `(async () => { __office.useLayout(<LayoutDefault.blank(size) as JSON>) })()`. The three
 directories were kept in the session's scratch space (golden-gd4a-blank-s, -blank-l, -town-l): record them again on the
 phase 4a head if that is gone.
+
+### The size gates again after GĐ4a Task 12 (2026-11-23)
+
+The small and large islands a fifth smaller (s R 16: 968 cells, frame 800 × 707; l R 26: 2500 cells, frame 1232 ×
+1038, kMax 3.586, home zoom 1232 / 1104) and their caps a fifth lower (s 200 / 16 / 64 / 10, l 480 / 38 / 144 / 24).
+Measured as above: one headless Chrome with its GPU, two servers with a throwaway HOME (the commit before, c0bd77c,
+`git archive`, each side with its own evals, and the branch), three rounds alternating, each cell the median of
+three, ms p50 / p95 and page calls p50; load 2–4.7.
+
+| Scene (eval) | Moment | before (c0bd77c) | after | gate |
+|---|---|---|---|---|
+| default, 16 agents | 20 Jul 12:00 | 2.9 / 3.3, 15,269 | 2.9 / 3.3, 15,290 | +10 %, calls not more (±0.2 %: the walkers) |
+| default, 16 agents | 20 Dec 21:00 | 3.1 / 3.6, 16,668 | 3.2 / 3.6, 16,670 | same |
+| town() | 20 Jul 12:00 | 4.6 / 5.2, 22,358 | 4.6 / 5.2, 22,330 | ≤ 9 / 12, 45,000 |
+| town() | 20 Dec 21:00 | 5.5 / 6.1, 25,254 | 5.5 / 6.1, 25,295 | same |
+| town('l'), home zoom | 20 Jul 12:00 | 3.9 / 6.1, 10,367 | 3.6 / 5.5, 10,211 | same |
+| town('l'), home zoom | 20 Dec 21:00 | 5.0 / 6.8, 13,981 | 4.3 / 6.0, 13,673 | same |
+| town('l'), zoom 1 | 20 Jul 12:00 | 3.3 / 5.7, 10,376 | 3.2 / 5.5, 10,211 | same |
+| town('l'), zoom 1 | 20 Dec 21:00 | 4.0 / 6.5, 14,063 | 3.9 / 5.2, 13,676 | same |
+| town('s') | 20 Jul 12:00 | 3.1 / 3.6, 10,422 | 3.0 / 3.5, 9,933 | same |
+| town('s') | 20 Dec 21:00 | 3.3 / 3.7, 11,609 | 3.1 / 3.7, 11,093 | same |
+
+The island's image (renderIsland, largest bake a run, median of six): default 36.8 ms, town('l') home 42.3 (before
+47.6), zoom 1 42.7 (before 49.8), town('s') 34.6: l about 1.15 times the medium one (gate 1.6).
+
+In node: `landOf('l')` cold 13.6 ms (median of 9 processes; the test's lowest 14.0, gate 25), `landOf('s')` 6.8;
+`build(town(z))` cold, the test's lowest of up to ten processes, s 19.4 / m 23.1 / l 41.2 ms (gates 70 / 70 / 110);
+with prev s 3.2 / l 10.3 ms (≤ 20); check s 0.38 / m 0.59 / l 0.63 ms (≤ 2); bfs, town('l')'s longest walks 0.49 ms
+(≤ 1.5); size change (build with no prev + check) m → l 13.1, l → m 11.2, l → s 6.3, m → s 5.9 ms (+ the image, about
+42 ms: ≤ 150); canvas at kMax s 9.05 / m 16.45 / l 16.44 MP.
+
+Golden, the medium island: `--check <golden-base-gd4a> --tolerance 2/255,0.1` 12/12 equal. The GĐ4b bases for
+blank('s'), blank('l') and town('l') were recorded again on the Task 12 commit (their land, frame and town changed):
+`--record <golden-gd4a-blank-s | -blank-l | -town-l> --eval @…` as above, the blanks' evals made from today's
+`LayoutDefault.blank(size)`; Task 11's recordings kept beside them as `*-task11`.

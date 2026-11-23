@@ -33,22 +33,23 @@ Spec và yêu cầu để ngỏ các điểm dưới đây. Mỗi dòng là mộ
 
 | # | Quyết định (đề xuất) | Lý do | Task |
 |---|---|---|---|
-| Q1 | Hình đảo: tâm giữ `cx 18.5, cy 7`; `s`: `R 18, K 23.5`; `m`: `R 23, K 30.5` (hôm nay); `l`: `R 29, K 38.5`. Không phần đất phụ, không khối văn phòng ép đất ở `s`/`l`. Diện tích ≈ 61% / 100% / 159%. | Lộ trình nói nhân 0,775 và 1,265; làm tròn `R` về số nguyên để mũi trên/mũi dưới dời đúng số ô nguyên (Q2 cần), `K` giữ đuôi ,5 như `m`. Tỉ lệ diện tích vẫn đúng R§2 (60%, 160%). | 1 |
+| Q1 | Hình đảo: tâm giữ `cx 18.5, cy 7`; `s`: `R 16, K 21.5`; `m`: `R 23, K 30.5` (hôm nay); `l`: `R 26, K 34.5`. Không phần đất phụ, không khối văn phòng ép đất ở `s`/`l`. Số ô 968 / 1965 / 2500 (≈ 49% / 100% / 127%). **PO 23/11 (Task 12):** `s` và `l` bớt một phần năm số ô so với Task 1 (`s` `R 18, K 23.5`, 1201 ô; `l` `R 29, K 38.5`, 3097 ô) → 0,806 và 0,807; `m` giữ từng bit. | Lộ trình nói nhân 0,775 và 1,265; làm tròn `R` về số nguyên để mũi trên/mũi dưới dời đúng số ô nguyên (Q2 cần), `K` giữ đuôi ,5 như `m`. Task 12: `R` nguyên gần nhất cho 0,8 × số ô cũ (±2%); hồ và núi vẫn trọn trên đất, cách nhau 12 (`s`) / 32 (`l`) ô; `SHIFT` = ΔR: `s` hồ (−7, −7), núi (7, 7); `l` hồ (3, 3), núi (−3, −3). | 1, 12 |
 | Q2 | Trên `s`/`l`, hồ (cùng thác, đình, ghế câu, vịt, sen, bèo) và núi **là đất của cỡ đó như ở `m`**: hồ của `m` dời nguyên khối theo mũi dưới (`(ΔR, ΔR)`), núi theo mũi trên (`(−ΔR, −ΔR)`); "Xoá hết" và đổi cỡ giữ chúng như `m` cho tới GĐ4b. | Mọi code hồ/núi hôm nay giả định đúng một hồ, một núi (spec 11); làm chúng thành món là GĐ4b. Dời nguyên khối giữ đúng mặt nạ của `scenery.lake.l`/`scenery.mountain.l` (mặt nạ = ô hôm nay) và đúng hình vẽ. | 1, 2 |
-| Q3 | Giới hạn theo cỡ: tổng/bàn/cây/đèn theo bảng PO (dưới); ghế đá `bench` 8/12/18 (PO); **đá `rock` 38/60/90** (theo tỉ lệ tổng); các định nghĩa có `max` bằng trần nhóm (`desk`, `pot`, `tree`, `bush`, `mushroom`, `lamp`, `lamp.desk`) theo trần nhóm của cỡ. Không đổi theo cỡ: các món `max` nhỏ, khối (toilet, góc hút thuốc, nhà thờ 1; chuồng chó 3), cảnh lớn (hồ 3, núi 2, thác 2 — GĐ4b), con vật (chó 3, gấu 2, chim 1). | Sổ GĐ2: "unique places stay 1; per-def small maxes unchanged". PO không nói về đá; 60 không phải "nhỏ", giữ 60 trên đảo nhỏ thì đá chiếm 24% tổng. Con vật không chiếm ô. | 3 |
+| Q3 | Giới hạn theo cỡ: tổng/bàn/cây/đèn theo bảng PO (dưới); ghế đá `bench` 6/12/14 (PO; Task 4: 8/12/18); **đá `rock` 30/60/72** (theo tỉ lệ tổng; Task 4: 38/60/90); bậc thang 3/6/6 (đợt sửa: 4/6/8); các định nghĩa có `max` bằng trần nhóm (`desk`, `pot`, `tree`, `bush`, `mushroom`, `lamp`, `lamp.desk`) theo trần nhóm của cỡ. Không đổi theo cỡ: các món `max` nhỏ, khối (toilet, góc hút thuốc, nhà thờ 1; chuồng chó 3), cảnh lớn (hồ 3, núi 2, thác 2 — GĐ4b), con vật (chó 3, gấu 2, chim 1). | Sổ GĐ2: "unique places stay 1; per-def small maxes unchanged". PO không nói về đá; 60 không phải "nhỏ", giữ 60 trên đảo nhỏ thì đá chiếm 24% tổng. Con vật không chiếm ô. | 3 |
 | Q4 | "Giới hạn theo chỗ trống" = các luật đặt sẵn có (`fit.island`, `fit.overlap`, `fit.ground`, `floor.margin`, `reach.cut`) cộng trần theo cỡ tỉ lệ diện tích. Không thêm luật "còn chỗ ở đâu đó" (đắt: O(ô × định nghĩa) mỗi lệnh). Thẻ kho đồ vẫn chỉ xám theo số. | Hiệu năng trước; một lệnh đặt vào chỗ không vừa đã bị từ chối kèm lý do. | 3, 4 |
 | Q5 | Đổi cỡ: ba nút Nhỏ/Vừa/Lớn trong mục **Đảo** của bảng Xây (nút đang dùng tô đậm, dưới mỗi nút trần tổng 250/400/600). Tài liệu mới = `blank(newSize)`, **giữ** `critters` (công tắc con vật, không phải vật thể; gấu vẫn cần lều), xoá `zones`, `nextId` không giảm. "Về mặc định" từ `s`/`l` đưa về đảo hôm nay (`m`). | R§2 "đổi cỡ xoá toàn bộ vật thể"; spec 7.5 không nói về con vật/khu/`nextId`. | 8 |
 | Q6 | Camera: trang mở mỗi cỡ ở **zoom nhà** `zHome = max(1, LW_cỡ / LW_m)` (ô to bằng ô của đảo vừa; `l` ≈ 1,26, `s` = 1 — đảo nhỏ vừa khung, ô to hơn), nhìn giữa đảo; thu được về 1 (cả đảo); `zoomMax = 4 · max(1, LW_cỡ / LW_m)`. Hình nền: luôn zoom 1, cả đảo vừa khung. | R§2 "kéo xem tới hết mép" chỉ có nghĩa khi đảo lớn hơn màn hình; giữ cảm giác cỡ ô quen thuộc. | 6 |
-| Q7 | `kMax = min(4, 4·√(LW_m·LH_m / (LW·LH)))` (`l` ≈ 3,2); quá đó trình duyệt phóng kiểu pixel như hôm nay. | Spec 4.6, giữ mỗi canvas ≤ 16,4 MP. | 2, 6 |
-| Q8 | `LANDING`: `s [3, 7]`, `l [−6, 7]`; `DEN`: `s [30, 8]`, `l [37, 8]` (độ lệch của `m` so với tâm nhân `R_cỡ/R_m`, làm tròn; ô không qua test thì lấy ô qua test gần nhất và ghi lại). | Spec không nói; GĐ5 thay `LANDING` bằng bến thuyền. | 1 |
+| Q7 | `kMax = min(4, 4·√(LW_m·LH_m / (LW·LH)))` (`l` ≈ 3,59 từ Task 12, khung 1232 × 1038; trước đó ≈ 3,24); quá đó trình duyệt phóng kiểu pixel như hôm nay. | Spec 4.6, giữ mỗi canvas ≤ 16,4 MP. | 2, 6 |
+| Q8 | `LANDING`: `s [5, 7]`, `l [−4, 7]`; `DEN`: `s [29, 8]`, `l [35, 8]` (độ lệch của `m` so với tâm nhân `R_cỡ/R_m`, làm tròn; ô không qua test thì lấy ô qua test gần nhất và ghi lại; Task 12: cả bốn qua nguyên như thế; Task 1 là `s [3, 7]`/`[30, 8]`, `l [−6, 7]`/`[37, 8]`). | Spec không nói; GĐ5 thay `LANDING` bằng bến thuyền. | 1, 12 |
 | Q9 | `FRAME[s|l]` = hộp màn hình của đất cỡ đó cộng **đúng lề của khung `m`** quanh đất `m` (trái, phải, trên, dưới; `FH` cùng cách). Ghim thành hằng số. | Spec 1 chỉ nói "hằng số theo cỡ"; cùng lề thì món cao nhất đặt được ở `m` cũng vừa khung ở mọi cỡ. | 2 |
 | Q10 | Chạm (R§1/R§9 nói không cảm ứng; sổ GĐ2/GĐ3 dời "chạm" sang GĐ4a): **tối thiểu cho màn cảm ứng của máy tính và máy tính bảng nằm ngang**, không điện thoại. Trong chế độ xây: một ngón = chuột trái của công cụ (chạm chọn/đặt; kéo dời món, quét sàn/tường); một ngón trên nền trống ở công cụ Chọn = kéo camera (không kéo khung); hai ngón = pinch/kéo camera, huỷ nét đang kéo (không lệnh). Nút **Chọn nhiều** trong bảng thay Shift; nút **Nhân bản** trong thuộc tính. Dưới `narrowMq` (điện thoại) nút Xây dựng ẩn. | Pinch xem đã có (`CameraLogic.pinch`); phạm vi nhỏ nhất làm chế độ xây dùng được bằng tay mà không mở phạm vi điện thoại R§9 loại trừ. | 9 |
-| Q11 | Ngân sách đảo lớn: `town('l')` ở trần của `l` (600 món, 48 bàn, 180 cây, 30 đèn, 18 ghế đá) giữ **cùng** cổng của spec 9 cho "nặng nhất (400 món, 32 bàn)": p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang, ở zoom nhà **và** zoom 1. | PO nâng trần `l` lên 600 sau khi spec viết ngân sách; ưu tiên số một là hiệu năng nên không nới. | 4, 11 |
+| Q11 | Ngân sách đảo lớn: `town('l')` ở trần của `l` (480 món, 38 bàn, 144 cây, 24 đèn, 14 ghế đá từ Task 12; trước đó 600, 48, 180, 30, 18) giữ **cùng** cổng của spec 9 cho "nặng nhất (400 món, 32 bàn)": p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang, ở zoom nhà **và** zoom 1. | PO nâng trần `l` lên 600 sau khi spec viết ngân sách; ưu tiên số một là hiệu năng nên không nới. | 4, 11 |
 | Q12 | Khoá nháp: "tươi" đo bằng đồng hồ đơn điệu của tiến trình server; `at` trên file chỉ để hiện. Khoá server mới đọc thấy (sau khởi động lại) tươi thêm một `LOCK_MS` kể từ lúc đọc thấy. | Đồng hồ tường lùi (NTP, ngủ máy) làm khoá sống mãi hoặc chết ngay; tab đang giữ lưu lại trong `HOLD_MS` 20 s nên không ai mất việc. | 10 |
 | Q13 | Tự trượt khi kéo: dải 32 px sát mép vùng nhìn (trừ bảng), tốc độ tới 12 px mỗi khung theo độ sâu vào dải, chỉ khi đang kéo (dời món, bóng đặt, nét sàn/tường/lối). | R§2; số theo cảm giác kéo chuột hôm nay (`PAN_PX` 48 mỗi phím). | 6 |
 
-**Bảng giới hạn theo cỡ** (PO; sổ GĐ2): `s` 250 món / 20 bàn / 80 cây / 12 đèn / 8 ghế đá; `m` 400 / 32 / 120 / 20 / 12;
-`l` 600 / 48 / 180 / 30 / 18. "Cây" là nhóm `plant` (cây, bụi, nấm, chậu, cây lớn event); "đèn" là nhóm `lamp`; ghế đá là
+**Bảng giới hạn theo cỡ** (PO; sổ GĐ2; PO 23/11, Task 12: `s` và `l` thấp đi một phần năm): `s` 200 món / 16 bàn / 64 cây / 10
+đèn / 6 ghế đá; `m` 400 / 32 / 120 / 20 / 12; `l` 480 / 38 / 144 / 24 / 14 (Task 3: `s` 250 / 20 / 80 / 12 / 8; `l` 600 / 48 /
+180 / 30 / 18). "Cây" là nhóm `plant` (cây, bụi, nấm, chậu, cây lớn event); "đèn" là nhóm `lamp`; ghế đá là
 `max` của định nghĩa `bench` (nhóm `total`).
 
 ## Ràng buộc chung
@@ -93,17 +94,17 @@ Spec và yêu cầu để ngỏ các điểm dưới đây. Mỗi dòng là mộ
 
 ```js
 // web/island-land.js — thuần
-IslandLand.SHAPES = { s: { cx: 18.5, cy: 7, R: 18, K: 23.5 }, m: { cx: 18.5, cy: 7, R: 23, K: 30.5 },
-                      l: { cx: 18.5, cy: 7, R: 29, K: 38.5 } }                  // Q1; m = centre(27, 14) hôm nay
-IslandLand.SHIFT = { s: { lake: [-5, -5], mountain: [5, 5] }, m: { lake: [0, 0], mountain: [0, 0] },
-                     l: { lake: [6, 6], mountain: [-6, -6] } }                  // Q2: (ΔR, ΔR) và (−ΔR, −ΔR)
+IslandLand.SHAPES = { s: { cx: 18.5, cy: 7, R: 16, K: 21.5 }, m: { cx: 18.5, cy: 7, R: 23, K: 30.5 },
+                      l: { cx: 18.5, cy: 7, R: 26, K: 34.5 } }                  // Q1 (Task 12); m = centre(27, 14) hôm nay
+IslandLand.SHIFT = { s: { lake: [-7, -7], mountain: [7, 7] }, m: { lake: [0, 0], mountain: [0, 0] },
+                     l: { lake: [3, 3], mountain: [-3, -3] } }                  // Q2: (ΔR, ΔR) và (−ΔR, −ΔR)
 IslandLand.landOf(size) → Island   // nhớ theo cỡ trong module (không bao giờ ghi vào); m: buildIsland({ W: 27, H: 14 });
                                     // s, l: cùng các trường của Island với spots [], decor [], lamps [], paths trailsOf([]),
                                     // hồ (pond, waterfall, pavilion, lotus, duckweed, ducks, rest) và núi (cells, pool,
                                     // peaks, gap, rim…) của m dời theo SHIFT
 // web/build-land.js — thuần
 BuildLand.LAND = { s: { office: null }, m: { office: { W: 27, H: 14 } }, l: { office: null } }
-BuildLand.LANDING = { s: [3, 7], m: [-1, 7], l: [-6, 7] }; BuildLand.DEN = { s: [30, 8], m: [33, 8], l: [37, 8] }  // Q8
+BuildLand.LANDING = { s: [5, 7], m: [-1, 7], l: [-4, 7] }; BuildLand.DEN = { s: [29, 8], m: [33, 8], l: [35, 8] }  // Q8
 BuildLand.anchors(island) → { 'scenery.lake.l': [x, y], 'scenery.mountain.l', 'scenery.falls', pavilion }  // nay export
 // web/layout-frame.js — thuần
 LayoutFrame.of(size) → { LW, LH, OX, OY, FH }        // s, l: hằng số ghim (Q9); m: M như hôm nay

@@ -136,8 +136,8 @@ The office itself is built the same way, from the panel on the right:
   sit there and come in by their building's door.
 - **Toilet**: the restroom moves as one block, its doors against a building's floor.
 
-**Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (250, 400 or 600 pieces;
-small 20 desks, 80 plants, 12 lamps, 8 benches; medium 32, 120, 20, 12; large 48, 180, 30, 18). A box asks first, as
+**Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (200, 400 or 480 pieces;
+small 16 desks, 64 plants, 10 lamps, 6 benches; medium 32, 120, 20, 12; large 38, 144, 24, 14). A box asks first, as
 a new size starts bare (the lake and the mountain stay), and it can be undone until **Done**. The large island is wider
 than the screen: drag the view to any shore, use the arrow keys or WASD, and the view slides by itself while you drag
 a piece near its edge.

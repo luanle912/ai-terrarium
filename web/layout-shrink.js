@@ -62,9 +62,9 @@ function moves(size) {
   });
 }
 
-// runs { x, n, ... } along a row cut round the cells bad(x) leaves out; the first piece keeps the run, the others
-// fresh(); [] when none is left
-function cut(run, bad, fresh) {
+// a run { x, n, ... } along a row cut round the cells bad(x) leaves out, each piece the run's other fields (floors and
+// walls have no ids); [] when none is left
+function cut(run, bad) {
   const out = [];
   for (let x = run.x; x < run.x + run.n; ) {
     if (bad(x)) {
@@ -73,7 +73,7 @@ function cut(run, bad, fresh) {
     }
     let n = 0;
     while (x + n < run.x + run.n && !bad(x + n)) n++;
-    out.push({ ...run, ...fresh(out.length), x, n });
+    out.push({ ...run, x, n });
     x += n;
   }
   return out;
@@ -94,24 +94,9 @@ function fix(doc) {
     water = (x, y) => I.pond.cells.has(x + ',' + y) || I.mountain.pool.cells.has(x + ',' + y),
     floorOk = (x, y) =>
       !off(x, y) && N4.every(([a, b]) => !off(x + a, y + b) || (land(x + a, y + b) && !water(x + a, y + b)));
-  const taken = new Set();
-  for (const list of [doc.items, doc.paths]) for (const e of arr(list)) e && taken.add(e.id);
-  let next = isInt(doc.nextId) ? doc.nextId : 1;
-  const fresh = i => {
-    if (!i) return {};
-    while (taken.has('i' + next)) next++;
-    taken.add('i' + next);
-    return { id: 'i' + next++ };
-  };
-  // floors, cut round where a floor may not stand (no id: fresh gives one only to later pieces of an item run)
+  // floors, cut round where a floor may not stand
   const floors = arr(doc.floors).flatMap(f =>
-    f && isInt(f.x) && isInt(f.y) && isInt(f.n)
-      ? cut(
-          f,
-          x => !floorOk(x, f.y),
-          () => ({}),
-        )
-      : [f],
+    f && isInt(f.x) && isInt(f.y) && isInt(f.n) ? cut(f, x => !floorOk(x, f.y)) : [f],
   );
   const cellsOf = list => {
     const out = new Set();
@@ -127,11 +112,7 @@ function fix(doc) {
     const e = w && edgeOf(w.e);
     if (!e || !isInt(w.n)) return [w];
     const on = k => (e.n ? land(e.x + k, e.y) || land(e.x + k, e.y - 1) : land(e.x, e.y + k) || land(e.x - 1, e.y + k));
-    const pieces = cut(
-      { x: 0, n: w.n },
-      k => !on(k),
-      () => ({}),
-    );
+    const pieces = cut({ x: 0, n: w.n }, k => !on(k));
     // an opening (its edges each one door) goes whole or stays whole: its doors go with it (keep, below)
     if (w.open && !(pieces.length === 1 && pieces[0].n === w.n)) return [];
     return pieces.map(p => ({ ...w, e: e.n ? `${e.x + p.x},${e.y},n` : `${e.x},${e.y + p.x},w`, n: p.n }));
@@ -176,9 +157,7 @@ function fix(doc) {
     p =>
       !p || p.k !== 'trail' || !arr(p.pts).some(q => Array.isArray(q) && isInt(q[0]) && isInt(q[1]) && off(q[0], q[1])),
   );
-  const out = { ...doc, floors, walls, items, paths };
-  if (isInt(doc.nextId) || next !== 1) out.nextId = next;
-  return out;
+  return { ...doc, floors, walls, items, paths };
 }
 
 export const LayoutShrink = { fix, OLD };
