@@ -87,7 +87,8 @@ function options(argv) {
 }
 
 // The document an eval script shows: the script run in a sandbox whose __office only keeps what useLayout is given
-// (its other calls do nothing, its waits end at once).
+// (its other calls do nothing). Only a useLayout before the script's first await is seen: one after it is never
+// reached, and a script that shows none fails with that said.
 function docOf(src) {
   let doc = null
   const office = { useLayout: d => (doc = d), setState() {}, setCam() {} }

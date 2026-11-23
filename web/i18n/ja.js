@@ -1006,7 +1006,7 @@ export default {
 "assets.place.limit":"上限",
 "assets.place.limit.of":"{name}:最大 {n}",
 "assets.place.limit.total":"総数 {n} にも数える",
-"assets.place.limit.sizes":"島の大きさ別：小 {s}・中 {m}・大 {l}",
+"assets.place.limit.sizes":"島の大きさ別:小 {s} · 中 {m} · 大 {l}",
 "assets.place.limit.item":"この品:小 {s} · 中 {m} · 大 {l}",
 "assets.place.acts":"エージェントの使い方",
 "assets.place.acts.none":"なし",
