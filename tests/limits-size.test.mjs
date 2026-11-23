@@ -74,7 +74,11 @@ test('problems() judges maxBy: a missing one, one over the size cap, bad keys an
     assert.ok(run({ max: 50, maxBy: { s: 0 } }).some(p => /maxBy\.s needs an integer >= 1/.test(p)))
     assert.ok(run({ max: 50, maxBy: { l: 1.5 } }).some(p => /maxBy\.l needs an integer/.test(p)))
     assert.deepEqual(run({ max: 120, maxBy: { s: 80, l: 180 } }), [])
-    assert.deepEqual(run({ max: 50 }), [], 'a small max with no maxBy is fine')
+    assert.deepEqual(run({ max: 50, maxBy: undefined }), [], 'a small max with no maxBy is fine')
+    // GĐ4a Task 4 carry: the small island holds no more than the medium one, the large one no fewer
+    assert.ok(run({ max: 10, maxBy: { s: 12 } }).some(p => /fake: maxBy\.s 12 is over its max 10/.test(p)))
+    assert.ok(run({ max: 10, maxBy: { l: 8 } }).some(p => /fake: max 10 is over its maxBy\.l 8/.test(p)))
+    assert.deepEqual(run({ max: 10, maxBy: { s: 10, l: 10 } }), [], 'equal to max either way is fine')
   } finally {
     resetCatalogForTest()
     Catalog.register(all)
@@ -199,4 +203,44 @@ test('medium is as GĐ3: the default holds its numbers, atMax and whyOff read th
   assert.equal(card.max, 32)
   assert.equal(EditState.atMax(doc, 'desk'), false)
   for (const d of Catalog.all()) assert.equal(Catalog.maxOf(d, 'm'), Catalog.maxOf(d), d.id)
+})
+
+// GĐ4a Task 4 carries (the Task 3 review)
+test('fits on a Built with no limits (one made before limits went by size) reads its size\'s', () => {
+  const doc = fill('s', 'desk', 20)
+  const built = LayoutBuild.build(doc)
+  const bare = { ...built, limits: undefined }
+  const [x, y] = room(doc, 'desk')[0]
+  const f = LayoutRules.fits(bare, { d: 'desk', x, y, f: 0 }).filter(q => q.code === 'limit.desk')
+  assert.deepEqual(f.map(q => q.args.max), [20])
+  assert.deepEqual(
+    LayoutRules.fits({ ...LayoutBuild.build(LayoutDefault.blank('l')), limits: undefined }, { d: 'desk', x, y, f: 0 })
+      .filter(q => q.code === 'limit.desk'),
+    [],
+    'the large island has room for a desk',
+  )
+})
+
+test('Ctrl+D (dup) at the small island\'s desk cap: back to select at the 20th, the 21st refused', () => {
+  const doc = fill('s', 'desk', 19)
+  // the last desk put down: on the last row, so a copy (2, 2) along is clear of the others
+  const desk = doc.items.filter(it => it.d === 'desk').at(-1)
+  let s = EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild: real() })
+  const run = (...a) => a.reduce(EditState.reduce, s)
+  // a desk selected, then the desk picked to place (the selection kept), then copied
+  s = run({ type: 'select', ids: [desk.id] }, { type: 'pick', d: 'desk' })
+  assert.equal(s.tool, 'place')
+  assert.deepEqual(s.sel, [desk.id])
+  s = run({ type: 'dup' })
+  assert.equal(s.status, null, JSON.stringify(s.status))
+  assert.equal(LayoutRules.counts(s.draft).desk, 20)
+  assert.equal(s.tool, 'select', 'the copy left the desk at its cap: place is left')
+  assert.equal(s.placing, null)
+  const at20 = s.draft,
+    past = s.past.length
+  s = run({ type: 'dup' })
+  assert.equal(s.draft, at20, 'the 21st: refused, no command')
+  assert.equal(s.past.length, past)
+  assert.match(s.status.code, /^limit\.(item|desk)$/)
+  assert.equal(LayoutRules.counts(s.draft).desk, 20)
 })

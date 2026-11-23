@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+import { town } from '../tools/fixtures/town-layout.js'
 import { steadyAsync } from './timing.mjs'
 const require = createRequire(import.meta.url)
 const { createHandler, readBody } = require('../server.js')
@@ -221,6 +222,28 @@ test('the checker in its worker answers as the page\'s own check; a stuck one is
     await assert.rejects(slow.check(heavy()), /timed out|restarted/)
     await slow.close()
   })
+
+// GĐ4a Task 4 carry (the Task 3 review): the worker reads the document's size: a small island's 21st desk is refused
+test('the checker refuses a 21st desk on a small island (limit.desk 20) and takes the 20', async () => {
+  const doc = town('s'),
+    built = LayoutBuild.build(doc, { own: true })
+  const spot = []
+  for (let y = built.grid.y0; y < built.grid.y0 + built.grid.h && !spot.length; y++)
+    for (let x = built.grid.x0; x < built.grid.x0 + built.grid.w && !spot.length; x++)
+      if (!LayoutRules.fits(built, { d: 'desk', x, y, f: 0 }).some(q => q.cls === 'reject' && !/^limit\./.test(q.code)))
+        spot.push(x, y)
+  assert.equal(spot.length, 2, 'a free place for one more desk')
+  const over = { ...doc, items: [...doc.items, { id: 'desk.21', d: 'desk', x: spot[0], y: spot[1] }] }
+  assert.equal(LayoutSchema.clean(over).ok, true)
+  const c = createChecker()
+  try {
+    assert.deepEqual((await c.check(doc)).filter(i => i.cls === 'reject' || i.cls === 'pending'), [])
+    const got = (await c.check(over)).filter(i => i.cls === 'reject')
+    assert.deepEqual(got.map(i => [i.code, i.args && i.args.max]).sort(), [['limit.desk', 20], ['limit.item', 20]])
+  } finally {
+    await c.close()
+  }
+})
 
 const freePort = () => new Promise(r => {
   const s = net.createServer().listen(0, '127.0.0.1', () => {

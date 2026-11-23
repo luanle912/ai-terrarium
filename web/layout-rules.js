@@ -619,7 +619,8 @@ function fits(built, cand) {
       n.total = (n.total || 0) + 1;
       if (def.limit !== 'total') n[def.limit] = (n[def.limit] || 0) + 1;
     }
-    limits(n, null, out, built.limits);
+    // a Built made before the limits went by size (GĐ4a Task 3) carries none: its size's
+    limits(n, null, out, built.limits || Catalog.limitsOf(built.size));
     const mx = Catalog.maxOf(def, built.size);
     if ((c.per.get(def.id) || 0) + 1 > mx) out.push(issue('limit.item', null, null, { d: def.id, max: mx }));
     if (def.event && eventDefsOf(built).has(def.id)) out.push(issue('event.twice', null));

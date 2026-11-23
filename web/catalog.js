@@ -210,6 +210,11 @@ function maxByProblems(d, at) {
       else if (d.limit !== 'total' && d.limit in LIMITS && v > SIZE_LIMITS[k][d.limit])
         out.push(`${at}: maxBy.${k} ${v} is over the ${k} island's ${d.limit} limit ${SIZE_LIMITS[k][d.limit]}`);
     }
+    // the small island holds no more of it than the medium one, the large one no fewer (GĐ4a Task 4 carry)
+    if (Number.isInteger(by.s) && Number.isInteger(d.max) && by.s > d.max)
+      out.push(`${at}: maxBy.s ${by.s} is over its max ${d.max}`);
+    if (Number.isInteger(by.l) && Number.isInteger(d.max) && d.max > by.l)
+      out.push(`${at}: max ${d.max} is over its maxBy.l ${by.l}`);
   }
   const sized =
     d.limit in LIMITS && (SIZE_LIMITS.s[d.limit] !== LIMITS[d.limit] || SIZE_LIMITS.l[d.limit] !== LIMITS[d.limit]);
