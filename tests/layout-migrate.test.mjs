@@ -87,9 +87,9 @@ test("a document whose walls or floors the user changed is not touched", () => {
   }
 })
 
-// Carry from the GĐ3 final review: a project name over LayoutSchema.PROJECT_MAX (64) saved before the cap made the whole
-// document fail clean, so the island fell back to the default. Loading cuts it to 64; the schema still refuses one
-// over 64 (the hub's input).
+// Carry from the GĐ3 final review: a project name over LayoutSchema.PROJECT_MAX (64) saved before the cap made the
+// whole document fail clean, so the island fell back to the default. Loading cuts it to 64; the schema still refuses
+// one over 64 (the hub's input).
 test('a saved project name over 64 characters is cut to 64 on load, the document kept', () => {
   const { SceneLayout } = loadWeb('scene-layout')
   const long = 'p'.repeat(70)

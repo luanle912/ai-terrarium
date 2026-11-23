@@ -205,7 +205,7 @@ test('a wall run is cut where its style or colour changes; a door stands for the
     ['4,0,n', 1, 'white', 1],
     ['5,0,n', 1, 'brick', 1],
   ])
-  assert.deepEqual(BuildLand.LANDING, { m: [-1, 7] })
+  assert.deepEqual(BuildLand.LANDING, { s: [3, 7], m: [-1, 7], l: [-6, 7] })
   const b = LayoutBuild.build(LayoutDefault.blank('m'))
   assert.deepEqual(b.legacy.DOOR, { tile: [-1, 7], pt: [-0.5, 7.5] })
   assert.notEqual(b.legacy.DOOR.tile, BuildLand.LANDING.m)

@@ -7,28 +7,39 @@
 //   BuildLand.make(layout, placed, issues, own, base)  { FLOOR_Z, ISLAND, HOLIDAY, base }:
 //                                           ISLAND.rest.bench is the first bench item; with none, the land's own place
 //                                           in the default (issue rest.missing), null in the user's own document (own:
-//                                           no rest corner). base: the generated land of the size (IslandLand
-//                                           .buildIsland, ~8 ms), handed back; a later build of the same land may pass
-//                                           it in to skip the generators (never written to: ISLAND is a copy over it)
+//                                           no rest corner). base: this build's own copy of the land of the size
+//                                           (IslandLand.landOf, generated once per size), handed back; a later build
+//                                           of the same land may pass it in (never written to: ISLAND is a copy over
+//                                           it)
+//   BuildLand.LAND  { size: { office } } the office each size's land was drawn round: the medium island's W x H; the
+//                   small and large islands have none (their hexagon is IslandLand.SHAPES[size], no annex)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
 //   BuildLand.LANDING  { size: [x, y] } the cell people come onto the island by when no building has a door (until
 //                      phase 5's boat landing): on the medium island today's step outside the EXIT door
+//   BuildLand.anchors(island)  { 'scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', pavilion: [x, y] } where
+//                      the land has its scenery (the anchor rule of web/layout-placements.js)
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
 //
-// Phase 1 builds the medium island only, and its big scenery (the lake with its pavilion, the mountain, the falls) is
-// part of that land: lakeOf and mountainOf run as today, at today's anchors. An item of the scenery found elsewhere is
+// The big scenery (the lake with its pavilion, the mountain, the falls) is part of each size's land: on the medium
+// island lakeOf and mountainOf run as today, at today's anchors; on the small and large ones the same lake and mountain
+// moved whole (IslandLand.SHIFT, GĐ4a Q2), until phase 4b makes them items. An item of the scenery found elsewhere is
 // reported, not moved (the editor cannot move scenery before phase 3). The land's paths still start at today's flights
 // of stairs wherever the stairs items stand (the shell's stairs follow the items).
+//
+// The small and large islands' LANDING and DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23,
+// rounded. Each passes as it is (tests/island-land-sizes.test.mjs): LANDING s [3, 7] (2 cells from the shore), l
+// [-6, 7] (4); DEN s [30, 8], l [37, 8]. None had to move to the nearest passing cell, nor did IslandLand.SHIFT.
 import { IslandLand } from './island-land.js';
 
-// Each size's island, drawn round an office of this many cells.
-const LAND = { m: { W: 27, H: 14 } };
+const F = Object.freeze;
+// Each size's island, drawn round an office of this many cells (none: the bare hexagon of its size).
+const LAND = F({ s: F({ office: null }), m: F({ office: F({ W: 27, H: 14 }) }), l: F({ office: null }) });
 // Each size's point the dogs curl up round at night (web/build-places.js: the roam cell nearest it seeds their den): on
 // the medium island by the grove on the east lawn.
-const DEN = { m: [33, 8] };
+const DEN = F({ s: F([30, 8]), m: F([33, 8]), l: F([37, 8]) });
 // Each size's landing (LANDING above).
-const LANDING = { m: [-1, 7] };
+const LANDING = F({ s: F([3, 7]), m: F([-1, 7]), l: F([-6, 7]) });
 // A raised floor (lv 1) stands this many px above the lawn.
 const LIFT = 8;
 const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);
@@ -61,10 +72,11 @@ const anchors = I => ({
 });
 
 function make(layout, placed, issues, own = false, base = null) {
-  const size = LAND[layout.size];
-  if (!size) throw new Error(`LayoutBuild: phase 1 builds the medium island only, not size ${layout.size}`);
+  if (!LAND[layout.size]) throw new Error(`LayoutBuild: no island of size ${layout.size}`);
   const office = floorsOf(layout.floors);
-  const I = base || IslandLand.buildIsland(size);
+  // the size's land is generated once (IslandLand.landOf, ~10 ms for the medium one) and each build takes its own copy
+  // (~1.5 ms): two builds share nothing (a module holding the old one never sees the new: tests/adopt-poison.test.mjs)
+  const I = base || structuredClone(IslandLand.landOf(layout.size));
   for (const [d, [x, y]] of Object.entries(anchors(I))) {
     const at = placed.filter(p => p.def.id === d);
     for (const { it } of at)
@@ -96,4 +108,4 @@ function make(layout, placed, issues, own = false, base = null) {
   return { ...office, ISLAND, HOLIDAY, base: I };
 }
 
-export const BuildLand = { make, LAND, DEN, LANDING };
+export const BuildLand = { make, anchors, LAND, DEN, LANDING };

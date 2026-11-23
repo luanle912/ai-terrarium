@@ -1,0 +1,231 @@
+// The land of the three island sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 1, Q1, Q2, Q8):
+// IslandLand.landOf(size), made once per size. The medium island is today's, bit for bit; the small and large ones are
+// the bare hexagon of IslandLand.SHAPES[size] with the medium island's lake and mountain moved whole by
+// IslandLand.SHIFT[size]. BuildLand.LAND, LANDING and DEN by size.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { loadWeb } from './web.mjs'
+
+const { IslandLand } = loadWeb('island-land')
+const { BuildLand } = loadWeb('build-land')
+const { LayoutSchema } = loadWeb('layout-schema')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutDefault } = loadWeb('layout-default')
+const { Catalog } = loadWeb('catalog')
+
+// A deep picture of a value, Sets and Maps as sorted entry lists, to see that nothing was written to it.
+const snap = v =>
+  JSON.stringify(v, (_, x) =>
+    x instanceof Set ? { set: [...x].sort() }
+      : x instanceof Map ? { map: [...x].sort((a, b) => (a[0] < b[0] ? -1 : 1)) } : x,
+  )
+// the medium island, and its picture, before any other size is made
+const M = IslandLand.landOf('m')
+const M_BEFORE = snap(M)
+const S = IslandLand.landOf('s')
+const L = IslandLand.landOf('l')
+const SIZES = { s: S, l: L }
+const ALL = { s: S, m: M, l: L }
+
+const K = (x, y) => x + ',' + y
+const at = k => k.split(',').map(Number)
+const moved = (cells, [dx, dy]) => new Set([...cells].map(k => K(at(k)[0] + dx, at(k)[1] + dy)))
+const sub = (a, b) => [...a].filter(k => !b.has(k))
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+const M_CELLS = 1965
+
+test("landOf('m') is today's island, and island-land.test.mjs's own island the same", () => {
+  assert.equal(M.cells.size, M_CELLS)
+  assert.deepEqual(M, IslandLand.buildIsland({ W: 27, H: 14 }))
+  assert.deepEqual(IslandLand.SHAPES.m, IslandLand.centre(27, 14))
+  assert.deepEqual(M.shape, IslandLand.SHAPES.m)
+  assert.deepEqual(IslandLand.SHIFT, {
+    s: { lake: [-5, -5], mountain: [5, 5] },
+    m: { lake: [0, 0], mountain: [0, 0] },
+    l: { lake: [6, 6], mountain: [-6, -6] },
+  })
+})
+
+test('landOf: one object per size, made once; making the others writes nothing into the medium one', () => {
+  for (const [z, I] of Object.entries(ALL)) assert.equal(IslandLand.landOf(z), I, z)
+  assert.equal(snap(M), M_BEFORE)
+  assert.throws(() => IslandLand.landOf('xl'), /no island of size xl/)
+  for (const I of [S, L]) {
+    // new structures, nothing shared with the medium island
+    for (const f of ['cells', 'list', 'depth', 'pond', 'waterfall', 'pavilion', 'lotus', 'duckweed', 'ducks', 'rest'])
+      assert.notEqual(I[f], M[f], f)
+    assert.notEqual(I.pond.cells, M.pond.cells)
+    assert.notEqual(I.mountain.cells, M.mountain.cells)
+    assert.notEqual(I.mountain.pool.cells, M.mountain.pool.cells)
+    assert.notEqual(I.pavilion.path[0], M.pavilion.path[0])
+    assert.notEqual(I.ducks.lanes[0], M.ducks.lanes[0])
+  }
+})
+
+test('the small island is about 61 % of the medium one, the large one about 159 %; every cell within ±CELL', () => {
+  const n = I => I.cells.size / M_CELLS
+  assert.ok(n(S) >= 0.55 && n(S) <= 0.67, 's ' + n(S))
+  assert.ok(n(L) >= 1.5 && n(L) <= 1.68, 'l ' + n(L))
+  const C = LayoutSchema.LIMITS.CELL
+  for (const [z, I] of Object.entries(ALL))
+    for (const k of I.cells) {
+      const [x, y] = at(k)
+      assert.ok(Math.abs(x) <= C && Math.abs(y) <= C, z + ' ' + k)
+    }
+})
+
+test("the small and large islands: the bare hexagon of their shape, its underside, and no office's things", () => {
+  for (const [z, I] of Object.entries(SIZES)) {
+    assert.deepEqual(I.shape, IslandLand.SHAPES[z])
+    const bare = IslandLand.buildIsland({ shape: IslandLand.SHAPES[z] })
+    assert.deepEqual(I.cells, bare.cells, z)
+    assert.deepEqual(I.list, bare.list, z)
+    assert.deepEqual(I.bounds, bare.bounds, z)
+    assert.equal(I.list.length, I.cells.size)
+    assert.ok(I.list.every(c => I.depth.get(K(c.x, c.y)) === c.d))
+    assert.deepEqual([I.spots, I.decor, I.lamps], [[], [], []])
+    assert.deepEqual(I.paths, IslandLand.trailsOf([]))
+    // the hexagon's top and bottom points moved by whole cells: the land's box moved by about (dR, dR) each way
+    const dR = IslandLand.SHAPES[z].R - IslandLand.SHAPES.m.R
+    assert.ok(Math.abs(I.bounds.maxY - M.bounds.maxY - dR) <= 2, z + ' bottom')
+    assert.ok(Math.abs(M.bounds.minY - I.bounds.minY - dR) <= 2, z + ' top')
+  }
+})
+
+test('the lake, the mountain and the pool stand on the land; the falls pour over the shore', () => {
+  for (const [z, I] of Object.entries(ALL)) {
+    assert.deepEqual(sub(I.pond.cells, I.cells), [], z + ' lake')
+    assert.deepEqual(sub(I.mountain.cells, I.cells), [], z + ' mountain')
+    assert.deepEqual(sub(I.mountain.pool.cells, I.cells), [], z + ' pool')
+    assert.deepEqual(I.mountain.pool.rim.filter(p => !I.cells.has(K(p.x, p.y))), [], z + ' rim')
+    assert.ok(I.pond.cells.has(K(I.waterfall.x, I.waterfall.y)), z + ' the falls are lake')
+    assert.ok(!I.cells.has(K(I.waterfall.x, I.waterfall.y + 1)), z + ' the falls\' front face is shore')
+    // the lake keeps a bank all round but at the falls, as on the medium island
+    const open = I => new Set([...I.pond.cells].filter(k => {
+      const [x, y] = at(k)
+      return N4.some(([a, b]) => !I.cells.has(K(x + a, y + b)))
+    }))
+    assert.deepEqual(open(I), moved(open(M), IslandLand.SHIFT[z].lake), z + ' the lake\'s open edge')
+  }
+})
+
+test("the lake is the medium island's moved by SHIFT.lake, every cell and point; its mask stays as it is", () => {
+  for (const [z, I] of Object.entries(SIZES)) {
+    const d = IslandLand.SHIFT[z].lake,
+      p = q => ({ ...q, x: q.x + d[0], y: q.y + d[1] })
+    assert.deepEqual(I.pond.cells, moved(M.pond.cells, d), z)
+    assert.deepEqual(I.pond.spots, M.pond.spots.map(p))
+    assert.deepEqual(I.waterfall, p(M.waterfall))
+    assert.deepEqual(I.pavilion, { ...p(M.pavilion), pillar: p(M.pavilion.pillar), path: M.pavilion.path.map(p) })
+    assert.deepEqual(I.lotus, M.lotus.map(p))
+    assert.deepEqual(I.duckweed, M.duckweed.map(p))
+    assert.deepEqual(I.rest, { bench: p(M.rest.bench), fish: p(M.rest.fish) })
+    const r = v => Math.round(v * 100) / 100
+    assert.deepEqual(I.ducks.lanes, M.ducks.lanes.map(l => l.map(([x, y]) => [r(x + d[0]), r(y + d[1])])))
+    // the scenery's anchors move with it; the catalogue's lake mask over the anchor is the lake
+    const a = BuildLand.anchors(I), b = BuildLand.anchors(M)
+    assert.deepEqual(a['scenery.lake.l'], [b['scenery.lake.l'][0] + d[0], b['scenery.lake.l'][1] + d[1]])
+    assert.deepEqual(a['scenery.falls'], [b['scenery.falls'][0] + d[0], b['scenery.falls'][1] + d[1]])
+    assert.deepEqual(a.pavilion, [b.pavilion[0] + d[0], b.pavilion[1] + d[1]])
+    const mask = new Set(Catalog.footprint(Catalog.get('scenery.lake.l')).cells
+      .map(([x, y]) => K(x + a['scenery.lake.l'][0], y + a['scenery.lake.l'][1])))
+    assert.deepEqual(mask, I.pond.cells, z + ' the mask is the lake')
+  }
+})
+
+test("the mountain holds the medium island's moved by SHIFT.mountain, and every land cell behind its ridge", () => {
+  for (const [z, I] of Object.entries(SIZES)) {
+    const d = IslandLand.SHIFT[z].mountain,
+      p = q => ({ ...q, x: q.x + d[0], y: q.y + d[1] })
+    assert.deepEqual(sub(moved(M.mountain.cells, d), I.mountain.cells), [], z)
+    assert.deepEqual(I.mountain.pool.cells, moved(M.mountain.pool.cells, d))
+    assert.deepEqual(I.mountain.pool.rim, M.mountain.pool.rim.map(p))
+    assert.deepEqual(I.mountain.peaks, M.mountain.peaks.map(p))
+    assert.deepEqual(I.mountain.gap, p(M.mountain.gap))
+    // behind the ridge (mountainOf's own rule, its peaks moved): nearer the top of the screen than the line through
+    // both peaks' middles, within their span
+    const [a, b] = I.mountain.peaks,
+      ridgeD = Math.max(a.x + a.y, b.x + b.y) + 1,
+      s0 = a.x - a.y - a.R,
+      s1 = b.x - b.y + b.R
+    const behind = [...I.cells].filter(k => {
+      const [x, y] = at(k)
+      return x + y + 1 < ridgeD && x - y >= s0 && x - y <= s1
+    })
+    assert.ok(behind.length > 0)
+    assert.deepEqual(behind.filter(k => !I.mountain.cells.has(k) && !I.mountain.pool.cells.has(k)), [], z + ' behind')
+    // the catalogue's mountain mask over its anchor stands on the land
+    const an = BuildLand.anchors(I)['scenery.mountain.l']
+    assert.deepEqual(an, [BuildLand.anchors(M)['scenery.mountain.l'][0] + d[0],
+      BuildLand.anchors(M)['scenery.mountain.l'][1] + d[1]])
+    const off = Catalog.footprint(Catalog.get('scenery.mountain.l')).cells
+      .map(([x, y]) => K(x + an[0], y + an[1])).filter(k => !I.cells.has(k))
+    assert.deepEqual(off, [], z + ' the mask on the land')
+  }
+})
+
+test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the shore that reaches the bath', () => {
+  assert.deepEqual(BuildLand.LAND, { s: { office: null }, m: { office: { W: 27, H: 14 } }, l: { office: null } })
+  assert.deepEqual(BuildLand.DEN, { s: [30, 8], m: [33, 8], l: [37, 8] })
+  assert.deepEqual(BuildLand.LANDING, { s: [3, 7], m: [-1, 7], l: [-6, 7] })
+  for (const [z, I] of Object.entries(ALL)) {
+    const shore = new Map(I.list.map(c => [K(c.x, c.y), c.shore]))
+    const off = k => I.pond.cells.has(k) || I.mountain.cells.has(k) || I.mountain.pool.cells.has(k)
+    assert.ok(I.cells.has(K(...BuildLand.DEN[z])), z + ' den on the land')
+    const land = K(...BuildLand.LANDING[z])
+    assert.ok(I.cells.has(land) && !off(land), z + ' landing on the lawn')
+    assert.ok(shore.get(land) >= 1, z + ' landing off the shore')
+    // over the land's own lawn (no lake, no mountain) the landing reaches a cell beside the bathing spots
+    const seen = new Set([land]), q = [land]
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = at(q[i])
+      for (const [a, b] of N4) {
+        const k = K(x + a, y + b)
+        if (I.cells.has(k) && !off(k) && !seen.has(k)) seen.add(k), q.push(k)
+      }
+    }
+    const bath = I.pond.spots[0]
+    assert.ok(N4.some(([a, b]) => seen.has(K(bath.x + a, bath.y + b))), z + ' the bath is reached')
+  }
+})
+
+// Task 2 builds the small and large islands (LayoutBuild.build of blank('s' | 'l')); until then a document of
+// another size is built as the medium island, so this part waits for it.
+test("LANDING reaches the bath over blank(size)'s walking grid", { skip: 'GĐ4a Task 2: build makes s and l' }, () => {
+  for (const z of ['s', 'm', 'l']) {
+    const B = LayoutBuild.build(LayoutDefault.blank(z))
+    assert.equal(B.island, IslandLand.landOf(z))
+    const from = K(...BuildLand.LANDING[z]),
+      bath = B.spots.find(s => s.act === 'bath')
+    assert.ok(B.legacy.LAWN_WALK.has(from), z)
+    const seen = new Set([from]), q = [from]
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = at(q[i])
+      for (const [a, b] of N4) {
+        const k = K(x + a, y + b)
+        if (B.legacy.LAWN_WALK.has(k) && !seen.has(k)) seen.add(k), q.push(k)
+      }
+    }
+    assert.ok(seen.has(K(...bath.tile)) || N4.some(([a, b]) => seen.has(K(bath.tile[0] + a, bath.tile[1] + b))), z)
+  }
+})
+
+test('BuildLand.make: each build its own copy of the land of its size (made once); the medium build the same', () => {
+  const blankDoc = size => ({ size, floors: [], cover: [], paths: [] })
+  for (const [z, I] of Object.entries(ALL)) {
+    const a = BuildLand.make(blankDoc(z), [], [], true), b = BuildLand.make(blankDoc(z), [], [], true)
+    assert.deepEqual(a.base, I, z)
+    assert.notEqual(a.base, I, z + ' a copy')
+    assert.notEqual(a.base.cells, I.cells)
+    assert.notEqual(a.base.cells, b.base.cells, z + ' two builds share nothing')
+    // a later build of the same land may pass its base in: taken as it is
+    assert.equal(BuildLand.make(blankDoc(z), [], [], true, a.base).base, a.base)
+  }
+  assert.throws(() => BuildLand.make(blankDoc('xl'), [], [], true), /size xl/)
+  const B = LayoutBuild.build(LayoutDefault.make())
+  assert.deepEqual(B.island.cells, M.cells)
+  assert.notEqual(B.island.cells, M.cells)
+  assert.equal(snap(M), M_BEFORE)
+  assert.ok(Object.isFrozen(M) && Object.isFrozen(M.list[0]) && Object.isFrozen(M.pavilion.path), 'kept frozen')
+})
