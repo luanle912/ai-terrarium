@@ -5,6 +5,8 @@
 // stones) and the mountain's own falls and pool belong to them. The lake and the mountain move, are placed and are
 // removed in the builder (GĐ4b Task 4: what stands on a lake goes with it, LayoutOps.riders); the falls too, on its own
 // (Task 5: one cell of a lake's water whose +y side is the sea, plan Q4; its rules are web/layout-rules-scenery.js's).
+// GĐ4b Task 8 (Q3): each definition may be as many as its group's cap of the size (lake s 2 / m 3 / l 4, mountain and
+// falls 1 / 2 / 2: Catalog.SIZE_LIMITS), so its max is the medium cap and its maxBy the others (Catalog.problems()).
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -13,7 +15,8 @@ export const SCENERY_DEFS = [
   // the lake: 's' are the two cells of the inner bank where people bathe (ISLAND.pond.spots)
   scenery({
     id: 'scenery.lake.l',
-    max: 1,
+    max: 3,
+    maxBy: { s: 2, l: 4 },
     movable: true,
     size: [14, 13],
     mask: [
@@ -42,7 +45,8 @@ export const SCENERY_DEFS = [
   // cells at its north tip
   scenery({
     id: 'scenery.lake.s',
-    max: 1,
+    max: 3,
+    maxBy: { s: 2, l: 4 },
     movable: true,
     size: [7, 7],
     mask: ['.s####.', '#s####.', '######.', '######.', '#######', '#######', '....###'],
@@ -56,7 +60,8 @@ export const SCENERY_DEFS = [
   // the mountain: its two peaks and the pool under its falls (the pool's four cells are part of the mask)
   scenery({
     id: 'scenery.mountain.l',
-    max: 1,
+    max: 2,
+    maxBy: { s: 1, l: 2 },
     movable: true,
     size: [13, 14],
     mask: [
@@ -82,7 +87,8 @@ export const SCENERY_DEFS = [
   // the small mountain (Q9): one peak 64 px tall, the rock behind it out to its 7 x 7 box; no falls, no pool
   scenery({
     id: 'scenery.mountain.s',
-    max: 1,
+    max: 2,
+    maxBy: { s: 1, l: 2 },
     movable: true,
     size: [7, 7],
     mask: ['######.', '#######', '#######', '#######', '#######', '######.', '.####..'],
@@ -94,7 +100,8 @@ export const SCENERY_DEFS = [
   // (falls.shore, lake.spill: web/layout-rules-scenery.js)
   scenery({
     id: 'scenery.falls',
-    max: 1,
+    max: 2,
+    maxBy: { s: 1, l: 2 },
     movable: true,
     ground: 'water',
     block: 'none',

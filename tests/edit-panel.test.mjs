@@ -92,7 +92,9 @@ test('the panel holds every part, top down, and each control once', () => {
   const grid = nodes(one(p, 'data-panel', 'status'), q => q.style && q.style.display === 'grid')
   assert.equal(grid.length, 1)
   assert.equal(grid[0].props.style.gridTemplateColumns, '1fr 1fr')
-  assert.equal(grid[0].kids.length, 4)
+  // (all items, desks, greenery, lamps; GĐ4b Task 8: lakes, mountains, waterfalls)
+  assert.deepEqual(grid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp', 'lake', 'mountain',
+    'falls'])
   // the tool on named under the row, with its key and what it does (review I4)
   const cap = one(p, 'data-tool-caption', 'select')
   assert.match(texts(cap).join(''), /^Select \(Esc\) · click a piece/)

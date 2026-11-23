@@ -23,7 +23,7 @@ const build = doc => LayoutBuild.build(doc, OWN)
 const check = doc => LayoutRules.check(doc, build(doc))
 const fits = (doc, cand) => LayoutRules.fits(build(doc), { f: 0, ...cand })
 const codes = (list, id) => list.filter(q => id === undefined || q.id === id).map(q => q.code)
-// (a second lake or pavilion is over its definition's max, 1 until phase 4b's Task 8: limit.item, not looked at here)
+// (a second lake or pavilion was over its definition's max, 1 until phase 4b's Task 8: limit.item, not looked at here)
 const open = list => list.filter(q => (q.cls === 'reject' || q.cls === 'pending') && q.code !== 'limit.item')
 const add = (doc, ...items) => ({ ...doc, items: [...doc.items, ...items] })
 const L = () => LayoutDefault.blank('l')
@@ -65,8 +65,9 @@ test('a second lake over the first: scenery.clear (US-L1), in check() and under 
     ['scenery.clear'])
   // apart: both stand
   assert.deepEqual(open(check(add(L(), lake('a', 12, 0), lake('b', 12, 14)))), [])
-  assert.deepEqual(codes(check(add(L(), lake('a', 12, 0), lake('b', 12, 14)))).filter(c => c === 'limit.item'),
-    ['limit.item'], 'one lake a definition until Task 8')
+  // (GĐ4b Task 8: the large island holds four lakes, two of them large ones and more: nothing over a limit)
+  assert.deepEqual(codes(check(add(L(), lake('a', 12, 0), lake('b', 12, 14)))).filter(c => /^limit\./.test(c)), [],
+    'two lakes on the large island (cap 4)')
 })
 
 test('a lake on a floor is refused; one beside a floor says floor.margin under the mouse at once', () => {

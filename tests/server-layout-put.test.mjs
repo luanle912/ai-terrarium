@@ -246,6 +246,28 @@ test('the checker refuses a 17th desk on a small island (limit.desk 16) and take
   }
 })
 
+// GĐ4b Task 8 (plan Q3): the medium island holds three lakes; the checker refuses a fourth (limit.lake 3), whichever
+// size of lake it is, and takes the three
+test('the checker refuses a fourth lake on the medium island (limit.lake 3) and takes three', async () => {
+  const lake = (id, x, y) => ({ id, d: 'scenery.lake.s', x, y })
+  const three = { ...LayoutDefault.blank('m'), items: [lake('a', 4, -4), lake('b', 14, -4), lake('c', 24, -4)] }
+  const four = { ...three, items: [...three.items, lake('d', 4, 6)] }
+  assert.equal(LayoutSchema.clean(four).ok, true)
+  const c = createChecker()
+  try {
+    assert.deepEqual((await c.check(three)).filter(i => i.cls === 'reject' || i.cls === 'pending'), [])
+    const got = (await c.check(four)).filter(i => i.cls === 'reject' || i.cls === 'pending')
+    assert.deepEqual(got.map(i => [i.code, i.id, i.args && i.args.max]).sort(), [['limit.item', 'd', 3],
+      ['limit.lake', 'd', 3]])
+    // a large lake for the fourth: the group's cap alone (one of its definition)
+    const big = { ...three, items: [...three.items, { id: 'd', d: 'scenery.lake.l', x: 4, y: 6 }] }
+    const by = (await c.check(big)).filter(i => /^limit\./.test(i.code))
+    assert.deepEqual(by.map(i => [i.code, i.args.max, i.args.n]), [['limit.lake', 3, 4]])
+  } finally {
+    await c.close()
+  }
+})
+
 const freePort = () => new Promise(r => {
   const s = net.createServer().listen(0, '127.0.0.1', () => {
     const p = s.address().port

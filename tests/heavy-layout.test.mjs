@@ -162,8 +162,9 @@ test('every definition at its own max where there is room, and it draws twice th
   // left wall's ledges and books, the aisles' lines and the pantry's word: the default's, the editor places none yet);
   // the stairs (6 on the medium island since the GĐ4a fix wave, US-13): the fixture keeps the office's two flights,
   // more need more raised buildings, which it does not build; the pavilion and the fishing chair (GĐ4b Task 6: their
-  // max is the size's lake cap, Q3, and the medium island has one lake until Task 8's: one pavilion a lake, its chair
-  // the default's)
+  // max is the size's lake cap, Q3: one pavilion a lake, its chair the default's); the lake, the mountain and the falls
+  // (GĐ4b Task 8: their max is the medium island's cap, 3, 2, 2: heavy() keeps the default's one of each, the scenery
+  // at its caps is tools/fixtures/terrain-layout.js's terrain(size))
   const under = Object.keys(n)
     .filter(d => n[d] < Catalog.maxOf(d))
     .sort();
@@ -182,6 +183,9 @@ test('every definition at its own max where there is room, and it draws twice th
     'plants',
     'pot',
     'rock',
+    'scenery.falls',
+    'scenery.lake.l',
+    'scenery.mountain.l',
     'stairs',
     'tree',
     'wall.books',

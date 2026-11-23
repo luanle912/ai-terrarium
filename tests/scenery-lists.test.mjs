@@ -210,55 +210,76 @@ test('no lake, no mountain: nothing to bathe in, no rink, nobody leaves by a lak
   assert.deepEqual(IslandLakeLife.ducks(I, 1, 1, false, false), [])
 })
 
-test('600 frames of two lakes\' life allocate nothing (no array, object, closure or string)', async () => {
-  const B = buildOn(TWO), I = B.island, P = projection(B.frame)
+// What a frame allocates, by site: frame(e) run n times under the heap sampler (after 3000 warm-up runs: laid out,
+// coloured and optimized before the sampling starts); the sites under the lake's life and the water's
+// (island-life*.js, island-lake-life.js) sampled on at least a tenth of the frames, a boxed number aside.
+const OWN = /\/web\/island-(life|life-water|lake-life)\.js$/
+const NUMERIC = new Set(['sx', 'sy'])
+async function sampled(frame, e, n) {
+  for (let i = 0; i < 3000; i++) frame(e)
+  const s = new Session()
+  s.connect()
+  await s.post('HeapProfiler.enable')
+  await s.post('HeapProfiler.startSampling', {
+    samplingInterval: 1,
+    includeObjectsCollectedByMajorGC: true,
+    includeObjectsCollectedByMinorGC: true,
+  })
+  for (let i = 0; i < n; i++) frame(e)
+  const { profile } = await s.post('HeapProfiler.stopSampling')
+  s.disconnect()
+  const under = new Map(),
+    numeric = new Set()
+  const mark = (nd, inside) => {
+    const f = nd.callFrame,
+      here = inside || OWN.test(f.url)
+    if (here) under.set(nd.id, (inside ? inside + ' > ' : '') + (f.functionName || '(anon)') + ':' + (f.lineNumber + 1))
+    if (here && NUMERIC.has(f.functionName) && OWN.test(f.url)) numeric.add(nd.id)
+    for (const c of nd.children) mark(c, here && under.get(nd.id))
+  }
+  mark(profile.head, '')
+  // by site: what the frame makes (an array, object, closure or context, a string) is sampled on every frame it
+  // runs, once per lake, duck or fall; the engine's own now and then (a few of n, in functions that make nothing:
+  // the canvas's noop) is not. The water's screen helpers sx and sy (island-life-water.js) only return a number:
+  // what is sampled in them is the engine boxing that number, as often as the machine is loaded (32 of 300 once,
+  // beside other test files: GĐ4b Task 1 review I1), so they are left out; a real allocation is still put on the
+  // frame that makes it (no inlining), never on sx or sy.
+  const by = new Map()
+  for (const x of profile.samples)
+    if (under.has(x.nodeId) && !numeric.has(x.nodeId) && x.size > 16)
+      by.set(under.get(x.nodeId), (by.get(under.get(x.nodeId)) || 0) + 1)
+  return [...by].filter(([, k]) => k >= n / 10)
+}
+// one frame of the island's life and its pavilions' lantern light
+const lifeFrame = (I, P) => {
   const ctx = quiet()
   let t = 1
-  const frame = e => {
+  return e => {
     t += 0.05
     IslandLife.drawLife(ctx, I, P, t, e)
     for (let k = 0; k < I.pavilions.length; k++) IslandLife.drawLanternLight(ctx, I, P, t, e, k)
   }
-  // the samples under the lake's life and the water's (island-life*.js, island-lake-life.js); a boxed number aside
-  const OWN = /\/web\/island-(life|life-water|lake-life)\.js$/
-  const NUMERIC = new Set(['sx', 'sy'])
-  async function sampled(e, n) {
-    for (let i = 0; i < 3000; i++) frame(e) // warm: laid out, coloured and optimized before the sampling starts
-    const s = new Session()
-    s.connect()
-    await s.post('HeapProfiler.enable')
-    await s.post('HeapProfiler.startSampling', {
-      samplingInterval: 1,
-      includeObjectsCollectedByMajorGC: true,
-      includeObjectsCollectedByMinorGC: true,
-    })
-    for (let i = 0; i < n; i++) frame(e)
-    const { profile } = await s.post('HeapProfiler.stopSampling')
-    s.disconnect()
-    const under = new Map(),
-      numeric = new Set()
-    const mark = (nd, inside) => {
-      const f = nd.callFrame,
-        here = inside || OWN.test(f.url)
-      if (here) under.set(nd.id, (inside ? inside + ' > ' : '') + (f.functionName || '(anon)') + ':' + (f.lineNumber + 1))
-      if (here && NUMERIC.has(f.functionName) && OWN.test(f.url)) numeric.add(nd.id)
-      for (const c of nd.children) mark(c, here && under.get(nd.id))
-    }
-    mark(profile.head, '')
-    // by site: what the frame makes (an array, object, closure or context, a string) is sampled on every frame it
-    // runs, once per lake, duck or fall; the engine's own now and then (a few of n, in functions that make nothing:
-    // the canvas's noop) is not. The water's screen helpers sx and sy (island-life-water.js) only return a number:
-    // what is sampled in them is the engine boxing that number, as often as the machine is loaded (32 of 300 once,
-    // beside other test files: GĐ4b Task 1 review I1), so they are left out; a real allocation is still put on the
-    // frame that makes it (no inlining), never on sx or sy.
-    const by = new Map()
-    for (const x of profile.samples)
-      if (under.has(x.nodeId) && !numeric.has(x.nodeId) && x.size > 16)
-        by.set(under.get(x.nodeId), (by.get(under.get(x.nodeId)) || 0) + 1)
-    return [...by].filter(([, k]) => k >= n / 10)
-  }
+}
+
+test('600 frames of two lakes\' life allocate nothing (no array, object, closure or string)', async () => {
+  const B = buildOn(TWO), I = B.island, P = projection(B.frame)
+  const frame = lifeFrame(I, P)
   // 300 by day in the sun (glints, rings, the falls, the ducks, the birds), 300 at night in the rain (the rain's rings,
   // the lanterns, the fireflies). (Before GĐ4b Task 1 four a frame: geometry's and the lake life's setup's contexts.)
-  assert.deepEqual(await sampled(env(1, SkyLogic.FX.clear), 300), [], 'nothing allocated by a day frame')
-  assert.deepEqual(await sampled(env(0.15, SkyLogic.FX.rain), 300), [], 'nothing allocated by a night frame')
+  assert.deepEqual(await sampled(frame, env(1, SkyLogic.FX.clear), 300), [], 'nothing allocated by a day frame')
+  assert.deepEqual(await sampled(frame, env(0.15, SkyLogic.FX.rain), 300), [], 'nothing allocated by a night frame')
+})
+
+// GĐ4b Task 8: the large island at its caps (tools/fixtures/terrain-layout.js terrain('l'): four lakes, two of them
+// small, four pavilions, two falls, four fishing chairs): its 600 frames of life allocate nothing either
+test('600 frames of four lakes\' life (terrain(\'l\')) allocate nothing', async () => {
+  const { terrain } = await import('../tools/fixtures/terrain-layout.js')
+  const B = LayoutBuild.build(terrain('l'), { own: true }), I = B.island, P = projection(B.frame)
+  assert.deepEqual([I.lakes.length, I.pavilions.length, I.falls.length], [4, 4, 2])
+  IslandLakeLife.reset(I)
+  const frame = lifeFrame(I, P)
+  // (the ducks swim the large lakes' lanes: a small lake with a pavilion has no room for a lane)
+  assert.ok(IslandLakeLife.ducks(I, 1, 1, false, false).length > 0, 'ducks on the lakes')
+  assert.deepEqual(await sampled(frame, env(1, SkyLogic.FX.clear), 300), [], 'nothing allocated by a day frame')
+  assert.deepEqual(await sampled(frame, env(0.15, SkyLogic.FX.rain), 300), [], 'nothing allocated by a night frame')
 })

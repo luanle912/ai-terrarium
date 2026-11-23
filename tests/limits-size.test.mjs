@@ -35,8 +35,9 @@ test("limitsOf: the product owner's table for the three sizes; medium is LIMITS 
   assert.deepEqual([L.total, L.desk, L.plant, L.lamp], [480, 38, 144, 24])
   assert.equal(M, Catalog.LIMITS)
   assert.equal(Catalog.limitsOf(), Catalog.LIMITS, 'no size: medium')
-  for (const k of ['lake', 'mountain', 'falls', 'restroom', 'smoking', 'church', 'kennel'])
+  for (const k of ['restroom', 'smoking', 'church', 'kennel'])
     assert.deepEqual([S[k], L[k]], [Catalog.LIMITS[k], Catalog.LIMITS[k]], k + ' does not follow the size')
+  // (GĐ4b Task 8, plan Q3: the scenery follows the size: tested below)
   for (const t of [S, M, L]) assert.ok(Object.isFrozen(t))
   assert.equal(Catalog.SIZE_LIMITS.s, S)
 })
@@ -291,4 +292,118 @@ test('over the caps after Task 12: "Desks: 44 / 38 — remove 6" in the status l
   assert.equal(all.find(n => n.props['data-count'] === 'lamp').props.title, undefined, 'at or under its cap: none')
   const texts = all.flatMap(n => (n.kids || []).filter(k => typeof k === 'string'))
   assert.ok(texts.some(t => / — remove \d+$/.test(t) && /^\d+ to fix|· /.test(t)), texts.filter(t => /remove/.test(t)).join('|'))
+})
+
+// ---- GĐ4b Task 8 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q3): the scenery's caps by size ----
+
+const LAKE_CAP = { s: 2, m: 3, l: 4 }
+test('the scenery by size (Q3): lakes 2 / 3 / 4, mountains and falls 1 / 2 / 2; a definition up to its group', () => {
+  const t = k => ['s', 'm', 'l'].map(z => Catalog.limitsOf(z)[k])
+  assert.deepEqual(t('lake'), [2, 3, 4])
+  assert.deepEqual(t('mountain'), [1, 2, 2])
+  assert.deepEqual(t('falls'), [1, 2, 2])
+  assert.deepEqual([Catalog.LIMITS.lake, Catalog.LIMITS.mountain, Catalog.LIMITS.falls], [3, 2, 2], 'medium: R§4')
+  // each scenery definition may be as many as its group's cap (max the medium one, maxBy the others: problems() has
+  // the rule), the pavilion and the fishing chair as many as the size's lakes
+  for (const z of ['s', 'm', 'l']) {
+    const L = Catalog.limitsOf(z)
+    for (const d of ['scenery.lake.l', 'scenery.lake.s']) assert.equal(Catalog.maxOf(d, z), L.lake, `${d} ${z}`)
+    for (const d of ['scenery.mountain.l', 'scenery.mountain.s']) assert.equal(Catalog.maxOf(d, z), L.mountain, d + z)
+    assert.equal(Catalog.maxOf('scenery.falls', z), L.falls, 'falls ' + z)
+    for (const d of ['pavilion', 'fishing-chair']) assert.equal(Catalog.maxOf(d, z), L.lake, `${d} ${z}`)
+  }
+  assert.deepEqual(Catalog.problems(), [])
+})
+
+// the first anchor (rows of the grid, two by two) where one more d is refused by nothing but a limit: no reject, no
+// pending, under the mouse and in check (a lake's water at the sea, lake.spill, is check's alone)
+function sceneryRoom(doc, d) {
+  const built = LayoutBuild.build(doc, { own: true }),
+    g = built.grid,
+    open = q => (q.cls === 'reject' || q.cls === 'pending') && !/^limit\./.test(q.code)
+  for (let y = g.y0; y < g.y0 + g.h; y += 2)
+    for (let x = g.x0; x < g.x0 + g.w; x += 2) {
+      if (LayoutRules.fits(built, { d, x, y, f: 0 }).some(open)) continue
+      const more = { ...doc, items: [...doc.items, { id: 'room', d, x, y }] }
+      if (!LayoutRules.check(more, LayoutBuild.build(more, { own: true })).some(open)) return [x, y]
+    }
+  return null
+}
+const panelOf = s => {
+  const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
+    buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
+  const all = []
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(walk)
+    all.push(n)
+    ;(n.kids || []).forEach(walk)
+  }
+  walk(EditPanel.panel(host))
+  return all
+}
+const own = () => (doc, prev) => {
+  const built = LayoutBuild.build(doc, { own: true, prev: prev ? prev.built : null })
+  return { built, issues: LayoutRules.check(doc, built, { before: null }) }
+}
+
+for (const [z, cap] of Object.entries(LAKE_CAP))
+  test(`${z}: the small lake from the tab up to ${cap} lakes, Select again at the last; the next is limit.lake in ` +
+    'the rules, the op, the card (grey) and the counter (red)', () => {
+    let s = EditState.init({ base: LayoutDefault.blank(z), baseRev: 1, draft: null, events: [], rebuild: own() })
+    const run = (...a) => a.reduce(EditState.reduce, s)
+    s = run({ type: 'pick', d: 'scenery.lake.s' })
+    for (let n = 1; n <= cap; n++) {
+      const at = sceneryRoom(s.draft, 'scenery.lake.s')
+      assert.ok(at, `${z}: room for lake ${n}`)
+      s = run({ type: 'move', tile: T(...at) })
+      assert.equal(s.placing.ok, true, `${z} lake ${n} at ${at}: ${s.placing.why && s.placing.why.code}`)
+      s = run({ type: 'down', tile: T(...at) })
+      assert.equal(s.built.island.lakes.length, n)
+      if (n < cap) assert.equal(s.tool, 'place', `${z}: still placing at ${n} of ${cap}`)
+    }
+    assert.equal(s.tool, 'select', `${z}: the ${cap}th lake puts Select back`)
+    assert.equal(s.placing, null)
+    assert.equal(EditState.atMax(s.draft, 'scenery.lake.s'), true)
+    assert.equal(EditState.atMax(s.draft, 'scenery.lake.l'), true, 'the two sizes share the cap')
+    assert.deepEqual(s.issues.filter(q => q.cls === 'reject' || q.cls === 'pending'), [], 'all of them stand')
+    const doc = s.draft,
+      built = s.built,
+      at = sceneryRoom(doc, 'scenery.lake.s')
+    assert.ok(at, `${z}: room for one more`)
+    // the rules: under the mouse and in check
+    const cand = { d: 'scenery.lake.s', x: at[0], y: at[1], f: 0 }
+    const f = LayoutRules.fits(built, cand).filter(q => q.code === 'limit.lake')
+    assert.deepEqual(f.map(q => [q.cls, q.args.max]), [['reject', cap]])
+    const over = { ...doc, items: [...doc.items, { id: 'z1', ...cand }] }
+    const issues = LayoutRules.check(over, LayoutBuild.build(over, { own: true }), { before: null })
+    const lake = issues.filter(q => q.code === 'limit.lake')
+    assert.deepEqual(lake.map(q => q.args), [{ max: cap, n: cap + 1, over: 1 }])
+    assert.equal(lake[0].cls, 'reject')
+    // the op
+    assert.throws(() => LayoutOps.addItem(doc, cand), e => /limit/.test(e.code || e.message))
+    // the cards: both lakes grey, for the group's limit
+    const tab = EditInventory.groups({ doc, events: [] }).find(g => g.id === 'scenery')
+    for (const d of ['scenery.lake.l', 'scenery.lake.s']) {
+      const c = tab.items.find(q => q.def.id === d)
+      assert.deepEqual([c.off, c.why.code, c.why.args.max], [true, 'limit.lake', cap], d)
+    }
+    assert.equal(tab.items.find(q => q.def.id === 'scenery.mountain.l').off, false, 'a mountain still goes')
+    // the counter: Lakes cap/cap, red
+    const counter = panelOf(s).find(n => n.props['data-count'] === 'lake')
+    assert.equal((counter.kids || []).join(''), `${CatalogNames.limit('lake')} ${cap}/${cap}`)
+    assert.notEqual(counter.props.style.color, 'var(--muted)', 'red at the cap')
+    // one fewer: muted
+    const fewer = EditState.init({ base: LayoutDefault.blank(z), baseRev: 1, draft: null, events: [], rebuild: own() })
+    assert.equal(panelOf(fewer).find(n => n.props['data-count'] === 'lake').props.style.color, 'var(--muted)')
+  })
+
+test('the medium default: Lakes 1/3, Mountains 1/2, Waterfalls 1/2 in the counters, none red', () => {
+  const s = EditState.init({ base: LayoutDefault.make(), baseRev: 1, draft: null, events: [], rebuild: real() })
+  const all = panelOf(s)
+  for (const [k, v] of [['lake', '1/3'], ['mountain', '1/2'], ['falls', '1/2']]) {
+    const c = all.find(n => n.props['data-count'] === k)
+    assert.equal((c.kids || []).join(''), `${CatalogNames.limit(k)} ${v}`)
+    assert.equal(c.props.style.color, 'var(--muted)')
+  }
 })

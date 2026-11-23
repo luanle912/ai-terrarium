@@ -1,7 +1,7 @@
 // The GĐ2 perf gate for paths (docs/plans/2026-11-20-island-builder-gd2-plan.md, "Ràng buộc chung" and B18): bfs()
 // (web/office-util.js, SkyLogic.cheapestPath over the adopted scene's grid) plans the longest walks of the default
-// island, of the heavy layout (tools/fixtures/heavy-layout.js), of the raised L (GĐ3) and of town('l') (GĐ4a) in at
-// most 1.5 ms each.
+// island, of the heavy layout (tools/fixtures/heavy-layout.js), of the raised L (GĐ3), of town('l') (GĐ4a) and of
+// terrain('l') (GĐ4b Task 8) in at most 1.5 ms each.
 // This replaces the timing line of tests/sky-logic.test.mjs ("the longest walks ... < 3 ms", which timed the planner
 // over a closure of its own and failed now and then when the suite ran its files in parallel): the same planner, timed
 // here on the paths the page really walks, at the gate's number. The longest walks are the longest of 400 seeded routes between walkable
@@ -17,6 +17,7 @@ import { loadWeb } from './web.mjs'
 import { steady } from './timing.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
 import { town } from '../tools/fixtures/town-layout.js'
+import { terrain } from '../tools/fixtures/terrain-layout.js'
 import { SHAPES, doc as shapeDoc } from './fixtures/shell-shapes.mjs'
 
 const { LayoutBuild } = loadWeb('layout-build')
@@ -70,6 +71,9 @@ for (const [name, doc, opts] of [
   ['the raised L', () => shapeDoc(SHAPES.Lstairs), { own: true }],
   // GĐ4a Task 4: the large island's town at its limits (tools/fixtures/town-layout.js), walked round five buildings
   ["the large island's town", () => town('l'), { own: true }],
+  // GĐ4b Task 8: the large island at its scenery's caps (tools/fixtures/terrain-layout.js): round four lakes, two
+  // mountains and their shadows
+  ["the large island's terrain", () => terrain('l'), { own: true }],
 ]) {
   test(`bfs plans the longest walks of ${name} in at most ${LIMIT_MS} ms each (median of nine)`, t => {
     const was = S.currentScene(), B = LayoutBuild.build(doc(), opts)

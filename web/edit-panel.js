@@ -95,7 +95,8 @@ const countsOf = doc => {
   if (!COUNTS.has(doc)) COUNTS.set(doc, LayoutRules.counts(doc));
   return COUNTS.get(doc);
 };
-const SHOWN = ['total', 'desk', 'plant', 'lamp'];
+// (GĐ4b Task 8: the scenery's groups too, by size: Lakes 3/3 in red at the medium island's cap)
+const SHOWN = ['total', 'desk', 'plant', 'lamp', 'lake', 'mountain', 'falls'];
 const RED = '#ff8b8f',
   ORANGE = '#f5a524',
   GOLD = '#ffd166';
@@ -142,7 +143,7 @@ function statusOf(host) {
   if (host.buildBusy || host.buildSaving) return [tr('build.saving'), 'var(--muted)'];
   return [s.dirty ? tr('build.unsaved') : tr('build.draftSaved'), 'var(--muted)'];
 }
-// The island's counts against their limits: all items, desks, plants, lamps.
+// The island's counts against their limits: all items, desks, plants, lamps, lakes, mountains, falls.
 function counts(s) {
   const n = countsOf(s.draft),
     L = Catalog.limitsOf(s.draft.size);

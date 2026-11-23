@@ -190,7 +190,7 @@ if (isMainThread) {
     assert.equal(s.placing.why.code, 'fit.shadow')
   })
 
-  test('lake.l from the "Lakes & mountains" tab onto blank(\'m\'): put down, then Select again (its max is 1)', () => {
+  test('lake.l from the "Lakes & mountains" tab onto blank(\'m\'): put down, still placing (1 of 3)', () => {
     let s = stateOf(LayoutDefault.blank('m'))
     const gs = EditInventory.groups({ doc: s.draft, events: [] })
     const tab = gs.find(g => g.id === 'scenery')
@@ -203,13 +203,15 @@ if (isMainThread) {
     assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
     s = reduce(s, { type: 'down', tile: tile(14, 2) })
     assert.equal(s.past.length, 1)
-    assert.equal(s.tool, 'select', 'at its max: back to Select')
-    assert.equal(s.placing, null)
+    // (GĐ4b Task 8: the medium island holds three lakes: 1 of 3, still placing; the third puts Select back,
+    // tests/limits-size.test.mjs)
+    assert.equal(s.tool, 'place', '1 of 3: still placing')
+    assert.ok(s.placing)
     assert.equal(s.built.island.lakes.length, 1)
     assert.equal(s.built.spots.filter(p => p.act === 'bath').length, 2, 'people bathe there now')
     const again = EditInventory.groups({ doc: s.draft, events: [] }).find(g => g.id === 'scenery')
-    assert.equal(again.items[0].off, true)
-    assert.equal(again.items[0].why.code, 'limit.item')
+    assert.equal(again.items[0].off, false)
+    assert.deepEqual([again.items[0].n, again.items[0].max], [1, 3])
   })
 
   // A room of floor three cells wide and six deep, walled round, its only door in the north wall at (X0, Y0), the

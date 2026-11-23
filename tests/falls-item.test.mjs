@@ -85,7 +85,7 @@ const docOf = (...items) => {
   return d
 }
 const build = doc => LayoutBuild.build(doc, OWN)
-// open: what keeps Done off (a second falls is over its definition's max, 1 until Task 8: limit.item, not looked at)
+// open: what keeps Done off (a second falls was over its definition's max, 1 until Task 8: limit.item, not looked at)
 const open = (doc, b = build(doc)) =>
   LayoutRules.check(doc, b).filter(q => (q.cls === 'reject' || q.cls === 'pending') && q.code !== 'limit.item')
 const codes = list => list.map(q => q.code + ':' + q.id)
@@ -241,7 +241,10 @@ test('the builder: a falls put down on a sea cell of a lake (green), red elsewhe
   assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
   s = reduce(s, { type: 'down', tile: tile(23, 32) })
   assert.equal(s.past.length, 1)
-  assert.equal(s.tool, 'select', 'at its max: back to Select')
+  // (GĐ4b Task 8: the large island holds two falls: 1 of 2, still placing; Esc puts Select back)
+  assert.equal(s.tool, 'place', '1 of 2: still placing')
+  s = reduce(s, { type: 'esc' })
+  assert.equal(s.tool, 'select')
   const id = s.draft.items.find(it => it.d === 'scenery.falls').id
   assert.deepEqual(pending(s), [], 'the lake spills through it')
   assert.deepEqual(s.built.island.falls.map(f => [f.x, f.y]), [[23, 32]])

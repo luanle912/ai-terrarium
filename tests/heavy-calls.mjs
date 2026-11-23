@@ -2,7 +2,8 @@
 // layout is heavy per frame), in a worker of its own (recordScene runs one scene per process). The document is built
 // as the user's own (as __office.useLayout does), with the Christmas event in December.
 //   node tests/heavy-calls.mjs   prints the calls per frame of the default, heavy(), town('s') and town('l') (GĐ4a
-//                                Task 4) at a July and a December noon, 0 and 16 agents
+//                                Task 4), terrain('s') and terrain('l') (GĐ4b Task 8) at a July and a December noon,
+//                                0 and 16 agents
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
 import { loadWeb } from './web.mjs'
@@ -33,6 +34,9 @@ if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const { LayoutDefault } = loadWeb('layout-default')
   const docs = [['default', LayoutDefault.make()], ['heavy', heavy()]]
   docs.push(["town('s')", town('s')], ["town('l')", town('l')])
+  // GĐ4b Task 8: the scenery at the size's caps (four lakes on the large island)
+  const { terrain } = await import('../tools/fixtures/terrain-layout.js')
+  docs.push(["terrain('s')", terrain('s')], ["terrain('l')", terrain('l')])
   for (const [name, doc] of docs)
     for (const at of MOMENTS)
       for (const agents of [0, 16]) console.log(name, at.slice(5, 13), agents, await calls(doc, at, agents))

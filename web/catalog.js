@@ -43,10 +43,12 @@ const LIMITS = Object.freeze({
 // The limits by island size (GĐ4a, Q3): the medium island's are LIMITS itself; the unchanged groups carry over. GĐ4a
 // Task 12 (PO, 23/11): the small and large islands a fifth smaller, their limits a fifth lower with them (they were s
 // 250 / 20 / 80 / 12, l 600 / 48 / 180 / 30; benches s 8, l 18; rocks s 38, l 90; stairs s 4, l 8).
+// GĐ4b Task 8 (plan Q3): the scenery by size too, the lakes s 2 / m 3 / l 4, the mountains and the falls 1 / 2 / 2
+// (the medium island's R§4 numbers, the others by Task 12's factors x 0.5 and x 1.2, rounded, at least 1).
 const SIZE_LIMITS = Object.freeze({
-  s: Object.freeze({ ...LIMITS, total: 200, desk: 16, plant: 64, lamp: 10 }),
+  s: Object.freeze({ ...LIMITS, total: 200, desk: 16, plant: 64, lamp: 10, lake: 2, mountain: 1, falls: 1 }),
   m: LIMITS,
-  l: Object.freeze({ ...LIMITS, total: 480, desk: 38, plant: 144, lamp: 24 }),
+  l: Object.freeze({ ...LIMITS, total: 480, desk: 38, plant: 144, lamp: 24, lake: 4, mountain: 2, falls: 2 }),
 });
 const limitsOf = (size = 'm') => SIZE_LIMITS[size] || LIMITS;
 const ANIMALS = Object.freeze({ dog: 3, bear: 2, bird: 1 });

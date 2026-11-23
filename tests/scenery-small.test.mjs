@@ -88,7 +88,7 @@ test('a small lake that runs into the sea is lake.spill (pending); a falls on it
   assert.equal(b.island.falls.length, 1)
 })
 
-test('the "Lakes & mountains" tab: both small ones with their notes; put down, at the max (1) Select again', () => {
+test('the "Lakes & mountains" tab: both small ones with their notes; put down, at the cap (mountain 1) Select', () => {
   const rebuild = doc => {
     const built = LayoutBuild.build(doc, { own: true })
     return { built, issues: LayoutRules.check(doc, built, {}) }
@@ -105,10 +105,17 @@ test('the "Lakes & mountains" tab: both small ones with their notes; put down, a
     s = reduce(s, { type: 'pick', d }, { type: 'move', tile: tile(...at) })
     assert.equal(s.placing.ok, true, d + ': ' + (s.placing.why && s.placing.why.code))
     s = reduce(s, { type: 'down', tile: tile(...at) })
+    const again = EditInventory.groups({ doc: s.draft, events: [] }).find(g => g.id === 'scenery')
+    // (GĐ4b Task 8: the small island holds two lakes, one mountain: the lake leaves place on, the mountain is at the
+    // island's cap, its group's limit greying the card)
+    if (d === 'scenery.lake.s') {
+      assert.equal(s.tool, 'place', d + ': 1 of 2, still placing')
+      assert.equal(again.items.find(i => i.def.id === d).off, false)
+      continue
+    }
     assert.equal(s.tool, 'select', d + ': at its max, back to Select')
     assert.equal(s.placing, null)
-    const again = EditInventory.groups({ doc: s.draft, events: [] }).find(g => g.id === 'scenery')
-    assert.equal(again.items.find(i => i.def.id === d).why.code, 'limit.item')
+    assert.equal(again.items.find(i => i.def.id === d).why.code, 'limit.mountain')
   }
   assert.equal(s.past.length, 2)
   assert.equal(s.built.island.lakes.length, 1)
