@@ -4,7 +4,8 @@
 // STEPS[n] turns a version-n document into a version-(n + 1) one; none yet, version 1 is the first.
 // Then, at any version, the fix-ups (FIXES): a document saved from an older default whose shell is still that
 // default's, as shipped, takes what the default has gained since (oldDefault below). A document whose walls or floors
-// the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once.
+// the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once. A zone's project name
+// saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects).
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutRuns } from './layout-runs.js';
 
@@ -87,7 +88,17 @@ function gainedSinceTask6(doc) {
   if (Number.isInteger(doc.nextId) || nextId !== (Number.isInteger(doc.nextId) ? doc.nextId : 1)) out.nextId = nextId;
   return out;
 }
-const FIXES = [gainedSinceTask6];
+// Project names over LayoutSchema.PROJECT_MAX cut to it (the rest of each zone as it is); the same doc when none is.
+function longProjects(doc) {
+  const zones = doc.zones;
+  const long = z => z && typeof z.project === 'string' && z.project.length > LayoutSchema.PROJECT_MAX;
+  if (!Array.isArray(zones) || !zones.some(long)) return doc;
+  return {
+    ...doc,
+    zones: zones.map(z => (long(z) ? { ...z, project: LayoutSchema.clipProject(z.project) } : z)),
+  };
+}
+const FIXES = [gainedSinceTask6, longProjects];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };

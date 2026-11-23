@@ -5,6 +5,8 @@
 //               never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does not know are kept,
 //               at the top and in an entry, so an older page passes a newer document through unharmed.
 //   VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX
+//   clipProject(name)  name cut to PROJECT_MAX characters, never through a surrogate pair (clean still refuses a longer
+//               one: the page cuts what it writes, web/layout-ops-shell.js, and what it loads, web/layout-migrate.js)
 //
 // v1's hard limits (LIMITS), so that a small file cannot ask for a huge build: every cell and edge coordinate within
 // ±64 (the medium island's land spans x -5..43, y -17..30; the large island is not defined yet, phase 4a, and must
@@ -58,6 +60,11 @@ const EDGE = /^-?\d+,-?\d+,[nw]$/;
 const LIMITS = Object.freeze({ CELL: 64, RUN: 128, TRAIL: 64 });
 // a zone's project name: at most this many characters (a hub-bound file takes no 100,000-character name)
 const PROJECT_MAX = 64;
+const clipProject = name => {
+  if (name.length <= PROJECT_MAX) return name;
+  const c = name.charCodeAt(PROJECT_MAX - 1);
+  return name.slice(0, c >= 0xd800 && c <= 0xdbff ? PROJECT_MAX - 1 : PROJECT_MAX);
+};
 const { CELL, RUN, TRAIL } = LIMITS;
 const DESK = /^desk(\.|$)/;
 
@@ -264,4 +271,4 @@ function clean(doc) {
   return errors.length ? { ok: false, errors } : { ok: true, doc: JSON.parse(text) };
 }
 
-export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX };
+export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX, clipProject };

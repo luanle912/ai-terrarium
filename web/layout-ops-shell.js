@@ -32,7 +32,8 @@
 //   shutDoors(doc, ats)     the walls with the openings on edges ats made plain walls again (removeItems of a door)
 //   setZone(doc, [x, y], project | null, zones)  the zone's project (zones: built.zones; the cell's work zone, else
 //                     zone.cell): every seed in that zone dropped, then (project) { cell, project } added. With no
-//                     zones the cell needs a floor (else zone.cell) and only a seed on that very cell is replaced
+//                     zones the cell needs a floor (else zone.cell) and only a seed on that very cell is replaced;
+//                     a name over LayoutSchema.PROJECT_MAX is cut to it (LayoutSchema.clipProject)
 //   carryZones(doc, before, after)  the projects carried over an edit that changed the zones (before, after:
 //                     built.zones of the builds before and after it): each old zone Z with a project goes to the new
 //                     zone Z' it shares most cells with (ties: the smaller Z'.i) when Z' is a work zone and no old
@@ -368,7 +369,8 @@ function setZone(doc, cell, project, zones = null) {
     mine = s => Array.isArray(s && s.cell) && s.cell[0] === x && s.cell[1] === y;
   }
   const kept = (doc.zones || []).filter(s => !mine(s));
-  return { ...doc, zones: project === null ? kept : [...kept, { cell: [x, y], project }] };
+  const name = project === null ? null : LayoutSchema.clipProject(project);
+  return { ...doc, zones: name === null ? kept : [...kept, { cell: [x, y], project: name }] };
 }
 function carryZones(doc, before, after) {
   const was = rowsOf(before),

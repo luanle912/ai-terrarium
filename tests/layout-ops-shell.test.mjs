@@ -307,6 +307,16 @@ test('setZone: a work zone takes a project, every seed in it replaced; no work z
   assert.deepEqual(assigned(b).find(q => q.work).project, 'beta')
 })
 
+test('setZone: a project name over LayoutSchema.PROJECT_MAX is cut to it, so the document stays clean', () => {
+  const d = room()
+  const z = zonesOf(d)
+  const a = O.setZone(d, [2, 2], 'q'.repeat(70), z)
+  assert.deepEqual(a.zones, [{ cell: [2, 2], project: 'q'.repeat(LayoutSchema.PROJECT_MAX) }])
+  assert.ok(LayoutSchema.clean(a).ok)
+  assert.equal(O.setZone(d, [2, 2], 'x'.repeat(63) + '😀', z).zones[0].project, 'x'.repeat(63), 'no half pair')
+  assert.equal(O.setZone(d, [2, 2], 'y'.repeat(64), z).zones[0].project, 'y'.repeat(64))
+})
+
 test('carryZones: a room split by a wall keeps its project in the larger half; two merged keep the larger one', () => {
   const d = O.setZone(room(), [2, 2], 'alpha')
   const before = assigned(d)

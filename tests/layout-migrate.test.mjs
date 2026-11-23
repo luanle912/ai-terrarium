@@ -86,3 +86,29 @@ test("a document whose walls or floors the user changed is not touched", () => {
     assert.deepEqual(d, before)
   }
 })
+
+// Carry from the GĐ3 final review: a project name over LayoutSchema.PROJECT_MAX (64) saved before the cap made the whole
+// document fail clean, so the island fell back to the default. Loading cuts it to 64; the schema still refuses one
+// over 64 (the hub's input).
+test('a saved project name over 64 characters is cut to 64 on load, the document kept', () => {
+  const { SceneLayout } = loadWeb('scene-layout')
+  const long = 'p'.repeat(70)
+  const d = structuredClone(LayoutDefault.make())
+  d.zones = [{ cell: [2, 2], project: long }, { cell: [12, 2], project: 'short' }]
+  assert.equal(LayoutSchema.clean(d).ok, false, 'the schema refuses it as it is')
+  const before = structuredClone(d)
+  const m = LayoutMigrate.up(d)
+  assert.deepEqual(d, before, 'the saved document is not written to')
+  assert.deepEqual(m.doc.zones, [{ cell: [2, 2], project: 'p'.repeat(64) }, { cell: [12, 2], project: 'short' }])
+  assert.ok(LayoutSchema.clean(m.doc).ok)
+  const { built, why } = SceneLayout.take(d)
+  assert.equal(why, null, 'shown, not the default instead')
+  assert.deepEqual(SceneLayout.doc().zones, m.doc.zones)
+  assert.ok(built)
+  // a surrogate pair is never cut in half; a document with no long name stays the same object
+  const pair = structuredClone(d)
+  pair.zones = [{ cell: [2, 2], project: 'a'.repeat(63) + '😀' + 'b' }]
+  assert.equal(LayoutMigrate.up(pair).doc.zones[0].project, 'a'.repeat(63))
+  const fine = LayoutDefault.make()
+  assert.equal(LayoutMigrate.up(fine).doc, fine)
+})
