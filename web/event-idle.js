@@ -24,9 +24,16 @@ const key = (x, y) => x + ',' + y,
 //                    beside the big tree, web/build-event.js BuildEvent.gift: its item's own, or null) the last
 // People step onto the ice from the lawn cell nearest the rink (the skate spot's `tile`).
 function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, H, gift = null }) {
+  // (the cells within one of the elves' way: a set of them when its points are cells, GĐ4a Task 7)
+  const near = avoid.every(r => Number.isInteger(r[0]) && Number.isInteger(r[1])) ? new Set() : null;
+  if (near)
+    for (const r of avoid) for (let i = 0; i < 9; i++) near.add(key(r[0] + (i % 3) - 1, r[1] + ((i / 3) | 0) - 1));
   const lawn = roamList.filter(
       c =>
-        c[1] >= H && !clear.has(key(c[0], c[1])) && !(drop && cheb(c, drop) <= 2) && avoid.every(r => cheb(c, r) >= 2),
+        c[1] >= H &&
+        !clear.has(key(c[0], c[1])) &&
+        !(drop && cheb(c, drop) <= 2) &&
+        (near ? !near.has(key(c[0], c[1])) : avoid.every(r => cheb(c, r) >= 2)),
     ),
     ok = new Set(lawn.map(c => key(c[0], c[1])));
   let mx = 0,
@@ -57,9 +64,20 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
         roll = c;
       }
     }
-  let rink = null;
+  let rink = null,
+    rinkShore = Infinity;
   const out = [0, 0],
-    shore = (x, y) => roamList.reduce((m, c) => Math.min(m, far(c, x - 0.5, y - 0.5)), Infinity);
+    // (each middle's distance once: the rounds of every width try the same middles)
+    shores = new Map(),
+    shore = (x, y) => {
+      const k = key(x, y);
+      if (!shores.has(k))
+        shores.set(
+          k,
+          roamList.reduce((m, c) => Math.min(m, far(c, x - 0.5, y - 0.5)), Infinity),
+        );
+      return shores.get(k);
+    };
   // the widest round that fits: as deep as 0.6 of its width where the ice allows, else flat (0.3)
   for (let rx = 3; rx >= 1.5 && !rink; rx -= 0.5)
     for (let n = 0; n < (ice || []).length * 8 && !(rink && n >= (ice || []).length * 4); n++) {
@@ -78,19 +96,21 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
           iceSet.has(key(Math.floor(out[0]), Math.floor(out[1]))) &&
           (huddle || []).every(h => Math.hypot(out[0] - h[0], out[1] - h[1]) >= 3);
       }
-      // of those that fit, the one nearest the lawn: that is where people step on
-      if (fits && (!rink || shore(r.cx, r.cy) < shore(rink.cx, rink.cy))) rink = r;
+      // of those that fit, the one nearest the lawn: that is where people step on (the rink's own distance kept)
+      const d = fits ? shore(r.cx, r.cy) : Infinity;
+      if (fits && (!rink || d < rinkShore)) (rink = r), (rinkShore = d);
     }
   // The way on: the lawn cell nearest the round, and the round begins (t0) at its point nearest that cell.
   let entry = null;
   if (rink) {
     let best = Infinity;
-    const round = { ...rink, t0: 0 };
+    const round = { ...rink, t0: 0 },
+      // (the round's 32 points, the same for every cell)
+      pts = Array.from({ length: 32 }, (_, i) => skateAt(round, (i / 32) * LAP, [0, 0]));
     for (const c of roamList) {
       if (clear.has(key(c[0], c[1]))) continue;
       for (let i = 0; i < 32; i++) {
-        skateAt(round, (i / 32) * LAP, out);
-        const d = far(c, out[0] - 0.5, out[1] - 0.5);
+        const d = far(c, pts[i][0] - 0.5, pts[i][1] - 0.5);
         if (d < best) {
           best = d;
           entry = c;

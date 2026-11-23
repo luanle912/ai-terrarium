@@ -178,7 +178,7 @@ function nav(grid, L, shell) {
   const cross = (a, b) => {
     const e = edge(a, b);
     if (e & SHUT && !(e & DOOR)) return false;
-    if (rail.has(a[0] + ',' + a[1] + '|' + b[0] + ',' + b[1])) return false;
+    if (rail.size && rail.has(a[0] + ',' + a[1] + '|' + b[0] + ',' + b[1])) return false;
     const s = RestroomLogic.step(wc, a, b, wcFloor);
     if (s !== null) return s;
     return height(a[0], a[1]) === height(b[0], b[1]) || (e & STAIR) !== 0;
@@ -186,17 +186,27 @@ function nav(grid, L, shell) {
   const way = new Uint8Array(N),
     cheap = new Uint8Array(N),
     here = new Uint8Array(N),
-    from = new Int32Array(N).fill(-1);
+    from = new Int32Array(N).fill(-1),
+    // whether each cell is stood on (1 no, 2 yes), worked out once, not once for each of its neighbours (GĐ4a Task 7)
+    stood = new Uint8Array(N),
+    standAt = (x, y) => {
+      const i = idx(x, y);
+      if (i < 0) return stand(x, y);
+      if (!stood[i]) stood[i] = stand(x, y) ? 2 : 1;
+      return stood[i] === 2;
+    },
+    a = [0, 0],
+    b = [0, 0];
   for (let y = y0; y < y0 + h; y++)
     for (let x = x0; x < x0 + w; x++) {
       const i = idx(x, y),
-        k = x + ',' + y,
-        a = [x, y];
+        k = x + ',' + y;
+      (a[0] = x), (a[1] = y);
       for (let s = 0; s < 4; s++) {
-        const b = [x + SIDES[s][0], y + SIDES[s][1]];
+        (b[0] = x + SIDES[s][0]), (b[1] = y + SIDES[s][1]);
         if (!cross(a, b)) continue;
         way[i] |= 16 << s;
-        if (stand(b[0], b[1])) way[i] |= 1 << s;
+        if (standAt(b[0], b[1])) way[i] |= 1 << s;
       }
       const wc = WC.floorSet.has(k),
         floor = level[i] >= 0;

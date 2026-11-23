@@ -19,13 +19,18 @@ import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
 
-const cellList = set => [...set].map(k => k.split(',').map(Number));
+// (a key 'x,y' read as [x, y] without a split: GĐ4a Task 7)
+const cellOf = k => {
+  const i = k.indexOf(',');
+  return [+k.slice(0, i), +k.slice(i + 1)];
+};
+const cellList = set => [...set].map(cellOf);
 // The roam cell nearest [x, y] (Manhattan; a tie to the smaller y, then x): the point itself when the dogs roam it.
 function denCell(roam, [x, y]) {
   let best = null,
     bd = Infinity;
   for (const k of roam) {
-    const [cx, cy] = k.split(',').map(Number),
+    const [cx, cy] = cellOf(k),
       d = Math.abs(cx - x) + Math.abs(cy - y);
     if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) (best = [cx, cy]), (bd = d);
   }
@@ -53,7 +58,18 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
         ...M.peaks.map(p => p.h * (1 - Math.hypot(x - p.x - 0.5, y - p.y - 0.5) / (1.12 * p.R))),
         Math.abs(x - M.gap.x) < 1.5 && Math.abs(y - M.gap.y) < 1 ? M.gap.z + 7 : 0,
       );
-  const DOG_ROAM = DogLogic.roamCells(lawn, {
+  // (the cells the stone hides, DogLogic's hidden() for its `tall`, taken off the lawn first: a set, not every
+  // mountain cell tried at every lawn cell; the same cells, in the same order, GĐ4a Task 7)
+  const tall = [...M.cells].map(k => {
+      const [x, y] = cellOf(k);
+      return [x, y, Math.max(2, Math.ceil(stoneH(x + 0.5, y + 0.5) / TH))];
+    }),
+    behind = new Set();
+  for (const [tx, ty, r] of tall)
+    for (let d = tx - ty - 1; d <= tx - ty + 1; d++)
+      for (let z = tx + ty - Math.floor(r); z < tx + ty; z++)
+        if ((z + d) % 2 === 0) behind.add((z + d) / 2 + ',' + (z - d) / 2);
+  const DOG_ROAM = DogLogic.roamCells(new Set([...lawn].filter(k => !behind.has(k))), {
     W,
     H,
     pond: WATER,
@@ -65,10 +81,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
     ].filter(Boolean),
     wallReach: WALL_REACH,
     backX1,
-    tall: [...M.cells].map(k => {
-      const [x, y] = k.split(',').map(Number);
-      return [x, y, Math.max(2, Math.ceil(stoneH(x + 0.5, y + 0.5) / TH))];
-    }),
+    tall: [],
   });
   // They run across the stone paths and past the stairs but never lie, sit, sniff or sleep on them (the stairs' foot
   // and the tile beyond it stay free), nor on the fishing spot. At night they curl up round the land's den point (den:

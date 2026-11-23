@@ -129,7 +129,7 @@ function denCells(roam, tree, clear = new Set()) {
           !den.some(o => o[0] === c[0] && o[1] === c[1]) &&
           (!den.length || den.some(o => Math.max(Math.abs(o[0] - c[0]), Math.abs(o[1] - c[1])) === 1)),
       )
-      .sort(by)[0];
+      .reduce((m, c) => (m === undefined || by(c, m) < 0 ? c : m), undefined); // (a stable sort's first)
     if (!next) break;
     den.push(next);
   }

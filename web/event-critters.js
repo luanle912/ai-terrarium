@@ -130,7 +130,8 @@ function route(w) {
     p = DogLogic.path({ has: k => k !== no && roam.has(k) }, edge, by);
   return p.length > 1 ? p : null;
 }
-const elfRoute = w => known(w).route;
+// (the route alone when nothing is kept yet: the build asks for it on a fresh copy of the places, GĐ4a Task 7)
+const elfRoute = w => (w.kept ? known(w).route : route(w));
 
 // Where Santa sits (all event long): a lawn cell beside the presents, off the paths, as far as can be from where
 // the elves set theirs down.

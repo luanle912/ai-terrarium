@@ -165,7 +165,7 @@ test('freeze reaches what an object frozen already holds', () => {
 // build with no prev), as the user's own document (own: true, as the editor and a saved island build it): a fresh node
 // process each, which first boots as the page does (the default built: the medium land made, the build's code run
 // once), then builds blank('l') with the large land not made yet (IslandLand.landOf('l') inside the timing). About
-// 43 ms on this machine; a process cold through and through (nothing built before, the medium land made inside the
+// 43 ms on this machine at GĐ4a Task 2; a process cold through and through (nothing built before, the medium land made inside the
 // timing too) about 68.
 // Load only adds time, so the lowest of up to ten processes is read, stopping at the first under the limit
 // (tests/timing.mjs lowest: code really slower is slower in every one). With prev: the editor's, one build per command
@@ -179,13 +179,16 @@ const t0 = performance.now()
 LayoutBuild.build(doc, { own: true })
 process.stdout.write(String(performance.now() - t0))
 `
-test("build(blank('l')) cold, its land made too, under 70 ms; with prev under 20 ms", () => {
+// The limit grows with the land (the controller's ruling on Task 4, GĐ4a Task 7): 70 ms on the medium island, 110 on
+// the large one (70 x its area over the medium one's, about 1.59), as tests/town-layout.test.mjs's.
+const COLD_L = 110
+test("build(blank('l')) cold, its land made too, under 110 ms; with prev under 20 ms", () => {
   const doc = JSON.stringify(LayoutDefault.blank('l')),
     web = new URL('../web/', import.meta.url).pathname
   const cold = []
-  while (cold.length < 10 && !(Math.min(...cold) <= 70))
+  while (cold.length < 10 && !(Math.min(...cold) <= COLD_L))
     cold.push(Number(execFileSync(process.execPath, ['-e', COLD, doc, web])))
-  assert.ok(Math.min(...cold) <= 70, `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms`)
+  assert.ok(Math.min(...cold) <= COLD_L, `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms`)
   const d = LayoutDefault.blank('l')
   let B = LayoutBuild.build(d, { own: true })
   const r = steady(() => {

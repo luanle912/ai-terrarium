@@ -433,13 +433,13 @@ test('the size evals are current; run, they show their town and its agents (48 o
   }
 });
 
-// Timings (the plan's gates, GĐ4a Q5, Q11): a build of town('l') cold, as the page meets it (after its boot: the
-// default built; the controller's ruling on the Task 2 review), the large land not made yet, as the user's own: at
-// most 70 ms, the lowest of up to ten processes (tests/layout-sizes.test.mjs); with prev (the editor's: one rock moved
-// and back, each build over the one before) at most 20 ms; check at most 2 ms (medians of nine, tests/timing.mjs).
-// The cold limit grows with the land (the controller's ruling on Task 4): 70 ms on the medium island, 110 on the
-// large one (70 x its area over the medium one's, about 1.59).
-const COLD_L = 110;
+// Timings (the plan's gates, GĐ4a Q5, Q11): a build of town(size) cold, as the page meets it (after its boot: the
+// default built; the controller's ruling on the Task 2 review), the size's land not made yet, as the user's own: the
+// lowest of up to ten processes (tests/layout-sizes.test.mjs); with prev (the editor's: one rock moved and back, each
+// build over the one before) at most 20 ms; check at most 2 ms (medians of nine, tests/timing.mjs). The cold limit
+// grows with the land (the controller's ruling on Task 4): 70 ms on the small and the medium island, 110 on the large
+// one (70 x its area over the medium one's, about 1.59).
+const COLD_LIMIT = { s: 70, m: 70, l: 110 };
 const COLD = `
 const doc = JSON.parse(process.argv[1])
 const { LayoutDefault } = require(process.argv[2] + 'layout-default.js')
@@ -482,20 +482,23 @@ test("town('s') builds in at most 20 ms with prev (median of nine)", t => {
   assert.ok(p.ok, 'with prev: ' + p.said);
 });
 
-// The large island's build budget is left to Task 7 (it owns performance; the controller's ruling: the machine the
-// suite runs on is loaded by others): run and logged, not yet a gate
-test(
-  "town('l') builds in at most 110 ms cold, 20 ms with prev",
-  { todo: 'Task 7: l build budget, quiet machine' },
-  t => {
-    const doc = town('l'),
-      web = new URL('../web/', import.meta.url).pathname,
-      cold = [];
-    while (cold.length < 10 && !(Math.min(...cold) <= COLD_L))
-      cold.push(Number(execFileSync(process.execPath, ['-e', COLD, JSON.stringify(doc), web])));
-    const p = withPrev(doc),
-      said = `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms; with prev: ${p.said}`;
-    t.diagnostic(said);
-    assert.ok(Math.min(...cold) <= COLD_L && p.ok, said);
-  },
-);
+// The cold build of each size (GĐ4a Task 7 made the large island's a gate again, and added the small and the medium)
+const cold = (doc, limit) => {
+  const web = new URL('../web/', import.meta.url).pathname,
+    ms = [];
+  while (ms.length < 10 && !(Math.min(...ms) <= limit))
+    ms.push(Number(execFileSync(process.execPath, ['-e', COLD, JSON.stringify(doc), web])));
+  return { ok: Math.min(...ms) <= limit, said: `cold: ${ms.map(v => v.toFixed(1)).join(', ')} ms` };
+};
+for (const z of ['s', 'm', 'l'])
+  test(`town('${z}') builds cold in at most ${COLD_LIMIT[z]} ms (the lowest of up to ten processes)`, t => {
+    const c = cold(town(z), COLD_LIMIT[z]);
+    t.diagnostic(c.said);
+    assert.ok(c.ok, c.said);
+  });
+
+test("town('l') builds in at most 20 ms with prev (median of nine)", t => {
+  const p = withPrev(town('l'));
+  t.diagnostic('with prev: ' + p.said);
+  assert.ok(p.ok, 'with prev: ' + p.said);
+});
