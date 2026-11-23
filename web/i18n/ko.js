@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"높인 바닥 가장자리에서 내려감",
 "build.place.lake":"목욕과 오리는 호수가 있는 곳에서만",
 "build.place.mountain":"산 그늘에는 아무것도 둘 수 없음",
+"build.place.falls":"섬 가장자리의 호숫가에 놓아요",
 "rules.stairs.side":"계단은 바닥의 남쪽이나 동쪽에서 바깥으로 내려가야 함",
 "rules.stairs.edge":"계단 위에는 높인 바닥 가장자리가 필요 (벽 없음 또는 문)",
 "build.keys.shiftClick":"Shift + 클릭",

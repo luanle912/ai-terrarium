@@ -135,7 +135,12 @@ function scenery(placed, land) {
     lakes.push(lake);
     if (lake.pavilion) pavilions.push(lake.pavilion);
   }
-  for (const q of fallItems) if (built.has(q)) falls.push({ id: q.it.id, x: q.it.x, y: q.it.y });
+  // (s: a moved falls' shape tile, whose lip sets its sheet's length: web/island-life-water.js fallSheet)
+  for (const q of fallItems)
+    if (built.has(q)) {
+      const { id, x, y, s } = q.it;
+      falls.push(s ? { id, x, y, s } : { id, x, y });
+    }
   return { lakes, mountains, falls, pavilions, occluded };
 }
 

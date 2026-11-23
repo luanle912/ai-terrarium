@@ -25,9 +25,9 @@
 //                     holds the point (C27: a piece on a counter or a pendant found there yields to a host whose
 //                     front, its south or east face, the point is on: hostFront); then what the bake draws under
 //                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first; then the big
-//                     scenery by the cell under the point (on the lawn), as low items are (GĐ4b Task 4): a falls, a
-//                     fishing chair, then a lake's or a mountain's mask, then a mountain's shadow (its picture stands
-//                     over it), the first of these the cell holds. Only what
+//                     scenery by the cell under the point (on the lawn), as low items are (GĐ4b Task 4; the falls
+//                     movable since Task 5): a falls, a fishing chair, then a lake's or a mountain's mask, then a
+//                     mountain's shadow (its picture stands over it), the first of these the cell holds. Only what
 //                     the editor may move (or an event's piece) is picked: a click on the stairs, a window or the
 //                     restroom falls through to the movable item behind it. A box's
 //                     screen shape is the convex hull of the footprint raised by its height: the point is in it when

@@ -17,7 +17,8 @@
 //   Mountain  { id, d, x, y, cells: Set, peaks, gap | null, pool: { cells: Set, rim }, shadow: Set, shift? }
 //   shift     [dx, dy] its shape tile less its anchor (web/scenery-stamp.js; none in lists made from old fields: 0, 0)
 //   IslandScenery.shiftOf(L)  L.shift, else [0, 0]
-//   falls     [{ id, x, y }];  pavilions: [Lake.pavilion = { id, x, y, pillar: { x, y }, path: [{ x, y }] }]
+//   falls     [{ id, x, y, s? }] (s: a moved falls' shape tile)
+//   pavilions [Lake.pavilion = { id, x, y, pillar: { x, y }, path: [{ x, y }] }]
 //   occluded  Set<'x,y'>: the mountains' shadows (SceneryStamp: off people's lawn but for the stamp's walkable cells,
 //             web/build-grid.js; off the dogs' too; nothing stands there); empty in lists made from old fields
 // Since GĐ4b Task 3 a build's lists are made from its items (web/build-land.js), not from the land's fields.

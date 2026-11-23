@@ -1,11 +1,13 @@
 // "What can be placed shows" (GĐ3 Task 15b): every definition the builder's inventory offers, put down where the
 // rules take it on a user's island, and the island drawn with it and without it at a moment: an item that draws
 // changes the frame's calls or the island's bakes (tests/placed-drawn.test.mjs).
-//   placements(at)   [{ d, doc } | { d, skip }]: each inventory definition at the first place the builder takes it
-//                    (EditState's own commit rules: fits, then the whole check with no new refusal) on BASE
-//   drawnAt(at, docs)  in a worker: per doc drawn at `at` (no people, no animals), the painting calls it makes that
-//                    BASE does not (added), and how far the scene's calls reach past the frame (over, logical px:
-//                    tests/scene-sizes.mjs reach, the season's fall not counted)
+//   placements(at)   [{ d, doc, base? } | { d, skip }]: each inventory definition at the first place the builder takes
+//                    it (EditState's own commit rules: fits, its ghost not red, then the whole check with no new
+//                    refusal) on BASE; the falls (GĐ4b Task 5), which stands only on a lake's lip over the sea, on the
+//                    lake of its size's place put down first (base: BASE with that lake, what it is drawn against)
+//   drawnAt(at, docs, bases?)  in a worker: per doc drawn at `at` (no people, no animals), the painting calls it makes
+//                    that BASE (or its own base) does not (added), and how far the scene's calls reach past the frame
+//                    (over, logical px: tests/scene-sizes.mjs reach, the season's fall not counted)
 //   tallestOn(size, at)  in a worker: the tallest pieces (the church, a tree) at the cells highest on the screen of
 //                    a blank island of that size that the rules take but for the frame
 //   BASE             a user's island: the blank one with a flat building A walled whole on its back sides, a raised
@@ -39,13 +41,11 @@ export function base(size = 'm') {
   return D
 }
 
-// The first place the builder takes d on doc (null: none): as EditState's commit, the op, one build, no reject the
-// document did not have.
-function placeOn(doc, def, events) {
-  const { LayoutOps } = loadWeb('layout-ops')
+// What the builder's op on doc gives (null: refused): as EditState's commit, the op, one build, no reject the document
+// did not have.
+function taker(doc, events) {
   const { LayoutBuild } = loadWeb('layout-build')
   const { LayoutRules } = loadWeb('layout-rules')
-  const { LayoutDefault } = loadWeb('layout-default')
   const built = LayoutBuild.build(doc, { events, own: true })
   const had = new Set(LayoutRules.check(doc, built, {}).filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id))
   const take = op => {
@@ -54,6 +54,16 @@ function placeOn(doc, def, events) {
     const b = LayoutBuild.build(next, { events, own: true, prev: built })
     return LayoutRules.check(next, b, {}).some(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id)) ? null : next
   }
+  return { built, take }
+}
+// the pending codes that still turn the ghost red (web/edit-state.js RED)
+const red = q => q.cls === 'reject' || q.code === 'falls.shore'
+// The first place the builder takes d on doc (null: none).
+function placeOn(doc, def, events) {
+  const { LayoutOps } = loadWeb('layout-ops')
+  const { LayoutRules } = loadWeb('layout-rules')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const { built, take } = taker(doc, events)
   const d = def.id
   if (def.event && !def.movable) {
     const at = LayoutDefault.eventItems(def.event).find(e => e.d === d)
@@ -79,11 +89,28 @@ function placeOn(doc, def, events) {
   for (let y = 0; y < 44; y++)
     for (let x = 0; x < 44; x++)
       for (const f of [0, 1]) {
-        if (LayoutRules.fits(built, { d, x, y, f }).some(q => q.cls === 'reject')) continue
+        if (LayoutRules.fits(built, { d, x, y, f }).some(red)) continue
         const got = take(D => LayoutOps.addItem(D, { d, x, y, f }))
         if (got) return got
       }
   return null
+}
+
+// The falls on doc: the lake of its size's place (the default's on the medium island, LayoutShrink.AT's on the others)
+// put down, then the falls at that place's own; { doc, base: doc with the lake } or null.
+const SEA = { m: { lake: [28, 17], falls: [41, 29] } }
+function fallsOn(doc, events) {
+  const { LayoutOps } = loadWeb('layout-ops')
+  const { LayoutRules } = loadWeb('layout-rules')
+  const { LayoutShrink } = loadWeb('layout-shrink')
+  const at = SEA[doc.size] || { lake: LayoutShrink.AT[doc.size]['scenery.lake.l'],
+    falls: LayoutShrink.AT[doc.size]['scenery.falls'] }
+  const lake = taker(doc, events).take(D => LayoutOps.addItem(D, { d: 'scenery.lake.l', x: at.lake[0], y: at.lake[1] }))
+  if (!lake) return null
+  const { built, take } = taker(lake, events), [x, y] = at.falls
+  if (LayoutRules.fits(built, { d: 'scenery.falls', x, y, f: 0 }).some(red)) return null
+  const got = take(D => LayoutOps.addItem(D, { d: 'scenery.falls', x, y }))
+  return got ? { doc: got, base: lake } : null
 }
 
 export function placements(at, doc = base()) {
@@ -93,21 +120,26 @@ export function placements(at, doc = base()) {
   for (const g of EditInventory.groups({ doc, events }))
     for (const c of g.items) {
       if (c.off) { out.push({ d: c.def.id, skip: c.why.code }); continue }
+      if (c.def.id === 'scenery.falls') {
+        const got = fallsOn(doc, events)
+        out.push(got ? { d: c.def.id, ...got } : { d: c.def.id, skip: 'nowhere' })
+        continue
+      }
       const got = placeOn(doc, c.def, events)
       out.push(got ? { d: c.def.id, doc: got } : { d: c.def.id, skip: 'nowhere' })
     }
   return out
 }
 
-export const drawnAt = (at, docs) =>
+export const drawnAt = (at, docs, bases = []) =>
   new Promise((resolve, reject) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { placedAt: at, docs } })
+    const w = new Worker(new URL(import.meta.url), { workerData: { placedAt: at, docs, bases } })
     w.once('message', resolve)
     w.once('error', reject)
   })
 
 if (!isMainThread && workerData?.placedAt) {
-  const { placedAt: at, docs } = workerData
+  const { placedAt: at, docs, bases } = workerData
   const clock = clockShim(globalThis, startOf(at, 4))
   Math.random = mulberry32(1)
   loadPage()
@@ -146,9 +178,10 @@ if (!isMainThread && workerData?.placedAt) {
   const was = draw(base())
   // per doc: how many painting calls it makes that the base does not
   const over = [],
-    added = docs.map(doc => {
+    added = docs.map((doc, i) => {
+      const own = bases[i] ? draw(bases[i]) : was
       let n = 0
-      for (const [k, v] of draw(doc)) if (v > (was.get(k) || 0)) n += v - (was.get(k) || 0)
+      for (const [k, v] of draw(doc)) if (v > (own.get(k) || 0)) n += v - (own.get(k) || 0)
       over.push(Math.max(R.over.left, R.over.top, R.over.right, R.over.bottom) / k)
       return n
     })

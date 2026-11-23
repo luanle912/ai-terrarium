@@ -308,6 +308,11 @@ test('deleting any item of the default never cuts a way; a deleted bench, smokin
     const built = LayoutBuild.build(doc, { own: true });
     assert.deepEqual(built.issues, [], it.id);
     const out = LayoutRules.check(doc, built, { before });
+    // (the falls since GĐ4b Task 5: its lake then spills, pending till a falls is put back, tests/falls-item.test.mjs)
+    if (it.d === 'scenery.falls') {
+      assert.deepEqual(bad(out).map(i => i.code + ':' + i.id + ':' + i.cls), ['lake.spill:lake:pending'], it.id);
+      continue;
+    }
     assert.deepEqual(bad(out), [], it.id);
     for (const i of out) warned[i.code] = [...(warned[i.code] || []), it.d];
   }

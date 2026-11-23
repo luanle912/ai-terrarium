@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"从抬高地板的边缘下行",
 "build.place.lake":"只有在有湖的地方才有人沐浴、有鸭子游",
 "build.place.mountain":"山的阴影里不能放任何东西",
+"build.place.falls":"放在湖边、紧挨岛的边缘",
 "rules.stairs.side":"楼梯须从地板南侧或东侧向外下行",
 "rules.stairs.edge":"楼梯上方须是抬高地板的边缘（无墙或有门）",
 "build.keys.shiftClick":"Shift + 点击",

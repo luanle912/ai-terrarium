@@ -94,6 +94,10 @@ const itemOf = (s, id) => {
   const p = s.built.byId.get(id);
   return p ? p.it : s.draft.items.find(it => it.id === id);
 };
+// The pending codes that still turn a piece's own ghost red (plan Q4): a falls is put down, or moved alone, only onto
+// a lake's water over the sea; carried off it by its lake, or in a group with it, it is only pending (falls.shore).
+const RED = new Set(['falls.shore']);
+const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
 // A piece on a counter in a group without all its hosts: the drop is refused (LayoutOps top.alone): the ghost red.
 const ALONE = Object.freeze({ code: 'top.alone', cls: 'reject', id: null, key: 'rules.top.alone' });
@@ -113,7 +117,7 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     if (rides.length) cand.rides = rides;
     // (several: each one's own rules, then one flood for them all, the others off their old cells too: G9)
     if (many) cand.group = true;
-    const why = firstReject(s.fits(s.built, cand), group);
+    const why = (many ? firstReject : redOf)(s.fits(s.built, cand), group);
     if (why) return why;
     cands.push(cand);
   }
@@ -136,7 +140,7 @@ function placeFits(s, placing, tile, slot) {
       why = at ? firstReject(s.fits(s.built, { d: placing.d, on: [at.host], slot: at.slot }), null) : SURFACE;
     return { ...placing, to: tile, at, ok: !why, why };
   }
-  const why = firstReject(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, f: placing.f }), null);
+  const why = redOf(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, f: placing.f }), null);
   return { ...placing, to: tile, ok: !why, why };
 }
 const sameTile = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);

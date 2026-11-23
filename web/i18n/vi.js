@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"Đi xuống từ mép một sàn nâng",
 "build.place.lake":"Người tắm và vịt bơi chỉ ở nơi có hồ",
 "build.place.mountain":"Không gì đứng được trong bóng núi",
+"build.place.falls":"Đặt trên mép hồ, sát mép đảo",
 "rules.stairs.side":"Bậc thang phải đi xuống ra phía nam hoặc phía đông của sàn",
 "rules.stairs.edge":"Bậc thang cần mép một sàn nâng phía trên (không tường, hoặc có cửa)",
 "build.keys.shiftClick":"Shift + bấm",

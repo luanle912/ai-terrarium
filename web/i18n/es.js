@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"Baja desde el borde de un suelo elevado",
 "build.place.lake":"Solo se baña la gente y nadan los patos donde hay un lago",
 "build.place.mountain":"Nada puede estar en su sombra",
+"build.place.falls":"En el borde de un lago, junto al borde de la isla",
 "rules.stairs.side":"La escalera baja hacia fuera, por el lado sur o este del suelo",
 "rules.stairs.edge":"La escalera necesita arriba el borde de un suelo elevado (sin pared, o con puerta)",
 "build.keys.shiftClick":"Mayús + clic",

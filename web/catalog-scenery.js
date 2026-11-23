@@ -2,8 +2,8 @@
 // ('l'; the small ones are new art for phase 4b). Their masks are today's cells (ISLAND.pond, ISLAND.mountain), from
 // the top-left corner of the cells' bounding box; the lake's life (lotus, duckweed, ducks, the pavilion's stepping
 // stones) and the mountain's own falls and pool belong to them. The lake and the mountain move, are placed and are
-// removed in the builder (GĐ4b Task 4: what stands on a lake goes with it, LayoutOps.riders); the falls, still not
-// (Task 5).
+// removed in the builder (GĐ4b Task 4: what stands on a lake goes with it, LayoutOps.riders); the falls too, on its own
+// (Task 5: one cell of a lake's water whose +y side is the sea, plan Q4; its rules are web/layout-rules-scenery.js's).
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -63,14 +63,16 @@ export const SCENERY_DEFS = [
     limit: 'mountain',
     asset: 'island.mountain',
   }),
-  // the waterfall pouring off the island's edge from the lake's far corner
+  // the waterfall pouring off the island's edge from a lake's lip: one cell of its water whose +y side is the sea
+  // (falls.shore, lake.spill: web/layout-rules-scenery.js)
   scenery({
     id: 'scenery.falls',
     max: 1,
-    ground: 'shore',
+    movable: true,
+    ground: 'water',
     block: 'none',
     limit: 'falls',
-    rules: ['shore-edge', 'touches-water'],
+    rules: [],
     asset: 'island.waterfall',
   }),
 ];

@@ -54,9 +54,11 @@ const NOTE = {
   'lamp.desk': () => tr('build.place.desk'),
   // the stairs go down from a raised floor's edge, nowhere else (layout-rules-shell.js stairs.side, stairs.edge)
   stairs: () => tr('build.place.stairs'),
-  // people bathe and the ducks swim only where a lake is; nothing stands in a mountain's shadow
+  // people bathe and the ducks swim only where a lake is; nothing stands in a mountain's shadow; a falls stands on a
+  // lake's water whose +y side is the sea (layout-rules-scenery.js falls.shore)
   'scenery.lake.l': () => tr('build.place.lake'),
   'scenery.mountain.l': () => tr('build.place.mountain'),
+  'scenery.falls': () => tr('build.place.falls'),
 };
 const noteOf = def =>
   NOTE[def.id]

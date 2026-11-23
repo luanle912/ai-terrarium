@@ -306,6 +306,38 @@ function sceneryDraw(kind) {
   }
   return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
 }
+// The falls (GĐ4b Task 5): a lake on the large island's south-west edge (row 32 is its +y shore), its falls on one of
+// its sea-edge cells, drawn by the island's life as drawLife pours each (its sheet; at full rainbow; frozen, its
+// column of ice) under every look. Moved one cell along the shore (+1, 0), keeping its shape tile (s: its lip's
+// depth sets the sheet's length, island-life-water.js fallSheet), the same calls (+16, +8) px along. (The sheet's
+// gradient runs straight down: its x, 0 wherever the fall is, is left out of the comparison.)
+const FALLS_LAKE = [12, 20], FALLS_AT = [23, 32]
+const { IslandLife, lifePalette } = loadWeb('island-life')
+const { drawFall, drawRainbow } = loadWeb('island-life-water')
+const { iceColumn, seasonPalette } = loadWeb('island-season-life')
+function fallsDraw() {
+  const go = (moved, shift) => {
+    const doc = LayoutDefault.blank('l'), [fx, fy] = FALLS_AT
+    doc.items.push({ id: 'lake', d: 'scenery.lake.l', x: FALLS_LAKE[0], y: FALLS_LAKE[1] })
+    doc.items.push(moved ? { id: 'f', d: 'scenery.falls', x: fx + 1, y: fy, s: [fx, fy] }
+      : { id: 'f', d: 'scenery.falls', x: fx, y: fy })
+    const b = LayoutBuild.build(doc, { own: true })
+    assert.deepEqual(b.issues, [], 'falls built')
+    assert.equal(b.island.falls.length, 1, 'the falls pours')
+    const ctx = recorder()
+    ctx.origin(...shift)
+    for (const env of ENVS) {
+      const { P, look } = bakeTools(b.frame, env), g = IslandLife.geometry(b.island, P)
+      for (const f of g.falls)
+        if (look.frozen) iceColumn(ctx, g.ox, g.oy, f, 0.22, true, seasonPalette(env.df).ice)
+        else drawFall(ctx, g, f, lifePalette(env.df), T, 1.4, T)
+      drawRainbow(ctx, g, 1)
+    }
+    const noX = /^createLinearGradient\([^,]*,([^,]*),[^,]*,/
+    return { ops: ctx.ops.map(o => o.replace(noX, 'createLinearGradient($1,')) }
+  }
+  return { want: go(false, [16, 8]), got: go(true, [0, 0]) }
+}
 const DRAW = {
   ...Object.fromEntries(
     Object.keys(LOOPS).map(k => [
@@ -318,6 +350,7 @@ const DRAW = {
   mushroom: () => lowDraw('mushroom'),
   lake: () => sceneryDraw('lake'),
   mountain: () => sceneryDraw('mountain'),
+  falls: fallsDraw,
 }
 
 

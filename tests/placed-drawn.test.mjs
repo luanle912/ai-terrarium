@@ -33,7 +33,7 @@ const sweep = size => async () => {
   const runs = await Promise.all(MOMENTS.map(async at => {
     const ps = placements(at, doc)
     const placed = ps.filter(p => p.doc)
-    return { at, ps, placed, ...(await drawnAt(at, placed.map(p => p.doc))) }
+    return { at, ps, placed, ...(await drawnAt(at, placed.map(p => p.doc), placed.map(p => p.base || null))) }
   }))
   const { LayoutFrame } = loadWeb('layout-frame'), M = LayoutFrame.MARGIN
   for (const { at, ps, placed, added, over } of runs) {

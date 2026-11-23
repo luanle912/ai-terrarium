@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"Goes down from the edge of a raised floor",
 "build.place.lake":"People bathe and ducks swim only where a lake is",
 "build.place.mountain":"Nothing can stand in its shadow",
+"build.place.falls":"On a lake's lip at the island's edge",
 "rules.stairs.side":"Stairs run down away from the floor, off its south or east side",
 "rules.stairs.edge":"Stairs need a raised floor's edge above them (no wall there, or a door)",
 "build.keys.shiftClick":"Shift + click",

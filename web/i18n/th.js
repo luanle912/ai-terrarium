@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"ลงจากขอบพื้นยกสูง",
 "build.place.lake":"คนอาบน้ำและเป็ดว่ายได้เฉพาะที่มีทะเลสาบ",
 "build.place.mountain":"วางอะไรในเงาภูเขาไม่ได้",
+"build.place.falls":"วางบนขอบทะเลสาบ ติดขอบเกาะ",
 "rules.stairs.side":"บันไดต้องลงออกไปทางด้านใต้หรือตะวันออกของพื้น",
 "rules.stairs.edge":"บันไดต้องมีขอบพื้นยกสูงอยู่ด้านบน (ไม่มีผนังหรือมีประตู)",
 "build.keys.shiftClick":"Shift + คลิก",

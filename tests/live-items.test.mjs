@@ -61,8 +61,11 @@ function afterLoad() {
   // (tests/restroom-move.test.mjs moves it against another floor); the church and the big tree (movable from GĐ3 Task
   // 12, the tree a floor's piece) are moved by tests/church-item.test.mjs (the church's bake and lights on its site);
   // the lake and the mountain (movable from GĐ4b Task 4) lie in the island's bake, one of each on the default (their
-  // max): tests/move-test.test.mjs draws them moved, tests/scenery-edit.test.mjs moves and places them
-  const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree', 'scenery.lake.l', 'scenery.mountain.l']
+  // max): tests/move-test.test.mjs draws them moved, tests/scenery-edit.test.mjs moves and places them; the falls
+  // (movable from GĐ4b Task 5) pours in the island's life on a lake's lip at the sea, never on the lawn, one on the
+  // default (its max): tests/move-test.test.mjs draws it moved, tests/falls-item.test.mjs places, moves and deletes it
+  const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree', 'scenery.lake.l', 'scenery.mountain.l',
+    'scenery.falls']
   defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
   // free lawn: walkable cells, taken a footprint and the ring round it at a time
   const free = new Set(B0.legacy.LAWN_WALK)

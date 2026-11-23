@@ -1203,6 +1203,7 @@ export default {
 "build.place.stairs":"上げ床の縁から下りる",
 "build.place.lake":"水浴びとアヒルは湖のある所だけ",
 "build.place.mountain":"山の陰には何も置けない",
+"build.place.falls":"湖のふち、島の端に置きます",
 "rules.stairs.side":"階段は床の南か東の側から外へ下りる",
 "rules.stairs.edge":"階段の上には上げ床の縁が必要（壁なし、またはドア）",
 "build.keys.shiftClick":"Shift＋クリック",

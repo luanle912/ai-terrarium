@@ -67,9 +67,11 @@ function drawFall(ctx, island, PG, t, env, v = null) {
 // ---- the frozen falls ----
 // A fall frozen where it stood: a column of ice in the plane y = Y from x = xa..xb, from `top` down to `bot` (px),
 // lit on the left, shaded on the right, with still light streaks and a ragged fringe of icicles at its foot (a fall
-// over the island's edge freezes only partway down, `reach` of its length). Drawn in whole-pixel columns.
+// over the island's edge freezes only partway down, `reach` of its length). Drawn in whole-pixel columns; each
+// column's icicle hashed on its screen column less f.hx (a moved falls' shift from its shape tile: fallSheet).
 function iceColumn(ctx, ox, oy, f, reach, cap, P) {
-  const ax = Math.round(ox + (f.xa - f.Y) * TW),
+  const hx = f.hx || 0,
+    ax = Math.round(ox + (f.xa - f.Y) * TW),
     bx = Math.round(ox + (f.xb - f.Y) * TW),
     w = Math.max(1, bx - ax),
     len = (f.top - f.bot) * reach;
@@ -82,12 +84,12 @@ function iceColumn(ctx, ox, oy, f, reach, cap, P) {
       drop = edge
         ? 0.25
         : reach >= 1
-          ? 0.93 + 0.07 * hash(X, 3, 201)
-          : 0.7 + 0.3 * Math.sin(u * Math.PI) - 0.35 * hash(X, 3, 201),
+          ? 0.93 + 0.07 * hash(X - hx, 3, 201)
+          : 0.7 + 0.3 * Math.sin(u * Math.PI) - 0.35 * hash(X - hx, 3, 201),
       h = Math.max(2, Math.round(len * drop));
     ctx.fillStyle = edge ? P.edge : u < 0.25 ? P.lit : u > 0.75 ? P.shade : P.mid;
     ctx.fillRect(X, top, 1, h);
-    if (!edge && hash(X, 4, 202) > 0.7) {
+    if (!edge && hash(X - hx, 4, 202) > 0.7) {
       ctx.fillStyle = P.lit;
       ctx.fillRect(X, top + 2, 1, Math.round(h * 0.6));
     }
@@ -108,5 +110,5 @@ function drawIceFalls(ctx, g, df) {
 }
 
 export const IslandSeasonLife = { drawFall, drawIceFalls };
-// for the catalogue's painter of the main fall (web/item-paint-scene.js): its column of ice on its own
+// for the falls' painter (web/item-paint-scene.js): its column of ice on its own
 export { iceColumn, palette as seasonPalette };

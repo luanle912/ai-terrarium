@@ -3,7 +3,8 @@
 // (its pavilion, its falls, the fishing chair facing it) going with it, one command; their ghost is their definition's
 // picture made once (web/scenery-ghost.js), and a move's ghost floods as a new piece's does (G9: the moved piece and
 // what rides it off their old cells first).
-//   - pick: a click on the water picks the lake; on the pavilion, the falls: they, never the lake under them
+//   - pick: a click on the water picks the lake; on the pavilion, the falls: they, never the lake under them (the falls
+//     selected since GĐ4b Task 5, the pavilion's lock hint)
 //   - the default's lake moved a cell by EditState (one command, its riders along, undone); the large island's lake
 //     (GĐ4a's blank, its five kept pieces) dragged into the middle: its falls no longer pours (falls.shore, pending:
 //     Done is off, the status says why); deleted: its pavilion, falls and chair go, no bath or fishing spot left
@@ -59,7 +60,7 @@ if (isMainThread) {
   // a cell of the lake's water away from its pavilion (row 8, column 3 of its mask)
   const WATER = [3, 8]
 
-  test('pick: the water picks the lake, the pavilion and the falls themselves (fixed: the hint), never the lake', () => {
+  test('pick: the water picks the lake, the pavilion (fixed: the hint) and the falls themselves, never the lake', () => {
     const built = LayoutBuild.build(LayoutDefault.make())
     const { OX, OY, LW, LH } = built.frame
     const view = { k: 2, OX, OY, LW, LH, cam: { z: 1.5, tx: -40, ty: 25 }, rect: { left: 10, top: 5, width: LW * 2 } }
@@ -76,7 +77,8 @@ if (isMainThread) {
     const pav = built.byId.get('pavilion').it
     assert.deepEqual(point(pav.x + 0.5, pav.y + 0.5, 30), { id: null, lock: 'pavilion' }, 'the pavilion, not its lake')
     const falls = built.byId.get('falls').it
-    assert.deepEqual(point(falls.x + 0.5, falls.y + 0.5), { id: null, lock: 'falls' }, 'the falls, not its lake')
+    // (movable since GĐ4b Task 5: picked itself)
+    assert.deepEqual(point(falls.x + 0.5, falls.y + 0.5), { id: 'falls', lock: null }, 'the falls, not its lake')
     const m = built.byId.get('mountain').it, S = SceneryStamp.of('scenery.mountain.l')
     assert.deepEqual(point(m.x + S.cells[40][0] + 0.5, m.y + S.cells[40][1] + 0.5), { id: 'mountain', lock: null })
     // its shadow too: the mountain is drawn over it
@@ -191,7 +193,8 @@ if (isMainThread) {
     let s = stateOf(LayoutDefault.blank('m'))
     const gs = EditInventory.groups({ doc: s.draft, events: [] })
     const tab = gs.find(g => g.id === 'scenery')
-    assert.deepEqual(tab.items.map(c => c.def.id), ['scenery.lake.l', 'scenery.mountain.l'])
+    // (the falls since GĐ4b Task 5: tests/falls-item.test.mjs)
+    assert.deepEqual(tab.items.map(c => c.def.id), ['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls'])
     assert.ok(tab.items.every(c => c.note && !c.off))
     s = reduce(s, { type: 'pick', d: 'scenery.lake.l' }, { type: 'move', tile: tile(14, 2) })
     assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
@@ -315,8 +318,10 @@ if (isMainThread) {
       // the overlay on a canvas that does nothing, its frame run at once
       const noop = () => {}
       const image = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      // (a gradient for the falls riding the lake, drawn by its painter since GĐ4b Task 5)
+      const grad = { addColorStop: noop }
       const ctx = new Proxy(
-        { createImageData: image, getImageData: (x, y, w, h) => image(w, h) },
+        { createImageData: image, getImageData: (x, y, w, h) => image(w, h), createLinearGradient: () => grad },
         { get: (t, k) => (k in t ? t[k] : noop), set: (t, k, v) => ((t[k] = v), true) },
       )
       const canvas = () => ({ width: 0, height: 0, style: {}, getContext: () => ctx, toDataURL: () => '' })

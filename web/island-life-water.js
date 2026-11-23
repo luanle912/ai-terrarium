@@ -14,6 +14,33 @@ const LAKE_GLINTS = 26,
   POOL_GLINTS = 4,
   RIPPLES = 10,
   FALL_STREAKS = 9;
+// The light streaks sliding down a fall's sheet: the same for every fall, made once (read only).
+const STREAKS = Object.freeze(
+  Array.from({ length: FALL_STREAKS }, (_, i) => Object.freeze({ u: 0.08 + 0.84 * ((i * 0.37) % 1), ph: i * 0.11 })),
+);
+// A fall's sheet into f (and f itself back): the fall at cell (x, y), its sheet put at X across and in the plane Y of
+// its front lip (the island's frame: X, Y = x, y + 1; a painter's, at its own origin: 0, 1), from the water down past
+// the cone under the lip.
+// A moved falls keeps the shape of the tile it left (its shape tile s, spec §3.3), so it draws the same wherever it
+// is moved along the shore: its length follows the island's depth at s, and its ice's icicles (hashed on screen
+// columns, island-season-life.js iceColumn) are hashed where s would put them (hx: the px to take off a column,
+// in the island's frame), when s is a cell of the island over the sea; else its own cell's (hx 0). A falls whose
+// cell is not over the sea either (a painter's ghost on the lawn, a card) hangs from a lip 10 px deep.
+// A new sheet: its gradient is made again on its first draw.
+function fallSheet(island, x, y, s, X, Y, f) {
+  const over = (a, b) => island.cells.has(a + ',' + b) && !island.cells.has(a + ',' + (b + 1)),
+    lip = !!s && over(s[0], s[1]),
+    k = lip ? s[0] + ',' + s[1] : over(x, y) ? x + ',' + y : null;
+  f.Y = Y;
+  f.xa = X + 0.12;
+  f.xb = X + 0.88;
+  f.top = WATER_Z;
+  f.bot = -((k && island.depth.get(k)) || 10) - SkyLogic.WATERFALL_LEN;
+  f.q = -1;
+  f.grad = null;
+  f.hx = lip ? (x - y - s[0] + s[1]) * TW : 0;
+  return f;
+}
 // Where the water's parts are, into g (island-life.js geometry, once per island and scene), for each of the island's
 // lakes, mountains and falls (web/island-scenery.js; an empty list: none of them): g.water[i] the glints and rings of
 // lake i, g.poolGlints those of the mountains' pools, g.falls[i] the sheet of fall i, g.mfalls the mountains' falls.
@@ -47,17 +74,9 @@ function waterGeometry(island, g) {
   for (const m of mountains)
     if (m.pool.cells.size)
       for (const l of pick(tilesOf(m.pool.cells), POOL_GLINTS, 7)) g.poolGlints.push({ ...l, y: l.y + 0.3 });
-  // main fall: a sheet in the plane of the lake's front lip (y = f.y + 1), from the water down past the cone
-  g.falls = falls.map(f => ({
-    Y: f.y + 1,
-    xa: f.x + 0.12,
-    xb: f.x + 0.88,
-    top: WATER_Z,
-    bot: -(island.depth.get(f.x + ',' + f.y) || 10) - SkyLogic.WATERFALL_LEN,
-    q: -1,
-    grad: null,
-  }));
-  g.fallStreaks = Array.from({ length: FALL_STREAKS }, (_, i) => ({ u: 0.08 + 0.84 * ((i * 0.37) % 1), ph: i * 0.11 }));
+  // each fall: a sheet in the plane of its lake's front lip (y = f.y + 1), from the water down past the cone
+  g.falls = falls.map(f => fallSheet(island, f.x, f.y, f.s, f.x, f.y + 1, {}));
+  g.fallStreaks = STREAKS;
   // mountain falls: out of the gap between the peaks (Mountain.gap; none without one), down the rock into the pool at
   // its foot
   g.mfalls = [];
@@ -321,7 +340,9 @@ function drawRainbow(ctx, g, level) {
 }
 
 export {
+  STREAKS as FALL_STREAK_LIST,
   drawFall,
+  fallSheet,
   drawMainFall,
   drawMist,
   drawMountainFall,

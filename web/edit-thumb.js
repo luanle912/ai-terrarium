@@ -27,6 +27,8 @@ import { Catalog } from './catalog.js';
 import { mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import './item-paint-church.js';
+// (the falls' painter, for its card and its ghost: the builder's own page has it since GĐ4b Task 5)
+import './item-paint-scene.js';
 import { painted } from './office-draw-paint.js';
 import { DOG_HOUSES, P, SMOKE, THEMES, WC } from './office-scene.js';
 import { officeG } from './office-util.js';
@@ -89,8 +91,11 @@ function batch(host, defs) {
   return miss.length;
 }
 // The art's box round its origin (the anchor cell's top corner), from the footprint and the height (or the mount's
-// top), in scene px.
+// top), in scene px; the falls' sheet hangs from its cell's front lip down past the island (a card's cell is no lip:
+// 10 px deep, then SkyLogic.WATERFALL_LEN 140, web/island-life-water.js fallSheet).
+const HANG = Object.freeze({ 'scenery.falls': Object.freeze([-18, 2, 4, 168]) });
 function boxOf(def, f) {
+  if (HANG[def.id]) return HANG[def.id];
   const { w, h: d } = Catalog.footprint(def, !!f),
     oh = (def.overhang || 0) * 16,
     top = Math.max(def.height || 12, def.mount ? def.mount[1] : 0);
