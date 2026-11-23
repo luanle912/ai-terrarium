@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt＋ドラッグ",
 "build.toolHint.pan":"ドラッグで画面を動かす",
 "build.toolHint.select":"クリックで選択、ドラッグで移動、地面をドラッグで範囲選択",
+"build.toolHint.selectTouch":"タップで選択、ドラッグで移動、地面をドラッグで視点を移動",
 "build.toolHint.floor":"ドラッグで床を敷く（Alt：消す）、建物を指すと表示",
 "build.toolHint.path":"ドラッグで小道を敷く（Alt：消す）",
 "build.toolHint.cover":"ドラッグで花を植える（Alt：消す）",

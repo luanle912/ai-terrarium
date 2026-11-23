@@ -78,7 +78,9 @@ async function run() {
   o.frontCanvas = quietCanvas()
   // the builder's panel: 340 wide at the right, 10 from the top and the side; its height set per test
   const panel = { left: SW - 350, right: SW - 10, top: 10, bottom: SH - 10 }
-  o.stageEl = { clientWidth: SW, clientHeight: SH, addEventListener() {}, removeEventListener() {},
+  const on = new Map() // the stage's listeners now, by event
+  o.stageEl = { clientWidth: SW, clientHeight: SH,
+    addEventListener: (k, f) => on.set(k, f), removeEventListener: (k, f) => on.get(k) === f && on.delete(k),
     getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() {},
     querySelector: q => (q === '[data-section="panel"]' ? { getBoundingClientRect: () => panel } : null) }
   o.forceUpdate = () => {}
@@ -338,6 +340,24 @@ async function run() {
     }
     panel.bottom = SH - 10
   }
+  // ---- a long press: the browser's menu prevented on the island while building, not after ----
+  {
+    const menu = (target = o.canvas) => {
+      const e = { type: 'contextmenu', target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+      const f = on.get('contextmenu')
+      if (f) f(e)
+      return e.defaultPrevented
+    }
+    o.wrapEl.contains = t => t === o.canvas // (a panel's button is no part of the island)
+    out.menu = { building: menu(), panel: menu({ tagName: 'BUTTON' }) }
+    const handler = on.get('contextmenu')
+    o.leaveBuild('cancel')
+    if (o.edit && o.edit.confirm) o.buildDo({ type: 'confirmYes' })
+    await new Promise(r => setTimeout(r, 0))
+    const e = { target: o.canvas, defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+    handler(e)
+    out.menu.after = { building: o.building, listener: on.has('contextmenu'), prevented: e.defaultPrevented }
+  }
   clock.restore()
   return out
 }
@@ -415,5 +435,10 @@ if (isMainThread) {
     assert.ok(B.underEdge < 0, `at the stage's own right edge under the panel it slides (${B.underEdge})`)
     assert.ok(B.beside < 0, `past the panel's left edge beside it, it slides (${B.beside})`)
     assert.equal(B.left, 0)
+  })
+  test('a long press while building: no browser menu on the island (its pointercancel would drop the drag); after, the page\'s',
+    () => {
+    assert.deepEqual(R.menu, { building: true, panel: false,
+      after: { building: false, listener: false, prevented: false } })
   })
 }

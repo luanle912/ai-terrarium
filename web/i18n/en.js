@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + drag",
 "build.toolHint.pan":"drag to move the view",
 "build.toolHint.select":"click a piece to select it, drag to move it; drag on the ground for a box",
+"build.toolHint.selectTouch":"tap a piece to select it, drag it to move it; drag the ground to move the view",
 "build.toolHint.floor":"drag to lay floor (Alt: erase); point at a building to see it",
 "build.toolHint.path":"drag to lay a path (Alt: erase)",
 "build.toolHint.cover":"drag to plant flowers (Alt: erase)",

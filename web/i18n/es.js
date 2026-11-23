@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + arrastrar",
 "build.toolHint.pan":"arrastra para mover la vista",
 "build.toolHint.select":"haz clic para elegir, arrastra para mover; arrastra en el suelo para un recuadro",
+"build.toolHint.selectTouch":"toca para elegir, arrastra para mover; arrastra el suelo para mover la vista",
 "build.toolHint.floor":"arrastra para poner suelo (Alt: borrar); señala un edificio para verlo",
 "build.toolHint.path":"arrastra para poner un camino (Alt: borrar)",
 "build.toolHint.cover":"arrastra para plantar flores (Alt: borrar)",

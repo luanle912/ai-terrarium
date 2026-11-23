@@ -41,14 +41,15 @@ const TOOL_HINT = {
   wall: () => tr('build.toolHint.wall'),
   zone: () => tr('build.toolHint.zone'),
 };
-// the caption: the tool on, its key, what it does
-function caption(tool) {
-  const t = TOOL_NAME[tool] ? tool : 'select';
+// the caption: the tool on, its key, what it does (Select on a touch screen in a finger's words)
+function caption(tool, coarse = false) {
+  const t = TOOL_NAME[tool] ? tool : 'select',
+    hint = coarse && t === 'select' ? tr('build.toolHint.selectTouch') : TOOL_HINT[t]();
   return h(
     'div',
     { 'data-tool-caption': t, style: { flexBasis: '100%', fontSize: 11, color: 'var(--muted)' } },
     h('strong', { style: { color: 'var(--fg)' } }, TOOL_NAME[t]() + (TOOL_KEY[t] ? ' (' + TOOL_KEY[t] + ')' : '')),
-    ' · ' + TOOL_HINT[t](),
+    ' · ' + hint,
   );
 }
 const FLOOR_NAME = {
@@ -168,7 +169,7 @@ function tools(host) {
             }),
       );
     }),
-    caption(s.tool),
+    caption(s.tool, coarse),
     chip(tr('build.hideWalls'), () => host.buildDo({ type: 'view', patch: { hideWalls: !hide } }), {
       on: hide,
       data: { 'data-action': 'hide-walls' },

@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + kéo",
 "build.toolHint.pan":"kéo để kéo màn hình",
 "build.toolHint.select":"bấm một món để chọn, kéo để dời; kéo trên đất để khoanh",
+"build.toolHint.selectTouch":"chạm một món để chọn, kéo để dời; kéo trên đất để dời góc nhìn",
 "build.toolHint.floor":"kéo để lát sàn (Alt: xoá); trỏ vào toà để xem",
 "build.toolHint.path":"kéo để lát lối đi (Alt: xoá)",
 "build.toolHint.cover":"kéo để trồng hoa (Alt: xoá)",

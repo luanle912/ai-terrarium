@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + ลาก",
 "build.toolHint.pan":"ลากเพื่อเลื่อนมุมมอง",
 "build.toolHint.select":"คลิกเพื่อเลือก ลากเพื่อย้าย ลากบนพื้นเพื่อเลือกเป็นกรอบ",
+"build.toolHint.selectTouch":"แตะเพื่อเลือก ลากเพื่อย้าย ลากบนพื้นเพื่อเลื่อนมุมมอง",
 "build.toolHint.floor":"ลากเพื่อปูพื้น (Alt: ลบ) ชี้ที่อาคารเพื่อดู",
 "build.toolHint.path":"ลากเพื่อปูทางเดิน (Alt: ลบ)",
 "build.toolHint.cover":"ลากเพื่อปลูกดอกไม้ (Alt: ลบ)",

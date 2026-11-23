@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + 끌기",
 "build.toolHint.pan":"끌어서 화면 이동",
 "build.toolHint.select":"클릭해 선택, 끌어서 이동, 땅을 끌어 범위 선택",
+"build.toolHint.selectTouch":"탭해 선택, 끌어서 이동, 땅을 끌어 화면 이동",
 "build.toolHint.floor":"끌어서 바닥 깔기 (Alt: 지우기), 건물을 가리키면 정보",
 "build.toolHint.path":"끌어서 길 깔기 (Alt: 지우기)",
 "build.toolHint.cover":"끌어서 꽃 심기 (Alt: 지우기)",

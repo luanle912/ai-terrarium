@@ -392,6 +392,10 @@ mixin(
                 transformOrigin: '0 0',
                 touchAction: 'none',
                 userSelect: 'none',
+                // (always: React taking the prefixed one away again would clear user-select, its alias)
+                WebkitUserSelect: 'none',
+                // building: a long press on the island is the finger's drag, no callout (iOS)
+                ...(building ? { WebkitTouchCallout: 'none' } : null),
                 ...CameraLogic.fitStyle(LW, LH, FH),
               },
             },

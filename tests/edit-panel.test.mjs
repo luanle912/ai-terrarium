@@ -250,6 +250,9 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   const floor = nodes(one(touch, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]
   assert.deepEqual(texts(floor), ['▦', 'Floor'])
   assert.ok(floor.props.style.width >= 36 && floor.props.style.height >= 36, 'a finger-sized tool button')
+  // the Select tool's hint in a finger's words (a mouse's: click, a box)
+  assert.match(texts(one(touch, 'data-tool-caption', 'select')).join(''), /tap a piece.*drag the ground to move the view/)
+  assert.match(texts(one(mouse, 'data-tool-caption', 'select')).join(''), /click a piece/)
   const multi = one(touch, 'data-action', 'multi')
   assert.equal(texts(multi).join(''), 'Select many')
   click(multi)

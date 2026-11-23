@@ -5,7 +5,8 @@
 // floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or
 // Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the shortcuts shut, else EditState's esc), arrows/WASD
 // pan.
-//   buildListen(on)     the stage's pointer events, the window's keys, the tab hidden or shown, the VIEW_MS tick
+//   buildListen(on)     the stage's pointer events (its context menu prevented: a long press), the window's keys, the
+//                       tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
 //   buildHeld()         a dialog or a save in flight: the island takes no edit
 // Cost: a pointer move is two picks and a reduce (no build), into records reused: nothing made of its own unless the
@@ -106,6 +107,11 @@ mixin(
           stop: e => {
             if (this.building && this.onScene(e)) e.stopPropagation();
           },
+          // a long press on the island (Chrome on a Windows touch screen, Android): no browser menu, whose
+          // pointercancel would drop the finger's drag
+          menu: e => {
+            if (this.building && this.onScene(e)) e.preventDefault();
+          },
           key: e => this.buildKey(e, true),
           keyUp: e => this.buildKey(e, false),
           // hidden, a tab's timers are throttled (the 20 s hold could pass the 60 s lock): saved at once, hidden or
@@ -136,6 +142,7 @@ mixin(
         st[m]('pointercancel', H.up, true);
         st[m]('click', H.stop, true);
         st[m]('mousemove', H.stop, true);
+        st[m]('contextmenu', H.menu, true);
       }
       if (win) {
         win[m]('keydown', H.key);

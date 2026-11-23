@@ -1202,6 +1202,7 @@ export default {
 "build.keys.altDrag":"Alt + 拖动",
 "build.toolHint.pan":"拖动以移动画面",
 "build.toolHint.select":"点击选中，拖动移动；在地面拖动框选",
+"build.toolHint.selectTouch":"点按选中，拖动移动；在地面拖动移动视角",
 "build.toolHint.floor":"拖动铺地板（Alt：擦除）；指向建筑查看",
 "build.toolHint.path":"拖动铺小路（Alt：擦除）",
 "build.toolHint.cover":"拖动种花（Alt：擦除）",
