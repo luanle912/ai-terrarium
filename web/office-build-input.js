@@ -1,10 +1,10 @@
 // The builder's pointer and keys (web/office-build.js): the left button on an item drags it (on the ground: a box);
 // with the pan tool (GĐ3 Task 15b) the left button drags the camera instead (the hand; no box), as Space + drag or the
 // middle button do with any tool; the wheel zooms as ever; with a shell tool (web/edit-tools.js) the left button
-// strokes, Alt held at the press erasing. Keys (none while the focus is in a text field): R flip, H pan, F/L/T/Z the
-// floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or
-// Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the shortcuts shut, else EditState's esc), arrows/WASD
-// pan.
+// strokes, Alt held at the press erasing. Keys (none while the focus is in a text entry, EditPanel.textEntry: a
+// checkbox is none): R flip, H pan, F/L/T/Z the floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace
+// delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the
+// shortcuts shut, else EditState's esc), arrows/WASD pan.
 //   buildListen(on)     the stage's pointer events (its context menu prevented: a long press), the window's keys, the
 //                       tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
@@ -13,6 +13,7 @@
 // cell under the pointer changed (the tile, kept by the state).
 import { EditPick } from './edit-pick.js';
 import { CameraLogic } from './camera-logic.js';
+import { EditPanel } from './edit-panel.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 const VIEW_MS = 250,
@@ -25,8 +26,9 @@ const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rec
 const MOVE = { type: 'move', tile: null, id: null, lock: null, slot: null, edge: null };
 // The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
 const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z: 'zone' });
-const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
-  CONTROL = 'button, a[href], [role="button"], [role="dialog"], [role="toolbar"]';
+// what Space clicks while it has the focus (a checkbox or a radio too: its own toggle)
+const CONTROL =
+  'button, a[href], [role="button"], [role="dialog"], [role="toolbar"], input[type="checkbox"], input[type="radio"]';
 
 mixin(
   ClaudeOffice,
@@ -202,7 +204,8 @@ mixin(
     buildKey(e, down) {
       if (!this.building) return;
       const t = e.target;
-      if (t && (TEXT_FIELD.test(t.tagName || '') || t.isContentEditable)) return;
+      // a text entry keeps its keys; a checkbox (Raised floor), a radio or a button does not (US-28)
+      if (EditPanel.textEntry(t)) return;
       if (e.key === ' ' || e.code === 'Space') {
         // on a button or a dialog's control Space is the keyboard's click (Done, Cancel, Take over), which fires on
         // keyup: neither key event is prevented there; a keyup still lets go of the pan

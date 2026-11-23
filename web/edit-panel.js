@@ -26,6 +26,11 @@
 //                          not building
 //   EditPanel.restore(host) / fold(host)  the folded state read back / switched (and kept), each in a try/catch
 //   EditPanel.WIDTH, STRIP its widths (px, border box)
+//   EditPanel.textEntry(el)  whether el takes typing (a text-like input, a textarea, a select, an editable element):
+//                          the builder's keys leave it alone; a checkbox, a radio or a button is none (US-28)
+//   EditPanel.noFocus(e)   the panel's and the dialogs' mousedown: a press on a button or a checkbox (a label too)
+//                          takes no focus, so Space after it pans and never clicks that button again (US-47 / G2); a
+//                          text entry takes it as ever. The keyboard's Tab still reaches every control
 // Nothing here runs per frame or per pointer move: React renders it when what it shows changed.
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
@@ -43,6 +48,20 @@ const WIDTH = 340,
   GAP = 10,
   STORE = 'ai-terrarium.buildPanel';
 const issueText = EditText.issue;
+
+const NOT_TEXT = /^(checkbox|radio|button|submit|reset|color|file|image)$/i,
+  NO_FOCUS = 'button, [role="button"], input[type="checkbox"], input[type="radio"], label';
+function textEntry(t) {
+  if (!t) return false;
+  const tag = t.tagName || '';
+  if (t.isContentEditable || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return tag === 'INPUT' && !NOT_TEXT.test(t.type || '');
+}
+function noFocus(e) {
+  const t = e && e.target;
+  if (!t || textEntry(t) || (e.button !== undefined && e.button !== 0)) return;
+  if (t.closest && t.closest(NO_FOCUS)) e.preventDefault();
+}
 
 function restore(host) {
   let min = false;
@@ -386,6 +405,7 @@ function panel(host) {
       'aria-label': lang,
       'data-section': 'panel',
       'data-folded': min ? 'yes' : 'no',
+      onMouseDown: noFocus,
       style: min
         ? { ...PANEL, width: stripW(host), padding: '6px 4px', alignItems: 'center' }
         : { ...PANEL, width: WIDTH, padding: 8 },
@@ -415,4 +435,4 @@ function panel(host) {
   return el;
 }
 
-export const EditPanel = { panel, pad, restore, fold, isCoarse, WIDTH, STRIP, MAIN_MIN };
+export const EditPanel = { panel, pad, restore, fold, isCoarse, textEntry, noFocus, WIDTH, STRIP, MAIN_MIN };

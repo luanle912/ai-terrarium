@@ -129,6 +129,7 @@ const box = (kids, kind, role = 'dialog', width = 340) =>
       role,
       'data-section': 'dialog',
       'data-dialog': kind,
+      onMouseDown: EditPanel.noFocus,
       style: {
         ...PANEL,
         zIndex: 101,
