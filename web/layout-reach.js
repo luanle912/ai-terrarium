@@ -22,16 +22,21 @@
 //   LayoutReach.seeds(built)            the cells the flood starts on: the landing, the doors' inner cells, the stairs
 //   LayoutReach.cached(built)           of(built), once per build (kept weakly): the editor's check of the next edit
 //                                       and the ghost compare with it
-//   LayoutReach.ghost(built, it, def)   [[x, y]] what a new piece `it` would cut, as check() after its build would
-//                                       say reach.cut (GĐ4a fix wave, G9: the ghost was green, the click refused): a
-//                                       target reached on the build and not with the piece's solid cells taken ('#'
-//                                       and the holes of its box, as the build blocks them), and the piece's own seats
-//                                       no one reaches; [] for a piece that blocks nothing and has no seat (no flood).
-//                                       One flood per call: the ghost asks it when the hovered cell changes, never per
-//                                       mouse move
+//   LayoutReach.ghost(built, it, def, ids)  [[x, y]] what a new piece `it` would cut, as check() after its build
+//                                       would say reach.cut (GĐ4a fix wave, G9: the ghost was green, the click
+//                                       refused): a target reached on the build and not with the piece's solid cells
+//                                       taken ('#' and the holes of its box, as the build blocks them; a lake's water
+//                                       but its bathing cells, a mountain's rock, pool and shadow but its walkable
+//                                       cells), and the piece's own seats no one reaches; [] for a piece that blocks
+//                                       nothing and has no seat (no flood). ids (GĐ4b Task 4, G9 for a move): the
+//                                       items being moved (it.id and what rides it): their solid cells where they
+//                                       stand now are free first (a cell nothing else takes, on a floor or the land),
+//                                       and their own targets (a moved desk's seats) are not compared. One flood per
+//                                       call: the ghost asks it when the hovered cell changes, never per mouse move
 import { BuildGrid } from './build-grid.js';
 import { Catalog } from './catalog.js';
 import { BuildSpots } from './build-spots.js';
+import { SceneryStamp } from './scenery-stamp.js';
 
 const { FLOOR } = BuildGrid;
 const SIDES = [
@@ -58,8 +63,9 @@ function seeds(built) {
 }
 
 // From starts over grid, on from seen (a flood before: every cell in it has been stepped out of already); a cell
-// block marks is never stepped on.
-function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h), block = null) {
+// block marks is never stepped on; one open marks may be stepped onto wherever the edge between lets a step cross
+// (grid.canStep with the cell as its goal: what stood there has gone).
+function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h), block = null, open = null) {
   const { x0, y0, w, idx } = grid,
     queue = new Int32Array(seen.length);
   let head = 0,
@@ -79,7 +85,8 @@ function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h), block = nul
       b[0] = a[0] + SIDES[s][0];
       b[1] = a[1] + SIDES[s][1];
       const j = idx(b[0], b[1]);
-      if (j < 0 || seen[j] || (block && block[j]) || !grid.canStep(a, b)) continue;
+      if (j < 0 || seen[j] || (block && block[j])) continue;
+      if (!grid.canStep(a, b) && !(open && open[j] && grid.canStep(a, b, b))) continue;
       seen[j] = 1;
       queue[tail++] = j;
     }
@@ -161,11 +168,11 @@ function doorTargets(built, seen) {
   return out;
 }
 
-function of(built, block = null) {
+function of(built, block = null, open = null) {
   const g = built.grid,
-    seen = flood(g, [landingOf(built), ...stairCells(built)], undefined, block),
+    seen = flood(g, [landingOf(built), ...stairCells(built)], undefined, block, open),
     doors = doorTargets(built, seen);
-  flood(g, doorCells(built), seen, block);
+  flood(g, doorCells(built), seen, block, open);
   return { seen, targets: targets(built, seen, doors) };
 }
 
@@ -178,37 +185,97 @@ function cached(built) {
   return r;
 }
 // the blocks of web/layout-build.js solidOf: what draws itself (the restroom, the smoking corner, a kennel, the igloo)
-// has its own logic and is left out here, as scenery is
+// has its own logic and is left out here
 const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
-function ghost(built, it, def) {
-  const solid = def.block === 'mask' && def.layer !== 'scenery' && !OWN.has(def.id),
+const NO_CELLS = Object.freeze([]);
+// The cells an item takes from people, relative to its anchor, made once per definition and flip: '#' and the holes of
+// its box (an L's corner, blocked as the build does); a lake's water but its bathing cells; a mountain's rock, pool
+// and shadow but its walkable cells (web/build-grid.js walk).
+const SOLID = new Map();
+function solidOf(def, f) {
+  const k = def.id + (f ? '|1' : '|0');
+  let out = SOLID.get(k);
+  if (out) return out;
+  out = NO_CELLS;
+  const S = def.layer === 'scenery' ? SceneryStamp.of(def.id) : null;
+  if (S && S.kind === 'lake')
+    out = S.cells.filter(([a, b]) => !S.baths.some(([c, d]) => a === c && b === d)).map(q => [q[0], q[1]]);
+  else if (S && S.kind === 'mountain') out = [...S.cells, ...S.pool, ...S.clear].map(q => [q[0], q[1]]);
+  else if (def.block === 'mask' && def.layer !== 'scenery' && !OWN.has(def.id)) {
+    const { w, h, cells } = Catalog.footprint(def, f),
+      inMask = new Uint8Array(w * h);
+    out = [];
+    for (const [dx, dy, ch] of cells) {
+      inMask[dy * w + dx] = 1;
+      if (ch === '#') out.push([dx, dy]);
+    }
+    if (!def.parts && def.holes !== 'front' && Catalog.parts(def, f))
+      for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (!inMask[dy * w + dx]) out.push([dx, dy]);
+  }
+  SOLID.set(k, out);
+  return out;
+}
+const standing = it => !it.hide && !it.at && !it.on && Number.isInteger(it.x) && Number.isInteger(it.y);
+// Into a (over the grid) v more on each solid cell of `it`.
+function solidInto(g, a, it, def, v) {
+  for (const [dx, dy] of solidOf(def, !!it.f)) {
+    const i = g.idx(it.x + dx, it.y + dy);
+    if (i >= 0) a[i] += v;
+  }
+}
+// Per build: how many items take each cell, the land's cells, and a scratch count (zero between calls).
+const TAKEN = new WeakMap();
+function takenOf(built) {
+  let t = TAKEN.get(built);
+  if (t) return t;
+  const g = built.grid,
+    n = new Uint8Array(g.w * g.h),
+    land = new Uint8Array(g.w * g.h);
+  for (const { it, def } of built.items) if (standing(it)) solidInto(g, n, it, def, 1);
+  for (const c of built.island.list) {
+    const i = g.idx(c.x, c.y);
+    if (i >= 0) land[i] = 1;
+  }
+  TAKEN.set(built, (t = { n, land, own: new Uint8Array(g.w * g.h) }));
+  return t;
+}
+// The cells the items ids free where they stand: those no other item takes, on a floor or the land (their own cells
+// only are looked at: no pass over the grid).
+function freed(built, ids) {
+  const g = built.grid,
+    { n, land, own } = takenOf(built),
+    open = new Uint8Array(g.w * g.h),
+    at = [];
+  for (const id of ids) {
+    const p = built.byId.get(id);
+    if (!p || !standing(p.it)) continue;
+    for (const [dx, dy] of solidOf(p.def, !!p.it.f)) {
+      const i = g.idx(p.it.x + dx, p.it.y + dy);
+      if (i >= 0) own[i]++, at.push(i);
+    }
+  }
+  for (const i of at) if (n[i] <= own[i] && (land[i] || (g.flags[i] & FLOOR) !== 0)) open[i] = 1;
+  for (const i of at) own[i] = 0;
+  return open;
+}
+function ghost(built, it, def, ids = null) {
+  const cells = solidOf(def, !!it.f),
     seats = def.seats && def.seats.length ? BuildSpots.seats([{ it, def }]) : [];
-  if (!solid && !seats.length) return [];
+  if (!cells.length && !seats.length) return [];
   const g = built.grid,
     base = cached(built);
   let block = null;
-  if (solid) {
-    const { w, h, cells } = Catalog.footprint(def, it.f),
-      inMask = new Uint8Array(w * h);
+  if (cells.length) {
     block = new Uint8Array(g.w * g.h);
-    for (const [dx, dy, ch] of cells) {
-      inMask[dy * w + dx] = 1;
-      const i = ch === '#' ? g.idx(it.x + dx, it.y + dy) : -1;
-      if (i >= 0) block[i] = 1;
-    }
-    // the holes of its box (an L's corner), blocked as the build does
-    if (!def.parts && def.holes !== 'front' && Catalog.parts(def, it.f))
-      for (let dy = 0; dy < h; dy++)
-        for (let dx = 0; dx < w; dx++) {
-          const i = inMask[dy * w + dx] ? -1 : g.idx(it.x + dx, it.y + dy);
-          if (i >= 0) block[i] = 1;
-        }
+    solidInto(g, block, it, def, 1);
   }
-  const now = block ? of(built, block) : base,
+  const moved = !!ids && ids.length > 0,
+    now = block || moved ? of(built, block, moved ? freed(built, ids) : null) : base,
     out = [];
-  if (block)
+  if (block || moved)
     for (let k = 0; k < now.targets.length; k++)
-      if (base.targets[k].ok && !now.targets[k].ok) out.push(now.targets[k].cell);
+      if (base.targets[k].ok && !now.targets[k].ok && !(moved && ids.includes(now.targets[k].id)))
+        out.push(now.targets[k].cell);
   for (const s of seats) if (!reached(g, now.seen, s.tile)) out.push([s.tile[0], s.tile[1]]);
   return out;
 }

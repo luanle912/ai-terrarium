@@ -98,6 +98,9 @@ const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { renderProps, bakeTools, drawLow } = loadWeb('sky-island')
 const { AssetsStage } = loadWeb('assets-stage')
+const { painter } = loadWeb('island-art')
+const { drawWater, drawLakeDecor } = loadWeb('island-art-lake')
+const { drawMountain, drawPool } = loadWeb('island-art-mountain')
 
 // The default, and one item of each of the kit's kinds no loop of today's page drew (DEFS.kit: drawn by their painters,
 // web/office-draw-paint.js) on free lawn away from the office, with room to move.
@@ -271,6 +274,38 @@ function lowDraw(kind) {
   }
   return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
 }
+// The big scenery (GĐ4b Task 4): a lake or a mountain alone in the middle of the large island (at its tip (+2, +1)
+// would leave the land), drawn into the island's bake by its own functions (renderIsland's: the water, the stepping
+// stones and lotus; the mountain and the pool at its foot) under every look; the layers the water and the pool are
+// painted on (their putImageData, by a hash of their pixels) compared too. Moved, with its shape tile kept (s: the
+// lake's life is worked out there, spec §3.3), the same calls (+16, +24) px along.
+const MIDDLE = { lake: ['scenery.lake.l', -2, -6], mountain: ['scenery.mountain.l', -4, -8] }
+function sceneryDraw(kind) {
+  const [d, x, y] = MIDDLE[kind]
+  const go = (moved, shift) => {
+    const doc = LayoutDefault.blank('l')
+    doc.items.push(moved ? { id: 'sc', d, x: x + 2, y: y + 1, s: [x, y] } : { id: 'sc', d, x, y })
+    const b = LayoutBuild.build(doc, { own: true })
+    assert.deepEqual(b.issues, [], kind + ' built')
+    const ctx = recorder()
+    ctx.origin(...shift)
+    sprites = []
+    for (const env of ENVS) {
+      const { P, C, look } = bakeTools(b.frame, env), pt = painter(ctx, P), I = b.island
+      if (kind === 'lake') {
+        drawWater(pt, P, C, I, b.frame, look.frozen)
+        drawLakeDecor(pt, P, C, I, look.frozen)
+      } else
+        for (const m of I.mountains) {
+          drawMountain(pt, P, C, m, env.snow)
+          drawPool(pt, P, C, m, look.frozen)
+        }
+    }
+    // (the layers' own pixels: where they are stamped is in ops)
+    return { ops: ctx.ops, layers: sprites.map(cv => cv.ctx.ops.filter(o => o.startsWith('putImageData')).join(';')) }
+  }
+  return { want: go(false, [16, 24]), got: go(true, [0, 0]) }
+}
 const DRAW = {
   ...Object.fromEntries(
     Object.keys(LOOPS).map(k => [
@@ -281,6 +316,8 @@ const DRAW = {
   ...Object.fromEntries(['tree', 'bush', 'lamp', 'bench'].map(k => [k, () => propsDraw(k)])),
   rock: () => lowDraw('rock'),
   mushroom: () => lowDraw('mushroom'),
+  lake: () => sceneryDraw('lake'),
+  mountain: () => sceneryDraw('mountain'),
 }
 
 

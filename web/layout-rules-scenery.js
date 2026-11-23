@@ -7,8 +7,9 @@
 //                   general ones, fit.island, fit.ground, fit.overlap, do not apply: its own cells are water or rock),
 //                   false for every other item, whose general rules run after. ctx: web/layout-rules.js's context of
 //                   the build (its grounds, who stands where, the wall edges) with its issue(), edgeCuts() and edge();
-//                   ghost: fits() (the item is the ghost under the mouse, held against every other item but itself),
-//                   else check() (each pair met once: an item against those before it in the build's order)
+//                   ghost: fits() (the item is the ghost under the mouse, held against every other item but itself
+//                   and, moved, what rides it: it.rides, LayoutOps.riders), else check() (each pair met once: an item
+//                   against those before it in the build's order)
 //   LayoutRulesScenery.RULES  { code: cls } the codes below
 // The rules, by code:
 //   reject   scenery.clear  a cell of a lake's, a mountain's or a falls' mask not on the island's land, on another
@@ -151,20 +152,23 @@ const hidden = (s, i) => {
   return null;
 };
 // the entries of list that count against the item: in check() those before it (n), in fits() any but its own (id)
-const counts = (e, me) => (me.ghost ? e.id !== me.id : e.n < me.n);
-const ME = { ghost: false, id: null, n: 0 };
+// and what rides it (skip)
+const counts = (e, me) => (me.ghost ? e.id !== me.id && !me.skip.includes(e.id) : e.n < me.n);
+const NO_SKIP = Object.freeze([]);
+const ME = { ghost: false, id: null, n: 0, skip: NO_SKIP };
+const mine = id => id === ME.id || ME.skip.includes(id);
 
 // Why a cell i of a lake's, mountain's or falls' mask is no place for it ('' for fine); the ids it meets go to with.
 function blocked(c, s, i, kind, with_) {
   if (i < 0 || !s.land[i]) return 'off';
   let bad = '';
   for (const e of c.occ.get(i) || [])
-    if (e.p.it.id !== ME.id && !(kind === 'lake' && e.p.def.id === 'pavilion')) {
+    if (!mine(e.p.it.id) && !(kind === 'lake' && e.p.def.id === 'pavilion')) {
       bad = 'item';
       if (!with_.includes(e.p.it.id)) with_.push(e.p.it.id);
     }
   for (const e of c.flat.get(i) || [])
-    if (e.p.it.id !== ME.id) {
+    if (!mine(e.p.it.id)) {
       bad = 'item';
       if (!with_.includes(e.p.it.id)) with_.push(e.p.it.id);
     }
@@ -193,12 +197,12 @@ function covers(c, s, i, x, y, ids, ds, walk) {
     hit = true;
     if (!ids.includes(id)) ids.push(id), ds.includes(d) || ds.push(d);
   };
-  for (const e of s.mask.get(i) || []) if (e.id !== ME.id && (ME.ghost || e.n < ME.n)) add(e.id, e.d);
-  for (const e of s.falls.get(i) || []) if (e.id !== ME.id) add(e.id, FALLS);
+  for (const e of s.mask.get(i) || []) if (!mine(e.id) && (ME.ghost || e.n < ME.n)) add(e.id, e.d);
+  for (const e of s.falls.get(i) || []) if (!mine(e.id)) add(e.id, FALLS);
   // (a cell people still walk, Q13: the big scenery only)
   if (walk) return hit;
-  for (const e of c.occ.get(i) || []) if (e.p.it.id !== ME.id) add(e.p.it.id, e.p.def.id);
-  for (const e of c.flat.get(i) || []) if (e.p.it.id !== ME.id) add(e.p.it.id, e.p.def.id);
+  for (const e of c.occ.get(i) || []) if (!mine(e.p.it.id)) add(e.p.it.id, e.p.def.id);
+  for (const e of c.flat.get(i) || []) if (!mine(e.p.it.id)) add(e.p.it.id, e.p.def.id);
   if (hit || c.ground[i] === G_FLOOR || s.tiles[i] || s.trail[i] || s.flower[i]) return true;
   return c.edge(x, y, false) || c.edge(x, y, true) || c.edge(x + 1, y, true) || c.edge(x, y + 1, false);
 }
@@ -230,6 +234,7 @@ function check(built, c, it, def, out, ghost = false) {
   ME.ghost = ghost;
   ME.id = id;
   ME.n = ghost ? -1 : (s.rank.get(id) ?? -1);
+  ME.skip = ghost && Array.isArray(it.rides) ? it.rides : NO_SKIP;
   if (kind === 'lake' || kind === 'mountain' || kind === 'falls') {
     if (!it.hide) big(built, c, s, it, def, kind, out, ghost);
     return true;

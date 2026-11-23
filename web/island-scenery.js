@@ -13,8 +13,10 @@
 //   IslandScenery.fallAt(falls, x, y)  whether a fall pours over cell (x, y)
 //   IslandScenery.KEYS  the lists' names
 //   Lake      { id, d, x, y, cells: Set<'x,y'>, baths: [{ x, y }], o: { ducks, fish, weed, lotus }, pavilion, lotus,
-//               duckweed, lanes }   (x, y: the corner of its cells' box, as the item's anchor)
-//   Mountain  { id, d, x, y, cells: Set, peaks, gap | null, pool: { cells: Set, rim }, shadow: Set }
+//               duckweed, lanes, shift? }   (x, y: the corner of its cells' box, as the item's anchor)
+//   Mountain  { id, d, x, y, cells: Set, peaks, gap | null, pool: { cells: Set, rim }, shadow: Set, shift? }
+//   shift     [dx, dy] its shape tile less its anchor (web/scenery-stamp.js; none in lists made from old fields: 0, 0)
+//   IslandScenery.shiftOf(L)  L.shift, else [0, 0]
 //   falls     [{ id, x, y }];  pavilions: [Lake.pavilion = { id, x, y, pillar: { x, y }, path: [{ x, y }] }]
 //   occluded  Set<'x,y'>: the mountains' shadows (SceneryStamp: off people's lawn but for the stamp's walkable cells,
 //             web/build-grid.js; off the dogs' too; nothing stands there); empty in lists made from old fields
@@ -23,6 +25,8 @@
 import { pos } from './island-grid.js';
 
 const KEYS = Object.freeze(['lakes', 'mountains', 'falls', 'pavilions', 'occluded']);
+const NO_SHIFT = Object.freeze([0, 0]);
+const shiftOf = L => (L && L.shift) || NO_SHIFT;
 const IDS = Object.freeze({ lake: 'lake', mountain: 'mountain', falls: 'falls', pavilion: 'pavilion' });
 // a lake's options (spec §2 `o`): all on unless the item says otherwise (phase 4b's Task 6)
 const ON = Object.freeze({ ducks: true, fish: true, weed: true, lotus: true });
@@ -148,4 +152,4 @@ function fallAt(falls, x, y) {
   return false;
 }
 
-export const IslandScenery = { KEYS, IDS, listsOf, attach, of, view, fallAt };
+export const IslandScenery = { shiftOf, KEYS, IDS, listsOf, attach, of, view, fallAt };

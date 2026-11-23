@@ -115,7 +115,8 @@ function lakeWater(pt, P, C, island, lake, frame, frozen) {
 const waters = new WeakMap();
 // A lake's pixels in palette keys, worked out once per lake and frame (only the light changes between bakes).
 function paintWater(P, island, lake) {
-  const { at } = lakeField(island),
+  const [ox, oy] = IslandScenery.shiftOf(lake),
+    { at } = lakeField(island),
     [OX, OY] = P(0, 0, 0),
     tiles = [...lake.cells].map(k => k.split(',').map(Number)),
     sx0 = Math.floor(OX + Math.min(...tiles.map(([x, y]) => x - y - 1)) * 16) - 2,
@@ -146,8 +147,9 @@ function paintWater(P, island, lake) {
         deep[i] = f1;
       } else if (f0 >= WATER_T - RIM_T) {
         kind[i] = 3;
-        const r = Math.floor(y0 * 3);
-        cell[i] = Math.floor(x0 * 3 + (r & 1) * 0.5) * 1009 + r;
+        // (the cobbles laid where its shape tile would put them: a lake moved keeps them, spec §3.3)
+        const r = Math.floor((y0 + oy) * 3);
+        cell[i] = Math.floor((x0 + ox) * 3 + (r & 1) * 0.5) * 1009 + r;
       }
     }
   // the cobbles' side: two pixels under a cobble on the lawn
@@ -185,25 +187,33 @@ export function drawLakeDecor(pt, P, C, island, frozen) {
   const lakes = IslandScenery.of(island).lakes;
   for (let i = 0; i < lakes.length; i++) lakeDecor(pt, P, C, lakes[i], frozen);
 }
+// What it hashes, it hashes where its shape tile would put it (shift: a lake moved keeps its picture, spec §3.3).
 function lakeDecor(pt, P, C, lake, frozen) {
-  const pav = lake.pavilion;
+  const pav = lake.pavilion,
+    [ox, oy] = IslandScenery.shiftOf(lake),
+    px = (ox - oy) * 16,
+    py = (ox + oy) * 8;
   if (pav)
     for (const s of pav.path) {
-      const [x, y] = P(s.x + 0.4 + 0.2 * hash(s.x, s.y, 82), s.y + 0.4 + 0.2 * hash(s.x, s.y, 83), WATER_Z),
-        w = 5 + hash(s.x, s.y, 84) * 1.5;
+      const hx = s.x + ox,
+        hy = s.y + oy,
+        [x, y] = P(s.x + 0.4 + 0.2 * hash(hx, hy, 82), s.y + 0.4 + 0.2 * hash(hx, hy, 83), WATER_Z),
+        w = 5 + hash(hx, hy, 84) * 1.5;
       blob(pt, x, y + 1, [[0, 0, w, w * 0.5]], () => C('#7e776c', 0.3), C(OUTLINE));
       blob(pt, x, y - 1, [[0, 0, w, w * 0.5]], lit3(C('#dcd6ca', 0.85), C('#c4bdb0', 0.85), C('#aaa397', 0.6)));
     }
   for (const l of frozen ? NONE : lake.lotus) {
-    const n = 2 + (hash(l.x, l.y, 85) > 0.5 ? 1 : 0),
+    const hx = l.x + ox,
+      hy = l.y + oy,
+      n = 2 + (hash(hx, hy, 85) > 0.5 ? 1 : 0),
       pads = [];
     for (let i = 0; i < n; i++) {
-      const [x, y] = P(l.x + 0.2 + 0.6 * hash(l.x, l.y, 86 + i), l.y + 0.2 + 0.6 * hash(l.x, l.y, 90 + i), WATER_Z);
-      pads.push([Math.round(x), Math.round(y), 3 + hash(l.x + i, l.y, 94) * 1.5]);
+      const [x, y] = P(l.x + 0.2 + 0.6 * hash(hx, hy, 86 + i), l.y + 0.2 + 0.6 * hash(hx, hy, 90 + i), WATER_Z);
+      pads.push([Math.round(x), Math.round(y), 3 + hash(hx + i, hy, 94) * 1.5]);
     }
     pads.sort((a, b) => a[1] - b[1]);
     for (const [x, y, r] of pads) {
-      const notch = hash(x, y, 95) > 0.5 ? 1 : -1;
+      const notch = hash(x + px, y + py, 95) > 0.5 ? 1 : -1;
       blob(
         pt,
         x,

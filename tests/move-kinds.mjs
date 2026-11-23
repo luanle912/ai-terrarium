@@ -13,8 +13,10 @@ export const FAILS = {}
 // prettier-ignore
 // kit since GĐ2 Task 6 (fix round 1): the furniture kit's pieces the game never stood anywhere and the new tables,
 // drawn by their painters (web/office-draw-paint.js); the move test places one of each on the lawn.
+// lake, mountain since GĐ4b Task 4: drawn from their stamps (web/scenery-stamp.js) wherever their item stands, the
+// lake's life from its shape tile s; the move test moves one alone in the middle of the large island.
 export const MOVABLE = ['desk', 'pot', 'shelf', 'pantry', 'kennel', 'kit', 'smoking', 'igloo', 'tree', 'bush', 'lamp',
-  'bench', 'rock', 'mushroom']
+  'bench', 'rock', 'mushroom', 'lake', 'mountain']
 // Each kind's definitions (the pantry's: every pantry.<name>).
 export const DEFS = {
   desk: ['desk'],
@@ -28,6 +30,8 @@ export const DEFS = {
   bush: ['bush'],
   rock: ['rock'],
   mushroom: ['mushroom'],
+  lake: ['scenery.lake.l'],
+  mountain: ['scenery.mountain.l'],
   smoking: ['block.smoking'],
   igloo: ['igloo'],
   kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',

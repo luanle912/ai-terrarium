@@ -21,6 +21,9 @@
 //     else [it.x, it.y]). The pavilion's pillar is its item's cell, its stones stonesOf (none when they find no line:
 //     the rules refuse that pavilion). The last 16 asked are kept (the oldest goes).
 //   SceneryStamp.mountainAt(p)  -> Mountain (web/island-scenery.js) with its shadow, frozen
+//   A Lake's and a Mountain's shift [dx, dy]: its shape tile less its anchor (it.s), whole cells; left out when 0, 0.
+//   What their pictures hash by their cells or pixels is hashed where the shape tile would put it (spec §3.3), so one
+//   moved with its s kept draws the same picture (web/island-art-lake.js, web/island-art-mountain.js; GĐ4b Task 4)
 //   SceneryStamp.stoneH(M, x, y)  the height (px) of a Mountain M's stone over point (x, y): each cone as if it rose
 //                                 straight from its foot to its tip, and the rock of the gap its falls pour from
 //   SceneryStamp.shadowOf(M, row = 8)  the cells (Set 'x,y') behind M's cells that its stone hides: up to as many
@@ -126,6 +129,8 @@ function of(defId) {
 }
 
 const itemOf = q => (q ? q.it || q : null);
+// { shift } of a shape tile s away from the anchor x, y; {} at it
+const shiftOf = (s, x, y) => (s[0] !== x || s[1] !== y ? { shift: [s[0] - x, s[1] - y] } : {});
 const cellSet = (list, x, y) => {
   const out = new Set();
   for (const [a, b] of list) out.add(key(a + x, b + y));
@@ -171,6 +176,7 @@ function lakeAt(p, { pavilion = null, falls = null, chair = null, seed = null } 
     d: def.id,
     x,
     y,
+    ...shiftOf(s, x, y),
     cells,
     baths,
     o,
@@ -189,12 +195,14 @@ function mountainAt(p) {
     S = of(def.id);
   if (!S || S.kind !== 'mountain') throw new Error(`SceneryStamp: ${def.id} is no mountain`);
   const { x, y } = it,
-    g = S.gap;
+    g = S.gap,
+    s = it.s || [x, y];
   return IslandLand.freeze({
     id: it.id,
     d: def.id,
     x,
     y,
+    ...shiftOf(s, x, y),
     cells: cellSet(S.cells, x, y),
     peaks: S.peaks.map(q => ({ x: q.dx + x, y: q.dy + y, h: q.h, R: q.R, main: q.main })),
     gap: g ? { x: g.dx + x, y: g.dy + y, z: g.z, w: g.w } : null,

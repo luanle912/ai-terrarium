@@ -24,7 +24,10 @@
 //                     def.height; widened by def.overhang columns; a wall piece's and a pendant's as boxOf below says)
 //                     holds the point (C27: a piece on a counter or a pendant found there yields to a host whose
 //                     front, its south or east face, the point is on: hostFront); then what the bake draws under
-//                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first. Only what
+//                     them all (flat and low items: rugs, rocks, mushrooms), last in the document first; then the big
+//                     scenery by the cell under the point (on the lawn), as low items are (GĐ4b Task 4): a falls, a
+//                     fishing chair, then a lake's or a mountain's mask, then a mountain's shadow (its picture stands
+//                     over it), the first of these the cell holds. Only what
 //                     the editor may move (or an event's piece) is picked: a click on the stairs, a window or the
 //                     restroom falls through to the movable item behind it. A box's
 //                     screen shape is the convex hull of the footprint raised by its height: the point is in it when
@@ -34,7 +37,8 @@
 //   pickAny(built, view, sx, sy)   the same over every item, the fixed ones too: what the pointer is on when pickItem
 //                     finds nothing (the "can't move" hint)
 //   box(built, id, out)  out (7 numbers: x0, y0, x1, y1, z0, h, overhang) the box the item is picked by (an item
-//                     drawn as parts: the box of all of them), or null when it has none (hidden, scenery, a blocker)
+//                     drawn as parts: the box of all of them; a lake or a mountain: its mask's box, its height up),
+//                     or null when it has none (hidden, a blocker)
 //   pickSlot(built, view, sx, sy, d, self)  { host, slot, ... } | null: where a counter-top piece of definition d
 //                     (layer 'top') goes under the point: the nearest free slot (none holds it but `self`, the piece
 //                     being dragged) of the front-most host (an item with a surface) whose pick box holds the point,
@@ -47,6 +51,7 @@
 //                     surface.z), by the piece holding it (id) or null
 import { Catalog } from './catalog.js';
 import { LayoutSlots } from './layout-slots.js';
+import { SceneryStamp } from './scenery-stamp.js';
 
 const TW = 16,
   TH = 8,
@@ -262,9 +267,52 @@ function makePick(built) {
     boxOf(U, i * STRIDE, { x0: p.it.x, y0: p.it.y, x1: p.it.x + w, y1: p.it.y + h }, p, raised, FZ);
     at.set(p.it.id, [U, i * STRIDE]);
   });
-  c = { B, U, under, at };
+  c = { B, U, under, at, ...sceneryOf(built, at) };
   PICK.set(built, c);
   return c;
+}
+// The big scenery by cell (GĐ4b Task 4): over the build's grid, the item each cell picks (index + 1 into ids, 0 none):
+// top any, topM the first movable; ranked falls, a fishing chair (not hidden), a lake's or mountain's mask, a
+// mountain's shadow. A lake's and a mountain's box goes into at (its mask's box, its definition's height).
+const RANK = { falls: 0, chair: 1, mask: 2, shadow: 3 };
+function sceneryOf(built, at) {
+  const g = built.grid,
+    ids = [],
+    fixed = [],
+    N = g ? g.w * g.h : 0,
+    rank = new Uint8Array(N).fill(255),
+    rankM = new Uint8Array(N).fill(255),
+    top = new Int32Array(N),
+    topM = new Int32Array(N);
+  if (!g) return { SC: { ids, top, topM } };
+  const put = (x, y, n, r) => {
+    const i = g.idx(x, y);
+    if (i < 0) return;
+    if (r < rank[i]) (rank[i] = r), (top[i] = n);
+    if (!fixed[n - 1] && r < rankM[i]) (rankM[i] = r), (topM[i] = n);
+  };
+  for (const { it, def } of built.items) {
+    if (it.hide || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) continue;
+    const S = def.layer === 'scenery' ? SceneryStamp.of(def.id) : null,
+      falls = def.id === 'scenery.falls',
+      chair = def.id === 'fishing-chair';
+    if (!falls && !chair && !(S && (S.kind === 'lake' || S.kind === 'mountain'))) continue;
+    ids.push(it.id);
+    fixed.push(fixedOf(def) === 1);
+    const n = ids.length;
+    if (falls || chair) {
+      put(it.x, it.y, n, falls ? RANK.falls : RANK.chair);
+      continue;
+    }
+    const cells = S.kind === 'lake' ? S.cells : [...S.cells, ...S.pool];
+    for (const [dx, dy] of cells) put(it.x + dx, it.y + dy, n, RANK.mask);
+    if (S.kind === 'mountain') for (const [dx, dy] of S.shadow) put(it.x + dx, it.y + dy, n, RANK.shadow);
+    // its box: the mask's, from the lawn up its height
+    const o = new Float64Array(STRIDE);
+    o.set([it.x, it.y, it.x + S.w, it.y + S.h, 0, def.height || 0, 0, fixedOf(def)]);
+    at.set(it.id, [o, 0]);
+  }
+  return { SC: { ids, top, topM } };
 }
 
 // Is the scene point (px, py) inside the box [x0, x1) x [y0, y1) raised from z0 to z0 + h, over columns widened by
@@ -337,7 +385,14 @@ function pick(built, view, sx, sy, any) {
     const o = i * STRIDE;
     if ((any || !U[o + 7]) && inBox(px, py, OX, OY, U, o)) return under[i].it.id;
   }
-  return null;
+  // the big scenery: by the lawn's cell under the point
+  const { SC } = pickOf(built);
+  if (!SC.ids.length) return null;
+  const u = (px - OX) / TW,
+    v = (py - OY) / TH,
+    j = built.grid.idx(Math.floor((u + v) / 2), Math.floor((v - u) / 2)),
+    n = j < 0 ? 0 : any ? SC.top[j] : SC.topM[j];
+  return n ? SC.ids[n - 1] : null;
 }
 const pickItem = (built, view, sx, sy) => pick(built, view, sx, sy, false);
 const pickAny = (built, view, sx, sy) => pick(built, view, sx, sy, true);

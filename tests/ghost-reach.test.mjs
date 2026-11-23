@@ -106,3 +106,42 @@ test('the ghost\'s flood is cheap: a desk on town(\'l\') at most 0.3 ms, every c
   assert.equal(limited, 0, 'no call stopped at a limit')
   assert.equal(floods, calls, 'each call flooded')
 })
+
+// GĐ4b Task 4 (G9 for a move): fits() for a piece being moved (cand.id, with what rides it, cand.rides) floods too,
+// the piece off its old cells first and its own old targets not compared (tests/scenery-edit.test.mjs drags desks
+// across a room's only way in, and over their own old cells)
+test('a moved piece asks the flood once, off its old cells: the default\'s desk where it stands is green', () => {
+    const B = LayoutBuild.build(LayoutDefault.make())
+    let n = 0
+    const of = LayoutReach.ghost
+    LayoutReach.ghost = (...a) => (n++, of(...a))
+    try {
+      const d0 = B.byId.get('desk.0').it
+      assert.deepEqual(LayoutRules.fits(B, { id: 'desk.0', d: 'desk', x: d0.x, y: d0.y, f: 0 }), [])
+      assert.equal(n, 1, 'one flood')
+      // (asked as fits asks it: its own cells free first)
+      const it = { id: 'desk.0', d: 'desk', x: d0.x, y: d0.y, f: 0 }
+      assert.deepEqual(of(B, it, B.byId.get('desk.0').def, ['desk.0']), [])
+    } finally {
+      LayoutReach.ghost = of
+    }
+})
+
+test('the ghost\'s flood for a moved desk on town(\'l\') at most 0.3 ms, every call a flood (median of nine)', t => {
+  const T = town('l'), B = LayoutBuild.build(T, { own: true })
+  const desk = T.items.find(it => it.d === 'desk' && !it.on)
+  let floods = 0, calls = 0
+  const of = LayoutReach.ghost
+  LayoutReach.ghost = (...a) => (floods++, of(...a))
+  try {
+    const c = steady(timed(() => {
+      calls++
+      LayoutRules.fits(B, { id: desk.id, d: 'desk', x: desk.x, y: desk.y, f: desk.f || 0 })
+    }), 0.3)
+    t.diagnostic(c.said)
+    assert.ok(c.ok, c.said)
+  } finally {
+    LayoutReach.ghost = of
+  }
+  assert.equal(floods, calls, 'each call flooded')
+})

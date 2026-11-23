@@ -180,13 +180,20 @@ test('a click on the stairs picks them; the clock and the board on the walls are
     }
 })
 
-test('box: the box an item is picked by, none for scenery or a blocker', () => {
+test('box: the box an item is picked by; a lake\'s and a mountain\'s their mask\'s, none for the falls or a blocker',
+  () => {
   const out = new Float64Array(7)
   assert.ok(EditPick.box(built, 'desk.0', out))
   const { it, def } = built.byId.get('desk.0')
   assert.equal(out[0], it.x + (it.nudge ? it.nudge[0] : 0))
   assert.equal(out[5], def.height)
-  for (const p of built.items.filter(q => q.def.layer === 'scenery' || q.def.id === 'blocker'))
+  // (GĐ4b Task 4: the lake and the mountain are picked by their masks, their box the mask's, up their height)
+  for (const id of ['lake', 'mountain']) {
+    const p = built.byId.get(id)
+    assert.ok(EditPick.box(built, id, out), id)
+    assert.deepEqual([...out], [p.it.x, p.it.y, p.it.x + p.def.size[0], p.it.y + p.def.size[1], 0, p.def.height, 0], id)
+  }
+  for (const p of built.items.filter(q => q.def.id === 'scenery.falls' || q.def.id === 'blocker'))
     assert.equal(EditPick.box(built, p.it.id, out), null, p.it.id)
 })
 
@@ -355,3 +362,27 @@ test('C27: a point on the front of a counter or a desk picks it, not the piece o
   }
   assert.ok(n > hosts.length * 60 * 0.85, `${n} of ${hosts.length * 60} on the host itself`)
 })
+
+// GĐ4b Task 4: the big scenery is picked by its masks, as low items are: the water picks the lake, the rock the
+// mountain; what stands on the lake (its falls, its pavilion) first, never the lake under them. On town('l').
+test('the big scenery by its masks: a lake by its water, a mountain by its rock and shadow; the falls before the lake',
+  () => {
+    const T = LayoutBuild.build(town('l'), { own: true })
+    const { OX, OY, LW, LH } = T.frame
+    const view = { k: 1.5, OX, OY, LW, LH, cam: { z: 2, tx: -100, ty: 30 }, rect: { left: 0, top: 0, width: LW * 1.5 } }
+    const at = (x, y) => EditPick.tileToScreen(x + 0.5, y + 0.5, 0, view)
+    const L = T.island.lakes[0], M = T.island.mountains[0]
+    const water = [...L.cells].map(k => k.split(',').map(Number)).find(([x, y]) =>
+      T.island.falls.every(f => Math.abs(f.x - x) + Math.abs(f.y - y) > 3) &&
+      (!L.pavilion || Math.abs(L.pavilion.pillar.x - x) + Math.abs(L.pavilion.pillar.y - y) > 4))
+    assert.equal(EditPick.pickItem(T, view, ...at(...water)), L.id)
+    const rock = [...M.cells][0].split(',').map(Number)
+    assert.equal(EditPick.pickItem(T, view, ...at(...rock)), M.id)
+    for (const f of T.island.falls) {
+      // fixed (until GĐ4b Task 5): the hint's, and the lake is not picked through it
+      assert.equal(EditPick.pickAny(T, view, ...at(f.x, f.y)), f.id)
+    }
+    const out = new Float64Array(7)
+    assert.ok(EditPick.box(T, L.id, out))
+    assert.deepEqual([out[0], out[1]], [L.x, L.y])
+  })

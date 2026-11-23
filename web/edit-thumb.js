@@ -16,6 +16,8 @@
 //                     (def, flip, rk, light step, look): made once, never per pointer move (GĐ3 Task 15b review I2)
 // The box round the art: its footprint and its height, or the top of where it hangs (def.mount) when higher (the
 // clock: hung 33 to 51 px up, 18 high).
+// A lake's or a mountain's card is its definition's picture (web/scenery-ghost.js: its stamp on a small land, the
+// bake's own drawing), made once per light and scale, scaled to fit the card.
 // The church is drawn by its one painter (web/item-paint-church.js, C8), as /assets draws it: dressed while the look
 // has the cathedral. Every picture is painted with the default island the scene (SceneLayout.withBuilt of
 // defaultBuilt, as /assets's scene is): the painters of today's pieces (the restroom, the smoking corner, the kennels,
@@ -29,6 +31,7 @@ import { painted } from './office-draw-paint.js';
 import { DOG_HOUSES, P, SMOKE, THEMES, WC } from './office-scene.js';
 import { officeG } from './office-util.js';
 import { SceneLayout } from './scene-layout.js';
+import { SceneryGhost } from './scenery-ghost.js';
 
 const W = 64,
   H = 44;
@@ -110,8 +113,23 @@ function tightOf(def) {
     y1 = w * 8 - lo + 3;
   return mountSide(def.id) === 'w' ? [-w * 16 - 2, 2, y0, y1] : [-2, w * 16 + 2, y0, y1];
 }
+// a lake's or a mountain's picture (SceneryGhost.sprite at the card's scale) fitted to the card
+function sceneryCard(host, def, k) {
+  const env = host.env || {},
+    spr = SceneryGhost.sprite(def, { df: 1, season: env.season, snow: 0 }, k);
+  if (!spr) return null;
+  const cv = document.createElement('canvas');
+  cv.width = W * k;
+  cv.height = H * k;
+  const ctx = cv.getContext('2d'),
+    sc = Math.min(W / spr.w, H / spr.h) * k;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spr.cv, (W * k - spr.w * sc) / 2, (H * k - spr.h * sc) / 2, spr.w * sc, spr.h * sc);
+  return cv.toDataURL();
+}
 // scaled to fit the card
 function paint(host, def, s, c, k) {
+  if (SceneryGhost.has(def)) return sceneryCard(host, def, k);
   const it = { id: '', d: def.id, x: 0, y: 0 };
   if (s) it.s = s;
   if (c && c.length) it.c = c;

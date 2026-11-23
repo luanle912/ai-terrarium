@@ -15,11 +15,14 @@
 //   the grid       a line round every island cell (on the floor's top where raised), when state.view.grid: baked
 //                  once per island, rk and light into a canvas of its own, stamped with one drawImage; white by
 //                  night, dark by day (view.day, the bake's light step, at 5 of 10 or more)
-//   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not, outlined
+//   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not, outlined; a
+//                  mountain's shadow (where nothing may stand) dashed round each cell
 //   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), tinted
 //                  over its own pixels (green a little, red strongly: a red ghost reads as red), at 60%:
 //                  the piece being placed, or the items being moved at the drag's cell (a block that draws the
-//                  scene's own one, on an island with none: its picture made once, EditThumb.sprite, stamped). The
+//                  scene's own one, on an island with none: its picture made once, EditThumb.sprite, stamped; a lake
+//                  or a mountain: its definition's picture, made once per look and scale, SceneryGhost.sprite,
+//                  stamped, so no water is painted as the pointer moves; what rides a moved lake goes with it). The
 //                  ghost is painted whole,
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
@@ -45,6 +48,8 @@ import { EditPick } from './edit-pick.js';
 import { EditOverlayShell } from './edit-overlay-shell.js';
 import { painted } from './office-draw-paint.js';
 import { EditThumb } from './edit-thumb.js';
+import { SceneryGhost } from './scenery-ghost.js';
+import { SceneryStamp } from './scenery-stamp.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
 
@@ -99,6 +104,25 @@ function feet(def, f) {
   let a = FEET.get(def);
   if (!a) FEET.set(def, (a = [null, null]));
   return a[f ? 1 : 0] || (a[f ? 1 : 0] = Catalog.footprint(def, !!f).cells);
+}
+
+// A lake's or a mountain's ghost: its definition's picture (SceneryGhost.sprite, made once per look and scale)
+// stamped with its anchor at (x, y); its shadow's cells (a mountain's) into shade.
+function sceneryGhost(def, x, y, v, shade) {
+  const host = v && v.host,
+    th = host && host.theme,
+    look = {
+      df: th && th._day != null ? th._day : 1,
+      season: host && host.env ? host.env.season : undefined,
+      snow: (host && host.snowShown) || 0,
+    },
+    spr = host ? SceneryGhost.sprite(def, look, v.rk) : null,
+    S = SceneryStamp.of(def.id);
+  if (S && S.kind === 'mountain') for (const [dx, dy] of S.clear) shade.push(x + dx, y + dy);
+  if (!spr) return null;
+  const ox = (x - y) * TW,
+    oy = (x + y) * TH;
+  return { draw: G => G.ctx.drawImage(spr.cv, G.OX0 + ox + spr.x0, G.OY0 + oy + spr.y0, spr.w, spr.h) };
 }
 
 // A drag's ids as a set, once per drag (its ids are the same array from the press to the drop).
@@ -173,6 +197,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     if (ghost && ghost.built === st.built && ghost.at === at && ghost.v === v) return ghost;
     const list = [],
       cells = [],
+      shade = [],
       { built } = st;
     if (p || g.top) {
       // the piece being placed; a counter-top one in the slot under the pointer (on its host's top), else red where
@@ -182,7 +207,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         src = g ? built.byId.get(g.ids[0]) : null,
         f = p ? p.f : src && src.it.f,
         c = p ? p.c : src && src.it.c;
-      if (def) {
+      if (def && SceneryGhost.has(def)) {
+        list.push(sceneryGhost(def, at.to.x, at.to.y, v, shade));
+        for (const q of feet(def, 0)) cells.push(at.to.x + q[0], at.to.y + q[1]);
+      } else if (def) {
         const it = { id: '', d, x: at.to.x, y: at.to.y, f, c };
         if (at.at) {
           const x = Math.floor(at.at.ax),
@@ -199,12 +227,18 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     } else {
       const dx = g.to.x - g.from.x,
         dy = g.to.y - g.from.y,
-        ids = idSet(g.ids);
-      // the moved items and the pieces riding them (on), each where it would stand
+        ids = idSet(g.ids),
+        lake = g.rides && g.rides.length ? idSet(g.rides) : null;
+      // the moved items, the pieces riding them (on) and what stands on a moved lake, each where it would stand
       for (const q of built.items) {
         const it = q.it,
-          rides = !!it.on && it.on.some(id => ids.has(id));
+          rides = (!!it.on && it.on.some(id => ids.has(id))) || (!!lake && lake.has(it.id));
         if (it.at || it.hide || (!ids.has(it.id) && !rides)) continue;
+        if (SceneryGhost.has(q.def)) {
+          list.push(sceneryGhost(q.def, it.x + dx, it.y + dy, v, shade));
+          for (const c of feet(q.def, 0)) cells.push(it.x + dx + c[0], it.y + dy + c[1]);
+          continue;
+        }
         const moved = { ...it, x: it.x + dx, y: it.y + dy };
         if (!rides) delete moved.nudge;
         list.push(painted({ it: moved, def: q.def }, built.byId));
@@ -212,7 +246,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         for (const c of feet(q.def, it.f)) cells.push(moved.x + c[0], moved.y + c[1]);
       }
     }
-    return (ghost = { built, at, v, ok: at.ok !== false, list: list.filter(Boolean), cells: Int32Array.from(cells) });
+    return (ghost = {
+      ...{ built, at, v, ok: at.ok !== false, list: list.filter(Boolean) },
+      ...{ cells: Int32Array.from(cells), shade: Int32Array.from(shade) },
+    });
   }
 
   // An item's pick box as a wireframe: its silhouette and the three edges of its front corner (X, Y: the projection,
@@ -307,7 +344,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       const host = v.host,
         th = host.theme;
       (G.th = th), (G.t = v.t || 0), (G.df = th && th._day != null ? th._day : 1), (G.look = host.look);
-      G.cold = false;
+      (G.cold = false), (G.OX0 = OX), (G.OY0 = OY);
       for (const q of gh.list) {
         ctx.save();
         q.draw(G, host);
@@ -336,6 +373,19 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.strokeStyle = gh.ok ? EDGE_OK : EDGE_BAD;
       ctx.lineWidth = 1;
       ctx.stroke();
+      ctx.globalCompositeOperation = 'destination-over';
+    }
+    // a mountain's shadow, dashed: where nothing may stand
+    if (gh && gh.shade.length) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath();
+      const c = gh.shade;
+      for (let i = 0; i < c.length; i += 2) diamond(ctx, OX, OY, c[i], c[i + 1], 0);
+      ctx.setLineDash(DASH);
+      ctx.strokeStyle = gh.ok ? EDGE_OK : EDGE_BAD;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash(SOLID);
       ctx.globalCompositeOperation = 'destination-over';
     }
     if (st.view.grid) {

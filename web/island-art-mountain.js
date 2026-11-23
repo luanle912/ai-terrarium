@@ -4,6 +4,7 @@
 // snowAmount), like the rest of web/island-art.js. The fall from the gap between the peaks into the pool, its foam and
 // rings move in web/island-life.js.
 import { hash, N4, WATER_Z } from './island-land.js';
+import { IslandScenery } from './island-scenery.js';
 import { mix, OUTLINE, paletteLayer, pixelLayer, rgbOf, stamp, STONE } from './island-art.js';
 import { iceC, iceDetail } from './island-art-season.js';
 
@@ -261,7 +262,10 @@ export function drawPool(pt, P, C, m, frozen) {
   }
   // foam where the falls land: a few white flecks along their foot, on the water only
   // (no gap, no falls: no foam)
-  const g = m.gap;
+  // (hashed where its shape tile would put them: a mountain moved keeps its picture, spec §3.3)
+  const g = m.gap,
+    [ox, oy] = IslandScenery.shiftOf(m),
+    px = (ox - oy) * 16;
   if (g) {
     const [fa, fy] = P(g.x - g.w, g.y, WATER_Z),
       [fb] = P(g.x + g.w, g.y, WATER_Z);
@@ -269,7 +273,7 @@ export function drawPool(pt, P, C, m, frozen) {
       for (let d = 1; d <= 3; d++) {
         const x = X - sx0,
           y = Math.round(fy) + d - sy0;
-        if (x >= 0 && x < W && y >= 0 && y < H && kind[y * W + x] === 1 && hash(X, d, 91) < 0.55 - d * 0.12)
+        if (x >= 0 && x < W && y >= 0 && y < H && kind[y * W + x] === 1 && hash(X + px, d, 91) < 0.55 - d * 0.12)
           L.set(x, y, rgb(POOL_C.foam));
       }
   }

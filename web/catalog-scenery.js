@@ -1,7 +1,9 @@
 // The catalogue's scenery: the lake, the mountain and the waterfall at the island's edge, in today's large size
 // ('l'; the small ones are new art for phase 4b). Their masks are today's cells (ISLAND.pond, ISLAND.mountain), from
 // the top-left corner of the cells' bounding box; the lake's life (lotus, duckweed, ducks, the pavilion's stepping
-// stones) and the mountain's own falls and pool belong to them.
+// stones) and the mountain's own falls and pool belong to them. The lake and the mountain move, are placed and are
+// removed in the builder (GĐ4b Task 4: what stands on a lake goes with it, LayoutOps.riders); the falls, still not
+// (Task 5).
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -11,6 +13,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.lake.l',
     max: 1,
+    movable: true,
     size: [14, 13],
     mask: [
       '....s#####....',
@@ -38,6 +41,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.mountain.l',
     max: 1,
+    movable: true,
     size: [13, 14],
     mask: [
       '###########..',

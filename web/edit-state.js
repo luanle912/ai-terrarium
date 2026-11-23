@@ -9,14 +9,16 @@
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
 //   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
-//   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'size' | 'cancel',
+//   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'cancel',
 //   confirmSize, view: { grid, light, hideWalls, multi? }, dirty,
 //   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
 //   fits }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
 //   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
-//   ids the selection it adds to (Shift), else []; at a slot (EditPick.pickSlot's record { host, slot, ... }) where
+//   ids the selection it adds to (Shift), else []; a move drag's rides what stands on a lake of ids and goes with it
+//   (LayoutOps.riders, worked out at the press: its ghost, its overlaps left out, its old cells free for the flood);
+//   at a slot (EditPick.pickSlot's record { host, slot, ... }) where
 //   a counter-top piece (layer 'top') goes: the one being placed, or the one being dragged (drag.top, its d)
 // Actions ({ type, ... }):
 //   move { tile, id, lock, slot }  the pointer: hover; while dragging an item `to` and ok/why by fits (no build); in
@@ -95,20 +97,30 @@ const itemOf = (s, id) => {
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
 // A piece on a counter in a group without all its hosts: the drop is refused (LayoutOps top.alone): the ghost red.
 const ALONE = Object.freeze({ code: 'top.alone', cls: 'reject', id: null, key: 'rules.top.alone' });
-function moveFits(s, ids, dx, dy) {
+function moveFits(s, ids, dx, dy, rides = NONE) {
   for (const id of ids) {
     const it = itemOf(s, id);
     if (it && Array.isArray(it.on) && !it.on.every(h => ids.includes(h))) return ALONE;
   }
+  const group = rides.length ? [...ids, ...rides] : ids;
   for (const id of ids) {
     const it = itemOf(s, id),
       def = it && Catalog.get(it.d);
     if (!it || !def || it.at || def.layer === 'top') continue;
     const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 };
-    const why = firstReject(s.fits(s.built, cand), ids);
+    if (rides.length) cand.rides = rides;
+    const why = firstReject(s.fits(s.built, cand), group);
     if (why) return why;
   }
   return null;
+}
+const NONE = Object.freeze([]);
+// what rides the lakes of ids (LayoutOps.riders), [] for none: once per press
+function ridesOf(doc, ids) {
+  let out = NONE;
+  for (const id of ids)
+    for (const r of LayoutOps.riders(doc, id)) if (!ids.includes(r) && !out.includes(r)) out = [...out, r];
+  return out;
 }
 // What a counter-top piece off every free slot says (the rules' own code: "needs a free spot on a counter").
 const SURFACE = Object.freeze({ code: 'fit.surface', cls: 'reject', id: null, key: 'rules.fit.surface' });
@@ -170,7 +182,7 @@ function down(s, { tile, id, shift: held }) {
   if (id) {
     const sel = s.sel.includes(id) ? s.sel : [id],
       d = sel.length === 1 ? itemOf(s, id)?.d : null,
-      drag = { kind: 'move', from: tile, to: tile, ids: sel, ok: true, why: null };
+      drag = { kind: 'move', from: tile, to: tile, ids: sel, ok: true, why: null, rides: ridesOf(s.draft, sel) };
     // a counter-top piece alone goes from slot to slot: where it is until the pointer finds another
     if (d && isTop(d)) Object.assign(drag, { top: true, d, at: null });
     return { ...s, sel, status: null, drag };
@@ -193,7 +205,7 @@ function move(s, { tile, id = null, lock = null, slot = null }) {
   }
   if (g && !sameTile(g.to, tile)) {
     if (g.kind === 'box') return { ...s, hover, drag: { ...g, to: tile } };
-    const why = moveFits(s, g.ids, tile.x - g.from.x, tile.y - g.from.y);
+    const why = moveFits(s, g.ids, tile.x - g.from.x, tile.y - g.from.y, g.rides);
     return { ...s, hover, drag: { ...g, to: tile, ok: !why, why } };
   }
   if (!g && s.tool === 'place' && (!sameTile(s.placing.to, tile) || (isTop(s.placing.d) && s.placing.at !== slot)))

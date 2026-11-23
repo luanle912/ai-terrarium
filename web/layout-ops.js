@@ -9,24 +9,30 @@
 //                     holds (left out: the first free one); no host -> top.host, no free slot -> top.full. LayoutBuild
 //                     stands it there (on + slot, no x, y: web/layout-slots.js). An event's piece only on its fixed
 //                     cell (LayoutDefault.eventItems) unless it is movable (the big tree: GĐ3 Task 12).
-//   moveItems(doc, ids, dx, dy)   doc: the items dx, dy cells along, the pieces on their tops with them. The first move
-//                     drops nudge (today's offset off the grid) and keeps the shape: s = the cell it left, unless s
-//                     is set; holiday stays. A top piece keeps its place on its host: one in a slot (on + slot) is
-//                     left as it is (it stands where its host's slot goes); one of the default's (x, y + nudge) goes
-//                     x, y along too, its nudge less the host's (on[0]) dropped one, whole cells carried into x, y;
-//                     never slot or s. By cells it moves only with all its hosts (top.alone; alone: moveOn).
+//   riders(doc, id)               [ids]: what stands on the lake id and goes with it (GĐ4b Q6): the pavilions whose
+//                     pillar is on its water, the falls on its water, and the fishing chairs whose +x cell (the side
+//                     they face) is its water and which touch no other lake's water; [] for anything not a lake
+//   moveItems(doc, ids, dx, dy)   doc: the items dx, dy cells along, the pieces on their tops with them, and what rides
+//                     each lake among them (riders: one command, one undo; not themselves checked as movable). The
+//                     first move drops nudge (today's offset off the grid) and keeps the shape: s = the cell it left,
+//                     unless s is set; holiday stays. A top piece keeps its place on its host: one in a slot (on +
+//                     slot) is left as it is (it stands where its host's slot goes); one of the default's (x, y +
+//                     nudge) goes x, y along too, its nudge less the host's (on[0]) dropped one, whole cells carried
+//                     into x, y; never slot or s. By cells it moves only with all its hosts (top.alone; alone: moveOn).
 //   moveOn(doc, id, host, slot)   doc: the top piece id into a slot of host (another host, or another slot of its
 //                     own): on [host] + slot, x, y and nudge dropped (the default's piece leaves today's place);
 //                     slot left out: the first free one; top.host when host has no top, top.full when the slot is
 //                     held (by another piece)
 //   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc
-//   removeItems(doc, ids)         doc: the items and every piece standing on one of them; a door's opening becomes
-//                     a plain wall again, joined to its neighbours of the same k, st, c (LayoutOpsShell.shutDoors)
-//   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given) with d, f, c and s (set to
-//                     the source's anchor when it had none, so the copy keeps the source's shape), never holiday,
-//                     nudge or hide; the pieces on a copied host are copied onto the copy, at their place on it (as a
-//                     move puts them); a top piece selected without its host is copied into a free slot of the same
-//                     host (on[0]), top.full when it has none; ids are the selected items' copies, in order
+//   removeItems(doc, ids)         doc: the items, every piece standing on one of them and what rides each lake among
+//                     them (riders); a door's opening becomes a plain wall again, joined to its neighbours of the
+//                     same k, st, c (LayoutOpsShell.shutDoors)
+//   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given; a lake's copy alone, its
+//                     riders not copied, Q6) with d, f, c and s (set to the source's anchor when it had none, so the
+//                     copy keeps the source's shape), never holiday, nudge or hide; the pieces on a copied host are
+//                     copied onto the copy, at their place on it (as a move puts them); a top piece selected without
+//                     its host is copied into a free slot of the same host (on[0]), top.full when it has none; ids
+//                     are the selected items' copies, in order
 //   setItem(doc, id, patch)       doc: patch sets f, c or s only (null drops c or s)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
@@ -53,6 +59,7 @@ import { LayoutSchema } from './layout-schema.js';
 import { LayoutSlots } from './layout-slots.js';
 import { LayoutOpBase } from './layout-op-base.js';
 import { LayoutOpsShell } from './layout-ops-shell.js';
+import { SceneryStamp } from './scenery-stamp.js';
 
 const { OpError, CODES, refuse, cellOk, freshId, takenIds, overMax } = LayoutOpBase;
 
@@ -208,12 +215,61 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   return { doc: { ...doc, items: [...doc.items, it], nextId }, id };
 }
 
+// ---- what rides a lake (GĐ4b Q6) ----
+// A lake stamp's water as a Set of 'dx,dy' from its anchor, made once per stamp.
+const WATERS = new WeakMap();
+function waterOf(S) {
+  let w = WATERS.get(S);
+  if (!w) WATERS.set(S, (w = new Set(S.cells.map(([a, b]) => a + ',' + b))));
+  return w;
+}
+const whole = it => Number.isInteger(it.x) && Number.isInteger(it.y);
+const lakeStamp = it => {
+  const S = whole(it) ? SceneryStamp.of(it.d) : null;
+  return S && S.kind === 'lake' ? S : null;
+};
+const wet = (lake, S, x, y) => waterOf(S).has(x - lake.x + ',' + (y - lake.y));
+const N4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+function riders(doc, id) {
+  const lake = doc.items.find(it => it.id === id),
+    S = lake ? lakeStamp(lake) : null;
+  if (!S) return [];
+  const others = [];
+  for (const it of doc.items) {
+    const T = it.id !== id && lakeStamp(it);
+    if (T) others.push([it, T]);
+  }
+  const out = [];
+  for (const it of doc.items) {
+    if (it.id === id || !whole(it)) continue;
+    if (it.d === 'pavilion' || it.d === 'scenery.falls') {
+      if (wet(lake, S, it.x, it.y)) out.push(it.id);
+    } else if (it.d === 'fishing-chair' && wet(lake, S, it.x + 1, it.y)) {
+      const near = N4.some(([a, b]) => others.some(([o, T]) => wet(o, T, it.x + a, it.y + b)));
+      if (!near) out.push(it.id);
+    }
+  }
+  return out;
+}
+// ids and what rides each lake among them, each once (in that order)
+function withRiders(doc, ids) {
+  const out = ids.slice(),
+    had = new Set(ids);
+  for (const id of ids) for (const r of riders(doc, id)) if (!had.has(r)) had.add(r), out.push(r);
+  return out;
+}
+
 function moveItems(doc, ids, dx, dy) {
   if (!Number.isInteger(dx) || !Number.isInteger(dy)) refuse('value', `${dx},${dy} is not a whole step`);
   const ix = index(doc);
   for (const id of ids) editDef(itemOf(doc, ix, id));
   if (!dx && !dy) return doc;
-  const { group, tops } = carried(doc, ids, ix);
+  const { group, tops } = carried(doc, withRiders(doc, ids), ix);
   const items = doc.items.map(it =>
     !group.has(it.id) ? it : tops.has(it.id) ? onTop(it, doc, ix, dx, dy) : shifted(it, dx, dy),
   );
@@ -255,6 +311,7 @@ function removeItems(doc, ids) {
     removable(it);
     if (isDoor(it.d) && it.at) doors.push(it.at);
   }
+  for (const id of ids) for (const r of riders(doc, id)) gone.add(r);
   if (!gone.size) return doc;
   const items = doc.items.filter(it => !gone.has(it.id) && !(Array.isArray(it.on) && it.on.some(h => gone.has(h))));
   return { ...(doors.length ? LayoutOpsShell.shutDoors(doc, doors) : doc), items };
@@ -380,5 +437,5 @@ function resize(doc, size) {
 
 // prettier-ignore
 export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
-  resize,
+  resize, riders,
   ...LayoutOpsShell, OpError, CODES };

@@ -2,7 +2,8 @@
 // group, each piece with its picture, its name and how many the island holds over its max (Catalog.maxOf by
 // size); a piece greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off.
 // React elements through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
-//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, build, block, and event
+//   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, scenery (the lake and the
+//                     mountain, GĐ4b Q14), build, block, and event
 //                     while the event is on or the document holds one of its pieces; cell = { def, group, n, max, off,
 //                     why, note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue
 //                     that greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the
@@ -29,7 +30,7 @@ import { EditText } from './edit-text.js';
 import { EditThumb } from './edit-thumb.js';
 import { h } from './office-scene.js';
 
-const GROUPS = ['office', 'pantry', 'outdoor', 'build', 'block', 'event'];
+const GROUPS = ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block', 'event'];
 // the build group, in this order (taken out of their catalogue groups)
 const BUILD = Object.freeze([
   ...['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide'],
@@ -39,6 +40,7 @@ const GROUP_NAME = {
   office: () => tr('build.group.office'),
   pantry: () => tr('build.group.pantry'),
   outdoor: () => tr('build.group.outdoor'),
+  scenery: () => tr('build.group.scenery'),
   build: () => tr('build.group.build'),
   block: () => tr('build.group.block'),
   event: () => tr('build.group.event'),
@@ -52,6 +54,9 @@ const NOTE = {
   'lamp.desk': () => tr('build.place.desk'),
   // the stairs go down from a raised floor's edge, nowhere else (layout-rules-shell.js stairs.side, stairs.edge)
   stairs: () => tr('build.place.stairs'),
+  // people bathe and the ducks swim only where a lake is; nothing stands in a mountain's shadow
+  'scenery.lake.l': () => tr('build.place.lake'),
+  'scenery.mountain.l': () => tr('build.place.mountain'),
 };
 const noteOf = def =>
   NOTE[def.id]

@@ -39,12 +39,13 @@ const texts = el => {
 const groupIds = gs => gs.map(g => g.id)
 const cellOf = (gs, d) => gs.flatMap(g => g.items).find(c => c.def.id === d)
 
-test('the groups: office, pantry, outdoor, build, block; the event only while it is on or the document holds its piece',
-  () => {
+test('the groups: office, pantry, outdoor, scenery, build, block; the event only while it is on or the document holds ' +
+  'its piece', () => {
+  // (scenery: the lakes and the mountains, GĐ4b Task 4, Q14)
   const off = EditInventory.groups({ doc: DEFAULT, events: [] })
-  assert.deepEqual(groupIds(off), ['office', 'pantry', 'outdoor', 'build', 'block'])
+  assert.deepEqual(groupIds(off), ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block'])
   const on = EditInventory.groups({ doc: DEFAULT, events: ['christmas'] })
-  assert.deepEqual(groupIds(on), ['office', 'pantry', 'outdoor', 'build', 'block', 'event'])
+  assert.deepEqual(groupIds(on), ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block', 'event'])
   // out of season with a piece kept: the group is there, its pieces greyed "hidden until Christmas"
   const kept = { ...DEFAULT, items: [...DEFAULT.items, ...LayoutDefault.eventItems('christmas')] }
   const gs = EditInventory.groups({ doc: kept, events: [] })
@@ -519,6 +520,112 @@ test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn
     assert.equal(made.length, 14)
   } finally {
     SceneLayout.withBuilt = withBuilt
+    globalThis.document = had.document
+    globalThis.devicePixelRatio = had.dpr
+    if (!had.window) delete globalThis.window
+  }
+})
+
+// ---- GĐ4b Task 4: the big scenery's cards ----
+// A canvas that keeps a mask of what was painted on it (pixel centres): filled paths and rects (scanned over their
+// box only), putImageData's opaque pixels, and drawImage of another such canvas through the transform (scale and
+// translate); getImageData gives the mask back as alpha.
+function maskCanvas() {
+  const cv = { width: 300, height: 150, style: {}, mask: null }
+  let m = [1, 0, 0, 1, 0, 0], stack = [], path = [], cur = null
+  const M = () => {
+    if (!cv.mask || cv.mask.length !== cv.width * cv.height) cv.mask = new Uint8Array(cv.width * cv.height)
+    return cv.mask
+  }
+  const pt = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+  const mul = (a, b, c, d, e, f) => {
+    m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
+      m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]]
+  }
+  const fill = polys => {
+    const A = M(), W = cv.width, H = cv.height
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const p of polys) for (const [x, y] of p) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y))
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(H, Math.ceil(y1)); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(W, Math.ceil(x1)); x++) {
+        let c = false
+        const px = x + 0.5, py = y + 0.5
+        for (const p of polys)
+          for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+            if ((p[i][1] > py) !== (p[j][1] > py) && px < ((p[j][0] - p[i][0]) * (py - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0])
+              c = !c
+        if (c) A[y * W + x] = 1
+      }
+  }
+  const ctx = new Proxy({}, {
+    get(t, k) {
+      if (k in t) return t[k]
+      return (...a) => {
+        if (k === 'setTransform') m = a.length === 6 ? a.slice() : [1, 0, 0, 1, 0, 0]
+        else if (k === 'resetTransform') m = [1, 0, 0, 1, 0, 0]
+        else if (k === 'transform') mul(...a)
+        else if (k === 'translate') mul(1, 0, 0, 1, a[0], a[1])
+        else if (k === 'scale') mul(a[0], 0, 0, a[1], 0, 0)
+        else if (k === 'save') stack.push(m.slice())
+        else if (k === 'restore') m = stack.pop() || m
+        else if (k === 'beginPath') (path = []), (cur = null)
+        else if (k === 'moveTo') path.push((cur = [pt(a[0], a[1])]))
+        else if (k === 'lineTo') (cur || path.push((cur = [])) && cur).push(pt(a[0], a[1]))
+        else if (k === 'rect') path.push([pt(a[0], a[1]), pt(a[0] + a[2], a[1]), pt(a[0] + a[2], a[1] + a[3]), pt(a[0], a[1] + a[3])])
+        else if (k === 'fill') fill(path)
+        else if (k === 'fillRect') fill([[pt(a[0], a[1]), pt(a[0] + a[2], a[1]), pt(a[0] + a[2], a[1] + a[3]), pt(a[0], a[1] + a[3])]])
+        else if (k === 'createImageData') return { width: a[0], height: a[1], data: new Uint8ClampedArray(a[0] * a[1] * 4) }
+        else if (k === 'getImageData') {
+          const [x, y, w, h] = a, A = M(), d = new Uint8ClampedArray(w * h * 4)
+          for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (A[(y + j) * cv.width + x + i]) d[(j * w + i) * 4 + 3] = 255
+          return { width: w, height: h, data: d }
+        } else if (k === 'putImageData') {
+          const [img, x, y] = a, A = M()
+          for (let j = 0; j < img.height; j++)
+            for (let i = 0; i < img.width; i++) {
+              const X = x + i, Y = y + j
+              if (img.data[(j * img.width + i) * 4 + 3] && X >= 0 && Y >= 0 && X < cv.width && Y < cv.height) A[Y * cv.width + X] = 1
+            }
+        } else if (k === 'drawImage') {
+          const src = a[0], A = M()
+          if (!src.mask) return
+          const [dx, dy, dw, dh] = a.length >= 5 ? a.slice(1, 5) : [a[1], a[2], src.width, src.height]
+          const [X0, Y0] = pt(dx, dy), [X1, Y1] = pt(dx + dw, dy + dh)
+          for (let Y = Math.max(0, Math.floor(Y0)); Y < Math.min(cv.height, Math.ceil(Y1)); Y++)
+            for (let X = Math.max(0, Math.floor(X0)); X < Math.min(cv.width, Math.ceil(X1)); X++) {
+              const sx = Math.floor(((X + 0.5 - X0) / (X1 - X0)) * src.width), sy = Math.floor(((Y + 0.5 - Y0) / (Y1 - Y0)) * src.height)
+              if (src.mask[sy * src.width + sx]) A[Y * cv.width + X] = 1
+            }
+        } else if (k === 'measureText') return { width: 6 }
+        else if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern')
+          return { addColorStop() {} }
+      }
+    },
+    set(t, k, v) { t[k] = v; return true },
+  })
+  cv.getContext = () => ctx
+  cv.toDataURL = () => 'data:image/png;mask'
+  return cv
+}
+
+test('the cards of the lake, the mountain, the pavilion and the fishing chair: each at least 200 px painted', () => {
+  const { EditThumb } = loadWeb('edit-thumb')
+  const had = { document: globalThis.document, dpr: globalThis.devicePixelRatio, window: globalThis.window }
+  const made = []
+  globalThis.document = { documentElement: {}, createElement: () => { const c = maskCanvas(); made.push(c); return c } }
+  globalThis.window ??= globalThis
+  globalThis.devicePixelRatio = 1
+  try {
+    const host = { look: 'gd4b-t4-' + Date.now(), env: { season: 'summer' } }
+    for (const id of ['scenery.lake.l', 'scenery.mountain.l', 'pavilion', 'fishing-chair']) {
+      const n = made.length
+      assert.ok(EditThumb.of(host, Catalog.get(id)), id + ': a picture')
+      // the card: the first canvas made for it that is the card's size
+      const card = made.slice(n).find(c => c.width === EditThumb.W && c.height === EditThumb.H)
+      const px = card.mask ? card.mask.reduce((a, v) => a + v, 0) : 0
+      assert.ok(px >= 200, `${id}: ${px} px`)
+    }
+  } finally {
     globalThis.document = had.document
     globalThis.devicePixelRatio = had.dpr
     if (!had.window) delete globalThis.window
