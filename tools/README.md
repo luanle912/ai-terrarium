@@ -58,6 +58,17 @@ GĐ3 (since Task 7) checks against the GĐ2 base with its own rules (`tools/fixt
 node tools/golden.mjs --check <golden-base-gd3> --tolerance 2/255,0.1 --ruled tools/fixtures/golden-ruled-gd3.json
 ```
 
+`--eval @file.js` (GĐ4a Task 11): the same scenes on another island, the document a perf-frame eval script shows
+(`tools/fixtures/town-l-eval.js`, or a script of your own whose `__office.useLayout(doc)` names it). The document is
+taken from the script in node (nothing else of it runs: the scenes keep their own agents and camera), the fresh
+ClaudeOffice's scene adopts its build and the booting page (opened with `?debug`) is handed it once it has mounted.
+Record and check each island in a directory of its own:
+
+```bash
+node tools/golden.mjs --record /tmp/golden-town-l --eval @tools/fixtures/town-l-eval.js
+node tools/golden.mjs --check /tmp/golden-town-l --eval @tools/fixtures/town-l-eval.js
+```
+
 `--ruled <file.json>` (since phase 2): picture changes ruled acceptable, `{ size: [w, h], rules: [{ scene: '*' |
 name, image: name or [names], rect: [x0, y0, x1, y1], why, maxPx? }] }`, each rect in the scene's own px (`size`,
 LW × LH) and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count,
@@ -791,3 +802,70 @@ desks on the lawn; desk 20, plant 80, lamp 12, bench 8, 202 of 250 items (the la
 
 The s and l scenes are recorded on today's scene canvas (the canvas follows the size from Task 5), so their counts
 are a baseline for Tasks 5–11, not the page's.
+
+### The perf gate at the end of phase 4a (GĐ4a Task 11, 2026-11-23)
+
+Measured as in the phase 0 procedure, all in one headless Chrome **with its GPU**, three servers on their own ports
+with a throwaway HOME (`TERRARIUM_HUB=http://127.0.0.1:9`, `TERRARIUM_CLAUDE` pointing at nothing), all stopped by
+PID: the phase 3 head (a134bbc, `git archive`), this branch before Task 11 (7816bd5, "before") and the branch. Three
+rounds, each scene in turn on each side; each cell is the median of the three, ms p50 / p95 and page canvas calls p50
+(perf-frame's seven painting calls). 1-minute load 2–4 for most runs (single runs up to 15: other projects' work).
+
+| Scene (eval) | Moment | phase 3 | before Task 11 | phase 4a |
+|---|---|---|---|---|
+| default, 16 agents | 20 Dec 12:00 | 3.2 / 3.7, 16,338 | | 3.3 / 3.7, 16,364 |
+| default, 16 agents | 20 Dec 21:00 | 3.3 / 3.7, 16,693 | 3.3 / 3.8, 16,665 | 3.3 / 3.8, 16,646 |
+| default, 16 agents | 20 Jul 12:00 | 3.0 / 3.4, 15,280 | | 3.0 / 3.4, 15,269 |
+| heavy() | 20 Jul 12:00 | 6.4 / 6.9, 27,262 | | 6.4 / 7.0, 27,262 |
+| heavy() | 20 Dec 21:00 | 6.7 / 7.4, 28,884 | 6.8 / 7.4, 28,903 | 6.8 / 7.4, 28,918 |
+| town() | 20 Jul 12:00 | 4.9 / 5.4, 22,354 | | 4.8 / 5.4, 22,336 |
+| town() | 20 Dec 21:00 | 5.5 / 6.1, 25,259 | 5.5 / 6.1, 25,287 | 5.5 / 6.2, 25,280 |
+| town('l'), home zoom (`town-l-eval.js`) | 20 Jul 12:00 | | 8.9 / 10.0, 32,909 | **5.0 / 7.7, 10,284** |
+| town('l'), home zoom | 20 Dec 21:00 | | 10.2 / 12.6, 36,839 | **6.6 / 8.1, 13,894** |
+| town('l'), zoom 1 (`town-l-fit-eval.js`) | 20 Jul 12:00 | | 6.6 / 9.2, 32,946 | **4.2 / 7.1, 10,348** |
+| town('l'), zoom 1 | 20 Dec 21:00 | | 7.2 / 10.6, 37,044 | **5.1 / 7.5, 14,006** |
+| town('s') (`town-s-eval.js`) | 20 Jul 12:00 | | | 3.2 / 3.6, 10,419 |
+| town('s') | 20 Dec 21:00 | | | 3.4 / 3.8, 11,668 |
+
+Every line is under the gate (the default within +10 % of phase 3 and its calls no more; heavy(), town(), town('l')
+at both zooms and town('s') at p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45,000 calls). The large island's drop is Task 11's lever
+(web/draw-sprite.js, web/desk-sprite.js): on the large island only, the walls' kept lists (runs, doors, wide windows, a
+window's view) are drawn once into an image each and copied, and a desk's still parts, its chair and backrest the
+same, its screen, keys and the mug's steam drawn over them each frame. The medium and small islands draw call for call
+as before (scene-oplog unchanged; golden 12/12 bit for bit). In node (`tests/draw-sprite.test.mjs` (e), 20 Dec noon,
+16 agents) town('l')'s frame makes 31,960 calls with the images, 86,620 without; `tests/heavy-calls.mjs` (which adopts
+the build's legacy view, so it never takes the large island's path) is unchanged for every scene.
+
+The island's image (renderIsland, the same runs): the medium one 33–38 ms; town('l') at the home zoom (k 2.5) 42–52 ms,
+two runs 88 and 91 ms; at zoom 1 (k 2) 44–48 ms: about 1.4 times the medium one's (gate 1.6), the two slow runs past
+it.
+
+**In node** (medians of nine; load 3–4):
+
+| | measured | gate |
+|---|---|---|
+| `IslandLand.landOf('l')` cold (fresh process, after landOf('m')) | 17.8 ms | ≤ 20 |
+| `LayoutBuild.build(town('l'))` cold (fresh process, the default built first) | 51.9 ms (test: 49.9) | ≤ 70 (ruling: 110) |
+| with `prev` (one rock moved) | 12.7 ms | ≤ 20 |
+| `LayoutRules.check` on town('s' / 'm' / 'l') | 0.55 / 0.60 / 0.81 ms | ≤ 2 |
+| `bfs`, the longest walks of town('l') | 0.67 ms | ≤ 1.5 |
+| canvas at kMax (s / m / l) | 10.66 / 16.45 / 16.45 MP (k 4 / 4 / 3.243) | the medium's |
+| size change (reset + yes: build with no prev + check), m → l / l → m / l → s | 11.4 / 7.9 / 4.4 ms (+ the island's image, 42–52 ms) | ≤ 150 |
+| floor drag and wall drag on town('l'), 30 moves each | 0 builds / 0 builds | 0 |
+| the edge slide on town('l'), 120 frames (tests/office-build.test.mjs) | 0 builds | 0 |
+| the overlay outside Build mode (tests/edit-overlay.test.mjs) | 0 calls | 0 |
+
+**Golden.** Against the phase 3 head's pictures (golden-base-gd4a, a134bbc): `node tools/golden.mjs --check
+<golden-base-gd4a>` (no tolerance, no rules) 12/12 scenes equal, bit for bit; with `--tolerance 2/255,0.1` 12/12 too.
+The pictures GĐ4b starts from, recorded with `--eval` on 0dd20b4..e48fcad (12 scenes each; looked at: the lake, the
+falls at the shore, the mountain and the pavilion where the land has them, nothing floating or missing):
+
+```bash
+node tools/golden.mjs --record <golden-gd4a-blank-s> --eval @<blank-s-eval.js>   # LayoutDefault.blank('s') shown
+node tools/golden.mjs --record <golden-gd4a-blank-l> --eval @<blank-l-eval.js>   # LayoutDefault.blank('l')
+node tools/golden.mjs --record <golden-gd4a-town-l> --eval @tools/fixtures/town-l-eval.js
+```
+
+A blank eval is one line: `(async () => { __office.useLayout(<LayoutDefault.blank(size) as JSON>) })()`. The three
+directories were kept in the session's scratch space (golden-gd4a-blank-s, -blank-l, -town-l): record them again on the
+phase 4a head if that is gone.

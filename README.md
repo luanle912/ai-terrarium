@@ -136,6 +136,15 @@ The office itself is built the same way, from the panel on the right:
   sit there and come in by their building's door.
 - **Toilet**: the restroom moves as one block, its doors against a building's floor.
 
+**Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (250, 400 or 600 pieces;
+small 20 desks, 80 plants, 12 lamps, 8 benches; medium 32, 120, 20, 12; large 48, 180, 30, 18). A box asks first, as
+a new size starts bare (the lake and the mountain stay), and it can be undone until **Done**. The large island is wider
+than the screen: drag the view to any shore, use the arrow keys or WASD, and the view slides by itself while you drag
+a piece near its edge.
+
+**Touch screens**: tap to place or pick, drag to move a piece or draw floors and walls, two fingers to pan and zoom;
+the panel's **Select many** and **Duplicate** stand in for Shift and Ctrl+D.
+
 Hold **Alt** while dragging to erase. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
 shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** keeps the lake,
 the mountain, the waterfall, the pavilion and the fishing chair for now.
