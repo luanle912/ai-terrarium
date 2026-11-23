@@ -1006,7 +1006,7 @@ export default {
 "assets.place.limit":"Giới hạn",
 "assets.place.limit.of":"{name}: tối đa {n}",
 "assets.place.limit.total":"Cũng tính vào tổng {n} món",
-"assets.place.limit.sizes":"Nhỏ {s} · Vừa {m} · Lớn {l}",
+"assets.place.limit.sizes":"Đảo nhỏ {s} · vừa {m} · lớn {l}",
 "assets.place.limit.item":"Món này: nhỏ {s} · vừa {m} · lớn {l}",
 "assets.place.acts":"Agent dùng",
 "assets.place.acts.none":"Không",

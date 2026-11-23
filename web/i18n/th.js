@@ -1006,7 +1006,7 @@ export default {
 "assets.place.limit":"ขีดจำกัด",
 "assets.place.limit.of":"{name}: สูงสุด {n}",
 "assets.place.limit.total":"นับรวมในทั้งหมด {n} ด้วย",
-"assets.place.limit.sizes":"เล็ก {s} · กลาง {m} · ใหญ่ {l}",
+"assets.place.limit.sizes":"ตามขนาดเกาะ: เล็ก {s} · กลาง {m} · ใหญ่ {l}",
 "assets.place.limit.item":"ชิ้นนี้: เล็ก {s} · กลาง {m} · ใหญ่ {l}",
 "assets.place.acts":"เอเจนต์ใช้ทำ",
 "assets.place.acts.none":"ไม่มี",

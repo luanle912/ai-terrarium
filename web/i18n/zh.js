@@ -1006,7 +1006,7 @@ export default {
 "assets.place.limit":"上限",
 "assets.place.limit.of":"{name}:最多 {n}",
 "assets.place.limit.total":"也计入总数 {n}",
-"assets.place.limit.sizes":"小 {s} · 中 {m} · 大 {l}",
+"assets.place.limit.sizes":"按岛屿大小：小 {s} · 中 {m} · 大 {l}",
 "assets.place.limit.item":"此物:小 {s} · 中 {m} · 大 {l}",
 "assets.place.acts":"代理用途",
 "assets.place.acts.none":"无",

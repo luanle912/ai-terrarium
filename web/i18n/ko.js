@@ -1006,7 +1006,7 @@ export default {
 "assets.place.limit":"제한",
 "assets.place.limit.of":"{name}: 최대 {n}",
 "assets.place.limit.total":"전체 {n}개에도 포함",
-"assets.place.limit.sizes":"소 {s} · 중 {m} · 대 {l}",
+"assets.place.limit.sizes":"섬 크기별: 작게 {s} · 보통 {m} · 크게 {l}",
 "assets.place.limit.item":"이 물건: 소 {s} · 중 {m} · 대 {l}",
 "assets.place.acts":"에이전트 사용",
 "assets.place.acts.none":"없음",
