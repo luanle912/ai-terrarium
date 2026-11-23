@@ -9,8 +9,10 @@
 //       (a line: the strips of kind 'wall', style 'white' and no colour that follow on along one row or column, doors
 //       too), every other strip by BuildArt.wallRun; the look's lights (xmasWallLights); the hung items by MOUNT_ORDER,
 //       then in the document's order; the look's dressing (dressWalls); the doors (door.*).
-//       o = { band, hide, host, built }: hide (view.hideWalls, build mode only) draws the walls' feet only (a 4 px
-//       strip), what hangs and the doors as ever; host the office (its usage, snow, look methods), built the Built
+//       o = { band, hide, cut, host, built }: hide (view.hideWalls, build mode only) draws the walls' feet only (a 4 px
+//       strip), what hangs and the doors as ever; cut (outside Build mode) draws the walls on a building's south and
+//       east outer edges as low walls, a door there as a sill, nothing hung there (web/shell-paint-cut.js); host the
+//       office (its usage, snow, look methods), built the Built
 //   ShellPaint.bake(ctx, P, built, th, look, df, snow)  the still part of the floor into the island's image
 //       (web/shell-paint-bake.js; renderIsland calls it after the land), baked again only when rev.shell changes
 //   ShellPaint.overlay(G, built, own, depts, box)  what lies on the floor and changes frame to frame: the work zones'
@@ -40,6 +42,7 @@ import { SceneLayout } from './scene-layout.js';
 import { booksOf, drawBooks, drawLedges, fill, ledgesOf, shadeOf } from './shell-art.js';
 import { floorPlan, overlay as overlayOf, rim as rimOf } from './shell-paint-floor.js';
 import { bake as bakeOf } from './shell-paint-bake.js';
+import { ShellCut } from './shell-paint-cut.js';
 
 // The order the hung pieces are drawn in on a strip (today's: the windows, the usage board, the ledges, the books, the
 // clock); any other hung piece after them, the doors last.
@@ -57,9 +60,11 @@ const { WT, WALL_Z: WALL } = BuildArt,
   ZT = WALL + 3,
   // a piece is drawn on a strip when its columns reach within M of the strip's (as today's)
   M = 0.1;
-// the band being drawn, for on()
+// the band being drawn, for on(); CUT: the cutaway on (outside Build mode), a front line or run drawn low (`cut`)
 let B0 = 0,
-  B1 = 0;
+  B1 = 0,
+  CUT = false;
+const cut = l => CUT && l.front === true;
 const on = (a, b) => b > B0 - M && a < B1 + M;
 
 // ---- the plan ----
@@ -69,21 +74,31 @@ const on = (a, b) => b > B0 - M && a < B1 + M;
 const projOf = lv => (lv >= 1 ? P : PG);
 // The white lines: runs of strips of today's outer wall look (kind wall, white, no colour) along one row or column.
 const plain = s => s.st === 'white' && !s.c;
-// (each strip's line or run in segOf, by the strip)
-function linesOf(strips, segOf) {
+// (each strip's line or run in segOf, by the strip; front: the strips the cutaway lowers, ShellCut.fronts, which a
+// line never mixes with the others; each front line or run keeps its low walls, `low`, its doors left out)
+const lowOf = s => (s.door ? null : layRun({ ...s, k: 'low' }));
+function linesOf(strips, segOf, front) {
   const lines = [],
     other = [];
   let L = null;
   for (const s of strips) {
     if (!plain(s)) {
       const r = layRun(s);
+      if (front.has(s)) (r.front = true), (r.low = lowOf(s));
       other.push(r);
       segOf.set(s, r);
       L = null;
       continue;
     }
-    const n = s.side === 'n';
-    if (L && L.n === n && L.lv === s.lv && (n ? L.y === s.y && L.x1 === s.x : L.x === s.x && L.y1 === s.y)) {
+    const n = s.side === 'n',
+      f = front.has(s);
+    if (
+      L &&
+      L.n === n &&
+      L.lv === s.lv &&
+      L.front === f &&
+      (n ? L.y === s.y && L.x1 === s.x : L.x === s.x && L.y1 === s.y)
+    ) {
       if (n) L.x1 += s.n;
       else L.y1 += s.n;
       L.end = s.end1;
@@ -93,7 +108,7 @@ function linesOf(strips, segOf) {
     lines.push(
       (L = {
         ...{ n, x: s.x, y: s.y, x1: s.x + (n ? s.n : 0), y1: s.y + (n ? 0 : s.n) },
-        ...{ mitre: n && s.cap0 === 'mitre', end: s.end1, strips: [s], lv: s.lv, Q: projOf(s.lv) },
+        ...{ mitre: n && s.cap0 === 'mitre', end: s.end1, strips: [s], lv: s.lv, Q: projOf(s.lv), front: f },
       }),
     );
   }
@@ -101,6 +116,7 @@ function linesOf(strips, segOf) {
   for (const l of lines) if (!l.n) l.mitre = lines.some(m => m.n && m.mitre && m.x === l.x && m.y === l.y);
   const laid = lines.map(layLine);
   laid.forEach(l => l.strips.forEach(s => segOf.set(s, l)));
+  for (const l of laid) if (l.front) l.low = l.strips.map(lowOf).filter(Boolean);
   return { lines: laid, other };
 }
 function layLine(l) {
@@ -286,9 +302,18 @@ const PLANS = new WeakMap();
 function plan(built) {
   let p = PLANS.get(built);
   if (p && p.ox === OX && p.oy === OY && p.fz === FLOOR_Z) return p;
-  const segOf = new Map();
-  p = { ox: OX, oy: OY, fz: FLOOR_Z, ...linesOf(built.shell.strips, segOf), ...hungOf(built), floor: null };
+  const segOf = new Map(),
+    front = ShellCut.fronts(built);
+  p = { ox: OX, oy: OY, fz: FLOOR_Z, ...linesOf(built.shell.strips, segOf, front), ...hungOf(built), floor: null };
   Object.assign(p, setsOf(p, segOf));
+  // what hangs on a front wall: not drawn cut; a door there: its sill
+  for (const pc of [...p.hung, ...p.doors]) pc.front = !!(pc.seg && pc.seg.front);
+  for (const pc of p.doors)
+    if (pc.front) {
+      const [x, y, side] = edge(pc.at0);
+      pc.sill = { kind: 'sill', kept: null, at: pc.at0, Q: projOf(built.shell.edgeLv(x, y, side)), cols: pc.cols };
+      pc.sill.style = pc.kind === 'door' ? pc.style : 'plain';
+    }
   p.floor = floorPlan(built, p);
   PLANS.set(built, p);
   return p;
@@ -408,6 +433,7 @@ function art(G, host, piece) {
   else if (piece.kind === 'board') OD.drawUsageBoard(ctx, piece.at[0], piece.at[1], BOARD, G.t, piece.dir);
   else if (piece.kind === 'wide') BuildArt.window(ctx, piece.Q, piece.at, piece.n, th);
   else if (piece.kind === 'door') BuildArt.door(ctx, piece.Q, piece.at, piece.style, th);
+  else if (piece.kind === 'sill') BuildArt.sill(ctx, piece.Q, piece.at, piece.style, th);
   else if (piece.kind === 'exit') {
     // the kit made once per canvas (OfficeDecor.kit at today's point)
     if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.kit(ctx, piece.at[0], piece.at[1]));
@@ -447,31 +473,39 @@ function pieces(G, plan, host, hide) {
   } else {
     for (let i3 = 0; i3 < L.length; i3++) {
       const l = L[i3];
-      if (on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
+      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.face, l.n ? th.wr : th.wl, line);
     }
     for (let i4 = 0; i4 < L.length; i4++) {
       const l = L[i4];
-      if (on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
+      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.trim, th.trim, line);
     }
     for (let i5 = 0; i5 < L.length; i5++) {
       const l = L[i5];
-      if (on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
+      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.foot, th.trim, line);
     }
     for (let i6 = 0; i6 < L.length; i6++) {
       const l = L[i6];
-      if (on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
+      if (!cut(l) && on(l.cols[0], l.cols[1])) fill(ctx, l.cap, shadeOf(th.trim, 18), null);
     }
     for (let i7 = 0; i7 < L.length; i7++) {
       const l = L[i7];
-      if (l.end && on(l.endCols[0], l.endCols[1]))
+      if (l.end && !cut(l) && on(l.endCols[0], l.endCols[1]))
         fill(ctx, l.endPts, l.n ? shadeOf(th.wr, -34) : shadeOf(th.wl, -20), null);
     }
+    // a front line cut: its low walls, as another look's runs are drawn
+    if (CUT)
+      for (let j = 0; j < L.length; j++) {
+        const l = L[j];
+        if (!l.front || !on(l.cols[0], l.cols[1])) continue;
+        for (let k = 0; k < l.low.length; k++)
+          if (on(l.low[k].cols[0], l.low[k].cols[1])) kept(G, host, l.low[k], 0, 0);
+      }
     const depth = SnowLogic.depth(host.snowShown || 0);
     if (depth) {
       const T = snowTones(G.df);
       for (let i8 = 0; i8 < L.length; i8++) {
         const l = L[i8];
-        if (on(l.snowCols[0], l.snowCols[1])) {
+        if (!cut(l) && on(l.snowCols[0], l.snowCols[1])) {
           const S = snowOf(l, depth + 1);
           fill(ctx, S.a, l.n ? T.base : T.shade, null);
           fill(ctx, S.b, T.lit, null);
@@ -479,19 +513,21 @@ function pieces(G, plan, host, hide) {
       }
     }
     for (let i9 = 0; i9 < plan.other.length; i9++) {
-      const r = plan.other[i9];
-      if (on(r.cols[0], r.cols[1])) kept(G, host, r, 0, 0);
+      const r = plan.other[i9],
+        w = cut(r) ? r.low : r;
+      if (w && on(r.cols[0], r.cols[1])) kept(G, host, w, 0, 0);
     }
     host.xmasWallLights(G, B0 - M, B1 + M);
   }
   for (let i10 = 0; i10 < plan.hung.length; i10++) {
     const piece = plan.hung[i10];
-    hungPiece(G, host, piece);
+    if (!cut(piece)) hungPiece(G, host, piece);
   }
   if (!hide) host.dressWalls(G, B0 - M, B1 + M);
   for (let i11 = 0; i11 < plan.doors.length; i11++) {
     const piece = plan.doors[i11];
-    hungPiece(G, host, piece);
+    if (!cut(piece)) hungPiece(G, host, piece);
+    else if (on(piece.sill.cols[0], piece.sill.cols[1])) kept(G, host, piece.sill, 0, 0);
   }
 }
 
@@ -516,6 +552,7 @@ function strip(G, s, o) {
   WALL_BAND.xb = xb;
   B0 = c0;
   B1 = c1;
+  CUT = !!o.cut;
   epoch(G, o.host);
   pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
   WALL_BAND.xa = -Infinity;
@@ -544,10 +581,11 @@ mixin(
     shellStrip(G, s, c0, c1) {
       const built = G.built || this.shellBuilt();
       if (!built) return;
-      const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, host: this, built: null });
+      const o = this.shellO || (this.shellO = { band: [0, 0], hide: false, cut: false, host: this, built: null });
       o.band[0] = c0;
       o.band[1] = c1;
       o.hide = !!(this.building && this.edit && this.edit.view.hideWalls);
+      o.cut = !this.building;
       o.built = built;
       ShellPaint.strip(G, s, o);
     }

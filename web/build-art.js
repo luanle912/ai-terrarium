@@ -303,6 +303,19 @@ function door(ctx, P, edge, style, th, o = NONE) {
   }
   dot(ctx, Q(0.76, 0, 22), 2, 2, '#ffd166');
 }
+// A door's way in where its wall is cut away to a low wall (outside Build mode, a building's front: ShellPaint's
+// cutaway, web/shell-paint-cut.js): the mat, a sill across the opening and the frame's two jambs at a low wall's
+// height, in the door's own colour (plain: wood, glass: metal), so the opening still reads as a door.
+function sill(ctx, P, edge, style, th) {
+  const Q = alongOf(P, edgeOf(edge)),
+    df = dayOf(th),
+    frame = lit(style === 'glass' ? '#5d6578' : '#5c4330', df),
+    z = KIND_Z.low;
+  poly(ctx, [Q(0.04, 0.3, 0), Q(0.96, 0.3, 0), Q(0.96, 0.02, 0), Q(0.04, 0.02, 0)], lit('#9e3b2b', df), null);
+  poly(ctx, [Q(0.04, -WT, 2), Q(0.96, -WT, 2), Q(0.96, 0, 2), Q(0.04, 0, 2)], shade(frame, 24), null);
+  poly(ctx, [Q(0.04, 0, 0), Q(0.96, 0, 0), Q(0.96, 0, 2), Q(0.04, 0, 2)], frame, null);
+  for (const u of [0, 0.88]) poly(ctx, [Q(u, 0, 0), Q(u + 0.12, 0, 0), Q(u + 0.12, 0, z), Q(u, 0, z)], frame);
+}
 // A window of n edges on the wall's face: a frame, panes of sky (stars after dark) split by mullions and a transom,
 // and a sill standing out into the room.
 function windowRun(ctx, P, edge, n, th, o = NONE) {
@@ -368,4 +381,7 @@ for (const id of Object.keys(DOOR_STYLE))
 ItemPaint.register('wall.window-wide', (K, inst) => windowRun(K.ctx, K.PG, edgeFor(inst), 4, K.G.th));
 ItemPaint.register('wall.window-small', (K, inst) => windowRun(K.ctx, K.PG, edgeFor(inst), 1, K.G.th));
 
-export const BuildArt = { floorTile, pathTile, wallRun, door, window: windowRun, stairs, WALL_Z, FLOOR_Z, KIND_Z, WT };
+export const BuildArt = {
+  ...{ floorTile, pathTile, wallRun, door, sill, window: windowRun, stairs },
+  ...{ WALL_Z, FLOOR_Z, KIND_Z, WT },
+};
