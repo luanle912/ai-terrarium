@@ -1,7 +1,7 @@
 // G9 (GĐ4a fix wave): a ghost the rules would refuse at the click shows red first. The click's check (LayoutRules.check
 // after the build) refuses a piece whose own seat nobody can reach, or one that cuts the way to a seat, a door or the
-// restroom (reach.cut); fits(), the ghost's, checked the piece's own cells only, so a desk placed in a room with no door
-// showed green and was refused on the click. fits() now floods the island once per hovered cell for a new piece that
+// restroom (reach.cut); fits(), the ghost's, checked the piece's own cells only, so a desk placed in a room with no
+// door showed green and was refused on the click. fits() now floods the island once per hovered cell for a new piece that
 // stands in the way or has a seat (LayoutReach.ghost: its solid cells taken, its seats goals), never per mouse move
 // (EditState asks it when the cell changes), and the ghost says reach.cut as the click would.
 import { test } from 'node:test'

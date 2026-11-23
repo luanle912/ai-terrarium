@@ -229,7 +229,8 @@ const CASES = {
       const ppl = ['p2', 'p2', 'p2', 'p1'].map(deptKey => o.addAgent({ deptKey, seated: true }))
       const sub = o.addAgent({ parent: ppl[0] })
       const d0 = S().DESKS[ppl[0].desk]
-      Object.assign(sub, { x: d0.gx + 2.45, y: d0.gy + 0.55, moving: false, path: [], goalKey: 'sub' + ppl[0].id + '-0' })
+      const key = 'sub' + ppl[0].id + '-0'
+      Object.assign(sub, { x: d0.gx + 2.45, y: d0.gy + 0.55, moving: false, path: [], goalKey: key })
       const zoneOf = a => {
         const B = SL().built(), k = o.deskIx(a)
         return k >= 0 ? (B.zones[B.desks[k].zone]?.project ?? null) : null

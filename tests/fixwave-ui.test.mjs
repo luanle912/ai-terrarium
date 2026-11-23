@@ -38,7 +38,8 @@ test('US-33: Clear all says the lake, the mountain, the waterfall and the pagoda
   for (const l of I18n.CODES) {
     I18n.setLang(l, { persist: false })
     const t = I18n.tr('build.clear.confirm').toLowerCase()
-    for (const k of ['catalog.pavilion', 'catalog.scenery.falls']) assert.ok(t.includes(I18n.tr(k).toLowerCase()), `${l}: ${k}`)
+    for (const k of ['catalog.pavilion', 'catalog.scenery.falls'])
+      assert.ok(t.includes(I18n.tr(k).toLowerCase()), `${l}: ${k}`)
   }
   I18n.setLang('en', { persist: false })
   assert.match(I18n.tr('build.clear.confirm'), /the restroom too/)
@@ -98,7 +99,8 @@ test('US-43: the Build button has a badge while an event brings new pieces to th
 
 test('M1: a dialog\'s buttons are 36 px on a touch screen, as the panel\'s', () => {
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
-  const coarse = /@media \(pointer: coarse\) \{[^}]*\}\s*(\/\*[^*]*\*\/\s*)?\[data-section='dialog'\] button \{([^}]*)\}/
+  const coarse =
+    /@media \(pointer: coarse\) \{[^}]*\}\s*(\/\*[^*]*\*\/\s*)?\[data-section='dialog'\] button \{([^}]*)\}/
   const m = coarse.exec(css)
   assert.ok(m, 'a rule for the dialogs\' buttons in the touch screen\'s block')
   assert.match(m[2], /min-height: 36px;\s*min-width: 36px/)
