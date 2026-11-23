@@ -444,7 +444,9 @@ rules-shell.js` (`pairOk` không cấp phát), `web/layout-rules.js` (dòng gọ
   - `heavy()`, `town()` (32 agent): p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang, không tệ hơn GĐ3 quá 10%.
   - `town('l')` (48 agent) ở zoom nhà (`town-l-eval.js`) **và** zoom 1 (`town-l-fit-eval.js`), `town('s')` (32 agent): p50 ≤
     9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang (Q11).
-  - Node (trung vị 9 sau 2 lần khởi động): `landOf('l')` lạnh ≤ 20 ms; `build(town('l'))` ≤ 70 ms lạnh, ≤ 20 ms có `prev`;
+  - Node (trung vị 9 sau 2 lần khởi động): `landOf('l')` lạnh ≤ 20 ms (đợt sửa: ghim ≤ 25 ms, thấp nhất của tối đa 10
+    tiến trình, `tests/island-land-sizes.test.mjs`); `build(town('l'))` ≤ 110 ms lạnh (phán quyết Task 4: theo diện tích
+    đất; `s`, `m` ≤ 70 ms), ≤ 20 ms có `prev`;
     `check` ≤ 2 ms; `bfs` ≤ 1,5 ms; vẽ ảnh nền `l` ≤ 1,6 lần ảnh nền `m` của GĐ3; mỗi canvas ≤ 16,4 MP ở `kMax`.
   - Chế độ xây trên `town('l')`: lệnh đổi cỡ (dựng không `prev` + `check` + vẽ lại ảnh nền) ≤ 150 ms; kéo sàn/tường 30 bước 0
     lần dựng; tự trượt 120 khung 0 lần dựng; lớp phủ 0 lệnh ngoài chế độ xây.
@@ -489,7 +491,9 @@ rules-shell.js` (`pairOk` không cấp phát), `web/layout-rules.js` (dòng gọ
 - Giới hạn theo cỡ đúng bảng PO ở luật, lệnh, kho, bộ đếm, `atMax`; `town(size)` chứng minh trần và chỗ trống (Task 3, 4).
 - Đảo lớn: kéo tới hết mép, tự trượt khi kéo món sát mép, mũi tên/WASD (Task 6); chạm trong chế độ xây (Task 9).
 - Cổng đo (Task 11): mặc định p50 ≤ +10%, lệnh không tăng; `heavy()`/`town()` như GĐ3; `town('l')` ở zoom nhà và zoom 1,
-  `town('s')`: p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang; `build(town('l'))` ≤ 70 ms, có `prev` ≤ 20 ms; `check` ≤ 2 ms;
+  `town('s')`: p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang; `build(town('l'))` ≤ 110 ms lạnh (phán quyết Task 4: 70 ×
+  diện tích đất `l`/`m` ≈ 1,59; `s`, `m` ≤ 70 ms), có `prev` ≤ 20 ms; `landOf('l')` lạnh ≤ 25 ms (thấp nhất của tối đa 10
+  tiến trình; đợt sửa, final review M3); `check` ≤ 2 ms;
   `bfs` ≤ 1,5 ms; ảnh nền `l` ≤ 1,6 lần `m`; mỗi canvas ≤ 16,4 MP; đổi cỡ ≤ 150 ms; kéo và tự trượt 0 lần dựng.
 
 ## Đẩy sang giai đoạn sau

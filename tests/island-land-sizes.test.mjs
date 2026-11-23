@@ -249,3 +249,22 @@ test('BuildLand.make: each build its own copy of the land of its size (made once
   assert.equal(snap(M), M_BEFORE)
   assert.ok(Object.isFrozen(M) && Object.isFrozen(M.list[0]) && Object.isFrozen(M.pavilion.path), 'kept frozen')
 })
+
+// Final review M3 (GĐ4a fix wave): landOf('l') cold, as the page meets it (booted: the medium land made), was a gate in
+// Task 11's table (plan: 20 ms) that no test pinned. Measured 15 ms on a quiet machine, 18–36 ms under a load of 5–6:
+// the lowest of up to ten fresh processes at most 25 ms (the plan's 20 and a quarter for load; the cold build gates'
+// pattern, tests/town-layout.test.mjs).
+test("landOf('l') cold, after the medium land: at most 25 ms (the lowest of up to ten processes)", async t => {
+  const { execFileSync } = await import('node:child_process')
+  const web = new URL('../web/', import.meta.url).pathname
+  const COLD = `const { IslandLand } = require(process.argv[1] + 'island-land.js')
+IslandLand.landOf('m')
+const t0 = performance.now()
+IslandLand.landOf('l')
+process.stdout.write(String(performance.now() - t0))`
+  const ms = []
+  while (ms.length < 10 && !(Math.min(...ms) <= 25)) ms.push(Number(execFileSync(process.execPath, ['-e', COLD, web])))
+  const said = `landOf('l') cold: ${ms.map(v => v.toFixed(1)).join(', ')} ms`
+  t.diagnostic(said)
+  assert.ok(Math.min(...ms) <= 25, said)
+})
