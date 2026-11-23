@@ -143,9 +143,18 @@ function place() {
     }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
-  POTS = (currentScene().items || [])
+  // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it)
+  const L = currentScene(),
+    floors = L.shell && L.shell.floors,
+    onFloor = (x, y) =>
+      floors ? floors.some(f => f.y === y && x >= f.x && x < f.x + f.n) : x >= 0 && y >= 0 && x < L.W && y < L.H;
+  POTS = (L.items || [])
     .filter(p => p.def.id === 'pot' && !p.it.hide && !p.it.at)
-    .map(({ it }, i) => ({ id: 'pot.' + i, x: it.x + 0.5, y: it.y + 0.5 }));
+    .map(({ it }, i) => {
+      const o = { id: 'pot.' + i, x: it.x + 0.5, y: it.y + 0.5 };
+      if (!onFloor(it.x, it.y)) o.dz = -FLOOR_Z;
+      return o;
+    });
   // The two things the live office draws inline on its walls (web/office-draw.js): the bookshelf-like shelf in the
   // corridor between the zones (a free-standing box on the back wall; the scene's shelf items, each where it stands)
   // and the round clock on the left wall. The kit's own bookshelf and wall-decor clock are catalogue pieces, not

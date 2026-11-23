@@ -48,4 +48,8 @@ test('a pot on the lawn is drawn on the lawn\'s level; one on the floor as today
   }
   assert.equal(z0(of(-3, 3)), -S.FLOOR_Z, 'down to the lawn')
   assert.equal(z0(of(10, 3)), 0, 'on the floor')
+  // its Christmas dressing goes down with it (office-instances POTS: dz)
+  const { POTS } = loadWeb('office-instances')
+  assert.equal(POTS.find(p => p.x === -2.5 && p.y === 3.5).dz, -S.FLOOR_Z)
+  assert.equal(POTS.find(p => p.x === 10.5 && p.y === 3.5).dz, undefined)
 })

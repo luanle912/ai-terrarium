@@ -257,16 +257,19 @@ const BAUBLES = [
   [4, -4, 1],
 ];
 let POT_AT;
-const potAt = ({ x, y }) => {
+// (dz: a pot on the lawn's, POTS: the bauble goes down with it)
+const potAt = ({ x, y, dz = 0 }) => {
   const r = 0.2,
-    [lx, ly] = P(x, y, 7),
-    [bx, by] = P(x + r, y + r, 5.5);
+    [lx, ly] = P(x, y, 7 + dz),
+    [bx, by] = P(x + r, y + r, 5.5 + dz),
+    a = 4 + dz,
+    b = 5.5 + dz;
   return {
     leaves: [R(lx), R(ly)],
     bow: [R(bx), R(by)],
     band: [
-      [P(x - r, y + r, 4), P(x + r, y + r, 4), P(x + r, y + r, 5.5), P(x - r, y + r, 5.5)],
-      [P(x + r, y - r, 4), P(x + r, y + r, 4), P(x + r, y + r, 5.5), P(x + r, y - r, 5.5)],
+      [P(x - r, y + r, a), P(x + r, y + r, a), P(x + r, y + r, b), P(x - r, y + r, b)],
+      [P(x + r, y - r, a), P(x + r, y + r, a), P(x + r, y + r, b), P(x + r, y - r, b)],
     ],
   };
 };

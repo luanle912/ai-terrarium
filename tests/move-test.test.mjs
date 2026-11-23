@@ -151,9 +151,11 @@ const office = () => Object.assign(Object.create(ClaudeOffice.prototype), { agen
 // orders (BuildOrder.precedes, each drawn so) are the same moved, instead of their depths moving by three.
 // still: depths pushed whatever the place (the smoking corner's pavers at -1, build-order-blocks.js FIXED: drawn flat
 // before anything stands on them); they stay.
-function officeDraw(isKind, run, byGraph, still = []) {
+// by: the move, (+2, +1) unless given (the pots: (+1, 0), so each stays on the office floor it stands on: one
+// moved onto the lawn stands on the lawn's level since the GĐ4a fix wave, US-22, tests/pot-lawn.test.mjs)
+function officeDraw(isKind, run, byGraph, still = [], [dx, dy] = [2, 1]) {
   const go = (moved, shift) => {
-    const b = adoptMoved(isKind, moved ? 2 : 0, moved ? 1 : 0)
+    const b = adoptMoved(isKind, moved ? dx : 0, moved ? dy : 0)
     const ctx = recorder()
     ctx.origin(...shift)
     const items = []
@@ -169,10 +171,13 @@ function officeDraw(isKind, run, byGraph, still = []) {
     order.sort()
     return { ops: ctx.ops, z: byGraph ? order : items.map(it => Math.round(it.z * 1e9) / 1e9) }
   }
-  // the depth it is sorted by moves with it: x + y, three more
-  const want = go(false, [16, 24])
+  // the depth it is sorted by moves with it: x + y, three more (dx + dy)
+  const want = go(false, [(dx - dy) * 16, (dx + dy) * 8])
   return {
-    want: { ...want, z: byGraph ? want.z : want.z.map(z => (still.includes(z) ? z : Math.round((z + 3) * 1e9) / 1e9)) },
+    want: {
+      ...want,
+      z: byGraph ? want.z : want.z.map(z => (still.includes(z) ? z : Math.round((z + dx + dy) * 1e9) / 1e9)),
+    },
     got: go(true, [0, 0]),
   }
 }
@@ -268,7 +273,10 @@ function lowDraw(kind) {
 }
 const DRAW = {
   ...Object.fromEntries(
-    Object.keys(LOOPS).map(k => [k, () => officeDraw(KIND[k], LOOPS[k], k === 'pantry', k === 'smoking' ? [-1] : [])]),
+    Object.keys(LOOPS).map(k => [
+      k,
+      () => officeDraw(KIND[k], LOOPS[k], k === 'pantry', k === 'smoking' ? [-1] : [], k === 'pot' ? [1, 0] : [2, 1]),
+    ]),
   ),
   ...Object.fromEntries(['tree', 'bush', 'lamp', 'bench'].map(k => [k, () => propsDraw(k)])),
   rock: () => lowDraw('rock'),
