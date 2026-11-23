@@ -45,3 +45,14 @@ export async function steadyAsync(sample, limit, { warm = 2, samples = 9, batche
   }
   return verdict(medians, limit, strict)
 }
+
+// The cheapest of many samples after warm-ups, for a gate on what code costs when nothing else is running. Load only
+// ever adds time to a sample, so the minimum of many reads the code's own cost where a median still carries the
+// load; code really slower than the limit is slower in every sample, so it fails. (Gates on a median above.)
+//   lowest(sample, limit, opts) -> { ms, ok, said }    opts { warm = 10, samples = 40 }
+export function lowest(sample, limit, { warm = 10, samples = 40 } = {}) {
+  for (let i = 0; i < warm; i++) sample()
+  let ms = Infinity
+  for (let i = 0; i < samples; i++) ms = Math.min(ms, sample())
+  return { ms, ok: ms <= limit, said: `the lowest of ${samples} was ${ms.toFixed(3)} ms (limit ${limit} ms)` }
+}

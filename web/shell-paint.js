@@ -420,9 +420,12 @@ function kept(G, host, piece, state, extra) {
     WALL_BAND.xb = Infinity;
     Object.assign(RG, G);
     RG.ctx = REC.start(list, G.ctx);
-    art(RG, host, piece);
-    WALL_BAND.xa = xa;
-    WALL_BAND.xb = xb;
+    try {
+      art(RG, host, piece);
+    } finally {
+      WALL_BAND.xa = xa;
+      WALL_BAND.xb = xb;
+    }
     c.put(list, EPOCH, state, extra, 0, 0, 0);
   }
   DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);

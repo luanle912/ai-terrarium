@@ -80,7 +80,7 @@ const MOUNT_WHY = {
   door: () => tr('rules.fit.mount.door'),
   overlap: () => tr('rules.fit.mount.overlap'),
 };
-const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover']);
+const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover', 'limit.zones']);
 function issue(q) {
   if (!q || typeof q !== 'object') return String(q || '');
   const f = RULE_TEXT[q.code];

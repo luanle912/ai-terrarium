@@ -231,3 +231,12 @@ test('c on a floor or a wall is optional, a whole number >= 0', () => {
     hasPath(doc({ walls: [wall(bad)] }), 'walls[0].c')
   }
 })
+
+test('a zone assignment names a project of at most PROJECT_MAX characters', () => {
+  const zone = project => doc({ zones: [{ cell: [1, 1], project }] })
+  const P = LayoutSchema.PROJECT_MAX
+  assert.equal(P, 64)
+  assert.equal(LayoutSchema.clean(zone('p'.repeat(P))).ok, true)
+  hasPath(zone('p'.repeat(P + 1)), 'zones[0].project')
+  hasPath(zone('p'.repeat(100000)), 'zones[0].project')
+})

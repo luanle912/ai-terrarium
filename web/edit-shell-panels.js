@@ -67,7 +67,8 @@ function projects(host) {
     }
   else for (const a of host.agents || []) if (a && !a.gone && !a.leaving && !a.parent && a.dept) out.add(a.dept);
   for (const z of (s && s.draft && s.draft.zones) || []) if (z && typeof z.project === 'string') out.add(z.project);
-  return [...out].sort();
+  // (a name over LayoutSchema.PROJECT_MAX, 64, would be refused in the document: not offered)
+  return [...out].filter(p => p.length <= 64).sort();
 }
 
 const line = (text, key, extra = {}) => h('div', { key, style: { fontSize: 11, ...extra } }, text);

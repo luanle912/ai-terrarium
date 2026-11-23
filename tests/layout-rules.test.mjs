@@ -625,3 +625,14 @@ test('C20: the pantry island moved overlaps its stools as any item; a wall betwe
   // the same wall elsewhere on the floor ends no pair
   assert.deepEqual(of(check(LayoutOps.drawWall(D, '14,3,n', 1, { k: 'low', st: 'glass' })), 'fit.overlap'), []);
 });
+
+test('the zone assignments are capped (ENTRIES.zones): one over is a limit.zones reject, at the cap none', () => {
+  const E = LayoutRules.ENTRIES;
+  assert.equal(E.zones, 256);
+  const seeds = n => Array.from({ length: n }, (_, i) => ({ cell: [i % 60, (i / 60) | 0], project: 'p' + i }));
+  assert.ok(!codes(check({ ...D, zones: seeds(E.zones) })).includes('limit.zones'));
+  const over = check({ ...D, zones: seeds(E.zones + 1) }).find(i => i.code === 'limit.zones');
+  assert.ok(over, 'limit.zones');
+  assert.equal(over.cls, 'reject');
+  assert.deepEqual(over.args, { n: E.zones + 1, max: E.zones });
+});

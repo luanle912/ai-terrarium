@@ -43,8 +43,8 @@
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
 //                within the first host's slots and free (a piece with no slot holds the slot nearest its place)
 //   limit.<group> Catalog.LIMITS: total counts every item but a blocker and a hidden one (cover is no item), each
-//                group its own definitions'; limit.walls / floors / paths / cover the document's lists, limit.wallEdges
-//                the wall runs' edges all together (ENTRIES)
+//                group its own definitions'; limit.walls / floors / paths / cover / zones the document's
+//                lists, limit.wallEdges the wall runs' edges all together (ENTRIES)
 //   limit.item   a definition's own max (Catalog.maxOf), every item of it counted (hidden ones too); args { d, max }
 //   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped, unless its definition
 //                is movable (the big tree, GĐ3 Task 12)
@@ -100,6 +100,7 @@ const RULES = Object.freeze({
   'limit.floors': 'reject',
   'limit.paths': 'reject',
   'limit.cover': 'reject',
+  'limit.zones': 'reject',
   'event.fixed': 'reject',
   'event.twice': 'reject',
   'event.blocked': 'warn',
@@ -122,7 +123,7 @@ const RULES = Object.freeze({
 // the wall's edges (the drawing order cuts a run at every floor's rim it crosses: 160 runs of 128 edges across 160
 // floor runs make 12,000 nodes, a second's build), so their sum is capped too (wallEdges; the default has 107).
 // heavy() with every list at its cap builds in ~40 ms (tests/layout-rules.test.mjs, "a document at every cap").
-const ENTRIES = Object.freeze({ walls: 160, wallEdges: 1536, floors: 160, paths: 128, cover: 400 });
+const ENTRIES = Object.freeze({ walls: 160, wallEdges: 1536, floors: 160, paths: 128, cover: 400, zones: 256 });
 
 const { WATER } = BuildGrid;
 const SOLID = new Set(['stand', 'block', 'low']);

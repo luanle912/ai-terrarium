@@ -186,7 +186,18 @@ function make({ layout, items, grid, wc = null }) {
           x = side === 'n' ? u + x0 : v + x0,
           y = side === 'n' ? v + y0 : u + y0;
         for (let k = 0; k < n; k++) (side === 'n' ? stripN : stripW)[at(u + k, v)] = strips.length;
-        strips.push({ key: `${x},${y},${side}`, side, x, y, n, k: 'wall', st: r.st, c: r.c | 0, door, lv: el });
+        strips.push({
+          key: `${x},${y},${side}`,
+          side,
+          x,
+          y,
+          n,
+          k: 'wall',
+          st: Catalog.WALL_STYLES.includes(r.st) ? r.st : 'white',
+          c: r.c | 0,
+          door,
+          lv: el,
+        });
         u += n - 1;
       }
   };

@@ -4,7 +4,7 @@
 //               the size, and that openings and doors match (below); never geometry (overlaps, ground, limits) and
 //               never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does not know are kept,
 //               at the top and in an entry, so an older page passes a newer document through unharmed.
-//   VERSION, MAX_BYTES, SIZES, LIMITS
+//   VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX
 //
 // v1's hard limits (LIMITS), so that a small file cannot ask for a huge build: every cell and edge coordinate within
 // ±64 (the medium island's land spans x -5..43, y -17..30; the large island is not defined yet, phase 4a, and must
@@ -56,6 +56,8 @@ const SIZES = Object.freeze(['s', 'm', 'l']);
 const EDGE = /^-?\d+,-?\d+,[nw]$/;
 // v1's hard limits (header): coordinates within ±CELL, runs 1..RUN long, all the trails at most TRAIL points.
 const LIMITS = Object.freeze({ CELL: 64, RUN: 128, TRAIL: 64 });
+// a zone's project name: at most this many characters (a hub-bound file takes no 100,000-character name)
+const PROJECT_MAX = 64;
 const { CELL, RUN, TRAIL } = LIMITS;
 const DESK = /^desk(\.|$)/;
 
@@ -196,7 +198,11 @@ function top(c, doc) {
   }
   c.list(doc, 'zones', (e, p) => {
     c.want(pair(cellIn)(e.cell), p + '.cell', `is not a cell [x, y] within ±${CELL}`);
-    c.want(isStr(e.project), p + '.project', 'is not a project name');
+    c.want(
+      isStr(e.project) && e.project.length <= PROJECT_MAX,
+      p + '.project',
+      `is not a project name of at most ${PROJECT_MAX} characters`,
+    );
   });
   c.opt(doc, 'nextId', v => isInt(v) && v >= 0, '', 'is not a whole number');
 }
@@ -258,4 +264,4 @@ function clean(doc) {
   return errors.length ? { ok: false, errors } : { ok: true, doc: JSON.parse(text) };
 }
 
-export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS };
+export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX };
