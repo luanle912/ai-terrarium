@@ -261,14 +261,15 @@ test('home on the large island: a tile as large as the medium one, the land midd
   for (const [W, H] of [[1280, 800], [1600, 1400], [800, 1000]]) {
     const b = fitted(l, W, H), cam = Cam.home(l, b, lx, ly)
     close(cam.z, l.LW / 1104)
-    close(cam.z, 1360 / 1104)
+    close(cam.z, 1232 / 1104)
     const [sx, sy] = atStage(cam, b, l, lx, ly)
     close(sx, W / 2, 1e-6)
     close(sy, H / 2, 1e-6)
     assert.deepEqual(Cam.clamp(cam, b), cam, 'home is inside the limits')
   }
-  // a middle near a side is held inside the limits: the island still fills the view there
-  const b = fitted(l, 1280, 800), cam = Cam.home(l, b, 0, 0)
+  // a middle near a side is held inside the limits: the island still fills the view there (a 1000 x 800 view: GĐ4a
+  // Task 12's large island at its home zoom, 1232 / 1104, is narrower than a 1280 x 800 one, so it would not fill it)
+  const b = fitted(l, 1000, 800), cam = Cam.home(l, b, 0, 0)
   assert.deepEqual(Cam.clamp(cam, b), cam)
   assert.ok(cam.tx <= -b.ox + b.stageW * Cam.PAN_MARGIN_X + 1e-9 && cam.ty <= -b.oy + 1e-9)
 })
@@ -322,8 +323,8 @@ test('from the large island\'s home, panning each way until it stops brings each
 
 test('renderScale: never above the frame\'s kMax; a 2880 px wallpaper of the large island stays under it', () => {
   const l = of('l'), kl = LayoutFrame.kMax(l)
-  assert.ok(kl > 3.2 && kl < 3.3)
-  for (const z of [1, 1.5, 2, 3, 4, 4.93]) assert.ok(Cam.renderScale(1280, 2, z, l.LW, 3.2) <= 3.2)
+  assert.ok(kl > 3.5 && kl < 3.6)
+  for (const z of [1, 1.5, 2, 3, 4, 4.46]) assert.ok(Cam.renderScale(1280, 2, z, l.LW, 3.2) <= 3.2)
   assert.equal(Cam.renderScale(1400, 2, 3, 700, 3.2), 3.2)
   close(Cam.renderScale(2880, 1, 1, l.LW, kl), 2880 / l.LW)
   assert.ok(2880 / l.LW < kl)

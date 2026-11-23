@@ -22,9 +22,9 @@ const M4 = Math.round(F('m').LW * 4) * Math.round(F('m').LH * 4)
 test('renderScale stops at the kMax it is given; 4 when given none (as before)', () => {
   assert.equal(CameraLogic.renderScale(1400, 2, 3, 700), 4)
   const kl = LayoutFrame.kMax(F('l'))
-  assert.ok(kl > 3.2 && kl < 3.3, String(kl))
-  assert.equal(CameraLogic.renderScale(1360, 2, 4, 1360, kl), kl)
-  assert.equal(CameraLogic.renderScale(1360, 2, 1, 1360, kl), 2)
+  assert.ok(kl > 3.5 && kl < 3.6, String(kl))
+  assert.equal(CameraLogic.renderScale(1232, 2, 4, 1232, kl), kl)
+  assert.equal(CameraLogic.renderScale(1232, 2, 1, 1232, kl), 2)
   assert.equal(CameraLogic.renderScale(200, 1, 1, 700, kl), 1)
 })
 
@@ -66,9 +66,9 @@ test('zoomed in all the way, no scene canvas passes the medium one at k 4 (the l
     assert.ok(z.w * z.h <= 16_777_216, size)
     assert.deepEqual(z.bake, [z.w, z.h], size + ': the island baked as large')
   }
-  // the large island at 4 would be 5440 x 4600, about 25 MP
+  // the large island at 4 would be 4928 x 4152, about 20.5 MP (GĐ4a Task 12's frame, 1232 x 1038)
   const l = runs[3].zoomed
-  assert.ok(l.k < 3.3 && l.w * l.h > 16e6, JSON.stringify(l))
+  assert.ok(l.k < 3.7 && l.w * l.h > 16e6, JSON.stringify(l))
 })
 
 const DOCS = [["blank('s')", () => LayoutDefault.blank('s')], ["blank('l')", () => LayoutDefault.blank('l')],

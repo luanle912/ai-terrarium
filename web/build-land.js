@@ -28,8 +28,9 @@
 // of stairs wherever the stairs items stand (the shell's stairs follow the items).
 //
 // The small and large islands' LANDING and DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23,
-// rounded. Each passes as it is (tests/island-land-sizes.test.mjs): LANDING s [3, 7] (2 cells from the shore), l
-// [-6, 7] (4); DEN s [30, 8], l [37, 8]. None had to move to the nearest passing cell, nor did IslandLand.SHIFT.
+// rounded. Each passes as it is (tests/island-land-sizes.test.mjs): LANDING s [5, 7] (2 cells from the shore), l
+// [-4, 7] (3); DEN s [29, 8], l [35, 8]. None had to move to the nearest passing cell, nor did IslandLand.SHIFT
+// (Task 12's R: s 16, l 26; Task 1's were s [3, 7] / [30, 8] and l [-6, 7] / [37, 8] at R 18 and 29).
 import { IslandLand } from './island-land.js';
 
 const F = Object.freeze;
@@ -37,9 +38,9 @@ const F = Object.freeze;
 const LAND = F({ s: F({ office: null }), m: F({ office: F({ W: 27, H: 14 }) }), l: F({ office: null }) });
 // Each size's point the dogs curl up round at night (web/build-places.js: the roam cell nearest it seeds their den): on
 // the medium island by the grove on the east lawn.
-const DEN = F({ s: F([30, 8]), m: F([33, 8]), l: F([37, 8]) });
+const DEN = F({ s: F([29, 8]), m: F([33, 8]), l: F([35, 8]) });
 // Each size's landing (LANDING above).
-const LANDING = F({ s: F([3, 7]), m: F([-1, 7]), l: F([-6, 7]) });
+const LANDING = F({ s: F([5, 7]), m: F([-1, 7]), l: F([-4, 7]) });
 // A raised floor (lv 1) stands this many px above the lawn.
 const LIFT = 8;
 const DECOR = new Set(['tree', 'bush', 'rock', 'mushroom']);

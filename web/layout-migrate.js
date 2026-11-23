@@ -1,15 +1,19 @@
 // Brings a saved layout document up to LayoutSchema.VERSION, one version at a time (web/layout-schema.js). Pure.
-//   up(doc)  { doc, from } (from: the version it was saved at; doc the same object when nothing changed)
+//   up(doc)  { doc, from } (from: the version it was saved at; doc the same object when nothing changed), with
+//            shrunk: true when LayoutShrink moved or dropped something (a small or large island saved before GĐ4a
+//            Task 12)
 //            | { error }  not a document, an unknown version, or one newer than this page knows
 // STEPS[n] turns a version-n document into a version-(n + 1) one; none yet, version 1 is the first.
 // Then, at any version, the fix-ups (FIXES): a document saved from an older default whose shell is still that
 // default's, as shipped, takes what the default has gained since (oldDefault below). A document whose walls or floors
 // the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once. A zone's project name
 // saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects). A path's
-// tile or a flower off the land (before surface.land) is dropped (LayoutLand.clean).
+// tile or a flower off the land (before surface.land) is dropped (LayoutLand.clean); a small or large island saved
+// before it shrank (GĐ4a Task 12) fits its land again (LayoutShrink.fix).
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutLand } from './layout-land.js';
+import { LayoutShrink } from './layout-shrink.js';
 
 const STEPS = {};
 
@@ -102,7 +106,10 @@ function longProjects(doc) {
 }
 // Path tiles and flowers off the land of the document's size (saved before surface.land, GĐ4a fix wave): dropped, a
 // run cut round them (LayoutLand.clean), so the document builds with no reject and draws nothing in the sky.
-const FIXES = [gainedSinceTask6, longProjects, LayoutLand.clean];
+// A small or large island saved before GĐ4a Task 12 made it a fifth smaller: its scenery moved to where the land has
+// it, what lies off the land now dropped (LayoutShrink.fix, before LayoutLand.clean cuts the paths' tiles and flowers);
+// up() says so (shrunk), and the server tells the page as it does of a migrated file.
+const FIXES = [gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutLand.clean];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };
@@ -114,8 +121,13 @@ function up(doc) {
     if (!STEPS[v]) return { error: `no step from version ${v}` };
     out = { ...STEPS[v](out), v: v + 1 };
   }
-  for (const f of FIXES) out = f(out);
-  return { doc: out, from };
+  let shrunk = false;
+  for (const f of FIXES) {
+    const was = out;
+    out = f(out);
+    if (f === LayoutShrink.fix && out !== was) shrunk = true;
+  }
+  return shrunk ? { doc: out, from, shrunk } : { doc: out, from };
 }
 
 export const LayoutMigrate = { up };

@@ -40,20 +40,21 @@
 // and town('m') are the medium town above, byte for byte (GĐ3's). The others start from LayoutDefault.blank(size) and
 // are filled the same way, in the same order, to that size's caps (Catalog.limitsOf, Catalog.maxOf(d, size)):
 //   town('l')  the four buildings at the medium town's coordinates (the large land holds them as they are: none
-//      moved), and E [-8, -4, 2, 8) west of A, north of C: flat, wood-dark, wooden walls round, 16 desks in four rows
-//      of four either side of a walkway, one wooden door on its south wall (-4, 8), a stone path from it to the town's
-//      (E_BOX, E below). Holds desk 48, plant 180, lamp 30, kennel 3 at their limits; rocks (90), benches (18) and
-//      zone signs (8) at their max. NOT REACHED, the most that fits: the total, 452 of 600 (what counts only against
-//      the total and stands on the lawn is at its max, as on the medium island), the partitions 2 of 8 (A's, as on
-//      the medium island; E's walkway is the only way to its rows).
+//      moved), and E [-5, -4, 5, 8) west of A, north of C: flat, wood-dark, wooden walls round, 6 desks in three rows
+//      of two along its west and east walls, one wooden door on its south wall (-1, 8), a stone path from it to the
+//      town's (E_BOX, E below). Holds desk 38, plant 144, lamp 24, kennel 3 at their limits; rocks (72), benches (14),
+//      zone signs (8) and partitions (8) at their max. NOT REACHED, the most that fits: the total, 384 of 480 (what
+//      counts only against the total and stands on the lawn is at its max, as on the medium island).
 //   town('s')  A' (box A [16, -7, 26, 2): raised, 12 desks, a flight of stairs) on the north-east lawn and D' (box D
 //      [4, 5, 14, 12): flat, the default's pantry, the toilet against its east edge) on the south-west one; the other
-//      8 of the 20 desks on the lawn below D' (heavy()'s outdoor office: the brief names two buildings and 20 desks).
-//      Holds desk 20, plant 80, lamp 12, kennel 3 at their limits, benches (8) and zone signs (8) at their max. NOT
-//      REACHED, the most that fits: the total, 202 of 250, and the rocks, 17 of 38: the lawn's free cells (the
-//      pattern above) run out, so lawn() gives up rocks first; no partition (no floor has a free 3 x 2 box that
-//      leaves every seat reached). A bench the fillers shut in, by the mountain on the north shore, changes places
-//      with a rock (lawn(), below).
+//      4 of the 16 desks on the lawn below D' (heavy()'s outdoor office). Holds desk 16, plant 64, lamp 10, kennel 3 at
+//      their limits, benches (6) and zone signs (8) at their max. NOT REACHED, the most that fits: the total, 161 of
+//      200, and the rocks, 0 of 30: the lawn's free cells (the pattern above, and the cells both 3 mod 4 as well, which
+//      this lawn needs for the groups' limits) run out, so lawn() gives up rocks first; no partition (no floor has a
+//      free 3 x 2 box that leaves every seat reached). A bench the fillers shut in changes places with a rock or a tree
+//      (lawn(), below).
+//   GĐ4a Task 12 (PO, 23/11): the small and large islands a fifth smaller and their caps a fifth lower. Task 4's large
+//      town had E at [-8, -4, 2, 8) with 16 desks (452 of 600); its small one 8 lawn desks (202 of 250, rocks 17).
 //   Both: LayoutRules.check finds nothing to reject or mend, every seat is reached, built as the user's own and as a
 //   document of the default's, the Christmas event on or off (its pieces left out as on the medium island).
 import { writeFileSync } from 'node:fs';
@@ -197,35 +198,35 @@ const ZONES = [
   { cell: [5, 18], project: 'p3' },
 ];
 
-// The large island (GĐ4a Task 4): the four buildings where the medium town has them (the large land holds them all
-// as they are, so none is moved), and a fifth, E, west of A and north of C: flat, wood-dark, wooden walls round, 16
-// desks in four rows of four either side of a walkway two cells wide (x -4, -3) that runs down to its one door on the
-// south wall (-4, 8); a stone path from the door down to y 12 and east to the town's path.
-const E_BOX = Object.freeze([-8, -4, 2, 8]);
+// The large island (GĐ4a Task 4, Task 12): the four buildings where the medium town has them (the large land holds
+// them all as they are, so none is moved), and a fifth, E, west of A and north of C: flat, wood-dark, wooden walls
+// round, 6 desks along its west and east walls (x -5, 3; y -4, -1, 2), a walkway between them down to its one door on
+// the south wall (-1, 8); a stone path from the door down to y 12 and east to the town's path.
+const E_BOX = Object.freeze([-5, -4, 5, 8]);
 const E = {
-  floors: rows(-8, -4, 2, 8, 'wood-dark', 0),
+  floors: rows(-5, -4, 5, 8, 'wood-dark', 0),
   walls: [
-    wall('-8,-4,n', 10, 'wall', 'wood'),
-    wall('-8,-4,w', 12, 'wall', 'wood'),
-    wall('2,-4,w', 12, 'wall', 'wood'),
-    wall('-8,8,n', 4, 'wall', 'wood'),
-    wall('-4,8,n', 1, 'wall', 'wood', door),
-    wall('-3,8,n', 5, 'wall', 'wood'),
+    wall('-5,-4,n', 10, 'wall', 'wood'),
+    wall('-5,-4,w', 12, 'wall', 'wood'),
+    wall('5,-4,w', 12, 'wall', 'wood'),
+    wall('-5,8,n', 4, 'wall', 'wood'),
+    wall('-1,8,n', 1, 'wall', 'wood', door),
+    wall('0,8,n', 5, 'wall', 'wood'),
   ],
-  shell: [{ id: 'door.E', d: 'door.plain', at: '-4,8,n' }],
-  desks: [-4, -1, 2, 5].flatMap(y => [-8, -6, -2, 0].map(x => [x, y])),
-  paths: [...Array.from({ length: 4 }, (_, i) => [-4, 8 + i, 1]), [-4, 12, 10]],
-  zones: [{ cell: [-7, -3], project: 'p4' }],
+  shell: [{ id: 'door.E', d: 'door.plain', at: '-1,8,n' }],
+  desks: [-4, -1, 2].flatMap(y => [-5, 3].map(x => [x, y])),
+  paths: [...Array.from({ length: 4 }, (_, i) => [-1, 8 + i, 1]), [-1, 12, 7]],
+  zones: [{ cell: [-4, -3], project: 'p4' }],
 };
 
-// The small island (GĐ4a Task 4), in its two lawns: the north-east one holds A' (box A: raised, wood-light, white
-// walls round, 12 desks in three rows of four either side of a walkway two cells wide, x 20, 21, a flight of stairs
-// south, flipped, at (20, 2) through the south wall's opening), the south-west one D' (box D: the medium town's D
-// moved by (-8, -10): the pantry, the toilet at (14, 5) against its east edge, the kennels against the toilet's east
-// wall, low glass on the north and south edges, planters on the west edge open at y 8, 9) and, below it, the other 8
-// desks on the lawn (heavy()'s outdoor office: two rows of four at a 3-cell pitch, a lawn cell round each); the
-// smoking corner east of A'. The stone path: along y 3 from the stairs' foot west, down x 3 past D''s way in, along
-// y 13 above the outdoor desks.
+// The small island (GĐ4a Task 4, Task 12), in its two lawns: the north-east one holds A' (box A: raised, wood-light,
+// white walls round, 12 desks in three rows of four either side of a walkway two cells wide, x 20, 21, a flight of
+// stairs south, flipped, at (20, 2) through the south wall's opening), the south-west one D' (box D: the medium town's
+// D moved by (-8, -10): the pantry, the toilet at (14, 5) against its east edge, the kennels against the toilet's east
+// wall, low glass on the north and south edges, planters on the west edge open at y 8, 9) and, below it, the other 4
+// desks on the lawn (heavy()'s outdoor office: a row of four at a 3-cell pitch, a lawn cell round each); the smoking
+// corner east of A'. The stone path: along y 3 from the stairs' foot west, down x 21 east of the kennels, along y 12
+// under D' and up x 3 past D''s way in (the mountain's foot shuts the west side at y 3, 4).
 const S_BOX = Object.freeze({ A: Object.freeze([16, -7, 26, 2]), D: Object.freeze([4, 5, 14, 12]) });
 const S = {
   floors: [...rows(16, -7, 26, 2, 'wood-light', 1), ...rows(4, 5, 14, 12, 'tile', 0)],
@@ -248,11 +249,13 @@ const S = {
     { id: 'kennel.2', d: 'block.kennel', x: 20, y: 11 },
     { id: 'smoke', d: 'block.smoking', x: 28, y: -2 },
   ],
-  desks: [
-    ...[-7, -4, -1].flatMap(y => [16, 18, 22, 24].map(x => [x, y])),
-    ...[14, 17].flatMap(y => [6, 9, 12, 15].map(x => [x, y])),
+  desks: [...[-7, -4, -1].flatMap(y => [16, 18, 22, 24].map(x => [x, y])), ...[6, 9, 12, 15].map(x => [x, 14])],
+  paths: [
+    [6, 3, 16],
+    ...Array.from({ length: 8 }, (_, i) => [21, 4 + i, 1]),
+    ...Array.from({ length: 7 }, (_, i) => [3, 5 + i, 1]),
+    [3, 12, 19],
   ],
-  paths: [[3, 3, 18], ...Array.from({ length: 9 }, (_, i) => [3, 4 + i, 1]), [3, 13, 14]],
   zones: [{ cell: [17, -6], project: 'p1' }],
   keep: [
     [4, 8],
@@ -474,11 +477,17 @@ function lawn(doc) {
     for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) mark(it.x + dx, it.y + dy);
   }
   const mod = (v, m) => ((v % m) + m) % m;
-  const slots = [...L.LAWN_WALK]
-    .filter(k => !L.PAVED.has(k) && !off.has(k))
-    .map(k => k.split(',').map(Number))
-    .filter(([x, y]) => (mod(x, 2) === 0 && mod(y, 2) === 0) || (mod(x, 4) === 1 && mod(y, 4) === 1))
-    .sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  const free = [...L.LAWN_WALK].filter(k => !L.PAVED.has(k) && !off.has(k)).map(k => k.split(',').map(Number));
+  const pick = more =>
+    free
+      .filter(
+        ([x, y]) =>
+          (mod(x, 2) === 0 && mod(y, 2) === 0) ||
+          (mod(x, 4) === 1 && mod(y, 4) === 1) ||
+          (more && mod(x, 4) === 3 && mod(y, 4) === 3),
+      )
+      .sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+  let slots = pick(false);
   const c = counts(doc),
     lim = Catalog.limitsOf(doc.size),
     toMax = d => Catalog.maxOf(d, doc.size) - countOf(doc, d),
@@ -492,6 +501,9 @@ function lawn(doc) {
     ];
   const before = c.total + add.reduce((n, [, q]) => n + q, 0);
   add.push(['rock', Math.min(toMax('rock'), lim.total - before)]);
+  // a lawn with fewer of those cells than the groups' limits and the benches need (the small island since GĐ4a Task
+  // 12) takes the cells both 3 mod 4 as well: still never two side by side
+  if (slots.length < add.reduce((n, [d, q]) => n + (d === 'rock' || d === 'sign.zone' ? 0 : q), 0)) slots = pick(true);
   // where the lawn has fewer free cells than that (the small island): the most that fits, the rocks given up first,
   // then the zone signs (they count only against the total; the groups' limits and the benches are the fixture's)
   for (const d of ['rock', 'sign.zone']) {
@@ -516,7 +528,10 @@ function lawn(doc) {
       open = (x, y) =>
         [x - 1, x + 1].some(a => reach.seen[B.grid.idx(a, y)]) ||
         [y - 1, y + 1].some(b => reach.seen[B.grid.idx(x, b)]),
-      j = doc.items.findIndex((it, k) => k > i && it.d === 'rock' && open(it.x, it.y));
+      later = d => doc.items.findIndex((it, k) => k > i && it.d === d && open(it.x, it.y)),
+      // a rock, else (a small lawn with few: GĐ4a Task 12's small island) a tree, else the last such before it
+      before = doc.items.findLastIndex((it, k) => k >= first && k < i && it.d === 'tree' && open(it.x, it.y)),
+      j = [later('rock'), later('tree'), before].find(k => k >= 0) ?? -1;
     if (i < first || j < 0) throw new Error(`town: ${cut.id} is not reached`);
     const [a, b] = [doc.items[i], doc.items[j]];
     [a.d, b.d] = [b.d, a.d];
@@ -532,7 +547,8 @@ export function town(size = 'm') {
 }
 
 // The evals for tools/perf-frame.mjs (--eval @tools/fixtures/town-eval.js, the page loaded with ?debug), as
-// heavy-eval.js: a plain script, the document inline, 32 simulated agents (48 on the large island, a seat each).
+// heavy-eval.js: a plain script, the document inline, 32 simulated agents (48 on the large island: a seat each in
+// Task 4; since Task 12 its 38 desks leave 10 standing, kept at 48 so the frame gate is no lighter).
 // EVALS: each file's name, its document and how it shows it; town-l-fit-eval.js shows town('l') with the camera at
 // zoom 1 (the whole island), town-l-eval.js at the page's own (the home zoom from GĐ4a Task 6).
 const FIT = '__office.setCam({ z: 1, tx: 0, ty: 0 });';

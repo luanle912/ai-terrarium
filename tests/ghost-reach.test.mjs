@@ -80,7 +80,8 @@ test('the ghost\'s flood is cheap: a desk on town(\'l\') at most 3 ms (median of
   let n = 0
   const doc = { ...T, items: T.items.filter(it => it.d !== 'desk' || n++ >= 4) }
   const B = LayoutBuild.build(doc, { own: true })
-  const spots = [[10, -20], [13, -20], [21, -20], [6, -19]]
+  // free north lawn (GĐ4a Task 12's smaller large island: Task 4's [13, -20], [21, -20], [6, -19] are shore or sea now)
+  const spots = [[10, -20], [15, -20], [19, -20], [9, -18]]
   for (const [x, y] of spots) assert.deepEqual(LayoutRules.fits(B, { d: 'desk', x, y, f: 0 }), [], `${x},${y}`)
   let floods = 0
   const of = LayoutReach.ghost

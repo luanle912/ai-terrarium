@@ -11,7 +11,7 @@ export const OFFICE_DEFS = [
   office({
     id: 'desk',
     max: 32,
-    maxBy: { s: 20, l: 48 },
+    maxBy: { s: 16, l: 38 },
     movable: true,
     size: [2, 2],
     mask: ['##', 'ss'],
@@ -37,7 +37,7 @@ export const OFFICE_DEFS = [
   office({
     id: 'pot',
     max: 120,
-    maxBy: { s: 80, l: 180 },
+    maxBy: { s: 64, l: 144 },
     ground: 'both',
     movable: true,
     height: 24,
@@ -189,7 +189,7 @@ export const OFFICE_DEFS = [
   office({
     id: 'lamp.desk',
     max: 20,
-    maxBy: { s: 12, l: 30 },
+    maxBy: { s: 10, l: 24 },
     movable: true,
     layer: 'top',
     // on a desk on the lawn too: drawn off the floor's lift there (office-draw-paint.js painted)

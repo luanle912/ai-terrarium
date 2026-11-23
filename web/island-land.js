@@ -541,18 +541,20 @@ const STAIR_RUN = 0.6;
 
 // ---- the three sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q1, Q2) ----
 // Each size's hexagon: the medium one is today's (centre(27, 14)); the small and large ones keep its middle, R rounded
-// to whole cells (so the top and bottom points move by whole cells), K's half kept. About 61 % and 159 % of its land.
+// to whole cells (so the top and bottom points move by whole cells), K's half kept. GĐ4a Task 12 (PO, 23/11): each a
+// fifth smaller than Task 1's (s R 18, K 23.5: 1201 cells; l R 29, K 38.5: 3097): s 968 cells (0.806 of 1201, about
+// 49 % of the medium island's 1965), l 2500 (0.807 of 3097, about 127 %).
 const SHAPES = Object.freeze({
-  s: Object.freeze({ cx: 18.5, cy: 7, R: 18, K: 23.5 }),
+  s: Object.freeze({ cx: 18.5, cy: 7, R: 16, K: 21.5 }),
   m: Object.freeze({ cx: 18.5, cy: 7, R: 23, K: 30.5 }),
-  l: Object.freeze({ cx: 18.5, cy: 7, R: 29, K: 38.5 }),
+  l: Object.freeze({ cx: 18.5, cy: 7, R: 26, K: 34.5 }),
 });
 // How far each size moves the medium island's lake (with the bottom point: (dR, dR)) and mountain (with the top
 // point: (-dR, -dR)), dR = R - 23.
 const SHIFT = Object.freeze({
-  s: Object.freeze({ lake: Object.freeze([-5, -5]), mountain: Object.freeze([5, 5]) }),
+  s: Object.freeze({ lake: Object.freeze([-7, -7]), mountain: Object.freeze([7, 7]) }),
   m: Object.freeze({ lake: Object.freeze([0, 0]), mountain: Object.freeze([0, 0]) }),
-  l: Object.freeze({ lake: Object.freeze([6, 6]), mountain: Object.freeze([-6, -6]) }),
+  l: Object.freeze({ lake: Object.freeze([3, 3]), mountain: Object.freeze([-3, -3]) }),
 });
 // Each size's land, made once and kept: the medium island is today's office island; the others its lake and mountain
 // on their own hexagon (web/island-land-size.js). Every build of that size reads it, so it is frozen all through (a

@@ -650,7 +650,7 @@ async function runSlide() {
   srv.layout = town('l')
   srv.rev = 1
   LayoutSync.receive(o, { layoutRev: 1 }, '/api/layout')
-  for (let i = 0; i < 20 && scene.LW !== 1360; i++) await tick()
+  for (let i = 0; i < 20 && scene.LW !== 1232; i++) await tick()
   bakes = 0
   frames(4)
   const b = o.camBox(), sh = scene.ISLAND.shape, [lx, ly] = scene.PG(sh.cx, sh.cy)
@@ -793,11 +793,11 @@ if (isMainThread) {
     const S = await slideRun
     assert.deepEqual(S.m, { cam: { z: 1, tx: 0, ty: 0 }, kZoom: 1, forced: 0 })
     const L = S.l
-    assert.equal(L.LW, 1360)
+    assert.equal(L.LW, 1232)
     assert.equal(L.bakes, 1, 'the size change bakes the island once (the wrapper laid out on that frame)')
     assert.equal(L.forced, 1)
-    assert.equal(L.width, 'min(100cqw, calc(100cqh * 1360 / 1026))')
-    assert.ok(Math.abs(L.z - 1360 / 1104) < 1e-9, L.z)
+    assert.equal(L.width, 'min(100cqw, calc(100cqh * 1232 / 930))')
+    assert.ok(Math.abs(L.z - 1232 / 1104) < 1e-9, L.z)
     assert.equal(L.kZoom, L.z, 'the canvas follows the home zoom at once')
     assert.deepEqual(L.cam, L.home)
     assert.ok(Math.abs(L.mid[0] - L.stage[0] / 2) < 1e-6 && Math.abs(L.mid[1] - L.stage[1] / 2) < 1e-6, L.mid.join())
@@ -836,7 +836,7 @@ if (isMainThread) {
   test('GĐ4a: back on the medium island the camera is home at zoom 1; the wallpaper never zooms', async () => {
     const S = await slideRun
     assert.deepEqual(S.back, { LW: 1104, cam: { z: 1, tx: 0, ty: 0 }, kZoom: 1, transform: '', bakes: 1 })
-    assert.equal(S.wallpaper.LW, 1360)
+    assert.equal(S.wallpaper.LW, 1232)
     assert.deepEqual(S.wallpaper.cam, { z: 1, tx: 0, ty: 0 })
     assert.ok(S.wallpaper.k <= S.wallpaper.kMax)
   })

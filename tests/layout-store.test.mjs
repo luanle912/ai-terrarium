@@ -183,6 +183,24 @@ test('an older v is brought up to date, the original kept as pre-migrate-v<N>, n
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.pre-migrate-v0.json'), 'utf8')).layout, old)
 })
 
+// GĐ4a Task 12: a large island saved before it shrank (its scenery where the old land had it) is fitted to its land
+// by LayoutMigrate (shrunk), served so, the file kept as it was, and the page told as of a migrated file
+test('a large island saved before Task 12 shrank it: served fitted to its land, notice migrated, the original kept',
+  async () => {
+    const dir = tmpDir(),
+      old = LayoutDefault.blank('l')
+    old.items = old.items.map(it =>
+      it.d === 'scenery.mountain.l' ? { ...it, x: it.x - 3, y: it.y - 3 } : { ...it, x: it.x + 3, y: it.y + 3 })
+    write(dir, saved(4, old))
+    const s = await createLayoutStore(dir)
+    assert.deepEqual(s.get(), { rev: 4, layout: LayoutDefault.blank('l'), notice: 'migrated' })
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.pre-migrate-v1.json'), 'utf8')).layout, old)
+    // one of today: no notice
+    const dir2 = tmpDir()
+    write(dir2, saved(4, LayoutDefault.blank('l')))
+    assert.deepEqual((await createLayoutStore(dir2)).get(), { rev: 4, layout: LayoutDefault.blank('l') })
+  })
+
 test('a file saved under 2 s ago that reads badly is not set aside: the last good one stays served', async () => {
   const dir = tmpDir()
   write(dir, saved(1, D))

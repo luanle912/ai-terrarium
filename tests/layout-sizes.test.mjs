@@ -65,11 +65,11 @@ test('every land cell of each size, its cliff too, lies inside its frame', () =>
   }
 })
 
-test('kMax: 4 on the medium and small frames, a little over 3 on the large one (no canvas over 16.4 MP)', () => {
+test('kMax: 4 on the medium and small frames, about 3.6 on the large one (no canvas over 16.4 MP)', () => {
   const k = z => LayoutFrame.kMax(LayoutFrame.of(z))
   assert.equal(k('m'), 4)
   assert.equal(k('s'), 4)
-  assert.ok(k('l') > 3 && k('l') < 3.4, String(k('l')))
+  assert.ok(k('l') > 3.5 && k('l') < 3.7, String(k('l')))
   const { LW, LH } = LayoutFrame.of('l'), px = (LW * k('l')) * (LH * k('l'))
   assert.ok(px <= 1104 * 4 * 931 * 4 + 1, String(px))
 })

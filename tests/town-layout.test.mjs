@@ -238,11 +238,13 @@ test("town() is GĐ3's town, byte for byte; town('m') is town()", () => {
   assert.throws(() => town('xl'), /no island size xl/);
 });
 
-// the size, the bytes (the large one may take 60 KB: 48 desks, 180 plants and five buildings; it holds about 28),
-// what the limits count, and the most that fits where a cap is not reached (the fixture's header)
+// the size, the bytes (the large one may take 60 KB: 38 desks, 144 plants and five buildings; it holds about 25),
+// what the limits count, and the most that fits where a cap is not reached (the fixture's header). GĐ4a Task 12: the
+// small and large islands a fifth smaller, their caps a fifth lower (Task 4's towns: s desk 20, plant 80, lamp 12,
+// bench 8, total 202, rocks 17; l 48, 180, 30, 18, 452, 90)
 const SIZES = {
-  s: { bytes: 40, desk: 20, plant: 80, lamp: 12, bench: 8, total: 202, rock: 17, sign: 8, buildings: 1 + 1 },
-  l: { bytes: 60, desk: 48, plant: 180, lamp: 30, bench: 18, total: 452, rock: 90, sign: 8, buildings: 5 },
+  s: { bytes: 40, desk: 16, plant: 64, lamp: 10, bench: 6, total: 161, rock: 0, sign: 8, buildings: 1 + 1 },
+  l: { bytes: 60, desk: 38, plant: 144, lamp: 24, bench: 14, total: 384, rock: 72, sign: 8, buildings: 5 },
 };
 for (const [z, want] of Object.entries(SIZES)) {
   test(`town('${z}') passes the schema, is the same every time and under ${want.bytes} KB`, () => {
@@ -268,7 +270,7 @@ for (const [z, want] of Object.entries(SIZES)) {
     for (const k of ['desk', 'plant', 'lamp', 'kennel']) assert.equal(counted[k], L[k], k);
     assert.equal(n('bench'), Catalog.maxOf('bench', z));
     // the total: not reached, the most that fits (the header): on the small island the lawn's free cells run out
-    // (rocks 17 of 38); on the large one what counts only against the total is at its max (rocks 90, signs 8)
+    // (rocks 0 of 30); on the large one what counts only against the total is at its max (rocks 72, signs 8)
     assert.equal(counted.total, want.total);
     assert.ok(counted.total < L.total);
     assert.deepEqual([n('rock'), n('sign.zone')], [want.rock, want.sign]);
@@ -338,7 +340,7 @@ for (const [z, want] of Object.entries(SIZES)) {
   });
 }
 
-test("town('l'): the medium town's four buildings, and E: west, flat, 16 desks, wooden walls, a door", () => {
+test("town('l'): the medium town's four buildings, and E: west, flat, 6 desks, wooden walls, a door", () => {
   const doc = town('l'),
     built = LayoutBuild.build(doc, { own: true }),
     B = BOXES.l;
@@ -357,7 +359,7 @@ test("town('l'): the medium town's four buildings, and E: west, flat, 16 desks, 
   const desks = doc.items.filter(it => it.d === 'desk');
   assert.deepEqual(
     ['A', 'B', 'C', 'E'].map(n => desks.filter(it => inBox([it.x, it.y], B[n])).length),
-    [16, 8, 8, 16],
+    [16, 8, 8, 6],
   );
   // E west of A, B and D, north of C; its walls wood, one door (on its south wall, the path at its outer cell)
   assert.ok(['A', 'B', 'D'].every(n => B.E[2] <= B[n][0]));
@@ -370,11 +372,11 @@ test("town('l'): the medium town's four buildings, and E: west, flat, 16 desks, 
   assert.ok(walls.length && walls.every(w => w.k === 'wall' && w.st === 'wood'));
   const doors = built.shell.doors.filter(d => inBox(d.inner, B.E));
   assert.equal(doors.length, 1);
-  // one work zone of 16 desks in E
+  // one work zone of 6 desks in E
   const e = built.buildings.findIndex(q => q.box.join() === B.E.join());
   assert.deepEqual(
     built.zones.filter(z => z.bld === e).map(z => [z.work, z.desks.length]),
-    [[true, 16]],
+    [[true, 6]],
   );
   // the medium town's walls, floors and paths are all there
   const m = town();
@@ -386,7 +388,7 @@ test("town('l'): the medium town's four buildings, and E: west, flat, 16 desks, 
       );
 });
 
-test("town('s'): A' raised, 12 desks, stairs; D' the pantry, the toilet east; 8 desks on the lawn", () => {
+test("town('s'): A' raised, 12 desks, stairs; D' the pantry, the toilet east; 4 desks on the lawn", () => {
   const doc = town('s'),
     built = LayoutBuild.build(doc, { own: true }),
     B = BOXES.s;
@@ -396,7 +398,7 @@ test("town('s'): A' raised, 12 desks, stairs; D' the pantry, the toilet east; 8 
   const desks = doc.items.filter(it => it.d === 'desk');
   assert.equal(desks.filter(it => inBox([it.x, it.y], B.A)).length, 12);
   const lawn = desks.filter(it => !built.grid.has(`${it.x},${it.y}`, 16));
-  assert.equal(lawn.length, 8, 'the outdoor office');
+  assert.equal(lawn.length, 4, 'the outdoor office');
   assert.equal(built.shell.stairs.length, 1);
   const wc = doc.items.find(it => it.d === 'block.restroom');
   assert.deepEqual([wc.x, wc.y], [B.D[2], B.D[1]], "against D''s east edge");

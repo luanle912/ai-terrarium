@@ -26,11 +26,13 @@ const real = () => (doc, prev) => {
   return { built, issues: LayoutRules.check(doc, built, { before: null }) }
 }
 
+// GĐ4a Task 12 (PO, 23/11): the small and large islands a fifth smaller, their limits a fifth lower (they were s 250,
+// 20, 80, 12, benches 8, rocks 38; l 600, 48, 180, 30, 18, 90)
 test("limitsOf: the product owner's table for the three sizes; medium is LIMITS itself, frozen", () => {
   const S = Catalog.limitsOf('s'), M = Catalog.limitsOf('m'), L = Catalog.limitsOf('l')
-  assert.deepEqual([S.total, S.desk, S.plant, S.lamp], [250, 20, 80, 12])
+  assert.deepEqual([S.total, S.desk, S.plant, S.lamp], [200, 16, 64, 10])
   assert.deepEqual([M.total, M.desk, M.plant, M.lamp], [400, 32, 120, 20])
-  assert.deepEqual([L.total, L.desk, L.plant, L.lamp], [600, 48, 180, 30])
+  assert.deepEqual([L.total, L.desk, L.plant, L.lamp], [480, 38, 144, 24])
   assert.equal(M, Catalog.LIMITS)
   assert.equal(Catalog.limitsOf(), Catalog.LIMITS, 'no size: medium')
   for (const k of ['lake', 'mountain', 'falls', 'restroom', 'smoking', 'church', 'kennel'])
@@ -40,17 +42,17 @@ test("limitsOf: the product owner's table for the three sizes; medium is LIMITS 
 })
 
 test('maxOf(def, size): maxBy where a definition has it, max elsewhere, Infinity for the unknown', () => {
-  assert.equal(Catalog.maxOf('bench', 's'), 8)
+  assert.equal(Catalog.maxOf('bench', 's'), 6)
   assert.equal(Catalog.maxOf('bench'), 12)
-  assert.equal(Catalog.maxOf('bench', 'l'), 18)
-  assert.equal(Catalog.maxOf('desk', 'l'), 48)
+  assert.equal(Catalog.maxOf('bench', 'l'), 14)
+  assert.equal(Catalog.maxOf('desk', 'l'), 38)
   assert.equal(Catalog.maxOf('desk', 'm'), 32)
-  assert.equal(Catalog.maxOf('rock', 's'), 38)
-  assert.equal(Catalog.maxOf('rock', 'l'), 90)
+  assert.equal(Catalog.maxOf('rock', 's'), 30)
+  assert.equal(Catalog.maxOf('rock', 'l'), 72)
   assert.equal(Catalog.maxOf('pantry.fridge', 's'), 3)
   assert.equal(Catalog.maxOf('block.church', 'l'), 1)
   assert.equal(Catalog.maxOf('nothing', 's'), Infinity)
-  assert.equal(Catalog.maxOf(Catalog.get('desk'), 's'), 20, 'a definition as well as an id')
+  assert.equal(Catalog.maxOf(Catalog.get('desk'), 's'), 16, 'a definition as well as an id')
   // every definition as big as its group's cap follows each size's cap
   for (const d of Catalog.all().filter(q => q.max === Catalog.LIMITS[q.limit]))
     for (const z of ['s', 'l']) assert.equal(Catalog.maxOf(d, z), Catalog.limitsOf(z)[d.limit], `${d.id} ${z}`)
@@ -69,11 +71,11 @@ test('problems() judges maxBy: a missing one, one over the size cap, bad keys an
       return Catalog.problems()
     }
     assert.ok(run({ max: 120, maxBy: undefined }).some(p => /fake: max equals the plant cap/.test(p)))
-    assert.ok(run({ max: 120, maxBy: { s: 90, l: 180 } }).some(p => /maxBy\.s 90 is over the s island's plant limit 80/.test(p)))
+    assert.ok(run({ max: 120, maxBy: { s: 90, l: 144 } }).some(p => /maxBy\.s 90 is over the s island's plant limit 64/.test(p)))
     assert.ok(run({ max: 50, maxBy: { m: 5 } }).some(p => /keys s and l only/.test(p)))
     assert.ok(run({ max: 50, maxBy: { s: 0 } }).some(p => /maxBy\.s needs an integer >= 1/.test(p)))
     assert.ok(run({ max: 50, maxBy: { l: 1.5 } }).some(p => /maxBy\.l needs an integer/.test(p)))
-    assert.deepEqual(run({ max: 120, maxBy: { s: 80, l: 180 } }), [])
+    assert.deepEqual(run({ max: 120, maxBy: { s: 64, l: 144 } }), [])
     assert.deepEqual(run({ max: 50, maxBy: undefined }), [], 'a small max with no maxBy is fine')
     // GĐ4a Task 4 carry: the small island holds no more than the medium one, the large one no fewer
     assert.ok(run({ max: 10, maxBy: { s: 12 } }).some(p => /fake: maxBy\.s 12 is over its max 10/.test(p)))
@@ -114,7 +116,7 @@ function fill(z, d, n) {
   return doc
 }
 
-for (const [z, cap] of [['s', 20], ['l', 48]]) {
+for (const [z, cap] of [['s', 16], ['l', 38]]) {
   test(`${z}: desk ${cap} passes, the next is a limit.desk (max ${cap}) in fits and check; the op, the card, the counter`, () => {
     const doc = fill(z, 'desk', cap)
     assert.equal(doc.size, z)
@@ -140,7 +142,7 @@ for (const [z, cap] of [['s', 20], ['l', 48]]) {
     const card = g.flatMap(q => q.items).find(q => q.def.id === 'desk')
     assert.deepEqual([card.n, card.off, card.why.code, card.why.args.max], [cap, true, 'limit.desk', cap])
     assert.equal(card.max, Catalog.maxOf('desk', z), 'the card says its max by size')
-    // the counter 20/20 in red
+    // the counter 16/16 in red
     const s = EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild: real() })
     const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
       buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
@@ -159,8 +161,8 @@ for (const [z, cap] of [['s', 20], ['l', 48]]) {
   })
 }
 
-test('the bench: the 8th on the small island puts place back to select (the owner rule); the 12th on medium', () => {
-  for (const [z, n] of [['s', 8], ['m', 12], ['l', 18]]) {
+test('the bench: the 6th on the small island puts place back to select (the owner rule); the 12th on medium', () => {
+  for (const [z, n] of [['s', 6], ['m', 12], ['l', 14]]) {
     let s = EditState.init({ base: LayoutDefault.blank(z), baseRev: 1, draft: null, events: [], rebuild: real() })
     const run = (...a) => a.reduce(EditState.reduce, s)
     let placed = 0
@@ -184,8 +186,8 @@ test('the bench: the 8th on the small island puts place back to select (the owne
   }
 })
 
-test('atMax and the op follow the size: the 9th bench is refused on s but there was room on m', () => {
-  const s = fill('s', 'bench', 8)
+test('atMax and the op follow the size: the 7th bench is refused on s but there was room on m', () => {
+  const s = fill('s', 'bench', 6)
   assert.equal(EditState.atMax(s, 'bench'), true)
   assert.equal(EditState.atMax({ ...s, size: 'm' }, 'bench'), false)
   const [x, y] = room(s, 'bench')[0]
@@ -207,12 +209,12 @@ test('medium is as GĐ3: the default holds its numbers, atMax and whyOff read th
 
 // GĐ4a Task 4 carries (the Task 3 review)
 test('fits on a Built with no limits (one made before limits went by size) reads its size\'s', () => {
-  const doc = fill('s', 'desk', 20)
+  const doc = fill('s', 'desk', 16)
   const built = LayoutBuild.build(doc)
   const bare = { ...built, limits: undefined }
   const [x, y] = room(doc, 'desk')[0]
   const f = LayoutRules.fits(bare, { d: 'desk', x, y, f: 0 }).filter(q => q.code === 'limit.desk')
-  assert.deepEqual(f.map(q => q.args.max), [20])
+  assert.deepEqual(f.map(q => q.args.max), [16])
   assert.deepEqual(
     LayoutRules.fits({ ...LayoutBuild.build(LayoutDefault.blank('l')), limits: undefined }, { d: 'desk', x, y, f: 0 })
       .filter(q => q.code === 'limit.desk'),
@@ -221,8 +223,8 @@ test('fits on a Built with no limits (one made before limits went by size) reads
   )
 })
 
-test('Ctrl+D (dup) at the small island\'s desk cap: back to select at the 20th, the 21st refused', () => {
-  const doc = fill('s', 'desk', 19)
+test('Ctrl+D (dup) at the small island\'s desk cap: back to select at the 16th, the 17th refused', () => {
+  const doc = fill('s', 'desk', 15)
   // the last desk put down: on the last row, so a copy (2, 2) along is clear of the others
   const desk = doc.items.filter(it => it.d === 'desk').at(-1)
   let s = EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild: real() })
@@ -233,22 +235,22 @@ test('Ctrl+D (dup) at the small island\'s desk cap: back to select at the 20th, 
   assert.deepEqual(s.sel, [desk.id])
   s = run({ type: 'dup' })
   assert.equal(s.status, null, JSON.stringify(s.status))
-  assert.equal(LayoutRules.counts(s.draft).desk, 20)
+  assert.equal(LayoutRules.counts(s.draft).desk, 16)
   assert.equal(s.tool, 'select', 'the copy left the desk at its cap: place is left')
   assert.equal(s.placing, null)
-  const at20 = s.draft,
+  const at16 = s.draft,
     past = s.past.length
   s = run({ type: 'dup' })
-  assert.equal(s.draft, at20, 'the 21st: refused, no command')
+  assert.equal(s.draft, at16, 'the 17th: refused, no command')
   assert.equal(s.past.length, past)
   assert.match(s.status.code, /^limit\.(item|desk)$/)
-  assert.equal(LayoutRules.counts(s.draft).desk, 20)
+  assert.equal(LayoutRules.counts(s.draft).desk, 16)
 })
 
-// US-13 / G4 (GĐ4a fix wave): the stairs by size (s 4, m 6, l 8), so a raised building can be added beside the
-// default office, whose two flights stand already
-test('the stairs: 4 on the small island, 6 on the medium, 8 on the large; the default leaves room for more', () => {
-  assert.deepEqual(['s', 'm', 'l'].map(z => Catalog.maxOf('stairs', z)), [4, 6, 8])
+// US-13 / G4 (GĐ4a fix wave): the stairs by size (s 3, m 6, l 6 since GĐ4a Task 12; were s 4, l 8), so a raised
+// building can be added beside the default office, whose two flights stand already
+test('the stairs: 3 on the small island, 6 on the medium and the large; the default leaves room for more', () => {
+  assert.deepEqual(['s', 'm', 'l'].map(z => Catalog.maxOf('stairs', z)), [3, 6, 6])
   const D = LayoutDefault.make(), B = LayoutBuild.build(D)
   assert.equal(D.items.filter(it => it.d === 'stairs').length, 2)
   assert.ok(!LayoutRules.fits(B, { d: 'stairs', x: 30, y: 2 }).some(q => q.code === 'limit.item'), 'a third flight')

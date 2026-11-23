@@ -41,9 +41,9 @@ test("landOf('m') is today's island, and island-land.test.mjs's own island the s
   assert.deepEqual(IslandLand.SHAPES.m, IslandLand.centre(27, 14))
   assert.deepEqual(M.shape, IslandLand.SHAPES.m)
   assert.deepEqual(IslandLand.SHIFT, {
-    s: { lake: [-5, -5], mountain: [5, 5] },
+    s: { lake: [-7, -7], mountain: [7, 7] },
     m: { lake: [0, 0], mountain: [0, 0] },
-    l: { lake: [6, 6], mountain: [-6, -6] },
+    l: { lake: [3, 3], mountain: [-3, -3] },
   })
 })
 
@@ -63,10 +63,19 @@ test('landOf: one object per size, made once; making the others writes nothing i
   }
 })
 
-test('the small island is about 61 % of the medium one, the large one about 159 %; every cell within ±CELL', () => {
+// GĐ4a Task 12 (PO, 23/11): the small and large islands a fifth smaller than Task 1 made them (s 1201 cells at R 18,
+// l 3097 at R 29): each within ±2 % of 0.8 times that (s 968 at R 16, l 2500 at R 26); the medium island as it was.
+const TASK1 = { s: 1201, l: 3097 }
+test('the small and large islands are a fifth smaller than Task 1\'s (±2 %); every cell within ±CELL', () => {
+  for (const [z, I] of Object.entries(SIZES)) {
+    const want = 0.8 * TASK1[z]
+    assert.ok(Math.abs(I.cells.size - want) <= 0.02 * want, `${z}: ${I.cells.size} cells, want ${want} ± 2 %`)
+  }
+  assert.deepEqual([S.cells.size, L.cells.size], [968, 2500])
+  assert.deepEqual([IslandLand.SHAPES.s.R, IslandLand.SHAPES.l.R], [16, 26])
   const n = I => I.cells.size / M_CELLS
-  assert.ok(n(S) >= 0.55 && n(S) <= 0.67, 's ' + n(S))
-  assert.ok(n(L) >= 1.5 && n(L) <= 1.68, 'l ' + n(L))
+  assert.ok(n(S) >= 0.45 && n(S) <= 0.53, 's ' + n(S))
+  assert.ok(n(L) >= 1.22 && n(L) <= 1.32, 'l ' + n(L))
   const C = LayoutSchema.LIMITS.CELL
   for (const [z, I] of Object.entries(ALL))
     for (const k of I.cells) {
@@ -110,8 +119,8 @@ test('the lake, the mountain and the pool stand on the land; the falls pour over
   }
 })
 
-// Task 1 review M1: on the small island the lake and the mountain move towards each other by 10 diagonal cells; they
-// keep apart, with lawn between (16 cells apart there today, 26 on the medium island, 38 on the large one).
+// Task 1 review M1: on the small island the lake and the mountain move towards each other by 14 diagonal cells (Task
+// 12's R 16); they keep apart, with lawn between (12 cells apart there, 26 on the medium island, 32 on the large one).
 test('the lake and the mountain never touch: a lawn at least 8 cells wide between them on every size', () => {
   for (const [z, I] of Object.entries(ALL)) {
     const hill = new Set([...I.mountain.cells, ...I.mountain.pool.cells])
@@ -183,8 +192,8 @@ test("the mountain holds the medium island's moved by SHIFT.mountain, and every 
 
 test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the shore that reaches the bath', () => {
   assert.deepEqual(BuildLand.LAND, { s: { office: null }, m: { office: { W: 27, H: 14 } }, l: { office: null } })
-  assert.deepEqual(BuildLand.DEN, { s: [30, 8], m: [33, 8], l: [37, 8] })
-  assert.deepEqual(BuildLand.LANDING, { s: [3, 7], m: [-1, 7], l: [-6, 7] })
+  assert.deepEqual(BuildLand.DEN, { s: [29, 8], m: [33, 8], l: [35, 8] })
+  assert.deepEqual(BuildLand.LANDING, { s: [5, 7], m: [-1, 7], l: [-4, 7] })
   for (const [z, I] of Object.entries(ALL)) {
     const shore = new Map(I.list.map(c => [K(c.x, c.y), c.shore]))
     const off = k => I.pond.cells.has(k) || I.mountain.cells.has(k) || I.mountain.pool.cells.has(k)

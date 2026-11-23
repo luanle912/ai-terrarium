@@ -37,8 +37,8 @@ test('the frame is a fresh copy each time and the constant is frozen', () => {
 test('sizes s and l have frames of their own, smaller and larger; another size has none', () => {
   const s = LayoutFrame.of('s'), m = LayoutFrame.of('m'), l = LayoutFrame.of('l')
   for (const k of ['LW', 'LH', 'FH']) assert.ok(s[k] < m[k] && m[k] < l[k], k)
-  assert.deepEqual(s, { LW: 864, LH: 771, OX: 240, OY: 122, FH: 674 })
-  assert.deepEqual(l, { LW: 1360, LH: 1150, OX: 496, OY: 298, FH: 1026 })
+  assert.deepEqual(s, { LW: 800, LH: 707, OX: 208, OY: 90, FH: 610 })
+  assert.deepEqual(l, { LW: 1232, LH: 1038, OX: 432, OY: 250, FH: 930 })
   assert.throws(() => LayoutFrame.of('xl'), /unknown/)
 })
 

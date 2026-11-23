@@ -13,7 +13,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'tree',
     max: 120,
-    maxBy: { s: 80, l: 180 },
+    maxBy: { s: 64, l: 144 },
     movable: true,
     height: 40,
     limit: 'plant',
@@ -24,7 +24,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'bush',
     max: 120,
-    maxBy: { s: 80, l: 180 },
+    maxBy: { s: 64, l: 144 },
     movable: true,
     height: 14,
     limit: 'plant',
@@ -34,7 +34,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'rock',
     max: 60,
-    maxBy: { s: 38, l: 90 },
+    maxBy: { s: 30, l: 72 },
     movable: true,
     layer: 'low',
     height: 6,
@@ -44,7 +44,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'mushroom',
     max: 120,
-    maxBy: { s: 80, l: 180 },
+    maxBy: { s: 64, l: 144 },
     movable: true,
     layer: 'low',
     height: 6,
@@ -56,7 +56,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'lamp',
     max: 20,
-    maxBy: { s: 12, l: 30 },
+    maxBy: { s: 10, l: 24 },
     movable: true,
     height: 25,
     limit: 'lamp',
@@ -69,7 +69,7 @@ export const OUTDOOR_DEFS = [
   outdoor({
     id: 'bench',
     max: 12,
-    maxBy: { s: 8, l: 18 },
+    maxBy: { s: 6, l: 14 },
     movable: true,
     block: 'none',
     height: 8,
@@ -107,7 +107,7 @@ export const OUTDOOR_DEFS = [
     id: 'stairs',
     movable: true,
     max: 6,
-    maxBy: { s: 4, l: 8 },
+    maxBy: { s: 3, l: 6 },
     size: [1, 2],
     mask: ['#', '#'],
     block: 'none',

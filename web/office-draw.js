@@ -96,9 +96,9 @@ export let DOOR_KIT;
 const placeKit = () => (DOOR_KIT = EXIT.kit);
 placeKit();
 SceneHooks.onBuilt(placeKit);
-// The largest render scale the current scene's frame takes (LayoutFrame.kMax: 4 on the medium island, about 3.24 on
+// The largest render scale the current scene's frame takes (LayoutFrame.kMax: 4 on the medium island, about 3.59 on
 // the large one, so its canvas stays under about 16.4 MP) and its largest zoom (CameraLogic.zoomMax: 4 on the medium
-// island, about 4.93 on the large one), once per scene.
+// island, about 4.46 on the large one), once per scene.
 let K_MAX = 4,
   Z_MAX = 4;
 const placeKMax = () => ((K_MAX = LayoutFrame.kMax({ LW, LH })), (Z_MAX = CameraLogic.zoomMax({ LW })));

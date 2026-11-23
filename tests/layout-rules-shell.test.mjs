@@ -154,9 +154,11 @@ test('surface.land: a path of tiles or a flower off the island, on the lake, on 
 
 // The product owner's small-island draft (tests/fixtures/offisland-s.json): its floors all on free land, but wood and
 // stone paths laid from the land out over the sky, the lake and the mountain, which the island's image then drew
-// there. Each tile not on the land is caught, and only those.
+// there. Each tile not on the land is caught, and only those. It was drawn on the small island before GĐ4a Task 12
+// made it a fifth smaller: LayoutShrink.fix first fits its scenery and floors to today's land (its paths it leaves).
 test('surface.land: the small-island draft whose paths ran off the land', () => {
-  const doc = JSON.parse(readFileSync(new URL('./fixtures/offisland-s.json', import.meta.url), 'utf8')),
+  const saved = JSON.parse(readFileSync(new URL('./fixtures/offisland-s.json', import.meta.url), 'utf8')),
+    doc = loadWeb('layout-shrink').LayoutShrink.fix(saved),
     B = build(doc),
     I = B.island,
     g = B.grid,

@@ -15,11 +15,12 @@
 // size's. tests/layout-sizes.test.mjs works them out again and checks them.
 const M = Object.freeze({ LW: 1104, LH: 931, OX: 368, OY: 202, FH: 834 });
 const MARGIN = Object.freeze({ left: 16, right: 16, top: 16, bottom: 16, fit: 56 });
-// small: land box x -224..608, y -106..633, top 496; large: x -480..848, y -282..836, top 672
+// small: land box x -192..576, y -74..601, top 464; large: x -416..784, y -234..772, top 624 (GĐ4a Task 12's lands,
+// a fifth smaller than Task 1's; those frames were s 864 x 771, l 1360 x 1150)
 const FRAMES = Object.freeze({
-  s: Object.freeze({ LW: 864, LH: 771, OX: 240, OY: 122, FH: 674 }),
+  s: Object.freeze({ LW: 800, LH: 707, OX: 208, OY: 90, FH: 610 }),
   m: M,
-  l: Object.freeze({ LW: 1360, LH: 1150, OX: 496, OY: 298, FH: 1026 }),
+  l: Object.freeze({ LW: 1232, LH: 1038, OX: 432, OY: 250, FH: 930 }),
 });
 const K_MAX = 4;
 

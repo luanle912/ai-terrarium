@@ -223,7 +223,7 @@ test('the Island part: three size buttons in one row above Back to default; the 
   const b = k => one(island, 'data-action', 'size-' + k)
   assert.deepEqual(['s', 'm', 'l'].map(k => !!b(k).props.disabled), [false, true, false])
   assert.match(b('m').props.className, /btn-active/)
-  assert.match(texts(island).join('|'), /Small.*up to 250.*Medium.*up to 400.*Large.*up to 600/)
+  assert.match(texts(island).join('|'), /Small.*up to 200.*Medium.*up to 400.*Large.*up to 480/)
   b('l').props.onClick()
   assert.equal(host.edit.confirm, 'size')
   host.buildAsk = null

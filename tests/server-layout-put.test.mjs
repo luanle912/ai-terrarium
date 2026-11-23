@@ -223,8 +223,9 @@ test('the checker in its worker answers as the page\'s own check; a stuck one is
     await slow.close()
   })
 
-// GĐ4a Task 4 carry (the Task 3 review): the worker reads the document's size: a small island's 21st desk is refused
-test('the checker refuses a 21st desk on a small island (limit.desk 20) and takes the 20', async () => {
+// GĐ4a Task 4 carry (the Task 3 review): the worker reads the document's size: a small island's 17th desk is refused
+// (its cap 16 since GĐ4a Task 12; 20 before)
+test('the checker refuses a 17th desk on a small island (limit.desk 16) and takes the 16', async () => {
   const doc = town('s'),
     built = LayoutBuild.build(doc, { own: true })
   const spot = []
@@ -233,13 +234,13 @@ test('the checker refuses a 21st desk on a small island (limit.desk 20) and take
       if (!LayoutRules.fits(built, { d: 'desk', x, y, f: 0 }).some(q => q.cls === 'reject' && !/^limit\./.test(q.code)))
         spot.push(x, y)
   assert.equal(spot.length, 2, 'a free place for one more desk')
-  const over = { ...doc, items: [...doc.items, { id: 'desk.21', d: 'desk', x: spot[0], y: spot[1] }] }
+  const over = { ...doc, items: [...doc.items, { id: 'desk.17', d: 'desk', x: spot[0], y: spot[1] }] }
   assert.equal(LayoutSchema.clean(over).ok, true)
   const c = createChecker()
   try {
     assert.deepEqual((await c.check(doc)).filter(i => i.cls === 'reject' || i.cls === 'pending'), [])
     const got = (await c.check(over)).filter(i => i.cls === 'reject')
-    assert.deepEqual(got.map(i => [i.code, i.args && i.args.max]).sort(), [['limit.desk', 20], ['limit.item', 20]])
+    assert.deepEqual(got.map(i => [i.code, i.args && i.args.max]).sort(), [['limit.desk', 16], ['limit.item', 16]])
   } finally {
     await c.close()
   }
