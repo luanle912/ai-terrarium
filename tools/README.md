@@ -857,8 +857,11 @@ it.
 
 **Golden.** Against the phase 3 head's pictures (golden-base-gd4a, a134bbc): `node tools/golden.mjs --check
 <golden-base-gd4a>` (no tolerance, no rules) 12/12 scenes equal, bit for bit; with `--tolerance 2/255,0.1` 12/12 too.
-The pictures GĐ4b starts from, recorded with `--eval` on 0dd20b4..e48fcad (12 scenes each; looked at: the lake, the
-falls at the shore, the mountain and the pavilion where the land has them, nothing floating or missing):
+The pictures GĐ4b starts from, recorded with `--eval`, 12 scenes each: blank('s') and blank('l') on e48fcad,
+town('l') again on 507bd20 after Task 11's fix round (e3aed68 put the desk lamp's light back over the keys: its 6
+night scenes differed by 225–324 px from the first recording; the new one checked twice after, 12/12 bit for bit).
+Looked at: the lake, the falls at the shore, the mountain and the pavilion where the land has them, nothing floating
+or missing:
 
 ```bash
 node tools/golden.mjs --record <golden-gd4a-blank-s> --eval @<blank-s-eval.js>   # LayoutDefault.blank('s') shown
