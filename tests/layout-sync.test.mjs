@@ -36,13 +36,15 @@ function rig(answers) {
 }
 const settle = () => new Promise(r => setTimeout(r, 0))
 
-test('a size other than m is an issue of the build, which goes on with the medium island', () => {
+// GĐ4a Task 2: the small and large islands are built as themselves (no issue 'size' any more), whatever the document
+// holds: the default's office on the small island is mostly off its land (issues of the rules, not of the build's size)
+test('a size other than m is built as that size: its frame, no issue size', () => {
   for (const size of ['s', 'l']) {
     let B
     assert.doesNotThrow(() => (B = LayoutBuild.build({ ...D, size })), size)
-    assert.ok(B.issues.some(i => i.code === 'size'), size)
-    assert.deepEqual(B.frame, LayoutFrame.M)
-    assert.equal(B.legacy.W, LayoutBuild.build(D).legacy.W)
+    assert.ok(!B.issues.some(i => i.code === 'size'), size)
+    assert.equal(B.size, size)
+    assert.deepEqual(B.frame, LayoutFrame.of(size))
   }
 })
 
@@ -130,12 +132,13 @@ test('a build that throws: the default island instead, the failure an issue of t
   }
 })
 
-test('a size the page cannot build yet: built as the medium island, no fallback, no warning', async () => {
+test('a document of another size: built as that size, no fallback, no warning', async () => {
   const host = rig([{ rev: 6, layout: { ...moved(), size: 'l' } }])
   LayoutSync.receive(host, { layoutRev: 6 }, URL_)
   await settle()
   assert.equal(host.adopted.length, 1)
-  assert.ok(SceneLayout.built().issues.some(i => i.code === 'size'))
+  assert.equal(SceneLayout.built().size, 'l')
+  assert.ok(!SceneLayout.built().issues.some(i => i.code === 'size'))
   assert.equal(SceneLayout.doc().size, 'l', 'the document is kept as it is')
   assert.deepEqual(host.warned, [])
 })

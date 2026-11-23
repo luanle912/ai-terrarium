@@ -557,11 +557,13 @@ const SHIFT = Object.freeze({
 // Each size's land, made once and kept: the medium island is today's office island; the others its lake and mountain
 // on their own hexagon (web/island-land-size.js). Every build of that size reads it, so it is frozen all through (a
 // write throws; its Sets and Maps are only read by contract): what one build holds never changes under another.
-const freeze = v => {
-  if (typeof v !== 'object' || v === null || Object.isFrozen(v)) return v;
+// (an object frozen already is still walked into: what it holds may not be; seen keeps a shared one to one visit)
+const freeze = (v, seen = new WeakSet()) => {
+  if (typeof v !== 'object' || v === null || seen.has(v)) return v;
+  seen.add(v);
   Object.freeze(v);
-  if (v instanceof Map) for (const e of v.values()) freeze(e);
-  else if (!(v instanceof Set)) for (const k in v) freeze(v[k]);
+  if (v instanceof Map) for (const e of v.values()) freeze(e, seen);
+  else if (!(v instanceof Set)) for (const k in v) freeze(v[k], seen);
   return v;
 };
 const LANDS = new Map();

@@ -33,9 +33,12 @@ test('the frame is a fresh copy each time and the constant is frozen', () => {
   assert.equal(LayoutFrame.of('m').LW, PINNED.LW)
 })
 
-test('sizes s and l are not there yet (phase 4a)', () => {
-  assert.throws(() => LayoutFrame.of('s'), /not yet/)
-  assert.throws(() => LayoutFrame.of('l'), /not yet/)
+// GĐ4a Task 2: the small and large frames are there (tests/layout-sizes.test.mjs works them out again from the land)
+test('sizes s and l have frames of their own, smaller and larger; another size has none', () => {
+  const s = LayoutFrame.of('s'), m = LayoutFrame.of('m'), l = LayoutFrame.of('l')
+  for (const k of ['LW', 'LH', 'FH']) assert.ok(s[k] < m[k] && m[k] < l[k], k)
+  assert.deepEqual(s, { LW: 864, LH: 771, OX: 240, OY: 122, FH: 674 })
+  assert.deepEqual(l, { LW: 1360, LH: 1150, OX: 496, OY: 298, FH: 1026 })
   assert.throws(() => LayoutFrame.of('xl'), /unknown/)
 })
 

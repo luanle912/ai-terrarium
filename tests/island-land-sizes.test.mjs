@@ -110,6 +110,22 @@ test('the lake, the mountain and the pool stand on the land; the falls pour over
   }
 })
 
+// Task 1 review M1: on the small island the lake and the mountain move towards each other by 10 diagonal cells; they
+// keep apart, with lawn between (16 cells apart there today, 26 on the medium island, 38 on the large one).
+test('the lake and the mountain never touch: a lawn at least 8 cells wide between them on every size', () => {
+  for (const [z, I] of Object.entries(ALL)) {
+    const hill = new Set([...I.mountain.cells, ...I.mountain.pool.cells])
+    assert.deepEqual([...I.pond.cells].filter(k => hill.has(k)), [], z + ' disjoint')
+    let gap = Infinity
+    for (const a of I.pond.cells)
+      for (const b of hill) {
+        const [ax, ay] = at(a), [bx, by] = at(b)
+        gap = Math.min(gap, Math.max(Math.abs(ax - bx), Math.abs(ay - by)))
+      }
+    assert.ok(gap >= 8, `${z}: ${gap}`)
+  }
+})
+
 test("the lake is the medium island's moved by SHIFT.lake, every cell and point; its mask stays as it is", () => {
   for (const [z, I] of Object.entries(SIZES)) {
     const d = IslandLand.SHIFT[z].lake,
@@ -173,6 +189,7 @@ test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the s
     const shore = new Map(I.list.map(c => [K(c.x, c.y), c.shore]))
     const off = k => I.pond.cells.has(k) || I.mountain.cells.has(k) || I.mountain.pool.cells.has(k)
     assert.ok(I.cells.has(K(...BuildLand.DEN[z])), z + ' den on the land')
+    assert.ok(!off(K(...BuildLand.DEN[z])), z + ' den off the lake and the mountain (Task 1 review M2)')
     const land = K(...BuildLand.LANDING[z])
     assert.ok(I.cells.has(land) && !off(land), z + ' landing on the lawn')
     assert.ok(shore.get(land) >= 1, z + ' landing off the shore')
@@ -190,12 +207,15 @@ test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the s
   }
 })
 
-// Task 2 builds the small and large islands (LayoutBuild.build of blank('s' | 'l')); until then a document of
-// another size is built as the medium island, so this part waits for it.
-test("LANDING reaches the bath over blank(size)'s walking grid", { skip: 'GĐ4a Task 2: build makes s and l' }, () => {
+// GĐ4a Task 2 builds the small and large islands as themselves (LayoutBuild.build of blank('s' | 'l')). Each build
+// holds its own copy of its size's land (BuildLand.make: structuredClone of landOf), so it is the same land by value.
+test("LANDING reaches the bath over blank(size)'s walking grid", () => {
   for (const z of ['s', 'm', 'l']) {
-    const B = LayoutBuild.build(LayoutDefault.blank(z))
-    assert.equal(B.island, IslandLand.landOf(z))
+    const B = LayoutBuild.build(LayoutDefault.blank(z)), I = IslandLand.landOf(z)
+    assert.deepEqual(B.island.cells, I.cells, z + ' the land of its size')
+    assert.deepEqual(B.island.list, I.list, z)
+    assert.deepEqual(B.island.pond.cells, I.pond.cells, z)
+    assert.notEqual(B.island.cells, I.cells, z + ' its own copy')
     const from = K(...BuildLand.LANDING[z]),
       bath = B.spots.find(s => s.act === 'bath')
     assert.ok(B.legacy.LAWN_WALK.has(from), z)

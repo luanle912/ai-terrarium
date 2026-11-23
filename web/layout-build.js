@@ -50,7 +50,8 @@
 //           and legacy.kennelIds (each kennel's item id, DOG_HOUSES' order) too: web/office-critters-sync.js
 //   draw    the drawing order, a graph over the items' rectangles (web/build-order.js): nodes, pos, slot, issues
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
-//           (a size other than 'm' is one: the island is built medium)
+//   size    the document's island size ('s' | 'm' | 'l'): its land (IslandLand.landOf), frame, LANDING and DEN
+//   limits  the item limits of that size (Catalog.LIMITS: the medium island's until GĐ4a Task 3 sets them by size)
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
 //           the build's items, its table of device lights and its zoning, not enumerable (legacy.items,
 //           legacy.propNames: PropUse follows it; legacy.zoning: zoneAt; legacy.spotKeys and legacy.stand: what
@@ -212,17 +213,16 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const on = new Set(events || []),
     issues = [],
     hidden = [];
-  // Only the medium island is built until phase 4a: a document of another size is built as a medium one (the page
-  // never stops on a size a later version wrote), the document itself left as it is.
-  if (layout.size !== 'm') {
-    issues.push({ code: 'size', id: null, why: `size ${layout.size} is built as the medium island in this version` });
-    layout = { ...layout, size: 'm' };
-  }
   const items = place(layout, on, issues, own, hidden);
   const frame = LayoutFrame.of(layout.size),
     lk = landKey(layout.size, items),
     same = prev && prev.rev && LANDS.has(lk) && LANDS.get(lk) === prev.rev.land;
-  const land = BuildLand.make(layout, items, issues, own, (same && BASES.get(prev)) || null),
+  // The land's own places (the bench, the smoking corner's, the restroom's) stand in for a missing item only in the
+  // default on the medium island, the land drawn round today's office: the small and large islands have none (GĐ4a,
+  // PO: a place people act at is there only once placed), nor today's free spots indoors (LayoutDefault.FREE_SPOTS)
+  const office = !!BuildLand.LAND[layout.size].office,
+    bare = own || !office;
+  const land = BuildLand.make(layout, items, issues, bare, (same && BASES.get(prev)) || null),
     { FLOOR_Z, ISLAND, HOLIDAY } = land;
   // The walls rise this many tiles' worth up the screen (16 px a tile): a sprite standing on a cell that close behind
   // either wall, in a screen column the wall covers, is (partly) hidden by it, so the scene draws such sprites before
@@ -233,8 +233,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   // The blocks (the smoking corner, the restroom, the kennels, the igloo), each by its own logic on its item's
   // rectangle; the smoking corner's pad is entered only through its entrance. In the user's own document a smoking
   // corner, an igloo (and a bench, BuildLand) it does not hold is not there (SMOKE NO_SMOKE, no bears); the default
-  // gets the land's own.
-  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, own, layout.floors),
+  // gets the land's own on the medium island (bare above).
+  const blocks = BuildSpots.blocks(items, ISLAND, WALL, issues, bare, layout.floors),
     { SMOKE, WC, DOG_HOUSES } = blocks;
   // Where people may stand: the walking grid over the island, read back as today's sets. The shell over it: the
   // buildings, their walls by edge, stairs and doors (web/build-shell.js); legacy STAIRS, DOOR, W and H from it.
@@ -307,7 +307,12 @@ function build(layout, { events, own = false, prev = null } = {}) {
   }
   for (const k of DOG_ROAM) grid.set(k, BuildGrid.DOG);
   for (const k of DOG_ROAM_WINTER) grid.set(k, BuildGrid.CRITTER);
-  const { spots, idle } = BuildSpots.spots(items, { blocks, island: ISLAND, eventIdle: places.EVENT_IDLE });
+  const { spots, idle } = BuildSpots.spots(items, {
+    blocks,
+    island: ISLAND,
+    eventIdle: places.EVENT_IDLE,
+    free: office,
+  });
   const props = BuildSpots.props(items, blocks.extra);
   // where people with no desk stand to work (web/build-stand.js)
   const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [] });
@@ -380,6 +385,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   REVS.set(legacy, revs);
   const built = {
     rev: revs,
+    size: layout.size,
+    limits: Catalog.LIMITS,
     frame: { ...frame },
     island: ISLAND,
     holiday: HOLIDAY,

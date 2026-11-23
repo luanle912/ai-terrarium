@@ -9,10 +9,10 @@
 //               one: the page cuts what it writes, web/layout-ops-shell.js, and what it loads, web/layout-migrate.js)
 //
 // v1's hard limits (LIMITS), so that a small file cannot ask for a huge build: every cell and edge coordinate within
-// ±64 (the medium island's land spans x -5..43, y -17..30; the large island is not defined yet, phase 4a, and must
-// fit), every run (a floor, a path of tiles, a wall) 1..128 cells long and ending within ±64, and the trails at most
-// 64 points all together (a trail's cost grows with its segments times the island's area), each within ±64. The
-// default and the Christmas default sit well inside (10 trail points). A document at every limit builds in well
+// ±64 (the medium island's land spans x -5..43, y -17..30; the large island's, the largest, x -11..49, y -23..36),
+// every run (a floor, a path of tiles, a wall) 1..128 cells long and ending within ±64, and the trails at most 64
+// points all together (a trail's cost grows with its segments times the island's area), each within ±64. The default
+// and the Christmas default sit well inside (10 trail points). A document at every limit builds in well
 // under a second (tests/layout-limits.test.mjs).
 //
 // The document, every list optional but items:
