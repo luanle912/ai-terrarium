@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"この種類が多すぎます (最大 {max})",
 "rules.limit.item":"この品が多すぎます (最大 {max})",
 "rules.limit.list":"これ以上は置けません",
+"rules.limit.over":"{group}:{n} / {max} — {k}個減らしてください",
 "rules.event.fixed":"イベントの品は決まった場所だけです",
 "rules.event.twice":"イベントの品は各1つまで",
 "rules.event.blocked":"イベントの品を置く場所がないため、省きました",

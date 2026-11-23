@@ -17,7 +17,7 @@ delete env.TERRARIUM_SCENE_INJECT
 const AT = '2026-07-20T12:00:00'
 // people at the start (seated, the sim's), and how many steps (the stand case runs 600 frames past its step 101)
 const SETUP = { town: [0], nodoor: [0], default: [0], build: [16], stand: [20, 703], counts: [0], carry: [0],
-  readopt: [0], rotate: [0], reload: [0] }
+  readopt: [0], rotate: [0], reload: [0], reloadSub: [0] }
 const results = Object.fromEntries(Object.entries(SETUP).map(([kase, [agents, steps]]) => [kase, (async () => {
   const scene = { at: AT, agents, seed: SEED, sleigh: false, ...(steps ? { steps } : {}) }
   const { stdout } = await run(process.execPath, [RUNNER, JSON.stringify({ scene, kase })], { env, maxBuffer: 1 << 26 })
@@ -180,6 +180,15 @@ test('US-39: a reload: the first document adopted seats everyone again by the zo
   assert.equal(r.reloadSub.desk, true, 'the sub-agent goes with its parent')
   assert.ok(near(r.reloadSub.at, [2.45, 0.55]), 'beside the parent\'s new desk: ' + r.reloadSub.at)
   assert.equal(r.reloadSub.goal, r.reloadSub.key)
+})
+
+// fix-wave re-review m1: on the first adopt a sub-agent no longer holds its parent's old desk against the parent
+test('US-39: desks scarce on a reload: the parent gets the one desk its sub-agent used to hold the id of', async () => {
+  const r = await results.reloadSub
+  assert.equal(r.subWas, true, 'the sub-agent held its parent\'s desk id on the default')
+  assert.equal(r.reloadSub.parent, r.reloadSub.kept, 'the parent sits at the one desk')
+  assert.ok(r.reloadSub.desk >= 0)
+  assert.equal(r.reloadSub.sub, r.reloadSub.kept, 'the sub-agent goes with its parent')
 })
 
 test('G3: a zone given a project at Done pulls that project\'s seated sessions to its free desks; others stay',

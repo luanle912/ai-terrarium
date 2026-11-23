@@ -9,16 +9,25 @@
 //                          - floor runs cut round the cells where a floor may not stand now (off the land, the water,
 //                            the mountain, a big scenery piece's cell, or beside a cell that is not such land:
 //                            floor.margin's cells, a little stricter)
-//                          - wall runs cut round edges with neither side on the land
+//                          - wall runs cut round edges with neither side on the land (a wall may be left standing on
+//                            the lawn with no floor beside it: no rule refuses that)
 //                          - an item dropped when a cell of its footprint is off the land (on water only for an item
-//                            whose ground is water), a floor item off the floors left, a hung item off the walls left,
-//                            a piece on a counter whose counter went; a trail with a point off the land
-//                          (paths' tiles and flowers: LayoutLand.clean, the next fix-up)
+//                            whose ground is water), a floor item off the floors left, a hung item off the walls left
+//                            or off its face's floor (every edge it covers, LayoutOpsShell.hungEdges: u counts), a
+//                            piece on a counter whose counter went; a trail with a point off the land
+//                          - an opening whose door went made a plain wall again (its run kept, open dropped), so the
+//                            document still passes LayoutSchema.clean (each opening's edge one door)
+//                          (paths' tiles and flowers: LayoutLand.clean, the next fix-up). LayoutMigrate tells a
+//                          shrunk document by fix() handing back another object (the same one when it has nothing to
+//                          do). floorOk below is a second copy of floor.margin's cells, on purpose a little stricter
+//                          (it reads the land's lake and pool, not the build's grid): it runs on old documents only.
 //   LayoutShrink.OLD       { s, l: { lake, mountain } } IslandLand.SHIFT before Task 12
 import { IslandLand } from './island-land.js';
 import { BuildLand } from './build-land.js';
 import { LayoutLand } from './layout-land.js';
+import { LayoutOpsShell } from './layout-ops-shell.js';
 import { Catalog } from './catalog.js';
+// every catalogue, so Catalog.get knows each piece an old document may hold (as layout-build.js loads them)
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -127,12 +136,10 @@ function fix(doc) {
     const def = it && Catalog.get(it.d);
     if (!def || it.hide) return true;
     if (it.at) {
-      const e = edgeOf(it.at),
-        n = it.d.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]);
-      if (!e) return true;
-      for (let i = 0; i < n; i++) {
-        if (!edges.has(e.n ? `${e.x + i},${e.y},n` : `${e.x},${e.y + i},w`)) return false;
-        if (e.n ? lost(e.x + i, e.y) : lost(e.x, e.y + i)) return false;
+      if (!edgeOf(it.at)) return true;
+      for (const k of LayoutOpsShell.hungEdges(it, def)) {
+        const e = edgeOf(k);
+        if (!edges.has(k) || lost(e.x, e.y)) return false;
       }
       return true;
     }
@@ -157,7 +164,19 @@ function fix(doc) {
     p =>
       !p || p.k !== 'trail' || !arr(p.pts).some(q => Array.isArray(q) && isInt(q[0]) && isInt(q[1]) && off(q[0], q[1])),
   );
-  return { ...doc, floors, walls, items, paths };
+  // an opening whose door went: a plain wall again (each of its edges must hold one door, LayoutSchema)
+  const doors = new Set(items.filter(it => it && it.at && it.d.startsWith('door.')).map(it => it.at));
+  const shut = walls.map(w => {
+    const e = w && w.open && edgeOf(w.e);
+    if (!e || !isInt(w.n)) return w;
+    for (let i = 0; i < w.n; i++)
+      if (!doors.has(e.n ? `${e.x + i},${e.y},n` : `${e.x},${e.y + i},w`)) {
+        const { open, ...plain } = w;
+        return plain;
+      }
+    return w;
+  });
+  return { ...doc, floors, walls: shut, items, paths };
 }
 
 export const LayoutShrink = { fix, OLD };

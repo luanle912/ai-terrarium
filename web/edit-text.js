@@ -3,10 +3,12 @@
 // inventory (web/edit-inventory.js) and the item panel (web/edit-props.js). Every key a literal tr() call (the i18n
 // test checks each one used).
 //   EditText.issue(q)   an issue ({ code, args }) as one line; an op's code (EditText.op) too; else build.refused
+//                       a limit the document is over names its group and how many to take away (over)
 //   EditText.op(code)   what a refused edit (LayoutOps' OpError code, web/layout-op-base.js CODES) says; an unknown
 //                       code: build.refused. Every RULES code and every CODES code has its own line (i18n test)
 //   EditText.event(e)   an event's name ('christmas')
 import { tr } from './i18n.js';
+import { CatalogNames } from './catalog-names.js';
 
 // One line per rule (the limits share theirs: the group's max says which).
 const max = q => String((q.args && q.args.max) ?? '');
@@ -85,8 +87,18 @@ const MOUNT_WHY = {
   overlap: () => tr('rules.fit.mount.overlap'),
 };
 const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover', 'limit.zones']);
+// A limit the document is over (LayoutRules.check's n and over: a document saved before its caps fell, GĐ4a Task 12):
+// the group, or the piece, its count against its cap and how many to take away; null for any other issue.
+function over(q) {
+  const a = q.args;
+  if (!/^limit\./.test(q.code) || !a || !(a.over > 0)) return null;
+  const group = q.code === 'limit.item' ? CatalogNames.name(a.d) : CatalogNames.limit(q.code.slice(6));
+  return tr('rules.limit.over', { group, n: String(a.n), max: String(a.max), k: String(a.over) });
+}
 function issue(q) {
   if (!q || typeof q !== 'object') return String(q || '');
+  const o = over(q);
+  if (o) return o;
   const f = RULE_TEXT[q.code];
   if (f) return f(q);
   if (LISTS.has(q.code)) return tr('rules.limit.list');

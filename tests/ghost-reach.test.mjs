@@ -74,7 +74,10 @@ test('a piece that blocks nothing and has no seat floods nothing (a flower, a la
   assert.equal(n, 0)
 })
 
-test('the ghost\'s flood is cheap: a desk on town(\'l\') at most 3 ms (median of nine)', t => {
+// fix-wave re-review m2: the gate the fits budget meant. heavy() and town() never reach the flood (their desks stop
+// at limit.desk first); here every call reaches it (no limit, no other reject: the flood is what fits runs) and the
+// median of nine is at most 0.3 ms (measured about 0.1 ms; the plan's fits budget is 0.2 ms with the flood about half)
+test('the ghost\'s flood is cheap: a desk on town(\'l\') at most 0.3 ms, every call a flood (median of nine)', t => {
   // (four of its desks out: the town is at the large island's desk cap)
   const T = town('l')
   let n = 0
@@ -83,19 +86,23 @@ test('the ghost\'s flood is cheap: a desk on town(\'l\') at most 3 ms (median of
   // free north lawn (GĐ4a Task 12's smaller large island: Task 4's [13, -20], [21, -20], [6, -19] are shore or sea now)
   const spots = [[10, -20], [15, -20], [19, -20], [9, -18]]
   for (const [x, y] of spots) assert.deepEqual(LayoutRules.fits(B, { d: 'desk', x, y, f: 0 }), [], `${x},${y}`)
-  let floods = 0
+  let floods = 0,
+    calls = 0,
+    limited = 0
   const of = LayoutReach.ghost
   LayoutReach.ghost = (...a) => (floods++, of(...a))
   let k = 0
   try {
     const c = steady(timed(() => {
       const [x, y] = spots[k++ % spots.length]
-      LayoutRules.fits(B, { d: 'desk', x, y, f: 0 })
-    }), 3)
+      calls++
+      if (LayoutRules.fits(B, { d: 'desk', x, y, f: 0 }).some(q => /^limit\./.test(q.code))) limited++
+    }), 0.3)
     t.diagnostic(c.said)
     assert.ok(c.ok, c.said)
   } finally {
     LayoutReach.ghost = of
   }
-  assert.ok(floods > 0, 'each one flooded')
+  assert.equal(limited, 0, 'no call stopped at a limit')
+  assert.equal(floods, calls, 'each call flooded')
 })

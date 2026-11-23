@@ -174,7 +174,8 @@ mixin(
       if (sync) sync.fresh = false;
       for (const a of live) {
         if (a.deskId === undefined) a.deskId = idsWas[a.desk] ?? null; // (set by hand, by index)
-        if (fresh && !a.parent) a.deskId = null;
+        // (a sub-agent too: it copies its parent's desk below, and its old id must not count as taken meanwhile)
+        if (fresh) a.deskId = null;
         if (!a.parent) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
       }
       if (fresh)

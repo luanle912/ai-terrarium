@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"Quá nhiều món loại này (tối đa {max})",
 "rules.limit.item":"Quá nhiều món này (tối đa {max})",
 "rules.limit.list":"Đảo không chứa thêm được nữa",
+"rules.limit.over":"{group}: {n} / {max} — bỏ bớt {k}",
 "rules.event.fixed":"Món của event chỉ đứng ở chỗ riêng của nó",
 "rules.event.twice":"Mỗi món event chỉ một cái",
 "rules.event.blocked":"Món event không còn chỗ nên được bỏ qua",

@@ -518,7 +518,8 @@ test('limit.item: every placeable definition has its own max; the 13th bench is 
     cls: 'reject',
     id: 'b13',
     key: 'rules.limit.item',
-    args: { d: 'bench', max: 12 },
+    // how many the document holds and how many over (GĐ4a Task 12 M1: the refusal says how many to take away)
+    args: { d: 'bench', max: 12, n: 13, over: 1 },
   });
   assert.equal(i.args.max, Catalog.maxOf('bench'), 'the max it is counted against');
   const built = LayoutBuild.build(twelve, { own: true });

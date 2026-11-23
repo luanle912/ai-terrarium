@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"Too many of this kind (at most {max})",
 "rules.limit.item":"Too many of this piece (at most {max})",
 "rules.limit.list":"The island holds no more of these",
+"rules.limit.over":"{group}: {n} / {max} — remove {k}",
 "rules.event.fixed":"An event's piece stays on its own spot",
 "rules.event.twice":"Only one of each event piece",
 "rules.event.blocked":"An event piece has no room here and is left out",

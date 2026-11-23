@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"ชนิดนี้มากเกินไป (สูงสุด {max})",
 "rules.limit.item":"ชิ้นนี้มากเกินไป (สูงสุด {max})",
 "rules.limit.list":"เกาะรับเพิ่มไม่ได้แล้ว",
+"rules.limit.over":"{group}: {n} / {max} — เอาออก {k} ชิ้น",
 "rules.event.fixed":"ของในอีเวนต์อยู่ได้แค่ที่ของมัน",
 "rules.event.twice":"ของอีเวนต์มีได้อย่างละชิ้น",
 "rules.event.blocked":"ไม่มีที่วางของอีเวนต์ จึงข้ามไป",

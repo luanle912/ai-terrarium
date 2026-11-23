@@ -542,24 +542,31 @@ function docLimits(doc, out) {
     size = doc.size;
   const n = { total: 0 },
     seen = new Map(),
-    per = new Map();
+    per = new Map(),
+    over = [];
   for (const it of doc.items) {
     const def = Catalog.get(it.d);
     if (!def) continue;
     const k = (per.get(def.id) || 0) + 1;
     per.set(def.id, k);
     const mx = Catalog.maxOf(def, size);
-    if (k === mx + 1) out.push(issue('limit.item', it.id, null, { d: def.id, max: mx }));
+    if (k === mx + 1) over.push(issue('limit.item', it.id, null, { d: def.id, max: mx }));
     if (def.event) {
       if (seen.has(def.id)) out.push(issue('event.twice', it.id, null, { first: seen.get(def.id) }));
       else seen.set(def.id, it.id);
     }
     if (def.id === 'blocker' || it.hide) continue;
     n.total++;
-    if (n.total === L.total + 1) out.push(issue('limit.total', it.id, null, { max: L.total }));
+    if (n.total === L.total + 1) over.push(issue('limit.total', it.id, null, { max: L.total }));
     if (def.limit === 'total') continue;
     n[def.limit] = (n[def.limit] || 0) + 1;
-    if (n[def.limit] === L[def.limit] + 1) out.push(issue('limit.' + def.limit, it.id, null, { max: L[def.limit] }));
+    if (n[def.limit] === L[def.limit] + 1) over.push(issue('limit.' + def.limit, it.id, null, { max: L[def.limit] }));
+  }
+  // how many the document holds and how many over (a document saved before its caps fell: GĐ4a Task 12, M1)
+  for (const q of over) {
+    q.args.n = q.code === 'limit.item' ? per.get(q.args.d) : n[q.code.slice(6)];
+    q.args.over = q.args.n - q.args.max;
+    out.push(q);
   }
 }
 

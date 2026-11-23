@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"이 종류가 너무 많아요 (최대 {max})",
 "rules.limit.item":"이 물건이 너무 많아요 (최대 {max})",
 "rules.limit.list":"더는 놓을 수 없어요",
+"rules.limit.over":"{group}: {n} / {max} — {k}개를 치워 주세요",
 "rules.event.fixed":"이벤트 물건은 정해진 자리에만",
 "rules.event.twice":"이벤트 물건은 하나씩만",
 "rules.event.blocked":"이벤트 장식을 놓을 자리가 없어 빼 두었어요",

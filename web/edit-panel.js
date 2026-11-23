@@ -149,9 +149,11 @@ function counts(s) {
   return SHOWN.map(k => {
     const max = L[k],
       v = n[k] || 0;
+    // over its cap (a document saved before its caps fell, GĐ4a Task 12): the tooltip says how many to take away
+    const title = v > max ? issueText({ code: 'limit.' + k, args: { n: v, max, over: v - max } }) : undefined;
     return h(
       'span',
-      { key: k, style: { color: v >= max ? RED : 'var(--muted)', whiteSpace: 'nowrap' } },
+      { key: k, title, 'data-count': k, style: { color: v >= max ? RED : 'var(--muted)', whiteSpace: 'nowrap' } },
       CatalogNames.limit(k) + ' ' + tr('build.count', { n: String(v), max: String(max) }),
     );
   });

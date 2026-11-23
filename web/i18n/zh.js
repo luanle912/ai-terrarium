@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"此类太多(最多 {max})",
 "rules.limit.item":"此物件太多(最多 {max})",
 "rules.limit.list":"小岛放不下更多了",
+"rules.limit.over":"{group}：{n} / {max} — 请移除 {k} 件",
 "rules.event.fixed":"活动物件只能在固定位置",
 "rules.event.twice":"每种活动物件只能有一个",
 "rules.event.blocked":"活动物品没有位置，已略过",

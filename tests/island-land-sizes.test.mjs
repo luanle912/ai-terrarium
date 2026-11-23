@@ -261,19 +261,32 @@ test('BuildLand.make: each build its own copy of the land of its size (made once
 
 // Final review M3 (GĐ4a fix wave): landOf('l') cold, as the page meets it (booted: the medium land made), was a gate in
 // Task 11's table (plan: 20 ms) that no test pinned. Measured 15 ms on a quiet machine, 18–36 ms under a load of 5–6:
-// the lowest of up to ten fresh processes at most 25 ms (the plan's 20 and a quarter for load; the cold build gates'
-// pattern, tests/town-layout.test.mjs).
-test("landOf('l') cold, after the medium land: at most 25 ms (the lowest of up to ten processes)", async t => {
-  const { execFileSync } = await import('node:child_process')
-  const web = new URL('../web/', import.meta.url).pathname
-  const COLD = `const { IslandLand } = require(process.argv[1] + 'island-land.js')
+// the lowest of fresh processes at most 25 ms (the plan's 20 and a quarter for load; the cold build gates' pattern,
+// tests/town-layout.test.mjs). Fix-wave re-review m3: in the parallel suite every process is slowed alike (twenty of
+// them read 27–45 ms at load about 7), so more processes do not help. Each process also times the medium land it makes
+// first, cold too, as the page's boot does: the load slows both alike, and the large land may cost no more than the
+// medium one (Task 12's: about 12 ms against 18, 0.67; the old R 29 land 0.8). The gate: the lowest at most 25 ms, or
+// the lowest ratio at most 1, the first to hold stopping the run (code really slower fails both: its ratio grows).
+test("landOf('l') cold, after the medium land: at most 25 ms, or no more than the medium land's (up to ten processes)",
+  async t => {
+    const { execFileSync } = await import('node:child_process')
+    const web = new URL('../web/', import.meta.url).pathname
+    const COLD = `const { IslandLand } = require(process.argv[1] + 'island-land.js')
+let t0 = performance.now()
 IslandLand.landOf('m')
-const t0 = performance.now()
+const m = performance.now() - t0
+t0 = performance.now()
 IslandLand.landOf('l')
-process.stdout.write(String(performance.now() - t0))`
-  const ms = []
-  while (ms.length < 10 && !(Math.min(...ms) <= 25)) ms.push(Number(execFileSync(process.execPath, ['-e', COLD, web])))
-  const said = `landOf('l') cold: ${ms.map(v => v.toFixed(1)).join(', ')} ms`
-  t.diagnostic(said)
-  assert.ok(Math.min(...ms) <= 25, said)
-})
+process.stdout.write(m + ' ' + (performance.now() - t0))`
+    const ms = [], ratio = []
+    const ok = () => Math.min(...ms) <= 25 || Math.min(...ratio) <= 1
+    while (ms.length < 10 && !(ms.length && ok())) {
+      const [m, l] = String(execFileSync(process.execPath, ['-e', COLD, web])).split(' ').map(Number)
+      ms.push(l)
+      ratio.push(l / m)
+    }
+    const said = `landOf('l') cold: ${ms.map(v => v.toFixed(1)).join(', ')} ms; of the medium land's: ` +
+      ratio.map(v => v.toFixed(2)).join(', ')
+    t.diagnostic(said)
+    assert.ok(ok(), said)
+  })

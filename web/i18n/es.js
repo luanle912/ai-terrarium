@@ -1050,6 +1050,7 @@ export default {
 "rules.limit.group":"Demasiados de este tipo (máximo {max})",
 "rules.limit.item":"Demasiadas de esta pieza (máximo {max})",
 "rules.limit.list":"La isla no admite más de estos",
+"rules.limit.over":"{group}: {n} / {max} — quita {k}",
 "rules.event.fixed":"Una pieza de evento va solo en su sitio",
 "rules.event.twice":"Solo una de cada pieza de evento",
 "rules.event.blocked":"Una pieza del evento no cabe aquí y se omite",

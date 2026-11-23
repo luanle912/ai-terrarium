@@ -256,3 +256,39 @@ test('the stairs: 3 on the small island, 6 on the medium and the large; the defa
   assert.ok(!LayoutRules.fits(B, { d: 'stairs', x: 30, y: 2 }).some(q => q.code === 'limit.item'), 'a third flight')
   assert.deepEqual(LayoutRules.check(D, B).filter(q => q.cls === 'reject' || q.cls === 'pending'), [])
 })
+
+// GĐ4a Task 12 M1: a large island saved before its caps fell (Task 4's town: 48 desks, 4 of them off today's land, so
+// 44 after the migration) loads over them;
+// the refusal names the group, its count against the cap and how many to take away, in the status line and in the
+// counter's tooltip
+test('over the caps after Task 12: "Desks: 44 / 38 — remove 6" in the status line and the counter tooltip', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { LayoutMigrate } = loadWeb('layout-migrate')
+  const { EditText } = loadWeb('edit-text')
+  const old = JSON.parse(readFileSync(new URL('./fixtures/town-l-task4.json', import.meta.url), 'utf8'))
+  const doc = LayoutMigrate.up(old).doc
+  const B = LayoutBuild.build(doc)
+  const desk = LayoutRules.check(doc, B).find(q => q.code === 'limit.desk')
+  assert.deepEqual(desk.args, { max: 38, n: 44, over: 6 })
+  assert.equal(EditText.issue(desk), 'Desks: 44 / 38 — remove 6')
+  const plant = LayoutRules.check(doc, B).find(q => q.code === 'limit.plant')
+  assert.match(EditText.issue(plant), /^Greenery: \d+ \/ 144 — remove \d+$/)
+  // a placement past the cap (fits: no over) keeps its line
+  assert.equal(EditText.issue({ code: 'limit.desk', args: { max: 38, n: 39 } }), 'Too many of this kind (at most 38)')
+  const s = EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild: real() })
+  const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
+    buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
+  const all = []
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(walk)
+    all.push(n)
+    ;(n.kids || []).forEach(walk)
+  }
+  walk(EditPanel.panel(host))
+  const counter = all.find(n => n.props['data-count'] === 'desk')
+  assert.equal(counter.props.title, 'Desks: 44 / 38 — remove 6')
+  assert.equal(all.find(n => n.props['data-count'] === 'lamp').props.title, undefined, 'at or under its cap: none')
+  const texts = all.flatMap(n => (n.kids || []).filter(k => typeof k === 'string'))
+  assert.ok(texts.some(t => / — remove \d+$/.test(t) && /^\d+ to fix|· /.test(t)), texts.filter(t => /remove/.test(t)).join('|'))
+})

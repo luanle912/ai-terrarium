@@ -252,9 +252,34 @@ const CASES = {
       // G3: a later Done gives p1 the north-west zone: p1's sessions seated outside it move to a free desk there;
       // p2's stay where they sit
       const p2Desks = ppl.slice(0, 3).map(a => a.deskId)
-      LS.use(o, { ...doc, zones: [...doc.zones, { cell: [0, 0], project: 'p1' }] }, 2)
+      // (a work zone with no project that p1's session does not sit in already: since the fresh pass leaves no desk
+      // held by a sub-agent's old id, p1 may have been seated in the north-west one)
+      const B1 = SL().built(), mine = B1.desks[o.deskIx(ppl[3])]?.zone,
+        z1 = B1.zones.find(z => z.work && z.project == null && z.i !== mine && z.desks.length)
+      out.g3Zone = z1.i
+      LS.use(o, { ...doc, zones: [...doc.zones, { cell: z1.seed, project: 'p1' }] }, 2)
       out.g3 = { p1: zoneOf(ppl[3]), p1Walks: !ppl[3].seated, p2Kept: ppl.slice(0, 3).map(a => a.deskId).join() ===
         p2Desks.join() }
+    },
+  },
+  // fix-wave re-review m1: a reload with desks scarce. On the default a p2 session sits at a desk with a sub-agent
+  // beside it; the first document keeps only that desk (its id). The sub-agent still carried its parent's old desk id
+  // into the fresh pass, so freeDeskFor counted the one desk as taken and the parent stood; now the fresh pass clears
+  // the sub-agents' desks too (they copy their parent's after), and the parent sits at it again
+  reloadSub: {
+    before: () => {},
+    at(o) {
+      const LS = loadWeb('layout-sync').LayoutSync, D = loadWeb('layout-default').LayoutDefault
+      const parent = o.addAgent({ deptKey: 'p2', seated: true })
+      const sub = o.addAgent({ parent })
+      out.subWas = sub.deskId === parent.deskId && parent.deskId != null
+      const keep = parent.deskId
+      LS.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
+      o.layoutSync.fresh = true
+      const doc = D.make()
+      doc.items = doc.items.filter(it => it.d !== 'desk' || it.id === keep)
+      LS.use(o, doc, 1)
+      out.reloadSub = { kept: keep, parent: parent.deskId, desk: parent.desk, sub: sub.deskId }
     },
   },
   // colOwners and freeDeskFor with no work zone at all, then with five

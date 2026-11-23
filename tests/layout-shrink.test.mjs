@@ -131,3 +131,44 @@ test('the fix-up is cheap: an old large town in a few ms', () => {
   for (let i = 0; i < 5; i++) LayoutShrink.fix(TOWN4)
   assert.ok((performance.now() - t0) / 5 < 20, 'under 20 ms')
 })
+
+// Task 12 review I1 and I2: the medium default's office shifted onto the old large land's west edge (made at c0bd77c,
+// valid there: no reject or pending but fit.overlap of the default's own pairs, moved off their places)
+//   old-l-default-w7.json    shifted (-7, 0): its west floor column is cut, so the EXIT door's face goes and the door
+//                            with it; the opening must become a plain wall, or LayoutSchema.clean refuses the document
+//                            ("edge -7,7,w holds 0 door items") and the server resets the island to the default
+//   old-l-default-w6s4.json  shifted (-6, 4): the clock at -6,16,w with u 0.8 covers the edges 16 and 17
+//                            (LayoutOpsShell.hungEdges); the floor of (-6, 17) is cut, so it goes (not kept for fit.mount)
+const OLD_W7 = JSON.parse(readFileSync(new URL('./fixtures/old-l-default-w7.json', import.meta.url), 'utf8'))
+const OLD_W6S4 = JSON.parse(readFileSync(new URL('./fixtures/old-l-default-w6s4.json', import.meta.url), 'utf8'))
+const shut = (d, B) => open(d, B).filter(q => q.code !== 'fit.overlap')
+
+test('I1: an opening whose door went is a plain wall again: the old island cleans, loads and keeps its walls', () => {
+  const { m, doc: d, B } = loaded(OLD_W7)
+  assert.equal(m.shrunk, true)
+  assert.deepEqual(B.issues, [])
+  assert.deepEqual(shut(d, B), [])
+  assert.ok(!d.items.some(it => it.d.startsWith('door.') && it.at === '-7,7,w'), 'the door went with its face')
+  const w = d.walls.find(v => v.e === '-7,7,w')
+  assert.ok(w, 'the wall is kept')
+  assert.equal(w.open, undefined, 'a plain wall')
+  // every other wall of the saved document still there (none of them had both sides off the land)
+  const was = OLD_W7.walls.filter(v => v.e !== '-7,7,w').map(v => v.e)
+  for (const e of was) assert.ok(d.walls.some(v => v.e === e), e)
+  // every opening left holds its door
+  for (const v of d.walls.filter(q => q.open)) assert.ok(d.items.some(it => it.at === v.e), v.e)
+  const { SceneLayout } = loadWeb('scene-layout')
+  assert.equal(SceneLayout.take(OLD_W7).why, null, 'shown, not the default instead')
+})
+
+test('I2: a hung piece goes when any edge it covers (u counts) lost its face floor', () => {
+  const clock = OLD_W6S4.items.find(it => it.id === 'clock')
+  assert.deepEqual([clock.at, clock.u], ['-6,16,w', 0.8])
+  const { m, doc: d, B } = loaded(OLD_W6S4)
+  assert.equal(m.shrunk, true)
+  assert.ok(!d.items.some(it => it.id === 'clock'), 'the clock went')
+  assert.ok(d.floors.some(f => f.y === 16 && f.x <= -6 && f.x + f.n > -6), 'its first edge kept its floor')
+  assert.ok(!d.floors.some(f => f.y === 17 && f.x <= -6 && f.x + f.n > -6), 'its second lost it')
+  assert.deepEqual(shut(d, B), [], 'no fit.mount left to refuse')
+  assert.ok(d.items.some(it => it.id === 'books'), 'what still hangs whole is kept')
+})
