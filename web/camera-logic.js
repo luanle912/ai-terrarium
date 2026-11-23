@@ -57,10 +57,11 @@ function pinch(cam, a0, b0, a1, b1, b) {
 const isDrag = (dx, dy) => Math.hypot(dx, dy) >= DRAG_THRESHOLD;
 const dragOffset = (dx, dy) => [dx * DRAG_SPEED, dy * DRAG_SPEED];
 // Canvas pixels per scene pixel. At 1× it is exactly the screen's (as before zoom existed); zoomed in it follows
-// the zoom in half steps (so the island bitmap is not re-baked on every wheel tick), capped at 4 like before.
-function renderScale(clientW, dpr, z, LW) {
+// the zoom in half steps (so the island bitmap is not re-baked on every wheel tick), capped at kMax: 4 like before on
+// the medium island, less on a larger frame so no scene canvas passes about 16.4 MP (LayoutFrame.kMax, GĐ4a Q7).
+function renderScale(clientW, dpr, z, LW, kMax = 4) {
   const base = (clientW * dpr) / LW;
-  return clampN(z <= 1 ? base : Math.ceil(base * z * 2) / 2, 1, 4);
+  return clampN(z <= 1 ? base : Math.ceil(base * z * 2) / 2, 1, kMax);
 }
 // The wrapper's transform as one map for the stage-sized sky canvases: stage point = (ax, ay) + z · p.
 function skyView(cam, b) {

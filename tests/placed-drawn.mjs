@@ -3,13 +3,19 @@
 // changes the frame's calls or the island's bakes (tests/placed-drawn.test.mjs).
 //   placements(at)   [{ d, doc } | { d, skip }]: each inventory definition at the first place the builder takes it
 //                    (EditState's own commit rules: fits, then the whole check with no new refusal) on BASE
-//   drawnAt(at, docs)  in a worker: the hashes of BASE and of each doc drawn at `at` (no people, no animals)
+//   drawnAt(at, docs)  in a worker: per doc drawn at `at` (no people, no animals), the painting calls it makes that
+//                    BASE does not (added), and how far the scene's calls reach past the frame (over, logical px:
+//                    tests/scene-sizes.mjs reach, the season's fall not counted)
+//   tallestOn(size, at)  in a worker: the tallest pieces (the church, a tree) at the cells highest on the screen of
+//                    a blank island of that size that the rules take but for the frame
 //   BASE             a user's island: the blank one with a flat building A walled whole on its back sides, a raised
-//                    building B, a desk and a kitchen island in A (hosts for the counter-top pieces), no animals
+//                    building B, a desk and a kitchen island in A (hosts for the counter-top pieces), no animals; on
+//                    the small island all a cell further right and down (its land starts at 2,2's corner)
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { loadWeb } from './web.mjs'
 import { loadPage, recordingCanvas, runScene, sceneOptions, mulberry32, startOf } from './scene-oplog.mjs'
 import { clockShim } from '../tools/cdp.mjs'
+import { reach, skipFall } from './scene-sizes.mjs'
 
 export const MOMENTS = ['2026-07-20T12:00:00', '2026-12-20T12:00:00']
 const PAINTS = /^(fill|fillRect|stroke|strokeRect|drawImage|fillText|putImageData)\(/,
@@ -17,14 +23,16 @@ const PAINTS = /^(fill|fillRect|stroke|strokeRect|drawImage|fillText|putImageDat
 const eventsAt = at => (at.slice(5, 7) === '12' ? ['christmas'] : [])
 const one = r => (r && r.doc ? r.doc : r)
 
-export function base() {
+const SHIFT = { s: [1, 1], m: [0, 0], l: [0, 0] }
+export function base(size = 'm') {
   const { LayoutOps } = loadWeb('layout-ops')
   const { LayoutDefault } = loadWeb('layout-default')
-  let D = LayoutOps.reset(LayoutDefault.make(), 'blank')
-  D = LayoutOps.paintFloor(D, [2, 2, 9, 8], { st: 'wood-light', c: 0, lv: 0 })
-  D = LayoutOps.drawWall(D, '2,2,n', 7, { k: 'wall', st: 'white', c: 0 })
-  D = LayoutOps.drawWall(D, '2,2,w', 6, { k: 'wall', st: 'white', c: 0 })
-  D = LayoutOps.paintFloor(D, [13, 2, 18, 6], { st: 'tile', c: 0, lv: 1 })
+  const [dx, dy] = SHIFT[size]
+  let D = size === 'm' ? LayoutOps.reset(LayoutDefault.make(), 'blank') : LayoutDefault.blank(size)
+  D = LayoutOps.paintFloor(D, [2 + dx, 2 + dy, 9 + dx, 8 + dy], { st: 'wood-light', c: 0, lv: 0 })
+  D = LayoutOps.drawWall(D, `${2 + dx},${2 + dy},n`, 7, { k: 'wall', st: 'white', c: 0 })
+  D = LayoutOps.drawWall(D, `${2 + dx},${2 + dy},w`, 6, { k: 'wall', st: 'white', c: 0 })
+  D = LayoutOps.paintFloor(D, [13 + dx, 2 + dy, 18 + dx, 6 + dy], { st: 'tile', c: 0, lv: 1 })
   D = LayoutOps.setCritters(D, { dogs: 0, bears: 0, birds: false })
   const { Catalog } = loadWeb('catalog')
   for (const d of ['desk', 'pantry.island']) D = placeOn(D, Catalog.get(d), [])
@@ -106,6 +114,9 @@ if (!isMainThread && workerData?.placedAt) {
   // every canvas's calls, with who made them: the scene's, the island's bakes and their sprites
   const log = []
   globalThis.document.createElement = () => recordingCanvas(log)
+  // the scene canvas's calls past the frame (k 2)
+  const R = reach({ get width() { return Math.round(S.LW * 2) }, get height() { return Math.round(S.LH * 2) } })
+  skipFall(R.over)
   const { LayoutBuild } = loadWeb('layout-build')
   const S = loadWeb('office-scene')
   const Office = loadWeb('office').ClaudeOffice
@@ -117,7 +128,8 @@ if (!isMainThread && workerData?.placedAt) {
     clock.set(startOf(at, 4))
     Math.random = mulberry32(1)
     S.adopt(LayoutBuild.build(doc, { events, own: true }).legacy)
-    const cv = { scene: recordingCanvas(log), back: recordingCanvas(), front: recordingCanvas() }
+    R.over.reset()
+    const cv = { scene: recordingCanvas(log, R.tap), back: recordingCanvas(), front: recordingCanvas() }
     cv.scene.clientWidth = S.LW
     runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
       flyNow: () => {} })
@@ -129,12 +141,14 @@ if (!isMainThread && workerData?.placedAt) {
   draw(base()) // the sprites made once (the mist's) made here, not counted as a new item's
   const was = draw(base())
   // per doc: how many painting calls it makes that the base does not
-  const added = docs.map(doc => {
-    let n = 0
-    for (const [k, v] of draw(doc)) if (v > (was.get(k) || 0)) n += v - (was.get(k) || 0)
-    return n
-  })
-  parentPort.postMessage(added)
+  const over = [],
+    added = docs.map(doc => {
+      let n = 0
+      for (const [k, v] of draw(doc)) if (v > (was.get(k) || 0)) n += v - (was.get(k) || 0)
+      over.push(Math.max(R.over.left, R.over.top, R.over.right, R.over.bottom) / 2)
+      return n
+    })
+  parentPort.postMessage({ added, over })
 }
 
 // The inventory's pictures (web/edit-thumb.js) on doc's island, in a worker: per definition the inventory offers, how
@@ -290,6 +304,64 @@ if (!isMainThread && workerData?.ghostDoc) {
     out[d] = { standIn: EditThumb.standIn(Catalog.get(d)), cells: ok.length, paints: spr ? paints.get(spr.cv).n : 0,
       stamped, again: made - before - first, same: EditThumb.sprite(o, Catalog.get(d), 0, 2) === spr }
     ov.destroy()
+  }
+  parentPort.postMessage(out)
+}
+
+// The tallest pieces (the church, 48 px; a tree, 40) on a blank island of `size` with no animals, at `at`: per piece,
+// the cell highest on the screen (least x + y, then x) that the rules take but for the frame (top: its fits rejects,
+// fit.frame or none), and the highest they take outright (ok), that one placed and the island drawn with it: how far
+// the scene's calls reach past the frame (over, logical px).
+export const tallestOn = (size, at) =>
+  new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { tallSize: size, at } })
+    w.once('message', resolve)
+    w.once('error', reject)
+  })
+if (!isMainThread && workerData?.tallSize) {
+  const { tallSize: size, at } = workerData
+  const clock = clockShim(globalThis, startOf(at, 4))
+  Math.random = mulberry32(1)
+  loadPage()
+  const { LayoutBuild } = loadWeb('layout-build'), { LayoutRules } = loadWeb('layout-rules')
+  const { LayoutOps } = loadWeb('layout-ops'), { LayoutDefault } = loadWeb('layout-default')
+  const S = loadWeb('office-scene'), Office = loadWeb('office').ClaudeOffice
+  const R = reach({ get width() { return Math.round(S.LW * 2) }, get height() { return Math.round(S.LH * 2) } })
+  skipFall(R.over)
+  const events = eventsAt(at),
+    doc = LayoutOps.setCritters(LayoutDefault.blank(size), { dogs: 0, bears: 0, birds: false }),
+    built = LayoutBuild.build(doc, { events, own: true }),
+    { minX, maxX, minY, maxY } = built.island.bounds
+  const out = {}
+  for (const d of ['block.church', 'tree']) {
+    let top = null, ok = null
+    const cells = []
+    for (let y = minY; y < maxY; y++) for (let x = minX; x < maxX; x++) cells.push([x, y])
+    cells.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0])
+    for (const [x, y] of cells) {
+      const no = LayoutRules.fits(built, { d, x, y, f: 0 }).filter(q => q.cls === 'reject').map(q => q.code)
+      if (!top && no.every(c => c === 'fit.frame')) top = { x, y, no }
+      if (!no.length) {
+        ok = { x, y }
+        break
+      }
+    }
+    if (ok) {
+      const next = LayoutOps.addItem(doc, { d, x: ok.x, y: ok.y, f: 0 }),
+        b = LayoutBuild.build(next.doc || next, { events, own: true })
+      ok.stands = b.items.some(p => p.def.id === d && p.it.x === ok.x && p.it.y === ok.y)
+      S.adopt(b.legacy)
+      R.over.reset()
+      const cv = { scene: recordingCanvas(null, R.tap), back: recordingCanvas(), front: recordingCanvas() }
+      cv.scene.clientWidth = S.LW
+      clock.set(startOf(at, 4))
+      runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+        flyNow: () => {} })
+      ok.over = { left: R.over.left / 2, top: R.over.top / 2, right: R.over.right / 2, bottom: R.over.bottom / 2 }
+      ok.worst = R.over.worst
+      ok.frame = [S.LW, S.LH]
+    }
+    out[d] = { top, ok }
   }
   parentPort.postMessage(out)
 }

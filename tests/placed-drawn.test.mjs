@@ -8,7 +8,7 @@ import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
-import { MOMENTS, base, drawnAt, ghostsOn, placements, thumbsOn } from './placed-drawn.mjs'
+import { MOMENTS, base, drawnAt, ghostsOn, placements, tallestOn, thumbsOn } from './placed-drawn.mjs'
 
 // (a card's painting calls counted only where they land inside it: a piece drawn off its card is an empty card; the
 // clock hangs 33 to 51 px up, GĐ3 Task 15b review I3)
@@ -27,18 +27,47 @@ test('every inventory card has a picture: on the blank island with two buildings
     assert.ok(mine[d].n >= 1, d)
 })
 
-test('every definition the inventory offers, placed, draws on 20/7 and on 20/12', async () => {
+// (and on the small and large islands, GĐ4a Task 5: the same, each drawn inside its frame, within the frame's margin)
+const sweep = size => async () => {
+  const doc = base(size)
   const runs = await Promise.all(MOMENTS.map(async at => {
-    const ps = placements(at)
+    const ps = placements(at, doc)
     const placed = ps.filter(p => p.doc)
-    return { at, ps, placed, added: await drawnAt(at, placed.map(p => p.doc)) }
+    return { at, ps, placed, ...(await drawnAt(at, placed.map(p => p.doc))) }
   }))
-  for (const { at, ps, placed, added } of runs) {
+  const { LayoutFrame } = loadWeb('layout-frame'), M = LayoutFrame.MARGIN
+  for (const { at, ps, placed, added, over } of runs) {
+    assert.ok(placed.every(p => p.doc.size === size), size)
     assert.deepEqual(ps.filter(p => p.skip).map(p => p.d + ': ' + p.skip), [], at + ': each placed somewhere')
     assert.ok(placed.length >= 59, at + ': ' + placed.length)
     assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], at + ': placed but not drawn')
     for (const d of ['igloo', 'stairs']) assert.ok(placed.some(p => p.d === d), at + ': ' + d)
+    const room = Math.min(M.left, M.top, M.right, M.bottom),
+      past = placed.map((p, i) => [p.d, over[i]]).filter(([, o]) => !(o <= room))
+    assert.deepEqual(past, [], at + ': drawn past the frame')
   }
+}
+test('every definition the inventory offers, placed, draws on 20/7 and on 20/12', sweep('m'))
+test('on the small island too, inside its frame', sweep('s'))
+test('on the large island too, inside its frame', sweep('l'))
+
+// GĐ4a Task 5: the tallest pieces (the church, a tree) at the cell highest on the screen the rules take on each size:
+// inside the frame, or the frame (fit.frame) is why they may not go there
+test('the church and a tree at the highest cell of each size: inside the frame, or fit.frame refuses', async () => {
+  const sizes = ['s', 'm', 'l']
+  const runs = await Promise.all(sizes.flatMap(size => MOMENTS.map(at => tallestOn(size, at))))
+  runs.forEach((r, i) => {
+    const at = `${sizes[Math.floor(i / MOMENTS.length)]} ${MOMENTS[i % MOMENTS.length]}`
+    for (const d of ['block.church', 'tree']) {
+      const { top, ok } = r[d]
+      assert.ok(top && ok, `${at} ${d}: nowhere`)
+      // the highest cell the rules take but for the frame: taken, or refused for the frame alone
+      assert.ok(!top.no.length || top.no.every(c => c === 'fit.frame'), `${at} ${d}: ${top.no}`)
+      assert.ok(ok.stands, `${at} ${d}: not placed`)
+      assert.deepEqual(ok.over, { left: 0, top: 0, right: 0, bottom: 0 }, `${at} ${d} at ${ok.x},${ok.y}: ` +
+        JSON.stringify(ok.worst))
+    }
+  })
 })
 
 // GĐ3 Task 15b review I2: the ghost of the first restroom, smoking corner or kennel (the island has none) is the

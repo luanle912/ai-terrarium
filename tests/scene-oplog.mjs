@@ -262,12 +262,14 @@ export function loadPage() {
 // sky's two canvases, and the island's bakes (the island image, and every prop sprite with its place).
 // Options: afterLoad() runs once the page's modules are loaded (an adopt, say), each(i, office) before each step,
 // `steps` instead of STEPS, and `log`, an array the scene canvas's calls are written to, and `tap`, what they are
-// handed to (recordingCanvas).
-export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null, tap = null } = {}) {
+// handed to (recordingCanvas). `again`: the page's modules are already loaded by an earlier recordScene of this
+// process and are used as they are (tests/fixtures/adopt-run.mjs 'sizes': one load, several islands adopted in turn).
+export function recordScene(scene, { afterLoad, each, steps = STEPS, log = null, tap = null, again = false } = {}) {
   const random = Math.random, clock = clockShim(globalThis, startOf(scene.at, steps))
   Math.random = mulberry32(scene.seed)
   try {
-    loadPage()
+    if (!again) loadPage()
+    else if (!Office) throw new Error('recordScene: again, but the page was never loaded')
     if (afterLoad) afterLoad()
     // the scene's size as it is now (afterLoad may have adopted another)
     ;({ LW, LH } = loadWeb('office-scene'))

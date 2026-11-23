@@ -8,6 +8,8 @@
 // critters and bears are made, draws what never adopting draws (what an office keeps per scene follows the new one).
 // Both compare the whole record (tests/fixtures/adopt-run.mjs): the scene, the sky, the bakes, and the frames the dogs
 // stepped on a lawn other than the one the bears leave them.
+// And the sizes (GĐ4a Task 5): the modules loaded once, then the small blank island, the large town and today's layout
+// adopted in turn, each drawn on an office of its own, draws what a process handed that layout before it loads draws.
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -19,6 +21,7 @@ import { promisify } from 'node:util'
 import { loadWeb } from './web.mjs'
 import { perturb } from './fixtures/perturb.mjs'
 import { SEED, sceneName } from './scene-oplog.mjs'
+import { town } from '../tools/fixtures/town-layout.js'
 
 const run = promisify(execFile)
 const RUNNER = new URL('./fixtures/adopt-run.mjs', import.meta.url).pathname
@@ -52,6 +55,29 @@ async function firstDifference(hows, scene) {
   return `call ${i} of ${a.ops.length} / ${b.ops.length}\n  ${hows[0]}: ${a.ops[i]}\n  ${hows[1]}: ${b.ops[i]}\n` +
     `  before: ${a.ops.slice(Math.max(0, i - 3), i).join('\n          ')}`
 }
+
+// The sizes: blank('s'), town('l') and today's (null), at a summer noon and a December night with 16 agents. Each
+// recorded in one process in turn ('sizes') and cold in a process of its own, the first two handed in.
+const { LayoutDefault } = loadWeb('layout-default')
+const { LayoutBuild } = loadWeb('layout-build')
+const SIZE_DOCS = [['blank(\'s\')', LayoutDefault.blank('s')], ['town(\'l\')', town('l')], ['today\'s', null]]
+const DOCS = join(dir, 'docs.json')
+writeFileSync(DOCS, JSON.stringify(SIZE_DOCS.map(([, d]) => d)))
+const SIZE_INJECT = SIZE_DOCS.map(([, d], i) => {
+  if (!d) return null
+  const f = join(dir, `size-${i}.json`)
+  writeFileSync(f, JSON.stringify(SceneWire.encode(LayoutBuild.build(d).legacy)))
+  return f
+})
+const SIZE_SCENES = ['2026-07-20T12:00:00', '2026-12-20T21:00:00'].map(at =>
+  ({ at, agents: 16, seed: SEED, sleigh: false, docs: DOCS }))
+async function sizes(scene) {
+  const one = (how, e) => run(process.execPath, [RUNNER, how, JSON.stringify(scene)], { env: e, maxBuffer: 1 << 30 })
+    .then(r => JSON.parse(r.stdout))
+  return Promise.all([one('sizes', env), ...SIZE_INJECT.map(f => one('cold', f ? { ...env, TERRARIUM_SCENE_INJECT: f } :
+    env))])
+}
+const sizeResults = await Promise.all(SIZE_SCENES.map(sizes))
 
 const PAIRS = [...SCENES.map(s => [['adopt', 'injected'], s]), ...MIDWAY.map(s => [['midway', 'cold'], s])]
 const results = await Promise.all(PAIRS.map(([hows, s]) => Promise.all(hows.map(how => record(how, s)))))
@@ -91,4 +117,21 @@ test('with 32 desks each desk lights a prop of its own, and every device keeps i
   const on = PropUse.mark(new Uint8Array(n), [{ desk: 20, seated: true, status: 'working' }], [])
   assert.deepEqual([...on.keys()].filter(i => on[i]), [PropUse.deskProp(20)])
   assert.equal(PropUse.size(16), PropUse.N)
+})
+
+// (the sky's mist is a sprite the sky module keeps for the page's life: drawn again for a second office in the same
+// process, the recording canvas hashes its history too, not only what is on it; so the sky is compared for the first
+// island only, where the process is as fresh as a cold one. The island's own canvases, its bakes, are all compared.)
+SIZE_SCENES.forEach((s, i) => {
+  test(`islands of every size adopted in turn at ${s.at} draw what each loaded cold draws`, () => {
+    const [seq, ...cold] = sizeResults[i]
+    assert.equal(seq.length, SIZE_DOCS.length)
+    SIZE_DOCS.forEach(([name], j) => {
+      const a = { ...seq[j] }, b = { ...cold[j] }
+      if (j > 0) delete a.sky, delete b.sky
+      assert.deepStrictEqual(a, b, `${name}, adopted ${j === 0 ? 'first' : 'after ' + SIZE_DOCS[j - 1][0]}`)
+    })
+    // and the three are three islands (else the test would prove nothing)
+    assert.equal(new Set(seq.map(r => r.hash)).size, 3)
+  })
 })

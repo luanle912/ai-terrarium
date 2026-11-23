@@ -7,6 +7,7 @@ import { EXIT, holidayKeys } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
+import { LayoutFrame } from './layout-frame.js';
 import { FH, ISLAND, LH, LW, OX, OY, P, PG, THEMES, currentScene, lerpTheme } from './office-scene.js';
 import { isCold, officeG } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -92,6 +93,12 @@ export let DOOR_KIT;
 const placeKit = () => (DOOR_KIT = EXIT.kit);
 placeKit();
 SceneHooks.onBuilt(placeKit);
+// The largest render scale the current scene's frame takes (LayoutFrame.kMax: 4 on the medium island, about 3.24 on
+// the large one, so its canvas stays under about 16.4 MP), once per scene.
+let K_MAX = 4;
+const placeKMax = () => (K_MAX = LayoutFrame.kMax({ LW, LH }));
+placeKMax();
+SceneHooks.onBuilt(placeKMax);
 mixin(
   ClaudeOffice,
   class {
@@ -206,7 +213,8 @@ mixin(
         imgK = look.keyOf(IMAGE_PARTS),
         key = imageKey(built),
         same = ic && ic.k === k && ic.df === dfB && ic.sn === snB && ic.season === season,
-        img = same && ic.key === key && ic.imgLook === imgK && ic.ox === OX && ic.oy === OY ? ic.img : null,
+        at = ic && ic.ox === OX && ic.oy === OY && ic.lw === LW && ic.lh === LH,
+        img = same && at && ic.key === key && ic.imgLook === imgK ? ic.img : null,
         props = same && ic.of === of && ic.look === lookK ? ic.props : null;
       if (img && props) return;
       this.rebakeIsland(built, of, k, dfB, snB, season, look, img, props, { key, imgK, lookK });
@@ -238,6 +246,8 @@ mixin(
         imgLook: keys.imgK,
         ox: OX,
         oy: OY,
+        lw: LW,
+        lh: LH,
         k,
         df: dfB,
         sn: snB,
@@ -247,7 +257,27 @@ mixin(
       };
     }
     renderK() {
-      return CameraLogic.renderScale(this.canvas.clientWidth, window.devicePixelRatio || 1, this.kZoom, LW);
+      return CameraLogic.renderScale(this.canvas.clientWidth, window.devicePixelRatio || 1, this.kZoom, LW, K_MAX);
+    }
+    // The scene's frame changed since the last frame drawn (a Built of another island size adopted, GĐ4a): k is
+    // worked out afresh, and the camera goes home (camHome) and the wrapper is laid out again for the new frame at
+    // once (office-render.js reads LW, LH and FH). Checked as the frame is drawn, not in adopt(): a Built adopted for
+    // a moment (SceneLayout.withBuilt: the builder's thumbnails, the hub's islands) moves nothing.
+    followFrame() {
+      const first = this.drawnLW === undefined;
+      this.drawnLW = LW;
+      this.drawnLH = LH;
+      this.drawnFH = FH;
+      this.k = null;
+      if (first) return;
+      this.camHome();
+      if (this.forceUpdate && this.wrapEl) this.forceUpdate();
+    }
+    // The camera's home for the current frame. GĐ4a Task 6 (CameraLogic.home per size) replaces this: today's home,
+    // the whole island at zoom 1.
+    camHome() {
+      this.kZoom = 1;
+      this.setCam({ z: 1, tx: 0, ty: 0 });
     }
     draw(t) {
       const c = this.canvas;
@@ -258,13 +288,18 @@ mixin(
       const df = th._day != null ? th._day : 1;
       // Draw at the screen's own resolution so edges stay sharp when the canvas is shown large. k is not rounded:
       // with the island-sized scene a whole-number k would make the browser shrink the bitmap and drop pixel rows.
-      // Zoomed in, the resolution follows the zoom (CameraLogic.renderScale); past 4× the browser scales it up
-      // pixelated.
-      const k = this.renderK();
-      if (this.k !== k) {
+      // Zoomed in, the resolution follows the zoom (CameraLogic.renderScale); past the frame's kMax (4 on the medium
+      // island) the browser scales it up pixelated.
+      if (this.drawnLW !== LW || this.drawnLH !== LH || this.drawnFH !== FH) this.followFrame();
+      // the canvas is sized again when its size at k is not the one it has: k changed, or the frame did (only then;
+      // nothing made on other frames)
+      const k = this.renderK(),
+        cw = Math.round(LW * k),
+        chh = Math.round(LH * k);
+      if (this.k !== k || c.width !== cw || c.height !== chh) {
         this.k = k;
-        c.width = Math.round(LW * k);
-        c.height = Math.round(LH * k);
+        c.width = cw;
+        c.height = chh;
       }
       ctx.setTransform(k, 0, 0, k, 0, 0);
       ctx.imageSmoothingEnabled = false;

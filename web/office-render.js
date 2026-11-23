@@ -379,7 +379,8 @@ mixin(
             },
           }),
           // The view is fitted to the island top (FH tall), not the whole scene: the deep underside may run off the
-          // bottom.
+          // bottom. LW, LH and FH are the current frame's (live), so the wrapper is laid out again when the island's
+          // size changes (ClaudeOffice#followFrame re-renders at once).
           h(
             'div',
             {
@@ -397,8 +398,6 @@ mixin(
             },
             h('canvas', {
               ref: this.setCanvas,
-              width: LW,
-              height: LH,
               onClick: this.onClick,
               onMouseMove: this.onMove,
               onMouseLeave: this.onLeave,

@@ -103,8 +103,11 @@ export class ClaudeOffice extends React.Component {
     this.sync = SettingsSync.create(this.storage); // when the choices were made, what was sent (settings-sync.js)
     this.goneSids = new Map();
     this.depts = new Map();
+    // The scene canvas: its size is draw()'s (LW x LH at k), set here once as it mounts and never by React, whose
+    // re-render after a new frame (another island size) would otherwise wipe the canvas drawn at k.
     this.setCanvas = el => {
       this.canvas = el;
+      if (el) (el.width = LW), (el.height = LH);
     };
     this.setStage = el => {
       this.stageEl = el;

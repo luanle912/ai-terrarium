@@ -8,7 +8,12 @@
 //             agents, dogs, critters and bears already made
 //   poison    today's layout loaded, a second build of it adopted, then the first poisoned (poison below)
 //   poison-midway  the same halfway through the steps (MIDWAY), once the office and all in it are made
+//   sizes     the modules loaded once, then each layout document of the JSON file scene.docs (null: today's layout)
+//             built and adopted in turn, and each recorded on an office of its own: an array of records (GĐ4a, the
+//             islands of other sizes)
+//   poison-sizes  the first document of scene.docs built and adopted, then the second, and the first poisoned
 // With `log` the scene canvas's calls come back too, each with the functions that made it (slow).
+import { readFileSync } from 'node:fs'
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
 import { perturb } from './perturb.mjs'
@@ -46,6 +51,12 @@ function swap(poisoned) {
 }
 const [how, json, steps, log] = process.argv.slice(2)
 const scene = JSON.parse(json), ops = log ? [] : null
+// the documents of scene.docs, and the legacy view of one built (null: today's layout, as buildLegacy builds it)
+const docs = scene.docs ? JSON.parse(readFileSync(scene.docs, 'utf8')) : []
+const build = doc => {
+  const B = loadWeb('layout-build')
+  return doc ? B.LayoutBuild.build(doc).legacy : B.buildLegacy()
+}
 if (log) Error.stackTraceLimit = 40
 const afterLoad = {
   cold: null,
@@ -53,6 +64,13 @@ const afterLoad = {
   adopt: () => loadWeb('office-scene').adopt(perturb(loadWeb('layout-build').buildLegacy)),
   poison: () => swap(true),
   'poison-midway': null,
+  sizes: null,
+  'poison-sizes': () => {
+    const { adopt } = loadWeb('office-scene'), [a, b] = docs.map(build)
+    adopt(a)
+    adopt(b)
+    poison(a)
+  },
 }[how]
 if (afterLoad === undefined) throw new Error('adopt-run: how? ' + how)
 // The dogs step on the lawn the bears leave them (the winter one while they are out, as stepBears last set it): the
@@ -68,5 +86,16 @@ const each = (i, o) => {
   office = o
   if (i === MIDWAY && (how === 'midway' || how === 'poison-midway')) swap(how === 'poison-midway')
 }
-const r = recordScene(scene, { afterLoad, each, steps: steps ? +steps : undefined, log: ops })
-process.stdout.write(JSON.stringify({ ...r, offGround, ops }))
+const n = steps ? +steps : undefined
+if (how === 'sizes') {
+  const out = docs.map((doc, i) => {
+    offGround = 0
+    const r = recordScene(scene, { afterLoad: () => loadWeb('office-scene').adopt(build(doc)), each, steps: n,
+      again: i > 0 })
+    return { ...r, offGround, ops }
+  })
+  process.stdout.write(JSON.stringify(out))
+} else {
+  const r = recordScene(scene, { afterLoad, each, steps: n, log: ops })
+  process.stdout.write(JSON.stringify({ ...r, offGround, ops }))
+}
