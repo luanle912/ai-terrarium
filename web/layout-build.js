@@ -51,7 +51,7 @@
 //   draw    the drawing order, a graph over the items' rectangles (web/build-order.js): nodes, pos, slot, issues
 //   issues  what the document asks that this phase cannot build ({ code, id, why }); the build goes on without it
 //   size    the document's island size ('s' | 'm' | 'l'): its land (IslandLand.landOf), frame, LANDING and DEN
-//   limits  the item limits of that size (Catalog.LIMITS: the medium island's until GĐ4a Task 3 sets them by size)
+//   limits  the item limits of that size (Catalog.limitsOf(size))
 //   legacy  the scene in the shape and under the names web/office-scene.js exports (adopt reads it); it also carries
 //           the build's items, its table of device lights and its zoning, not enumerable (legacy.items,
 //           legacy.propNames: PropUse follows it; legacy.zoning: zoneAt; legacy.spotKeys and legacy.stand: what
@@ -386,7 +386,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const built = {
     rev: revs,
     size: layout.size,
-    limits: Catalog.LIMITS,
+    limits: Catalog.limitsOf(layout.size),
     frame: { ...frame },
     island: ISLAND,
     holiday: HOLIDAY,

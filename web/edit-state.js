@@ -63,9 +63,9 @@ function atMax(doc, d) {
   if (!def) return false;
   let n = 0;
   for (const it of doc.items) if (it.d === d) n++;
-  if (n >= Catalog.maxOf(def)) return true;
+  if (n >= Catalog.maxOf(def, doc.size)) return true;
   const c = LayoutRules.counts(doc),
-    L = Catalog.LIMITS;
+    L = Catalog.limitsOf(doc.size);
   if (def.limit && def.limit !== 'total' && (c[def.limit] || 0) >= L[def.limit]) return true;
   return (c.total || 0) >= L.total;
 }

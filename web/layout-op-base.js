@@ -54,11 +54,12 @@ function freshId(doc, taken, from) {
 const takenIds = doc => new Set([...doc.items.map(it => it.id), ...(doc.paths || []).map(p => p.id)]);
 
 function overMax(doc, ds) {
+  const size = doc.size;
   const n = new Map();
   for (const d of ds) n.set(d, (n.get(d) || 0) + 1);
   for (const it of doc.items) if (n.has(it.d)) n.set(it.d, n.get(it.d) + 1);
   for (const [d, k] of n)
-    if (k > Catalog.maxOf(d)) refuse('limit.item', `${k} of ${d}, over its max ${Catalog.maxOf(d)}`);
+    if (k > Catalog.maxOf(d, size)) refuse('limit.item', `${k} of ${d}, over its max ${Catalog.maxOf(d, size)}`);
 }
 
 export const LayoutOpBase = { OpError, CODES, refuse, cellOk, freshId, takenIds, overMax };

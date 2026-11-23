@@ -1006,6 +1006,8 @@ export default {
 "assets.place.limit":"Límite",
 "assets.place.limit.of":"{name}: hasta {n}",
 "assets.place.limit.total":"También cuenta en el total de {n}",
+"assets.place.limit.sizes":"Pequeña {s} · Mediana {m} · Grande {l}",
+"assets.place.limit.item":"Esta pieza: pequeña {s} · mediana {m} · grande {l}",
 "assets.place.acts":"Uso de agentes",
 "assets.place.acts.none":"Ninguno",
 "assets.place.seats":"Asientos: {n}",

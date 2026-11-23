@@ -1,0 +1,202 @@
+// Item limits by island size (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 3, Q3): Catalog.limitsOf,
+// maxOf(def, size) and maxBy, problems() on maxBy, and every reader (rules, ops, the editor's reducer, the
+// inventory card, the panel's counters) following the document's size. The medium island is GĐ3's, number for number.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { loadWeb } from './web.mjs'
+import { loadI18n } from './load-i18n.mjs'
+
+globalThis.React ??= { createElement: () => null, Component: class {} }
+globalThis.React.createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(Infinity) })
+loadI18n('en')
+
+const { Catalog, resetCatalogForTest } = loadWeb('catalog')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutDefault } = loadWeb('layout-default')
+const { LayoutRules } = loadWeb('layout-rules')
+const { LayoutOps } = loadWeb('layout-ops')
+const { EditState } = loadWeb('edit-state')
+const { EditInventory } = loadWeb('edit-inventory')
+const { EditPanel } = loadWeb('edit-panel')
+const { CatalogNames } = loadWeb('catalog-names')
+
+const T = (x, y) => ({ x, y, z: 8 })
+const real = () => (doc, prev) => {
+  const built = LayoutBuild.build(doc, { prev: prev ? prev.built : null })
+  return { built, issues: LayoutRules.check(doc, built, { before: null }) }
+}
+
+test("limitsOf: the product owner's table for the three sizes; medium is LIMITS itself, frozen", () => {
+  const S = Catalog.limitsOf('s'), M = Catalog.limitsOf('m'), L = Catalog.limitsOf('l')
+  assert.deepEqual([S.total, S.desk, S.plant, S.lamp], [250, 20, 80, 12])
+  assert.deepEqual([M.total, M.desk, M.plant, M.lamp], [400, 32, 120, 20])
+  assert.deepEqual([L.total, L.desk, L.plant, L.lamp], [600, 48, 180, 30])
+  assert.equal(M, Catalog.LIMITS)
+  assert.equal(Catalog.limitsOf(), Catalog.LIMITS, 'no size: medium')
+  for (const k of ['lake', 'mountain', 'falls', 'restroom', 'smoking', 'church', 'kennel'])
+    assert.deepEqual([S[k], L[k]], [Catalog.LIMITS[k], Catalog.LIMITS[k]], k + ' does not follow the size')
+  for (const t of [S, M, L]) assert.ok(Object.isFrozen(t))
+  assert.equal(Catalog.SIZE_LIMITS.s, S)
+})
+
+test('maxOf(def, size): maxBy where a definition has it, max elsewhere, Infinity for the unknown', () => {
+  assert.equal(Catalog.maxOf('bench', 's'), 8)
+  assert.equal(Catalog.maxOf('bench'), 12)
+  assert.equal(Catalog.maxOf('bench', 'l'), 18)
+  assert.equal(Catalog.maxOf('desk', 'l'), 48)
+  assert.equal(Catalog.maxOf('desk', 'm'), 32)
+  assert.equal(Catalog.maxOf('rock', 's'), 38)
+  assert.equal(Catalog.maxOf('rock', 'l'), 90)
+  assert.equal(Catalog.maxOf('pantry.fridge', 's'), 3)
+  assert.equal(Catalog.maxOf('block.church', 'l'), 1)
+  assert.equal(Catalog.maxOf('nothing', 's'), Infinity)
+  assert.equal(Catalog.maxOf(Catalog.get('desk'), 's'), 20, 'a definition as well as an id')
+  // every definition as big as its group's cap follows each size's cap
+  for (const d of Catalog.all().filter(q => q.max === Catalog.LIMITS[q.limit]))
+    for (const z of ['s', 'l']) assert.equal(Catalog.maxOf(d, z), Catalog.limitsOf(z)[d.limit], `${d.id} ${z}`)
+})
+
+test('problems() judges maxBy: a missing one, one over the size cap, bad keys and values', () => {
+  assert.deepEqual(Catalog.problems(), [])
+  const all = Catalog.all()
+  try {
+    resetCatalogForTest()
+    Catalog.register(all.filter(d => d.id !== 'tree'))
+    const mk = o => Object.assign({}, all.find(d => d.id === 'tree'), { id: 'fake' }, o)
+    const run = o => {
+      resetCatalogForTest()
+      Catalog.register([mk(o)])
+      return Catalog.problems()
+    }
+    assert.ok(run({ max: 120, maxBy: undefined }).some(p => /fake: max equals the plant cap/.test(p)))
+    assert.ok(run({ max: 120, maxBy: { s: 90, l: 180 } }).some(p => /maxBy\.s 90 is over the s island's plant limit 80/.test(p)))
+    assert.ok(run({ max: 50, maxBy: { m: 5 } }).some(p => /keys s and l only/.test(p)))
+    assert.ok(run({ max: 50, maxBy: { s: 0 } }).some(p => /maxBy\.s needs an integer >= 1/.test(p)))
+    assert.ok(run({ max: 50, maxBy: { l: 1.5 } }).some(p => /maxBy\.l needs an integer/.test(p)))
+    assert.deepEqual(run({ max: 120, maxBy: { s: 80, l: 180 } }), [])
+    assert.deepEqual(run({ max: 50 }), [], 'a small max with no maxBy is fine')
+  } finally {
+    resetCatalogForTest()
+    Catalog.register(all)
+  }
+  assert.deepEqual(Catalog.problems(), [])
+})
+
+// the cells where one more desk would fit the draft, scanning the land
+function room(doc, d, from = 0) {
+  const built = LayoutBuild.build(doc)
+  const out = []
+  for (let y = -6; y < 44; y += 3)
+    for (let x = -6; x < 50; x += 3) {
+      const bad = LayoutRules.fits(built, { d, x, y, f: 0 }).filter(q => q.cls === 'reject' && !/^limit\./.test(q.code))
+      if (!bad.length) out.push([x, y])
+    }
+  return out.slice(from)
+}
+// a draft of size z holding n of d, put down one op at a time on the free cells
+function fill(z, d, n) {
+  let doc = LayoutDefault.blank(z)
+  const spots = room(doc, d)
+  assert.ok(spots.length >= n, `${spots.length} places for ${n} ${d} on ${z}`)
+  for (const [x, y] of spots) {
+    if (doc.items.filter(it => it.d === d).length >= n) break
+    try {
+      doc = LayoutOps.addItem(doc, { d, x, y, f: 0 }).doc
+    } catch {
+      /* a place another one took */
+    }
+  }
+  assert.equal(doc.items.filter(it => it.d === d).length, n)
+  return doc
+}
+
+for (const [z, cap] of [['s', 20], ['l', 48]]) {
+  test(`${z}: desk ${cap} passes, the next is a limit.desk (max ${cap}) in fits and check; the op, the card, the counter`, () => {
+    const doc = fill(z, 'desk', cap)
+    assert.equal(doc.size, z)
+    const built = LayoutBuild.build(doc)
+    assert.equal(built.limits, Catalog.limitsOf(z))
+    assert.deepEqual(LayoutRules.check(doc, built, { before: null }).filter(q => /^limit\./.test(q.code)), [])
+    const spot = room(doc, 'desk')[0]
+    assert.ok(spot, 'a free cell for the next')
+    const cand = { d: 'desk', x: spot[0], y: spot[1], f: 0 }
+    const f = LayoutRules.fits(built, cand).filter(q => q.code === 'limit.desk')
+    assert.equal(f.length, 1)
+    assert.equal(f[0].args.max, cap)
+    const own = LayoutRules.fits(built, cand).filter(q => q.code === 'limit.item')
+    assert.deepEqual(own.map(q => q.args.max), [cap], "the desk's own max follows the size too")
+    // check: a document with one more
+    const over = { ...doc, items: [...doc.items, { id: 'z1', ...cand }] }
+    const issues = LayoutRules.check(over, LayoutBuild.build(over), { before: null }).filter(q => q.code === 'limit.desk')
+    assert.equal(issues.length, 1)
+    assert.equal(issues[0].args.max, cap)
+    assert.throws(() => LayoutOps.addItem(doc, cand), e => /limit/.test(e.code || e.message))
+    // the card
+    const g = EditInventory.groups({ doc, events: [] })
+    const card = g.flatMap(q => q.items).find(q => q.def.id === 'desk')
+    assert.deepEqual([card.n, card.off, card.why.code, card.why.args.max], [cap, true, 'limit.desk', cap])
+    assert.equal(card.max, Catalog.maxOf('desk', z), 'the card says its max by size')
+    // the counter 20/20 in red
+    const s = EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild: real() })
+    const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
+      buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
+    const spans = []
+    const walk = n => {
+      if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n.props && n.props.style && n.props.style.whiteSpace === 'nowrap') spans.push(n)
+      ;(n.kids || []).forEach(walk)
+    }
+    walk(EditPanel.panel(host))
+    const text = n => (n.kids || []).join('')
+    const mine = spans.find(n => text(n).includes(`${cap}/${cap}`) && text(n).startsWith(CatalogNames.limit('desk')))
+    assert.ok(mine, spans.map(text).join('|'))
+    assert.notEqual(mine.props.style.color, 'var(--muted)', 'red at the cap')
+  })
+}
+
+test('the bench: the 8th on the small island puts place back to select (the owner rule); the 12th on medium', () => {
+  for (const [z, n] of [['s', 8], ['m', 12], ['l', 18]]) {
+    let s = EditState.init({ base: LayoutDefault.blank(z), baseRev: 1, draft: null, events: [], rebuild: real() })
+    const run = (...a) => a.reduce(EditState.reduce, s)
+    let placed = 0
+    const spots = room(s.draft, 'bench')
+    s = run({ type: 'pick', d: 'bench' })
+    for (const [x, y] of spots) {
+      if (placed >= n) break
+      s = run({ type: 'move', tile: T(x, y) })
+      if (!s.placing || !s.placing.ok) continue
+      s = run({ type: 'down', tile: T(x, y) })
+      placed = s.draft.items.filter(it => it.d === 'bench').length
+      if (placed < n) {
+        assert.equal(s.tool, 'place', `${z}: still placing at ${placed}`)
+        assert.ok(s.placing)
+      }
+    }
+    assert.equal(placed, n, z)
+    assert.equal(s.tool, 'select', `${z}: select after the ${n}th`)
+    assert.equal(s.placing, null)
+    assert.equal(EditState.atMax(s.draft, 'bench'), true)
+  }
+})
+
+test('atMax and the op follow the size: the 9th bench is refused on s but there was room on m', () => {
+  const s = fill('s', 'bench', 8)
+  assert.equal(EditState.atMax(s, 'bench'), true)
+  assert.equal(EditState.atMax({ ...s, size: 'm' }, 'bench'), false)
+  const [x, y] = room(s, 'bench')[0]
+  assert.throws(() => LayoutOps.addItem(s, { d: 'bench', x, y, f: 0 }), e => /limit/.test(e.code || e.message))
+  assert.doesNotThrow(() => LayoutOps.addItem({ ...s, size: 'm' }, { d: 'bench', x, y, f: 0 }))
+})
+
+test('medium is as GĐ3: the default holds its numbers, atMax and whyOff read the medium table', () => {
+  const doc = LayoutDefault.make()
+  assert.equal(doc.size, 'm')
+  const built = LayoutBuild.build(doc)
+  assert.equal(built.limits, Catalog.LIMITS)
+  assert.equal(built.size, 'm')
+  const card = EditInventory.groups({ doc, events: [] }).flatMap(q => q.items).find(q => q.def.id === 'desk')
+  assert.equal(card.max, 32)
+  assert.equal(EditState.atMax(doc, 'desk'), false)
+  for (const d of Catalog.all()) assert.equal(Catalog.maxOf(d, 'm'), Catalog.maxOf(d), d.id)
+})

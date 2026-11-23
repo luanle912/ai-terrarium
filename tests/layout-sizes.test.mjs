@@ -101,7 +101,7 @@ test('build makes the small and large islands as themselves: their frame, no iss
       assert.equal(B.size, z, at)
       assert.deepEqual(B.frame, LayoutFrame.of(z), at)
       for (const k of ['LW', 'LH', 'OX', 'OY', 'FH']) assert.equal(B.legacy[k], B.frame[k], at + ' ' + k)
-      assert.equal(B.limits, Catalog.LIMITS, at)
+      assert.equal(B.limits, Catalog.limitsOf(z), at)
       assert.deepEqual(B.island.cells, IslandLand.landOf(z).cells, at)
       assert.deepEqual(B.issues, [], at)
       const bad = LayoutRules.check(doc, B).filter(i => i.cls === 'reject' || i.cls === 'pending')

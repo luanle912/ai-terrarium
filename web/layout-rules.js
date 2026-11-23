@@ -42,10 +42,11 @@
 //   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
 //                within the first host's slots and free (a piece with no slot holds the slot nearest its place)
-//   limit.<group> Catalog.LIMITS: total counts every item but a blocker and a hidden one (cover is no item), each
-//                group its own definitions'; limit.walls / floors / paths / cover / zones the document's
+//   limit.<group> Catalog.limitsOf(size): total counts every item but a blocker and a hidden one (cover is no
+//                item), each group its own definitions'; limit.walls / floors / paths / cover / zones the document's
 //                lists, limit.wallEdges the wall runs' edges all together (ENTRIES)
-//   limit.item   a definition's own max (Catalog.maxOf), every item of it counted (hidden ones too); args { d, max }
+//   limit.item   a definition's own max (Catalog.maxOf(def, size)), every item of it counted (hidden ones too);
+//                args { d, max }
 //   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped, unless its definition
 //                is movable (the big tree, GĐ3 Task 12)
 //   event.twice  one piece of each event definition
@@ -469,8 +470,8 @@ function surface(built, c, it, def, other, out) {
 }
 
 // The limits over counts n (the document's, or a build's and one more): one issue per group over its cap, at `id`.
-function limits(n, id, out) {
-  for (const [k, cap] of Object.entries(Catalog.LIMITS))
+function limits(n, id, out, L) {
+  for (const [k, cap] of Object.entries(L))
     if ((n[k] || 0) > cap) out.push(issue('limit.' + k, id, null, { n: n[k], max: cap }));
 }
 
@@ -532,6 +533,8 @@ function check(doc, built, { before = null } = {}) {
 const wallEdges = doc => (Array.isArray(doc.walls) ? doc.walls.reduce((n, w) => n + (w.n || 0), 0) : 0);
 
 function docLimits(doc, out) {
+  const L = Catalog.limitsOf(doc.size),
+    size = doc.size;
   const n = { total: 0 },
     seen = new Map(),
     per = new Map();
@@ -540,20 +543,18 @@ function docLimits(doc, out) {
     if (!def) continue;
     const k = (per.get(def.id) || 0) + 1;
     per.set(def.id, k);
-    if (k === Catalog.maxOf(def) + 1)
-      out.push(issue('limit.item', it.id, null, { d: def.id, max: Catalog.maxOf(def) }));
+    const mx = Catalog.maxOf(def, size);
+    if (k === mx + 1) out.push(issue('limit.item', it.id, null, { d: def.id, max: mx }));
     if (def.event) {
       if (seen.has(def.id)) out.push(issue('event.twice', it.id, null, { first: seen.get(def.id) }));
       else seen.set(def.id, it.id);
     }
     if (def.id === 'blocker' || it.hide) continue;
     n.total++;
-    if (n.total === Catalog.LIMITS.total + 1)
-      out.push(issue('limit.total', it.id, null, { max: Catalog.LIMITS.total }));
+    if (n.total === L.total + 1) out.push(issue('limit.total', it.id, null, { max: L.total }));
     if (def.limit === 'total') continue;
     n[def.limit] = (n[def.limit] || 0) + 1;
-    if (n[def.limit] === Catalog.LIMITS[def.limit] + 1)
-      out.push(issue('limit.' + def.limit, it.id, null, { max: Catalog.LIMITS[def.limit] }));
+    if (n[def.limit] === L[def.limit] + 1) out.push(issue('limit.' + def.limit, it.id, null, { max: L[def.limit] }));
   }
 }
 
@@ -618,9 +619,9 @@ function fits(built, cand) {
       n.total = (n.total || 0) + 1;
       if (def.limit !== 'total') n[def.limit] = (n[def.limit] || 0) + 1;
     }
-    limits(n, null, out);
-    if ((c.per.get(def.id) || 0) + 1 > Catalog.maxOf(def))
-      out.push(issue('limit.item', null, null, { d: def.id, max: Catalog.maxOf(def) }));
+    limits(n, null, out, built.limits);
+    const mx = Catalog.maxOf(def, built.size);
+    if ((c.per.get(def.id) || 0) + 1 > mx) out.push(issue('limit.item', null, null, { d: def.id, max: mx }));
     if (def.event && eventDefsOf(built).has(def.id)) out.push(issue('event.twice', null));
   }
   place(

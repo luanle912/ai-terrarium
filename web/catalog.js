@@ -14,6 +14,8 @@
 //                        with holes behind a part that still says 'front' is caught by problems() alone (the
 //                        catalog-coverage test runs it on every definition): nothing at build time checks it again
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
+//   limitsOf(size)       the limits of an island size (SIZE_LIMITS s, m = LIMITS, l); maxOf(def | id, size) takes
+//                        def.maxBy[size] when it has one
 //   maxOf(def | id)      how many of it an island may hold: its own max (every placeable definition has one), Infinity
 //                        for the internal group or an unknown id
 //   registerCover(kinds) names of painted cover (flowers...) that the limits do not count; Catalog.COVER is the Set
@@ -38,6 +40,13 @@ const LIMITS = Object.freeze({
   church: 1,
   kennel: 3,
 });
+// The limits by island size (GĐ4a, Q3): the medium island's are LIMITS itself; the unchanged groups carry over.
+const SIZE_LIMITS = Object.freeze({
+  s: Object.freeze({ ...LIMITS, total: 250, desk: 20, plant: 80, lamp: 12 }),
+  m: LIMITS,
+  l: Object.freeze({ ...LIMITS, total: 600, desk: 48, plant: 180, lamp: 30 }),
+});
+const limitsOf = (size = 'm') => SIZE_LIMITS[size] || LIMITS;
 const ANIMALS = Object.freeze({ dog: 3, bear: 2, bird: 1 });
 const GROUNDS = Object.freeze(['floor', 'grass', 'both', 'water', 'shore']);
 const LAYERS = Object.freeze(['stand', 'low', 'flat', 'top', 'mount', 'ceiling', 'block', 'scenery']);
@@ -79,9 +88,10 @@ const get = id => byId.get(id);
 const all = () => defs.slice();
 const byGroup = group => defs.filter(d => d.group === group);
 const placeable = d => d.group !== 'internal';
-function maxOf(d) {
+function maxOf(d, size = 'm') {
   const def = typeof d === 'string' ? byId.get(d) : d;
-  return def && Number.isInteger(def.max) ? def.max : Infinity;
+  if (!def || !Number.isInteger(def.max)) return Infinity;
+  return (def.maxBy && def.maxBy[size]) || def.max;
 }
 const registerCover = kinds => kinds.forEach(k => COVER.add(k));
 // Test support only: empties the catalogue (definitions and cover). Not on Catalog, which the page and the server's
@@ -188,6 +198,26 @@ function colorProblems(d, at) {
   return bad ? [`${at}: colors take at most 4 axes of 2-4 colors`] : [];
 }
 
+// maxBy { s, l } follows the island size; a definition as big as its group's cap must have one (Q3).
+function maxByProblems(d, at) {
+  const out = [],
+    by = d.maxBy;
+  if (by != null) {
+    if (typeof by !== 'object' || Array.isArray(by)) return [`${at}: maxBy is an object { s, l }`];
+    for (const [k, v] of Object.entries(by)) {
+      if (k !== 's' && k !== 'l') out.push(`${at}: maxBy has the keys s and l only, not ${k}`);
+      else if (!(Number.isInteger(v) && v >= 1)) out.push(`${at}: maxBy.${k} needs an integer >= 1`);
+      else if (d.limit !== 'total' && d.limit in LIMITS && v > SIZE_LIMITS[k][d.limit])
+        out.push(`${at}: maxBy.${k} ${v} is over the ${k} island's ${d.limit} limit ${SIZE_LIMITS[k][d.limit]}`);
+    }
+  }
+  const sized =
+    d.limit in LIMITS && (SIZE_LIMITS.s[d.limit] !== LIMITS[d.limit] || SIZE_LIMITS.l[d.limit] !== LIMITS[d.limit]);
+  if (Number.isInteger(d.max) && sized && d.max === LIMITS[d.limit] && !(by && by.s && by.l))
+    out.push(`${at}: max equals the ${d.limit} cap, so it needs maxBy { s, l }`);
+  return out;
+}
+
 function defProblems(d) {
   const at = d.id;
   const out = maskProblems(d, at),
@@ -202,6 +232,7 @@ function defProblems(d) {
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
+  out.push(...maxByProblems(d, at));
   // a hung piece says how high it hangs on its wall: [z0, z1] px up from the floor
   const m = d.mount;
   if (d.layer === 'mount' && !(Array.isArray(m) && m.length === 2 && m[0] >= 0 && m[1] >= m[0]))
@@ -238,6 +269,8 @@ export const Catalog = {
   registerCover,
   COVER,
   LIMITS,
+  SIZE_LIMITS,
+  limitsOf,
   ANIMALS,
   GROUNDS,
   LAYERS,

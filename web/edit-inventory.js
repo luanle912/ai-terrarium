@@ -1,7 +1,7 @@
 // The builder's inventory (docs/specs/2026-11-20-island-builder-design.md §7, §10): what can be put on the island, by
-// group, each piece with its picture, its name and how many the island holds over its max (Catalog.maxOf); a piece
-// greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off. React elements
-// through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
+// group, each piece with its picture, its name and how many the island holds over its max (Catalog.maxOf by
+// size); a piece greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off.
+// React elements through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
 //   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, build, block, and event
 //                     while the event is on or the document holds one of its pieces; cell = { def, group, n, max, off,
 //                     why, note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue
@@ -83,12 +83,11 @@ function defs() {
 }
 
 // The limit that stops one more of def, or null.
-function whyOff(def, n, counts, events) {
-  const L = Catalog.LIMITS;
+function whyOff(def, n, counts, events, L, size) {
   if (def.event && !events.includes(def.event)) return { code: 'event.hidden', args: { event: def.event } };
   if (def.limit !== 'total' && (counts[def.limit] || 0) >= L[def.limit])
     return { code: 'limit.' + def.limit, args: { max: L[def.limit] } };
-  if (n >= Catalog.maxOf(def)) return { code: 'limit.item', args: { max: Catalog.maxOf(def) } };
+  if (n >= Catalog.maxOf(def, size)) return { code: 'limit.item', args: { max: Catalog.maxOf(def, size) } };
   if ((counts.total || 0) >= L.total) return { code: 'limit.total', args: { max: L.total } };
   return null;
 }
@@ -98,6 +97,7 @@ let memo = { doc: null, events: null, out: null };
 function groups({ doc, events = [] }) {
   if (memo.doc === doc && memo.events === events) return memo.out;
   const counts = LayoutRules.counts(doc),
+    L = Catalog.limitsOf(doc.size),
     per = new Map();
   let held = false;
   for (const it of doc.items) {
@@ -110,12 +110,12 @@ function groups({ doc, events = [] }) {
     if (!list.length) continue;
     const items = list.map(def => {
       const n = per.get(def.id) || 0,
-        why = whyOff(def, n, counts, events);
+        why = whyOff(def, n, counts, events, L, doc.size);
       return {
         def,
         group: id,
         n,
-        max: Catalog.maxOf(def),
+        max: Catalog.maxOf(def, doc.size),
         off: !!why,
         why,
         note: noteOf(def),

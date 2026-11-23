@@ -1006,6 +1006,8 @@ export default {
 "assets.place.limit":"Limit",
 "assets.place.limit.of":"{name}: up to {n}",
 "assets.place.limit.total":"Also counts toward the total of {n}",
+"assets.place.limit.sizes":"Small {s} · Medium {m} · Large {l}",
+"assets.place.limit.item":"This piece: small {s} · medium {m} · large {l}",
 "assets.place.acts":"Agents use",
 "assets.place.acts.none":"None",
 "assets.place.seats":"Seats: {n}",

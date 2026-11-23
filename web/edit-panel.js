@@ -116,9 +116,10 @@ function statusOf(host) {
 }
 // The island's counts against their limits: all items, desks, plants, lamps.
 function counts(s) {
-  const n = countsOf(s.draft);
+  const n = countsOf(s.draft),
+    L = Catalog.limitsOf(s.draft.size);
   return SHOWN.map(k => {
-    const max = Catalog.LIMITS[k],
+    const max = L[k],
       v = n[k] || 0;
     return h(
       'span',

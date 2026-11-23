@@ -1006,6 +1006,8 @@ export default {
 "assets.place.limit":"上限",
 "assets.place.limit.of":"{name}:最大 {n}",
 "assets.place.limit.total":"総数 {n} にも数える",
+"assets.place.limit.sizes":"小 {s} · 中 {m} · 大 {l}",
+"assets.place.limit.item":"この品:小 {s} · 中 {m} · 大 {l}",
 "assets.place.acts":"エージェントの使い方",
 "assets.place.acts.none":"なし",
 "assets.place.seats":"座席 {n}",
