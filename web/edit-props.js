@@ -143,13 +143,14 @@ function animals(s) {
 }
 
 const label = text => h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, text);
-const small = (text, onClick, off = false, act = undefined) =>
+const small = (text, onClick, off = false, act = undefined, title = undefined) =>
   h(
     'button',
     {
       className: 'btn',
       'data-action': act,
       disabled: off,
+      title,
       onClick,
       style: { padding: '3px 8px', fontSize: 11, opacity: off ? 0.5 : 1, cursor: off ? 'default' : 'pointer' },
     },
@@ -237,7 +238,13 @@ function body(host, m, thumb) {
       h(
         'div',
         { key: 'b', style: { display: 'flex', gap: 6 } },
-        small(tr('build.flip'), act({ type: 'flip' }), m.flip.off, 'flip'),
+        small(
+          tr('build.flip'),
+          act({ type: 'flip' }),
+          m.flip.off,
+          'flip',
+          m.flip.off ? tr('build.flip.none') : undefined,
+        ),
         small(tr('build.duplicate'), act(DUP), false, 'dup'),
         small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
       ),
@@ -311,7 +318,14 @@ function body(host, m, thumb) {
     h(
       'div',
       { key: 'b', style: { display: 'flex', gap: 6, marginTop: 4 } },
-      small(tr('build.flip') + (m.flip.on ? ' ✓' : ''), act({ type: 'flip' }), m.flip.off, 'flip'),
+      // (greyed: a piece that does not flip says so, G8; a fixed one says nothing more)
+      small(
+        tr('build.flip') + (m.flip.on ? ' ✓' : ''),
+        act({ type: 'flip' }),
+        m.flip.off,
+        'flip',
+        !m.fixed && m.flip.off ? tr('build.flip.none') : undefined,
+      ),
       small(tr('build.duplicate'), act(DUP), m.fixed, 'dup'),
       small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
     ),

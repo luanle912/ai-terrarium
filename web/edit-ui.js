@@ -4,7 +4,8 @@
 // saved, the lock taken, the server's notice on the layout file). React elements through h(); every string through
 // tr(). The office's builder state is read (web/office-build.js: host.edit, buildAsk, buildIssues, buildNote,
 // buildBusy, buildKeys), never kept here.
-//   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building)
+//   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building);
+//                          a dot on it (data-badge "event") while an event brings new pieces (US-43)
 //   EditUi.dialog(host)    the question or the list open now, or null (data-section "dialog", data-dialog its kind;
 //                          the server's newer revision at Done: keep mine / take theirs, data-action keep / theirs;
 //                          the shortcuts: 'keys', closed by data-action keys-close or Esc)
@@ -14,6 +15,7 @@ import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { EditText } from './edit-text.js';
 import { EditPanel } from './edit-panel.js';
+import { EditInventory } from './edit-inventory.js';
 
 const NOTE_MS = 10000;
 
@@ -55,20 +57,25 @@ const btn = (label, onClick, { accent = false, off = false, title, active = fals
     label,
   );
 
+// (a gold dot while an event brings new pieces: the Event tab's, EditInventory.eventNew; US-43)
+const BADGE = { color: '#ffd166', marginLeft: 4 };
 function button(host) {
   if (host.building || !host.canBuild || !host.canBuild()) return null;
   if (host.narrowMq && host.narrowMq.matches) return null;
+  const badge = EditInventory.eventNew();
   return h(
     'button',
     {
       className: 'btn',
       'data-action': 'build',
-      title: tr('build.title'),
+      'data-badge': badge ? 'event' : undefined,
+      title: badge ? tr('build.title') + ' · ' + tr('build.event.badge') : tr('build.title'),
       disabled: !!host.buildOpening,
       style: { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
       onClick: () => host.enterBuild(),
     },
     '⚒ ' + tr('build.button'),
+    badge ? h('span', { style: BADGE, 'aria-hidden': 'true' }, '•') : null,
   );
 }
 

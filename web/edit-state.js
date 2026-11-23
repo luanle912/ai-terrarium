@@ -30,7 +30,8 @@
 //   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a top piece: moveOn
 //                       into the slot under it (command), off every surface refused (status top.host); a box: sel =
 //                       the movable items anchored in it (Shift: added to sel)
-//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command); delete (command);
+//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command), none of them flips:
+//                       status flip.none, nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
 //                       a top piece alone goes into a free slot of its host; prop { patch } setItem on each of sel
@@ -259,14 +260,20 @@ function dup(s) {
   return { ...s, status: { code: issue.code, issue } };
 }
 
+// R or Flip on pieces none of which flips (a desk, a sofa: def.flip 'none'): nothing changes, the status says why (G8)
+const NO_FLIP = Object.freeze({ code: 'flip.none' });
+const flips = d => (Catalog.get(d)?.flip ?? 'none') !== 'none';
 function flip(s) {
   if (s.tool === 'place') {
-    const def = Catalog.get(s.placing.d);
-    if (!def || def.flip === 'none') return s;
+    if (!Catalog.get(s.placing.d)) return s;
+    if (!flips(s.placing.d)) return s.status === NO_FLIP ? s : { ...s, status: NO_FLIP };
     const p = { ...s.placing, f: s.placing.f ? 0 : 1 };
     return { ...s, placing: p.to ? placeFits(s, p, p.to) : p };
   }
-  return s.sel.length ? commit(s, doc => LayoutOps.flipItems(doc, s.sel)) : s;
+  if (!s.sel.length) return s;
+  if (!s.draft.items.some(it => s.sel.includes(it.id) && flips(it.d)))
+    return s.status === NO_FLIP ? s : { ...s, status: NO_FLIP };
+  return commit(s, doc => LayoutOps.flipItems(doc, s.sel));
 }
 
 // The questions reset asks (anything else is no question).

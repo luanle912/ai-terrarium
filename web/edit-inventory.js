@@ -206,6 +206,9 @@ function pick(host, c) {
   if (s.tool === 'place' && s.placing && s.placing.d === def.id) host.buildDo({ type: 'esc' });
   else host.buildDo({ type: 'pick', d: def.id });
 }
+// Whether an event brings new pieces to the user's own island (on the default the game stands them itself): the
+// Event tab's dot and "New for the event", and the Build button's badge (US-43, web/edit-ui.js)
+const eventNew = (events = SceneLayout.events()) => events.length > 0 && SceneLayout.own();
 function panel(host) {
   const s = host.edit;
   if (!host.building || !s) return null;
@@ -213,7 +216,7 @@ function panel(host) {
     gs = groups({ doc: s.draft, events }),
     tab = gs.some(g => g.id === host.buildTab) ? host.buildTab : gs[0].id,
     active = s.tool === 'place' && s.placing ? s.placing.d : null,
-    fresh = events.length > 0 && SceneLayout.own(),
+    fresh = eventNew(events),
     lang = tr('build.inventory'),
     m = host.invEl;
   if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
@@ -272,4 +275,4 @@ function panel(host) {
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, GROUPS, BUILD, CELL_W };
+export const EditInventory = { groups, grid, panel, eventNew, GROUPS, BUILD, CELL_W };

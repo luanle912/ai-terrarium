@@ -75,6 +75,8 @@ const OP_TEXT = {
   'mount.wall': () => tr('ops.mount.wall'),
   rect: () => tr('ops.rect'),
   'zone.cell': () => tr('build.zone.noDesk'),
+  // the builder's own: R or Flip on a piece whose definition does not flip (G8)
+  'flip.none': () => tr('build.flip.none'),
 };
 const MOUNT_WHY = {
   wall: () => tr('rules.fit.mount'),

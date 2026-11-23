@@ -213,6 +213,11 @@ button {
     min-height: 36px;
     min-width: 36px !important; /* (over a control's own inline minWidth: the animals' counts) */
   }
+  /* the questions too (change size, back to default, clear all, keep building): web/edit-ui.js */
+  [data-section='dialog'] button {
+    min-height: 36px;
+    min-width: 36px;
+  }
 }
 @media (hover: none) {
   .sky-back kbd {
