@@ -8,7 +8,8 @@
 //   buildListen(on)     the stage's pointer events, the window's keys, the tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
 //   buildHeld()         a dialog or a save in flight: the island takes no edit
-// Cost: a pointer move is two picks and a reduce (no build).
+// Cost: a pointer move is two picks and a reduce (no build), into records reused: nothing made of its own unless the
+// cell under the pointer changed (the tile, kept by the state).
 import { EditPick } from './edit-pick.js';
 import { CameraLogic } from './camera-logic.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -18,6 +19,9 @@ const VIEW_MS = 250,
 
 // The picking view, one object reused (EditPick: rect the wrapper's box on the screen, camera and bob included).
 const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rect: null };
+// A pointer move's action, one record reused (EditState's reducers read its fields and keep none of the record; the
+// tile in it is kept while the cell stays: buildPoint)
+const MOVE = { type: 'move', tile: null, id: null, lock: null, slot: null, edge: null };
 // The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
 const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z: 'zone' });
 const TEXT_FIELD = /^(INPUT|TEXTAREA|SELECT)$/,
@@ -30,7 +34,9 @@ mixin(
     // The cell, the movable item and the fixed one under a pointer event. A fixed item drawn in front of the movable
     // one (the stairs over the rug nudged under them) wins: the lock hint, nothing picked. While a counter-top piece
     // is placed or dragged, the free slot under the pointer too (EditPick.pickSlot: O(hosts), no build).
-    buildPoint(e) {
+    // Into out when given (a move's record, reused): its tile kept while the cell under the pointer stays (a new
+    // one only when it changes: the state keeps the one it was handed), so a move inside a cell makes nothing.
+    buildPoint(e, out = null) {
       const b = this.edit.built,
         V = PICK_VIEW;
       V.OX = b.frame.OX;
@@ -39,7 +45,7 @@ mixin(
       V.LH = b.frame.LH;
       V.rect = this.wrapEl.getBoundingClientRect();
       const raised = EditPick.raisedOf(b),
-        tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised),
+        tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised, out && out.tile),
         edge = EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
       let id = EditPick.pickItem(b, V, e.clientX, e.clientY),
         lock = EditPick.pickAny(b, V, e.clientX, e.clientY);
@@ -49,7 +55,13 @@ mixin(
         g = s.drag,
         d = g && g.top ? g.d : s.tool === 'place' && s.placing ? s.placing.d : null,
         slot = d ? EditPick.pickSlot(b, V, e.clientX, e.clientY, d, g && g.top ? g.ids[0] : null) : null;
-      return { tile, id, lock, slot, edge };
+      if (!out) return { tile, id, lock, slot, edge };
+      out.tile = tile;
+      out.id = id;
+      out.lock = lock;
+      out.slot = slot;
+      out.edge = edge;
+      return out;
     }
     buildCursor() {
       const c = this.canvas,
@@ -142,6 +154,8 @@ mixin(
     }
     buildPointerDown(e) {
       if (!this.building || !this.onScene(e) || this.buildHeld()) return;
+      // a finger or a pen: web/office-touch.js (no hover, one finger the left button, two the camera)
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') return this.buildTouchDown(e);
       // the camera: Space + the left button is the page's own drag (office.js onDown); the middle button starts it, and
       // the left one with the pan tool
       if (e.button === 1 || (e.button === 0 && this.edit.tool === 'pan' && !this.buildSpace)) {
@@ -159,18 +173,21 @@ mixin(
       const shift = e.shiftKey || e.metaKey || e.ctrlKey;
       this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift, edge: p.edge, erase: !!e.altKey });
       this.buildPtr = e.pointerId;
-      this.buildSlideAt(e);
+      this.buildSlideAt(e, true);
       try {
         this.stageEl.setPointerCapture(e.pointerId);
       } catch (_) {}
     }
     buildPointerMove(e) {
       if (!this.building || this.drag || this.pinchAt || this.buildHeld()) return;
+      // a finger has no hover: only the one pressed on the island moves anything
+      if ((e.pointerType === 'touch' || e.pointerType === 'pen') && this.buildPtr !== e.pointerId) return;
       if (this.buildPtr == null && !this.onScene(e)) return;
       this.buildSlideAt(e);
-      this.buildDo({ type: 'move', ...this.buildPoint(e) });
+      this.buildDo(this.buildPoint(e, MOVE));
     }
     buildPointerUp(e) {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') return this.buildTouchUp(e);
       if (!this.building || this.buildPtr !== e.pointerId) return;
       this.buildPtr = null;
       this.buildDo({ type: 'up', shift: e.shiftKey || e.metaKey || e.ctrlKey });

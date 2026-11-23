@@ -148,12 +148,13 @@ const box = (kids, kind, role = 'dialog', width = 340) =>
     },
     ...kids,
   );
-// The questions: [the question, the yes]. Back to default and Clear all are undoable (said in the question).
+// The questions: [the question, the yes, its title (a line of its own above it, or none)]. Back to default and Clear
+// all are undoable (said in the question). The size's: the title asks, the line under it says what goes.
 const CONFIRM = {
   cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
-  size: [() => tr('build.size.title') + ' ' + tr('build.size.warn'), () => tr('build.size.yes')],
+  size: [() => tr('build.size.warn'), () => tr('build.size.yes'), () => tr('build.size.title')],
 };
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 
@@ -188,7 +189,8 @@ function dialog(host) {
   if (q)
     return box(
       [
-        h('span', null, q[0]()),
+        q[2] ? h('strong', { 'data-line': 'title' }, q[2]()) : null,
+        h('span', { 'data-line': 'ask' }, q[0]()),
         row(
           btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' }), { act: 'confirm-no' }),
           btn(q[1](), () => host.buildDo({ type: 'confirmYes' }), { accent: true, act: 'confirm-yes' }),

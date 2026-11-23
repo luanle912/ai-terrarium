@@ -227,6 +227,11 @@ function panel(host) {
     if (n) n.names.push(CatalogNames.name(c.def.id));
     else notes.push({ note: c.note, names: [CatalogNames.name(c.def.id)] });
   }
+  // the tab's pictures not painted yet: all in one go (D11)
+  EditThumb.batch(
+    host,
+    g.items.map(c => c.def),
+  );
   const el = h(
     'div',
     { role: 'region', 'aria-label': lang, 'data-section': 'inventory', style: PANEL },

@@ -149,6 +149,8 @@ export class ClaudeOffice extends React.Component {
     // strip, so the island keeps the height. render() runs every 300 ms (uiTimer), so it simply reads the query each
     // time.
     this.narrowMq = window.matchMedia ? window.matchMedia('(max-width: 640px), (max-height: 520px)') : null;
+    // a touch screen (GĐ4a Q10): the builder's panel with finger-sized buttons and Select many (web/edit-panel.js)
+    this.coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
     // Camera: drag pans, wheel/trackpad pinch zooms about the cursor, two fingers pinch-zoom (CameraLogic). kZoom is
     // the zoom the canvas resolution follows; it catches up 150 ms after the last wheel tick so the island bitmap is
     // not re-baked on every tick.
@@ -189,9 +191,27 @@ export class ClaudeOffice extends React.Component {
     // the view follows CameraLogic.pinch until a finger lifts; the finger left behind does nothing until a new touch.
     this.pts = new Map();
     this.pinchAt = null;
-    this.stagePt = e => {
+    // (into out when given: a finger's move updates its own point, so a move makes nothing)
+    this.stagePt = (e, out = [0, 0]) => {
       const r = this.stageEl.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
+      out[0] = e.clientX - r.left;
+      out[1] = e.clientY - r.top;
+      return out;
+    };
+    // the moves' records: the camera box, two views taken in turn (setCam keeps the one it is given)
+    this.dragRec = {
+      box: {},
+      cams: [
+        { z: 1, tx: 0, ty: 0 },
+        { z: 1, tx: 0, ty: 0 },
+      ],
+      turn: 0,
+    };
+    this.dragCam = cam => {
+      const R = this.dragRec;
+      if (cam.z === this.cam.z && cam.tx === this.cam.tx && cam.ty === this.cam.ty) return;
+      R.turn ^= 1;
+      this.setCam(cam);
     };
     this.onDown = e => {
       if (e.button !== 0 || !this.onScene(e)) return;
@@ -200,7 +220,14 @@ export class ClaudeOffice extends React.Component {
       this.pts.set(e.pointerId, this.stagePt(e));
       if (this.pts.size === 2) {
         const ids = [...this.pts.keys()];
-        this.pinchAt = { cam: this.cam, ids, a: this.pts.get(ids[0]), b: this.pts.get(ids[1]) };
+        // (copies: the fingers' points are updated in place as they move)
+        const c = this.cam;
+        this.pinchAt = {
+          cam: { z: c.z, tx: c.tx, ty: c.ty },
+          ids,
+          a: [...this.pts.get(ids[0])],
+          b: [...this.pts.get(ids[1])],
+        };
         this.drag = null;
         for (const id of ids)
           try {
@@ -209,17 +236,22 @@ export class ClaudeOffice extends React.Component {
         return;
       }
       if (this.pts.size > 2) return;
-      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: this.cam.tx, ty: this.cam.ty, on: false };
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, z: 1, tx: this.cam.tx, ty: this.cam.ty, on: false };
     };
+    // A move makes nothing: the finger's point updated in place, the view into the record's turn (dragCam)
     this.onDrag = e => {
-      if (this.pts.has(e.pointerId)) this.pts.set(e.pointerId, this.stagePt(e));
+      const q = this.pts.get(e.pointerId),
+        R = this.dragRec;
+      if (q) this.stagePt(e, q);
       const p = this.pinchAt;
       if (p) {
-        if (!p.ids.includes(e.pointerId)) return;
-        const b = this.camBox();
+        if (p.ids[0] !== e.pointerId && p.ids[1] !== e.pointerId) return;
+        const b = this.camBox(R.box);
         if (!b) return;
         this.dragged = true;
-        this.setCam(CameraLogic.pinch(p.cam, p.a, p.b, this.pts.get(p.ids[0]), this.pts.get(p.ids[1]), b));
+        const A = this.pts.get(p.ids[0]),
+          B = this.pts.get(p.ids[1]);
+        this.dragCam(CameraLogic.pinchInto(p.cam, p.a, p.b, A, B, b, R.cams[R.turn]));
         return;
       }
       const d = this.drag;
@@ -234,9 +266,10 @@ export class ClaudeOffice extends React.Component {
         } catch (_) {}
         this.setDragCursor('grabbing');
       }
-      const b = this.camBox(),
-        [ox, oy] = CameraLogic.dragOffset(dx, dy);
-      if (b) this.setCam(CameraLogic.panBy({ z: this.cam.z, tx: d.tx, ty: d.ty }, ox, oy, b));
+      const b = this.camBox(R.box),
+        k = CameraLogic.DRAG_SPEED;
+      d.z = this.cam.z; // (the zoom now, the place where the drag began)
+      if (b) this.dragCam(CameraLogic.panInto(d, dx * k, dy * k, b, R.cams[R.turn]));
     };
     this.onUp = e => {
       this.pts.delete(e.pointerId);

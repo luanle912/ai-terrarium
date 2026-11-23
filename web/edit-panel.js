@@ -14,7 +14,10 @@
 //   island   (folded) the three sizes (a row, caps under), Back to default,
 //            Clear all: far from Done, each asked first (EditUi.dialog)
 // The panel is as tall as what it holds (at most the stage's height, the middle scrolling then): with the Floor or the
-// Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3).
+// Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3). Under the head
+// the rest is one body (data-panel body) that scrolls when even the middle at its least (MAIN_MIN) does not fit (D15:
+// a stage under 450 px); the head, Done in it, never scrolls away. On a touch screen ((pointer: coarse), isCoarse)
+// every button is at least 36 px (web/styles.css) and the tools show their names (web/edit-shell-ui.js).
 // Folded: a strip of Unfold, Undo, Redo and Done. React elements through h(); every string through tr(); the state is
 // the office's (host.edit, host.buildPanelMin, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
@@ -60,7 +63,12 @@ function fold(host) {
   }
   host.buildUi(true);
 }
-const pad = host => (host.building && host.edit ? (host.buildPanelMin ? STRIP : WIDTH) + 2 * GAP : 0);
+// A touch screen (GĐ4a Q10, (pointer: coarse): office.js coarseMq): every button of the panel at least 36 px
+// (web/styles.css), the tools' names under their icons, Select many.
+const isCoarse = host => !!(host.coarseMq && host.coarseMq.matches);
+// (folded on a touch screen the strip is 4 px wider: its buttons 36 px)
+const stripW = host => STRIP + (isCoarse(host) ? 4 : 0);
+const pad = host => (host.building && host.edit ? (host.buildPanelMin ? stripW(host) : WIDTH) + 2 * GAP : 0);
 
 // What the limits count now (LayoutRules.counts), once per draft.
 const COUNTS = new WeakMap();
@@ -159,7 +167,7 @@ function openList(host, open) {
 function head(host, s, busy, blocked, open) {
   return h(
     'div',
-    { 'data-panel': 'head', style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    { 'data-panel': 'head', style: { display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 auto' } },
     h(
       'div',
       { style: { ...ROW, flexWrap: 'nowrap' } },
@@ -202,7 +210,9 @@ function status(host, s, open) {
     open.length ? openList(host, open) : null,
   );
 }
-// The tool's own panel, else the inventory: what the middle of the panel holds.
+// The tool's own panel, else the inventory: what the middle of the panel holds. It gives up its height first (it
+// scrolls), down to MAIN_MIN; on a shorter screen the body under the head scrolls as a whole (D15).
+const MAIN_MIN = 120;
 const INLINE = { display: 'flex', flexDirection: 'column', gap: 4 };
 function main(host, s) {
   let el = null;
@@ -214,7 +224,7 @@ function main(host, s) {
   else el = EditInventory.panel(host);
   return h(
     'div',
-    { 'data-panel': 'main', style: { flex: '0 1 auto', minHeight: 40, overflowY: 'auto', paddingRight: 2 } },
+    { 'data-panel': 'main', style: { flex: '0 1 auto', minHeight: MAIN_MIN, overflowY: 'auto', paddingRight: 2 } },
     el,
   );
 }
@@ -321,6 +331,17 @@ const PANEL = {
   gap: 8,
   overflow: 'hidden',
 };
+// Everything under the head: the tools, the status, the middle, the folded parts; it scrolls when the stage is too
+// short for them (D15: under 450 px), the head (Undo, Redo, Cancel, Done) always in sight above it.
+const BODY = {
+  flex: '1 1 auto',
+  minHeight: 0,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+};
 // Folded: Unfold, Undo, Redo, Done, one under the other.
 function strip(host, s, busy, blocked) {
   const icon = (label, title, onClick, act, o = {}) =>
@@ -352,7 +373,9 @@ function panel(host) {
     lang = tr('build.panel'),
     k = host.buildUiKey,
     c = host.panelEl;
-  if (k && c && c.k === k && c.min === min && c.lang === lang && c.look === host.look) return c.el;
+  const coarse = isCoarse(host);
+  if (k && c && c.k === k && c.min === min && c.lang === lang && c.look === host.look && c.coarse === coarse)
+    return c.el;
   const busy = !!host.buildBusy,
     open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject'),
     blocked = open.length > 0;
@@ -364,7 +387,7 @@ function panel(host) {
       'data-section': 'panel',
       'data-folded': min ? 'yes' : 'no',
       style: min
-        ? { ...PANEL, width: STRIP, padding: '6px 4px', alignItems: 'center' }
+        ? { ...PANEL, width: stripW(host), padding: '6px 4px', alignItems: 'center' }
         : { ...PANEL, width: WIDTH, padding: 8 },
     },
     ...(min
@@ -373,19 +396,23 @@ function panel(host) {
           head(host, s, busy, blocked, open),
           h(
             'div',
-            { 'data-panel': 'tools', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-            EditShellUi.tools(host),
-            EditShellUi.options(host),
+            { 'data-panel': 'body', style: BODY },
+            h(
+              'div',
+              { 'data-panel': 'tools', style: { display: 'flex', flexDirection: 'column', gap: 4, flex: 'none' } },
+              EditShellUi.tools(host),
+              EditShellUi.options(host),
+            ),
+            status(host, s, open),
+            main(host, s),
+            view(host, s),
+            part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
+            island(host, s, busy),
           ),
-          status(host, s, open),
-          main(host, s),
-          view(host, s),
-          part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
-          island(host, s, busy),
         ]),
   );
-  host.panelEl = { k, min, lang, look: host.look, el };
+  host.panelEl = { k, min, lang, look: host.look, coarse, el };
   return el;
 }
 
-export const EditPanel = { panel, pad, restore, fold, WIDTH, STRIP };
+export const EditPanel = { panel, pad, restore, fold, isCoarse, WIDTH, STRIP, MAIN_MIN };

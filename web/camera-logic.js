@@ -82,7 +82,8 @@ function edgePan(px, py, b, out) {
 // Two-finger pinch on a touch screen, from the view when the second finger landed (cam) and both fingers then
 // (a0, b0) and now (a1, b1): zoom by how far the fingers spread, and keep the island point that was between them
 // under their midpoint as it moves, so the island follows the fingers one to one (unlike the slowed mouse drag).
-function pinch(cam, a0, b0, a1, b1, b) {
+// pinchInto: the same into out (a finger's move makes nothing: office.js onDrag)
+function pinchInto(cam, a0, b0, a1, b1, b, out) {
   const z = clampN(
     (cam.z * Math.hypot(b1[0] - a1[0], b1[1] - a1[1])) / Math.hypot(b0[0] - a0[0], b0[1] - a0[1]),
     ZOOM_MIN,
@@ -90,8 +91,9 @@ function pinch(cam, a0, b0, a1, b1, b) {
   );
   const qx = ((a0[0] + b0[0]) / 2 - b.ox - cam.tx) / cam.z,
     qy = ((a0[1] + b0[1]) / 2 - b.oy - cam.ty) / cam.z;
-  return clamp({ z, tx: (a1[0] + b1[0]) / 2 - b.ox - z * qx, ty: (a1[1] + b1[1]) / 2 - b.oy - z * qy }, b);
+  return clampInto(z, (a1[0] + b1[0]) / 2 - b.ox - z * qx, (a1[1] + b1[1]) / 2 - b.oy - z * qy, b, out);
 }
+const pinch = (cam, a0, b0, a1, b1, b) => pinchInto(cam, a0, b0, a1, b1, b, { z: 0, tx: 0, ty: 0 });
 const isDrag = (dx, dy) => Math.hypot(dx, dy) >= DRAG_THRESHOLD;
 const dragOffset = (dx, dy) => [dx * DRAG_SPEED, dy * DRAG_SPEED];
 // Canvas pixels per scene pixel. At 1× it is exactly the screen's (as before zoom existed); zoomed in it follows
@@ -140,6 +142,7 @@ export const CameraLogic = {
   edgePan,
   fitStyle,
   pinch,
+  pinchInto,
   isDrag,
   dragOffset,
   renderScale,

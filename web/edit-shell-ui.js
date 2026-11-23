@@ -7,7 +7,10 @@
 // of its own (its root carries data-section), placed by whoever shows it; the buttons carry data-tool,
 // data-action="hide-walls", data-floor-style, data-floor-colour, data-wall-kind, data-wall-style, data-wall-colour and
 // data-path-style. React elements through h(); every string through tr(); the state is the office's (host.edit).
-//   EditShellUi.tools(host)    the tool buttons; the same element while the tool, Hide walls and the language stay
+//   EditShellUi.tools(host)    the tool buttons; the same element while the tool, Hide walls, Select many, the
+//                              screen's pointer and the language stay. On a touch screen ((pointer: coarse), office.js
+//                              coarseMq) each tool's name under its icon, and Select many (data-action="multi",
+//                              view.multi: a tap adds to the selection or takes out, as Shift), shown there or while on
 //   EditShellUi.options(host)  the chosen tool's options, or null (Select, Zone, Flowers: none); the same element
 //                              while the tool, the brush and the language stay
 // Nothing here runs per frame or per pointer move: the toolbar renders when what it shows changed (office-build.js
@@ -104,35 +107,83 @@ const chip = (label, onClick, { on = false, title, data = {}, swatch = null, ico
   );
 const label = text => h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, text);
 
+// On a touch screen ((pointer: coarse)) a tool's button is its icon with its name under it, 42 px by 40 (the seven
+// in one row of the panel).
+const named = (t, onClick, on) =>
+  h(
+    'button',
+    {
+      'data-tool': t,
+      'aria-label': TOOL_NAME[t](),
+      'aria-pressed': on,
+      className: 'btn' + (on ? ' btn-active' : ''),
+      title: TOOL_NAME[t](),
+      onClick,
+      style: {
+        width: 42,
+        height: 40,
+        padding: 0,
+        display: 'inline-flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 1,
+        outline: on ? '2px solid #ffd166' : 'none',
+      },
+    },
+    h('span', { style: { fontSize: 15, lineHeight: '16px' } }, TOOL_ICON[t]),
+    h(
+      'span',
+      { style: { fontSize: 9, lineHeight: '10px', maxWidth: 40, overflow: 'hidden', whiteSpace: 'nowrap' } },
+      TOOL_NAME[t](),
+    ),
+  );
+const coarseOf = host => !!(host.coarseMq && host.coarseMq.matches);
 function tools(host) {
   const s = host.edit;
   if (!s) return null;
   const hide = !!s.view.hideWalls,
+    multi = !!s.view.multi,
+    coarse = coarseOf(host),
     lang = tr('build.tools'),
     c = host.shellToolsEl;
-  if (c && c.tool === s.tool && c.hide === hide && c.lang === lang) return c.el;
+  if (c && c.tool === s.tool && c.hide === hide && c.lang === lang && c.multi === multi && c.coarse === coarse)
+    return c.el;
   const el = h(
     'div',
     { role: 'group', 'aria-label': lang, 'data-section': 'tools', style: { ...ROW, rowGap: 6 } },
-    TOOLS.map(t =>
-      h(
+    TOOLS.map(t => {
+      const on = s.tool === t || (t === 'select' && s.tool === 'place'),
+        pick = () => host.buildDo({ type: 'tool', tool: t });
+      return h(
         'span',
         { key: t },
-        chip(TOOL_ICON[t], () => host.buildDo({ type: 'tool', tool: t }), {
-          on: s.tool === t || (t === 'select' && s.tool === 'place'),
-          title: TOOL_NAME[t]() + (TOOL_KEY[t] ? ' (' + TOOL_KEY[t] + ')' : ''),
-          data: { 'data-tool': t, 'aria-label': TOOL_NAME[t]() },
-          icon: true,
-        }),
-      ),
-    ),
+        coarse
+          ? named(t, pick, on)
+          : chip(TOOL_ICON[t], pick, {
+              on,
+              title: TOOL_NAME[t]() + (TOOL_KEY[t] ? ' (' + TOOL_KEY[t] + ')' : ''),
+              data: { 'data-tool': t, 'aria-label': TOOL_NAME[t]() },
+              icon: true,
+            }),
+      );
+    }),
     caption(s.tool),
     chip(tr('build.hideWalls'), () => host.buildDo({ type: 'view', patch: { hideWalls: !hide } }), {
       on: hide,
       data: { 'data-action': 'hide-walls' },
     }),
+    // Select many (GĐ4a Q10): a tap or a click on a piece adds it to the selection or takes it out, as Shift does;
+    // on a touch screen, or while it is on
+    coarse || multi
+      ? chip(tr('build.multi'), () => host.buildDo({ type: 'view', patch: { multi: !multi } }), {
+          on: multi,
+          title: tr('build.keys.multi'),
+          data: { 'data-action': 'multi' },
+        })
+      : null,
   );
-  host.shellToolsEl = { tool: s.tool, hide, lang, el };
+  host.shellToolsEl = { tool: s.tool, hide, lang, multi, coarse, el };
   return el;
 }
 

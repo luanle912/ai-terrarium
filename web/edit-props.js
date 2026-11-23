@@ -1,9 +1,10 @@
 // The builder's item panel (docs/specs/2026-11-20-island-builder-design.md §3.3, §7): what the selection can change.
 // One item: its shape (the pieces that take their look from their tile: the shape tile s, as /assets finds one per
 // look), its colours (one row per axis of def.colors, the first swatch today's), flip (off when the definition does
-// not flip), delete. Several: flip, delete. Nothing: the animals (0-3 dogs, 0-2 polar bears, the birds on or off;
-// the bears at 0, and only 0 to choose, while the island has no igloo, which the panel says). Every change is one
-// command (EditState prop, flip, delete, critters). React elements through h(); the state is the office's (host.edit).
+// not flip), duplicate (Ctrl+D's, off for an event's piece; data-action dup), delete. Several: flip, duplicate,
+// delete. Nothing: the animals (0-3 dogs, 0-2 polar bears, the birds on or off; the bears at 0, and only 0 to choose,
+// while the island has no igloo, which the panel says). Every change is one command (EditState prop, flip, dup,
+// delete, critters). React elements through h(); the state is the office's (host.edit).
 //   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
 //                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
 //                         shapes: [{ i, s }], shape }   fixed: an event's piece (it stays on its cell, no restyle);
@@ -142,11 +143,12 @@ function animals(s) {
 }
 
 const label = text => h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, text);
-const small = (text, onClick, off = false) =>
+const small = (text, onClick, off = false, act = undefined) =>
   h(
     'button',
     {
       className: 'btn',
+      'data-action': act,
       disabled: off,
       onClick,
       style: { padding: '3px 8px', fontSize: 11, opacity: off ? 0.5 : 1, cursor: off ? 'default' : 'pointer' },
@@ -225,6 +227,8 @@ function animalsBody(host, a) {
   ];
 }
 
+// Duplicate (GĐ4a Q10: Ctrl+D without a keyboard): the selection's copies, as EditState dup places them
+const DUP = Object.freeze({ type: 'dup' });
 function body(host, m, thumb) {
   const act = a => () => host.buildDo(a);
   if (m.kind === 'many')
@@ -233,8 +237,9 @@ function body(host, m, thumb) {
       h(
         'div',
         { key: 'b', style: { display: 'flex', gap: 6 } },
-        small(tr('build.flip'), act({ type: 'flip' }), m.flip.off),
-        small(tr('build.delete'), act({ type: 'delete' })),
+        small(tr('build.flip'), act({ type: 'flip' }), m.flip.off, 'flip'),
+        small(tr('build.duplicate'), act(DUP), false, 'dup'),
+        small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
       ),
     ];
   const { def, it } = m,
@@ -306,8 +311,9 @@ function body(host, m, thumb) {
     h(
       'div',
       { key: 'b', style: { display: 'flex', gap: 6, marginTop: 4 } },
-      small(tr('build.flip') + (m.flip.on ? ' ✓' : ''), act({ type: 'flip' }), m.flip.off),
-      small(tr('build.delete'), act({ type: 'delete' })),
+      small(tr('build.flip') + (m.flip.on ? ' ✓' : ''), act({ type: 'flip' }), m.flip.off, 'flip'),
+      small(tr('build.duplicate'), act(DUP), m.fixed, 'dup'),
+      small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
     ),
   );
   return out;

@@ -10,7 +10,7 @@
 //   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
 //   d?, at?, erase? }, confirm: null | 'default' | 'blank' | 'size' | 'cancel',
-//   confirmSize, view: { grid, light, hideWalls }, dirty,
+//   confirmSize, view: { grid, light, hideWalls, multi? }, dirty,
 //   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
 //   fits }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
@@ -42,6 +42,9 @@
 //   select { ids }      sel = those of ids the draft holds (an issue's item, from the status list); place left
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
+//   cancelDrag          the drag dropped (a second finger down: the pinch takes over, web/office-touch.js): no
+//                       command, nothing in past
+// view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up.
 // After a command that leaves the piece being placed at its limit (its own max, its group's, the island's total:
 // atMax), place is left for select: the pointer is the plain one again, no red ghost (placing, a hung piece, a copy).
 // The tool pan (web/edit-tools.js): the pointer's down takes nothing (the page pans).
@@ -148,7 +151,9 @@ function boxed(s, a, b) {
   return out;
 }
 
-function down(s, { tile, id, shift }) {
+function down(s, { tile, id, shift: held }) {
+  // Select many (view.multi, the panel's button on a touch screen) is Shift held
+  const shift = held || !!s.view.multi;
   if (s.tool === 'place') {
     const p =
       sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile, null);
@@ -195,8 +200,9 @@ function move(s, { tile, id = null, lock = null, slot = null }) {
   return hover === h ? s : { ...s, hover };
 }
 
-function up(s, { shift } = {}) {
-  const g = s.drag;
+function up(s, { shift: held } = {}) {
+  const g = s.drag,
+    shift = held || !!s.view.multi;
   if (!g) return s;
   if (g.kind === 'box') {
     const got = boxed(s, g.from, g.to),
@@ -355,6 +361,9 @@ function step(s, a) {
       return travel(s, 'future', 'past');
     case 'esc':
       return esc(s);
+    case 'cancelDrag':
+      // a second finger down (web/office-touch.js): the drag dropped, no command, nothing in past
+      return s.drag ? { ...s, drag: null } : s;
     case 'reset':
       if (a.how === 'size')
         return SIZES.has(a.size) && a.size !== s.draft.size

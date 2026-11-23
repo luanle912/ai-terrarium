@@ -3,6 +3,7 @@
 // the zone panel, the item); folded to a strip and kept so (localStorage, whose failure is no failure); the shortcuts
 // dialog; the stairs said; the zone panel's projects follow the sessions waiting while building (Task 15 review M2).
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 
@@ -75,7 +76,8 @@ test('the panel holds every part, top down, and each control once', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
   assert.equal(p.props['data-section'], 'panel')
-  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'tools', 'status', 'main', 'view', 'animals', 'island'])
+  // (under the head one body that scrolls on a short screen, D15)
+  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'body', 'tools', 'status', 'main', 'view', 'animals', 'island'])
   for (const sec of ['tools', 'inventory', 'animals']) assert.equal(nodes(p, q => q['data-section'] === sec).length, 1)
   for (const act of ['panel-fold', 'undo', 'redo', 'cancel', 'done', 'hide-walls', 'grid', 'light-auto', 'light-day',
     'light-night', 'reset-default', 'clear', 'keys'])
@@ -225,8 +227,127 @@ test('the Island part: three size buttons in one row above Back to default; the 
   b('l').props.onClick()
   assert.equal(host.edit.confirm, 'size')
   host.buildAsk = null
-  const q = texts(EditUi.dialog(host)).join(' ')
-  assert.match(q, /removes every piece/)
+  const box = EditUi.dialog(host), q = texts(box).join(' ')
+  // (Task 8 review carry) the title and the warning two lines of their own, "size" said once
+  assert.deepEqual(texts(one(box, 'data-line', 'title')), ["Change the island's size?"])
+  const warn = texts(one(box, 'data-line', 'ask')).join('')
+  assert.match(warn, /Every piece goes/)
+  assert.doesNotMatch(warn, /size/i)
   assert.match(q, /Change size/)
   host.buildKeysShow(false)
+})
+
+// ---- GĐ4a Task 9: touch screens, short screens, Duplicate, the new names ----
+test('a touch screen: each tool named under its icon, Select many toggles view.multi; a mouse: icons, no Select many',
+  () => {
+  const host = hostOf()
+  const mouse = EditPanel.panel(host)
+  assert.equal(nodes(mouse, q => q['data-action'] === 'multi').length, 0, 'no Select many for a mouse')
+  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]), ['▦'])
+  host.coarseMq = { matches: true }
+  const touch = EditPanel.panel(host)
+  assert.notEqual(touch, mouse, 'the panel follows the pointer kind')
+  const floor = nodes(one(touch, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]
+  assert.deepEqual(texts(floor), ['▦', 'Floor'])
+  assert.ok(floor.props.style.width >= 36 && floor.props.style.height >= 36, 'a finger-sized tool button')
+  const multi = one(touch, 'data-action', 'multi')
+  assert.equal(texts(multi).join(''), 'Select many')
+  click(multi)
+  assert.equal(host.edit.view.multi, true)
+  // (kept on while on, a mouse too)
+  host.coarseMq = { matches: false }
+  assert.equal(one(EditPanel.panel(host), 'data-action', 'multi').props['aria-pressed'], true)
+  host.buildDo({ type: 'view', patch: { multi: false } })
+  host.buildUiKey = null
+  assert.equal(nodes(EditPanel.panel(host), q => q['data-action'] === 'multi').length, 0)
+  // the folded strip on a touch screen is wider by its 36 px buttons
+  host.coarseMq = { matches: true }
+  host.buildPanelMin = true
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 4 + 20)
+  host.buildPanelMin = false
+})
+
+test('Select many: two taps on two items select both; a third on one of them takes it out (as Shift)', () => {
+  let s = EditState.reduce(BASE, { type: 'view', patch: { multi: true } })
+  const [a, b] = s.built.items.filter(p => !p.it.fixed && !p.it.at && p.def.movable && p.def.layer !== 'top')
+  const tap = (s, p) => {
+    const tile = { x: p.it.x, y: p.it.y, z: 0 }
+    s = EditState.reduce(s, { type: 'down', tile, id: p.it.id, shift: false })
+    return EditState.reduce(s, { type: 'up', shift: false })
+  }
+  s = tap(tap(s, a), b)
+  assert.deepEqual(s.sel, [a.it.id, b.it.id])
+  assert.equal(s.past.length, 0, 'no command')
+  s = tap(s, a)
+  assert.deepEqual(s.sel, [b.it.id])
+})
+
+test('the item panel: Duplicate sends dup (one item and several); its copies selected, one command', () => {
+  const host = hostOf()
+  const sent = []
+  const real = host.buildDo
+  host.buildDo = a => (sent.push(a.type), real(a))
+  const p = host.edit.built.items.find(q => !q.it.fixed && !q.it.at && q.def.movable && q.def.id === 'plant')
+    || host.edit.built.items.find(q => !q.it.fixed && !q.it.at && q.def.movable && q.def.layer !== 'top')
+  host.buildDo({ type: 'select', ids: [p.it.id] })
+  const dup = one(EditPanel.panel(host), 'data-action', 'dup')
+  assert.equal(texts(dup).join(''), 'Duplicate')
+  const n = host.edit.draft.items.length
+  click(dup)
+  assert.deepEqual(sent.slice(-1), ['dup'])
+  assert.equal(host.edit.draft.items.length, n + 1)
+  assert.equal(host.edit.past.length, 1)
+  assert.notDeepEqual(host.edit.sel, [p.it.id])
+  // several: the same button
+  const q = host.edit.built.items.find(r => !r.it.fixed && !r.it.at && r.def.movable && r.def.layer !== 'top' &&
+    r.it.id !== p.it.id && !host.edit.sel.includes(r.it.id))
+  host.buildDo({ type: 'select', ids: [p.it.id, q.it.id] })
+  one(EditPanel.panel(host), 'data-action', 'dup')
+})
+
+test('a short screen (1280 x 420): the head with Done never scrolls; the body under it does (D15)', () => {
+  const host = hostOf()
+  const p = EditPanel.panel(host)
+  // the panel no taller than the stage; its body takes what is left and scrolls
+  assert.equal(p.props.style.maxHeight, 'calc(100% - 20px)')
+  assert.equal(p.props.style.display, 'flex')
+  assert.equal(p.props.style.flexDirection, 'column')
+  const head = one(p, 'data-panel', 'head'), body = one(p, 'data-panel', 'body')
+  assert.equal(head.props.style.flex, '0 0 auto', 'the head keeps its height')
+  assert.equal(nodes(head, q => q['data-action'] === 'done').length, 1)
+  assert.equal(body.props.style.overflowY, 'auto')
+  assert.equal(body.props.style.minHeight, 0, 'the body may shrink below what it holds (it scrolls then)')
+  assert.equal(body.props.style.flex, '1 1 auto')
+  // every part but the head inside the body, the island part (Clear all) last in it
+  assert.deepEqual(attrs(body, 'data-panel'), ['body', 'tools', 'status', 'main', 'view', 'animals', 'island'])
+  // the middle gives up its height first, never below MAIN_MIN
+  assert.equal(one(p, 'data-panel', 'main').props.style.minHeight, EditPanel.MAIN_MIN)
+  // (the touch screen's 36 px buttons: one rule of web/styles.css for every button of the panel)
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  assert.match(css, /@media \(pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 36px;\s*min-width: 36px( !important)?;/)
+})
+
+test('the new names in all 7 tables: the build tab is not "Build" again (D13); Select many, Duplicate', () => {
+  const said = {}
+  for (const l of I18n.CODES) {
+    I18n.setLang(l, { persist: false })
+    said[l] = ['build.group.build', 'build.button', 'build.multi', 'build.duplicate', 'build.size.warn']
+      .map(k => I18n.tr(k))
+  }
+  I18n.setLang('en', { persist: false })
+  assert.equal(I18n.CODES.length, 7)
+  for (const [l, [tab, button, multi, dup, warn]] of Object.entries(said)) {
+    for (const v of [tab, multi, dup, warn]) assert.ok(v && !/^build\./.test(v), `${l}: ${v}`)
+    assert.notEqual(tab, button, `${l}: the tab is not named as the mode`)
+  }
+  assert.equal(said.vi[0], 'Tường & cửa')
+  assert.equal(said.en[0], 'Walls & doors')
+})
+
+test('the Build button: on a tablet or a touch laptop (wide), never under narrowMq (a phone, or one on its side)', () => {
+  const host = { building: false, canBuild: () => true, enterBuild() {}, narrowMq: { matches: false },
+    coarseMq: { matches: true } }
+  assert.equal(EditUi.button(host).props['data-action'], 'build')
+  host.narrowMq = { matches: true }
+  assert.equal(EditUi.button(host), null)
 })

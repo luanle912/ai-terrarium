@@ -360,3 +360,120 @@ test("the zone panel: the sessions' projects, the document's, Unassign; a zone w
 test.after(() => {
   globalThis.React.createElement = realCreate
 })
+
+// ---- GĐ4a Task 9: the inventory's pictures in one go (D11); the glass ledges seen (D12) ----
+// A canvas that keeps its calls and fills its paths into a coverage mask (pixel centres, 2 x 2 samples, the
+// transform kept: setTransform, translate, scale, transform, save, restore), so a picture's pixels unlike its first
+// fill (the background) can be counted.
+function rasterCanvas() {
+  const cv = { width: 300, height: 150, ops: 0, painted: null, bg: null }
+  let m = [1, 0, 0, 1, 0, 0], stack = [], path = [], cur = null, fills = 0
+  const mul = (a, b, c, d, e, f) => {
+    m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
+      m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]]
+  }
+  const pt = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+  const mask = () => (cv.painted ||= new Uint8Array(cv.width * cv.height))
+  const inside = (polys, x, y) => {
+    let c = false
+    for (const p of polys)
+      for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+        if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0])
+          c = !c
+    return c
+  }
+  const paint = (polys, background) => {
+    const M = mask(), W = cv.width, H = cv.height
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        for (const [sx, sy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]])
+          if (inside(polys, x + sx, y + sy)) { M[y * W + x] = background ? 0 : 1; break }
+  }
+  const ctx = new Proxy({}, {
+    get(t, k) {
+      if (k in t) return t[k]
+      return (...a) => {
+        cv.ops++
+        if (k === 'setTransform') m = a.length === 6 ? a.slice() : [1, 0, 0, 1, 0, 0]
+        else if (k === 'resetTransform') m = [1, 0, 0, 1, 0, 0]
+        else if (k === 'transform') mul(...a)
+        else if (k === 'translate') mul(1, 0, 0, 1, a[0], a[1])
+        else if (k === 'scale') mul(a[0], 0, 0, a[1], 0, 0)
+        else if (k === 'save') stack.push(m.slice())
+        else if (k === 'restore') m = stack.pop() || m
+        else if (k === 'beginPath') (path = []), (cur = null)
+        else if (k === 'moveTo') path.push((cur = [pt(a[0], a[1])]))
+        else if (k === 'lineTo') (cur || path.push((cur = [])) && cur).push(pt(a[0], a[1]))
+        else if (k === 'rect') path.push([pt(a[0], a[1]), pt(a[0] + a[2], a[1]), pt(a[0] + a[2], a[1] + a[3]), pt(a[0], a[1] + a[3])])
+        else if (k === 'fill') paint(path, false), fills++
+        else if (k === 'fillRect') {
+          const r = [[pt(a[0], a[1]), pt(a[0] + a[2], a[1]), pt(a[0] + a[2], a[1] + a[3]), pt(a[0], a[1] + a[3])]]
+          // the first fill covering the whole card is its background
+          const whole = !fills && a[0] <= 0 && a[1] <= 0 && a[2] >= cv.width && a[3] >= cv.height
+          if (whole) cv.bg = t.fillStyle
+          paint(r, whole)
+          fills++
+        }
+        else if (k === 'measureText') return { width: 6 }
+        else if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern')
+          return { addColorStop() {} }
+        else if (k === 'getImageData') return { width: 1, height: 1, data: new Uint8ClampedArray(4) }
+      }
+    },
+    set(t, k, v) { t[k] = v; return true },
+  })
+  cv.getContext = () => ctx
+  cv.toDataURL = () => 'data:image/png;' + cv.ops
+  cv.style = {}
+  return cv
+}
+
+test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn; the glass ledges ≥ 200 px on dark',
+  () => {
+  const { SceneLayout } = loadWeb('scene-layout')
+  loadWeb('office-draw-fixtures') // (the painters of the shell's pieces, as the page's module graph loads them)
+  const had = { document: globalThis.document, dpr: globalThis.devicePixelRatio, window: globalThis.window }
+  const made = []
+  globalThis.document = { createElement: () => { const c = rasterCanvas(); made.push(c); return c } }
+  globalThis.window ??= globalThis
+  globalThis.devicePixelRatio = 2
+  const withBuilt = SceneLayout.withBuilt
+  let calls = 0
+  SceneLayout.withBuilt = (...a) => (calls++, withBuilt(...a))
+  try {
+    let s = EditState.init({ base: DEFAULT, baseRev: 0, rebuild: (doc, prev) => {
+      const built = LayoutBuild.build(doc, { events: [], own: true, prev: prev ? prev.built : null })
+      return { built, issues: LayoutRules.check(doc, built, {}) }
+    } })
+    const host = { building: true, edit: s, look: 'task9-' + Date.now(), buildTab: 'build', buildDo() {}, buildUi() {} }
+    const el = EditInventory.panel(host)
+    const cards = []
+    const walk = n => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk)
+      if (n.props && n.props['data-d']) cards.push(n); (n.kids || []).forEach(walk) }
+    walk(el)
+    assert.equal(cards.length, 14)
+    assert.equal(calls, 1, 'one withBuilt for the whole tab (was two adopts per card: 28)')
+    assert.equal(made.length, 14)
+    const url = c => { let u = null; const w = n => { if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) return n.forEach(w); if (n.type === 'img') u = n.props.src; (n.kids || []).forEach(w) }; w(c); return u }
+    for (const c of cards) {
+      const u = url(c)
+      assert.ok(u && +u.split(';')[1] > 2, `${c.props['data-d']}: drawn (${u})`)
+    }
+    // the ledges' card: its own dark background, and at least 200 px painted unlike it
+    const i = cards.findIndex(c => c.props['data-d'] === 'wall.ledges'), cv = made[i]
+    assert.match(String(cv.bg), /^#1/, 'a dark card')
+    const px = cv.painted.reduce((n, v) => n + v, 0)
+    assert.ok(px >= 200, `the glass ledges: ${px} px`)
+    // open again: nothing painted, no withBuilt
+    host.invEl = null
+    EditInventory.panel(host)
+    assert.equal(calls, 1)
+    assert.equal(made.length, 14)
+  } finally {
+    SceneLayout.withBuilt = withBuilt
+    globalThis.document = had.document
+    globalThis.devicePixelRatio = had.dpr
+    if (!had.window) delete globalThis.window
+  }
+})

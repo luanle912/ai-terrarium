@@ -6,11 +6,12 @@
 //          k the screen px per scene px at zoom 1 (rect.width / LW, fractional on the page; rect.width stands in when k
 //          is left out). A scene px (px, py) is on the screen at rect + cam.t + cam.z * k * (px, py).
 //   tileToScreen(x, y, z, view)       [sx, sy]: the point x, y (cells, the projection PG's) z px up
-//   screenToTile(sx, sy, view, raised) { x, y, z }: the cell under the point, PG turned round: u = (px - OX) / 16,
-//                     v = (py - OY + z) / 8, x = (u + v) / 2, y = (v - u) / 2; tried at z = FLOOR (8) first, taken when
-//                     raised(floor x, floor y) says that cell is on a raised floor, else z = 0. A lawn cell right
-//                     behind a raised floor's back edge (x + 1, y + 1 raised) is under that floor's top as drawn, so
-//                     the floor's cell comes back (the walls stand there anyway)
+//   screenToTile(sx, sy, view, raised, prev) { x, y, z }: the cell under the point, PG turned round: u = (px - OX)
+//                     / 16, v = (py - OY + z) / 8, x = (u + v) / 2, y = (v - u) / 2; tried at z = FLOOR (8) first,
+//                     taken when raised(floor x, floor y) says that cell is on a raised floor, else z = 0. A lawn cell
+//                     right behind a raised floor's back edge (x + 1, y + 1 raised) is under that floor's top as
+//                     drawn, so the floor's cell comes back (the walls stand there anyway). prev (optional): that very
+//                     record back when the cell is the same (a pointer move inside a cell makes nothing)
 //   screenToEdge(sx, sy, view, raised) { e, side, x, y } | null: the nearest of the four edges of the cell under the
 //                     point (screenToTile's) when under EDGE_NEAR (1/4) of a cell from it, as 'x,y,n' | 'x,y,w' (a
 //                     south edge the next row's n, an east one the next column's w); one record reused, its key made
@@ -87,8 +88,9 @@ function tileInto(sx, sy, view, raised, out) {
   }
 }
 const AT = { x: 0, y: 0, z: 0, fx: 0, fy: 0 };
-function screenToTile(sx, sy, view, raised) {
+function screenToTile(sx, sy, view, raised, prev = null) {
   const t = tileInto(sx, sy, view, raised, AT);
+  if (prev && prev.x === t.x && prev.y === t.y && prev.z === t.z) return prev;
   return { x: t.x, y: t.y, z: t.z };
 }
 // The edge nearest the point among the four of the cell under it, when under EDGE_NEAR of a cell from it: the cell's
@@ -123,10 +125,12 @@ function screenToEdge(sx, sy, view, raised) {
 
 // The raised cells, by level (Task 13 carry): a cell of a floor at level 1 (built.shell.level), the restroom block's
 // cells at its own level (legacy.WC.lv: the floor it is set against), once per Built in a typed array over the grid.
+// (the kept one looked up apart from the making: a function whose closures capture its locals allocates their
+// context on every call, the early return too: a pointer move asks once or twice a move)
 const RAISED = new WeakMap();
-function raisedOf(built) {
-  let f = RAISED.get(built);
-  if (f) return f;
+const raisedOf = built => RAISED.get(built) || makeRaised(built);
+function makeRaised(built) {
+  let f;
   const g = built.grid,
     lv = built.shell && built.shell.level,
     WC = built.legacy.WC;
@@ -211,9 +215,10 @@ function wallLift(shell, at, FZ) {
     b = at.indexOf(',', a + 1);
   return shell.edgeLv(+at.slice(0, a), +at.slice(a + 1, b), at.slice(b + 1)) >= 1 ? FZ : 0;
 }
-function pickOf(built) {
-  let c = PICK.get(built);
-  if (c) return c;
+// (apart from the making, as raisedOf)
+const pickOf = built => PICK.get(built) || makePick(built);
+function makePick(built) {
+  let c;
   const nodes = built.draw.nodes,
     raised = raisedOf(built),
     FZ = built.legacy.FLOOR_Z,

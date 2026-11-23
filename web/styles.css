@@ -207,6 +207,13 @@ button {
   border-bottom-width: 2px;
   padding: 2px 4px;
 }
+/* The builder's panel on a touch screen (GĐ4a Q10; web/edit-panel.js): every button a finger's size */
+@media (pointer: coarse) {
+  [data-section='panel'] button {
+    min-height: 36px;
+    min-width: 36px !important; /* (over a control's own inline minWidth: the animals' counts) */
+  }
+}
 @media (hover: none) {
   .sky-back kbd {
     display: none;

@@ -4,6 +4,8 @@
 // frame or per pointer move.
 //   EditThumb.of(host, def, s, c)  the picture's URL (s the shape tile, c the colour choice: an item's own), or null
 //                     (no document, no painter)
+//   EditThumb.batch(host, defs)  the pictures of defs (no shape tile, no colours: the inventory's cards) not kept yet,
+//                     painted in one withBuilt (D11: two adopts for a tab, not two per card); then `of` finds them
 //   EditThumb.W, EditThumb.H       its size in CSS px
 //   EditThumb.standIn(def)  whether the builder's ghost of def must be this stand-in: a block that draws the scene's
 //                     own one (the restroom, the smoking corner, the kennels) on an island that has none (always, for
@@ -18,8 +20,9 @@
 // has the cathedral. Every picture is painted with the default island the scene (SceneLayout.withBuilt of
 // defaultBuilt, as /assets's scene is): the painters of today's pieces (the restroom, the smoking corner, the kennels,
 // the igloo, the stairs) draw the scene's own one, and an island with none of them (a blank one) would give an empty
-// card (GĐ3 Task 15b). Two adopts per picture made, never per frame.
+// card (GĐ3 Task 15b). Two adopts per picture made (per tab of the inventory: batch), never per frame.
 import { Catalog } from './catalog.js';
+import { mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import './item-paint-church.js';
 import { painted } from './office-draw-paint.js';
@@ -32,21 +35,55 @@ const W = 64,
 
 const THUMBS = new Map(); // key -> { look, k, url }
 const NO_HOSTS = new Map();
-function of(host, def, s = null, c = null) {
-  if (!host || typeof document === 'undefined') return null;
-  const k = Math.max(1, Math.min(3, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1))),
-    look = host.look || null,
-    key = def.id + (s ? '|' + s[0] + ',' + s[1] : '|') + (c && c.length ? '|' + c.join(',') : ''),
-    had = THUMBS.get(key);
-  if (had && had.look === look && had.k === k) return had.url;
+const scaleNow = () =>
+  Math.max(1, Math.min(3, Math.round((typeof window !== 'undefined' && window.devicePixelRatio) || 1)));
+const keyOf = (def, s, c) => def.id + (s ? '|' + s[0] + ',' + s[1] : '|') + (c && c.length ? '|' + c.join(',') : '');
+// the picture kept for (def, s, c) in this look and device scale, else undefined
+function kept(def, s, c, look, k) {
+  const had = THUMBS.get(keyOf(def, s, c));
+  return had && had.look === look && had.k === k ? had.url : undefined;
+}
+// painted (the default island the scene already) and kept; a painter that throws gives no picture
+function make(host, def, s, c, look, k) {
   let url = null;
   try {
-    url = SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => paint(host, def, s, c, k));
+    url = paint(host, def, s, c, k);
   } catch (e) {
     url = null;
   }
-  THUMBS.set(key, { look, k, url });
+  THUMBS.set(keyOf(def, s, c), { look, k, url });
   return url;
+}
+function of(host, def, s = null, c = null) {
+  if (!host || typeof document === 'undefined') return null;
+  const k = scaleNow(),
+    look = host.look || null,
+    had = kept(def, s, c, look, k);
+  if (had !== undefined) return had;
+  try {
+    return SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => make(host, def, s, c, look, k));
+  } catch (e) {
+    THUMBS.set(keyOf(def, s, c), { look, k, url: null });
+    return null;
+  }
+}
+// The pictures of a list shown at once (the inventory's tab, D11): every one not kept yet painted in one withBuilt
+// (two adopts for the whole list, not two per picture). How many were painted.
+function batch(host, defs) {
+  if (!host || typeof document === 'undefined') return 0;
+  const k = scaleNow(),
+    look = host.look || null,
+    miss = defs.filter(def => kept(def, null, null, look, k) === undefined);
+  if (!miss.length) return 0;
+  try {
+    SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => {
+      for (const def of miss) make(host, def, null, null, look, k);
+    });
+  } catch (e) {
+    for (const def of miss)
+      if (kept(def, null, null, look, k) === undefined) THUMBS.set(keyOf(def), { look, k, url: null });
+  }
+  return miss.length;
 }
 // The art's box round its origin (the anchor cell's top corner), from the footprint and the height (or the mount's
 // top), in scene px.
@@ -56,22 +93,49 @@ function boxOf(def, f) {
     top = Math.max(def.height || 12, def.mount ? def.mount[1] : 0);
   return [-d * 16 - oh - 2, w * 16 + oh + 2, -Math.round(top * 1.2) - 6, (w + d) * 8 + 2];
 }
+// A sliver of a piece (D12: the glass ledges, half a px thick, nearly invisible at the card's scale): drawn about
+// twice as large (2x the footprint box's scale; its ends may pass the card's) about the box round its art alone
+// (along its wall, mountSide, at the height it hangs), on a dark card.
+const THIN = new Set(['wall.ledges']),
+  THIN_BG = '#141a26',
+  THIN_NUDGE = Object.freeze([1 / 32, 1 / 32]);
+const thinBase = def => {
+  const [x0, x1, y0, y1] = boxOf(def, false);
+  return Math.min(W / (x1 - x0), H / (y1 - y0), 2);
+};
+function tightOf(def) {
+  const { w } = Catalog.footprint(def, false),
+    [lo, hi] = def.mount || [0, def.height || 12],
+    y0 = -hi - 3,
+    y1 = w * 8 - lo + 3;
+  return mountSide(def.id) === 'w' ? [-w * 16 - 2, 2, y0, y1] : [-2, w * 16 + 2, y0, y1];
+}
 // scaled to fit the card
 function paint(host, def, s, c, k) {
   const it = { id: '', d: def.id, x: 0, y: 0 };
   if (s) it.s = s;
   if (c && c.length) it.c = c;
+  // a sliver: half a px lower, where the painter's rounded corners give each ledge its 1 px (at 0 the second rounds
+  // to nothing)
+  if (THIN.has(def.id)) it.nudge = THIN_NUDGE;
   const p = painted({ it, def }, NO_HOSTS, ItemPaint.get(def.id));
   if (!p) return null;
   const cv = document.createElement('canvas');
   cv.width = W * k;
   cv.height = H * k;
   const ctx = cv.getContext('2d'),
-    [x0, x1, y0, y1] = boxOf(def, false),
-    sc = Math.min(W / (x1 - x0), H / (y1 - y0), 2) * k,
+    thin = THIN.has(def.id),
+    [x0, x1, y0, y1] = thin ? tightOf(def) : boxOf(def, false),
+    fit = Math.min(W / (x1 - x0), H / (y1 - y0)),
+    sc = (thin ? 2 * thinBase(def) : Math.min(fit, 2)) * k,
     dx = (W * k - (x1 - x0) * sc) / 2,
     dy = (H * k - (y1 - y0) * sc) / 2;
   ctx.imageSmoothingEnabled = false;
+  if (thin) {
+    // a dark card under it: the pale glass shows
+    ctx.fillStyle = THIN_BG;
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
   ctx.setTransform(sc, 0, 0, sc, dx - (x0 + p.ox) * sc, dy - (y0 + p.oy) * sc);
   const G = officeG(ctx, P, THEMES.day);
   G.t = 0;
@@ -126,4 +190,4 @@ function sprite(host, def, f, rk) {
   return out;
 }
 
-export const EditThumb = { of, standIn, sprite, W, H };
+export const EditThumb = { of, batch, standIn, sprite, W, H };
