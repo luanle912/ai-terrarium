@@ -134,10 +134,39 @@ test("blank('s' | 'l'): only the lake's spots, people stand to work, the way in 
     }
 })
 
-// Cold, as the page meets it (GĐ4a Q5: a change of size is one build with no prev): a fresh node process each, which
-// first boots as the page does (the default built: the medium land made, the build's code run once), then builds
-// blank('l') with the large land not made yet (IslandLand.landOf('l') inside the timing). About 43 ms on this machine;
-// a process cold through and through (nothing built before, the medium land made inside the timing too) about 66.
+// GĐ4a Task 2 review I1: today's free spots (LayoutDefault.FREE_SPOTS: the arcades', the lounge's) only while their
+// owner piece stands, on the medium island too: a blank island offers no arcade on bare lawn; the default keeps them.
+test("blank('m'): no arcade or lounge spot on bare lawn; an arcade placed brings the arcade's back", () => {
+  for (const own of [true, false]) {
+    const B = LayoutBuild.build(LayoutDefault.blank('m'), { own }), at = 'own ' + own
+    const acts = new Set(B.spots.filter(s => !s.event).map(s => s.act))
+    assert.deepEqual([...acts].sort(), own ? ['bath', 'fish'] : ['bath', 'fish', 'smoke', 'wc'], at)
+    assert.ok(B.spots.every(s => !s.key.startsWith('free.')), at)
+  }
+  const doc = LayoutDefault.blank('m')
+  doc.items.push({ id: 'arcade.0', d: 'pantry.arcade', x: 25, y: 10 })
+  const keys = LayoutBuild.build(doc, { own: true }).spots.map(s => s.key).filter(k => k.startsWith('free.'))
+  assert.deepEqual(keys, ['free.arcade#0', 'free.arcade#1'])
+  const D = LayoutBuild.build(LayoutDefault.make()).spots.map(s => s.key).filter(k => k.startsWith('free.'))
+  assert.deepEqual(D, ['free.arcade#0', 'free.arcade#1', ...[0, 1, 2, 3].map(i => 'free.lounge#' + i)], 'the default')
+})
+
+// Task 1 review M4 (Task 2 review m3): the land's freeze walks into an object that was frozen already
+test('freeze reaches what an object frozen already holds', () => {
+  const inner = { a: [1, { b: 2 }] }, outer = Object.freeze({ inner }), top = { outer, m: new Map([['k', { c: 3 }]]) }
+  assert.equal(IslandLand.freeze(top), top)
+  for (const v of [top, outer, inner, inner.a, inner.a[1], top.m.get('k')]) assert.ok(Object.isFrozen(v))
+  const L = IslandLand.landOf('l')
+  for (const v of [L, L.pond, L.pond.spots[0], L.mountain, L.mountain.peaks[0], L.list[0]])
+    assert.ok(Object.isFrozen(v))
+})
+
+// Cold, as the page meets it (the controller's ruling on the Task 2 review, m1; GĐ4a Q5: a change of size is one
+// build with no prev), as the user's own document (own: true, as the editor and a saved island build it): a fresh node
+// process each, which first boots as the page does (the default built: the medium land made, the build's code run
+// once), then builds blank('l') with the large land not made yet (IslandLand.landOf('l') inside the timing). About
+// 43 ms on this machine; a process cold through and through (nothing built before, the medium land made inside the
+// timing too) about 68.
 // Load only adds time, so the lowest of up to ten processes is read, stopping at the first under the limit
 // (tests/timing.mjs lowest: code really slower is slower in every one). With prev: the editor's, one build per command
 // over the build before (tests/timing.mjs steady: medians of nine).
@@ -147,7 +176,7 @@ const { LayoutDefault } = require(process.argv[2] + 'layout-default.js')
 const { LayoutBuild } = require(process.argv[2] + 'layout-build.js')
 LayoutBuild.build(LayoutDefault.make())
 const t0 = performance.now()
-LayoutBuild.build(doc)
+LayoutBuild.build(doc, { own: true })
 process.stdout.write(String(performance.now() - t0))
 `
 test("build(blank('l')) cold, its land made too, under 70 ms; with prev under 20 ms", () => {
@@ -158,10 +187,10 @@ test("build(blank('l')) cold, its land made too, under 70 ms; with prev under 20
     cold.push(Number(execFileSync(process.execPath, ['-e', COLD, doc, web])))
   assert.ok(Math.min(...cold) <= 70, `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms`)
   const d = LayoutDefault.blank('l')
-  let B = LayoutBuild.build(d)
+  let B = LayoutBuild.build(d, { own: true })
   const r = steady(() => {
     const t0 = performance.now()
-    B = LayoutBuild.build(d, { prev: B })
+    B = LayoutBuild.build(d, { own: true, prev: B })
     return performance.now() - t0
   }, 20)
   assert.ok(r.ok, 'with prev: ' + r.said)

@@ -216,6 +216,8 @@ từ `M` và hộp của đất `m`. `kMax(frame)` theo Q7. `built.size = layout
 - [ ] **Bước 2:** chỗ chơi (PO "chỉ khi đặt"): `built.spots` của `blank('s'|'l')` chỉ có `act ∈ { bath, fish }` (của hồ, như
   `blank('m')`); `places.stand` không rỗng; `DOOR` = `LANDING` của cỡ. Commit
   `feat: frames and kMax per size; small and large islands are built, blank keeps their land's scenery`.
+- Phán quyết (review Task 2, m1): "lạnh" = sau khi trang khởi động (mặc định đã dựng, `landOf('m')` đã nhớ), dựng
+  `blank('l')` với `own: true`, `landOf('l')` tính trong thời gian đo (≈ 43 ms); tiến trình lạnh hoàn toàn ≈ 68 ms không là cổng.
 
 ### Task 3: Giới hạn theo cỡ — `limitsOf`, `maxOf(def, size)`, mọi người đọc
 

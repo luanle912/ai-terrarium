@@ -154,14 +154,17 @@ function clear(sp, it, hosts) {
 }
 
 // parts: { blocks, island, eventIdle, free } of this build (free false: no FREE_SPOTS, a land not drawn round today's
-// office). What the build itself lays out gives its spots once, whatever the items say: the smoking corner's and the
-// restroom's are their logic's (BuildSpots.blocks: the first block of its kind, or the land's place standing in), the
-// lake's the land's bathing spots (scenery is part of the land in phase 1), the event's EventIdle's. Every other item
-// gives its definition's spots; an extra block or an event's piece gives none.
+// office; else each group only while its owner, FREE_OWNER, is among the items). What the build itself lays out gives
+// its spots once, whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks:
+// the first block of its kind, or the land's place standing in), the lake's the land's bathing spots (scenery is part
+// of the land in phase 1), the event's EventIdle's. Every other item gives its definition's spots; an extra block or
+// an event's piece gives none.
 // The order is the document's: each item's spots where the item is (a block's and the lake's where their first item
 // is; a block with no item, the land's place standing in, after the items), then LayoutDefault.FREE_SPOTS' groups in
 // their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people
 // hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
+// Each FREE_SPOTS group's owner: the piece the group stands round (the arcades, the sofa of the lounge).
+const FREE_OWNER = Object.freeze({ arcade: 'pantry.arcade', lounge: 'pantry.sofa' });
 function spots(items, { blocks: B, island, eventIdle, free = true }) {
   const num = numbers(items),
     all = [],
@@ -189,13 +192,16 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
       );
   });
   for (const [d, list] of built) if (!done.has(d)) keyed(d, list);
-  // (copied: nothing is shared between two builds)
+  // each group only while its owner piece stands (PO: a place people act at is there only once placed); copied:
+  // nothing is shared between two builds
+  const has = free ? new Set(items.map(p => p.def.id)) : null;
   if (free)
     for (const [name, list] of Object.entries(LayoutDefault.FREE_SPOTS))
-      keyed(
-        'free.' + name,
-        list.map(f => ({ ...f, tile: [...f.tile], pt: [...f.pt] })),
-      );
+      if (has.has(FREE_OWNER[name]))
+        keyed(
+          'free.' + name,
+          list.map(f => ({ ...f, tile: [...f.tile], pt: [...f.pt] })),
+        );
   keyed('event', eventIdle.spots);
   return { spots: all.map(({ key, s }) => ({ key, ...s })), idle: all.map(e => e.s) };
 }
