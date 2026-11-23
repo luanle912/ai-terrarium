@@ -4,10 +4,12 @@
 //   LayoutRules.check(doc, built, { before })  Issue[]: every rule over the whole document and its build
 //                     (LayoutBuild.build(doc)); before is the Reach (LayoutReach.of) of the build before the edit just
 //                     made, null when the document is loaded rather than edited
-//   LayoutRules.fits(built, cand)  Issue[]: the rules of one item's own place only (no reach, no build), for the
+//   LayoutRules.fits(built, cand)  Issue[]: the rules of one item's own place only (no build), for the
 //                     ghost under the mouse while dragging: cand = { id?, d, x, y, f, on, slot } (id: an item of the
 //                     build being moved, left out of what it is checked against; none: a new item, counted
-//                     against the limits); the item's shell rules too (a hung piece, the stairs: layout-rules-shell.js)
+//                     against the limits); the item's shell rules too (a hung piece, the stairs: layout-rules-shell.js);
+//                     a new item with nothing else against it: reach.cut when it would leave a seat, a door or the
+//                     restroom (its own seat too) out of reach (LayoutReach.ghost: one flood; G9)
 //   LayoutRules.fitsShell(built, cand)  Issue[]: the local rules of one stroke of a shell tool while it is dragged (a
 //                     floor, a wall, a hung piece or the stairs: web/layout-rules-shell.js), no build, no flood
 //   LayoutRules.counts(doc)       { group: n } what the limits count (below)
@@ -639,6 +641,12 @@ function fits(built, cand) {
     true,
   );
   LayoutRulesShell.item(built, it, def, issue, out, id);
+  // a new piece that would leave its own seat, or a seat, a door or the restroom, out of reach: what check() says
+  // after the click, said by the ghost (G9; one flood, the ghost asks once per hovered cell)
+  if (id === null && !cand.on && Number.isInteger(cand.x) && !out.some(q => q.cls === 'reject')) {
+    const cut = LayoutReach.ghost(built, it, def);
+    if (cut.length) out.push(issue('reach.cut', null, cut));
+  }
   return out;
 }
 // The local rules of one stroke of a shell tool while it is dragged (web/layout-rules-shell.js).

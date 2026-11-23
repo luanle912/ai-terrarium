@@ -20,7 +20,18 @@
 //   the lawn by design (building.stairs, pending, says what is missing)
 //   LayoutReach.ok(built, reach, cell)  whether a cell [x, y] was reached the way a target is (above)
 //   LayoutReach.seeds(built)            the cells the flood starts on: the landing, the doors' inner cells, the stairs
+//   LayoutReach.cached(built)           of(built), once per build (kept weakly): the editor's check of the next edit
+//                                       and the ghost compare with it
+//   LayoutReach.ghost(built, it, def)   [[x, y]] what a new piece `it` would cut, as check() after its build would
+//                                       say reach.cut (GĐ4a fix wave, G9: the ghost was green, the click refused): a
+//                                       target reached on the build and not with the piece's solid cells taken ('#'
+//                                       and the holes of its box, as the build blocks them), and the piece's own seats
+//                                       no one reaches; [] for a piece that blocks nothing and has no seat (no flood).
+//                                       One flood per call: the ghost asks it when the hovered cell changes, never per
+//                                       mouse move
 import { BuildGrid } from './build-grid.js';
+import { Catalog } from './catalog.js';
+import { BuildSpots } from './build-spots.js';
 
 const { FLOOR } = BuildGrid;
 const SIDES = [
@@ -46,8 +57,9 @@ function seeds(built) {
   return [[x, y], ...doorCells(built), ...stairCells(built)];
 }
 
-// From starts over grid, on from seen (a flood before: every cell in it has been stepped out of already).
-function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h)) {
+// From starts over grid, on from seen (a flood before: every cell in it has been stepped out of already); a cell
+// block marks is never stepped on.
+function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h), block = null) {
   const { x0, y0, w, idx } = grid,
     queue = new Int32Array(seen.length);
   let head = 0,
@@ -67,7 +79,7 @@ function flood(grid, starts, seen = new Uint8Array(grid.w * grid.h)) {
       b[0] = a[0] + SIDES[s][0];
       b[1] = a[1] + SIDES[s][1];
       const j = idx(b[0], b[1]);
-      if (j < 0 || seen[j] || !grid.canStep(a, b)) continue;
+      if (j < 0 || seen[j] || (block && block[j]) || !grid.canStep(a, b)) continue;
       seen[j] = 1;
       queue[tail++] = j;
     }
@@ -149,13 +161,56 @@ function doorTargets(built, seen) {
   return out;
 }
 
-function of(built) {
-  const seen = flood(built.grid, [landingOf(built), ...stairCells(built)]),
+function of(built, block = null) {
+  const g = built.grid,
+    seen = flood(g, [landingOf(built), ...stairCells(built)], undefined, block),
     doors = doorTargets(built, seen);
-  flood(built.grid, doorCells(built), seen);
+  flood(g, doorCells(built), seen, block);
   return { seen, targets: targets(built, seen, doors) };
 }
 
 const ok = (built, reach, cell) => reached(built.grid, reach.seen, cell);
 
-export const LayoutReach = { of, ok, seeds };
+const KEPT = new WeakMap();
+function cached(built) {
+  let r = KEPT.get(built);
+  if (!r) KEPT.set(built, (r = of(built)));
+  return r;
+}
+// the blocks of web/layout-build.js solidOf: what draws itself (the restroom, the smoking corner, a kennel, the igloo)
+// has its own logic and is left out here, as scenery is
+const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']);
+function ghost(built, it, def) {
+  const solid = def.block === 'mask' && def.layer !== 'scenery' && !OWN.has(def.id),
+    seats = def.seats && def.seats.length ? BuildSpots.seats([{ it, def }]) : [];
+  if (!solid && !seats.length) return [];
+  const g = built.grid,
+    base = cached(built);
+  let block = null;
+  if (solid) {
+    const { w, h, cells } = Catalog.footprint(def, it.f),
+      inMask = new Uint8Array(w * h);
+    block = new Uint8Array(g.w * g.h);
+    for (const [dx, dy, ch] of cells) {
+      inMask[dy * w + dx] = 1;
+      const i = ch === '#' ? g.idx(it.x + dx, it.y + dy) : -1;
+      if (i >= 0) block[i] = 1;
+    }
+    // the holes of its box (an L's corner), blocked as the build does
+    if (!def.parts && def.holes !== 'front' && Catalog.parts(def, it.f))
+      for (let dy = 0; dy < h; dy++)
+        for (let dx = 0; dx < w; dx++) {
+          const i = inMask[dy * w + dx] ? -1 : g.idx(it.x + dx, it.y + dy);
+          if (i >= 0) block[i] = 1;
+        }
+  }
+  const now = block ? of(built, block) : base,
+    out = [];
+  if (block)
+    for (let k = 0; k < now.targets.length; k++)
+      if (base.targets[k].ok && !now.targets[k].ok) out.push(now.targets[k].cell);
+  for (const s of seats) if (!reached(g, now.seen, s.tile)) out.push([s.tile[0], s.tile[1]]);
+  return out;
+}
+
+export const LayoutReach = { of, ok, seeds, cached, ghost };

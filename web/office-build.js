@@ -50,12 +50,8 @@ const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
   FADE = 0.35;
 
-// The rules' reach of a build, once per build (the check of the next edit compares with it).
-const REACH = new WeakMap();
-const reachOf = b => {
-  if (!REACH.has(b)) REACH.set(b, LayoutReach.of(b));
-  return REACH.get(b);
-};
+// The rules' reach of a build, once per build (the check of the next edit compares with it; the ghost too).
+const reachOf = LayoutReach.cached;
 // The builder's rebuild (EditState): the draft built as the user's own (Done saves it so), with the events now,
 // reusing the land of the build before; known to SceneLayout (its grid and draw order) without being taken.
 // A shell edit (carry) has the zones' projects carried over it before the build is shown or checked (EditCommit).
