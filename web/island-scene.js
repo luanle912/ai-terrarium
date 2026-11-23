@@ -212,7 +212,8 @@ export class IslandScene {
   renderK() {
     return this.lodK;
   } // canvas px per scene px, chosen by the world view from the island's level of detail
-  // an island of the world view keeps no camera of its own (the host's moves the whole view): a new frame moves none
+  // an island of the world view keeps no camera of its own (the host's moves the whole view); followFrame never reaches
+  // this (no wrapper), it is here for the borrowed methods' sake
   camHome() {}
   sync(sessions) {
     this.raw = new Map(sessions.map(s => [s.id, s]));

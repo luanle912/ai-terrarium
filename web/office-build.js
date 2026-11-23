@@ -17,8 +17,8 @@
 //                     scene shown before building adopted again (the very same object, unless the server's document
 //                     changed meanwhile: then that one, the people settled on it).
 //   The draft (saved as it goes, the lock held) is web/office-build-draft.js's; the pointer and the keys are
-//   web/office-build-input.js's; what React is asked to show again, web/office-build-ui.js's. A hidden or shown tab
-//   saves at once (a hidden tab's timers are throttled).
+//   web/office-build-input.js's (the edge-slide while dragging, web/office-build-pan.js's); what React is asked to
+//   show again, web/office-build-ui.js's. A hidden or shown tab saves at once (a hidden tab's timers are throttled).
 //   The island stands still: office.js frame() steps nobody while this.building (as when paused; the user's pause is
 //   left alone), no finished sub-agent is swept out, and a snapshot of the sessions waits (syncLive keeps the newest
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
@@ -41,6 +41,7 @@ import { adopt, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { OfficeBuildDraft } from './office-build-draft.js';
 import './office-build-input.js';
+import './office-build-pan.js';
 import './office-build-ui.js';
 
 const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,

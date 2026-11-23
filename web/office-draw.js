@@ -5,6 +5,7 @@ import { IslandLife } from './island-life.js';
 import { IslandSeasonLife } from './island-season-life.js';
 import { EXIT, holidayKeys } from './office-instances.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
+import { dropSnowScratch } from './island-art-snow.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { LayoutFrame } from './layout-frame.js';
@@ -94,9 +95,11 @@ const placeKit = () => (DOOR_KIT = EXIT.kit);
 placeKit();
 SceneHooks.onBuilt(placeKit);
 // The largest render scale the current scene's frame takes (LayoutFrame.kMax: 4 on the medium island, about 3.24 on
-// the large one, so its canvas stays under about 16.4 MP), once per scene.
-let K_MAX = 4;
-const placeKMax = () => (K_MAX = LayoutFrame.kMax({ LW, LH }));
+// the large one, so its canvas stays under about 16.4 MP) and its largest zoom (CameraLogic.zoomMax: 4 on the medium
+// island, about 4.93 on the large one), once per scene.
+let K_MAX = 4,
+  Z_MAX = 4;
+const placeKMax = () => ((K_MAX = LayoutFrame.kMax({ LW, LH })), (Z_MAX = CameraLogic.zoomMax({ LW })));
 placeKMax();
 SceneHooks.onBuilt(placeKMax);
 mixin(
@@ -148,29 +151,35 @@ mixin(
         }
       }
     }
-    // The wrapper's place and focus box on the stage, in stage pixels (layout, before the camera transform).
+    // The wrapper's place and focus box on the stage, in stage pixels (layout, before the camera transform), and the
+    // frame's largest zoom. Into `out` when given (the edge-slide's frames: one object reused), else a new one.
     // (while building, the stage's right is the builder's panel: stagePad, the stage's padding, set as it renders)
-    camBox() {
+    camBox(out) {
       const st = this.stageEl,
         w = this.wrapEl;
       if (!st || !w) return null;
-      return {
-        stageW: st.clientWidth - (this.stagePad || 0),
-        stageH: st.clientHeight,
-        ox: w.offsetLeft,
-        oy: w.offsetTop - (this.wrapTop || 0),
-        cw: w.offsetWidth,
-        ch: (w.offsetHeight * FH) / LH,
-      };
+      const b = out || {};
+      b.stageW = st.clientWidth - (this.stagePad || 0);
+      b.stageH = st.clientHeight;
+      b.ox = w.offsetLeft;
+      b.oy = w.offsetTop - (this.wrapTop || 0);
+      b.cw = w.offsetWidth;
+      b.ch = (w.offsetHeight * FH) / LH;
+      b.zMax = Z_MAX;
+      return b;
+    }
+    // The camera's transform on the wrapper w (setCam; a wrapper mounted again, office.js setWrap).
+    camApply(w, cam) {
+      w.style.transform =
+        cam.z === 1 && !cam.tx && !cam.ty ? '' : 'translate(' + cam.tx + 'px,' + cam.ty + 'px) scale(' + cam.z + ')';
+      w.style.setProperty('--cam-inv', String(1 / cam.z));
     }
     setCam(cam) {
       if (cam.z === this.cam.z && cam.tx === this.cam.tx && cam.ty === this.cam.ty) return;
       this.cam = cam;
       const w = this.wrapEl;
       if (w) {
-        w.style.transform =
-          cam.z === 1 && !cam.tx && !cam.ty ? '' : 'translate(' + cam.tx + 'px,' + cam.ty + 'px) scale(' + cam.z + ')';
-        w.style.setProperty('--cam-inv', String(1 / cam.z));
+        this.camApply(w, cam);
         // will-change only while the camera moves: Chrome keeps a will-change layer at the scale it was first painted
         // at, so left on it upscales the bubbles' text into a blur once zoomed. At rest the layer is re-painted sharp.
         w.style.willChange = 'transform';
@@ -259,25 +268,41 @@ mixin(
     renderK() {
       return CameraLogic.renderScale(this.canvas.clientWidth, window.devicePixelRatio || 1, this.kZoom, LW, K_MAX);
     }
-    // The scene's frame changed since the last frame drawn (a Built of another island size adopted, GĐ4a): k is
-    // worked out afresh, and the camera goes home (camHome) and the wrapper is laid out again for the new frame at
-    // once (office-render.js reads LW, LH and FH). Checked as the frame is drawn, not in adopt(): a Built adopted for
-    // a moment (SceneLayout.withBuilt: the builder's thumbnails, the hub's islands) moves nothing.
+    // The scene's frame changed since the last frame drawn (a Built of another island size adopted, GĐ4a), or this is
+    // the first frame: k is worked out afresh; the wrapper is laid out for the new frame at once (its style written
+    // here, the strings office-render.js gives it, so this frame's renderK reads the new width: one bake, not two),
+    // the snow's scratch canvas is let go (dropSnowScratch), and the camera goes home (camHome). Checked as the frame
+    // is drawn, not in adopt(): a Built adopted for a moment (SceneLayout.withBuilt: the builder's thumbnails, the
+    // hub's islands) moves nothing, and the hub's own round trip (web/world-draw.js hubPin) ends on the frame it left,
+    // so the user's camera stays (office.js setWrap puts it back on the wrapper mounted again). An island of the
+    // world view (IslandScene) has no wrapper and no camera.
     followFrame() {
-      const first = this.drawnLW === undefined;
+      const first = this.drawnLW === undefined,
+        w = this.wrapEl;
       this.drawnLW = LW;
       this.drawnLH = LH;
       this.drawnFH = FH;
       this.k = null;
-      if (first) return;
+      if (!w) return;
+      dropSnowScratch();
+      if (!first) Object.assign(w.style, CameraLogic.fitStyle(LW, LH, FH));
       this.camHome();
-      if (this.forceUpdate && this.wrapEl) this.forceUpdate();
+      if (!first && this.forceUpdate) this.forceUpdate();
     }
-    // The camera's home for the current frame. GĐ4a Task 6 (CameraLogic.home per size) replaces this: today's home,
-    // the whole island at zoom 1.
+    // The camera's home for the current frame (CameraLogic.home, the one place it is worked out): on the medium and
+    // the small island the whole island at zoom 1, as before sizes; on the large one a tile as large as the medium's,
+    // the land's middle in the middle of the view. kZoom with it at once (the island baked once, at that zoom). The
+    // wallpaper never pans or zooms: the whole island at zoom 1 on every size.
     camHome() {
-      this.kZoom = 1;
-      this.setCam({ z: 1, tx: 0, ty: 0 });
+      const b = this.camBox();
+      if (!b) return;
+      const s = ISLAND && ISLAND.shape,
+        at = s ? PG(s.cx, s.cy) : null,
+        frame = { LW, LH, FH },
+        cam = this.wallpaper || !at ? { z: 1, tx: 0, ty: 0 } : CameraLogic.home(frame, b, at[0], at[1]);
+      clearTimeout(this.kTimer);
+      this.kZoom = cam.z;
+      this.setCam(cam);
     }
     draw(t) {
       const c = this.canvas;

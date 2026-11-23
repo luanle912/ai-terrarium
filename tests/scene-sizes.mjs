@@ -138,18 +138,20 @@ export function skipFall(over) {
 
 if (!isMainThread && workerData?.framedScene) {
   const { framedScene: scene, doc } = workerData
-  // the scene canvas at k 2 (recordScene: a 2x screen, the canvas as wide as the frame)
+  // the scene canvas at its k (recordScene: a 2x screen, the canvas as wide as the frame: k 2 at zoom 1; the large
+  // island's home zooms in, GĐ4a Task 6, and k follows it): reach measures past the canvas, in logical px over k
+  let office = null
   const S = () => loadWeb('office-scene'),
-    R = reach({ get width() { return Math.round(S().LW * 2) }, get height() { return Math.round(S().LH * 2) } })
+    R = reach({ get width() { return office.canvas.width }, get height() { return office.canvas.height } })
   const afterLoad = () => {
     const { LayoutBuild } = loadWeb('layout-build')
     S().adopt(LayoutBuild.build(doc, { events: eventsAt(scene.at), own: true }).legacy)
   }
   skipFall(R.over)
   try {
-    const r = recordScene(scene, { afterLoad, tap: R.tap })
-    const over = Object.fromEntries(['left', 'top', 'right', 'bottom'].map(k => [k, R.over[k] / 2]))
-    parentPort.postMessage({ count: r.count, LW: S().LW, LH: S().LH, over, worst: R.over.worst })
+    const r = recordScene(scene, { afterLoad, tap: R.tap, each: (i, o) => (office = o) })
+    const over = Object.fromEntries(['left', 'top', 'right', 'bottom'].map(k => [k, R.over[k] / office.k]))
+    parentPort.postMessage({ count: r.count, LW: S().LW, LH: S().LH, k: office.k, over, worst: R.over.worst })
   } catch (e) {
     parentPort.postMessage({ threw: String((e && e.stack) || e) })
   }

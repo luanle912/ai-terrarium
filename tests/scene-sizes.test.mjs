@@ -28,7 +28,7 @@ test('renderScale stops at the kMax it is given; 4 when given none (as before)',
   assert.equal(CameraLogic.renderScale(200, 1, 1, 700, kl), 1)
 })
 
-test('the scene canvas follows the frame: m to l to m to s to l, at the same k, the camera home', async () => {
+test('the scene canvas follows the frame: m to l to m to s to l, the camera home, k with it', async () => {
   const docs = [LayoutDefault.blank('l'), null, LayoutDefault.blank('s'), town('l')]
   const [today, ...runs] = await followRun(docs)
   assert.deepEqual([today.w, today.h, today.k], [1104 * 2, 931 * 2, 2])
@@ -36,14 +36,19 @@ test('the scene canvas follows the frame: m to l to m to s to l, at the same k, 
     const size = docs[i] ? docs[i].size : 'm', f = F(size), at = `${i}: ${size}`
     assert.equal(r.size, size, at)
     assert.deepEqual([r.LW, r.LH, r.FH], [f.LW, f.LH, f.FH], at + ': the scene took the frame')
-    // the same k (2): only the frame changed, and the canvas is sized to it
-    assert.equal(r.k, 2, at)
-    assert.deepEqual([r.w, r.h], [Math.round(f.LW * 2), Math.round(f.LH * 2)], at + ': the canvas')
+    // the camera at home (GĐ4a Task 6, CameraLogic.home): the whole island at zoom 1 on m and s; on l zoomed to
+    // LW_l / LW_m (a tile as large as the medium one's), its pan the home's; kZoom with it at once
+    const hz = Math.max(1, f.LW / 1104)
+    if (hz === 1) assert.deepEqual(r.cam, { z: 1, tx: 0, ty: 0 }, at + ': the camera home')
+    else assert.ok(Math.abs(r.cam.z - hz) < 1e-12 && (r.cam.tx || r.cam.ty), at + ': ' + JSON.stringify(r.cam))
+    assert.equal(r.kZoom, r.cam.z, at)
+    // the same k (2) at zoom 1: only the frame changed, and the canvas is sized to it; on l k follows the home zoom
+    // (renderScale's half steps: 2.5)
+    assert.equal(r.k, hz === 1 ? 2 : CameraLogic.renderScale(f.LW, 2, hz, f.LW, LayoutFrame.kMax(f)), at)
+    if (hz !== 1) assert.equal(r.k, 2.5, at)
+    assert.deepEqual([r.w, r.h], [Math.round(f.LW * r.k), Math.round(f.LH * r.k)], at + ': the canvas')
     assert.equal(r.sized, 2, at + ': sized once (width, height)')
     assert.deepEqual(r.bake, [r.w, r.h], at + ': the island baked at the new frame')
-    // the camera at home (today's: the whole island at zoom 1; Task 6 makes it each size's), k worked out afresh
-    assert.deepEqual(r.cam, { z: 1, tx: 0, ty: 0 }, at + ': the camera home')
-    assert.equal(r.kZoom, 1, at)
     assert.equal(r.renders, 1, at + ': the page laid out again once')
     // the next frame sizes nothing and lays out nothing again
     assert.equal(r.again.sized, 0, at + ': the next frame')

@@ -6,6 +6,7 @@ import { ST, fmtK } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { EditUi } from './edit-ui.js';
 import { EditPanel } from './edit-panel.js';
+import { CameraLogic } from './camera-logic.js';
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
 const WALLPAPER_APP = {
   paddingTop: 0,
@@ -380,7 +381,7 @@ mixin(
           }),
           // The view is fitted to the island top (FH tall), not the whole scene: the deep underside may run off the
           // bottom. LW, LH and FH are the current frame's (live), so the wrapper is laid out again when the island's
-          // size changes (ClaudeOffice#followFrame re-renders at once).
+          // size changes (ClaudeOffice#followFrame writes the same style at once and re-renders).
           h(
             'div',
             {
@@ -391,9 +392,7 @@ mixin(
                 transformOrigin: '0 0',
                 touchAction: 'none',
                 userSelect: 'none',
-                width: 'min(100cqw, calc(100cqh * ' + LW + ' / ' + FH + '))',
-                aspectRatio: LW + ' / ' + LH,
-                marginTop: 'calc((100cqh - min(100cqw * ' + FH + ' / ' + LW + ', 100cqh)) / 2)',
+                ...CameraLogic.fitStyle(LW, LH, FH),
               },
             },
             h('canvas', {

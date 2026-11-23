@@ -231,6 +231,8 @@ Object.assign(ClaudeOffice.prototype, {
     if (Math.abs(r.x - target.x) + Math.abs(r.y - target.y) + Math.abs(r.w - target.w) < 0.5) w.oneR = target;
     sc.simAt = now;
     sc.frame(Math.min(0.05, simDt));
+    // (4: the medium frame's kMax, every hub island being the default today; once hub islands carry Builts of their own
+    // sizes, LayoutFrame.kMax(frame) of each, as ClaudeOffice#renderK)
     sc.lodK = Math.min(4, Math.max(0.5, (target.w * dpr) / LW));
     sc.lod = 'full';
     sc.state.sel = this.state.selIsland === sc.id ? this.state.sel : null;

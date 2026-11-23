@@ -159,6 +159,7 @@ mixin(
       const shift = e.shiftKey || e.metaKey || e.ctrlKey;
       this.buildDo({ type: 'down', tile: p.tile, id: p.id, shift, edge: p.edge, erase: !!e.altKey });
       this.buildPtr = e.pointerId;
+      this.buildSlideAt(e);
       try {
         this.stageEl.setPointerCapture(e.pointerId);
       } catch (_) {}
@@ -166,6 +167,7 @@ mixin(
     buildPointerMove(e) {
       if (!this.building || this.drag || this.pinchAt || this.buildHeld()) return;
       if (this.buildPtr == null && !this.onScene(e)) return;
+      this.buildSlideAt(e);
       this.buildDo({ type: 'move', ...this.buildPoint(e) });
     }
     buildPointerUp(e) {

@@ -50,8 +50,9 @@ export function runScene(Office, cv, clock, { agents, steps, dt, sleigh, fly, fa
   o.backCanvas = cv.back
   o.frontCanvas = cv.front
   o.stageEl = { clientWidth: stage.w, clientHeight: stage.h }
+  // (style.setProperty: the camera's --cam-inv, written when a larger island's home zooms in, GĐ4a Task 6)
   o.wrapEl = { offsetLeft: Math.round((stage.w - LW) / 2), offsetTop: stage.top, offsetWidth: LW, offsetHeight: LH,
-    style: {} }
+    style: { setProperty() {} } }
   Object.assign(o.state, { dataSource: 'sim', agentCount: agents })
   o.startSource()
   o.draw = o.drawSky = () => {}

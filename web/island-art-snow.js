@@ -145,6 +145,13 @@ function upperEdge(img, px, colour) {
   g.fillRect(0, 0, img.width, img.height);
   return s;
 }
+// The scratch let go (ClaudeOffice#followFrame, a new frame: another island's sprites, another size): grown again by
+// the next bake to what it needs, as on a page loaded with that island, so what a bake draws never depends on the
+// islands shown before it.
+export function dropSnowScratch() {
+  if (scratch) scratch.width = scratch.height = 0;
+  scratch = null;
+}
 export function snowOnTop(img, k, S, depth) {
   if (depth < 1 || !img.width || !img.height) return;
   const g = img.getContext('2d'),

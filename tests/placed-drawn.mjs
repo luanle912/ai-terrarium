@@ -114,8 +114,10 @@ if (!isMainThread && workerData?.placedAt) {
   // every canvas's calls, with who made them: the scene's, the island's bakes and their sprites
   const log = []
   globalThis.document.createElement = () => recordingCanvas(log)
-  // the scene canvas's calls past the frame (k 2)
-  const R = reach({ get width() { return Math.round(S.LW * 2) }, get height() { return Math.round(S.LH * 2) } })
+  // the scene canvas's calls past the frame (its k: 2 at zoom 1, the canvas as wide as the frame; the large island's
+  // home zooms in, GĐ4a Task 6, and k follows it)
+  let scn = null
+  const R = reach({ get width() { return scn.width }, get height() { return scn.height } })
   skipFall(R.over)
   const { LayoutBuild } = loadWeb('layout-build')
   const S = loadWeb('office-scene')
@@ -123,6 +125,7 @@ if (!isMainThread && workerData?.placedAt) {
   const events = eventsAt(at)
   // the painting calls of one picture of doc, by text (who moves aside: the animals and the people walk where the
   // items let them, so their calls are no item's), counted
+  let k = 2
   const draw = doc => {
     log.length = 0
     clock.set(startOf(at, 4))
@@ -131,8 +134,9 @@ if (!isMainThread && workerData?.placedAt) {
     R.over.reset()
     const cv = { scene: recordingCanvas(log, R.tap), back: recordingCanvas(), front: recordingCanvas() }
     cv.scene.clientWidth = S.LW
-    runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
-      flyNow: () => {} })
+    scn = cv.scene
+    k = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+      flyNow: () => {} }).k
     const out = new Map()
     for (const l of log)
       if (PAINTS.test(l) && !MOVERS.test(l)) out.set(l, (out.get(l) || 0) + 1)
@@ -145,7 +149,7 @@ if (!isMainThread && workerData?.placedAt) {
     added = docs.map(doc => {
       let n = 0
       for (const [k, v] of draw(doc)) if (v > (was.get(k) || 0)) n += v - (was.get(k) || 0)
-      over.push(Math.max(R.over.left, R.over.top, R.over.right, R.over.bottom) / 2)
+      over.push(Math.max(R.over.left, R.over.top, R.over.right, R.over.bottom) / k)
       return n
     })
   parentPort.postMessage({ added, over })
@@ -326,7 +330,9 @@ if (!isMainThread && workerData?.tallSize) {
   const { LayoutBuild } = loadWeb('layout-build'), { LayoutRules } = loadWeb('layout-rules')
   const { LayoutOps } = loadWeb('layout-ops'), { LayoutDefault } = loadWeb('layout-default')
   const S = loadWeb('office-scene'), Office = loadWeb('office').ClaudeOffice
-  const R = reach({ get width() { return Math.round(S.LW * 2) }, get height() { return Math.round(S.LH * 2) } })
+  // (the scene canvas at its k, as above)
+  let scn = null
+  const R = reach({ get width() { return scn.width }, get height() { return scn.height } })
   skipFall(R.over)
   const events = eventsAt(at),
     doc = LayoutOps.setCritters(LayoutDefault.blank(size), { dogs: 0, bears: 0, birds: false }),
@@ -354,10 +360,11 @@ if (!isMainThread && workerData?.tallSize) {
       R.over.reset()
       const cv = { scene: recordingCanvas(null, R.tap), back: recordingCanvas(), front: recordingCanvas() }
       cv.scene.clientWidth = S.LW
+      scn = cv.scene
       clock.set(startOf(at, 4))
-      runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
-        flyNow: () => {} })
-      ok.over = { left: R.over.left / 2, top: R.over.top / 2, right: R.over.right / 2, bottom: R.over.bottom / 2 }
+      const k = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+        flyNow: () => {} }).k
+      ok.over = { left: R.over.left / k, top: R.over.top / k, right: R.over.right / k, bottom: R.over.bottom / k }
       ok.worst = R.over.worst
       ok.frame = [S.LW, S.LH]
     }

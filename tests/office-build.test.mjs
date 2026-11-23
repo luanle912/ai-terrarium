@@ -15,6 +15,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { loadWeb } from './web.mjs'
 import { loadPage, recordingCanvas } from './scene-oplog.mjs'
 import { createRequire } from 'node:module'
+import v8 from 'node:v8'
 
 // ---- in the worker ----
 function fakeServer() {
@@ -549,6 +550,233 @@ async function runEvent() {
 }
 if (!isMainThread && workerData?.event) runEvent().then(r => parentPort.postMessage(r))
 
+// ---- GĐ4a Task 6: the camera by island size, and the edge-slide while dragging ----
+// A canvas that draws nothing and allocates nothing (every method one shared function).
+function quietCanvas() {
+  const noop = () => {}
+  const ctx = { fillStyle: '#000', strokeStyle: '#000', globalAlpha: 1, lineWidth: 1, font: '',
+    globalCompositeOperation: '', imageSmoothingEnabled: true, textAlign: 'start', textBaseline: 'alphabetic' }
+  for (const k of ['save', 'restore', 'scale', 'rotate', 'translate', 'transform', 'setTransform', 'resetTransform',
+    'beginPath', 'closePath', 'moveTo', 'lineTo', 'bezierCurveTo', 'quadraticCurveTo', 'arc', 'arcTo', 'ellipse',
+    'rect', 'roundRect', 'clip', 'setLineDash', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText',
+    'strokeText', 'drawImage', 'putImageData'])
+    ctx[k] = noop
+  const grad = { addColorStop: noop }
+  ctx.createLinearGradient = ctx.createRadialGradient = () => grad
+  ctx.getImageData = () => ({ width: 1, height: 1, data: new Uint8ClampedArray(4) })
+  ctx.measureText = () => ({ width: 6 })
+  const cv = { width: 0, height: 0, clientWidth: 0, clientHeight: 0, style: {}, getContext: () => ctx }
+  ctx.canvas = cv
+  return cv
+}
+// The page in node with a stage SW x SH whose wrapper is laid out, as a browser would, from the style written on it
+// (width, aspectRatio: the frame's LW, LH, FH; the bob's top; the camera's transform in its box on the screen).
+// React's commit after forceUpdate lands before the next frame, as on the page.
+async function runSlide() {
+  v8.setFlagsFromString('--no-turbo-inlining')
+  v8.setFlagsFromString('--no-maglev-inlining')
+  const { clockShim } = await import('../tools/cdp.mjs')
+  const clock = clockShim(globalThis, new Date('2026-07-20T12:00:00').getTime())
+  globalThis.requestAnimationFrame = f => setTimeout(() => f(0), 0)
+  globalThis.cancelAnimationFrame = id => clearTimeout(id)
+  loadPage()
+  const { ClaudeOffice } = loadWeb('office')
+  const { LayoutSync } = loadWeb('layout-sync')
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { CameraLogic } = loadWeb('camera-logic')
+  const { SkyRender } = loadWeb('sky-render')
+  const scene = loadWeb('office-scene')
+  const { town } = await import('../tools/fixtures/town-layout.js')
+  const tick = () => new Promise(r => setTimeout(r, 0))
+  const SW = 1600, SH = 900 // (height-bound: the wrapper's width follows the frame's LW / FH)
+  const page = (search = '') => {
+    globalThis.location.search = search
+    const o = new ClaudeOffice({})
+    o.setState = (p, cb) => {
+      Object.assign(o.state, typeof p === 'function' ? p(o.state, o.props) : p)
+      if (cb) cb()
+    }
+    const style = { setProperty(k, v) { this[k] = v }, ...CameraLogic.fitStyle(scene.LW, scene.LH, scene.FH) }
+    const lay = () => {
+      const [lw, lh] = style.aspectRatio.split(' / ').map(Number),
+        fh = Number(/ \/ (\d+)\)\)$/.exec(style.width)[1]),
+        cw = Math.min(SW, (SH * lw) / fh)
+      const oy = (SH - (cw * fh) / lw) / 2 + (parseFloat(style.top) || 0)
+      return { cw, h: (cw * lh) / lw, ox: (SW - cw) / 2, oy }
+    }
+    o.wrapEl = {
+      style, appendChild() {}, removeChild() {},
+      get offsetWidth() { return lay().cw }, get offsetHeight() { return lay().h },
+      get offsetLeft() { return lay().ox }, get offsetTop() { return lay().oy },
+      getBoundingClientRect() {
+        const l = lay(), c = o.cam
+        return { left: l.ox + c.tx, top: l.oy + c.ty, width: l.cw * c.z, height: l.h * c.z }
+      },
+    }
+    o.canvas = quietCanvas()
+    Object.defineProperty(o.canvas, 'clientWidth', { get: () => lay().cw })
+    o.backCanvas = quietCanvas()
+    o.frontCanvas = quietCanvas()
+    o.stageEl = { clientWidth: SW, clientHeight: SH, addEventListener() {}, removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() {} }
+    // React's render after forceUpdate commits the wrapper's style before the next frame (frames() below)
+    o.forced = 0
+    o.forceUpdate = () => (o.forced++, (o.commit = () => Object.assign(style,
+      CameraLogic.fitStyle(scene.LW, scene.LH, scene.FH))))
+    Object.assign(o.state, { dataSource: 'sim', agentCount: 0 })
+    o.localBoot = true
+    o.startSource()
+    return o
+  }
+  const o = page()
+  const srv = fakeServer()
+  const store = new Map()
+  LayoutSync.start(o, { adopt: scene.adopt, fetch: srv.fetch,
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } })
+  let ts = 1000
+  const frames = n => {
+    for (let i = 0; i < n; i++) {
+      if (o.commit) (o.commit(), (o.commit = null))
+      clock.tick(16)
+      o.frame((ts += 16))
+    }
+  }
+  frames(3)
+  const out = { m: { cam: { ...o.cam }, kZoom: o.kZoom, forced: o.forced } }
+  // ---- the large island arrives: one bake, the wrapper laid out on that frame, the camera home ----
+  let bakes = 0, builds = 0
+  const renderIsland = SkyRender.renderIsland
+  SkyRender.renderIsland = (...a) => (bakes++, renderIsland(...a))
+  srv.layout = town('l')
+  srv.rev = 1
+  LayoutSync.receive(o, { layoutRev: 1 }, '/api/layout')
+  for (let i = 0; i < 20 && scene.LW !== 1360; i++) await tick()
+  bakes = 0
+  frames(4)
+  const b = o.camBox(), sh = scene.ISLAND.shape, [lx, ly] = scene.PG(sh.cx, sh.cy)
+  const s = (o.cam.z * b.cw) / scene.LW
+  out.l = {
+    LW: scene.LW, bakes, forced: o.forced - out.m.forced, z: o.cam.z, kZoom: o.kZoom, k: o.k,
+    width: o.wrapEl.style.width, home: CameraLogic.home({ LW: scene.LW, LH: scene.LH, FH: scene.FH }, b, lx, ly),
+    cam: { ...o.cam }, mid: [b.ox + o.cam.tx + s * lx, b.oy + o.cam.ty + s * ly], stage: [SW, SH],
+    transform: o.wrapEl.style.transform,
+  }
+  // ---- the hub's round trip ends on the frame it left: the user's camera stays, on a wrapper mounted again ----
+  o.setCam(CameraLogic.panBy(o.cam, 40, -30, o.camBox()))
+  const kept = { ...o.cam }
+  o.hubPin(true)
+  o.hubPin(false)
+  const w0 = o.wrapEl, w2 = { ...w0, style: { ...w0.style } }
+  for (const k of ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop'])
+    Object.defineProperty(w2, k, Object.getOwnPropertyDescriptor(w0, k))
+  w2.style.transform = ''
+  o.setWrap(w2)
+  const onMount = w2.style.transform
+  frames(2)
+  out.hub = { kept, cam: { ...o.cam }, onMount, now: w2.style.transform }
+  o.setWrap(w0)
+  // ---- Build mode on the large island: an item dragged to the right edge and held there ----
+  const LB = LayoutBuild.build
+  LayoutBuild.build = (...a) => (builds++, LB(...a))
+  out.entered = await o.enterBuild()
+  o.onScene = () => true
+  const ev = (x, y) => ({ button: 0, pointerId: 9, isPrimary: true, clientX: x, clientY: y, target: o.canvas,
+    stopPropagation() {}, preventDefault() {} })
+  // a movable item near the middle of the view, pressed where the pick finds it
+  let press = null
+  for (const it of o.edit.built.items) {
+    if (it.it.fixed) continue
+    const r = o.wrapEl.getBoundingClientRect(), k = r.width / scene.LW,
+      [px, py] = scene.PG(it.it.x + 0.5, it.it.y + 0.5, 0), x = r.left + k * px, y = r.top + k * py
+    if (x < 400 || x > SW - 400 || y < 300 || y > SH - 300) continue
+    if (o.buildPoint(ev(x, y)).id === it.it.id) { press = { id: it.it.id, x, y }; break }
+  }
+  out.press = !!press
+  o.buildPointerDown(ev(press.x, press.y))
+  const edge = ev(SW - 4, press.y)
+  o.buildPointerMove(edge)
+  out.dragKind = o.edit.drag && o.edit.drag.kind
+  const cam0 = { ...o.cam }, to0 = { ...o.edit.drag.to }
+  builds = 0
+  let moved = 0, last = o.cam
+  const slide = o.buildSlide
+  o.buildSlide = function () { slide.call(this); if (this.cam !== last) (moved++, (last = this.cam)) }
+  frames(120)
+  o.buildSlide = slide
+  const under = o.buildPoint(edge).tile
+  out.drag = {
+    builds, moved, dx: o.cam.tx - cam0.tx, dy: o.cam.ty - cam0.ty, z: o.cam.z === cam0.z,
+    to0, to: { ...o.edit.drag.to }, under: { x: under.x, y: under.y, z: under.z },
+    shore: o.cam.tx === CameraLogic.panBy(o.cam, -12, 0, o.camBox()).tx,
+  }
+  // the slide's own allocations, frame after frame while it moves the camera: back to the home, held at the edge
+  const { Session } = await import('node:inspector/promises')
+  const profile = async (n, fn) => {
+    for (let i = 0; i < 20; i++) fn()
+    const ses = new Session()
+    ses.connect()
+    await ses.post('HeapProfiler.enable')
+    await ses.post('HeapProfiler.startSampling', { samplingInterval: 1, includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true })
+    for (let i = 0; i < n; i++) fn()
+    const { profile } = await ses.post('HeapProfiler.stopSampling')
+    ses.disconnect()
+    // (self: allocated in the slide's own code, office-build-pan.js and camera-logic.js; under: anything allocated
+    // while buildSlide runs, its callees' too; a boxed number, 16 bytes, is no object)
+    const OWN = /\/web\/(office-build-pan|camera-logic)\.js$/
+    const self = new Map(), where = new Map()
+    let under = 0
+    const walk = (nd, inSlide) => {
+      const f = nd.callFrame, here = inSlide || f.functionName === 'buildSlide'
+      if (here)
+        where.set(nd.id, OWN.test(f.url) ? `${f.functionName} ${f.url.split('/').pop()}:${f.lineNumber + 1}` : '')
+      for (const c of nd.children) walk(c, here)
+    }
+    walk(profile.head, false)
+    for (const { size, nodeId } of profile.samples) {
+      if (!where.has(nodeId) || size <= 16) continue
+      under++
+      const k = where.get(nodeId)
+      if (k) self.set(k, (self.get(k) || 0) + 1)
+    }
+    return { self: [...self], under }
+  }
+  o.setCam(CameraLogic.home({ LW: scene.LW, LH: scene.LH, FH: scene.FH }, o.camBox(), lx, ly))
+  let slid = 0
+  out.alloc = await profile(30, () => { const c = o.cam; o.buildSlide(); if (o.cam !== c) slid++ })
+  out.alloc.slid = slid
+  // let go: hovering at the edge with no button held slides nothing
+  o.buildPointerUp(edge)
+  o.buildPointerMove(ev(SW - 2, press.y))
+  const cam1 = o.cam
+  frames(120)
+  out.idle = { same: o.cam === cam1, drag: o.edit.drag }
+  out.idleAlloc = await profile(120, () => o.buildSlide())
+  // ---- back to the medium island: home is the whole island at zoom 1 ----
+  o.leaveBuild('cancel')
+  if (o.edit && o.edit.confirm) o.buildDo({ type: 'confirmYes' })
+  await tick()
+  o.setCam(CameraLogic.zoomAt(o.cam, 800, 700, 1.5, o.camBox()))
+  frames(2)
+  // (at zoom 1 k is the screen's own, not in half steps: a wrapper laid out a frame late would bake a second time)
+  bakes = 0
+  LayoutSync.use(o, null, 2)
+  frames(3)
+  out.back = { LW: scene.LW, cam: { ...o.cam }, kZoom: o.kZoom, transform: o.wrapEl.style.transform, bakes }
+  // ---- the wallpaper on the large island: zoom 1, the whole island ----
+  LayoutSync.use(o, town('l'), 3)
+  const wp = page('?wallpaper=1')
+  wp.frame((ts += 16))
+  wp.frame((ts += 16))
+  const kMax = loadWeb('layout-frame').LayoutFrame.kMax(scene)
+  out.wallpaper = { LW: scene.LW, cam: { ...wp.cam }, k: wp.k, kMax }
+  SkyRender.renderIsland = renderIsland
+  LayoutBuild.build = LB
+  clock.restore()
+  return out
+}
+if (!isMainThread && workerData?.slide) runSlide().then(r => parentPort.postMessage(r))
+
 function inWorker(data = { officeBuild: true }) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: data })
@@ -558,7 +786,60 @@ function inWorker(data = { officeBuild: true }) {
 }
 
 if (isMainThread) {
+  const slideRun = inWorker({ slide: true })
   const R = await inWorker()
+  test('GĐ4a: the camera by island size: medium as before; large: one bake, home zoom, the land middle centred',
+    async () => {
+    const S = await slideRun
+    assert.deepEqual(S.m, { cam: { z: 1, tx: 0, ty: 0 }, kZoom: 1, forced: 0 })
+    const L = S.l
+    assert.equal(L.LW, 1360)
+    assert.equal(L.bakes, 1, 'the size change bakes the island once (the wrapper laid out on that frame)')
+    assert.equal(L.forced, 1)
+    assert.equal(L.width, 'min(100cqw, calc(100cqh * 1360 / 1026))')
+    assert.ok(Math.abs(L.z - 1360 / 1104) < 1e-9, L.z)
+    assert.equal(L.kZoom, L.z, 'the canvas follows the home zoom at once')
+    assert.deepEqual(L.cam, L.home)
+    assert.ok(Math.abs(L.mid[0] - L.stage[0] / 2) < 1e-6 && Math.abs(L.mid[1] - L.stage[1] / 2) < 1e-6, L.mid.join())
+    assert.equal(L.transform, `translate(${L.cam.tx}px,${L.cam.ty}px) scale(${L.cam.z})`)
+  })
+  test('GĐ4a: back from the hub the camera the user left stays, on the wrapper mounted again', async () => {
+    const { hub } = await slideRun
+    assert.deepEqual(hub.cam, hub.kept)
+    const t = `translate(${hub.kept.tx}px,${hub.kept.ty}px) scale(${hub.kept.z})`
+    assert.equal(hub.onMount, t)
+    assert.equal(hub.now, t)
+  })
+  test('GĐ4a: an item held at the right edge for 120 frames slides the view, the ghost follows, no build',
+    async () => {
+    const S = await slideRun
+    assert.equal(S.entered, true)
+    assert.equal(S.press, true)
+    assert.equal(S.dragKind, 'move')
+    const D = S.drag
+    assert.equal(D.builds, 0)
+    assert.ok(D.moved > 5, `the camera moved on ${D.moved} frames`)
+    assert.ok(D.dx < -60 && D.dy === 0 && D.z, `slid ${D.dx}, ${D.dy}`)
+    assert.equal(D.shore, true, 'held long enough, the view reaches the shore and stops')
+    assert.notDeepEqual(D.to, D.to0, 'the ghost moved')
+    assert.deepEqual({ x: D.to.x, y: D.to.y }, { x: D.under.x, y: D.under.y },
+      'the ghost is on the cell under the pointer')
+  })
+  test('GĐ4a: the edge-slide allocates nothing of its own while it slides; let go, it slides nothing', async () => {
+    const S = await slideRun
+    assert.ok(S.alloc.slid >= 20, `slid on ${S.alloc.slid} of 30 frames`)
+    assert.deepEqual(S.alloc.self, [], 'no array, object or closure made by office-build-pan.js or camera-logic.js')
+    assert.equal(S.idle.same, true, 'no drag: the camera never moves')
+    assert.equal(S.idle.drag, null)
+    assert.deepEqual(S.idleAlloc, { self: [], under: 0 })
+  })
+  test('GĐ4a: back on the medium island the camera is home at zoom 1; the wallpaper never zooms', async () => {
+    const S = await slideRun
+    assert.deepEqual(S.back, { LW: 1104, cam: { z: 1, tx: 0, ty: 0 }, kZoom: 1, transform: '', bakes: 1 })
+    assert.equal(S.wallpaper.LW, 1360)
+    assert.deepEqual(S.wallpaper.cam, { z: 1, tx: 0, ty: 0 })
+    assert.ok(S.wallpaper.k <= S.wallpaper.kMax)
+  })
   test('Build mode: the island stands still, the sessions wait, people drawn at 35%', () => {
     assert.equal(R.entered, true)
     assert.equal(R.building, true)

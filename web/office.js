@@ -124,8 +124,11 @@ export class ClaudeOffice extends React.Component {
     this.setFront = el => {
       this.frontCanvas = el;
     };
+    // a wrapper mounted again (back from the world view) takes the camera the user left (it is not sent home)
     this.setWrap = el => {
       this.wrapEl = el;
+      const c = this.cam;
+      if (el && c && (c.z !== 1 || c.tx || c.ty)) this.camApply(el, c);
     };
     // Weather: this.wx is the SkyLogic transition state; snow (lawn cover) and flash (lightning) are 0..1.
     this.wx = {
@@ -573,6 +576,7 @@ export class ClaudeOffice extends React.Component {
     }
     if (!this.building) this.doneSweep(Date.now());
     this.env = this.envNow();
+    if (this.building) this.buildSlide(); // dragging at the view's edge slides it (web/office-build-pan.js)
     this.draw(ts / 1000);
     this.drawSky(ts / 1000);
     for (const a of this.agents) {
