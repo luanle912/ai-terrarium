@@ -6,8 +6,18 @@ Ngày: 2026-11-23 · Người đặt hàng: anh PO · Người viết: Claude
 > GĐ5) và anh PO đã review bản này nhiều lần. Trước khi làm: đọc lại toàn bộ, kiểm lại các dòng code được dẫn (code
 > sẽ đổi qua GĐ4b–GĐ5), rồi mới viết spec chính thức và plan.
 
-Bản trình bày đầy đủ (bảng, sơ đồ): artifact "Kiến trúc Hub GĐ6", bản 4,
-https://claude.ai/artifact/XduwSaYjd9tARYde8e9VvZ (riêng tư). File này là bản lưu trong repo, cùng nội dung.
+**Bộ tài liệu GĐ6 gồm ba file.** File này là phần bối cảnh: nghiên cứu, phương án đã loại, lý do. Yêu cầu và
+user story ở `2026-11-23-hub-gd6-requirements.md`; thiết kế hệ thống (kiến trúc, database, API, hạ tầng) ở
+`2026-11-23-hub-gd6-system-design.md`. **Khi lệch nhau thì hai file đó đúng**: chúng viết sau và đã sửa vài điểm của
+file này (hook của Claude và Codex không in gì; Windows không dùng named pipe; riêng tư là cờ của cả đảo; thứ tự
+hãng; máy thuộc về đảo; layout không được đệm lâu).
+
+**File này (bản 5).** Artifact "Kiến trúc Hub GĐ6" (https://claude.ai/artifact/XduwSaYjd9tARYde8e9VvZ,
+riêng tư) có sơ đồ và bảng đẹp hơn nhưng đang ở bản 4, chưa có các thay đổi của bản 5.
+
+Bản 5 (23/11, sau một lượt review nữa): thêm quyết định C1–C4; bỏ refresh token Google ở hub công khai; mật danh
+project không tới người xem; hook tự lọc; dữ liệu connector là không đáng tin; token máy lưu file 0600; thư mục cài
+cố định; plugin Claude Code vẫn là cách cài chế độ Local; một luồng SSE mỗi tab; thêm bước 6-0.
 
 Nguồn: hai lượt nghiên cứu (repo mã nguồn mở về agent đa hãng; realtime một server 1000 đảo), ba lượt review độc lập
 (đối chiếu code, đọc như kỹ sư lên plan, bảo mật). Code đối chiếu: `hub/` trên `main` (2.6.0) và nhánh
@@ -24,7 +34,11 @@ connector mỏng báo trạng thái agent. Agent đến từ nhiều hãng. Ch�
 |---|---|---|
 | Quy mô | Tới 1000 đảo online, **một server duy nhất** (RAM + SQLite) | anh PO |
 | Người dùng | Mở công khai, đăng nhập Google; web **bắt buộc đăng nhập** kể cả chỉ để xem | Q2 |
+| Quyền xem | Ai đã đăng nhập cũng xem được mọi đảo, không có đảo riêng tư. Chỉ có một vai trò đặc biệt là **admin**, quyết mọi việc (ẩn, xoá đảo, khoá tài khoản) | C1 |
 | Đảo | Một tài khoản, một đảo; agent của mọi máy cùng tài khoản về chung đảo | Q4 |
+| Có đảo khi nào | Đăng nhập Google lần đầu là có đảo ngay (layout mặc định), chưa cần nối máy | C4 |
+| Tên đảo | Tên mặc định lấy từ một kho 1000 tên sinh sẵn; chủ đảo đổi được; kiểm trùng và kiểm đúng định dạng. **Không có tên phòng**; tên project không bao giờ lên hub | C2 |
+| Hãng của agent | Agent mọi hãng trông giống nhau; người xem không biết agent thuộc hãng nào | C3 |
 | Agent | Agent chạy trên máy người dùng: Claude Code, Codex (ChatGPT), Gemini CLI, OpenCode… (không phải bản chat web) | anh PO |
 | Hai chế độ | Giữ chế độ **Local** đầy đủ cho người dùng mã nguồn mở chạy riêng; **Hub** là chế độ thứ hai | Q3 |
 | Tìm đảo | Danh sách có tìm kiếm, không bản đồ | Q1 |
@@ -72,13 +86,26 @@ connector mỏng báo trạng thái agent. Agent đến từ nhiều hãng. Ch�
 - Một chương trình: `terrarium connect` sang Hub, `terrarium disconnect` về Local. Lần đầu sang Hub thì hỏi có đưa
   layout local lên không.
 - Dùng chung: bộ dịch hook đa hãng (Local cũng được hưởng), bộ lọc riêng tư, module layout thuần trong `web/`.
+- **Cách cài:** dự án hôm nay là plugin của Claude Code (`.claude-plugin/`, `/plugin install`, server tự bật ở
+  `session.start`). Plugin vẫn là cách cài chế độ Local cho người dùng Claude. Gói npm dành cho chế độ Hub và cho
+  người chỉ dùng Codex hay Gemini. Hai đường cài dùng chung một bộ code; không chạy hai server cùng lúc (đã có cơ
+  chế "đã có server khác thì dùng luôn").
 - Hai nguồn layout không trộn: ở Hub, file local không dùng để vẽ hay sửa.
 
 ## 6. Connector
 
 - **Phát hành:** gói npm có scope (tên tạm `@terrarium/cli`; repo hiện không có `package.json`). Node, dùng lại bộ
   đọc transcript và publisher; sau có thể đóng gói thành file chạy độc lập.
-- **Hệ điều hành:** macOS (launchd, Keychain) → Windows → Linux (systemd user, file 0600).
+- **Thư mục cài cố định:** `npx` chỉ tải vào bộ nhớ tạm, nên `connect` chép connector và `terrarium-hook` vào
+  `~/.terrarium/bin/` (thư mục 0700) và ghi đường dẫn tuyệt đối của Node đang dùng. Hook và launchd trỏ vào đó. Cập
+  nhật = người dùng chạy lại `npx @terrarium/cli@<bản> connect`; đổi Node (nvm) thì `connect` lại. `terrarium doctor`
+  kiểm đường dẫn còn đúng không.
+- **Hệ điều hành:** macOS (launchd) → Windows (named pipe có ACL thay Unix socket) → Linux (systemd user).
+- **Token máy:** file quyền 0600 như hôm nay (`lib/terrarium-config.js`). Chưa dùng Keychain: connector không có thư
+  viện ngoài nên phải gọi lệnh `security`, dễ lộ token qua danh sách tiến trình và bật hộp thoại hỏi quyền khi chạy
+  nền. Keychain là cải tiến sau.
+- **Hub tự dựng:** connector nối được tới hub ở URL người dùng tự nhập (dự án mã nguồn mở, `docs/hub-setup.md`);
+  `connect` luôn hiện rõ URL hub trước khi ghép.
 - **Ghép máy:** dùng lại luồng mã thiết bị `hub/pairing.js`, bỏ phần 8 chỗ (`:71-76,200`, `:18`); tên đảo mặc định
   ngẫu nhiên thay cho "Đảo " + tên Google (`:74`).
 - **Cài hook:** hỏi đồng ý trước; cấp người dùng; sao lưu một lần, không ghi qua symlink, ghi nguyên tử, đánh dấu mục
@@ -86,7 +113,9 @@ connector mỏng báo trạng thái agent. Agent đến từ nhiều hãng. Ch�
   duyệt hook Codex thay người dùng.
 - **Hook:** mọi hãng dùng hook lệnh trỏ đường dẫn tuyệt đối `terrarium-hook` (Claude, Codex `async:true`), ghi vào
   Unix socket trong thư mục 0700, in hằng số (`{}` cho Gemini), luôn exit 0, không đọc câu trả lời. **Không dùng hook
-  HTTP của Claude** (thân câu trả lời được Claude đọc như lệnh). OpenCode: plugin JS cùng luật. Connector tắt thì
+  HTTP của Claude** (thân câu trả lời được Claude đọc như lệnh). **Hook tự lọc:** nó chỉ rút vài trường cần thiết
+  (tên sự kiện, id phiên, id agent, tên tool để đổi thành nhóm, `cwd`) rồi mới ghi vào socket; `tool_input`, prompt
+  và phần còn lại không rời khỏi tiến trình hook. OpenCode: plugin JS cùng luật. Connector tắt thì
   hook bỏ cuộc sau ~300 ms; bật lại thì đọc transcript để bù. Phải đo độ trễ mỗi hook.
 - **Dịch, lọc, gộp:** mỗi hãng một hàm thuần `translate(payload)`; tên tool thành nhóm cố định; ≤ 2 lần/giây mỗi đảo
   khi bận, nhịp tim 30 giây.
@@ -105,16 +134,22 @@ connector mỏng báo trạng thái agent. Agent đến từ nhiều hãng. Ch�
   toolKind?: "read" | "edit" | "shell" | "search" | "web" | "mcp" | "subagent" | "other",
   waitReason?: "permission" | "question" | "input",
   roomKey?: HMAC(accountSecret, repoId),   // repoId: git remote chuẩn hoá, không có thì tên thư mục
-  roomName?: "…",                          // chỉ khi người dùng cho phép project đó hiện tên
-  model?: "opus" | "sonnet" | "gpt-5" | …, // danh sách cho phép
   seq, ts, source: "hook" | "transcript"
 }
 ```
 
 - Gói gửi: `{v, seq, agents: [...]}`. Không prompt, tham số tool, đường dẫn, email (bỏ `user_email` của Cursor).
+  **Không có tên project và không có tên model** ở bất kỳ mức nào (C2, C3); hai mức `kin`/`co-ban` hôm nay gộp làm
+  một. `repoId` tính từ repo gốc, nên phiên chạy trong git worktree hay thư mục con vẫn về đúng một phòng.
+- `vendor` chỉ dùng ở hub để thống kê và gỡ lỗi (bảng `devices`); **không gửi cho người xem**, agent mọi hãng vẽ
+  giống nhau (C3).
+- **Phòng không có tên (C2):** hub không biết tên project và không đặt tên cho phòng. `roomKey` chỉ dùng để xếp các
+  agent cùng project ngồi cùng một khu, theo luật tự động hôm nay (khu project đó đang chiếm đa số, rồi khu chưa ai
+  ngồi, rồi bất kỳ). Biển khu giữ nhãn chữ cái trung tính A, B, C… như hub hôm nay (`hub/world.js`, `roomLabel`).
+  Người xem **không bao giờ nhận `roomKey`**. Hệ quả: ở chế độ Hub không có tính năng "gán khu cho project" trong
+  editor; tính năng đó chỉ còn ở chế độ Local.
 - Ánh xạ sang `STATUSES` trang đang vẽ (`hub/validate.js:7`): `waiting_human+permission` → `permission`, còn lại →
-  `waiting`. Mức chia sẻ: `kin` chỉ `roomKey`; `co-ban` thêm `roomName` cho project được phép; `private` chỉ số agent
-  bận.
+  `waiting`.
 
 ### Độ tin cậy theo hãng
 
@@ -132,25 +167,44 @@ Thứ tự: Claude → Codex → Gemini → OpenCode; Cursor sau khi xác nhận
 
 - **Ingest** `POST /api/agents`: token máy tra SHA-256 trong SQLite (`hub/publish.js:253`) + đệm RAM; gộp theo đảo;
   429 + `Retry-After`, không xếp hàng; trạng thái sống không ghi SQLite. Không giữ `/api/publish` cũ (Q9).
+- **Dữ liệu từ connector là không đáng tin:** ai cũng sửa được connector. Hub dựng lại từng agent từ trường cho phép,
+  kiểm enum, giữ trần số agent mỗi đảo (hôm nay 32, `hub/validate.js:9`), số `roomKey` mỗi đảo và số máy mỗi tài khoản.
+  Danh sách không sắp theo số agent bận (dễ gian lận thành bảng xếp hạng).
+- **Tài khoản và đảo (C4):** đăng nhập Google lần đầu là tạo đảo ngay với layout mặc định và một tên lấy từ kho tên;
+  nối máy là bước sau. Đủ trần (`HUB_MAX_ISLANDS`, mặc định 1000) thì vào danh sách chờ, vẫn xem được đảo người khác.
+- **Tên đảo (C2):** kho 1000 tên sinh sẵn, mỗi đảo một tên không trùng; chủ đổi được, kiểm định dạng (độ dài, bộ ký
+  tự, không ký tự điều khiển), kiểm trùng không phân biệt hoa thường và dấu, có danh sách từ cấm. Tên cũ được trả về
+  kho khi đổi hoặc khi đảo bị xoá.
+- **Admin (C1):** email trong `HUB_OWNER_EMAILS` như hôm nay (vai trò tính lại mỗi request). Admin ẩn, đổi tên, xoá
+  đảo, khoá tài khoản, xem báo cáo. Không có vai trò nào khác và không có đảo riêng tư.
 - **World RAM:** mỗi đảo `{name, busy, online, rev, agents[]}`, ~6 MB cho 30k agent.
 - **Layout:** `PUT /api/islands/me/layout`, so-và-ghi theo `rev`, draft, khoá tab 60 s (chuyển từ
   `lib/layout-store.js`); `null` = theo mặc định. Kiểm bằng `layout-schema/migrate/rules` trong worker có giới hạn tài
   nguyên, hàng đợi, hạn mức theo người. Dựng lại layout từ trường đã biết (`layout-schema.js` giữ khoá lạ, dòng 5–6);
   chữ tự do chỉ: tên đảo, nhãn khu, biển tên.
-- **Tìm kiếm:** theo tên đảo trên danh sách RAM; lọc online; sắp theo số agent bận.
-- **Auth:** Google `openid email profile`, `HUB_ALLOWED_DOMAINS=*` (`hub/auth.js:205`). **Giữ refresh token**: bỏ đi
-  thì máy bị từ chối sau 24 h (`publish.js:258`) và phiên xem giới hạn 24 h (`auth.js:122,173`).
-- **Kiểm duyệt:** báo cáo, owner ẩn đảo, audit có hạn lưu; chỉ kiểm chữ.
-- **Đảo không hoạt động:** đề xuất 90 ngày không máy gửi và chủ không đăng nhập thì cất, trả chỗ cho danh sách chờ.
+- **Khu trong layout:** `zones[].project` hôm nay chứa tên project thật; layout trên hub không có trường này. Khi đưa
+  layout local lên hub, connector bỏ phần gán project của các khu.
+- **Tìm kiếm:** làm ngay trên trình duyệt (nó đã có cả danh sách); lọc online; sắp theo online rồi mới hoạt động.
+- **Auth:** Google `openid email profile`, `HUB_ALLOWED_DOMAINS=*` (`hub/auth.js:205`). **Hub công khai không xin và
+  không lưu refresh token Google** (nó chỉ để cắt quyền người rời Workspace): bỏ `access_type=offline`, hub tự quản
+  phiên (30 ngày, trượt), token máy có hạn riêng (60 ngày không dùng). Phải sửa các luật 24 giờ gắn với refresh token
+  (`publish.js:258`, `auth.js:122,173`, `google-check.js`). Hub tự dựng giới hạn theo tên miền vẫn dùng cơ chế cũ.
+- **Kiểm duyệt:** người dùng báo cáo, admin xử lý; audit có hạn lưu; chỉ kiểm chữ (tên đảo, biển tên).
+- **Đảo không hoạt động:** 60 ngày không máy nào gửi và chủ không đăng nhập thì đảo bị gỡ (xoá đảo, layout và máy đã
+  ghép; tên đảo về kho; chỗ trả cho danh sách chờ). Tài khoản vẫn còn: chủ đăng nhập lại thì nhận một đảo mặc định
+  mới nếu còn chỗ. Trước khi gỡ 7 ngày, trang hub hiện thông báo cho chủ nếu họ đăng nhập.
 - **Sao lưu:** `VACUUM INTO` hằng đêm, mã hoá, chép ra ngoài; hoặc Litestream.
 
 ### Kênh realtime
 
 | Kênh | Nội dung | Nhịp | Cỡ |
 |---|---|---|---|
-| `world` (SSE) | `{id, name, busy, online, rev}`: trọn khi kết nối, sau đó phần thay đổi; **bỏ `viewers`** (hôm nay mỗi người vào/ra kích một lần phát cho tất cả, `publish.js:103-104`) | ≤ 1 / 2–5 s | ~40 KB đầu, < 1 KB sau |
-| `island:X` (SSE) | trạng thái đầy đủ khi đăng ký, sau đó agent thay đổi | ≤ 2/s | 1–2 KB, 0,3–0,5 KB |
+| `world` | `{id, name, busy, online, rev}`: trọn khi kết nối, sau đó phần thay đổi; **bỏ `viewers`** (hôm nay mỗi người vào/ra kích một lần phát cho tất cả, `publish.js:103-104`) | ≤ 1 / 2–5 s | ~40 KB đầu, < 1 KB sau |
+| `island:X` | trạng thái đầy đủ khi đăng ký, sau đó agent thay đổi | ≤ 2/s | 1–2 KB, 0,3–0,5 KB |
 | Layout (HTTP) | `GET /api/islands/:id/layout?rev=`, bất biến, gzip, ETag, cần đăng nhập | khi rev đổi | ~14 KB, ≤ 256 KB |
+
+**Một luồng SSE mỗi tab** mang cả hai loại khung; đổi đảo đang xem bằng `POST /api/watch`, không mở luồng thứ hai.
+Khung `island:X` chứa nhãn chữ cái của khu, không chứa `roomKey` hay `vendor`.
 
 Giữ: ping 25 s, `X-Accel-Buffering: no`, `retry` ngẫu nhiên. Đổi: bộ đệm luồng 1 MB → 256 KB; giới hạn luồng 5/người
 và 300 tổng (`hub/server.js:36`) → ~4/IP, 5/tài khoản, 5000 tổng.
@@ -175,9 +229,10 @@ và 300 tổng (`hub/server.js:36`) → ~4/IP, 5/tài khoản, 5000 tổng.
 
 | Bảng | Cột chính |
 |---|---|
-| `users` | id, google_sub, email, name, account_secret_enc, refresh_enc, created_at, banned |
-| `islands` | id, owner_id (duy nhất), name, color, visibility, hidden_by, last_active, archived_at |
-| `devices` | id, island_id, token_sha256, os, connector_ver, vendors, last_at, expires_at |
+| `users` | id, google_sub, email, name, account_secret_enc, created_at, banned |
+| `islands` | id, owner_id (duy nhất), name (duy nhất), color, hidden_by, last_active |
+| `names` | name, taken_by (kho tên đảo) |
+| `devices` | id, island_id, token_sha256, view_token_sha256, os, connector_ver, vendors, last_at, expires_at |
 | `layouts` | island_id, rev, json (NULL = mặc định), prev_json, draft_json, draft_tab, updated_at |
 | `reports` | id, island_id, reporter_id, reason, at, resolved |
 | `waitlist` | user_id, at |
@@ -201,31 +256,36 @@ chỉ là nghe sự kiện vòng đời. Payload thô lọc trong bộ nhớ r�
 Mối đe doạ xếp hạng: (1) câu trả lời hook điều khiển agent, nghiêm trọng; (2) chuỗi cung ứng npm, nghiêm trọng;
 (3) lộ bí mật trong payload/transcript, cao; (4) API local không xác thực (`server.js:189-193`, Origin rỗng lọt qua
 `:115`, cổng 4317 cố định), cao, cả hai chế độ; (5) lừa duyệt mã ghép máy (`pairing.js:152-159`), cao vừa;
-(6) XSS do CSP cho phép cả cdnjs (`hub/csp.js:23`), cao vừa; (7) database hub bị đánh cắp lộ chìa khoá mật danh, vừa;
-(8) phân quyền nhiều người dùng (`publish.js:145,327-329`), vừa; (9) token máy không hết hạn (`hub/db.js:20-22`),
+(6) XSS do CSP cho phép cả cdnjs (`hub/csp.js:23`), cao vừa; (7) database hub bị đánh cắp lộ email và chìa khoá mật danh (không còn refresh token Google), vừa;
+(8) phân quyền: mọi người xem được mọi đảo là chủ ý (C1), nhưng ghi và quản trị phải kiểm chủ đảo hoặc admin, vừa; (9) token máy không hết hạn (`hub/db.js:20-22`),
 vừa; (10) DoS: 300 luồng, `hub/limits.js:14` xoá sạch khi đầy, không timeout, vừa; (11) Cloudflare cache/chèn
 script/log URL, vừa; (12) xoá tài khoản chưa đủ (`hub/accounts.js:78-83`), thấp vừa.
 
 Code hiện tại đã tốt: token băm, cookie `__Host-` + `SameSite=Lax`, CSRF Origin + token (`hub/auth.js:130-132`),
 PKCE/nonce/state, chặn DNS rebinding ở server local (`server.js:102-106`).
 
-### 15 luật bắt buộc (mỗi luật có test)
+### 16 luật bắt buộc (mỗi luật có test)
 
 1. Đầu ra hook là hằng số; không gì từ mạng/connector lọt vào; luôn exit 0; không hook HTTP.
 2. Lệnh hook là đường dẫn tuyệt đối tới file người khác không ghi được; không `npx`, không ra mạng.
-3. Không đọc file đăng nhập/keychain của agent; payload thô không ghi đĩa, log hay gửi; test bí mật mồi trong CI.
+3. Không đọc file đăng nhập/keychain của agent; payload thô không ghi đĩa, log hay gửi, và không rời tiến trình hook;
+   test bí mật mồi trong CI.
 4. Chỉ dạng v1 trong danh sách cho phép rời máy; trường lạ bỏ trên máy; hub cũng bỏ qua.
 5. Connector không tự cập nhật, không script cài đặt, không phụ thuộc; phát hành có provenance và 2FA.
 6. Hub không gửi nội dung chạy được, URL ngoài origin, hay cấu hình connector thực thi.
 7. API local đòi bí mật riêng mỗi lần cài, Host loopback và Origin chính xác cho mọi request, cả hai chế độ.
-8. Token máy chỉ quyền gửi trạng thái; Keychain hoặc file 0600; hết hạn sau 90 ngày không dùng; thu hồi ở `/me`.
+8. Token máy chỉ quyền gửi trạng thái; lưu file 0600; hết hạn sau 60 ngày không dùng; thu hồi ở `/me`. Token chỉ-xem
+   cho hình nền là token riêng, chỉ đọc được đảo của chính chủ.
 9. Trang duyệt ghép máy hiện IP/quốc gia và tuổi yêu cầu; không điền sẵn mã từ link ngoài.
-10. Mọi endpoint theo đảo kiểm quyền ở server cho từng request, có test; không trả dữ liệu đảo khi chưa đăng nhập.
+10. Không endpoint nào trả dữ liệu đảo khi chưa đăng nhập. Mọi endpoint ghi kiểm "là chủ đảo hoặc admin" ở server cho
+    từng request, có test cho từng endpoint.
 11. CSP hub: script chỉ `'self'` + hash; Trusted Types; chữ người dùng qua `textContent`.
 12. Giới hạn theo tài khoản và IP, không xoá toàn bộ; đặt timeout server; hub chỉ nghe loopback.
 13. `HUB_SECRET_KEY` không nằm trong bản sao lưu; bản sao lưu mã hoá, hết hạn trong 30 ngày.
 14. Không token, cookie, mã hay query string trong log ở hub, connector, Cloudflare.
 15. Xoá tài khoản thì mọi dòng biến mất trong 30 ngày, kể cả bản sao lưu.
+16. Hub coi mọi gói từ connector là không đáng tin: dựng lại từ trường cho phép, có trần số agent, `roomKey` và máy.
+    `roomKey` và `vendor` không bao giờ tới trình duyệt người xem.
 
 Trước khi mở công khai: nhờ người ngoài pentest có giới hạn.
 
@@ -233,14 +293,16 @@ Trước khi mở công khai: nhờ người ngoài pentest có giới hạn.
 
 | Bước | Phạm vi | Cỡ | Xong khi |
 |---|---|---|---|
-| 6a Nền hub | schema mới, module dữ liệu, kênh `world` delta + `island:X`, bỏ 8 chỗ, mở công khai, danh sách chờ, tên ngẫu nhiên, danh sách có tìm kiếm, sửa điểm yếu bảo mật, thử tải xuyên tunnel | L | đạt ngân sách năng lực; luật bảo mật phía hub có test |
+| 6-0 Hook đa hãng cho Local | bộ dịch và `terrarium-hook` cho Claude → Codex → Gemini → OpenCode, chạy trong chế độ Local (plugin và gói npm), thư mục cài cố định, bí mật cho API local; không cần hub | L | agent Codex và Gemini hiện trên trang local; test bí mật mồi xanh; tắt server không làm chậm agent |
+| 6a Nền hub | schema mới, module dữ liệu, kênh `world` delta + `island:X`, bỏ 8 chỗ, mở công khai không refresh token, có đảo khi đăng nhập, kho tên, admin, danh sách chờ, danh sách có tìm kiếm, sửa điểm yếu bảo mật, thử tải xuyên tunnel | L | đạt ngân sách năng lực; luật bảo mật phía hub có test |
 | 6b Layout trên hub | bảng layout, editor dùng chung, bộ lọc trường, `withBuilt` theo đảo, sửa bộ nhớ dùng chung | L | Xong trên hub thì người khác thấy trong vài giây; Local không đổi |
-| 6c Connector macOS | gói npm, hai chế độ, launchd, Keychain, sự kiện v1, hook Claude → Codex → Gemini → OpenCode, đưa layout local lên, trang chỉ-xem cho hình nền | L | một Mac chạy Claude + Codex hiện đúng; tắt connector không làm chậm agent; test bí mật mồi xanh |
-| 6d Mở công khai | kiểm duyệt chữ, chính sách riêng tư (có câu về mật danh), OAuth production, i18n 7 ngôn ngữ, cất đảo cũ, sao lưu/khôi phục, `/metrics`, pentest | M | diễn tập khôi phục một lần; pentest không còn lỗi nghiêm trọng |
+| 6c Connector macOS | chế độ Hub trên nền 6-0: ghép máy, launchd, sự kiện v1 lên hub, đưa layout local lên, trang chỉ-xem cho hình nền | M | một Mac chạy Claude + Codex hiện đúng trên đảo ở hub; `disconnect` về Local sạch |
+| 6d Mở công khai | kiểm duyệt chữ, chính sách riêng tư (có câu về mật danh), OAuth production, i18n 7 ngôn ngữ, gỡ đảo không hoạt động, sao lưu/khôi phục, `/metrics`, pentest | M | diễn tập khôi phục một lần; pentest không còn lỗi nghiêm trọng |
 | 6e Windows | chạy nền, nơi lưu token, đường dẫn hook | M | như 6c trên Windows |
 | 6f Linux | systemd user, 0600 hoặc Secret Service | S | như 6c trên Linux |
 
-6a và 6c gần như độc lập, làm song song được.
+6-0 không phụ thuộc hub và thử trước phần rủi ro nhất (hook nằm trong đường đi của agent). 6a làm song song với 6-0
+được; 6c cần cả hai.
 
 ## 13. Rủi ro
 
@@ -258,5 +320,7 @@ không tự duyệt hook), Colyseus (MIT, chỉ ý tưởng), WorkAdventure (AGP
 
 1. Kiểm lại mọi dòng code được dẫn: GĐ4b–GĐ5 sẽ đổi `web/` và có thể đổi `hub/`.
 2. Kiểm lại hook của từng hãng theo tài liệu mới nhất (Codex, Gemini đổi nhanh).
-3. Anh PO review lại các quyết định ở mục 2, nhất là Q10 (mật danh) và Q3 (hai chế độ).
-4. Viết spec chính thức thay cho bản nháp này, rồi plan cho 6a và 6c.
+3. Anh PO review lại các quyết định ở mục 2, nhất là Q10 (mật danh), Q3 (hai chế độ) và C1 (mọi người xem mọi đảo).
+4. Các con số anh PO đã chốt (23/11): phiên đăng nhập 30 ngày, token máy hết hạn sau 60 ngày không dùng, gỡ đảo sau
+   60 ngày không hoạt động. Còn phải chốt: định dạng tên đảo.
+5. Viết spec chính thức thay cho bản nháp này, rồi plan cho 6-0 và 6a.
