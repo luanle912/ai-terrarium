@@ -182,19 +182,31 @@ process.stdout.write(String(performance.now() - t0))
 // The limit grows with the land (the controller's ruling on Task 4, GĐ4a Task 7): 70 ms on the medium island, 110 on
 // the large one (70 x its area over the medium one's, about 1.59), as tests/town-layout.test.mjs's.
 const COLD_L = 110
-test("build(blank('l')) cold, its land made too, under 110 ms; with prev under 20 ms", () => {
+test("build(blank('l')) cold, its land made too, under 110 ms", t => {
   const doc = JSON.stringify(LayoutDefault.blank('l')),
     web = new URL('../web/', import.meta.url).pathname
   const cold = []
   while (cold.length < 10 && !(Math.min(...cold) <= COLD_L))
     cold.push(Number(execFileSync(process.execPath, ['-e', COLD, doc, web])))
-  assert.ok(Math.min(...cold) <= COLD_L, `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms`)
+  const said = `cold: ${cold.map(v => v.toFixed(1)).join(', ')} ms`
+  t.diagnostic(said)
+  assert.ok(Math.min(...cold) <= COLD_L, said)
+})
+// With prev (the review's M3, GĐ4a Task 7): the suite runs its files side by side, so a batch can read a loaded
+// moment; more warm-up and up to six batches of nine (the lowest batch under the limit passes, as the cold gates read
+// the lowest process). Code really slower than 20 ms is slower in every batch and still fails.
+test("build(blank('l')) with prev under 20 ms (median of nine, up to six batches)", t => {
   const d = LayoutDefault.blank('l')
   let B = LayoutBuild.build(d, { own: true })
-  const r = steady(() => {
-    const t0 = performance.now()
-    B = LayoutBuild.build(d, { own: true, prev: B })
-    return performance.now() - t0
-  }, 20)
+  const r = steady(
+    () => {
+      const t0 = performance.now()
+      B = LayoutBuild.build(d, { own: true, prev: B })
+      return performance.now() - t0
+    },
+    20,
+    { warm: 4, batches: 6 },
+  )
+  t.diagnostic('with prev: ' + r.said)
   assert.ok(r.ok, 'with prev: ' + r.said)
 })

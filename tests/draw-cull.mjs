@@ -136,12 +136,14 @@ function boxTap(who = false) {
 }
 
 // ---- in a worker ----
-// The stage and the island wrapper as the page lays them out, and the camera put where the test says as the frame
+// The stage and the island wrapper as the page lays them out (stage.pad: the builder's panel's padding), and the camera put where the test says as the frame
 // goes home (its first draw), its zoom the render's too.
 function placeOf(o, stage, cam) {
   if (stage) {
     const { LW, LH } = loadWeb('office-scene')
     o.stageEl = { clientWidth: stage.w, clientHeight: stage.h }
+    // (the builder's panel: the stage's padding on the right, camBox's stagePad)
+    if (stage.pad) o.stagePad = stage.pad
     o.wrapEl = {
       offsetLeft: stage.left,
       offsetTop: stage.top,

@@ -1,7 +1,8 @@
 // DrawCull (GĐ4a Task 7): what of the frame lies off the view is not drawn. The view is the part of the scene's frame
 // the stage shows through the camera (CameraLogic: the wrapper at (ox, oy), translate(tx, ty) scale(z) from its
-// top-left), in frame px, widened by PAD; null when the whole frame is seen across (zoom 1, the builder's panel over
-// none of it: the medium island today, nothing culled, the frame's calls as before). A node of the draw graph is
+// top-left), over the whole stage (the builder's panel does not count: the island shows beside and below it), in
+// frame px, widened by PAD; null when the whole frame is seen across at zoom 1 (the medium island today, nothing
+// culled, the frame's calls as before). A node of the draw graph is
 // skipped when its box (frame px, worked out once per Built and bake: boxes) misses the view; an actor (a person, a
 // dog, a sleeper) when the box round its foot does. Nothing here allocates per frame: view() fills the caller's
 // buffer, the camera's box is one object reused.
@@ -11,7 +12,8 @@
 //       and ACTOR_HALF; f = { OX, OY, TW, TH, lift, wall }. A node with no rectangle (loose, flat): never culled
 //   grow(box, i, x0, y0, x1, y1)  node i's box takes in that rectangle too (a sprite, a tree)
 //   always(box, i)          node i is never culled
-//   view(office, LW, out)   the view this frame into out (Float64Array(4)), or null
+//   view(office, LW, out)   the view this frame into out (Float64Array(4)), or null: the whole stage, the builder's
+//       panel over it or not
 //   sees(v, box, i)         node i's box meets the view
 //   actor(v, sx, sy, up)    an actor whose foot is at (sx, sy), up px tall, meets the view
 //   cells(v, f, out)        the cells the view v can show, as their columns x − y and rows x + y, [c0, c1, r0, r1]
@@ -134,7 +136,9 @@ function view(office, LW, out) {
   const s = LW / b.cw / cam.z,
     top = b.oy + (office.wrapTop || 0),
     x0 = (-b.ox - cam.tx) * s,
-    x1 = (b.stageW - b.ox - cam.tx) * s;
+    // (the whole stage: the builder's panel, camBox's stagePad, is set in from the stage's edge and only as tall as
+    // what it holds, so the island shows beside and below it; camBox leaves it out for the camera's clamp only)
+    x1 = (b.stageW + (office.stagePad || 0) - b.ox - cam.tx) * s;
   if (cam.z <= 1 + 1e-6 && x0 <= 0 && x1 >= LW) return null;
   out[0] = x0 - PAD;
   out[1] = (-top - cam.ty) * s - PAD;

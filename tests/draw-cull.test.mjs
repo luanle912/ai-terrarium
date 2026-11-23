@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import { loadWeb } from './web.mjs'
 import { PAGE, allocFrames, cullFrame, diff } from './draw-cull.mjs'
 import { loadPage } from './scene-oplog.mjs'
+import { PAD } from '../web/draw-cull.js'
 
 const { town } = await import('../tools/fixtures/town-layout.js')
 const { heavy } = await import('../tools/fixtures/heavy-layout.js')
@@ -84,6 +85,40 @@ test('(b) town(l): nothing that meets the view is left out', async t => {
     assert.deepEqual(b.slice(2, 6), b.slice(6, 10), `${name}: the blit copies one to one`)
     assert.ok(b[2] <= Math.max(0, v[0]) && b[3] <= Math.max(0, v[1]), `${name}: the blit starts at the view`)
     assert.ok(b[2] + b[4] >= Math.min(b[0], v[2]) && b[3] + b[5] >= Math.min(b[1], v[3]), `${name}: covers it`)
+    t.diagnostic(`${name}: ${culled.culled} of ${culled.nodes} nodes left out, calls ${whole.calls.length} -> ` +
+      `${culled.calls.length}`)
+  }
+})
+
+// C1 (Task 7 review): the builder's panel (the stage's padding, camBox's stagePad) is set in from the stage's edge and
+// only as tall as what it holds, so the island shows beside and below it: the view is the whole stage. At zoom 2 on
+// the large island's east side with the panel's padding set, nothing whose box meets the whole stage is left out.
+test('(b2) the builder panel: the island under and beside it is still drawn', async t => {
+  const doc = town('l'),
+    stage = { ...PAGE, pad: 380 }
+  for (const [at, cam] of [
+    ['2026-12-20T21:00:00', corner(2, 1, 0, L)],
+    ['2026-07-20T12:00:00', corner(2, 1, 1, L)],
+    ['2026-07-20T12:00:00', corner(HOME, 1, 0.5, L)],
+  ]) {
+    const [whole, culled] = await Promise.all([
+      cullFrame({ doc, at, agents: 16, cam, stage, off: true }),
+      cullFrame({ doc, at, agents: 16, cam, stage }),
+    ])
+    const name = `${at.slice(5, 13)} z ${cam.z.toFixed(2)}`,
+      s = L.LW / PAGE.cw / cam.z,
+      // the whole stage in frame px, widened as the view is (diff takes PAD off again)
+      full = [
+        (-PAGE.left - cam.tx) * s - PAD,
+        (-PAGE.top - cam.ty) * s - PAD,
+        (PAGE.w - PAGE.left - cam.tx) * s + PAD,
+        (PAGE.h - PAGE.top - cam.ty) * s + PAD,
+      ]
+    assert.ok(culled.view, name)
+    assert.ok(culled.view[2] >= full[2] - 1e-6, `${name}: the view reaches the stage's right edge, under the panel`)
+    const d = diff(whole.calls, culled.calls, full, culled.k),
+      missing = d.missing.filter(m => !WHOLE_BLIT.test(m[0]))
+    assert.deepEqual(missing.map(m => m[0].slice(0, 120)), [], `${name}: nothing on the stage left out`)
     t.diagnostic(`${name}: ${culled.culled} of ${culled.nodes} nodes left out, calls ${whole.calls.length} -> ` +
       `${culled.calls.length}`)
   }
