@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"楼梯须从地板南侧或东侧向外下行",
 "rules.stairs.edge":"楼梯上方须是抬高地板的边缘（无墙或有门）",
 "build.keys.shiftClick":"Shift + 点击",
-"build.keys.altDrag":"Alt + 拖动"
+"build.keys.altDrag":"Alt + 拖动",
+"build.toolHint.pan":"拖动以移动画面",
+"build.toolHint.select":"点击选中，拖动移动；在地面拖动框选",
+"build.toolHint.floor":"拖动铺地板（Alt：擦除）；指向建筑查看",
+"build.toolHint.path":"拖动铺小路（Alt：擦除）",
+"build.toolHint.cover":"拖动种花（Alt：擦除）",
+"build.toolHint.wall":"沿格子边拖动建墙（Alt：擦除）",
+"build.toolHint.zone":"点击有桌子的区域分配项目"
 };

@@ -18,6 +18,7 @@ import { Catalog } from './catalog.js';
 import { Light } from './light.js';
 import { FLOOR_Z, P, lerpHex } from './office-scene.js';
 import { ALONG_X, ALONG_Y, aisleOf, drawWord, fill, lightOf, matOf, memo, shadeOf, wordOf } from './shell-art.js';
+import { ShellCut } from './shell-paint-cut.js';
 
 // What the floor's paint may reach past its box (its pixels' edges), in cells.
 const N = 0.25;
@@ -42,7 +43,8 @@ const edgeOf = at => {
 
 // ---- the plan ----
 export function floorPlan(built) {
-  const { shell, grid } = built;
+  const { shell, grid } = built,
+    cut = ShellCut.frontEdges(built);
   // P at a cell's level (a flat floor FLOOR_Z under the raised one P stands on)
   const lvAt = (x, y) => {
     const i = grid.idx(Math.floor(x), Math.floor(y));
@@ -114,12 +116,15 @@ export function floorPlan(built) {
         const [x, y, side] = edgeOf(it.at);
         return matOf(Q, x, y, side, (side === 'n' ? x : y) + (it.u || 0));
       }),
+    // (lowered: its window on a wall the cutaway lowers: no light while cut, web/shell-paint-cut.js)
     lights: items
       .filter(p => p.it.at && (p.def.id === 'wall.window' || p.def.id === 'wall.window-wide'))
       .map(({ it, def }) => {
         const [x, y, side] = edgeOf(it.at),
-          u = def.id === 'wall.window' ? it.u || 0 : 0;
-        return lightOf(Q, side === 'n' ? x + u : x, side === 'n' ? y : y + u, side, def.size[0]);
+          u = def.id === 'wall.window' ? it.u || 0 : 0,
+          l = lightOf(Q, side === 'n' ? x + u : x, side === 'n' ? y : y + u, side, def.size[0]);
+        if (cut.has(it.at)) l.lowered = true;
+        return l;
       }),
     ...shadowsOf(shell, grid, Q),
   };
@@ -306,7 +311,7 @@ export function overlay(G, F, own, depts, box, lined) {
   }
   for (let i4 = 0, l; i4 < F.lights.length; i4++) {
     l = F.lights[i4];
-    if (!near(l.box[0], l.box[1], l.box[2], l.box[3])) continue;
+    if ((l.lowered && G.cut) || !near(l.box[0], l.box[1], l.box[2], l.box[3])) continue;
     ctx.globalAlpha = 0.07 + (0.22 - 0.07) * df;
     fill(ctx, l.pts, lerpOf('#7fb2ff', '#fff3c4', df), null);
     ctx.globalAlpha = 1;

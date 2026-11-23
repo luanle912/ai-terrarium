@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"Bậc thang phải đi xuống ra phía nam hoặc phía đông của sàn",
 "rules.stairs.edge":"Bậc thang cần mép một sàn nâng phía trên (không tường, hoặc có cửa)",
 "build.keys.shiftClick":"Shift + bấm",
-"build.keys.altDrag":"Alt + kéo"
+"build.keys.altDrag":"Alt + kéo",
+"build.toolHint.pan":"kéo để kéo màn hình",
+"build.toolHint.select":"bấm một món để chọn, kéo để dời; kéo trên đất để khoanh",
+"build.toolHint.floor":"kéo để lát sàn (Alt: xoá); trỏ vào toà để xem",
+"build.toolHint.path":"kéo để lát lối đi (Alt: xoá)",
+"build.toolHint.cover":"kéo để trồng hoa (Alt: xoá)",
+"build.toolHint.wall":"kéo dọc mép ô để xây tường (Alt: xoá)",
+"build.toolHint.zone":"bấm một khu có bàn để gán dự án"
 };

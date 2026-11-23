@@ -8,17 +8,23 @@ import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
-import { MOMENTS, base, drawnAt, placements, thumbsOn } from './placed-drawn.mjs'
+import { MOMENTS, base, drawnAt, ghostsOn, placements, thumbsOn } from './placed-drawn.mjs'
 
+// (a card's painting calls counted only where they land inside it: a piece drawn off its card is an empty card; the
+// clock hangs 33 to 51 px up, GĐ3 Task 15b review I3)
 test('every inventory card has a picture: on the blank island with two buildings, and on the default', async () => {
   const { LayoutDefault } = loadWeb('layout-default')
   const [mine, today] = await Promise.all([thumbsOn(base()), thumbsOn(LayoutDefault.make())])
   for (const r of [mine, today]) {
     assert.ok(Object.keys(r).length > 50, 'every card asked')
-    assert.deepEqual(Object.keys(r).filter(d => !(r[d] >= 1)), [], 'cards with no painting call')
+    assert.deepEqual(Object.keys(r).filter(d => !(r[d].n >= 1)), [], 'cards with no painting call inside them')
+    // most of the art's box on the card (the clock framed from its height alone: 0.08; the tall restroom, the hanging
+    // pendant and the thin ledges just past their frames: 0.65 to 0.8)
+    assert.deepEqual(Object.keys(r).filter(d => !(r[d].on >= 0.5)).map(d => d + ' ' + r[d].on), [],
+      'cards with their art mostly off them')
   }
-  for (const d of ['block.restroom', 'block.smoking', 'block.kennel', 'igloo', 'stairs', 'block.church'])
-    assert.ok(mine[d] >= 1, d)
+  for (const d of ['block.restroom', 'block.smoking', 'block.kennel', 'igloo', 'stairs', 'block.church', 'clock'])
+    assert.ok(mine[d].n >= 1, d)
 })
 
 test('every definition the inventory offers, placed, draws on 20/7 and on 20/12', async () => {
@@ -32,5 +38,19 @@ test('every definition the inventory offers, placed, draws on 20/7 and on 20/12'
     assert.ok(placed.length >= 59, at + ': ' + placed.length)
     assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], at + ': placed but not drawn')
     for (const d of ['igloo', 'stairs']) assert.ok(placed.some(p => p.d === d), at + ': ' + d)
+  }
+})
+
+// GĐ3 Task 15b review I2: the ghost of the first restroom, smoking corner or kennel (the island has none) is the
+// piece's picture, made once (not per pointer move) and stamped where it would stand
+test('the ghost of the first restroom, smoking corner, kennel: its picture, made once, stamped', async () => {
+  const r = await ghostsOn(base())
+  for (const d of ['block.restroom', 'block.smoking', 'block.kennel']) {
+    const g = r[d]
+    assert.equal(g.standIn, true, d)
+    assert.ok(g.cells >= 1, d + ': somewhere it may go')
+    assert.ok(g.paints >= 1, d + ': an empty picture')
+    assert.equal(g.stamped, true, d + ': not stamped')
+    assert.deepEqual([g.again, g.same], [0, true], d + ': made again')
   }
 })

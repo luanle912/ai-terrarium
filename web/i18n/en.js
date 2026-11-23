@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"Stairs run down away from the floor, off its south or east side",
 "rules.stairs.edge":"Stairs need a raised floor's edge above them (no wall there, or a door)",
 "build.keys.shiftClick":"Shift + click",
-"build.keys.altDrag":"Alt + drag"
+"build.keys.altDrag":"Alt + drag",
+"build.toolHint.pan":"drag to move the view",
+"build.toolHint.select":"click a piece to select it, drag to move it; drag on the ground for a box",
+"build.toolHint.floor":"drag to lay floor (Alt: erase); point at a building to see it",
+"build.toolHint.path":"drag to lay a path (Alt: erase)",
+"build.toolHint.cover":"drag to plant flowers (Alt: erase)",
+"build.toolHint.wall":"drag along cell edges to build a wall (Alt: erase)",
+"build.toolHint.zone":"click a zone with desks to give it a project"
 };

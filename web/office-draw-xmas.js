@@ -364,7 +364,10 @@ mixin(
       const look = G.look;
       if (TREE_HERE && look.extras.has('tree.big'))
         items.push({ z: TZ, f: () => this.xmasTree(G, look.build('gifts')), node: TREE });
+      // (a garland on a wall the cutaway lowers outside Build mode is left out: web/shell-paint-cut.js)
+      const cut = !this.building;
       for (const s of STRINGS) {
+        if (cut && s.inst.lowered === true) continue;
         const fs = s.z === null ? EMPTY : Paint.overlaysOf(s.label, look);
         if (fs.length)
           items.push({ z: s.z, f: () => fs.forEach(f => f(this, G, s.inst, s)), host: s.host, x: s.x, y: s.y });
@@ -385,7 +388,7 @@ mixin(
       // (indexed: a frame makes no iterator)
       for (let i = 0; i < STRINGS.length; i++) {
         const s = STRINGS[i];
-        if (s.z !== null || !meets(s.inst, c0, c1)) continue;
+        if (s.z !== null || (s.inst.lowered === true && !this.building) || !meets(s.inst, c0, c1)) continue;
         const fs = Paint.overlaysOf(s.label, G.look);
         for (let j = 0; j < fs.length; j++) fs[j](this, G, s.inst, s);
       }

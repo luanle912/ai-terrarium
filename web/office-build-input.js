@@ -201,7 +201,8 @@ mixin(
       }
       // the browser's own (bookmark, reopen) never runs for these, a dialog open or not
       if (mod && (lower === 'z' || lower === 'y' || lower === 'd')) e.preventDefault();
-      if (k === '?' && !this.buildAsk && !this.buildIssues) return this.buildKeysShow(!this.buildKeys);
+      if (k === '?' && !this.buildAsk && !this.buildIssues && !(this.edit && this.edit.confirm))
+        return this.buildKeysShow(!this.buildKeys);
       if (this.buildHeld()) return;
       let a = null;
       if (mod && lower === 'z') a = { type: e.shiftKey ? 'redo' : 'undo' };

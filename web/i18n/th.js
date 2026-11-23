@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"บันไดต้องลงออกไปทางด้านใต้หรือตะวันออกของพื้น",
 "rules.stairs.edge":"บันไดต้องมีขอบพื้นยกสูงอยู่ด้านบน (ไม่มีผนังหรือมีประตู)",
 "build.keys.shiftClick":"Shift + คลิก",
-"build.keys.altDrag":"Alt + ลาก"
+"build.keys.altDrag":"Alt + ลาก",
+"build.toolHint.pan":"ลากเพื่อเลื่อนมุมมอง",
+"build.toolHint.select":"คลิกเพื่อเลือก ลากเพื่อย้าย ลากบนพื้นเพื่อเลือกเป็นกรอบ",
+"build.toolHint.floor":"ลากเพื่อปูพื้น (Alt: ลบ) ชี้ที่อาคารเพื่อดู",
+"build.toolHint.path":"ลากเพื่อปูทางเดิน (Alt: ลบ)",
+"build.toolHint.cover":"ลากเพื่อปลูกดอกไม้ (Alt: ลบ)",
+"build.toolHint.wall":"ลากตามขอบช่องเพื่อสร้างผนัง (Alt: ลบ)",
+"build.toolHint.zone":"คลิกโซนที่มีโต๊ะเพื่อกำหนดโปรเจกต์"
 };

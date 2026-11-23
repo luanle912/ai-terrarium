@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"La escalera baja hacia fuera, por el lado sur o este del suelo",
 "rules.stairs.edge":"La escalera necesita arriba el borde de un suelo elevado (sin pared, o con puerta)",
 "build.keys.shiftClick":"Mayús + clic",
-"build.keys.altDrag":"Alt + arrastrar"
+"build.keys.altDrag":"Alt + arrastrar",
+"build.toolHint.pan":"arrastra para mover la vista",
+"build.toolHint.select":"haz clic para elegir, arrastra para mover; arrastra en el suelo para un recuadro",
+"build.toolHint.floor":"arrastra para poner suelo (Alt: borrar); señala un edificio para verlo",
+"build.toolHint.path":"arrastra para poner un camino (Alt: borrar)",
+"build.toolHint.cover":"arrastra para plantar flores (Alt: borrar)",
+"build.toolHint.wall":"arrastra por los bordes de las casillas para una pared (Alt: borrar)",
+"build.toolHint.zone":"haz clic en una zona con mesas para darle un proyecto"
 };

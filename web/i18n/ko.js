@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"계단은 바닥의 남쪽이나 동쪽에서 바깥으로 내려가야 함",
 "rules.stairs.edge":"계단 위에는 높인 바닥 가장자리가 필요 (벽 없음 또는 문)",
 "build.keys.shiftClick":"Shift + 클릭",
-"build.keys.altDrag":"Alt + 끌기"
+"build.keys.altDrag":"Alt + 끌기",
+"build.toolHint.pan":"끌어서 화면 이동",
+"build.toolHint.select":"클릭해 선택, 끌어서 이동, 땅을 끌어 범위 선택",
+"build.toolHint.floor":"끌어서 바닥 깔기 (Alt: 지우기), 건물을 가리키면 정보",
+"build.toolHint.path":"끌어서 길 깔기 (Alt: 지우기)",
+"build.toolHint.cover":"끌어서 꽃 심기 (Alt: 지우기)",
+"build.toolHint.wall":"칸 가장자리를 따라 끌어 벽 쌓기 (Alt: 지우기)",
+"build.toolHint.zone":"책상이 있는 구역을 클릭해 프로젝트 지정"
 };

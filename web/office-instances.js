@@ -7,6 +7,7 @@ import { SeasonIsland } from './season-island.js';
 import { DESKS, DOG_HOUSES, FLOOR_Z, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
+import { ShellCut } from './shell-paint-cut.js';
 import { OFFICE_PLACES as AT } from './office-places.js';
 
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
@@ -33,8 +34,9 @@ export const shelfOf = (id, x, y) => ({
 });
 // The shell's walls (its strips of kind 'wall', doors among them) as lines: the strips of one level that follow on
 // along one row (seen from the front: 'back') or one column ('left'); the first of each today's office.back and
-// office.left.
-function shellWalls() {
+// office.left. lowered: a line of the walls the cutaway draws low outside Build mode (web/shell-paint-cut.js; a line
+// never mixes them with others): what the look hangs on it (a garland) is left out while they are cut.
+function shellWalls(cut) {
   const lines = [];
   let L = null;
   for (const s of SceneLayout.shellOf(currentScene()).strips) {
@@ -42,26 +44,37 @@ function shellWalls() {
       L = null;
       continue;
     }
-    const n = s.side === 'n';
-    if (L && L.n === n && L.lv === s.lv && (n ? L.b[1] === s.y && L.b[0] === s.x : L.b[0] === s.x && L.b[1] === s.y)) {
+    const n = s.side === 'n',
+      front = cut.has(s.key);
+    if (
+      L &&
+      L.n === n &&
+      L.lv === s.lv &&
+      L.front === front &&
+      (n ? L.b[1] === s.y && L.b[0] === s.x : L.b[0] === s.x && L.b[1] === s.y)
+    ) {
       L.b = n ? [s.x + s.n, s.y] : [s.x, s.y + s.n];
       continue;
     }
-    lines.push((L = { n, lv: s.lv, a: [s.x, s.y], b: n ? [s.x + s.n, s.y] : [s.x, s.y + s.n] }));
+    lines.push((L = { n, lv: s.lv, front, a: [s.x, s.y], b: n ? [s.x + s.n, s.y] : [s.x, s.y + s.n] }));
   }
   const count = { true: 0, false: 0 };
   return lines.map(l => {
     const k = count[l.n]++,
-      id = (l.n ? 'office.back' : 'office.left') + (k ? '.' + k : '');
-    return wall(id, 'outer', l.a, l.b, WALL + 3, l.n ? 'back' : 'left', 0, 0, (l.lv >= 1 ? 1 : 0) * FLOOR_Z);
+      id = (l.n ? 'office.back' : 'office.left') + (k ? '.' + k : ''),
+      w = wall(id, 'outer', l.a, l.b, WALL + 3, l.n ? 'back' : 'left', 0, 0, (l.lv >= 1 ? 1 : 0) * FLOOR_Z);
+    if (l.front) w.lowered = true;
+    return w;
   });
 }
 function place() {
+  // the edges of the walls the cutaway lowers (a window, a clock on one: lowered, left undressed while cut)
+  const cut = ShellCut.frontEdges(SceneLayout.paintOf(currentScene()));
   const { walls: WW, heights: WH } = WC,
     // the restroom block's floor (web/office-draw-restroom.js: its walls drawn from there)
     wcLift = (WC.lv ?? 1) * FLOOR_Z;
   WALLS = [
-    ...shellWalls(),
+    ...shellWalls(cut),
     // (an island with no restroom, RestroomLogic.NONE: none of its walls)
     ...(WC.none
       ? []
@@ -121,7 +134,13 @@ function place() {
   WINDOWS = hung('wall.window')
     .map(({ it }) => [...it.at.split(','), it.u || 0])
     .filter(e => e[2] === 'n')
-    .map(([x, y, , u], i) => ({ id: 'window.' + i, x: +x + u, y: +y, lift: liftAt(+x, +y, 'n') }));
+    .map(([x, y, , u], i) => ({
+      id: 'window.' + i,
+      x: +x + u,
+      y: +y,
+      lift: liftAt(+x, +y, 'n'),
+      lowered: cut.has(x + ',' + y + ',n'),
+    }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
   POTS = (currentScene().items || [])
@@ -143,6 +162,7 @@ function place() {
       size: [16, 18],
       face: n ? 'back' : 'left',
       lift: liftAt(+x, +y, side),
+      lowered: cut.has(it.at),
     };
   });
   SHELF = (currentScene().items || [])

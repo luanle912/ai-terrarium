@@ -1188,5 +1188,12 @@ export default {
 "rules.stairs.side":"階段は床の南か東の側から外へ下りる",
 "rules.stairs.edge":"階段の上には上げ床の縁が必要（壁なし、またはドア）",
 "build.keys.shiftClick":"Shift＋クリック",
-"build.keys.altDrag":"Alt＋ドラッグ"
+"build.keys.altDrag":"Alt＋ドラッグ",
+"build.toolHint.pan":"ドラッグで画面を動かす",
+"build.toolHint.select":"クリックで選択、ドラッグで移動、地面をドラッグで範囲選択",
+"build.toolHint.floor":"ドラッグで床を敷く（Alt：消す）、建物を指すと表示",
+"build.toolHint.path":"ドラッグで小道を敷く（Alt：消す）",
+"build.toolHint.cover":"ドラッグで花を植える（Alt：消す）",
+"build.toolHint.wall":"マスの縁に沿ってドラッグで壁（Alt：消す）",
+"build.toolHint.zone":"机のあるゾーンをクリックしてプロジェクトを割り当て"
 };

@@ -138,7 +138,8 @@ if (!isMainThread && workerData?.placedAt) {
 }
 
 // The inventory's pictures (web/edit-thumb.js) on doc's island, in a worker: per definition the inventory offers, how
-// many painting calls its picture's canvas holds (0: an empty card).
+// many of its picture's painting calls land inside the card (n; 0: an empty card) and the share of the art's whole box
+// that lies on it (on: 1 all of it; the clock framed from its height alone showed a sliver, GĐ3 Task 15b review I3).
 export const thumbsOn = doc =>
   new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { thumbsDoc: doc } })
@@ -150,11 +151,53 @@ if (!isMainThread && workerData?.thumbsDoc) {
   const clock = clockShim(globalThis, startOf(at, 4))
   Math.random = mulberry32(1)
   loadPage()
-  // each canvas counts its painting calls (a picture's url says how many)
+  // each canvas counts its painting calls that land inside it (a picture's url says how many): a call's box (a path's
+  // points, a rect's or an image's corners, under the transform it is drawn with) meets the canvas
   globalThis.document.createElement = () => {
-    const tap = { n: 0, put: s => PAINTS.test(s) && tap.n++, wipe: () => (tap.n = 0) }
-    const cv = recordingCanvas(null, tap)
-    cv.toDataURL = () => 'data:image/png;base64,' + tap.n
+    let cv = null
+    const tap = { n: 0, box: null, all: null, wipe: () => ((tap.n = 0), (tap.box = tap.all = null)) }
+    const grow = (b, m, x, y) => {
+      const X = m[0] * x + m[2] * y + m[4],
+        Y = m[1] * x + m[3] * y + m[5]
+      return b ? [Math.min(b[0], X), Math.min(b[1], Y), Math.max(b[2], X), Math.max(b[3], Y)] : [X, Y, X, Y]
+    }
+    const rectBox = (m, x, y, w, h) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]
+      .reduce((b, [px, py]) => grow(b, m, px, py), null)
+    const join = (b, c) => (b ? [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[2]),
+      Math.max(b[3], c[3])] : c)
+    // (each painted box joins `all`: the art's whole box)
+    const meets = b => {
+      if (!b) return false
+      tap.all = join(tap.all, b)
+      return b[2] > 0 && b[3] > 0 && b[0] < cv.width && b[1] < cv.height
+    }
+    tap.put = (s, m) => {
+      const op = s.slice(0, s.indexOf('(')),
+        img = /^drawImage\((?:cv\((\d+)x(\d+):\w*\)|[^,]*),([^)|]*)\)/.exec(s),
+        a = img ? img[3].split(',').map(Number) : s.slice(op.length + 1, s.indexOf(')')).split(',').map(Number)
+      if (op === 'beginPath') tap.box = null
+      else if (op === 'moveTo' || op === 'lineTo') tap.box = grow(tap.box, m, a[0], a[1])
+      else if (op === 'rect') tap.box = join(tap.box, rectBox(m, ...a))
+      else if (op === 'arc' || op === 'ellipse') {
+        const rx = a[2], ry = op === 'arc' ? a[2] : a[3]
+        tap.box = join(tap.box, rectBox(m, a[0] - rx, a[1] - ry, 2 * rx, 2 * ry))
+      } else if ((op === 'fill' || op === 'stroke') && meets(tap.box)) tap.n++
+      else if ((op === 'fillRect' || op === 'strokeRect') && meets(rectBox(m, ...a))) tap.n++
+      else if (op === 'drawImage') {
+        const box = a.length >= 8 ? rectBox(m, a[4], a[5], a[6], a[7])
+          : a.length >= 4 ? rectBox(m, a[0], a[1], a[2], a[3]) : rectBox(m, a[0], a[1], +img[1] || 1, +img[2] || 1)
+        if (meets(box)) tap.n++
+      }
+    }
+    cv = recordingCanvas(null, tap)
+    // the url: the calls inside, and the share of the art's whole box that lies on the card
+    cv.toDataURL = () => {
+      const a = tap.all,
+        on = a ? Math.max(0, Math.min(a[2], cv.width) - Math.max(a[0], 0)) * Math.max(0, Math.min(a[3], cv.height) -
+          Math.max(a[1], 0)) : 0,
+        all = a ? Math.max(1e-9, (a[2] - a[0]) * (a[3] - a[1])) : 1
+      return 'data:image/png;base64,' + tap.n + ',' + (on / all).toFixed(3)
+    }
     return cv
   }
   const { LayoutBuild } = loadWeb('layout-build')
@@ -171,7 +214,82 @@ if (!isMainThread && workerData?.thumbsDoc) {
   for (const g of EditInventory.groups({ doc: workerData.thumbsDoc, events: ['christmas'] }))
     for (const c of g.items) {
       const url = EditThumb.of(o, c.def)
-      out[c.def.id] = url ? Number(url.split(',')[1]) : 0
+      out[c.def.id] = url ? { n: Number(url.split(',')[1]), on: Number(url.split(',')[2]) } : { n: 0, on: 0 }
     }
+  parentPort.postMessage(out)
+}
+
+// The builder's ghost of the first restroom, smoking corner and kennel on doc's island (none on it): per definition,
+// whether its picture is the stand-in (EditThumb.standIn), the painting calls of that picture, whether the overlay
+// stamps it (a drawImage of it), and the canvases made for it over two ghosts (the picture made once).
+export const ghostsOn = doc =>
+  new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { ghostDoc: doc } })
+    w.once('message', resolve)
+    w.once('error', reject)
+  })
+if (!isMainThread && workerData?.ghostDoc) {
+  const at = MOMENTS[0]
+  const clock = clockShim(globalThis, startOf(at, 4))
+  Math.random = mulberry32(1)
+  loadPage()
+  let made = 0
+  const paints = new WeakMap()
+  globalThis.document.createElement = () => {
+    made++
+    const tap = { n: 0, images: [], put: s => {
+      if (PAINTS.test(s)) tap.n++
+      if (s.startsWith('drawImage(cv(')) tap.images.push(s.slice(10, s.indexOf(')')))
+    }, wipe: () => ((tap.n = 0), (tap.images.length = 0)) }
+    const cv = recordingCanvas(null, tap)
+    paints.set(cv, tap)
+    return cv
+  }
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutRules } = loadWeb('layout-rules')
+  const { EditState } = loadWeb('edit-state')
+  const { EditOverlay } = loadWeb('edit-overlay')
+  const { EditThumb } = loadWeb('edit-thumb')
+  const { Catalog } = loadWeb('catalog')
+  const S = loadWeb('office-scene')
+  const Office = loadWeb('office').ClaudeOffice
+  const doc = workerData.ghostDoc
+  S.adopt(LayoutBuild.build(doc, { own: true }).legacy)
+  const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+  cv.scene.clientWidth = S.LW
+  const o = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+    flyNow: () => {} })
+  const rebuild = (d, prev) => {
+    const built = LayoutBuild.build(d, { own: true, prev: prev ? prev.built : null })
+    return { built, issues: LayoutRules.check(d, built, {}) }
+  }
+  const out = {}
+  for (const d of ['block.restroom', 'block.smoking', 'block.kennel']) {
+    let s = EditState.reduce(EditState.init({ base: doc, baseRev: 0, rebuild }), { type: 'pick', d })
+    const ok = []
+    for (let y = 0; y < 44 && ok.length < 2; y++)
+      for (let x = 0; x < 44 && ok.length < 2; x++) {
+        s = EditState.reduce(s, { type: 'move', tile: { x, y, z: 0 } })
+        if (s.placing.ok && (!ok.length || Math.abs(ok[0].placing.to.x - x) > 1)) ok.push(s)
+      }
+    let pending = null
+    const ov = EditOverlay.create({ appendChild() {}, removeChild() {} }, { raf: f => ((pending = f), 1), caf() {} })
+    const view = { rk: 2, host: o, t: 0, look: o.look, day: 10 }
+    const before = made
+    ov.draw(ok[0], view)
+    pending()
+    const spr = EditThumb.sprite(o, Catalog.get(d), 0, 2)
+    const stamped = paints.get(ov.canvas).images.some(i => spr && i.startsWith(`cv(${spr.cv.width}x${spr.cv.height}`))
+    const first = made - before
+    // a second ghost: the next cell it may go, or away and back to the same (a new ghost either way)
+    const t0 = ok[0].placing.to
+    const next = ok[1] || EditState.reduce(EditState.reduce(ok[0], { type: 'move', tile: { x: 0, y: 0, z: 0 } }),
+      { type: 'move', tile: t0 })
+    ov.draw(next, view)
+    pending()
+    out[d] = { standIn: EditThumb.standIn(Catalog.get(d)), cells: ok.length, paints: spr ? paints.get(spr.cv).n : 0,
+      stamped, again: made - before - first, same: EditThumb.sprite(o, Catalog.get(d), 0, 2) === spr }
+    ov.destroy()
+  }
   parentPort.postMessage(out)
 }

@@ -1,6 +1,7 @@
 // The shell tools in the builder's panel (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks 15, 15b): the tool
-// buttons (Pan, Select, Floor, Path, Flowers, Wall, Zone: an icon each, its name and key on hover; and Hide walls on a
-// row of its own under them) and the chosen tool's options (Floor: its six
+// buttons (Pan, Select, Floor, Path, Flowers, Wall, Zone: an icon each, its name and key on hover; under them a line
+// naming the tool on, its key and what it does, data-tool-caption (review I4); and Hide walls) and the chosen tool's
+// options (Floor: its six
 // styles, Catalog.FLOOR_STYLES, and the style's colours, FLOOR_COLORS; Wall: its three kinds, WALL_KINDS, its four
 // styles, WALL_STYLES, and the style's colours, WALL_COLORS; Path: its three styles, PATH_STYLES). Each is a section
 // of its own (its root carries data-section), placed by whoever shows it; the buttons carry data-tool,
@@ -27,6 +28,26 @@ const TOOL_NAME = {
 const TOOL_KEY = { pan: 'H', select: 'Esc', floor: 'F', path: 'L', wall: 'T', zone: 'Z' };
 const TOOL_ICON = { pan: '✋', select: '↖', floor: '▦', path: '⋯', cover: '✿', wall: '▮', zone: '◩' };
 const TOOLS = ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'];
+// what each tool does, one line (placing a piece: Select's)
+const TOOL_HINT = {
+  pan: () => tr('build.toolHint.pan'),
+  select: () => tr('build.toolHint.select'),
+  floor: () => tr('build.toolHint.floor'),
+  path: () => tr('build.toolHint.path'),
+  cover: () => tr('build.toolHint.cover'),
+  wall: () => tr('build.toolHint.wall'),
+  zone: () => tr('build.toolHint.zone'),
+};
+// the caption: the tool on, its key, what it does
+function caption(tool) {
+  const t = TOOL_NAME[tool] ? tool : 'select';
+  return h(
+    'div',
+    { 'data-tool-caption': t, style: { flexBasis: '100%', fontSize: 11, color: 'var(--muted)' } },
+    h('strong', { style: { color: 'var(--fg)' } }, TOOL_NAME[t]() + (TOOL_KEY[t] ? ' (' + TOOL_KEY[t] + ')' : '')),
+    ' · ' + TOOL_HINT[t](),
+  );
+}
 const FLOOR_NAME = {
   'wood-light': () => tr('build.floorStyle.woodLight'),
   'wood-dark': () => tr('build.floorStyle.woodDark'),
@@ -105,7 +126,7 @@ function tools(host) {
         }),
       ),
     ),
-    h('span', { style: { flexBasis: '100%', height: 0 } }),
+    caption(s.tool),
     chip(tr('build.hideWalls'), () => host.buildDo({ type: 'view', patch: { hideWalls: !hide } }), {
       on: hide,
       data: { 'data-action': 'hide-walls' },

@@ -26,6 +26,47 @@ function room() {
   return D
 }
 
+// 22 December, 20:00 (the Christmas look, dark): which overlays are drawn on which wall or window, outside and in Build
+// mode; the floor plan's window lights
+if (!isMainThread && workerData?.xmas) {
+  const at = '2026-12-22T20:00:00'
+  const clock = clockShim(globalThis, startOf(at, 4))
+  Math.random = mulberry32(1)
+  loadPage()
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutOps } = loadWeb('layout-ops')
+  const { Paint } = loadWeb('paint')
+  const { ShellPaint } = loadWeb('shell-paint')
+  const OI = loadWeb('office-instances') // (read after the adopt: its lists follow the scene)
+  const S = loadWeb('office-scene')
+  const Office = loadWeb('office').ClaudeOffice
+  let doc = room()
+  for (const [d, at] of [['wall.window', '4,8,n'], ['wall.window', '8,2,n']])
+    doc = LayoutOps.addItem(doc, { d, at }).doc
+  const built = LayoutBuild.build(doc, { own: true, events: ['christmas'] })
+  S.adopt(built.legacy)
+  // every overlay call, by label, with what it dresses
+  const calls = [],
+    of = Paint.overlaysOf
+  Paint.overlaysOf = (label, look) =>
+    of(label, look).map(f => (...a) => {
+      calls.push(label === 'window' ? 'window:' + (a[1] ? a[1].id + (a[1].lowered ? ' front' : '') : '-')
+        : label === 'wall.outer' ? 'wall:' + a[2].id + (a[2].lowered ? ' front' : '') : label)
+      return f(...a)
+    })
+  const cv = { scene: recordingCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+  cv.scene.clientWidth = S.LW
+  const o = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+    flyNow: () => {} })
+  const outside = [...new Set(calls.splice(0))]
+  o.building = true
+  o.draw(1)
+  const lights = ShellPaint.plan(built).floor.lights.map(l => !!l.lowered)
+  parentPort.postMessage({ outside, building: [...new Set(calls)], lights,
+    look: o.look.extras.has('tree.big'), windows: OI.WINDOWS.map(w => w.id + (w.lowered ? ' front' : '')),
+    walls: OI.WALLS.filter(w => w.lowered).map(w => w.id) })
+}
+
 if (!isMainThread && workerData?.cut) {
   const at = '2026-07-20T12:00:00'
   const clock = clockShim(globalThis, startOf(at, 4))
@@ -88,4 +129,24 @@ if (isMainThread) {
     assert.deepEqual(r.building.filter(c => c.startsWith('window')), ['window 8,8,n'])
     assert.deepEqual(r.building.filter(c => / low$/.test(c) || c.startsWith('sill')), [])
   })
+
+  test('22 Dec: no garland or window star on a cut wall outside Build mode, nor its window\'s light; all in Build mode',
+    async () => {
+      const r = await new Promise((resolve, reject) => {
+        const w = new Worker(new URL(import.meta.url), { workerData: { xmas: true } })
+        w.once('message', resolve)
+        w.once('error', reject)
+      })
+      assert.ok(r.look, 'the Christmas look')
+      assert.deepEqual(r.windows.sort(), ['window.0 front', 'window.1'])
+      assert.ok(r.walls.length >= 2, 'the south and east lines are front: ' + r.walls)
+      assert.deepEqual(r.lights.sort(), [false, true, true], 'the wide and the small front windows\' lights')
+      // outside: the back walls' garlands and the back window's star; nothing on a front wall or window
+      assert.ok(r.outside.some(c => c.startsWith('wall:') && !c.endsWith(' front')), r.outside.join())
+      assert.ok(r.outside.includes('window:window.1'), r.outside.join())
+      assert.deepEqual(r.outside.filter(c => c.endsWith(' front')), [])
+      // Build mode: the walls whole, dressed
+      assert.ok(r.building.some(c => c.startsWith('wall:') && c.endsWith(' front')), r.building.join())
+      assert.ok(r.building.includes('window:window.0 front'), r.building.join())
+    })
 }

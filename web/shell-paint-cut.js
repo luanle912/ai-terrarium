@@ -7,6 +7,9 @@
 //   ShellCut.fronts(built)  the Set of shell.strips on such an edge: every edge of the strip has a floor cell of a
 //                           building behind it (the cell north of an n edge, west of a w edge) and no cell of that
 //                           building in front of it. Once per Built (kept weakly)
+//   ShellCut.frontEdges(built)  the edge keys ('x,y,side') of those strips: what hangs or is dressed there (a
+//                           window, a clock, its floor light, a garland's wall: web/office-instances.js) is left out
+//                           while the walls are cut. Once per Built (kept weakly)
 const FRONTS = new WeakMap();
 function fronts(built) {
   let set = FRONTS.get(built);
@@ -31,4 +34,15 @@ function fronts(built) {
   return set;
 }
 
-export const ShellCut = { fronts };
+const EDGES = new WeakMap();
+function frontEdges(built) {
+  let set = EDGES.get(built);
+  if (set) return set;
+  set = new Set();
+  for (const s of fronts(built))
+    for (let k = 0; k < s.n; k++) set.add(s.side === 'n' ? s.x + k + ',' + s.y + ',n' : s.x + ',' + (s.y + k) + ',w');
+  EDGES.set(built, set);
+  return set;
+}
+
+export const ShellCut = { fronts, frontEdges };

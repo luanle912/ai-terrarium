@@ -75,7 +75,7 @@ test('the panel holds every part, top down, and each control once', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
   assert.equal(p.props['data-section'], 'panel')
-  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'tools', 'status', 'main', 'view', 'animals', 'island', 'keys'])
+  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'tools', 'status', 'main', 'view', 'animals', 'island'])
   for (const sec of ['tools', 'inventory', 'animals']) assert.equal(nodes(p, q => q['data-section'] === sec).length, 1)
   for (const act of ['panel-fold', 'undo', 'redo', 'cancel', 'done', 'hide-walls', 'grid', 'light-auto', 'light-day',
     'light-night', 'reset-default', 'clear', 'keys'])
@@ -85,6 +85,15 @@ test('the panel holds every part, top down, and each control once', () => {
   assert.equal(island.type, 'details')
   assert.equal(nodes(island, q => q['data-action'] === 'clear').length, 1)
   assert.equal(nodes(one(p, 'data-panel', 'head'), q => q['data-action'] === 'done').length, 1)
+  // "?" in the head, by the fold button (review UX #3); the counters two by two
+  assert.equal(nodes(one(p, 'data-panel', 'head'), q => q['data-action'] === 'keys').length, 1)
+  const grid = nodes(one(p, 'data-panel', 'status'), q => q.style && q.style.display === 'grid')
+  assert.equal(grid.length, 1)
+  assert.equal(grid[0].props.style.gridTemplateColumns, '1fr 1fr')
+  assert.equal(grid[0].kids.length, 4)
+  // the tool on named under the row, with its key and what it does (review I4)
+  const cap = one(p, 'data-tool-caption', 'select')
+  assert.match(texts(cap).join(''), /^Select \(Esc\) · click a piece/)
   assert.deepEqual(attrs(one(p, 'data-panel', 'tools'), 'data-tool'),
     ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'])
   for (const t of texts(p)) assert.doesNotMatch(t, /^build\./, t)
@@ -104,6 +113,7 @@ test('the middle follows the tool: the inventory, the building, the zone, the se
   assert.equal(section(), 'inventory')
   host.buildDo({ type: 'tool', tool: 'pan' })
   assert.equal(section(), 'inventory')
+  assert.match(texts(one(EditPanel.panel(host), 'data-tool-caption', 'pan')).join(''), /^Pan \(H\) · drag/)
   host.buildDo({ type: 'tool', tool: 'floor' })
   host.buildDo({ type: 'move', tile: { x: -40, y: -40, z: 0 }, id: null, lock: null })
   assert.equal(section(), undefined, 'off every building: a hint')

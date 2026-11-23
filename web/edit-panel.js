@@ -1,17 +1,19 @@
 // The builder's one panel (docs/specs/2026-11-20-island-builder-design.md §7.4b; GĐ3 Task 15b): every control of
 // Build mode in one panel fixed on the right of the stage, folded to a narrow strip on a click (remembered in
 // localStorage). From the top down, each part with its data-panel:
-//   head     "Build the island", Undo, Redo, Cancel, Done (the accent); the fold button (data-action="panel-fold")
+//   head     "Build the island", "?" (the shortcuts: EditUi.dialog 'keys'), the fold button (data-action="panel-fold");
+//            Undo, Redo, Cancel, Done (the accent)
 //   tools    the tool buttons (web/edit-shell-ui.js: Pan, Select, Floor, Path, Flowers, Wall, Zone) and the chosen
 //            tool's options (Hide walls among them)
-//   status   one line (red: refused, orange: to fix, grey: the rest), the island's counts against their limits, and
-//            what keeps Done off as a list that selects the item named
+//   status   one line (red: refused, orange: to fix, grey: the rest), the island's counts against their limits (two
+//            by two), and what keeps Done off as a list that selects the item named
 //   main     what the tool works with: the selection's item panel (web/edit-props.js); else Floor: the building
 //            panel, Zone: the zone panel (web/edit-shell-panels.js); else the inventory (web/edit-inventory.js)
 //   view     (folded) Grid, Auto / Day / Night
 //   animals  (folded) dogs, polar bears, birds (EditProps.animalsPanel)
 //   island   (folded) Back to default, Clear all: far from Done, each asked first (EditUi.dialog)
-//   keys     the "?" button: the shortcuts (EditUi.dialog 'keys')
+// The panel is as tall as what it holds (at most the stage's height, the middle scrolling then): with the Floor or the
+// Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3).
 // Folded: a strip of Unfold, Undo, Redo and Done. React elements through h(); every string through tr(); the state is
 // the office's (host.edit, host.buildPanelMin, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
@@ -160,6 +162,7 @@ function head(host, s, busy, blocked, open) {
       'div',
       { style: { ...ROW, flexWrap: 'nowrap' } },
       h('strong', { style: { color: GOLD, flex: '1 1 auto' } }, tr('build.panel')),
+      btn('?', () => host.buildKeysShow(true), { act: 'keys', title: tr('build.keys') }),
       btn('»', () => fold(host), { act: 'panel-fold', title: tr('build.panel.fold') }),
     ),
     h(
@@ -193,7 +196,7 @@ function status(host, s, open) {
     'div',
     { 'data-panel': 'status', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
     h('div', { role: 'status', style: { color: colour, fontSize: 11, minHeight: 14 } }, line),
-    h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 10 } }, counts(s)),
+    h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 8, fontSize: 11 } }, counts(s)),
     open.length ? openList(host, open) : null,
   );
 }
@@ -209,7 +212,7 @@ function main(host, s) {
   else el = EditInventory.panel(host);
   return h(
     'div',
-    { 'data-panel': 'main', style: { flex: '1 1 auto', minHeight: 80, overflowY: 'auto', paddingRight: 2 } },
+    { 'data-panel': 'main', style: { flex: '0 1 auto', minHeight: 40, overflowY: 'auto', paddingRight: 2 } },
     el,
   );
 }
@@ -269,19 +272,12 @@ function island(host, busy) {
     ),
   );
 }
-function keys(host) {
-  return h(
-    'div',
-    { 'data-panel': 'keys', style: { ...ROW, justifyContent: 'flex-end' } },
-    btn('?', () => host.buildKeysShow(true), { act: 'keys', title: tr('build.keys') }),
-  );
-}
 const PANEL = {
   position: 'absolute',
   zIndex: 100,
   top: GAP,
   right: GAP,
-  bottom: GAP,
+  maxHeight: 'calc(100% - ' + 2 * GAP + 'px)',
   boxSizing: 'border-box',
   background: 'var(--surface)',
   border: '2px solid var(--border)',
@@ -336,7 +332,7 @@ function panel(host) {
       'data-section': 'panel',
       'data-folded': min ? 'yes' : 'no',
       style: min
-        ? { ...PANEL, width: STRIP, padding: '6px 4px', alignItems: 'center', bottom: 'auto' }
+        ? { ...PANEL, width: STRIP, padding: '6px 4px', alignItems: 'center' }
         : { ...PANEL, width: WIDTH, padding: 8 },
     },
     ...(min
@@ -354,7 +350,6 @@ function panel(host) {
           view(host, s),
           part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
           island(host, busy),
-          keys(host),
         ]),
   );
   host.panelEl = { k, min, lang, look: host.look, el };

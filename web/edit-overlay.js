@@ -18,7 +18,9 @@
 //   the cells      the ghost's footprint: green #46a75880 where it fits, red #e5484d80 where not, outlined
 //   the ghost      the item as its own painter draws it (ItemPaint through office-draw-paint.js painted()), tinted
 //                  over its own pixels (green a little, red strongly: a red ghost reads as red), at 60%:
-//                  the piece being placed, or the items being moved at the drag's cell. The ghost is painted whole,
+//                  the piece being placed, or the items being moved at the drag's cell (a block that draws the
+//                  scene's own one, on an island with none: its picture made once, EditThumb.sprite, stamped). The
+//                  ghost is painted whole,
 //                  then its alpha scaled to 0.6 in one pass ('destination-in'), so a painter's own globalAlpha does
 //                  not show through; the cells and the grid go under it ('destination-over')
 //   built.hidden   an event's pieces kept while their event is off: their cells, dashed (violet)
@@ -42,6 +44,7 @@ import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 import { EditOverlayShell } from './edit-overlay-shell.js';
 import { painted } from './office-draw-paint.js';
+import { EditThumb } from './edit-thumb.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
 
@@ -161,13 +164,13 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
 
   // The ghost: the painted items (office-draw-paint.js Painted) of the piece being placed or the items being moved,
   // made again only when what it shows changes (the cell, the piece, its flip), never per draw.
-  function ghostOf(st) {
+  function ghostOf(st, v) {
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
     const moved = g && (g.to.x !== g.from.x || g.to.y !== g.from.y),
       at = p && p.to ? p : g && g.top ? (g.at || (moved && !g.home) ? g : null) : moved ? g : null;
     if (!at) return (ghost = null);
-    if (ghost && ghost.built === st.built && ghost.at === at) return ghost;
+    if (ghost && ghost.built === st.built && ghost.at === at && ghost.v === v) return ghost;
     const list = [],
       cells = [],
       { built } = st;
@@ -186,7 +189,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
             y = Math.floor(at.at.ay);
           Object.assign(it, { x, y, nudge: [at.at.ax - x, at.at.ay - y], on: [at.at.host] });
         }
-        list.push(painted({ it, def }, built.byId));
+        const o = painted({ it, def }, built.byId),
+          spr = o && v && v.host && EditThumb.standIn(def) ? EditThumb.sprite(v.host, def, f, v.rk) : null;
+        // (stamped where the piece's own art would stand: its origin)
+        if (spr) list.push({ draw: G => G.ctx.drawImage(spr.cv, o.ox + spr.x0, o.oy + spr.y0, spr.w, spr.h) });
+        else list.push(o);
         if (def.layer !== 'top') for (const q of feet(def, f)) cells.push(at.to.x + q[0], at.to.y + q[1]);
       }
     } else {
@@ -205,7 +212,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         for (const c of feet(q.def, it.f)) cells.push(moved.x + c[0], moved.y + c[1]);
       }
     }
-    return (ghost = { built, at, ok: at.ok !== false, list: list.filter(Boolean), cells: Int32Array.from(cells) });
+    return (ghost = { built, at, v, ok: at.ok !== false, list: list.filter(Boolean), cells: Int32Array.from(cells) });
   }
 
   // An item's pick box as a wireframe: its silhouette and the three edges of its front corner (X, Y: the projection,
@@ -295,7 +302,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ctx.setTransform(rk, 0, 0, rk, 0, 0);
     ctx.imageSmoothingEnabled = false;
     // the ghost, scaled to 60% once whole
-    const gh = ghostOf(st);
+    const gh = ghostOf(st, v);
     if (gh && gh.list.length && v.host) {
       const host = v.host,
         th = host.theme;

@@ -586,6 +586,7 @@ mixin(
       o.band[1] = c1;
       o.hide = !!(this.building && this.edit && this.edit.view.hideWalls);
       o.cut = !this.building;
+      G.cut = o.cut; // (the floor's overlay: a cut window's light, web/shell-paint-floor.js)
       o.built = built;
       ShellPaint.strip(G, s, o);
     }
@@ -593,6 +594,7 @@ mixin(
     // stands at (the office's back wall's, under the restroom's).
     shellFlat(G) {
       if (!G.built) return;
+      G.cut = !this.building;
       ShellPaint.overlay(G, G.built, G.own, this.depts, null);
       const ends = this.walkState.S.ends;
       for (let i = 0; i < ends.length; i++) this.shellStrip(G, null, ends[i][0], ends[i][1]);

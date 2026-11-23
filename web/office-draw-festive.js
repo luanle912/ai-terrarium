@@ -335,18 +335,22 @@ mixin(
   class {
     // What the look lays on the office's windows and clock, drawn right after the wall pieces.
     // (only those whose screen columns, x - y, come near c0..c1: a strip of the walls, ShellPaint.strip)
+    // (a window or a clock on a wall the cutaway lowers outside Build mode is not drawn, nor dressed: lowered)
     dressWalls(G, c0 = -Infinity, c1 = Infinity) {
       const wins = Paint.overlaysOf('window', G.look),
-        clocks = Paint.overlaysOf('clock', G.look);
+        clocks = Paint.overlaysOf('clock', G.look),
+        cut = !this.building;
       for (let j = 0; j < wins.length; j++) {
         const f = wins[j];
         for (let i = 0; i < WINDOWS.length; i++)
-          if (WINDOWS[i].x - WINDOWS[i].y + 2.8 > c0 && WINDOWS[i].x - WINDOWS[i].y + 0.2 < c1)
+          if (cut && WINDOWS[i].lowered) continue;
+          else if (WINDOWS[i].x - WINDOWS[i].y + 2.8 > c0 && WINDOWS[i].x - WINDOWS[i].y + 0.2 < c1)
             f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
       }
       for (let j = 0; j < clocks.length; j++)
         for (let i = 0; i < CLOCK.length; i++) {
           const c = CLOCK[i];
+          if (cut && c.lowered) continue;
           if (c.at[0] - c.at[1] + 0.6 > c0 && c.at[0] - c.at[1] - 0.6 < c1) clocks[j](G, c);
         }
     }
