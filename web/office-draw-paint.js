@@ -93,7 +93,7 @@ class Painted {
 
 // Whether (x, y) is a floor cell of the current scene (its document's floor runs; the office's box for a scene from
 // elsewhere).
-function onFloor(x, y) {
+export function onFloor(x, y) {
   const L = currentScene(),
     floors = L.shell && L.shell.floors;
   if (!floors) return x >= 0 && y >= 0 && x < L.W && y < L.H;

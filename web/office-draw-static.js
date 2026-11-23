@@ -22,10 +22,9 @@
 // (office-draw-paint.js painted).
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { shelfOf } from './office-instances.js';
-import { painted, zoneSignOf } from './office-draw-paint.js';
+import { onFloor, painted, zoneSignOf } from './office-draw-paint.js';
 import { DrawCull } from './draw-cull.js';
 import { FLOOR_Z } from './office-scene.js';
-import { BuildGrid } from './build-grid.js';
 
 export const NODE_DRAW = Object.freeze({ NONE: 0, OWN: 1, WALL: 2, RIM: 3, ENTRY: 4 });
 // What one of a node's own pieces is: a bake sprite, a holiday tree, a partition, a pot plant, the shelf, an item drawn
@@ -85,9 +84,9 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
     last.set(it.id, i);
     if (ENTRY.has(id) || id.startsWith('pantry.')) return (kind[i] = NODE_DRAW.ENTRY), at.set(it.id, i);
     if (id === 'pot') {
-      // (a pot on the lawn, off every floor, stands on the lawn's level: US-22)
-      const g = grid.idx(it.x, it.y),
-        lawn = !(g >= 0 && grid.flags[g] & BuildGrid.FLOOR);
+      // (a pot on the lawn, off every floor, stands on the lawn's level: US-22; the floor as painted() reads it, the
+      // scene's floor runs, so a scene adopted from elsewhere, whose grid has no FLOOR flags, draws as before)
+      const lawn = !onFloor(it.x, it.y);
       add(i, {
         z: it.x + 0.5 + (it.y + 0.5),
         g: OWN.POT,

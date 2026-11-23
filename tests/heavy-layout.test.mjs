@@ -159,7 +159,9 @@ test('every definition at its own max where there is room, and it draws twice th
   // on a wall (the editor places none yet), and what the eight partitions (GĐ3 Task 5, C13) take the office floor's
   // room from: the second kitchen island and the office's pot plants (no placement of eight partitions leaves room
   // for both: tools/fixtures/heavy-layout.js PARTITIONS); and the shell's fixed pieces made items in GĐ3 Task 6 (the
-  // left wall's ledges and books, the aisles' lines and the pantry's word: the default's, the editor places none yet)
+  // left wall's ledges and books, the aisles' lines and the pantry's word: the default's, the editor places none yet);
+  // the stairs (6 on the medium island since the GĐ4a fix wave, US-13): the fixture keeps the office's two flights,
+  // more need more raised buildings, which it does not build
   const under = Object.keys(n)
     .filter(d => n[d] < Catalog.maxOf(d))
     .sort();
@@ -176,6 +178,7 @@ test('every definition at its own max where there is room, and it draws twice th
     'plants',
     'pot',
     'rock',
+    'stairs',
     'tree',
     'wall.books',
     'wall.ledges',
