@@ -251,13 +251,13 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ctx.strokeStyle = colour;
     ctx.stroke();
   }
-  // a dot with "!" over the item an issue names, or on its first cell
-  function mark(st, q, raised) {
+  // a dot with "!" over the item an issue names (or id, another it names), or on its first cell
+  function mark(st, q, raised, id = q.id) {
     const colour = MARK[q.cls];
     if (!colour) return;
     const { OX, OY } = st.built.frame;
     let x, y, z;
-    if (q.id && EditPick.box(st.built, q.id, BX)) {
+    if (id && EditPick.box(st.built, id, BX)) {
       (x = (BX[0] + BX[2]) / 2), (y = (BX[1] + BX[3]) / 2), (z = BX[4] + BX[5] + 6);
     } else if (q.cells && q.cells.length) {
       (x = q.cells[0][0] + 0.5), (y = q.cells[0][1] + 0.5), (z = raised(q.cells[0][0], q.cells[0][1]) ? FLOOR : 0);
@@ -407,7 +407,12 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.font = 'bold 7px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const q of st.issues) mark(st, q, raised);
+      for (const q of st.issues) {
+        mark(st, q, raised);
+        // a mountain's shadow: each piece it hides marked too (what to move)
+        if (q.code === 'fit.shadow' && q.args && Array.isArray(q.args.with))
+          for (const id of q.args.with) mark(st, q, raised, id);
+      }
     }
   }
 

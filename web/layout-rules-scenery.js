@@ -16,11 +16,13 @@
 //                           lake or mountain (two lakes overlapping: US-L1) or a falls (a lake's falls aside), on a
 //                           floor, a path's tile, a flower, the size's landing (BuildLand.LANDING), or a wall on an
 //                           edge inside its box; a garden path (trail) may touch a lake's water, not a mountain
-//            fit.shadow     a mountain's shadow (SceneryStamp's clear: the cells behind it its picture covers on
-//                           screen, but its walkable ones, Q13) over
-//                           an item, a floor, a path (tiles or a trail), a flower, a wall, a lake or another mountain:
-//                           the mountain at fault in check(), and in fits() the mountain, or any item put into a
-//                           shadow (a tree's ghost). A shadow off the land is fine (the sky)
+//            fit.shadow     a mountain's shadow (SceneryStamp: the cells behind it its picture covers on screen)
+//                           over an item, a floor, a path (tiles or a trail), a flower, a wall, a lake, another
+//                           mountain or a falls; its walkable cells (Q13: people walk them) only over a lake, a
+//                           mountain or a falls. The mountain at fault in check(), args { with: the pieces it hides,
+//                           ds: their definitions } (the panel names and selects them, the overlay marks them); in
+//                           fits() the mountain, or any piece put into a shadow (a tree's ghost: args { with: the
+//                           mountain }). A shadow off the land is fine (the sky)
 //            floor.margin   fits() only: a lake's ghost with a floor's cell beside its water (check() finds it as the
 //                           floor's, web/layout-rules-shell.js), so the ghost is red at once
 //            fit.frame      the mask's drawn box (raised by the definition's height: the mountain's 102 px) outside
@@ -98,9 +100,11 @@ function make(built, c) {
     trail = new Uint8Array(N),
     flower = new Uint8Array(N),
     lake = new Int16Array(N).fill(-1),
-    mask = new Map(), // cell -> [{ n, id, kind }] the lakes' and mountains' masks
+    mask = new Map(), // cell -> [{ n, id, kind, d }] the lakes' and mountains' masks
     falls = new Map(), // cell -> [{ n, id }]
-    shadow = new Map(), // cell -> [{ n, id }] the mountains' shadows (on the grid)
+    // cell -> [{ n, id, walk }] the mountains' shadows on the land (walk: a cell people still walk, Q13: clear of the
+    // big scenery only, SceneryStamp's walkable)
+    shadow = new Map(),
     rank = new Map(),
     pavs = [];
   const at = (x, y) => g.idx(x, y),
@@ -122,13 +126,15 @@ function make(built, c) {
     if (kind === 'lake' || kind === 'mountain') {
       for (const [dx, dy] of feet(def, it.f).cells) {
         const i = at(it.x + dx, it.y + dy);
-        if (i >= 0) push(mask, i, { n, id: it.id, kind });
+        if (i >= 0) push(mask, i, { n, id: it.id, kind, d: def.id });
       }
-      if (kind === 'mountain')
-        for (const [dx, dy] of SceneryStamp.of(def.id).clear) {
+      if (kind === 'mountain') {
+        const S = SceneryStamp.of(def.id);
+        for (const [dx, dy] of S.shadow) {
           const i = at(it.x + dx, it.y + dy);
-          if (i >= 0 && land[i]) push(shadow, i, { n, id: it.id });
+          if (i >= 0 && land[i]) push(shadow, i, { n, id: it.id, walk: walkable(S, dx, dy) });
         }
+      }
     } else if (kind === 'falls') {
       const i = at(it.x, it.y);
       if (i >= 0) push(falls, i, { n, id: it.id });
@@ -137,6 +143,13 @@ function make(built, c) {
   return { land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, landing: at(...built.landing) };
 }
 
+const walkable = (S, dx, dy) => S.walkable.some(([a, b]) => a === dx && b === dy);
+// a shadow cell nothing but people may be on (not one of its walkable cells)
+const hidden = (s, i) => {
+  const l = s.shadow.get(i);
+  if (l) for (let k = 0; k < l.length; k++) if (!l[k].walk) return l[k];
+  return null;
+};
 // the entries of list that count against the item: in check() those before it (n), in fits() any but its own (id)
 const counts = (e, me) => (me.ghost ? e.id !== me.id : e.n < me.n);
 const ME = { ghost: false, id: null, n: 0 };
@@ -172,13 +185,21 @@ function blocked(c, s, i, kind, with_) {
   return bad;
 }
 // Whether a shadow cell i holds anything (above): an item, a floor, a path, a flower, a wall on its edges, a lake or a
-// mountain (not its own), a falls.
-function covers(c, s, i, x, y) {
-  for (const e of c.occ.get(i) || []) if (e.p.it.id !== ME.id) return true;
-  for (const e of c.flat.get(i) || []) if (e.p.it.id !== ME.id) return true;
-  for (const e of s.mask.get(i) || []) if (e.id !== ME.id && (ME.ghost || e.n < ME.n)) return true;
-  for (const e of s.falls.get(i) || []) if (e.id !== ME.id) return true;
-  if (c.ground[i] === G_FLOOR || s.tiles[i] || s.trail[i] || s.flower[i]) return true;
+// mountain (not its own), a falls. The pieces it holds (items, lakes, mountains, falls) go to ids, each once, with
+// their definitions to ds, so the issue names what to move.
+function covers(c, s, i, x, y, ids, ds, walk) {
+  let hit = false;
+  const add = (id, d) => {
+    hit = true;
+    if (!ids.includes(id)) ids.push(id), ds.includes(d) || ds.push(d);
+  };
+  for (const e of s.mask.get(i) || []) if (e.id !== ME.id && (ME.ghost || e.n < ME.n)) add(e.id, e.d);
+  for (const e of s.falls.get(i) || []) if (e.id !== ME.id) add(e.id, FALLS);
+  // (a cell people still walk, Q13: the big scenery only)
+  if (walk) return hit;
+  for (const e of c.occ.get(i) || []) if (e.p.it.id !== ME.id) add(e.p.it.id, e.p.def.id);
+  for (const e of c.flat.get(i) || []) if (e.p.it.id !== ME.id) add(e.p.it.id, e.p.def.id);
+  if (hit || c.ground[i] === G_FLOOR || s.tiles[i] || s.trail[i] || s.flower[i]) return true;
   return c.edge(x, y, false) || c.edge(x, y, true) || c.edge(x + 1, y, true) || c.edge(x, y + 1, false);
 }
 
@@ -223,9 +244,9 @@ function check(built, c, it, def, out, ghost = false) {
     const cells = [];
     for (const [dx, dy] of feet(def, it.f).cells) {
       const i = c.g.idx(it.x + dx, it.y + dy);
-      if (i >= 0 && s.shadow.has(i)) cells.push([it.x + dx, it.y + dy]);
+      if (i >= 0 && hidden(s, i)) cells.push([it.x + dx, it.y + dy]);
     }
-    if (cells.length) out.push(c.issue('fit.shadow', id, cells, { with: s.shadow.get(c.g.idx(...cells[0]))[0].id }));
+    if (cells.length) out.push(c.issue('fit.shadow', id, cells, { with: hidden(s, c.g.idx(...cells[0])).id }));
   }
   return false;
 }
@@ -250,14 +271,18 @@ function big(built, c, s, it, def, kind, out, ghost) {
   if (shade.length) out.push(c.issue('fit.shadow', id, shade));
   if (!frameOk(built, it, def, fp)) out.push(c.issue('fit.frame', id, [[it.x, it.y]]));
   if (kind === 'mountain') {
-    const hid = [];
-    for (const [dx, dy] of SceneryStamp.of(def.id).clear) {
+    const hid = [],
+      ids = [],
+      ds = [];
+    const S = SceneryStamp.of(def.id);
+    for (const [dx, dy] of S.shadow) {
       const x = it.x + dx,
         y = it.y + dy,
         i = g.idx(x, y);
-      if (i >= 0 && s.land[i] && covers(c, s, i, x, y)) hid.push([x, y]);
+      if (i >= 0 && s.land[i] && covers(c, s, i, x, y, ids, ds, walkable(S, dx, dy))) hid.push([x, y]);
     }
-    if (hid.length) out.push(c.issue('fit.shadow', id, hid));
+    // (with: the pieces it hides, ds their definitions: the panel names them and selects them, the overlay marks them)
+    if (hid.length) out.push(c.issue('fit.shadow', id, hid, ids.length ? { with: ids, ds } : null));
   } else if (kind === 'lake') {
     if (ghost) margin(c, s, it, fp, out);
     else spill(c, s, it, fp, out);

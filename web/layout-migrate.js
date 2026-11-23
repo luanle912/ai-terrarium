@@ -113,7 +113,9 @@ function longProjects(doc) {
 // fishing chair as items where the land had them (IslandLand.SHIFT, now gone); since the scenery is built from its
 // items, they stay just where they are and the island looks as it did (its mountain's cells now the stamp's mask and
 // shadow, not every land cell behind the ridge). A blank medium island saved before keeps them likewise.
-const FIXES = [gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutLand.clean];
+// GĐ4b Task 3: a GĐ4a small or large island's lake takes the medium lake's shape tile (LayoutShrink.seed), so its life
+// is drawn as it was; no notice (nothing of the user's changes).
+const FIXES = [gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutShrink.seed, LayoutLand.clean];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };

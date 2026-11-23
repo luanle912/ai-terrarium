@@ -158,7 +158,9 @@ function counts(s) {
     );
   });
 }
-// What keeps Done off, each a button that selects the item it names.
+// What keeps Done off, each a button that selects the item it names: for a mountain's shadow over pieces
+// (fit.shadow, args.with) those pieces, what is to be moved.
+const pick = q => (q.code === 'fit.shadow' && q.args && Array.isArray(q.args.with) ? q.args.with : [q.id]);
 function openList(host, open) {
   return h(
     'ul',
@@ -174,7 +176,7 @@ function openList(host, open) {
                 className: 'btn',
                 title: tr('build.selectIt'),
                 style: { padding: '0 6px', fontSize: 11, textAlign: 'left' },
-                onClick: () => host.buildDo({ type: 'select', ids: [q.id] }),
+                onClick: () => host.buildDo({ type: 'select', ids: pick(q) }),
               },
               issueText(q),
             )

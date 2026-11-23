@@ -23,6 +23,8 @@
 //                          (it reads the scenery's stamps at AT, not the build's grid): it runs on old documents only.
 //   LayoutShrink.OLD       { s, l: { lake, mountain } } IslandLand.SHIFT before Task 12 (how far the medium island's
 //                          lake and mountain stood moved on Task 1's land)
+//   LayoutShrink.seed(doc) the same doc, or a GĐ4a small or large island's lake at AT with no s given the medium
+//                          lake's anchor as s (below)
 //   LayoutShrink.AT        { s, l: { defId: [x, y] } } where Task 12's land had the five scenery pieces a blank island
 //                          kept (the lake, mountain, falls, pavilion's pillar and fishing chair), frozen as numbers:
 //                          IslandLand.SHIFT (s lake [-7, -7], mountain [7, 7]; l [3, 3], [-3, -3]) is gone since
@@ -217,4 +219,17 @@ function fix(doc) {
   return { ...doc, floors, walls: shut, items, paths };
 }
 
-export const LayoutShrink = { fix, OLD, AT };
+// GĐ4b Task 3 review (Concern 4): a small or large island's lake saved in GĐ4a, where that land had it (AT) and with no
+// shape tile s, takes the medium lake's anchor as its s: its life (lotus, duckweed, the ducks' lanes; SceneryStamp
+// lakeAt works them out in the frame of s) is then the medium lake's moved, exactly what GĐ4a's land drew. Keyed on
+// the place, so it is done once (a lake with s, or moved away, is left as it is) and needs no version.
+const MEDIUM_LAKE = F([28, 17]);
+function seed(doc) {
+  if (!doc || (doc.size !== 's' && doc.size !== 'l') || !Array.isArray(doc.items)) return doc;
+  const [x, y] = AT[doc.size]['scenery.lake.l'],
+    old = it => it && it.d === 'scenery.lake.l' && it.x === x && it.y === y && it.s === undefined;
+  if (!doc.items.some(old)) return doc;
+  return { ...doc, items: doc.items.map(it => (old(it) ? { ...it, s: [...MEDIUM_LAKE] } : it)) };
+}
+
+export const LayoutShrink = { fix, seed, OLD, AT };

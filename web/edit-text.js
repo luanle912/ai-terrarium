@@ -56,7 +56,11 @@ const RULE_TEXT = {
   'zone.seed': () => tr('rules.zone.seed'),
   // the big scenery's (web/layout-rules-scenery.js)
   'scenery.clear': () => tr('rules.scenery.clear'),
-  'fit.shadow': () => tr('rules.fit.shadow'),
+  // the mountain's: the pieces its shadow hides, by name (args.ds); a ghost's (args.with the mountain) the rule's line
+  'fit.shadow': q =>
+    q.args && Array.isArray(q.args.ds) && q.args.ds.length
+      ? tr('rules.fit.shadow.hides', { what: q.args.ds.map(d => CatalogNames.name(d)).join(', ') })
+      : tr('rules.fit.shadow'),
   'lake.spill': () => tr('rules.lake.spill'),
   'falls.shore': () => tr('rules.falls.shore'),
   'pavilion.stones': () => tr('rules.pavilion.stones'),

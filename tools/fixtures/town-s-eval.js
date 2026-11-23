@@ -56,7 +56,7 @@
     ],
     items: [
       {"id":"stairs.A","d":"stairs","x":20,"y":2,"f":1},
-      {"id":"lake","d":"scenery.lake.l","x":21,"y":10},
+      {"id":"lake","d":"scenery.lake.l","x":21,"y":10,"s":[28,17]},
       {"id":"mountain","d":"scenery.mountain.l","x":2,"y":-9},
       {"id":"falls","d":"scenery.falls","x":34,"y":22},
       {"id":"pavilion","d":"pavilion","x":28,"y":16},

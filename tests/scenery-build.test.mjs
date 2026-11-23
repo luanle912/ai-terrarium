@@ -30,6 +30,11 @@ const { LayoutShrink } = loadWeb('layout-shrink')
 const { SceneLayout } = loadWeb('scene-layout')
 const { BuildLand } = loadWeb('build-land')
 const { SceneryStamp } = loadWeb('scenery-stamp')
+const { LayoutOps } = loadWeb('layout-ops')
+const { EditText } = loadWeb('edit-text')
+const { EditState } = loadWeb('edit-state')
+const { EditCommit } = loadWeb('edit-commit')
+const { loadI18n } = await import('./load-i18n.mjs')
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/scene-default.json', import.meta.url), 'utf8'))
 const json = f => JSON.parse(readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'))
@@ -190,4 +195,68 @@ test('the land key: the same land and scenery reuse the land built before (prev)
   assert.notEqual(LayoutBuild.build(p, { prev: B }).rev.land, B.rev.land, 'the pavilion is the land too')
   assert.ok(['scenery.lake.l', 'scenery.mountain.l', 'scenery.falls', 'pavilion', 'fishing-chair']
     .every(d => BuildLand.LAND_DEFS.has(d)))
+})
+
+// GĐ4b Task 3 review I1: GĐ4a's own small town (tests/fixtures/town-s-gd4a.json, town('s') at 31a8860) has a zone
+// sign and a tree on what is now its mountain's shadow (10..12, -10). It loads and builds; the rules refuse it
+// (fit.shadow on the mountain, Q1: the shadow stays), naming the pieces to move (args.with, ds; the panel's line says
+// them by name); moved, it is valid.
+test("GĐ4a's small town: loads, fit.shadow names the sign and the tree under the mountain; moved, it is valid", () => {
+  loadI18n('en')
+  const saved = json('town-s-gd4a.json'), m = LayoutMigrate.up(saved), c = LayoutSchema.clean(m.doc)
+  assert.ok(c.ok)
+  assert.equal(SceneLayout.take(saved).why, null)
+  const doc = c.doc, B = LayoutBuild.build(doc, { own: true })
+  assert.deepEqual(B.issues, [])
+  const bad = open(LayoutRules.check(doc, B))
+  assert.deepEqual(bad.map(q => [q.code, q.id, q.cls]), [['fit.shadow', 'mountain', 'reject']])
+  assert.deepEqual([...bad[0].args.with].sort(), ['sign.zone.10.-10', 'tree.12.-10'])
+  assert.deepEqual([...bad[0].args.ds].sort(), ['sign.zone', 'tree'])
+  const line = EditText.issue(bad[0])
+  assert.match(line, /move/i)
+  assert.ok(!/undefined/.test(line), line)
+  // each moved to the nearest cell it fits on (the builder's move), then nothing is in the way of Done
+  // in the builder: the refused piece of the document (fit.shadow of the mountain) is no new reject, so each move is
+  // taken as a command (kept in the page, undoable) while the draft still holds the reject; the last one clears it
+  const rebuild = dd => {
+    const built = LayoutBuild.build(dd, { events: [], own: true })
+    return { built, issues: LayoutRules.check(dd, built, {}) }
+  }
+  let st = EditState.init({ base: doc, baseRev: 0, rebuild }), d = doc
+  for (const id of bad[0].args.with) {
+    const it = d.items.find(q => q.id === id), b = LayoutBuild.build(d, { own: true })
+    let to = null
+    for (let r = 1; r < 8 && !to; r++)
+      for (let dy = -r; dy <= r && !to; dy++)
+        for (let dx = -r; dx <= r && !to; dx++)
+          if (!open(LayoutRules.fits(b, { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 })).length)
+            to = [dx, dy]
+    assert.ok(to, id)
+    d = LayoutOps.moveItems(d, [id], to[0], to[1])
+    d = d.doc || d
+    const was = st.past.length
+    st = EditCommit.commit(st, D => LayoutOps.moveItems(D, [id], to[0], to[1]))
+    assert.equal(st.status, null, id + ': taken')
+    assert.equal(st.past.length, was + 1)
+    assert.deepEqual(st.draft.items.find(q => q.id === id), d.items.find(q => q.id === id))
+  }
+  assert.deepEqual(open(st.issues), [], 'the draft savable again')
+  assert.deepEqual(open(LayoutRules.check(d, LayoutBuild.build(d, { own: true }))), [])
+})
+
+// GĐ4b Task 3 review (Concern 4): a GĐ4a small or large island's lake (at LayoutShrink.AT, no s) takes the medium
+// lake's anchor as its shape tile on loading (LayoutShrink.seed): its life is the medium lake's moved, point for
+// point, as GĐ4a's land drew it (IslandLandSize.lakeMoved)
+test("GĐ4a's small and large lakes, loaded, live as GĐ4a drew them: the medium lake's life moved", () => {
+  const r = v => Math.round(v * 100) / 100
+  for (const saved of [oldBlank('s'), oldBlank('l'), json('town-s-gd4a.json'), town('l')]) {
+    const doc = LayoutMigrate.up(saved).doc, z = doc.size, L = LayoutBuild.build(doc, { own: true }).island.lakes[0],
+      [dx, dy] = [L.x - 28, L.y - 17],
+      p = q => ({ ...q, x: q.x + dx, y: q.y + dy })
+    assert.deepEqual(L.cells, moved(M.pond.cells, [dx, dy]), z)
+    assert.deepEqual(L.lotus, M.lotus.map(p), z + ' lotus')
+    assert.deepEqual(L.duckweed, M.duckweed.map(p), z + ' duckweed')
+    assert.deepEqual(L.lanes, M.ducks.lanes.map(l => l.map(([x, y]) => [r(x + dx), r(y + dy)])), z + ' lanes')
+    assert.deepEqual(L.pavilion.path, M.pavilion.path.map(p), z + ' stones')
+  }
 })

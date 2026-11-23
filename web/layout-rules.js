@@ -90,6 +90,7 @@ import { BuildGrid } from './build-grid.js';
 import { LayoutSlots } from './layout-slots.js';
 import { LayoutRulesShell } from './layout-rules-shell.js';
 import { LayoutRulesScenery } from './layout-rules-scenery.js';
+import { IslandScenery } from './island-scenery.js';
 import { BuildEvent } from './build-event.js';
 
 const RULES = Object.freeze({
@@ -194,7 +195,7 @@ function makeCtx(built) {
   const ground = new Uint8Array(w * h),
     shore = new Uint8Array(w * h);
   for (const c of I.list) ground[idx(c.x, c.y)] = G_GRASS;
-  for (const k of I.mountain.cells) mark(g, ground, k, G_ROCK);
+  for (const m of IslandScenery.of(I).mountains) for (const k of m.cells) mark(g, ground, k, G_ROCK);
   for (let i = 0; i < w * h; i++) if (ground[i] && g.flags[i] & WATER) ground[i] = G_WATER;
   for (const f of L.shell.floors)
     for (let x = f.x; x < f.x + f.n; x++) {

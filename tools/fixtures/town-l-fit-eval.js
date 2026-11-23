@@ -140,7 +140,7 @@
       {"id":"window.A2","d":"wall.window","at":"19,-9,n"},
       {"id":"clock.A","d":"clock","at":"14,-6,w"},
       {"id":"door.E","d":"door.plain","at":"-1,8,n"},
-      {"id":"lake","d":"scenery.lake.l","x":31,"y":20},
+      {"id":"lake","d":"scenery.lake.l","x":31,"y":20,"s":[28,17]},
       {"id":"mountain","d":"scenery.mountain.l","x":-8,"y":-19},
       {"id":"falls","d":"scenery.falls","x":44,"y":32},
       {"id":"pavilion","d":"pavilion","x":38,"y":26},

@@ -82,16 +82,14 @@ function walk(grid, { floors, island, solid, blocks }) {
   for (const k of rock) grid.set(k, WATER);
   for (const m of mountains) for (const k of m.cells) rock.add(k);
   // the mountains' shadows (occluded): nobody stands where a mountain is drawn over them, but for the cells its stamp
-  // says people still walk (Q13: the default's lawn as it was)
-  const occluded = IslandScenery.of(island).occluded;
-  if (occluded.size) {
-    const open = new Set();
+  // says people still walk (Q13: the default's lawn as it was), unless another mountain's shadow hides them: each
+  // mountain's clear cells (its shadow but those), all of them taken off
+  if (IslandScenery.of(island).occluded.size)
     for (const m of mountains) {
       const S = SceneryStamp.of(m.d);
-      if (S && S.walkable) for (const [dx, dy] of S.walkable) open.add(m.x + dx + ',' + (m.y + dy));
+      if (S && S.clear) for (const [dx, dy] of S.clear) rock.add(m.x + dx + ',' + (m.y + dy));
+      else for (const k of m.shadow) rock.add(k);
     }
-    for (const k of occluded) if (!open.has(k)) rock.add(k);
-  }
   for (const k of island.paths.cells) grid.set(k, PAVED);
   for (const k of blocks.smoke.paved) grid.set(k, PAVED);
   for (const c of island.list) {

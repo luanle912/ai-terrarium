@@ -49,7 +49,8 @@ const loaded = doc => {
 test('OLD is the SHIFT before Task 12; a document of today (any size) is left as it is', () => {
   assert.deepEqual(LayoutShrink.OLD, { s: { lake: [-5, -5], mountain: [5, 5] }, l: { lake: [6, 6], mountain: [-6, -6] } })
   for (const d of [LayoutDefault.make(), LayoutDefault.blank('m'), LayoutDefault.blank('s'), LayoutDefault.blank('l'),
-    gd4aBlank('m'), gd4aBlank('s'), gd4aBlank('l'), town(), town('s'), town('l')]) {
+    gd4aBlank('m'), LayoutShrink.seed(gd4aBlank('s')), LayoutShrink.seed(gd4aBlank('l')), town(), town('s'),
+    town('l')]) {
     assert.equal(LayoutShrink.fix(d), d, d.size)
     const m = LayoutMigrate.up(d)
     assert.equal(m.doc, d)
@@ -65,8 +66,9 @@ test("an old blank small or large island: its scenery moved to the land's, nothi
     const m = LayoutMigrate.up(old)
     assert.deepEqual(old, before, 'the saved document is not written to')
     assert.equal(m.shrunk, true)
-    // (GĐ4a's blank island: its pieces at Task 12's places, LayoutShrink.AT; since GĐ4b Task 3 they stay items there)
-    assert.deepEqual(m.doc, gd4aBlank(z), z)
+    // (GĐ4a's blank island: its pieces at Task 12's places, LayoutShrink.AT; since GĐ4b Task 3 they stay items there,
+    // the lake with the medium lake's shape tile, LayoutShrink.seed)
+    assert.deepEqual(m.doc, LayoutShrink.seed(gd4aBlank(z)), z)
     // run again: nothing more to do
     assert.equal(LayoutMigrate.up(m.doc).doc, m.doc)
   }
@@ -130,6 +132,26 @@ test("Task 4's large town on the old land: loads, nothing off its land; only the
   assert.ok(d.items.length < TOWN4.items.length)
   const { SceneLayout } = loadWeb('scene-layout')
   assert.equal(SceneLayout.take(TOWN4).why, null)
+})
+
+// GĐ4b Task 3 review (Concern 4): GĐ4a's small or large lake at AT with no s takes the medium lake's anchor as its s,
+// once and only there; no notice (shrunk stays unset); its life is then the medium lake's moved, as GĐ4a drew it
+test('a GĐ4a lake at its place takes the medium lake\'s shape tile, once, nowhere else', () => {
+  for (const z of ['s', 'l']) {
+    const d = gd4aBlank(z), m = LayoutMigrate.up(d)
+    assert.equal(m.shrunk, undefined)
+    const lake = m.doc.items.find(it => it.d === 'scenery.lake.l')
+    assert.deepEqual(lake.s, [28, 17], z)
+    assert.deepEqual(m.doc.items.filter(it => it !== lake), d.items.filter(it => it.d !== 'scenery.lake.l'), z)
+    assert.equal(LayoutMigrate.up(m.doc).doc, m.doc, z + ' once')
+    // elsewhere, or with its own s: left as it is
+    const moved = { ...d, items: d.items.map(it => (it.d === 'scenery.lake.l' ? { ...it, x: it.x + 1 } : it)) }
+    assert.equal(LayoutShrink.seed(moved), moved)
+    const own = { ...d, items: d.items.map(it => (it.d === 'scenery.lake.l' ? { ...it, s: [1, 2] } : it)) }
+    assert.equal(LayoutShrink.seed(own), own)
+  }
+  const mb = gd4aBlank('m')
+  assert.equal(LayoutShrink.seed(mb), mb, 'the medium island: none')
 })
 
 test('the fix-up is cheap: an old large town in a few ms', () => {

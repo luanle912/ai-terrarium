@@ -9,6 +9,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { loadWeb } from './web.mjs'
 import { oldBlank } from './gd4a-docs.mjs'
+const { LayoutShrink } = loadWeb('layout-shrink')
 const require = createRequire(import.meta.url)
 const { createLayoutStore, retryingLoader, FILE } = require('../lib/layout-store.js')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -195,7 +196,7 @@ test('a large island saved before Task 12 shrank it: served fitted to its land, 
       it.d === 'scenery.mountain.l' ? { ...it, x: it.x - 3, y: it.y - 3 } : { ...it, x: it.x + 3, y: it.y + 3 })
     write(dir, saved(4, old))
     const s = await createLayoutStore(dir)
-    assert.deepEqual(s.get(), { rev: 4, layout: oldBlank('l'), notice: 'migrated' })
+    assert.deepEqual(s.get(), { rev: 4, layout: LayoutShrink.seed(oldBlank('l')), notice: 'migrated' })
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'island-layout.pre-migrate-v1.json'), 'utf8')).layout, old)
     // one of today: no notice
     const dir2 = tmpDir()

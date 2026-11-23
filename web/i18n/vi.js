@@ -1233,6 +1233,7 @@ export default {
 "rules.zone.seed":"Một dự án được gán cho khu không còn bàn",
 "rules.scenery.clear":"Cần đất trống của riêng nó: không sàn, lối, hoa, vật thể, tường hay chỗ lên đảo bên dưới",
 "rules.fit.shadow":"Sau núi: không được đặt gì ở chỗ núi che khuất",
+"rules.fit.shadow.hides":"Sau núi, chỗ núi che khuất: hãy dời {what}",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
 "rules.falls.shore":"Thác nước đặt trên nước của hồ, sát mép đảo",
 "rules.pavilion.stones":"Chùa Một Cột cần nước hồ quanh trụ và một hàng đá bước tới bờ",

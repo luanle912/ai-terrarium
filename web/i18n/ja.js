@@ -1233,6 +1233,7 @@ export default {
 "rules.zone.seed":"机のなくなったゾーンにプロジェクトが割り当てられています",
 "rules.scenery.clear":"空いた土地が必要です：下に床・道・花・アイテム・壁・上陸地点は置けません",
 "rules.fit.shadow":"山の陰です：山に隠れる場所には何も置けません",
+"rules.fit.shadow.hides":"山の陰に隠れています：{what} を動かしてください",
 "rules.lake.spill":"ここで湖が海に流れ出ます：湖のふちに滝を置いてください",
 "rules.falls.shore":"滝は島の端にある湖の水の上に置きます",
 "rules.pavilion.stones":"一柱寺のまわりは湖の水で、岸まで飛び石が並ぶ必要があります",

@@ -1233,6 +1233,7 @@ export default {
 "rules.zone.seed":"Hay un proyecto en una zona que ya no tiene escritorios",
 "rules.scenery.clear":"Necesita terreno libre: sin suelo, camino, flores, piezas, paredes ni desembarco debajo",
 "rules.fit.shadow":"Detrás de una montaña: no se puede poner nada donde la montaña lo tapa",
+"rules.fit.shadow.hides":"Detrás de la montaña, que lo tapa: mueve {what}",
 "rules.lake.spill":"Aquí el lago se vierte al mar: pon una cascada en su borde",
 "rules.falls.shore":"Una cascada va sobre el agua de un lago, en el borde de la isla",
 "rules.pavilion.stones":"La pagoda necesita agua del lago alrededor y una fila de piedras hasta la orilla",
