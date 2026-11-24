@@ -240,3 +240,13 @@ test('a zone assignment names a project of at most PROJECT_MAX characters', () =
   hasPath(zone('p'.repeat(P + 1)), 'zones[0].project')
   hasPath(zone('p'.repeat(100000)), 'zones[0].project')
 })
+
+// GĐ5 Task 12 round 2: f only on a piece whose definition flips (plan: "f chỉ khi flip !== 'none'"); a hand-edited
+// document with f on one that does not (a tree) is kept, its f dropped, never the whole island refused
+test('f on a piece that does not flip is dropped, the document kept; on one that flips it stays', () => {
+  const r = LayoutSchema.clean(doc({ items: [{ id: 't', d: 'tree', x: 1, y: 1, f: 1 }, item({ id: 'k', f: 1 }),
+    { id: 's', d: 'stairs', x: 4, y: 4, f: 1 }, { id: 'u', d: 'no.such', x: 6, y: 6, f: 1 }] }))
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+  assert.deepEqual(r.doc.items.map(it => [it.id, it.f]), [['t', undefined], ['k', 1], ['s', 1], ['u', 1]])
+  assert.equal('f' in r.doc.items[0], false)
+})

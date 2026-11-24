@@ -1,9 +1,12 @@
 // The layout document (docs/specs/2026-11-20-island-builder-design.md §2): what the user built, the one thing saved.
-// Pure: no DOM, no canvas, no catalogue, so the page, the server and later the hub load the same check.
+// Pure: no DOM, no canvas, so the page, the server and later the hub load the same check. The catalogue (pure data)
+// only for one thing: which definitions flip (GĐ5 Task 12).
 //   clean(doc)  { ok: true, doc } (a copy) | { ok: false, errors: ['items[3].x: ...'] }: types, ranges, unique ids,
 //               the size, and that openings and doors match (below); never geometry (overlaps, ground, limits) and
 //               never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does not know are kept,
-//               at the top and in an entry, so an older page passes a newer document through unharmed.
+//               at the top and in an entry, so an older page passes a newer document through unharmed. An item's f
+//               on a definition that does not flip (flip 'none': a hand-edited document's) is dropped from the copy,
+//               never refused (GĐ5 Task 12; an unknown d keeps it)
 //   VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX
 //   clipProject(name)  name cut to PROJECT_MAX characters, never through a surrogate pair (clean still refuses a longer
 //               one: the page cuts what it writes, web/layout-ops-shell.js, and what it loads, web/layout-migrate.js)
@@ -57,6 +60,14 @@
 //              rather than half-honoured; holiday true (a 'tree' only): a tree that stands as the holiday's tree
 //              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
+import { Catalog } from './catalog.js';
+import './catalog-office.js';
+import './catalog-pantry.js';
+import './catalog-outdoor.js';
+import './catalog-blocks.js';
+import './catalog-scenery.js';
+import './catalog-event.js';
+import './catalog-build.js';
 const VERSION = 1;
 const MAX_BYTES = 262144;
 const SIZES = Object.freeze(['s', 'm', 'l']);
@@ -288,7 +299,11 @@ function clean(doc) {
   doors(c, doc);
   // a path written as '.nextId' at the top reads 'nextId'
   const errors = c.errors.map(e => e.replace(/^\./, ''));
-  return errors.length ? { ok: false, errors } : { ok: true, doc: JSON.parse(text) };
+  if (errors.length) return { ok: false, errors };
+  const out = JSON.parse(text);
+  // (f only where the definition flips: GĐ5 Task 12)
+  for (const it of out.items) if ('f' in it && Catalog.get(it.d)?.flip === 'none') delete it.f;
+  return { ok: true, doc: out };
 }
 
 export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX, clipProject };
