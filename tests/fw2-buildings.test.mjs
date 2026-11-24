@@ -42,13 +42,14 @@ test('B2: a flight fits under a door (its outer cell is the flight top), and the
 });
 
 const { EditState } = loadWeb('edit-state');
+const { LayoutReach } = loadWeb('layout-reach');
 const { EditText } = loadWeb('edit-text');
 const { loadI18n } = await import('./load-i18n.mjs');
 const LANGS = ['en', 'vi', 'es', 'ja', 'ko', 'th', 'zh'];
 // a state on doc with the real rebuild (the page's: build, then check against the state before)
 const rebuild = (doc, prev) => {
   const built = build(doc);
-  return { built, issues: LayoutRules.check(doc, built, { before: prev ? prev.built : null }) };
+  return { built, issues: LayoutRules.check(doc, built, { before: prev ? LayoutReach.cached(prev.built) : null }) };
 };
 const start = doc => EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild });
 const run = (s, ...actions) => actions.reduce(EditState.reduce, s);
@@ -75,4 +76,48 @@ test('stairs on a flat floor: the refusal says how to raise it, in every languag
   loadI18n('en');
   assert.match(EditText.issue(q), /Select/);
   assert.match(EditText.issue(q), /Raised floor/);
+});
+
+// L raised, its south wall open over (1..2, 8) (Lstairs without its flight): the flight's ghost below the gap faces
+// south by itself; on L's east side (x 8, y 0..3, its east wall opened) it faces east
+const Lopen = () => {
+  const L = shape(SHAPES.Lstairs);
+  return { ...L, items: [], walls: L.walls.filter(w => w.e !== '8,0,w').concat([{ e: '8,2,w', n: 2, k: 'wall', st: 'white' }]) };
+};
+
+test('B6: the stairs ghost faces the hovered edge (south or east) by itself; R still turns it', () => {
+  let s = run(start(Lopen()), { type: 'pick', d: 'stairs' });
+  assert.equal(s.placing.f, 0);
+  // below the south gap: south-facing, and it fits
+  s = run(s, { type: 'move', tile: T(1, 8), id: null, lock: null, slot: null, edge: null });
+  assert.equal(s.placing.f, 1);
+  assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code);
+  // R turns it east (red there) and it stays turned while the pointer is on that cell
+  s = run(s, { type: 'flip' });
+  assert.equal(s.placing.f, 0);
+  s = run(s, { type: 'move', tile: T(1, 8), id: null, lock: null, slot: null, edge: null });
+  assert.equal(s.placing.f, 0);
+  // east of L's open east side: east-facing, and it fits
+  s = run(s, { type: 'move', tile: T(8, 0), id: null, lock: null, slot: null, edge: null });
+  assert.equal(s.placing.f, 0);
+  assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code);
+  s = run(s, { type: 'move', tile: T(2, 8), id: null, lock: null, slot: null, edge: null });
+  assert.equal(s.placing.f, 1);
+  // a tap with no move first (touch): the down faces it too and places it
+  let t = run(start(Lopen()), { type: 'pick', d: 'stairs' }, { type: 'down', tile: T(1, 8), id: null });
+  const st = t.draft.items.find(it => it.d === 'stairs');
+  assert.ok(st, t.status && t.status.code);
+  assert.equal(st.f, 1);
+  // undo takes it away, redo puts it back
+  t = run(t, { type: 'undo' });
+  assert.equal(t.draft.items.some(it => it.d === 'stairs'), false);
+  t = run(t, { type: 'redo' });
+  assert.equal(t.draft.items.some(it => it.d === 'stairs'), true);
+  // a corner cell with a raised floor west and north: the edge under the pointer says which
+  const C = { ...shape(SHAPES.L), walls: [] };
+  let c = run(start(C), { type: 'pick', d: 'stairs' });
+  c = run(c, { type: 'move', tile: T(4, 4), id: null, lock: null, slot: null, edge: { e: '4,4,n', side: 'n', x: 4, y: 4 } });
+  assert.equal(c.placing.f, 1);
+  c = run(c, { type: 'move', tile: T(4, 5), id: null, lock: null, slot: null, edge: { e: '4,5,w', side: 'w', x: 4, y: 5 } });
+  assert.equal(c.placing.f, 0);
 });

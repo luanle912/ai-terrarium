@@ -208,6 +208,31 @@ function placeFits(s, placing, tile, slot) {
   return { ...placing, to: tile, ok: !why, why };
 }
 const sameTile = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+// The stairs' ghost faces the raised floor's edge it is at (GĐ5 FW2 B6): east (f 0) below a raised cell to its west,
+// south (f 1) below one to its north; at a corner with both, the edge under the pointer (edge: EditPick.screenToEdge's,
+// its cell's own west or north edge) says which; else as it was (R's turn kept). Called when the ghost reaches a new
+// cell only, so R turns it on the cell it is on. O(1), no build.
+function faced(s, p, tile, edge) {
+  if (p.d !== 'stairs' || !tile) return p;
+  const sh = s.built.shell,
+    g = s.built.grid;
+  if (!sh || !g) return p;
+  const lv = (x, y) => {
+    const i = g.idx(x, y);
+    return i < 0 ? -1 : sh.level[i];
+  };
+  if (lv(tile.x, tile.y) === 1) return p;
+  const w = lv(tile.x - 1, tile.y) === 1,
+    n = lv(tile.x, tile.y - 1) === 1;
+  let f = p.f;
+  if (w && !n) f = 0;
+  else if (n && !w) f = 1;
+  else if (w && n && edge) {
+    if (edge.side === 'w' && edge.x === tile.x && edge.y === tile.y) f = 0;
+    else if (edge.side === 'n' && edge.x === tile.x && edge.y === tile.y) f = 1;
+  }
+  return f === p.f ? p : { ...p, f };
+}
 
 // Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked). Dirty only
 // while it is not the base: undone back to the base, Cancel has nothing to throw away.
@@ -237,12 +262,14 @@ function boxed(s, a, b) {
   return out;
 }
 
-function down(s, { tile, id, shift: held, key = false }) {
+function down(s, { tile, id, shift: held, key = false, edge = null }) {
   // Select many (view.multi, the panel's button on a touch screen) is Shift held; not for the keyboard's pick-up
   const shift = held || (!!s.view.multi && !key);
   if (s.tool === 'place') {
     const p =
-      sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile, null);
+      sameTile(s.placing.to, tile) && s.placing.ok !== undefined
+        ? s.placing
+        : placeFits(s, faced(s, s.placing, tile, edge), tile, null);
     if (!p.ok) return { ...s, placing: p, status: { code: p.why.code, issue: p.why } };
     const { d, f, c, at } = p;
     if (at) return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, on: [at.host], slot: at.slot, c }));
@@ -264,7 +291,7 @@ function down(s, { tile, id, shift: held, key = false }) {
   return { ...s, status: null, drag: { kind: 'box', from: tile, to: tile, ids, ok: true, why: null } };
 }
 
-function move(s, { tile, id = null, lock = null, slot = null }) {
+function move(s, { tile, id = null, lock = null, slot = null, edge = null }) {
   const h = s.hover,
     hover = h && sameTile(h.tile, tile) && h.id === id && h.lock === lock ? h : { tile, id, lock };
   const g = s.drag;
@@ -282,7 +309,11 @@ function move(s, { tile, id = null, lock = null, slot = null }) {
     return { ...s, hover, drag: { ...g, to: tile, ok: !why, why } };
   }
   if (!g && s.tool === 'place' && (!sameTile(s.placing.to, tile) || (isTop(s.placing.d) && s.placing.at !== slot)))
-    return { ...s, hover, placing: placeFits(s, s.placing, tile, slot) };
+    return {
+      ...s,
+      hover,
+      placing: placeFits(s, sameTile(s.placing.to, tile) ? s.placing : faced(s, s.placing, tile, edge), tile, slot),
+    };
   return hover === h ? s : { ...s, hover };
 }
 
