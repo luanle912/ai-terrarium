@@ -1,8 +1,8 @@
 // The boat dock's rule (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q2): the dock (built.landing, BuildLand.
 // LANDING of the size) is the island's own place where people come ashore, kept clear. web/layout-rules.js runs it on
 // every item in check() and on the ghost in fits(), web/layout-rules-shell.js on the floors and the paths of tiles
-// (check) and on a floor or path stroke (fitsShell); its RULES hold the code. Pure: no office-scene, no React, no
-// document; the server loads it.
+// (check), on a floor or path stroke and on a mount candidate standing on cells (fitsShell); its RULES hold the code.
+// Pure: no office-scene, no React, no document; the server loads it.
 //   LayoutRulesDock.RULES  { 'fit.dock': 'reject' }
 //   LayoutRulesDock.check(built, it, def, out)  an item one of whose footprint cells is the dock: fit.dock, cells
 //                   [the dock], args { with: [its id] } (none for a ghost not yet placed), so the status line and the
@@ -33,6 +33,7 @@ function feet(def, f) {
 
 function check(built, it, def, out) {
   const d = built.landing;
+  // (a counter-top piece: its host is checked; layer top is tested too, for a ghost not yet given its host's on)
   if (!d || it.at || it.on || it.hide || def.layer === 'top') return;
   if (!Number.isInteger(it.x) || !Number.isInteger(it.y)) return;
   const dx = d[0] - it.x,

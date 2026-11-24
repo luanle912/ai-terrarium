@@ -109,6 +109,31 @@ test('fits(): a tree, a bush, a partition, a wall cabinet on the dock: fit.dock;
   }
 })
 
+// Fix round 1: a shell tool's mount candidate standing on cells (the stairs, a pantry wall piece: x, y) is refused on
+// the dock while dragged (fitsShell), as fits() refuses it; one hung at an edge of the dock (at) never counts (M3)
+test('fitsShell mount: the stairs or a wall cabinet standing on the dock: fit.dock; hung at its edge: none', () => {
+  for (const z of ['s', 'm', 'l']) {
+    const B = LayoutBuild.build(LayoutDefault.blank(z), { own: true }),
+      [x, y] = B.landing
+    for (const d of ['stairs', 'pantry.wallcab']) {
+      for (const f of [0, 1]) {
+        const q = docks(LayoutRules.fitsShell(B, { kind: 'mount', d, x, y, f, u: 0, erase: false }))
+        assert.equal(q.length, 1, `${z} ${d} f ${f}`)
+        assert.deepEqual([q[0].cls, q[0].cells], ['reject', [[x, y]]], `${z} ${d}`)
+        assert.equal(q[0].args, undefined, `${z} ${d}: a ghost names nothing`)
+        // fits() says the same of the piece
+        assert.equal(docks(LayoutRules.fits(B, { d, x, y, f })).length, 1, `${z} ${d} fits`)
+      }
+      // beside the dock (its footprint off it): none
+      assert.deepEqual(docks(LayoutRules.fitsShell(B, { kind: 'mount', d, x: x + 3, y: y + 3, f: 0 })), [], z + d)
+    }
+    for (const at of [K(x, y) + ',n', K(x, y) + ',w', K(x + 1, y) + ',w', K(x, y + 1) + ',n'])
+      for (const d of ['wall.window', 'door.glass', 'wall.decor'])
+        assert.deepEqual(docks(LayoutRules.fitsShell(B, { kind: 'mount', d, at, u: 0, erase: false })), [],
+          `${z} ${d} at ${at}`)
+  }
+})
+
 test('check(): a floor, a path tile on the dock refused; a trail, a flower, walls round it pass', () => {
   for (const z of ['s', 'm', 'l']) {
     const base = LayoutDefault.blank(z),

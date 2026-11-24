@@ -13,8 +13,8 @@
 //                   d + x, y, f: a piece standing on cells, the stairs or the pantry's), id?, u?, erase }. No build, no
 //                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
 //                   floor.margin, fit.dock; path: surface.land, fit.dock; cover: surface.land; wall: wall.island;
-//                   mount: fit.mount, stairs.*; erasing: nothing (what it leaves, fit.ground of an item on a floor
-//                   erased, reach.cut, is the check's at the commit)
+//                   mount: fit.mount, stairs.*, fit.dock (a piece on cells); erasing: nothing (what it leaves,
+//                   fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
@@ -469,6 +469,9 @@ function fitsShell(built, cand, issue) {
   else if (cand.kind === 'mount') {
     const def = Catalog.get(cand.d);
     if (def) item(built, cand, def, issue, out, cand.id ?? null);
+    // a piece standing on cells (the stairs, the pantry's wall pieces: x, y) on the dock, as fits() has it; one hung
+    // at an edge (at) never counts (M3)
+    if (def) LayoutRulesDock.check(built, cand, def, out);
   }
   return out;
 }
