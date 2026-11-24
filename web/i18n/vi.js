@@ -1111,7 +1111,7 @@ export default {
 "build.critters.bears":"Gấu Bắc Cực",
 "build.critters.birds":"Chim bay qua",
 "build.critters.needIgloo":"Gấu chỉ đến khi có nhà tuyết: hãy đặt một cái trước",
-"build.igloo.winter":"Nhà tuyết này chỉ hiện vào mùa đông; dời hay đổi nó thì nó đứng quanh năm",
+"build.igloo.winter":"Nhà tuyết này chỉ hiện vào mùa đông; dời hoặc sửa thì nhà tuyết sẽ hiện quanh năm",
 "build.flip":"Lật",
 "build.flip.none":"Món này không lật được",
 "build.dup.room":"Không còn chỗ cạnh nó để nhân bản: đặt thêm từ thẻ Hồ & núi",
