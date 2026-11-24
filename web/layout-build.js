@@ -337,7 +337,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     shade = BuildWallShade.of(SHELL, blocks, WALL_REACH);
   // (the spot beside the big tree: where its item stands, none without one)
   const gift = BuildEvent.gift(items, hidden, own, layout),
-    s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift },
+    s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift, boxes: SHELL.buildings.map(b => b.box), own },
     places = BuildPlaces.make({ ...s, lawn: LAWN_WALK_ALL });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: ev.walk });

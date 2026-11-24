@@ -17,7 +17,8 @@ const key = (x, y) => x + ',' + y,
   cheb = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 
 // Where the event's activities happen on an island:
-//   pitch { a, b }   two lawn cells in one row GAP apart, on the front lawn (y >= H), off the paths, clear of the
+//   pitch { a, b }   two lawn cells in one row GAP apart, on the front lawn (y >= H: south of the buildings, BuildPlaces;
+//                    with no lawn there, anywhere on it), off the paths, clear of the
 //                    presents (drop) and of `avoid` (the elves' way), as near the middle of that lawn as can be
 //   rink { cx, cy, rx, ry, t0 }   the largest round on the ice (iceSet) that keeps 3 tiles from the penguins (huddle)
 //   spots            the idle spots, in a fixed order; one the island has no room for is left out; `gift` (the spot
@@ -28,13 +29,13 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
   const near = avoid.every(r => Number.isInteger(r[0]) && Number.isInteger(r[1])) ? new Set() : null;
   if (near)
     for (const r of avoid) for (let i = 0; i < 9; i++) near.add(key(r[0] + (i % 3) - 1, r[1] + ((i / 3) | 0) - 1));
-  const lawn = roamList.filter(
-      c =>
-        c[1] >= H &&
-        !clear.has(key(c[0], c[1])) &&
-        !(drop && cheb(c, drop) <= 2) &&
-        (near ? !near.has(key(c[0], c[1])) : avoid.every(r => cheb(c, r) >= 2)),
-    ),
+  const fits = c =>
+      !clear.has(key(c[0], c[1])) &&
+      !(drop && cheb(c, drop) <= 2) &&
+      (near ? !near.has(key(c[0], c[1])) : avoid.every(r => cheb(c, r) >= 2)),
+    // (the front lawn; an island with none there, the whole lawn: GĐ5 FW1 L2)
+    front = roamList.filter(c => c[1] >= H && fits(c)),
+    lawn = front.length ? front : roamList.filter(fits),
     ok = new Set(lawn.map(c => key(c[0], c[1])));
   let mx = 0,
     my = 0;
@@ -98,7 +99,7 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
       }
       // of those that fit, the one nearest the lawn: that is where people step on (the rink's own distance kept)
       const d = fits ? shore(r.cx, r.cy) : Infinity;
-      if (fits && (!rink || d < rinkShore)) (rink = r), (rinkShore = d);
+      if (fits && (!rink || d < rinkShore)) ((rink = r), (rinkShore = d));
     }
   // The way on: the lawn cell nearest the round, and the round begins (t0) at its point nearest that cell.
   let entry = null;

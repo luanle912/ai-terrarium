@@ -6,7 +6,7 @@
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
 //   BuildPlaces.fishPt(fish)  the angler's point at ISLAND.rest.fish (swapped for a flipped chair), null for none
-//     s = { W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade, gift }
+//     s = { W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade, gift, boxes, own }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
 //       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
@@ -15,6 +15,11 @@
 //       shade   the strip behind every tall wall (BuildWallShade.of, web/build-wall-shade.js): no dog there, where the
 //               wall would hide it
 //       gift    the spot beside the big tree (BuildEvent.gift: where its item stands), null for none (C10)
+//       boxes   the scene's buildings' boxes [[x0, y0, x1, y1)...] (BuildShell's buildings; the default's one office
+//               [0, 0, W, H)): the fates' lawn lies in front of and beside them, the snowball pitch south of them
+//               (GĐ5 FW1 H2, L2); none given: the block W x H from the origin
+//       own     the document is the user's own: the land's outdoor spots (the default's, ISLAND.spots) are not its
+//               (FW1 L5)
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
@@ -35,12 +40,25 @@ function denCell(roam, [x, y]) {
   for (const k of roam) {
     const [cx, cy] = cellOf(k),
       d = Math.abs(cx - x) + Math.abs(cy - y);
-    if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) (best = [cx, cy]), (bd = d);
+    if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) ((best = [cx, cy]), (bd = d));
   }
   return best;
 }
 
-function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), gift = null }) {
+function make({
+  W,
+  H,
+  TH,
+  ISLAND,
+  STAIRS,
+  lawn,
+  blocks,
+  den,
+  shade = new Set(),
+  gift = null,
+  boxes = null,
+  own = false,
+}) {
   const { DOG_HOUSES, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
   // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
@@ -70,8 +88,6 @@ function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), 
     for (const M of MOUNTAINS) for (const k of SceneryStamp.shadowOf(M, TH)) behind.add(k);
   }
   const DOG_ROAM = DogLogic.roamCells(new Set([...lawn].filter(k => !behind.has(k))), {
-    W,
-    H,
     pond: WATER,
     avoid: [
       rects.wc,
@@ -149,31 +165,37 @@ function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), 
   });
   // Where people idle during the Christmas event (web/event-idle.js): a snowball pitch and a spot to roll a snowball
   // on the front lawn, a rink on the lake and a place beside the big tree (where it stands).
+  // (the front lawn: south of every building, y past the lowest box's far side; the whole lawn with none)
+  const BOXES = boxes || [[0, 0, W, H]],
+    frontY = BOXES.length ? Math.max(...BOXES.map(b => b[3])) : -Infinity;
   const EVENT_IDLE = EventIdle.layout({
     ...CRITTER_PLACES,
-    H,
+    H: frontY,
     gift,
     avoid: EventCritters.elfRoute({ ...CRITTER_PLACES }) || [],
     huddle: EventCritters.huddle(CRITTER_PLACES.ice),
   });
-  // Where a leaving person's fate plays out (web/fate-logic.js): open lawn in front of the office and beside it, in
-  // view and off the paths, and the bathing spots in the lake.
-  const outdoor = ISLAND.spots
-    .map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s))
-    .filter(Boolean);
+  // Where a leaving person's fate plays out (web/fate-logic.js): open lawn in front of the buildings and beside them
+  // (each building's box [x0, y0, x1, y1): past its far side or end, x0 + 2 .. x1 + 7 and y0 + 2 .. y1 + 7; the
+  // default's office the box W x H from the origin), in view and off the paths, and the bathing spots in the lake. With
+  // no building, or no such lawn, the whole of the dogs' lawn off the paths (GĐ5 FW1 H2: the window was the default
+  // office's, from the origin, on every island).
+  const outdoor = own
+    ? []
+    : ISLAND.spots
+        .map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s))
+        .filter(Boolean);
+  // not on a path, nor right behind the smoking corner's pergola, the restroom or the land's other outdoor spot, which
+  // would hide the scene
+  const free = ([x, y]) =>
+    !DOG_CLEAR.has(x + ',' + y) &&
+    !outdoor.some(s => x >= s.x - 3 && x < s.x + s.w + 1 && y >= s.y - 3 && y < s.y + s.h + 1);
+  const ahead = ([x, y]) =>
+    BOXES.some(([x0, y0, x1, y1]) => (x > x1 || y > y1) && x >= x0 + 2 && y >= y0 + 2 && x <= x1 + 7 && y <= y1 + 7);
+  let lawnFates = DOG_PLACES.roamList.filter(c => ahead(c) && free(c));
+  if (!lawnFates.length) lawnFates = DOG_PLACES.roamList.filter(free);
   const FATE_PLACES = {
-    lawn: DOG_PLACES.roamList.filter(
-      ([x, y]) =>
-        (x > W || y > H) &&
-        x >= 2 &&
-        y >= 2 &&
-        x <= W + 7 &&
-        y <= H + 7 &&
-        !DOG_CLEAR.has(x + ',' + y) &&
-        // not right behind the smoking corner's pergola, the restroom or the land's other outdoor spot, which would
-        // hide the scene
-        !outdoor.some(s => x >= s.x - 3 && x < s.x + s.w + 1 && y >= s.y - 3 && y < s.y + s.h + 1),
-    ),
+    lawn: lawnFates,
     lake: LAKES.flatMap(l => l.baths.map(s => [s.x, s.y])),
   };
   return {

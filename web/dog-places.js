@@ -19,14 +19,15 @@ const N8 = [
 function hidden(x, y, tall) {
   return tall.some(([tx, ty, r]) => Math.abs(tx - ty - (x - y)) <= 1 && tx + ty > x + y && tx + ty - (x + y) <= r);
 }
-// Lawn cells a dog may stand on: the walkable lawn minus the office, water, reserved areas, the strip behind the tall
-// walls where they would hide it (`shade`, BuildWallShade.of) and the cells where it would be drawn over something tall
-// (hidden).
-function roamCells(walk, { W, H, pond, avoid = [], shade = new Set(), tall = [] }) {
+// Lawn cells a dog may stand on: the walkable lawn (`walk`, which holds no floor: the offices are out of it wherever
+// they stand) minus the water, reserved areas, the strip behind the tall walls where they would hide it (`shade`,
+// BuildWallShade.of) and the cells where it would be drawn over something tall (hidden). (No box W x H from the origin
+// is cut out any more: on an island built elsewhere it took open lawn from the dogs, GĐ5 FW1 M2.)
+function roamCells(walk, { pond, avoid = [], shade = new Set(), tall = [] }) {
   const out = new Set();
   for (const k of walk) {
     const [x, y] = k.split(',').map(Number);
-    if ((x >= 0 && y >= 0 && x < W && y < H) || pond.has(k) || shade.has(k) || hidden(x, y, tall)) continue;
+    if (pond.has(k) || shade.has(k) || hidden(x, y, tall)) continue;
     if (avoid.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
     out.add(k);
   }
