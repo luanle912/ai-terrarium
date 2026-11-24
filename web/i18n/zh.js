@@ -1131,6 +1131,7 @@ export default {
 "build.light.night":"夜晚",
 "build.placeHint":"正在放置{name}：点击格子，或方向键 + Enter · R 翻转 · Esc 停止",
 "build.placeHintTop":"正在放置{name}：点击桌子或台面上的黄点 · Esc 停止",
+"build.placeHintWall":"正在放置{name}：点击墙的边缘 · Esc 停止",
 "build.place.top":"放在桌子、台面或架子上",
 "build.place.desk":"放在办公桌上",
 "build.selectIt":"选中它",

@@ -24,6 +24,8 @@
 // the office's (host.edit, host.buildPanelMin, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
 //                          (web/office-build-ui.js buildUi) and the language stay (the page renders every 300 ms)
+//   EditPanel.status(host) [text, colour]: the status line (statusOf below; a wall piece placed says its wall's
+//                          edge, GĐ5 FW2 B15; a floor stroke over the shore names what it leaves out, B7)
 //   EditPanel.pad(host)    the px the panel takes off the stage's right (the island is laid out left of it), 0 when
 //                          not building
 //   EditPanel.restore(host) / fold(host)  the folded state read back / switched (and kept), each in a try/catch
@@ -37,6 +39,7 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { Catalog } from './catalog.js';
+import { LayoutOps } from './layout-ops.js';
 import { CatalogNames } from './catalog-names.js';
 import { LayoutRules } from './layout-rules.js';
 import { EditText } from './edit-text.js';
@@ -144,9 +147,11 @@ function statusOf(host) {
   if (s.status) return [s.status.issue ? issueText(s.status.issue) : EditText.op(s.status.code), RED];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
   if (p) {
-    const top = Catalog.get(p.d)?.layer === 'top';
-    const name = CatalogNames.name(p.d);
-    return [top ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name }), 'var(--muted)'];
+    const def = Catalog.get(p.d),
+      name = CatalogNames.name(p.d);
+    // (a piece hung on a wall, a door or a window, goes on a wall's edge: GĐ5 FW2 B15)
+    if (def && LayoutOps.isHung(def)) return [tr('build.placeHintWall', { name }), 'var(--muted)'];
+    return [def?.layer === 'top' ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name }), 'var(--muted)'];
   }
   const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject');
   if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + EditText.open(open[0]), ORANGE];
@@ -470,4 +475,4 @@ function panel(host) {
   return el;
 }
 
-export const EditPanel = { panel, pad, restore, fold, isCoarse, textEntry, noFocus, WIDTH, STRIP, MAIN_MIN };
+export const EditPanel = { panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus, WIDTH, STRIP, MAIN_MIN };

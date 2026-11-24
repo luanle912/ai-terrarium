@@ -246,3 +246,18 @@ test('M4: the grid baked for an island is stale once a raised floor is painted o
   const b1b = LayoutBuild.build(LayoutOps.paintFloor(bare, [10, 6, 14, 9], { st: 'wood-light', lv: 1 }), { ...OWN, prev: b2 });
   assert.equal(EditOverlay.gridSame(g1, b1b, 2, false), true);
 });
+
+// ---- B15: the status line while a wall piece is placed ----
+test("B15: placing a wall piece, the status line says to click a wall's edge, in every language", () => {
+  const { EditPanel } = loadWeb('edit-panel');
+  for (const lang of LANGS) {
+    loadI18n(lang);
+    const s = run(twoFloors(), { type: 'pick', d: 'wall.window' }),
+      [line] = EditPanel.status({ edit: s }),
+      cell = EditPanel.status({ edit: run(twoFloors(), { type: 'pick', d: 'pot' }) })[0];
+    assert.notEqual(line, cell, lang);
+    assert.doesNotMatch(line, /build\./, lang);
+  }
+  loadI18n('en');
+  assert.match(EditPanel.status({ edit: run(twoFloors(), { type: 'pick', d: 'door.plain' }) })[0], /a wall's edge/);
+});
