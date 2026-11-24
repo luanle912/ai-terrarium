@@ -27,7 +27,7 @@
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   shell   the buildings, their levels, walls by edge, wall strips, rims, faces, stairs, doors and ground
 //           (web/build-shell.js); buildings is shell.buildings. legacy STAIRS is its stairs (without id and top), DOOR
-//           the EXIT door's (else the first door's, else the landing's: BuildLand.LANDING), W and H the box from the
+//           the EXIT door's (else the first door's, else the island's way in, BuildLand.WAY_IN), W and H the box from the
 //           origin of DOOR's building (0 in none), DOORS (not enumerable) its doors
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
@@ -37,7 +37,8 @@
 //   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
 //   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells }): the
 //           source LayoutRules reads its zone.seed warnings from
-//   landing  [x, y] the cell people come onto the island by (BuildLand.LANDING): where the reach flood starts
+//   landing  [x, y] the cell people come onto the island by, the boat dock (BuildLand.LANDING, GĐ5 Q2): where the
+//           reach flood starts
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
 //           seat on the floor is in, -1 for none; deskIndex Map desk id -> its index there; entries (Int16Array by
 //           desk) the index in shell.doors of the door its owner comes in by, -1 none (web/build-entries.js)
@@ -46,7 +47,9 @@
 //           way people path over it (BuildGrid.nav)
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
-//   places  { stand }: where people with no desk stand to work (web/build-stand.js)
+//   places  { stand, arrive }: where people with no desk stand to work (web/build-stand.js); where people arrive
+//           (GĐ5 Q1, Task 3), frozen: dock the landing's cell (a copy), lawn the fates' lawn (FATE_PLACES.lawn, the
+//           very list: the open lawn a parachute, a balloon, a beam or a bird sets someone down on)
 //   critters  { dogs, bears, birds, why: { bears } }: the animals the document asks for (its critters), each held to
 //           Catalog.ANIMALS; with no igloo item no bears (bears 0, why.bears 'need-igloo', else null). legacy.critters
 //           and legacy.kennelIds (each kennel's item id, DOG_HOUSES' order) too: web/office-critters-sync.js
@@ -139,11 +142,11 @@ const landKey = (size, items, art = false) =>
     .join('');
 
 // The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
-// in from 0.9 of a tile outside the edge); with no door at all the island's landing (BuildLand.LANDING).
-function doorOf(doors, landing) {
+// in from 0.9 of a tile outside the edge); with no door at all the island's way in (BuildLand.WAY_IN).
+function doorOf(doors, way) {
   const d = doors.find(q => q.d === 'door.exit') || doors[0];
   if (d) return { tile: [...d.inner], pt: [...d.pt] };
-  return { tile: [...landing], pt: [landing[0] + 0.5, landing[1] + 0.5] };
+  return { tile: [...way], pt: [way[0] + 0.5, way[1] + 0.5] };
 }
 // Legacy W, H, for the readers not moved onto the shell yet: the box from the origin of the building the way in is in,
 // 0 x 0 when it is in none.
@@ -275,7 +278,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     solid = items.flatMap(p => solidOf(p, own));
   const SHELL = BuildShell.make({ layout, items, grid, wc: WC }),
     STAIRS = SHELL.stairs.map(({ side, x, y, len }) => ({ side, x, y, len })),
-    DOOR = doorOf(SHELL.doors, BuildLand.LANDING[layout.size]),
+    DOOR = doorOf(SHELL.doors, BuildLand.WAY_IN[layout.size]),
     { W, H } = boxOf(SHELL, grid, DOOR.tile);
   // The zones from the shell's walls (web/build-zones.js): a desk is in the work zone its seat is in. Legacy ZONES,
   // SEGS and the zoning (zoneAt; the pantry one past the work zones) from them, as today; EDGE closes both ways across
@@ -315,7 +318,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     blocks: { smoke: SMOKE, wc: WC, houses: DOG_HOUSES },
   });
   // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
-  const den = BuildLand.DEN[layout.size];
+  const den = BuildLand.DEN[layout.size],
+    landing = BuildLand.LANDING[layout.size];
   // (the back wall's line runs on along the restroom only while it continues it, as the default's: GĐ3 Task 11)
   const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W;
   // (the spot beside the big tree: where its item stands, none without one)
@@ -429,7 +433,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zones: Z.zones,
     zoneAt: Z.zoneAt,
     zoneIssues: Z.issues,
-    landing: [...BuildLand.LANDING[layout.size]],
+    landing: [...landing],
     // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
     // bake draws no tile there (web/shell-paint-bake.js)
     offLand: (x, y) => (offLand ??= LayoutLand.off(layout))(x, y),
@@ -441,7 +445,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     byId: new Map(items.map(p => [p.it.id, p])),
     seats,
     spots,
-    places: { stand },
+    places: { stand, arrive: Object.freeze({ dock: Object.freeze([...landing]), lawn: places.FATE_PLACES.lawn }) },
     critters,
     props,
     draw,

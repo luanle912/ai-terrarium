@@ -12,9 +12,9 @@
 //                   dragged: cand = { kind: 'floor' | 'path' | 'cover' | 'wall' | 'mount', rect | e + n | d + at (or
 //                   d + x, y, f: a piece standing on cells, the stairs or the pantry's), id?, u?, erase }. No build, no
 //                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
-//                   floor.margin; path, cover: surface.land; wall: wall.island; mount: fit.mount, stairs.*; erasing:
-//                   nothing (what it leaves, fit.ground of an item on a floor erased, reach.cut, is the check's at the
-//                   commit)
+//                   floor.margin, fit.dock; path: surface.land, fit.dock; cover: surface.land; wall: wall.island;
+//                   mount: fit.mount, stairs.*; erasing: nothing (what it leaves, fit.ground of an item on a floor
+//                   erased, reach.cut, is the check's at the commit)
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
@@ -57,6 +57,7 @@ import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
+import { LayoutRulesDock } from './layout-rules-dock.js';
 
 const CLASSES = {
   reject: ['floor.margin', 'surface.land', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
@@ -349,6 +350,9 @@ function check(built, issue, out, doc = null) {
     for (let x = p.x; x < p.x + p.n; x++) if (offLand(c, g.idx(x, p.y))) off.push([x, p.y]);
   for (const f of (doc && doc.cover) || []) if (offLand(c, g.idx(f.x, f.y))) off.push([f.x, f.y]);
   if (off.length) out.push(issue('surface.land', null, off));
+  // the boat dock: no floor, no path's tile on it (web/layout-rules-dock.js)
+  LayoutRulesDock.runs(built, L.shell.floors, out);
+  LayoutRulesDock.runs(built, sh.paths, out);
   for (const wl of L.shell.walls || []) offIsland(c, g, wl.e, wl.n, issue, out);
   // each item's own; the bands pair by pair (the later one in the build's order at fault)
   for (const { it, def } of built.items) item(built, it, def, issue, out);
@@ -452,6 +456,7 @@ function fitsShell(built, cand, issue) {
         if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
       }
     if (cells) out.push(issue('floor.margin', null, cells));
+    LayoutRulesDock.rect(built, r, out);
   } else if (cand.kind === 'path' || cand.kind === 'cover') {
     const r = cand.rect;
     if (!Array.isArray(r) || r.length !== 4) return out;
@@ -459,6 +464,7 @@ function fitsShell(built, cand, issue) {
     for (let y = r[1]; y < r[3]; y++)
       for (let x = r[0]; x < r[2]; x++) if (offLand(c, g.idx(x, y))) (cells || (cells = [])).push([x, y]);
     if (cells) out.push(issue('surface.land', null, cells));
+    if (cand.kind === 'path') LayoutRulesDock.rect(built, r, out);
   } else if (cand.kind === 'wall') offIsland(c, g, cand.e, cand.n, issue, out);
   else if (cand.kind === 'mount') {
     const def = Catalog.get(cand.d);

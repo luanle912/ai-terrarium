@@ -205,10 +205,13 @@ test('a wall run is cut where its style or colour changes; a door stands for the
     ['4,0,n', 1, 'white', 1],
     ['5,0,n', 1, 'brick', 1],
   ])
-  assert.deepEqual(BuildLand.LANDING, { s: [5, 7], m: [-1, 7], l: [-4, 7] })
+  // GĐ5 Task 1: LANDING is the boat dock (tests/dock.test.mjs); an island with no door keeps its way in where the
+  // landing was (people appear there and the deskless stand round it until Tasks 3 and 5 take them to the dock)
+  assert.deepEqual(BuildLand.LANDING, { s: [2, 9], m: [-4, 7], l: [-7, 7] })
   const b = LayoutBuild.build(LayoutDefault.blank('m'))
   assert.deepEqual(b.legacy.DOOR, { tile: [-1, 7], pt: [-0.5, 7.5] })
-  assert.notEqual(b.legacy.DOOR.tile, BuildLand.LANDING.m)
+  assert.deepEqual(b.landing, [-4, 7])
+  assert.notEqual(b.landing, BuildLand.LANDING.m)
   assert.deepEqual([b.legacy.W, b.legacy.H], [0, 0])
   assert.deepEqual(b.buildings, [])
 })
@@ -308,9 +311,9 @@ test('an east and a south door: pt 0.9 of a tile outside the edge, ⌊pt⌋ the 
     const cell = b.legacy.DOOR.pt.map(Math.floor)
     assert.deepEqual(cell, c.outer, c.at + ': ⌊pt⌋ is outside')
     assert.equal(b.shell.level[b.grid.idx(cell[0], cell[1])], -1, c.at + ': no floor at the step-in cell')
-    // GĐ3 Task 9: the flood starts at the landing and every door's inner cell (no longer at ⌊DOOR.pt⌋ itself); it
-    // still stands outside the door, over the lawn from the landing
-    assert.deepEqual(LayoutReach.seeds(b).slice(0, 2), [[-1, 7], c.inner], c.at)
+    // GĐ3 Task 9: the flood starts at the landing (since GĐ5 Task 1 the dock, [-4, 7]) and every door's inner cell
+    // (no longer at ⌊DOOR.pt⌋ itself); it still stands outside the door, over the lawn from the landing
+    assert.deepEqual(LayoutReach.seeds(b).slice(0, 2), [[-4, 7], c.inner], c.at)
     const reach = LayoutReach.of(b)
     assert.equal(reach.seen[b.grid.idx(c.outer[0], c.outer[1])], 1, c.at + ': the flood stands outside')
     // (through the door itself only once the walking grid reads the shell's doors, Task 3: today's grid lets people

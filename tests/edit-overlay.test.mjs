@@ -260,7 +260,10 @@ function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = fals
     const plans = EditOverlayShell.STATS.zones,
       zd = pic(zone)
     const tinted = paths(zd).filter(p => p.c.startsWith('fill(') && out.tints.some(t => p.c.includes(t)))
-    const texts = list => list.filter(c => c.startsWith('fillText(') && !c.startsWith('fillText(!,'))
+    // (GĐ5 Task 1: the boat dock's name, written in every picture of the builder, is no zone's)
+    const dockName = 'fillText(' + loadWeb('i18n').I18n.tr('build.dock') + ','
+    const texts = list =>
+      list.filter(c => c.startsWith('fillText(') && !c.startsWith('fillText(!,') && !c.startsWith(dockName))
     const named = B.zones.filter(z => z.project).map(z => z.project)
     pic({ ...zone, zonePick: { zone: 0, cell: [0, 0] } })
     out.zones = {
@@ -269,6 +272,7 @@ function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = fals
       fills: tinted.length,
       zones: B.zones.length,
       names: texts(zd).map(c => c.slice(9, c.indexOf(','))),
+      dock: zd.filter(c => c.startsWith(dockName)).length,
       named,
       plans: EditOverlayShell.STATS.zones - plans,
     }
@@ -384,6 +388,7 @@ if (isMainThread) {
     assert.equal(r.zones.fills, r.zones.zones)
     assert.deepEqual(r.zones.names, r.zones.named.map(p => p.toUpperCase()))
     assert.equal(r.zones.named.length, 3, 'town(): three projects')
+    assert.equal(r.zones.dock, 1, 'the dock named once')
     assert.equal(r.zones.plans, 1, 'the zones laid out once for two pictures of one Built')
     // hidden: no call over 60 frames of the scene
     assert.deepEqual(r.hiddenSize, [0, 0, 'none'])

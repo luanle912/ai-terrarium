@@ -424,12 +424,13 @@ test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears
   assert.ok(codes(check(bears)).includes('warn.bears'));
 });
 
-// GĐ3 Task 9: the flood starts at the landing (built.landing, the cell outside the EXIT door), the doors' inner cells
-// and the stairs; the doors are targets of the part from the landing and the stairs (web/layout-reach.js)
+// GĐ3 Task 9: the flood starts at the landing (built.landing: the cell outside the EXIT door until GĐ5 Task 1, the
+// boat dock since), the doors' inner cells and the stairs; the doors are targets of the part from the landing and the
+// stairs (web/layout-reach.js)
 test('the flood starts at the landing, the door and the stairs; the targets: seats, doors, the restroom', () => {
-  assert.deepEqual(DB.landing, [-1, 7]);
+  assert.deepEqual(DB.landing, [-4, 7]);
   assert.deepEqual(LayoutReach.seeds(DB), [
-    [-1, 7],
+    [-4, 7],
     [0, 7],
     [27, 7],
     [27, 8],

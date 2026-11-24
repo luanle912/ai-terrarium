@@ -12,7 +12,9 @@
 //   entryFor(a)      { tile, pt } where a comes in and goes out: the door of their desk's building with the shortest
 //                    route to the seat (built.entries; tile the door's inner cell, where the route starts, pt 0.9 of a
 //                    tile outside it); a desk no door reaches: the foot of its building's nearest flight of stairs; no
-//                    stairs either: the island's landing. Someone with no desk: the way in (legacy DOOR), as in GĐ2.
+//                    stairs either: the island's way in (BuildLand.WAY_IN of its size: where the landing was before
+//                    the dock, GĐ5 Task 1; a scene built elsewhere: the cell outside DOOR). Someone with no desk: the
+//                    way in (legacy DOOR), as in GĐ2.
 //                    Each answer is made once per scene: nothing allocated per call.
 //   deskIx(a), deskOf(a)  the index of a's desk in the current scene by its id (built.deskIndex, a Map made once per
 //                    Built), -1 / null when that desk is not in the scene (taken out of the draft while building);
@@ -22,6 +24,7 @@ import { DESKS, DOOR, currentScene } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { BuildEntries } from './build-entries.js';
+import { BuildLand } from './build-land.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { deskIdsOf } from './office-rebuilt.js';
 
@@ -49,7 +52,8 @@ const view = memoScene(() => {
     work = zones.filter(z => z.work).length,
     project = zones.slice(0, work).map(z => z.project ?? null),
     wayIn = { tile: DOOR.tile, pt: DOOR.pt },
-    landing = { tile: [...B.landing], pt: [B.landing[0] + 0.5, B.landing[1] + 0.5] };
+    w = (B.size && BuildLand.WAY_IN[B.size]) || B.landing,
+    landing = { tile: [...w], pt: [w[0] + 0.5, w[1] + 0.5] };
   const entry = desks.map((d, k) => {
     const e = B.entries[k];
     if (e >= 0) return { tile: shell.doors[e].inner, pt: shell.doors[e].pt };

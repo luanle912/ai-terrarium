@@ -88,7 +88,9 @@ test('a lake on a floor is refused; one beside a floor says floor.margin under t
 test("a lake on the size's landing is refused", () => {
   const g = fits(L(), { d: 'scenery.lake.l', x: -9, y: 2 })
   const q = g.find(q => q.code === 'scenery.clear')
-  assert.ok(q && q.cells.some(([x, y]) => x === -4 && y === 7), JSON.stringify(g))
+  // (the landing: the boat dock since GĐ5 Task 1, [-7, 7] on the large island; [-4, 7] before; fit.dock names it too)
+  assert.ok(q && q.cells.some(([x, y]) => x === -7 && y === 7), JSON.stringify(g))
+  assert.ok(g.some(q => q.code === 'fit.dock'), JSON.stringify(g))
   assert.ok(codes(check(add(L(), lake('a', -9, 2))), 'a').includes('scenery.clear'))
 })
 

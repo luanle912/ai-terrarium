@@ -3,7 +3,7 @@
 // the bare hexagon of IslandLand.SHAPES[size]: since GĐ4b Task 3 no lake, no mountain (they are items; IslandLand.SHIFT
 // is gone). What GĐ4a's land had, the medium island's lake and mountain moved whole, a document saved then holds as
 // its items (tests/gd4a-docs.mjs: oldBlank, oldLand, at LayoutShrink.AT): checked here on the land they build.
-// BuildLand.LAND, LANDING and DEN by size.
+// BuildLand.LAND, LANDING (the boat dock since GĐ5 Task 1: tests/dock.test.mjs) and DEN by size.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -214,10 +214,10 @@ test("GĐ4a's mountain holds the medium island's moved by its SHIFT, and every l
   }
 })
 
-test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the shore that reaches the bath', () => {
+test('BuildLand by size: DEN on the land, LANDING a shore lawn cell, the sea off its -x, reaching the bath', () => {
   assert.deepEqual(BuildLand.LAND, { s: { office: null }, m: { office: { W: 27, H: 14 } }, l: { office: null } })
   assert.deepEqual(BuildLand.DEN, { s: [29, 8], m: [33, 8], l: [35, 8] })
-  assert.deepEqual(BuildLand.LANDING, { s: [5, 7], m: [-1, 7], l: [-4, 7] })
+  assert.deepEqual(BuildLand.LANDING, { s: [2, 9], m: [-4, 7], l: [-7, 7] })
   for (const [z, I] of Object.entries(OLD)) {
     const shore = new Map(I.list.map(c => [K(c.x, c.y), c.shore]))
     const off = k => I.pond.cells.has(k) || I.mountain.cells.has(k) || I.mountain.pool.cells.has(k)
@@ -225,7 +225,10 @@ test('BuildLand by size: DEN on the land, LANDING a standing lawn cell off the s
     assert.ok(!off(K(...BuildLand.DEN[z])), z + ' den off the lake and the mountain (Task 1 review M2)')
     const land = K(...BuildLand.LANDING[z])
     assert.ok(I.cells.has(land) && !off(land), z + ' landing on the lawn')
-    assert.ok(shore.get(land) >= 1, z + ' landing off the shore')
+    // (the dock, GĐ5 Q2: on the shore, the sea off its -x side; before it the landing stood off the shore)
+    const [lx, ly] = BuildLand.LANDING[z], [sx, sy] = BuildLand.DOCK_SEA
+    assert.equal(shore.get(land), 0, z + ' the dock on the shore')
+    assert.ok(!I.cells.has(K(lx + sx, ly + sy)), z + ' the sea off the dock')
     // over the land's own lawn (off GĐ4a's lake and mountain) the landing reaches a cell beside the bathing spots
     const seen = new Set([land]), q = [land]
     for (let i = 0; i < q.length; i++) {

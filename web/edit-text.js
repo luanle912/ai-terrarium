@@ -70,6 +70,8 @@ const RULE_TEXT = {
   'pavilion.stones': () => tr('rules.pavilion.stones'),
   'pavilion.one': () => tr('rules.pavilion.one'),
   'chair.water': () => tr('rules.chair.water'),
+  // the boat dock kept clear (web/layout-rules-dock.js)
+  'fit.dock': () => tr('rules.fit.dock'),
 };
 // LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
 const OP_TEXT = {

@@ -30,6 +30,8 @@
 //                  (made once per Built), so it can be seen, clicked and deleted
 //   built.hidden   an event's pieces kept while their event is off, and the hidden items (hide: the default's
 //                  fishing chair, GĐ4b Q8, picked by EditPick): their cells, dashed (violet)
+//   the dock       the boat dock (built.landing, GĐ5 Q2), kept clear: its cell dashed and its name over it (out of
+//                  the builder nothing is drawn there but an arrival)
 //   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
 //                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
@@ -55,6 +57,7 @@ import { SceneryGhost } from './scenery-ghost.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
+import { tr } from './i18n.js';
 
 const TW = 16,
   TH = 8,
@@ -77,6 +80,7 @@ const C = EditOverlayShell.PALETTE,
   BOX_FILL = 'rgba(62,142,208,0.14)',
   SLOT = C.slot,
   HIDDEN = C.hidden,
+  DOCK = C.dock,
   DASH = [3, 2],
   SOLID = [];
 
@@ -448,6 +452,21 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.setLineDash(DASH);
       ctx.strokeStyle = HIDDEN;
       ctx.stroke();
+    }
+    // the boat dock: its cell dashed, its name just over it
+    const dk = built.landing;
+    if (dk) {
+      ctx.beginPath();
+      diamond(ctx, OX, OY, dk[0], dk[1], 0);
+      ctx.setLineDash(DASH);
+      ctx.strokeStyle = DOCK;
+      ctx.stroke();
+      ctx.setLineDash(SOLID);
+      ctx.font = 'bold 6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = DOCK;
+      ctx.fillText(tr('build.dock'), OX + (dk[0] - dk[1]) * TW, OY + (dk[0] + dk[1]) * TH - 1);
     }
     // the free slots a counter-top piece being placed or dragged may go into
     const top = st.drag && st.drag.top ? st.drag : st.tool === 'place' && st.placing ? st.placing : null;

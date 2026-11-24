@@ -54,13 +54,14 @@ const CASES = {
       out.exit = { id: p2.id, goal: o.goalFor(p2) }
     },
   },
-  // the town without A's and B's doors: A's people come up its stairs, B's (no stairs) from the island's landing
+  // the town without A's and B's doors: A's people come up its stairs, B's (no stairs) from the island's way in
   nodoor: {
     before: () => use({ ...town(), items: town().items.filter(it => it.id !== 'door.A' && it.id !== 'door.B') }),
     at(o) {
       const B = SL().built()
       out.entries = [...B.entries]
       out.landing = B.landing
+      out.wayIn = loadWeb('build-land').BuildLand.WAY_IN[B.size]
       out.people = ['p1', 'p2', 'p3'].map(dk => ({ ...held(o, o.addAgent({ deptKey: dk })) }))
     },
   },

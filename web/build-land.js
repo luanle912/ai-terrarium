@@ -23,8 +23,18 @@
 //   BuildLand.LAND  { size: { office } } the office each size's land was drawn round: the medium island's W x H; the
 //                   small and large islands have none (their hexagon is IslandLand.SHAPES[size], no annex)
 //   BuildLand.DEN  { size: [x, y] } where each size's dogs sleep (web/build-places.js)
-//   BuildLand.LANDING  { size: [x, y] } the cell people come onto the island by when no building has a door (until
-//                      phase 5's boat landing): on the medium island today's step outside the EXIT door
+//   BuildLand.LANDING  { size: [x, y] } the boat dock (GĐ5 Q2): a shore cell people stand on, the sea off its -x
+//                      side, kept clear (fit.dock, web/layout-rules-dock.js): where people come onto the island
+//                      (built.landing, built.places.arrive.dock): the reach flood starts there, a mountain may not
+//                      hide it (fit.shadow), a desk no door reaches is walked to from it. Nothing is drawn there
+//                      but in the builder (a dashed cell, named) and while someone arrives by it (Task 3)
+//   BuildLand.DOCK_SEA [dx, dy] the way out to sea from the dock: the boat's and the sky stairs' cell is dock + it
+//   BuildLand.WAY_IN  { size: [x, y] } where people still appear when no door says (GĐ5 Task 1): the landing each
+//                     size had before the dock. The way in of an island with no door at all (legacy DOOR, round which
+//                     the deskless stand: BuildStand) and the start of the walk to a desk no door or stairs reach
+//                     (entryFor, web/office-zones.js). Moving it moves people (the bare islands' and terrain('l')'s
+//                     golden pictures), so it stays until the arrivals (Task 3) and the standing groups (Task 5) take
+//                     people to the dock
 //     placed  the layout's items with their definitions ([{ it, def }], web/layout-build.js), in document order
 //     issues  what the document asks that phase 1 cannot build is pushed here ({ code, id, why })
 //
@@ -37,10 +47,10 @@
 // rest corner were laid out round them); their fields here are the items' view, so the default (whose items stand
 // where the land has them) builds today's island, and a medium island without them has none.
 //
-// The small and large islands' LANDING and DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23,
-// rounded. Each passes as it is (tests/island-land-sizes.test.mjs): LANDING s [5, 7] (2 cells from the shore), l
-// [-4, 7] (3); DEN s [29, 8], l [35, 8]. None had to move to the nearest passing cell (Task 12's R: s 16, l 26; Task
-// 1's were s [3, 7] / [30, 8] and l [-6, 7] / [37, 8] at R 18 and 29).
+// The small and large islands' DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23, rounded:
+// s [29, 8], l [35, 8] (tests/island-land-sizes.test.mjs). The docks (GĐ5 Q2): the -x shore cell people stand on
+// nearest the landing each size had before (s [5, 7], m [-1, 7], l [-4, 7]): m [-4, 7], l [-7, 7]; on the small
+// island [2, 9], since the nearest, [3, 7], lies on town('s')'s path down x 3 (tests/dock.test.mjs).
 import { IslandLand } from './island-land.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
@@ -52,8 +62,11 @@ const LAND = F({ s: F({ office: null }), m: F({ office: F({ W: 27, H: 14 }) }), 
 // Each size's point the dogs curl up round at night (web/build-places.js: the roam cell nearest it seeds their den): on
 // the medium island by the grove on the east lawn.
 const DEN = F({ s: F([29, 8]), m: F([33, 8]), l: F([35, 8]) });
-// Each size's landing (LANDING above).
-const LANDING = F({ s: F([5, 7]), m: F([-1, 7]), l: F([-4, 7]) });
+// Each size's dock (LANDING above), and the way out to sea from it.
+const LANDING = F({ s: F([2, 9]), m: F([-4, 7]), l: F([-7, 7]) }),
+  DOCK_SEA = F([-1, 0]);
+// Each size's way in when no door says (WAY_IN above).
+const WAY_IN = F({ s: F([5, 7]), m: F([-1, 7]), l: F([-4, 7]) });
 // What goes into the land (LAND_DEFS above).
 const LAND_DEFS = F(new Set([...SCENERY_DEFS.map(d => d.id), 'pavilion', 'fishing-chair']));
 // The scenery's old single fields (the lists' merged view, IslandScenery.view).
@@ -191,4 +204,4 @@ function make(layout, placed, issues, own = false, base = null) {
   return { ...office, ISLAND, HOLIDAY, base: I };
 }
 
-export const BuildLand = { make, scenery, LAND, DEN, LANDING, LAND_DEFS };
+export const BuildLand = { make, scenery, LAND, DEN, LANDING, DOCK_SEA, WAY_IN, LAND_DEFS };
