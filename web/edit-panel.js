@@ -143,7 +143,8 @@ function statusOf(host) {
   // a shell stroke refused, or a floor stroke leaving the shore margin's cells out, while dragging (GĐ5 FW2 B7)
   if (g && (g.kind === 'rect' || g.kind === 'line') && g.why)
     return g.ok ? [tr('build.floor.clipped', { why: issueText(g.why) }), GOLD] : [issueText(g.why), RED];
-  if (s.status && s.status.code === 'floor.clipped') return [tr('build.floor.clipped', { why: issueText(s.status.issue) }), GOLD];
+  if (s.status && s.status.code === 'floor.clipped')
+    return [tr('build.floor.clipped', { why: issueText(s.status.issue) }), GOLD];
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), RED];
   if (s.status && s.status.code === 'zone.cell') return [tr('build.zone.noDesk'), GOLD];
   // (a lake deleted: what went with it, g3; no refusal)
@@ -155,7 +156,8 @@ function statusOf(host) {
       name = CatalogNames.name(p.d);
     // (a piece hung on a wall, a door or a window, goes on a wall's edge: GĐ5 FW2 B15)
     if (def && LayoutOps.isHung(def)) return [tr('build.placeHintWall', { name }), 'var(--muted)'];
-    return [def?.layer === 'top' ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name }), 'var(--muted)'];
+    const hint = def?.layer === 'top' ? tr('build.placeHintTop', { name }) : tr('build.placeHint', { name });
+    return [hint, 'var(--muted)'];
   }
   const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject');
   if (open.length) return [tr('build.pending', { n: String(open.length) }) + ' · ' + EditText.open(open[0]), ORANGE];
@@ -482,4 +484,7 @@ function panel(host) {
   return el;
 }
 
-export const EditPanel = { panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus, WIDTH, STRIP, MAIN_MIN };
+export const EditPanel = {
+  ...{ panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus },
+  ...{ WIDTH, STRIP, MAIN_MIN },
+};
