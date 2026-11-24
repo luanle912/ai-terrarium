@@ -50,8 +50,6 @@
 //                     takes a fresh id (two tabs never share a lock)
 //   LayoutSync.tabReady(host)   a Promise: settled once a duplicate would have been told (at once with no channel)
 import { SceneLayout } from './scene-layout.js';
-import { LayoutMigrate } from './layout-migrate.js';
-import { LayoutSchema } from './layout-schema.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
 const RETRY_MS = 30_000;
@@ -264,9 +262,8 @@ async function pullPrev(host) {
   if (!j || typeof j !== 'object' || Array.isArray(j) || !('layout' in j)) return null;
   const savedAt = Number.isFinite(j.savedAt) ? j.savedAt : null;
   if (j.layout === null) return { layout: null, savedAt };
-  const m = LayoutMigrate.up(j.layout),
-    c = m.error ? null : LayoutSchema.clean(m.doc);
-  return c && c.ok ? { layout: c.doc, savedAt } : null;
+  const doc = SceneLayout.vet(j.layout);
+  return doc ? { layout: doc, savedAt } : null;
 }
 
 export const LayoutSync = { start, see, receive, use, save, saveDraft, dropDraft, pullPrev, tab, tabReady, HELLO_MS };

@@ -43,6 +43,9 @@
 //                                 user's own (the big tree's: the church is no event's, it stands all year)
 //   SceneLayout.events()          the events the scene is built with now
 //   SceneLayout.take(doc)         use() for a document from elsewhere: { built, why } (below)
+//   SceneLayout.vet(doc)          a document from elsewhere brought up to this version and cleaned, as take() does,
+//                                 without building or taking it: the clean document, or null (GĐ5 Q12: the previous
+//                                 island, web/layout-sync.js pullPrev)
 //   SceneLayout.sceneFor(scene, events)  the legacy scene to adopt instead of `scene` so that it has `events` on, or
 //                                 null when it already has: a scene built here is built again from its document; a
 //                                 scene adopted from elsewhere (a test hands in a buildLegacy() result, or one read
@@ -371,6 +374,11 @@ export const SceneLayout = {
     const built = SceneLayout.use(c.doc, true),
       failed = built.issues.find(i => i.code === 'build.failed');
     return { built, why: failed ? failed.why : null };
+  },
+  vet(next) {
+    const m = LayoutMigrate.up(next),
+      c = m.error ? null : LayoutSchema.clean(m.doc);
+    return c && c.ok ? c.doc : null;
   },
   gridOf(scene) {
     const L = scene.legacy || scene,
