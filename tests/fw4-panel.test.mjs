@@ -435,3 +435,26 @@ test('B17: the wide header never wraps; the season’s label shrinks, the counts
   }
   assert.match(chips[1].props.title, /Talking \/ waiting/)
 })
+
+// ---- the cloud wisps over the island: none while building (the PO may veto this), as ever outside ----
+test('wisps: drawFront draws the near bank and the wisps over the island outside Build, none while building', () => {
+  const was = globalThis.document
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }) }) }) }
+  try {
+    const { SkyRender } = loadWeb('sky-render')
+    const count = build => {
+      let n = 0
+      const ctx = new Proxy({}, { get: (t, k) => (k === 'drawImage' ? () => n++ : k in t ? t[k] : () => {}),
+        set: (t, k, v) => ((t[k] = v), true) })
+      const env = { fx: { cloud: 1, rain: 0, snow: 0, fog: 0 }, col: { cloud: '#ffffff', cloudShade: '#c8d0dc', haze: '#ffffff' },
+        view: null, reduced: false, df: 1, build }
+      for (const t of [0, 10, 25, 40]) SkyRender.drawFront(ctx, 1400, 900, t, env)
+      return n
+    }
+    assert.ok(count(false) > 0, 'outside Build: the wisps drawn')
+    assert.equal(count(true), 0, 'building: none')
+  } finally {
+    globalThis.document = was
+  }
+  assert.match(read('web/office-draw.js'), /build: !!this\.building/)
+})

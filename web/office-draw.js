@@ -148,7 +148,7 @@ mixin(
       // The world's "Toàn cảnh" of 8 islands keeps its own far islands (SkyRender.drawBack, env.overview).
       const overview = !!(this.world && this.world.view === 'all'),
         skyEnv = b
-          ? { ...env, view: CameraLogic.skyView(this.cam, b), overview }
+          ? { ...env, view: CameraLogic.skyView(this.cam, b), overview, build: !!this.building }
           : overview
             ? { ...env, overview }
             : env;

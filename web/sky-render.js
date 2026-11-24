@@ -185,12 +185,9 @@ function drawBack(ctx, w, h, t, env) {
       }
     });
 }
-// env adds flash (0..1, already 0 when reduced motion is on)
-function drawFront(ctx, w, h, t, env) {
-  const { fx, col, view } = env,
-    S = Math.max(0.6, h / 800),
-    many = env.reduced ? 0.4 : 1,
-    speedK = env.reduced ? 0.5 : 1;
+// The near bank of mist and the thin wisps over the island (drawFront's, outside Build).
+function frontMist(ctx, w, h, t, env, S, speedK) {
+  const { fx, col, view } = env;
   // A near bank of mist sweeps past in front of the island, a little nearer than it, so it zooms a little more.
   inView(ctx, layerView(view, 1.15), () => {
     const span = BAND_W * w + 800 * S,
@@ -225,6 +222,16 @@ function drawFront(ctx, w, h, t, env) {
       mistWisp(ctx, x, y - ch * 0.5, cw, ch, i % MIST_VARIANTS, col.cloud, null, (0.48 + 0.15 * fx.cloud) * fade);
     }
   });
+}
+// env adds flash (0..1, already 0 when reduced motion is on)
+function drawFront(ctx, w, h, t, env) {
+  const { fx, col, view } = env,
+    S = Math.max(0.6, h / 800),
+    many = env.reduced ? 0.4 : 1,
+    speedK = env.reduced ? 0.5 : 1;
+  // While building (env.build, GĐ5 FW4) neither the near bank nor the wisps over the island: the cells stay clear to
+  // work on (the PO may veto this). Rain, snow and fog as ever.
+  if (!env.build) frontMist(ctx, w, h, t, env, S, speedK);
   const nRain = Math.round(260 * fx.rain * many);
   if (nRain) {
     ctx.fillStyle = rgba('#d7e6ff', 0.35 + 0.25 * env.df);
