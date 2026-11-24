@@ -58,8 +58,8 @@ function oldNav({ BLOCK, EDGE, H, ISLAND, LAWN_WALK, PAVED, STAIRS, W, WC, WC_WA
 
 // Where start() changed on purpose in GĐ3 (Task 3, tests/nav-shell.test.mjs holds the new rule there): the lawn of D
 // (off the floors, y < 0 or x < 0 and y < H: the old start pulled it into the office, now one starts where one
-// stands) and the cells nobody may be on (off the floors and the lawn walked: now the nearest cell that is). Every
-// other cell starts exactly as before.
+// stands) and the cells nobody may be on (off the floors and the lawn walked: now the nearest cell that is, by steps
+// since GĐ5 Q19). Off the grid one starts on the landing (GĐ5 Q19). Every other cell starts exactly as before.
 const startChanged = (L, x, y) => {
   const k = x + ',' + y, floor = (x >= 0 && y >= 0 && x < L.W && y < L.H) || L.WC.floorSet.has(k)
   if (floor) return false
@@ -108,8 +108,10 @@ for (const [name, make] of BUILDS) {
       for (let x = minX - 1; x <= maxX; x++) {
         assert.equal(g.cost([x, y]), cost([x, y]), `cost of ${x},${y}`)
         const inBox = x >= minX && x < maxX && y >= minY && y < maxY
+        // (GĐ5 Q19: off the grid one starts on the landing, the boat dock, not in the office's box)
         for (const [fx, fy] of [[x, y], [x + 0.5, y + 0.25], [x + 0.99, y + 0.99]])
-          if (!inBox || !startChanged(L, x, y))
+          if (!inBox) assert.deepEqual(g.start(fx, fy), B.landing, `start at ${fx},${fy}: off the grid`)
+          else if (!startChanged(L, x, y))
             assert.deepEqual(g.start(fx, fy), old.startCell(fx, fy), `start at ${fx},${fy}`)
         cells++
       }

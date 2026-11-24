@@ -13,6 +13,9 @@ const later = new Map()
 const S = () => loadWeb('office-scene')
 const SL = () => loadWeb('scene-layout').SceneLayout
 const use = doc => S().adopt(SL().use(doc, true).legacy)
+// people come in by the door (entryFor), the way the hub's islands keep (GĐ5 Q7, web/office-arrive.js): what these
+// cases test; the arrivals elsewhere are tests/arrive.test.mjs's
+const door = o => (o.arriveStyle = () => 'door')
 const busy = a => Object.assign(a, { until: Infinity, target: null, status: 'working' })
 const noDesks = () => {
   const doc = loadWeb('layout-default').LayoutDefault.make()
@@ -32,6 +35,7 @@ const CASES = {
     // (and a zone sign in A's west zone, project p1, besides those on the lawn)
     before: () => use({ ...town(), items: [...town().items, { id: 'sign.A1', d: 'sign.zone', x: 15, y: -7 }] }),
     at(o) {
+      door(o)
       const B = SL().built()
       out.doors = B.shell.doors.map(d => ({ id: d.id, inner: d.inner, pt: d.pt, bld: d.bld }))
       out.entries = [...B.entries]
@@ -58,16 +62,17 @@ const CASES = {
   nodoor: {
     before: () => use({ ...town(), items: town().items.filter(it => it.id !== 'door.A' && it.id !== 'door.B') }),
     at(o) {
+      door(o)
       const B = SL().built()
       out.entries = [...B.entries]
       out.landing = B.landing
-      out.wayIn = loadWeb('build-land').BuildLand.WAY_IN[B.size]
       out.people = ['p1', 'p2', 'p3'].map(dk => ({ ...held(o, o.addAgent({ deptKey: dk })) }))
     },
   },
   // the default: everyone, sub-agents too, comes in by the EXIT door as in GĐ2
   default: {
     at(o) {
+      door(o)
       const B = SL().built()
       out.entries = [...B.entries]
       out.door = S().DOOR

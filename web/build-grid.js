@@ -7,9 +7,9 @@
 //     grid.keys(order, test) the keys of `order` (keys or { x, y } cells) whose flags pass test(flags), as a Set
 //   BuildGrid.walk(grid, w)  fills it from a layout's parts (see there)
 //   BuildGrid.keep(grid, island, k)  then takes the bears' ring and an event's cells off the people's lawn
-//   BuildGrid.nav(grid, L, shell)    then the way people walk it over the shell (web/build-shell.js), once per scene
-//                                    (see there): grid.canStep(a, b, to), grid.cost(cell) and grid.start(x, y), what
-//                                    web/office-util.js paths by
+//   BuildGrid.nav(grid, L, shell, landing)  then the way people walk it over the shell (web/build-shell.js), once
+//                                    per scene (see there): grid.canStep(a, b, to), grid.cost(cell) and
+//                                    grid.start(x, y), what web/office-util.js paths by
 //   PERSON DOG BEAR CRITTER FLOOR PAVED WATER   the flags: who may stand on a cell, and what the cell is
 import { RestroomLogic } from './restroom-logic.js';
 import { BuildShell } from './build-shell.js';
@@ -132,13 +132,9 @@ const SIDES = [
   [0, -1],
 ];
 const CHEAP = 1;
-// how far start() looks for a cell stood on (rings of 4-neighbour steps), and the offsets of those rings in order:
-// by distance, then y, then x
-const NEAR = 3,
-  RINGS = [];
-for (let d = 1; d <= NEAR; d++)
-  for (let dy = -d; dy <= d; dy++)
-    for (let dx = -d; dx <= d; dx++) if (Math.abs(dx) + Math.abs(dy) === d) RINGS.push(dx, dy);
+// how far start() looks for a cell stood on: this many steps that cross (GĐ5 Q19: no wall, no change of height but
+// by a flight), the nearest by steps, then y, then x
+const NEAR = 3;
 const rectOf = L => ({ x: L.x0, y: L.y0, w: L.x1 - L.x0, h: L.y1 - L.y0 });
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
   SHUT = WALL | LOW | PLANTER;
@@ -159,9 +155,11 @@ const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
 //   grid.cost(b)            what stepping onto b costs
 //   grid.start(x, y)        the cell someone standing at (x, y) paths from: the outer cell of a door that door's inner
 //                           cell; a cell anyone may be on (a floor, the restroom's, the lawn walked) itself; else
-//                           the nearest cell anyone may be on, at most NEAR steps away (ties by y, then x); else,
-//                           and off the grid, the nearest cell of the box [0, W) x [0, H) (the way in's building)
-function nav(grid, L, shell) {
+//                           the nearest cell anyone may be on, at most NEAR steps away by steps that cross (no wall,
+//                           no change of height but by a flight: someone by a wall starts on its own side, GĐ5 Q19;
+//                           ties by y, then x); else, and off the grid, the landing (the boat dock: nav's `landing`;
+//                           none given, the nearest cell of the box [0, W) x [0, H))
+function nav(grid, L, shell, landing = null) {
   const { W, H, BLOCK, LAWN_WALK, WC, WC_WALK, SMOKE, PAVED: pad, ISLAND } = L,
     { x0, y0, w, h, idx } = grid,
     { level, edgeN, edgeW } = shell,
@@ -246,17 +244,35 @@ function nav(grid, L, shell) {
       n = idx(d.inner[0], d.inner[1]);
     if (o >= 0 && n >= 0) from[o] = n;
   }
+  // (a flood of at most NEAR steps from each cell nobody stands on: 25 cells at most, its queue made once)
+  const seen = new Int32Array(N).fill(-1),
+    q = new Int32Array(32);
   for (let i = 0; i < N; i++) {
     if (from[i] >= 0) continue;
-    const cx = i % w,
-      cy = (i - cx) / w;
-    for (let r = 0; r < RINGS.length; r += 2) {
-      const nx = cx + RINGS[r],
-        ny = cy + RINGS[r + 1];
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h || !here[ny * w + nx]) continue;
-      from[i] = ny * w + nx;
-      break;
-    }
+    let head = 0,
+      tail = 1,
+      best = -1;
+    q[0] = i;
+    seen[i] = i;
+    for (let d = 0; d < NEAR && best < 0 && head < tail; d++)
+      for (const end = tail; head < end; head++) {
+        const c = q[head],
+          cx = c % w,
+          cy = (c - cx) / w;
+        (a[0] = cx + x0), (a[1] = cy + y0);
+        for (let s = 0; s < 4; s++) {
+          const nx = cx + SIDES[s][0],
+            ny = cy + SIDES[s][1],
+            n = ny * w + nx;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[n] === i) continue;
+          (b[0] = nx + x0), (b[1] = ny + y0);
+          if (!cross(a, b)) continue;
+          seen[n] = i;
+          q[tail++] = n;
+          if (here[n] && (best < 0 || n < best)) best = n;
+        }
+      }
+    from[i] = best;
   }
   grid.canStep = (a, b, to) => {
     const i = idx(a[0], a[1]),
@@ -275,6 +291,7 @@ function nav(grid, L, shell) {
       i = idx(fx, fy),
       j = i >= 0 ? from[i] : -1;
     if (j >= 0) return [(j % w) + x0, Math.floor(j / w) + y0];
+    if (landing) return [landing[0], landing[1]];
     return [Math.min(W - 1, Math.max(0, fx)), Math.min(H - 1, Math.max(0, fy))];
   };
   return grid;

@@ -428,9 +428,9 @@ test('warnings: no desk, spots nobody reaches, an event piece kept hidden, bears
 // boat dock since), the doors' inner cells and the stairs; the doors are targets of the part from the landing and the
 // stairs (web/layout-reach.js)
 test('the flood starts at the landing, the door and the stairs; the targets: seats, doors, the restroom', () => {
-  assert.deepEqual(DB.landing, [-4, 7]);
+  assert.deepEqual(DB.landing, [-5, 12]);
   assert.deepEqual(LayoutReach.seeds(DB), [
-    [-4, 7],
+    [-5, 12],
     [0, 7],
     [27, 7],
     [27, 8],

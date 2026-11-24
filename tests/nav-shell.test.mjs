@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 
 import { loadWeb } from './web.mjs'
 import { SHAPES, doc } from './fixtures/shell-shapes.mjs'
+import * as TOWN from '../tools/fixtures/town-layout.js'
 
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
@@ -56,6 +57,28 @@ test('the default: every step between neighbouring cells of the island\'s box is
 
 // a cell anyone may be on: a floor (the shell's or the restroom's) or the lawn people walk
 const here = (x, y) => floorAt(x, y) || L.LAWN_WALK.has(x + ',' + y)
+// GĐ5 Q19: where someone on a cell nobody may be on starts: the nearest cell anyone may be on by steps that cross (no
+// wall, no change of height but by a flight: grid.canStep(a, b, b), the step to a goal), at most 3 of them, ties by y,
+// then x; none, or off the grid: the landing (the boat dock)
+function walkStart(grid, isHere, x, y, landing) {
+  if (grid.idx(x, y) < 0) return landing
+  let layer = [[x, y]]
+  const seen = new Set([x + ',' + y])
+  for (let d = 0; d < 3; d++) {
+    const next = []
+    for (const a of layer)
+      for (const [dx, dy] of N4) {
+        const b = [a[0] + dx, a[1] + dy], k = b.join()
+        if (seen.has(k) || grid.idx(b[0], b[1]) < 0 || !grid.canStep(a, b, b)) continue
+        seen.add(k)
+        next.push(b)
+      }
+    const hit = next.filter(c => isHere(c[0], c[1])).sort((p, q) => p[1] - q[1] || p[0] - q[0])
+    if (hit.length) return hit[0]
+    layer = next
+  }
+  return landing
+}
 test('the default: every cell costs as at the GĐ2 head, starts so where anyone may be but on the lawn of D', () => {
   const cheap = bytes(FX.cheap), start = pairs(FX.start)
   let n = 0, d = 0, near = 0
@@ -67,25 +90,9 @@ test('the default: every cell costs as at the GĐ2 head, starts so where anyone 
         const s = g.start(fx, fy)
         if (door) assert.deepEqual(s, door.inner, `start at ${fx},${fy}: the door's outer cell`)
         else if (inD(x, y) && here(x, y)) assert.deepEqual(s, [x, y], `start at ${fx},${fy} (D, on the lawn)`)
-        else if (here(x, y) || g.idx(x, y) < 0) assert.deepEqual(s, start[n], `start at ${fx},${fy}`)
-        else {
-          // a cell nobody may be on (a tree, the water, off the land): the nearest that is, within three steps (ties
-          // by y, then x), else the old way (into the office's box)
-          const dist = Math.abs(s[0] - x) + Math.abs(s[1] - y)
-          if (dist >= 1 && dist <= 3) {
-            assert.ok(here(s[0], s[1]), `start at ${fx},${fy}: ${s}`)
-            for (let dy = -dist; dy <= dist; dy++)
-              for (let dx = -dist; dx <= dist; dx++) {
-                const e = Math.abs(dx) + Math.abs(dy), c = [x + dx, y + dy]
-                const before = e < dist || (e === dist && (c[1] < s[1] || (c[1] === s[1] && c[0] < s[0])))
-                if (e >= 1 && before) assert.ok(!here(c[0], c[1]), `start at ${fx},${fy}: ${c} is nearer than ${s}`)
-              }
-          } else assert.deepEqual(s, start[n], `start at ${fx},${fy}: none near`)
-          if (dist > 3)
-            for (let dy = -3; dy <= 3; dy++)
-              for (let dx = -3; dx <= 3; dx++)
-                if (Math.abs(dx) + Math.abs(dy) <= 3) assert.ok(!here(x + dx, y + dy), `${x + dx},${y + dy} is near`)
-        }
+        else if (here(x, y)) assert.deepEqual(s, start[n], `start at ${fx},${fy}`)
+        // a cell nobody may be on (a tree, the water, off the land) and off the grid: by steps (GĐ5 Q19)
+        else assert.deepEqual(s, walkStart(g, here, x, y, B.landing), `start at ${fx},${fy}`)
       }
       if (inD(x, y) && here(x, y) && !door) d++
       if (!here(x, y) && g.idx(x, y) >= 0 && (g.start(x + 0.5, y + 0.5)[0] !== start[n][0] ||
@@ -94,6 +101,41 @@ test('the default: every cell costs as at the GĐ2 head, starts so where anyone 
     }
   assert.ok(d > 400, `${d} lawn cells of D start where they are`)
   assert.ok(near > 0, `${near} cells nobody may be on start on the lawn near them`)
+})
+
+// GĐ5 Q19: someone on a cell nobody may be on beside a wall, whose nearest cell anyone may be on (Manhattan) is on the
+// wall's other side, starts on a cell of their own side: the town's buildings have such cells (a desk against a wall)
+test('start: by a wall, the nearest cell stood on across it is not taken; one on this side is', () => {
+  const { town } = TOWN
+  const T = LayoutBuild.build(town('m'), { own: true }), tg = T.grid, TL = T.legacy
+  const tFloor = (x, y) => {
+    const i = tg.idx(x, y)
+    return (i >= 0 && T.shell.level[i] >= 0) || TL.WC.floorSet.has(x + ',' + y)
+  }
+  const tHere = (x, y) => tg.idx(x, y) >= 0 && (tFloor(x, y) || TL.LAWN_WALK.has(x + ',' + y))
+  let across = 0
+  for (let y = tg.y0; y < tg.y0 + tg.h; y++)
+    for (let x = tg.x0; x < tg.x0 + tg.w; x++) {
+      if (tHere(x, y) || T.shell.doors.some(q => q.outer[0] === x && q.outer[1] === y)) continue
+      let man = null
+      for (let d = 1; d <= 3 && !man; d++)
+        for (let dy = -d; dy <= d && !man; dy++)
+          for (let dx = -d; dx <= d; dx++)
+            if (Math.abs(dx) + Math.abs(dy) === d && tHere(x + dx, y + dy)) {
+              man = [x + dx, y + dy]
+              break
+            }
+      const s = tg.start(x + 0.5, y + 0.5)
+      assert.deepEqual(s, walkStart(tg, tHere, x, y, T.landing), `start at ${x},${y}`)
+      // the Manhattan-nearest cell is one no crossing step of three reaches: it is behind a wall (or a height)
+      if (man && man.join() !== s.join() && Math.abs(man[0] - x) + Math.abs(man[1] - y) === 1 &&
+        !tg.canStep([x, y], man, man)) {
+        across++
+        assert.ok(s.join() === T.landing.join() || walkStart(tg, (u, v) => u === s[0] && v === s[1], x, y, null),
+          `${x},${y} starts on its own side: ${s}, not ${man}`)
+      }
+    }
+  assert.ok(across > 0, 'some cell beside a wall has its nearest cell across it')
 })
 
 test('the default: 500 seeded routes between real places are the GĐ2 head\'s, cell for cell', () => {
@@ -225,8 +267,27 @@ test('a scene from elsewhere with no shell kept (an older file) walks as today\'
         assert.equal(g2.canStep(a, b), g.canStep(a, b), `${a} -> ${b}`)
         assert.equal(g2.canStep(a, b, b), g.canStep(a, b, b), `${a} -> ${b}, the goal`)
       }
+  // (GĐ5 Q19: but where nobody may be on any cell near, where a build starts someone on its landing, the boat dock,
+  // which an older file does not keep: there it starts them in the way in's building as before)
+  let off = 0
   for (let y = minY; y < maxY; y++)
-    for (let x = minX; x < maxX; x++) assert.deepEqual(g2.start(x + 0.5, y + 0.5), g.start(x + 0.5, y + 0.5))
+    for (let x = minX; x < maxX; x++) {
+      const s = g.start(x + 0.5, y + 0.5)
+      if (s[0] !== B.landing[0] || s[1] !== B.landing[1] || walkStart(g, here, x, y, null))
+        assert.deepEqual(g2.start(x + 0.5, y + 0.5), s)
+      else {
+        off++
+        const W = L.W, H = L.H
+        assert.deepEqual(g2.start(x + 0.5, y + 0.5), [Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y))])
+      }
+    }
+  assert.ok(off > 0)
+  // a copy that keeps the build's own (non-enumerable) fields walks to its landing too
+  const kept = SceneWire.decode(SceneWire.encode(L))
+  assert.deepEqual(kept.landing, B.landing)
+  for (let y = minY; y < maxY; y++)
+    for (let x = minX; x < maxX; x++)
+      assert.deepEqual(SceneLayout.gridOf(kept).start(x + 0.5, y + 0.5), g.start(x + 0.5, y + 0.5))
   assert.equal(SceneLayout.shellOf(bare).ground(3, 3), 8)
   assert.equal(SceneLayout.shellOf(bare).ground(27.5, 7.5), B.shell.ground(27.5, 7.5))
 })

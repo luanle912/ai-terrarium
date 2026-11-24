@@ -373,7 +373,10 @@ export const SceneLayout = {
     const L = scene.legacy || scene,
       o = made.get(L);
     if (o && o.grid) return o.grid;
-    if (!grids.has(L)) grids.set(L, BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L, SceneLayout.shellOf(L)));
+    // (its landing, the boat dock, where someone off every walk starts: a build's legacy keeps it; an older file has
+    // none, and starts them in the way in's building as before GĐ5)
+    if (!grids.has(L))
+      grids.set(L, BuildGrid.nav(BuildGrid.make(L.ISLAND.bounds), L, SceneLayout.shellOf(L), L.landing || null));
     return grids.get(L);
   },
   shellOf(scene) {

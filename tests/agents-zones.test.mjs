@@ -62,17 +62,15 @@ test('town: someone at a desk in B appears at B\'s door and walks in from its in
   assert.deepEqual(r.exit.goal, { key: 'exit', tile: B.inner, pt: B.pt })
 })
 
-test('a desk no door reaches: the foot of its building\'s stairs; no stairs, the island\'s way in', async () => {
+test('a desk no door reaches: the foot of its building\'s stairs; no stairs, the landing (the dock)', async () => {
   const r = await results.nodoor
   const [p1, p2, p3] = r.people
   assert.equal(r.entries[p1.desk], -1)
   assert.ok(near([p1.x, p1.y], [18.5, 0.5]) || near([p1.x, p1.y], [19.5, 0.5]), 'below stairs.A: ' + [p1.x, p1.y])
   assert.equal(r.entries[p2.desk], -1)
-  // (GĐ5 Task 1: the island's way in, BuildLand.WAY_IN, where the landing was before the dock: [-1, 7] on the
-  // medium island; the landing itself is the dock now, until the arrivals, Task 3)
-  assert.deepEqual(r.wayIn, [-1, 7])
-  assert.deepEqual(r.landing, [-4, 7])
-  assert.deepEqual([p2.x, p2.y], [r.wayIn[0] + 0.5, r.wayIn[1] + 0.5])
+  // (GĐ5 Task 3: the landing, the boat dock: [-5, 12] on the medium island)
+  assert.deepEqual(r.landing, [-5, 12])
+  assert.deepEqual([p2.x, p2.y], [r.landing[0] + 0.5, r.landing[1] + 0.5])
   assert.deepEqual([p3.x, p3.y], [6, 17.1], 'C keeps its door')
 })
 

@@ -27,7 +27,7 @@
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   shell   the buildings, their levels, walls by edge, wall strips, rims, faces, stairs, doors and ground
 //           (web/build-shell.js); buildings is shell.buildings. legacy STAIRS is its stairs (without id and top), DOOR
-//           the EXIT door's (else the first door's, else the island's way in, wayIn below), W and H the box from the
+//           the EXIT door's (else the first door's, else the landing, below), W and H the box from the
 //           origin of DOOR's building (0 in none), DOORS (not enumerable) its doors
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
@@ -38,8 +38,8 @@
 //   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells }): the
 //           source LayoutRules reads its zone.seed warnings from
 //   landing  [x, y] the cell people come onto the island by, the boat dock (BuildLand.LANDING, GĐ5 Q2): where the
-//           reach flood starts; wayIn [x, y] where people still appear when no door says (BuildLand.WAY_IN: the
-//           start of the walk to a desk no door or stairs reach, web/office-zones.js entryFor)
+//           reach flood starts, the way in of an island with no door, the start of the walk to a desk no door or
+//           stairs reach (web/office-zones.js entryFor)
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
 //           seat on the floor is in, -1 for none; deskIndex Map desk id -> its index there; entries (Int16Array by
 //           desk) the index in shell.doors of the door its owner comes in by, -1 none (web/build-entries.js)
@@ -143,14 +143,16 @@ const landKey = (size, items, art = false) =>
     .join('');
 
 // The way in (legacy DOOR): the EXIT door, else the first door (BuildShell's doors: its inner cell, a person stepping
-// in from 0.9 of a tile outside the edge); with no door at all the island's way in (BuildLand.WAY_IN).
+// in from 0.9 of a tile outside the edge); with no door at all the landing, the boat dock (BuildLand.LANDING).
 function doorOf(doors, way) {
   const d = doors.find(q => q.d === 'door.exit') || doors[0];
   if (d) return { tile: [...d.inner], pt: [...d.pt] };
   return { tile: [...way], pt: [way[0] + 0.5, way[1] + 0.5] };
 }
 // Legacy W, H, for the readers not moved onto the shell yet: the box from the origin of the building the way in is in,
-// 0 x 0 when it is in none.
+// 0 x 0 when it is in none. An island with no door has its way in at the dock since GĐ5 Task 3; its box is still
+// read at the cell its way in had before (BOX_AT), so what W and H rule (the dogs' lawn, who is outdoors) stays put.
+const BOX_AT = Object.freeze({ s: [5, 7], m: [-1, 7], l: [-4, 7] });
 function boxOf(shell, grid, [x, y]) {
   const i = grid.idx(x, y),
     b = i >= 0 ? shell.bld[i] : -1;
@@ -279,8 +281,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     solid = items.flatMap(p => solidOf(p, own));
   const SHELL = BuildShell.make({ layout, items, grid, wc: WC }),
     STAIRS = SHELL.stairs.map(({ side, x, y, len }) => ({ side, x, y, len })),
-    DOOR = doorOf(SHELL.doors, BuildLand.WAY_IN[layout.size]),
-    { W, H } = boxOf(SHELL, grid, DOOR.tile);
+    DOOR = doorOf(SHELL.doors, BuildLand.LANDING[layout.size]),
+    { W, H } = boxOf(SHELL, grid, SHELL.doors.length ? DOOR.tile : BOX_AT[layout.size]);
   // The zones from the shell's walls (web/build-zones.js): a desk is in the work zone its seat is in. Legacy ZONES,
   // SEGS and the zoning (zoneAt; the pantry one past the work zones) from them, as today; EDGE closes both ways across
   // each of SEGS.
@@ -398,7 +400,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     ...{ EDGE, DOOR },
   };
   // The way people walk it, from the sets just built (web/office-util.js bfs and startCell read it).
-  BuildGrid.nav(grid, legacy, SHELL);
+  BuildGrid.nav(grid, legacy, SHELL, landing);
   Object.defineProperty(legacy, 'items', { value: items });
   Object.defineProperty(legacy, 'propNames', { value: props.names });
   // each cell's legacy zone (a work zone's index, the pantry's ZONES.length, -1) over the grid's box, for
@@ -408,6 +410,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'shell', { value: { walls: layout.walls, floors: layout.floors } });
   // every door on its edge (BuildShell's doors; DOOR above is the way in among them)
   Object.defineProperty(legacy, 'DOORS', { value: SHELL.doors });
+  // the landing, the boat dock (a scene from elsewhere walks with it: SceneLayout.gridOf)
+  Object.defineProperty(legacy, 'landing', { value: [...landing] });
   // what people hold across layouts (web/office-rebuilt.js): each idle spot's key, and where the deskless stand
   Object.defineProperty(legacy, 'spotKeys', { value: spots.map(s => s.key) });
   Object.defineProperty(legacy, 'stand', { value: stand });
@@ -435,7 +439,6 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zoneAt: Z.zoneAt,
     zoneIssues: Z.issues,
     landing: [...landing],
-    wayIn: [...BuildLand.WAY_IN[layout.size]],
     // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
     // bake draws no tile there (web/shell-paint-bake.js)
     offLand: (x, y) => (offLand ??= LayoutLand.off(layout))(x, y),

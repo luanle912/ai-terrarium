@@ -152,7 +152,7 @@ test("build(blank('s' | 'l'), { events: ['christmas'], own: false }): no church 
 // GĐ4b Task 3 no lake or fishing chair either, so no bathing or fishing; GĐ4a's blank island (its lake and fishing
 // chair its items) has those two. The snow's play (EventIdle: event true, on only while it snows) is the land's and
 // the season's, not an item's, and stays.
-test("blank('s' | 'l'): no item's spot (GĐ4a's: the lake's); people stand to work, the way in the old landing", () => {
+test("blank('s' | 'l'): no item's spot (GĐ4a's: the lake's); people stand to work, the way in the dock", () => {
   for (const z of SL)
     for (const [name, doc, want] of [['blank', LayoutDefault.blank(z), []], ['GĐ4a', oldBlank(z), ['bath', 'fish']]])
     for (const own of [true, false]) {
@@ -161,9 +161,8 @@ test("blank('s' | 'l'): no item's spot (GĐ4a's: the lake's); people stand to wo
       assert.deepEqual([...acts].sort(), want, at)
       assert.ok(B.spots.every(s => !s.key.startsWith('free.')), at)
       assert.ok(B.places.stand.length > 0, at)
-      // (GĐ5 Task 1: the landing is the boat dock; an island with no door keeps its way in where the landing was,
-      // until the arrivals and the standing groups, Tasks 3 and 5, take people to the dock)
-      assert.deepEqual(B.legacy.DOOR.tile, { s: [5, 7], l: [-4, 7] }[z], at)
+      // (GĐ5 Task 3: an island with no door has its way in at the landing, the boat dock)
+      assert.deepEqual(B.legacy.DOOR.tile, BuildLand.LANDING[z], at)
       assert.deepEqual(B.landing, BuildLand.LANDING[z], at)
       assert.ok(B.legacy.WC.none, at + ' no restroom')
       assert.deepEqual(B.legacy.SMOKE.spots, [], at + ' no smoking corner')

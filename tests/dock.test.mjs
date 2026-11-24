@@ -29,7 +29,8 @@ const { EditText } = loadWeb('edit-text')
 const { I18n } = loadWeb('i18n')
 
 const json = f => JSON.parse(readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'))
-const DOCK = { s: [2, 9], m: [-4, 7], l: [-7, 7] }
+// (the medium island's [-5, 12] since GĐ5 Task 3, M8: [-4, 7] stood behind the office's west wall on screen)
+const DOCK = { s: [2, 9], m: [-5, 12], l: [-7, 7] }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const K = (x, y) => x + ',' + y
 const docks = list => list.filter(q => q.code === 'fit.dock')
@@ -50,9 +51,8 @@ test('LANDING is each size\'s dock, a standing shore cell with the sea off its -
   assert.deepEqual(BuildLand.LANDING, DOCK)
   assert.deepEqual(BuildLand.DOCK_SEA, [-1, 0])
   assert.ok(Object.isFrozen(BuildLand.LANDING) && Object.isFrozen(BuildLand.DOCK_SEA))
-  // where people still appear when no door says (ruling R2): the landing each size had before the dock
-  assert.deepEqual(BuildLand.WAY_IN, { s: [5, 7], m: [-1, 7], l: [-4, 7] })
-  assert.ok(Object.isFrozen(BuildLand.WAY_IN))
+  // (GĐ5 Task 3: people appear at the dock when no door says; the old landing, WAY_IN, is gone)
+  assert.equal(BuildLand.WAY_IN, undefined)
   for (const z of ['s', 'm', 'l']) {
     const B = LayoutBuild.build(LayoutDefault.blank(z), { own: true }),
       [x, y] = B.landing,
