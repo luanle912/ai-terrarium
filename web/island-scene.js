@@ -89,6 +89,13 @@ export const SCENE_METHODS = [
   'fateCtx',
   'startFate',
   'fateItems',
+  // (GĐ5 Q7: the hub's islands keep the door, arriveStyle 'door': no scene starts; the frame's loop is borrowed)
+  'arriveStyle',
+  'arriveStart',
+  'arriveStep',
+  'arriveLive',
+  'arriveItems',
+  'drawArrive',
   'xmasItems',
   'cathedralItems',
   'xmasTree',
@@ -161,6 +168,8 @@ export class IslandScene {
     this.dogs = DogLogic.create(this.dogWorld);
     this.dogSprites = SCENE_DOG_SPRITES;
     this.built = null;
+    // an island of the world view: people come in by the door, as before GĐ5 (Q7: web/office-arrive.js arriveStyle)
+    this.hubIsland = true;
   }
   get theme() {
     return this.host.frameTheme || this.host.theme;

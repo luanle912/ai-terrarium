@@ -65,7 +65,7 @@ export function diff(whole, culled, view, k) {
 const PAINTS = new Set(['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText',
   'drawImage', 'putImageData'])
 const num = t => (t === undefined || t === '' ? NaN : Number(t))
-function boxTap(who = false) {
+export function boxTap(who = false) {
   const out = [],
     stack = []
   let m = [1, 0, 0, 1, 0, 0],
@@ -140,7 +140,7 @@ function boxTap(who = false) {
 // ---- in a worker ----
 // The stage and the island wrapper as the page lays them out (stage.pad: the builder's panel's padding), and the camera put where the test says as the frame
 // goes home (its first draw), its zoom the render's too.
-function placeOf(o, stage, cam) {
+export function placeOf(o, stage, cam) {
   if (stage) {
     const { LW, LH } = loadWeb('office-scene')
     o.stageEl = { clientWidth: stage.w, clientHeight: stage.h }
@@ -208,7 +208,7 @@ function frameJob({ doc, at, agents, cam, off, steps = 40, stage, who }) {
 }
 
 // A canvas that draws nothing and allocates nothing.
-function quietCanvas() {
+export function quietCanvas() {
   const noop = () => {}
   const ctx = { globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '' }
   for (const k of ['save', 'restore', 'scale', 'rotate', 'translate', 'transform', 'setTransform', 'resetTransform',

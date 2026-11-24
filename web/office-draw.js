@@ -21,6 +21,7 @@ import { facesOf } from './shell-paint-bake.js';
 import { DrawCull } from './draw-cull.js';
 import { DrawSprite } from './draw-sprite.js';
 import './office-draw-walk.js';
+import './office-draw-arrive.js';
 
 // What the island's bake shows of the look: the outdoor labels and the extras it stands on the lawn; its image also
 // the floor's runner and the pantry's tiles (ShellPaint's bake).
@@ -414,6 +415,7 @@ mixin(
       this.smokingItems(G, items, snow);
       this.doghouseItems(G, items, snow, dfB, snB);
       this.fateItems(G, items);
+      this.arriveItems(G, items);
       this.xmasItems(G, items);
       const wcAt = items.length;
       this.restroomItems(G, items, snow);

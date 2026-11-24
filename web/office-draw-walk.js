@@ -18,7 +18,8 @@ import { ShellPaint } from './shell-paint.js';
 import { DrawCull } from './draw-cull.js';
 import { DrawSprite } from './draw-sprite.js';
 
-const walker = a => !a.sleeping && !a.seated && !a.wcIn;
+// (someone arriving is drawn by their scene: web/office-draw-arrive.js)
+const walker = a => !a.sleeping && !a.seated && !a.wcIn && !a.arrive;
 // How tall an actor is above its foot for the view (web/draw-cull.js): a person or a dog (a raised floor, a hat), a
 // sleeper with its Z's rising.
 const UP = DrawCull.ACTOR_UP + 24,

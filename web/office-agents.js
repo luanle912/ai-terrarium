@@ -23,6 +23,7 @@ import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, st
 import { ClaudeOffice, mixin } from './office.js';
 import './office-goals.js';
 import './office-zones.js';
+import './office-arrive.js';
 import { SceneKeys } from './office-rebuilt.js';
 const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
@@ -188,11 +189,20 @@ mixin(
         stool: false,
         actNow: null,
       };
-      // not seated: in by the door of their desk's building (entryFor), their first route from its inner cell (a.from,
-      // while they still stand where they came in)
+      // not seated: a new session arrives (web/office-arrive.js: by the dock or a lawn cell, a scene playing; on the
+      // hub by the door); one of the first snapshot with no desk stands at their place at once (GĐ5 Q3); a sub-agent
+      // comes in by the door of its desk's building (entryFor), its first route from its inner cell (a.from, while it
+      // still stands where it came in)
       if (!at) {
-        a.from = this.entryFor(a);
-        [a.x, a.y] = a.from.pt;
+        const g = seated && !parent ? this.goalFor(a) : null;
+        if (g && g.key.startsWith('stand:')) {
+          [a.x, a.y] = g.pt;
+          a.goalKey = g.key;
+        } else if (!parent && !seated) this.arriveStart(a);
+        else {
+          a.from = this.entryFor(a);
+          [a.x, a.y] = a.from.pt;
+        }
       }
       this.agents.push(a);
       this.log(
@@ -415,7 +425,8 @@ mixin(
             }
           }
         }
-        a.status = ST[s.status] ? s.status : 'working';
+        // (while their arrival plays they are entering: web/office-arrive.js)
+        if (!a.arrive) a.status = ST[s.status] ? s.status : 'working';
         a.tool = [s.tool || '', s.detail || ''];
         a.msg = s.detail || '';
         a.tokens = s.tokens || 0;
@@ -441,6 +452,8 @@ mixin(
     }
 
     updateAgent(a, dt) {
+      // arriving (web/office-arrive.js): they stand still in the scene until it is over
+      if (a.arrive && this.arriveStep(a, dt)) return;
       if (a.status !== 'idle' && a.sleeping) {
         // woken: back in the chair; with no desk (B14, a layout took it) up on their feet, to find their place
         const d = DESKS[a.desk];
@@ -548,7 +561,9 @@ mixin(
       // `act` is what they are doing, or the idle spot they are walking to, so a smoker is left alone on the way too.
       // People going to or at the restroom are left out altogether: the dogs leave them be.
       w.agents = this.agents
-        .filter(a => (a.x >= W || a.y >= H) && !a.wcIn && LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)))
+        .filter(
+          a => (a.x >= W || a.y >= H) && !a.wcIn && !a.arrive && LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)),
+        )
         .map(a => ({
           id: a.id,
           x: a.x,
