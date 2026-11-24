@@ -6,8 +6,9 @@
 //   - pick: a click on the water picks the lake; on the pavilion, the falls: they, never the lake under them (the falls
 //     selected since GĐ4b Task 5, the pavilion's lock hint)
 //   - the default's lake moved a cell by EditState (one command, its riders along, undone); the large island's lake
-//     (GĐ4a's blank, its five kept pieces) dragged into the middle: its falls no longer pours (falls.shore, pending:
-//     Done is off, the status says why); deleted: its pavilion, falls and chair go, no bath or fishing spot left
+//     (GĐ4a's blank, its five kept pieces) dragged into the middle: red, its falls would pour onto the land (GĐ5 FW5
+//     B5); put there by the op, its falls no longer pours (falls.shore, pending: Done is off, the status says why);
+//     deleted: its pavilion, falls and chair go, no bath or fishing spot left
 //   - the mountain moved into the middle of the large island: its shadow refuses a tree (fit.shadow), people do not
 //     walk it
 //   - lake.l put down from the "Lakes & mountains" tab on blank('m'): at its max (1) the tool is Select again
@@ -119,29 +120,37 @@ if (isMainThread) {
     s = reduce(s, { type: 'down', tile: tile(...at), id: 'lake' }, { type: 'up' })
     assert.deepEqual(s.sel, ['lake'], 'a click selects it')
     assert.equal(s.past.length, 0)
-    s = drag(s, 'lake', at, [-1, -1])
+    // (a cell west: its falls still pours over the sea; north-west it would pour onto the land, refused: GĐ5 FW5 B5)
+    assert.equal(drag(s, 'lake', at, [-1, -1]).drag.why.code, 'falls.carried')
+    s = drag(s, 'lake', at, [-1, 0])
     assert.equal(s.drag.ok, true, s.drag.why && s.drag.why.code)
     assert.deepEqual([...s.drag.rides].sort(), ['falls', 'fish', 'pavilion'])
     s = reduce(s, { type: 'up' })
     assert.equal(s.past.length, 1, 'one command')
     for (const id of ['lake', 'falls', 'fish', 'pavilion'])
-      assert.deepEqual([item(s.draft, id).x, item(s.draft, id).y], [item(base, id).x - 1, item(base, id).y - 1], id)
+      assert.deepEqual([item(s.draft, id).x, item(s.draft, id).y], [item(base, id).x - 1, item(base, id).y], id)
     const L = s.built.island.lakes[0]
     assert.equal(L.pavilion.id, 'pavilion', 'the pavilion still stands on it')
     s = reduce(s, { type: 'undo' })
     assert.equal(s.draft, base, 'undone: the very document')
   })
 
-  test('the large island\'s lake dragged into the middle: one command, its riders along; its falls pours no more ' +
-    '(falls.shore, pending: Done off, the status says why); undone', () => {
+  test('the large island\'s lake dragged into the middle: its falls would pour onto the land, so the drag is red and ' +
+    'the drop does nothing (GĐ5 FW5 B5); moved there by the op, its falls pours no more (falls.shore, pending: Done ' +
+    'off, the status says why); dragged back, it pours again', () => {
     const base = large()
     let s = stateOf(base)
     assert.deepEqual(s.issues.filter(q => q.cls !== 'warn'), [], 'GĐ4a\'s blank is clean')
     const lake = item(base, 'lake'), at = [lake.x + WATER[0], lake.y + WATER[1]]
     s = drag(s, 'lake', at, [-15, -15])
-    assert.equal(s.drag.ok, true, s.drag.why && s.drag.why.code)
+    assert.equal(s.drag.ok, false, 'red')
+    assert.equal(s.drag.why.code, 'falls.carried')
     s = reduce(s, { type: 'up' })
-    assert.equal(s.past.length, 1)
+    assert.equal(s.past.length, 0, 'no command')
+    assert.equal(s.draft, base)
+    // a document holding it so (an older draft, the op itself: moveItems takes the riders along)
+    const moved = LayoutOps.moveItems(base, ['lake'], -15, -15)
+    s = stateOf(moved)
     for (const id of ['lake', 'falls', 'fish', 'pavilion'])
       assert.deepEqual([item(s.draft, id).x, item(s.draft, id).y], [item(base, id).x - 15, item(base, id).y - 15], id)
     const open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject')
@@ -149,11 +158,13 @@ if (isMainThread) {
     assert.deepEqual(s.built.island.falls, [], 'not drawn')
     const { EditText } = loadWeb('edit-text')
     assert.ok(EditText.issue(open[0]).length > 10, 'the status line says why')
-    // moved back by hand, it pours again
-    s = reduce(drag(s, 'lake', [at[0] - 15, at[1] - 15], [15, 15]), { type: 'up' })
+    // dragged back by hand (its falls back over the sea: green), it pours again
+    s = drag(s, 'lake', [at[0] - 15, at[1] - 15], [15, 15])
+    assert.equal(s.drag.ok, true, s.drag.why && s.drag.why.code)
+    s = reduce(s, { type: 'up' })
     assert.deepEqual(s.issues.filter(q => q.cls === 'pending'), [])
-    s = reduce(s, { type: 'undo' }, { type: 'undo' })
-    assert.equal(s.draft, base)
+    s = reduce(s, { type: 'undo' })
+    assert.equal(s.draft, moved)
   })
 
   test('the default\'s lake deleted: its pavilion, falls and fishing chair go with it, one command; no bath, no ' +
@@ -502,6 +513,7 @@ async function page({ kind, SW, SH }) {
   fire('down', a)
   for (let i = 1; i <= 12; i++) fire('move', [a[0] + ((b[0] - a[0]) * i) / 12, a[1] + ((b[1] - a[1]) * i) / 12])
   out.ok = o.edit.drag && o.edit.drag.ok
+  out.why = o.edit.drag && o.edit.drag.why ? o.edit.drag.why.code : null
   fire('up', b)
   out.commands = o.edit.past.length - p0
   out.moved = ['lake', 'falls', 'fish', 'pavilion'].map(id => {
@@ -517,8 +529,8 @@ if (!isMainThread && workerData?.scenery)
 
 if (isMainThread)
   for (const run of [{ kind: 'mouse', SW: 1440, SH: 900 }, { kind: 'touch', SW: 1180, SH: 820 }])
-    test(`the page, by ${run.kind} (${run.SW} x ${run.SH}): the lake dragged into the middle, one command, its ` +
-      'pavilion, falls and chair along; the falls pending', async () => {
+    test(`the page, by ${run.kind} (${run.SW} x ${run.SH}): the lake dragged into the middle, its falls carried ` +
+      'onto the land: red, no command (GĐ5 FW5 B5)', async () => {
       const R = await new Promise((resolve, reject) => {
         const w = new Worker(new URL(import.meta.url), { workerData: { scenery: run } })
         w.once('message', r => (w.terminate(), resolve(r)))
@@ -529,9 +541,11 @@ if (isMainThread)
       assert.equal(R.entered, true)
       assert.equal(R.inView, true, 'both cells in view, left of the panel')
       assert.equal(R.under, 'lake', 'the pointer on the water picks the lake')
-      assert.equal(R.ok, true, 'green')
-      assert.equal(R.commands, 1)
-      assert.deepEqual(R.moved, [['lake', -15, -15], ['falls', -15, -15], ['fish', -15, -15], ['pavilion', -15, -15]])
-      assert.deepEqual(R.open, ['falls.shore'])
+      // (its falls would pour onto the land: red, the drop does nothing, GĐ5 FW5 B5)
+      assert.equal(R.ok, false, 'red')
+      assert.equal(R.why, 'falls.carried')
+      assert.equal(R.commands, 0)
+      assert.deepEqual(R.moved, [['lake', 0, 0], ['falls', 0, 0], ['fish', 0, 0], ['pavilion', 0, 0]])
+      assert.deepEqual(R.open, [])
       assert.equal(R.drag, null)
     })

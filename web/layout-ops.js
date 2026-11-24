@@ -32,11 +32,11 @@
 //                     them (riders); a door's opening becomes a plain wall again, joined to its neighbours of the
 //                     same k, st, c (LayoutOpsShell.shutDoors)
 //   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given; a lake's copy alone, its
-//                     riders not copied, Q6) with d, f, c, s, a and o (s set to the source's anchor when it had none, so
-//                     the copy keeps the source's shape), never holiday, nudge or hide; the pieces on a copied host are
-//                     copied onto the copy, at their place on it (as a move puts them); a top piece selected without
-//                     its host is copied into a free slot of the same host (on[0]), top.full when it has none; ids
-//                     are the selected items' copies, in order
+//                     riders not copied, Q6) with d, f, c, s, a and o (s set to the source's anchor when it had
+//                     none, so the copy keeps the source's shape), never holiday, nudge or hide; the pieces on a
+//                     copied host are copied onto the copy, at their place on it (as a move puts them); a top piece
+//                     selected without its host is copied into a free slot of the same host (on[0]), top.full when it
+//                     has none; ids are the selected items' copies, in order
 //   setItem(doc, id, patch)       doc: patch sets f, c, s or o only (null drops c, s or o); o a lake's options
 //                     { ducks, fish, weed, lotus } (GĐ4b Q10: each a boolean, one left out on; all on is written as
 //                     no o), on a lake only. The first edit of a hidden item (the default's fishing chair) drops
