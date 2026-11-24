@@ -14,6 +14,8 @@
 //     keyed on GĐ4a's place) never takes it for a GĐ4a lake on reload; its picture is the same either way
 //   - M5: the schema takes a lake's options o only on a lake, its keys the four switches, each true or false; the
 //     island's image key and the drawing read them the same way (a switch is off only when false)
+//   - M7: the land's and the land art's numbers by key are the last few kept (as the shell's): a key seen again soon
+//     keeps its number, one dropped long ago gets a new one (its land only built again)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -244,4 +246,21 @@ test('M5: o only on a lake, its keys the four switches, each a boolean; the art 
   assert.deepEqual(lake({ lotus: 0, ducks: 'no' }).o, { ducks: true, fish: true, weed: true, lotus: true })
   assert.ok(lake({ lotus: 0 }).lotus.length > 0, 'not false: the lotus drawn')
   assert.equal(lake({ lotus: false }).lotus.length, 0)
+})
+
+test('M7: the land\'s keys are the last few kept: one seen again soon keeps its number, one long gone a new one', () => {
+  const at = x => {
+    const doc = LayoutDefault.blank('l')
+    doc.items.push({ id: 'k', d: 'scenery.lake.s', x, y: 10 })
+    return LayoutBuild.build(doc, { own: true }).rev
+  }
+  const a = at(4)
+  at(5)
+  const again = at(4)
+  assert.equal(again.land, a.land, 'seen again soon: the same land')
+  assert.equal(again.art, a.art)
+  for (let x = 6; x < 6 + 60; x++) at(x % 30 === 4 ? 3 : x)
+  const late = at(4)
+  assert.notEqual(late.land, a.land, 'long gone: a new number (its land built again)')
+  assert.notEqual(late.art, a.art)
 })

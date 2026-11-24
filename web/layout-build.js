@@ -91,10 +91,21 @@ const TW = 16,
   TH = 8,
   WALL = 56;
 let REV = 0;
-// the land's number by what it is made from (landKey): one per size and scenery
-const LANDS = new Map();
+// the land's number by what it is made from (landKey): one per size and scenery, the last LANDS_KEPT kept (since
+// GĐ4b every move of a lake, a mountain or what rides one is a new key: the fix wave, M7; a key dropped and seen again
+// gets a new number, so its land is only built again)
+const LANDS = new Map(),
+  LANDS_KEPT = 16;
 // the same of the land's art (landKey with art: rev.art)
 const ARTS = new Map();
+// k's number in map (rev when new), k made the newest, the oldest dropped past n
+function kept(map, k, rev, n) {
+  const v = map.has(k) ? map.get(k) : rev;
+  map.delete(k);
+  map.set(k, v);
+  if (map.size > n) map.delete(map.keys().next().value);
+  return v;
+}
 // the shell's number by what of it goes into the island's bake (BuildShell.key): one per floors, paths and cover, the
 // last SHELLS_KEPT kept (a key dropped and seen again gets a new number: a bake keyed by it is only made again)
 const SHELLS = new Map(),
@@ -361,13 +372,10 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const rev = ++REV,
     sk = BuildShell.key(layout);
   let offLand = null;
-  if (!LANDS.has(lk)) LANDS.set(lk, rev);
-  if (!ARTS.has(ak)) ARTS.set(ak, rev);
+  const landRev = kept(LANDS, lk, rev, LANDS_KEPT),
+    artRev = kept(ARTS, ak, rev, LANDS_KEPT);
   // the last few shells only (an editor session makes one per floor edit): a key used again moves to the newest
-  const shellRev = SHELLS.has(sk) ? SHELLS.get(sk) : rev;
-  SHELLS.delete(sk);
-  SHELLS.set(sk, shellRev);
-  if (SHELLS.size > SHELLS_KEPT) SHELLS.delete(SHELLS.keys().next().value);
+  const shellRev = kept(SHELLS, sk, rev, SHELLS_KEPT);
   const legacy = {
     ...{ W, H, TW, TH, WALL, ISLAND, FLOOR_Z, ...frame, STAIRS, LAWN_WALK, WALL_REACH, DRAW_REACH },
     ...{
@@ -407,7 +415,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'critters', { value: critters });
   Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
-  const revs = { all: rev, land: LANDS.get(lk), art: ARTS.get(ak), shell: shellRev, items: rev, nav: rev };
+  const revs = { all: rev, land: landRev, art: artRev, shell: shellRev, items: rev, nav: rev };
   REVS.set(legacy, revs);
   const built = {
     rev: revs,
