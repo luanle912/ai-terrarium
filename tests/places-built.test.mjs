@@ -121,3 +121,15 @@ test("L5 blank m, the user's own: the fates do not skip the default's south-left
   // the land's south-left spot { x 5, y H + 1 = 15, w 4, h 3 } kept them out of x 2..9, y 12..18
   assert.ok(L.FATE_PLACES.lawn.some(([x, y]) => x >= 2 && x < 10 && y >= 12 && y < 19))
 })
+
+// FW1 review 3: the user's own fates keep out from behind its own smoking corner and restroom (not the land's spots)
+test("FW1 review 3: the default's document as the user's own: no fate right behind its smoking corner or restroom", () => {
+  const { BuildSpots } = loadWeb('build-spots')
+  const doc = LayoutDefault.make(), b = own(doc), L = b.legacy
+  const { rects } = BuildSpots.blocks(b.items, L.ISLAND, L.WALL, [], true, doc.floors)
+  const hidden = [rects.smoke, rects.wc].filter(Boolean)
+  assert.equal(hidden.length, 2)
+  for (const [x, y] of L.FATE_PLACES.lawn)
+    for (const s of hidden)
+      assert.ok(!(x >= s.x - 3 && x < s.x + s.w + 1 && y >= s.y - 3 && y < s.y + s.h + 1), `${K(x, y)} behind ${JSON.stringify(s)}`)
+})

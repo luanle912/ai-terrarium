@@ -40,7 +40,7 @@ function denCell(roam, [x, y]) {
   for (const k of roam) {
     const [cx, cy] = cellOf(k),
       d = Math.abs(cx - x) + Math.abs(cy - y);
-    if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) ((best = [cx, cy]), (bd = d));
+    if (d < bd || (d === bd && (cy < best[1] || (cy === best[1] && cx < best[0])))) (best = [cx, cy]), (bd = d);
   }
   return best;
 }
@@ -181,7 +181,7 @@ function make({
   // no building, or no such lawn, the whole of the dogs' lawn off the paths (GĐ5 FW1 H2: the window was the default
   // office's, from the origin, on every island).
   const outdoor = own
-    ? []
+    ? [rects.smoke, rects.wc].filter(Boolean)
     : ISLAND.spots
         .map(s => (s.id === 'east-front' ? rects.smoke : s.id === 'east-back' ? rects.wc : s))
         .filter(Boolean);

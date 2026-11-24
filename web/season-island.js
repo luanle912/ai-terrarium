@@ -36,7 +36,8 @@ function snowmanTiles(island, W, H, n = 3, scene = null) {
   for (const m of mountains) for (const k of m.cells) blocked.add(k);
   for (const m of mountains) for (const k of m.pool.cells) blocked.add(k);
   for (const k of island.paths.cells) blocked.add(k);
-  for (const d of island.decor) if (d.kind !== 'flower') blocked.add(key(d.x, d.y));
+  // (on the user's own island its flowers too: the bed shows in winter, web/island-art-season.js drawLawnFlower)
+  for (const d of island.decor) if (d.kind !== 'flower' || scene) blocked.add(key(d.x, d.y));
   if (scene && scene.items) for (const k of scene.items) blocked.add(k);
   const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...lakes.flatMap(l => l.baths)].filter(Boolean);
   const lake = lakes.flatMap(l => [...l.cells].map(k => k.split(',').map(Number))),

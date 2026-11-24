@@ -176,3 +176,17 @@ test('B8 the default island: winter hides its flowers as before; summer draws th
 test('B8 the bake draws the lawn flowers through drawLawnFlower, with the scene own flag', () => {
   assert.match(Sky.renderIsland.toString(), /drawLawnFlower\(ctx, P, C, d, look, own, depth, S\)/)
 })
+
+// FW1 review 5: a snowman never stands on (or beside) the user's flower bed, which winter shows as buds
+test('FW1 review 5: a flower bed laid where the snowmen stood: they stand elsewhere, off and away from it', () => {
+  const first = bakeEnv(PO)
+  const was = Sky.snowmenOf(first.island, first.env.block)
+  const cover = [...PO.cover]
+  for (const { x, y } of was) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cover.push({ x: x + a, y: y + b, k: 'flower' })
+  const { env, island } = bakeEnv({ ...PO, cover })
+  const bed = new Set(island.decor.filter(d => d.kind === 'flower').map(d => K(d.x, d.y)))
+  assert.ok(bed.size > PO.cover.length)
+  const men = Sky.snowmenOf(island, env.block)
+  assert.ok(men.length > 0)
+  for (const { x, y } of men) assert.ok(!near(bed, x, y), `${K(x, y)} on or by the bed`)
+})
