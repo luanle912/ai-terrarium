@@ -329,6 +329,8 @@ function margin(c, s, it, fp, out) {
 // (falls.shore), so water meeting the sea only on its +x side can take none: args { east: true } (B-14: the words
 // say to move the lake), and fits() says that case too (a ghost there red: it can never be mended where it is)
 function spill(c, s, it, fp, out, ghost) {
+  // (under the mouse only the east-only case is said: a cell with the sea to its south ends it, nothing kept)
+  if (ghost && seaSouth(c, s, it, fp)) return;
   const g = c.g,
     edge = [];
   let fall = false,
@@ -348,6 +350,17 @@ function spill(c, s, it, fp, out, ghost) {
   }
   if (!edge.length || (ghost && south)) return;
   if (!fall) out.push(c.issue('lake.spill', it.id ?? null, edge, south ? null : EAST));
+}
+// whether a cell of the lake's water has the sea at +y (no allocation)
+function seaSouth(c, s, it, fp) {
+  const g = c.g;
+  for (const [dx, dy] of fp.cells) {
+    const i = g.idx(it.x + dx, it.y + dy);
+    if (i < 0 || !s.land[i]) continue;
+    const ey = g.idx(it.x + dx, it.y + dy + 1);
+    if (!(ey >= 0 && s.land[ey])) return true;
+  }
+  return false;
 }
 const EAST = Object.freeze({ east: true });
 // A pavilion: its 3 x 3 the water of one lake, a line of stones, the lake's only one (above).
