@@ -224,3 +224,25 @@ test('R3a: the panel says how to keep it (not pinned) and that it is pinned', ()
   host.edit = run(s, { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false });
   assert.ok(texts(EditShellPanels.panel(host, {})).some(t => /^Pinned/.test(t)));
 });
+
+// ---- M4: the Build grid's bake key holds the shell's levels ----
+test('M4: the grid baked for an island is stale once a raised floor is painted on it (no door: W, H stay 0)', () => {
+  const { EditOverlay } = loadWeb('edit-overlay');
+  const { LayoutDefault } = loadWeb('layout-default');
+  const bare = LayoutDefault.blank('m'),
+    b0 = LayoutBuild.build(bare, OWN),
+    b1 = LayoutBuild.build(LayoutOps.paintFloor(bare, [10, 6, 14, 9], { st: 'wood-light', lv: 1 }), { ...OWN, prev: b0 }),
+    b2 = LayoutBuild.build(LayoutOps.paintFloor(bare, [10, 6, 14, 9], { st: 'wood-light', lv: 0 }), { ...OWN, prev: b1 });
+  assert.equal(b0.island.cells, b1.island.cells, 'the land is shared');
+  assert.equal(b1.legacy.W, 0);
+  const g = EditOverlay.gridMark(null, b0, 2, false);
+  assert.equal(EditOverlay.gridSame(g, b0, 2, false), true);
+  assert.equal(EditOverlay.gridSame(g, b1, 2, false), false, 'a raised floor: baked again');
+  const g1 = EditOverlay.gridMark(null, b1, 2, false);
+  assert.equal(EditOverlay.gridSame(g1, b2, 2, false), false, 'the floor set flat: baked again');
+  assert.equal(EditOverlay.gridSame(g1, b1, 3, false), false, 'another zoom');
+  assert.equal(EditOverlay.gridSame(g1, b1, 2, true), false, 'another light');
+  // the same document built again (an undo): the same grid
+  const b1b = LayoutBuild.build(LayoutOps.paintFloor(bare, [10, 6, 14, 9], { st: 'wood-light', lv: 1 }), { ...OWN, prev: b2 });
+  assert.equal(EditOverlay.gridSame(g1, b1b, 2, false), true);
+});

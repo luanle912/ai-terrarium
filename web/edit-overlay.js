@@ -198,12 +198,9 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
 
   // The grid baked for the island of built at rk: { img, x, y (its top-left in scene px), key }.
   function gridOf(built, rk, day) {
-    const { island, frame, legacy } = built,
-      WC = legacy.WC;
-    const key = [island.cells, frame.OX, frame.OY, legacy.W, legacy.H, WC && WC.x0, WC && WC.y0, WC && WC.x1];
-    key.push(WC && WC.y1, rk, day);
-    if (grid && grid.key.every((k, i) => k === key[i])) return grid;
-    const { minX, maxX, minY, maxY } = island.bounds,
+    if (grid && gridSame(grid, built, rk, day)) return grid;
+    const { island, frame } = built,
+      { minX, maxX, minY, maxY } = island.bounds,
       x0 = frame.OX + (minX - maxY) * TW - 2,
       y0 = frame.OY + (minX + minY) * TH - FLOOR - 2,
       w = (maxX - minY - minX + maxY) * TW + 4,
@@ -219,7 +216,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     g.strokeStyle = day ? GRID_DAY : GRID;
     g.lineWidth = 1 / rk;
     g.stroke();
-    return (grid = { img, x: x0, y: y0, key });
+    return (grid = gridMark({ img, x: x0, y: y0 }, built, rk, day));
   }
 
   // The ghost: the painted items (office-draw-paint.js Painted) of the piece being placed or the items being moved,
@@ -580,4 +577,35 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   return { canvas, draw, hide, destroy };
 }
 
-export const EditOverlay = { create, GREEN, RED };
+// The grid's bake key (GĐ5 FW2 M4): the land's cells, the frame, the shell's floors (rev.shell: their levels, which
+// lift a diamond; the land is shared from build to build, and W, H stay 0 on an island with no door), the restroom's
+// box and level (a raised one lifts its cells), the zoom and the light. Kept on the grid's own record: comparing
+// allocates nothing.
+//   EditOverlay.gridMark(rec, built, rk, day) -> rec (a new one for null) with the key's fields set
+//   EditOverlay.gridSame(rec, built, rk, day) -> whether rec's grid is the one built, rk and day would bake
+function gridMark(rec, built, rk, day) {
+  const r = rec || {},
+    WC = built.legacy.WC;
+  r.cells = built.island.cells;
+  r.OX = built.frame.OX;
+  r.OY = built.frame.OY;
+  r.shell = built.rev ? built.rev.shell : built;
+  r.wc = WC ? [WC.x0, WC.y0, WC.x1, WC.y1, WC.lv].join() : '';
+  r.wcRef = WC || null;
+  r.rk = rk;
+  r.day = day;
+  return r;
+}
+function gridSame(r, built, rk, day) {
+  const WC = built.legacy.WC;
+  if (r.cells !== built.island.cells || r.OX !== built.frame.OX || r.OY !== built.frame.OY) return false;
+  if (r.shell !== (built.rev ? built.rev.shell : built) || r.rk !== rk || r.day !== day) return false;
+  return WC ? r.wcRef === WC || wcSame(r, WC) : r.wc === '';
+}
+function wcSame(r, WC) {
+  if (r.wc !== [WC.x0, WC.y0, WC.x1, WC.y1, WC.lv].join()) return false;
+  r.wcRef = WC;
+  return true;
+}
+
+export const EditOverlay = { create, gridMark, gridSame, GREEN, RED };
