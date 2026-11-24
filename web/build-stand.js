@@ -150,7 +150,7 @@ function spare(grid, parts, stand) {
   let tail = 0;
   for (const p of stand) {
     const i = idx(p.tile[0], p.tile[1]);
-    if (i >= 0 && far[i] < 0) ((far[i] = 0), (queue[tail++] = i));
+    if (i >= 0 && far[i] < 0) (far[i] = 0), (queue[tail++] = i);
   }
   for (let head = 0; head < tail; head++) {
     const i = queue[head],
