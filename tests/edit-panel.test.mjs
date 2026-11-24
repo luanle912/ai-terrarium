@@ -594,25 +594,26 @@ test('Q14: on a touch screen a tool’s name shows only where it fits; else the 
 // GĐ5 Task 11 (g1, GĐ4b US audit): one name per piece in every table: the inventory's card, the rules, the place
 // hints and Clear all's question say the fishing chair and the pavilion by the same word (the card's own)
 test('g1: the fishing chair and the pavilion go by one name each in the card, the rules and Clear all, 7 tables', () => {
+  // [card, ...aliases]: the card's name, then the only other forms a sentence may use. One alias, kept tiny: es says
+  // its card in 13 letters ("Silla pesca", tests/text-fit.test.mjs), its sentences "silla de pesca" (Task 11 round 1)
   const WORDS = {
-    en: ['fishing seat', 'pagoda'],
-    vi: ['ghế câu cá', 'chùa một cột'],
-    ja: ['釣り椅子', '一柱寺'],
-    ko: ['낚시 의자', '일주사'],
-    zh: ['钓鱼椅', '独柱寺'],
-    // (the card's 13 letters: "Silla pesca", said as the piece's name in the rules too)
-    es: ['silla pesca', 'pagoda'],
-    th: ['เก้าอี้ตกปลา', 'เจดีย์'],
+    en: [['fishing seat'], ['pagoda']],
+    vi: [['ghế câu cá'], ['chùa một cột']],
+    ja: [['釣り椅子'], ['一柱寺']],
+    ko: [['낚시 의자'], ['일주사']],
+    zh: [['钓鱼椅'], ['独柱寺']],
+    es: [['silla pesca', 'silla de pesca'], ['pagoda']],
+    th: [['เก้าอี้ตกปลา'], ['เจดีย์']],
   }
   const CHAIR = ['rules.chair.water', 'build.place.fishing'],
     PAVILION = ['rules.pavilion.stones', 'rules.pavilion.one', 'build.clear.confirm']
   assert.deepEqual(Object.keys(WORDS).sort(), [...I18n.CODES].sort())
   for (const [lang, [chair, pav]] of Object.entries(WORDS)) {
     const t = loadWeb('i18n/' + lang).default, low = k => t[k].toLocaleLowerCase(lang)
-    assert.equal(low('catalog.fishing-chair'), chair, `${lang}: the card`)
-    assert.equal(low('catalog.pavilion'), pav, `${lang}: the card`)
-    for (const k of CHAIR) assert.ok(low(k).includes(chair), `${lang} ${k}: ${t[k]}`)
-    for (const k of PAVILION) assert.ok(low(k).includes(pav), `${lang} ${k}: ${t[k]}`)
+    assert.equal(low('catalog.fishing-chair'), chair[0], `${lang}: the card`)
+    assert.equal(low('catalog.pavilion'), pav[0], `${lang}: the card`)
+    for (const k of CHAIR) assert.ok(chair.some(w => low(k).includes(w)), `${lang} ${k}: ${t[k]}`)
+    for (const k of PAVILION) assert.ok(pav.some(w => low(k).includes(w)), `${lang} ${k}: ${t[k]}`)
   }
 })
 
