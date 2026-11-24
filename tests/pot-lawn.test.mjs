@@ -39,8 +39,9 @@ test('a pot on the lawn is drawn on the lawn\'s level; one on the floor as today
   const drawn = staticDraw(B.draw, B.grid, [], [], () => false, none).own.flatMap(l => l || [])
     .filter(e => e.g === OWN.POT)
   const of = (x, y) => drawn.find(e => e.o.x === x + 0.5 && e.o.y === y + 0.5)
-  assert.equal(of(-3, 3).o.lawn, true)
-  assert.ok(!of(10, 3).o.lawn)
+  // (its node carries how far below the office's floor it stands: dz, GĐ5 FW1 review 1)
+  assert.equal(of(-3, 3).o.dz, -S.FLOOR_Z)
+  assert.ok(!of(10, 3).o.dz)
   const z0 = e => {
     const seen = []
     drawFixture({ box: (...a) => seen.push(a[4]), rect: () => {} }, S.THEMES.day, e)
