@@ -20,7 +20,7 @@ import {
 import { drawMountain, drawPool } from './island-art-mountain.js';
 import { drawLakeDecor, drawPavilion, drawWater, PAVILION_EXT } from './island-art-lake.js';
 import { hash, WATER_Z } from './island-land.js';
-import { drawSeasonFlowers, drawSnowman, seasonC, SNOWMAN_EXT, TREE_EXT } from './island-art-season.js';
+import { drawLawnFlower, drawSeasonFlowers, drawSnowman, seasonC, SNOWMAN_EXT, TREE_EXT } from './island-art-season.js';
 import { SeasonIsland } from './season-island.js';
 import { SeasonLogic } from './season-logic.js';
 import { SnowLogic } from './snow-logic.js';
@@ -167,19 +167,16 @@ export function renderIsland(island, frame, k, env) {
   if (env.shell) env.shell(ctx, P);
   // The low decor, back to front: rocks, mushrooms and flowers lie under anyone walking past. A season with fewer
   // flowers (look.flowers below 1) keeps that share of them; spring adds more over the open lawn.
-  const flower = d => {
-    if (look.flowers < 1 && hash(d.x, d.y, 135) >= look.flowers) return;
-    const [px, py] = P(d.x + 0.5, d.y + 0.5, 0);
-    ctx.fillStyle = C(d.colour || ['#ffd166', '#ff8fab', '#ffffff'][(d.x + d.y + 99) % 3]);
-    ctx.fillRect(Math.round(px), Math.round(py) - 1, 1, 1);
-  };
+  // (on the user's own island a flower the season hides shows as a bud, under snow in winter: drawLawnFlower)
+  const own = !!(env.block && env.block.own),
+    flower = d => drawLawnFlower(ctx, P, C, d, look, own, depth, S);
   const LOW = {
     rock: d => drawLow(ctx, P, C, d),
     mushroom: d => drawLow(ctx, P, C, d),
     flower,
   };
   for (const d of island.decor) if (LOW[d.kind]) LOW[d.kind](d);
-  if (env.block) drawSeasonFlowers(ctx, P, C, island, env.block.W, env.block.H, look);
+  if (env.block) drawSeasonFlowers(ctx, P, C, island, env.block.W, env.block.H, look, own ? env.block.floor : null);
   return cv;
 }
 
@@ -189,6 +186,11 @@ export function drawLow(ctx, P, C, d) {
   const [e, Q] = ItemPaint.shape(d, P);
   (d.kind === 'rock' ? drawRock : drawMushroom)(painter(ctx, Q), Q, C, e);
 }
+
+// Where winter's snowmen stand on an island laid round `block` (web/office-draw.js blockOf): on the user's own, round
+// its own floors and off its items (GĐ5 FW1 H3); on any other, round the block W x H from the origin, as ever.
+export const snowmenOf = (island, block) =>
+  SeasonIsland.snowmanTiles(island, block.W, block.H, 3, block.own ? block : null);
 
 // Everything that stands up off the lawn, each baked into its own small sprite at the island image's resolution and
 // light: [{ x, y, z, img, dx, dy, lamp, lantern }]. (x, y) is its tile, z its depth among the scene's sorted sprites
@@ -271,7 +273,7 @@ export function renderProps(island, frame, k, env) {
       out[out.length - 1].tree = true;
     }
   if (lk.extras.has('snowman.lawn') && env.block)
-    for (const m of SeasonIsland.snowmanTiles(island, env.block.W, env.block.H))
+    for (const m of snowmenOf(island, env.block))
       add(m.x, m.y, m.x + m.y + 0.5, SNOWMAN_EXT, pt => drawSnowman(pt, P, C, m), -1, false);
   // The look's outdoor extras (the Christmas event's): they keep more of their colour after dark than the lawn. The
   // candy canes, and the cathedral with the statue before it where the back lawn is free, fully dressed (D1). The

@@ -9,6 +9,13 @@ import { IslandScenery } from './island-scenery.js';
 const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Distance (tiles) from a tile's middle to the office block (x 0..W, y 0..H).
 const toOffice = (x, y, W, H) => Math.hypot(Math.max(0, -x, x + 1 - W), Math.max(0, -y, y + 1 - H));
+// Distance (tiles) from a tile's middle to the nearest of the cells `at` ([[x, y]...]), Infinity with none.
+const nearest = (at, x, y) => {
+  let d = Infinity;
+  if (at) for (const [cx, cy] of at) d = Math.min(d, Math.hypot(cx - x, cy - y));
+  return d;
+};
+const mean = (at, i) => at.reduce((s, c) => s + c[i], 0) / at.length;
 
 // ---- winter snowmen ----
 // Two or three snowmen on open lawn near the office and the lake, never on or beside a garden path, the water, the
@@ -17,7 +24,11 @@ const toOffice = (x, y, W, H) => Math.hypot(Math.max(0, -x, x + 1 - W), Math.max
 const SNOWMAN_GAP = 5;
 // (The island's lakes and mountains: ISLAND.lakes, .mountains, web/island-scenery.js; with no lake, "by the lake" is
 // by the office too.)
-function snowmanTiles(island, W, H, n = 3) {
+// `scene` (the user's own island: web/office-draw.js blockOf, { floor, items, home }): the office is its floors,
+// wherever they stand, not the block W x H from the origin. No snowman on a floor, its row and column just in front
+// of it or the two rows and columns behind it (where a wall would hide one), nor on or beside an item's cell; "by the
+// office" is by the nearest floor cell, or by `home` (the landing) on an island with no floor (GĐ5 FW1 H3).
+function snowmanTiles(island, W, H, n = 3, scene = null) {
   const lakes = IslandScenery.of(island).lakes,
     mountains = IslandScenery.of(island).mountains,
     blocked = new Set();
@@ -26,17 +37,29 @@ function snowmanTiles(island, W, H, n = 3) {
   for (const m of mountains) for (const k of m.pool.cells) blocked.add(k);
   for (const k of island.paths.cells) blocked.add(k);
   for (const d of island.decor) if (d.kind !== 'flower') blocked.add(key(d.x, d.y));
+  if (scene && scene.items) for (const k of scene.items) blocked.add(k);
   const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...lakes.flatMap(l => l.baths)].filter(Boolean);
   const lake = lakes.flatMap(l => [...l.cells].map(k => k.split(',').map(Number))),
-    lx = lake.length ? lake.reduce((s, [x]) => s + x, 0) / lake.length : W / 2,
-    ly = lake.length ? lake.reduce((s, [, y]) => s + y, 0) / lake.length : H / 2;
+    floor = scene ? [...scene.floor].map(k => k.split(',').map(Number)) : null,
+    mid = floor && floor.length ? floor : scene && scene.home ? [scene.home] : null,
+    lx = lake.length ? lake.reduce((s, [x]) => s + x, 0) / lake.length : mid ? mean(mid, 0) : W / 2,
+    ly = lake.length ? lake.reduce((s, [, y]) => s + y, 0) / lake.length : mid ? mean(mid, 1) : H / 2,
+    office = scene ? (x, y) => nearest(mid, x, y) : (x, y) => toOffice(x, y, W, H),
+    // (a floor two cells behind or one in front, either way: what the box -2..W+1 kept clear round the office)
+    byFloor = scene
+      ? (x, y) => {
+          for (let a = -1; a <= 2; a++)
+            for (let b = -1; b <= 2; b++) if (scene.floor.has(key(x + a, y + b))) return true;
+          return false;
+        }
+      : (x, y) => x >= -2 && x <= W + 11 && y >= -2 && y <= H + 1;
   const open = [];
   for (const c of island.list) {
     const { x, y } = c;
-    if (c.shore < 2 || (x >= -2 && x <= W + 11 && y >= -2 && y <= H + 1)) continue;
+    if (c.shore < 2 || byFloor(x, y)) continue;
     if (blocked.has(key(x, y)) || N8.some(([a, b]) => blocked.has(key(x + a, y + b)))) continue;
     if (people.some(p => Math.abs(p.x - x) <= 2 && Math.abs(p.y - y) <= 2)) continue;
-    open.push({ x, y, lake: Math.hypot(x - lx, y - ly), office: toOffice(x, y, W, H), h: hash(x, y, 101) });
+    open.push({ x, y, lake: Math.hypot(x - lx, y - ly), office: office(x, y), h: hash(x, y, 101) });
   }
   const out = [],
     far = t => out.every(o => Math.hypot(o.x - t.x, o.y - t.y) >= SNOWMAN_GAP),

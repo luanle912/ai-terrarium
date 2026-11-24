@@ -321,11 +321,12 @@ export function drawSnowman(pt, P, C, m) {
 
 // ---- spring flowers ----
 const PETALS = ['#ff9ec4', '#ffffff', '#c9a7f0', '#ffd166'];
-// Extra small flowers over open lawn in spring (look.flowers above 1): a yellow heart with four petals, now and then a
-// bud beside it, on tiles away from the water, the mountain, the paths, the decor and the office.
-export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
-  const extra = look.flowers - 1;
-  if (!(extra > 0)) return;
+// The tiles drawSeasonFlowers puts a flower on ([[x, y]...]), none outside spring.
+const N9 = [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => [a, b]));
+export function seasonFlowerCells(island, W, H, look, floor = null) {
+  const extra = look.flowers - 1,
+    out = [];
+  if (!(extra > 0)) return out;
   const busy = new Set();
   for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) busy.add(k);
   for (const m of IslandScenery.of(island).mountains) for (const k of m.cells) busy.add(k);
@@ -333,11 +334,25 @@ export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
   for (const k of island.paths.cells) busy.add(k);
   for (const d of island.decor) busy.add(key(d.x, d.y));
   for (const l of island.lamps) busy.add(key(l.x, l.y));
-  const near = (x, y) => busy.has(key(x, y)) || busy.has(key(x + 1, y)) || busy.has(key(x, y + 1));
+  const near = (x, y) => busy.has(key(x, y)) || busy.has(key(x + 1, y)) || busy.has(key(x, y + 1)),
+    office = floor
+      ? (x, y) => N9.some(([a, b]) => floor.has(key(x + a, y + b)))
+      : (x, y) => x >= -1 && x <= W + 10 && y >= -1 && y <= H;
   for (const c of island.list) {
     const { x, y } = c;
-    if (c.shore < 1 || (x >= -1 && x <= W + 10 && y >= -1 && y <= H) || near(x, y)) continue;
+    if (c.shore < 1 || office(x, y) || near(x, y)) continue;
     if (hash(x, y, 130) >= 0.07 * extra) continue;
+    out.push([x, y]);
+  }
+  return out;
+}
+// Extra small flowers over open lawn in spring (look.flowers above 1): a yellow heart with four petals, now and then a
+// bud beside it, on tiles away from the water, the mountain, the paths, the decor and the office. `floor` (the user's
+// own island: the scene's floor cells, web/office-draw.js blockOf): the office is its floors wherever they stand, not
+// the block W x H from the origin; no flower on a floor cell or a cell beside one (the bake lays them over the floors:
+// GĐ5 FW1 M1).
+export function drawSeasonFlowers(ctx, P, C, island, W, H, look, floor = null) {
+  for (const [x, y] of seasonFlowerCells(island, W, H, look, floor)) {
     const [px, py] = P(x + 0.3 + hash(x, y, 131) * 0.4, y + 0.3 + hash(x, y, 132) * 0.4, 0),
       X = Math.round(px),
       Y = Math.round(py),
@@ -352,6 +367,34 @@ export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
       ctx.fillRect(X + 4, Y + 1, 1, 1);
     }
   }
+}
+
+// ---- the lawn's flowers (cover) ----
+// One flower of the lawn's low decor (web/sky-island.js renderIsland): a dot of its colour. A season with fewer flowers
+// (look.flowers below 1) keeps that share of them. On the user's own island (own) a flower the season hides is still
+// there, as a bud: a green dot, under a cap of snow while snow lies (depth, SnowLogic.depth; S its colours), so a
+// flower bed placed in winter shows (GĐ5 FW1 B8, spec §7.4 "placeable must be visible"). Returns what it drew:
+// 'flower', 'bud' or null.
+const BUD = '#4f8a3c',
+  BUD_SNOW = '#eef3f7';
+export function drawLawnFlower(ctx, P, C, d, look, own = false, depth = 0, S = null) {
+  const hidden = look.flowers < 1 && hash(d.x, d.y, 135) >= look.flowers;
+  if (hidden && !own) return null;
+  const [px, py] = P(d.x + 0.5, d.y + 0.5, 0),
+    X = Math.round(px),
+    Y = Math.round(py);
+  if (!hidden) {
+    ctx.fillStyle = C(d.colour || ['#ffd166', '#ff8fab', '#ffffff'][(d.x + d.y + 99) % 3]);
+    ctx.fillRect(X, Y - 1, 1, 1);
+    return 'flower';
+  }
+  ctx.fillStyle = C(BUD);
+  ctx.fillRect(X, Y - 1, 1, 1);
+  if (depth > 0 && S) {
+    ctx.fillStyle = S(BUD_SNOW);
+    ctx.fillRect(X - 1, Y - 2, 3, 1);
+  }
+  return 'bud';
 }
 
 // ---- ice ----
