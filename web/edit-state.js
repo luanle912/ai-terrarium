@@ -37,7 +37,8 @@
 //                       status flip.none, nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
-//                       a lake or a mountain: a box along each way instead, none: status dup.room (B-04);
+//                       a lake or a mountain: a box along each way instead, none: status dup.room (B-04); a lone
+//                       falls or fishing chair: back along its edge too, none: its own rule's status;
 //                       a top piece alone goes into a free slot of its host; prop { patch, id? } setItem on each of
 //                       sel, or on id alone (a lake's switches, patch { o }: GĐ4b Q10) (command); undo, redo;
 //                       esc (a drag dropped, else place left, else sel emptied; a question
@@ -323,6 +324,10 @@ function stepsOf(cells) {
   for (const k of [1, 2]) for (const [ux, uy] of RING) out.push([ux * (w + 1) * k, uy * (h + 1) * k]);
   return out;
 }
+// A lone falls or fishing chair (whose own rule, falls.shore or chair.water, keeps it to a lake's edge) is tried
+// back along that edge too; where none fits its rule says why (the first RED code met), not the overlap.
+const EDGE = new Set(['scenery.falls', 'fishing-chair']);
+const BACK = [...STEPS, [-1, 0], [0, -1], [-2, 0], [0, -2], [-1, 1], [1, -1]];
 function dup(s) {
   if (!s.sel.length) return s;
   const cells = [];
@@ -331,8 +336,11 @@ function dup(s) {
     if (it && !it.at && !isTop(it.d)) cells.push(it);
   }
   const big = stepsOf(cells),
-    test = cells.length === 1 ? redOf : firstReject;
-  for (const [dx, dy] of big || (cells.length ? STEPS : [[1, 1]])) {
+    one = cells.length === 1,
+    test = one ? redOf : firstReject,
+    steps = big || (one && EDGE.has(cells[0].d) ? BACK : cells.length ? STEPS : [[1, 1]]);
+  let red = null;
+  for (const [dx, dy] of steps) {
     let why = null;
     for (let i = 0; i < cells.length && !why; i++) {
       const it = cells[i];
@@ -346,9 +354,11 @@ function dup(s) {
       );
     // a limit, the same at every step, says itself at once
     if (/^limit\./.test(why.code)) return { ...s, status: { code: why.code, issue: why } };
+    if (!red && RED.has(why.code)) red = why;
   }
-  // nowhere near: the overlap says so; for a big piece, that there is no room beside it
-  const issue = big ? DUP_ROOM : { ...SURFACE, code: 'fit.overlap', key: 'rules.fit.overlap' };
+  // nowhere near: the overlap says so; for a big piece, that there is no room beside it; for a piece its own rule
+  // held off every step it met, that rule
+  const issue = big ? DUP_ROOM : red || { ...SURFACE, code: 'fit.overlap', key: 'rules.fit.overlap' };
   return { ...s, status: { code: issue.code, issue } };
 }
 

@@ -267,3 +267,21 @@ test('M7: the land\'s keys are the last few kept: one seen again soon keeps its 
   assert.notEqual(late.land, a.land, 'long gone: a new number (its land built again)')
   assert.notEqual(late.art, a.art)
 })
+
+test('B-04 round 2: a lone falls or fishing chair copied where its own rule holds; else its own words', () => {
+  // GĐ4a's large blank: its falls at the lake's south lip, a copy one or two cells west along it
+  let s = stateOf(LayoutMigrate.up(oldBlank('l')).doc)
+  s = reduce(s, { type: 'select', ids: ['falls'] }, { type: 'dup' })
+  assert.equal(s.status, null, s.status && EditText.issue(s.status.issue))
+  const copy = s.draft.items.at(-1)
+  assert.equal(copy.d, 'scenery.falls')
+  assert.deepEqual(s.issues.filter(q => q.cls !== 'warn').filter(q => q.id === copy.id), [], 'it pours')
+  // on a bare lawn no copy can face a lake or pour: the rule's own words, not "Overlaps"
+  for (const [d, code] of [['fishing-chair', 'chair.water'], ['scenery.falls', 'falls.shore']]) {
+    const put = add(LayoutDefault.blank('l'), d, 14, 10)
+    const t = reduce(stateOf(put.doc), { type: 'select', ids: [put.id] }, { type: 'dup' })
+    assert.equal(t.past.length, 0, d)
+    assert.equal(t.status.issue.code, code, d)
+    assert.equal(EditText.issue(t.status.issue), EditText.issue({ code }))
+  }
+})
