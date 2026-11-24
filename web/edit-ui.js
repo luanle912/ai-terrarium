@@ -7,7 +7,8 @@
 //   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building);
 //                          a dot on it (data-badge "event") while an event brings new pieces (US-43)
 //   EditUi.hint(host)      a one-time hint by the Build button (data-section "build-hint", GĐ4b Q15) until Build mode
-//                          is first entered (EditUi.hinted, kept in storage; a storage that throws: for this visit)
+//                          is first entered or its × pressed (EditUi.hinted, kept in storage; a storage that throws:
+//                          for this visit); every pointer goes through it to the island but its ×
 //   EditUi.hintShown(host) whether the hint shows now; EditUi.hinted(host) Build mode entered: the hint never again
 //   EditUi.dialog(host)    the question or the list open now, or null (data-section "dialog", data-dialog its kind;
 //                          the server's newer revision at Done: keep mine / take theirs, data-action keep / theirs;
@@ -74,6 +75,7 @@ function button(host) {
       'data-badge': badge ? 'event' : undefined,
       title: badge ? tr('build.title') + ' · ' + tr('build.event.badge') : tr('build.title'),
       disabled: !!host.buildOpening,
+      'aria-describedby': hintShown(host) ? HINT_ID : undefined,
       style: { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
       onClick: () => host.enterBuild(),
     },
@@ -107,27 +109,51 @@ function hinted(host) {
     // (private window, storage off: no hint again for this visit)
   }
 }
+// The note lets every pointer through (pointer-events none: the island under it is clicked as ever); only its ×
+// takes a click or a tap, and it is a button, so the keyboard reaches it too. The Build button names the note as its
+// description while it shows (aria-describedby), so a screen reader reads it with the button.
+const HINT_ID = 'build-hint';
 const HINT = {
   position: 'absolute',
   bottom: 56,
   right: 56,
   zIndex: 100,
   maxWidth: 220,
-  padding: '6px 10px',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 6,
+  padding: '4px 4px 4px 10px',
   background: 'var(--surface)',
   border: '2px solid #ffd166',
   color: 'var(--fg)',
   fontSize: 12,
   boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
-  cursor: 'pointer',
+  pointerEvents: 'none',
 };
+const HINT_X = { padding: '0 6px', fontSize: 11, pointerEvents: 'auto' };
 const hintShown = host => shown(host) && !hintSeen(host);
+// × : gone for good, as if Build mode had been entered (EditUi.hinted), and the page drawn again without it
+function dismissHint(host) {
+  hinted(host);
+  if (host.setState) host.setState({});
+}
 function hint(host) {
   if (!hintShown(host)) return null;
   return h(
     'div',
-    { 'data-section': 'build-hint', role: 'note', style: HINT, onClick: () => host.enterBuild() },
-    tr('build.hint') + ' ↓',
+    { id: HINT_ID, 'data-section': 'build-hint', role: 'note', style: HINT },
+    h('span', null, tr('build.hint') + ' ↓'),
+    h(
+      'button',
+      {
+        className: 'btn',
+        'data-action': 'build-hint-close',
+        'aria-label': tr('build.note.close'),
+        style: HINT_X,
+        onClick: () => dismissHint(host),
+      },
+      '×',
+    ),
   );
 }
 

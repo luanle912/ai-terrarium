@@ -354,7 +354,7 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
   assert.equal(said.en[0], 'Walls & doors')
 })
 
-test('G11 (Q15): the one-time hint by the Build button; it opens Build mode; gone once entered (storage throws too)',
+test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone once entered (storage throws too)',
   () => {
   const store = new Map()
   let entered = 0
@@ -362,9 +362,24 @@ test('G11 (Q15): the one-time hint by the Build button; it opens Build mode; gon
     storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) } }
   const el = EditUi.hint(host)
   assert.equal(el.props['data-section'], 'build-hint')
-  assert.deepEqual(texts(el), [I18n.tr('build.hint') + ' ↓'])
-  el.props.onClick()
-  assert.equal(entered, 1)
+  assert.deepEqual(texts(el), [I18n.tr('build.hint') + ' ↓', '×'])
+  // (Task 11 carry) every pointer goes through the note to the island; only its × takes one, and it is a button
+  assert.equal(el.props.style.pointerEvents, 'none')
+  assert.equal(el.props.onClick, undefined)
+  const x = el.kids.find(c => c && c.type === 'button')
+  assert.equal(x.props.style.pointerEvents, 'auto')
+  assert.equal(x.props['aria-label'], I18n.tr('build.note.close'))
+  // the Build button is described by the note while it shows (a screen reader reads it with the button)
+  assert.equal(EditUi.button(host).props['aria-describedby'], el.props.id)
+  assert.ok(el.props.id)
+  // ×: gone for good without entering Build mode, and the page drawn again
+  let drawn = 0
+  const xHost = { ...host, buildHinted: undefined, storage: null, setState: () => drawn++ }
+  EditUi.hint(xHost).kids.find(c => c && c.type === 'button').props.onClick()
+  assert.equal(EditUi.hint(xHost), null)
+  assert.equal(drawn, 1)
+  assert.equal(entered, 0)
+  assert.equal(EditUi.button(xHost).props['aria-describedby'], undefined)
   EditUi.hinted(host)
   assert.equal(EditUi.hint(host), null)
   assert.equal(store.size, 1)
