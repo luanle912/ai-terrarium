@@ -171,15 +171,19 @@ function layOut(island, PG) {
   const tiles = waterGeometry(island, g),
     lakes = IslandScenery.of(island).lakes,
     falls = IslandScenery.of(island).falls,
-    byFall = c => falls.some(f => c.y === f.y && Math.abs(c.x - f.x) <= 1);
+    // (by a fall over its y edge; a flipped one's over its x edge, side 1: GĐ5 Q16)
+    byFall = (c, side) =>
+      falls.some(f =>
+        side ? !!f.f && c.x === f.x && Math.abs(c.y - f.y) <= 1 : !f.f && c.y === f.y && Math.abs(c.x - f.x) <= 1,
+      );
   // cone tip: the deepest column
   const tip = island.list.reduce((a, c) => (c.d > a.d ? c : a));
   g.tip = { x: o[0] + (tip.x - tip.y) * TW, y: o[1] + (tip.x + tip.y + 1) * TH + tip.d };
   // vines and roots under the rim: front-facing shore edges, spread out, none behind the main fall
   const edges = [];
   for (const c of island.list) {
-    if (!has(c.x, c.y + 1) && !byFall(c)) edges.push([c.x, c.y, 0]);
-    if (!has(c.x + 1, c.y)) edges.push([c.x, c.y, 1]);
+    if (!has(c.x, c.y + 1) && !byFall(c, 0)) edges.push([c.x, c.y, 0]);
+    if (!has(c.x + 1, c.y) && !byFall(c, 1)) edges.push([c.x, c.y, 1]);
   }
   edges.sort((a, b) => hash(a[0], a[1], 46 + a[2]) - hash(b[0], b[1], 46 + b[2]));
   g.vines = edges.slice(0, VINES).map(([x, y, side]) => {

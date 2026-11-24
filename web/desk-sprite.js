@@ -3,8 +3,11 @@
 // (web/draw-sprite.js), each image the desk's own, drawn once per screen mode, mug and colours and kept on the desk
 // (sceneItems' desk: a new scene, new desks, new images); what moves drawn over it each frame (F.deskLive). The
 // person sits between the chair and the backrest as before.
-//   DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, person)  o: F.desk's options (screen, noMug, lit, wood); push:
-//       where the chair stands from the desk; fab: its fabric; person(): draws the sitter (empty: none)
+//   DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, person, pdx)  o: F.desk's options (screen, noMug, lit, wood);
+//       push: where the chair stands from the desk; fab: its fabric; person(): draws the sitter (empty: none), pdx px
+//       along (a flipped desk's, drawn in its mirror: web/office-decor.js; its images are the unflipped desk's, drawn
+//       mirrored by the canvas's transform, so no image is made for a flip)
+//   DeskSprite.sitter(ctx, person, pdx)  person() pdx px along (0: as it is)
 import { DrawList } from './draw-list.js';
 import { DrawSprite } from './draw-sprite.js';
 import { F, kit } from './decor-kit.js';
@@ -27,7 +30,7 @@ function part(ctx, S, p, a, b, c, ox, oy, o) {
   }
   if (!DrawSprite.draw(ctx, S.img[p], list, DrawSprite.state.k)) DrawList.replay(ctx, list);
 }
-function draw(ctx, PF, d, t, o, empty, push, fab, person) {
+function draw(ctx, PF, d, t, o, empty, push, fab, person, pdx = 0) {
   const S = d.spr || (d.spr = { lists: DrawList.cache(12), img: [{}, {}, {}] }),
     [dx, dy] = PF(d.gx, d.gy);
   part(ctx, S, DESK, o.screen, o.noMug ? 1 : 0, o.wood, dx, dy, o);
@@ -35,9 +38,18 @@ function draw(ctx, PF, d, t, o, empty, push, fab, person) {
   const [cx, cy] = PF(d.gx + push[0], d.gy + push[1]);
   part(ctx, S, CHAIR, fab, 0, 0, cx, cy, null);
   if (!empty) {
-    person();
+    sitter(ctx, person, pdx);
     part(ctx, S, BACK, fab, 0, 0, cx, cy, null);
   }
 }
 
-export const DeskSprite = { draw };
+// The sitter (person()), shifted pdx px (a flipped desk's) when not 0.
+function sitter(ctx, person, pdx) {
+  if (!pdx) return person();
+  ctx.save();
+  ctx.translate(pdx, 0);
+  person();
+  ctx.restore();
+}
+
+export const DeskSprite = { draw, sitter };

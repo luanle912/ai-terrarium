@@ -9,6 +9,7 @@ import { PAVILION, night } from './island-art.js';
 import { KENNEL } from './office-draw-doghouse.js';
 import { DOORS, WALLS } from './office-instances.js';
 import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC, currentScene } from './office-scene.js';
+import { deskX, deskY } from './desk-at.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
 import { Light } from './light.js';
@@ -236,7 +237,8 @@ export let DESK_AT;
 function placeDesks() {
   DESK_AT = new Float32Array(DESKS.length * 3);
   DESKS.forEach((d, i) => {
-    const [x, y] = P(d.gx + DECOR_SPOT[0], d.gy + DECOR_SPOT[1], DECOR_SPOT[2]);
+    // (on a flipped desk's top where its mirror puts it: web/desk-at.js)
+    const [x, y] = P(deskX(d, DECOR_SPOT[0], DECOR_SPOT[1]), deskY(d, DECOR_SPOT[0], DECOR_SPOT[1]), DECOR_SPOT[2]);
     DESK_AT.set([Math.round(x), Math.round(y), d.gx + d.gy + 1.52], i * 3);
   });
 }

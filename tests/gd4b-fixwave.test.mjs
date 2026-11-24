@@ -5,9 +5,9 @@
 //   - B-13 / M1: a lake's move ghost holds what rides it (its fishing chair, its pavilion, its falls) where each would
 //     land: every green move of every lake of the default (its chair shown), terrain('l') and terrain('s') within 8
 //     cells is taken on the drop
-//   - B-14: a lake whose water meets the sea only on its east side (+x) can take no waterfall there (a falls pours
-//     south, falls.shore): its ghost is red (lake.spill, args.east) and the words say to move it; a lake meeting the
-//     sea on its south side is put down, and lake.spill says to put a waterfall on its edge
+//   - B-14: a lake whose water meets the sea only on its east side (+x): since GĐ5 Q16 a flipped falls pours there,
+//     so it is put down, pending (lake.spill, args.east), the words saying to put a waterfall there and press R; a
+//     lake meeting the sea on its south side is put down, and lake.spill says to put a waterfall on its edge
 //   - M3: a mountain whose shadow would cover the landing (where people come onto the island) is refused, its ghost
 //     and check() alike (fit.shadow, args.landing), with words that say so
 //   - M4: a lake put down is given its shape tile s (where it is put), so the migration's seed (LayoutShrink.seed,
@@ -140,36 +140,42 @@ test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as a
   assert.deepEqual(all.map(q => q.id), ['m'])
 })
 
-test('B-14: a lake meeting the sea only to the east is red (move it); one meeting it to the south takes a falls',
-  () => {
+// (GĐ5 Task 12, Q16 turned B-14 round: a flipped falls pours over its +x side, so the east-only lake is mended where it
+// is; tests/mirror-flip.test.mjs has the rest)
+test('B-14 (GĐ5 Q16): a lake meeting the sea only to the east goes down, pending, and takes a flipped falls; one ' +
+  'meeting it to the south takes a falls', () => {
   const tile = (x, y) => ({ x, y, z: 0 })
   // blank('s'): lake.s at (28, 0) meets the sea on its east side only; at (3, 9) on its south side
   let s = stateOf(LayoutDefault.blank('s'))
   s = reduce(s, { type: 'pick', d: 'scenery.lake.s' }, { type: 'move', tile: tile(28, 0) })
-  assert.equal(s.placing.ok, false)
-  assert.equal(s.placing.why.code, 'lake.spill')
-  assert.equal(s.placing.why.args.east, true)
-  const east = EditText.issue(s.placing.why)
-  assert.equal(east, I18n.tr('rules.lake.spill.east'))
-  assert.doesNotMatch(east, /put a waterfall/i)
-  s = reduce(s, { type: 'down', tile: tile(28, 0) })
-  assert.equal(s.past.length, 0, 'not put down')
-  // the same lake put there by a document (a draft from before): check() says the same
+  assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
+  // the same lake put there by a document (a draft from before): check() says pending, east, and how to mend it
   const doc = LayoutDefault.blank('s')
   doc.items.push({ id: 'k', d: 'scenery.lake.s', x: 28, y: 0 })
-  const q = LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }), {}).find(q => q.code === 'lake.spill')
+  const B = LayoutBuild.build(doc, { own: true }),
+    q = LayoutRules.check(doc, B, {}).find(q => q.code === 'lake.spill')
   assert.equal(q.cls, 'pending')
   assert.equal(q.args.east, true)
+  const east = EditText.issue(q)
+  assert.equal(east, I18n.tr('rules.lake.spill.east'))
+  assert.match(east, /press R/)
+  // a falls on one of its edge cells: unflipped it pours south onto land (falls.shore), flipped it fits
+  const fits = f => q.cells.map(([x, y]) => LayoutRules.fits(B, { d: 'scenery.falls', x, y, f }))
+  const clean = out => !out.some(q => q.cls === 'reject' || q.code === 'falls.shore')
+  assert.ok(!fits(0).some(clean), 'no unflipped falls fits there')
+  assert.ok(fits(1).some(clean), 'a flipped falls fits there')
+  s = reduce(s, { type: 'down', tile: tile(28, 0) })
+  assert.equal(s.past.length, 1, 'put down')
   // to the south: green, put down; check() asks for a falls, whose ghost on that edge is green
   s = reduce(s, { type: 'move', tile: tile(3, 9) })
   assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
   s = reduce(s, { type: 'down', tile: tile(3, 9) })
-  assert.equal(s.past.length, 1)
-  const south = s.issues.find(q => q.code === 'lake.spill')
-  assert.ok(south && !(south.args && south.args.east))
+  assert.equal(s.past.length, 2)
+  const south = s.issues.find(q => q.code === 'lake.spill' && !(q.args && q.args.east))
+  assert.ok(south)
   assert.equal(EditText.issue(south), I18n.tr('rules.lake.spill'))
   const fallsAt = south.cells.map(([x, y]) => LayoutRules.fits(s.built, { d: 'scenery.falls', x, y, f: 0 }))
-  assert.ok(fallsAt.some(out => !out.some(q => q.cls === 'reject' || q.code === 'falls.shore')), 'a falls fits there')
+  assert.ok(fallsAt.some(clean), 'a falls fits there')
 })
 
 test('M3: a mountain\'s shadow over the landing is refused (fit.shadow, landing), under the mouse and in check', () => {

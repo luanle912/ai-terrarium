@@ -99,7 +99,9 @@ function batch(host, defs) {
 // lip: 10 px deep, then SkyLogic.WATERFALL_LEN 140, web/island-life-water.js fallSheet; its card's is: below).
 const HANG = Object.freeze({ 'scenery.falls': Object.freeze([-18, 2, 4, 168]) });
 function boxOf(def, f) {
-  if (HANG[def.id]) return HANG[def.id];
+  const hb = HANG[def.id];
+  // (a mirror-flipped one's box is its mirror: GĐ5 Q15)
+  if (hb) return f && def.flip === 'mirror' ? [-hb[1], -hb[0], hb[2], hb[3]] : hb;
   const { w, h: d } = Catalog.footprint(def, !!f),
     oh = (def.overhang || 0) * 16,
     top = Math.max(def.height || 12, def.mount ? def.mount[1] : 0);

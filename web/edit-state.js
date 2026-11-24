@@ -34,7 +34,8 @@
 //   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a top piece: moveOn
 //                       into the slot under it (command), off every surface refused (status top.host); a box: sel =
 //                       the movable items anchored in it (Shift: added to sel)
-//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command), none of them flips:
+//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command; a lone falls or fishing
+//                       chair turned off its lake's edge is refused, its RED code the status), none of them flips:
 //                       status flip.none, nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
@@ -109,8 +110,8 @@ const itemOf = (s, id) => {
 // The pending codes that still turn a piece's own ghost red (plan Q4, Q8): a falls is put down, or moved alone, only
 // onto a lake's water over the sea (falls.shore), a fishing chair only facing a lake's water (chair.water); carried
 // off it by its lake, or in a group with it, either is only pending. (A pavilion's codes are rejects: red alone,
-// riding its lake it stays on its water.) A lake is not put down, or moved alone, where its water meets the sea only
-// to the east (lake.spill, which fits() says in that case only: no falls could ever go there, B-14).
+// riding its lake it stays on its water.) lake.spill stays listed from GĐ4b B-14, but fits() no longer says it: a lake
+// meeting the sea only to the east takes a flipped falls there (GĐ5 Q16), so it goes down and is only pending.
 const RED = new Set(['falls.shore', 'chair.water', 'lake.spill']);
 const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand, then what rides
@@ -395,7 +396,14 @@ function flip(s) {
   if (!s.sel.length) return s;
   if (!s.draft.items.some(it => s.sel.includes(it.id) && flips(it.d)))
     return s.status === NO_FLIP ? s : { ...s, status: NO_FLIP };
-  return commit(s, doc => LayoutOps.flipItems(doc, s.sel));
+  const next = commit(s, doc => LayoutOps.flipItems(doc, s.sel));
+  // (a lone falls or fishing chair turned off its lake's edge: refused, as its ghost there is red, GĐ5 Q16)
+  if (next.draft === s.draft || s.sel.length !== 1) return next;
+  const id = s.sel[0],
+    red = next.issues.find(
+      q => q.id === id && RED.has(q.code) && !s.issues.some(p => p.id === id && p.code === q.code),
+    );
+  return red ? { ...s, status: { code: red.code, issue: red } } : next;
 }
 
 // The questions reset asks (anything else is no question).

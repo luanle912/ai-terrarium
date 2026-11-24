@@ -57,15 +57,15 @@ const host = s => ({ building: true, agents: [], edit: s, buildDo() {}, buildUi(
 
 test('G8: R on a piece that does not flip says why; the greyed Flip button says it too', () => {
   let s = EditState.init({ base: D, baseRev: 0, rebuild })
-  // placing a desk: R
-  s = EditState.reduce(s, { type: 'pick', d: 'desk' })
+  // placing a tree (R§4: a tree never flips; a desk does since GĐ5 Q15): R
+  s = EditState.reduce(s, { type: 'pick', d: 'tree' })
   const r = EditState.reduce(s, { type: 'flip' })
   assert.equal(r.status && r.status.code, 'flip.none')
   assert.equal(r.placing.f, 0)
   const line = nodes(EditPanel.panel(host(r)), p => p.role === 'status')[0]
   assert.equal(texts(line), I18n.tr('build.flip.none'))
-  // a desk selected: R, and its panel's Flip button
-  s = EditState.reduce(EditState.reduce(s, { type: 'esc' }), { type: 'select', ids: ['desk.0'] })
+  // a tree selected: R, and its panel's Flip button
+  s = EditState.reduce(EditState.reduce(s, { type: 'esc' }), { type: 'select', ids: ['tree.11.-12'] })
   const r2 = EditState.reduce(s, { type: 'flip' })
   assert.equal(r2.status && r2.status.code, 'flip.none')
   assert.equal(r2.draft, s.draft, 'nothing changed')

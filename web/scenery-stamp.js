@@ -233,7 +233,7 @@ function lakeAt(p, { pavilion = null, falls = null, chair = null, seed = null } 
   const k =
     `${def.id}|${it.id}|${it.x},${it.y}|${s[0]},${s[1]}|${it.a ? it.a[0] + ',' + it.a[1] : ''}|` +
     `${pav ? pav.id + ':' + pav.x + ',' + pav.y : '-'}|` +
-    `${fl.map(f => f.x + ',' + f.y).join(';')}|${ch ? ch.x + ',' + ch.y : '-'}|` +
+    `${fl.map(f => f.x + ',' + f.y + (f.f ? 'f' : '')).join(';')}|${ch ? ch.x + ',' + ch.y : '-'}|` +
     `${+o.ducks}${+o.fish}${+o.weed}${+o.lotus}`;
   const hit = LAKES.get(k);
   if (hit) return hit;

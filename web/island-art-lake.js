@@ -71,7 +71,13 @@ export function lakeField(island) {
   const at = (x, y) => {
     for (let i = 0; i < falls.length; i++) {
       const f = falls[i];
-      if (Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05) return 0.75;
+      // (a flipped one's channel runs out over its +x side: GĐ5 Q16)
+      if (
+        f.f
+          ? Math.abs(y - f.y - 0.5) <= 0.42 && x >= f.x + 0.3 && x <= f.x + 1.05
+          : Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05
+      )
+        return 0.75;
     }
     const tx = Math.floor(x),
       ty = Math.floor(y);

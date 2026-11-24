@@ -7,6 +7,7 @@ import { hash, WATER_Z } from './sky-island.js';
 import { mistSprite, MIST_VARIANTS } from './sky-mist.js';
 import { SkyLogic } from './sky-logic.js';
 import { IslandScenery } from './island-scenery.js';
+import { ItemPaint } from './item-paint.js';
 
 const TW = 16,
   TH = 8;
@@ -27,8 +28,12 @@ const STREAKS = Object.freeze(
 // in the island's frame), when s is a cell of the island over the sea; else its own cell's (hx 0). A falls whose
 // cell is not over the sea either (a painter's ghost on the lawn, a card) hangs from a lip 10 px deep.
 // A new sheet: its gradient is made again on its first draw.
+// f.east (set by the caller): a flipped falls' (GĐ5 Q16), whose lip is its +x side: its length from the depth where
+// that side is over the sea. Its sheet is laid out as the unflipped one's and drawn in the mirror round its cell's
+// column (mirrorFall: f.mir, f.c its column x - y, set by waterGeometry; a painter's sheet is mirrored by its Painted).
 function fallSheet(island, x, y, s, X, Y, f) {
-  const over = (a, b) => island.cells.has(a + ',' + b) && !island.cells.has(a + ',' + (b + 1)),
+  const east = !!f.east,
+    over = (a, b) => island.cells.has(a + ',' + b) && !island.cells.has(east ? a + 1 + ',' + b : a + ',' + (b + 1)),
     lip = !!s && over(s[0], s[1]),
     k = lip ? s[0] + ',' + s[1] : over(x, y) ? x + ',' + y : null;
   f.Y = Y;
@@ -75,7 +80,10 @@ function waterGeometry(island, g) {
     if (m.pool.cells.size)
       for (const l of pick(tilesOf(m.pool.cells), POOL_GLINTS, 7)) g.poolGlints.push({ ...l, y: l.y + 0.3 });
   // each fall: a sheet in the plane of its lake's front lip (y = f.y + 1), from the water down past the cone
-  g.falls = falls.map(f => fallSheet(island, f.x, f.y, f.s, f.x, f.y + 1, {}));
+  // (a flipped one, f.f: the same sheet, drawn in the mirror round its cell's column, GĐ5 Q16)
+  g.falls = falls.map(f =>
+    fallSheet(island, f.x, f.y, f.s, f.x, f.y + 1, f.f ? { east: true, mir: true, c: f.x - f.y } : {}),
+  );
   g.fallStreaks = STREAKS;
   // mountain falls: out of the gap between the peaks (Mountain.gap; none without one), down the rock into the pool at
   // its foot
@@ -254,7 +262,16 @@ function mountainFall(ctx, g, m, P, t, flow, fp) {
 }
 // Each fall over the shore (g.falls); drawFall pours one of them (f, a sheet of g.falls).
 function drawMainFall(ctx, g, P, t, flow, fp) {
-  for (let i = 0; i < g.falls.length; i++) drawFall(ctx, g, g.falls[i], P, t, flow, fp);
+  for (let i = 0; i < g.falls.length; i++) {
+    const f = g.falls[i];
+    if (f.mir) mirrorFall(ctx, g, f);
+    drawFall(ctx, g, f, P, t, flow, fp);
+    if (f.mir) ctx.restore();
+  }
+}
+// A flipped falls' sheet (f.mir) drawn in the mirror round its cell's column; the caller restores (nothing made).
+function mirrorFall(ctx, g, f) {
+  ItemPaint.mirrorOn(ctx, g.ox + f.c * TW);
 }
 function drawFall(ctx, g, f, P, t, flow, fp) {
   const wide = (flow - 1) * 0.06;
@@ -296,7 +313,12 @@ function drawFall(ctx, g, f, P, t, flow, fp) {
 }
 function drawMist(ctx, g, m, t, flow, still, frozen) {
   const tt = still ? 0 : t;
-  for (let k = 0; k < g.falls.length; k++) spray(ctx, g, g.falls[k], m, tt, flow, frozen);
+  for (let k = 0; k < g.falls.length; k++) {
+    const f = g.falls[k];
+    if (f.mir) mirrorFall(ctx, g, f);
+    spray(ctx, g, f, m, tt, flow, frozen);
+    if (f.mir) ctx.restore();
+  }
   // thin bands drifting slowly round the lower cone; they stay above the tip, where the scene canvas ends
   for (let i = 0; i < 3; i++) {
     const x = g.tip.x + (i - 1) * (80 - i * 10) + Math.sin(tt * (0.045 + i * 0.01) + i * 2.1) * 45,
@@ -332,14 +354,18 @@ function drawRainbow(ctx, g, level) {
     const f = g.falls[k],
       x = sx(g, (f.xa + f.xb) / 2, f.Y),
       y = sy(g, (f.xa + f.xb) / 2, f.Y, f.bot * 0.75);
-    // its left foot stands in the spray of the fall, the arc leans out over the open sky in front of the island
+    // its left foot stands in the spray of the fall, the arc leans out over the open sky in front of the island (a
+    // flipped one's: its mirror image)
     ctx.globalAlpha = 0.5 * level;
+    if (f.mir) mirrorFall(ctx, g, f);
     ctx.drawImage(img, x - 8, y - 56);
+    if (f.mir) ctx.restore();
     ctx.globalAlpha = 1;
   }
 }
 
 export {
+  mirrorFall,
   STREAKS as FALL_STREAK_LIST,
   drawFall,
   fallSheet,

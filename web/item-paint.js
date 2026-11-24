@@ -7,6 +7,13 @@
 //   onTile(K, inst)   for a painter that projects its tile: { d, P } (see IP below)
 //   shape(d, P)       [d, P] on d's shape cell: the scene's own loops' form of onTile (the island's bake)
 //   drawSorted(fill)  fill(items) pushes { z, f } as the office's draw methods do; runs the f in z order
+//   mirrored(def, f)  whether an item of def with flip f is drawn as its mirror image (def.flip 'mirror', GĐ5 Q15)
+//   mirror(ctx, inst, paint)  paint() drawn as its mirror image round the screen column X0 (inst.mx, or X0 itself as a
+//                     number: the art origin's, the back corner of the anchor cell): save; translate(X0, 0);
+//                     scale(-1, 1); translate(-X0, 0); paint(); restore. Swapping x and y round the anchor is that
+//                     mirror on screen (a cell's column is x - y, its row x + y), so the footprint, spots and seats
+//                     swap as Catalog.footprint does and the drawing is today's painter's, mirrored
+//   mirrorOn(ctx, X0)  the first half of mirror (no closure: the frame's own loops), its ctx.restore() the caller's
 // Each painter adapts today's drawing to one contract, fn(K, inst, t, st), and draws the item with its art's origin
 // (the anchor cell's corner plus the nudge) on K's origin (audit: docs/specs/2026-11-20-island-builder-painters.md).
 //   K     the drawing kit, shaped like AssetsStage.stage(ctx, view, t) (web/assets-stage.js); every family reads
@@ -80,4 +87,20 @@ function drawSorted(fill) {
   items.sort((p, q) => p.z - q.z).forEach(it => it.f());
 }
 
-export const ItemPaint = { register, get, missing, onTile, shape, drawSorted };
+const mirrored = (def, f) => !!f && !!def && def.flip === 'mirror';
+function mirrorOn(ctx, X0) {
+  ctx.save();
+  ctx.translate(X0, 0);
+  ctx.scale(-1, 1);
+  ctx.translate(-X0, 0);
+}
+function mirror(ctx, inst, paint) {
+  mirrorOn(ctx, typeof inst === 'number' ? inst : inst.mx);
+  try {
+    paint();
+  } finally {
+    ctx.restore();
+  }
+}
+
+export const ItemPaint = { register, get, missing, onTile, shape, drawSorted, mirrored, mirror, mirrorOn };

@@ -102,16 +102,23 @@ function blocks(items, island, wall, issues, own = false, floors = []) {
 // A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; its prop the piece's own
 // (propName: def, the piece's number n among its definition's); `host` is the definition's own note, left out.
 // A late spot's pts: its pt on the n-th piece (cycling), today's hand tuning (catalog-item.js); late and pts left out.
+// A flipped item's (it.f, its definition flips) tile and pt swap x and y round its anchor and art origin, as its
+// footprint does (Catalog.footprint); one drawn as its mirror image (flip 'mirror', GĐ5 Q15) says mir: true, so who
+// stands or sits there is drawn mirrored too (web/office-draw-walk.js walkActor).
 function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
   const { host, late, pts, ...o } = s;
-  const p = pts && n >= 0 ? pts[n % pts.length] : s.pt;
+  const p = pts && n >= 0 ? pts[n % pts.length] : s.pt,
+    sw = !!it.f && !!def && def.flip !== 'none',
+    [tx, ty] = sw ? [s.tile[1], s.tile[0]] : s.tile,
+    [px, py] = sw ? [p[1], p[0]] : p;
   const out = {
     ...o,
-    tile: [it.x + s.tile[0], it.y + s.tile[1]],
-    pt: [near(it.x + nx + p[0]), near(it.y + ny + p[1])],
+    tile: [it.x + tx, it.y + ty],
+    pt: [near(it.x + nx + px), near(it.y + ny + py)],
   };
   if (n >= 0 && s.prop && def) out.prop = propName(def, n, s.prop);
+  if (sw && def.flip === 'mirror') out.mir = true;
   return out;
 }
 // Each item's number among the items of its definition, in document order.
@@ -124,8 +131,10 @@ function seats(items) {
   const out = [];
   for (const { it, def } of items)
     def.seats.forEach((s, i) => {
-      const { tile, pt } = placed(s, it, -1);
-      out.push({ key: it.id + '#' + i, item: it.id, tile, pt });
+      const { tile, pt, mir } = placed(s, it, -1, def);
+      out.push(
+        mir ? { key: it.id + '#' + i, item: it.id, tile, pt, mir } : { key: it.id + '#' + i, item: it.id, tile, pt },
+      );
     });
   return out;
 }
@@ -182,10 +191,10 @@ function spots(items, { blocks: B, island, eventIdle, stand = null }) {
   const allLakes = IslandScenery.of(island).lakes,
     lakes = allLakes.slice(),
     baths = l => l.baths.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true }));
-  // a fishing chair is a place to fish only while it faces a lake's water (its +x cell; GĐ4b Q8, chair.water): no
-  // lake, no fishing
+  // a fishing chair is a place to fish only while it faces a lake's water (its +x cell, +y flipped: GĐ4b Q8, GĐ5
+  // Q16, chair.water): no lake, no fishing
   const wet = it => {
-    const k = it.x + 1 + ',' + it.y;
+    const k = it.f ? it.x + ',' + (it.y + 1) : it.x + 1 + ',' + it.y;
     for (let i = 0; i < allLakes.length; i++) if (allLakes[i].cells.has(k)) return true;
     return false;
   };

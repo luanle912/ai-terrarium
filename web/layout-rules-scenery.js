@@ -38,11 +38,12 @@
 //                           any other)
 //   pending  lake.spill     a lake with a cell of water whose +y or +x side is the sea, and no falls on any such cell
 //                           of it (place the lake first, its falls after: fits() leaves it out); args { east: true }
-//                           when no such cell has the sea at +y (no falls can go there: move the lake), the one case
-//                           fits() says too (B-14)
-//            falls.shore    a falls not on a lake's water, or whose +y side is not the sea (it is not built, nor
-//                           drawn: web/build-land.js); fits() says it too, so its ghost is red
-//            chair.water    a fishing chair whose +x cell (the side it faces) is not a lake's water (hidden or not)
+//                           when no such cell has the sea at +y (a flipped falls pours there: GĐ5 Q16, the words say
+//                           to press R; GĐ4b B-14's red ghost for it is gone)
+//            falls.shore    a falls not on a lake's water, or whose +y side (+x flipped, GĐ5 Q16) is not the sea (it
+//                           is not built, nor drawn: web/build-land.js); fits() says it too, so its ghost is red
+//            chair.water    a fishing chair whose +x cell (the side it faces; +y flipped) is not a lake's water
+//                           (hidden or not)
 // What these read off a build is worked out once per build (kept weakly); fits() under the mouse costs the item's own
 // cells and, for a mountain, its shadow's.
 import { Catalog } from './catalog.js';
@@ -248,8 +249,11 @@ function check(built, c, it, def, out, ghost = false) {
   }
   if (kind === 'pavilion' && !it.hide) pavilion(c, s, it, out, ghost);
   else if (kind === 'chair') {
-    const i = c.g.idx(it.x + 1, it.y);
-    if (i < 0 || s.lake[i] < 0) out.push(c.issue('chair.water', id, [[it.x + 1, it.y]]));
+    // (the cell it faces: +x, +y flipped, GĐ5 Q16)
+    const fx = it.f ? it.x : it.x + 1,
+      fy = it.f ? it.y + 1 : it.y,
+      i = c.g.idx(fx, fy);
+    if (i < 0 || s.lake[i] < 0) out.push(c.issue('chair.water', id, [[fx, fy]]));
   }
   // any other item put into a mountain's shadow (a tree's ghost, a fishing chair's, its lake carrying it there: B-13;
   // check() finds it as the mountain's)
@@ -310,8 +314,9 @@ function big(built, c, s, it, def, kind, out, ghost) {
     if (ghost) margin(c, s, it, fp, out);
     spill(c, s, it, fp, out, ghost);
   } else {
+    // (a falls pours over its cell's +y side, its +x side flipped: GĐ5 Q16)
     const i = g.idx(it.x, it.y),
-      j = g.idx(it.x, it.y + 1);
+      j = it.f ? g.idx(it.x + 1, it.y) : g.idx(it.x, it.y + 1);
     if (i < 0 || s.lake[i] < 0 || (j >= 0 && s.land[j])) out.push(c.issue('falls.shore', id, [[it.x, it.y]]));
   }
 }
@@ -334,11 +339,11 @@ function margin(c, s, it, fp, out) {
   if (cells.length) out.push(c.issue('floor.margin', it.id ?? null, cells));
 }
 // check(): water whose +y or +x side is the sea, with no falls on any such cell (lake.spill); a falls pours south
-// (falls.shore), so water meeting the sea only on its +x side can take none: args { east: true } (B-14: the words
-// say to move the lake), and fits() says that case too (a ghost there red: it can never be mended where it is)
+// (falls.shore), flipped east (GĐ5 Q16), so a lake meeting the sea only on its +x side takes a flipped one:
+// args { east: true } (the words say to put a falls there and press R). fits() says nothing: every such lake can be
+// mended where it is (place the lake first, its falls after; GĐ4b B-14 made the east-only ghost red, no longer)
 function spill(c, s, it, fp, out, ghost) {
-  // (under the mouse only the east-only case is said: a cell with the sea to its south ends it, nothing kept)
-  if (ghost && seaSouth(c, s, it, fp)) return;
+  if (ghost) return;
   const g = c.g,
     edge = [];
   let fall = false,
@@ -356,19 +361,8 @@ function spill(c, s, it, fp, out, ghost) {
     if (sy) south = true;
     if (s.falls.has(i)) fall = true;
   }
-  if (!edge.length || (ghost && south)) return;
+  if (!edge.length) return;
   if (!fall) out.push(c.issue('lake.spill', it.id ?? null, edge, south ? null : EAST));
-}
-// whether a cell of the lake's water has the sea at +y (no allocation)
-function seaSouth(c, s, it, fp) {
-  const g = c.g;
-  for (const [dx, dy] of fp.cells) {
-    const i = g.idx(it.x + dx, it.y + dy);
-    if (i < 0 || !s.land[i]) continue;
-    const ey = g.idx(it.x + dx, it.y + dy + 1);
-    if (!(ey >= 0 && s.land[ey])) return true;
-  }
-  return false;
 }
 const EAST = Object.freeze({ east: true });
 // A pavilion: its 3 x 3 the water of one lake, a line of stones, the lake's only one (above).

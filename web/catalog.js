@@ -3,7 +3,8 @@
 // Pure: no canvas, no React, no document, so the server can load it to check a layout.
 //   register(defs)       add definitions (a duplicate id is reported by problems(), not thrown)
 //   get(id) / all() / byGroup(group)
-//   problems()           every way the registered definitions break the rules, as strings ([] when sound)
+//   problems({ drawsText })  every way the registered definitions break the rules, as strings ([] when sound);
+//                        drawsText(def), when given: a mirror-flipped definition whose painter draws letters is one
 //   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
 //   parts(def, flip)     null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
 //                        (relative, flip applied): each row's runs of cells, merged down while [x0, x1) stays the
@@ -253,7 +254,9 @@ function defProblems(d) {
   return [...out, ...spotProblems(d, at), ...colorProblems(d, at), ...(maskOk ? holeProblems(d, at) : [])];
 }
 
-function problems() {
+// drawsText(def): whether def's painter draws letters or digits (the catalogue holds no painters: a caller that has
+// them, tests/mirror-flip.test.mjs, passes it); a definition that flips as a mirror image may not (GĐ5 Q15)
+function problems({ drawsText = null } = {}) {
   const seen = new Set();
   const out = [];
   for (const d of defs) {
@@ -264,6 +267,8 @@ function problems() {
     if (seen.has(d.id)) out.push(`duplicate id ${d.id}`);
     seen.add(d.id);
     out.push(...defProblems(d));
+    if (d.flip === 'mirror' && drawsText && drawsText(d))
+      out.push(`${d.id}: flips as a mirror image but draws letters`);
   }
   return out;
 }

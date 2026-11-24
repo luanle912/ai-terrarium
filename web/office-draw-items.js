@@ -12,6 +12,7 @@ import { P, currentScene } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { DrawSprite } from './draw-sprite.js';
+import { ItemPaint } from './item-paint.js';
 
 const near = v => Math.round(v * 1e9) / 1e9;
 // The pantry's pieces as PantryItems.LAYOUT has them: [name, rx, ry, rz] from the pantry's origin (x 20), rz the top
@@ -34,6 +35,8 @@ function pantryOf(list) {
         rz: on.length ? Math.max(...on.map(h => h.def.height)) : 0,
         light: light ?? -1,
         c: (it.c && it.c[0]) || 0,
+        // (flipped: drawn as its mirror image round its art origin's column, GĐ5 Q15)
+        mir: ItemPaint.mirrored(def, it.f),
       };
     });
   const Z = PantryItems.depths(pieces.map(p => [p.name, p.rx, p.oy, p.rz]));
@@ -49,7 +52,11 @@ export const sceneItems = memoScene(() => {
   return {
     desks: list
       .filter(p => p.def.limit === 'desk')
-      .map(({ it, light }) => ({ id: it.id, gx: it.x, gy: it.y, light, c: it.c })),
+      .map(({ it, light }) =>
+        it.f
+          ? { id: it.id, gx: it.x, gy: it.y, light, c: it.c, f: 1 }
+          : { id: it.id, gx: it.x, gy: it.y, light, c: it.c },
+      ),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
     pantry: pantryOf(list),
   };

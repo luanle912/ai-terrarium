@@ -25,6 +25,7 @@ import './office-goals.js';
 import './office-zones.js';
 import './office-arrive.js';
 import { SceneKeys } from './office-rebuilt.js';
+import { deskX, deskY } from './desk-at.js';
 const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
 mixin(
@@ -179,8 +180,8 @@ mixin(
         jobs: parent ? Math.floor(rnd(2, 5)) : 0,
         leaving: false,
         sleeping: false,
-        x: at ? d.gx + 1 : 0,
-        y: at ? d.gy + 1.45 : 0,
+        x: at ? deskX(d, 1, 1.45) : 0,
+        y: at ? deskY(d, 1, 1.45) : 0,
         path: [],
         goalKey: at ? 'seat' : null,
         moving: false,
@@ -416,11 +417,12 @@ mixin(
           if (this.firstSnap && a.subDesk) {
             // (of the first snapshot at a desk of its own: seated there at once, as anyone of it with a desk)
             const d = DESKS[a.desk];
-            Object.assign(a, { x: d.gx + 1, y: d.gy + 1.45, seated: true, moving: false, path: [], goalKey: 'seat' });
+            Object.assign(a, { x: deskX(d, 1, 1.45), y: deskY(d, 1, 1.45), seated: true, moving: false, path: [] });
+            a.goalKey = 'seat';
           } else if (this.firstSnap && par && DESKS[par.desk]) {
             const d = DESKS[par.desk];
-            a.x = d.gx + 2.45;
-            a.y = d.gy + 0.55;
+            a.x = deskX(d, 2.45, 0.55);
+            a.y = deskY(d, 2.45, 0.55);
             a.moving = false;
             a.path = [];
             a.goalKey = 'sub' + a.parent + '-0';
@@ -471,7 +473,7 @@ mixin(
         a.moving = false;
         a.path = [];
         a.goalKey = d ? 'seat' : null;
-        if (d) [a.x, a.y] = [d.gx + 1, d.gy + 1.45];
+        if (d) [a.x, a.y] = [deskX(d, 1, 1.45), deskY(d, 1, 1.45)];
       }
       if (a.sleeping) return;
       const g = this.goalFor(a);
@@ -482,6 +484,7 @@ mixin(
         a.sleeping = false;
         a.stool = false;
         a.actNow = null;
+        a.mir = false;
         a.wcIn = false;
         if (!g.keepWc) a.wcT = 0;
         // Out on the lawn (the rest corner too) or in the restroom block an agent paths from where it stands;
@@ -526,6 +529,8 @@ mixin(
           if (g.key === 'fate') a.gone = a.fated = true;
           a.dirFront = g.spot ? g.spot.front : false;
           if (g.spot) a.actNow = g.spot.act;
+          // (at a mirror-flipped piece's spot, or a flipped desk: drawn mirrored, GĐ5 Q15)
+          a.mir = !!(g.mir || (g.spot && g.spot.mir));
         }
       }
       // At a stall or the vanity: count the visit along (RestroomLogic.visit); while inside the stall, the person is

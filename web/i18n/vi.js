@@ -1276,7 +1276,7 @@ export default {
 "rules.fit.shadow.landing":"Núi sẽ che mất chỗ lên đảo, nơi mọi người tới đảo: đặt núi chỗ khác",
 "rules.fit.dock":"Đây là bến thuyền, nơi mọi người lên đảo: để trống ô này",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
-"rules.lake.spill.east":"Hồ tràn ra biển ở phía đông, nơi không đặt được thác nước: dời hồ vào trong đảo, hoặc ra bờ nam",
+"rules.lake.spill.east":"Hồ tràn ra biển ở phía đông: đặt một thác nước ở mép đó, rồi bấm R (Lật) để thác đổ sang phải",
 "rules.falls.shore":"Thác nước đặt trên nước của hồ, sát mép đảo",
 "rules.pavilion.stones":"Chùa Một Cột cần nước hồ quanh trụ và một hàng đá bước tới bờ",
 "rules.pavilion.one":"Hồ này đã có Chùa Một Cột",

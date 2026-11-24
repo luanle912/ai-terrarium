@@ -7,6 +7,46 @@ import { EventIdle } from './event-idle.js';
 import { DESKS, IDLE_SPOTS } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { SceneKeys } from './office-rebuilt.js';
+import { deskPt } from './desk-at.js';
+
+// The places beside a desk ([tile, pt] from its anchor, as today's numbers: web/desk-at.js swaps them for a flipped
+// one): a sub-agent's (further rows 1.2 along its front), a visitor's.
+const SUB_SPOTS = [
+  [
+    [2, 0],
+    [2.45, 0.55],
+  ],
+  [
+    [2, 1.2],
+    [2.45, 1.7],
+  ],
+  [
+    [0.8, 2.2],
+    [1.3, 2.6],
+  ],
+  [
+    [2, 2.2],
+    [2.45, 2.7],
+  ],
+  [
+    [-0.2, 2.2],
+    [0.3, 2.6],
+  ],
+];
+const VISIT_SPOTS = [
+  [
+    [2, 0],
+    [2.45, 0.55],
+  ],
+  [
+    [2, 1],
+    [2.45, 1.5],
+  ],
+  [
+    [2, 2],
+    [2.4, 2.3],
+  ],
+];
 mixin(
   ClaudeOffice,
   class {
@@ -30,8 +70,9 @@ mixin(
         if (g) return g;
       }
       if (!d) return this.standGoal(a);
-      if (a.status === 'idle') return { key: 'sleep', tile: [d.gx, d.gy + 1], pt: [d.gx + 0.75, d.gy + 0.62] };
-      return { key: 'seat', tile: [d.gx, d.gy + 1], pt: [d.gx + 1, d.gy + 1.45] };
+      // (a flipped desk's: its chair's column, mir: whoever sleeps there is drawn mirrored, web/desk-at.js)
+      if (a.status === 'idle') return { key: 'sleep', tile: deskPt(d, 0, 1), pt: deskPt(d, 0.75, 0.62), mir: !!d.f };
+      return { key: 'seat', tile: deskPt(d, 0, 1), pt: deskPt(d, 1, 1.45), mir: !!d.f };
     }
     // (goalFor's parts that make lists: apart, so that goalFor itself, the one every standing person's frame runs,
     // keeps nothing for a closure and allocates nothing on the way to standGoal, GĐ5 Q18)
@@ -47,36 +88,16 @@ mixin(
       // (those beside it: a sub-agent at a desk of its own takes no place here, GĐ5 Q6)
       const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent && !o.subDesk);
       const slot = Math.max(0, subs.indexOf(a));
-      const baseSpots = [
-        [
-          [d.gx + 2, d.gy],
-          [d.gx + 2.45, d.gy + 0.55],
-        ],
-        [
-          [d.gx + 2, d.gy + 1.2],
-          [d.gx + 2.45, d.gy + 1.7],
-        ],
-        [
-          [d.gx + 0.8, d.gy + 2.2],
-          [d.gx + 1.3, d.gy + 2.6],
-        ],
-        [
-          [d.gx + 2, d.gy + 2.2],
-          [d.gx + 2.45, d.gy + 2.7],
-        ],
-        [
-          [d.gx - 0.2, d.gy + 2.2],
-          [d.gx + 0.3, d.gy + 2.6],
-        ],
-      ];
-      const si = slot % baseSpots.length,
-        row = Math.floor(slot / baseSpots.length);
-      const s = baseSpots[si];
-      return {
-        key: 'sub' + a.parent + '-' + slot,
-        tile: [s[0][0], s[0][1] + row * 1.2],
-        pt: [s[1][0], s[1][1] + row * 1.2],
-      };
+      const si = slot % SUB_SPOTS.length,
+        row = Math.floor(slot / SUB_SPOTS.length);
+      const s = SUB_SPOTS[si],
+        tile = deskPt(d, s[0][0], s[0][1]),
+        pt = deskPt(d, s[1][0], s[1][1]),
+        // (further rows out along the desk's front, x beside a flipped desk)
+        k = d.f ? 0 : 1;
+      tile[k] += row * 1.2;
+      pt[k] += row * 1.2;
+      return { key: 'sub' + a.parent + '-' + slot, tile, pt };
     }
     // A visit to someone's desk (talking, waiting): one of three places beside it.
     visitGoal(a, t) {
@@ -85,21 +106,8 @@ mixin(
         o => !o.leaving && o.target === t.id && (o.status === 'talking' || o.status === 'waiting') && o.parent !== t.id,
       );
       const slot = Math.max(0, visitors.indexOf(a)) % 3;
-      const spots = [
-        [
-          [d.gx + 2, d.gy],
-          [d.gx + 2.45, d.gy + 0.55],
-        ],
-        [
-          [d.gx + 2, d.gy + 1],
-          [d.gx + 2.45, d.gy + 1.5],
-        ],
-        [
-          [d.gx + 2, d.gy + 2],
-          [d.gx + 2.4, d.gy + 2.3],
-        ],
-      ];
-      return { key: 'visit' + t.id + '-' + slot, tile: spots[slot][0], pt: spots[slot][1] };
+      const v = VISIT_SPOTS[slot];
+      return { key: 'visit' + t.id + '-' + slot, tile: deskPt(d, v[0][0], v[0][1]), pt: deskPt(d, v[1][0], v[1][1]) };
     }
     // Someone idle: their idle spot, or null (none free: on to their desk, or their place to stand).
     idleGoal(a) {

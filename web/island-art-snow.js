@@ -83,7 +83,7 @@ export function drawSnowEdge(pt, P, S, island, depth, falls) {
   for (const { x, y } of island.list)
     for (const plane of ['y', 'x']) {
       if (plane === 'y' ? has(x, y + 1) : has(x + 1, y)) continue;
-      if (plane === 'y' && IslandScenery.fallAt(falls, x, y)) continue;
+      if (IslandScenery.fallAt(falls, x, y, plane === 'y' ? 0 : 1)) continue;
       const lit = plane === 'y',
         at = (t, z) => (lit ? P(x + t, y + 1.04, z) : P(x + 1.04, y + t, z)),
         wave = [];

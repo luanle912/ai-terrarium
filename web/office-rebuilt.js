@@ -11,6 +11,7 @@
 // (An event switched on or off adopts a build of the same document, its spots after the others, without calling
 // layoutAdopted: web/office-goals.js lets go of an index past the end.)
 import { DESKS, currentScene } from './office-scene.js';
+import { deskPt } from './desk-at.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { LookChange } from './look-change.js';
@@ -338,7 +339,8 @@ mixin(
       for (const a of live) {
         const d = DESKS[a.desk];
         if ((a.seated || a.sleeping) && d && !moved.has(a)) {
-          [a.x, a.y] = a.sleeping ? [d.gx + 0.75, d.gy + 0.62] : [d.gx + 1, d.gy + 1.45];
+          [a.x, a.y] = a.sleeping ? deskPt(d, 0.75, 0.62) : deskPt(d, 1, 1.45);
+          a.mir = !!d.f;
           continue;
         }
         if (a.seated || a.sleeping) Object.assign(a, { seated: false, sleeping: false, goalKey: null, path: [] });

@@ -954,7 +954,7 @@ async function runKeys() {
   key('Escape')
   out.esc = { drag: o.edit.drag, commands: o.edit.past.length - past }
   // the shortcuts' existing keys still theirs: R flips, Ctrl+D copies, Delete deletes, Ctrl+Z undoes
-  // (a desk does not flip: R says so, no command)
+  // (since GĐ5 Q15 a desk flips, as its mirror image: R is one command)
   out.others = { r: (key('r'), o.edit.status && o.edit.status.code), rPast: o.edit.past.length - past }
   key('d', ground, { ctrlKey: true })
   out.others.dup = o.edit.sel.length === 1 && o.edit.sel[0] !== id
@@ -1102,7 +1102,7 @@ if (isMainThread) {
     assert.deepEqual(K.drag, { kind: 'move', keyDrag: true, nudged: 1 }, 'the mouse does not move the keys’ drag')
     assert.deepEqual(K.move, { commands: 1, d: [2, 0], drag: null })
     assert.deepEqual(K.esc, { drag: null, commands: 1 })
-    assert.deepEqual(K.others, { r: 'flip.none', rPast: 1, dup: true, del: true, undo: 2, h: 'pan', panArrow: true })
+    assert.deepEqual(K.others, { r: null, rPast: 2, dup: true, del: true, undo: 3, h: 'pan', panArrow: true })
   })
   test('GĐ5 Task 10 fix round 1: the Select tool’s cell cursor selects a desk and moves it; a keyboard card ' +
     'shows its ghost; "?" takes and hands back the focus; the keyboard drag’s flag clears', async () => {

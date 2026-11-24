@@ -24,7 +24,7 @@ mixin(
         return [sx, sy - (a.stool === 2 ? 30 : 25) - hat];
       }
       if (a.sleeping) {
-        const [hx, hy] = P(a.x - 0.45, a.y, 4);
+        const [hx, hy] = a.mir ? P(a.x, a.y - 0.45, 4) : P(a.x - 0.45, a.y, 4); // (a flipped desk's: its mirror)
         return [hx, hy];
       }
       const [sx, sy] = PA(a.x, a.y);

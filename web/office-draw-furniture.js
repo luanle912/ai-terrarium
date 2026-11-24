@@ -8,6 +8,7 @@ import { shade, vacantTheme } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { sceneItems } from './office-draw-items.js';
+import { ItemPaint } from './item-paint.js';
 // An edge's level in the current scene's shell (web/build-shell.js edgeLv: the floor a partition there stands on),
 // the function taken once per scene.
 const edgeLvOf = memoScene(() => SceneLayout.shellOf(currentScene()).edgeLv);
@@ -109,7 +110,7 @@ mixin(
       const isNight = Light.night(df),
         lit = this.propLit || PropUse.DARK;
       // the scene's pantry pieces (web/office-draw-items.js), each at its item's place, sorted by today's depth rule
-      for (const { id, name, it, ox, oy, rz, z, light, c } of sceneItems().pantry) {
+      for (const { id, name, it, ox, oy, rz, z, light, c, mir } of sceneItems().pantry) {
         if (!it) continue;
         items.push({
           node: id,
@@ -117,6 +118,8 @@ mixin(
           z,
           f: () => {
             const [sx, sy] = P(ox, oy);
+            // (a flipped piece: its mirror image round its art origin's column, GĐ5 Q15)
+            if (mir) ItemPaint.mirrorOn(ctx, sx);
             const k = PI.kit(ctx, sx, sy - rz);
             if (!it.flat && !it.wall && name !== 'pendant' && rz === 0 && name !== 'planter')
               k.shadow(0, 0, it.size[0], it.size[1], 0.22);
@@ -124,6 +127,7 @@ mixin(
             PO.use = light >= 0 ? lit[light] : 0;
             PO.c = c;
             it.draw(k, t, PO);
+            if (mir) ctx.restore();
           },
         });
       }

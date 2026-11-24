@@ -7,6 +7,7 @@ import { F, dyOf, kit, mix, mount, shade, skewRect, surf, text3, wallPen } from 
 import { clockDraw, doorDraw, exitDraw, posterDraw, windowDraw } from './decor-wall.js';
 import { ItemPaint } from './item-paint.js';
 import { DeskSprite } from './desk-sprite.js';
+import { SEAT, deskX, deskY } from './desk-at.js';
 export function SCREEN(K, t, mode) {
   const f = (x0, x1, z0, z1, c) => K.faceL(x0, x1, 0.22, z0, z1, c);
   const bg =
@@ -121,11 +122,21 @@ const NO_C = [];
 // lit (0..1, web/prop-use.js): how far the desk is "on"; it eases up as the owner sits down and down as they leave.
 // d.c: the desk item's colour indices (its wood, its chair's fabric; absent: today's). still: the frame draws its
 // still parts from images (the large island's, web/draw-sprite.js; the frame's desks only, never a thumbnail).
+// d.f: a flipped desk (GĐ5 Q15), drawn whole as its mirror image round its anchor's column (d.mx, worked out once per
+// desk and projection: mirrorOf); its sitter, at the flipped seat, is mirrored round their own column instead (pdx:
+// the shift that, under the desk's mirror, puts them there).
+function mirrorOf(d, PF) {
+  if (d.mxP === PF) return;
+  d.mx = PF(d.gx, d.gy)[0];
+  d.pdx = 2 * (d.mx - Math.round(PF(deskX(d, SEAT[0], SEAT[1]), deskY(d, SEAT[0], SEAT[1]))[0]));
+  d.mxP = PF;
+}
 function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false) {
   const seated = owner && owner.seated && !owner.sleeping;
   const empty = !seated;
   const push = empty ? [0.62, 1.05] : [0.52, 1.05];
   const z0 = d.gx + d.gy;
+  if (d.f) mirrorOf(d, PF);
   let scr = 'off';
   if (seated) {
     scr = SCREEN_MAP[owner.status] || 'code';
@@ -136,9 +147,10 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
     z: z0 + 1.5,
     f: () => {
       const c = d.c || NO_C;
+      if (d.f) ItemPaint.mirrorOn(ctx, d.mx);
       // (on the large island its still parts from images: web/desk-sprite.js)
       if (still)
-        return DeskSprite.draw(
+        DeskSprite.draw(
           ctx,
           PF,
           d,
@@ -148,14 +160,18 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
           push,
           c[1] || 0,
           drawPersonFn,
+          d.f ? d.pdx : 0,
         );
-      const K = kit(ctx, ...PF(d.gx, d.gy));
-      F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
-      F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
-      if (!empty) {
-        drawPersonFn();
-        F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+      else {
+        const K = kit(ctx, ...PF(d.gx, d.gy));
+        F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
+        F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+        if (!empty) {
+          DeskSprite.sitter(ctx, drawPersonFn, d.f ? d.pdx : 0);
+          F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+        }
       }
+      if (d.f) ctx.restore();
     },
   });
   return items;

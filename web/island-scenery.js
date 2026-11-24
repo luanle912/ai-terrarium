@@ -10,14 +10,15 @@
 //   IslandScenery.of(I)  I's lists (I itself when it has them; else listsOf(I), once per I): what every reader reads
 //   IslandScenery.view(lists)  the merged view's fields { pond, waterfall, pavilion, lotus, duckweed, ducks,
 //                              mountain }: with one of each, equal to the fields they were made from
-//   IslandScenery.fallAt(falls, x, y)  whether a fall pours over cell (x, y)
+//   IslandScenery.fallAt(falls, x, y, f)  whether a fall pours over cell (x, y)'s +y side (f 1: its +x side, a flipped
+//                                    one's, GĐ5 Q16)
 //   IslandScenery.KEYS  the lists' names
 //   Lake      { id, d, x, y, cells: Set<'x,y'>, baths: [{ x, y }], o: { ducks, fish, weed, lotus }, pavilion, lotus,
 //               duckweed, lanes, shift? }   (x, y: the corner of its cells' box, as the item's anchor)
 //   Mountain  { id, d, x, y, cells: Set, peaks, gap | null, pool: { cells: Set, rim }, shadow: Set, shift? }
 //   shift     [dx, dy] its shape tile less its anchor (web/scenery-stamp.js; none in lists made from old fields: 0, 0)
 //   IslandScenery.shiftOf(L)  L.shift, else [0, 0]
-//   falls     [{ id, x, y, s? }] (s: a moved falls' shape tile)
+//   falls     [{ id, x, y, s?, f? }] (s: a moved falls' shape tile; f: 1 flipped, pouring over its +x side)
 //   pavilions [Lake.pavilion = { id, x, y, pillar: { x, y }, path: [{ x, y }] }]
 //   occluded  Set<'x,y'>: the mountains' shadows (SceneryStamp: off people's lawn but for the stamp's walkable cells,
 //             web/build-grid.js; off the dogs' too; nothing stands there); empty in lists made from old fields
@@ -148,8 +149,8 @@ function of(I) {
   return L;
 }
 
-function fallAt(falls, x, y) {
-  for (let i = 0; i < falls.length; i++) if (falls[i].x === x && falls[i].y === y) return true;
+function fallAt(falls, x, y, f = 0) {
+  for (let i = 0; i < falls.length; i++) if (falls[i].x === x && falls[i].y === y && !falls[i].f === !f) return true;
   return false;
 }
 

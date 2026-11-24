@@ -174,17 +174,18 @@ test('removing a counter removes what stands on it', () => {
 
 test('flip turns f over where the definition flips; otherwise the same document', () => {
   const d = D()
-  // no movable definition on a cell flips yet (every one is 'none'; the stairs, which do, are the shell's, and what
-  // hangs on an edge never flips): one for this test only, in this process
-  assert.deepEqual(Catalog.all().filter(k => k.movable && k.flip !== 'none' && k.layer !== 'mount').map(k => k.id),
+  // no movable definition on a cell flips its own way ('kit') but the stairs (the shell's; what hangs on an edge never
+  // flips); since GĐ5 Task 12 the furniture flips as its mirror image (tests/mirror-flip.test.mjs), the trees never:
+  // one 'kit' piece for this test only, in this process
+  assert.deepEqual(Catalog.all().filter(k => k.movable && k.flip === 'kit' && k.layer !== 'mount').map(k => k.id),
     ['stairs'])
-  assert.equal(flipItems(d, ['tree.11.-12', 'desk.0', 'pantry.cabinet.0']), d)
+  assert.equal(flipItems(d, ['tree.11.-12', 'tree.12.-13']), d)
   Catalog.register([item({ id: 'test.flip', group: 'office', flip: 'kit', size: [2, 1], mask: ['##'], movable: true })])
   const r = addItem(d, { d: 'test.flip', x: 40, y: 10, f: 1 })
   assert.equal(r.doc.items.at(-1).f, 1)
-  const f = flipItems(freeze(r.doc), ['i1', 'desk.0'])
+  const f = flipItems(freeze(r.doc), ['i1', 'tree.11.-12'])
   assert.deepEqual(f.items.at(-1), { id: 'i1', d: 'test.flip', x: 40, y: 10 })
-  assert.equal(get(f, 'desk.0'), get(d, 'desk.0'))
+  assert.equal(get(f, 'tree.11.-12'), get(d, 'tree.11.-12'))
   assert.deepEqual(flipItems(freeze(f), ['i1']), r.doc)
   assert.equal(get(setItem(freeze(f), 'i1', { f: 1 }), 'i1').f, 1)
 })

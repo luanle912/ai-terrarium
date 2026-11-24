@@ -6,6 +6,7 @@ import { night } from './island-art.js';
 import { SeasonIsland } from './season-island.js';
 import { SeasonLogic } from './season-logic.js';
 import { hash } from './island-land.js';
+import { mirrorFall } from './island-life-water.js';
 
 const TW = 16,
   TH = 8;
@@ -105,7 +106,13 @@ function drawIceFalls(ctx, g, df) {
   const P = palette(df).ice;
   ctx.globalAlpha = 0.95;
   for (let i = 0; i < g.mfalls.length; i++) iceColumn(ctx, g.ox, g.oy, g.mfalls[i], 1, false, P);
-  for (let i = 0; i < g.falls.length; i++) iceColumn(ctx, g.ox, g.oy, g.falls[i], 0.22, true, P);
+  for (let i = 0; i < g.falls.length; i++) {
+    const f = g.falls[i];
+    // (a flipped one: in the mirror round its cell's column, GĐ5 Q16)
+    if (f.mir) mirrorFall(ctx, g, f);
+    iceColumn(ctx, g.ox, g.oy, f, 0.22, true, P);
+    if (f.mir) ctx.restore();
+  }
   ctx.globalAlpha = 1;
 }
 

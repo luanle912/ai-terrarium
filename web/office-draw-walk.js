@@ -17,6 +17,7 @@ import { ClaudeOffice, mixin } from './office.js';
 import { ShellPaint } from './shell-paint.js';
 import { DrawCull } from './draw-cull.js';
 import { DrawSprite } from './draw-sprite.js';
+import { ItemPaint } from './item-paint.js';
 
 // (someone arriving is drawn by their scene: web/office-draw-arrive.js)
 const walker = a => !a.sleeping && !a.seated && !a.wcIn && !a.arrive;
@@ -264,13 +265,25 @@ mixin(
       // the pavilion's lantern glows over its own sprite (web/island-life.js, when it draws one)
       if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env, p.pav);
     }
+    // (someone idle at a mirror-flipped piece's spot, a.mir, is drawn mirrored round their own column; a sleeper at a
+    // flipped desk, with it, round the desk's: GĐ5 Q15, ItemPaint.mirror)
     walkActor(a) {
       const { G, t, dfB, snB } = this.walkState;
-      if (a.kind === 'person') this.drawPerson(G, a.ref);
-      else if (a.kind === 'dog') this.drawDog(G, a.ref, t, dfB, snB);
+      if (a.kind === 'person') {
+        const p = a.ref;
+        if (!(p.mir && p.actNow && !p.moving && p.status === 'idle')) return this.drawPerson(G, p);
+        ItemPaint.mirrorOn(G.ctx, Math.round(OX + (p.x - p.y) * TW));
+        this.drawPerson(G, p);
+        G.ctx.restore();
+      } else if (a.kind === 'dog') this.drawDog(G, a.ref, t, dfB, snB);
       else if (a.kind === 'entry') a.ref.f();
-      else if (a.kind === 'sleeper') this.drawSleeper(G, a.ref);
-      else if (a.kind === 'zzz') this.drawZzz(G, a.ref);
+      else if (a.kind === 'sleeper') {
+        const d = a.ref.mir ? this.deskOf(a.ref) : null;
+        if (!(d && d.f)) return this.drawSleeper(G, a.ref);
+        ItemPaint.mirrorOn(G.ctx, OX + (d.gx - d.gy) * TW);
+        this.drawSleeper(G, a.ref);
+        G.ctx.restore();
+      } else if (a.kind === 'zzz') this.drawZzz(G, a.ref);
       else this.walkStamp(a.ref.o);
     }
     // A sleeper's Z's rising off the head.

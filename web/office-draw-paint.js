@@ -34,6 +34,8 @@ class Painted {
     this.tk = [NaN, NaN, null];
     // a hung piece (hung below) is drawn in its wall's own pass: scene() at its own point runs fn as it stands
     this.bare = false;
+    // a mirror-flipped piece (GĐ5 Q15): drawn in scale(-1, 1) round its art origin's column (ItemPaint.mirror)
+    this.mir = false;
     this.PG = (x, y, z = 0) => [this.ox + (x - y) * TW, this.oy + (x + y) * TH - z];
   }
   get kit() {
@@ -87,7 +89,13 @@ class Painted {
     if (this.ctx !== G.ctx) (this.ctx = G.ctx), (this._kit = this._pantryKit = null);
     this.G = G;
     this.host = host;
-    this.fn(this, this.inst, G.t, ST);
+    if (!this.mir) return this.fn(this, this.inst, G.t, ST);
+    ItemPaint.mirrorOn(this.ctx, this.ox);
+    try {
+      this.fn(this, this.inst, G.t, ST);
+    } finally {
+      this.ctx.restore();
+    }
   }
 }
 
@@ -117,7 +125,10 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
   if (it.s) inst.s = it.s;
   if (it.c) inst.c = it.c;
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
-  return new Painted(fn, inst, ox, oy);
+  const o = new Painted(fn, inst, ox, oy);
+  o.mir = ItemPaint.mirrored(def, it.f);
+  if (o.mir) inst.mx = ox;
+  return o;
 }
 // A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on its wall's floor (the
 // edge's level in shell: P on a raised one, PG on a flat one, GĐ3 Task 14b; a painter drawing through K.scene in the

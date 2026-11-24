@@ -25,10 +25,13 @@ import './catalog-scenery.js';
 // the ghosts under the mouse (two falls riding a moved lake too) make nothing a frame.
 const SHEETS = new WeakMap(),
   FALL_G = { ox: 0, oy: 0, fallStreaks: FALL_STREAK_LIST };
+// (a flipped one's lip is its +x side, east: its length from there; its Painted draws it in the mirror, GĐ5 Q16)
 function sheetOf(inst) {
   let e = SHEETS.get(inst);
-  if (!e || e.island !== ISLAND || e.x !== inst.x || e.y !== inst.y) {
-    e = { island: ISLAND, x: inst.x, y: inst.y, f: fallSheet(ISLAND, inst.x, inst.y, inst.s || null, 0, 1, {}) };
+  if (!e || e.island !== ISLAND || e.x !== inst.x || e.y !== inst.y || e.flip !== !!inst.flip) {
+    const east = inst.flip ? { east: true } : {};
+    e = { island: ISLAND, x: inst.x, y: inst.y, flip: !!inst.flip };
+    e.f = fallSheet(ISLAND, inst.x, inst.y, inst.s || null, 0, 1, east);
     // (its icicles hashed on the scene's columns, as the island's own falls there: its cell's corner at the origin)
     e.f.hx -= PG(0, 0, 0)[0] + (inst.x - inst.y) * 16;
     SHEETS.set(inst, e);

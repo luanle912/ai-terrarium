@@ -84,7 +84,10 @@ test('every painter draws each instance by day, night and in winter, both ways r
           assert.ok(ctx.drawn > 0, `${d.id} at ${inst.x},${inst.y} ${light} flip ${flip} draws something`)
           return ctx.signature()
         })
-        if (flips.length > 1 && !FLIP_TODO[d.id]) assert.notEqual(sigs[0], sigs[1], d.id + ' flipped draws otherwise')
+        // (a 'mirror' piece's painter draws one way round: its mirror is its Painted's, round it, GĐ5 Q15:
+        // tests/mirror-flip.test.mjs)
+        if (flips.length > 1 && d.flip === 'kit' && !FLIP_TODO[d.id])
+          assert.notEqual(sigs[0], sigs[1], d.id + ' flipped draws otherwise')
         if (FLIP_TODO[d.id]) assert.equal(sigs[0], sigs[1], d.id + ' still draws one way round: update FLIP_TODO')
       }
   }

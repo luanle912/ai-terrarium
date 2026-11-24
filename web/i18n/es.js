@@ -1276,7 +1276,7 @@ export default {
 "rules.fit.shadow.landing":"La montaña taparía el desembarco, por donde la gente llega a la isla: ponla en otro sitio",
 "rules.fit.dock":"Aquí está el muelle, por donde la gente llega a la isla: deja libre esta casilla",
 "rules.lake.spill":"Aquí el lago se vierte al mar: pon una cascada en su borde",
-"rules.lake.spill.east":"El lago se vierte al mar por su lado este, donde no cabe una cascada: muévelo hacia dentro o a la orilla sur",
+"rules.lake.spill.east":"El lago se vierte al mar por su lado este: pon una cascada en ese borde y pulsa R (Girar) para que caiga hacia la derecha",
 "rules.falls.shore":"Una cascada va sobre el agua de un lago, en el borde de la isla",
 "rules.pavilion.stones":"La pagoda necesita agua del lago alrededor y una fila de piedras hasta la orilla",
 "rules.pavilion.one":"Este lago ya tiene una pagoda",

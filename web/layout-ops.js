@@ -12,7 +12,8 @@
 //                     one is movable: Catalog.problems, GĐ4b D15).
 //   riders(doc, id)               [ids]: what stands on the lake id and goes with it (GĐ4b Q6): the pavilions whose
 //                     pillar is on its water, the falls on its water, and the fishing chairs whose +x cell (the side
-//                     they face) is its water and which touch no other lake's water; [] for anything not a lake
+//                     they face; +y flipped) is its water and which touch no other lake's water; [] for anything not
+//                     a lake
 //   moveItems(doc, ids, dx, dy)   doc: the items dx, dy cells along, the pieces on their tops with them, and what rides
 //                     each lake among them (riders: one command, one undo; not themselves checked as movable). The
 //                     first move drops nudge (today's offset off the grid) and keeps the shape: s = the cell it left,
@@ -24,7 +25,9 @@
 //                     own): on [host] + slot, x, y and nudge dropped (the default's piece leaves today's place);
 //                     slot left out: the first free one; top.host when host has no top, top.full when the slot is
 //                     held (by another piece)
-//   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc
+//   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc.
+//                     The first flip drops nudge (GĐ5 Q15). The pieces on a flipped host's top flip with it (where
+//                     their definition flips); one of the default's (x, y + nudge) goes into the free slot nearest it
 //   removeItems(doc, ids)         doc: the items, every piece standing on one of them and what rides each lake among
 //                     them (riders); a door's opening becomes a plain wall again, joined to its neighbours of the
 //                     same k, st, c (LayoutOpsShell.shutDoors)
@@ -254,7 +257,7 @@ function riders(doc, id) {
     if (it.id === id || !whole(it)) continue;
     if (it.d === 'pavilion' || it.d === 'scenery.falls') {
       if (wet(lake, S, it.x, it.y)) out.push(it.id);
-    } else if (it.d === 'fishing-chair' && wet(lake, S, it.x + 1, it.y)) {
+    } else if (it.d === 'fishing-chair' && (it.f ? wet(lake, S, it.x, it.y + 1) : wet(lake, S, it.x + 1, it.y))) {
       const near = N4.some(([a, b]) => others.some(([o, T]) => wet(o, T, it.x + a, it.y + b)));
       if (!near) out.push(it.id);
     }
@@ -308,15 +311,44 @@ function moveOn(doc, id, on, slot) {
   return { ...doc, items };
 }
 
+// (GĐ5 Q15: the first flip drops nudge, as the first move does; the pieces on a flipped host's top go with it: one
+// in a slot stands where the flipped host's slot goes (LayoutSlots.at swaps it), one of the default's (x, y + nudge)
+// goes into the slot nearest it, free, so it does too; each of them flips with its host where it flips)
 function flipItems(doc, ids) {
   const ix = index(doc),
     flip = new Set();
   for (const id of ids) if (editDef(itemOf(doc, ix, id)).flip !== 'none') flip.add(id);
   if (!flip.size) return doc;
+  const hosts = new Set(flip),
+    slot = new Map();
+  for (const it of doc.items) {
+    if (!Array.isArray(it.on) || !hosts.has(it.on[0])) continue;
+    if ((Catalog.get(it.d)?.flip ?? 'none') !== 'none') flip.add(it.id);
+    if (Number.isInteger(it.slot) || !Number.isInteger(it.x)) continue;
+    const h = doc.items[ix.get(it.on[0])],
+      hd = Catalog.get(h.d),
+      byId = id => doc.items[ix.get(id)],
+      held = LayoutSlots.held(
+        doc.items.filter(t => t.id !== it.id),
+        h.id,
+        byId,
+      ),
+      k = LayoutSlots.slotOf(it, h, hd);
+    for (const [, v] of slot) if (v.on === h.id) held.add(v.slot);
+    if (k >= 0 && !held.has(k)) slot.set(it.id, { on: h.id, slot: k });
+  }
   const items = doc.items.map(it => {
-    if (!flip.has(it.id)) return it;
-    const { f, ...rest } = it;
-    return f ? rest : { ...rest, f: 1 };
+    const to = slot.get(it.id),
+      turn = flip.has(it.id);
+    if (!turn && !to) return it;
+    const { f, nudge, ...rest } = it,
+      now = turn ? !f : !!f;
+    let out = now ? { ...rest, f: 1 } : rest;
+    if (to) {
+      const { x, y, s, ...r } = out;
+      out = { ...r, on: [to.on], slot: to.slot };
+    }
+    return out;
   });
   return { ...doc, items };
 }

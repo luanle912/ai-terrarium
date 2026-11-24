@@ -69,6 +69,7 @@ export const OUTDOOR_DEFS = [
   // and walk past both (they block nothing today)
   outdoor({
     id: 'bench',
+    flip: 'mirror',
     max: 12,
     maxBy: { s: 6, l: 14 },
     movable: true,
@@ -83,6 +84,7 @@ export const OUTDOOR_DEFS = [
   // As many as the size's lakes (Q3: s 2, m 3, l 4)
   outdoor({
     id: 'fishing-chair',
+    flip: 'mirror',
     group: 'scenery',
     max: 3,
     maxBy: { s: 2, l: 4 },

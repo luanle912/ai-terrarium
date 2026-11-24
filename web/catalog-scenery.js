@@ -100,6 +100,7 @@ export const SCENERY_DEFS = [
   // (falls.shore, lake.spill: web/layout-rules-scenery.js)
   scenery({
     id: 'scenery.falls',
+    flip: 'mirror',
     max: 2,
     maxBy: { s: 1, l: 2 },
     movable: true,

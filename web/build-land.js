@@ -127,8 +127,8 @@ function scenery(placed, land) {
       }
     }
   }
-  // a falls pours into the sea: its cell's +y side is no land
-  const sea = it => !land.cells.has(it.x + ',' + (it.y + 1)),
+  // a falls pours into the sea: its cell's +y side is no land (+x flipped, GĐ5 Q16)
+  const sea = it => !land.cells.has(it.f ? it.x + 1 + ',' + it.y : it.x + ',' + (it.y + 1)),
     built = new Set(),
     taken = new Set();
   for (const { p, S } of lakeItems) {
@@ -136,7 +136,9 @@ function scenery(placed, land) {
       on = it => holds(S, it.x - x, it.y - y),
       pav = pavs.find(q => !taken.has(q) && on(q.it)) || null,
       fl = fallItems.filter(q => on(q.it) && sea(q.it)),
-      chair = chairs.find(q => holds(S, q.it.x + 1 - x, q.it.y - y)) || null;
+      chair =
+        chairs.find(q => (q.it.f ? holds(S, q.it.x - x, q.it.y + 1 - y) : holds(S, q.it.x + 1 - x, q.it.y - y))) ||
+        null;
     if (pav) taken.add(pav);
     for (const q of fl) built.add(q);
     const lake = SceneryStamp.lakeAt(p, { pavilion: pav, falls: fl, chair });
@@ -144,10 +146,13 @@ function scenery(placed, land) {
     if (lake.pavilion) pavilions.push(lake.pavilion);
   }
   // (s: a moved falls' shape tile, whose lip sets its sheet's length: web/island-life-water.js fallSheet)
+  // (f: 1 a flipped one, pouring over its +x side: GĐ5 Q16)
   for (const q of fallItems)
     if (built.has(q)) {
-      const { id, x, y, s } = q.it;
-      falls.push(s ? { id, x, y, s } : { id, x, y });
+      const { id, x, y, s, f } = q.it,
+        o = s ? { id, x, y, s } : { id, x, y };
+      if (f) o.f = 1;
+      falls.push(o);
     }
   return { lakes, mountains, falls, pavilions, occluded };
 }
@@ -172,9 +177,10 @@ function make(layout, placed, issues, own = false, base = null) {
   // tests/adopt-poison.test.mjs); a build with the same land (prev) takes the one before's
   const I = base || baseOf(layout.size, placed);
   const one = d => placed.find(p => p.def.id === d);
+  // (f: a flipped bench's or fishing chair's, GĐ5 Q15, Q16; only then)
   const cell = (d, fallback, none) => {
     const p = one(d);
-    if (p) return { x: p.it.x, y: p.it.y };
+    if (p) return p.it.f ? { x: p.it.x, y: p.it.y, f: 1 } : { x: p.it.x, y: p.it.y };
     if (none || !fallback) return null;
     issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...fallback };

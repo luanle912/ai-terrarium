@@ -313,7 +313,10 @@ function build(layout, { events, own = false, prev = null } = {}) {
     for (const [x, y] of seatsOf.get(id)) if (Z.zoneAt(x, y) >= 0) return Z.zoneAt(x, y);
     return -1;
   };
-  const DESKS = desks.map(({ it }) => ({ gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) }));
+  // (f: a flipped desk, its chair on the +x side: web/desk-at.js; only then, so today's DESKS stay as they were)
+  const DESKS = desks.map(({ it }) =>
+    it.f ? { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id), f: 1 } : { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) },
+  );
   // The event's pieces in the default take the big tree's cells indoors and the church's ground by name (their items
   // are not the document's): nobody walks over them. A user's own document takes what its items' masks take (solid,
   // above). Wherever a church stands the dogs and critters keep off its roamOff (below).

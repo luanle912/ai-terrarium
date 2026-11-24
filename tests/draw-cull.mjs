@@ -299,7 +299,10 @@ async function allocJob({ doc, at, agents, cam, frames, stage }) {
 // blit, the large island's images copied by columns), under the heap's sampling profiler: the sites under those
 // modules (web/draw-cull.js, office-draw-walk.js, shell-paint*.js, draw-sprite.js) and how many objects each made
 const CULLED = /\/web\/(draw-cull|office-draw-walk|shell-paint|shell-paint-floor|shell-paint-bake|draw-sprite)\.js$/
-async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites }) {
+// (files: a pattern of the modules whose allocations are counted, the culling's by default; GĐ5 Task 12 counts the
+// mirror's)
+async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, files }) {
+  const MINE = files ? new RegExp(files) : CULLED
   v8.setFlagsFromString('--no-turbo-inlining')
   v8.setFlagsFromString('--no-maglev-inlining')
   const clock = clockShim(globalThis, startOf(at, 40))
@@ -341,8 +344,8 @@ async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites }) {
   const where = new Map()
   const walk = (n, parent) => {
     const f = n.callFrame,
-      own = CULLED.test(f.url) || CALLERS.has(f.functionName),
-      mine = own || (!f.url && parent && (CULLED.test(parent.url) || CALLERS.has(parent.functionName)))
+      own = MINE.test(f.url) || CALLERS.has(f.functionName),
+      mine = own || (!f.url && parent && (MINE.test(parent.url) || CALLERS.has(parent.functionName)))
     if (mine) where.set(n.id, `${f.functionName || '(anon)'} ${(f.url || parent.url).split('/').pop()}:` +
       (f.lineNumber + 1))
     for (const c of n.children) walk(c, f)

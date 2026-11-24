@@ -1276,7 +1276,7 @@ export default {
 "rules.fit.shadow.landing":"山が、人が島に上がる上陸地点を隠してしまいます：別の場所に置いてください",
 "rules.fit.dock":"ここは人が島に上がる船着き場です：このマスは空けておいてください",
 "rules.lake.spill":"ここで湖が海に流れ出ます：湖のふちに滝を置いてください",
-"rules.lake.spill.east":"湖が東側で海に流れ出ていて、そこには滝を置けません：島の内側か南の岸へ動かしてください",
+"rules.lake.spill.east":"湖が東側で海に流れ出ています：そのふちに滝を置き、R（反転）で右へ流してください",
 "rules.falls.shore":"滝は島の端にある湖の水の上に置きます",
 "rules.pavilion.stones":"一柱寺のまわりは湖の水で、岸まで飛び石が並ぶ必要があります",
 "rules.pavilion.one":"この湖にはもう一柱寺があります",

@@ -12,7 +12,9 @@
 //              piece of the definition (its number in document order, cycling), today's hand tuning.
 //   mask       '#' solid, 's' kept free (a chair row, a walk inside a block), '.' not part of the footprint
 //   height     px up from the floor, read roughly off the drawing; picking, hanging and hiding use it in later phases
-//   flip       'none' unless today's code already draws the thing both ways round ('kit')
+//   flip       'none' unless today's code already draws the thing both ways round ('kit'), or it is drawn flipped as
+//              its mirror image ('mirror', GĐ5 Q15: the same painter in scale(-1, 1) round its art origin's screen
+//              column, which is x and y swapped round the anchor; only a piece whose painter draws no letters)
 //   parts      for layer 'block': [x, y, w, h] rectangles from the art's origin (anchor + nudge), for the drawing
 //              order (spec 4.2)
 //   entrances  for layer 'block': the cells relative to the anchor that people come in by

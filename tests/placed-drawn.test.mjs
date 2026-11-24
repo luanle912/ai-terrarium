@@ -8,7 +8,8 @@ import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
-import { MOMENTS, TALL, base, drawnAt, ghostsOn, placements, tallestOn, thumbsOn } from './placed-drawn.mjs'
+import { MOMENTS, TALL, base, drawnAt, flippedPlacements, ghostsOn, placements, tallestOn, thumbsOn }
+  from './placed-drawn.mjs'
 
 // (a card's painting calls counted only where they land inside it: a piece drawn off its card is an empty card; the
 // clock hangs 33 to 51 px up, GĐ3 Task 15b review I3)
@@ -52,6 +53,27 @@ const sweep = size => async () => {
   }
 }
 test('every definition the inventory offers, placed, draws on 20/7 and on 20/12', sweep('m'))
+// GĐ5 Task 12 (Q15, Q16): every mirror-flipped definition, put down flipped (f 1: a falls pouring over its +x side, a
+// fishing chair facing +y), draws inside the frame on each size, in summer and in winter
+const flippedSweep = size => async () => {
+  const doc = base(size)
+  const { LayoutFrame } = loadWeb('layout-frame'), M = LayoutFrame.MARGIN
+  const room = Math.min(M.left, M.top, M.right, M.bottom)
+  const runs = await Promise.all(MOMENTS.map(async at => {
+    const ps = flippedPlacements(at, doc), placed = ps.filter(p => p.doc)
+    return { at, ps, placed, ...(await drawnAt(at, placed.map(p => p.doc), placed.map(p => p.base || null))) }
+  }))
+  for (const { at, ps, placed, added, over } of runs) {
+    assert.deepEqual(ps.filter(p => p.skip).map(p => p.d + ': ' + p.skip), [], `${size} ${at}: each put down flipped`)
+    assert.ok(placed.length >= 30, `${size} ${at}: ${placed.length}`)
+    for (const p of placed) assert.ok(p.doc.items.some(it => it.d === p.d && it.f === 1), `${size} ${p.d}: flipped`)
+    assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], `${size} ${at}: flipped, not drawn`)
+    assert.deepEqual(placed.map((p, i) => [p.d, over[i]]).filter(([, o]) => !(o <= room)), [],
+      `${size} ${at}: flipped, drawn past the frame`)
+  }
+}
+for (const size of ['s', 'm', 'l']) test(`every mirror-flipped definition, flipped, draws inside the frame (${size})`,
+  flippedSweep(size))
 test('on the small island too, inside its frame', sweep('s'))
 test('on the large island too, inside its frame', sweep('l'))
 

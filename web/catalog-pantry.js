@@ -7,12 +7,14 @@ import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
 // Movable since phase 2 (Task 3): the draw graph orders the pieces (web/build-order.js), not PantryItems.depths.
+// A piece flips as its mirror image (GĐ5 Q15: its painter draws no letters), but what hangs (layer mount) never does.
 const def = (name, o) =>
   item({
     group: 'pantry',
     ground: 'floor',
     label: 'pantry.item',
     movable: true,
+    flip: o.layer === 'mount' ? 'none' : 'mirror',
     ...o,
     id: 'pantry.' + name,
     asset: 'pantry.' + name,
@@ -247,7 +249,8 @@ export const PANTRY_DEFS = [
     },
     { id: 'fridge', max: 3, height: 42, asset: 'office.fridge' },
     { id: 'cooler', max: 3, height: 36, asset: 'office.cooler' },
-    { id: 'vending', max: 2, height: 46, asset: 'office.vending' },
+    // (its front says SNACK: never a mirror image, Q15)
+    { id: 'vending', max: 2, height: 46, flip: 'none', asset: 'office.vending' },
     // the round pantry table and its four stools: two things stand on its top, round its middle
     {
       id: 'table.pantry',
@@ -284,6 +287,6 @@ export const PANTRY_DEFS = [
       ],
       asset: 'pantry.dining-table',
     },
-  ].map(o => item({ group: 'pantry', ground: 'floor', label: 'pantry.item', movable: true, ...o })),
+  ].map(o => item({ group: 'pantry', ground: 'floor', label: 'pantry.item', movable: true, flip: 'mirror', ...o })),
 ];
 Catalog.register(PANTRY_DEFS);

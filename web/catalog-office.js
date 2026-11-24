@@ -10,6 +10,7 @@ export const OFFICE_DEFS = [
   // a workstation: the desk on the back row, its chair on the front row (kept free), one seat and the monitor's light
   office({
     id: 'desk',
+    flip: 'mirror',
     max: 32,
     maxBy: { s: 16, l: 38 },
     movable: true,
@@ -122,6 +123,7 @@ export const OFFICE_DEFS = [
   // the books and the trophy today, one slot each
   office({
     id: 'bookshelf',
+    flip: 'mirror',
     max: 8,
     movable: true,
     size: [2, 1],
@@ -175,6 +177,7 @@ export const OFFICE_DEFS = [
   // the striped rug: 3 x 2 tiles flat on the floor, walked over
   office({
     id: 'rug',
+    flip: 'mirror',
     max: 6,
     movable: true,
     size: [3, 2],
@@ -188,6 +191,7 @@ export const OFFICE_DEFS = [
   // a desk lamp on a desk or a table: after dark its shade (z 14 over its host) lights a 32 px pool
   office({
     id: 'lamp.desk',
+    flip: 'mirror',
     max: 20,
     maxBy: { s: 10, l: 24 },
     movable: true,

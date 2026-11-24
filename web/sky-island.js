@@ -97,7 +97,8 @@ export function renderIsland(island, frame, k, env) {
       depth ? snowTile(S, C(grass), x, y, depth) : C(grass, 0.85),
     );
     if (!has(x, y + 1)) shoreFace(lp, P, C, x, y, 'y', IslandScenery.fallAt(falls, x, y));
-    if (!has(x + 1, y)) shoreFace(lp, P, C, x, y, 'x');
+    // (a flipped falls pours over the +x side: GĐ5 Q16)
+    if (!has(x + 1, y)) shoreFace(lp, P, C, x, y, 'x', IslandScenery.fallAt(falls, x, y, 1));
   }
   // snow that lies: over the lawn and hanging over the edge (the water and the mountain are painted over it)
   if (depth) {
@@ -224,10 +225,12 @@ export function renderProps(island, frame, k, env) {
     out[out.length - 1].pav = i;
   });
   island.lamps.forEach((l, i) => add(l.x, l.y, l.x + l.y + 1, [9, 25, 8, 3], pt => drawLamp(pt, P, C, island, l), i));
-  // the rest corner's bench (none on an island without a bench)
-  if (rest.bench)
-    add(rest.bench.x, rest.bench.y, rest.bench.x + rest.bench.y + 1, [13, 15, 13, 8], pt =>
-      drawBench(pt, P, C, rest.bench),
+  // the rest corner's bench (none on an island without a bench); flipped (f), its mirror image round its cell's column
+  // in its own image (its box is as wide either side: GĐ5 Q15)
+  const b = rest.bench;
+  if (b)
+    add(b.x, b.y, b.x + b.y + 1, [13, 15, 13, 8], (pt, g) =>
+      b.f ? ItemPaint.mirror(g, P(b.x, b.y, 0)[0], () => drawBench(pt, P, C, b)) : drawBench(pt, P, C, b),
     );
   // Every bush and tree wears the look's variant of its label (env.look, web/theme.js), drawn by its painter
   // (web/paint.js): under the Christmas event holly and firs, the firs lightly snowed (they bring their own snow).

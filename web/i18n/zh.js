@@ -1276,7 +1276,7 @@ export default {
 "rules.fit.shadow.landing":"山会挡住大家上岛的登岛处：请换个地方放",
 "rules.fit.dock":"这里是大家上岛的码头：请让这一格空着",
 "rules.lake.spill":"湖水在这里流进大海：在湖边放一道瀑布",
-"rules.lake.spill.east":"湖水在东边流进大海，那里放不了瀑布：把湖移到岛内，或移到南岸",
+"rules.lake.spill.east":"湖水在东边流进大海：在那边放一道瀑布，再按 R（翻转）让它向右流",
 "rules.falls.shore":"瀑布要放在岛边湖面的水上",
 "rules.pavilion.stones":"独柱寺四周要是湖水，还要有一排踏石通到岸边",
 "rules.pavilion.one":"这个湖已经有独柱寺了",
