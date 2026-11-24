@@ -250,6 +250,8 @@ mixin(
     buildSet(s) {
       const was = this.edit;
       this.edit = s;
+      // no drag left (dropped, Esc, a cancel, undo): none is the keyboard's (web/office-build-input.js)
+      if (!s.drag) this.buildKeyDrag = false;
       if (s.closed === 'cancel') return this.buildEnd('cancel');
       if (!was || s.built !== was.built) {
         const L = s.built.legacy;
