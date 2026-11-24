@@ -433,6 +433,7 @@ mixin(
           !wp && !building && this.renderOthersPanel({ others, s, selData }),
           !wp && !building && this.renderDetailPanel({ others, s, selData }),
           !wp && EditUi.button(this),
+          !wp && EditUi.hint(this),
           !wp && EditPanel.panel(this),
           !wp && EditUi.dialog(this),
           !wp && EditUi.note(this),

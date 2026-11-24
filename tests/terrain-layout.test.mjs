@@ -24,8 +24,9 @@ const { SceneryStamp } = loadWeb('scenery-stamp')
 
 // as the page shows it (the user's own), with and without the Christmas event, and as a document of the default's
 const OPTS = [{ own: true }, { own: true, events: ['christmas'] }, {}, { events: ['christmas'] }]
-const left = opts =>
-  !opts.own && opts.events
+// (the default's event pieces left out at Christmas: on the medium island only, GĐ4b D9 adds none on 's' or 'l')
+const left = (opts, size = 'm') =>
+  !opts.own && opts.events && size === 'm'
     ? [
         ['event.blocked', 'xmas-tree'],
         ['event.blocked', 'church'],
@@ -88,7 +89,7 @@ for (const [z, want] of Object.entries(SIZES)) {
         out = LayoutRules.check(doc, built, { before: r })
       assert.deepEqual(
         built.issues.map(i => [i.code, i.id]),
-        left(opts),
+        left(opts, z),
         JSON.stringify(opts),
       )
       assert.deepEqual(built.draw.issues, [], JSON.stringify(opts))

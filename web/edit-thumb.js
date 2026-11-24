@@ -102,9 +102,12 @@ function boxOf(def, f) {
   return [-d * 16 - oh - 2, w * 16 + oh + 2, -Math.round(top * 1.2) - 6, (w + d) * 8 + 2];
 }
 // A sliver of a piece (D12: the glass ledges, half a px thick, nearly invisible at the card's scale): drawn about
-// twice as large (2x the footprint box's scale; its ends may pass the card's) about the box round its art alone
-// (along its wall, mountSide, at the height it hangs), on a dark card.
+// three times as large (THIN_K x the footprint box's scale; its ends may pass the card's) about the box round its art
+// alone (along its wall, mountSide, at the height it hangs), on a dark card, painted THIN_COATS times over so the
+// faint glass (30% alpha) reads (GĐ4b D13).
 const THIN = new Set(['wall.ledges']),
+  THIN_K = 3,
+  THIN_COATS = 3,
   THIN_BG = '#141a26',
   THIN_NUDGE = Object.freeze([1 / 32, 1 / 32]);
 const thinBase = def => {
@@ -150,7 +153,7 @@ function paint(host, def, s, c, k) {
     thin = THIN.has(def.id),
     [x0, x1, y0, y1] = thin ? tightOf(def) : boxOf(def, false),
     fit = Math.min(W / (x1 - x0), H / (y1 - y0)),
-    sc = (thin ? 2 * thinBase(def) : Math.min(fit, 2)) * k,
+    sc = (thin ? THIN_K * thinBase(def) : Math.min(fit, 2)) * k,
     dx = (W * k - (x1 - x0) * sc) / 2,
     dy = (H * k - (y1 - y0) * sc) / 2;
   ctx.imageSmoothingEnabled = false;
@@ -165,7 +168,7 @@ function paint(host, def, s, c, k) {
   G.df = 1;
   G.look = host.look;
   G.cold = false;
-  p.draw(G, host);
+  for (let n = thin ? THIN_COATS : 1; n > 0; n--) p.draw(G, host);
   return cv.toDataURL();
 }
 

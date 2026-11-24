@@ -7,8 +7,10 @@
 // the draw order would close a ring.
 //   BuildEvent.PIECES   the event's pieces' definitions: in a default reserved by name (EventLogic.TREE_CELLS, the
 //                       church's walkOff), not by their masks; and what SceneLayout.stands asks about
-//   BuildEvent.adds(docs, on)  the items the events on place themselves in the default (LayoutDefault.eventItems),
-//                       after the document's items `docs` ({ id, d }): those of a definition the document already has
+//   BuildEvent.adds(docs, on, size)  the items the events on place themselves in the default
+//                       (LayoutDefault.eventItems), on the medium island only (their spots are the medium's: none
+//                       on 's' or 'l', GĐ4b D9); after the document's items `docs` ({ id, d }): those of a
+//                       definition the document already has
 //                       left out (a user's church wins over the default's); one whose id the document gives an item
 //                       of another definition is added under a fresh id (its id with .2, .3, ...), so byId keeps
 //                       both (LayoutBuild.eventAdds; scene-layout.js adds them so too, for a scene from elsewhere)
@@ -19,7 +21,7 @@
 //                       cell of a run of path tiles, or a cell of another item's box (one on an edge aside)
 //   BuildEvent.gift(items, hidden, own, layout)  EventIdle's spot beside the big tree: its definition's 'gift' spot at
 //                       the tree's item (standing, or kept hidden, so the spots stay the same whichever way the event
-//                       turns; with none, in a default the default's own while it has room), else null
+//                       turns; with none, in a medium default the default's own while it has room), else null
 //                       (C10: no longer EventLogic.TREE_AT)
 //   BuildEvent.lawn(items, own)  { tree, walk, church }: in a default the big tree's cells and the church's walkOff,
 //                       which the build takes off the lawn by name; church the church's item standing (any document),
@@ -67,7 +69,8 @@ function blocked(layout, it, def) {
   return false;
 }
 
-function adds(docs, on) {
+function adds(docs, on, size = 'm') {
+  if (size !== 'm') return [];
   const ds = new Set(docs.map(it => it.d)),
     ids = new Set(docs.map(it => it.id)),
     out = [];
@@ -97,7 +100,7 @@ function gift(items, hidden, own, layout) {
   const def = Catalog.get(TREE),
     p = items.find(q => q.def.id === TREE);
   let it = p ? p.it : hidden.find(h => h.d === TREE);
-  if (!it && !own) {
+  if (!it && !own && (layout.size || 'm') === 'm') {
     const d = LayoutDefault.eventItems(def.event).find(e => e.d === TREE);
     it = d && !blocked(layout, d, def) ? d : null;
   }

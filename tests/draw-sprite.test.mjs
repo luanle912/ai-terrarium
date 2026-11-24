@@ -229,15 +229,15 @@ const frameCalls = sprites =>
   });
 // (f): 120 frames of town('l') drawn after 42 steps, agents walking (or none); t: the picture's time standing still
 // (fixed) or going on. What draw() drew again, by why.
-const steadyRun = (agents, fixed) =>
+const steadyRun = (agents, fixed, at = '2026-07-20T12:00:00') =>
   new Promise((resolve, reject) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { steady: { agents, fixed } } });
+    const w = new Worker(new URL(import.meta.url), { workerData: { steady: { agents, fixed, at } } });
     w.once('message', resolve);
     w.once('error', reject);
   });
 if (!isMainThread && workerData?.steady) {
   const { town } = await import('../tools/fixtures/town-layout.js');
-  const { agents, fixed } = workerData.steady;
+  const { agents, fixed, at } = workerData.steady;
   let DS, proto, out;
   const afterLoad = () => {
     const { LayoutBuild } = loadWeb('layout-build');
@@ -258,7 +258,7 @@ if (!isMainThread && workerData?.steady) {
       out.again = DS.STATS.redraws - before;
     }
   };
-  recordScene({ at: '2026-07-20T12:00:00', agents, seed: 1, sleigh: false }, { afterLoad, each, steps: 162 });
+  recordScene({ at, agents, seed: 1, sleigh: false }, { afterLoad, each, steps: 162 });
   parentPort.postMessage(out);
 }
 if (!isMainThread && workerData?.spritesFrame !== undefined) {
@@ -298,6 +298,13 @@ test("(f) town('l'): 120 frames in a row draw an image again only when its pictu
     if (!agents) assert.ok(going.redraws <= 12, JSON.stringify(going));
     if (!agents) assert.equal(going.again, 0, JSON.stringify(going));
   }
+  // (GĐ4b Task 10, Task 9 m1) at night too, Christmas: the stars and the lit windows (the panes' live states) are
+  // drawn over the still picture, never as images again
+  const night = await steadyRun(0, false, '2026-12-21T21:00:00');
+  t.diagnostic(`0 agents, 21 Dec 21:00, time going: ${JSON.stringify(night)}`);
+  assert.equal(night.inh + night.k, 0, JSON.stringify(night));
+  assert.ok(night.redraws <= 12, JSON.stringify(night));
+  assert.equal(night.again, 0, JSON.stringify(night));
 });
 
 test('(f) a Built not drawn for KEEP frames has its images let go', () => {

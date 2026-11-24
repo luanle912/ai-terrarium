@@ -329,9 +329,10 @@ function sceneryRoom(doc, d) {
     }
   return null
 }
+// (on the "Lakes & mountains" tab: the scenery's counters show there only, GĐ4b Task 10)
 const panelOf = s => {
   const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
-    buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
+    buildSay() {}, buildAnswer() {}, buildKeysShow() {}, buildTab: 'scenery' }
   const all = []
   const walk = n => {
     if (!n || typeof n !== 'object') return

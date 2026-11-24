@@ -404,6 +404,29 @@ test('the lock: A drafts, B without take 409 { editor: A }; B takes; A refused; 
   assert.deepEqual(s.dropDraft('A'), { ok: true }, 'no draft: nothing to drop')
 })
 
+// GĐ4b Task 10 (Task 3 carry): a draft refused (422) still holds the tab's lock (it is still building): its draft as it
+// last landed, at now; another tab's refused draft renews nothing; nor does one with no draft of its own
+test('a refused draft (422) holds the lock again: B is refused 60 s after A\'s last good save', async () => {
+  let t = 1_000_000
+  const dir = tmpDir()
+  const s = await createLayoutStore(dir, { now: () => t })
+  assert.deepEqual(await s.putDraft(D, { tab: 'A', baseRev: 0 }), { ok: true, at: t })
+  t += 50_000
+  assert.equal((await s.putDraft(twoDesks(), { tab: 'A', baseRev: 0 })).status, 422)
+  assert.deepEqual(s.draft(), { layout: D, baseRev: 0, editor: 'A', at: t }, 'the good draft kept, its lock renewed')
+  t += 30_000 // 80 s after the good save, 30 s after the refused one
+  assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 }), { ok: false, status: 409, editor: 'A',
+    at: t - 30_000 })
+  // B's refused draft renews nothing of A's
+  assert.equal((await s.putDraft(twoDesks(), { tab: 'B', baseRev: 0, take: true })).status, 422)
+  assert.equal(s.draft().editor, 'A')
+  assert.equal(s.draft().at, t - 30_000)
+  // a tab with no draft of its own: none made by a refusal
+  assert.deepEqual(s.dropDraft('A'), { ok: true })
+  assert.equal((await s.putDraft(twoDesks(), { tab: 'A', baseRev: 0 })).status, 422)
+  assert.equal(s.draft(), null)
+})
+
 test('a take only wins over the lock it saw: a third tab taking meanwhile is not overwritten', async () => {
   let release
   const gate = new Promise(r => (release = r))

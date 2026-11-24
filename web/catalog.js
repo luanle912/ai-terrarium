@@ -241,6 +241,8 @@ function defProblems(d) {
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
+  // an event's piece moves as any other (GĐ4b D15: the rules hold no fixed cell for one)
+  if (d.event && !d.movable) out.push(`${at}: an event's piece must be movable`);
   out.push(...maxByProblems(d, at));
   // a hung piece says how high it hangs on its wall: [z0, z1] px up from the floor
   const m = d.mount;

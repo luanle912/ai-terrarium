@@ -46,7 +46,7 @@ const median = f => {
 
 test('every code has its class: reject, pending or warn', () => {
   const want = {
-    reject: ['fit.island', 'fit.frame', 'fit.ground', 'fit.overlap', 'fit.edge', 'fit.surface', 'event.fixed'],
+    reject: ['fit.island', 'fit.frame', 'fit.ground', 'fit.overlap', 'fit.edge', 'fit.surface', 'event.twice'],
     pending: ['reach.lost', 'build.failed', 'order.cycle'],
     warn: ['warn.unreached', 'warn.noDesk', 'warn.eventHidden', 'warn.bears'],
   };
@@ -56,6 +56,8 @@ test('every code has its class: reject, pending or warn', () => {
   for (const k of Object.keys(LayoutRules.ENTRIES)) assert.equal(LayoutRules.RULES['limit.' + k], 'reject', k);
   for (const [code, cls] of Object.entries(LayoutRules.RULES))
     assert.ok(['reject', 'pending', 'warn'].includes(cls), code);
+  // GĐ4b D15: event.fixed retired (every event's piece is movable: Catalog.problems says so of one that is not)
+  assert.equal(Object.hasOwn(LayoutRules.RULES, 'event.fixed'), false);
 });
 
 test('the default and heavy() hold nothing to reject or mend, the event on or off', () => {
@@ -372,21 +374,16 @@ test("event.fixed and event.twice: a movable event's piece anywhere, one of each
   assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: tree.x, y: tree.y })), []);
 });
 
-// The rule still holds an event's piece that is not movable to its fixed cell: the big tree as it was before GĐ3
-// Task 12 (its definition with movable: false, the catalogue put back after)
-test("event.fixed: an event's piece that does not move stays on its fixed cell, unflipped", () => {
+// GĐ4b D15: no rule holds an event's piece to a fixed cell any more; an event's definition that is not movable is the
+// catalogue's problem (Catalog.problems), so the rules never meet one (the catalogue put back after)
+test("event.fixed retired: an event's definition that does not move is a catalogue problem", () => {
   const tree = LayoutDefault.eventItems('christmas').find(it => it.d === 'event.big-tree');
+  assert.deepEqual(Catalog.problems(), [], 'the real catalogue: every event piece movable');
   resetCatalogForTest();
   Catalog.register(LOADED.defs.map(d => (d.id === tree.d ? { ...d, movable: false } : d)));
   Catalog.registerCover(LOADED.cover);
   try {
-    assert.equal(Catalog.get(tree.d).movable, false);
-    const moved = with_(D, { ...tree, x: 14, y: 6 });
-    assert.ok(codes(check(moved, { own: true })).includes('event.fixed'), 'kept hidden, moved');
-    assert.ok(codes(check(moved, { own: true, events: ['christmas'] })).includes('event.fixed'), 'standing, moved');
-    assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: 14, y: 6 })), ['event.fixed']);
-    assert.deepEqual(codes(LayoutRules.fits(DB, { d: tree.d, x: tree.x, y: tree.y })), []);
-    assert.ok(!codes(check(with_(D, { ...tree }), { own: true })).includes('event.fixed'), 'on its own cell');
+    assert.deepEqual(Catalog.problems(), [`${tree.d}: an event's piece must be movable`]);
   } finally {
     restoreCatalog();
   }

@@ -238,6 +238,8 @@ test('the switches: one command, one build each; ducks, fish, duckweed off on th
   assert.deepEqual(all, { ducks: A.ducks + Bl.ducks, fish: A.fish + Bl.fish, weed: A.weed + Bl.weed })
   assert.ok(A.ducks && A.fish && A.weed && Bl.ducks, JSON.stringify([A, Bl]))
   let n = c.n, past = s.past.length, land = s.built.rev.land
+  const art = s.built.rev.art
+  assert.ok(art !== undefined)
   const flip = (st, k) => {
     const o = EditProps.model(st).lake.o
     return reduce(st, { type: 'prop', id: 'a', patch: { o: { ...o, [k]: !o[k] } } })
@@ -256,6 +258,9 @@ test('the switches: one command, one build each; ducks, fish, duckweed off on th
   assert.equal(IslandLakeLife.ducks(I, 2, 1, false, false), IslandLakeLife.ducks(I, 3, 1, false, false))
   s = flip(flip(s, 'fish'), 'weed')
   assert.deepEqual(life(s.built.island), { ducks: Bl.ducks, fish: Bl.fish, weed: Bl.weed })
+  // (Task 10 carry: ducks, fish and duckweed are drawn every frame: the island's image, keyed by rev.art, is kept)
+  assert.notEqual(s.built.rev.land, land, 'the land made again (its life lists)')
+  assert.equal(s.built.rev.art, art, 'the art the same: no bake for ducks, fish, duckweed')
   // lotus off: the land made again (its bake, once), no lotus pad drawn on lake a
   const lotusOn = s.built.island.lakes[0].lotus.length
   assert.ok(lotusOn > 0)
@@ -270,6 +275,7 @@ test('the switches: one command, one build each; ducks, fish, duckweed off on th
   s = flip(s, 'lotus')
   assert.equal(c.n - n, 1)
   assert.notEqual(s.built.rev.land, land, 'the land is new: the bake drawn again once')
+  assert.notEqual(s.built.rev.art, art, 'lotus is in the image: its art new')
   assert.equal(s.built.island.lakes[0].lotus.length, 0, 'no lotus on lake a')
   assert.ok(s.built.island.lakes[1].lotus.length > 0, 'lake b keeps its own')
   assert.ok(pads(s.built.island) < with_, 'lake a\'s lotus pads not drawn')

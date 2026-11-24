@@ -14,9 +14,11 @@
 // the document puts it, and its dogs keep off its roamOff.
 //   hidden  [{ id, d, cells, x, y, f }]: the document's event items whose event is off: not built, blocking nothing,
 //           their cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
-//   rev     { all, land, shell, items, nav }: the build's numbers, by part: land stays the same from build to build
-//           while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s, a and o) do, so a
-//           bake of the land (web/sky-render.js) keyed by it can be kept; shell likewise while the floors, the paths
+//   rev     { all, land, art, shell, items, nav }: the build's numbers, by part: land stays the same from build to
+//           build while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s, a and o)
+//           do; art likewise, but of a lake's options o only lotus (what the island's image draws: the ducks, the fish
+//           and the duckweed are drawn every frame, GĐ4b Task 10), so the island's image (web/office-draw.js
+//           imageKey) keyed by it is kept when they are switched; shell likewise while the floors, the paths
 //           and the cover do (BuildShell.key: what of the shell goes into the island's bake; the walls and what hangs
 //           on them are nodes, not baked); every other part, and all, is new on every build.
 //           LayoutBuild.revOf(scene) is rev.all of the build whose legacy view (or Built) the scene is; any other
@@ -91,6 +93,8 @@ const TW = 16,
 let REV = 0;
 // the land's number by what it is made from (landKey): one per size and scenery
 const LANDS = new Map();
+// the same of the land's art (landKey with art: rev.art)
+const ARTS = new Map();
 // the shell's number by what of it goes into the island's bake (BuildShell.key): one per floors, paths and cover, the
 // last SHELLS_KEPT kept (a key dropped and seen again gets a new number: a bake keyed by it is only made again)
 const SHELLS = new Map(),
@@ -109,15 +113,16 @@ function revOf(scene) {
   return r.all;
 }
 // the land's key (BuildLand.LAND_DEFS: the scenery, the pavilions, the fishing chairs; their place, flip, shape tile
-// s, options o and hide), so the land and its scenery are built again only when one of them changes
-const landKey = (size, items) =>
+// s, options o and hide), so the land and its scenery are built again only when one of them changes; with art, of o
+// only lotus (the art's key, rev.art: what the island's image draws)
+const landKey = (size, items, art = false) =>
   size +
   items
     .filter(p => BuildLand.LAND_DEFS.has(p.def.id))
     .map(({ it, def }) => {
       const s = it.s ? it.s[0] + ',' + it.s[1] : '',
         a = it.a ? it.a[0] + ',' + it.a[1] : '',
-        o = it.o ? JSON.stringify(it.o) : '';
+        o = !it.o ? '' : art ? (it.o.lotus === false ? 'nolotus' : '') : JSON.stringify(it.o);
       return `|${def.id}@${it.x},${it.y},${it.f || 0},${s},${a},${o},${it.hide ? 1 : 0}`;
     })
     .join('');
@@ -174,14 +179,15 @@ function todayOrder(W) {
 }
 
 // The document's items with their definitions, then (the default only, not own) the items the events on place
-// themselves (BuildEvent.adds) where they have room (BuildEvent.fit): the default document never holds them, an event
-// is an input of the build. An item of an event stands only while that event is on; one the document holds while its
-// event is off goes to `hidden`.
+// themselves (BuildEvent.adds: on the medium island only) where they have room (BuildEvent.fit): the default document
+// never holds them, an event is an input of the build. An item of an event stands only while that event is on; one
+// the document holds while its event is off goes to `hidden`.
 const placeOf = ({ x, y, f }) => ({ x, y, f: f || 0 });
 function place(layout, on, issues, own, hidden) {
   const out = [];
   let ids = null;
-  for (let it of [...layout.items, ...(own ? [] : BuildEvent.fit(layout, BuildEvent.adds(layout.items, on), issues))]) {
+  const adds = own ? [] : BuildEvent.fit(layout, BuildEvent.adds(layout.items, on, layout.size), issues);
+  for (let it of [...layout.items, ...adds]) {
     const def = Catalog.get(it.d);
     if (!def) {
       issues.push({ code: 'item.def', id: it.id, why: `no catalogue definition ${it.d}` });
@@ -225,6 +231,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const items = place(layout, on, issues, own, hidden);
   const frame = LayoutFrame.of(layout.size),
     lk = landKey(layout.size, items),
+    ak = landKey(layout.size, items, true),
     same = prev && prev.rev && LANDS.has(lk) && LANDS.get(lk) === prev.rev.land;
   // The land's own places (the bench, the smoking corner's, the restroom's) stand in for a missing item only in the
   // default on the medium island, the land drawn round today's office: the small and large islands have none (GĐ4a,
@@ -355,6 +362,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     sk = BuildShell.key(layout);
   let offLand = null;
   if (!LANDS.has(lk)) LANDS.set(lk, rev);
+  if (!ARTS.has(ak)) ARTS.set(ak, rev);
   // the last few shells only (an editor session makes one per floor edit): a key used again moves to the newest
   const shellRev = SHELLS.has(sk) ? SHELLS.get(sk) : rev;
   SHELLS.delete(sk);
@@ -399,7 +407,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
   Object.defineProperty(legacy, 'critters', { value: critters });
   Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
-  const revs = { all: rev, land: LANDS.get(lk), shell: shellRev, items: rev, nav: rev };
+  const revs = { all: rev, land: LANDS.get(lk), art: ARTS.get(ak), shell: shellRev, items: rev, nav: rev };
   REVS.set(legacy, revs);
   const built = {
     rev: revs,

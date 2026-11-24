@@ -195,9 +195,10 @@ if (isMainThread) {
     const gs = EditInventory.groups({ doc: s.draft, events: [] })
     const tab = gs.find(g => g.id === 'scenery')
     // (the falls since GĐ4b Task 5: tests/falls-item.test.mjs; the fishing chair and the pavilion since Task 6:
-    // tests/lake-pieces.test.mjs; the small lake and mountain since Task 7, each after its large one)
+    // tests/lake-pieces.test.mjs; the small lake and mountain since Task 7, each after its large one; Task 10: in Q14's
+    // order, the pavilion before the fishing chair)
     assert.deepEqual(tab.items.map(c => c.def.id), ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l',
-      'scenery.mountain.s', 'scenery.falls', 'fishing-chair', 'pavilion'])
+      'scenery.mountain.s', 'scenery.falls', 'pavilion', 'fishing-chair'])
     assert.ok(tab.items.every(c => c.note && !c.off))
     s = reduce(s, { type: 'pick', d: 'scenery.lake.l' }, { type: 'move', tile: tile(14, 2) })
     assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)

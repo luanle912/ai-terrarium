@@ -7,8 +7,8 @@
 //                     piece (the espresso machine, a desk lamp) stands in a slot of a host, never on a cell: on [host]
 //                     an item whose definition has a surface (not itself on another), slot one of its slots no piece
 //                     holds (left out: the first free one); no host -> top.host, no free slot -> top.full. LayoutBuild
-//                     stands it there (on + slot, no x, y: web/layout-slots.js). An event's piece only on its fixed
-//                     cell (LayoutDefault.eventItems) unless it is movable (the big tree: GĐ3 Task 12).
+//                     stands it there (on + slot, no x, y: web/layout-slots.js). An event's piece goes anywhere (every
+//                     one is movable: Catalog.problems, GĐ4b D15).
 //   riders(doc, id)               [ids]: what stands on the lake id and goes with it (GĐ4b Q6): the pavilions whose
 //                     pillar is on its water, the falls on its water, and the fishing chairs whose +x cell (the side
 //                     they face) is its water and which touch no other lake's water; [] for anything not a lake
@@ -78,22 +78,22 @@ function itemOf(doc, ix, id) {
   return doc.items[i];
 }
 
-// The definition of d, if the editor may place (or remove) it at all: an event's piece passes (addItem checks its
-// place). A hung piece or a door is put up on an edge (addItem with at: LayoutOpsShell.addMount, addDoor).
+// The definition of d, if the editor may place (or remove) it at all (an event's piece is movable as any other:
+// Catalog.problems, GĐ4b D15). A hung piece or a door is put up on an edge (addItem with at:
+// LayoutOpsShell.addMount, addDoor).
 function placeDef(d) {
   const def = Catalog.get(d);
   if (!def) refuse('def.unknown', `no definition ${d}`);
-  if (!Catalog.placeable(def) || (!def.movable && !def.event)) refuse('def.fixed', `${d} is not movable`);
+  if (!Catalog.placeable(def) || !def.movable) refuse('def.fixed', `${d} is not movable`);
   return def;
 }
-// An item the editor may remove: movable (a door, a hung piece, a wall piece on a cell) or an event's.
+// An item the editor may remove: movable (a door, a hung piece, a wall piece on a cell, an event's piece).
 const removable = it => placeDef(it.d);
-// An item the editor may move by cells, flip, copy or restyle: placeable, movable (an event's piece only when its
-// definition says so: the big tree, GĐ3 Task 12), on no edge (one on an edge moves along the walls: moveMount).
+// An item the editor may move by cells, flip, copy or restyle: placeable, movable, on no edge (one on an edge moves
+// along the walls: moveMount).
 function editDef(it) {
   const def = placeDef(it.d);
   if (it.at) refuse('value', `${it.id} hangs on edge ${it.at}: it moves by moveMount`);
-  if (def.event && !def.movable) refuse('event.fixed', `${it.id} is ${it.d}`);
   return def;
 }
 
@@ -205,11 +205,6 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
   if (!Number.isInteger(x) || !Number.isInteger(y)) refuse('value', `${x},${y} is not a cell`);
   if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
-  if (def.event && !def.movable) {
-    const fixed = LayoutDefault.eventItems(def.event).find(e => e.d === d);
-    if (!fixed || fixed.x !== x || fixed.y !== y || (fixed.f || 0) !== f)
-      refuse('event.fixed', fixed ? `${d} stands at ${fixed.x},${fixed.y}` : `${d} has no fixed cell`);
-  }
   overMax(doc, [d]);
   Object.assign(it, { x, y });
   if (flipOf(def, f)) it.f = 1;
@@ -407,13 +402,14 @@ function options(it, o) {
   for (const k of LAKE_O) if (o[k] === false) out[k] = false;
   return Object.keys(out).length ? out : null;
 }
+const SET_KEYS = ['f', 'c', 's', 'o'];
 function setItem(doc, id, patch = {}) {
   const ix = index(doc),
     it = itemOf(doc, ix, id),
     def = editDef(it);
-  const bad = Object.keys(patch).filter(k => !['f', 'c', 's', 'o'].includes(k));
+  const bad = Object.keys(patch).filter(k => !SET_KEYS.includes(k));
   if (bad.length) refuse('patch.key', `setItem cannot set ${bad.join(', ')}`);
-  const next = shown({ ...it });
+  let next = { ...it };
   if (patch.o !== undefined) {
     const o = patch.o === null ? null : options(it, patch.o);
     if (o) next.o = o;
@@ -428,6 +424,9 @@ function setItem(doc, id, patch = {}) {
       refuse('value', `s ${JSON.stringify(patch.s)} is not a cell within ±${CELL}`);
     next.s = patch.s.slice();
   }
+  // a patch that changes nothing leaves the item as it was (its hide too: GĐ4b Task 10); a real change shows it (Q8)
+  if (SET_KEYS.every(k => JSON.stringify(next[k]) === JSON.stringify(it[k]))) return doc;
+  next = shown(next);
   const items = doc.items.slice();
   items[ix.get(id)] = next;
   return { ...doc, items };

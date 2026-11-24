@@ -32,6 +32,7 @@ import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
 import { EditOverlay } from './edit-overlay.js';
 import { EditPanel } from './edit-panel.js';
+import { EditUi } from './edit-ui.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
 import { LayoutRules } from './layout-rules.js';
@@ -195,13 +196,14 @@ mixin(
       const events = SceneLayout.events();
       let base = SceneLayout.doc();
       if (!draft && !SceneLayout.own() && events.length) {
-        const adds = LayoutBuild.eventAdds(base.items, events);
+        const adds = LayoutBuild.eventAdds(base.items, events, base.size);
         if (adds.length) base = { ...base, items: [...base.items, ...adds] };
       }
       this.buildFrom = currentScene();
       this.buildBuilt = SceneLayout.built();
       this.pendingSnap = null;
       this.building = true;
+      EditUi.hinted(this); // the one-time hint by the Build button: never again (Q15)
       this.buildGen = (this.buildGen || 0) + 1;
       this.buildIssues = null;
       this.buildNote = null;

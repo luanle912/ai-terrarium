@@ -7,10 +7,11 @@
 // delete, critters). React elements through h(); the state is the office's (host.edit).
 //   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
 //                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
-//                         shapes: [{ i, s }], shape, lake? }   fixed: an event's piece (it stays on its cell, no
-//                     restyle); cur the axis's colour index now (0: today's); shape the index of the shape shown (-1:
-//                     none); lake { o: { ducks, fish, weed, lotus } } when the item is a lake (GĐ4b Q10: its four
-//                     switches, each click one command: prop { id, patch: { o } })
+//                         shapes: [{ i, s }], shape, lake? }   fixed: a piece not movable (none selectable today:
+//                     every event's piece is movable, GĐ4b D15; no flip, no restyle); cur the axis's colour index
+//                     now (0: today's); shape the index of the shape shown (-1: none); lake { o: { ducks, fish,
+//                     weed, lotus } } when the item is a lake (GĐ4b Q10: its four switches, each click one
+//                     command: prop { id, patch: { o } })
 //   EditProps.animals(state) -> { dogs, bears, birds, needIgloo, max: { dogs, bears } }: the draft's animals, and
 //                     whether its build has no igloo (built.critters.why.bears 'need-igloo')
 //   EditProps.panel(host, { thumb })  the panel, or null (nothing selected: the building or zone panel when there
@@ -73,7 +74,6 @@ function model(s) {
   const it = its[0],
     def = Catalog.get(it.d);
   if (!def) return { kind: 'none' };
-  // (an event's piece moves only when its definition says so: the big tree, GĐ3 Task 12)
   const fixed = !def.movable,
     tiles = fixed ? null : tilesOf(def.id),
     [tx, ty] = it.s || [it.x, it.y];
@@ -300,7 +300,6 @@ function body(host, m, thumb) {
         h('strong', null, CatalogNames.name(def.id)),
       ),
     ];
-  if (m.fixed) out.push(h('div', { key: 'f', style: { fontSize: 10, color: '#ffd166' } }, tr('rules.event.fixed')));
   if (m.shapes.length)
     out.push(
       label(tr('build.props.style')),

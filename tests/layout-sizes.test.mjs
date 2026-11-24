@@ -124,6 +124,29 @@ test('build makes the small and large islands as themselves: their frame, no iss
   assert.ok(!m.issues.some(i => i.code === 'size'))
 })
 
+// GĐ4b D9: the event's pieces the default places itself (LayoutDefault.eventItems) stand on the medium island's spots;
+// a small or large island not the user's own gets none (no church, no big tree at the medium's cells), nor their gift
+// spot; the medium default still does
+test("build(blank('s' | 'l'), { events: ['christmas'], own: false }): no church or big tree at medium cells", () => {
+  const { BuildEvent } = loadWeb('build-event')
+  const ev = LayoutDefault.eventItems('christmas')
+  assert.ok(ev.length >= 2)
+  for (const z of SL)
+    for (const doc of [LayoutDefault.blank(z), oldBlank(z)]) {
+      const B = LayoutBuild.build(doc, { events: ['christmas'], own: false })
+      for (const e of ev)
+        assert.ok(!B.items.some(p => p.def.id === e.d || (p.it.x === e.x && p.it.y === e.y && p.def.event)), z + e.d)
+      assert.equal(B.items.length, LayoutBuild.build(doc, { events: [], own: false }).items.length, z)
+      assert.deepEqual(B.issues.filter(i => i.code === 'event.blocked'), [], z)
+      assert.ok(!B.spots.some(q => q.act === 'gift'), z + ' gift')
+      assert.deepEqual(LayoutBuild.eventAdds(doc.items, ['christmas'], z), [], z)
+      assert.deepEqual(BuildEvent.adds(doc.items, ['christmas'], z), [], z)
+    }
+  const m = LayoutBuild.build(LayoutDefault.make(), { events: ['christmas'], own: false })
+  for (const e of ev) assert.ok(m.items.some(p => p.def.id === e.d && p.it.x === e.x && p.it.y === e.y), 'm ' + e.d)
+  assert.equal(LayoutBuild.eventAdds(LayoutDefault.make().items, ['christmas']).length, ev.length, 'm by default')
+})
+
 // PO: a place people act at is there only once placed. A blank small or large island has no bench, restroom, smoking
 // corner or desk, so no spot of theirs (the land stands none in, as it does on the medium island's default); since
 // GĐ4b Task 3 no lake or fishing chair either, so no bathing or fishing; GĐ4a's blank island (its lake and fishing

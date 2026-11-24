@@ -26,7 +26,6 @@ const RULE_TEXT = {
   'stairs.side': () => tr('rules.stairs.side'),
   'stairs.edge': () => tr('rules.stairs.edge'),
   'limit.item': q => tr('rules.limit.item', { max: max(q) }),
-  'event.fixed': () => tr('rules.event.fixed'),
   'event.twice': () => tr('rules.event.twice'),
   'event.blocked': () => tr('rules.event.blocked'),
   // the inventory's own: an event's piece while its event is off
@@ -72,7 +71,6 @@ const RULE_TEXT = {
 const OP_TEXT = {
   'def.unknown': () => tr('ops.def.unknown'),
   'def.fixed': () => tr('ops.def.fixed'),
-  'event.fixed': () => tr('rules.event.fixed'),
   'item.unknown': () => tr('ops.item.unknown'),
   'top.host': () => tr('rules.fit.surface'),
   'top.full': () => tr('ops.top.full'),

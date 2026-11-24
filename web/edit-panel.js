@@ -95,8 +95,12 @@ const countsOf = doc => {
   if (!COUNTS.has(doc)) COUNTS.set(doc, LayoutRules.counts(doc));
   return COUNTS.get(doc);
 };
-// (GĐ4b Task 8: the scenery's groups too, by size: Lakes 3/3 in red at the medium island's cap)
-const SHOWN = ['total', 'desk', 'plant', 'lamp', 'lake', 'mountain', 'falls'];
+// (GĐ4b Task 8: the scenery's groups too, by size: Lakes 3/3 in red at the medium island's cap; Task 10: those only
+// while the inventory shows its "Lakes & mountains" tab, the panel kept compact)
+const SHOWN = ['total', 'desk', 'plant', 'lamp'],
+  SHOWN_SCENERY = [...SHOWN, 'lake', 'mountain', 'falls'];
+// whether the middle of the panel is the inventory on its scenery tab (main below: no selection, no floor/zone panel)
+const onScenery = (host, s) => host.buildTab === 'scenery' && !s.sel.length && s.tool !== 'floor' && s.tool !== 'zone';
 const RED = '#ff8b8f',
   ORANGE = '#f5a524',
   GOLD = '#ffd166';
@@ -144,10 +148,10 @@ function statusOf(host) {
   return [s.dirty ? tr('build.unsaved') : tr('build.draftSaved'), 'var(--muted)'];
 }
 // The island's counts against their limits: all items, desks, plants, lamps, lakes, mountains, falls.
-function counts(s) {
+function counts(host, s) {
   const n = countsOf(s.draft),
     L = Catalog.limitsOf(s.draft.size);
-  return SHOWN.map(k => {
+  return (onScenery(host, s) ? SHOWN_SCENERY : SHOWN).map(k => {
     const max = L[k],
       v = n[k] || 0;
     // over its cap (a document saved before its caps fell, GĐ4a Task 12): the tooltip says how many to take away
@@ -230,7 +234,11 @@ function status(host, s, open) {
     'div',
     { 'data-panel': 'status', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
     h('div', { role: 'status', style: { color: colour, fontSize: 11, minHeight: 14 } }, line),
-    h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 8, fontSize: 11 } }, counts(s)),
+    h(
+      'div',
+      { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 8, fontSize: 11 } },
+      counts(host, s),
+    ),
     open.length ? openList(host, open) : null,
   );
 }

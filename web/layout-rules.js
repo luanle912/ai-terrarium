@@ -51,8 +51,6 @@
 //                lists, limit.wallEdges the wall runs' edges all together (ENTRIES)
 //   limit.item   a definition's own max (Catalog.maxOf(def, size)), every item of it counted (hidden ones too);
 //                args { d, max }
-//   event.fixed  an event's piece only on its fixed cell (LayoutDefault.eventItems), unflipped, unless its definition
-//                is movable (the big tree, GĐ3 Task 12)
 //   event.twice  one piece of each event definition
 //   event.blocked (warn) an event's piece the build would place itself in a default (LayoutDefault.eventItems) left
 //                out, its spot taken (web/build-event.js)
@@ -110,7 +108,6 @@ const RULES = Object.freeze({
   'limit.paths': 'reject',
   'limit.cover': 'reject',
   'limit.zones': 'reject',
-  'event.fixed': 'reject',
   'event.twice': 'reject',
   'event.blocked': 'warn',
   'reach.cut': 'reject',
@@ -311,14 +308,6 @@ function countsOf(items) {
   return n;
 }
 
-// The event's fixed place of definition d: its item in LayoutDefault.eventItems, null for no event's piece or a
-// movable one.
-function fixedOf(d) {
-  const def = Catalog.get(d);
-  if (!def || !def.event || def.movable) return null;
-  return LayoutDefault.eventItems(def.event).find(e => e.d === d) || null;
-}
-
 // The slot a piece on a counter holds: its own, else the host's slot nearest where it stands (web/layout-slots.js).
 const slotOf = (it, host) => LayoutSlots.slotOf(it, host.it, host.def);
 // host id -> Map(slot -> [the pieces' ids in build order])
@@ -353,11 +342,6 @@ function boxOf(frame, x, y, fw, fh, z, height) {
 // earlier in the build's order, so each pair is met once; fits: any but the item's own). Pushes to out.
 function place(built, c, it, def, before, other, out, ghost = false) {
   const id = it.id ?? null;
-  if (def.event) {
-    const fx = fixedOf(def.id);
-    if (fx && (it.x !== fx.x || it.y !== fx.y || (it.f || 0) !== (fx.f || 0)))
-      out.push(issue('event.fixed', id, [[fx.x, fx.y]], { x: fx.x, y: fx.y }));
-  }
   if (def.layer === 'top' || it.on) return surface(built, c, it, def, other, out);
   // the big scenery's own (web/layout-rules-scenery.js): a lake's, mountain's or falls' whole place (true), a
   // pavilion's, a fishing chair's and a ghost's in a mountain's shadow besides the rules below
@@ -514,14 +498,9 @@ function check(doc, built, { before = null } = {}) {
       out,
     ),
   );
-  // the hidden event pieces: their place only
+  // the hidden event pieces: said hidden (every event's piece is movable, Catalog.problems: no fixed cell to check)
   for (const hd of built.hidden) {
-    const it = doc.items.find(q => q.id === hd.id);
-    const def = Catalog.get(hd.d);
-    const fx = fixedOf(hd.d);
-    if (it && fx && (it.x !== fx.x || it.y !== fx.y || (it.f || 0) !== (fx.f || 0)))
-      out.push(issue('event.fixed', it.id, [[fx.x, fx.y]], { x: fx.x, y: fx.y }));
-    if (def)
+    if (Catalog.get(hd.d))
       out.push(
         issue(
           'warn.eventHidden',

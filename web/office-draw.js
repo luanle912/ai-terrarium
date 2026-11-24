@@ -30,9 +30,10 @@ const ISLAND_PARTS = Object.freeze([...OUTDOOR_LABELS, 'snowman.lawn', 'cane', '
 // On a holiday these few trees by the office turn into the holiday's tree; the rest keep the season's (a Set of
 // 'x,y', worked out once per scene: web/office-instances.js).
 const holidayTrees = holidayKeys;
-// What the island's image holds besides the light, the snow, the season and the look (once per Built): the land
-// (rev.land), the floors, paths and cover (rev.shell), the block it is laid round (the first building's box), the low
-// decor on the lawn (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
+// What the island's image holds besides the light, the snow, the season and the look (once per Built): the land's
+// art (rev.art: the land as rev.land, but a lake's ducks, fish and duckweed, drawn every frame, left out), the floors,
+// paths and cover (rev.shell), the block it is laid round (the first building's box), the low decor on the lawn
+// (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
 // the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks and
 // walls decide it), the raised faces as laid out (a wall at a face's start moves it) and the flights of stairs
 // (movable from GĐ3 Task 8). Any other wall or item moved bakes nothing again.
@@ -51,7 +52,7 @@ function imageKey(built) {
         .join('|'),
       faces = JSON.stringify(facesOf(built.shell, built.grid)),
       stairs = built.shell.stairs.map(s => `${s.side}${s.x},${s.y},${s.len}`).join('|');
-    k = `${built.rev.land}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
+    k = `${built.rev.art}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
     k += `|${stairs}`;
     KEYS.set(built, k);
   }
@@ -145,8 +146,9 @@ mixin(
         this.drawSleigh(ctx, cv === this.backCanvas, w, hh);
       }
       // The island bobs a few pixels; moving the wrapper (not a transform) keeps bubbles, clicks and layering intact.
+      // While building it holds still (GĐ4b Q16): the cell under the pointer is the same at the ghost and at the click.
       if (this.wrapEl) {
-        const top = env.reduced ? 0 : Math.round(Math.sin(t * 0.7) * 3);
+        const top = env.reduced || this.building ? 0 : Math.round(Math.sin(t * 0.7) * 3);
         if (this.wrapTop !== top) {
           this.wrapTop = top;
           this.wrapEl.style.top = top + 'px';
@@ -176,6 +178,8 @@ mixin(
         cam.z === 1 && !cam.tx && !cam.ty ? '' : 'translate(' + cam.tx + 'px,' + cam.ty + 'px) scale(' + cam.z + ')';
       w.style.setProperty('--cam-inv', String(1 / cam.z));
     }
+    // setCam keeps the very object given (this.cam = cam, no copy): a caller never writes into one once passed, and
+    // one reused (the edge-slide's two, taken in turn: web/office-build-pan.js) is never the one in use (GĐ4b D14).
     setCam(cam) {
       if (cam.z === this.cam.z && cam.tx === this.cam.tx && cam.ty === this.cam.ty) return;
       this.cam = cam;

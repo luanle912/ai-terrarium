@@ -23,7 +23,6 @@
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
 import { CatalogNames } from './catalog-names.js';
-import { LayoutDefault } from './layout-default.js';
 import { LayoutRules } from './layout-rules.js';
 import { SceneLayout } from './scene-layout.js';
 import { EditText } from './edit-text.js';
@@ -80,6 +79,15 @@ const CELL_W = 72,
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
 let byGroup = null;
+const SCENERY_ORDER = Object.freeze([
+  'scenery.lake.l',
+  'scenery.lake.s',
+  'scenery.mountain.l',
+  'scenery.mountain.s',
+  'scenery.falls',
+  'pavilion',
+  'fishing-chair',
+]);
 function defs() {
   if (byGroup) return byGroup;
   byGroup = new Map(GROUPS.map(g => [g, []]));
@@ -92,6 +100,9 @@ function defs() {
     const g = d.event ? 'event' : d.group;
     if (byGroup.has(g)) byGroup.get(g).push(d);
   }
+  // the "Lakes & mountains" tab in the plan's order (GĐ4b Q14); a scenery piece not listed goes after them
+  const rank = d => (SCENERY_ORDER.includes(d.id) ? SCENERY_ORDER.indexOf(d.id) : SCENERY_ORDER.length);
+  byGroup.get('scenery').sort((a, b) => rank(a) - rank(b));
   return byGroup;
 }
 
@@ -111,10 +122,12 @@ function groups({ doc, events = [] }) {
   if (memo.doc === doc && memo.events === events) return memo.out;
   const counts = LayoutRules.counts(doc),
     L = Catalog.limitsOf(doc.size),
-    per = new Map();
+    per = new Map(),
+    hid = new Map();
   let held = false;
   for (const it of doc.items) {
     per.set(it.d, (per.get(it.d) || 0) + 1);
+    if (it.hide) hid.set(it.d, (hid.get(it.d) || 0) + 1);
     if (!held && Catalog.get(it.d)?.event) held = true;
   }
   const out = [];
@@ -124,10 +137,13 @@ function groups({ doc, events = [] }) {
     const items = list.map(def => {
       const n = per.get(def.id) || 0,
         why = whyOff(def, n, counts, events, L, doc.size);
+      // the card counts what is drawn; a hidden one (the default's fishing chair, dashed in the builder, GĐ4b Q8)
+      // is said apart, as it still counts toward the max: "0/3 +1 hidden" (Task 10)
       return {
         def,
         group: id,
-        n,
+        n: n - (hid.get(def.id) || 0),
+        hidden: hid.get(def.id) || 0,
         max: Catalog.maxOf(def, doc.size),
         off: !!why,
         why,
@@ -141,11 +157,15 @@ function groups({ doc, events = [] }) {
 }
 
 // ---- the elements ----
-const count = c => tr('build.count', { n: String(c.n), max: String(c.max) });
+const count = c =>
+  c.hidden
+    ? tr('build.countHidden', { n: String(c.n), max: String(c.max), h: String(c.hidden) })
+    : tr('build.count', { n: String(c.n), max: String(c.max) });
 function cell(c, { thumb: pic, active, onPick }) {
   const name = CatalogNames.name(c.def.id),
     why = c.why ? EditText.issue(c.why) : null,
-    title = [name + ' · ' + count(c), why, c.note].filter(Boolean).join('\n'),
+    hidNote = c.hidden ? tr('build.hiddenNote', { h: String(c.hidden) }) : null,
+    title = [name + ' · ' + count(c), hidNote, why, c.note].filter(Boolean).join('\n'),
     url = pic(c.def),
     on = active === c.def.id;
   return h(
@@ -206,16 +226,10 @@ function grid(group, opts) {
 // (in the builder's panel's flow: four cells and their gaps wide)
 const ROW_W = COLS * CELL_W + (COLS - 1) * 4;
 const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: ROW_W };
-// A click: an event's piece that does not move straight onto its own cell; another piece (the big tree too, movable
-// since GĐ3 Task 12) taken up to place (again: put back).
+// A click: the piece taken up to place (again: put back). An event's piece too: every one is movable (GĐ4b D15).
 function pick(host, c) {
   const def = c.def,
     s = host.edit;
-  if (def.event && !def.movable) {
-    const at = LayoutDefault.eventItems(def.event).find(e => e.d === def.id);
-    if (at) host.buildDo({ type: 'add', d: def.id, x: at.x, y: at.y, f: at.f || 0 });
-    return;
-  }
   if (s.tool === 'place' && s.placing && s.placing.d === def.id) host.buildDo({ type: 'esc' });
   else host.buildDo({ type: 'pick', d: def.id });
 }

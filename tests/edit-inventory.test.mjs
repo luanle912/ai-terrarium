@@ -102,6 +102,43 @@ test('each item shows its count over its max: desk 16/32 on the default', () => 
   assert.ok(texts(el).includes('16/32'), texts(el).join(' | '))
 })
 
+// GĐ4b Task 10: the "Lakes & mountains" tab in Q14's order; a card counts what is drawn, the default's hidden fishing
+// chair said apart ("0/3 +1 hidden", its line in the title), as it still counts toward the max (the rules' limit.item)
+test('the scenery tab in Q14 order; the hidden fishing chair: 0/3 +1 hidden, not 1/3', () => {
+  const gs = EditInventory.groups({ doc: DEFAULT, events: [] })
+  assert.deepEqual(gs.find(g => g.id === 'scenery').items.map(c => c.def.id), ['scenery.lake.l', 'scenery.lake.s',
+    'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls', 'pavilion', 'fishing-chair'])
+  const chair = cellOf(gs, 'fishing-chair')
+  assert.ok(DEFAULT.items.some(it => it.d === 'fishing-chair' && it.hide))
+  assert.deepEqual([chair.n, chair.hidden, chair.max], [0, 1, 3])
+  const el = EditInventory.grid(gs.find(g => g.id === 'scenery'), { thumb: () => null, active: null })
+  const t = texts(el.kids.find(k => k.props['data-d'] === 'fishing-chair'))
+  assert.ok(t.includes('0/3 +1 hidden'), t.join(' | '))
+  assert.ok(!t.includes('1/3'), 'the chair is not 1/3')
+  assert.ok(t.some(x => /^title:Fishing seat · 0\/3 \+1 hidden\n1 hidden \(dashed/.test(x)), t.join(' | '))
+  // shown (its first edit): 1/3, nothing hidden
+  const id = DEFAULT.items.find(it => it.d === 'fishing-chair').id
+  const shown = LayoutOps.setItem(DEFAULT, id, { s: [5, 5] })
+  const c2 = cellOf(EditInventory.groups({ doc: shown, events: [] }), 'fishing-chair')
+  assert.deepEqual([c2.n, c2.hidden], [1, 0])
+  // a patch that changes nothing keeps it hidden (the same document back)
+  assert.equal(LayoutOps.setItem(DEFAULT, id, {}), DEFAULT)
+  assert.equal(LayoutOps.setItem(DEFAULT, id, { f: 0, c: null, s: null, o: null }), DEFAULT)
+  // the max still counts it: two more chairs, the third greyed
+  let d = DEFAULT
+  for (let i = 0; i < 2; i++) d = { ...d, items: [...d.items, { id: 'fc' + i, d: 'fishing-chair', x: 30 + i, y: 30 }] }
+  const c3 = cellOf(EditInventory.groups({ doc: d, events: [] }), 'fishing-chair')
+  assert.deepEqual([c3.n, c3.hidden, c3.off, c3.why.code], [2, 1, true, 'limit.item'])
+  for (const l of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
+    I18n.setLang(l, { persist: false })
+    for (const k of ['build.countHidden', 'build.hiddenNote', 'build.hint'])
+      assert.ok(I18n.tr(k, { n: '0', max: '3', h: '1' }) !== k && !/\{/.test(I18n.tr(k, { n: '0', max: '3', h: '1' })),
+        l + ' ' + k)
+    assert.equal(I18n.tr('rules.event.fixed'), 'rules.event.fixed', l + ': rules.event.fixed retired')
+  }
+  I18n.setLang('en', { persist: false })
+})
+
 test('heavy(): every plant definition is greyed by the plant group limit', () => {
   const gs = EditInventory.groups({ doc: heavy(), events: [] })
   const plants = gs.flatMap(g => g.items).filter(c => c.def.limit === 'plant' && !c.def.event)
@@ -476,7 +513,7 @@ function rasterCanvas() {
   return cv
 }
 
-test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn; the glass ledges ≥ 200 px on dark',
+test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn; glass ledges ≥ 400 px on dark (D13)',
   () => {
   const { SceneLayout } = loadWeb('scene-layout')
   loadWeb('office-draw-fixtures') // (the painters of the shell's pieces, as the page's module graph loads them)
@@ -508,11 +545,11 @@ test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn
       const u = url(c)
       assert.ok(u && +u.split(';')[1] > 2, `${c.props['data-d']}: drawn (${u})`)
     }
-    // the ledges' card: its own dark background, and at least 200 px painted unlike it
+    // the ledges' card: its own dark background, and at least 400 px painted unlike it (GĐ4b D13: was 200)
     const i = cards.findIndex(c => c.props['data-d'] === 'wall.ledges'), cv = made[i]
     assert.match(String(cv.bg), /^#1/, 'a dark card')
     const px = cv.painted.reduce((n, v) => n + v, 0)
-    assert.ok(px >= 200, `the glass ledges: ${px} px`)
+    assert.ok(px >= 400, `the glass ledges: ${px} px`)
     // open again: nothing painted, no withBuilt
     host.invEl = null
     EditInventory.panel(host)

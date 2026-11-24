@@ -92,9 +92,14 @@ test('the panel holds every part, top down, and each control once', () => {
   const grid = nodes(one(p, 'data-panel', 'status'), q => q.style && q.style.display === 'grid')
   assert.equal(grid.length, 1)
   assert.equal(grid[0].props.style.gridTemplateColumns, '1fr 1fr')
-  // (all items, desks, greenery, lamps; GĐ4b Task 8: lakes, mountains, waterfalls)
-  assert.deepEqual(grid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp', 'lake', 'mountain',
-    'falls'])
+  // (all items, desks, greenery, lamps; GĐ4b Task 8: lakes, mountains, waterfalls, Task 10: on the scenery tab only)
+  assert.deepEqual(grid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp'])
+  host.buildTab = 'scenery'
+  const sceneryGrid = nodes(one(EditPanel.panel(host), 'data-panel', 'status'),
+    q => q.style && q.style.display === 'grid')
+  assert.deepEqual(sceneryGrid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp', 'lake',
+    'mountain', 'falls'])
+  delete host.buildTab
   // the tool on named under the row, with its key and what it does (review I4)
   const cap = one(p, 'data-tool-caption', 'select')
   assert.match(texts(cap).join(''), /^Select \(Esc\) · click a piece/)
@@ -347,6 +352,33 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
   }
   assert.equal(said.vi[0], 'Tường & cửa')
   assert.equal(said.en[0], 'Walls & doors')
+})
+
+test('G11 (Q15): the one-time hint by the Build button; it opens Build mode; gone once entered (storage throws too)',
+  () => {
+  const store = new Map()
+  let entered = 0
+  const host = { building: false, canBuild: () => true, enterBuild: () => entered++, narrowMq: { matches: false },
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) } }
+  const el = EditUi.hint(host)
+  assert.equal(el.props['data-section'], 'build-hint')
+  assert.deepEqual(texts(el), [I18n.tr('build.hint') + ' ↓'])
+  el.props.onClick()
+  assert.equal(entered, 1)
+  EditUi.hinted(host)
+  assert.equal(EditUi.hint(host), null)
+  assert.equal(store.size, 1)
+  const again = { ...host, buildHinted: undefined }
+  assert.equal(EditUi.hint(again), null, 'a reload')
+  for (const off of [{ building: true }, { canBuild: () => false }, { narrowMq: { matches: true } }])
+    assert.equal(EditUi.hint({ ...host, buildHinted: undefined, storage: null, ...off }), null, JSON.stringify(off))
+  const boom = () => {
+    throw new Error('storage off')
+  }
+  const blocked = { ...host, buildHinted: undefined, storage: { getItem: boom, setItem: boom } }
+  assert.equal(EditUi.hint(blocked).props['data-section'], 'build-hint')
+  assert.doesNotThrow(() => EditUi.hinted(blocked))
+  assert.equal(EditUi.hint(blocked), null)
 })
 
 test('the Build button: on a tablet or a touch laptop (wide), never under narrowMq (a phone, or one on its side)', () => {

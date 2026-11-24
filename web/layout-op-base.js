@@ -13,7 +13,6 @@ const { CELL } = LayoutSchema.LIMITS;
 const CODES = Object.freeze({
   'def.unknown': 'no catalogue definition has this d',
   'def.fixed': 'the definition is not movable (or not placeable) in this phase',
-  'event.fixed': "an event's piece stands only on its fixed cell until it is movable",
   'item.unknown': 'the document has no item (or path) with this id',
   'top.host': 'a top piece stands in a slot of a host with a surface, never on a cell; nothing else stands on another',
   'top.full': 'the host has no free slot for the piece (or the slot asked for is held)',

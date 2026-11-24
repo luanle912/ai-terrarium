@@ -6,6 +6,9 @@
 // buildBusy, buildKeys), never kept here.
 //   EditUi.button(host)    the Build button (none as the wallpaper, in the world, on a phone, or while building);
 //                          a dot on it (data-badge "event") while an event brings new pieces (US-43)
+//   EditUi.hint(host)      a one-time hint by the Build button (data-section "build-hint", GĐ4b Q15) until Build mode
+//                          is first entered (EditUi.hinted, kept in storage; a storage that throws: for this visit)
+//   EditUi.hintShown(host) whether the hint shows now; EditUi.hinted(host) Build mode entered: the hint never again
 //   EditUi.dialog(host)    the question or the list open now, or null (data-section "dialog", data-dialog its kind;
 //                          the server's newer revision at Done: keep mine / take theirs, data-action keep / theirs;
 //                          the shortcuts: 'keys', closed by data-action keys-close or Esc)
@@ -59,9 +62,9 @@ const btn = (label, onClick, { accent = false, off = false, title, active = fals
 
 // (a gold dot while an event brings new pieces: the Event tab's, EditInventory.eventNew; US-43)
 const BADGE = { color: '#ffd166', marginLeft: 4 };
+const shown = host => !host.building && !!host.canBuild && host.canBuild() && !(host.narrowMq && host.narrowMq.matches);
 function button(host) {
-  if (host.building || !host.canBuild || !host.canBuild()) return null;
-  if (host.narrowMq && host.narrowMq.matches) return null;
+  if (!shown(host)) return null;
   const badge = EditInventory.eventNew();
   return h(
     'button',
@@ -76,6 +79,55 @@ function button(host) {
     },
     '⚒ ' + tr('build.button'),
     badge ? h('span', { style: BADGE, 'aria-hidden': 'true' }, '•') : null,
+  );
+}
+
+// The one-time hint (Q15): shown with the Build button until Build mode is entered once. host.storage is the page's
+// localStorage handle (office.js: null when blocked); reading or writing it may throw, then the hint is gone for this
+// visit only. Read once per page (host.buildHinted), never per render.
+const HINT_KEY = 'ai-terrarium.buildHinted';
+function hintSeen(host) {
+  if (host.buildHinted === undefined) {
+    let seen = false;
+    try {
+      seen = !!(host.storage && host.storage.getItem(HINT_KEY));
+    } catch (e) {
+      seen = false;
+    }
+    host.buildHinted = seen;
+  }
+  return host.buildHinted;
+}
+function hinted(host) {
+  if (host.buildHinted === true) return;
+  host.buildHinted = true;
+  try {
+    if (host.storage) host.storage.setItem(HINT_KEY, '1');
+  } catch (e) {
+    // (private window, storage off: no hint again for this visit)
+  }
+}
+const HINT = {
+  position: 'absolute',
+  bottom: 56,
+  right: 56,
+  zIndex: 100,
+  maxWidth: 220,
+  padding: '6px 10px',
+  background: 'var(--surface)',
+  border: '2px solid #ffd166',
+  color: 'var(--fg)',
+  fontSize: 12,
+  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
+  cursor: 'pointer',
+};
+const hintShown = host => shown(host) && !hintSeen(host);
+function hint(host) {
+  if (!hintShown(host)) return null;
+  return h(
+    'div',
+    { 'data-section': 'build-hint', role: 'note', style: HINT, onClick: () => host.enterBuild() },
+    tr('build.hint') + ' ↓',
   );
 }
 
@@ -266,4 +318,4 @@ function note(host) {
   );
 }
 
-export const EditUi = { button, dialog, note, issueText, NOTE_MS };
+export const EditUi = { button, hint, hintShown, hinted, dialog, note, issueText, NOTE_MS };

@@ -119,8 +119,31 @@ async function run() {
   let swept = 0
   o.doneSweep = function (now) { swept++; return sweep.call(this, now) }
 
+  // ---- GĐ4b Task 10 (Q15): the one-time hint by the Build button, before Build mode is first entered ----
+  const { EditUi } = loadWeb('edit-ui')
+  const hintStore = new Map()
+  o.storage = { getItem: k => hintStore.get(k) ?? null, setItem: (k, v) => hintStore.set(k, String(v)) }
+  o.canBuild = () => true // (the page's own check wants a mounted page; the hint follows the Build button's)
+  // (the page's h() makes nothing in node: whether it shows; its element: tests/edit-panel.test.mjs)
+  const hintOf = p => (EditUi.hintShown(p) ? 'build-hint' : null)
+  out.hint = { first: hintOf(o) }
+  // (G6) the island bobs outside Build mode: its wrapper's top over 120 frames
+  const tops = () => {
+    const seen = new Set()
+    for (let i = 0; i < 120; i++) {
+      o.frame((ts += 50))
+      log.length = 0 // (the recording canvas keeps every call: not 120 frames' worth)
+      seen.add(o.wrapTop || 0)
+    }
+    return [...seen].sort((a, b) => a - b)
+  }
+  out.bobBefore = tops()
+
   // ---- enter: paused, sessions wait ----
   out.entered = await o.enterBuild()
+  out.stillWhileBuilding = tops()
+  out.hint.whileBuilding = hintOf(o)
+  out.hint.stored = hintStore.size === 1 && [...hintStore.values()][0] === '1'
   out.building = o.building === true
   out.draftClaimed = srv.log.some(l => l.m === 'PUT' && l.url.endsWith('/draft'))
   out.overlay = o.wrapEl.kids.length
@@ -494,11 +517,29 @@ async function run() {
   }
   o.buildStop()
 
+  // (G6) out of Build mode: it bobs again; (Q15) the hint never again, on this page or a reload of it
+  out.bobAfter = tops()
+  out.hint.after = hintOf(o)
+  const reload = office()
+  Object.assign(reload, { storage: o.storage, canBuild: () => true })
+  out.hint.reload = hintOf(reload)
+  // a storage that throws (blocked site data): the hint shows; entered once, gone for this visit all the same
+  const thrower = office()
+  const boom = () => {
+    throw new Error('storage off')
+  }
+  Object.assign(thrower, { storage: { getItem: boom, setItem: boom }, canBuild: () => true })
+  out.hint.throwsFirst = hintOf(thrower)
+  EditUi.hinted(thrower)
+  out.hint.throwsAfter = hintOf(thrower)
+
   // ---- the wallpaper never builds ----
   const n = srv.log.length
   const wp = office('?wallpaper=1')
   LayoutSync.start(wp, { adopt: scene.adopt, fetch: srv.fetch, storage })
   out.wallpaper = { entered: await wp.enterBuild(), asked: srv.log.length - n, building: !!wp.building }
+  wp.storage = { getItem: () => null, setItem() {} }
+  out.hint.wallpaper = hintOf(wp)
   return out
 }
 if (!isMainThread && workerData?.officeBuild) run().then(r => parentPort.postMessage(r))
@@ -850,6 +891,21 @@ if (isMainThread) {
     assert.equal(R.userPause, false, "the user's pause is left alone")
     assert.equal(R.sidsWhileBuilding, 'A,B', 'C came and B went: nothing changes while building')
     assert.equal(R.fadedPaint, true)
+  })
+  test('G6 (Q16): the island holds still in Build mode (wrapTop 0 every frame), bobs before and after', () => {
+    assert.ok(R.bobBefore.length > 3, 'it bobs: ' + R.bobBefore.join())
+    assert.deepEqual(R.stillWhileBuilding, [0], '120 frames in Build mode')
+    assert.ok(R.bobAfter.length > 3, 'it bobs again: ' + R.bobAfter.join())
+  })
+  test('G11 (Q15): a hint by the Build button until Build mode is first entered; never as the wallpaper', () => {
+    assert.equal(R.hint.first, 'build-hint', 'storage empty: the hint shows')
+    assert.equal(R.hint.whileBuilding, null)
+    assert.equal(R.hint.stored, true, 'kept in storage')
+    assert.equal(R.hint.after, null)
+    assert.equal(R.hint.reload, null, 'a reload: never again')
+    assert.equal(R.hint.throwsFirst, 'build-hint', 'a storage that throws: shown, nothing thrown')
+    assert.equal(R.hint.throwsAfter, null, 'entered once: gone for this visit')
+    assert.equal(R.hint.wallpaper, null)
   })
   test('an edit shows the draft; Cancel asks, drops the draft, and puts back the very scene', () => {
     assert.equal(R.edited, true)

@@ -200,11 +200,12 @@ function copyWith(base, on) {
 
 // The items with those the events (a key of keyOf) place themselves, as LayoutBuild's place() adds them
 // (LayoutBuild.eventAdds): after the document's, those of a definition it already has left out.
-function withEvents(items, ev) {
+function withEvents(items, ev, size) {
   if (!ev) return items;
   const added = LayoutBuild.eventAdds(
     items.map(p => p.it),
     ev.split(','),
+    size,
   ).map(it => ({ it, def: Catalog.get(it.d) }));
   return [...items, ...added.filter(p => p.def)];
 }
@@ -214,7 +215,8 @@ function itemsOf(L) {
   const o = made.get(L);
   if (o && o.built) return o.built.items;
   const B = o && o.base ? o.base : L;
-  return B.items ? withEvents(B.items, o && o.base && !B.own ? o.ev : '') : null;
+  const bo = made.get(B);
+  return B.items ? withEvents(B.items, o && o.base && !B.own ? o.ev : '', (bo && bo.doc && bo.doc.size) || 'm') : null;
 }
 // Whether a scene is the user's own: its build's flag, a copy's (copyWith) its base's.
 function ownOf(L) {

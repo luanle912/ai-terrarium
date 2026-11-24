@@ -27,8 +27,9 @@ const { Catalog } = loadWeb('catalog');
 // web/build-event.js; GĐ3 Task 12), so no ring of the draw order reaches the frame (tests/church-item.test.mjs)
 const OPTS = [{ own: true }, { own: true, events: ['christmas'] }, {}, { events: ['christmas'] }];
 // what the build says of the town: nothing, but the default's event pieces it left out in a default's at Christmas
-const left = opts =>
-  !opts.own && opts.events
+// (on the medium island only: a small or large default gets none of them, GĐ4b D9)
+const left = (opts, size = 'm') =>
+  !opts.own && opts.events && size === 'm'
     ? [
         ['event.blocked', 'xmas-tree'],
         ['event.blocked', 'church'],
@@ -288,7 +289,7 @@ for (const [z, want] of Object.entries(SIZES)) {
         out = LayoutRules.check(doc, built, { before: r });
       assert.deepEqual(
         built.issues.map(i => [i.code, i.id]),
-        left(opts),
+        left(opts, z),
         JSON.stringify(opts),
       );
       assert.deepEqual(built.draw.issues, [], JSON.stringify(opts));
