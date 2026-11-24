@@ -1287,6 +1287,7 @@ export default {
 "rules.lake.spill.east":"湖が東側で海に流れ出ています：そのふちに滝を置き、R（反転）で右へ流してください",
 "rules.lake.spill.full":"ここで湖が海に流れ出ていますが、この島に置ける滝はもう上限です：湖を島の内側へ動かすか、ほかの滝を取り除いてください",
 "rules.falls.shore":"滝は島の端にある湖の水の上に置きます",
+"rules.falls.carried":"そこでは滝が陸に落ちてしまいます: 滝が島の端に残るように湖を動かしてください",
 "rules.pavilion.stones":"一柱寺のまわりは湖の水で、岸まで飛び石が並ぶ必要があります",
 "rules.pavilion.one":"この湖にはもう一柱寺があります",
 "rules.chair.water":"釣り椅子は湖の水に向けてください",

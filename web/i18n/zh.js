@@ -1287,6 +1287,7 @@ export default {
 "rules.lake.spill.east":"湖水在东边流进大海：在那边放一道瀑布，再按 R（翻转）让它向右流",
 "rules.lake.spill.full":"湖水在这里流进大海，但岛上的瀑布已达上限：把湖移到岛内，或删掉另一道瀑布",
 "rules.falls.shore":"瀑布要放在岛边湖面的水上",
+"rules.falls.carried":"放在那里瀑布会落到陆地上：移动湖，让瀑布留在岛的边缘",
 "rules.pavilion.stones":"独柱寺四周要是湖水，还要有一排踏石通到岸边",
 "rules.pavilion.one":"这个湖已经有独柱寺了",
 "rules.chair.water":"钓鱼椅要面向湖水",

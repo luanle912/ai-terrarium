@@ -152,11 +152,17 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
 // is not checked by the drop either (web/layout-rules.js place()).
 const CARRIED = new Set(['fit.ground', 'pavilion.stones', 'pavilion.one']);
 const GROUND = new Set(['fit.island', 'fit.ground']);
+// A falls its lake carries stays on that lake's water (it rides it); it still pours only over the sea: the cell past
+// its +y side (+x flipped, GĐ5 Q16) off the island's land. Carried onto the land, the drag is refused, red, and the
+// status says why (GĐ5 FW5 B5: before, the drop went through and the falls poured through the lawn).
+const carriedInland = (s, x, y, f) => s.built.island.cells.has(f ? x + 1 + ',' + y : x + ',' + (y + 1));
 function riderFits(s, ids, id, dx, dy, group, cands) {
   const it = itemOf(s, id),
     def = it && Catalog.get(it.d);
   if (!it || !def || it.hide || it.at || !Number.isInteger(it.x)) return null;
   const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0, rides: group, group: true };
+  if (def.id === 'scenery.falls' && carriedInland(s, cand.x, cand.y, cand.f))
+    return { code: 'falls.carried', cls: 'reject', id, key: 'rules.falls.carried', cells: [[cand.x, cand.y]] };
   for (const q of s.fits(s.built, cand)) {
     if (q.cls !== 'reject' || (def.ground === 'water' && CARRIED.has(q.code))) continue;
     if (GROUND.has(q.code) && q.cells && q.cells.every(c => underMoved(s, ids, c[0], c[1]))) continue;

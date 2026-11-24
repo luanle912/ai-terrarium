@@ -76,6 +76,8 @@ const RULE_TEXT = {
         ? tr('rules.lake.spill.east')
         : tr('rules.lake.spill'),
   'falls.shore': () => tr('rules.falls.shore'),
+  // a lake dragged so that the falls it carries would pour onto the land (GĐ5 FW5 B5: the drag is refused)
+  'falls.carried': () => tr('rules.falls.carried'),
   'pavilion.stones': () => tr('rules.pavilion.stones'),
   'pavilion.one': () => tr('rules.pavilion.one'),
   'chair.water': () => tr('rules.chair.water'),

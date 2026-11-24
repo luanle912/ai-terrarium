@@ -1287,6 +1287,7 @@ export default {
 "rules.lake.spill.east":"The lake runs into the sea on its east side: put a waterfall on that edge, then press R (Flip) so it pours to the right",
 "rules.lake.spill.full":"The lake runs into the sea here, and the island already has all the waterfalls it may hold: move the lake inland, or remove another waterfall",
 "rules.falls.shore":"A waterfall goes on a lake's water at the island's edge",
+"rules.falls.carried":"Its waterfall would pour onto the land there: move the lake so the waterfall stays at the island's edge",
 "rules.pavilion.stones":"The pagoda needs open lake water all round it and a line of stones to the shore",
 "rules.pavilion.one":"This lake already has a pagoda",
 "rules.chair.water":"The fishing seat must face a lake's water",

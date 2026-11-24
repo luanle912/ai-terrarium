@@ -1287,6 +1287,7 @@ export default {
 "rules.lake.spill.east":"Hồ tràn ra biển ở phía đông: đặt một thác nước ở mép đó, rồi bấm R (Lật) để thác đổ sang phải",
 "rules.lake.spill.full":"Hồ tràn ra biển ở đây, mà đảo đã đủ số thác nước được phép: dời hồ vào trong đảo, hoặc xoá một thác nước khác",
 "rules.falls.shore":"Thác nước đặt trên nước của hồ, sát mép đảo",
+"rules.falls.carried":"Ở đó thác sẽ đổ xuống đất liền: dời hồ sao cho thác vẫn ở mép đảo",
 "rules.pavilion.stones":"Chùa Một Cột cần nước hồ quanh trụ và một hàng đá bước tới bờ",
 "rules.pavilion.one":"Hồ này đã có Chùa Một Cột",
 "rules.chair.water":"Ghế câu cá phải quay ra nước hồ",

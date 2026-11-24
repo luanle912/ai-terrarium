@@ -1287,6 +1287,7 @@ export default {
 "rules.lake.spill.east":"El lago se vierte al mar por su lado este: pon una cascada en ese borde y pulsa R (Girar) para que caiga hacia la derecha",
 "rules.lake.spill.full":"Aquí el lago se vierte al mar y la isla ya tiene todas las cascadas que admite: mueve el lago hacia dentro o quita otra cascada",
 "rules.falls.shore":"Una cascada va sobre el agua de un lago, en el borde de la isla",
+"rules.falls.carried":"Su cascada caería sobre la tierra ahí: mueve el lago para que la cascada siga en el borde de la isla",
 "rules.pavilion.stones":"La pagoda necesita agua del lago alrededor y una fila de piedras hasta la orilla",
 "rules.pavilion.one":"Este lago ya tiene una pagoda",
 "rules.chair.water":"La silla de pesca debe mirar al agua del lago",
