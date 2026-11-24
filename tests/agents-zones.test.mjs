@@ -196,6 +196,12 @@ test('US-39: desks scarce on a reload: the parent gets the one desk its sub-agen
   assert.equal(r.reloadSub.parent, r.reloadSub.kept, 'the parent sits at the one desk')
   assert.ok(r.reloadSub.desk >= 0)
   assert.equal(r.reloadSub.sub, r.reloadSub.kept, 'the sub-agent goes with its parent')
+  // no free desk in the zone (none at all): it stands beside the parent's new desk at once, no walk (the first
+  // document's sub branch, web/office-rebuilt.js layoutAdopted)
+  assert.equal(r.reloadSub.own, false)
+  assert.ok(near(r.reloadSub.at, [2.45, 0.55]), 'beside the parent\'s new desk: ' + r.reloadSub.at)
+  assert.equal(r.reloadSub.goal, r.reloadSub.key)
+  assert.equal(r.reloadSub.path, 0)
 })
 
 test('G3: a zone given a project at Done pulls that project\'s seated sessions to its free desks; others stay',

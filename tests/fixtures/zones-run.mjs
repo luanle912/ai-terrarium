@@ -282,13 +282,21 @@ const CASES = {
       for (let i = 0; i < 3; i++) o.addAgent({ deptKey: 'p2', seated: true })
       const sub = o.addAgent({ parent })
       out.subWas = sub.deskId === parent.deskId && parent.deskId != null
+      // standing beside its parent's desk (the first of its places), as the first snapshot puts it
+      const d0 = S().DESKS[parent.desk]
+      Object.assign(sub, { x: d0.gx + 2.45, y: d0.gy + 0.55, moving: false, path: [],
+        goalKey: 'sub' + parent.id + '-0' })
       const keep = parent.deskId
       LS.start(o, { adopt: S().adopt, fetch: async () => null, warn: () => {} })
       o.layoutSync.fresh = true
+      // the one desk kept, moved to where desk.9 stood (5, 9): the sub-agent must stand beside it at once, no walk
       const doc = D.make()
       doc.items = doc.items.filter(it => it.d !== 'desk' || it.id === keep)
+      Object.assign(doc.items.find(it => it.id === keep), { x: 5, y: 9 })
       LS.use(o, doc, 1)
-      out.reloadSub = { kept: keep, parent: parent.deskId, desk: parent.desk, sub: sub.deskId }
+      const pd = S().DESKS[parent.desk], g = o.goalFor(sub)
+      out.reloadSub = { kept: keep, parent: parent.deskId, desk: parent.desk, sub: sub.deskId, own: !!sub.subDesk,
+        at: pd ? [sub.x - pd.gx, sub.y - pd.gy] : null, goal: sub.goalKey, key: g.key, path: sub.path.length }
     },
   },
   // colOwners and freeDeskFor with no work zone at all, then with five
