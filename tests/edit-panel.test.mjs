@@ -550,8 +550,8 @@ test('Q14: Select many by (pointer: coarse) only; the folded strip widens on any
 })
 
 // A label's width at the tools' 9 px (JetBrains Mono: 0.6 em a Latin letter; a CJK or Hangul one 1 em; a Thai one
-// about 0.62 em, its marks above and below none), against the name's 40 px under the icon.
-const NAME_PX = 40
+// about 0.62 em, its marks above and below none), against the button’s 38 px inside its borders.
+const NAME_PX = 38
 const widthAt9 = text => {
   let w = 0
   for (const ch of text.normalize('NFC')) {

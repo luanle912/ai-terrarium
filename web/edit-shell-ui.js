@@ -126,11 +126,11 @@ const chip = (label, onClick, { on = false, title, data = {}, swatch = null, ico
 const label = text => h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, text);
 
 // On a touch screen ((pointer: coarse)) a tool's button is its icon with its name under it, 42 px by 40 (the seven
-// in one row of the panel); a name wider than its 40 px (vi "Di chuyển", es "Seleccionar": GĐ5 Q14) is left out, the
+// in one row of the panel); a name wider than its 38 px (vi "Di chuyển", es "Seleccionar": GĐ5 Q14) is left out, the
 // icon alone, the name in its title and aria-label (and in the caption under the row once it is on). The width is
 // the name's at 9 px in the panel's JetBrains Mono: 0.6 em a Latin letter, 1 em a CJK or Hangul one, about 0.62 em a
 // Thai one; the marks over or under a letter none. Once per language (the tools' cache: tools() below).
-const NAME_PX = 40;
+const NAME_PX = 38;
 const MARK = c => (c >= 0x300 && c <= 0x36f) || c === 0xe31 || (c >= 0xe34 && c <= 0xe3a) || (c >= 0xe47 && c <= 0xe4e);
 function fits(name) {
   let w = 0;
