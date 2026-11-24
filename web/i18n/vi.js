@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"Công cụ Di chuyển: kéo chuột trái để kéo màn hình",
 "build.keys.spaceDrag":"Space + kéo · nút giữa",
 "build.keys.panHold":"Kéo màn hình với mọi công cụ",
-"build.keys.arrows":"Dời món đang đặt hay món đang chọn một ô (không có: dời màn hình)",
+"build.keys.arrows":"Dời món đang đặt hay món đang chọn một ô (không có: dời con trỏ ô)",
 "build.keys.enter":"Đặt món, hay thả món đang dời",
 "build.keys.wasd":"Dời màn hình từng bước",
 "build.keys.esc":"Thoát: bỏ kéo, bỏ món đang đặt, bỏ chọn",

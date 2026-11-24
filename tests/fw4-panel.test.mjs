@@ -258,3 +258,17 @@ test('R3b: on a touch screen the seven tools fill one row (a grid of 7), each 44
   assert.equal(grid.props.style.gridTemplateColumns, 'repeat(7, minmax(0, 1fr))')
   for (const b of nodes(grid, q => q['data-tool'] !== undefined)) assert.ok(b.props.style.height >= 44)
 })
+
+// ---- the "?" keys text: the arrows move the cursor, never "pan" ----
+test('keys: the arrows’ line says they move the cursor (not the view), in all 7 tables', () => {
+  const CURSOR = { en: /cursor/, vi: /con trỏ/, es: /cursor/, ja: /カーソル/, ko: /커서/, zh: /光标/, th: /เคอร์เซอร์/ }
+  const VIEW = { en: /view|pan/i, vi: /màn hình/, es: /vista/, ja: /画面/, ko: /화면/, zh: /画面/, th: /มุมมอง/ }
+  assert.deepEqual(Object.keys(CURSOR).sort(), [...I18n.CODES].sort())
+  for (const l of I18n.CODES) {
+    I18n.setLang(l, { persist: false })
+    const line = I18n.tr('build.keys.arrows')
+    assert.match(line, CURSOR[l], `${l}: ${line}`)
+    assert.doesNotMatch(line, VIEW[l], `${l}: ${line}`)
+  }
+  I18n.setLang('en', { persist: false })
+})

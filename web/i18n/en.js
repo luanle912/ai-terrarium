@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"Pan tool: drag with the left button to move the view",
 "build.keys.spaceDrag":"Space + drag · middle button",
 "build.keys.panHold":"Move the view with any tool",
-"build.keys.arrows":"Move the piece being placed, or the selection, a cell (neither: move the view)",
+"build.keys.arrows":"Move the piece being placed, or the selection, a cell (neither: move the cell cursor)",
 "build.keys.enter":"Place the piece, or put the moved selection down",
 "build.keys.wasd":"Move the view a step",
 "build.keys.esc":"Back out: drop the drag, the piece, the selection",

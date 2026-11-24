@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"移動ツール：左ドラッグで画面を動かす",
 "build.keys.spaceDrag":"Space＋ドラッグ・中ボタン",
 "build.keys.panHold":"どのツールでも画面を動かす",
-"build.keys.arrows":"配置中のピースか選択を1マス動かす（どちらもなければ画面を動かす）",
+"build.keys.arrows":"配置中のピースか選択を1マス動かす（どちらもなければマスのカーソルを動かす）",
 "build.keys.enter":"ピースを置く・動かした選択を確定する",
 "build.keys.wasd":"画面を少しずつ動かす",
 "build.keys.esc":"やめる：ドラッグ・配置・選択を解除",

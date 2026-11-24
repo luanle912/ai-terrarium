@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"Herramienta mover: arrastra con el botón izquierdo para mover la vista",
 "build.keys.spaceDrag":"Espacio + arrastrar · botón central",
 "build.keys.panHold":"Mover la vista con cualquier herramienta",
-"build.keys.arrows":"Mover la pieza que colocas, o la selección, una casilla (sin nada: mover la vista)",
+"build.keys.arrows":"Mover la pieza que colocas, o la selección, una casilla (sin nada: mover el cursor de casilla)",
 "build.keys.enter":"Colocar la pieza, o soltar la selección movida",
 "build.keys.wasd":"Mover la vista un paso",
 "build.keys.esc":"Salir: suelta el arrastre, la pieza o la selección",

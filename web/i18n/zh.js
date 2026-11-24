@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"平移工具：按住左键拖动画面",
 "build.keys.spaceDrag":"空格 + 拖动 · 中键",
 "build.keys.panHold":"任何工具下拖动画面",
-"build.keys.arrows":"将正在放置的物件或所选物件移动一格（都没有时移动画面）",
+"build.keys.arrows":"将正在放置的物件或所选物件移动一格（都没有时移动格子光标）",
 "build.keys.enter":"放下物件，或确定移动",
 "build.keys.wasd":"逐步移动画面",
 "build.keys.esc":"退出：取消拖动、放置或选择",

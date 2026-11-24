@@ -1224,7 +1224,7 @@ export default {
 "build.keys.pan":"이동 도구: 왼쪽 버튼으로 끌어 화면 이동",
 "build.keys.spaceDrag":"Space + 끌기 · 가운데 버튼",
 "build.keys.panHold":"어떤 도구로든 화면 이동",
-"build.keys.arrows":"배치 중인 조각이나 선택한 것을 한 칸 이동 (없으면 화면 이동)",
+"build.keys.arrows":"배치 중인 조각이나 선택한 것을 한 칸 이동 (없으면 칸 커서 이동)",
 "build.keys.enter":"조각 놓기 · 옮긴 선택 확정",
 "build.keys.wasd":"화면을 한 칸씩 이동",
 "build.keys.esc":"취소: 끌기·배치·선택 해제",
