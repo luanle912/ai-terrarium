@@ -836,6 +836,7 @@ async function runKeys() {
   const { LayoutSync } = loadWeb('layout-sync')
   const { LayoutDefault } = loadWeb('layout-default')
   const { EditPick } = loadWeb('edit-pick')
+  const { CameraLogic } = loadWeb('camera-logic')
   const scene = loadWeb('office-scene')
   const tick = () => new Promise(r => setTimeout(r, 0))
   const SW = 1600, SH = 900
@@ -897,8 +898,10 @@ async function runKeys() {
   const cam = () => [o.cam.tx, o.cam.ty]
   const to = () => o.edit.placing && o.edit.placing.to && [o.edit.placing.to.x, o.edit.placing.to.y]
   // nothing placed, nothing selected: ↑ pans as ever; Enter is nothing
-  const c0 = cam()
-  out.idle = { up: key('ArrowUp'), moved: cam()[1] - c0[1], enter: key('Enter'), past: o.edit.past.length }
+  // (by PAN_PX, as far as the camera's clamp lets it: what panBy itself gives)
+  const c0 = cam(), want = CameraLogic.panBy(o.cam, 0, 48, o.camBox()).ty - c0[1]
+  out.idle = { up: key('ArrowUp'), moved: cam()[1] - c0[1] === want && want > 0, enter: key('Enter'),
+    past: o.edit.past.length }
   o.cam = { z: 1, tx: 0, ty: 0 }
   // a tree picked (the inventory's card, by the keyboard: Enter on the card, the focus on it)
   o.buildDo({ type: 'pick', d: 'tree' })
@@ -1001,7 +1004,7 @@ if (isMainThread) {
     assert.equal(K.entered, true)
     assert.deepEqual(K.tabindex, ['-1', ''], 'the stage takes the focus while building (its outline)')
     assert.equal(K.tabindexAfter, true, 'and not after')
-    assert.deepEqual(K.idle, { up: true, moved: 48, enter: false, past: 0 })
+    assert.deepEqual(K.idle, { up: true, moved: true, enter: false, past: 0 })
     assert.equal(K.first.prevented, true)
     assert.deepEqual(K.first.focused, { preventScroll: true }, 'the focus off the card, to the island')
     assert.deepEqual(K.first.to, K.first.want, 'the first arrow steps from the middle of the view')
