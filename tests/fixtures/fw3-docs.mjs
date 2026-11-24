@@ -21,3 +21,12 @@ export function b3doc(desks = 1) {
   for (let i = 0; i < desks; i++) doc.items.push({ id: 'desk.' + i, d: 'desk', x: 10 + 3 * i, y: 4 })
   return doc
 }
+
+// A floor of three cells, (10..12, 5), no walls, no door, no desk: three places to stand, the rest of the people
+// spill onto the lawn round it (FW3 B4).
+export function tinyDoc() {
+  const { LayoutDefault } = loadWeb('layout-default')
+  const doc = LayoutDefault.blank('m')
+  doc.floors.push({ x: 10, y: 5, n: 3, st: 'wood-light', lv: 0 })
+  return doc
+}

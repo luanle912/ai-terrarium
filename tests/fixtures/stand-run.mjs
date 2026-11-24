@@ -9,6 +9,7 @@ import { Session } from 'node:inspector/promises'
 import v8 from 'node:v8'
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
+import { b3doc, tinyDoc } from './fw3-docs.mjs'
 
 const opts = JSON.parse(process.argv[2])
 const out = {}
@@ -148,6 +149,19 @@ const CASES = {
     out.dad = { desk: dad.desk }
     out.after = who(o, kid)
     out.heldAfter = o.standHeld.indexOf(kid.id)
+  },
+  // FW3 B4: n stand (opts.n) on opts.doc's island; where each stands (their cell), and the scene's doors and places
+  many(o) {
+    for (let i = 0; i < opts.n; i++) add(o, 'p' + (i % 4))
+    frames(o, 400)
+    const B = SL().built()
+    out.people = o.agents.map(a => ({ ...who(o, a), moving: a.moving, path: a.path.length }))
+    out.doors = B.shell.doors.map(d => [d.inner, d.outer])
+    out.places = groupsNow().stand.map(p => p.tile)
+    // a few frames more: the same goal object each frame (nothing made per frame)
+    const g0 = o.agents.map(a => o.goalFor(a))
+    frames(o, 3)
+    out.same = o.agents.map((a, k) => o.goalFor(a) === g0[k])
   },
   // the pose's calls, facing front and in, at work and in error (t = 0: the error's screen lit)
   pose(o) {
@@ -291,6 +305,8 @@ function deskCase(o) {
 const afterLoad = () => {
   if (opts.kase === 'desk') return
   let doc = D().blank('m')
+  if (opts.doc === 'b3') doc = b3doc()
+  if (opts.doc === 'tiny') doc = tinyDoc()
   // (liveSub: the default with one desk)
   if (opts.kase === 'liveSub') {
     doc = D().make()

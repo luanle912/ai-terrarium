@@ -371,7 +371,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   });
   const props = BuildSpots.props(items, blocks.extra);
   // where people with no desk stand to work (web/build-stand.js)
-  const stand = BuildStand.make(grid, { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [] });
+  const standParts = { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [], doors: SHELL.doors },
+    stand = BuildStand.make(grid, standParts);
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({
     items,
@@ -467,6 +468,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     byId: new Map(items.map(p => [p.it.id, p])),
     seats,
     spots,
+    // (what the places to stand leave out: BuildStand.spare reads it, FW3 B4)
+    standParts,
     places: {
       stand,
       groups: BuildStand.groups(stand),

@@ -60,6 +60,7 @@
 //                                 the frame (the page reaches the layout modules only through here and main.js)
 //   SceneLayout.standOf(scene)    where people with no desk stand to work in `scene` (web/build-stand.js): a build's
 //                                 own (legacy.stand), else made once from the scene's own sets (personGrid)
+//   SceneLayout.spareOf(scene)    [[x, y]]: where those who find no place stand, one a cell (BuildStand.spare, FW3 B4)
 //   SceneLayout.groupsOf(scene)   { groups, spots } of standOf(scene)'s places (BuildStand.groups and .spots, GĐ5 Q5):
 //                                 a build's own places.groups, else made; once per scene
 //   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
@@ -98,6 +99,7 @@ const made = new WeakMap(),
   foreign = new WeakMap(),
   stands = new WeakMap(),
   standGroups = new WeakMap(),
+  spares = new WeakMap(),
   pieces = new WeakMap();
 // a scene from elsewhere -> its walking grid and its shell, made once
 const grids = new WeakMap(),
@@ -152,6 +154,8 @@ const standParts = L => ({
   door: L.DOOR,
   stairs: L.STAIRS,
   off: L.WC.floor,
+  // (every door's two cells, FW3 B4)
+  doors: SceneLayout.shellOf(L).doors,
 });
 
 // One rule for the default: the document is LayoutDefault.make(), never with an event's items; the build adds those
@@ -411,6 +415,17 @@ export const SceneLayout = {
       standGroups.set(L, { groups, spots: BuildStand.spots(stand, groups) });
     }
     return standGroups.get(L);
+  },
+  // FW3 B4: the cells of those who find no place to stand (BuildStand.spare), nearest the places first: a build's own
+  // parts, else the scene's own (standParts); made once per scene, on the first ask
+  spareOf(scene) {
+    const L = scene.legacy || scene;
+    if (!spares.has(L)) {
+      const o = made.get(L),
+        parts = o && o.built && o.built.standParts ? o.built.standParts : standParts(L);
+      spares.set(L, BuildStand.spare(SceneLayout.gridOf(scene), parts, SceneLayout.standOf(scene)));
+    }
+    return spares.get(L);
   },
   todayProps: () =>
     BuildSpots.props(

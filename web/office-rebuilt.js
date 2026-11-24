@@ -138,14 +138,18 @@ mixin(
       const held = this.standHeld,
         i = a.standIx;
       if (i >= 0 && held[i] === a.id) return a.standGoal;
+      // (one who spilt, FW3 B4: their cell kept until a place comes free)
+      const sp = this.standSpilt;
+      if (a.spillAt >= 0 && sp.get(a.spillAt) === a.id && a.spillSeen === this.standFrees) return a.standGoal;
       let j = a.standAt != null ? (K.standAt.get(a.standAt) ?? -1) : -1;
       if (j >= 0 && !this.standFree(j, a)) j = -1;
       if (j < 0) j = this.standPick(K, a, near);
       if (j < 0) {
         a.standIx = -1;
         a.standAt = null;
-        return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
+        return this.standSpill(K, a);
       }
+      this.standUnspill(a);
       held[j] = a.id;
       a.standIx = j;
       this.standSet(a, K, j);
@@ -154,8 +158,47 @@ mixin(
     // Whoever holds place j as they go (leave, below) or take a desk lets go of it.
     standLeave(a) {
       const i = a.standIx;
-      if (i >= 0 && this.standHeld && this.standHeld[i] === a.id) this.standHeld[i] = 0;
+      if (i >= 0 && this.standHeld && this.standHeld[i] === a.id) {
+        this.standHeld[i] = 0;
+        this.standFrees = (this.standFrees || 0) + 1;
+      }
       a.standIx = -1;
+      this.standUnspill(a);
+    }
+    // FW3 B4: no place free for a: the first cell of the scene's spare ones (SceneLayout.spareOf: nearest the places
+    // first) nobody standing holds, one a cell, its goal made once per scene and cell (K.spill); held in
+    // this.standSpilt (cell's index in the list -> id) until a place comes free (this.standFrees moves on: standLeave,
+    // standTable), when they look again. None at all: where they stand, as before.
+    standSpill(K, a) {
+      const sp = this.standSpilt;
+      if (!(a.spillAt >= 0 && sp.get(a.spillAt) === a.id)) {
+        this.standUnspill(a);
+        const list = K.spare || (K.spare = SceneLayout.spareOf(currentScene()));
+        let k = -1;
+        for (let n = 0; n < list.length; n++) {
+          const id = sp.get(n),
+            o = id ? this.byId(id) : null;
+          if (o && !o.gone && !o.leaving && o.spillAt === n) continue;
+          k = n;
+          break;
+        }
+        if (k < 0) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
+        sp.set(k, a.id);
+        a.spillAt = k;
+        const c = list[k],
+          goals = K.spill || (K.spill = new Map());
+        if (!goals.has(k))
+          goals.set(k, Object.freeze({ key: 'stand@' + c[0] + ',' + c[1], tile: c, pt: [c[0] + 0.5, c[1] + 0.5] }));
+        a.standGoal = goals.get(k);
+        a.standKey = a.standGoal.key;
+      }
+      a.spillSeen = this.standFrees || 0;
+      return a.standGoal;
+    }
+    standUnspill(a) {
+      if (a.spillAt >= 0 && this.standSpilt && this.standSpilt.get(a.spillAt) === a.id)
+        this.standSpilt.delete(a.spillAt);
+      a.spillAt = -1;
     }
     // The table for scene K: everyone standing keeps the place of their cell while K has it and nobody before them in
     // the list holds it (they find another at their next standGoal). Its store is kept while it is large enough.
@@ -165,6 +208,9 @@ mixin(
       const held = this.standHeld;
       held.fill(0);
       this.standFor = K;
+      // (those who spilt look again in the new scene: FW3 B4)
+      this.standSpilt = new Map();
+      this.standFrees = (this.standFrees || 0) + 1;
       for (const a of this.agents) {
         const j = a.standAt != null && !a.gone && !a.leaving ? (K.standAt.get(a.standAt) ?? -1) : -1;
         if (j >= 0 && !held[j]) {
@@ -172,6 +218,7 @@ mixin(
           a.standIx = j;
           this.standSet(a, K, j);
         } else a.standIx = -1;
+        a.spillAt = -1;
       }
     }
     // a's place is j of scene K: its cell, key and goal (strings and goals made once per scene, none here)

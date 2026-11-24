@@ -50,3 +50,61 @@ test('B3: no door reached (blank(\'s\'), the dock): a lawn fate walks straight t
   assert.equal(r.goal, 'fate')
   assert.ok(r.path.length > 0)
 })
+
+const STAND = new URL('./fixtures/stand-run.mjs', import.meta.url).pathname
+async function stand(opts) {
+  const { stdout } = await exec(process.execPath, [STAND, JSON.stringify(opts)], { env, maxBuffer: 1 << 26 })
+  return JSON.parse(stdout)
+}
+const key = c => c[0] + ',' + c[1]
+
+test('B4: places to stand are never a door\'s inner or outer cell (QA\'s island: three doors on the north wall)',
+  async () => {
+    const { loadWeb } = await import('./web.mjs')
+    const { b3doc } = await import('./fixtures/fw3-docs.mjs')
+    const { LayoutBuild } = loadWeb('layout-build')
+    const B = LayoutBuild.build(b3doc(), { own: true })
+    const door = new Set(B.shell.doors.flatMap(d => [key(d.inner), key(d.outer)]))
+    assert.equal(door.size, 6)
+    const on = B.places.stand.filter(p => door.has(key(p.tile))).map(p => key(p.tile))
+    assert.deepEqual(on, [])
+    assert.ok(B.places.stand.length > 400)
+  })
+
+test('B4: the default island\'s places are today\'s (its one door, EXIT, was left out already)', async () => {
+  const { loadWeb } = await import('./web.mjs')
+  const { createHash } = await import('node:crypto')
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const fp = own => {
+    const s = LayoutBuild.build(LayoutDefault.make(), { own }).places.stand
+    return [s.length, createHash('sha1').update(JSON.stringify(s.map(p => p.tile))).digest('hex')]
+  }
+  assert.deepEqual(fp(false), [285, 'a51aae073693d92f2a36982089c24a7a53d29a1c'])
+  assert.deepEqual(fp(true), [286, 'b60725955884b6899007c7cf7a9836698fc86627'])
+})
+
+test('B4: 16 stand on QA\'s island: none on a doorway, one a cell', async () => {
+  const r = await stand({ kase: 'many', doc: 'b3', n: 16 })
+  const door = new Set(r.doors.flat().map(key))
+  const cells = r.people.map(p => key([Math.floor(p.x), Math.floor(p.y)]))
+  for (const c of cells) assert.ok(!door.has(c), 'on a doorway: ' + c)
+  assert.equal(new Set(cells).size, 16, JSON.stringify(cells))
+})
+
+test('B4: more people than places (3): the rest spread over the free cells nearest the floor, one a cell, never ' +
+  'stacked; the same goal every frame', async () => {
+  const r = await stand({ kase: 'many', doc: 'tiny', n: 9 })
+  assert.equal(r.places.length, 3)
+  const cells = r.people.map(p => [Math.floor(p.x), Math.floor(p.y)])
+  assert.equal(new Set(cells.map(key)).size, 9, JSON.stringify(cells))
+  for (const p of r.people) assert.equal(p.moving, false)
+  // the floor's three held; the others within two steps of it
+  const placed = new Set(r.places.map(key))
+  assert.equal(cells.filter(c => placed.has(key(c))).length, 3)
+  for (const c of cells) {
+    const d = Math.min(...r.places.map(t => Math.abs(t[0] - c[0]) + Math.abs(t[1] - c[1])))
+    assert.ok(d <= 2, `${key(c)} is ${d} from the floor`)
+  }
+  assert.ok(r.same.every(Boolean), 'a goal made again: ' + JSON.stringify(r.same))
+})
