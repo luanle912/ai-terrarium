@@ -316,7 +316,7 @@ function footOf(p) {
     y = 0,
     n = 0;
   for (const [dx, dy, c] of Catalog.footprint(p.def, p.it.f).cells)
-    if (c === '#') ((x += dx + 0.5), (y += dy + 0.5), n++);
+    if (c === '#') (x += dx + 0.5), (y += dy + 0.5), n++;
   return [p.it.x + x / n, p.it.y + y / n];
 }
 // TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands); TZ its

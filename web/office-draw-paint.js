@@ -51,7 +51,7 @@ class Painted {
     const k = this.tk;
     if (!this._tools || k[0] !== ST.df || k[1] !== ST.snow || k[2] !== ST.season) {
       this._tools = bakeTools(NO_FRAME, ST);
-      ((k[0] = ST.df), (k[1] = ST.snow), (k[2] = ST.season));
+      (k[0] = ST.df), (k[1] = ST.snow), (k[2] = ST.season);
     }
     return this._tools;
   }
@@ -88,7 +88,7 @@ class Painted {
     ST.snow = env ? env.snow || 0 : 0;
     ST.fx = env ? env.fx : null;
     ST.reduced = !!(env && env.reduced);
-    if (this.ctx !== G.ctx) ((this.ctx = G.ctx), (this._kit = this._pantryKit = null));
+    if (this.ctx !== G.ctx) (this.ctx = G.ctx), (this._kit = this._pantryKit = null);
     this.G = G;
     this.host = host;
     if (!this.mir) return this.fn(this, this.inst, G.t, ST);

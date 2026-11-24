@@ -73,9 +73,9 @@ function layRunner() {
     let a = -1;
     for (let i = from; i <= to; i++) {
       const ok = i < to && free(i);
-      if (ok && a >= 0 && lv(i) !== lv(a)) (put(a, i, lv(a)), (a = -1));
+      if (ok && a >= 0 && lv(i) !== lv(a)) put(a, i, lv(a)), (a = -1);
       if (ok && a < 0) a = i;
-      if (!ok && a >= 0) (put(a, i, lv(a)), (a = -1));
+      if (!ok && a >= 0) put(a, i, lv(a)), (a = -1);
     }
   };
   for (const { it, def } of b.items) {
@@ -316,7 +316,7 @@ const SPRIG = ['ll.....ll', 'lLl...lLl', '.lLlrlLl.', '...rRr...', '....r....'];
 const SPRIG_C = 'lLrR';
 const SPRIG_RUNS = [];
 SPRIG.forEach((row, j) => {
-  for (let i = 0; i < row.length;) {
+  for (let i = 0; i < row.length; ) {
     const k = SPRIG_C.indexOf(row[i]);
     let n = 1;
     while (k >= 0 && row[i + n] === row[i]) n++;

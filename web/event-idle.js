@@ -99,7 +99,7 @@ function layout({ roam, roamList, clear, iceSet, ice, drop, avoid = [], huddle, 
       }
       // of those that fit, the one nearest the lawn: that is where people step on (the rink's own distance kept)
       const d = fits ? shore(r.cx, r.cy) : Infinity;
-      if (fits && (!rink || d < rinkShore)) ((rink = r), (rinkShore = d));
+      if (fits && (!rink || d < rinkShore)) (rink = r), (rinkShore = d);
     }
   // The way on: the lawn cell nearest the round, and the round begins (t0) at its point nearest that cell.
   let entry = null;

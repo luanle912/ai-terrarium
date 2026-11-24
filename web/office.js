@@ -108,7 +108,7 @@ export class ClaudeOffice extends React.Component {
     // re-render after a new frame (another island size) would otherwise wipe the canvas drawn at k.
     this.setCanvas = el => {
       this.canvas = el;
-      if (el) ((el.width = LW), (el.height = LH));
+      if (el) (el.width = LW), (el.height = LH);
     };
     this.setStage = el => {
       this.stageEl = el;
