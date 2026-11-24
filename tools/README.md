@@ -956,8 +956,8 @@ three alternating rounds, each cell the median of three, ms p50 / p95 and page c
 
 The island's image (renderIsland, largest bake a run, median of three): default 34.8 (Jul) / 37.9 (Dec) ms, terrain('l')
 54.7 / 53.6 (zoom 1 55.0 / 52.0), town('l') 37.1 / 41.9, terrain('s') 28: four lakes take the large island to about
-1.4–1.6 times the medium one (gate 1.6; the same before this task: the cost is the four lakes' water, laid out once per
-lake and frame).
+1.4–1.6 times the medium one (before Task 11's paintWater fix; after it about 1.3 times, 1.22–1.39 a run: below) (gate
+1.6; the same before this task: the cost is the four lakes' water, laid out once per lake).
 
 In node (tests/terrain-layout.test.mjs, bfs-time, scenery-lists): `build(terrain('l'))` cold 37.9 ms (lowest of the
 processes; gate 110), s 17.8 (70); with prev, a desk moved, l 6.5 / s 2.4 ms (20); check l 0.70 / s 0.46 ms (2); bfs,

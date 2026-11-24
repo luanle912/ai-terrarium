@@ -139,13 +139,15 @@ The office itself is built the same way, from the panel on the right:
 **Lakes and mountains** are pieces too, on the inventory's **Lakes & mountains** tab: a large and a small lake, a large
 and a small mountain, the waterfall, the pavilion and the fishing chair. Drag a lake or a mountain anywhere it fits on
 the land: overlapping water, a mountain, a building or another piece turns the ghost red with the reason. A mountain
-keeps the cells behind its peak clear (nothing stands, and nobody walks, where it would hide them). The waterfall goes on
-a lake's water at the island's edge, where the water would otherwise spill into the sea (until then the lake is
-unfinished and **Done** waits); the pavilion stands in a lake with a row of stepping stones to its bank, one per lake;
-the fishing chair faces the water. Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one
-step you can undo. A selected lake has switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe
-only at a lake and fish only from a fishing chair; an island with no lake has neither (and no skating at Christmas). How
-many: small island 2 lakes, 1 mountain, 1 waterfall; medium 3, 2, 2; large 4, 2, 2; a pavilion and a chair per lake.
+keeps the cells behind its peak clear (no piece stands where it would hide it; people still walk two of those cells
+behind the large peak) and never hides the landing. The waterfall goes on a lake's water at the island's edge, pouring
+south, where the water would otherwise spill into the sea (until then the lake is unfinished and **Done** waits; a lake
+that meets the sea only on its east side has to move); **Ctrl+D** copies a lake or a mountain beside itself; the
+pavilion stands in a lake with a row of stepping stones to its bank, one per lake; the fishing chair faces the water.
+Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one step you can undo. A selected lake has
+switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe only at a lake and fish only from a
+fishing chair; an island with no lake has neither (and no skating at Christmas). How many: small island 2 lakes, 1
+mountain, 1 waterfall; medium 3, 2, 2; large 4, 2, 2; a pavilion and a chair per lake.
 
 **Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (200, 400 or 480 pieces;
 small 16 desks, 64 plants, 10 lamps, 6 benches; medium 32, 120, 20, 12; large 38, 144, 24, 14). A box asks first, as

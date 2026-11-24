@@ -580,17 +580,19 @@ của mọi giai đoạn từ GĐ2.
   lều tuyết: lều là một món; chưa đặt lều thì công tắc gấu tắt và ghi lý do.
 
 > **Đã quyết ở GĐ4b** (kế hoạch `docs/plans/2026-11-24-island-builder-gd4b-plan.md`, Q1–Q13, Q18): **núi không thành vật
-> đứng** như dòng "Núi" trên viết — nó là **con dấu trong ảnh nền** như hồ, kèm một **bóng** cố định (các ô sau đỉnh
-> mà hình núi phủ lên): trên bóng không món, sàn, lối, hoa, tường (`fit.shadow`), người, chó, thú không đi
-> (`ISLAND.occluded`), nên không gì nấp sau núi (Q1). `occluded` chỉ thay vùng cấm **của núi** của chó;
-> `wallReach`, `backX1` (tường) giữ nguyên, sang GĐ5 (Q18). Mặc định: cả hai ô bóng trên đất (`6,-16`, `7,-13`) là
-> ngoại lệ đi được của con dấu (`walkable`), nên mặc định y hệt (Q13). Hồ, núi, thác, đình, ghế câu là **món**
-> (`scenery.lake.l|s`, `scenery.mountain.l|s`, `scenery.falls`, `pavilion`, `fishing-chair`), đọc dưới dạng danh
-> sách ở mọi người đọc (`ISLAND.lakes|mountains|falls|pavilions`; các trường đơn lẻ cũ là view gộp, Q2). Thác: một ô
-> trên nước của hồ, mặt `+y` là biển (Q4); đình, thác, ghế câu đi theo hồ (Q6, Q7); ghế câu mặc định giữ `hide`
-> tới lần sửa đầu (Q8). Trần theo cỡ: hồ `s 2 / m 3 / l 4`, núi `1 / 2 / 2`, thác `1 / 2 / 2`, đình và ghế câu
-> bằng trần hồ, mỗi hồ một đình (Q3). Tài liệu `s`/`l` của GĐ4a không nâng cấp: món ở nguyên chỗ, nay là món
-> thường; món nằm trên bóng núi mới phải dời (`fit.shadow` nêu tên từng món) (Q12).
+> đứng** như dòng "Núi" trên viết — nó là **con dấu trong ảnh nền** như hồ, kèm một **bóng** cố định (các ô sau đỉnh mà
+> hình núi phủ lên): trên bóng không món, sàn, lối, hoa, tường (`fit.shadow`), người, chó, thú không đi
+> (`ISLAND.occluded`), nên không gì nấp sau núi (Q1); bóng cũng không phủ bến (`fit.shadow`, `args.landing`). *(Đợt sửa
+> GĐ4b, M2, M3:)* hai ô `walkable` (Q13) người vẫn đi, mặt đất (sàn, lối, hoa) như cũ, nhưng **không món nào** đứng đó.
+> `occluded` chỉ thay vùng cấm **của núi** của chó; `wallReach`, `backX1` (tường) giữ nguyên, sang GĐ5 (Q18). Mặc định:
+> cả hai ô bóng trên đất (`6,-16`, `7,-13`) là ngoại lệ đi được của con dấu (`walkable`), nên mặc định y hệt (Q13). Hồ,
+> núi, thác, đình, ghế câu là **món** (`scenery.lake.l|s`, `scenery.mountain.l|s`, `scenery.falls`, `pavilion`,
+> `fishing-chair`), đọc dưới dạng danh sách ở mọi người đọc (`ISLAND.lakes|mountains|falls|pavilions`; các trường đơn lẻ
+> cũ là view gộp, Q2). Thác: một ô trên nước của hồ, mặt `+y` là biển (Q4); *(đợt sửa, B-14:)* hồ chỉ giáp biển ở mặt
+> `+x` (không thác nào đặt được) thì bóng đỏ, `lake.spill` với `args.east` bảo dời hồ; đình, thác, ghế câu đi theo hồ
+> (Q6, Q7); ghế câu mặc định giữ `hide` tới lần sửa đầu (Q8). Trần theo cỡ: hồ `s 2 / m 3 / l 4`, núi `1 / 2 / 2`, thác
+> `1 / 2 / 2`, đình và ghế câu bằng trần hồ, mỗi hồ một đình (Q3). Tài liệu `s`/`l` của GĐ4a không nâng cấp: món ở
+> nguyên chỗ, nay là món thường; món nằm trên bóng núi mới phải dời (`fit.shadow` nêu tên từng món) (Q12).
 
 ## 12. Những điểm lệch so với yêu cầu, cần PO biết
 
