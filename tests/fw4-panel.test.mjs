@@ -503,7 +503,7 @@ test('fix M2: the View, Animals and Island parts sit in one row while shut; one 
   assert.equal(row.props.style.flexWrap, 'wrap')
   const parts = nodes(row, q => ['view', 'animals', 'island'].includes(q['data-panel']))
   assert.equal(parts.length, 3)
-  for (const d of parts) assert.equal(d.props.style.flex, '1 1 auto')
+  // (their flex is the stylesheet's since the re-review, R1: see the R1 test below)
   assert.match(read('web/styles.css'), /\[data-parts\] > details\[open\] \{\s*flex-basis: 100%;/)
 })
 
@@ -653,5 +653,91 @@ test('fix N2: the cursor’s luminance is read once a cell per bake (holding an 
 test('fix M6: the header is measured again once the web fonts land (their widths are not the fallback’s)', () => {
   assert.match(read('web/office.js'), /componentDidMount\(\) \{[\s\S]{0,80}this\.hdrWatch\(\)/)
   const office = read('web/office-render-header.js')
-  assert.match(office, /document\.fonts[\s\S]{0,200}?loadingdone[\s\S]{0,120}?hdrMeasureDue = true/)
+  assert.match(office, /document\.fonts[\s\S]{0,200}?loadingdone/)
+  assert.match(office, /function hdrAsk\(host\) \{\s*host\.hdrMeasureDue = true;/)
+})
+
+// ======== FW4 re-review (R1–R3) ========
+// The cascade for the parts' flex-basis as the browser resolves it: an inline style beats the stylesheet; between two
+// stylesheet rules the more specific wins ([open] adds an attribute). styles.css's rules read as written.
+function partsBasis(props, open) {
+  const st = props.style || {}
+  if (st.flexBasis !== undefined) return String(st.flexBasis)
+  if (st.flex !== undefined) return String(st.flex).split(/\s+/)[2] || '0%'
+  const css = read('web/styles.css')
+  const rule = sel => {
+    const at = css.indexOf(sel + ' {')
+    if (at < 0) return null
+    const body = css.slice(at, css.indexOf('}', at))
+    const b = /flex-basis:\s*([^;]+);/.exec(body), f = /\bflex:\s*([^;]+);/.exec(body)
+    return b ? b[1].trim() : f ? f[1].trim().split(/\s+/)[2] || '0%' : null
+  }
+  return (open && rule('[data-parts] > details[open]')) || rule('[data-parts] > details') || 'auto'
+}
+test('R1: an opened part takes the whole row (no inline flex overrides the [open] rule); shut ones share it', () => {
+  const p = EditPanel.panel(hostOf())
+  const parts = nodes(one(p, 'data-parts', 'row'), q => ['view', 'animals', 'island'].includes(q['data-panel']))
+  assert.equal(parts.length, 3)
+  for (const d of parts) {
+    assert.equal(partsBasis(d.props, true), '100%', `${d.props['data-panel']} open`)
+    assert.equal(partsBasis(d.props, false), 'auto', `${d.props['data-panel']} shut: by its content`)
+  }
+  assert.match(read('web/styles.css'), /\[data-parts\] > details \{\s*flex: 1 1 auto;/)
+})
+
+test('R2a: the counts shown in full again are measured once more (digits may have grown meanwhile)', () => {
+  const { HeaderFit } = loadWeb('office-render-header')
+  const g = HeaderFit.next(null, 'k', 1040, 992)
+  assert.equal(g.level, 1)
+  const back = HeaderFit.next(g, 'k', 600, 1040 + HeaderFit.SLACK)
+  assert.equal(back.level, 0)
+  assert.equal(back.again, true, 'checked after the render that shows them')
+})
+
+test('R2b: the chips row watched by a ResizeObserver of its own (Pause ↔ Resume, the source label): a measure, no loop', () => {
+  const { ClaudeOffice } = loadWeb('office')
+  loadWeb('office-render-header')
+  const was = globalThis.ResizeObserver
+  const made = []
+  globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; this.on = []; made.push(this) }
+    observe(el) { this.on.push(el) } disconnect() { this.on = []; this.off = true } }
+  try {
+    let ticks = 0
+    const self = { worldChip: () => null, serverVersion: '2.6.0', openSeasonSettings() {}, setState() { ticks++ } }
+    const args = { deptList: [], hdrCtl: {}, isLive: true, isSim: false, ls: 'ok', narrow: false, paused: false,
+      seasonInfo: { accent: '#46a758', label: 'Summer' }, srcColor: '#46a758', srcLabel: 'LIVE',
+      summary: [{ color: '#3e8ed0', label: 'Typing', n: 3 }] }
+    const r1 = ClaudeOffice.prototype.renderHeader.call(self, args)[0].kids[1]
+    const r2 = ClaudeOffice.prototype.renderHeader.call(self, { ...args, paused: true })[0].kids[1]
+    assert.equal(typeof r1.props.ref, 'function')
+    assert.equal(r1.props.ref, r2.props.ref, 'one ref, made once (React keeps the observer)')
+    const row = { tag: 'row' }
+    r1.props.ref(row)
+    assert.equal(made.length, 1)
+    assert.deepEqual(made[0].on, [row])
+    self.hdrMeasureDue = false
+    made[0].cb([])
+    assert.equal(self.hdrMeasureDue, true, 'its box changed: measured after the next render')
+    assert.equal(ticks, 1)
+    r1.props.ref(null)
+    assert.equal(made[0].off, true, 'unmounted: let go')
+    r1.props.ref(row)
+    assert.equal(made.length, 1, 'mounted again: the same observer')
+    // R3: the fonts' listener and the observer let go on unmount
+    const fonts = { on: new Set(), addEventListener(t, f) { this.on.add(f) }, removeEventListener(t, f) { this.on.delete(f) } }
+    const wasDoc = globalThis.document
+    globalThis.document = { fonts }
+    try {
+      ClaudeOffice.prototype.hdrWatch.call(self)
+      assert.equal(fonts.on.size, 1)
+      ClaudeOffice.prototype.hdrUnwatch.call(self)
+      assert.equal(fonts.on.size, 0, 'R3: removed')
+      assert.equal(made[0].off, true)
+    } finally {
+      globalThis.document = wasDoc
+    }
+  } finally {
+    globalThis.ResizeObserver = was
+  }
+  assert.match(read('web/office.js'), /componentWillUnmount\(\) \{[\s\S]{0,900}this\.hdrUnwatch\(\)/)
 })

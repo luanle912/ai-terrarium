@@ -426,7 +426,7 @@ export class ClaudeOffice extends React.Component {
       st.removeEventListener('scroll', this.onStageScroll);
       this.stageGestures(false);
     }
-    this.ro && this.ro.disconnect();
+    this.hdrUnwatch(); // (the stage's observer, the header's fonts listener and row observer: FW4 re-review R3)
     clearTimeout(this.kTimer);
     clearInterval(this.simTimer);
     clearInterval(this.uiTimer);

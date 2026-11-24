@@ -13,20 +13,40 @@ function next(fit, key, scrollW, clientW) {
   if (fit && fit.key !== key && fit.level) return { key, level: 0, need: 0, again: true };
   if (!fit || fit.key !== key) fit = { key, level: 0, need: 0, again: false };
   if (fit.level === 0) return scrollW > clientW + 0.5 ? { key, level: 1, need: scrollW, again: false } : fit;
-  return clientW >= fit.need + SLACK ? { key, level: 0, need: 0, again: false } : fit;
+  // (shown in full again: measured once more, its counts' digits may have grown meanwhile: re-review R2)
+  return clientW >= fit.need + SLACK ? { key, level: 0, need: 0, again: true } : fit;
 }
 export const HeaderFit = { next, SLACK };
+// The header's chips row measured after the next render (the fonts landed, its own box changed)
+function hdrAsk(host) {
+  host.hdrMeasureDue = true;
+  host.setState(p => ({ hdrTick: (p.hdrTick || 0) + 1 }));
+}
+// the chips row's ref, one function made once per page: observed while it is on the page (re-review R2)
+const hdrRef = host =>
+  (host.hdrRefFn ||= el => {
+    if (!el) return void (host.hdrRo && host.hdrRo.disconnect());
+    if (typeof ResizeObserver === 'undefined') return;
+    (host.hdrRo ||= new ResizeObserver(() => hdrAsk(host))).observe(el);
+  });
 
 mixin(
   ClaudeOffice,
   class {
-    // The header's chips row measured again once the web fonts land, wider than the fallback's (at mount)
+    // The header's chips row measured again once the web fonts land, wider than the fallback's (at mount), and when
+    // its own box changes (Pause <-> Resume, the source's label: a ResizeObserver of its own, re-review R2; collapsing
+    // its counts leaves its box as it is, so no loop). hdrUnwatch at unmount lets go of both (R3).
     hdrWatch() {
+      this.hdrFonts = () => hdrAsk(this);
       if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener)
-        document.fonts.addEventListener('loadingdone', () => {
-          this.hdrMeasureDue = true;
-          this.setState(p => ({ hdrTick: (p.hdrTick || 0) + 1 }));
-        });
+        document.fonts.addEventListener('loadingdone', this.hdrFonts);
+    }
+    hdrUnwatch() {
+      if (this.ro) this.ro.disconnect(); // (the stage's, office.js: one line there)
+      if (this.hdrFonts && typeof document !== 'undefined' && document.fonts && document.fonts.removeEventListener)
+        document.fonts.removeEventListener('loadingdone', this.hdrFonts);
+      this.hdrFonts = null;
+      if (this.hdrRo) this.hdrRo.disconnect();
     }
     // The header's chips row measured (after a render that asked it: a resize, a change of what it says): its counts
     // collapsed or shown again (HeaderFit), rendered again when that changed. Never per frame.
@@ -280,6 +300,7 @@ mixin(
                 'div',
                 {
                   className: 'hdr-chips',
+                  ref: hdrRef(this),
                   'data-compact': this.hdrFit && this.hdrFit.level ? '1' : '0',
                   style: {
                     display: 'flex',
