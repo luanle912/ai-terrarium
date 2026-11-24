@@ -296,3 +296,54 @@ test('B7: a floor box touching the shore margin lays its valid cells; the status
   w = run(w, { type: 'up' });
   assert.equal(w.draft.floors.length, 0);
 });
+
+// ---- B10: a new floor with no walls at night is lit as the lawn is, not the office's night floor ----
+test('B10: a wall-less floor at night is baked as outdoors (its day boards under the night), a walled one as before', () => {
+  const nop = new Proxy(function () {}, {
+    get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4) : nop),
+    apply: () => nop,
+    set: () => true,
+  });
+  globalThis.document ??= { documentElement: {}, addEventListener() {}, createElement: () => ({ width: 0, height: 0, getContext: () => nop }) };
+  const { ShellPaint } = loadWeb('shell-paint');
+  // (a pantry tile painter of the test's own: the page's needs the office's look)
+  loadWeb('paint').Paint.variant('floor.pantry', 'checker-red', () => '#aaaaaa');
+  const { THEMES, lerpTheme } = loadWeb('office-scene');
+  // the colours filled, in order
+  const filled = df => {
+    const out = [];
+    let fs = null;
+    const ctx = new Proxy(
+      {},
+      {
+        get: (t, k) => (k === 'fill' ? () => out.push(fs) : k === 'fillStyle' ? fs : k === 'createPattern' ? () => null : () => nop),
+        set: (t, k, v) => ((k === 'fillStyle' ? (fs = v) : null), true),
+      },
+    );
+    return (doc, th) => {
+      out.length = 0;
+      const B = build(doc);
+      try {
+        ShellPaint.bake(ctx, (x, y, z = 0) => [x, y - z], B, th, { of: () => 'checker-red' }, df, 0);
+      } catch (e) {
+        // (a painter wanting more of a page than node has: what was filled before counts)
+        if (process.env.FW2_DEBUG) console.log(e);
+      }
+      return out.slice();
+    };
+  };
+  const night = { _day: 0, ...THEMES.night };
+  const open = filled(0)(shape(SHAPES.flat2), night),
+    walled = filled(0)(shape(SHAPES.ring), night);
+  assert.ok(open.length > 0);
+  // the open floor: none of the office's night boards (#1b2233, #1f2740, nor the corridor's darkened mix)
+  assert.equal(open.filter(c => /^#1b2233$|^#1f2740$/i.test(String(c))).length, 0, open.slice(0, 6).join());
+  // its day boards, then the night's veil over them (as the lawn's: '#0d1322' at (1 - df) 0.6)
+  assert.ok(open.some(c => /rgba\(13, ?19, ?34, ?0\.6\)/.test(String(c))), open.slice(0, 6).join());
+  // a walled room keeps the office's night floor
+  assert.ok(walled.some(c => /^#1b2233$|^#1f2740$/i.test(String(c))), walled.slice(0, 6).join());
+  // by day nothing changes for either: no veil
+  const day = { _day: 1, ...THEMES.day };
+  assert.equal(filled(1)(shape(SHAPES.flat2), day).filter(c => /rgba\(13, ?19, ?34/.test(String(c))).length, 0);
+  void lerpTheme;
+});

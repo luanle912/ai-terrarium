@@ -56,6 +56,18 @@ export function floorPlan(built) {
   const works = built.zones.filter(z => z.work),
     work = new Int16Array(grid.w * grid.h).fill(-1);
   works.forEach((z, zi) => z.cells.forEach(c => (work[c] = zi)));
+  // the buildings with no wall of any kind on any of their cells' edges (GĐ5 FW2 B10): open to the sky, so lit at
+  // night as the lawn is (the bake: their day boards under the night's veil), not as a room
+  const SHUT = 1 | 2 | 4,
+    open = shell.buildings.map(b =>
+      b.cells.every(i => {
+        const cx = i % grid.w,
+          cy = (i - cx) / grid.w;
+        if ((shell.edgeN[i] | shell.edgeW[i]) & SHUT) return false;
+        if (cy + 1 < grid.h && shell.edgeN[i + grid.w] & SHUT) return false;
+        return !(cx + 1 < grid.w && shell.edgeW[i + 1] & SHUT);
+      }),
+    );
   const cells = [];
   for (let i = 0; i < grid.w * grid.h; i++) {
     if (shell.level[i] < 0) continue;
@@ -78,7 +90,7 @@ export function floorPlan(built) {
                   : ART,
       jx = x + (y % 2 ? 0.3 : 0.7);
     cells.push({
-      ...{ x, y, z, i, par: (x + y) % 2, kind, st, c },
+      ...{ x, y, z, i, par: (x + y) % 2, kind, st, c, open: shell.bld[i] >= 0 && open[shell.bld[i]] },
       quad: [Q(x, y, 0, z), Q(x + 1, y, 0, z), Q(x + 1, y + 1, 0, z), Q(x, y + 1, 0, z)],
       plank:
         kind === PLANK

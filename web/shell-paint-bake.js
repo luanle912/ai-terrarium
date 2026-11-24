@@ -12,7 +12,7 @@
 import { BuildArt } from './build-art.js';
 import { night } from './island-art.js';
 import { Paint } from './paint.js';
-import { FLOOR_Z, P as OP, lerpHex, mix } from './office-scene.js';
+import { FLOOR_Z, P as OP, THEMES, lerpHex, mix } from './office-scene.js';
 import { officeG, shade } from './office-util.js';
 import { aislePen, drawAisle, drawWord, fill, wordColour } from './shell-art.js';
 import { ART, CORRIDOR, PLANK, TILE, WORK } from './shell-paint-floor.js';
@@ -131,25 +131,37 @@ function faces(ctx, P, shell, grid, df) {
 // them: a corridor's darkened boards, the pantry's tiles or planks, a style's own art; a work zone's boards stay as
 // they
 // are (the frame tints them).
+// A floor open to the sky (no wall round its building, GĐ5 FW2 B10) is laid in the day's colours and then veiled as
+// the lawn is at night (island-art.js night(): '#0d1322' at (1 - df) 0.6), not in the office's night boards.
+const DAY = Object.freeze({ _day: 1, ...THEMES.day });
+const veilOf = df => 'rgba(13,19,34,' + Math.round((1 - df) * 0.6 * 1000) / 1000 + ')';
 function cells(ctx, F, th, look, df) {
   const line = th.stroke ? '#dfe5ef' : null,
     tile = Paint.painter('floor.pantry', look.of('floor.pantry')),
-    o = { c: 0, tile };
-  for (const c of F.cells) fill(ctx, c.quad, c.par ? th.fa : th.fb, line);
+    o = { c: 0, tile },
+    veil = df < 1 && F.cells.some(c => c.open) ? veilOf(df) : null;
   for (const c of F.cells) {
-    const base = c.par ? th.fa : th.fb;
+    const t = veil && c.open ? DAY : th;
+    fill(ctx, c.quad, c.par ? t.fa : t.fb, line);
+  }
+  for (const c of F.cells) {
+    const open = !!veil && c.open,
+      t = open ? DAY : th,
+      d = open ? 1 : df,
+      base = c.par ? t.fa : t.fb;
     if (c.kind === WORK) {
       if (c.st === 'wood-light' && !c.c) fill(ctx, c.quad, base, null);
-      else (o.c = c.c), BuildArt.floorTile(ctx, at(c), c.x, c.y, c.st, th, o);
-    } else if (c.kind === CORRIDOR) fill(ctx, c.quad, mix(base, '#000000', th.stroke ? 0.03 : 0.14), line);
-    else if (c.kind === TILE) fill(ctx, c.quad, tile(c.x, c.y, df), line);
+      else (o.c = c.c), BuildArt.floorTile(ctx, at(c), c.x, c.y, c.st, t, o);
+    } else if (c.kind === CORRIDOR) fill(ctx, c.quad, mix(base, '#000000', t.stroke ? 0.03 : 0.14), line);
+    else if (c.kind === TILE) fill(ctx, c.quad, tile(c.x, c.y, d), line);
     else if (c.kind === PLANK) {
-      const col = c.y % 2 ? lerpHex('#3a2d2b', '#c99862', df) : lerpHex('#332725', '#c18f59', df),
+      const col = c.y % 2 ? lerpHex('#3a2d2b', '#c99862', d) : lerpHex('#332725', '#c18f59', d),
         sm = shade(col, -16);
       fill(ctx, c.quad, col, line);
       fill(ctx, c.plank[0], sm, null);
       fill(ctx, c.plank[1], sm, null);
-    } else if (c.kind === ART) (o.c = c.c), BuildArt.floorTile(ctx, at(c), c.x, c.y, c.st, th, o);
+    } else if (c.kind === ART) (o.c = c.c), BuildArt.floorTile(ctx, at(c), c.x, c.y, c.st, t, o);
+    if (open) fill(ctx, c.quad, veil, null);
   }
 }
 // BuildArt's projection for a cell: the office's at the cell's level (a flat floor FLOOR_Z under the raised one)
