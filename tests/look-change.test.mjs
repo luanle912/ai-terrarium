@@ -165,3 +165,24 @@ test('onLook: someone whose path runs through cells the event now blocks finds a
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
 })
+
+// While building (nothing steps), a new scene still takes the event's critters with it: the penguins, the elves and
+// Santa of the default island never stand at its lake, route or bench on a draft island that has none of them.
+test("building: a draft of a blank small island leaves no penguin, elf or Santa at the old island's places", () => {
+  const S = loadWeb('office-scene')
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const h = fakeHost()
+  h.stepCritters(1)
+  assert.ok(h.critters.some(c => c.kind === 'penguin'), 'the default island has its penguins')
+  h.building = true
+  try {
+    S.adopt(LayoutBuild.build(LayoutDefault.blank('s'), { own: true }).legacy)
+    h.critterScene()
+    // a blank island has no lake, no elves' route and no seat for Santa: only reindeer may stay, on its lawn
+    for (const c of h.critters) assert.equal(c.kind, 'reindeer', `${c.kind} left at ${c.x},${c.y}`)
+  } finally {
+    h.building = false
+    S.adopt(LayoutBuild.build(LayoutDefault.make()))
+  }
+})

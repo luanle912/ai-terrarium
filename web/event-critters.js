@@ -229,18 +229,35 @@ function make(kind, id, w) {
   return c;
 }
 // Brings the list in line with wanted(): whoever no longer belongs goes, whoever is missing appears.
+// A critter whose home is no longer the one its places give it (a new island: the lake, the route, the bench or the
+// lawn moved or gone) goes too, and comes back at the new one.
 function sync(list, w) {
   const want = wanted(w);
   for (const kind of KINDS) {
-    let have = 0;
-    for (let i = list.length - 1; i >= 0; i--)
-      if (list[i].kind === kind) {
-        if (list[i].id >= want[kind]) list.splice(i, 1);
-        else have++;
-      }
-    for (let id = have; id < want[kind]; id++) list.push(make(kind, id, w));
+    if (!want[kind]) {
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].kind === kind) list.splice(i, 1);
+      continue;
+    }
+    const k = known(w);
+    let have = 0; // the ids still here, as bits (nothing made per frame)
+    for (let i = list.length - 1; i >= 0; i--) {
+      const c = list[i];
+      if (c.kind !== kind) continue;
+      if (c.id >= want[kind] || !same(c.home, homeOf(kind, c.id, k))) list.splice(i, 1);
+      else have |= 1 << c.id;
+    }
+    for (let id = 0; id < want[kind]; id++) if (!(have & (1 << id))) list.push(make(kind, id, w));
   }
 }
+const homeOf = (kind, id, k) =>
+  kind === 'reindeer'
+    ? k.homes[id]
+    : kind === 'elf'
+      ? k.route && k.route[0]
+      : kind === 'penguin'
+        ? k.huddle && k.huddle[id]
+        : k.seat;
+const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
 function create(w) {
   const list = [];
   sync(list, w);
@@ -527,6 +544,7 @@ export const EventCritters = {
   places,
   wanted,
   create,
+  sync,
   step,
   pose,
   elfRoute,

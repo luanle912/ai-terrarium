@@ -6,6 +6,7 @@
 // its first edit (GĐ5 Q17-B). The untouched default: as today.
 import { SkyRender } from './sky-render.js';
 import { DogLogic } from './dog-logic.js';
+import { EventCritters } from './event-critters.js';
 import { PolarBears } from './polar-bears.js';
 import {
   BEARS,
@@ -92,13 +93,18 @@ mixin(
     // The dogs' and the critters' worlds hold a copy of the scene's places (DOG_PLACES, CRITTER_PLACES, spread in when
     // each was made): copied again once the scene is a new one (web/office-scene.js adopt). Only through critterScene
     // (web/office-critters-sync.js), which then has the dogs and the bears follow the scene's animals, kennels and
-    // lawn; the critters stay where they are. It calls nothing back.
+    // lawn; the event's critters stay where they are unless their homes moved (EventCritters.sync). It calls nothing
+    // back.
     seePlaces() {
       const of = currentScene();
       if (this.placesOf === of) return;
       this.placesOf = of;
       Object.assign(this.dogWorld, DOG_PLACES);
-      if (this.critterWorld) Object.assign(this.critterWorld, CRITTER_PLACES);
+      if (!this.critterWorld) return;
+      Object.assign(this.critterWorld, CRITTER_PLACES);
+      // the event's critters follow now, even while building or paused (nothing steps): one whose home the new
+      // places no longer give it would stand off the land or on nothing
+      EventCritters.sync(this.critters, this.critterWorld);
     }
     // The dogs' lawn, their walk list and drinking spots: the winter ones while the bears are out.
     dogGround() {
@@ -136,7 +142,7 @@ mixin(
         bd = Infinity;
       for (const c of DOG_PLACES_WINTER.roamList) {
         const dd = Math.hypot(c[0] - x, c[1] - y);
-        if (dd < bd) (bd = dd), (best = c);
+        if (dd < bd) ((bd = dd), (best = c));
       }
       const p = best ? DogLogic.path(DOG_ROAM, [x, y], best) : [];
       if (!p.length) return;
