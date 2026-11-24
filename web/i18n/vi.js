@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"Có thác không ở mép đảo: bấm vào thác (hoặc chấm của nó) để chọn, rồi dời hoặc xoá",
 "rules.stairs.side":"Bậc thang phải đi xuống ra phía nam hoặc phía đông của sàn",
 "rules.stairs.edge":"Bậc thang cần mép một sàn nâng phía trên (không tường, hoặc có cửa)",
+"build.stairs.flat":"Sàn này đang phẳng: bấm vào sàn bằng công cụ Chọn, rồi bật Nền nâng",
 "build.keys.shiftClick":"Shift + bấm",
 "build.keys.altDrag":"Alt + kéo",
 "build.toolHint.pan":"kéo để kéo màn hình",

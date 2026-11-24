@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"A waterfall is off the island's edge: click it (or its dot) to select it, then move or delete it",
 "rules.stairs.side":"Stairs run down away from the floor, off its south or east side",
 "rules.stairs.edge":"Stairs need a raised floor's edge above them (no wall there, or a door)",
+"build.stairs.flat":"This floor is flat: click it with Select, then turn on Raised floor",
 "build.keys.shiftClick":"Shift + click",
 "build.keys.altDrag":"Alt + drag",
 "build.toolHint.pan":"drag to move the view",

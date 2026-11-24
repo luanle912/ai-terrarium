@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"섬 가장자리에 있지 않은 폭포가 있어요: 폭포(또는 점)를 클릭해 선택한 뒤 옮기거나 지우세요",
 "rules.stairs.side":"계단은 바닥의 남쪽이나 동쪽에서 바깥으로 내려가야 함",
 "rules.stairs.edge":"계단 위에는 높인 바닥 가장자리가 필요 (벽 없음 또는 문)",
+"build.stairs.flat":"이 바닥은 평평합니다: 선택으로 바닥을 클릭한 다음 높인 바닥을 켜세요",
 "build.keys.shiftClick":"Shift + 클릭",
 "build.keys.altDrag":"Alt + 끌기",
 "build.toolHint.pan":"끌어서 화면 이동",

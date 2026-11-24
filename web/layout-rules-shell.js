@@ -40,7 +40,8 @@
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
 //                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR);
 //                          a door is one edge and a flight two, so a flight one of whose top edges is a door may have
-//                          its other walled (GĐ5 FW2 B2: people go up through the door)
+//                          its other walled (GĐ5 FW2 B2: people go up through the door); args.why 'flat' when
+//                          a top's inner cell is a flat floor (the fix: raise it)
 //           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
 //                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
@@ -289,6 +290,8 @@ function doorUnder(o, ghost, a, bad, x, y) {
 // the cell a band starts at
 const cellAt = b => (b.line & 1 ? [(b.line - 1) / 2, Math.floor(b.a0)] : [Math.floor(b.a0), b.line / 2]);
 
+// (a flight at a flat floor's edge: its fix is to raise that floor, GĐ5 FW2)
+const FLAT = Object.freeze({ why: 'flat' });
 // A flight: each edge of its top (unflipped, east: 'x,y+k,w', flipped, south: 'x+k,y,n') between the inner cell a
 // (west, north of it) and the flight's cell b.
 function stairs(built, it, def, issue, out) {
@@ -296,7 +299,8 @@ function stairs(built, it, def, issue, out) {
     len = longest(def),
     id = it.id ?? null,
     bad = reset();
-  let door = false;
+  let door = false,
+    flat = false;
   for (let k = 0; k < len; k++) {
     const bx = south ? it.x + k : it.x,
       by = south ? it.y : it.y + k,
@@ -307,13 +311,16 @@ function stairs(built, it, def, issue, out) {
       b = bits(built, bx, by, south);
     if (b & DOOR) door = true;
     if (lb >= 0 && la < 0) add(bad, 'side', bx, by);
-    else if (la !== 1 || lb === 1) add(bad, 'edge', bx, by);
+    else if (la !== 1 || lb === 1) {
+      add(bad, 'edge', bx, by);
+      if (la === 0) flat = true;
+    }
     else if (b & SHUT && !(b & DOOR)) add(bad, 'wall', bx, by);
   }
   // a door is one edge, a flight two: a flight meeting a door goes through it, its other edge walled (GĐ5 FW2 B2)
   if (bad.wall && !door) for (let j = 0; j < bad.wall.length; j++) add(bad, 'edge', bad.wall[j][0], bad.wall[j][1]);
   if (bad.side) out.push(issue('stairs.side', id, bad.side));
-  else if (bad.edge) out.push(issue('stairs.edge', id, bad.edge));
+  else if (bad.edge) out.push(flat ? issue('stairs.edge', id, bad.edge, FLAT) : issue('stairs.edge', id, bad.edge));
 }
 
 // block.attach (above); the entrances are unflipped (the block does not flip: catalog-blocks.js).

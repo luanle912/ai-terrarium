@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"Una cascada no está en el borde de la isla: haz clic en ella (o en su punto) para seleccionarla y muévela o bórrala",
 "rules.stairs.side":"La escalera baja hacia fuera, por el lado sur o este del suelo",
 "rules.stairs.edge":"La escalera necesita arriba el borde de un suelo elevado (sin pared, o con puerta)",
+"build.stairs.flat":"Este suelo es plano: haz clic en él con Seleccionar y activa Suelo elevado",
 "build.keys.shiftClick":"Mayús + clic",
 "build.keys.altDrag":"Alt + arrastrar",
 "build.toolHint.pan":"arrastra para mover la vista",

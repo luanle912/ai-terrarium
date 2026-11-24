@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"島の端にない滝があります：滝（または点）をクリックして選び、動かすか削除してください",
 "rules.stairs.side":"階段は床の南か東の側から外へ下りる",
 "rules.stairs.edge":"階段の上には上げ床の縁が必要（壁なし、またはドア）",
+"build.stairs.flat":"この床は平らです：選択で床をクリックし、「床を上げる」をオンにしてください",
 "build.keys.shiftClick":"Shift＋クリック",
 "build.keys.altDrag":"Alt＋ドラッグ",
 "build.toolHint.pan":"ドラッグで画面を動かす",

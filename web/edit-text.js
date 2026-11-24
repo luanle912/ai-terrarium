@@ -25,7 +25,8 @@ const RULE_TEXT = {
   'fit.surface': () => tr('rules.fit.surface'),
   // the stairs' (web/layout-rules-shell.js): a flight goes down from a raised floor's south or east edge
   'stairs.side': () => tr('rules.stairs.side'),
-  'stairs.edge': () => tr('rules.stairs.edge'),
+  // (at a flat floor's edge: how to raise it, GĐ5 FW2)
+  'stairs.edge': q => (q.args && q.args.why === 'flat' ? tr('build.stairs.flat') : tr('rules.stairs.edge')),
   'limit.item': q => tr('rules.limit.item', { max: max(q) }),
   'event.twice': () => tr('rules.event.twice'),
   'event.blocked': () => tr('rules.event.blocked'),

@@ -1241,6 +1241,7 @@ export default {
 "rules.falls.shore.pick":"有瀑布不在岛的边缘：点击它（或它的圆点）选中，再移动或删除",
 "rules.stairs.side":"楼梯须从地板南侧或东侧向外下行",
 "rules.stairs.edge":"楼梯上方须是抬高地板的边缘（无墙或有门）",
+"build.stairs.flat":"这块地板是平的：用选择点击地板，再打开抬高地板",
 "build.keys.shiftClick":"Shift + 点击",
 "build.keys.altDrag":"Alt + 拖动",
 "build.toolHint.pan":"拖动以移动画面",

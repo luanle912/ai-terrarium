@@ -40,3 +40,39 @@ test('B2: a flight fits under a door (its outer cell is the flight top), and the
   const pot = LayoutRules.fits(build(D), { d: 'pot', x: 1, y: 8 });
   assert.ok(codes(pot).includes('fit.overlap'), codes(pot).join());
 });
+
+const { EditState } = loadWeb('edit-state');
+const { EditText } = loadWeb('edit-text');
+const { loadI18n } = await import('./load-i18n.mjs');
+const LANGS = ['en', 'vi', 'es', 'ja', 'ko', 'th', 'zh'];
+// a state on doc with the real rebuild (the page's: build, then check against the state before)
+const rebuild = (doc, prev) => {
+  const built = build(doc);
+  return { built, issues: LayoutRules.check(doc, built, { before: prev ? prev.built : null }) };
+};
+const start = doc => EditState.init({ base: doc, baseRev: 1, draft: null, events: [], rebuild });
+const run = (s, ...actions) => actions.reduce(EditState.reduce, s);
+const T = (x, y) => ({ x, y, z: 0 });
+
+test('stairs on a flat floor: the refusal says how to raise it, in every language', () => {
+  const flat = shape(SHAPES.flat2),
+    ghost = LayoutRules.fits(build(flat), { d: 'stairs', x: 4, y: 0 }),
+    q = ghost.find(i => i.code === 'stairs.edge');
+  assert.equal(q && q.args && q.args.why, 'flat');
+  // a raised floor's edge behind a wall still says the old line (no why)
+  const shut = LayoutRules.fits(build(shape(SHAPES.L)), { d: 'stairs', x: 1, y: 8, f: 1 }).find(
+    i => i.code === 'stairs.edge',
+  );
+  assert.equal(shut.args && shut.args.why, undefined);
+  for (const lang of LANGS) {
+    const tr = loadI18n(lang);
+    const flatLine = EditText.issue(q),
+      other = EditText.issue(shut);
+    assert.notEqual(flatLine, other, lang);
+    assert.notEqual(flatLine, 'build.stairs.flat', lang + ': the key has its line');
+    void tr;
+  }
+  loadI18n('en');
+  assert.match(EditText.issue(q), /Select/);
+  assert.match(EditText.issue(q), /Raised floor/);
+});
