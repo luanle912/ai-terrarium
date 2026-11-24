@@ -18,7 +18,7 @@ function fakeHost(over = {}) {
     sync: S.create(storage),
     wallpaper: false,
     world: null,
-    state: { weatherMode: 'random', city: '', dataSource: 'sim' },
+    state: { weatherMode: 'random', city: '', dataSource: 'sim', arriveChoice: 'random' },
     eventChoice: 'auto',
     calls: [],
     setWeather(p, fromServer) {
@@ -27,6 +27,7 @@ function fakeHost(over = {}) {
       this.state.city = p.city
     },
     setEventChoice(c, fromServer) { this.calls.push(['event', c, fromServer]); this.eventChoice = c },
+    setArriveChoice(c, fromServer) { this.calls.push(['arrive', c, fromServer]); this.state.arriveChoice = c },
     seasonChoice: 'auto',
     setSeasonChoice(c, fromServer) { this.calls.push(['season', c, fromServer]); this.seasonChoice = c },
     adoptSettings(ps) { S.receive(this, ps) },
@@ -48,7 +49,7 @@ test('sim mode pushes', async () => {
   assert.equal(log[0].url, '/api/settings')
   assert.equal(log[0].opts.method, 'POST')
   assert.equal(log[0].opts.headers['X-Terrarium'], 'settings')
-  assert.deepEqual(log[0].body, { weather: { mode: 'random', city: '' }, event: 'on', season: 'auto', updatedAt: 5000 })
+  assert.deepEqual(log[0].body, { weather: { mode: 'random', city: '' }, event: 'on', season: 'auto', arrive: 'random', updatedAt: 5000 })
   assert.equal(host.sync.pending, false)
   assert.equal(S.loadAt(host.storage), 5000, 'the time of the choice is kept with it')
 })
@@ -86,6 +87,19 @@ test('a sent choice is not sent again on every snapshot of a server that keeps a
   S.receive(host, { weather: { mode: 'random', city: '' }, event: 'auto' }, { fetch: okFetch(log) })
   S.receive(host, { weather: { mode: 'random', city: '' }, event: 'auto' }, { fetch: okFetch(log) })
   assert.equal(log.length, 1)
+})
+
+test('the arrive choice is sent; a newer one from another page wins, a strange one is ignored', async () => {
+  const log = [], host = fakeHost(), w = { mode: 'random', city: '' }
+  host.state.arriveChoice = 'boat'
+  await S.share(host, { touch: true, now: 5000, fetch: okFetch(log) })
+  assert.equal(log[0].body.arrive, 'boat')
+  S.receive(host, { weather: w, event: 'auto', arrive: 'xyz', updatedAt: 6000 })
+  assert.deepEqual(host.calls, [])
+  S.receive(host, { weather: w, event: 'auto', arrive: 'bird', updatedAt: 7000 })
+  assert.deepEqual(host.calls, [['arrive', 'bird', true]])
+  S.receive(host, { weather: w, event: 'auto', arrive: 'beam', updatedAt: 6500 })
+  assert.deepEqual(host.calls, [['arrive', 'bird', true]], 'an older one changes nothing')
 })
 
 test('the season choice is sent with the rest; a newer one is taken, the same or a strange one is not', async () => {

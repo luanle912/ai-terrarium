@@ -83,6 +83,18 @@ test('the season choice rides along: only one the page knows, kept when a page s
   assert.equal(a.set({ weather: w, season: 'spring', updatedAt: 30 }).season, 'spring')
 })
 
+test('the arrive choice rides along: only one the page knows, kept when a page sends none', () => {
+  const { ArriveLogic } = loadWeb('arrive-logic')
+  assert.deepEqual(ps.ARRIVALS, ArriveLogic.CHOICES, 'the same list as the page')
+  const w = { mode: 'off', city: '' }
+  assert.equal(ps.clean({ weather: w, arrive: 'bird' }).arrive, 'bird')
+  assert.equal('arrive' in ps.clean({ weather: w, arrive: 'xyz' }), false)
+  const a = ps.createPageSettings(tmpFile())
+  a.set({ weather: w, arrive: 'bird', updatedAt: 10 })
+  assert.equal(a.set({ weather: w, event: 'off', updatedAt: 20 }).arrive, 'bird', 'an older tab sends none: kept')
+  assert.equal(a.set({ weather: w, arrive: 'boat', updatedAt: 30 }).arrive, 'boat')
+})
+
 test('a posted updatedAt is clamped to at most a minute ahead of the server clock', () => {
   const w = { mode: 'off', city: '' }, before = Date.now()
   const c = ps.clean({ weather: w, updatedAt: before + 5 * 86400_000 })

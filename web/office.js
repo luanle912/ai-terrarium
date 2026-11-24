@@ -86,6 +86,7 @@ export class ClaudeOffice extends React.Component {
       weatherMode: ws.mode,
       city: ws.city,
       cityDraft: ws.city,
+      arriveChoice: 'random',
       realStatus: { state: 'idle', text: '' },
     };
     this.dogWorld = { ...DOG_PLACES, agents: [], hour: 12, snow: 0, calm: false, now: 0, rand: Math.random };

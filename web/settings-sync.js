@@ -1,4 +1,4 @@
-// Sharing the Settings choices (the weather, the event and the season; previews stay this page's own) through the
+// Sharing the Settings choices (the weather, the event, the season and how people arrive; previews stay this page's own) through the
 // local server (lib/page-settings.js; spec 2026-11-18 §5.8, D2b; tests/settings-sync.test.mjs). The choice belongs to
 // the viewer, not to the data source: a page pushes it from Live, Simulation and "view as another person" alike
 // whenever it can reach the server, and every value carries when it was chosen (updatedAt, ms), so the newest wins
@@ -9,6 +9,7 @@
 // (the `at` last sent successfully), pending (the last send failed), inFlight (sends on the way) }.
 import { EventLogic } from './event-logic.js';
 import { SeasonLogic } from './season-logic.js';
+import { ArriveLogic } from './arrive-logic.js';
 import { SkyLogic } from './sky-logic.js';
 
 const AT_KEY = 'ai-terrarium.settingsAt';
@@ -47,6 +48,7 @@ async function share(host, { touch: changed = false, fetch: f, now = Date.now() 
       weather: { mode: st.weatherMode, city: st.city },
       event: host.eventChoice || 'auto',
       season: host.seasonChoice || 'auto',
+      arrive: st.arriveChoice || 'random',
       updatedAt: at,
     };
   s.inFlight++;
@@ -79,7 +81,9 @@ const seeds = (host, ps) =>
   !host.wallpaper &&
   !host.world &&
   !host.sync.inFlight &&
-  ((!ps.season && (host.seasonChoice || 'auto') !== 'auto') || (!ps.event && (host.eventChoice || 'auto') !== 'auto'));
+  ((!ps.season && (host.seasonChoice || 'auto') !== 'auto') ||
+    (!ps.event && (host.eventChoice || 'auto') !== 'auto') ||
+    (!ps.arrive && (host.state.arriveChoice || 'random') !== 'random'));
 
 // The server's value (a snapshot's pageSettings, or a push's answer) against this page's: take it when it is newer,
 // else send ours when it is newer and not sent yet (or its send failed) and nothing is on the way.
@@ -96,6 +100,8 @@ function receive(host, ps, opts) {
     if (e.take) host.setEventChoice(e.take, true);
     if (SeasonLogic.CHOICES.includes(ps.season) && ps.season !== host.seasonChoice)
       host.setSeasonChoice(ps.season, true);
+    if (ArriveLogic.CHOICES.includes(ps.arrive) && ps.arrive !== host.state.arriveChoice)
+      host.setArriveChoice(ps.arrive, true);
     // A file written before the season (or the event) was shared has neither, nor a stamp, so it counts as newer
     // than a page that never synced: a choice picked by hand here is sent once, stamped, or it would never get there.
     if (seeds(host, ps)) share(host, { ...opts, touch: true });
