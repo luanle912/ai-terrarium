@@ -6,7 +6,7 @@
 //                          and errors besides (BubbleLogic.quiet, FW3 B4, review 2, 6). Made on the render's tick.
 //   placeBubbles()         each frame: every bubble drawn moved to its person's head, then apart where bubbles overlap
 //                          in screen space (BubbleLogic.spread: approval and errors first, keeping their place; the
-//                          rest stacked above, at most 3 heights). Each bubble's size is measured every MEASURE_MS
+//                          rest, lowest first, stacked above, at most 3 heights; a fading bubble takes no room). Each bubble's size is measured every MEASURE_MS
 //                          (its box over its parent's, in the scene's units); the buffers are kept and grown only when
 //                          there are more bubbles than ever before: nothing allocated per frame for the spread.
 import { BubbleLogic } from './bubble-logic.js';
@@ -16,6 +16,21 @@ import { ClaudeOffice, mixin } from './office.js';
 const MEASURE_MS = 250,
   GAP = 2,
   CAP = 3;
+// B's bubbles [from, to) by their anchor's y, lowest on screen first (an insertion sort in place: nothing allocated)
+function bubbleSort(B, from, to) {
+  const { x, y, w, h, el } = B;
+  for (let i = from + 1; i < to; i++)
+    for (let j = i; j > from && y[j] > y[j - 1]; j--) {
+      const k = j - 1,
+        tx = x[j],
+        ty = y[j],
+        tw = w[j],
+        th = h[j],
+        te = el[j];
+      (x[j] = x[k]), (y[j] = y[k]), (w[j] = w[k]), (h[j] = h[k]), (el[j] = el[k]);
+      (x[k] = tx), (y[k] = ty), (w[k] = tw), (h[k] = th), (el[k] = te);
+    }
+}
 const urgent = a => a.status === 'permission' || a.status === 'error';
 
 mixin(
@@ -75,11 +90,13 @@ mixin(
       const measure = now - B.at >= MEASURE_MS;
       if (measure) B.at = now;
       let n = 0;
-      // approval and errors first (they keep their place), then the rest in the people's order
-      for (let pass = 0; pass < 2; pass++)
+      // approval and errors first (they keep their place), then the rest; within each, the lowest on screen first,
+      // so those above it stack upward (a fading bubble, opacity 0, takes no room)
+      for (let pass = 0; pass < 2; pass++) {
+        const from = n;
         for (const a of list) {
           const el = els[a.id];
-          if (!el || urgent(a) !== (pass === 0)) continue;
+          if (!el || urgent(a) !== (pass === 0) || el.style.opacity === '0') continue;
           const [sx, sy] = this.headPos(a);
           if (measure || el.bw == null) this.bubbleMeasure(el);
           B.x[n] = Math.min(0.92 * LW, Math.max(0.08 * LW, sx));
@@ -88,6 +105,8 @@ mixin(
           B.h[n] = el.bh || 0;
           B.el[n++] = el;
         }
+        bubbleSort(B, from, n);
+      }
       BubbleLogic.spread(n, B.x, B.y, B.w, B.h, GAP, CAP);
       for (let i = 0; i < n; i++) {
         const el = B.el[i];

@@ -215,6 +215,8 @@ mixin(
                     opacity: v === 'fade' ? 0 : 1,
                     transition: 'opacity ' + BubbleLogic.FADE_MS + 'ms',
                     position: 'absolute',
+                    // (approval and errors over the rest, where a bubble moved its most still overlaps them)
+                    zIndex: a.status === 'permission' || a.status === 'error' ? 2 : 1,
                     left: Math.min(92, Math.max(8, (sx / LW) * 100)) + '%',
                     top: ((sy - 12) / LH) * 100 + '%',
                     transform: 'translate(-50%,-100%) scale(calc(var(--cam-inv,1) * var(--bubble-k,1)))',
