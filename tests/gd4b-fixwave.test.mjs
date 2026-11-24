@@ -75,7 +75,7 @@ test('B-04: the copy of a lake is the lake alone (Q6): its pavilion, falls and c
   assert.deepEqual(rejects(s.issues), [])
 })
 
-test('B-04: at its cap the copy is refused by the limit; with no room near, the status says so, never "Overlaps"', () => {
+test('B-04: at its cap the limit refuses the copy; with no room near, the status says so, never "Overlaps"', () => {
   // the small island holds two lakes: a third is the limit's
   let doc = LayoutDefault.blank('s')
   const a = add(doc, 'scenery.lake.s', 6, 6)
@@ -122,7 +122,7 @@ test('B-13: a lake\'s move ghost is green only where the drop takes it, what rid
   }
 })
 
-test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as any piece\'s (its lake carrying it there)',
+test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as any piece\'s (its lake taking it there)',
   () => {
   const doc = LayoutDefault.blank('l')
   doc.items.push({ id: 'm', d: 'scenery.mountain.l', x: 10, y: 6 })
@@ -140,10 +140,12 @@ test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as a
   assert.deepEqual(all.map(q => q.id), ['m'])
 })
 
-test('B-14: a lake meeting the sea only to the east is red (move it); one meeting it to the south takes a falls', () => {
+test('B-14: a lake meeting the sea only to the east is red (move it); one meeting it to the south takes a falls',
+  () => {
   const tile = (x, y) => ({ x, y, z: 0 })
   // blank('s'): lake.s at (28, 0) meets the sea on its east side only; at (3, 9) on its south side
-  let s = reduce(stateOf(LayoutDefault.blank('s')), { type: 'pick', d: 'scenery.lake.s' }, { type: 'move', tile: tile(28, 0) })
+  let s = stateOf(LayoutDefault.blank('s'))
+  s = reduce(s, { type: 'pick', d: 'scenery.lake.s' }, { type: 'move', tile: tile(28, 0) })
   assert.equal(s.placing.ok, false)
   assert.equal(s.placing.why.code, 'lake.spill')
   assert.equal(s.placing.why.args.east, true)
@@ -248,7 +250,8 @@ test('M5: o only on a lake, its keys the four switches, each a boolean; the art 
   assert.equal(lake({ lotus: false }).lotus.length, 0)
 })
 
-test('M7: the land\'s keys are the last few kept: one seen again soon keeps its number, one long gone a new one', () => {
+test('M7: the land\'s keys are the last few kept: one seen again soon keeps its number, one long gone a new one',
+  () => {
   const at = x => {
     const doc = LayoutDefault.blank('l')
     doc.items.push({ id: 'k', d: 'scenery.lake.s', x, y: 10 })

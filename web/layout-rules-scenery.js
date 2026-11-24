@@ -21,8 +21,9 @@
 //                           over an item, a floor, a path (tiles or a trail), a flower, a wall, a lake, another
 //                           mountain or a falls; its walkable cells (Q13: people walk them) only over an item, a
 //                           lake, a mountain or a falls (M2: no piece stands there either); never over the size's
-//                           landing (M3: args.landing true). The mountain at fault in check(), args { with: the pieces it hides,
-//                           ds: their definitions } (the panel names and selects them, the overlay marks them); in
+//                           landing (M3: args.landing true). The mountain at fault in check(), args { with: the
+//                           pieces it hides, ds: their definitions } (the panel names and selects them, the overlay
+//                           marks them); in
 //                           fits() the mountain, or any piece put into a shadow (a tree's ghost: args { with: the
 //                           mountain }). A shadow off the land is fine (the sky)
 //            floor.margin   fits() only: a lake's ghost with a floor's cell beside its water (check() finds it as the
