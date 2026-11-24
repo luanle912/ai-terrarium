@@ -7,8 +7,8 @@ import { inBand } from './decor-kit.js';
 import { BIG_TREE_BULBS, BIG_TREE_EXT, BIG_TREE_TOP, drawBigTree } from './island-art-xmas.js';
 import { PAVILION, night } from './island-art.js';
 import { KENNEL } from './office-draw-doghouse.js';
-import { DOORS, WALLS } from './office-instances.js';
-import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC, currentScene } from './office-scene.js';
+import { DOORS, EXIT_WREATH, WALLS } from './office-instances.js';
+import { DESKS, DOG_HOUSES, ISLAND, P, PG, SMOKE, WC, currentScene, floorLift } from './office-scene.js';
 import { deskX, deskY } from './desk-at.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Paint } from './paint.js';
@@ -230,7 +230,8 @@ export function deskDecor(ctx, i, x, y) {
 // Where a desk's decoration sits, off the desk's cell (gx, gy) and up from the floor, and the EXIT door's wreath,
 // in the scene (P).
 export const DECOR_SPOT = [1.55, 0.25, 15];
-export let WREATH_SPOT;
+// (the default's: the catalogue's picture of the EXIT door, web/assets-cat-office.js)
+export const WREATH_SPOT = EXIT_WREATH;
 // Where each desk's decoration sits (x, y px) and its depth among the sprites, worked out once per scene (one slot
 // of three for each of the scene's desks).
 export let DESK_AT;
@@ -238,7 +239,12 @@ function placeDesks() {
   DESK_AT = new Float32Array(DESKS.length * 3);
   DESKS.forEach((d, i) => {
     // (on a flipped desk's top where its mirror puts it: web/desk-at.js)
-    const [x, y] = P(deskX(d, DECOR_SPOT[0], DECOR_SPOT[1]), deskY(d, DECOR_SPOT[0], DECOR_SPOT[1]), DECOR_SPOT[2]);
+    // (on its own floor's level: floorLift, GĐ5 FW1 M5)
+    const [x, y] = PG(
+      deskX(d, DECOR_SPOT[0], DECOR_SPOT[1]),
+      deskY(d, DECOR_SPOT[0], DECOR_SPOT[1]),
+      DECOR_SPOT[2] + floorLift(d.gx, d.gy),
+    );
     DESK_AT.set([Math.round(x), Math.round(y), d.gx + d.gy + 1.52], i * 3);
   });
 }
@@ -310,7 +316,7 @@ function footOf(p) {
     y = 0,
     n = 0;
   for (const [dx, dy, c] of Catalog.footprint(p.def, p.it.f).cells)
-    if (c === '#') (x += dx + 0.5), (y += dy + 0.5), n++;
+    if (c === '#') ((x += dx + 0.5), (y += dy + 0.5), n++);
   return [p.it.x + x / n, p.it.y + y / n];
 }
 // TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands); TZ its
@@ -319,7 +325,6 @@ let TX, TY, TZ, DX, DY, TREE_HERE;
 // Everything above that stands on the scene, worked out at load and again for each scene adopt() takes.
 function place() {
   layStrings();
-  WREATH_SPOT = DOORS.find(d => d.kind === 'exit').at;
   placeDesks();
   WREATHS = DOORS.map(wreathOf);
   const foot = footOf(SceneLayout.treeOf(currentScene()));
@@ -375,9 +380,11 @@ mixin(
           items.push({ z: s.z, f: () => fs.forEach(f => f(this, G, s.inst, s)), host: s.host, x: s.x, y: s.y });
       }
       const doors = Paint.overlaysOf('door', look);
+      // (none on a door the cutaway draws as a sill outside Build mode)
       if (doors.length)
         for (const w of WREATHS)
-          items.push({ z: w.z, f: () => doors.forEach(f => f(this, G, w.door, w)), host: w.host, x: w.wx, y: w.wy });
+          if (!(cut && w.door.lowered === true))
+            items.push({ z: w.z, f: () => doors.forEach(f => f(this, G, w.door, w)), host: w.host, x: w.wx, y: w.wy });
       const desks = Paint.overlaysOf('desk', look);
       if (desks.length)
         for (let i = 0; i < DESKS.length; i++)

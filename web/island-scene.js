@@ -85,6 +85,7 @@ export const SCENE_METHODS = [
   'pantryItems',
   'deskItems',
   'drawDesk',
+  'drawDeskAt',
   'actArms',
   'drawPerson',
   'standsAtWork',

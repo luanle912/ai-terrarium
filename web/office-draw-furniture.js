@@ -1,7 +1,7 @@
 // Drawing the office furniture: desks with their workstation, planters, glass partitions and the pantry pieces.
 import { PantryItems } from './pantry-items.js';
 import { PropUse } from './prop-use.js';
-import { FLOOR_Z, P, currentScene, lerpHex, mix } from './office-scene.js';
+import { FLOOR_Z, P, currentScene, floorLift, lerpHex, mix } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { shade, vacantTheme } from './office-util.js';
@@ -137,7 +137,20 @@ mixin(
       }
     }
 
+    // A desk on its own floor's level (floorLift, GĐ5 FW1 M5): drawn as on the office's raised floor (P), the canvas
+    // moved down by the difference on a lower one.
     drawDesk(G, d, i) {
+      const dz = FLOOR_Z - floorLift(d.gx, d.gy);
+      if (!dz) return this.drawDeskAt(G, d, i);
+      G.ctx.save();
+      G.ctx.translate(0, dz);
+      try {
+        this.drawDeskAt(G, d, i);
+      } finally {
+        G.ctx.restore();
+      }
+    }
+    drawDeskAt(G, d, i) {
       const { ctx, poly, box, rect, t, df } = G,
         { gx, gy } = d,
         owner = this.agents.find(a => a.desk === i && !a.leaving && (!a.parent || a.subDesk));

@@ -4,7 +4,7 @@
 // Cells are scene cells (x right-down, y left-down), z in px up from the floor; the same numbers the drawing used.
 import { Labels } from './labels.js';
 import { SeasonIsland } from './season-island.js';
-import { DESKS, DOG_HOUSES, FLOOR_Z, H, ISLAND, W, WALL, WC, currentScene } from './office-scene.js';
+import { DESKS, DOG_HOUSES, FLOOR_Z, H, ISLAND, W, WALL, WC, currentScene, floorLift } from './office-scene.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { ShellCut } from './shell-paint-cut.js';
@@ -32,6 +32,29 @@ export const shelfOf = (id, x, y) => ({
   face: 'back',
   z: x + y,
 });
+// Where the EXIT door's wreath hangs: on its leaf, whose middle stands u along its edge 'x,y,side' (web/decor-wall.js
+// draws the leaf off a kit OFFICE_PLACES.exitLeaf back from it), a twentieth of a tile on, 24 px up.
+const exitWreath = (x, y, side, u) => (side === 'n' ? [x + u + 0.05, y, 24] : [x, y + u + 0.05, 24]);
+// The default's EXIT wreath (its leaf at OFFICE_PLACES.exit + exitLeaf): the catalogue's picture of the door
+// (web/assets-cat-office.js).
+export const EXIT_WREATH = Object.freeze(exitWreath(AT.exit[0], AT.exit[1] + AT.exitLeaf, 'w', 0));
+// One door of the scene's shell ({ id, d, at }: web/build-shell.js doors) as a door instance: the EXIT (door.exit, its
+// leaf u along the edge: its item's u) or a door (door.plain, door.glass, any later: its wreath over the edge's
+// middle), lift its wall's (liftAt), lowered when the cutaway draws it as a sill outside Build mode (`cut`, a front
+// edge: what the look hangs on it is left out then, as on the wall it stands in).
+function shellDoor({ id, d, at }, cut) {
+  const [x, y, side] = at.split(','),
+    p = (currentScene().items || []).find(q => q.it && q.it.id === id),
+    u = (p && p.it.u) || 0,
+    exit = d === 'door.exit';
+  return {
+    id: exit ? 'door.exit' : 'door.' + id,
+    kind: exit ? 'exit' : 'door',
+    at: exit ? exitWreath(+x, +y, side, u) : side === 'n' ? [+x + 0.5, +y, 24] : [+x, +y + 0.5, 24],
+    lift: liftAt(+x, +y, side),
+    lowered: cut.has(at),
+  };
+}
 // The shell's walls (its strips of kind 'wall', doors among them) as lines: the strips of one level that follow on
 // along one row (seen from the front: 'back') or one column ('left'); the first of each today's office.back and
 // office.left. lowered: a line of the walls the cutaway draws low outside Build mode (web/shell-paint-cut.js; a line
@@ -107,7 +130,9 @@ function place() {
         ]),
   ];
   // The EXIT door: the kit stands on `kit` (the cell), the door's leaf and sign are drawn off it by F.door
-  // (web/decor-wall.js). A door's `at` is where its wreath hangs: on the EXIT's leaf; on the restroom's front wall
+  // (web/decor-wall.js). The shell's doors are the scene's door items, wherever they stand (shellDoor; GĐ5 FW1 H1:
+  // the list held only the default's EXIT, at its place). A door's `at` is where its wreath hangs: on the EXIT's leaf
+  // or over a door's middle; on the restroom's front wall
   // over the middle of a doorway (the swing doors move, the wall above them does not), halfway between the door's top
   // and the wall's; a kennel's is its house's cell (the gable's spot is the kennel's own,
   // web/office-draw-doghouse.js).
@@ -115,7 +140,7 @@ function place() {
   // (lift as a wall's: the px over the lawn its `at` z counts from, the EXIT's its edge's floor's; a kennel's door is
   // the kennel's, on the lawn)
   DOORS = [
-    { id: 'door.exit', kind: 'exit', at: [0, 7.05, 24], lift: liftAt(0, 7, 'w') },
+    ...SceneLayout.shellOf(currentScene()).doors.map(d => shellDoor(d, cut)),
     ...WC.doors.map(d => ({
       id: 'door.wc.' + d.room,
       kind: 'wc',
@@ -143,7 +168,8 @@ function place() {
   }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
-  // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it)
+  // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it); on a
+  // floor below the highest level, the difference
   const L = currentScene(),
     floors = L.shell && L.shell.floors,
     onFloor = (x, y) =>
@@ -152,7 +178,9 @@ function place() {
     .filter(p => p.def.id === 'pot' && !p.it.hide && !p.it.at)
     .map(({ it }, i) => {
       const o = { id: 'pot.' + i, x: it.x + 0.5, y: it.y + 0.5 };
-      if (!onFloor(it.x, it.y)) o.dz = -FLOOR_Z;
+      // (on a floor, its own floor's level: floorLift, GĐ5 FW1 M5)
+      const lift = onFloor(it.x, it.y) ? floorLift(it.x, it.y) : 0;
+      if (lift !== FLOOR_Z) o.dz = lift - FLOOR_Z;
       return o;
     });
   // The two things the live office draws inline on its walls (web/office-draw.js): the bookshelf-like shelf in the

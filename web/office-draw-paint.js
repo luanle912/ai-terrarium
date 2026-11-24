@@ -8,7 +8,7 @@ import { mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
-import { FLOOR_Z, OX, OY, P, PG, currentScene } from './office-scene.js';
+import { FLOOR_Z, OX, OY, P, PG, currentScene, floorLift } from './office-scene.js';
 import { bakeTools } from './sky-island.js';
 import { SceneLayout } from './scene-layout.js';
 import { nameOf } from './shell-paint-floor.js';
@@ -37,6 +37,8 @@ class Painted {
     // a mirror-flipped piece (GĐ5 Q15): drawn in scale(-1, 1) round its art origin's column (ItemPaint.mirror)
     this.mir = false;
     this.PG = (x, y, z = 0) => [this.ox + (x - y) * TW, this.oy + (x + y) * TH - z];
+    // the lift of the floor it stands on (painted: its own floor's level, floorLift), null for the office's FLOOR_Z
+    this.lift = null;
   }
   get kit() {
     return this._kit || (this._kit = OfficeDecor.kit(this.ctx, this.ox, this.oy));
@@ -49,7 +51,7 @@ class Painted {
     const k = this.tk;
     if (!this._tools || k[0] !== ST.df || k[1] !== ST.snow || k[2] !== ST.season) {
       this._tools = bakeTools(NO_FRAME, ST);
-      (k[0] = ST.df), (k[1] = ST.snow), (k[2] = ST.season);
+      ((k[0] = ST.df), (k[1] = ST.snow), (k[2] = ST.season));
     }
     return this._tools;
   }
@@ -66,7 +68,7 @@ class Painted {
   scene(x, y, z, fn, lawn) {
     // (P / PG worked out in place: a frame makes no array)
     const sx = OX + (x - y) * TW,
-      sy = OY + (x + y) * TH - (z || 0) - (lawn ? 0 : FLOOR_Z),
+      sy = OY + (x + y) * TH - (z || 0) - (lawn ? 0 : (this.lift ?? FLOOR_Z)),
       ctx = this.ctx;
     if (this.bare && sx === this.ox && sy === this.oy) return fn();
     ctx.save();
@@ -86,7 +88,7 @@ class Painted {
     ST.snow = env ? env.snow || 0 : 0;
     ST.fx = env ? env.fx : null;
     ST.reduced = !!(env && env.reduced);
-    if (this.ctx !== G.ctx) (this.ctx = G.ctx), (this._kit = this._pantryKit = null);
+    if (this.ctx !== G.ctx) ((this.ctx = G.ctx), (this._kit = this._pantryKit = null));
     this.G = G;
     this.host = host;
     if (!this.mir) return this.fn(this, this.inst, G.t, ST);
@@ -108,7 +110,8 @@ export function onFloor(x, y) {
   return floors.some(f => f.y === y && x >= f.x && x < f.x + f.n);
 }
 // The item p ({ it, def }) as its painter draws it, or null when it has none. Its art's origin is its anchor plus its
-// nudge, on the floor (P) when it stands on a floor cell, else on the lawn (PG); a piece on others (it.on) stands its
+// nudge, on the floor when it stands on a floor cell (its own floor's level, floorLift: a flat floor's beside a raised
+// one's lies on the lawn's level, GĐ5 FW1 M5), else on the lawn (PG); a piece on others (it.on) stands its
 // hosts' top up (inst.z: the highest surface.z, else height). shell: the shell a hung piece's wall is in (its level:
 // web/build-shell.js edgeLv), the current scene's when left out.
 export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
@@ -119,13 +122,15 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
     ax = it.x + nx,
     ay = it.y + ny,
     floor = def.ground === 'floor' || (def.ground === 'both' && onFloor(it.x, it.y)),
-    [ox, oy] = (floor ? P : PG)(ax, ay, 0),
+    lift = floor ? floorLift(it.x, it.y) : 0,
+    [ox, oy] = PG(ax, ay, lift),
     hosts = (it.on || []).map(id => byId.get(id)).filter(Boolean),
     inst = { id: def.id, x: it.x, y: it.y, flip: !!it.f, nudge: [nx, ny], use: 0, lit: 0 };
   if (it.s) inst.s = it.s;
   if (it.c) inst.c = it.c;
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   const o = new Painted(fn, inst, ox, oy);
+  if (floor) o.lift = lift;
   o.mir = ItemPaint.mirrored(def, it.f);
   if (o.mir) inst.mx = ox;
   return o;
