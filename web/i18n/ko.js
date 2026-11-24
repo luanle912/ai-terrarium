@@ -1253,6 +1253,7 @@ export default {
 "rules.scenery.clear":"비어 있는 땅이 필요해요: 아래에 바닥, 길, 꽃, 물건, 벽, 상륙 지점이 없어야 해요",
 "rules.fit.shadow":"산 뒤예요: 산에 가려지는 곳에는 아무것도 둘 수 없어요",
 "rules.fit.shadow.hides":"산에 가려지는 곳이에요: {what}을(를) 옮겨 주세요",
+"rules.fit.shadow.landing":"산이 사람들이 섬에 오르는 선착장을 가려요: 다른 곳에 놓으세요",
 "rules.lake.spill":"여기서 호수가 바다로 넘쳐요: 호수 가장자리에 폭포를 놓으세요",
 "rules.lake.spill.east":"호수가 동쪽에서 바다로 넘치는데 그쪽엔 폭포를 놓을 수 없어요: 섬 안쪽이나 남쪽 물가로 옮기세요",
 "rules.falls.shore":"폭포는 섬 가장자리의 호수 물 위에 놓아요",

@@ -15,6 +15,7 @@ const { LayoutRules } = loadWeb('layout-rules')
 const { LayoutRulesScenery } = loadWeb('layout-rules-scenery')
 const { LayoutOps } = loadWeb('layout-ops')
 const { SceneryStamp } = loadWeb('scenery-stamp')
+const { BuildGrid } = loadWeb('build-grid')
 const { IslandLand } = loadWeb('island-land')
 const { stonesOf } = loadWeb('island-lake')
 
@@ -104,9 +105,19 @@ test("a mountain's shadow: nothing may stand there, neither under a mountain put
   const g = fits(add(L(), mountain('m', 8, -10)), { d: 'tree', x: tree.x, y: tree.y })
   assert.deepEqual(codes(g), ['fit.shadow'])
   assert.deepEqual(g[0].args, { with: 'm' })
-  // a shadow cell people still walk (Q13) is no shadow for the rules
+  // a shadow cell people still walk (Q13): people only, never a piece (the GĐ4b fix wave, M2: the rock is drawn
+  // under every sprite, so a tree there would stand over it); the mountain's own check names the piece
   const [wx, wy] = S.walkable[0]
-  assert.deepEqual(open(fits(add(L(), mountain('m', 8, -10)), { d: 'tree', x: 8 + wx, y: -10 + wy })), [])
+  for (const d of ['tree', 'bench', 'lamp']) {
+    const w = fits(add(L(), mountain('m', 8, -10)), { d, x: 8 + wx, y: -10 + wy })
+    assert.deepEqual(codes(open(w)), ['fit.shadow'], d)
+    assert.deepEqual(w.find(q => q.code === 'fit.shadow').args, { with: 'm' })
+    const on = check(add(L(), { id: 'p', d, x: 8 + wx, y: -10 + wy }, mountain('m', 8, -10)))
+    const q = on.find(q => q.code === 'fit.shadow')
+    assert.ok(q && q.id === 'm' && q.cls === 'reject', d + ' ' + JSON.stringify(on))
+    assert.deepEqual(q.args, { with: ['p'], ds: [d] })
+  }
+  assert.ok(build(add(L(), mountain('m', 8, -10))).grid.has(8 + wx + ',' + (-10 + wy), BuildGrid.PERSON), 'walked')
   // the mountain alone, its shadow on the bare lawn: fine
   assert.deepEqual(open(check(add(L(), mountain('m', 8, -10)))), [])
 })

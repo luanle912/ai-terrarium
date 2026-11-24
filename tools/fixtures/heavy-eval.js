@@ -459,7 +459,7 @@
       {"id":"pantry.microwave.17.3","d":"pantry.microwave","x":17,"y":3,"on":["pantry.cabinet.16.3"],"slot":1},
       {"id":"pantry.microwave.9.4","d":"pantry.microwave","x":9,"y":4,"on":["pantry.cabinet.9.4"],"slot":0},
       {"id":"pantry.sink.25.4","d":"pantry.sink","x":25,"y":4,"on":["pantry.cabinet.25.4"],"slot":0},
-      {"id":"rock.6.-16","d":"rock","x":6,"y":-16},
+      {"id":"rock.8.-16","d":"rock","x":8,"y":-16},
       {"id":"rock.10.-16","d":"rock","x":10,"y":-16},
       {"id":"lamp.16.-16","d":"lamp","x":16,"y":-16},
       {"id":"bench.22.-16","d":"bench","x":22,"y":-16},

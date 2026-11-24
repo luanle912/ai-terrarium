@@ -57,10 +57,13 @@ const RULE_TEXT = {
   // the big scenery's (web/layout-rules-scenery.js)
   'scenery.clear': () => tr('rules.scenery.clear'),
   // the mountain's: the pieces its shadow hides, by name (args.ds); a ghost's (args.with the mountain) the rule's line
+  // (the landing under it, where people come onto the island: that first, M3)
   'fit.shadow': q =>
-    q.args && Array.isArray(q.args.ds) && q.args.ds.length
-      ? tr('rules.fit.shadow.hides', { what: q.args.ds.map(d => CatalogNames.name(d)).join(', ') })
-      : tr('rules.fit.shadow'),
+    q.args && q.args.landing
+      ? tr('rules.fit.shadow.landing')
+      : q.args && Array.isArray(q.args.ds) && q.args.ds.length
+        ? tr('rules.fit.shadow.hides', { what: q.args.ds.map(d => CatalogNames.name(d)).join(', ') })
+        : tr('rules.fit.shadow'),
   // (its water meets the sea only to the east, where no falls goes: move it, B-14)
   'lake.spill': q => (q.args && q.args.east ? tr('rules.lake.spill.east') : tr('rules.lake.spill')),
   'falls.shore': () => tr('rules.falls.shore'),

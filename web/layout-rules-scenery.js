@@ -19,8 +19,9 @@
 //                           edge inside its box; a garden path (trail) may touch a lake's water, not a mountain
 //            fit.shadow     a mountain's shadow (SceneryStamp: the cells behind it its picture covers on screen)
 //                           over an item, a floor, a path (tiles or a trail), a flower, a wall, a lake, another
-//                           mountain or a falls; its walkable cells (Q13: people walk them) only over a lake, a
-//                           mountain or a falls. The mountain at fault in check(), args { with: the pieces it hides,
+//                           mountain or a falls; its walkable cells (Q13: people walk them) only over an item, a
+//                           lake, a mountain or a falls (M2: no piece stands there either); never over the size's
+//                           landing (M3: args.landing true). The mountain at fault in check(), args { with: the pieces it hides,
 //                           ds: their definitions } (the panel names and selects them, the overlay marks them); in
 //                           fits() the mountain, or any piece put into a shadow (a tree's ghost: args { with: the
 //                           mountain }). A shadow off the land is fine (the sky)
@@ -147,11 +148,11 @@ function make(built, c) {
 }
 
 const walkable = (S, dx, dy) => S.walkable.some(([a, b]) => a === dx && b === dy);
-// a shadow cell nothing but people may be on (not one of its walkable cells)
+// the mountain whose shadow cell i is: no piece may stand there, its walkable cells too (people walk them, Q13; the
+// rock is drawn under every sprite, so a piece there would stand over it: the GĐ4b fix wave, M2)
 const hidden = (s, i) => {
   const l = s.shadow.get(i);
-  if (l) for (let k = 0; k < l.length; k++) if (!l[k].walk) return l[k];
-  return null;
+  return l ? l[0] : null;
 };
 // the entries of list that count against the item: in check() those before it (n), in fits() any but its own (id)
 // and what rides it (skip)
@@ -201,10 +202,10 @@ function covers(c, s, i, x, y, ids, ds, walk) {
   };
   for (const e of s.mask.get(i) || []) if (!mine(e.id) && (ME.ghost || e.n < ME.n)) add(e.id, e.d);
   for (const e of s.falls.get(i) || []) if (!mine(e.id)) add(e.id, FALLS);
-  // (a cell people still walk, Q13: the big scenery only)
-  if (walk) return hit;
   for (const e of c.occ.get(i) || []) if (!mine(e.p.it.id)) add(e.p.it.id, e.p.def.id);
   for (const e of c.flat.get(i) || []) if (!mine(e.p.it.id)) add(e.p.it.id, e.p.def.id);
+  // (a cell people still walk, Q13: the big scenery and the pieces only, M2; its ground as people find it)
+  if (walk) return hit;
   if (hit || c.ground[i] === G_FLOOR || s.tiles[i] || s.trail[i] || s.flower[i]) return true;
   return c.edge(x, y, false) || c.edge(x, y, true) || c.edge(x + 1, y, true) || c.edge(x, y + 1, false);
 }
@@ -283,14 +284,19 @@ function big(built, c, s, it, def, kind, out, ghost) {
       ids = [],
       ds = [];
     const S = SceneryStamp.of(def.id);
+    let landing = false;
     for (const [dx, dy] of S.shadow) {
       const x = it.x + dx,
         y = it.y + dy,
         i = g.idx(x, y);
-      if (i >= 0 && s.land[i] && covers(c, s, i, x, y, ids, ds, walkable(S, dx, dy))) hid.push([x, y]);
+      if (i < 0 || !s.land[i]) continue;
+      // (the landing, where people come onto the island: never behind the rock, M3)
+      if (i === s.landing) landing = true;
+      if (covers(c, s, i, x, y, ids, ds, walkable(S, dx, dy)) || i === s.landing) hid.push([x, y]);
     }
-    // (with: the pieces it hides, ds their definitions: the panel names them and selects them, the overlay marks them)
-    if (hid.length) out.push(c.issue('fit.shadow', id, hid, ids.length ? { with: ids, ds } : null));
+    // (with: the pieces it hides, ds their definitions: the panel names them and selects them, the overlay marks them;
+    // landing: the landing is among its cells)
+    if (hid.length) out.push(c.issue('fit.shadow', id, hid, shadowArgs(ids, ds, landing)));
   } else if (kind === 'lake') {
     if (ghost) margin(c, s, it, fp, out);
     spill(c, s, it, fp, out, ghost);
@@ -300,6 +306,11 @@ function big(built, c, s, it, def, kind, out, ghost) {
     if (i < 0 || s.lake[i] < 0 || (j >= 0 && s.land[j])) out.push(c.issue('falls.shore', id, [[it.x, it.y]]));
   }
 }
+const shadowArgs = (ids, ds, landing) => {
+  if (!ids.length) return landing ? LANDING : null;
+  return landing ? { with: ids, ds, landing } : { with: ids, ds };
+};
+const LANDING = Object.freeze({ landing: true });
 // fits(): a lake's ghost beside a floor (floor.margin, the floor's cells)
 function margin(c, s, it, fp, out) {
   const g = c.g,

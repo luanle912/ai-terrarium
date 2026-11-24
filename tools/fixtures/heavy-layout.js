@@ -21,7 +21,8 @@
 //     bushes), then rocks up to the total, on the lawn's free cells (LAWN_WALK of a build with and without the
 //     Christmas event, so the fixture holds under both, off the garden paths and the footprints of what the default
 //     places) with even x and y, and those with x and y both 1 mod 4 (never two side by side, so people can always
-//     walk round), off the desks and a ring of one cell round each, in row order; the kinds are spread over them evenly.
+//     walk round), off the desks and a ring of one cell round each, in row order; the kinds are spread over them evenly
+//     (one that would fall in the mountain's shadow on the next slot along instead).
 // Node only (it builds the default to read the lawn). The page cannot import tools/, so heavy-eval.js carries this
 // document as JSON: `node tools/fixtures/heavy-layout.js` writes it again (tests/heavy-layout.test.mjs fails when it
 // is stale).
@@ -49,7 +50,8 @@ function freeLawn(doc) {
     k => b.legacy.LAWN_WALK.has(k) && !a.legacy.PAVED.has(k) && !b.legacy.PAVED.has(k) && !taken.has(k),
   );
   const [x0, y0] = [a.grid.x0, a.grid.y0];
-  return { set: new Set(free), cells: free.map(k => k.split(',').map(Number)), x0, y0, bounds: a.island.bounds };
+  const cells = free.map(k => k.split(',').map(Number));
+  return { set: new Set(free), cells, x0, y0, bounds: a.island.bounds, shade: a.island.occluded };
 }
 
 // The outdoor office: desks on a lattice of PITCH cells (a cell of lawn between every two desks and rows), from y 14
@@ -304,6 +306,15 @@ function make() {
   if (slots.length < total) throw new Error(`only ${slots.length} free lawn cells for ${total} items`);
   const kinds = spread(add, total);
   const at = Array.from({ length: total }, (_, i) => slots[Math.floor((i * slots.length) / total)]);
+  // (a slot in the mountain's shadow, one of its walkable cells: people walk it, no piece stands there, the GĐ4b fix
+  // wave M2: the next slot along that no other piece takes instead, so every other piece keeps its cell)
+  const used = new Set(at);
+  for (let i = 0; i < total; i++) {
+    if (!free.shade.has(key(...at[i]))) continue;
+    let j = slots.indexOf(at[i]);
+    while (used.has(slots[j]) || free.shade.has(key(...slots[j]))) j++;
+    used.add((at[i] = slots[j]));
+  }
   kinds.forEach((d, i) => doc.items.push({ id: `${d}.${at[i][0]}.${at[i][1]}`, d, x: at[i][0], y: at[i][1] }));
   return doc;
 }

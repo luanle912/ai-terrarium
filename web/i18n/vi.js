@@ -1253,6 +1253,7 @@ export default {
 "rules.scenery.clear":"Cần đất trống của riêng nó: không sàn, lối, hoa, vật thể, tường hay chỗ lên đảo bên dưới",
 "rules.fit.shadow":"Sau núi: không được đặt gì ở chỗ núi che khuất",
 "rules.fit.shadow.hides":"Sau núi, chỗ núi che khuất: hãy dời {what}",
+"rules.fit.shadow.landing":"Núi sẽ che mất bến, nơi mọi người lên đảo: đặt núi chỗ khác",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
 "rules.lake.spill.east":"Hồ tràn ra biển ở phía đông, nơi không đặt được thác nước: dời hồ vào trong đảo, hoặc ra bờ nam",
 "rules.falls.shore":"Thác nước đặt trên nước của hồ, sát mép đảo",

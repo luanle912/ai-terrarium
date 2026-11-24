@@ -1253,6 +1253,7 @@ export default {
 "rules.scenery.clear":"Needs free land of its own: no floor, path, flower, piece, wall or landing under it",
 "rules.fit.shadow":"Behind a mountain: nothing may stand where the mountain hides it",
 "rules.fit.shadow.hides":"Behind the mountain, where it hides them: move {what}",
+"rules.fit.shadow.landing":"The mountain would hide the landing, where people come onto the island: put it elsewhere",
 "rules.lake.spill":"The lake runs into the sea here: put a waterfall on its edge",
 "rules.lake.spill.east":"The lake runs into the sea on its east side, where no waterfall can go: move it inland, or to the south shore",
 "rules.falls.shore":"A waterfall goes on a lake's water at the island's edge",

@@ -8,6 +8,8 @@
 //   - B-14: a lake whose water meets the sea only on its east side (+x) can take no waterfall there (a falls pours
 //     south, falls.shore): its ghost is red (lake.spill, args.east) and the words say to move it; a lake meeting the
 //     sea on its south side is put down, and lake.spill says to put a waterfall on its edge
+//   - M3: a mountain whose shadow would cover the landing (where people come onto the island) is refused, its ghost
+//     and check() alike (fit.shadow, args.landing), with words that say so
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -160,4 +162,34 @@ test('B-14: a lake meeting the sea only to the east is red (move it); one meetin
   assert.equal(EditText.issue(south), I18n.tr('rules.lake.spill'))
   const fallsAt = south.cells.map(([x, y]) => LayoutRules.fits(s.built, { d: 'scenery.falls', x, y, f: 0 }))
   assert.ok(fallsAt.some(out => !out.some(q => q.cls === 'reject' || q.code === 'falls.shore')), 'a falls fits there')
+})
+
+test('M3: a mountain\'s shadow over the landing is refused (fit.shadow, landing), under the mouse and in check', () => {
+  const { SceneryStamp } = loadWeb('scenery-stamp')
+  for (const size of ['s', 'm', 'l'])
+    for (const d of ['scenery.mountain.l', 'scenery.mountain.s']) {
+      const doc = LayoutDefault.blank(size)
+      const B = LayoutBuild.build(doc, { own: true })
+      const [lx, ly] = B.landing
+      let n = 0
+      for (const [sx, sy] of SceneryStamp.of(d).shadow) {
+        const x = lx - sx, y = ly - sy
+        const g = LayoutRules.fits(B, { d, x, y, f: 0 })
+        const q = g.find(q => q.code === 'fit.shadow')
+        assert.ok(q && q.cls === 'reject', `${size} ${d} ${x},${y}: ${JSON.stringify(g.map(q => q.code))}`)
+        if (g.some(o => o.cls === 'reject' && o.code !== 'fit.shadow')) continue
+        n++
+        assert.equal(q.args.landing, true)
+        assert.ok(q.cells.some(([a, b]) => a === lx && b === ly))
+        assert.equal(EditText.issue(q), I18n.tr('rules.fit.shadow.landing'))
+        const more = { ...doc, items: [{ id: 'm', d, x, y }] }
+        const out = LayoutRules.check(more, LayoutBuild.build(more, { own: true }), {})
+        const c = out.find(q => q.code === 'fit.shadow')
+        assert.ok(c && c.id === 'm' && c.args.landing === true, `${size} ${d}: ${JSON.stringify(out)}`)
+      }
+      assert.ok(n > 0, `${size} ${d}: some place has nothing else against it`)
+    }
+  // the default: its mountain's shadow nowhere near the landing, nothing to say
+  const D = LayoutDefault.make()
+  assert.equal(LayoutRules.check(D, LayoutBuild.build(D, { own: true }), {}).some(q => q.code === 'fit.shadow'), false)
 })
