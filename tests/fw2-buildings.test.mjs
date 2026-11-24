@@ -405,3 +405,19 @@ test('review 3: a flight through one door at an inner corner may not cover a sec
     0,
   );
 });
+
+test('review 5: nudging a selected piece with the arrows neither moves nor clears the pin', () => {
+  const doc = { ...shape(SHAPES.flat2), items: [{ id: 'p1', d: 'pot', x: 6, y: 5 }] };
+  let s = run(start(doc), { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false });
+  const pin = s.pin;
+  assert.ok(pin);
+  s = run(s, { type: 'select', ids: ['p1'] });
+  for (const key of ['ArrowRight', 'Enter']) {
+    const r = EditKeys.actions(s, key, EditKeys.cursorOf(s));
+    s = r.actions.reduce(EditState.reduce, s);
+  }
+  assert.equal(s.draft.items.find(it => it.id === 'p1').x, 7, 'the pot moved');
+  assert.deepEqual(s.pin, pin, 'the pin stayed');
+  s = run(s, { type: 'esc' });
+  assert.equal(EditShellPanels.pinned(s), kOf(s, 1, 1), 'the selection dropped: the pinned panel again');
+});

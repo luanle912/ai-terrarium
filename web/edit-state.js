@@ -502,7 +502,8 @@ function floorAt(b, t) {
 const pinOf = (b, t) => (floorAt(b, t) ? { x: t.x, y: t.y } : null);
 function pinned(s, a, out) {
   let pin = out.pin ?? null;
-  if (a.type === 'down' && !a.shift && !(s.view.multi && !a.key) && PIN_TOOLS.has(s.tool) && a.tile)
+  // (not the keyboard's pick-up of a selection, a.key: an arrow nudging a piece, FW2 review 5)
+  if (a.type === 'down' && !a.shift && !a.key && !s.view.multi && PIN_TOOLS.has(s.tool) && a.tile)
     pin = pinOf(out.built, a.tile);
   if (out.tool !== s.tool) pin = null;
   else if (pin && out.built !== s.built && !floorAt(out.built, pin)) pin = null;
