@@ -385,6 +385,7 @@ function stepsOf(cells) {
 // A lone falls or fishing chair (whose own rule, falls.shore or chair.water, keeps it to a lake's edge) is tried
 // back along that edge too; where none fits its rule says why (the first RED code met), not the overlap.
 const EDGE = new Set(['scenery.falls', 'fishing-chair']);
+const SPILT = new Set(['lake.spill', 'falls.shore']);
 const BACK = [...STEPS, [-1, 0], [0, -1], [-2, 0], [0, -2], [-1, 1], [1, -1]];
 function dup(s) {
   if (!s.sel.length) return s;
@@ -396,7 +397,8 @@ function dup(s) {
   const big = stepsOf(cells),
     one = cells.length === 1,
     test = one ? redOf : firstReject,
-    steps = big || (one && EDGE.has(cells[0].d) ? BACK : cells.length ? STEPS : [[1, 1]]);
+    steps = big || (one && EDGE.has(cells[0].d) ? BACK : cells.length ? STEPS : [[1, 1]]),
+    wet = cells.some(it => Catalog.get(it.d)?.layer === 'scenery');
   let red = null;
   for (const [dx, dy] of steps) {
     let why = null;
@@ -404,12 +406,18 @@ function dup(s) {
       const it = cells[i];
       why = test(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 }), null);
     }
-    if (!why)
-      return commit(
+    if (!why) {
+      const out = commit(
         s,
         doc => LayoutOps.duplicate(doc, s.sel, dx, dy),
         out => out.ids,
       );
+      if (!wet) return out;
+      // a lake's copy that would spill into the sea, or a falls copied where it lands inland, is never put down:
+      // the next step (GĐ5 FW5 B12; its build says so, once a step tried: a command)
+      if (out.draft !== s.draft && !out.issues.some(q => SPILT.has(q.code) && out.sel.includes(q.id))) return out;
+      continue;
+    }
     // a limit, the same at every step, says itself at once
     if (/^limit\./.test(why.code)) return { ...s, status: { code: why.code, issue: why } };
     if (!red && RED.has(why.code)) red = why;

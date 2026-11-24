@@ -32,7 +32,7 @@
 //                     them (riders); a door's opening becomes a plain wall again, joined to its neighbours of the
 //                     same k, st, c (LayoutOpsShell.shutDoors)
 //   duplicate(doc, ids, dx, dy)   { doc, ids }: copies dx, dy along (1, 1 unless given; a lake's copy alone, its
-//                     riders not copied, Q6) with d, f, c, s and a (s set to the source's anchor when it had none, so
+//                     riders not copied, Q6) with d, f, c, s, a and o (s set to the source's anchor when it had none, so
 //                     the copy keeps the source's shape), never holiday, nudge or hide; the pieces on a copied host are
 //                     copied onto the copy, at their place on it (as a move puts them); a top piece selected without
 //                     its host is copied into a free slot of the same host (on[0]), top.full when it has none; ids
@@ -415,6 +415,8 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
       if (!pass) cp.s = it.s ? it.s.slice() : [it.x, it.y];
       // (a lake's art offset with its shape tile: the copy draws as the source does)
       if (!pass && it.a) cp.a = it.a.slice();
+      // (a lake's switches, a floor mark's measure: the copy is the source's, GĐ5 FW5 B12)
+      if (!pass && it.o) cp.o = { ...it.o };
       out.push(cp);
     }
   if (!out.length) return { doc, ids: [] };
