@@ -46,11 +46,13 @@
 //                     field left out stays; nothing changed: doc itself
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size
 //                     (LayoutDefault.blank: since GĐ4b no lake, mountain, falls, pavilion or fishing chair either, Q11;
-//                     it saves); nextId never goes down
+//                     it saves) with doc's animal switches (keptCritters); nextId never goes down
 //   restore(doc, prev)            the island before the last Done (prev { layout, savedAt }, GĐ5 Q12): prev.layout,
 //                     the default's (reset 'default') when null; nextId never goes down
-//   resize(doc, 'm' | 's' | 'l')  an empty island of that size (as blank: nothing at all) with doc's animal switches;
-//                     the same size: 'size.same'
+//   resize(doc, 'm' | 's' | 'l')  an empty island of that size (as blank: nothing at all) with doc's animal switches
+//                     (keptCritters); the same size: 'size.same'
+//   keptCritters(doc, fresh)  the animals Clear all and a size change carry onto fresh: doc's dogs and birds, its
+//                     bears only while fresh has an igloo
 //   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
 //                     web/layout-ops-shell.js
 //   OpError           what an edit refuses throws: { code, message }; CODES lists the codes and why (layout-op-base.js)
@@ -501,7 +503,18 @@ function reset(doc, kind) {
   else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
   else refuse('reset.kind', `no reset ${kind}`);
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
+  // (Clear all keeps the animals' switches as a size change does: keptCritters, GĐ5 FW5 B11)
+  if (kind === 'blank') return { ...fresh, critters: keptCritters(doc, fresh), nextId: Math.max(was, fresh.nextId) };
   return { ...fresh, nextId: Math.max(was, fresh.nextId) };
+}
+
+// The animals' switches carried onto a fresh island by Clear all and a size change, one path for both (GĐ5 FW5 B11:
+// Clear all used to set them all off, a size change to keep them all): the dogs and the birds as they were, the
+// polar bears only while an igloo stands on the fresh island (they come only with one: the Animals panel), else off.
+function keptCritters(doc, fresh) {
+  const was = doc.critters || fresh.critters || { dogs: 0, bears: 0, birds: false },
+    igloo = fresh.items.some(it => it.d === 'igloo');
+  return { ...was, bears: igloo ? was.bears || 0 : 0 };
 }
 
 // The island before the last Done (GĐ5 Q12; prev { layout, savedAt } as GET /api/layout/prev answers, already brought
@@ -520,10 +533,11 @@ function resize(doc, size) {
   if (doc.size === size) refuse('size.same', `already ${size}`);
   const fresh = LayoutDefault.blank(size),
     was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
-  return { ...fresh, critters: doc.critters, nextId: Math.max(was, fresh.nextId) };
+  return { ...fresh, critters: keptCritters(doc, fresh), nextId: Math.max(was, fresh.nextId) };
 }
 
 // prettier-ignore
 export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
+  keptCritters,
   resize, restore, riders,
   ...LayoutOpsShell, OpError, CODES };
