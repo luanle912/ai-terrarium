@@ -139,6 +139,8 @@ function statusOf(host) {
   if (g && g.kind === 'move' && !g.ok && g.why) return [issueText(g.why), RED];
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), RED];
   if (s.status && s.status.code === 'zone.cell') return [tr('build.zone.noDesk'), GOLD];
+  // (a lake deleted: what went with it, g3; no refusal)
+  if (s.status && s.status.code === 'removed.with') return [EditText.removed(s.status.ds), 'var(--muted)'];
   if (s.status) return [s.status.issue ? issueText(s.status.issue) : EditText.op(s.status.code), RED];
   if (s.hover && !s.hover.id && s.hover.lock && !g) return [tr('build.locked'), 'var(--muted)'];
   if (p) {

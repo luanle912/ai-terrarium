@@ -193,3 +193,39 @@ test("the server's checker says the same codes", async () => {
     c.close()
   }
 })
+
+// GĐ5 Task 11 (g2, GĐ4b US audit): a lake partly off the island, nothing else in its way, says so in plain words
+test('g2: a lake partly off the island, nothing else under it: scenery.clear args.off, "rules.scenery.off"', () => {
+  const { EditText } = loadWeb('edit-text')
+  const { I18n } = loadWeb('i18n')
+  const clearOf = (doc, x, y) => fits(doc, { d: 'scenery.lake.l', x, y }).find(q => q.code === 'scenery.clear')
+  let at = null
+  for (let y = -16; y < 30 && !at; y++)
+    for (let x = -16; x < 30 && !at; x++) {
+      const q = clearOf(L(), x, y)
+      if (q && q.cells.length && q.cells.every(([a, b]) => !LAND_L.has(a + ',' + b))) at = { x, y, q }
+    }
+  assert.ok(at, 'a place where the lake only hangs off the island')
+  assert.deepEqual(at.q.args, { off: true })
+  // in check() too
+  const placed = check(add(L(), lake('a', at.x, at.y))).find(q => q.id === 'a' && q.code === 'scenery.clear')
+  assert.deepEqual(placed.args, { off: true })
+  I18n.setLang('en', { persist: false })
+  assert.equal(EditText.issue(at.q), I18n.tr('rules.scenery.off'))
+  assert.match(EditText.issue(at.q), /island's edge/)
+  for (const lang of I18n.CODES) {
+    const t = loadWeb('i18n/' + lang).default
+    assert.ok(t['rules.scenery.off'] && t['rules.scenery.off'] !== t['rules.scenery.clear'], lang)
+  }
+  // off the island and on a piece too (a tree on its part on land): the general words, no off
+  const { Catalog } = loadWeb('catalog')
+  const mask = Catalog.get('scenery.lake.l').mask
+  let tree = null
+  for (let dy = 0; dy < mask.length && !tree; dy++)
+    for (let dx = 0; dx < mask[dy].length && !tree; dx++)
+      if (mask[dy][dx] !== '.' && LAND_L.has(at.x + dx + ',' + (at.y + dy)))
+        tree = { id: 't', d: 'tree', x: at.x + dx, y: at.y + dy }
+  const q = clearOf(add(L(), tree), at.x, at.y)
+  assert.deepEqual(q.args, { with: ['t'] })
+  assert.equal(EditText.issue(q), I18n.tr('rules.scenery.clear'))
+})

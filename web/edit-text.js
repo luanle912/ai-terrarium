@@ -5,6 +5,7 @@
 //   EditText.issue(q)   an issue ({ code, args }) as one line; an op's code (EditText.op) too; else build.refused
 //                       a limit the document is over names its group and how many to take away (over)
 //   EditText.open(q)    an open issue as the status line says it (a stranded falls: how to select it)
+//   EditText.removed(ds)  the status line after a lake's delete: the pieces that went with it (g3)
 //   EditText.op(code)   what a refused edit (LayoutOps' OpError code, web/layout-op-base.js CODES) says; an unknown
 //                       code: build.refused. Every RULES code and every CODES code has its own line (i18n test)
 //   EditText.event(e)   an event's name ('christmas')
@@ -55,7 +56,8 @@ const RULE_TEXT = {
   'door.out': () => tr('rules.door.out'),
   'zone.seed': () => tr('rules.zone.seed'),
   // the big scenery's (web/layout-rules-scenery.js)
-  'scenery.clear': () => tr('rules.scenery.clear'),
+  // (only off the island's edge: words of their own, g2)
+  'scenery.clear': q => (q.args && q.args.off ? tr('rules.scenery.off') : tr('rules.scenery.clear')),
   // the mountain's: the pieces its shadow hides, by name (args.ds); a ghost's (args.with the mountain) the rule's line
   // (the landing under it, where people come onto the island: that first, M3)
   'fit.shadow': q =>
@@ -135,4 +137,7 @@ function open(q) {
   if (q && q.code === 'falls.shore' && q.id) return tr('rules.falls.shore.pick');
   return issue(q);
 }
-export const EditText = { issue, open, op, event };
+// What went with a deleted lake (GĐ5 Task 11, g3: EditState's status removed.with, ds its pieces' definitions), by the
+// inventory cards' names
+const removed = ds => tr('build.removed.with', { what: (ds || []).map(d => CatalogNames.name(d)).join(', ') });
+export const EditText = { issue, open, op, event, removed };

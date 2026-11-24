@@ -16,7 +16,9 @@
 //                           item (a stand, block, low or flat one; a lake's pavilion on its water aside), on another
 //                           lake or mountain (two lakes overlapping: US-L1) or a falls (a lake's falls aside), on a
 //                           floor, a path's tile, a flower, the size's landing (BuildLand.LANDING), or a wall on an
-//                           edge inside its box; a garden path (trail) may touch a lake's water, not a mountain
+//                           edge inside its box; a garden path (trail) may touch a lake's water, not a mountain.
+//                           args { with: the pieces, lakes, mountains, falls it meets }, else { off: true } when the
+//                           island's edge is its only fault (GĐ5 Task 11, g2: the plainer words, rules.scenery.off)
 //            fit.shadow     a mountain's shadow (SceneryStamp: the cells behind it its picture covers on screen)
 //                           over an item, a floor, a path (tiles or a trail), a flower, a wall, a lake, another
 //                           mountain or a falls; its walkable cells (Q13: people walk them) only over an item, a
@@ -159,6 +161,7 @@ const hidden = (s, i) => {
 // and what rides it (skip)
 const counts = (e, me) => (me.ghost ? e.id !== me.id && !me.skip.includes(e.id) : e.n < me.n);
 const NO_SKIP = Object.freeze([]);
+const OFF = Object.freeze({ off: true });
 const ME = { ghost: false, id: null, n: 0, skip: NO_SKIP };
 const mine = id => id === ME.id || ME.skip.includes(id);
 
@@ -269,15 +272,20 @@ function big(built, c, s, it, def, kind, out, ghost) {
     clear = [],
     shade = [],
     with_ = [];
+  let off = true; // (every cell refused is off the island: g2, the plainer words)
   for (const [dx, dy] of fp.cells) {
     const x = it.x + dx,
       y = it.y + dy,
-      i = g.idx(x, y);
-    if (blocked(c, s, i, kind, with_)) clear.push([x, y]);
-    else if (kind !== 'mountain' && s.shadow.has(i) && s.shadow.get(i).some(e => counts(e, ME))) shade.push([x, y]);
+      i = g.idx(x, y),
+      why = blocked(c, s, i, kind, with_);
+    if (why) {
+      clear.push([x, y]);
+      if (why !== 'off') off = false;
+    } else if (kind !== 'mountain' && s.shadow.has(i) && s.shadow.get(i).some(e => counts(e, ME))) shade.push([x, y]);
   }
-  for (const q of c.edgeCuts(it, fp)) if (!clear.some(r => r[0] === q[0] && r[1] === q[1])) clear.push(q);
-  if (clear.length) out.push(c.issue('scenery.clear', id, clear, with_.length ? { with: with_ } : null));
+  for (const q of c.edgeCuts(it, fp))
+    if (!clear.some(r => r[0] === q[0] && r[1] === q[1])) clear.push(q), (off = false);
+  if (clear.length) out.push(c.issue('scenery.clear', id, clear, with_.length ? { with: with_ } : off ? OFF : null));
   if (shade.length) out.push(c.issue('fit.shadow', id, shade));
   if (!frameOk(built, it, def, fp)) out.push(c.issue('fit.frame', id, [[it.x, it.y]]));
   if (kind === 'mountain') {

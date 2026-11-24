@@ -12,7 +12,7 @@
 //   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'prev' | 'cancel',
 //   confirmSize, prev: { layout, savedAt } | null | undefined (the island before the last Done, GĐ5 Q12: undefined
 //   not loaded yet, null none), view: { grid, light, hideWalls, multi? }, dirty,
-//   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
+//   status: null | { code, why?, issue?, ds? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
 //   fits, kcur, kcurOff }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
 //   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
@@ -181,6 +181,18 @@ function ridesOf(doc, ids) {
   for (const id of ids)
     for (const r of LayoutOps.riders(doc, id)) if (!ids.includes(r) && !out.includes(r)) out = [...out, r];
   return out;
+}
+// What rides the lakes of ids and goes with them (LayoutOps.riders) but was not selected: their definitions, each
+// once, the pavilion, the falls, the fishing chair in that order (GĐ5 Task 11, g3). Once per delete.
+const WITH = ['pavilion', 'scenery.falls', 'fishing-chair'];
+function goneWith(doc, ids) {
+  const ds = new Set();
+  for (const id of ids)
+    for (const r of LayoutOps.riders(doc, id)) {
+      const it = ids.includes(r) ? null : doc.items.find(q => q.id === r);
+      if (it) ds.add(it.d);
+    }
+  return ds.size ? WITH.filter(d => ds.has(d)).concat([...ds].filter(d => !WITH.includes(d))) : NONE;
 }
 // What a counter-top piece off every free slot says (the rules' own code: "needs a free spot on a counter").
 const SURFACE = Object.freeze({ code: 'fit.surface', cls: 'reject', id: null, key: 'rules.fit.surface' });
@@ -458,14 +470,17 @@ function step(s, a) {
       return { ...s, tool: 'place', placing: { d: a.d, f: 0, c: a.c }, drag: null, status: null };
     case 'flip':
       return flip(s);
-    case 'delete':
-      return s.sel.length
-        ? commit(
-            s,
-            doc => LayoutOps.removeItems(doc, s.sel),
-            () => [],
-          )
-        : s;
+    case 'delete': {
+      if (!s.sel.length) return s;
+      const out = commit(
+          s,
+          doc => LayoutOps.removeItems(doc, s.sel),
+          () => [],
+        ),
+        ds = out.draft !== s.draft ? goneWith(s.draft, s.sel) : NONE;
+      // (g3: what went with a lake, said in the status line until the next action)
+      return ds.length ? { ...out, status: { code: 'removed.with', ds } } : out;
+    }
     case 'dup':
       return dup(s);
     case 'prop':

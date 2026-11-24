@@ -590,3 +590,65 @@ test('Q14: on a touch screen a tool’s name shows only where it fits; else the 
   assert.ok(!shown.vi.includes('pan'))
   assert.equal(shown.en.length, 7)
 })
+
+// GĐ5 Task 11 (g1, GĐ4b US audit): one name per piece in every table: the inventory's card, the rules, the place
+// hints and Clear all's question say the fishing chair and the pavilion by the same word (the card's own)
+test('g1: the fishing chair and the pavilion go by one name each in the card, the rules and Clear all, 7 tables', () => {
+  const WORDS = {
+    en: ['fishing seat', 'pagoda'],
+    vi: ['ghế câu cá', 'chùa một cột'],
+    ja: ['釣り椅子', '一柱寺'],
+    ko: ['낚시 의자', '일주사'],
+    zh: ['钓鱼椅', '独柱寺'],
+    es: ['silla de pesca', 'pagoda'],
+    th: ['เก้าอี้ตกปลา', 'เจดีย์'],
+  }
+  const CHAIR = ['rules.chair.water', 'build.place.fishing'],
+    PAVILION = ['rules.pavilion.stones', 'rules.pavilion.one', 'build.clear.confirm']
+  assert.deepEqual(Object.keys(WORDS).sort(), [...I18n.CODES].sort())
+  for (const [lang, [chair, pav]] of Object.entries(WORDS)) {
+    const t = loadWeb('i18n/' + lang).default, low = k => t[k].toLocaleLowerCase(lang)
+    assert.equal(low('catalog.fishing-chair'), chair, `${lang}: the card`)
+    assert.equal(low('catalog.pavilion'), pav, `${lang}: the card`)
+    for (const k of CHAIR) assert.ok(low(k).includes(chair), `${lang} ${k}: ${t[k]}`)
+    for (const k of PAVILION) assert.ok(low(k).includes(pav), `${lang} ${k}: ${t[k]}`)
+  }
+})
+
+// GĐ5 Task 11 (g3, GĐ4b US audit): a lake deleted takes its pavilion, falls and fishing chair with it (Q6); the status
+// line says what went with it, in grey (no refusal), until the next action
+test('g3: the default lake deleted: one command; the status line names the pagoda, the waterfall, the fishing seat', () => {
+  const host = hostOf()
+  host.buildDo({ type: 'select', ids: ['lake'] })
+  host.buildDo({ type: 'delete' })
+  assert.equal(host.edit.past.length, 1, 'one command')
+  for (const id of ['lake', 'pavilion', 'falls', 'fish'])
+    assert.ok(!host.edit.draft.items.some(it => it.id === id), id)
+  assert.equal(host.edit.status.code, 'removed.with')
+  const statusEl = () => nodes(EditPanel.panel(host), q => q.role === 'status')[0]
+  host.buildUiKey = null
+  const el = statusEl()
+  assert.equal(texts(el).join(''), 'Removed with it: Pagoda, Waterfall, Fishing seat')
+  assert.equal(el.props.style.color, 'var(--muted)', 'grey: nothing was refused')
+  for (const lang of I18n.CODES) {
+    const t = loadWeb('i18n/' + lang).default
+    assert.match(t['build.removed.with'] || '', /\{what\}/, lang)
+  }
+  // in Vietnamese: the card's names
+  I18n.setLang('vi', { persist: false })
+  host.buildUiKey = null
+  assert.equal(texts(statusEl()).join(''), 'Đã xoá cùng: Chùa Một Cột, Thác nước, Ghế câu cá')
+  I18n.setLang('en', { persist: false })
+  // the next action clears it; a piece deleted alone (nothing with it) says nothing
+  host.buildDo({ type: 'undo' })
+  assert.equal(host.edit.status, null)
+  host.buildDo({ type: 'select', ids: ['pavilion'] })
+  host.buildDo({ type: 'delete' })
+  assert.equal(host.edit.status, null)
+  // the lake and its pagoda both selected: only what was not selected is named
+  host.buildDo({ type: 'undo' })
+  host.buildDo({ type: 'select', ids: ['lake', 'pavilion'] })
+  host.buildDo({ type: 'delete' })
+  host.buildUiKey = null
+  assert.equal(texts(statusEl()).join(''), 'Removed with it: Waterfall, Fishing seat')
+})
