@@ -4,16 +4,25 @@
 // strokes, Alt held at the press erasing. Keys (none while the focus is in a text entry, EditPanel.textEntry: a
 // checkbox is none): R flip, H pan, F/L/T/Z the floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace
 // delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the
-// shortcuts shut, else EditState's esc), arrows/WASD pan.
+// shortcuts shut, else EditState's esc), WASD pan; the arrows and Enter (GĐ5 Q13, web/edit-keys.js): while a piece
+// is placed or something is selected the arrows move the ghost (the selection) a cell and Enter places (drops the
+// move), the camera following the cell when it leaves the view; else the arrows pan. Enter on a control (a button:
+// the inventory's card, Done) is that control's click. An arrow that moves a piece with the focus on a control moves
+// the focus to the stage (tabIndex -1 while building, an outline when the keyboard put it there: web/styles.css), so
+// the next Enter is the island's, not that control's again. While the keyboard drags, the mouse's moves are not its.
 //   buildListen(on)     the stage's pointer events (its context menu prevented: a long press), the window's keys, the
 //                       tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
 //   buildHeld()         a dialog or a save in flight: the island takes no edit
+//   buildArrow(e, k)    an arrow or Enter for the piece placed or the selection (EditKeys): true when it was theirs
+//   buildFollow(tile)   the camera panned so the cell is in the view (PAN_PX in from its sides), when it is not
 // Cost: a pointer move is two picks and a reduce (no build), into records reused: nothing made of its own unless the
 // cell under the pointer changed (the tile, kept by the state).
 import { EditPick } from './edit-pick.js';
 import { CameraLogic } from './camera-logic.js';
 import { EditPanel } from './edit-panel.js';
+import { EditKeys } from './edit-keys.js';
+import { EditState } from './edit-state.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 const VIEW_MS = 250,
@@ -29,6 +38,24 @@ const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z:
 // what Space clicks while it has the focus (a checkbox or a radio too: its own toggle)
 const CONTROL =
   'button, a[href], [role="button"], [role="dialog"], [role="toolbar"], input[type="checkbox"], input[type="radio"]';
+// the arrows and WASD that pan (the camera's way: the island moves the other way), made once
+const PAN = Object.freeze({
+  ArrowLeft: [1, 0],
+  a: [1, 0],
+  ArrowRight: [-1, 0],
+  d: [-1, 0],
+  ArrowUp: [0, 1],
+  w: [0, 1],
+  ArrowDown: [0, -1],
+  s: [0, -1],
+});
+// the middle of the view, as a pointer event (one record reused)
+const MID = { clientX: 0, clientY: 0 };
+const FOCUS = { preventScroll: true };
+const STAGE_ATTRS = [
+  ['tabindex', '-1'],
+  ['data-build-stage', ''],
+];
 
 mixin(
   ClaudeOffice,
@@ -39,7 +66,8 @@ mixin(
     // is placed or dragged, the free slot under the pointer too (EditPick.pickSlot: O(hosts), no build).
     // Into out when given (a move's record, reused): its tile kept while the cell under the pointer stays (a new
     // one only when it changes: the state keeps the one it was handed), so a move inside a cell makes nothing.
-    buildPoint(e, out = null) {
+    // the picking view (PICK_VIEW) filled for now
+    buildPickView() {
       const b = this.edit.built,
         V = PICK_VIEW;
       V.OX = b.frame.OX;
@@ -47,6 +75,11 @@ mixin(
       V.LW = b.frame.LW;
       V.LH = b.frame.LH;
       V.rect = this.wrapEl.getBoundingClientRect();
+      return V;
+    }
+    buildPoint(e, out = null) {
+      const b = this.edit.built,
+        V = this.buildPickView();
       const raised = EditPick.raisedOf(b),
         tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised, out && out.tile),
         edge = EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
@@ -137,6 +170,14 @@ mixin(
       const H = this.buildH;
       if (!H) return;
       const m = on ? 'addEventListener' : 'removeEventListener';
+      // the stage takes the focus from the keyboard's placing (buildArrow), never from Tab
+      // (data-build-stage: its outline when the keyboard put the focus there, web/styles.css)
+      if (st && st.setAttribute) {
+        for (const [k, v] of STAGE_ATTRS) {
+          if (on) st.setAttribute(k, v);
+          else st.removeAttribute(k);
+        }
+      }
       if (st && st[m]) {
         st[m]('pointerdown', H.down, true);
         st[m]('pointermove', H.move, true);
@@ -159,10 +200,16 @@ mixin(
         this.buildH = null;
         this.buildSpace = false;
         this.buildPtr = null;
+        this.buildKeyDrag = false;
       }
     }
     buildPointerDown(e) {
       if (!this.building || !this.onScene(e) || this.buildHeld()) return;
+      // the keyboard's drag let go: the pointer's press is its own
+      if (this.buildKeyDrag) {
+        this.buildKeyDrag = false;
+        this.buildDo({ type: 'cancelDrag' });
+      }
       // a finger or a pen: web/office-touch.js (no hover, one finger the left button, two the camera)
       if (e.pointerType === 'touch' || e.pointerType === 'pen') return this.buildTouchDown(e);
       // the camera: Space + the left button is the page's own drag (office.js onDown); the middle button starts it, and
@@ -189,6 +236,8 @@ mixin(
     }
     buildPointerMove(e) {
       if (!this.building || this.drag || this.pinchAt || this.buildHeld()) return;
+      // the keyboard drags: a nudge of the mouse is not a move of it
+      if (this.buildKeyDrag && this.edit.drag) return;
       // a finger has no hover: only the one pressed on the island moves anything
       if ((e.pointerType === 'touch' || e.pointerType === 'pen') && this.buildPtr !== e.pointerId) return;
       if (this.buildPtr == null && !this.onScene(e)) return;
@@ -242,16 +291,8 @@ mixin(
       else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
       else if (k === 'Delete' || k === 'Backspace') a = { type: 'delete' };
       else {
-        const pan = {
-          ArrowLeft: [1, 0],
-          a: [1, 0],
-          ArrowRight: [-1, 0],
-          d: [-1, 0],
-          ArrowUp: [0, 1],
-          w: [0, 1],
-          ArrowDown: [0, -1],
-          s: [0, -1],
-        }[lower];
+        if (this.buildPtr == null && this.buildArrow(e, k)) return;
+        const pan = Object.prototype.hasOwnProperty.call(PAN, lower) ? PAN[lower] : null;
         const b = pan && this.camBox();
         if (!pan) return;
         e.preventDefault();
@@ -260,6 +301,52 @@ mixin(
       }
       e.preventDefault();
       this.buildDo(a);
+    }
+    buildArrow(e, k) {
+      const enter = k === 'Enter',
+        t = e.target;
+      if (!enter && !EditKeys.step(k)) return false;
+      // Enter held down places once; on a control it is that control's click
+      if (enter && (e.repeat || (t && t.closest && t.closest(CONTROL)))) return false;
+      const s0 = this.edit,
+        r = EditKeys.actions(s0, k, EditKeys.cursorOf(s0) || this.buildMid());
+      if (!r.actions.length) return false;
+      e.preventDefault();
+      // a piece moved with the focus on a control (the card just picked): the focus to the island, so Enter is ours
+      const st = this.stageEl;
+      if (!enter && st && st.focus && t && t !== st && t.closest && t.closest(CONTROL)) st.focus(FOCUS);
+      let s = s0;
+      for (const a of r.actions) s = EditState.reduce(s, a);
+      if (s !== s0) this.buildSet(s);
+      if (!this.building) return true;
+      this.buildKeyDrag = !!this.edit.drag && (this.buildKeyDrag || !s0.drag);
+      const cur = EditKeys.cursorOf(this.edit) || r.cursor;
+      if (cur) this.buildFollow(cur);
+      return true;
+    }
+    // the cell in the middle of the view (the panel left out), where the keys start with nothing of their own
+    buildMid() {
+      const st = this.stageEl,
+        b = st && st.getBoundingClientRect && this.wrapEl && this.camBox();
+      if (!b) return null;
+      const r = st.getBoundingClientRect(),
+        V = this.buildPickView();
+      MID.clientX = r.left + b.stageW / 2;
+      MID.clientY = r.top + b.stageH / 2;
+      return EditPick.screenToTile(MID.clientX, MID.clientY, V, EditPick.raisedOf(this.edit.built));
+    }
+    buildFollow(tile) {
+      const st = this.stageEl,
+        b = st && st.getBoundingClientRect && this.wrapEl && this.camBox();
+      if (!b) return;
+      const r = st.getBoundingClientRect(),
+        p = EditPick.tileToScreen(tile.x + 0.5, tile.y + 0.5, tile.z || 0, this.buildPickView()),
+        px = p[0] - r.left,
+        py = p[1] - r.top,
+        M = PAN_PX,
+        dx = px < M ? M - px : px > b.stageW - M ? b.stageW - M - px : 0,
+        dy = py < M ? M - py : py > b.stageH - M ? b.stageH - M - py : 0;
+      if (dx || dy) this.setCam(CameraLogic.panBy(this.cam, dx, dy, b));
     }
   },
 );

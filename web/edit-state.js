@@ -27,7 +27,7 @@
 //                       place, the ghost's cell and ok/why; a box's corner. id EditPick.pickItem's, lock pickAny's when
 //                       id is null (a fixed item under the pointer: the "can't move" hint); slot EditPick.pickSlot's
 //                       (the page asks it only while a top piece is placed or dragged): no slot, fit.surface
-//   down { tile, id, shift }  select: on an item a move drag (sel that item, kept when it is in sel already; Shift
+//   down { tile, id, shift, key }  select: on an item a move drag (sel that item, kept when it is in sel already; Shift
 //                       (Cmd, Ctrl on the page) toggles it, no drag), on empty ground a box drag; a top piece alone
 //                       is dragged from slot to slot (drag.top); place: the ghost added where ok (command; a top
 //                       piece into its slot)
@@ -55,7 +55,8 @@
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
 //   cancelDrag          the drag dropped (a second finger down: the pinch takes over, web/office-touch.js): no
 //                       command, nothing in past
-// view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up.
+// view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up, but for a
+// down with key (the arrows picking the selection up, web/edit-keys.js).
 // After a command that leaves the piece being placed at its limit (its own max, its group's, the island's total:
 // atMax), place is left for select: the pointer is the plain one again, no red ghost (placing, a hung piece, a copy).
 // The tool pan (web/edit-tools.js): the pointer's down takes nothing (the page pans).
@@ -220,9 +221,9 @@ function boxed(s, a, b) {
   return out;
 }
 
-function down(s, { tile, id, shift: held }) {
-  // Select many (view.multi, the panel's button on a touch screen) is Shift held
-  const shift = held || !!s.view.multi;
+function down(s, { tile, id, shift: held, key = false }) {
+  // Select many (view.multi, the panel's button on a touch screen) is Shift held; not for the keyboard's pick-up
+  const shift = held || (!!s.view.multi && !key);
   if (s.tool === 'place') {
     const p =
       sameTile(s.placing.to, tile) && s.placing.ok !== undefined ? s.placing : placeFits(s, s.placing, tile, null);

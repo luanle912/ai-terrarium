@@ -825,6 +825,150 @@ async function runSlide() {
 }
 if (!isMainThread && workerData?.slide) runSlide().then(r => parentPort.postMessage(r))
 
+// ---- GĐ5 Task 10 (Q13): the arrows and Enter place and move; WASD pan; the camera follows the keys' cell ----
+async function runKeys() {
+  const { clockShim } = await import('../tools/cdp.mjs')
+  const clock = clockShim(globalThis, new Date('2026-07-20T12:00:00').getTime())
+  globalThis.requestAnimationFrame = f => setTimeout(() => f(0), 0)
+  globalThis.cancelAnimationFrame = id => clearTimeout(id)
+  loadPage()
+  const { ClaudeOffice } = loadWeb('office')
+  const { LayoutSync } = loadWeb('layout-sync')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const { EditPick } = loadWeb('edit-pick')
+  const scene = loadWeb('office-scene')
+  const tick = () => new Promise(r => setTimeout(r, 0))
+  const SW = 1600, SH = 900
+  const o = new ClaudeOffice({})
+  o.setState = (p, cb) => {
+    Object.assign(o.state, typeof p === 'function' ? p(o.state, o.props) : p)
+    if (cb) cb()
+  }
+  // the wrapper laid out at the stage's middle, the camera's transform in its box on the screen
+  const lay = () => {
+    const cw = Math.min(SW, (SH * scene.LW) / scene.FH), h = (cw * scene.LH) / scene.LW
+    return { cw, h, ox: (SW - cw) / 2, oy: (SH - (cw * scene.FH) / scene.LW) / 2 }
+  }
+  o.wrapEl = {
+    style: { setProperty() {} }, appendChild() {}, removeChild() {},
+    get offsetWidth() { return lay().cw }, get offsetHeight() { return lay().h },
+    get offsetLeft() { return lay().ox }, get offsetTop() { return lay().oy },
+    getBoundingClientRect() {
+      const l = lay(), c = o.cam
+      return { left: l.ox + c.tx, top: l.oy + c.ty, width: l.cw * c.z, height: l.h * c.z }
+    },
+  }
+  o.canvas = quietCanvas()
+  Object.defineProperty(o.canvas, 'clientWidth', { get: () => lay().cw })
+  o.backCanvas = quietCanvas()
+  o.frontCanvas = quietCanvas()
+  const attrs = {}, focused = []
+  o.stageEl = { clientWidth: SW, clientHeight: SH, addEventListener() {}, removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() {},
+    setAttribute: (k, v) => (attrs[k] = v), removeAttribute: k => delete attrs[k],
+    focus: opts => focused.push(opts), closest: () => null }
+  Object.assign(o.state, { dataSource: 'sim', agentCount: 0 })
+  o.localBoot = true
+  o.startSource()
+  const srv = fakeServer()
+  srv.layout = LayoutDefault.blank('m')
+  srv.rev = 1
+  const store = new Map()
+  LayoutSync.start(o, { adopt: scene.adopt, fetch: srv.fetch,
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } })
+  let ts = 1000
+  const frames = n => { for (let i = 0; i < n; i++) (clock.tick(16), o.frame((ts += 16))) }
+  frames(3)
+  for (let i = 0; i < 20 && !srv.log.length; i++) await tick()
+  await tick()
+  const out = {}
+  out.entered = await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  out.tabindex = [attrs.tabindex, attrs['data-build-stage']]
+  o.setCam = c => (o.cam = c) // (the wrapper's transform left out)
+  const ground = { tagName: 'CANVAS', closest: () => null }
+  const button = { tagName: 'BUTTON', closest: () => button }
+  const input = { tagName: 'INPUT', type: 'text', closest: () => null }
+  const key = (k, target = ground, more = {}) => {
+    const e = { key: k, target, prevented: false, preventDefault() { this.prevented = true }, ...more }
+    o.buildKey(e, true)
+    return e.prevented
+  }
+  const cam = () => [o.cam.tx, o.cam.ty]
+  const to = () => o.edit.placing && o.edit.placing.to && [o.edit.placing.to.x, o.edit.placing.to.y]
+  // nothing placed, nothing selected: ↑ pans as ever; Enter is nothing
+  const c0 = cam()
+  out.idle = { up: key('ArrowUp'), moved: cam()[1] - c0[1], enter: key('Enter'), past: o.edit.past.length }
+  o.cam = { z: 1, tx: 0, ty: 0 }
+  // a tree picked (the inventory's card, by the keyboard: Enter on the card, the focus on it)
+  o.buildDo({ type: 'pick', d: 'tree' })
+  const mid = o.buildMid()
+  out.first = { prevented: key('ArrowLeft', button), focused: focused.length && focused[0], to: to(),
+    want: [mid.x - 1, mid.y], cam: cam() }
+  // Enter on the card is the card's (not prevented, nothing placed); W A S D pan, the ghost stays
+  out.cardEnter = { prevented: key('Enter', button), past: o.edit.past.length }
+  const w0 = cam(), t0 = to()
+  out.wasd = { prevented: ['w', 'a', 's', 'd'].map(k => key(k)), ghost: String(to()) === String(t0),
+    moved: String(cam()) !== String(w0) }
+  o.cam = { z: 1, tx: 0, ty: 0 }
+  // a text entry keeps its keys; a dialog open (the shortcuts) takes none
+  key('ArrowRight', input)
+  out.textEntry = String(to()) === String(t0)
+  o.buildKeysShow(true)
+  key('ArrowRight')
+  key('Enter')
+  out.dialog = { ghost: String(to()) === String(t0), past: o.edit.past.length }
+  o.buildKeysShow(false)
+  // Enter places; held down (repeat) it places nothing more
+  key('ArrowDown')
+  out.placed = { prevented: key('Enter'), past: o.edit.past.length, repeat: key('Enter', ground, { repeat: true }) }
+  out.placed.after = o.edit.past.length
+  // the keys' cell walked off the view's right: the camera follows it (it stays PAN_PX in from the side)
+  const view = () => {
+    const V = o.buildPickView(), t = o.edit.placing.to,
+      [x, y] = EditPick.tileToScreen(t.x + 0.5, t.y + 0.5, t.z, V)
+    return [x, y]
+  }
+  for (let i = 0; i < 60; i++) key('ArrowRight')
+  const b = o.camBox(), [vx, vy] = view()
+  out.follow = { cam: cam(), x: vx, y: vy, w: b.stageW, h: b.stageH }
+  o.buildDo({ type: 'esc' })
+  o.cam = { z: 1, tx: 0, ty: 0 }
+  // a desk added (selected): → picks it up; a nudge of the mouse moves nothing; → Enter: one command (+2, 0)
+  o.buildDo({ type: 'add', d: 'desk', x: mid.x, y: mid.y })
+  const id = o.edit.sel[0], at = o.edit.draft.items.find(it => it.id === id), past = o.edit.past.length
+  key('ArrowRight')
+  out.drag = { kind: o.edit.drag && o.edit.drag.kind, keyDrag: o.buildKeyDrag }
+  o.onScene = () => true
+  o.buildPointerMove({ clientX: 100, clientY: 100, pointerId: 3, pointerType: 'mouse', target: o.canvas })
+  out.drag.nudged = o.edit.drag.to.x - o.edit.drag.from.x
+  key('ArrowRight')
+  key('Enter')
+  const moved = o.edit.draft.items.find(it => it.id === id)
+  out.move = { commands: o.edit.past.length - past, d: [moved.x - at.x, moved.y - at.y], drag: o.edit.drag }
+  // Esc in the middle of a keyboard move: no command, the desk where it was
+  key('ArrowDown')
+  key('Escape')
+  out.esc = { drag: o.edit.drag, commands: o.edit.past.length - past }
+  // the shortcuts' existing keys still theirs: R flips, Ctrl+D copies, Delete deletes, Ctrl+Z undoes
+  // (a desk does not flip: R says so, no command)
+  out.others = { r: (key('r'), o.edit.status && o.edit.status.code), rPast: o.edit.past.length - past }
+  key('d', ground, { ctrlKey: true })
+  out.others.dup = o.edit.sel.length === 1 && o.edit.sel[0] !== id
+  key('Delete')
+  out.others.del = !o.edit.draft.items.some(it => it.id === o.edit.past.at(-1).sel[0])
+  key('z', ground, { ctrlKey: true })
+  out.others.undo = o.edit.past.length - past
+  key('h')
+  out.others.h = o.edit.tool
+  delete o.onScene
+  o.buildStop()
+  out.tabindexAfter = !Object.keys(attrs).length
+  clock.restore()
+  return out
+}
+if (!isMainThread && workerData?.keys) runKeys().then(r => parentPort.postMessage(r))
+
 function inWorker(data = { officeBuild: true }) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: data })
@@ -835,6 +979,7 @@ function inWorker(data = { officeBuild: true }) {
 
 if (isMainThread) {
   const slideRun = inWorker({ slide: true })
+  const keysRun = inWorker({ keys: true })
   const R = await inWorker()
   test('GĐ4a: the camera by island size: medium as before; large: one bake, home zoom, the land middle centred',
     async () => {
@@ -850,6 +995,31 @@ if (isMainThread) {
     assert.deepEqual(L.cam, L.home)
     assert.ok(Math.abs(L.mid[0] - L.stage[0] / 2) < 1e-6 && Math.abs(L.mid[1] - L.stage[1] / 2) < 1e-6, L.mid.join())
     assert.equal(L.transform, `translate(${L.cam.tx}px,${L.cam.ty}px) scale(${L.cam.z})`)
+  })
+  test('GĐ5 Q13: the arrows place and move a piece a cell, Enter places, Esc backs out, WASD pan', async () => {
+    const K = await keysRun
+    assert.equal(K.entered, true)
+    assert.deepEqual(K.tabindex, ['-1', ''], 'the stage takes the focus while building (its outline)')
+    assert.equal(K.tabindexAfter, true, 'and not after')
+    assert.deepEqual(K.idle, { up: true, moved: 48, enter: false, past: 0 })
+    assert.equal(K.first.prevented, true)
+    assert.deepEqual(K.first.focused, { preventScroll: true }, 'the focus off the card, to the island')
+    assert.deepEqual(K.first.to, K.first.want, 'the first arrow steps from the middle of the view')
+    assert.deepEqual(K.first.cam, [0, 0], 'a cell in the view: the camera stays')
+    assert.deepEqual(K.cardEnter, { prevented: false, past: 0 }, 'Enter on a button is its click')
+    assert.deepEqual(K.wasd, { prevented: [true, true, true, true], ghost: true, moved: true })
+    assert.equal(K.textEntry, true, 'a text entry keeps its keys')
+    assert.deepEqual(K.dialog, { ghost: true, past: 0 }, 'a dialog open: no key reaches the island')
+    assert.deepEqual(K.placed, { prevented: true, past: 1, repeat: false, after: 1 })
+    const F = K.follow
+    assert.ok(F.cam[0] < 0, 'the camera followed the cell to the right: ' + F.cam)
+    // (60 cells along +x run off the island's corner: the camera's clamp, which keeps the island on the stage, holds
+    // it down there; across, it keeps the cell PAN_PX in from the side)
+    assert.ok(F.x >= 47.9 && F.x <= F.w - 47.9, JSON.stringify(F))
+    assert.deepEqual(K.drag, { kind: 'move', keyDrag: true, nudged: 1 }, 'the mouse does not move the keys’ drag')
+    assert.deepEqual(K.move, { commands: 1, d: [2, 0], drag: null })
+    assert.deepEqual(K.esc, { drag: null, commands: 1 })
+    assert.deepEqual(K.others, { r: 'flip.none', rPast: 1, dup: true, del: true, undo: 2, h: 'pan' })
   })
   test('GĐ4a: back from the hub the camera the user left stays, on the wrapper mounted again', async () => {
     const { hub } = await slideRun

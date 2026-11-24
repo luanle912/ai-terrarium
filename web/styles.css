@@ -189,6 +189,11 @@ button {
   transform: translate(3px, 3px);
   box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
 }
+/* the island while building, focused by the keyboard's placing (web/office-build-input.js buildArrow) */
+[data-build-stage]:focus-visible {
+  outline: 2px solid var(--warn);
+  outline-offset: -3px;
+}
 .sky-back:focus-visible {
   outline: 2px solid var(--warn);
   outline-offset: 3px;

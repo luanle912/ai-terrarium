@@ -182,6 +182,10 @@ test('"?" opens the shortcuts: every key said, closed by its button', () => {
   const t = texts(d).join(' | ')
   for (const k of ['H', 'Space + drag', 'Ctrl+Z', 'Ctrl+D', 'Esc', 'Floor · Path · Wall · Zone'])
     assert.ok(t.includes(k), k)
+  // GĐ5 Q13: the arrows and Enter place and move; W A S D always pan
+  const rows = ['W A S D | Move the view a step', '← ↑ → ↓ | Move the piece being placed', 'Enter | Place the piece']
+  for (const k of rows)
+    assert.ok(t.includes(k), k)
   for (const s of texts(d)) assert.doesNotMatch(s, /^build\./, s)
   click(one(d, 'data-action', 'keys-close'))
   assert.equal(EditUi.dialog(host), null)

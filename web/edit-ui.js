@@ -161,7 +161,9 @@ function hint(host) {
 const KEYS = [
   ['H', () => tr('build.keys.pan')],
   [() => tr('build.keys.spaceDrag'), () => tr('build.keys.panHold')],
-  ['W A S D · ← ↑ → ↓', () => tr('build.keys.panStep')],
+  ['W A S D', () => tr('build.keys.wasd')],
+  ['← ↑ → ↓', () => tr('build.keys.arrows')],
+  ['Enter', () => tr('build.keys.enter')],
   [
     'F · L · T · Z',
     () => [tr('build.tool.floor'), tr('build.tool.path'), tr('build.tool.wall'), tr('build.tool.zone')].join(' · '),
