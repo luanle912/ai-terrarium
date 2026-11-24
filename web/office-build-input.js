@@ -10,6 +10,8 @@
 // the inventory's card, Done) is that control's click. An arrow that moves a piece with the focus on a control moves
 // the focus to the stage (tabIndex -1 while building, an outline when the keyboard put it there: web/styles.css), so
 // the next Enter is the island's, not that control's again. While the keyboard drags, the mouse's moves are not its.
+// The Select tool with nothing selected (fix round 1): the arrows move a cell cursor (drawn by the overlay), Enter
+// selects what a click at its cell picks (buildPickAt); a card picked by the keyboard shows its ghost (buildGhostMid).
 //   buildListen(on)     the stage's pointer events (its context menu prevented: a long press), the window's keys, the
 //                       tab hidden or shown, the VIEW_MS tick
 //   buildPoint(e)       the cell, the edge, the movable item and the fixed one under a pointer event (no build)
@@ -51,6 +53,8 @@ const PAN = Object.freeze({
 });
 // the middle of the view, as a pointer event (one record reused)
 const MID = { clientX: 0, clientY: 0 };
+// the cursor's cell as a pointer event (one record reused)
+const AT = { clientX: 0, clientY: 0 };
 const FOCUS = { preventScroll: true };
 const STAGE_ATTRS = [
   ['tabindex', '-1'],
@@ -272,6 +276,7 @@ mixin(
         lower = k.length === 1 ? k.toLowerCase() : k,
         mod = e.ctrlKey || e.metaKey;
       if (k === 'Escape') {
+        this.buildKeyDrag = false;
         if (this.buildKeys) return this.buildKeysShow(false);
         if (this.buildAsk) return this.buildAnswer(false);
         if (this.buildIssues) return void ((this.buildIssues = null), this.buildUi(true));
@@ -310,19 +315,40 @@ mixin(
       if (enter && (e.repeat || (t && t.closest && t.closest(CONTROL)))) return false;
       const s0 = this.edit,
         r = EditKeys.actions(s0, k, EditKeys.cursorOf(s0) || this.buildMid());
-      if (!r.actions.length) return false;
+      if (!r.actions.length && !r.pick) return false;
       e.preventDefault();
       // a piece moved with the focus on a control (the card just picked): the focus to the island, so Enter is ours
       const st = this.stageEl;
       if (!enter && st && st.focus && t && t !== st && t.closest && t.closest(CONTROL)) st.focus(FOCUS);
       let s = s0;
       for (const a of r.actions) s = EditState.reduce(s, a);
+      // Enter on the Select tool's cursor: what a click at that cell picks (the front-most piece first), selected
+      const id = r.pick ? this.buildPickAt(r.pick) : null;
+      if (id) s = EditState.reduce(s, { type: 'select', ids: [id] });
       if (s !== s0) this.buildSet(s);
       if (!this.building) return true;
       this.buildKeyDrag = !!this.edit.drag && (this.buildKeyDrag || !s0.drag);
       const cur = EditKeys.cursorOf(this.edit) || r.cursor;
       if (cur) this.buildFollow(cur);
       return true;
+    }
+    // the movable piece a click at the middle of the cell would pick (buildPoint, EditPick.pickItem), or null
+    buildPickAt(tile) {
+      const p = EditPick.tileToScreen(tile.x + 0.5, tile.y + 0.5, tile.z || 0, this.buildPickView());
+      AT.clientX = p[0];
+      AT.clientY = p[1];
+      return this.buildPoint(AT).id;
+    }
+    // A card picked by the keyboard (Enter or Space on it, web/edit-inventory.js): the ghost in the middle of the
+    // view at once, as Enter on the island shows it, and again on a second press (not the mouse's toggle off)
+    buildGhostMid() {
+      const s = this.edit;
+      if (!this.building || this.buildHeld() || EditKeys.modeOf(s) !== 'place') return;
+      const t = this.buildMid();
+      if (!t) return;
+      this.buildDo({ type: 'move', tile: t, id: null, lock: null, slot: null, edge: null });
+      this.buildDo({ type: 'kcur', tile: t });
+      this.buildFollow(t);
     }
     // the cell in the middle of the view (the panel left out), where the keys start with nothing of their own
     buildMid() {

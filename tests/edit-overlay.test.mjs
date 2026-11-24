@@ -125,6 +125,24 @@ function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = fals
       out.group = { fills: calls.get('fill') || 0, saves: calls.get('save') || 0 }
       out.ghostRed = states.some(st => st.placing.ok === false)
       out.ghostGreen = states.some(st => st.placing.ok === true)
+      // GĐ5 Task 10 fix round 1: the keyboard's cell cursor, a light diamond in its own colour, only while the Select
+      // tool has nothing selected (a selection or a piece being placed: none)
+      {
+        const { EditOverlayShell } = loadWeb('edit-overlay-shell')
+        const ink = EditOverlayShell.PALETTE.cursor
+        const strokes = st => {
+          said = []
+          ov.draw(st, view)
+          flush()
+          const got = said.filter(c => c.startsWith('stroke(') && c.includes(ink)).length
+          said = null
+          return got
+        }
+        const idle = { ...s, tool: 'select', placing: null, sel: [], drag: null }
+        const cur = { ...idle, kcur: { x: 3, y: 3, z: 8 } }
+        out.kcur = { none: strokes(idle), shown: strokes(cur), sel: strokes({ ...cur, sel: ids.slice(0, 1) }),
+          placing: strokes({ ...s, kcur: cur.kcur }), moved: strokes({ ...cur, kcur: { x: 4, y: 3, z: 8 } }) }
+      }
       // hidden: no call while the scene runs 60 frames (drawn, simulated), even with a draw left pending
       ov.draw({ ...s }, view)
       ov.hide()
@@ -332,6 +350,7 @@ if (isMainThread) {
       assert.equal(r.hidden.moves, 2, 'one diamond a hidden cell')
       // heavy() is full to its edges: no free cell for a pot among the office's
       assert.ok(heavy ? r.ghostRed : r.ghostGreen && r.ghostRed, 'the ghost went green and red')
+      assert.deepEqual(r.kcur, { none: 0, shown: 1, sel: 0, placing: 0, moved: 1 }, 'the keyboard cursor')
       assert.deepEqual(r.hiddenSize, [0, 0, 'none'], 'hidden: emptied and out of sight')
       assert.equal(r.hiddenCalls, 0, 'hidden: no call over 60 frames of the scene')
       assert.ok(r.again > 0, 'drawn again once shown')

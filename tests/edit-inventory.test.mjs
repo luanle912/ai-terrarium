@@ -688,3 +688,21 @@ test('the cards of the lakes and mountains (both sizes), the pavilion, the fishi
     if (!had.window) delete globalThis.window
   }
 })
+
+// GĐ5 Task 10 fix round 1: a card by the keyboard (Enter or Space: a click whose detail is 0) picks it, or keeps it
+// when it is the one being placed, and shows its ghost in the middle of the view each time (host.buildGhostMid); the
+// mouse's click on the picked card still puts it down
+test('a card by the keyboard: picked, its ghost shown; again: kept, shown again; a mouse click: put down', () => {
+  const host = hostOf()
+  let shown = 0
+  host.buildGhostMid = () => shown++
+  const card = () => one(EditInventory.panel(host), 'data-d', 'pot')
+  card().props.onClick({ detail: 0 })
+  assert.deepEqual([host.edit.tool, host.edit.placing && host.edit.placing.d, shown], ['place', 'pot', 1])
+  const placing = host.edit.placing
+  card().props.onClick({ detail: 0 })
+  assert.deepEqual([host.edit.tool, shown], ['place', 2], 'the picked card again: no toggle off')
+  assert.equal(host.edit.placing, placing, 'not picked again (the page moves its ghost)')
+  card().props.onClick({ detail: 1 })
+  assert.deepEqual([host.edit.tool, shown], ['select', 2], 'a mouse click on it: put down, as ever')
+})

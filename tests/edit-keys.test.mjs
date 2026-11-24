@@ -1,8 +1,8 @@
 // EditKeys (web/edit-keys.js, GĐ5 Task 10, Q13): the arrows move the ghost being placed, or the selection, one cell
 // along the grid's axes; Enter places (or drops the keyboard's move: one command); Esc backs out (EditState's esc).
 // Every key is one or two of EditState's own actions (move, down, up): the same rules, the same ghost (fits) as the
-// mouse. Nothing placed, nothing selected: no action (the page pans the camera, as ever); W A S D are never the
-// editor's (they always pan).
+// mouse. Nothing placed, nothing selected (fix round 1): the arrows move a cell cursor and Enter picks the piece
+// under it; W A S D are never the editor's (they always pan).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -145,13 +145,65 @@ test('Select many on (a touch screen): the arrows still pick the selection up, t
   assert.equal(s.drag && s.drag.kind, 'move')
 })
 
-test('W A S D are never the editor’s; no piece, no selection: the arrows are none of its either (they pan)', () => {
+test('W A S D are never the editor’s, whatever is placed or selected', () => {
   const placing = EditState.reduce(start(), { type: 'pick', d: 'tree' })
-  for (const k of ['w', 'a', 's', 'd', 'W'])
-    assert.deepEqual(EditKeys.actions(placing, k, { x: 0, y: 0, z: 0 }).actions, [], k)
-  const idle = start()
-  for (const k of [U, R, D, L, 'Enter']) assert.deepEqual(EditKeys.actions(idle, k, { x: 0, y: 0, z: 0 }).actions, [])
-  assert.equal(EditKeys.cursorOf(idle), null)
+  for (const s of [placing, start(), withDesk()])
+    for (const k of ['w', 'a', 's', 'd', 'W'])
+      assert.deepEqual(EditKeys.actions(s, k, { x: 0, y: 0, z: 0 }).actions, [], k)
+})
+
+// ---- fix round 1: the Select tool's cell cursor (G10: a keyboard-only user selects an existing piece) ----
+test('Select, nothing selected: the arrows move a cell cursor (state.kcur) from the middle of the view', () => {
+  let s = start()
+  assert.equal(s.kcur, null, 'no cursor until a key asks for one')
+  assert.equal(EditKeys.cursorOf(s), null, 'none of its own: the page hands the middle of the view')
+  s = press(s, [U], { x: 2, y: 1, z: 0 })
+  assert.deepEqual([s.kcur.x, s.kcur.y], [2, 0])
+  s = press(s, [R, R])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [4, 0])
+  assert.deepEqual(EditKeys.cursorOf(s), s.kcur)
+  assert.equal(s.past.length, 0, 'no command')
+  const same = EditState.reduce(s, { type: 'kcur', tile: { x: 4, y: 0, z: 0 } })
+  assert.equal(same, s, 'the same cell: the same state')
+})
+
+test('Enter with no cursor yet shows it; on a cell it asks the page to pick there (the mouse’s pick)', () => {
+  let s = start()
+  const r0 = EditKeys.actions(s, 'Enter', { x: 2, y: 1, z: 0 })
+  assert.equal(r0.pick, undefined)
+  s = press(s, ['Enter'], { x: 2, y: 1, z: 0 })
+  assert.deepEqual([s.kcur.x, s.kcur.y], [2, 1])
+  const r = EditKeys.actions(s, 'Enter', null)
+  assert.deepEqual(r.actions, [])
+  assert.equal(r.pick, s.kcur, 'the page picks what a click at the cell finds, then selects it')
+})
+
+test('a desk selected through the cursor, moved → Enter, Esc: the selection cleared, the cursor stays', () => {
+  let s = withDesk()
+  const id = s.sel[0],
+    at = s.draft.items.find(it => it.id === id)
+  s = EditState.reduce(s, { type: 'esc' })
+  assert.deepEqual(s.sel, [])
+  s = press(s, ['Enter'], { x: at.x, y: at.y, z: 0 })
+  // (the page's pick at the cell finds the desk)
+  s = EditState.reduce(s, { type: 'select', ids: [id] })
+  s = press(s, [R, 'Enter'])
+  const it = s.draft.items.find(q => q.id === id)
+  assert.deepEqual([it.x - at.x, it.y - at.y], [1, 0])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [it.x, it.y], 'the cursor followed the keys')
+  s = EditState.reduce(s, { type: 'esc' })
+  assert.deepEqual(s.sel, [])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [it.x, it.y], 'Esc: the cursor where it was')
+  assert.equal(EditKeys.modeOf(s), 'cursor')
+})
+
+test('the placing hint names the keys in all seven tables', () => {
+  for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
+    const t = loadWeb('i18n/' + lang).default
+    assert.ok(t['build.placeHint'], lang)
+    assert.match(t['build.placeHint'], /\{name\}/, lang)
+    assert.match(t['build.placeHint'], /Enter/, lang)
+  }
 })
 
 test('a piece hung on a wall or set on a counter is the mouse’s: the arrows pan', () => {

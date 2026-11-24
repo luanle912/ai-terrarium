@@ -177,7 +177,7 @@ function cell(c, { thumb: pic, active, onPick }) {
       'aria-disabled': c.off,
       'aria-pressed': on,
       title,
-      onClick: () => !c.off && onPick && onPick(c),
+      onClick: e => !c.off && onPick && onPick(c, e),
       style: {
         width: CELL_W,
         padding: '3px 2px',
@@ -227,10 +227,18 @@ function grid(group, opts) {
 const ROW_W = COLS * CELL_W + (COLS - 1) * 4;
 const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: ROW_W };
 // A click: the piece taken up to place (again: put back). An event's piece too: every one is movable (GĐ4b D15).
-function pick(host, c) {
+// A click on a card picks it, a click on the card being placed puts it down (esc). By the keyboard (Enter, Space: a
+// click whose detail is 0) the card is picked, or kept, and its ghost shown in the middle of the view at once
+// (host.buildGhostMid, GĐ5 Task 10 fix round 1): never a pick with no ghost, never a silent toggle off.
+function pick(host, c, e) {
   const def = c.def,
-    s = host.edit;
-  if (s.tool === 'place' && s.placing && s.placing.d === def.id) host.buildDo({ type: 'esc' });
+    s = host.edit,
+    on = s.tool === 'place' && s.placing && s.placing.d === def.id;
+  if (e && e.detail === 0 && host.buildGhostMid) {
+    if (!on) host.buildDo({ type: 'pick', d: def.id });
+    return host.buildGhostMid();
+  }
+  if (on) host.buildDo({ type: 'esc' });
   else host.buildDo({ type: 'pick', d: def.id });
 }
 // Whether an event brings new pieces to the user's own island (on the default the game stands them itself): the
@@ -289,7 +297,7 @@ function panel(host) {
       ),
     ),
     tab === 'event' && fresh ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, tr('build.event.new')) : null,
-    grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: c => pick(host, c) }),
+    grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: (c, e) => pick(host, c, e) }),
     notes.length
       ? h(
           'ul',

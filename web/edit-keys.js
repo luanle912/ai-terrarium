@@ -4,19 +4,26 @@
 // EditState's own actions (move, down, up), so the rules, the ghost's check (fits), its red or green and the status
 // line's reason are the mouse's, and so is "back to Select at the max". Pure: no office-scene, no React, no DOM.
 //   EditKeys.step(key) -> [dx, dy] | null   ↑ (0, -1), → (+1, 0), ↓ (0, +1), ← (-1, 0) (the screen's diagonals)
+//   EditKeys.modeOf(state) -> 'drag' | 'place' | 'sel' | 'cursor' | null  what the keys do now (below)
 //   EditKeys.cursorOf(state) -> tile | null  where the keys stand: the drag's cell (a keyboard move), the ghost's
-//                     (placing.to), the anchor of the first selected piece that goes over the cells; null for none
-//                     (the page then hands the cell in the middle of the view)
-//   EditKeys.actions(state, key, cursor) -> { actions, cursor }  the EditState actions for key, cursor where the keys
-//                     stand when the state has no place of its own (cursorOf's null: the middle of the view):
+//                     (placing.to), the anchor of the first selected piece that goes over the cells, the Select tool's
+//                     cell cursor (state.kcur); null for none (the page then hands the cell in the middle of the view)
+//   EditKeys.actions(state, key, cursor) -> { actions, cursor, pick? }  the EditState actions for key, cursor where
+//                     the keys stand when the state has no place of its own (cursorOf's null: the middle of the view);
+//                     every list but an empty one ends with kcur { tile } (the cursor follows the keys: after a
+//                     move or a placing, Esc leaves it where the keys last were):
 //                     placing: an arrow is move { tile: cursor + d }; Enter down { tile } then up (no ghost yet:
 //                     move { tile: cursor } only, so nothing lands unseen);
 //                     a selection, no drag: an arrow is down { tile: its anchor, id, key } then move (the keyboard's
 //                     drag; key: Select many does not turn the press into a toggle); Enter nothing;
 //                     a move drag (the keyboard's: the page never asks while the mouse holds one): an arrow is move,
 //                     Enter up (on a red cell nothing: the drag stays, the status line saying why, until Esc);
-//                     anything else (no piece, no selection, a shell tool, a box drag, a piece hung on a wall or set
-//                     on a counter, which the mouse places by edge and slot): no action, the page pans for an arrow.
+//                     the Select tool, nothing selected, no drag (fix round 1: cursor): an arrow moves the cell
+//                     cursor (kcur); Enter with no cursor yet shows it (kcur only), else no action and pick: the
+//                     cursor's cell, where the page picks as a click there does (EditPick, the front-most piece
+//                     first) and selects what it finds;
+//                     anything else (a shell tool, the pan tool, a box drag, a piece hung on a wall or set on a
+//                     counter, which the mouse places by edge and slot): no action, the page pans for an arrow.
 //                     W A S D are never an action (they always pan).
 // Cost: per key press, a tile and an action or two (as a pointer move that changes the cell); nothing per frame.
 import { Catalog } from './catalog.js';
@@ -62,16 +69,20 @@ function anchorOf(s) {
   }
   return null;
 }
-// what the keys do now: 'drag', 'place', 'sel' or null (none: the arrows pan)
+// what the keys do now: 'drag', 'place', 'sel', 'cursor' or null (none: the arrows pan)
 function modeOf(s) {
   const g = s.drag;
   if (g) return g.kind === 'move' && !g.top && !g.hung ? 'drag' : null;
   if (s.tool === 'place') return s.placing && onCells(s.placing.d) ? 'place' : null;
-  return s.tool === 'select' && s.sel.length && anchorOf(s) ? 'sel' : null;
+  if (s.tool !== 'select') return null;
+  if (!s.sel.length) return 'cursor';
+  return anchorOf(s) ? 'sel' : null;
 }
 // the cell (x, y) as the picking gives it (z: a raised floor's height there)
 const tileAt = (s, x, y) => ({ x, y, z: EditPick.raisedOf(s.built)(x, y) ? 8 : 0 });
 const moveTo = tile => ({ type: 'move', tile, id: null, lock: null, slot: null, edge: null });
+const kcur = tile => ({ type: 'kcur', tile });
+const out = (actions, cursor) => ({ actions, cursor });
 
 function cursorOf(s) {
   const m = modeOf(s);
@@ -81,7 +92,7 @@ function cursorOf(s) {
     const it = anchorOf(s);
     return tileAt(s, it.x, it.y);
   }
-  return null;
+  return m === 'cursor' ? s.kcur || null : null;
 }
 
 function actions(s, key, cursor) {
@@ -93,25 +104,32 @@ function actions(s, key, cursor) {
     const at = s.placing.to || cursor;
     if (!at) return NONE;
     if (enter) {
-      if (!s.placing.to) return { actions: [moveTo(at)], cursor: at };
-      return { actions: [{ type: 'down', tile: at, id: null, shift: false }, UP], cursor: at };
+      if (!s.placing.to) return out([moveTo(at), kcur(at)], at);
+      return out([{ type: 'down', tile: at, id: null, shift: false }, UP, kcur(at)], at);
     }
     const t = tileAt(s, at.x + d[0], at.y + d[1]);
-    return { actions: [moveTo(t)], cursor: t };
+    return out([moveTo(t), kcur(t)], t);
   }
   if (m === 'drag') {
     // (on a red cell nothing: the drag stays, its reason in the status line; Esc drops it)
-    if (enter) return s.drag.ok ? { actions: [UP], cursor: s.drag.to } : NONE;
+    if (enter) return s.drag.ok ? out([UP, kcur(s.drag.to)], s.drag.to) : NONE;
     const t = tileAt(s, s.drag.to.x + d[0], s.drag.to.y + d[1]);
-    return { actions: [moveTo(t)], cursor: t };
+    return out([moveTo(t), kcur(t)], t);
   }
   if (m === 'sel' && !enter) {
     const it = anchorOf(s),
       from = tileAt(s, it.x, it.y),
       t = tileAt(s, it.x + d[0], it.y + d[1]);
-    return { actions: [{ type: 'down', tile: from, id: it.id, shift: false, key: true }, moveTo(t)], cursor: t };
+    return out([{ type: 'down', tile: from, id: it.id, shift: false, key: true }, moveTo(t), kcur(t)], t);
+  }
+  if (m === 'cursor') {
+    const at = s.kcur || cursor;
+    if (!at) return NONE;
+    if (enter) return s.kcur ? { actions: NONE.actions, cursor: at, pick: at } : out([kcur(at)], at);
+    const t = tileAt(s, at.x + d[0], at.y + d[1]);
+    return out([kcur(t)], t);
   }
   return NONE;
 }
 
-export const EditKeys = { step, cursorOf, actions };
+export const EditKeys = { step, modeOf, cursorOf, actions };

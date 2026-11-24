@@ -42,6 +42,7 @@ export const PALETTE = Object.freeze({
   slot: 'rgba(255,209,102,0.75)', // a free slot on a counter
   edge: '#5ee0f0', // the edge under the pointer
   dock: '#2b8fb3', // the boat dock (GĐ5 Q2): its cell dashed, its name
+  cursor: '#fff1b8', // the keyboard's cell cursor (GĐ5 Task 10): a light diamond
   ink: '#141821', // text: an issue's "!", a zone's name
 });
 export const MARK = Object.freeze({ reject: PALETTE.refused, pending: PALETTE.pending, warn: PALETTE.warn });

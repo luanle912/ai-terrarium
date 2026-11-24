@@ -38,6 +38,8 @@
 //                  lighter; a fixed item under the pointer (hover.lock) slate #5d6578, dashed; neither while a
 //                  shell tool has the pointer
 //   the box drag   the cells between its corners
+//   the key cursor the keyboard's cell cursor (state.kcur, GĐ5 Task 10 fix round 1) while the Select tool has nothing
+//                  selected and no drag: a light diamond (PALETTE.cursor)
 //   the shell      the shell's tools (web/edit-overlay-shell.js, GĐ3 Task 14): the zones' tints and names, a
 //                  floor, path or flower stroke's frame, a wall stroke's edges, a hung piece's shadow, the edge lit
 //   issue marks    a dot over each item (or the first cell) an issue names: reject #e5484d, pending #f5a524, warn
@@ -81,6 +83,7 @@ const C = EditOverlayShell.PALETTE,
   SLOT = C.slot,
   HIDDEN = C.hidden,
   DOCK = C.dock,
+  CURSOR = C.cursor,
   DASH = [3, 2],
   SOLID = [];
 
@@ -347,6 +350,8 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ...[st.hover && st.hover.id, st.hover && st.hover.lock, v],
     // the shell's tools (edit-overlay-shell.js): the tool (the zones' tint), the zone asked about, the edge lit
     ...[st.tool, st.zonePick, st.edge],
+    // the keyboard's cell cursor
+    st.kcur,
   ];
 
   function render() {
@@ -504,6 +509,21 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.fill();
       ctx.setLineDash(DASH);
       ctx.strokeStyle = SEL;
+      ctx.stroke();
+    }
+    // the keyboard's cell cursor (web/edit-keys.js): the Select tool with nothing selected; a light diamond, filled
+    // faintly, outlined (no allocation: the diamond's path, the palette's colour)
+    const kc = st.kcur;
+    if (kc && st.tool === 'select' && !st.sel.length && !g) {
+      ctx.beginPath();
+      diamond(ctx, OX, OY, kc.x, kc.y, kc.z || 0);
+      ctx.setLineDash(SOLID);
+      ctx.fillStyle = CURSOR;
+      ctx.globalAlpha = 0.25;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = CURSOR;
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
     // the shell's tools: the zones, a stroke's frame or edges, a hung piece's shadow, the edge under the pointer

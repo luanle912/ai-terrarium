@@ -897,11 +897,11 @@ async function runKeys() {
   }
   const cam = () => [o.cam.tx, o.cam.ty]
   const to = () => o.edit.placing && o.edit.placing.to && [o.edit.placing.to.x, o.edit.placing.to.y]
-  // nothing placed, nothing selected: ↑ pans as ever; Enter is nothing
-  // (by PAN_PX, as far as the camera's clamp lets it: what panBy itself gives)
-  const c0 = cam(), want = CameraLogic.panBy(o.cam, 0, 48, o.camBox()).ty - c0[1]
-  out.idle = { up: key('ArrowUp'), moved: cam()[1] - c0[1] === want && want > 0, enter: key('Enter'),
-    past: o.edit.past.length }
+  // nothing placed, nothing selected (fix round 1): ↑ moves the cell cursor from the middle of the view, the camera
+  // still; Enter picks under it (the bare lawn: nothing)
+  const c0 = cam(), mid0 = o.buildMid()
+  out.idle = { up: key('ArrowUp'), kcur: o.edit.kcur && [o.edit.kcur.x - mid0.x, o.edit.kcur.y - mid0.y],
+    still: String(cam()) === String(c0), enter: key('Enter'), sel: o.edit.sel.length, past: o.edit.past.length }
   o.cam = { z: 1, tx: 0, ty: 0 }
   // a tree picked (the inventory's card, by the keyboard: Enter on the card, the focus on it)
   o.buildDo({ type: 'pick', d: 'tree' })
@@ -964,6 +964,76 @@ async function runKeys() {
   out.others.undo = o.edit.past.length - past
   key('h')
   out.others.h = o.edit.tool
+  // the pan tool: the arrows pan (by PAN_PX, as far as the camera's clamp lets it: what panBy itself gives)
+  {
+    const c1 = cam(), want = CameraLogic.panBy(o.cam, 0, 48, o.camBox()).ty - c1[1]
+    out.others.panArrow = key('ArrowUp') && cam()[1] - c1[1] === want && want > 0
+  }
+  key('Escape')
+  o.cam = { z: 1, tx: 0, ty: 0 }
+  // ---- fix round 1: a desk selected with the cursor and moved; Esc clears the selection, the cursor stays ----
+  {
+    o.buildDo({ type: 'add', d: 'desk', x: mid.x + 3, y: mid.y + 2 })
+    const desk = o.edit.sel[0], d0 = o.edit.draft.items.find(it => it.id === desk)
+    key('Escape')
+    const walk = (dx, dy) => {
+      for (let i = 0; i < Math.abs(dx); i++) key(dx > 0 ? 'ArrowRight' : 'ArrowLeft')
+      for (let i = 0; i < Math.abs(dy); i++) key(dy > 0 ? 'ArrowDown' : 'ArrowUp')
+    }
+    const k0 = o.edit.kcur
+    walk(d0.x - k0.x, d0.y - k0.y)
+    out.cursor = { at: [o.edit.kcur.x - d0.x, o.edit.kcur.y - d0.y], sel0: o.edit.sel.length }
+    out.cursor.enter = key('Enter')
+    out.cursor.sel = o.edit.sel.join() === desk
+    const past = o.edit.past.length
+    key('ArrowRight')
+    key('Enter')
+    const d1 = o.edit.draft.items.find(it => it.id === desk)
+    out.cursor.moved = [d1.x - d0.x, d1.y - d0.y, o.edit.past.length - past]
+    key('Escape')
+    out.cursor.esc = { sel: o.edit.sel.length, kcur: [o.edit.kcur.x - d1.x, o.edit.kcur.y - d1.y],
+      mode: loadWeb('edit-keys').EditKeys.modeOf(o.edit) }
+    // the cursor walked off the view's right: the camera follows
+    for (let i = 0; i < 80; i++) key('ArrowRight')
+    out.cursor.follow = cam()[0] < 0
+    o.cam = { z: 1, tx: 0, ty: 0 }
+  }
+  // ---- fix round 1: a card picked by the keyboard (buildGhostMid): the ghost in the middle at once, and again ----
+  {
+    o.buildDo({ type: 'pick', d: 'tree' })
+    o.buildGhostMid()
+    const m = o.buildMid()
+    out.ghostMid = { first: String(to()) === String([m.x, m.y]) }
+    key('ArrowLeft')
+    key('ArrowLeft')
+    o.buildGhostMid()
+    out.ghostMid.again = String(to()) === String([m.x, m.y])
+    key('Escape')
+  }
+  // ---- fix round 1: the shortcuts take the focus and hand it back; the keyboard drag's flag never goes stale ----
+  {
+    const doc = globalThis.document, was = Object.getOwnPropertyDescriptor(doc, 'activeElement')
+    const back = []
+    const opener = { focus: o2 => back.push(o2), isConnected: true }
+    Object.defineProperty(doc, 'activeElement', { value: opener, configurable: true, writable: true })
+    key('?')
+    doc.activeElement = { inDialog: true }
+    out.dialogFocus = { open: o.buildKeys, kept: o.buildKeysFrom === opener }
+    key('Escape')
+    out.dialogFocus.back = back
+    out.dialogFocus.open2 = o.buildKeys
+    if (was) Object.defineProperty(doc, 'activeElement', was)
+    else delete doc.activeElement
+    o.buildDo({ type: 'add', d: 'desk', x: mid.x - 3, y: mid.y + 2 })
+    key('ArrowLeft')
+    const on = o.buildKeyDrag
+    key('Escape')
+    const esc = o.buildKeyDrag
+    key('ArrowLeft')
+    const on2 = o.buildKeyDrag
+    o.buildDo({ type: 'cancelDrag' })
+    out.keyDrag = { on, esc, on2, cancel: o.buildKeyDrag }
+  }
   delete o.onScene
   o.buildStop()
   out.tabindexAfter = !Object.keys(attrs).length
@@ -1004,7 +1074,7 @@ if (isMainThread) {
     assert.equal(K.entered, true)
     assert.deepEqual(K.tabindex, ['-1', ''], 'the stage takes the focus while building (its outline)')
     assert.equal(K.tabindexAfter, true, 'and not after')
-    assert.deepEqual(K.idle, { up: true, moved: true, enter: false, past: 0 })
+    assert.deepEqual(K.idle, { up: true, kcur: [0, -1], still: true, enter: true, sel: 0, past: 0 })
     assert.equal(K.first.prevented, true)
     assert.deepEqual(K.first.focused, { preventScroll: true }, 'the focus off the card, to the island')
     assert.deepEqual(K.first.to, K.first.want, 'the first arrow steps from the middle of the view')
@@ -1022,7 +1092,16 @@ if (isMainThread) {
     assert.deepEqual(K.drag, { kind: 'move', keyDrag: true, nudged: 1 }, 'the mouse does not move the keys’ drag')
     assert.deepEqual(K.move, { commands: 1, d: [2, 0], drag: null })
     assert.deepEqual(K.esc, { drag: null, commands: 1 })
-    assert.deepEqual(K.others, { r: 'flip.none', rPast: 1, dup: true, del: true, undo: 2, h: 'pan' })
+    assert.deepEqual(K.others, { r: 'flip.none', rPast: 1, dup: true, del: true, undo: 2, h: 'pan', panArrow: true })
+  })
+  test('GĐ5 Task 10 fix round 1: the Select tool’s cell cursor selects a desk and moves it; a keyboard card ' +
+    'shows its ghost; "?" takes and hands back the focus; the keyboard drag’s flag clears', async () => {
+    const K = await keysRun
+    assert.deepEqual(K.cursor, { at: [0, 0], sel0: 0, enter: true, sel: true, moved: [1, 0, 1],
+      esc: { sel: 0, kcur: [0, 0], mode: 'cursor' }, follow: true })
+    assert.deepEqual(K.ghostMid, { first: true, again: true })
+    assert.deepEqual(K.dialogFocus, { open: true, kept: true, back: [{ preventScroll: true }], open2: false })
+    assert.deepEqual(K.keyDrag, { on: true, esc: false, on2: true, cancel: false })
   })
   test('GĐ4a: back from the hub the camera the user left stays, on the wrapper mounted again', async () => {
     const { hub } = await slideRun
