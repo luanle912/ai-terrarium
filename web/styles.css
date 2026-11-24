@@ -189,6 +189,13 @@ button {
   transform: translate(3px, 3px);
   box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
 }
+/* the builder's buttons reached by Tab (GĐ5 Task 10, a keyboard-only user): a ring of their own, over the inline
+   outline a chosen card or tool keeps for "chosen" */
+[data-section='panel'] .btn:focus-visible,
+[data-section='dialog'] .btn:focus-visible {
+  outline: 2px dashed #ffffff !important;
+  outline-offset: -5px;
+}
 /* the island while building, focused by the keyboard's placing (web/office-build-input.js buildArrow) */
 [data-build-stage]:focus-visible {
   outline: 2px solid var(--warn);
