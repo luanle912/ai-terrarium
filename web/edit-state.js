@@ -36,6 +36,7 @@
 //                       status flip.none, nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
+//                       a lake or a mountain: a box along each way instead, none: status dup.room (B-04);
 //                       a top piece alone goes into a free slot of its host; prop { patch, id? } setItem on each of
 //                       sel, or on id alone (a lake's switches, patch { o }: GĐ4b Q10) (command); undo, redo;
 //                       esc (a drag dropped, else place left, else sel emptied; a question
@@ -248,7 +249,8 @@ function up(s, { shift: held } = {}) {
 }
 
 // Copies of sel: (1, 1) along, else the first step where every copy on a cell fits (no build); a top piece alone
-// goes into a free slot of its host whatever the step.
+// goes into a free slot of its host whatever the step. One piece alone is held to its placing's rules (redOf: a
+// falls only where it pours, a fishing chair only facing a lake); several, to their rejects.
 const STEPS = [
   [1, 1],
   [1, 0],
@@ -257,6 +259,32 @@ const STEPS = [
   [0, 2],
   [2, 2],
 ];
+// A big piece (a lake, a mountain: a stamp wider or deeper than two cells, GĐ4b fix wave B-04) is copied clear of
+// itself: its box and a cell along, then two boxes along, east and south first (24 steps; the fits once each, a
+// command, never a pointer move). Where none fits, the status says there is no room for it near (DUP_ROOM).
+const DUP_ROOM = Object.freeze({ code: 'dup.room', cls: 'reject', id: null, key: 'build.dup.room' });
+const RING = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [-1, 0],
+  [0, -1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+];
+function stepsOf(cells) {
+  let w = 1,
+    h = 1;
+  for (const it of cells) {
+    const size = Catalog.get(it.d)?.size;
+    if (size) (w = Math.max(w, size[0])), (h = Math.max(h, size[1]));
+  }
+  if (w <= 2 && h <= 2) return null;
+  const out = [];
+  for (const k of [1, 2]) for (const [ux, uy] of RING) out.push([ux * (w + 1) * k, uy * (h + 1) * k]);
+  return out;
+}
 function dup(s) {
   if (!s.sel.length) return s;
   const cells = [];
@@ -264,12 +292,13 @@ function dup(s) {
     const it = itemOf(s, id);
     if (it && !it.at && !isTop(it.d)) cells.push(it);
   }
-  let first = null;
-  for (const [dx, dy] of cells.length ? STEPS : [[1, 1]]) {
+  const big = stepsOf(cells),
+    test = cells.length === 1 ? redOf : firstReject;
+  for (const [dx, dy] of big || (cells.length ? STEPS : [[1, 1]])) {
     let why = null;
     for (let i = 0; i < cells.length && !why; i++) {
       const it = cells[i];
-      why = firstReject(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 }), null);
+      why = test(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 }), null);
     }
     if (!why)
       return commit(
@@ -277,10 +306,11 @@ function dup(s) {
         doc => LayoutOps.duplicate(doc, s.sel, dx, dy),
         out => out.ids,
       );
-    first ??= why;
+    // a limit, the same at every step, says itself at once
+    if (/^limit\./.test(why.code)) return { ...s, status: { code: why.code, issue: why } };
   }
-  // nowhere near: the overlap says so (a limit, the same at every step, says itself)
-  const issue = /^limit\./.test(first.code) ? first : { ...SURFACE, code: 'fit.overlap', key: 'rules.fit.overlap' };
+  // nowhere near: the overlap says so; for a big piece, that there is no room beside it
+  const issue = big ? DUP_ROOM : { ...SURFACE, code: 'fit.overlap', key: 'rules.fit.overlap' };
   return { ...s, status: { code: issue.code, issue } };
 }
 

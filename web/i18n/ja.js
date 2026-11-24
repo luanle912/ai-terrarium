@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"クマはイグルーがあるときだけ来ます。先にイグルーを置いてください",
 "build.flip":"反転",
 "build.flip.none":"このアイテムは反転できません",
+"build.dup.room":"となりに複製を置く場所がありません：「湖と山」タブから置いてください",
 "build.delete":"削除",
 "build.reset.default":"初期状態に戻す",
 "build.clear.button":"すべて片付ける",

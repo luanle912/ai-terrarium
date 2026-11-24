@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"有雪屋熊才会来：请先放一个雪屋",
 "build.flip":"翻转",
 "build.flip.none":"这件物品不能翻转",
+"build.dup.room":"旁边没有地方放副本：请从“湖与山”标签放置",
 "build.delete":"删除",
 "build.reset.default":"恢复默认",
 "build.clear.button":"全部清空",

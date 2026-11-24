@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"หมีจะมาเมื่อมีอิกลูเท่านั้น: วางอิกลูก่อน",
 "build.flip":"พลิก",
 "build.flip.none":"ชิ้นนี้พลิกไม่ได้",
+"build.dup.room":"ไม่มีที่ข้าง ๆ ให้วางสำเนา: วางจากแท็บทะเลสาบและภูเขา",
 "build.delete":"ลบ",
 "build.reset.default":"กลับเป็นค่าเริ่มต้น",
 "build.clear.button":"ล้างทั้งหมด",

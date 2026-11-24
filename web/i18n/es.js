@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"Los osos solo vienen si hay un iglú: coloca uno primero",
 "build.flip":"Girar",
 "build.flip.none":"Esta pieza no se puede girar",
+"build.dup.room":"No hay sitio al lado para una copia: pon una desde la pestaña Lagos y montañas",
 "build.delete":"Eliminar",
 "build.reset.default":"Volver al original",
 "build.clear.button":"Vaciar todo",

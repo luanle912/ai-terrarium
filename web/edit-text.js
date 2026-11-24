@@ -90,6 +90,8 @@ const OP_TEXT = {
   'zone.cell': () => tr('build.zone.noDesk'),
   // the builder's own: R or Flip on a piece whose definition does not flip (G8)
   'flip.none': () => tr('build.flip.none'),
+  // a lake's or a mountain's copy with no room beside it (GĐ4b fix wave B-04)
+  'dup.room': () => tr('build.dup.room'),
 };
 const MOUNT_WHY = {
   wall: () => tr('rules.fit.mount'),

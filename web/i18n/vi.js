@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"Gấu chỉ đến khi có nhà tuyết: hãy đặt một cái trước",
 "build.flip":"Lật",
 "build.flip.none":"Món này không lật được",
+"build.dup.room":"Không còn chỗ cạnh nó để nhân bản: đặt thêm từ thẻ Hồ & núi",
 "build.delete":"Xoá",
 "build.reset.default":"Về mặc định",
 "build.clear.button":"Xoá trắng",

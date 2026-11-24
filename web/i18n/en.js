@@ -1101,6 +1101,7 @@ export default {
 "build.critters.needIgloo":"Bears come only with an igloo: place one first",
 "build.flip":"Flip",
 "build.flip.none":"This piece doesn't flip",
+"build.dup.room":"No room beside it for a copy: put one down from the Lakes & mountains tab",
 "build.delete":"Delete",
 "build.reset.default":"Back to default",
 "build.clear.button":"Clear all",
