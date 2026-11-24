@@ -26,6 +26,7 @@
 //                     shown already); with none, host.layoutSync.held until the first answer, a snapshot with no
 //                     layoutRev, a failed GET or HOLD_MS (400 ms), then host.layoutReleased() once. The first answer
 //                     equal to the cached document builds nothing and seats nobody again. Returns whether it holds
+//   LayoutSync.remember(host, rev, layout)  FW3 review 4: keeps a document another GET adopted (Build's) as the last
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
 //                                        threw: the island stays as it was, and the console says why once). While
@@ -65,12 +66,17 @@ const RETRY_MS = 30_000;
 // page holds (only the sky, nobody seated) for the first answer before the default is drawn.
 const CACHE_KEY = 'terrarium.layout.last',
   HOLD_MS = 400;
+// (a write that fails drops the document kept before: a reload then holds rather than build a stale one, review 7)
 function cachePut(s, rev, layout) {
   if (!s.cache) return;
   try {
     s.cache.setItem(CACHE_KEY, JSON.stringify({ rev, layout }));
-  } catch (e) {}
+  } catch (e) {
+    cacheDrop(s);
+  }
 }
+// The document a GET of the page's own answered with and it adopted (Build's: web/office-build.js), kept as the last.
+const remember = (host, rev, layout) => host.layoutSync && cachePut(host.layoutSync, rev, layout);
 function cacheDrop(s) {
   try {
     s.cache.removeItem(CACHE_KEY);
@@ -353,6 +359,7 @@ async function pullPrev(host) {
 export const LayoutSync = {
   start,
   boot,
+  remember,
   see,
   receive,
   use,

@@ -429,6 +429,7 @@ export class ClaudeOffice extends React.Component {
     clearInterval(this.simTimer);
     clearInterval(this.uiTimer);
     clearInterval(this.realTimer);
+    clearTimeout(this.layoutSync && this.layoutSync.holdTimer); // (FW3 M6: the first layout's wait)
     cancelAnimationFrame(this.raf);
     this.es && this.es.close();
     clearInterval(this.previewTimer);

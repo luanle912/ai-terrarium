@@ -190,3 +190,51 @@ test('the page\'s frame while it holds: the sky alone (no island drawn, nobody m
     assert.deepEqual(r.held, { draw: 0, sky: 1, moved: 0, same: true })
     assert.deepEqual(r.free, { draw: 1, sky: 1, moved: 16 })
   })
+
+const CACHE_RUN = new URL('./fixtures/cache-run.mjs', import.meta.url).pathname
+async function cacheRun(opts) {
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const env = { ...process.env }
+  delete env.TERRARIUM_SCENE_INJECT
+  const { stdout } = await promisify(execFile)(process.execPath, [CACHE_RUN, JSON.stringify(opts)],
+    { env, maxBuffer: 1 << 26 })
+  return JSON.parse(stdout)
+}
+
+test('review 4: Build\'s own GETs (entering Build, taking the server\'s island) cache what they adopt', async () => {
+  const r = await cacheRun({ kase: 'build' })
+  assert.equal(r.entered, true)
+  assert.equal(r.before, null)
+  assert.deepEqual(r.afterEnter, { rev: 1, layout: r.want[0] })
+  assert.deepEqual(r.afterTheirs, { rev: 2, layout: r.want[1] })
+})
+
+test('review 7: a cache write that fails drops the old document (a reload holds rather than build a stale one)',
+  () => {
+    const m = new Map([[KEY, JSON.stringify({ rev: 3, layout: small() })]])
+    const full = { getItem: k => m.get(k) ?? null, setItem() { throw new Error('QuotaExceededError') },
+      removeItem: k => m.delete(k) }
+    const host = rig([], full)
+    LayoutSync.remember(host, 4, small())
+    assert.equal(m.has(KEY), false)
+    const h2 = rig([], full)
+    assert.equal(LayoutSync.boot(h2), true)
+  })
+
+test('review 10: snapshots of the live feed while the page holds seat nobody; on the answer the newest seats once',
+  async () => {
+    const r = await cacheRun({ kase: 'held' })
+    assert.equal(r.held, true)
+    assert.equal(r.heldDuring, true)
+    assert.equal(r.during, 0)
+    assert.equal(r.heldAfter, false)
+    assert.equal(r.seats, 1)
+    assert.deepEqual(r.after, ['A', 'B'])
+  })
+
+test('review 8: the hold\'s timer is cleared as the page unmounts: no layoutReleased after', async () => {
+  const r = await cacheRun({ kase: 'unmount' })
+  assert.equal(r.held, true)
+  assert.equal(r.released, 0)
+})

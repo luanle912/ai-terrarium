@@ -163,6 +163,7 @@ mixin(
         }
         if (j.rev !== s.seen && (j.layout !== null || SceneLayout.own())) LayoutSync.use(this, j.layout, j.rev);
         LayoutSync.see(s, j.rev);
+        LayoutSync.remember(this, j.rev, j.layout); // (the page's cache, FW3 M6 review 4)
         let d = j.draft || null;
         const held = d && d.editor !== LayoutSync.tab(this) && Date.now() - d.at < LOCK_MS;
         if (held && !take) {
@@ -389,6 +390,7 @@ mixin(
         if (j.rev !== this.layoutSync.seen && (j.layout !== null || SceneLayout.own()))
           LayoutSync.use(this, j.layout, j.rev);
         LayoutSync.see(this.layoutSync, j.rev);
+        LayoutSync.remember(this, j.rev, j.layout);
         await LayoutSync.dropDraft(this).catch(() => {});
         if (gen !== this.buildGen) return;
         const events = SceneLayout.events();
