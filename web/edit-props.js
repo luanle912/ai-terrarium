@@ -80,6 +80,8 @@ function model(s) {
   return {
     kind: 'one',
     it,
+    // (the default's winter-only igloo, until its first edit)
+    winterOnly: it.wn === 1,
     def,
     fixed,
     flip: { on: !!it.f, off: fixed || def.flip === 'none' },
@@ -332,6 +334,11 @@ function body(host, m, thumb) {
       ),
     );
   if (m.lake) out.push(...lakeBody(host, m));
+  // the igloo the default draws in winter only: out of winter it is not drawn (dashed in the builder), and says why
+  if (m.winterOnly && !(host.look && host.look.extras && host.look.extras.has('igloo')))
+    out.push(
+      h('div', { key: 'wn', role: 'note', style: { fontSize: 10, color: '#ffd166' } }, tr('build.igloo.winter')),
+    );
   for (const ax of m.colours)
     out.push(
       label(axisName(m.def.id, ax.i, m.colours.length)),

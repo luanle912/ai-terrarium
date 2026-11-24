@@ -124,6 +124,8 @@ function items(placed, holiday) {
     const m = /^LAYOUT\[(\d+)\]$/.exec(p.from);
     if (m && under[m[1]]) it.on = under[m[1]].map(j => idOfLayout[j]);
     if (HIDDEN[p.id]) it.hide = true;
+    // the igloo stands in winter only, as today's default draws it (GĐ5 Q17-B); its first edit drops wn
+    if (p.id === 'igloo') it.wn = 1;
     if (p.id === 'tree' && holiday.has(x + ',' + y)) it.holiday = true;
     return it;
   });

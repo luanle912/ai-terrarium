@@ -2,7 +2,8 @@
 // web/critter-sprites.js). Each bear is one drawImage a frame from the critters' sprite cache; the igloo is painted
 // once per light and kept for all islands. While the bears are about, the dogs' lawn leaves out the ring round them.
 // The igloo stands while the look has it (winter's); in the user's own island all year (as the church: SceneLayout's
-// ownOf), so a piece put down is seen whatever the season (GĐ3 Task 15b). The untouched default: as today.
+// ownOf), so a piece put down is seen whatever the season (GĐ3 Task 15b), but the default's own igloo (wn: 1) until
+// its first edit (GĐ5 Q17-B). The untouched default: as today.
 import { SkyRender } from './sky-render.js';
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
@@ -154,8 +155,10 @@ mixin(
       const w = this.bearWorld;
       if (!w) return;
       const ig = BEARS.igloo,
-        sc = currentScene();
-      if (ig && (w.igloo || SceneLayout.ownOf(sc.legacy || sc)))
+        sc = currentScene(),
+        L = sc.legacy || sc;
+      // (the user's own island all year, unless its igloo is still the default's winter-only one: wn, GĐ5 Q17-B)
+      if (ig && (w.igloo || (SceneLayout.ownOf(L) && !L.iglooWn)))
         list.push({ z: ig.x + ig.y + 2, f: () => this.drawIgloo(G, dfB), node: ig, x: ig.x + 1, y: ig.y + 1 });
       if (!this.bears.length || this.bears[0].away) return;
       for (const b of this.bears) list.push({ x: b.x, y: b.y, z: b.x + b.y, f: () => this.drawBear(G, b, dfB) });

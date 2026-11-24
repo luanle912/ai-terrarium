@@ -287,6 +287,8 @@ export function indoor(doc, base, list = INDOOR, opts = {}) {
 
 function make() {
   const doc = LayoutDefault.make();
+  // (its igloo all year, as GĐ4b's heavy island had it: no wn, GĐ5 Q17-B)
+  for (const it of doc.items) delete it.wn;
   const free = freeLawn(doc);
   const desks = deskBlock(free);
   const nDesks = doc.items.filter(it => it.d === 'desk').length;

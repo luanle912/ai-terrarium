@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"북극곰",
 "build.critters.birds":"새가 날아다녀요",
 "build.critters.needIgloo":"곰은 이글루가 있어야 와요. 먼저 이글루를 놓아 주세요",
+"build.igloo.winter":"이 이글루는 겨울에만 보여요. 옮기거나 바꾸면 일 년 내내 보여요",
 "build.flip":"뒤집기",
 "build.flip.none":"이 아이템은 뒤집을 수 없어요",
 "build.dup.room":"옆에 복제할 자리가 없어요: 호수와 산 탭에서 놓으세요",

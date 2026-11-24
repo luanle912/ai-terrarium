@@ -101,16 +101,20 @@ function diamond(ctx, OX, OY, x, y, z) {
 
 // The cells of built.hidden and of the hidden items (hide: the default's fishing chair, GĐ4b Q8: picked, shown dashed)
 // as numbers (x, y pairs), parsed once per Built.
+// { base, cold }: the hidden cells; cold adds the winter-only igloo's (wn, GĐ5 Q17-B), dashed out of winter
 const HIDDEN_CELLS = new WeakMap();
 function hiddenCells(built) {
   let c = HIDDEN_CELLS.get(built);
   if (c) return c;
-  const all = [];
+  const all = [],
+    cold = [];
   for (const h of built.hidden || []) for (const k of h.cells) all.push(...k.split(',').map(Number));
-  for (const { it, def } of built.items)
-    if (it.hide && !it.at && Number.isInteger(it.x) && Number.isInteger(it.y))
-      for (const q of feet(def, it.f)) all.push(it.x + q[0], it.y + q[1]);
-  HIDDEN_CELLS.set(built, (c = Int32Array.from(all)));
+  for (const { it, def } of built.items) {
+    if (!(it.hide || it.wn) || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) continue;
+    for (const q of feet(def, it.f)) (it.wn ? cold : all).push(it.x + q[0], it.y + q[1]);
+  }
+  const base = Int32Array.from(all);
+  HIDDEN_CELLS.set(built, (c = { base, cold: cold.length ? Int32Array.from([...all, ...cold]) : base }));
   return c;
 }
 // The falls a build does not pour (falls.shore: its lake moved inland, or none under it), each painted at its own
@@ -451,7 +455,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.globalAlpha = 1;
     }
     // an event's pieces kept while their event is off, and the hidden items (the default's fishing chair)
-    const hc = hiddenCells(built);
+    // (and the default's winter-only igloo while the look has no winter: it is not drawn then)
+    const hid = hiddenCells(built),
+      look = v.host && v.host.look,
+      hc = look && look.extras && look.extras.has('igloo') ? hid.base : hid.cold;
     if (hc.length) {
       ctx.beginPath();
       for (let i = 0; i < hc.length; i += 2)

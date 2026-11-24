@@ -291,10 +291,10 @@ function moveItems(doc, ids, dx, dy) {
   return { ...doc, items };
 }
 // An item's first edit shows it (GĐ4b Q8: the default's hidden fishing chair, moved or restyled, is drawn from then
-// on); one only riding a moved lake stays as it was
+// on; GĐ5 Q17-B: the default's igloo, wn, is drawn all year from then on); one only riding a moved lake stays as it was
 const shown = it => {
-  if (!it.hide) return it;
-  const { hide, ...rest } = it;
+  if (!it.hide && !it.wn) return it;
+  const { hide, wn, ...rest } = it;
   return rest;
 };
 

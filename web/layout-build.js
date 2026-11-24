@@ -436,6 +436,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
   // the animals, and each kennel's item id (a dog keeps its kennel by it: web/office-critters-sync.js)
   const critters = crittersOf(layout.critters, blocks.igloo);
   Object.defineProperty(legacy, 'critters', { value: critters });
+  // whether its igloo is the default's winter-only one (wn: web/office-draw-bears.js draws it in winter alone)
+  Object.defineProperty(legacy, 'iglooWn', { value: items.some(p => p.def.id === 'igloo' && p.it.wn === 1) });
   Object.defineProperty(legacy, 'kennelIds', { value: blocks.kennelIds });
   // the build's numbers (rev below), for what is keyed by the scene's build (revOf)
   const revs = { all: rev, land: landRev, art: artRev, shell: shellRev, items: rev, nav: rev };

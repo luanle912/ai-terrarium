@@ -316,7 +316,8 @@ const own = doc => LayoutBuild.build(doc, { own: true });
 // bare), and the igloo against the mountain's foot where the medium one has it (12, 6 from the mountain's anchor).
 function landItems(size) {
   const def = LayoutDefault.make();
-  if (size === 'm') return LAND.map(id => ({ ...def.items.find(it => it.id === id) }));
+  // (the igloo without its wn, the default's winter-only flag, GĐ5 Q17-B: the town's draws all year, as GĐ3's did)
+  if (size === 'm') return LAND.map(id => (({ wn, ...it }) => it)(def.items.find(it => it.id === id)));
   const at = LayoutShrink.AT[size],
     kept = id => {
       const it = def.items.find(q => q.id === id);
@@ -327,7 +328,8 @@ function landItems(size) {
       return { ...it, x, y, ...lake };
     },
     mountain = kept('mountain'),
-    igloo = def.items.find(it => it.id === 'igloo');
+    // (moved: its wn, the default's winter-only igloo, GĐ5 Q17-B, is dropped, as the first edit drops it)
+    { wn, ...igloo } = def.items.find(it => it.id === 'igloo');
   return LAND.map(id => (id === 'igloo' ? { ...igloo, x: mountain.x + 12, y: mountain.y + 6 } : kept(id)));
 }
 

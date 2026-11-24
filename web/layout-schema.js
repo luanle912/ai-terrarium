@@ -57,7 +57,9 @@
 //              (LayoutDefault.HIDDEN); the editor shows it dashed and drops hide on the item's first edit (a move,
 //              a restyle: GĐ4b Q8); saved documents are not migrated. A desk ('desk', 'desk.*') may not be hidden:
 //              a desk is a seat, so hide is refused on it
-//              rather than half-honoured; holiday true (a 'tree' only): a tree that stands as the holiday's tree
+//              rather than half-honoured; wn 1 (the 'igloo' only): drawn in winter alone, as today's default
+//              draws it (LayoutDefault writes it; the editor drops it on the first edit; clean drops it from any
+//              other piece, GĐ5 Task 13); holiday true (a 'tree' only): a tree that stands as the holiday's tree
 //              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
 import { Catalog } from './catalog.js';
@@ -303,6 +305,8 @@ function clean(doc) {
   const out = JSON.parse(text);
   // (f only where the definition flips: GĐ5 Task 12)
   for (const it of out.items) if ('f' in it && Catalog.get(it.d)?.flip === 'none') delete it.f;
+  // (wn only as the igloo's, true to 1: GĐ5 Task 13; a hand-edited document's stray one is dropped, never refused)
+  for (const it of out.items) if ('wn' in it && !(it.d === 'igloo' && it.wn === 1)) delete it.wn;
   return { ok: true, doc: out };
 }
 

@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"Polar bears",
 "build.critters.birds":"Birds fly over",
 "build.critters.needIgloo":"Bears come only with an igloo: place one first",
+"build.igloo.winter":"This igloo shows only in winter; move or change it and it stays all year",
 "build.flip":"Flip",
 "build.flip.none":"This piece doesn't flip",
 "build.dup.room":"No room beside it for a copy: put one down from the Lakes & mountains tab",

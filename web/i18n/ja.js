@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"シロクマ",
 "build.critters.birds":"鳥が飛ぶ",
 "build.critters.needIgloo":"クマはイグルーがあるときだけ来ます。先にイグルーを置いてください",
+"build.igloo.winter":"このイグルーは冬だけ表示されます。動かすか変更すると一年中表示されます",
 "build.flip":"反転",
 "build.flip.none":"このアイテムは反転できません",
 "build.dup.room":"となりに複製を置く場所がありません：「湖と山」タブから置いてください",

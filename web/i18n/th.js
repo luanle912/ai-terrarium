@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"หมีขั้วโลก",
 "build.critters.birds":"นกบินผ่าน",
 "build.critters.needIgloo":"หมีจะมาเมื่อมีอิกลูเท่านั้น: วางอิกลูก่อน",
+"build.igloo.winter":"อิกลูนี้แสดงเฉพาะหน้าหนาว ย้ายหรือแก้ไขแล้วจะแสดงตลอดปี",
 "build.flip":"พลิก",
 "build.flip.none":"ชิ้นนี้พลิกไม่ได้",
 "build.dup.room":"ไม่มีที่ข้าง ๆ ให้วางสำเนา: วางจากแท็บทะเลสาบและภูเขา",

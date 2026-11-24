@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"Osos polares",
 "build.critters.birds":"Pasan pájaros",
 "build.critters.needIgloo":"Los osos solo vienen si hay un iglú: coloca uno primero",
+"build.igloo.winter":"Este iglú solo se ve en invierno; muévelo o cámbialo y se verá todo el año",
 "build.flip":"Girar",
 "build.flip.none":"Esta pieza no se puede girar",
 "build.dup.room":"No hay sitio al lado para una copia: pon una desde la pestaña Lagos y montañas",

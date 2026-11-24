@@ -1111,6 +1111,7 @@ export default {
 "build.critters.bears":"北极熊",
 "build.critters.birds":"鸟群飞过",
 "build.critters.needIgloo":"有雪屋熊才会来：请先放一个雪屋",
+"build.igloo.winter":"这个雪屋只在冬天显示；移动或修改后全年都会显示",
 "build.flip":"翻转",
 "build.flip.none":"这件物品不能翻转",
 "build.dup.room":"旁边没有地方放副本：请从“湖与山”标签放置",
