@@ -39,6 +39,10 @@
 //   LayoutSync.dropDraft(host)  DELETE /api/layout/draft -> { ok: true } | { taken: { editor, at } }
 //   Each rejects when the server cannot be reached or answers otherwise (400, 413, 500). A body over the server's
 //   limit (SceneLayout.MAX_BYTES, the document and its wrapper, in UTF-8) is never sent: { tooBig: { bytes, max } }.
+//   LayoutSync.pullPrev(host)  GET /api/layout/prev (GĐ5 Q12): the island before the last Done, { layout, savedAt }
+//                     (layout null: the default; savedAt null when unknown) brought up and cleaned here as a
+//                     document of the server's is, or null (none, or an answer that is no document); rejects when
+//                     the server cannot be reached or answers otherwise than 200
 //   LayoutSync.tab(host)  this tab's id: sessionStorage['terrarium.tab'], made once (crypto.randomUUID()); a reload
 //                     keeps it, so the draft it left is still its own; a new tab gets another. A tab the browser
 //                     duplicates gets a copy of sessionStorage, so the same id: with a channel, the page says hello
@@ -46,6 +50,8 @@
 //                     takes a fresh id (two tabs never share a lock)
 //   LayoutSync.tabReady(host)   a Promise: settled once a duplicate would have been told (at once with no channel)
 import { SceneLayout } from './scene-layout.js';
+import { LayoutMigrate } from './layout-migrate.js';
+import { LayoutSchema } from './layout-schema.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
 const RETRY_MS = 30_000;
@@ -250,4 +256,17 @@ async function dropDraft(host) {
   return { ok: true };
 }
 
-export const LayoutSync = { start, see, receive, use, save, saveDraft, dropDraft, tab, tabReady, HELLO_MS };
+async function pullPrev(host) {
+  const s = host.layoutSync,
+    r = await s.fetch(s.url + '/prev', { headers: { 'X-Terrarium': 'layout' }, cache: 'no-store' });
+  if (!r || !r.ok) throw new Error('layout prev not read');
+  const j = await r.json();
+  if (!j || typeof j !== 'object' || Array.isArray(j) || !('layout' in j)) return null;
+  const savedAt = Number.isFinite(j.savedAt) ? j.savedAt : null;
+  if (j.layout === null) return { layout: null, savedAt };
+  const m = LayoutMigrate.up(j.layout),
+    c = m.error ? null : LayoutSchema.clean(m.doc);
+  return c && c.ok ? { layout: c.doc, savedAt } : null;
+}
+
+export const LayoutSync = { start, see, receive, use, save, saveDraft, dropDraft, pullPrev, tab, tabReady, HELLO_MS };

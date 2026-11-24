@@ -505,3 +505,36 @@ test('fresh: set by the first answer that brings a document, for its adopt; neve
   LayoutSync.use(c, moved(), 3)
   assert.equal(c.layoutSync.fresh, false, 'use() alone')
 })
+
+// GĐ5 Task 9 (Q12): the island before the last Done, GET <url>/prev with the header, brought up and cleaned here too.
+test('pullPrev: GET /api/layout/prev with the header; null, a default, a document, a broken answer', async () => {
+  const { LayoutSchema } = loadWeb('layout-schema')
+  const asked = [], said = []
+  let body
+  const host = {}
+  LayoutSync.start(host, {
+    adopt() {},
+    warn: m => said.push(m),
+    fetch: async (url, opts) => {
+      asked.push({ url, opts })
+      if (body instanceof Error) throw body
+      return { ok: body !== 500, status: body === 500 ? 500 : 200, json: async () => body }
+    },
+  })
+  body = null
+  assert.equal(await LayoutSync.pullPrev(host), null)
+  assert.equal(asked[0].url, '/api/layout/prev')
+  assert.equal(asked[0].opts.headers['X-Terrarium'], 'layout')
+  assert.equal(asked[0].opts.method, undefined, 'a read')
+  body = { layout: null, savedAt: 9 }
+  assert.deepEqual(await LayoutSync.pullPrev(host), { layout: null, savedAt: 9 })
+  body = { layout: moved(), savedAt: 'x' }
+  assert.deepEqual(await LayoutSync.pullPrev(host), { layout: moved(), savedAt: null })
+  for (const b of [{ layout: { ...D, size: 'xl' }, savedAt: 1 }, { layout: { ...D, v: LayoutSchema.VERSION + 1 } },
+    [], 'x', { savedAt: 1 }])
+    assert.equal(await (body = b, LayoutSync.pullPrev(host)), null, JSON.stringify(b).slice(0, 30))
+  body = 500
+  await assert.rejects(LayoutSync.pullPrev(host))
+  body = new Error('offline')
+  await assert.rejects(LayoutSync.pullPrev(host))
+})

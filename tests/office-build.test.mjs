@@ -25,6 +25,8 @@ function fakeServer() {
   srv.fetch = async (url, opts = {}) => {
     const m = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null
     srv.log.push({ m, url, body })
+    // GĐ5 Task 9: the island before the last Done (lib/layout-store.js prev()), asked once per Build mode
+    if (m === 'GET' && url.endsWith('/prev')) return res(200, srv.prev === undefined ? null : srv.prev)
     if (m === 'GET') return res(200, { rev: srv.rev, layout: srv.layout, ...(srv.draft ? { draft: srv.draft } : {}) })
     if (url.endsWith('/draft')) {
       if (m === 'PUT' && srv.stale !== null) {
@@ -141,6 +143,8 @@ async function run() {
 
   // ---- enter: paused, sessions wait ----
   out.entered = await o.enterBuild()
+  await tick()
+  out.prevNone = { asked: srv.log.filter(l => l.url.endsWith('/prev')).length, prev: o.edit.prev }
   out.stillWhileBuilding = tops()
   out.hint.whileBuilding = hintOf(o)
   out.hint.stored = hintStore.size === 1 && [...hintStore.values()][0] === '1'
@@ -191,7 +195,10 @@ async function run() {
   out.stepsAfter = steps
 
   // ---- Done: PUT, adopted, the people settled on it ----
+  srv.prev = { layout: null, savedAt: 42 }
   await o.enterBuild()
+  await tick()
+  out.prevSome = { asked: srv.log.filter(l => l.url.endsWith('/prev')).length, prev: o.edit.prev }
   const d2 = o.edit.draft.items.find(it => it.d === 'desk' && it.id !== desk.id)
   o.buildDo({ type: 'down', tile: { x: d2.x, y: d2.y, z: 8 }, id: d2.id, shift: false })
   o.buildDo({ type: 'up' })
@@ -914,6 +921,10 @@ if (isMainThread) {
     assert.equal(R.cancelAsks, true)
     assert.deepEqual(R.afterCancel, { building: false, same: true, dropped: true, sids: 'A,C', fadeGone: true })
     assert.ok(R.stepsAfter > 0, 'the island moves again')
+  })
+  test('GĐ5 Task 9: entering Build mode asks GET /api/layout/prev once; its answer is the state\'s prev', () => {
+    assert.deepEqual(R.prevNone, { asked: 1, prev: null })
+    assert.deepEqual(R.prevSome, { asked: 2, prev: { layout: null, savedAt: 42 } })
   })
   test('Done saves over the base revision and shows the saved document', () => {
     assert.equal(R.done.building, false)

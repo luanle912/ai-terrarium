@@ -453,3 +453,10 @@ button {
     animation: none;
   }
 }
+/* Restore previous (GĐ5 Q12, web/edit-panel.js) on any touch screen, a laptop's too (Q14) */
+@media (any-pointer: coarse) {
+  [data-section='panel'] [data-action='restore'] {
+    min-height: 36px;
+    min-width: 36px;
+  }
+}

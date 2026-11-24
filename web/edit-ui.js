@@ -15,7 +15,7 @@
 //                          the shortcuts: 'keys', closed by data-action keys-close or Esc)
 //   EditUi.note(host)      the last note (NOTE_MS), or null
 //   EditUi.issueText(q)    an issue of web/layout-rules.js as one line of the language shown (web/edit-text.js)
-import { tr } from './i18n.js';
+import { tr, I18n } from './i18n.js';
 import { h } from './office-scene.js';
 import { EditText } from './edit-text.js';
 import { EditPanel } from './edit-panel.js';
@@ -235,13 +235,25 @@ const box = (kids, kind, role = 'dialog', width = 340) =>
     ...kids,
   );
 // The questions: [the question, the yes, its title (a line of its own above it, or none)]. Back to default and Clear
-// all are undoable (said in the question). The size's: the title asks, the line under it says what goes.
+// all are undoable (said in the question). The size's: the title asks, the line under it says what goes. Restore
+// previous's says when that island was saved (GĐ5 Q12).
 const CONFIRM = {
   cancel: [() => tr('build.confirm.cancel'), () => tr('build.confirm.yes')],
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
+  prev: [s => tr('build.restore.confirm', { at: savedAt(s.prev) }), () => tr('build.confirm.ok')],
   size: [() => tr('build.size.warn'), () => tr('build.size.yes'), () => tr('build.size.title')],
 };
+// When the island before the last Done was saved, in the page's language ('?' when the file does not say).
+function savedAt(prev) {
+  const at = prev && prev.savedAt;
+  if (!Number.isFinite(at)) return '?';
+  try {
+    return new Date(at).toLocaleString(I18n.locale, { dateStyle: 'medium', timeStyle: 'short' });
+  } catch (e) {
+    return new Date(at).toISOString();
+  }
+}
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
 
 function dialog(host) {
@@ -276,7 +288,7 @@ function dialog(host) {
     return box(
       [
         q[2] ? h('strong', { 'data-line': 'title' }, q[2]()) : null,
-        h('span', { 'data-line': 'ask' }, q[0]()),
+        h('span', { 'data-line': 'ask' }, q[0](s)),
         row(
           btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' }), { act: 'confirm-no' }),
           btn(q[1](), () => host.buildDo({ type: 'confirmYes' }), { accent: true, act: 'confirm-yes' }),

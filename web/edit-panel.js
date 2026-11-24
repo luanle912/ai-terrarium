@@ -11,8 +11,9 @@
 //            panel, Zone: the zone panel (web/edit-shell-panels.js); else the inventory (web/edit-inventory.js)
 //   view     (folded) Grid, Auto / Day / Night
 //   animals  (folded) dogs, polar bears, birds (EditProps.animalsPanel)
-//   island   (folded) the three sizes (a row, caps under), Back to default,
-//            Clear all: far from Done, each asked first (EditUi.dialog)
+//   island   (folded) the three sizes (a row, caps under), Back to default, Clear all, Restore previous (GĐ5 Q12:
+//            the island before the last Done, off with a note when there is none): far from Done, each asked first
+//            (EditUi.dialog)
 // The panel is as tall as what it holds (at most the stage's height, the middle scrolling then): with the Floor or the
 // Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3). Under the head
 // the rest is one body (data-panel body) that scrolls when even the middle at its least (MAIN_MIN) does not fit (D15:
@@ -344,6 +345,22 @@ function island(host, s, busy) {
       }),
       btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'blank' }), { off: busy, act: 'clear' }),
     ),
+    restoreRow(host, s, busy),
+  );
+}
+// Restore previous (GĐ5 Q12): the island before the last Done, asked first (EditUi.dialog 'prev'); off while it is not
+// known yet (GET /api/layout/prev under way, or not answered), and with a note when there is none.
+function restoreRow(host, s, busy) {
+  return h(
+    'div',
+    { style: ROW },
+    btn(tr('build.restore.button'), () => host.buildDo({ type: 'reset', how: 'prev' }), {
+      off: busy || !s.prev,
+      act: 'restore',
+    }),
+    s.prev === null
+      ? h('span', { 'data-note': 'restore', style: { fontSize: 10, color: 'var(--muted)' } }, tr('build.restore.none'))
+      : null,
   );
 }
 const PANEL = {

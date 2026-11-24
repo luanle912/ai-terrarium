@@ -226,7 +226,8 @@ test('the Island part: three size buttons in one row above Back to default; the 
   const p = EditPanel.panel(host)
   const island = one(p, 'data-panel', 'island')
   const acts = nodes(island, q => q['data-action']).map(n => n.props['data-action'])
-  assert.deepEqual(acts, ['size-s', 'size-m', 'size-l', 'reset-default', 'clear'])
+  // (GĐ5 Task 9: Restore previous under them)
+  assert.deepEqual(acts, ['size-s', 'size-m', 'size-l', 'reset-default', 'clear', 'restore'])
   const b = k => one(island, 'data-action', 'size-' + k)
   assert.deepEqual(['s', 'm', 'l'].map(k => !!b(k).props.disabled), [false, true, false])
   assert.match(b('m').props.className, /btn-active/)
@@ -412,4 +413,79 @@ test('the Build button: on a tablet or a touch laptop (wide), never under narrow
   assert.equal(EditUi.button(host).props['data-action'], 'build')
   host.narrowMq = { matches: true }
   assert.equal(EditUi.button(host), null)
+})
+
+// GĐ5 Task 9 (Q12): Restore previous in the Island part, asked first with the date it was saved; one command.
+test('Restore previous: off while unknown, off with a note when none; the box says when; Yes restores', () => {
+  const host = hostOf()
+  const restoreOf = () => one(one(EditPanel.panel(host), 'data-panel', 'island'), 'data-action', 'restore')
+  assert.equal(restoreOf().props.disabled, true, 'not known yet')
+  assert.deepEqual(texts(restoreOf()), ['Restore previous'])
+  assert.equal(nodes(EditPanel.panel(host), q => q['data-note'] === 'restore').length, 0, 'no note while unknown')
+  host.buildDo({ type: 'prevLoaded', prev: null })
+  assert.equal(restoreOf().props.disabled, true)
+  assert.deepEqual(texts(one(EditPanel.panel(host), 'data-note', 'restore')), ['No previous version yet'])
+  const old = LayoutDefault.blank('l'), at = Date.UTC(2026, 10, 20, 9, 30)
+  host.buildDo({ type: 'prevLoaded', prev: { layout: old, savedAt: at } })
+  assert.equal(restoreOf().props.disabled, false)
+  assert.equal(nodes(EditPanel.panel(host), q => q['data-note'] === 'restore').length, 0)
+  host.buildBusy = 'done'
+  assert.equal(restoreOf().props.disabled, true, 'off while Done is under way')
+  host.buildBusy = null
+  click(restoreOf())
+  assert.equal(host.edit.confirm, 'prev')
+  const box = EditUi.dialog(host)
+  const ask = texts(one(box, 'data-line', 'ask')).join('')
+  assert.match(ask, /before the last Done/)
+  assert.ok(ask.includes(new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })), ask)
+  const past = host.edit.past.length
+  click(one(box, 'data-action', 'confirm-yes'))
+  assert.equal(host.edit.confirm, null)
+  assert.equal(host.edit.draft.size, 'l')
+  assert.equal(host.edit.past.length, past + 1, 'one command')
+  host.buildDo({ type: 'undo' })
+  assert.equal(host.edit.draft, DEFAULT)
+  // a saved date unknown: '?' in its place
+  host.buildDo({ type: 'prevLoaded', prev: { layout: old, savedAt: null } })
+  host.buildDo({ type: 'reset', how: 'prev' })
+  assert.match(texts(one(EditUi.dialog(host), 'data-line', 'ask')).join(''), /\(saved \?\)/)
+})
+
+test('Restore previous: a previous island the rules now refuse (a pot on the dock) is taken; Done off, listed', () => {
+  const { BuildLand } = loadWeb('build-land')
+  const host = hostOf()
+  // saved before GĐ5 moved the dock (Q2): loaded as it is, fit.dock names the piece (Review Focus 5)
+  const b = LayoutDefault.blank('s'), [x, y] = BuildLand.LANDING.s
+  const old = { ...b, items: [...b.items, { id: 'i900', d: 'pot', x, y }], nextId: 901 }
+  host.buildDo({ type: 'prevLoaded', prev: { layout: old, savedAt: 1 } })
+  host.buildDo({ type: 'reset', how: 'prev' })
+  host.buildDo({ type: 'confirmYes' })
+  assert.equal(host.edit.status, null, 'taken, not refused')
+  assert.deepEqual({ ...host.edit.draft, nextId: 0 }, { ...old, nextId: 0 })
+  const open = host.edit.issues.filter(q => q.cls === 'pending' || q.cls === 'reject')
+  assert.deepEqual(open.map(q => q.code), ['fit.dock'])
+  const p = EditPanel.panel(host)
+  assert.equal(one(one(p, 'data-panel', 'head'), 'data-action', 'done').props.disabled, true)
+  const listed = nodes(one(p, 'data-panel', 'status'), q => typeof q.onClick === 'function')
+  assert.equal(listed.length, 1, 'listed, a button that selects the piece')
+  listed[0].props.onClick()
+  assert.deepEqual(host.edit.sel, ['i900'])
+})
+
+test('Restore previous is at least 36 px on any touch screen ((any-pointer: coarse)) and fits in es and ja', () => {
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  const m = /@media \(any-pointer: coarse\) \{([^@]*)\}\s*(?:@|$|\/\*)/.exec(css)
+  assert.ok(m, 'an (any-pointer: coarse) block')
+  assert.match(m[1], /\[data-action='restore'\][^{]*\{[^}]*min-height: 36px/)
+  for (const lang of ['es', 'ja', 'vi', 'th', 'ko', 'zh', 'en']) {
+    I18n.setLang(lang, { persist: false })
+    // the label on one line in the Island part: its row wraps, the button alone is under the panel's inner width
+    // (340 px less the padding and border, the part's own padding) at 11 px, about 0.62 em a Latin letter and 1 em a
+    // CJK one, the button's padding 16 px
+    const label = I18n.tr('build.restore.button')
+    let w = 16
+    for (const ch of label) w += ch.charCodeAt(0) > 0x2e80 ? 11 : 11 * 0.62
+    assert.ok(w < 300, `${lang}: ${label} ~${Math.round(w)} px`)
+  }
+  I18n.setLang('en', { persist: false })
 })

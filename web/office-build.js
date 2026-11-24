@@ -7,6 +7,7 @@
 //                     another tab whose lock is fresh (under LOCK_MS) asks first (buildAsk 'take'; take: yes, the lock
 //                     is taken); else the draft (this tab's, or one whose lock ran out) is opened again over its base
 //                     revision, or the document shown is. The draft is saved at once (the lock: a second tab is told).
+//                     The island before the last Done (GET /api/layout/prev) is asked once then (buildPrev).
 //   leaveBuild('done' | 'cancel')
 //                     done: LayoutSync.save; ok: the document adopted, the people settled on it (the scene they were
 //                     placed on put back first), the draft gone (the server drops it); conflict: the draft kept, its
@@ -178,6 +179,7 @@ mixin(
         }
         if (this.building || !this.canBuild()) return false;
         this.buildOpen(d && d.layout ? d : null, j.rev);
+        this.buildPrev();
         // a draft over an older revision (Done elsewhere since): kept, over the revision now, and said so
         if (d && d.layout && d.baseRev !== j.rev) this.buildSay('build.conflict');
         this.buildSaveDraft(take);
@@ -226,6 +228,18 @@ mixin(
       const w = this.wrapEl;
       if (w && w.appendChild) this.overlay = EditOverlay.create(w);
       this.buildSet(st);
+    }
+    // The island before the last Done (GĐ5 Q12), asked once per Build mode: Restore previous waits for it (off, no
+    // note, while unknown or when the server could not be asked).
+    buildPrev() {
+      const gen = this.buildGen;
+      LayoutSync.pullPrev(this)
+        .then(prev => {
+          if (!this.building || gen !== this.buildGen) return;
+          this.buildDo({ type: 'prevLoaded', prev });
+          this.buildUi(true);
+        })
+        .catch(() => {});
     }
     // Reduce an action and show what it changed.
     buildDo(a) {
@@ -380,6 +394,8 @@ mixin(
         this.buildDraftPending = false;
         const st = EditState.init({ base: SceneLayout.doc(), baseRev: j.rev, events, rebuild: rebuilder(events) });
         this.buildSet(st);
+        // (another tab's Done came: the island before it is another one now)
+        this.buildPrev();
         this.buildSaveDraft();
       } catch (e) {
         this.buildSay('build.saveFailed');
