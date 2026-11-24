@@ -19,7 +19,7 @@
 //                    (built.exits, web/build-exits.js; door its index in shell.doors): tile its inner cell when they
 //                    are on its building's floor, else its outer cell; pt the door's point (where they step out, and
 //                    whose screen column they drop down: web/office-draw-fall.js). No door reached: the dock (door -1,
-//                    tile the landing, pt the middle of its sea edge, BuildLand.DOCK_SEA). An island of the world
+//                    tile the landing, pt the middle of its sea edge, SEA = BuildLand.DOCK_SEA). An island of the world
 //                    view (this.hubIsland, Q7) keeps entryFor. Each answer is made once per scene: nothing allocated
 //                    per call.
 //   deskIx(a), deskOf(a)  the index of a's desk in the current scene by its id (built.deskIndex, a Map made once per
@@ -31,7 +31,7 @@ import { memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { BuildEntries } from './build-entries.js';
 import { BuildExits } from './build-exits.js';
-import { BuildLand } from './build-land.js';
+import { SEA } from './office-draw-arrive.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { deskIdsOf } from './office-rebuilt.js';
 
@@ -70,7 +70,7 @@ const view = memoScene(() => {
   });
   // the ways out: each door's from inside its building and from outside it (2e, 2e + 1), then the dock's edge
   const nav = SceneLayout.gridOf(L),
-    sea = BuildLand.DOCK_SEA,
+    sea = SEA,
     ways = shell.doors.flatMap((d, k) => [
       { tile: d.inner, pt: d.pt, door: k },
       { tile: d.outer, pt: d.pt, door: k },
