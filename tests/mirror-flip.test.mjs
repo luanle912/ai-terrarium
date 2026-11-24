@@ -404,3 +404,21 @@ test('the dog beside a flipped bench lies on the mirror of the unflipped bench\'
   assert.deepEqual(a, [4, 5])
   assert.deepEqual(b, [at[0] + a[1] - at[1], at[1] + a[0] - at[0]])
 })
+
+// Round 2: the angler's point the bench's dog keeps out of the column behind (build-places FISH_PT): the fishing
+// spot's own (catalog-outdoor pt 0.6, 0.5), swapped for a flipped chair
+test('the angler\'s point by a flipped fishing chair is the swapped spot', () => {
+  const { BuildPlaces } = loadWeb('build-places')
+  assert.deepEqual(BuildPlaces.fishPt({ x: 3, y: 4 }), [3.6, 4.5])
+  assert.deepEqual(BuildPlaces.fishPt({ x: 3, y: 4, f: 1 }), [3.5, 4.6])
+  assert.equal(BuildPlaces.fishPt(null), null)
+  // the same point the build gives the chair's fishing spot
+  const d = LayoutDefault.blank('s')
+  d.items.push({ id: 'k', d: 'scenery.lake.s', x: 3, y: 9 })
+  const wet = build(d).island.lakes[0].cells
+  const [cx, cy] = [...wet].map(k => k.split(',').map(Number)).find(([a, b]) => !wet.has(a + ',' + (b - 1)) &&
+    !wet.has(a - 1 + ',' + (b - 1)))
+  d.items.push({ id: 'c', d: 'fishing-chair', x: cx, y: cy - 1, f: 1 })
+  const b = build(d)
+  assert.deepEqual(b.spots.find(q => q.key === 'c#0').pt, BuildPlaces.fishPt(b.island.rest.fish))
+})

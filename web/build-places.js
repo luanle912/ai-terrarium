@@ -5,6 +5,7 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
+//   BuildPlaces.fishPt(fish)  the angler's point at ISLAND.rest.fish (swapped for a flipped chair), null for none
 //     s = { W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade, gift }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
@@ -55,7 +56,7 @@ function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), 
     PAVILIONS = IslandScenery.of(ISLAND).pavilions,
     WATER = new Set(),
     // (no fishing chair: no fishing spot, GĐ4b Task 3)
-    FISH_PT = REST.fish ? [REST.fish.x + 0.6, REST.fish.y + 0.5] : null;
+    FISH_PT = fishPt(REST.fish);
   for (const l of LAKES) for (const k of l.cells) WATER.add(k);
   for (const m of MOUNTAINS) for (const k of m.pool.cells) WATER.add(k);
   // (the cells the stone hides, DogLogic's hidden() for its `tall`, taken off the lawn first: a set, not every
@@ -188,4 +189,11 @@ function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), 
   };
 }
 
-export const BuildPlaces = { make };
+// The angler's point at the rest corner's fishing chair (ISLAND.rest.fish; its spot's pt, catalog-outdoor.js 0.6, 0.5),
+// x and y swapped for a flipped one (f, GĐ5 Q16); null for none.
+function fishPt(fish) {
+  if (!fish) return null;
+  return fish.f ? [fish.x + 0.5, fish.y + 0.6] : [fish.x + 0.6, fish.y + 0.5];
+}
+
+export const BuildPlaces = { make, fishPt };
