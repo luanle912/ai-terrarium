@@ -16,6 +16,8 @@
 //                     point (screenToTile's) when under EDGE_NEAR (1/4) of a cell from it, as 'x,y,n' | 'x,y,w' (a
 //                     south edge the next row's n, an east one the next column's w); one record reused, its key made
 //                     again only when the edge changed (GĐ3 Task 13)
+//   screenToWallEdge(sx, sy, view, built, def)  the same record for a hung piece of def: the edge whose wall face, at
+//                     the band def.mount, is under the point (the frontmost); none: screenToEdge's (GĐ5 FW5)
 //   raisedOf(built)    (x, y) => bool: a cell of a floor at level 1 (built.shell.level) or of a raised restroom block
 //                     (legacy.WC.lv), from a typed array over the grid made once per Built (GĐ3 Task 13: lv 0
 //                     buildings and a flat restroom are not raised)
@@ -127,6 +129,58 @@ function screenToEdge(sx, sy, view, raised) {
   }
   return EDGE;
 }
+
+// The wall edge whose face, where a hung piece of def hangs on it (the band def.mount up from its floor: FLOOR on a
+// raised one, built.shell.edgeLv), is under the point (GĐ5 FW5: the hung pieces' ghost snaps to the wall being
+// pointed at, not to the floor's edge under the point, which lies a cell or two behind the wall's face). Of the edges
+// that hold a wall it may hang on (built.shell.edgeN, edgeW: a wall; a low one for a piece hung low enough,
+// Catalog.hangsOn), the frontmost whose face holds the point; none: screenToEdge's (the floor's edge, so the ghost
+// still follows and the rules say why). The same reused record.
+const E_WALL = 1, // BuildShell.E: WALL, LOW
+  E_LOW = 2;
+function screenToWallEdge(sx, sy, view, built, def) {
+  const sh = built && built.shell,
+    g = built && built.grid,
+    m = def && def.mount,
+    WALLED = E_WALL | (def && Catalog.hangsOn(def, 'low') ? E_LOW : 0);
+  if (!sh || !g || !sh.edgeN || !m) return screenToEdge(sx, sy, view, built ? raisedOf(built) : null);
+  toScene(sx, sy, view, PT);
+  const c = (PT[0] - view.OX) / TW,
+    Y = PT[1] - view.OY;
+  let bx = 0,
+    by = 0,
+    bside = '',
+    best = -Infinity;
+  for (const side of SIDES) {
+    // the edge's column k = x - y, how far along it the point lies (t, 0..1), its floor line there: 8 (x + y) + 8 t
+    const k = side === 'n' ? Math.floor(c) : Math.ceil(c),
+      t = side === 'n' ? c - k : k - c,
+      lo = Math.ceil((Y + m[0] - TH * t) / TH),
+      hi = Math.floor((Y + m[1] + FLOOR - TH * t) / TH);
+    for (let s = hi; s >= lo; s--) {
+      if ((s - k) % 2 || s <= best) continue;
+      const x = (k + s) / 2,
+        y = (s - k) / 2,
+        i = g.idx(x, y);
+      if (i < 0 || !((side === 'n' ? sh.edgeN[i] : sh.edgeW[i]) & WALLED)) continue;
+      const f = sh.edgeLv && sh.edgeLv(x, y, side) >= 1 ? FLOOR : 0,
+        line = TH * s + TH * t;
+      if (Y <= line - m[0] - f && Y >= line - m[1] - f) {
+        (best = s), (bx = x), (by = y), (bside = side);
+        break;
+      }
+    }
+  }
+  if (best === -Infinity) return screenToEdge(sx, sy, view, raisedOf(built));
+  if (EDGE.x !== bx || EDGE.y !== by || EDGE.side !== bside) {
+    EDGE.x = bx;
+    EDGE.y = by;
+    EDGE.side = bside;
+    EDGE.e = bx + ',' + by + ',' + bside;
+  }
+  return EDGE;
+}
+const SIDES = ['n', 'w'];
 
 // The raised cells, by level (Task 13 carry): a cell of a floor at level 1 (built.shell.level), the restroom block's
 // cells at its own level (legacy.WC.lv: the floor it is set against), once per Built in a typed array over the grid.
@@ -486,6 +540,6 @@ function pickSlot(built, view, sx, sy, d, self = null) {
 }
 
 export const EditPick = {
-  ...{ tileToScreen, screenToTile, screenToEdge, raisedOf, pickItem, pickAny, box, pickSlot, slots },
+  ...{ tileToScreen, screenToTile, screenToEdge, screenToWallEdge, raisedOf, pickItem, pickAny, box, pickSlot, slots },
   ...{ FLOOR, EDGE_NEAR },
 };

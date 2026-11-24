@@ -59,6 +59,7 @@ import { painted } from './office-draw-paint.js';
 import { EditThumb } from './edit-thumb.js';
 import { SceneryGhost } from './scenery-ghost.js';
 import { SceneryStamp } from './scenery-stamp.js';
+import { mountU } from './mount-side.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
 import { tr } from './i18n.js';
@@ -107,6 +108,8 @@ function diamond(ctx, OX, OY, x, y, z) {
   ctx.closePath();
 }
 
+// (a hung piece's ghost has no cells of its own)
+const NO_CELLS = new Int32Array(0);
 // The cells of built.hidden and of the hidden items (hide: the default's fishing chair, GĐ4b Q8: picked, shown dashed)
 // as numbers (x, y pairs), parsed once per Built.
 // { base, cold }: the hidden cells; cold adds the winter-only igloo's (wn, GĐ5 Q17-B), dashed out of winter
@@ -281,6 +284,10 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   function ghostOf(st, v) {
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
+    // a hung piece put up or dragged along the walls: its own art where it would hang (the edge under the pointer,
+    // its mountU along it), as it lands (GĐ5 FW5; the band on the wall is the shell overlay's)
+    const hung = p && typeof p.at === 'string' && !p.to ? p : g && g.hung && g.at && g.at !== g.home ? g : null;
+    if (hung) return hungGhost(st, v, hung);
     const moved = g && (g.to.x !== g.from.x || g.to.y !== g.from.y),
       at = p && p.to ? p : g && g.top ? (g.at || (moved && !g.home) ? g : null) : moved ? g : null;
     if (!at) return (ghost = null);
@@ -343,6 +350,22 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     return (ghost = {
       ...{ built, at, v, ok: at.ok !== false, list: list.filter(Boolean) },
       ...{ cells: Int32Array.from(cells), shade: Int32Array.from(shade) },
+    });
+  }
+
+  function hungGhost(st, v, at) {
+    if (ghost && ghost.built === st.built && ghost.at === at && ghost.v === v) return ghost;
+    const def = Catalog.get(at.d),
+      it = { id: '', d: at.d, at: at.at, u: mountU(at.d, at.at) },
+      o = def ? painted({ it, def }, st.built.byId, undefined, st.built.shell) : null;
+    return (ghost = {
+      built: st.built,
+      at,
+      v,
+      ok: at.ok !== false,
+      list: o ? [o] : [],
+      cells: NO_CELLS,
+      shade: NO_CELLS,
     });
   }
 

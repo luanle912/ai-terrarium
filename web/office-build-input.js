@@ -20,6 +20,7 @@
 //   buildFollow(tile)   the camera panned so the cell is in the view (PAN_PX in from its sides), when it is not
 // Cost: a pointer move is two picks and a reduce (no build), into records reused: nothing made of its own unless the
 // cell under the pointer changed (the tile, kept by the state).
+import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 import { CameraLogic } from './camera-logic.js';
 import { EditPanel } from './edit-panel.js';
@@ -87,7 +88,11 @@ mixin(
         V = this.buildPickView();
       const raised = EditPick.raisedOf(b),
         tile = EditPick.screenToTile(e.clientX, e.clientY, V, raised, out && out.tile),
-        edge = EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
+        hd = this.buildHungDef(),
+        // (a hung piece placed or dragged: the wall whose face is pointed at, GĐ5 FW5)
+        edge = hd
+          ? EditPick.screenToWallEdge(e.clientX, e.clientY, V, b, hd)
+          : EditPick.screenToEdge(e.clientX, e.clientY, V, raised);
       let id = EditPick.pickItem(b, V, e.clientX, e.clientY),
         lock = EditPick.pickAny(b, V, e.clientX, e.clientY);
       if (lock === id) lock = null;
@@ -103,6 +108,13 @@ mixin(
       out.slot = slot;
       out.edge = edge;
       return out;
+    }
+    // the definition of the hung piece being placed or dragged along the walls, else null
+    buildHungDef() {
+      const s = this.edit,
+        d = s.drag && s.drag.hung ? s.drag.d : s.tool === 'place' && s.placing ? s.placing.d : null,
+        def = d ? Catalog.get(d) : null;
+      return def && def.layer === 'mount' && !def.onCells ? def : null;
     }
     buildCursor() {
       const c = this.canvas,

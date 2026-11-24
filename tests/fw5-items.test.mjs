@@ -117,3 +117,52 @@ test('the default island keeps its own island bar, as it was', () => {
   const bar = DEFAULT.items.filter(it => it.d === 'pantry.island' || it.d === 'pantry.island-bar')
   assert.deepEqual(bar, [{ id: 'pantry.island', d: 'pantry.island', x: 22, y: 2, nudge: [-0.45, 0.4] }])
 })
+
+// ---- the hung pieces' ghost snaps to the wall pointed at (GĐ5 FW5) ----
+const { EditPick } = loadWeb('edit-pick')
+const { mountU } = loadWeb('mount-side')
+
+test('a hung piece points at the wall whose face is under the pointer, not the floor\'s edge behind it', () => {
+  const built = LayoutBuild.build(DEFAULT, { own: true })
+  const { OX, OY, LW, LH } = built.frame
+  const view = { k: 2, OX, OY, LW, LH, cam: { z: 1.5, tx: -40, ty: 25 }, rect: { left: 10, top: 5, width: LW * 2 } }
+  const sh = built.shell
+  let tried = 0, floorWrong = 0
+  for (const [d, side, cells] of [['wall.window-small', 'n', [[2, 0], [5, 0], [8, 0], [12, 0]]],
+    ['clock', 'w', [[0, 3], [0, 5], [0, 10], [0, 12]]]]) {
+    const m = Catalog.get(d).mount
+    for (const [x, y] of cells) {
+      const f = sh.edgeLv(x, y, side) >= 1 ? EditPick.FLOOR : 0
+      // the middle of the edge, at heights over its band: its foot, its middle, its top
+      for (const z of [m[0] + 2, (m[0] + m[1]) / 2, m[1] - 2]) {
+        const [px, py] = side === 'n' ? [x + 0.5, y] : [x, y + 0.5]
+        const [sx, sy] = EditPick.tileToScreen(px, py, z + f, view)
+        const e = EditPick.screenToWallEdge(sx, sy, view, built, Catalog.get(d))
+        assert.equal(e && e.e, `${x},${y},${side}`, `${d} at ${x},${y},${side}, ${z} px up`)
+        const fl = EditPick.screenToEdge(sx, sy, view, EditPick.raisedOf(built))
+        if (!fl || fl.e !== `${x},${y},${side}`) floorWrong++
+        tried++
+      }
+    }
+  }
+  assert.ok(floorWrong > tried / 2, 'the floor\'s edge under the pointer was elsewhere (the bug)')
+})
+
+test('a clock put up or moved hangs in the middle of its edge; a window and the books just in from its start', () => {
+  assert.equal(mountU('clock', '0,3,w'), 0.5)
+  assert.equal(mountU('clock', '3,0,n'), 0.5)
+  assert.ok(mountU('wall.window', '3,0,n') > 0 && mountU('wall.books', '0,3,w') > 0)
+  assert.equal(mountU('wall.window', '0,3,w'), 0, 'its art already sits on a left wall\'s edges')
+  assert.equal(mountU('wall.window-small', '3,0,n'), 0)
+  let doc = LayoutOps.reset(DEFAULT, 'blank')
+  doc = LayoutOps.paintFloor(doc, [2, 2, 9, 8], { st: 'wood-light', c: 0, lv: 0 })
+  doc = LayoutOps.drawWall(doc, '2,2,n', 7, { k: 'wall', st: 'white', c: 0 })
+  doc = LayoutOps.drawWall(doc, '2,2,w', 6, { k: 'wall', st: 'white', c: 0 })
+  const out = LayoutOps.addMount(doc, { d: 'clock', at: '2,3,w' })
+  const clock = out.doc.items.find(it => it.id === out.id)
+  assert.equal(clock.u, 0.5)
+  const moved = LayoutOps.moveMount(out.doc, out.id, '2,5,w').items.find(it => it.id === out.id)
+  assert.deepEqual([moved.at, moved.u], ['2,5,w', 0.5])
+  const w = LayoutOps.addMount(doc, { d: 'wall.window-small', at: '4,2,n' })
+  assert.equal(w.doc.items.find(it => it.id === w.id).u, undefined)
+})

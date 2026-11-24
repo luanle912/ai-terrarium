@@ -20,15 +20,17 @@
 //   drawWall(doc, e, n, { k, st, c = 0 })  those edges a wall of kind k (Catalog.WALL_KINDS), style st
 //                     (Catalog.WALL_STYLES, or none: the kind's own look), colour c; a door edge among them: edge.door
 //   eraseWall(doc, e, n)    no wall on those edges; the doors on them and every piece hung over any of them go too
-//   addMount(doc, { d, at, u = 0 })  { doc, id }: a hung piece (layer 'mount', not a door, not the pantry's wall
-//                     pieces, which stand on cells) on edge at, u along it; every edge it covers (hungEdges) a wall
+//   addMount(doc, { d, at, u = mountU(d, at) })  { doc, id }: a hung piece (layer 'mount', not a door, not the
+//                     pantry's wall pieces, which stand on cells) on edge at, u along it (its own place there by
+//                     default, web/mount-side.js); every edge it covers (hungEdges) a wall
 //                     it hangs on (Catalog.hangsOn: 'wall', or 'low' for a piece hung low) and no door, else
 //                     mount.wall
 //   addDoor(doc, { d, at })  { doc, id }: one edit: edge at, of a wall of kind 'wall' with no door (else door.wall),
 //                     becomes an opening (its run cut in three: before, [at, n 1, open 'door'], after) and the door
 //                     item d ('door.*') hangs in it
-//   moveMount(doc, id, at)  the hung piece or door id onto edge at, u back to 0 (spec §2): a door leaves its opening a
-//                     plain wall (joined to its neighbours of the same k, st, c) and opens the new one, in one edit
+//   moveMount(doc, id, at)  the hung piece or door id onto edge at, u back to its mountU (0 for most: spec §2): a door
+//                     leaves its opening a plain wall (joined to its neighbours of the same k, st, c) and opens the
+//                     new one, in one edit
 //   shutDoors(doc, ats)     the walls with the openings on edges ats made plain walls again (removeItems of a door)
 //   setZone(doc, [x, y], project | null, zones)  the zone's project (zones: built.zones; the cell's work zone, else
 //                     zone.cell): every seed in that zone dropped, then (project) { cell, project } added. With no
@@ -45,6 +47,7 @@
 import { Catalog } from './catalog.js';
 import './catalog-outdoor.js';
 import { LayoutRuns } from './layout-runs.js';
+import { mountU } from './mount-side.js';
 import { LayoutOpBase } from './layout-op-base.js';
 import { LayoutSchema } from './layout-schema.js';
 
@@ -275,7 +278,7 @@ function onWall(m, it, def) {
     if (!v || v.open || !Catalog.hangsOn(def, v.k)) refuse('mount.wall', `${it.d} over ${k}: no wall it hangs on`);
   }
 }
-function addMount(doc, { d, at, u = 0 } = {}) {
+function addMount(doc, { d, at, u = mountU(d, at) } = {}) {
   const def = hungDef(d, false);
   edgeOf(at);
   if (!(typeof u === 'number' && u >= 0 && u < 1)) refuse('value', `u ${u} is not in 0..1`);
@@ -319,8 +322,9 @@ function moveMount(doc, id, at) {
   const def = hungDef(it.d, isDoor(it.d));
   edgeOf(at);
   if (at === it.at && !it.u) return doc;
+  // (hung at its own place along the new edge: mountU, GĐ5 FW5)
   const { u, ...rest } = it,
-    next = { ...rest, at },
+    next = mountU(it.d, at) ? { ...rest, at, u: mountU(it.d, at) } : { ...rest, at },
     m = LayoutRuns.edges(doc.walls),
     items = doc.items.slice();
   items[i] = next;
