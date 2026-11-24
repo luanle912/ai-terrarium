@@ -10,6 +10,8 @@
 //     sea on its south side is put down, and lake.spill says to put a waterfall on its edge
 //   - M3: a mountain whose shadow would cover the landing (where people come onto the island) is refused, its ghost
 //     and check() alike (fit.shadow, args.landing), with words that say so
+//   - M4: a lake put down is given its shape tile s (where it is put), so the migration's seed (LayoutShrink.seed,
+//     keyed on GĐ4a's place) never takes it for a GĐ4a lake on reload; its picture is the same either way
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -192,4 +194,28 @@ test('M3: a mountain\'s shadow over the landing is refused (fit.shadow, landing)
   // the default: its mountain's shadow nowhere near the landing, nothing to say
   const D = LayoutDefault.make()
   assert.equal(LayoutRules.check(D, LayoutBuild.build(D, { own: true }), {}).some(q => q.code === 'fit.shadow'), false)
+})
+
+test('M4: a lake put down at GĐ4a\'s place on a small or large island keeps its look through a reload', () => {
+  const { LayoutShrink } = loadWeb('layout-shrink')
+  const { SceneryStamp } = loadWeb('scenery-stamp')
+  for (const size of ['s', 'l']) {
+    const [x, y] = LayoutShrink.AT[size]['scenery.lake.l']
+    const put = add(LayoutDefault.blank(size), 'scenery.lake.l', x, y)
+    const it = put.doc.items.find(q => q.id === put.id)
+    assert.deepEqual(it.s, [x, y], size + ': its shape tile where it is put')
+    const up = LayoutMigrate.up(put.doc).doc
+    assert.deepEqual(up.items.find(q => q.id === put.id), it, size + ': the reload leaves it as it is')
+    assert.equal(LayoutShrink.seed(put.doc), put.doc)
+    // the same picture as a lake with no s there (lakeAt reads it.s ?? [x, y])
+    const def = { id: 'scenery.lake.l' }
+    assert.deepEqual(SceneryStamp.lakeAt({ it, def }), SceneryStamp.lakeAt({ it: { ...it, s: undefined }, def }))
+  }
+  // the small lake too; not a mountain, nor any other piece
+  const s = add(LayoutDefault.blank('l'), 'scenery.lake.s', 14, 10)
+  assert.deepEqual(s.doc.items.find(q => q.id === s.id).s, [14, 10])
+  const m = add(LayoutDefault.blank('l'), 'scenery.mountain.s', 14, 10)
+  assert.equal(m.doc.items.find(q => q.id === m.id).s, undefined)
+  const t = add(LayoutDefault.blank('l'), 'tree', 14, 10)
+  assert.equal(t.doc.items.find(q => q.id === t.id).s, undefined)
 })

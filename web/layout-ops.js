@@ -3,7 +3,8 @@
 // the document handed in is never touched, so an undo is the document from before (a snapshot). Fast: one pass over
 // the items per edit. Pure: no office-scene, no React, no document; the server may import it.
 //   addItem(doc, { d, x, y, f, c, on, slot, at, u })  { doc, id }: a new item, id 'i' + nextId (the next free one).
-//                     A door or a hung piece goes on edge at (LayoutOpsShell.addDoor, addMount; no at: value). A 'top'
+//                     A lake gets its shape tile s = [x, y] (M4). A door or a hung piece goes on edge at
+//                     (LayoutOpsShell.addDoor, addMount; no at: value). A 'top'
 //                     piece (the espresso machine, a desk lamp) stands in a slot of a host, never on a cell: on [host]
 //                     an item whose definition has a surface (not itself on another), slot one of its slots no piece
 //                     holds (left out: the first free one); no host -> top.host, no free slot -> top.full. LayoutBuild
@@ -209,6 +210,9 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   Object.assign(it, { x, y });
   if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
+  // a lake's shape tile where it is put (what lakeAt reads without one: the same picture), so its life stays its own
+  // when it moves and LayoutShrink.seed never takes it for a GĐ4a lake (the GĐ4b fix wave, M4)
+  if (lakeStamp(it)) it.s = [x, y];
   const [id, nextId] = freshId(doc, takenIds(doc));
   it.id = id;
   return { doc: { ...doc, items: [...doc.items, it], nextId }, id };
