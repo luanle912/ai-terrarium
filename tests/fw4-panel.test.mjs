@@ -330,3 +330,71 @@ test('B13: "?" remembers the button that opened it (a click takes no focus); by 
   assert.equal(EditPanel.keysFrom(doc, stage, null), keysBtn)
   assert.match(read('web/office-build-ui.js'), /buildKeysShow\(on, opener = null\)[\s\S]*?EditPanel\.keysFrom\(/)
 })
+
+// ---- B14: the keyboard cursor, a 2 px outline that contrasts with its cell, pulsed softly ----
+// WCAG's contrast of two sRGB colours
+const lin = c => (c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+const relLum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const contrast = (a, b) => { const [x, y] = [relLum(a), relLum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+test('B14: the cursor’s ink is dark on a light cell and light on a dark one, at least 3:1 on wood, snow, lawn and water', () => {
+  const { EditOverlay } = loadWeb('edit-overlay')
+  const CELLS = {
+    'light wood': [214, 172, 118], 'dark wood': [120, 78, 48], snow: [228, 234, 242], 'snow at night': [120, 132, 160],
+    lawn: [106, 170, 72], 'lawn at night': [38, 62, 52], water: [72, 150, 210], 'deep water': [36, 92, 150],
+    tile: [200, 200, 196], concrete: [150, 150, 150], 'grey carpet': [110, 112, 120],
+  }
+  for (const [name, rgb] of Object.entries(CELLS)) {
+    const ink = EditOverlay.cursorInk(EditOverlay.luminance(...rgb))
+    assert.ok(contrast(hexRgb(ink), rgb) >= 3, `${name}: ${ink} on ${rgb} ${contrast(hexRgb(ink), rgb).toFixed(2)}`)
+  }
+  assert.notEqual(EditOverlay.cursorInk(0.9), EditOverlay.cursorInk(0.1))
+  assert.equal(EditOverlay.cursorInk(NaN), EditOverlay.cursorInk(0.1), 'unknown: the light ink, as before')
+})
+test('B14: the cursor is drawn on a canvas of its own (2 px, the cell’s ink), only when it moves; CSS pulses it', () => {
+  const { EditOverlay } = loadWeb('edit-overlay')
+  const made = []
+  const canvas = () => {
+    const calls = []
+    const ctx = new Proxy({ calls }, {
+      get: (t, k) => (k in t ? t[k] : (...a) => { calls.push([k, ...a]) }),
+      set: (t, k, v) => { t[k] = v; calls.push(['=' + String(k), v]); return true },
+    })
+    const cv = { width: 0, height: 0, style: {}, className: '', getContext: () => ctx, ctx, remove() { cv.removed = true } }
+    made.push(cv)
+    return cv
+  }
+  const kids = []
+  const wrap = { ownerDocument: { createElement: canvas }, appendChild: c => kids.push(c), removeChild() {} }
+  let q = []
+  const ov = EditOverlay.create(wrap, { raf: f => (q.push(f), q.length), caf: () => {} })
+  const flush = () => { const f = q; q = []; f.forEach(g => g && g(0)) }
+  assert.equal(kids.length, 1, 'none made until a cursor shows')
+  const s = { ...BASE, tool: 'select', sel: [], drag: null, placing: null, kcur: { x: 3, y: 3, z: 0 }, kcurOff: false }
+  const host = { buildLumAt: () => 0.8 }, view = { rk: 2, host, t: 0 }
+  ov.draw(s, view)
+  flush()
+  assert.equal(kids.length, 2)
+  const kc = kids[1]
+  assert.equal(kc.className, 'build-kcur')
+  assert.equal(kc.style.display, '')
+  assert.match(kc.style.left, /%$/)
+  const strokes = kc.ctx.calls.filter(c => c[0] === 'stroke').length
+  assert.equal(strokes, 1)
+  assert.ok(kc.ctx.calls.some(c => c[0] === '=lineWidth' && c[1] === 2))
+  assert.ok(kc.ctx.calls.some(c => c[0] === '=strokeStyle' && c[1] === EditOverlay.cursorInk(0.8)))
+  // the same state: nothing drawn again; hidden by the mouse: out of sight
+  kc.ctx.calls.length = 0
+  ov.draw(s, view); flush()
+  assert.equal(kc.ctx.calls.length, 0)
+  ov.draw({ ...s, kcurOff: true }, view); flush()
+  assert.equal(kc.style.display, 'none')
+  ov.hide()
+  assert.equal(kc.style.display, 'none')
+  ov.destroy()
+  assert.ok(kc.removed)
+  const css = read('web/styles.css')
+  assert.match(css, /\.build-kcur \{[^}]*animation: build-kcur/)
+  assert.match(css, /@keyframes build-kcur/)
+  assert.match(css, /prefers-reduced-motion: reduce\)[^@]*\.build-kcur \{[^}]*animation: none/)
+})

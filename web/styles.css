@@ -196,6 +196,24 @@ button {
   outline: 2px dashed #ffffff !important;
   outline-offset: -5px;
 }
+/* the keyboard's cell cursor (web/edit-overlay.js, GĐ5 FW4 B14): a soft pulse, the compositor's (no frame of ours) */
+.build-kcur {
+  animation: build-kcur 1.4s ease-in-out infinite;
+}
+@keyframes build-kcur {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-kcur {
+    animation: none;
+  }
+}
 /* the island while building, focused by the keyboard's placing (web/office-build-input.js buildArrow) */
 [data-build-stage]:focus-visible {
   outline: 2px solid var(--warn);

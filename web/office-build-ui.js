@@ -9,12 +9,14 @@
 //   buildSay(key, args)  a note (EditUi.note), or none
 //   buildKeysShow(on, opener) the shortcuts dialog shown or shut; shut, the focus back to its opener (B13)
 //   buildFocusIn()    Build just entered (buildFocusDue): the focus to the panel's first tool button (B13)
+//   buildLumAt(x, y)  the island bake's luminance at a scene point: the keyboard cursor's ink (B14)
 //   buildResize()     the window resized (the stage's ResizeObserver, office.js): the panel's scale for the viewport's
 //                     width again (EditPanel.rescale, GĐ5 FW4 R3b), and its width measured after the next render
 //   buildMeasure()    after a render that asked it (componentDidUpdate, buildMeasureDue): the panel's width read
 //                     (EditPanel.measure), the stage laid out again when it changed. Never per frame
 import { EditShellPanels } from './edit-shell-panels.js';
 import { EditPanel } from './edit-panel.js';
+import { EditOverlay } from './edit-overlay.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 // What the panel shows of the piece being placed: its definition and why it may not go where the pointer is (a
@@ -87,6 +89,20 @@ mixin(
       if (!this.building) return void (this.buildFocusDue = false);
       if (st && st.querySelector && EditPanel.focusIn(st.querySelector('[data-section="panel"]')))
         this.buildFocusDue = false;
+    }
+    // The relative luminance (0..1) of the island's bake at scene point (x, y), NaN when unknown: the keyboard cursor's
+    // ink follows it (web/edit-overlay.js, B14). One pixel read, only when the cursor moves or the light changes.
+    buildLumAt(x, y) {
+      const ic = this.islandCache,
+        img = ic && ic.img,
+        k = (ic && ic.k) || 1;
+      if (!img || !img.getContext) return NaN;
+      try {
+        const d = img.getContext('2d').getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
+        return d && d[3] ? EditOverlay.luminance(d[0], d[1], d[2]) : NaN;
+      } catch (e) {
+        return NaN;
+      }
     }
     // the viewport's CSS width (the panel's scale steps by it)
     viewW() {

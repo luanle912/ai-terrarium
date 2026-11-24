@@ -39,8 +39,9 @@
 //                  shell tool has the pointer
 //   the box drag   the cells between its corners
 //   the key cursor the keyboard's cell cursor (state.kcur, GĐ5 Task 10 fix round 1) while the Select tool has nothing
-//                  selected and no drag, unless the mouse hid it (state.kcurOff, GĐ5 Task 11): a light diamond
-//                  (PALETTE.cursor)
+//                  selected and no drag, unless the mouse hid it (state.kcurOff, GĐ5 Task 11): a 2 px diamond on a
+//                  canvas of its own (class build-kcur, pulsed by CSS), dark on a light cell, light (PALETTE.cursor) on
+//                  a dark one, by the cell's luminance in the island's bake (host.buildLumAt; GĐ5 FW4 B14)
 //   the shell      the shell's tools (web/edit-overlay-shell.js, GĐ3 Task 14): the zones' tints and names, a
 //                  floor, path or flower stroke's frame, a wall stroke's edges, a hung piece's shadow, the edge lit
 //   issue marks    a dot over each item (or the first cell) an issue names: reject #e5484d, pending #f5a524, warn
@@ -84,9 +85,16 @@ const C = EditOverlayShell.PALETTE,
   SLOT = C.slot,
   HIDDEN = C.hidden,
   DOCK = C.dock,
-  CURSOR = C.cursor,
   DASH = [3, 2],
   SOLID = [];
+// The keyboard cursor's ink (GĐ5 FW4 B14): dark on a light cell, light on a dark one, by the cell's relative luminance
+// (WCAG, 0..1; unknown: the light one, as before). The two meet at 0.18, where each is 4:1 against the cell.
+const KM = 3, // (the cursor canvas's margin round its cell, scene px: the 2 px line's half and the round-off)
+  INK_DARK = C.cursorDark,
+  INK_LIGHT = C.cursor;
+const lin = c => ((c /= 255) <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const luminance = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const cursorInk = lum => (lum > 0.18 ? INK_DARK : INK_LIGHT);
 
 // One cell's diamond, its top corner the point (x, y) of the projection, z px up.
 function diamond(ctx, OX, OY, x, y, z) {
@@ -194,7 +202,56 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     pend = 0,
     shown = null,
     grid = null,
-    ghost = null;
+    ghost = null,
+    kc = null;
+
+  // The keyboard's cell cursor on a canvas of its own, one cell big (B14): pulsed by CSS (styles.css .build-kcur, the
+  // compositor's: no frame of ours), drawn only when it moves or its cell's ink changes; made at its first showing.
+  function kcurDraw(at, OX, OY, LW, LH, rk) {
+    if (!kc) {
+      kc = doc.createElement('canvas');
+      kc.className = 'build-kcur';
+      Object.assign(kc.style, {
+        position: 'absolute',
+        pointerEvents: 'none',
+        zIndex: '3',
+        imageRendering: 'pixelated',
+      });
+      wrap.appendChild(kc);
+    }
+    const z = at.z || 0,
+      px = OX + (at.x - at.y) * TW,
+      py = OY + (at.x + at.y) * TH - z,
+      x0 = px - TW - KM,
+      y0 = py - KM,
+      w = 2 * TW + 2 * KM,
+      h = 2 * TH + 2 * KM,
+      bw = Math.ceil(w * rk),
+      bh = Math.ceil(h * rk),
+      st = kc.style,
+      g = kc.getContext('2d');
+    if (kc.width !== bw || kc.height !== bh) (kc.width = bw), (kc.height = bh);
+    st.left = (100 * x0) / LW + '%';
+    st.top = (100 * y0) / LH + '%';
+    st.width = (100 * w) / LW + '%';
+    st.height = (100 * h) / LH + '%';
+    st.display = '';
+    const host = v && v.host,
+      ink = cursorInk(host && host.buildLumAt ? host.buildLumAt(px, py + TH) : NaN);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, bw, bh);
+    g.setTransform(rk, 0, 0, rk, -x0 * rk, -y0 * rk);
+    g.beginPath();
+    diamond(g, OX, OY, at.x, at.y, z);
+    g.fillStyle = ink;
+    g.globalAlpha = 0.2;
+    g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = ink;
+    g.lineWidth = 2;
+    g.stroke();
+  }
+  const kcurHide = () => kc && (kc.style.display = 'none');
 
   // The grid baked for the island of built at rk: { img, x, y (its top-left in scene px), key }.
   function gridOf(built, rk, day) {
@@ -517,21 +574,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.strokeStyle = SEL;
       ctx.stroke();
     }
-    // the keyboard's cell cursor (web/edit-keys.js): the Select tool with nothing selected; a light diamond, filled
-    // faintly, outlined (no allocation: the diamond's path, the palette's colour)
-    const kc = st.kcur;
-    if (kc && !st.kcurOff && st.tool === 'select' && !st.sel.length && !g) {
-      ctx.beginPath();
-      diamond(ctx, OX, OY, kc.x, kc.y, kc.z || 0);
-      ctx.setLineDash(SOLID);
-      ctx.fillStyle = CURSOR;
-      ctx.globalAlpha = 0.25;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = CURSOR;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
+    // the keyboard's cell cursor (web/edit-keys.js): the Select tool with nothing selected; on its own canvas, a 2 px
+    // diamond in the ink its cell's luminance asks, filled faintly (B14)
+    const at = st.kcur;
+    if (at && !st.kcurOff && st.tool === 'select' && !st.sel.length && !g) kcurDraw(at, OX, OY, LW, LH, rk);
+    else kcurHide();
     // the shell's tools: the zones, a stroke's frame or edges, a hung piece's shadow, the edge under the pointer
     EditOverlayShell.draw(ctx, st, raised);
     // the hovered item, the fixed one under the pointer, the selection (not while a shell tool has the pointer)
@@ -566,6 +613,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     s = v = shown = ghost = null;
     canvas.style.display = 'none';
     canvas.width = canvas.height = 0;
+    kcurHide();
   }
   function destroy() {
     hide();
@@ -573,6 +621,9 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     grid = null;
     if (canvas.remove) canvas.remove();
     else wrap.removeChild(canvas);
+    if (kc && kc.remove) kc.remove();
+    else if (kc) wrap.removeChild(kc);
+    kc = null;
   }
   return { canvas, draw, hide, destroy };
 }
@@ -608,4 +659,4 @@ function wcSame(r, WC) {
   return true;
 }
 
-export const EditOverlay = { create, gridMark, gridSame, GREEN, RED };
+export const EditOverlay = { create, gridMark, gridSame, cursorInk, luminance, GREEN, RED };
