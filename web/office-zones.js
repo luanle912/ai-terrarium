@@ -8,7 +8,15 @@
 //                    nothing while the scene and the number of people stay the same.
 //   freeDeskFor(dk)  a free desk (an index of DESKS) for someone of department dk: in a work zone whose project is dk,
 //                    else in one dk holds the most of, else in one nobody holds (or in no zone), else any; -1 none
-//                    (they stand and work). Sub-agents keep today's rule: their parent's desk (addAgent).
+//                    (they stand and work).
+//   nearDeskFor(p)   the desk (an index of DESKS) a sub-agent of p sits at (GĐ5 Q6): the free desk in the zone of p's
+//                    desk (a desk in no zone: those in none) nearest it, Manhattan between the seats' cells (ties: the
+//                    first in DESKS' order); -1 when p has no desk, the zone none free, or on an island of the world
+//                    view (this.hubIsland, Q7: there a sub-agent stands beside its parent as before). Free as for
+//                    freeDeskFor (whoever is not gone holds theirs). Asked as a sub-agent comes or a layout is
+//                    adopted, never per frame.
+//   subSeat(a, p)    sub-agent a joins its parent p in the live feed: its own desk by nearDeskFor (a.subDesk), else
+//                    p's (beside it, web/office-goals.js subGoal)
 //   entryFor(a)      { tile, pt } where a comes in and goes out: the door of their desk's building with the shortest
 //                    route to the seat (built.entries; tile the door's inner cell, where the route starts, pt 0.9 of a
 //                    tile outside it); a desk no door reaches: the foot of its building's nearest flight of stairs; no
@@ -33,7 +41,7 @@ import { BuildEntries } from './build-entries.js';
 import { BuildExits } from './build-exits.js';
 import { SEA } from './office-draw-arrive.js';
 import { ClaudeOffice, mixin } from './office.js';
-import { deskIdsOf } from './office-rebuilt.js';
+import { SceneKeys, deskIdsOf } from './office-rebuilt.js';
 
 // What a scene built elsewhere (no Built: a test's copy, a file) lacks, made once from what it kept.
 function foreignOf(L, P) {
@@ -163,6 +171,43 @@ mixin(
     zoneProject(z) {
       const V = view();
       return z >= 0 && z < V.work ? V.project[z] : null;
+    }
+    nearDeskFor(p) {
+      if (this.hubIsland || !p) return -1;
+      const V = view(),
+        k0 = this.deskIx(p);
+      if (k0 < 0) return -1;
+      const n = V.desks.length,
+        used = new Uint8Array(n),
+        z = V.deskZone[k0],
+        o = V.desks[k0];
+      for (const a of this.agents) {
+        const k = a.gone ? -1 : this.deskIx(a);
+        if (k >= 0) used[k] = 1;
+      }
+      let best = -1,
+        least = Infinity;
+      for (let k = 0; k < n; k++) {
+        if (used[k] || V.deskZone[k] !== z) continue;
+        const far = Math.abs(V.desks[k].gx - o.gx) + Math.abs(V.desks[k].gy - o.gy);
+        if (far < least) (best = k), (least = far);
+      }
+      return best;
+    }
+    // A sub-agent a joins its parent p (addAgent; the live feed once it finds p, or p's desk changed): the desk
+    // nearest p's for its own (a.subDesk), else p's, beside it (subGoal) as before; its own desk until now counts as
+    // free meanwhile. Whoever's desk changes walks again; whoever has a desk lets go of a place to stand.
+    subSeat(a, p) {
+      const was = a.desk;
+      a.desk = -1;
+      a.deskId = null;
+      const k = this.nearDeskFor(p);
+      a.subDesk = k >= 0;
+      a.desk = k >= 0 ? k : p.desk;
+      a.deskId = k >= 0 ? SceneKeys.deskId(k) : (p.deskId ?? null);
+      if (a.desk === was) return;
+      if (a.desk >= 0 && this.standLeave) this.standLeave(a);
+      a.goalKey = null;
     }
     freeDeskFor(dk) {
       const V = view(),

@@ -17,7 +17,8 @@ mixin(
         const e = a.exitAt || (a.exitAt = this.exitFor(a));
         return { key: 'exit', tile: e.tile, pt: e.pt };
       }
-      if (a.parent) return this.subGoal(a);
+      // (a sub-agent at a desk of its own, GĐ5 Q6: on as anyone with a desk)
+      if (a.parent && !a.subDesk) return this.subGoal(a);
       const t = (a.status === 'talking' || a.status === 'waiting') && a.target && this.byId(a.target);
       if (t && !t.leaving && t.parent !== a.id && DESKS[t.desk]) return this.visitGoal(a, t);
       const d = DESKS[a.desk];
@@ -43,7 +44,8 @@ mixin(
         if (p && p.standAt == null && !p.leaving) this.standGoal(p);
         return this.standGoal(a, p);
       }
-      const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent);
+      // (those beside it: a sub-agent at a desk of its own takes no place here, GĐ5 Q6)
+      const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent && !o.subDesk);
       const slot = Math.max(0, subs.indexOf(a));
       const baseSpots = [
         [

@@ -20,6 +20,9 @@ const def = (name, o) =>
 // A spot on the row in front of the kitchen counter (people stand facing the wall, their backs to the viewer).
 const counter = (act, x, ptx, pty, prop) => ({ act, tile: [x, 1], pt: [ptx, pty], front: false, prop });
 const free = { block: 'none' };
+// The late spots' order (catalog-item.js spots late): the game corner's, then the lounge's, as today's list had them.
+const GAME = 1,
+  LOUNGE = 2;
 
 export const PANTRY_DEFS = [
   // ---- the kitchen wall: with the blocker at x 26, the counter's seven blocked cells along row 0 ----
@@ -148,7 +151,21 @@ export const PANTRY_DEFS = [
 
   // ---- the lounge: the sofa's back row blocks today, nothing else here does ----
   // the sofa's velvet (pantry-lounge.js I.sofa), today's first
-  def('sofa', { max: 6, size: [3, 1], mask: ['###'], height: 16, colors: [['#2f8f8a', '#8e4ec6', '#c4644b']] }),
+  // The lounge's spots (GĐ5 Task 6: today's hand-placed numbers, once LayoutDefault.FREE_SPOTS, now the sofa's):
+  // standing about on the rug, stretching beside the sofa, by the game corner's pot plant. Late (catalog-item.js).
+  def('sofa', {
+    max: 6,
+    size: [3, 1],
+    mask: ['###'],
+    height: 16,
+    colors: [['#2f8f8a', '#8e4ec6', '#c4644b']],
+    spots: [
+      { act: 'phone', tile: [1, 3], pt: [0.9, 1.75], front: true, late: LOUNGE },
+      { act: 'phone', tile: [3, 3], pt: [3.4, 1.75], front: true, late: LOUNGE },
+      { act: 'stretch', tile: [-1, 1], pt: [0.2, 0.45], front: true, late: LOUNGE },
+      { act: 'phone', tile: [0, 8], pt: [1.4, 7.65], front: true, late: LOUNGE },
+    ],
+  }),
   def('coffeetable', { max: 4, size: [2, 1], mask: ['##'], ...free, height: 8 }),
   def('armchair', { max: 6, ...free, height: 16 }),
   // the floor lamp: after dark its shade (z 34) glows and a 48 px pool of light lies round its foot
@@ -168,7 +185,28 @@ export const PANTRY_DEFS = [
     spots: [{ act: 'meal', tile: [1, 0], pt: [0.85, 0.35], stool: 1, front: false, prop: 'cafe', host: true }],
     props: ['cafe'],
   }),
-  def('arcade', { max: 4, ...free, height: 34, props: ['arcade'] }),
+  // the player in front of the cabinet, tuned by hand per piece today (+.3 and +.2 past each cabinet: pts, by the
+  // piece's number in document order); late, the game corner's before the lounge's (GĐ5 Task 6)
+  def('arcade', {
+    max: 4,
+    ...free,
+    height: 34,
+    spots: [
+      {
+        act: 'arcade',
+        tile: [0, 1],
+        pt: [0.3, 0.9],
+        pts: [
+          [0.3, 0.9],
+          [0.2, 0.9],
+        ],
+        front: false,
+        prop: 'arcade',
+        late: GAME,
+      },
+    ],
+    props: ['arcade'],
+  }),
   // one player at each end, on the row in front of the table
   def('foosball', {
     max: 2,

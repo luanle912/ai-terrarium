@@ -171,8 +171,9 @@ test("blank('s' | 'l'): no item's spot (GĐ4a's: the lake's); people stand to wo
     }
 })
 
-// GĐ4a Task 2 review I1: today's free spots (LayoutDefault.FREE_SPOTS: the arcades', the lounge's) only while their
-// owner piece stands, on the medium island too: a blank island offers no arcade on bare lawn; the default keeps them.
+// GĐ4a Task 2 review I1: today's free spots (the arcades', the lounge's: their pieces' own since GĐ5 Task 6) only
+// while their owner piece stands, on the medium island too: a blank island offers no arcade on bare lawn; the default
+// keeps them.
 test("blank('m'): no arcade or lounge spot on bare lawn; an arcade placed brings the arcade's back", () => {
   // (GĐ4b Task 3: blank('m') has no lake or fishing chair, so no bathing or fishing; GĐ4a's had both)
   for (const [doc, lake] of [[LayoutDefault.blank('m'), []], [oldBlank('m'), ['bath', 'fish']]])
@@ -184,10 +185,13 @@ test("blank('m'): no arcade or lounge spot on bare lawn; an arcade placed brings
     }
   const doc = LayoutDefault.blank('m')
   doc.items.push({ id: 'arcade.0', d: 'pantry.arcade', x: 25, y: 10 })
-  const keys = LayoutBuild.build(doc, { own: true }).spots.map(s => s.key).filter(k => k.startsWith('free.'))
-  assert.deepEqual(keys, ['free.arcade#0', 'free.arcade#1'])
-  const D = LayoutBuild.build(LayoutDefault.make()).spots.map(s => s.key).filter(k => k.startsWith('free.'))
-  assert.deepEqual(D, ['free.arcade#0', 'free.arcade#1', ...[0, 1, 2, 3].map(i => 'free.lounge#' + i)], 'the default')
+  // (GĐ5 Task 6: the arcade's own late spot, one player per cabinet; before, the two of today's game corner)
+  const late = /^(arcade\.0|pantry\.(arcade|sofa))/
+  const keys = LayoutBuild.build(doc, { own: true }).spots.map(s => s.key).filter(k => late.test(k))
+  assert.deepEqual(keys, ['arcade.0#0'])
+  const D = LayoutBuild.build(LayoutDefault.make()).spots.map(s => s.key).filter(k => late.test(k))
+  assert.deepEqual(D, ['pantry.arcade.0#0', 'pantry.arcade.1#0', ...[0, 1, 2, 3].map(i => 'pantry.sofa#' + i)],
+    'the default')
 })
 
 // Task 1 review M4 (Task 2 review m3): the land's freeze walks into an object that was frozen already

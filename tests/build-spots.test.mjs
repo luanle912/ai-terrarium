@@ -179,10 +179,10 @@ test('one rule for a block built once: a second one is an issue and gives nothin
   assert.deepStrictEqual(asSet(c.legacy.IDLE_SPOTS), asSet(fixture.exports.IDLE_SPOTS), 'every spot, the restroom\'s too')
   assert.deepStrictEqual(snapshotValue(c.legacy.WC), fixture.exports.WC)
   assert.ok(c.spots.some(s => s.key === 'block.restroom#0'))
-  // in document order, a block with no item after the items (before the free spots): the same spots, the restroom's
-  // moved there whole
+  // in document order, a block with no item after the items (before the late spots, GĐ5 Task 6): the same spots, the
+  // restroom's moved there whole
   const wc = c.spots.findIndex(s => s.key === 'block.restroom#0'),
-    free = c.spots.findIndex(s => s.key === 'free.arcade#0')
+    free = c.spots.findIndex(s => s.key === 'pantry.arcade.0#0')
   assert.deepEqual(c.spots.slice(wc, wc + 5).map(s => s.key), [0, 1, 2, 3, 4].map(i => 'block.restroom#' + i))
   assert.equal(wc + 5, free)
   assert.deepEqual(c.props.names, B.props.names, 'its basins still light')

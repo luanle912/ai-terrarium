@@ -256,7 +256,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     same = prev && prev.rev && LANDS.has(lk) && LANDS.get(lk) === prev.rev.land;
   // The land's own places (the bench, the smoking corner's, the restroom's) stand in for a missing item only in the
   // default on the medium island, the land drawn round today's office: the small and large islands have none (GĐ4a,
-  // PO: a place people act at is there only once placed), nor today's free spots indoors (LayoutDefault.FREE_SPOTS)
+  // PO: a place people act at is there only once placed)
   const office = !!BuildLand.LAND[layout.size].office,
     bare = own || !office;
   const land = BuildLand.make(layout, items, issues, bare, (same && BASES.get(prev)) || null),
@@ -357,7 +357,11 @@ function build(layout, { events, own = false, prev = null } = {}) {
     blocks,
     island: ISLAND,
     eventIdle: places.EVENT_IDLE,
-    free: office,
+    // (a late spot only where a person may stand: GĐ5 Task 6)
+    stand: (x, y) => {
+      const i = grid.idx(x, y);
+      return i >= 0 && (grid.flags[i] & BuildGrid.PERSON) !== 0;
+    },
   });
   const props = BuildSpots.props(items, blocks.extra);
   // where people with no desk stand to work (web/build-stand.js)

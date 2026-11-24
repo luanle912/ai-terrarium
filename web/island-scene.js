@@ -28,6 +28,8 @@ export const SCENE_METHODS = [
   'dept',
   'colOwners',
   'freeDeskFor',
+  'nearDeskFor',
+  'subSeat',
   'deskIx',
   'deskOf',
   'entryFor',

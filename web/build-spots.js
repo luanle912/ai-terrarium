@@ -24,7 +24,6 @@ import { Catalog } from './catalog.js';
 import './catalog-blocks.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
-import { LayoutDefault } from './layout-default.js';
 import { IslandScenery } from './island-scenery.js';
 
 const near = v => Math.round(v * 1e9) / 1e9;
@@ -102,13 +101,15 @@ function blocks(items, island, wall, issues, own = false, floors = []) {
 
 // A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; its prop the piece's own
 // (propName: def, the piece's number n among its definition's); `host` is the definition's own note, left out.
+// A late spot's pts: its pt on the n-th piece (cycling), today's hand tuning (catalog-item.js); late and pts left out.
 function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
-  const { host, ...o } = s;
+  const { host, late, pts, ...o } = s;
+  const p = pts && n >= 0 ? pts[n % pts.length] : s.pt;
   const out = {
     ...o,
     tile: [it.x + s.tile[0], it.y + s.tile[1]],
-    pt: [near(it.x + nx + s.pt[0]), near(it.y + ny + s.pt[1])],
+    pt: [near(it.x + nx + p[0]), near(it.y + ny + p[1])],
   };
   if (n >= 0 && s.prop && def) out.prop = propName(def, n, s.prop);
   return out;
@@ -154,21 +155,21 @@ function clear(sp, it, hosts) {
   return { ...sp, tile: [tx, ty], pt: [tx + 0.5, ty + 0.5] };
 }
 
-// parts: { blocks, island, eventIdle, free } of this build (free false: no FREE_SPOTS, a land not drawn round today's
-// office; else each group only while its owner, FREE_OWNER, is among the items). What the build itself lays out gives
-// its spots once, whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks:
-// the first block of its kind, or the land's place standing in), each lake's its bathing spots (ISLAND.lakes, keyed by
-// its item), the event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's
-// piece gives none, nor a fishing chair that faces no lake's water (its +x cell; hidden or not: the default's).
+// parts: { blocks, island, eventIdle, stand } of this build. What the build itself lays out gives its spots once,
+// whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks: the first
+// block of its kind, or the land's place standing in), each lake's its bathing spots (ISLAND.lakes, keyed by its
+// item), the event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's piece
+// gives none, nor a fishing chair that faces no lake's water (its +x cell; hidden or not: the default's).
 // The order is the document's: each item's spots where the item is (a block's where its first item is; a block with
-// no item, the land's place standing in, after the items, then a lake with no item), then LayoutDefault.FREE_SPOTS'
-// groups in their order, the event's last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once:
-// people hold a spot by its key, a.spotKey, so the numbers moving moves nobody.)
-// Each FREE_SPOTS group's owner: the piece the group stands round (the arcades, the sofa of the lounge).
-const FREE_OWNER = Object.freeze({ arcade: 'pantry.arcade', lounge: 'pantry.sofa' });
-function spots(items, { blocks: B, island, eventIdle, free = true }) {
+// no item, the land's place standing in, after the items, then a lake with no item), then the late spots (the
+// arcades', the sofas': catalog-item.js late, GĐ5 Task 6, once LayoutDefault.FREE_SPOTS) by their late number, each in
+// document order, only those on a cell stand(x, y) lets a person stand on (none dropped without stand), the event's
+// last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people hold a spot by its key,
+// a.spotKey, so the numbers moving moves nobody.) A spot's key: its item's id, '#' and its number in the definition.
+function spots(items, { blocks: B, island, eventIdle, stand = null }) {
   const num = numbers(items),
     all = [],
+    late = [],
     hosts = items.some(p => p.it.on) ? new Map(items.map(p => [p.it.id, p])) : null;
   const keyed = (key, list) => list.forEach((s, i) => all.push({ key: key + '#' + i, s }));
   const built = new Map([
@@ -200,24 +201,20 @@ function spots(items, { blocks: B, island, eventIdle, free = true }) {
     } else if (built.has(def.id)) {
       done.add(def.id);
       keyed(it.id, built.get(def.id));
-    } else
-      keyed(
-        it.id,
-        def.spots.map(s => clear(placed(s, it, num[i], def), it, hosts)),
-      );
+    } else {
+      // (a definition's late spots come after its others: the others keep their numbers)
+      const own = [];
+      def.spots.forEach((s, k) => {
+        if (s.late) late.push({ late: s.late, at: late.length, key: it.id + '#' + k, s: placed(s, it, num[i], def) });
+        else own.push(clear(placed(s, it, num[i], def), it, hosts));
+      });
+      keyed(it.id, own);
+    }
   });
   for (const [d, list] of built) if (!done.has(d)) keyed(d, list);
   for (const l of lakes) keyed(l.id, baths(l));
-  // each group only while its owner piece stands (PO: a place people act at is there only once placed); copied:
-  // nothing is shared between two builds
-  const has = free ? new Set(items.map(p => p.def.id)) : null;
-  if (free)
-    for (const [name, list] of Object.entries(LayoutDefault.FREE_SPOTS))
-      if (has.has(FREE_OWNER[name]))
-        keyed(
-          'free.' + name,
-          list.map(f => ({ ...f, tile: [...f.tile], pt: [...f.pt] })),
-        );
+  late.sort((a, b) => a.late - b.late || a.at - b.at);
+  for (const l of late) if (!stand || stand(l.s.tile[0], l.s.tile[1])) all.push({ key: l.key, s: l.s });
   keyed('event', eventIdle.spots);
   return { spots: all.map(({ key, s }) => ({ key, ...s })), idle: all.map(e => e.s) };
 }

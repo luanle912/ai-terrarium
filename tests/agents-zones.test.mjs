@@ -179,8 +179,13 @@ test('US-39: a reload: the first document adopted seats everyone again by the zo
     assert.equal(p.seated, true, 'still seated: put at the new desk, no walk')
     assert.ok(near(p.at, [1, 1.45]), 'at the new desk: ' + p.at)
   }
-  assert.equal(r.reloadSub.desk, true, 'the sub-agent goes with its parent')
-  assert.ok(near(r.reloadSub.at, [2.45, 0.55]), 'beside the parent\'s new desk: ' + r.reloadSub.at)
+  // (GĐ5 Q6: the sub-agent at the free desk of p2's zone nearest its parent's, seated there at once; it stood beside
+  // its parent's desk on the default, whose zone had none free)
+  assert.equal(r.reloadSub.desk, false)
+  assert.equal(r.reloadSub.own, true)
+  assert.equal(r.reloadSub.project, 'p2')
+  assert.equal(r.reloadSub.seated, true)
+  assert.ok(near(r.reloadSub.at, [1, 1.45]), 'at its own desk: ' + r.reloadSub.at)
   assert.equal(r.reloadSub.goal, r.reloadSub.key)
 })
 

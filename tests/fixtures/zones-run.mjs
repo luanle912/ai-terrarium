@@ -252,9 +252,10 @@ const CASES = {
         const d = S().DESKS[a.desk]
         return { dept: a.dept, project: zoneOf(a), seated: a.seated, at: d ? [a.x - d.gx, a.y - d.gy] : null }
       })
-      const pd = S().DESKS[ppl[0].desk], g = o.goalFor(sub)
-      out.reloadSub = { desk: sub.deskId === ppl[0].deskId, at: [sub.x - pd.gx, sub.y - pd.gy], goal: sub.goalKey,
-        key: g.key }
+      // (GĐ5 Q6: p2's zone has a fourth desk free, so the sub-agent sits at it, the one nearest its parent's)
+      const sd = S().DESKS[sub.desk], g = o.goalFor(sub)
+      out.reloadSub = { desk: sub.deskId === ppl[0].deskId, own: sub.subDesk, project: zoneOf(sub), seated: sub.seated,
+        at: [sub.x - sd.gx, sub.y - sd.gy], goal: sub.goalKey, key: g.key }
       // G3: a later Done gives p1 the north-west zone: p1's sessions seated outside it move to a free desk there;
       // p2's stay where they sit
       const p2Desks = ppl.slice(0, 3).map(a => a.deskId)
@@ -277,6 +278,8 @@ const CASES = {
     at(o) {
       const LS = loadWeb('layout-sync').LayoutSync, D = loadWeb('layout-default').LayoutDefault
       const parent = o.addAgent({ deptKey: 'p2', seated: true })
+      // (GĐ5 Q6: the rest of the parent's zone taken, so the sub-agent stands beside it, holding its desk id)
+      for (let i = 0; i < 3; i++) o.addAgent({ deptKey: 'p2', seated: true })
       const sub = o.addAgent({ parent })
       out.subWas = sub.deskId === parent.deskId && parent.deskId != null
       const keep = parent.deskId

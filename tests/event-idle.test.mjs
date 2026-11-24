@@ -136,9 +136,10 @@ test('the page: the event spots come last in IDLE_SPOTS, the others keep their p
   const n = S.IDLE_SPOTS.length
   assert.deepEqual(S.IDLE_SPOTS.slice(n - 5), S.EVENT_IDLE.spots)
   assert.ok(S.IDLE_SPOTS.slice(0, n - 5).every(s => !s.event))
-  // (in document order since GĐ2 Task 5: the free spots no item owns yet, the lounge's last, then the event's)
+  // (in document order since GĐ2 Task 5: the late spots, the lounge's, the sofa's since GĐ5 Task 6, last, then the
+  // event's)
   const { LayoutBuild } = loadWeb('layout-build'), { LayoutDefault } = loadWeb('layout-default')
-  assert.equal(LayoutBuild.build(LayoutDefault.make()).spots[n - 6].key, 'free.lounge#3')
+  assert.equal(LayoutBuild.build(LayoutDefault.make()).spots[n - 6].key, 'pantry.sofa#3')
   assert.equal(S.IDLE_SPOTS[n - 6].act, 'phone')
   for (const a of [...I.ACTS, 'cocoa']) assert.ok(S.ACT_TXT[a] && !S.ACT_TXT[a].startsWith('office.act.'), a)
   assert.equal(S.actLabel('coffee', XMAS), S.ACT_TXT.cocoa, 'the look swaps the coffee for cocoa')

@@ -134,8 +134,10 @@ mixin(
         }
       }
       const Dp = this.dept(dk);
-      // no desk free: they stand and work (web/office-rebuilt.js standGoal), never turned away
-      const desk = parent ? parent.desk : this.freeDeskFor(dk);
+      // no desk free: they stand and work (web/office-rebuilt.js standGoal), never turned away; a sub-agent at the free
+      // desk nearest its parent's in the zone, else beside its parent (GĐ5 Q6, web/office-zones.js nearDeskFor)
+      const own = parent ? this.nearDeskFor(parent) : -1,
+        desk = parent ? (own >= 0 ? own : parent.desk) : this.freeDeskFor(dk);
       const num = parent ? 0 : ++Dp.n;
       const d = DESKS[desk],
         at = !!(seated && !parent && d),
@@ -147,8 +149,9 @@ mixin(
       const a = {
         id,
         desk,
-        deskId: parent ? (parent.deskId ?? null) : SceneKeys.deskId(desk),
+        deskId: parent && own < 0 ? (parent.deskId ?? null) : SceneKeys.deskId(desk),
         parent: parent ? parent.id : null,
+        subDesk: own >= 0,
         dept: dk,
         name: live
           ? (live.name || dk) + (parent || live.parentId ? ' · sub-agent' : '')
@@ -410,7 +413,11 @@ mixin(
           }
           a = this.addAgent({ seated: this.firstSnap && !par, parent: par, live: s });
           if (!a) continue;
-          if (this.firstSnap && par && DESKS[par.desk]) {
+          if (this.firstSnap && a.subDesk) {
+            // (of the first snapshot at a desk of its own: seated there at once, as anyone of it with a desk)
+            const d = DESKS[a.desk];
+            Object.assign(a, { x: d.gx + 1, y: d.gy + 1.45, seated: true, moving: false, path: [], goalKey: 'seat' });
+          } else if (this.firstSnap && par && DESKS[par.desk]) {
             const d = DESKS[par.desk];
             a.x = d.gx + 2.45;
             a.y = d.gy + 0.55;
@@ -423,12 +430,8 @@ mixin(
           const p = this.agents.find(x => x.sid === s.parentId && !x.gone);
           if (p) {
             a.parent = p.id;
-            if (a.desk !== p.desk) {
-              if (p.desk >= 0) this.standLeave(a); // (at its parent's desk now: its place to stand is free)
-              a.desk = p.desk;
-              a.deskId = p.deskId ?? null;
-              a.goalKey = null;
-            }
+            // (its own desk, or beside its parent at theirs: subSeat, web/office-zones.js)
+            if (!a.subDesk && a.desk !== p.desk) this.subSeat(a, p);
           }
         }
         // (while their arrival plays they are entering: web/office-arrive.js)

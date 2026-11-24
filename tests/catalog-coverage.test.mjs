@@ -30,18 +30,9 @@ const ALL = placements({ events: true })
 const key = (x, y) => x + ',' + y
 const def = id => Catalog.get(id)
 
-// Idle spots no definition owns today, each with why. Phase 1 keeps them as literal numbers in the default layout;
-// phase 5 gives them owners.
+// Idle spots no definition owns today, each with why. (GĐ5 Task 6: the game corner's and the lounge's, phase 1's
+// literal numbers, are the arcades' and the sofa's own late spots now: catalog-item.js late.)
 const FREE_SPOTS = [
-  ...[25, 26].map(x => ({
-    act: 'arcade',
-    tile: [x, 11],
-    why: 'the two arcade spots are tuned by hand (+.3 and +.2 past each cabinet), not one offset',
-  })),
-  { act: 'phone', tile: [24, 8], why: 'the lounge: standing about on the rug, no piece owns the spot' },
-  { act: 'phone', tile: [26, 8], why: 'the lounge: standing about on the rug, no piece owns the spot' },
-  { act: 'stretch', tile: [22, 6], why: 'the lounge: stretching beside the sofa, no piece owns the spot' },
-  { act: 'phone', tile: [23, 13], why: 'the game corner: standing by the pot plant, no piece owns the spot' },
   { act: 'snowball', tile: [12, 20], why: 'EventIdle.layout picks the pitch from open lawn, not from an item' },
   { act: 'snowball', tile: [16, 20], why: 'EventIdle.layout picks the pitch from open lawn, not from an item' },
   { act: 'snowman', tile: [17, 23], why: 'EventIdle.layout picks the snowman lawn, not an item' },
@@ -173,8 +164,9 @@ function placed(s, p) {
   const move = (ox, oy) => ([x, y]) => (p.flip ? [oy + y, ox + x] : [ox + x, oy + y]).map(near)
   const cell = move(ax, ay),
     point = move(ax + nx, ay + ny)
-  const { host, ...o } = s
-  const out = { ...o, tile: cell(s.tile), pt: point(s.pt) }
+  const { host, late, pts, ...o } = s
+  // (a late spot's pt by the piece's number: today's hand tuning, catalog-item.js pts)
+  const out = { ...o, tile: cell(s.tile), pt: point(pts ? pts[(p.n ?? 0) % pts.length] : s.pt) }
   if (p.n !== undefined && s.prop) out.prop = s.prop + p.n
   if (s.wash) out.wash = { ...s.wash, tile: cell(s.wash.tile), pt: point(s.wash.pt) }
   return out

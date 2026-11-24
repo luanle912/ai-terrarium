@@ -474,6 +474,9 @@ in this order now:
     pantry.island #0-3, pantry.cafetable.0-2, pantry.foosball #0-1, bench, fish, wc #0-4, smoke #0-4, lake #0-1,
     free.arcade #0-1, free.lounge #0-3, event #0-4
 
+(GĐ5 Task 6: the free groups are their pieces' own late spots now, keyed `pantry.arcade.0#0`, `pantry.arcade.1#0`,
+`pantry.sofa#0-3`, in the same place of the order; LayoutDefault.FREE_SPOTS is gone.)
+
 (was: the kitchen with the drinks fridge after the microwave, the island, the cafe tables, the arcades, the foosball,
 the lounge, the smoking corner, the restroom, the lake, the bench, the fishing spot). The device lights follow the
 same rule: `drinkfridge` now comes after `fridge` (PropUse's today is the default build's table, worked out from its

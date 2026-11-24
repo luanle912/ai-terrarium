@@ -65,7 +65,7 @@ mixin(
         lit = this.propLit || PropUse.DARK,
         still = DrawSprite.state.now;
       sceneItems().desks.forEach((d, i) => {
-        const owner = this.agents.find(a => this.deskIx(a) === i && !a.leaving && !a.parent),
+        const owner = this.agents.find(a => this.deskIx(a) === i && !a.leaving && (!a.parent || a.subDesk)),
           on = lit[d.light] ?? 0; // d.light: built.props.index(desk, 'monitor')
         // (its node: the desk item's, web/office-draw-walk.js)
         OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on, still).forEach(it =>

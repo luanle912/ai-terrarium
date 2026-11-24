@@ -286,7 +286,7 @@ mixin(
         if (a.deskId === undefined) a.deskId = idsWas[a.desk] ?? null; // (set by hand, by index)
         // (a sub-agent too: it copies its parent's desk below, and its old id must not count as taken meanwhile)
         if (fresh) a.deskId = null;
-        if (!a.parent) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
+        if (!a.parent || a.subDesk) a.desk = a.deskId != null ? (K.desk.get(a.deskId) ?? -1) : -1;
       }
       if (fresh)
         for (const a of live) {
@@ -315,12 +315,20 @@ mixin(
         a.deskId = K.desks[i];
         moved.add(a);
       }
+      // a sub-agent: its own desk kept by its id; none (lost, or never had one): the free desk nearest its parent's
+      // in the zone, else its parent's, beside it (GĐ5 Q6; the first document: by the same rule, after the parents)
       for (const a of live) {
         if (a.leaving && !a.parent && a.desk < 0) a.deskId = null;
         if (!a.parent) continue;
         const p = this.byId(a.parent);
-        a.desk = p ? p.desk : -1;
-        a.deskId = p ? p.deskId : null;
+        if (a.subDesk && a.desk >= 0) continue;
+        const k = p && !a.leaving ? this.nearDeskFor(p) : -1,
+          had = a.subDesk;
+        a.subDesk = k >= 0;
+        a.desk = k >= 0 ? k : p ? p.desk : -1;
+        a.deskId = k >= 0 ? K.desks[k] : p ? p.deskId : null;
+        // (one seated at a desk taken away gets up and walks to the new one; the first document seats it at once)
+        if (had && !fresh) moved.add(a);
       }
       for (const a of live) if (a.desk >= 0) a.standAt = null;
       // places to stand: held again by cell in the new scene (whoever sits now lets go of theirs)
@@ -359,11 +367,15 @@ mixin(
         if (a.seated || a.sleeping || a.goalKey == null || a.goalKey === 'hold') continue;
         const g = this.goalFor(a),
           end = a.path.length ? a.path[a.path.length - 1] : [a.x, a.y];
-        // the first document: a sub-agent standing beside its parent's desk stands beside the new one at once
-        if (fresh && a.parent && !a.path.length && a.goalKey.startsWith('sub') && g.key.startsWith('sub')) {
-          [a.x, a.y] = g.pt;
-          a.goalKey = g.key;
-          continue;
+        // the first document: a sub-agent standing beside its parent's desk stands beside the new one at once (or
+        // sits at a desk of its own at once, GĐ5 Q6)
+        if (fresh && a.parent && !a.path.length && a.goalKey.startsWith('sub')) {
+          if (g.key.startsWith('sub') || g.key === 'seat') {
+            [a.x, a.y] = g.pt;
+            a.goalKey = g.key;
+            a.seated = g.key === 'seat';
+            continue;
+          }
         }
         if (Math.abs(end[0] - g.pt[0]) <= 1e-6 && Math.abs(end[1] - g.pt[1]) <= 1e-6) a.goalKey = g.key;
         else {

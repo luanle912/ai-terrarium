@@ -49,7 +49,8 @@ function follow() {
 // Seconds to light up fully, and to go fully dark (a little slower, so it eases off).
 const UP = 0.3,
   DOWN = 0.6;
-// A desk is in use while its owner sits at it (not asleep, not leaving; sub-agents only stand by). An idle spot's prop
+// A desk is in use while its owner sits at it (not asleep, not leaving; a sub-agent beside its parent only stands by,
+// one at a desk of its own, GĐ5 Q6, is its owner). An idle spot's prop
 // is in use once the agent has arrived there and is doing that spot's act (actNow is set only on arrival and cleared
 // when the goal changes); someone still walking there does not count. A restroom visitor uses the basin of the spot's
 // `wash` place while washing there. A desk past the arrays' end (made for fewer desks) is left out.
@@ -57,7 +58,8 @@ function mark(on, agents, spots) {
   on.fill(0);
   for (const a of agents) {
     if (a.leaving || a.gone) continue;
-    if (!a.parent && a.seated && !a.sleeping && a.desk >= 0 && deskProp(a.desk) < on.length) on[deskProp(a.desk)] = 1;
+    if ((!a.parent || a.subDesk) && a.seated && !a.sleeping && a.desk >= 0 && deskProp(a.desk) < on.length)
+      on[deskProp(a.desk)] = 1;
     const s = a.idleSpot != null && a.status === 'idle' && !a.moving && a.actNow ? spots[a.idleSpot] : null;
     if (!s || a.actNow !== s.act || !a.goalKey) continue;
     const id = T.ID;

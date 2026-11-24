@@ -6,6 +6,10 @@
 //              are tight (the cells taken on the grid), so the nudge is the placement's, never the definition's.
 //   spots      tile: the cell, relative to the anchor; it may lie in the footprint or the one-cell ring round it.
 //              pt: where the person stands, relative to the art's origin (anchor + nudge), so it moves with the art.
+//              late (a number, GĐ5 Task 6): a spot hand-placed in today's island past its piece (the arcades', the
+//              sofa's), given after every item's spots, by late then document order, and only where a person may
+//              stand (no ghost spot on a cell something now takes); its tile may lie beyond the ring. pts: the pt per
+//              piece of the definition (its number in document order, cycling), today's hand tuning.
 //   mask       '#' solid, 's' kept free (a chair row, a walk inside a block), '.' not part of the footprint
 //   height     px up from the floor, read roughly off the drawing; picking, hanging and hiding use it in later phases
 //   flip       'none' unless today's code already draws the thing both ways round ('kit')

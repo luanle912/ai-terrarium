@@ -132,7 +132,7 @@ mixin(
     drawDesk(G, d, i) {
       const { ctx, poly, box, rect, t, df } = G,
         { gx, gy } = d,
-        owner = this.agents.find(a => a.desk === i && !a.leaving && !a.parent);
+        owner = this.agents.find(a => a.desk === i && !a.leaving && (!a.parent || a.subDesk));
       const at = owner && owner.seated,
         st = owner && owner.status;
       // Bàn chưa ai nhận (khác bàn có chủ đang ra pantry): dọn trống, ghế đẩy vào, vẽ bằng bảng màu xám tối.

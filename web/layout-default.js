@@ -43,24 +43,6 @@ const HIDDEN = Object.freeze({
     '(phase 4b Q8: the builder shows it dashed, its first edit draws it)',
 });
 
-// The idle spots no item owns yet (tests/catalog-coverage.test.mjs FREE_SPOTS says why each), written as today's
-// numbers until phase 5 gives them owners. BuildSpots (web/build-spots.js) puts each group where today's list has it.
-const deep = o => (typeof o === 'object' && o !== null ? Object.freeze(Object.values(o).forEach(deep) || o) : o);
-const FREE_SPOTS = deep({
-  // the game corner: playing the two arcades, tuned by hand past each cabinet
-  arcade: [
-    { act: 'arcade', tile: [25, 11], pt: [25.1, 10.5], front: false, prop: 'arcade0' },
-    { act: 'arcade', tile: [26, 11], pt: [25.9, 10.5], front: false, prop: 'arcade1' },
-  ],
-  // the lounge: standing about on the rug, stretching beside the sofa, by the game corner's pot plant
-  lounge: [
-    { act: 'phone', tile: [24, 8], pt: [23.5, 7.3], front: true },
-    { act: 'phone', tile: [26, 8], pt: [26.0, 7.3], front: true },
-    { act: 'stretch', tile: [22, 6], pt: [22.8, 6.0], front: true },
-    { act: 'phone', tile: [23, 13], pt: [24.0, 13.2], front: true },
-  ],
-});
-
 // The side of its cell's edges a wall-mounted piece hangs on unflipped (web/mount-side.js); flipped, the other one.
 const MOUNT = MOUNT_SIDE;
 const NAME = {
@@ -308,4 +290,4 @@ function eventItems(name) {
   return eventMemo.get(name);
 }
 
-export const LayoutDefault = { make, blank, eventItems, HIDDEN, FREE_SPOTS };
+export const LayoutDefault = { make, blank, eventItems, HIDDEN };

@@ -224,9 +224,12 @@ test('C28: the spots\' order is the document\'s when the restroom or the smoking
         const want = keys(base).filter(k => !['wc', 'smoke'].some(id => gone(id) && k.startsWith(id + '#')))
         assert.deepEqual(keys(b), want, label)
         assert.deepEqual(b.legacy.spotKeys, want, label + ': spotKeys')
-        // document order: each item's spots where the item stands in the document (no block's after the items)
-        const at = id => doc.items.findIndex(it => it.id === id)
-        const order = b.spots.map(s => s.key.slice(0, s.key.lastIndexOf('#'))).filter(id => at(id) >= 0).map(at)
+        // document order: each item's spots where the item stands in the document (no block's after the items; the
+        // arcades' and the sofa's late spots after them all, GĐ5 Task 6: tests/subagent-desk.test.mjs)
+        const at = id => doc.items.findIndex(it => it.id === id),
+          late = new Set(b.items.filter(p => p.def.spots.some(s => s.late)).map(p => p.it.id))
+        const order = b.spots.map(s => s.key.slice(0, s.key.lastIndexOf('#')))
+          .filter(id => at(id) >= 0 && !late.has(id)).map(at)
         assert.deepEqual(order, [...order].sort((p, q) => p - q), label + ': in document order')
         for (const id of ['wc', 'smoke']) {
           const was = base.spots.filter(s => s.key.startsWith(id + '#')),
