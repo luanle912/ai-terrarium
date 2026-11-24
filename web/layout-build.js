@@ -27,7 +27,7 @@
 //   island  the land (web/build-land.js), the ISLAND of today's scene
 //   shell   the buildings, their levels, walls by edge, wall strips, rims, faces, stairs, doors and ground
 //           (web/build-shell.js); buildings is shell.buildings. legacy STAIRS is its stairs (without id and top), DOOR
-//           the EXIT door's (else the first door's, else the island's way in, BuildLand.WAY_IN), W and H the box from the
+//           the EXIT door's (else the first door's, else the island's way in, wayIn below), W and H the box from the
 //           origin of DOOR's building (0 in none), DOORS (not enumerable) its doors
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
@@ -38,7 +38,8 @@
 //   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells }): the
 //           source LayoutRules reads its zone.seed warnings from
 //   landing  [x, y] the cell people come onto the island by, the boat dock (BuildLand.LANDING, GĐ5 Q2): where the
-//           reach flood starts
+//           reach flood starts; wayIn [x, y] where people still appear when no door says (BuildLand.WAY_IN: the
+//           start of the walk to a desk no door or stairs reach, web/office-zones.js entryFor)
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
 //           seat on the floor is in, -1 for none; deskIndex Map desk id -> its index there; entries (Int16Array by
 //           desk) the index in shell.doors of the door its owner comes in by, -1 none (web/build-entries.js)
@@ -434,6 +435,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     zoneAt: Z.zoneAt,
     zoneIssues: Z.issues,
     landing: [...landing],
+    wayIn: [...BuildLand.WAY_IN[layout.size]],
     // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
     // bake draws no tile there (web/shell-paint-bake.js)
     offLand: (x, y) => (offLand ??= LayoutLand.off(layout))(x, y),
