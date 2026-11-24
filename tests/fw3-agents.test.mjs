@@ -109,12 +109,12 @@ test('B4: more people than places (3): the rest spread over the free cells neare
   assert.ok(r.same.every(Boolean), 'a goal made again: ' + JSON.stringify(r.same))
 })
 
-test('B4: one bubble a standing group: the one who last spoke; rotating as another speaks; the selected, hovered, ' +
-  'asking or failing first; desks and those alone untouched', async () => {
+test('B4: one bubble a standing group: the one who last spoke; rotating as another speaks; the selected or ' +
+  'hovered first; asking or failing always shown besides (review 2); desks and those alone untouched', async () => {
   const { loadBubbleLogic } = await import('./load-bubble-logic.mjs')
   const B = loadBubbleLogic()
-  const ag = (id, status, group, extra = {}) =>
-    ({ id, status, tool: ['Edit', 'a.ts'], actNow: null, target: null, pinned: true, group, first: false, ...extra })
+  const ag = (id, status, group, extra = {}) => ({ id, status, tool: ['Edit', 'a.ts'], actNow: null, target: null,
+    pinned: true, group, urgent: status === 'permission' || status === 'error', pick: false, ...extra })
   const mem = new Map()
   let list = [ag('a', 'working', 0), ag('b', 'working', 0), ag('c', 'working', 0), ag('d', 'working', 0),
     ag('e', 'working', 1), ag('f', 'working', -1), ag('g', 'working', -1)]
@@ -129,14 +129,34 @@ test('B4: one bubble a standing group: the one who last spoke; rotating as anoth
   list[3] = ag('d', 'talking', 0)
   B.step(mem, list, 2000)
   assert.deepEqual([...B.quiet(mem, list)].sort(), ['a', 'b', 'c'])
-  // b asks for approval (first): b, whoever spoke last
-  list[1] = ag('b', 'permission', 0, { first: true })
+  // b asks for approval: always shown, and besides it the group's speaker (a spoke last)
+  list[1] = ag('b', 'permission', 0)
   B.step(mem, list, 2500)
   list[0] = ag('a', 'thinking', 0)
   B.step(mem, list, 3000)
-  assert.deepEqual([...B.quiet(mem, list)].sort(), ['a', 'c', 'd'])
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['c', 'd'])
+  // a second asking or failing in the group is never hidden either (review 2)
+  list[2] = ag('c', 'error', 0)
+  B.step(mem, list, 3500)
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['d'])
+  // the selected (pick) speaks for the group before whoever spoke last
+  list[3] = ag('d', 'talking', 0, { pick: true })
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['a'])
   // no group anywhere: nobody quiet
   assert.equal(B.quiet(mem, list.map(x => ({ ...x, group: -1 }))).size, 0)
+})
+
+test('B4 review 6: the speaker is one of those whose bubble is drawn: quiet is handed only those, and a group ' +
+  'whose latest speaker has nothing to show still shows one', async () => {
+  const { loadBubbleLogic } = await import('./load-bubble-logic.mjs')
+  const B = loadBubbleLogic()
+  const ag = (id, status) => ({ id, status, tool: ['Edit', 'a.ts'], actNow: null, target: null, pinned: false,
+    group: 0, urgent: false, pick: false })
+  const mem = new Map()
+  B.step(mem, [ag('a', 'working'), ag('b', 'working')], 0)
+  B.step(mem, [ag('a', 'working'), ag('b', 'idle')], 1000)
+  // b spoke last but its line has faded (not handed in): a is the group's bubble
+  assert.deepEqual([...B.quiet(mem, [ag('a', 'working')])], [])
 })
 
 test('B4: the bubble\'s group of each (standGroupOf): their group to stand in while at their place, -1 for one who ' +
@@ -181,3 +201,70 @@ test('B3 review 1: the door first only while it is not much longer than the stra
     const cells = f.path.map(cellOf)
     assert.ok(!cells.some(c => f.doors.some(d => same(c, d.outer))), JSON.stringify(cells.slice(0, 10)))
   })
+
+// FW3 fix round: the bubbles drawn each frame are moved apart in screen space (BubbleLogic.spread)
+test('bubbles\' de-overlap: an overlapping bubble moves up by its height and a gap, later ones stacking above ' +
+  'earlier ones; the first keep their place; a move is at most 3 heights; apart ones stay', async () => {
+  const { loadBubbleLogic } = await import('./load-bubble-logic.mjs')
+  const B = loadBubbleLogic()
+  const set = rows => {
+    const n = rows.length, F = () => new Float64Array(n)
+    const o = { n, x: F(), y: F(), w: F(), h: F() }
+    rows.forEach(([x, y, w, h], i) => ((o.x[i] = x), (o.y[i] = y), (o.w[i] = w), (o.h[i] = h)))
+    return o
+  }
+  // three on one spot: the first stays, the second above it, the third above the second
+  let s = set([[100, 200, 80, 14], [110, 200, 80, 14], [95, 201, 60, 14]])
+  B.spread(s.n, s.x, s.y, s.w, s.h, 2, 3)
+  assert.deepEqual([...s.y], [200, 184, 169])
+  // apart (side by side, not touching): nobody moves
+  s = set([[100, 200, 80, 14], [190, 200, 80, 14]])
+  B.spread(s.n, s.x, s.y, s.w, s.h, 2, 3)
+  assert.deepEqual([...s.y], [200, 200])
+  // six on one spot: none moves more than 3 heights and a gap each (48)
+  s = set(Array.from({ length: 6 }, () => [100, 200, 80, 14]))
+  B.spread(s.n, s.x, s.y, s.w, s.h, 2, 3)
+  for (let i = 0; i < 6; i++) assert.ok(200 - s.y[i] <= 3 * 16, `${i}: ${s.y[i]}`)
+  assert.deepEqual([...s.y].slice(0, 4), [200, 184, 168, 152])
+})
+
+test('bubbles\' de-overlap allocates nothing (2,000,000 runs over 12 bubbles: the heap grows by a fixed few kB, not with the runs)', async () => {
+  const { stdout } = await exec(process.execPath, ['--expose-gc',
+    new URL('./fixtures/spread-alloc.mjs', import.meta.url).pathname], { env })
+  // (one object a run would be 2,000,000 x 16 bytes at least, 32 MB; what the engine keeps for itself is under 1 MB)
+  assert.ok(+stdout < 1e6, 'heap grew by ' + stdout)
+})
+
+test('B4 review 10: the render\'s bubbles (bubblesNow): a group of four at work shows one; asking and failing show ' +
+  'besides the speaker', async () => {
+  const r = await stand({ kase: 'bubbles' })
+  assert.equal(new Set(r.groups).size, 1)
+  assert.ok(r.groups[0] >= 0)
+  assert.equal(r.first.length, 1, JSON.stringify(r.first))
+  const [a, b, c] = r.ids
+  assert.deepEqual([...r.urgent].sort(), [a, b, c].sort())
+})
+
+test('bubbles\' de-overlap each frame (placeBubbles): four bubbles of one group move apart, the one asking keeps ' +
+  'its place at its head, none moves more than 3 heights and gaps; the buffers are kept from frame to frame',
+async () => {
+  const r = await stand({ kase: 'place' })
+  const box = r.at.map(b => ({ x: parseFloat(b.left) / 100 * r.LW, y: parseFloat(b.top) / 100 * r.LH }))
+  const head = r.at.map(b => ({ x: Math.min(0.92 * r.LW, Math.max(0.08 * r.LW, b.head[0])), y: b.head[1] - 12 }))
+  const overlaps = list => {
+    let n = 0
+    for (let i = 0; i < list.length; i++)
+      for (let j = 0; j < i; j++)
+        if (Math.abs(list[i].x - list[j].x) * 2 < 120 && Math.abs(list[i].y - list[j].y) < 14) n++
+    return n
+  }
+  // the one asking (the fourth) at its head
+  assert.ok(Math.abs(box[3].y - head[3].y) < 1e-6, JSON.stringify(box[3]))
+  for (let i = 0; i < 4; i++) {
+    assert.equal(box[i].x, head[i].x)
+    assert.ok(head[i].y - box[i].y >= 0 && head[i].y - box[i].y <= 3 * 16 + 1e-6, JSON.stringify([box, head]))
+  }
+  assert.ok(overlaps(head) >= 3, 'they overlap at their heads: ' + overlaps(head))
+  assert.ok(overlaps(box) < overlaps(head) / 2, JSON.stringify(box))
+  assert.ok(r.sameBuf)
+})

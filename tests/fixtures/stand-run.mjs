@@ -164,6 +164,39 @@ const CASES = {
     frames(o, 3)
     out.same = o.agents.map((a, k) => o.goalFor(a) === g0[k])
   },
+  // FW3 review 10: the bubbles the render draws (bubblesNow, office-render.js): four of one project stand in one group
+  // and work ('speech': all would speak); then one asks for approval and another fails
+  bubbles(o) {
+    const p = [0, 1, 2, 3].map(() => add(o, 'p1'))
+    frames(o, 400)
+    const ids = () => o.bubblesNow(null, 'speech').map(b => b.a.id)
+    out.groups = p.map(a => o.standGroupOf(a))
+    out.first = ids()
+    Object.assign(p[1], { status: 'permission' })
+    Object.assign(p[2], { status: 'error' })
+    out.urgent = ids()
+    out.ids = p.map(a => a.id)
+  },
+  // FW3 fix round: placeBubbles over four bubbles hung at one group (fake elements, 60 x 14 in the scene's units):
+  // where each is put, and whether a second run (no new bubble) allocates its buffers again
+  place(o) {
+    const p = [0, 1, 2, 3].map(() => add(o, 'p1'))
+    frames(o, 400)
+    p[3].status = 'permission'
+    const { LW, LH } = S()
+    const parent = { getBoundingClientRect: () => ({ width: LW, height: LH }) }
+    for (const a of p)
+      o.bubbleEls[a.id] = { style: {}, offsetParent: parent, getBoundingClientRect: () => ({ width: 60, height: 14 }) }
+    o.placeBubbles(0)
+    const buf = o.bubbleBuf
+    out.at = p.map(a => ({ id: a.id, head: o.headPos(a), left: o.bubbleEls[a.id].style.left,
+      top: o.bubbleEls[a.id].style.top }))
+    o.placeBubbles(10)
+    out.sameBuf = o.bubbleBuf === buf
+    out.LW = LW
+    out.LH = LH
+    for (const a of p) delete o.bubbleEls[a.id]
+  },
   // the pose's calls, facing front and in, at work and in error (t = 0: the error's screen lit)
   pose(o) {
     const a = add(o, 'p1')

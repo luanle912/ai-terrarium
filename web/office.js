@@ -631,13 +631,7 @@ export class ClaudeOffice extends React.Component {
     if (this.building) this.buildSlide(); // dragging at the view's edge slides it (web/office-build-pan.js)
     this.draw(ts / 1000);
     this.drawSky(ts / 1000);
-    for (const a of this.agents) {
-      const el = this.bubbleEls[a.id];
-      if (!el) continue;
-      const [sx, sy] = this.headPos(a);
-      el.style.left = Math.min(92, Math.max(8, (sx / LW) * 100)) + '%';
-      el.style.top = ((sy - 12) / LH) * 100 + '%';
-    }
+    this.placeBubbles(); // at their heads, apart (web/office-bubbles.js)
   }
   // Preview buttons show a weather within 3 s for a minute, then the mode's own weather returns
   // (a snow preview shows a white lawn only while it lasts, see SkyLogic.stepSnow).

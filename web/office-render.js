@@ -5,6 +5,7 @@ import { actLabel, FH, LH, LW, P, PA, h } from './office-scene.js';
 import { ST, fmtK } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { EditUi } from './edit-ui.js';
+import './office-bubbles.js';
 import { EditPanel } from './edit-panel.js';
 import { CameraLogic } from './camera-logic.js';
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
@@ -191,48 +192,15 @@ mixin(
             : tr('source.live.connecting')
         : tr('source.sim');
       const srcColor = isLive ? (ls === 'ok' ? '#46a758' : ls === 'error' ? '#e5484d' : '#f5a524') : '#ffd166';
-      // Approval, errors, the selected and the hovered agent always show their bubble. "Gọn" (compact) also keeps the
-      // bubbles of agents at work, while agents on a break speak a line when they change activity and fade
-      // (BubbleLogic).
-      // (someone arriving speaks once their scene is over: web/office-arrive.js; the bubble hung at their place
-      // would cover the canopy, the balloon or the bird)
-      const shown = this.agents.filter(a => !a.gone && !a.arrive);
-      const pinnedOf = a => sel === a.id || this.hoverId === a.id || a.status === 'permission' || a.status === 'error';
-      const busy = a => BubbleLogic.BUSY.has(a.status);
-      const talk = BubbleLogic.step(
-        this.bubbleMem,
-        shown.map(a => ({
-          id: a.id,
-          status: a.status,
-          tool: a.tool,
-          actNow: a.actNow,
-          say: a.actNow ? actLabel(a.actNow, this.look) : null,
-          target: a.target,
-          pinned: pinnedOf(a) || busy(a),
-        })),
-        performance.now(),
-      );
-      // one bubble a standing group (FW3 B4): its speaker's, the selected, hovered, asking or failing first
-      const hush = BubbleLogic.quiet(
-        this.bubbleMem,
-        shown.map(a => ({ id: a.id, group: this.standGroupOf(a), first: pinnedOf(a) })),
-      );
-      // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own panel
+      // the bubbles drawn (web/office-bubbles.js bubblesNow: who speaks, one a standing group)
       const building = !!this.building,
         // (no island drawn yet while the page waits for its first layout, FW3 M6: no bubbles either)
         held = !!(this.layoutSync && this.layoutSync.held);
+      const said = this.bubblesNow(sel, bubbleMode);
       const bubbles =
         others || building || held
           ? []
-          : shown.map(a => {
-              const v =
-                pinnedOf(a) || bubbleMode === 'always' || (bubbleMode === 'speech' && busy(a))
-                  ? 'show'
-                  : bubbleMode === 'speech'
-                    ? talk.get(a.id)
-                    : null;
-              const txt = v && !hush.has(a.id) ? this.bubbleText(a) : null;
-              if (!txt) return null;
+          : said.map(({ a, v, txt }) => {
               const [sx, sy] = this.headPos(a),
                 c = (ST[a.status] || ST.working)[1];
               return h(
