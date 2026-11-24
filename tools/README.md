@@ -963,3 +963,88 @@ In node (tests/terrain-layout.test.mjs, bfs-time, scenery-lists): `build(terrain
 processes; gate 110), s 17.8 (70); with prev, a desk moved, l 6.5 / s 2.4 ms (20); check l 0.70 / s 0.46 ms (2); bfs,
 terrain('l')'s longest walks 0.49 ms (1.5); lakeAt of its four lakes cold 2.6 ms (12), none made again when a desk
 moves; 600 frames of the four lakes' life allocate nothing.
+
+### The perf gate at the end of phase 4b (GĐ4b Task 11, 2026-11-24)
+
+Measured as in the phase 0 procedure: one headless Chrome **with its GPU**, three servers on random high ports with a
+throwaway HOME (`CLAUDE_DIR` inside it, `TERRARIUM_HUB=http://127.0.0.1:9`, `TERRARIUM_CLAUDE` pointing at nothing),
+all stopped by PID: the phase 4a head (43e22df, `git archive`), this branch before Task 11 (338a72a, "T10") and the
+branch. Three rounds, each scene in turn on each side; each cell the median of three, ms p50 / p95 and page canvas
+calls p50. 1-minute load 1.9–3.7 (one run 6.1).
+
+| Scene (eval) | Moment | phase 4a | phase 4b | gate |
+|---|---|---|---|---|
+| default, 16 agents | 20 Jul 12:00 | 2.9 / 3.4, 15,253 | 2.9 / 3.4, 15,262 | p50 ≤ +10 %, calls not more (±0.2 %: the walkers) |
+| default, 16 agents | 20 Dec 12:00 | 3.0 / 3.5, 16,331 | 3.1 / 3.6, 16,311 | same |
+| default, 16 agents | 20 Dec 21:00 | 3.1 / 3.6, 16,650 | 3.1 / 3.6, 16,644 | same |
+| heavy() | 20 Jul 12:00 | 6.3 / 6.9, 27,267 | 6.3 / 7.0, 27,234 | ≤ +10 % |
+| heavy() | 20 Dec 21:00 | 6.7 / 7.4, 28,927 | 6.7 / 7.5, 28,886 | same |
+| town() | 20 Jul 12:00 | 4.6 / 5.3, 22,356 | 4.6 / 5.3, 22,329 | same |
+| town() | 20 Dec 21:00 | 5.4 / 6.1, 25,277 | 5.4 / 6.1, 25,424 | same |
+| town('s') | 20 Jul 12:00 | 3.0 / 3.5, 9,938 | 3.0 / 3.5, 10,002 | same |
+| town('s') | 20 Dec 21:00 | 3.1 / 3.6, 11,093 | 3.1 / 3.6, 11,132 | same |
+| town('l'), home zoom | 20 Jul 12:00 | 3.5 / 5.7, 10,182 | 3.6 / 4.3, 10,566 | same (calls +4 %: the left-hand windows, Task 9) |
+| town('l'), home zoom | 20 Dec 21:00 | 4.2 / 5.6, 13,674 | 4.3 / 5.4, 14,350 | same (+5 %, Task 9's dressing) |
+| town('l'), zoom 1 | 20 Jul 12:00 | 3.2 / 5.5, 10,307 | 3.2 / 4.1, 10,591 | same |
+| town('l'), zoom 1 | 20 Dec 21:00 | 3.9 / 5.5, 13,671 | 3.9 / 4.9, 14,402 | same |
+| terrain('l'), home zoom | 20 Jul 12:00 | (T10 3.0 / 3.7, 8,661) | 3.0 / 3.7, 8,670 | ≤ 9 / 12 ms, 45,000 |
+| terrain('l'), home zoom | 20 Dec 21:00 | (T10 3.2 / 3.9, 9,912) | 3.2 / 4.1, 9,935 | same |
+| terrain('l'), zoom 1 | 20 Jul 12:00 | (T10 2.8 / 3.6, 8,677) | 2.9 / 3.6, 8,696 | same |
+| terrain('l'), zoom 1 | 20 Dec 21:00 | (T10 2.9 / 3.8, 9,942) | 2.9 / 3.9, 9,934 | same |
+| terrain('s') | 20 Jul 12:00 | (T10 2.8 / 3.3, 8,996) | 2.9 / 3.3, 8,962 | same |
+| terrain('s') | 20 Dec 21:00 | (T10 3.0 / 3.4, 10,048) | 3.0 / 3.5, 10,087 | same |
+
+**The island's image** (renderIsland after the eval's `useLayout`; the medium one is each run's boot bake): Task 11
+made `paintWater` (web/island-art-lake.js) read its pixels inline (no pair per pixel, the field's quad straight off
+its typed grids, a colour's key once), the same pixels bit for bit. terrain('l') at the home zoom, nine runs a side:
+T10 47–55 ms (Jul) / 50–54 (Dec), now 38–40 / 41–44, against the medium one's 29–33: **about 1.3 times** (median;
+1.22–1.39 a run; gate 1.6, Task 8 had 1.57). Three runs of the 27 had a slow bake (63–75 ms, both sides have them:
+T10 70). terrain('s') 29.6 / 32.8 (0.95–1.0 times); town('l') 34.4 / 37.8 (1.15). The medium island's own bake fell
+from 34–39 to 30–32 ms (its one lake).
+
+**M5, a wheel zoom and then still** (`<scratch>/m5.mjs`: four or fourteen wheel ticks, then 1.5 s; the frame that
+catches the canvas's k up, 150 ms after the last tick, bakes the island again and draws the large island's images
+again at the new k): town('l') home ↔ one step in (k 2.5 ↔ 3), six zooms: median 42 ms (Jul) / 49 ms (Dec), worst 65
+/ 69 (the first zoom of a page); terrain('l') 40 / 45, worst 46 / 51. To the top zoom (k 3.586) and back: town('l')
+68–69 in, 89–93 back (about 250 images drawn again), terrain('l') 64–65 in, 33 back. The island's bake is 8–18 ms of
+it; the rest is the images. Under the 100 ms line, so the images are not spread over frames (the plan's fallback);
+the zoom back from the top on town('l') is the closest, at 93.
+
+**In node** (fresh processes for the cold lines, medians of nine; load 3.6–3.7):
+
+| | measured | gate |
+|---|---|---|
+| `landOf('s')` / `landOf('l')` cold, after the medium land | 6.4 / 13.3 ms (0.34 / 0.71 of the medium's) | ≤ 10 / 25 ms or ≤ 1× |
+| `build(terrain('s'))` / `build(terrain('l'))` cold, the default built first | 18.5 / 37.9 ms | ≤ 70 / 110 |
+| with prev, a desk moved, s / l | 2.9 / 6.8 ms | ≤ 20 |
+| `check` terrain s / l | 0.25 / 0.38 ms | ≤ 2 |
+| a lake moved on terrain('l') (build with prev + check), three lakes | 9.3–10.1 ms (+ the image, 38–44 in the page) | ≤ 150 |
+| `bfs`, terrain('l')'s longest walks (tests/bfs-time.test.mjs) | pass | ≤ 1.5 ms |
+| canvas at kMax (tests/layout-sizes.test.mjs) | ≤ 16.45 MP | 16.45 MP |
+| 120 pointer moves dragging a lake (tests/scenery-edit.test.mjs) | 0 builds, 0 water painted | 0 |
+| the overlay outside Build mode (tests/edit-overlay.test.mjs) | 0 calls | 0 |
+
+**Allocation** (tests/draw-cull.test.mjs (d2), new): 120 whole frames of town('l') and terrain('l') with the
+camera on part of the island (the view never null, the large island's images on) found three closures that made a
+context at every call, every frame: DrawSprite's shape cache read (about 180 a frame on town('l')), a window's parts
+(ShellPaint) and the walk's state; each is now made apart, and the walk's per-frame `for-of` loops are indexed. What
+is left there is the frame's list of entries (emptied each frame, one array made again when the first entry is
+pushed: since GĐ4a). The painters' own points (the decor kit's arrays) are the art's and not counted here.
+
+**Golden.** `node tools/golden.mjs --check <base> [--eval @…]`, no tolerance, no rules, on the Task 11 code (d3bb845):
+the medium island against the phase 4a head's pictures (golden-base-gd4b, 43e22df) 12/12 equal, bit for bit; and the
+six GĐ4b bases (bare s and l, the phase 4a documents blank s, blank l and town('l'), terrain('l')) 12/12 each. The
+pictures GĐ5 starts from, recorded on d3bb845 and checked again at once, 12/12 each (directories in the session's scratch
+space: `golden-gd4b-final-bare-s`, `-bare-l`, `-town-l`, `-terrain-s`, `-terrain-l`; record them again on the phase 4b
+head if that is gone):
+
+```bash
+node tools/golden.mjs --record <golden-gd4b-final-bare-s> --eval @<bare-s-eval.js>   # LayoutDefault.blank('s')
+node tools/golden.mjs --record <golden-gd4b-final-bare-l> --eval @<bare-l-eval.js>   # LayoutDefault.blank('l')
+node tools/golden.mjs --record <golden-gd4b-final-town-l> --eval @tools/fixtures/town-l-eval.js
+node tools/golden.mjs --record <golden-gd4b-final-terrain-s> --eval @tools/fixtures/terrain-s-eval.js
+node tools/golden.mjs --record <golden-gd4b-final-terrain-l> --eval @tools/fixtures/terrain-l-eval.js
+```
+
+Looked at (terrain('s') and terrain('l'), day and Christmas night): every lake reads from every side with its pavilion,
+stones and lotus, the falls only at the shore, nothing standing behind a mountain.

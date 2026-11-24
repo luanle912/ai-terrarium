@@ -579,6 +579,19 @@ của mọi giai đoạn từ GĐ2.
 - **Con vật:** `critters` là số lượng theo loài trong giới hạn. Chó không cần chuồng (ngủ ngoài trời). Gấu cần
   lều tuyết: lều là một món; chưa đặt lều thì công tắc gấu tắt và ghi lý do.
 
+> **Đã quyết ở GĐ4b** (kế hoạch `docs/plans/2026-11-24-island-builder-gd4b-plan.md`, Q1–Q13, Q18): **núi không thành vật
+> đứng** như dòng "Núi" trên viết — nó là **con dấu trong ảnh nền** như hồ, kèm một **bóng** cố định (các ô sau đỉnh
+> mà hình núi phủ lên): trên bóng không món, sàn, lối, hoa, tường (`fit.shadow`), người, chó, thú không đi
+> (`ISLAND.occluded`), nên không gì nấp sau núi (Q1). `occluded` chỉ thay vùng cấm **của núi** của chó;
+> `wallReach`, `backX1` (tường) giữ nguyên, sang GĐ5 (Q18). Mặc định: cả hai ô bóng trên đất (`6,-16`, `7,-13`) là
+> ngoại lệ đi được của con dấu (`walkable`), nên mặc định y hệt (Q13). Hồ, núi, thác, đình, ghế câu là **món**
+> (`scenery.lake.l|s`, `scenery.mountain.l|s`, `scenery.falls`, `pavilion`, `fishing-chair`), đọc dưới dạng danh
+> sách ở mọi người đọc (`ISLAND.lakes|mountains|falls|pavilions`; các trường đơn lẻ cũ là view gộp, Q2). Thác: một ô
+> trên nước của hồ, mặt `+y` là biển (Q4); đình, thác, ghế câu đi theo hồ (Q6, Q7); ghế câu mặc định giữ `hide`
+> tới lần sửa đầu (Q8). Trần theo cỡ: hồ `s 2 / m 3 / l 4`, núi `1 / 2 / 2`, thác `1 / 2 / 2`, đình và ghế câu
+> bằng trần hồ, mỗi hồ một đình (Q3). Tài liệu `s`/`l` của GĐ4a không nâng cấp: món ở nguyên chỗ, nay là món
+> thường; món nằm trên bóng núi mới phải dời (`fit.shadow` nêu tên từng món) (Q12).
+
 ## 12. Những điểm lệch so với yêu cầu, cần PO biết
 
 Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào thì sửa dòng đó.
@@ -603,6 +616,9 @@ Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào th
     khung chọn. Thêm 21/11 (PO không tìm ra cách này): có nút công cụ **Di chuyển** (H) để kéo bằng chuột trái.
 15. **"Xoá hết" giữ hồ, núi, thác, đình, ghế câu** cho tới GĐ4b (chúng là địa hình, chưa có công cụ sửa). PO đã hỏi
     và biết (21/11).
+    *Đã quyết ở GĐ4b (Q11):* "Xoá trắng" và đổi cỡ đảo nay xoá cả hồ, núi, thác, đình, ghế câu (đảo trần, không chỗ
+    tắm, không chỗ câu); "Về mặc định" trả lại đảo hôm nay. Dòng 10 (1 + 1 rồi 3 + 2): xong ở GĐ4b, trần theo cỡ ở
+    Q3.
 16. **Toà người dùng lát mặc định phẳng;** tường, cửa, đồ treo đứng đúng cao độ toà của chúng (lỗi lơ lửng 8 px của
     Task 7 đã sửa ở Task 14b).
 

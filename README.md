@@ -136,9 +136,20 @@ The office itself is built the same way, from the panel on the right:
   sit there and come in by their building's door.
 - **Toilet**: the restroom moves as one block, its doors against a building's floor.
 
+**Lakes and mountains** are pieces too, on the inventory's **Lakes & mountains** tab: a large and a small lake, a large
+and a small mountain, the waterfall, the pavilion and the fishing chair. Drag a lake or a mountain anywhere it fits on
+the land: overlapping water, a mountain, a building or another piece turns the ghost red with the reason. A mountain
+keeps the cells behind its peak clear (nothing stands, and nobody walks, where it would hide them). The waterfall goes on
+a lake's water at the island's edge, where the water would otherwise spill into the sea (until then the lake is
+unfinished and **Done** waits); the pavilion stands in a lake with a row of stepping stones to its bank, one per lake;
+the fishing chair faces the water. Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one
+step you can undo. A selected lake has switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe
+only at a lake and fish only from a fishing chair; an island with no lake has neither (and no skating at Christmas). How
+many: small island 2 lakes, 1 mountain, 1 waterfall; medium 3, 2, 2; large 4, 2, 2; a pavilion and a chair per lake.
+
 **Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (200, 400 or 480 pieces;
 small 16 desks, 64 plants, 10 lamps, 6 benches; medium 32, 120, 20, 12; large 38, 144, 24, 14). A box asks first, as
-a new size starts bare (the lake and the mountain stay), and it can be undone until **Done**. The large island is wider
+a new size starts bare (no lake or mountain either), and it can be undone until **Done**. The large island is wider
 than the screen: drag the view to any shore, use the arrow keys or WASD, and the view slides by itself while you drag
 a piece near its edge.
 
@@ -146,8 +157,10 @@ a piece near its edge.
 the panel's **Select many** and **Duplicate** stand in for Shift and Ctrl+D.
 
 Hold **Alt** while dragging to erase. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
-shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** keeps the lake,
-the mountain, the waterfall, the pavilion and the fishing chair for now.
+shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** and a new size
+take the lakes and mountains away too; **Back to default** brings back the island as it shipped. The island holds still
+while you build, and a one-time note by the **Build** button points to it until Build mode is first opened (its ×
+closes it).
 
 ---
 

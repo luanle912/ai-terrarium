@@ -33,8 +33,10 @@ US-L1…US-L7, G5–G11, `task-12-report.md`, `task-11-report.md`, `task-fixwave
 
 ## Trạng thái (24/11)
 
-Chưa bắt đầu. Nhánh làm việc mới `claude/island-builder-gd4b` từ `claude/island-builder-gd4a` @ `43e22df` (GĐ4a xong, không
-còn mục phải sửa). Cần trước: D0 (ghi `<base-gd4a>` golden và nền hiệu năng ở `43e22df`).
+Task 1–11 xong trên nhánh `claude/island-builder-gd4b` (từ `claude/island-builder-gd4a` @ `43e22df`); còn review toàn
+nhánh và vòng sửa của nó. Mỗi quyết định Q dưới đây ghi kèm chỗ đã đổi khi làm (*(Task N:)*). Cổng đo cuối GĐ4b (Task 11)
+đạt hết: bảng ở `tools/README.md` ("The perf gate at the end of phase 4b"); mặc định cỡ vừa y hệt (golden 12/12 từng bit,
+op-log, `scene-default.json`).
 
 ## Quyết định (đề xuất) — PO xem và gạt
 
@@ -45,18 +47,29 @@ Spec, yêu cầu và sổ để ngỏ các điểm dưới đây. Mỗi dòng l�
 | Q1 | **Núi là con dấu trong ảnh nền** (như hồ), không phải vật đứng theo dải nút (spec 11). Mỗi định nghĩa núi mang một **bóng** cố định: các ô phía sau đỉnh mà hình núi phủ lên trên màn hình (cùng công thức `stoneH` mà `build-places.js` dùng cho chó hôm nay, trừ ô của mặt nạ). Trên bóng: không món, sàn, lối, hoa, tường; người, chó, thú không đi. `ISLAND.occluded` thay tập `behind` của chó. Ở chỗ mặc định, bóng ngoài mặt nạ chỉ có 2 ô trên đất (`6,-16`, `7,-13`). | Hiệu năng trước: 0 lệnh vẽ mỗi khung, không sprite núi theo `k` (≈ 1,8 MP mỗi núi ở `k` 4), không thêm chi phí M5. "Đặt được thì thấy được": không gì có thể nấp sau núi. Mặc định y hệt không cần đổi thứ tự vẽ. Spec 13.3 gọi đây là bước rủi ro nhất. Giá: một dải đất sau một ngọn núi đặt giữa đảo không dùng được (tới ~8 hàng chéo sau đỉnh chính). | 2, 3 |
 | Q2 | `ISLAND` giữ **đúng các trường đếm được** của hôm nay, làm view gộp: `pond { cells ∪, spots ++ }`, `waterfall = falls[0] ?? null`, `pavilion = pavilions[0] ?? null`, `lotus ++`, `duckweed ++`, `ducks.lanes ++`, `mountain = { cells ∪, peaks ++, gap = mountains[0].gap ?? null, pool { cells ∪, rim ++ } }`, `rest`. Danh sách theo từng món (`lakes`, `mountains`, `falls`, `pavilions`, `occluded`) là thuộc tính **không đếm được** (như `legacy.items`; `SceneWire` đã chở). Mọi người đọc chuyển sang danh sách; view gộp chỉ còn cho `legacy`. | `tests/fixtures/scene-default.json` (lớp dữ liệu, `Object.keys`) không đổi, không phải ghi lại. Với một hồ, view gộp bằng hệt hôm nay. | 1 |
 | Q3 | Trần theo cỡ (bảng dưới): hồ `s 2 / m 3 / l 4`, núi `1 / 2 / 2`, thác `1 / 2 / 2`; đình và ghế câu mỗi cỡ bằng trần hồ của cỡ đó; **mỗi hồ tối đa một đình**. | PO: "giới hạn theo món, theo cỡ". Cỡ vừa đúng R§4 (3/2/2). `s`, `l` theo hệ số của Task 12 (tổng 200/400/480 → ×0,5 và ×1,2), làm tròn gần nhất, ít nhất 1. Cổng hiệu năng `terrain('l')` (Task 8) chứng minh 4 hồ. | 8 |
-| Q4 | **Thác**: một ô, đặt **trên một ô nước của hồ có mặt `+y` là biển** (mép đảo, như thác hôm nay); một hướng, không lật ở GĐ4b. Một hồ có ô nước sát biển mà không có thác ở đó: `lake.spill` (**dang dở**, nút Xong tắt; hồ chỉ chạm biển ở mặt `+x` thì phải dời hồ). Thác "trên cạnh bờ" của spec 11 hiểu là ô môi của hồ có cạnh `+y` là bờ. Thác không còn sát biển (vì hồ của nó bị dời): `falls.shore` (dang dở; bóng đặt đỏ; không vẽ). | R§2 "thác chỉ đặt sát mép đảo"; hình thác hôm nay chỉ đổ qua mặt `+y` (`drawMainFall`, `lakeField`); mặt `+x` là hình mới. Dang dở thay vì từ chối để đặt hồ trước, thác sau được. | 3, 5 |
+| Q4 | **Thác**: một ô, đặt **trên một ô nước của hồ có mặt `+y` là biển** (mép đảo, như thác hôm nay); một hướng, không lật ở GĐ4b. Một hồ có ô nước sát biển mà không có thác ở đó: `lake.spill` (**dang dở**, nút Xong tắt; hồ chỉ chạm biển ở mặt `+x` thì phải dời hồ). Thác "trên cạnh bờ" của spec 11 hiểu là ô môi của hồ có cạnh `+y` là bờ. Thác không còn sát biển (vì hồ của nó bị dời): `falls.shore` (dang dở; bóng đặt đỏ; không vẽ). *(Task 6:)* trong chế độ
+xây thác đó vẫn vẽ mờ ở ô của nó (đặt được thì thấy được), dòng trạng thái bảo bấm vào nó để chọn. | R§2 "thác chỉ đặt sát mép đảo"; hình thác hôm nay chỉ đổ qua mặt `+y` (`drawMainFall`, `lakeField`); mặt `+x` là hình mới. Dang dở thay vì từ chối để đặt hồ trước, thác sau được. | 3, 5 |
 | Q5 | **Hồ**: mọi ô mặt nạ trên đất, không trên núi/bóng/món/sàn/lối/hoa, không trên ô hạ cánh (`LANDING`); ô nước kề biển chỉ được ở chỗ có thác (Q4). Sàn vẫn cách nước 1 ô (`floor.margin`), kiểm cả ở bóng của hồ khi đang kéo. Lối vườn (`trail`) được chạm nước (lối mặc định tới chỗ tắm). | Giữ đúng `fit.island`/`fit.overlap`/`floor.margin` của spec 7.3; mặc định qua luật. | 3 |
 | Q6 | **Món đi theo hồ**: đình (trên nước của hồ), thác (trên ô nước của hồ) và ghế câu quay ra **chỉ** hồ đó được dời và xoá **cùng** hồ, một lệnh undo. Nhân bản hồ chỉ chép hồ. Từng món đi theo vẫn tự dời/xoá được trong luật. | Spec không nói. Giống món trên mặt bàn đi theo bàn (`on`). Không để đình nổi giữa cỏ hay ghế câu quay ra đất. | 4, 6 |
 | Q7 | **Đình**: 1 × 1 trên nước, cả 3 × 3 quanh trụ là nước của **cùng một** hồ, một hàng đá bước thẳng tới bờ tây hoặc bắc không qua chỗ tắm (đúng `pavilionOf` hôm nay), không thì đỏ (`pavilion.stones`); hồ đã có đình thì đỏ (`pavilion.one`). Đá bước, sen, bèo, làn vịt của mỗi hồ tính lại từ hồ, đình, thác, ghế câu của nó, **theo hạt giống `s`** (bất biến khi dời). Hồ không đình: không có vòng sen quanh trụ, vẫn có khóm sen ven bờ. | Spec không nói. Mặc định: cùng đầu vào → cùng kết quả (test bằng hệt). Spec 3.3: dáng không đổi khi dời. | 2, 6 |
-| Q8 | **Ghế câu**: quay mặt ra nước ở ô `+x` (như hôm nay), không lật; hình mới **bỏ cần câu** (người câu tự cầm cần: hết lỗi "hai cần" của B9). Ghế của mặc định giữ `hide: true` (mặc định y hệt); trong chế độ xây nó hiện nét đứt như món sự kiện ẩn và chọn được; **lần sửa đầu** (dời, đổi màu) bỏ `hide`, ghế hiện ra. Tài liệu đã lưu không nâng cấp (không ai thấy đổi). Ghế mới luôn hiện. | Hình người câu chỉ quay `+x` (`office-draw-people.js`, 688 dòng: không đụng). PO: mọi món đặt được thì thấy được, nhưng mặc định phải y hệt. | 6 |
+| Q8 | **Ghế câu**: quay mặt ra nước ở ô `+x` (như hôm nay), không lật; hình mới **bỏ cần câu** (người câu tự cầm cần: hết lỗi "hai cần" của B9). Ghế của mặc định giữ `hide: true` (mặc định y hệt); trong chế độ xây nó hiện nét đứt như món sự kiện ẩn và chọn được; **lần sửa đầu** (dời, đổi màu) bỏ `hide`, ghế hiện ra. Tài liệu đã lưu không nâng cấp (không ai thấy đổi). Ghế mới luôn hiện. *(Task 10:)* thẻ kho đếm ghế đang vẽ và nêu
+riêng ghế ẩn ("0/3 +1 ẩn", chú thích nói nó nét đứt, hiện khi dời hay đổi màu, vẫn tính vào trần); lệnh sửa không đổi gì
+trả về đúng tài liệu (giữ `hide`). | Hình người câu chỉ quay `+x` (`office-draw-people.js`, 688 dòng: không đụng). PO: mọi món đặt được thì thấy được, nhưng mặc định phải y hệt. | 6 |
 | Q9 | **`lake.s`**: mặt nạ ≈ 8 × 7 (~40 ô, siêu ellip cùng `p` 2,4), hai chỗ tắm ở mũi bắc. **`mountain.s`**: một đỉnh (`h` 64, `R` 3,6), mặt nạ ≈ 7 × 7 gồm bóng sau đỉnh tới mép mặt nạ, **không** thác riêng, không vũng. Vẽ bằng chính các hàm vẽ thủ tục hôm nay (`drawWater`, `drawMountain`), không tranh tay. | Spec 12.10: "hình mới, vẽ ở GĐ4b", không nói cỡ. Khoảng 0,3 diện tích bản lớn; trên `s` vẫn còn chỗ cho văn phòng. | 7 |
-| Q10 | **Tuỳ chọn hồ** `o: { ducks, fish, weed, lotus }`, thiếu = bật (mặc định không ghi `o`). Bốn công tắc trong bảng thuộc tính khi chọn một hồ, mỗi lần bấm một lệnh. Sen nằm trong ảnh nền (đổi `o.lotus` vẽ lại ảnh nền một lần); vịt, cá, bèo bỏ qua ở lượt sinh hoạt. | R§2; spec 2 đã có trường `o`. | 6 |
+| Q10 | **Tuỳ chọn hồ** `o: { ducks, fish, weed, lotus }`, thiếu = bật (mặc định không ghi `o`). Bốn công tắc trong bảng thuộc tính khi chọn một hồ, mỗi lần bấm một lệnh. Sen nằm trong ảnh nền (đổi `o.lotus` vẽ lại ảnh nền một lần); vịt, cá, bèo bỏ qua ở lượt sinh hoạt. *(Task 10:)* khoá
+ảnh nền là `rev.art` (`landKey(…, art)`: `o` của hồ chỉ còn `lotus`), nên vịt, cá, bèo đổi 0 lần vẽ ảnh nền; `rev.land`
+giữ nguyên. | R§2; spec 2 đã có trường `o`. | 6 |
 | Q11 | **"Xoá trắng" và đổi cỡ xoá sạch**: không hồ, núi, thác, đình, ghế câu (US-L6). "Về mặc định" (mọi cỡ) trả đảo hôm nay. Chữ hộp xác nhận đổi ở 7 bảng. | US-L6; spec 12.15 chỉ giữ chúng "cho tới GĐ4b". | 3, 4 |
-| Q12 | Tài liệu `s`/`l` đã lưu ở GĐ4a (cảnh lớn tại chỗ `SHIFT`): **không nâng cấp** — món ở nguyên toạ độ, nay là món thường. Ô núi ở đó thành mặt nạ + bóng thay cho "mọi ô sau dãy tới bờ" của `sizedLand`; ảnh `s`/`l` có thể khác vài điểm ảnh ở chân núi (không phải mặc định: xem bằng mắt, ghi nền mới). `LayoutShrink` giữ vị trí Task 12 thành hằng số đóng băng (không đọc `SHIFT` nữa). *(Task 3, sau review:)* hồ `lake.l` của tài liệu `s`/`l` GĐ4a nằm đúng `AT` mà chưa có `s` được `LayoutShrink.seed` ghi `s: [28, 17]` (theo chỗ, một lần, không đổi phiên bản), nên sen, bèo, làn vịt y hệt GĐ4a. Món nằm trên bóng núi mới (trên `s`: `10..12,-10`) **phải dời**: `check()` từ chối `fit.shadow` của núi, `args.with` nêu tên từng món (bảng trạng thái chọn chúng, lớp phủ đánh dấu); tài liệu trước Task 12 thì `LayoutShrink.fix` bỏ luôn món nằm trên bóng như món ngoài đất. | Không vứt công người dùng, không cần bước nâng cấp. Ràng buộc từng bit chỉ cho mặc định cỡ vừa. | 3 |
+| Q12 | Tài liệu `s`/`l` đã lưu ở GĐ4a (cảnh lớn tại chỗ `SHIFT`): **không nâng cấp** — món ở nguyên toạ độ, nay là món thường. Ô núi ở đó thành mặt nạ + bóng thay cho "mọi ô sau dãy tới bờ" của `sizedLand`; ảnh `s`/`l` có thể khác vài điểm ảnh ở chân núi (không phải mặc định: xem bằng mắt, ghi nền mới). `LayoutShrink` giữ vị trí Task 12 thành hằng số đóng băng (không đọc `SHIFT` nữa). *(Task 3, sau review:)* hồ `lake.l` của tài liệu `s`/`l` GĐ4a nằm đúng `AT` mà chưa có `s` được `LayoutShrink.seed` ghi `s: [28, 17]` (theo chỗ, một lần, không đổi phiên bản), nên sen, bèo, làn vịt y hệt GĐ4a. Món nằm trên bóng núi mới (trên `s`: `10..12,-10`) **phải dời**: `check()` từ chối `fit.shadow` của núi, `args.with` nêu tên từng món (bảng trạng thái chọn chúng, lớp phủ đánh dấu); tài liệu trước Task 12 thì `LayoutShrink.fix` bỏ luôn món nằm trên bóng như món ngoài đất. *(Task 4, sau review:)* hạt giống `s` chỉ cho đời
+sống hồ; khung của các hash vẽ (đá viền, lá sen, đá bước) lệch thêm `a` mà `LayoutShrink.seed` ghi cùng `s` (`a = AT −
+[28, 17]`), nên hồ GĐ4a giữ đúng điểm ảnh của GĐ4a; dời hồ thì `s`, `a` đi theo, hình không đổi. | Không vứt công người dùng, không cần bước nâng cấp. Ràng buộc từng bit chỉ cho mặc định cỡ vừa. | 3 |
 | Q13 | Bóng núi bỏ khỏi bãi cỏ của **người**. *(Sửa ở Task 3.)* Cả hai ô bóng trên đất của mặc định đều thuộc bãi cỏ hôm nay: `6,-16` người đi (`LAWN_WALK`, `PERSON`), `7,-13` có trong `LAWN_WALK_ALL` (bãi chó cắt từ đó) rồi bị vòng gấu (`BuildGrid.keep`) lấy khỏi bãi người. Con dấu `mountain.l` ghi **cả hai** là ngoại lệ đi được (`walkable` `[[11, 0], [12, 3]]`, có chú thích); chỉ `6,-16` thì `scene-default.json` lệch (`LAWN_WALK_ALL` mất `7,-13`). **Không** ghi lại fixture. | Mặc định từng bit (PO). Một ô sau sườn trái của đỉnh chính, lệch hình không đáng kể. | 3 |
-| Q14 | Tab kho mới **"Hồ & núi"** (`build.group.scenery`): `lake.l`, `lake.s`, `mountain.l`, `mountain.s`, thác, đình, ghế câu, mỗi thẻ có dòng chú thích (`build.place.*`). | Bảng Xây một bảng bên phải (PO); nhóm theo việc người dùng làm. | 4, 7 |
-| Q15 | G11: nút Xây dựng giữ chỗ dưới phải; thêm **gợi ý một lần** ("Tự xây đảo của bạn") cạnh nút cho tới lần đầu vào chế độ xây (`localStorage`, bọc `try/catch`; hình nền không bao giờ hiện). | Ít thay đổi giao diện nhất; R§5 nói thanh trên, nhưng 15b đã dời nút (PO đã thấy). | 10 |
+| Q14 | Tab kho mới **"Hồ & núi"** (`build.group.scenery`): `lake.l`, `lake.s`, `mountain.l`, `mountain.s`, thác, đình, ghế câu, mỗi thẻ có dòng chú thích (`build.place.*`). *(Task 8, 10:)* bộ đếm Hồ/Núi/Thác chỉ hiện ở tab này (tab khác: Tất
+cả, Bàn, Cây, Đèn); thứ tự thẻ đúng như trên (`SCENERY_ORDER`). Tên `mountain.s` ("Small peak", es "Montañita") chờ PO. | Bảng Xây một bảng bên phải (PO); nhóm theo việc người dùng làm. | 4, 7 |
+| Q15 | G11: nút Xây dựng giữ chỗ dưới phải; thêm **gợi ý một lần** ("Tự xây đảo của bạn") cạnh nút cho tới lần đầu vào chế độ xây (`localStorage`, bọc `try/catch`; hình nền không bao giờ hiện). *(Task 11:)* gợi ý
+không chặn chuột hay chạm nào (`pointer-events: none`): đảo dưới nó bấm được như thường; chỉ nút × của nó nhận bấm (nút
+thật, bàn phím tới được) và tắt gợi ý vĩnh viễn như khi vào chế độ xây; nút Xây dựng lấy gợi ý làm mô tả
+(`aria-describedby`). | Ít thay đổi giao diện nhất; R§5 nói thanh trên, nhưng 15b đã dời nút (PO đã thấy). | 10 |
 | Q16 | G6: đảo **thôi nhấp nhô** trong chế độ xây (`wrapTop` 0). Ngoài chế độ xây như cũ. | Ô dưới con trỏ đứng yên không đổi giữa bóng và lúc bấm. | 10 |
 | Q17 | Bàn giao GĐ4a dời sang GĐ5: G5 (khôi phục bản trước Xong: cần route mới + giao diện), G7 (lều tuyết mặc định ngoài mùa: sửa nào cũng đổi điểm ảnh của mặc định → PO quyết), G10 (đặt bằng bàn phím), US-20 (lật đồ nội thất), Task 9 M2 (iOS `gesturestart`), Task 9 M3 (`pointer: coarse` vs `any-pointer`: PO). | Không thuộc địa hình; giữ GĐ4b trong rủi ro đã nêu. | — |
 | Q18 | `occluded` chỉ thay vùng cấm **của núi**; `wallReach`, `backX1` của chó (tường) giữ nguyên. | Spec 11 muốn thay cả ba; phần tường không thuộc địa hình, đổi nó đổi đường chó trong mặc định. | 3 |
@@ -358,12 +371,14 @@ cảnh lớn = `SceneryGhost`; nét đứt của ô bóng núi khi đang đặt/
   dời-thử `lake`, `mountain` qua; 120 lần chuột nhúc nhích khi kéo hồ → 0 lần vẽ nước, 0 lần dựng, loang ≤ 120 lần và chỉ khi
   ô đổi; thẻ kho của bốn món cảnh có ≥ 200 điểm ảnh khác nền.
 - [ ] **Bước 2:** thử tay (cổng riêng, `HOME` tạm, trình duyệt tự động; chuột 1440 × 900 và chạm 1180 × 820): mặc định → dời
-  hồ và núi sang chỗ khác (xoá thác trước), Xong, tải lại, mở hình nền → đúng chỗ mới; Về mặc định, Xong → mặc định từng bit
-  (golden một cảnh). Ảnh chụp bảng. Commit `feat: move, place and remove the lake and the mountain; what stands on a lake goes
+  hồ và núi sang chỗ khác (xoá thác trước), Xong, tải lại, mở hình nền → đúng chỗ mới; Về mặc định, Xong → tài liệu đã lưu bằng `LayoutDefault.make({ events:
+  [] })` trừ `nextId` *(sửa sau review Task 4: tài liệu của chính người dùng không tự nhận món sự kiện, `own`, nên không thể
+  bằng golden mặc định từng bit; xem G7 ở GĐ5)*. Ảnh chụp bảng. Commit `feat: move, place and remove the lake and the mountain; what stands on a lake goes
   with it; a move's ghost floods too`.
 
-**Điều kiện xong 4b-A ("1 + 1 dời được", spec 12.10):** dời hồ và núi mặc định sang chỗ khác rồi Xong (lộ trình); mặc định
-op-log, golden, `scene-default.json` y hệt; tài liệu GĐ4a tải được; `blank` trần qua luật ở ba cỡ.
+**Điều kiện xong 4b-A ("1 + 1 dời được", spec 12.10):** dời hồ và núi mặc định sang chỗ khác rồi Xong (lộ trình; thác dời
+được từ Task 5, trước đó xoá thác hoặc dùng đảo lớn); "Về mặc định" rồi Xong lưu đúng `make({ events: [] })` trừ `nextId`;
+mặc định (`layout: null`) op-log, golden, `scene-default.json` y hệt; tài liệu GĐ4a tải được; `blank` trần qua luật ở ba cỡ.
 
 ---
 
@@ -502,7 +517,7 @@ nhánh vẽ trong bẫy cấp phát; D12: mọi định nghĩa đặt được, 
 `tools/README.md`, `CHANGELOG.md`, `README.md` (đoạn "Xây dựng": cảnh lớn), `docs/specs/2026-11-20-island-builder-design.md`
 (chỉ thêm dòng "đã quyết ở GĐ4b" cho 11 và 12.15 trỏ về Q1–Q11 — không viết lại spec), `web/i18n/*.js`
 
-- [ ] **Bước 1 — cổng hiệu năng** (ba lượt xen kẽ `43e22df` / đầu GĐ4b, cách đo của GĐ4a Task 11, Chrome có GPU):
+- [x] **Bước 1 — cổng hiệu năng** (ba lượt xen kẽ `43e22df` / đầu GĐ4b, cách đo của GĐ4a Task 11, Chrome có GPU):
   - Mặc định 3 cảnh (20/12 12:00, 20/12 21:00, 20/7 12:00, 16 agent): p50 ≤ +10%, lệnh canvas **không tăng**.
   - `heavy()`, `town()`, `town('s')`, `town('l')` (zoom nhà và zoom 1): như GĐ4a, không tệ hơn quá 10%.
   - `terrain('l')` (48 agent) ở zoom nhà **và** zoom 1, `terrain('s')`: p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh trang.
@@ -512,7 +527,7 @@ nhánh vẽ trong bẫy cấp phát; D12: mọi định nghĩa đặt được, 
   - Chế độ xây: kéo hồ 120 lần chuột nhúc nhích 0 lần dựng, 0 lần vẽ nước; lớp phủ 0 lệnh ngoài chế độ xây.
   - **M5 (D3):** một lần zoom bằng bánh xe rồi dừng trên `town('l')` và `terrain('l')`: thời gian khung dừng (vẽ lại ảnh nền +
     hình đã dán). > 100 ms → rải việc vẽ lại hình qua các khung (giữ ảnh `k` cũ tới khi từng món vẽ xong), commit riêng, đo lại.
-- [ ] **Bước 2 — hình ảnh:** `node tools/golden.mjs --check <base-gd4a>` 12/12 **bằng từng bit** (không `--tolerance`, không
+- [x] **Bước 2 — hình ảnh:** `node tools/golden.mjs --check <base-gd4a>` 12/12 **bằng từng bit** (không `--tolerance`, không
   `--ruled`); ghi ảnh vàng của `blank('s')`, `blank('l')` (trần), `town('l')`, `terrain('s')`, `terrain('l')` (6 cảnh, `--eval`)
   làm nền cho GĐ5, xem bằng mắt (hồ giữa đảo đọc được ở mọi phía, không gì đứng trong bóng núi, thác chỉ ở mép), ghi đường dẫn vào
   README.
@@ -520,6 +535,10 @@ nhánh vẽ trong bẫy cấp phát; D12: mọi định nghĩa đặt được, 
   tests/*.test.mjs` hai lần; `npx --yes prettier@3.3.3 --check` trên mọi file `web/` đã đổi của nhánh; CHANGELOG, README. Review
   toàn nhánh (superpowers:requesting-code-review) + kiểm US-L1…US-L7 trên trình duyệt (chuột và chạm, `s/m/l`), một vòng sửa.
   Commit `docs: phase 4b's perf gate and golden results, the scenery in the changelog and the readme`.
+  *(Đã làm:)* đo hết, đạt hết (bảng ở `tools/README.md`): ảnh nền bốn hồ còn khoảng 1,3 lần `m` sau khi `paintWater` đọc
+  điểm ảnh tại chỗ (cùng điểm ảnh từng bit); M5 dưới 100 ms (xấu nhất 93 ms: `town('l')` từ zoom trên cùng về), nên không rải
+  việc vẽ lại hình. D11 tìm ra ba closure tạo context mỗi khung (đã sửa). Bước 3: i18n, hai lượt test, prettier,
+  CHANGELOG, README xong; còn review toàn nhánh (người điều phối chạy).
 
 **Khoá i18n mới:** `build.group.scenery`, `build.place.lake|mountain|falls|pavilion|fishing`, `build.lake.ducks|fish|weed|lotus`,
 `build.hint`, `catalog.scenery.lake.s`, `catalog.scenery.mountain.s`, `assets.item.island.lake-small|mountain-small`,
