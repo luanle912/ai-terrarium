@@ -604,6 +604,22 @@ không viết lại spec), `web/i18n/*.js`
 - Cổng đo (Task 15): mặc định p50 ≤ +10%, lệnh không tăng; `crowd-eval` p50 ≤ 9 ms, p95 ≤ 12 ms, ≤ 45.000 lệnh; `arrive-eval` p95
   ≤ 12 ms; dựng và kiểm như GĐ4b; mọi bẫy cấp phát 0.
 
+## PO review 24/11 (bản host 4317) — việc thêm trước Task 14
+
+PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14, mỗi việc test trước, golden không dung sai, review:
+
+- **R1 — sinh vật Giáng sinh kẹt chỗ cũ khi Build** (chim cánh cụt trên vách, yêu tinh ngoài mép, ông già Noel ngồi trên
+  sàn sau khi đổi sang đảo nhỏ trống): `EventCritters.sync` bỏ con nào có nhà không còn là nhà nơi chốn mới cho, `seePlaces`
+  đồng bộ ngay cả khi Build/tạm dừng. **Xong** (`aaba660`).
+- **R2 — tuyết đè lên sàn** (một dải tuyết mờ phủ một phần sàn, một hàng ụ tuyết trên cỏ chỗ không có gì): tìm gốc, sửa.
+- **R3 — bảng Xây trên màn lớn:** bảng to theo cỡ màn (nấc), camera tính đúng bề rộng bảng; tên công cụ hiện khi đủ chỗ;
+  bậc thang đặt cạnh sàn chưa nâng nói rõ "chọn sàn, bật Nền nâng"; dòng phím mũi tên trong hộp "?" theo con trỏ ô (Task 10).
+- **R4 — món theo ô:** rà mọi món trong kho (hình so với ô chiếm), món nào lệch giữa ô thì vẽ lại cho gọn 1 hoặc 2 ô; tủ
+  sách; chậu cây đôi tách thành từng cây 1 ô; bóng đồ treo tường bám đúng cạnh đang trỏ. Gửi PO bảng hình để duyệt.
+- **R5 — cỡ đảo "Rất nhỏ" = 50% số ô của Nhỏ:** đất, giới hạn món theo cỡ, bến, camera, chuyển tài liệu, nút cỡ, 7 bảng.
+- **PO quyết sau (không chặn):** người tuyết tự động mùa đông trên mọi đảo (giữ hay thành món); người đứng dồn quanh bến trên
+  đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
+
 ## Đẩy sang giai đoạn sau
 
 - **GĐ6 Hub + MCP:** brainstorm và thiết kế mới với PO trước mọi kế hoạch (sổ GĐ4a: không viết kế hoạch GĐ6 từ spec cũ). Các dòng
