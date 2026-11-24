@@ -1,6 +1,6 @@
 // How someone arrives on the island when their session starts (GĐ5 Q1): six ways in, each with a place, a scene length
-// and a weight that depends on the weather and the hour. The same shape as web/fate-logic.js (and, like it, pure: no DOM,
-// no canvas; the page and tests/arrive-logic.test.mjs both run this block, randomness comes in as `rand`).
+// and a weight that depends on the weather and the hour. The same shape as web/fate-logic.js (and, like it, pure:
+// no DOM, no canvas; the page and tests/arrive-logic.test.mjs both run this block, randomness comes in as `rand`).
 //
 // c (the conditions) is FateLogic.conditions(...): { wet, storm, windy, night, calm, ... }; calm (reduced motion) means
 // no scene at all, so the one way in is `walk`.
@@ -34,7 +34,7 @@ function weights(c, last, out = {}) {
 }
 
 const scratch = {};
-// One style. A fixed choice (a style's name) wins; 'random' goes by weight. Reduced motion is `walk` whatever is chosen.
+// One style. A fixed choice (a style's name) wins; 'random' goes by weight. Reduced motion is `walk` always.
 function pick(choice, c, rand, last) {
   if (c.calm) return 'walk';
   if (STYLES[choice]) return choice;

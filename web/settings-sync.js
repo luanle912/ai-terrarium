@@ -1,5 +1,6 @@
-// Sharing the Settings choices (the weather, the event, the season and how people arrive; previews stay this page's own) through the
-// local server (lib/page-settings.js; spec 2026-11-18 §5.8, D2b; tests/settings-sync.test.mjs). The choice belongs to
+// Sharing the Settings choices (the weather, the event, the season and how people arrive; previews stay this page's
+// own) through the local server (lib/page-settings.js; spec 2026-11-18 §5.8, D2b; tests/settings-sync.test.mjs).
+// The choice belongs to
 // the viewer, not to the data source: a page pushes it from Live, Simulation and "view as another person" alike
 // whenever it can reach the server, and every value carries when it was chosen (updatedAt, ms), so the newest wins
 // everywhere (EventLogic.adopt). A push that fails keeps the local choice, marked pending, and is sent again on the
