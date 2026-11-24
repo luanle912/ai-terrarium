@@ -210,6 +210,14 @@ const cellSet = (list, x, y) => {
   return out;
 };
 
+// a lake's switches as booleans: each on unless false (as the island image's key reads them, web/layout-build.js
+// landKey; the schema takes booleans only, the fix wave's M5)
+const optionsOf = o => ({
+  ducks: o.ducks !== false,
+  fish: o.fish !== false,
+  weed: o.weed !== false,
+  lotus: o.lotus !== false,
+});
 // the last lakes asked, by everything they are made from
 const LAKES = new Map(),
   KEEP = 16;
@@ -221,7 +229,7 @@ function lakeAt(p, { pavilion = null, falls = null, chair = null, seed = null } 
     ch = itemOf(chair),
     fl = (Array.isArray(falls) ? falls : falls ? [falls] : []).map(itemOf),
     s = seed || it.s || [it.x, it.y],
-    o = it.o ? { ...ON, ...it.o } : ON;
+    o = it.o ? optionsOf(it.o) : ON;
   const k =
     `${def.id}|${it.id}|${it.x},${it.y}|${s[0]},${s[1]}|${it.a ? it.a[0] + ',' + it.a[1] : ''}|` +
     `${pav ? pav.id + ':' + pav.x + ',' + pav.y : '-'}|` +

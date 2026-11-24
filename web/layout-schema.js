@@ -44,8 +44,9 @@
 //            x, y (+ nudge) and on + slot stands at x, y (+ nudge).
 //            and what it may say besides:
 //              f 0|1 flipped; c [colour index per axis]; s [x, y] the shape tile (spec §3.3); o {} options (a
-//              lake's { ducks, fish, weed, lotus }, each false to switch it off, one left out on: GĐ4b Q10,
-//              LayoutOps.setItem; the default writes none);
+//              lake's { ducks, fish, weed, lotus }, each a boolean, false to switch it off, one left out on: GĐ4b
+//              Q10, LayoutOps.setItem; the default writes none on its lake; a floor mark's (floor.aisle,
+//              floor.word) own fields; no other item has o: the fix wave, M5);
 //              slot which of its support's slots; nudge [fx, fy] today's offset off the anchor, each |f| < 1 (only
 //              the default writes it; the editor drops it on the first move); hide true: placed but not drawn and
 //              occupying nothing (no mask; its spots still offered: the default's fishing chair, whose spot is
@@ -73,6 +74,11 @@ const { CELL, RUN, TRAIL } = LIMITS;
 const DESK = /^desk(\.|$)/;
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+// a lake's options (web/layout-ops.js LAKE_O): only these keys, each a boolean
+const LAKE = /^scenery\.lake\./;
+const LAKE_O = Object.freeze(['ducks', 'fish', 'weed', 'lotus']);
+const O_DEFS = new Set(['floor.aisle', 'floor.word']);
+const lakeOptions = v => isObj(v) && Object.keys(v).every(k => LAKE_O.includes(k) && typeof v[k] === 'boolean');
 const isInt = v => Number.isInteger(v);
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isStr = v => typeof v === 'string' && v !== '';
@@ -174,7 +180,14 @@ function item(c, e, p) {
   // a: a lake's art offset (GĐ4b Task 4: a GĐ4a small or large island's lake, LayoutShrink.seed)
   c.opt(e, 'a', pair(cellIn), p, `is not a cell offset [x, y] within ±${CELL}`);
   if ('a' in e) c.want(e.d === 'scenery.lake.l', p + '.a', 'only a lake has an art offset');
-  c.opt(e, 'o', isObj, p, 'is not an object');
+  // o: a lake's four switches (GĐ4b Q10), each true or false, as LayoutOps.setItem writes them; a floor mark's own
+  // fields (an aisle's, a word's: their painters read them); no other item has any (the fix wave, M5)
+  if (typeof e.d === 'string' && LAKE.test(e.d))
+    c.opt(e, 'o', lakeOptions, p, `is not a lake's options: ${LAKE_O.join(', ')}, each true or false`);
+  else {
+    c.opt(e, 'o', isObj, p, 'is not an object');
+    if ('o' in e) c.want(O_DEFS.has(e.d), p + '.o', 'only a lake or a floor mark has options');
+  }
   c.opt(e, 'on', v => Array.isArray(v) && v.length >= 1 && v.every(isStr), p, 'is not a list of ids');
   c.opt(e, 'slot', v => isInt(v) && v >= 0, p, 'is not a slot number');
   c.opt(

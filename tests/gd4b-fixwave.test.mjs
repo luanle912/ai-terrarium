@@ -12,6 +12,8 @@
 //     and check() alike (fit.shadow, args.landing), with words that say so
 //   - M4: a lake put down is given its shape tile s (where it is put), so the migration's seed (LayoutShrink.seed,
 //     keyed on GĐ4a's place) never takes it for a GĐ4a lake on reload; its picture is the same either way
+//   - M5: the schema takes a lake's options o only on a lake, its keys the four switches, each true or false; the
+//     island's image key and the drawing read them the same way (a switch is off only when false)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -218,4 +220,28 @@ test('M4: a lake put down at GĐ4a\'s place on a small or large island keeps its
   assert.equal(m.doc.items.find(q => q.id === m.id).s, undefined)
   const t = add(LayoutDefault.blank('l'), 'tree', 14, 10)
   assert.equal(t.doc.items.find(q => q.id === t.id).s, undefined)
+})
+
+test('M5: o only on a lake, its keys the four switches, each a boolean; the art key and the drawing agree', () => {
+  const { LayoutSchema } = loadWeb('layout-schema')
+  const d = LayoutDefault.make()
+  const with_ = (id, o) => ({ ...d, items: d.items.map(it => (it.id === id ? { ...it, o } : it)) })
+  assert.equal(LayoutSchema.clean(with_('lake', { lotus: false })).ok, true)
+  assert.equal(LayoutSchema.clean(with_('lake', { ducks: true, fish: false, weed: false, lotus: true })).ok, true)
+  assert.equal(LayoutSchema.clean(with_('lake', {})).ok, true)
+  for (const bad of [{ lotus: 0 }, { ducks: 'no' }, { junk: { a: 1 } }, { lotus: null }, [false], 'x'])
+    assert.equal(LayoutSchema.clean(with_('lake', bad)).ok, false, JSON.stringify(bad))
+  assert.equal(LayoutSchema.clean(with_('desk.0', { x: 1 })).ok, false, 'a desk has no options')
+  assert.equal(LayoutSchema.clean(with_('desk.0', { lotus: false })).ok, false)
+  assert.equal(LayoutSchema.clean(with_('mountain', { lotus: false })).ok, false)
+  const small = LayoutOps.addItem(LayoutDefault.blank('l'), { d: 'scenery.lake.s', x: 14, y: 10 })
+  const sm = { ...small.doc, items: small.doc.items.map(it => ({ ...it, o: { weed: false } })) }
+  assert.equal(LayoutSchema.clean(sm).ok, true, 'the small lake too')
+  // the drawing reads a switch as off only when it is false, as the island image's key does (layout-build landKey)
+  const { SceneryStamp } = loadWeb('scenery-stamp')
+  const def = { id: 'scenery.lake.l' }, it = d.items.find(q => q.id === 'lake')
+  const lake = o => SceneryStamp.lakeAt({ it: { ...it, o }, def })
+  assert.deepEqual(lake({ lotus: 0, ducks: 'no' }).o, { ducks: true, fish: true, weed: true, lotus: true })
+  assert.ok(lake({ lotus: 0 }).lotus.length > 0, 'not false: the lotus drawn')
+  assert.equal(lake({ lotus: false }).lotus.length, 0)
 })
