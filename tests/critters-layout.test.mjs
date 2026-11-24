@@ -1,6 +1,7 @@
 // The animals by kind and count (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 17; web/office-critters-sync.js,
 // LayoutBuild's built.critters): as many dogs as the document asks for, each keeping its kennel by the kennel's item
-// id; dogs without a kennel sleep at the den; bears only with an igloo (B5: no stand-in place); birds off: no flock.
+// id; dogs without a kennel sleep at the den, all one pack (GĐ5 Q8; tests/critters-one-pack.test.mjs); bears only with
+// an igloo (B5: no stand-in place); birds off: no flock.
 // A host as the page has it (the office's methods over a fake), each layout adopted as the page adopts one.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -129,6 +130,10 @@ test('kennel.0 removed: the husky and the dalmatian keep theirs by id, the corgi
   const by = id => h.dogs.find(d => d.id === id)
   assert.deepEqual([0, 1, 2].map(i => by(i).homeId), [null, 'kennel.1', 'kennel.2'])
   assert.deepEqual([0, 1, 2].map(i => by(i).house), [-1, 0, 1], 'their index in DOG_HOUSES')
+  // one pack (GĐ5 Q8, was two): the two with a kennel by it in the one world, the corgi with none there
+  assert.equal(h.dogWorld.houses[0], undefined)
+  assert.deepEqual([h.dogWorld.houses[1], h.dogWorld.houses[2]], [S.DOG_HOUSES[0], S.DOG_HOUSES[1]])
+  assert.equal(h.dogWorldOut, undefined, 'no world of its own for the dogs without a kennel')
   run(h, 240, 23)
   assert.equal(by(1).act, 'inside')
   assert.equal(by(2).act, 'inside')

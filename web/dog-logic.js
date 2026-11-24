@@ -4,7 +4,7 @@
 // web/dog-places.js, re-exported here under the names it always had.
 import { DogPlaces } from './dog-places.js';
 
-const { roamCells, path, drinkSpots, denCells, besideCell } = DogPlaces;
+const { roamCells, path, drinkSpots, denCells, besideCell, hypot } = DogPlaces;
 const BREEDS = ['corgi', 'husky', 'dalmatian'];
 const key = (x, y) => x + ',' + y,
   fl = Math.floor;
@@ -18,7 +18,7 @@ const isNight = h => h >= 22 || h < 6;
 // night while still looking lit by the same moon.
 const nightMix = df => (1 - df) * 0.3;
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a, b) => hypot(a.x - b.x, a.y - b.y);
 // Facing on screen: +1 = right. Screen x grows with x−y, so that is what decides left or right.
 const faceToward = (d, tx, ty) => (tx - ty - (d.x - d.y) < 0 ? -1 : 1);
 const tileOf = d => [fl(d.x), fl(d.y)];
@@ -196,14 +196,38 @@ function next(d, dogs, w) {
 // A person out on the lawn (bathing in the pond, walking past) gets one dog trotting over to sit by them, wagging.
 const GREET_AGAIN = 90;
 // Dogs keep away from the smoke: nobody greets a person smoking or heading to the smoking corner (act 'smoke').
-const greetable = w => (w.agents || []).filter(a => a.act !== 'smoke');
+// (These run every frame: plain loops, nothing allocated. The nearest dog is the first of the nearest, as a stable
+// sort's first was.)
+const greetable = a => a.act !== 'smoke';
+// the person `id` the dogs may greet, or null (gone, or off to smoke)
+function greetee(w, id) {
+  const list = w.agents;
+  if (list) for (let i = 0; i < list.length; i++) if (list[i].id === id && greetable(list[i])) return list[i];
+  return null;
+}
+// a dog already with this person, or one that greeted them a moment ago
+function greeted(dogs, a, w) {
+  for (let i = 0; i < dogs.length; i++) {
+    const d = dogs[i];
+    if (d.greet === a.id && (d.act === 'greet' || d.act === 'sit' || d.act === 'company')) return true;
+  }
+  for (let i = 0; i < dogs.length; i++) if (dogs[i].greeted && dogs[i].greeted[a.id] > w.now - GREET_AGAIN) return true;
+  return false;
+}
 function greet(dogs, w) {
-  for (const a of greetable(w)) {
-    if (dogs.some(d => d.greet === a.id && (d.act === 'greet' || d.act === 'sit' || d.act === 'company'))) continue;
-    if (dogs.some(d => (d.greeted || {})[a.id] > w.now - GREET_AGAIN)) continue;
-    const cand = dogs
-      .filter(d => isFree(d) || (d.act === 'rest' && !d.path.length))
-      .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
+  const list = w.agents;
+  if (!list) return;
+  for (let j = 0; j < list.length; j++) {
+    const a = list[j];
+    if (!greetable(a) || greeted(dogs, a, w)) continue;
+    let cand = null,
+      cd = Infinity;
+    for (let i = 0; i < dogs.length; i++) {
+      const d = dogs[i];
+      if (!(isFree(d) || (d.act === 'rest' && !d.path.length))) continue;
+      const dd = hypot(d.x - a.x, d.y - a.y);
+      if (dd < cd) (cd = dd), (cand = d);
+    }
     if (!cand) continue;
     cand.greeted = cand.greeted || {};
     cand.greeted[a.id] = w.now;
@@ -217,20 +241,33 @@ function greet(dogs, w) {
 // Someone sitting on the bench at the rest corner (act 'bench', arrived: `at`) gets one dog lying on the cell beside it
 // (w.rest) for as long as they sit, used like the den: it stays there into the night. A free or resting dog comes, or
 // the one already greeting them.
-const benchSitter = w => (w.agents || []).find(a => a.act === 'bench' && a.at);
+function benchSitter(w) {
+  const list = w.agents;
+  if (list) for (let i = 0; i < list.length; i++) if (list[i].act === 'bench' && list[i].at) return list[i];
+  return undefined;
+}
 function company(dogs, w) {
   const a = w.rest && benchSitter(w);
-  if (!a || dogs.some(d => d.act === 'company')) return;
-  const [rx, ry] = w.rest,
-    cand = dogs
-      .filter(
-        d =>
-          !(d.noCompany > w.now) &&
-          (isFree(d) ||
-            (d.act === 'rest' && !d.path.length) ||
-            ((d.act === 'greet' || d.act === 'sit') && d.greet === a.id)),
+  if (!a) return;
+  for (let i = 0; i < dogs.length; i++) if (dogs[i].act === 'company') return;
+  const rx = w.rest[0],
+    ry = w.rest[1];
+  let cand = null,
+    cd = Infinity;
+  for (let i = 0; i < dogs.length; i++) {
+    const d = dogs[i];
+    if (d.noCompany > w.now) continue;
+    if (
+      !(
+        isFree(d) ||
+        (d.act === 'rest' && !d.path.length) ||
+        ((d.act === 'greet' || d.act === 'sit') && d.greet === a.id)
       )
-      .sort((p, q) => Math.hypot(p.x - rx, p.y - ry) - Math.hypot(q.x - rx, q.y - ry))[0];
+    )
+      continue;
+    const dd = hypot(d.x - rx, d.y - ry);
+    if (dd < cd) (cd = dd), (cand = d);
+  }
   if (!cand) return;
   Object.assign(cand, { act: 'company', greet: a.id, partner: null, lead: false, wag: false, until: Infinity });
   // a dog that cannot get there is left out for a while, so the path search is not retried every step
@@ -266,10 +303,12 @@ function greetSpot(d, a, w) {
 function move(d, w, dt) {
   let step = (d.speed || 0) * dt;
   while (step > 0 && d.path.length) {
-    const [tx, ty] = d.path[0],
+    const p = d.path[0],
+      tx = p[0],
+      ty = p[1],
       dx = tx - d.x,
       dy = ty - d.y,
-      len = Math.hypot(dx, dy);
+      len = hypot(dx, dy);
     if (len > 0.001 && Math.abs(dx - dy) > 0.001) d.face = dx - dy < 0 ? -1 : 1;
     if (len <= step) {
       d.x = tx;
@@ -388,7 +427,7 @@ function tick(d, dogs, w) {
       }
       break;
     case 'greet': {
-      const a = greetable(w).find(o => o.id === d.greet);
+      const a = greetee(w, d.greet);
       if (!a || done) {
         d.greet = null;
         idle(d, w, 1);
@@ -409,7 +448,7 @@ function tick(d, dogs, w) {
       break;
     }
     case 'sit': {
-      const a = greetable(w).find(o => o.id === d.greet);
+      const a = greetee(w, d.greet);
       if (a) d.face = faceToward(d, a.x, a.y);
       if (!a || done) {
         d.greet = null;
@@ -446,6 +485,26 @@ function create(w) {
       speed: 0,
       face: id === 1 ? -1 : 1,
       wag: false,
+      // every field a dog takes on later, there from the start (undefined, as if absent): the dog keeps one shape,
+      // and a first game or greeting does not grow it while the frames run
+      partner: undefined,
+      lead: undefined,
+      rounds: undefined,
+      roundEnd: undefined,
+      repath: undefined,
+      playing: undefined,
+      laps: undefined,
+      spot: undefined,
+      greet: undefined,
+      greeted: undefined,
+      seat: undefined,
+      since: undefined,
+      noCompany: undefined,
+      nap: undefined,
+      house: undefined,
+      homeId: undefined,
+      fade: undefined,
+      fadeTo: undefined,
     };
   });
 }
@@ -454,40 +513,57 @@ const SHELTER = new Set(['home', 'inside']);
 function shelter(d, w, night) {
   if (SHELTER.has(d.act) || (night && d.act === 'company')) return;
   const h = w.houses[d.id];
+  if (!night) release(d, w);
   Object.assign(d, { partner: null, lead: false, greet: null, wag: false, playing: false, act: 'home' });
   const at = h.front || [h.door[0] + 0.5, h.door[1] + 0.5];
   if (goTo(d, w, h.door, (night ? STROLL : RUN * 0.75) * LEGS[d.breed])) d.path.push([...at]);
   else Object.assign(d, { act: 'inside', path: [], x: at[0], y: at[1] });
 }
+// A game with a dog that stays out (it has no kennel) ends for that one too when d goes in out of the rain.
+function release(d, w) {
+  const p = d.partner;
+  if (p && p.partner === d && !w.houses[p.id]) idle(p, w, 1, true);
+}
+// Everyone without a kennel heads for their own cell of the den at night; games and greetings simply stop.
+function toDen(d, dogs, w) {
+  const c = (w.den || [])[d.id != null ? d.id : dogs.indexOf(d)];
+  Object.assign(d, { partner: null, lead: false, greet: null, wag: false, act: 'den' });
+  if (!c || !goTo(d, w, c, STROLL * LEGS[d.breed])) {
+    d.act = 'sleep';
+    d.path = [];
+  } else {
+    // Curl up a little toward the middle of the den so the three sleep in a huddle, each still in its own cell.
+    const mx = w.den.reduce((s, o) => s + o[0] + 0.5, 0) / w.den.length,
+      my = w.den.reduce((s, o) => s + o[1] + 0.5, 0) / w.den.length,
+      end = d.path[d.path.length - 1];
+    end[0] += Math.max(-0.3, Math.min(0.3, mx - end[0]));
+    end[1] += Math.max(-0.3, Math.min(0.3, my - end[1]));
+  }
+}
+const NO_HOUSES = Object.freeze([]);
+// One frame of the whole pack (GĐ5 Q8: one pack, kennel or not): each dog by its own kennel, w.houses[d.id] (in at
+// night and in the rain), or without one by the den (at night only); they play, greet and keep the bench sitter
+// company all together. Nothing is allocated unless a dog takes a new decision.
 function step(dogs, w, dt) {
   const night = isNight(w.hour),
-    housed = !!(w.houses && w.houses.length >= dogs.length), // without houses: the den, out in the open
-    away = night || (housed && !!w.wet);
-  for (const d of dogs) {
-    if (housed) {
-      if (away) shelter(d, w, night), (d.nap = night);
+    houses = w.houses || NO_HOUSES,
+    wet = !!w.wet;
+  let housed = 0;
+  for (let i = 0; i < dogs.length; i++) {
+    const d = dogs[i];
+    if (houses[d.id]) {
+      housed++;
+      if (night || wet) shelter(d, w, night), (d.nap = night);
       else if (SHELTER.has(d.act) || d.act === 'sleep') idle(d, w, 1 + w.rand() * 3, true);
-    } else if (night && d.act !== 'sleep' && d.act !== 'den' && d.act !== 'company') {
-      // Everyone heads for their own cell of the den; games and greetings simply stop.
-      const c = (w.den || [])[d.id != null ? d.id : dogs.indexOf(d)];
-      Object.assign(d, { partner: null, lead: false, greet: null, wag: false, act: 'den' });
-      if (!c || !goTo(d, w, c, STROLL * LEGS[d.breed])) {
-        d.act = 'sleep';
-        d.path = [];
-      } else {
-        // Curl up a little toward the middle of the den so the three sleep in a huddle, each still in its own cell.
-        const mx = w.den.reduce((s, o) => s + o[0] + 0.5, 0) / w.den.length,
-          my = w.den.reduce((s, o) => s + o[1] + 0.5, 0) / w.den.length,
-          end = d.path[d.path.length - 1];
-        end[0] += Math.max(-0.3, Math.min(0.3, mx - end[0]));
-        end[1] += Math.max(-0.3, Math.min(0.3, my - end[1]));
-      }
-    } else if (!night && (d.act === 'sleep' || d.act === 'den')) idle(d, w, 1 + w.rand() * 3, true);
+    } else if (night && d.act !== 'sleep' && d.act !== 'den' && d.act !== 'company') toDen(d, dogs, w);
+    else if (!night && (d.act === 'sleep' || d.act === 'den')) idle(d, w, 1 + w.rand() * 3, true);
   }
   company(dogs, w);
-  if (!away) greet(dogs, w);
-  for (const d of dogs) {
-    const had = d.path.length > 0;
+  // (in the rain the dogs with a kennel are in it; while some have none, those still greet)
+  if (!night && !(wet && housed === dogs.length)) greet(dogs, w);
+  for (let i = 0; i < dogs.length; i++) {
+    const d = dogs[i],
+      had = d.path.length > 0;
     move(d, w, dt);
     if (had && !d.path.length) arrive(d, dogs, w);
     tick(d, dogs, w);
@@ -551,6 +627,7 @@ export const DogLogic = {
   nightMix,
   roamCells,
   path,
+  hypot,
   drinkSpots,
   denCells,
   besideCell,

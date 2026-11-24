@@ -141,4 +141,18 @@ function besideCell(roam, at, clear = new Set(), people = []) {
   return out.sort((p, q) => q[0] + q[1] - (p[0] + p[1]) || Math.abs(p[0] - at[0]) - Math.abs(q[0] - at[0]))[0] || null;
 }
 
-export const DogPlaces = { hidden, roamCells, path, drinkSpots, denCells, besideCell };
+// Math.hypot(x, y) to the bit, as V8 works it out (the larger one scaled to 1, the root of the sum of squares, scaled
+// back), without the array the engine's own makes on every call: for the steps that run every frame.
+function hypot(x, y) {
+  const a = Math.abs(x),
+    b = Math.abs(y);
+  if (a === Infinity || b === Infinity) return Infinity;
+  if (a !== a || b !== b) return NaN;
+  const max = a > b ? a : b;
+  if (max === 0) return 0;
+  const p = a / max,
+    q = b / max;
+  return Math.sqrt(p * p + q * q) * max;
+}
+
+export const DogPlaces = { hidden, roamCells, path, drinkSpots, denCells, besideCell, hypot };

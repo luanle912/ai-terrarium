@@ -89,17 +89,15 @@ mixin(
   ClaudeOffice,
   class {
     // The dogs' and the critters' worlds hold a copy of the scene's places (DOG_PLACES, CRITTER_PLACES, spread in when
-    // each was made): copied again once the scene is a new one (web/office-scene.js adopt). Called first by stepDogs
-    // and stepCritters. The dogs and the bears then follow the scene's animals, kennels and lawn (syncCritters,
-    // web/office-critters-sync.js); the critters stay where they are.
+    // each was made): copied again once the scene is a new one (web/office-scene.js adopt). Only through critterScene
+    // (web/office-critters-sync.js), which then has the dogs and the bears follow the scene's animals, kennels and
+    // lawn; the critters stay where they are. It calls nothing back.
     seePlaces() {
       const of = currentScene();
       if (this.placesOf === of) return;
       this.placesOf = of;
       Object.assign(this.dogWorld, DOG_PLACES);
       if (this.critterWorld) Object.assign(this.critterWorld, CRITTER_PLACES);
-      if (this.syncCritters) this.syncCritters();
-      this.dogGround(); // while the bears are out, the dogs keep to the winter lawn (stepBears)
     }
     // The dogs' lawn, their walk list and drinking spots: the winter ones while the bears are out.
     dogGround() {
@@ -123,15 +121,16 @@ mixin(
       w.night = DogLogic.isNight(this.dogWorld.hour);
       w.calm = !!(this.env && this.env.reduced);
       PolarBears.step(this.bears, BEARS, w, dt);
+      if (this.bearFades > 0) this.stepBearFades(dt);
       this.dogGround();
-      if (w.bears) for (const d of this.dogs) this.dogOut(d);
+      if (w.bears) for (let i = 0; i < this.dogs.length; i++) this.dogOut(this.dogs[i]);
     }
     // A dog that stands in the ring round the bears (it was there when winter came, or the page opened with it there)
     // walks out to the nearest lawn outside it, over the whole lawn since its own ground no longer reaches it.
     dogOut(d) {
       const x = Math.floor(d.x),
         y = Math.floor(d.y);
-      if (d.path.length || !BEARS.keep.has(x + ',' + y) || d.act === 'home' || d.act === 'inside') return;
+      if (d.path.length || !PolarBears.kept(BEARS, x, y) || d.act === 'home' || d.act === 'inside') return;
       let best = null,
         bd = Infinity;
       for (const c of DOG_PLACES_WINTER.roamList) {
@@ -163,8 +162,11 @@ mixin(
     }
     drawBear(G, b, dfB) {
       const p = PolarBears.pose(b, G.t),
-        img = this.critterSprite(b.kind, p.frame, dfB, false, p.flip);
+        img = this.critterSprite(b.kind, p.frame, dfB, false, p.flip),
+        fade = b.fade !== undefined; // coming or going (web/office-critters-sync.js)
+      if (fade) G.ctx.globalAlpha = b.fade;
       G.ctx.drawImage(img, Math.round(OX + (b.x - b.y) * TW) - img.ax, Math.round(OY + (b.x + b.y) * TH) - img.fh);
+      if (fade) G.ctx.globalAlpha = 1;
     }
     // (ig: the igloo's cell, the scene's own unless given: the catalogue's painter's, below)
     drawIgloo(G, dfB, ig = BEARS.igloo) {

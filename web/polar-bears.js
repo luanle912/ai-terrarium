@@ -7,6 +7,8 @@
 //
 // w = { bears, night, calm, now, rand }: the look has them (its extra 'bear', winter's); it is night; the viewer
 // asked for reduced motion (they stand still); seconds (step moves it on) and the dice.
+// A bear coming or going fades like a dog (b.fade 0..1 toward b.fadeTo, web/office-critters-sync.js): one fading out
+// stands still where it is.
 import { DogLogic } from './dog-logic.js';
 
 const key = (x, y) => x + ',' + y,
@@ -68,10 +70,12 @@ function goTo(b, L, tile, speed) {
 function move(b, dt) {
   let step = b.speed * dt;
   while (step > 0 && b.path.length) {
-    const [tx, ty] = b.path[0],
+    const p = b.path[0],
+      tx = p[0],
+      ty = p[1],
       dx = tx - b.x,
       dy = ty - b.y,
-      len = Math.hypot(dx, dy);
+      len = DogLogic.hypot(dx, dy);
     if (len > 0.001 && Math.abs(dx - dy) > 0.001) b.face = dx - dy < 0 ? -1 : 1;
     if (len <= step) {
       b.x = tx;
@@ -84,6 +88,14 @@ function move(b, dt) {
       step = 0;
     }
   }
+}
+// Whether (x, y) is in the ring kept clear (L.keep), worked out from the igloo as layout() does: no key string made.
+function kept(L, x, y) {
+  const ig = L.igloo;
+  if (!ig) return false;
+  const dx = x - ig.x,
+    dy = y - ig.y;
+  return Math.hypot(x + 0.5 - (ig.x + 1), y + 0.5 - (ig.y + 1)) <= KEEP_R || (dx >= 0 && dx < 2 && dy >= 0 && dy < 2);
 }
 // The zone cell nearest a point, that is not `not`.
 function nearest(L, x, y, not) {
@@ -121,7 +133,7 @@ function cub(c, m, L, w, dt) {
     c.face = -1;
     return;
   }
-  const d = Math.hypot(m.x - c.x, m.y - c.y);
+  const d = DogLogic.hypot(m.x - c.x, m.y - c.y);
   if (d > NEAR) {
     // to the cell beside her, on the side it is coming from
     const tile = nearest(L, m.x + ((c.x - m.x) / d) * 0.9, m.y + ((c.y - m.y) / d) * 0.9, [
@@ -135,16 +147,27 @@ function cub(c, m, L, w, dt) {
   if (Math.abs(m.x - m.y - (c.x - c.y)) > 0.05) c.face = m.x - m.y < c.x - c.y ? -1 : 1;
 }
 
+// Where a cub comes in beside its mother m: the middle of the zone cell nearest her but her own, else where she is.
+function beside(L, m) {
+  const c = nearest(L, m.x, m.y, [Math.floor(m.x), Math.floor(m.y)]);
+  return c ? centre(c) : [m.x, m.y];
+}
+// One step of a fade, `secs` end to end: true once it is there.
+function fade(b, dt, secs) {
+  b.fade = Math.max(0, Math.min(1, b.fade + ((b.fadeTo ? 1 : -1) * dt) / secs));
+  return b.fade === b.fadeTo;
+}
+
 // One frame: dt seconds on (never more than DT_MAX at once, so a tab that was hidden does not make anyone jump).
 function step(list, L, w, dt) {
   dt = dt > 0 ? Math.min(DT_MAX, dt) : 0;
   w.now += dt;
   const away = !w.bears || !L.zone.length;
-  for (const b of list) b.away = away;
+  for (let i = 0; i < list.length; i++) list[i].away = away;
   if (away || w.calm || !list.length) return;
-  mother(list[0], L, w, dt);
+  if (list[0].fadeTo !== 0) mother(list[0], L, w, dt);
   // one bear (the island asks for one: web/office-critters-sync.js) is the mother alone
-  if (list.length > 1) cub(list[1], list[0], L, w, dt);
+  if (list.length > 1 && list[1].fadeTo !== 0) cub(list[1], list[0], L, w, dt);
 }
 
 // Which sprite to show: { frame, flip }. A walking bear steps along with the distance it covers.
@@ -156,4 +179,4 @@ function pose(b, t) {
   return { frame: b.act === 'lie' ? 'lie' : 'stand', flip: b.face < 0 };
 }
 
-export const PolarBears = { DT_MAX, ZONE_R, KEEP_R, layout, create, step, pose };
+export const PolarBears = { DT_MAX, ZONE_R, KEEP_R, layout, create, step, pose, kept, beside, fade };

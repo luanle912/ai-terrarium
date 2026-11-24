@@ -131,7 +131,7 @@ mixin(
     // One frame of the critters' lives. The world is made on the first call: an island of the world view only has
     // reindeer; the elves, the penguins, Santa and his sleigh belong to the viewer's own page.
     stepCritters(dt) {
-      this.seePlaces();
+      this.critterScene();
       let w = this.critterWorld;
       if (!w) {
         w = this.critterWorld = {

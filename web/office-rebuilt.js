@@ -384,7 +384,7 @@ mixin(
         }
       }
       // the animals: as many dogs and bears as the island asks for, each dog by its kennel (office-critters-sync.js)
-      if (this.syncCritters) this.syncCritters();
+      if (this.critterScene) this.critterScene();
     }
   },
 );

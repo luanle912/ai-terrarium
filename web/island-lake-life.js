@@ -51,7 +51,8 @@ function setup(island) {
   let d = DATA.get(island);
   if (d && d.of === SceneHooks.scene()) return d;
   d = { of: SceneHooks.scene(), ducks: [], swim: { s: 0, t: null }, fish: [], weed: [] };
-  for (const lake of IslandScenery.of(island).lakes) layLake(lake, d);
+  const lakes = IslandScenery.of(island).lakes;
+  for (let k = 0; k < lakes.length; k++) layLake(lakes[k], d, k);
   d.duckOut = d.ducks.map(k => k.out);
   d.fishOut = d.fish.map(p => p.out);
   d.weedOut = d.weed.map(w => w.out);
@@ -59,9 +60,12 @@ function setup(island) {
   return d;
 }
 // One lake's ducks, fish and duckweed, pushed onto d's lists; those its options switch off (Lake.o, GĐ4b Q10) left
-// out here, once per island, so the frame walks only what swims.
-function layLake(L, d) {
-  const o = L.o || ON;
+// out here, once per island, so the frame walks only what swims. k: the lake's index in the island's list, which
+// salts every hash (GĐ5 Q10, M8): the first lake's 71…74 as always, lake k's 71 + 97k…74 + 97k, so each lake's ducks,
+// fish and duckweed keep their own time.
+function layLake(L, d, k = 0) {
+  const o = L.o || ON,
+    salt = 97 * k;
   const lake = L.cells,
     pav = L.pavilion,
     blocked = new Set([
@@ -97,18 +101,18 @@ function layLake(L, d) {
     const lane = lanes[i % lanes.length];
     d.ducks.push({
       lane,
-      s0: (hash(i, 3, 71) + (i >= lanes.length ? 0.5 : 0)) * lane.len,
-      sp: 0.85 + 0.3 * hash(i, 4, 71),
-      dir: hash(i, 5, 71) < 0.5 ? 1 : -1,
-      every: DIVE_EVERY + DIVE_SPREAD * hash(i, 6, 71),
-      d0: hash(i, 7, 73), // where in its dive cycle each duck starts, so they never all dive at once
+      s0: (hash(i, 3, 71 + salt) + (i >= lanes.length ? 0.5 : 0)) * lane.len,
+      sp: 0.85 + 0.3 * hash(i, 4, 71 + salt),
+      dir: hash(i, 5, 71 + salt) < 0.5 ? 1 : -1,
+      every: DIVE_EVERY + DIVE_SPREAD * hash(i, 6, 71 + salt),
+      d0: hash(i, 7, 73 + salt), // where in its dive cycle each duck starts, so they never all dive at once
       out: { x: 0, y: 0, face: 1, dive: 0, asleep: false, go: 0 },
     });
   }
   // fish: try ellipses round lake tiles in hash order, widest first; keep up to FISH, two tiles apart
   const tiles = [...lake]
     .map(k => k.split(',').map(Number))
-    .sort((a, b) => hash(a[0], a[1], 72) - hash(b[0], b[1], 72));
+    .sort((a, b) => hash(a[0], a[1], 72 + salt) - hash(b[0], b[1], 72 + salt));
   const paths = [];
   if (o.fish)
     for (const [rx, ry] of FISH_RADII)
@@ -130,8 +134,8 @@ function layLake(L, d) {
           rx,
           ry,
           w: FISH_SPEED / ((rx + ry) / 2),
-          a0: hash(i, 1, 73) * 6.28,
-          ph: hash(i, 2, 73) * 6.28,
+          a0: hash(i, 1, 73 + salt) * 6.28,
+          ph: hash(i, 2, 73 + salt) * 6.28,
           dir: i % 2 ? -1 : 1,
           out: { x: 0, y: 0, hx: 1, hy: 0, a: 1 },
         });
@@ -149,10 +153,10 @@ function layLake(L, d) {
         xm: room(-1, 0),
         yp: room(0, 1),
         ym: room(0, -1),
-        wx: (Math.PI * 2) / (240 + 180 * hash(i, 1, 74)),
-        wy: (Math.PI * 2) / (240 + 180 * hash(i, 2, 74)),
-        px: hash(i, 3, 74) * 6.28,
-        py: hash(i, 4, 74) * 6.28,
+        wx: (Math.PI * 2) / (240 + 180 * hash(i, 1, 74 + salt)),
+        wy: (Math.PI * 2) / (240 + 180 * hash(i, 2, 74 + salt)),
+        px: hash(i, 3, 74 + salt) * 6.28,
+        py: hash(i, 4, 74 + salt) * 6.28,
         out: { x: 0, y: 0 },
       });
     });
@@ -421,6 +425,8 @@ function drawLanternLight(ctx, g, at, glow, halo) {
 }
 
 export const IslandLakeLife = {
+  setup,
+  layLake,
   ducks,
   fish,
   weed,

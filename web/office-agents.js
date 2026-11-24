@@ -553,7 +553,7 @@ mixin(
     }
 
     stepDogs(dt) {
-      this.seePlaces();
+      this.critterScene();
       const w = this.dogWorld,
         now = new Date();
       w.now += dt;

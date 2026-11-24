@@ -240,7 +240,7 @@ mixin(
       if (!was || s.built !== was.built) {
         const L = s.built.legacy;
         if (currentScene() !== L && currentScene() !== s.built) adopt(L);
-        this.syncCritters(); // the draft's animals, at once (web/office-critters-sync.js)
+        this.critterScene(); // the draft's animals, at once (web/office-critters-sync.js)
       }
       if (was && s.draft !== was.draft) this.buildQueue();
       if (this.overlay) this.overlay.draw(s, this.buildView());
@@ -327,7 +327,7 @@ mixin(
         if (this.layoutAdopted) this.layoutAdopted();
       } else if (from && currentScene() !== from) adopt(from);
       // the animals of the scene shown now (on Done the saved one, adopted right after, settles them)
-      if (how !== 'done') this.syncCritters();
+      if (how !== 'done') this.critterScene();
       this.buildFrom = this.buildBuilt = null;
       const snap = this.pendingSnap;
       this.pendingSnap = null;
