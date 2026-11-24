@@ -1,5 +1,6 @@
 import { SeasonTree } from './season-tree.js';
 import { Catalog } from './catalog.js';
+import { SeasonLogic } from './season-logic.js';
 import { CameraLogic } from './camera-logic.js';
 import { SkyRender } from './sky-render.js';
 import { IslandLife } from './island-life.js';
@@ -55,8 +56,6 @@ function imageKey(built) {
       faces = JSON.stringify(facesOf(built.shell, built.grid)),
       stairs = built.shell.stairs.map(s => `${s.side}${s.x},${s.y},${s.len}`).join('|');
     k = `${built.rev.art}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
-    // (the user's own bakes its flowers apart: blockOf's own)
-    if (blockOf(built).own) k += '|own';
     k += `|${stairs}`;
     KEYS.set(built, k);
   }
@@ -251,10 +250,12 @@ mixin(
         key = imageKey(built),
         same = ic && ic.k === k && ic.df === dfB && ic.sn === snB && ic.season === season,
         at = ic && ic.ox === OX && ic.oy === OY && ic.lw === LW && ic.lh === LH,
-        img = same && at && ic.key === key && ic.imgLook === imgK ? ic.img : null,
+        // (the user's own lays its flowers otherwise only in a season of more or fewer flowers: blockOf's own)
+        ownK = blockOf(built).own && SeasonLogic.look(season).flowers !== 1,
+        img = same && at && ic.key === key && ic.imgLook === imgK && ic.ownK === ownK ? ic.img : null,
         props = same && ic.of === of && ic.look === lookK ? ic.props : null;
       if (img && props) return;
-      this.rebakeIsland(built, of, k, dfB, snB, season, look, img, props, { key, imgK, lookK });
+      this.rebakeIsland(built, of, k, dfB, snB, season, look, img, props, { key, imgK, lookK, ownK });
     }
     rebakeIsland(built, of, k, dfB, snB, season, look, img, props, keys) {
       const ic = this.islandCache,
@@ -280,6 +281,7 @@ mixin(
         props: props || SkyRender.renderProps(ISLAND, frame, k, light),
         th,
         key: keys.key,
+        ownK: keys.ownK,
         imgLook: keys.imgK,
         ox: OX,
         oy: OY,
