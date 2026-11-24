@@ -159,3 +159,58 @@ test('L3 the default island without the event: the runner cut at the big tree ce
   assert.ok(col9.length > 0)
   assert.ok(!col9.some(([, y0, , y1]) => y0 <= 6 && y1 >= 8), JSON.stringify(col9))
 })
+
+// FW1 review 1: the pot plant drawn by its node (staticDraw's own piece, drawFixture) stands on its own floor's level,
+// where its Christmas dressing (POTS dz) is laid
+const potsDrawn = () => {
+  const { staticDraw, drawFixture, OWN } = loadWeb('office-draw-static')
+  const of = S.currentScene(), none = { items: of.items, desks: [], pots: [], shelves: [], houses: [] }
+  const out = []
+  for (const list of staticDraw(SceneLayout.drawOf(of), SceneLayout.gridOf(of), [], [], () => false, none).own)
+    for (const e of list || [])
+      if (e.g === OWN.POT) {
+        let z0 = null
+        drawFixture({ box: (x, y, w, h, a) => (z0 ??= a), rect: () => {} }, { pot: '#c46a48' }, e)
+        out.push([e.o.x, e.o.y, z0])
+      }
+  return out
+}
+test("FW1 review 1: a pot plant on a flat floor beside a raised one stands on it, under its own dressing", () => {
+  adoptOwn(MIXED)
+  const drawn = potsDrawn()
+  assert.equal(drawn.length, 3)
+  for (const [x, y, z0] of drawn) {
+    // (drawOfficePot draws in P: z0 up from the office's floor, FLOOR_Z over the lawn)
+    assert.equal(z0 + S.FLOOR_Z, S.GROUND(x, y), `${x},${y}`)
+    const pot = OI.POTS.find(p => p.x === x && p.y === y)
+    assert.equal(z0, pot.dz || 0, `${x},${y}: its dressing's dz`)
+  }
+})
+
+test('FW1 review 1: the default island: its pots drawn as before (0 on the floor, -FLOOR_Z on the lawn)', () => {
+  adoptDefault()
+  const drawn = potsDrawn()
+  assert.ok(drawn.length > 0)
+  for (const [x, y, z0] of drawn) assert.equal(z0, S.onFloorAt(x, y) ? 0 : -S.FLOOR_Z, `${x},${y}`)
+})
+
+// FW1 review 2: whoever sleeps at a desk on a lower floor sleeps on it, the Z's over the head there
+test('FW1 review 2: the sleeper at a desk on a flat floor is drawn on that floor', () => {
+  adoptOwn(MIXED)
+  const { ClaudeOffice } = loadWeb('office')
+  loadWeb('office-draw-people')
+  const moves = []
+  const ctx = { save: () => moves.push('save'), translate: (x, y) => moves.push(['t', x, y]), restore: () => moves.push('restore') }
+  const G = { ctx, poly: () => {}, box: () => {}, rect: () => {}, th: { stroke: false }, t: 0, look: null }
+  const a = { id: 1, sleeping: true, skin: '#f0c8a0', hair: '#3b2a1a', x: 0, y: 0 }
+  for (const i of [0, 1]) {
+    const d = S.DESKS[i], host = { deskOf: () => d }
+    moves.length = 0
+    ClaudeOffice.prototype.drawSleeper.call(host, G, a)
+    assert.deepEqual(moves, i === 0 ? [] : ['save', ['t', 0, 8], 'restore'], `desk ${i}`)
+    // the head the Z's rise from, at the sleeper's point
+    const at = { ...a, x: d.gx + 0.75, y: d.gy + 0.62 }
+    const [, hy] = ClaudeOffice.prototype.headPos.call(host, at)
+    assert.equal(hy, S.PG(at.x - 0.45, at.y, 4 + S.GROUND(d.gx, d.gy))[1], `desk ${i} head`)
+  }
+})

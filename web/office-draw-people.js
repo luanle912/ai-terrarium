@@ -4,7 +4,7 @@ import { DogSprites } from './dog-sprites.js';
 import { DogXmas } from './dog-sprites-xmas.js';
 import { Paint } from './paint.js';
 import { SmokeLogic } from './smoke-logic.js';
-import { ISLAND, OX, OY, P, PA, PG, TH, TW, outdoors } from './office-scene.js';
+import { FLOOR_Z, ISLAND, OX, OY, P, PA, PG, TH, TW, floorLift, outdoors } from './office-scene.js';
 import { WATER_Z } from './island-land.js';
 import { LOOK, PERSON } from './office-people.js';
 import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xmas.js';
@@ -25,7 +25,7 @@ mixin(
       }
       if (a.sleeping) {
         const [hx, hy] = a.mir ? P(a.x, a.y - 0.45, 4) : P(a.x - 0.45, a.y, 4); // (a flipped desk's: its mirror)
-        return [hx, hy];
+        return [hx, hy + FLOOR_Z - floorLift(a.x, a.y)]; // (on its own floor's level: GĐ5 FW1 M5)
       }
       const [sx, sy] = PA(a.x, a.y);
       if (a.actNow === 'bath' && !a.moving) return [sx, sy - 11 - hat];
@@ -633,6 +633,9 @@ mixin(
         o = outfitOf(a, G.look),
         d = this.deskOf(a);
       if (!d) return;
+      // (on its desk's own floor: the office's P moved down to a lower one, floorLift, GĐ5 FW1 M5)
+      const dz = FLOOR_Z - floorLift(d.gx, d.gy);
+      if (dz) (ctx.save(), ctx.translate(0, dz));
       const x = d.gx,
         y = d.gy;
       poly(
@@ -686,6 +689,7 @@ mixin(
       );
       box(x + 1.2, y + 0.5, 0.08, 0.1, 0.5, 2, '#141414');
       box(x + 1.2, y + 0.66, 0.08, 0.1, 0.5, 2, '#141414');
+      if (dz) ctx.restore();
     }
   },
 );
