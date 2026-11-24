@@ -272,3 +272,61 @@ test('keys: the arrows’ line says they move the cursor (not the view), in all 
   }
   I18n.setLang('en', { persist: false })
 })
+
+// ---- B13: focus into the panel on entering Build; "?" hands it back to its opener ----
+// a tiny DOM: elements with focus(), a document whose activeElement follows
+function fakeDom() {
+  const doc = { activeElement: null }
+  const el = (name, kids = []) => {
+    const e = { name, kids, isConnected: true, ownerDocument: doc, focused: 0,
+      focus() { e.focused++; doc.activeElement = e },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
+      querySelectorAll(sel) {
+        const out = [], walk = n => n.kids.forEach(k => { if (k.matches(sel)) out.push(k); walk(k) })
+        walk(this)
+        return out
+      },
+      matches: sel => sel.split(',').some(s => s.trim().split(' ').pop() === e.name) }
+    return e
+  }
+  doc.body = el('body')
+  return { doc, el }
+}
+test('B13: entering Build focuses the panel’s first tool button (the strip’s first button when folded); none yet: not done', () => {
+  const { el } = fakeDom()
+  const pan = el('[data-tool]'), sel = el('[data-tool]'), keys = el('[data-action="keys"]')
+  const panel = el('[data-section="panel"]', [keys, pan, sel])
+  assert.equal(EditPanel.focusIn(panel), true)
+  assert.equal(pan.focused, 1)
+  assert.equal(sel.focused, 0)
+  const unfold = el('button')
+  const strip = el('[data-section="panel"]', [unfold])
+  assert.equal(EditPanel.focusIn(strip), true)
+  assert.equal(unfold.focused, 1)
+  assert.equal(EditPanel.focusIn(null), false, 'no panel yet: asked again after the next render')
+  const office = read('web/office-build.js'), ui = read('web/office-build-ui.js'), page = read('web/office.js')
+  assert.match(office, /buildFocusDue = true/)
+  assert.match(page, /componentDidUpdate[\s\S]*?buildFocusDue[\s\S]*?buildFocusIn\(\)/)
+  assert.match(ui, /EditPanel\.focusIn\(/)
+})
+test('B13: "?" remembers the button that opened it (a click takes no focus); by the key, the focus then, else the "?" button', () => {
+  const host = hostOf()
+  const seen = []
+  host.buildKeysShow = (on, from) => seen.push([on, from])
+  const q = one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'keys')
+  const btn = { tag: 'BUTTON' }
+  q.props.onClick({ currentTarget: btn })
+  assert.deepEqual(seen, [[true, btn]])
+  const { doc, el } = fakeDom()
+  const keysBtn = el('[data-action="keys"]'), panel = el('[data-section="panel"]', [keysBtn])
+  const stage = { querySelector: s => panel.querySelector(s) }
+  const other = el('input')
+  assert.equal(EditPanel.keysFrom(doc, stage, btn), btn, 'the opener given')
+  doc.activeElement = other
+  assert.equal(EditPanel.keysFrom(doc, stage, null), other, 'the focus at the key')
+  doc.activeElement = doc.body
+  assert.equal(EditPanel.keysFrom(doc, stage, null), keysBtn, 'nothing focused: the "?" button')
+  doc.activeElement = null
+  assert.equal(EditPanel.keysFrom(doc, stage, null), keysBtn)
+  assert.match(read('web/office-build-ui.js'), /buildKeysShow\(on, opener = null\)[\s\S]*?EditPanel\.keysFrom\(/)
+})

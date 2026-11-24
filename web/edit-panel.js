@@ -68,6 +68,24 @@ function noFocus(e) {
   if (t.closest && t.closest(NO_FOCUS)) e.preventDefault();
 }
 
+// B13 (GĐ5 FW4): entering Build hands the focus to the panel's first tool button (folded: the strip's first button);
+// whether there was one to take it (none yet: asked again after the next render)
+const FOCUS = { preventScroll: true };
+function focusIn(panel) {
+  const b = panel && panel.querySelector ? panel.querySelector('[data-tool]') || panel.querySelector('button') : null;
+  if (!b || !b.focus) return false;
+  b.focus(FOCUS);
+  return true;
+}
+// Where the shortcuts dialog hands the focus back as it shuts: the button that opened it (a click on "?" takes no
+// focus, noFocus), else what had the focus at the "?" key, else (the page's body) the panel's "?" button.
+function keysFrom(doc, stage, opener) {
+  if (opener) return opener;
+  const at = doc ? doc.activeElement : null;
+  if (at && at !== doc.body) return at;
+  return stage && stage.querySelector ? stage.querySelector('[data-section="panel"] [data-action="keys"]') : null;
+}
+
 function restore(host) {
   let min = false;
   try {
@@ -293,7 +311,7 @@ function head(host, s, busy, blocked, open) {
         title: tr('build.ui.bigger'),
         off: (host.buildScalePick || 0) >= 1,
       }),
-      btn('?', () => host.buildKeysShow(true), { act: 'keys', title: tr('build.keys') }),
+      btn('?', e => host.buildKeysShow(true, (e && e.currentTarget) || null), { act: 'keys', title: tr('build.keys') }),
       btn('»', () => fold(host), { act: 'panel-fold', title: tr('build.panel.fold') }),
     ),
     h(
@@ -566,6 +584,6 @@ function panel(host) {
 
 export const EditPanel = {
   ...{ panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus },
-  ...{ scaleOf, scaleRead, rescale, measure },
+  ...{ scaleOf, scaleRead, rescale, measure, focusIn, keysFrom },
   ...{ WIDTH, STRIP, MAIN_MIN, STEPS },
 };

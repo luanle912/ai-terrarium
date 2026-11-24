@@ -229,6 +229,7 @@ mixin(
       EditPanel.rescale(this, this.viewW());
       this.buildPanelW = null;
       this.buildMeasureDue = true;
+      this.buildFocusDue = true; // (the focus into the panel once rendered: B13)
       fadePeople(this);
       this.buildListen(true);
       const w = this.wrapEl;

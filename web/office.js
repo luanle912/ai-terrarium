@@ -561,6 +561,7 @@ export class ClaudeOffice extends React.Component {
   componentDidUpdate(_, ps) {
     // the builder's panel measured once rendered at a new scale or fold (web/office-build-ui.js; never per frame)
     if (this.buildMeasureDue) this.buildMeasure();
+    if (this.buildFocusDue) this.buildFocusIn(); // (Build just entered: the focus into its panel, B13)
     if (
       ps.dataSource !== this.state.dataSource ||
       ps.endpoint !== this.state.endpoint ||

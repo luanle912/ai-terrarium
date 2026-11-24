@@ -7,7 +7,8 @@
 //                     sessions waiting while building (this.pendingSnap, web/office-agents.js syncLive) while a zone
 //                     is picked (Task 15 review M2): the builder's tick asks (office-build-draft.js buildTick)
 //   buildSay(key, args)  a note (EditUi.note), or none
-//   buildKeysShow(on) the shortcuts dialog shown or shut
+//   buildKeysShow(on, opener) the shortcuts dialog shown or shut; shut, the focus back to its opener (B13)
+//   buildFocusIn()    Build just entered (buildFocusDue): the focus to the panel's first tool button (B13)
 //   buildResize()     the window resized (the stage's ResizeObserver, office.js): the panel's scale for the viewport's
 //                     width again (EditPanel.rescale, GĐ5 FW4 R3b), and its width measured after the next render
 //   buildMeasure()    after a render that asked it (componentDidUpdate, buildMeasureDue): the panel's width read
@@ -80,6 +81,13 @@ mixin(
       if (!this.building || !st || !st.querySelector) return;
       if (EditPanel.measure(this, st, st.querySelector('[data-section="panel"]'))) this.buildUi(true);
     }
+    // B13: Build just entered: the focus to the panel's first tool button once it is on the page
+    buildFocusIn() {
+      const st = this.stageEl;
+      if (!this.building) return void (this.buildFocusDue = false);
+      if (st && st.querySelector && EditPanel.focusIn(st.querySelector('[data-section="panel"]')))
+        this.buildFocusDue = false;
+    }
     // the viewport's CSS width (the panel's scale steps by it)
     viewW() {
       return typeof window !== 'undefined' ? window.innerWidth || 0 : 0;
@@ -90,9 +98,10 @@ mixin(
     }
     // Open: where the focus was kept (the dialog takes it as it mounts, web/edit-ui.js); shut: handed back there, when
     // that element is still on the page (GĐ5 Task 10 fix round 1)
-    buildKeysShow(on) {
+    buildKeysShow(on, opener = null) {
       const doc = typeof document !== 'undefined' ? document : null;
-      if (on && !this.buildKeys) this.buildKeysFrom = doc ? doc.activeElement : null;
+      // (the button clicked, which a click leaves unfocused; else the focus at the key; else the "?" button: B13)
+      if (on && !this.buildKeys) this.buildKeysFrom = EditPanel.keysFrom(doc, this.stageEl, opener);
       const from = !on && this.buildKeys ? this.buildKeysFrom : null;
       this.buildKeys = !!on;
       this.buildUi(true);
