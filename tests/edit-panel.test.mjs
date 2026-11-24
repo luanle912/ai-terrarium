@@ -370,8 +370,11 @@ test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone
   assert.equal(x.props.style.pointerEvents, 'auto')
   assert.equal(x.props['aria-label'], I18n.tr('build.note.close'))
   // the Build button is described by the note while it shows (a screen reader reads it with the button)
-  assert.equal(EditUi.button(host).props['aria-describedby'], el.props.id)
-  assert.ok(el.props.id)
+  // (Task 11 review) its text only, not the ×'s "Close": the id is the text's
+  const said = el.kids.find(c => c && c.type === 'span')
+  assert.ok(said.props.id)
+  assert.equal(EditUi.button(host).props['aria-describedby'], said.props.id)
+  assert.notEqual(el.props.id, said.props.id)
   // ×: gone for good without entering Build mode, and the page drawn again
   let drawn = 0
   const xHost = { ...host, buildHinted: undefined, storage: null, setState: () => drawn++ }
@@ -394,6 +397,13 @@ test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone
   assert.equal(EditUi.hint(blocked).props['data-section'], 'build-hint')
   assert.doesNotThrow(() => EditUi.hinted(blocked))
   assert.equal(EditUi.hint(blocked), null)
+})
+
+test('I1: the hint\'s × is 36 px on a touch screen (the hint is outside the panel)', () => {
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
+  assert.ok(coarse, 'the touch screen\'s block')
+  assert.match(coarse[1], /\[data-section='build-hint'\] button \{\s*min-height: 36px;\s*min-width: 36px;/)
 })
 
 test('the Build button: on a tablet or a touch laptop (wide), never under narrowMq (a phone, or one on its side)', () => {

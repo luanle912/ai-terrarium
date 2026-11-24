@@ -4,6 +4,7 @@
 // "clear all" of the toolbar (EditState confirm 'blank': LayoutOps.reset to the blank island, one undoable command).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { loadWeb } from './web.mjs'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
 
@@ -185,6 +186,24 @@ test('the item panel: a tree cannot flip; a desk has colour swatches, the first 
   assert.equal(EditProps.model({ ...stateWith('desk'), sel: [] }).kind, 'none')
   const two = { ...stateWith('desk'), sel: DEFAULT.items.filter(it => it.d === 'desk').slice(0, 2).map(it => it.id) }
   assert.equal(EditProps.model(two).kind, 'many')
+})
+
+// GĐ4b fix wave I1: a lake's four switches are rows a finger hits on a touch screen (36 px, as the panel's buttons)
+test('I1: the lake\'s four switches are rows marked for the touch screen\'s 36 px rule', () => {
+  const el = EditProps.panel({ edit: stateWith('scenery.lake.l'), buildDo() {} }, { thumb: () => null })
+  const rows = []
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (n.props && n.props['data-lake-row'] != null) rows.push(n)
+    ;(n.kids || []).forEach(walk)
+  }
+  walk(el)
+  assert.deepEqual(rows.map(r => r.props['data-lake-row']), ['ducks', 'fish', 'weed', 'lotus'])
+  for (const r of rows) assert.equal(r.type, 'label', 'the whole row (box and word) takes the tap')
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
+  assert.ok(coarse, 'the touch screen\'s block')
+  assert.match(coarse[1], /\[data-section='panel'\] \[data-lake-row\] \{\s*min-height: 36px;/)
 })
 
 // GĐ3 Task 8 (C11): Clear all is reset 'blank' (LayoutOps.clear and the 'clear' question are gone): the island down to

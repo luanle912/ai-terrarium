@@ -110,9 +110,9 @@ function hinted(host) {
   }
 }
 // The note lets every pointer through (pointer-events none: the island under it is clicked as ever); only its ×
-// takes a click or a tap, and it is a button, so the keyboard reaches it too. The Build button names the note as its
-// description while it shows (aria-describedby), so a screen reader reads it with the button.
-const HINT_ID = 'build-hint';
+// takes a click or a tap, and it is a button, so the keyboard reaches it too. The Build button names the note's text
+// (not its ×) as its description while it shows (aria-describedby), so a screen reader reads it with the button.
+const HINT_ID = 'build-hint-text';
 const HINT = {
   position: 'absolute',
   bottom: 56,
@@ -141,8 +141,8 @@ function hint(host) {
   if (!hintShown(host)) return null;
   return h(
     'div',
-    { id: HINT_ID, 'data-section': 'build-hint', role: 'note', style: HINT },
-    h('span', null, tr('build.hint') + ' ↓'),
+    { id: 'build-hint', 'data-section': 'build-hint', role: 'note', style: HINT },
+    h('span', { id: HINT_ID }, tr('build.hint') + ' ↓'),
     h(
       'button',
       {

@@ -113,7 +113,11 @@ function lakeBody(host, m) {
       LAKE_O.map(k =>
         h(
           'label',
-          { key: k, style: { display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 11 } },
+          {
+            key: k,
+            'data-lake-row': k,
+            style: { display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer', fontSize: 11 },
+          },
           h('input', {
             type: 'checkbox',
             checked: o[k],

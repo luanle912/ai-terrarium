@@ -218,6 +218,16 @@ button {
     min-height: 36px;
     min-width: 36px;
   }
+  /* a lake's four switches (web/edit-props.js): the whole row, box and word, takes the tap */
+  [data-section='panel'] [data-lake-row] {
+    min-height: 36px;
+    padding-right: 6px;
+  }
+  /* the Build hint's × (web/edit-ui.js): the hint is outside the panel */
+  [data-section='build-hint'] button {
+    min-height: 36px;
+    min-width: 36px;
+  }
 }
 @media (hover: none) {
   .sky-back kbd {
