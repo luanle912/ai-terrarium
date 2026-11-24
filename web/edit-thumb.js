@@ -7,6 +7,8 @@
 //   EditThumb.batch(host, defs)  the pictures of defs (no shape tile, no colours: the inventory's cards) not kept yet,
 //                     painted in one withBuilt (D11: two adopts for a tab, not two per card); then `of` finds them
 //   EditThumb.W, EditThumb.H       its size in CSS px
+//   EditThumb.card(def, s)  what a card paints: { it, box } (the piece at the origin, the box round its art); the
+//                     falls' from its lip on the scene island (D12)
 //   EditThumb.standIn(def)  whether the builder's ghost of def must be this stand-in: a block that draws the scene's
 //                     own one (the restroom, the smoking corner, the kennels) on an island that has none (always, for
 //                     the first one: the restroom and the smoking corner are one each)
@@ -30,7 +32,9 @@ import './item-paint-church.js';
 // (the falls' painter, for its card and its ghost: the builder's own page has it since GĐ4b Task 5)
 import './item-paint-scene.js';
 import { painted } from './office-draw-paint.js';
-import { DOG_HOUSES, P, SMOKE, THEMES, WC } from './office-scene.js';
+import { DOG_HOUSES, ISLAND, P, SMOKE, THEMES, WC } from './office-scene.js';
+import { IslandScenery } from './island-scenery.js';
+import { SkyLogic } from './sky-logic.js';
 import { officeG } from './office-util.js';
 import { SceneLayout } from './scene-layout.js';
 import { SceneryGhost } from './scenery-ghost.js';
@@ -91,8 +95,8 @@ function batch(host, defs) {
   return miss.length;
 }
 // The art's box round its origin (the anchor cell's top corner), from the footprint and the height (or the mount's
-// top), in scene px; the falls' sheet hangs from its cell's front lip down past the island (a card's cell is no lip:
-// 10 px deep, then SkyLogic.WATERFALL_LEN 140, web/island-life-water.js fallSheet).
+// top), in scene px; the falls' sheet hangs from its cell's front lip down past the island (the ghost's cell is no
+// lip: 10 px deep, then SkyLogic.WATERFALL_LEN 140, web/island-life-water.js fallSheet; its card's is: below).
 const HANG = Object.freeze({ 'scenery.falls': Object.freeze([-18, 2, 4, 168]) });
 function boxOf(def, f) {
   if (HANG[def.id]) return HANG[def.id];
@@ -135,11 +139,24 @@ function sceneryCard(host, def, k) {
   ctx.drawImage(spr.cv, (W * k - spr.w * sc) / 2, (H * k - spr.h * sc) / 2, spr.w * sc, spr.h * sc);
   return cv.toDataURL();
 }
+// What a card paints (D12, GĐ5 Task 11): the piece at the origin and the box round its art. The falls' card pours
+// from the lip of the scene island's own falls (its shape tile s: fallSheet takes that cell's depth), as long as the
+// island's falls there, its box round that sheet; with none on the island, the ghost's 10 px lip.
+function card(def, s = null) {
+  const it = { id: '', d: def.id, x: 0, y: 0 };
+  if (s) it.s = s;
+  if (def.id !== 'scenery.falls' || s) return { it, box: boxOf(def, false) };
+  const fl = IslandScenery.of(ISLAND).falls[0],
+    depth = fl && ISLAND.depth.get(fl.x + ',' + fl.y);
+  if (!fl || !depth) return { it, box: boxOf(def, false) };
+  it.s = [fl.x, fl.y];
+  const [x0, x1, y0] = HANG[def.id];
+  return { it, box: [x0, x1, y0, Math.ceil(depth + SkyLogic.WATERFALL_LEN) + 18] };
+}
 // scaled to fit the card
 function paint(host, def, s, c, k) {
   if (SceneryGhost.has(def)) return sceneryCard(host, def, k);
-  const it = { id: '', d: def.id, x: 0, y: 0 };
-  if (s) it.s = s;
+  const { it, box } = card(def, s);
   if (c && c.length) it.c = c;
   // a sliver: half a px lower, where the painter's rounded corners give each ledge its 1 px (at 0 the second rounds
   // to nothing)
@@ -151,7 +168,7 @@ function paint(host, def, s, c, k) {
   cv.height = H * k;
   const ctx = cv.getContext('2d'),
     thin = THIN.has(def.id),
-    [x0, x1, y0, y1] = thin ? tightOf(def) : boxOf(def, false),
+    [x0, x1, y0, y1] = thin ? tightOf(def) : box,
     fit = Math.min(W / (x1 - x0), H / (y1 - y0)),
     sc = (thin ? THIN_K * thinBase(def) : Math.min(fit, 2)) * k,
     dx = (W * k - (x1 - x0) * sc) / 2,
@@ -216,4 +233,4 @@ function sprite(host, def, f, rk) {
   return out;
 }
 
-export const EditThumb = { of, batch, standIn, sprite, W, H };
+export const EditThumb = { of, batch, standIn, sprite, card, W, H };

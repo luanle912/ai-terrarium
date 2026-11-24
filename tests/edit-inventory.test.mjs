@@ -689,6 +689,40 @@ test('the cards of the lakes and mountains (both sizes), the pavilion, the fishi
   }
 })
 
+// GĐ5 Task 11 (D12, GĐ4b Task 5 review M2): the falls' card pours from the lip the island's own falls pours from (the
+// default island's, the scene its cards are painted in), its sheet as long as the island's there, its box round it
+test('the falls card: its sheet as long as the island’s own falls at its lip, the card’s box round it', () => {
+  const { EditThumb } = loadWeb('edit-thumb')
+  const { SceneLayout } = loadWeb('scene-layout')
+  const { fallSheet } = loadWeb('island-life-water')
+  const scene = loadWeb('office-scene')
+  const def = Catalog.get('scenery.falls')
+  const falls = LayoutDefault.make().items.find(it => it.d === 'scenery.falls')
+  const { it, box, own } = SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => {
+    const c = EditThumb.card(def)
+    return { ...c, own: fallSheet(scene.ISLAND, falls.x, falls.y, null, falls.x, falls.y + 1, {}) }
+  })
+  assert.deepEqual(it.s, [falls.x, falls.y], 'the lip of the default falls')
+  const sheet = SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => fallSheet(scene.ISLAND, 0, 0, it.s, 0, 1, {}))
+  assert.equal(sheet.bot, own.bot, 'as long as the island’s own')
+  assert.notEqual(sheet.bot, fallSheet(scene.ISLAND, 0, 0, null, 0, 1, {}).bot, 'not the stand-in 10 px lip')
+  assert.ok(box[3] >= -sheet.bot + 4 && box[3] <= -sheet.bot + 20, `the box's foot ${box[3]} round ${-sheet.bot}`)
+  // every other piece's card as before: no shape tile
+  assert.equal(EditThumb.card(Catalog.get('pot')).it.s, undefined)
+  // and painted
+  const had = { document: globalThis.document, dpr: globalThis.devicePixelRatio, window: globalThis.window }
+  globalThis.document = { documentElement: {}, createElement: () => maskCanvas() }
+  globalThis.window ??= globalThis
+  globalThis.devicePixelRatio = 1
+  try {
+    assert.ok(EditThumb.of({ look: 'gd5-t11-' + Date.now(), env: { season: 'summer' } }, def), 'a picture')
+  } finally {
+    globalThis.document = had.document
+    globalThis.devicePixelRatio = had.dpr
+    if (!had.window) delete globalThis.window
+  }
+})
+
 // GĐ5 Task 10 fix round 1: a card by the keyboard (Enter or Space: a click whose detail is 0) picks it, or keeps it
 // when it is the one being placed, and shows its ghost in the middle of the view each time (host.buildGhostMid); the
 // mouse's click on the picked card still puts it down
