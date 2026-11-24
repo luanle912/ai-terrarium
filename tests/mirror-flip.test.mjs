@@ -422,3 +422,36 @@ test('the angler\'s point by a flipped fishing chair is the swapped spot', () =>
   const b = build(d)
   assert.deepEqual(b.spots.find(q => q.key === 'c#0').pt, BuildPlaces.fishPt(b.island.rest.fish))
 })
+
+// Round 2: a painter that throws inside a mirror leaves the canvas as it found it (try/finally, as Painted does)
+test('a throwing painter inside a flipped desk\'s or pantry piece\'s mirror: the canvas restored', () => {
+  const balance = () => LOG.filter(e => e.op === 'save').length - LOG.filter(e => e.op === 'restore').length
+  const ctx = document.createElement('canvas').getContext('2d')
+  const owner = { seated: true, sleeping: false, status: 'working', tool: ['Edit', ''] }
+  LOG.length = 0
+  assert.throws(() => OfficeDecor.deskWorkstation(ctx, S.P, { gx: 1, gy: 1, f: 1 }, owner, 3, () => {
+    throw new Error('boom')
+  }, 1).forEach(e => e.f()), /boom/)
+  assert.equal(balance(), 0, 'the desk')
+  // the pantry: the frame's own entries of a flipped sofa, its piece's draw throwing
+  const { ClaudeOffice } = loadWeb('office')
+  loadWeb('office-draw-furniture')
+  const { PantryItems } = loadWeb('pantry-items')
+  S.adopt(LayoutBuild.build(flip(LayoutDefault.make(), 'pantry.sofa')).legacy)
+  const was = PantryItems.I.sofa.draw
+  PantryItems.I.sofa.draw = () => {
+    throw new Error('boom')
+  }
+  try {
+    const items = []
+    ClaudeOffice.prototype.pantryItems.call({ propLit: null }, { ctx, th: {}, t: 1, df: 1 }, items)
+    const e = items.find(q => q.node === 'pantry.sofa')
+    LOG.length = 0
+    assert.throws(() => e.f(), /boom/)
+    assert.ok(LOG.some(q => q.op === 'scale'), 'drawn in the mirror')
+    assert.equal(balance(), 0, 'the sofa')
+  } finally {
+    PantryItems.I.sofa.draw = was
+    S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
+  }
+})

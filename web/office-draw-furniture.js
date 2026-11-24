@@ -119,15 +119,19 @@ mixin(
           f: () => {
             const [sx, sy] = P(ox, oy);
             // (a flipped piece: its mirror image round its art origin's column, GĐ5 Q15)
+            // (restored whatever its draw does: try/finally, as Painted's)
             if (mir) ItemPaint.mirrorOn(ctx, sx);
-            const k = PI.kit(ctx, sx, sy - rz);
-            if (!it.flat && !it.wall && name !== 'pendant' && rz === 0 && name !== 'planter')
-              k.shadow(0, 0, it.size[0], it.size[1], 0.22);
-            PO.night = isNight;
-            PO.use = light >= 0 ? lit[light] : 0;
-            PO.c = c;
-            it.draw(k, t, PO);
-            if (mir) ctx.restore();
+            try {
+              const k = PI.kit(ctx, sx, sy - rz);
+              if (!it.flat && !it.wall && name !== 'pendant' && rz === 0 && name !== 'planter')
+                k.shadow(0, 0, it.size[0], it.size[1], 0.22);
+              PO.night = isNight;
+              PO.use = light >= 0 ? lit[light] : 0;
+              PO.c = c;
+              it.draw(k, t, PO);
+            } finally {
+              if (mir) ctx.restore();
+            }
           },
         });
       }

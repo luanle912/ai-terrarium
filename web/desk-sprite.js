@@ -48,8 +48,11 @@ function sitter(ctx, person, pdx) {
   if (!pdx) return person();
   ctx.save();
   ctx.translate(pdx, 0);
-  person();
-  ctx.restore();
+  try {
+    person();
+  } finally {
+    ctx.restore();
+  }
 }
 
 export const DeskSprite = { draw, sitter };

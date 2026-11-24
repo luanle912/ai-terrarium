@@ -147,31 +147,35 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
     z: z0 + 1.5,
     f: () => {
       const c = d.c || NO_C;
+      // (restored whatever its parts or its sitter do: try/finally, as Painted's)
       if (d.f) ItemPaint.mirrorOn(ctx, d.mx);
-      // (on the large island its still parts from images: web/desk-sprite.js)
-      if (still)
-        DeskSprite.draw(
-          ctx,
-          PF,
-          d,
-          t,
-          { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 },
-          empty,
-          push,
-          c[1] || 0,
-          drawPersonFn,
-          d.f ? d.pdx : 0,
-        );
-      else {
-        const K = kit(ctx, ...PF(d.gx, d.gy));
-        F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
-        F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
-        if (!empty) {
-          DeskSprite.sitter(ctx, drawPersonFn, d.f ? d.pdx : 0);
-          F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+      try {
+        // (on the large island its still parts from images: web/desk-sprite.js)
+        if (still)
+          DeskSprite.draw(
+            ctx,
+            PF,
+            d,
+            t,
+            { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 },
+            empty,
+            push,
+            c[1] || 0,
+            drawPersonFn,
+            d.f ? d.pdx : 0,
+          );
+        else {
+          const K = kit(ctx, ...PF(d.gx, d.gy));
+          F.desk(K, t, { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 });
+          F.chair(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+          if (!empty) {
+            DeskSprite.sitter(ctx, drawPersonFn, d.f ? d.pdx : 0);
+            F.backrest(kit(ctx, ...PF(d.gx + push[0], d.gy + push[1])), t, c[1] || 0);
+          }
         }
+      } finally {
+        if (d.f) ctx.restore();
       }
-      if (d.f) ctx.restore();
     },
   });
   return items;
