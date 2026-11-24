@@ -27,6 +27,7 @@ import './smoke-logic.js';
 import './snow-logic.js';
 import './event-logic.js';
 import './fate-logic.js';
+import './arrive-logic.js';
 import './people-logic.js';
 import './restroom-logic.js';
 import './office-scene.js';
