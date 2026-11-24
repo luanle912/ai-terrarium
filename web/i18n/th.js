@@ -1128,7 +1128,7 @@ export default {
 "build.light.auto":"อัตโนมัติ",
 "build.light.day":"กลางวัน",
 "build.light.night":"กลางคืน",
-"build.placeHint":"กำลังวาง{name}: คลิกช่อง · R พลิก · Esc หยุด",
+"build.placeHint":"กำลังวาง{name}: คลิกช่อง หรือปุ่มลูกศร + Enter · R พลิก · Esc หยุด",
 "build.placeHintTop":"กำลังวาง{name}: คลิกจุดเหลืองบนโต๊ะหรือเคาน์เตอร์ · Esc หยุด",
 "build.place.top":"วางบนโต๊ะ เคาน์เตอร์ หรือชั้นวาง",
 "build.place.desk":"วางบนโต๊ะทำงาน",

@@ -1128,7 +1128,7 @@ export default {
 "build.light.auto":"자동",
 "build.light.day":"낮",
 "build.light.night":"밤",
-"build.placeHint":"{name} 놓는 중: 칸을 클릭 · R 뒤집기 · Esc 그만",
+"build.placeHint":"{name} 놓는 중: 칸을 클릭하거나 화살표 + Enter · R 뒤집기 · Esc 그만",
 "build.placeHintTop":"{name} 놓는 중: 탁자나 조리대의 노란 점을 클릭 · Esc 그만",
 "build.place.top":"탁자, 조리대나 선반 위에 놓아요",
 "build.place.desk":"책상 위에 놓아요",

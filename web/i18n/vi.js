@@ -1128,7 +1128,7 @@ export default {
 "build.light.auto":"Tự động",
 "build.light.day":"Ngày",
 "build.light.night":"Đêm",
-"build.placeHint":"Đang đặt {name}: bấm vào ô · R lật · Esc thôi",
+"build.placeHint":"Đang đặt {name}: bấm vào ô, hay mũi tên + Enter · R lật · Esc thôi",
 "build.placeHintTop":"Đang đặt {name}: bấm chấm vàng trên bàn hoặc quầy · Esc thôi",
 "build.place.top":"Đặt lên bàn, mặt quầy hoặc kệ",
 "build.place.desk":"Đặt lên bàn làm việc",

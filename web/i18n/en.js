@@ -1128,7 +1128,7 @@ export default {
 "build.light.auto":"Auto",
 "build.light.day":"Day",
 "build.light.night":"Night",
-"build.placeHint":"Placing {name}: click a cell · R flip · Esc stop",
+"build.placeHint":"Placing {name}: click a cell, or arrows + Enter · R flip · Esc stop",
 "build.placeHintTop":"Placing {name}: click a yellow spot on a table or counter · Esc stop",
 "build.place.top":"On a table, a counter or a shelf",
 "build.place.desk":"On a desk",
