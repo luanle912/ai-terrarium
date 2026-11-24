@@ -8,7 +8,7 @@ import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
-import { MOMENTS, base, drawnAt, ghostsOn, placements, tallestOn, thumbsOn } from './placed-drawn.mjs'
+import { MOMENTS, TALL, base, drawnAt, ghostsOn, placements, tallestOn, thumbsOn } from './placed-drawn.mjs'
 
 // (a card's painting calls counted only where they land inside it: a piece drawn off its card is an empty card; the
 // clock hangs 33 to 51 px up, GĐ3 Task 15b review I3)
@@ -27,6 +27,8 @@ test('every inventory card has a picture: on the blank island with two buildings
     assert.ok(mine[d].n >= 1, d)
 })
 
+const SCENERY = ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
+  'pavilion', 'fishing-chair']
 // (and on the small and large islands, GĐ4a Task 5: the same, each drawn inside its frame, within the frame's margin)
 const sweep = size => async () => {
   const doc = base(size)
@@ -42,6 +44,8 @@ const sweep = size => async () => {
     assert.ok(placed.length >= 59, at + ': ' + placed.length)
     assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], at + ': placed but not drawn')
     for (const d of ['igloo', 'stairs']) assert.ok(placed.some(p => p.d === d), at + ': ' + d)
+    // (GĐ4b Task 11 D10: every scenery definition among them, placed and drawn, on each size)
+    for (const d of SCENERY) assert.ok(placed.some(p => p.d === d), `${size} ${at}: ${d} not placed`)
     const room = Math.min(M.left, M.top, M.right, M.bottom),
       past = placed.map((p, i) => [p.d, over[i]]).filter(([, o]) => !(o <= room))
     assert.deepEqual(past, [], at + ': drawn past the frame')
@@ -52,18 +56,26 @@ test('on the small island too, inside its frame', sweep('s'))
 test('on the large island too, inside its frame', sweep('l'))
 
 // GĐ4a Task 5: the tallest pieces (the church, a tree) at the cell highest on the screen the rules take on each size:
-// inside the frame, or the frame (fit.frame) is why they may not go there
-test('the church and a tree at the highest cell of each size: inside the frame, or fit.frame refuses', async () => {
+// nothing past the frame. GĐ4b Task 11 (D10): the old "highest cell refused for the frame alone" held by construction;
+// now each piece there must also draw, inside the frame (its own calls, on the scene or in the island's image), and
+// none of its calls may reach past its canvas. The same for every lake and mountain (the mountain is the tallest).
+test('the tallest pieces and every lake and mountain at the highest cell each size takes: drawn inside the frame',
+  async () => {
   const sizes = ['s', 'm', 'l']
   const runs = await Promise.all(sizes.flatMap(size => MOMENTS.map(at => tallestOn(size, at))))
   runs.forEach((r, i) => {
     const at = `${sizes[Math.floor(i / MOMENTS.length)]} ${MOMENTS[i % MOMENTS.length]}`
-    for (const d of ['block.church', 'tree']) {
+    assert.deepEqual(Object.keys(r), TALL)
+    for (const d of TALL) {
       const { top, ok } = r[d]
-      assert.ok(top && ok, `${at} ${d}: nowhere`)
-      // the highest cell the rules take but for the frame: taken, or refused for the frame alone
-      assert.ok(!top.no.length || top.no.every(c => c === 'fit.frame'), `${at} ${d}: ${top.no}`)
+      assert.ok(ok, `${at} ${d}: nowhere`)
       assert.ok(ok.stands, `${at} ${d}: not placed`)
+      // the cells above it the rules refuse only for the frame are no higher than it is (the frame is what stops it)
+      if (top) assert.ok(top.x + top.y <= ok.x + ok.y, `${at} ${d}`)
+      assert.ok(ok.inside > 0, `${at} ${d} at ${ok.x},${ok.y}: no call of its own inside the frame`)
+      // (a sprite's own canvas may lose an antialiased edge: 2 px at most, as the church's shadow and the snow's
+      // drifts on 20/12 do with or without a scenery piece)
+      assert.ok(ok.past <= 2, `${at} ${d} at ${ok.x},${ok.y}: drawn ${ok.past} px past its canvas: ${ok.pastAt}`)
       assert.deepEqual(ok.over, { left: 0, top: 0, right: 0, bottom: 0 }, `${at} ${d} at ${ok.x},${ok.y}: ` +
         JSON.stringify(ok.worst))
     }

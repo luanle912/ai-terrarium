@@ -9,8 +9,9 @@
 //   drawnAt(at, docs, bases?)  in a worker: per doc drawn at `at` (no people, no animals), the painting calls it makes
 //                    that BASE (or its own base) does not (added), and how far the scene's calls reach past the frame
 //                    (over, logical px: tests/scene-sizes.mjs reach, the season's fall not counted)
-//   tallestOn(size, at)  in a worker: the tallest pieces (the church, a tree) at the cells highest on the screen of
-//                    a blank island of that size that the rules take but for the frame
+//   tallestOn(size, at)  in a worker: the tallest pieces (the church, a tree) and every lake and mountain (TALL) at
+//                    the cell highest on the screen of a blank island of that size that the rules take: drawn
+//                    inside the frame, nothing past it
 //   BASE             a user's island: the blank one with a flat building A walled whole on its back sides, a raised
 //                    building B, a desk and a kitchen island in A (hosts for the counter-top pieces), no animals; on
 //                    the small island all a cell further right and down (its land starts at 2,2's corner)
@@ -367,10 +368,15 @@ if (!isMainThread && workerData?.ghostDoc) {
   parentPort.postMessage(out)
 }
 
-// The tallest pieces (the church, 48 px; a tree, 40) on a blank island of `size` with no animals, at `at`: per piece,
-// the cell highest on the screen (least x + y, then x) that the rules take but for the frame (top: its fits rejects,
-// fit.frame or none), and the highest they take outright (ok), that one placed and the island drawn with it: how far
-// the scene's calls reach past the frame (over, logical px).
+// The tallest pieces (the church, 48 px; a tree, 40; GĐ4b Task 11 D10: and every lake and mountain, the mountain
+// 102 px) on a blank island of `size` with no animals, at `at`: per piece, the cell highest on the screen (least
+// x + y, then x) that the rules take outright (ok), that one placed and the island drawn with it and without it:
+// how far the scene's calls reach past the frame (over, logical px); the painting calls the piece adds, on any
+// canvas (the scene's, the island's image), that land inside their canvas (inside: 0 is a piece drawn nowhere in
+// the frame) and how far those it adds reach past their canvas (past, canvas px: a mountain's top cut off the
+// island's image); and above it, the cells higher on the screen the rules take but for the frame (top, as before).
+export const TALL = ['block.church', 'tree', 'scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l',
+  'scenery.mountain.s']
 export const tallestOn = (size, at) =>
   new Promise((resolve, reject) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { tallSize: size, at } })
@@ -382,6 +388,53 @@ if (!isMainThread && workerData?.tallSize) {
   const clock = clockShim(globalThis, startOf(at, 4))
   Math.random = mulberry32(1)
   loadPage()
+  // every canvas's painting calls (but the movers'), each with its box under its transform and its canvas's size
+  let paints = []
+  const boxOf = (s, m, path) => {
+    const grow = (b, x, y) => {
+      const X = m[0] * x + m[2] * y + m[4],
+        Y = m[1] * x + m[3] * y + m[5]
+      return b ? [Math.min(b[0], X), Math.min(b[1], Y), Math.max(b[2], X), Math.max(b[3], Y)] : [X, Y, X, Y]
+    }
+    const rect = (x, y, w, h) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].reduce((q, [a, b]) => grow(q, a, b),
+      null)
+    const op = s.slice(0, s.indexOf('(')),
+      img = /^drawImage\((?:cv\((\d+)x(\d+):\w*\)|[^,]*),([^)|]*)\)/.exec(s),
+      a = img ? img[3].split(',').map(Number) : s.slice(op.length + 1, s.indexOf(')')).split(',').map(Number)
+    if (op === 'beginPath') return (path.box = null)
+    if (op === 'moveTo' || op === 'lineTo') return void (path.box = grow(path.box, a[0], a[1]))
+    if (op === 'rect') {
+      const r = rect(...a)
+      return void (path.box = path.box ? [Math.min(path.box[0], r[0]), Math.min(path.box[1], r[1]),
+        Math.max(path.box[2], r[2]), Math.max(path.box[3], r[3])] : r)
+    }
+    if (op === 'arc' || op === 'ellipse') {
+      const rx = a[2], ry = op === 'arc' ? a[2] : a[3], r = rect(a[0] - rx, a[1] - ry, 2 * rx, 2 * ry)
+      return void (path.box = path.box ? [Math.min(path.box[0], r[0]), Math.min(path.box[1], r[1]),
+        Math.max(path.box[2], r[2]), Math.max(path.box[3], r[3])] : r)
+    }
+    if (op === 'fill' || op === 'stroke') return path.box
+    if (op === 'fillRect' || op === 'strokeRect') return rect(...a)
+    if (op === 'drawImage')
+      return a.length >= 8 ? rect(a[4], a[5], a[6], a[7]) : a.length >= 4 ? rect(...a.slice(0, 4))
+        : rect(a[0], a[1], +img[1] || 1, +img[2] || 1)
+  }
+  const watched = (scene = null) => {
+    let cv = null
+    const path = { box: null },
+      tap = {
+        wipe() {},
+        put(s, m) {
+          if (scene) scene.put(s, m)
+          const b = boxOf(s, m, path)
+          if (!b || !PAINTS.test(s) || MOVERS.test(s)) return
+          paints.push({ s, W: cv.width, H: cv.height, b, scene: !!scene })
+        },
+      }
+    cv = recordingCanvas(null, tap)
+    return cv
+  }
+  globalThis.document.createElement = () => watched()
   const { LayoutBuild } = loadWeb('layout-build'), { LayoutRules } = loadWeb('layout-rules')
   const { LayoutOps } = loadWeb('layout-ops'), { LayoutDefault } = loadWeb('layout-default')
   const S = loadWeb('office-scene'), Office = loadWeb('office').ClaudeOffice
@@ -393,8 +446,29 @@ if (!isMainThread && workerData?.tallSize) {
     doc = LayoutOps.setCritters(LayoutDefault.blank(size), { dogs: 0, bears: 0, birds: false }),
     built = LayoutBuild.build(doc, { events, own: true }),
     { minX, maxX, minY, maxY } = built.island.bounds
+  // one picture of d (the scene and every bake made for it): its painting calls, by text; k
+  const draw = d => {
+    paints = []
+    clock.set(startOf(at, 4))
+    Math.random = mulberry32(1)
+    S.adopt(LayoutBuild.build(d, { events, own: true }).legacy)
+    R.over.reset()
+    const cv = { scene: watched(R.tap), back: watched(), front: watched() }
+    cv.scene.clientWidth = S.LW
+    scn = cv.scene
+    const k = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
+      flyNow: () => {} }).k
+    const by = new Map()
+    for (const p of paints) {
+      const key = p.s + '|' + p.W + 'x' + p.H
+      by.set(key, [...(by.get(key) || []), p])
+    }
+    return { k, by }
+  }
+  draw(doc) // (the sprites made once made here)
+  const bare = draw(doc).by
   const out = {}
-  for (const d of ['block.church', 'tree']) {
+  for (const d of TALL) {
     let top = null, ok = null
     const cells = []
     for (let y = minY; y < maxY; y++) for (let x = minX; x < maxX; x++) cells.push([x, y])
@@ -411,17 +485,25 @@ if (!isMainThread && workerData?.tallSize) {
       const next = LayoutOps.addItem(doc, { d, x: ok.x, y: ok.y, f: 0 }),
         b = LayoutBuild.build(next.doc || next, { events, own: true })
       ok.stands = b.items.some(p => p.def.id === d && p.it.x === ok.x && p.it.y === ok.y)
-      S.adopt(b.legacy)
-      R.over.reset()
-      const cv = { scene: recordingCanvas(null, R.tap), back: recordingCanvas(), front: recordingCanvas() }
-      cv.scene.clientWidth = S.LW
-      scn = cv.scene
-      clock.set(startOf(at, 4))
-      const k = runScene(Office, cv, clock, { ...sceneOptions({ agents: 0, sleigh: false }, S.LW, S.LH), steps: 4,
-        flyNow: () => {} }).k
+      const { k, by } = draw(next.doc || next)
       ok.over = { left: R.over.left / k, top: R.over.top / k, right: R.over.right / k, bottom: R.over.bottom / k }
       ok.worst = R.over.worst
       ok.frame = [S.LW, S.LH]
+      // what the piece adds (calls of a text more often than without it), inside its canvas and past it
+      ok.inside = 0
+      ok.past = 0
+      for (const [key, ps] of by) {
+        const had = (bare.get(key) || []).length
+        for (const p of ps.slice(had)) {
+          const [x0, y0, x1, y1] = p.b
+          if (x1 > 0 && y1 > 0 && x0 < p.W && y0 < p.H) ok.inside++
+          // (the scene's own reach is over's, its season's fall left out; a bake laid whole is no piece's call)
+          if (p.scene || /^drawImage\(cv\((\d+)x(\d+):/.exec(p.s)?.slice(1).join('x') === p.W + 'x' + p.H) continue
+          const o = Math.max(-x0, -y0, x1 - p.W, y1 - p.H)
+          if (o > ok.past) ok.pastAt = p.W + 'x' + p.H + ' ' + p.s.slice(0, 120) + ' ' + p.b.map(Math.round)
+          ok.past = Math.max(ok.past, o)
+        }
+      }
     }
     out[d] = { top, ok }
   }
