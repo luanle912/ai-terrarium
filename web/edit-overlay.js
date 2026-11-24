@@ -59,7 +59,6 @@ import { painted } from './office-draw-paint.js';
 import { EditThumb } from './edit-thumb.js';
 import { SceneryGhost } from './scenery-ghost.js';
 import { SceneryStamp } from './scenery-stamp.js';
-import { mountU } from './mount-side.js';
 import { P } from './office-scene.js';
 import { officeG } from './office-util.js';
 import { tr } from './i18n.js';
@@ -285,7 +284,8 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
     // a hung piece put up or dragged along the walls: its own art where it would hang (the edge under the pointer,
-    // its mountU along it), as it lands (GĐ5 FW5; the band on the wall is the shell overlay's)
+    // from its start: LayoutOps.addMount, moveMount), as it lands (GĐ5 FW5; the band on the wall is the shell
+    // overlay's)
     const hung = p && typeof p.at === 'string' && !p.to ? p : g && g.hung && g.at && g.at !== g.home ? g : null;
     if (hung) return hungGhost(st, v, hung);
     const moved = g && (g.to.x !== g.from.x || g.to.y !== g.from.y),
@@ -356,7 +356,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   function hungGhost(st, v, at) {
     if (ghost && ghost.built === st.built && ghost.at === at && ghost.v === v) return ghost;
     const def = Catalog.get(at.d),
-      it = { id: '', d: at.d, at: at.at, u: mountU(at.d, at.at) },
+      it = { id: '', d: at.d, at: at.at },
       o = def ? painted({ it, def }, st.built.byId, undefined, st.built.shell) : null;
     return (ghost = {
       built: st.built,

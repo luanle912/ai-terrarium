@@ -6,7 +6,7 @@
 //   - the bookshelf (1.2 tiles of art on a 2 x 1 footprint, straddling its cells) is offered as bookshelf.one: one
 //     cell, its art moved 2 px back so it sits on that cell either way round; the old kind stays for old documents
 //   - the island bar (B16: 3.5 x 0.95 tiles of art on the back row of a 4 x 2 footprint, its front row bare) is offered
-//     as pantry.island-bar: 4 x 1, its art centred on its row, the seats on the row in front; the default's own
+//     as island-bar: 4 x 1, its art centred on its row, the seats on the row in front; the default's own
 //     pantry.island stays as it is (the medium island bit-exact)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -31,7 +31,7 @@ const { CatalogNames } = loadWeb('catalog-names')
 
 const DEFAULT = LayoutDefault.make()
 const offered = () => EditInventory.groups({ doc: DEFAULT, events: [] }).flatMap(g => g.items.map(c => c.def.id))
-const NEW = ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'pantry.island-bar']
+const NEW = ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar']
 const OLD = ['plants', 'bookshelf', 'pantry.island']
 
 test('the inventory offers the new pieces, not the old misfits', () => {
@@ -66,7 +66,7 @@ test('the bookshelf: one cell, flipping as its mirror image', () => {
 })
 
 test('B16: the island bar: 4 x 1, its art centred on its row, its seats on the row in front', () => {
-  const d = Catalog.get('pantry.island-bar'),
+  const d = Catalog.get('island-bar'),
     old = Catalog.get('pantry.island')
   assert.deepEqual(d.size, [4, 1])
   assert.deepEqual(d.mask, ['####'])
@@ -81,8 +81,8 @@ test('B16: the island bar: 4 x 1, its art centred on its row, its seats on the r
     assert.ok(s.pt[1] >= 1 && s.pt[1] < 2)
   }
   for (const [sx, sy] of d.surface.slots) assert.ok(sx >= x && sx <= x + w && sy >= 0 && sy <= 1)
-  assert.equal(typeof ItemPaint.get('pantry.island-bar'), 'function')
-  assert.deepEqual(Catalog.problems().filter(p => p.startsWith('pantry.island-bar') || p.startsWith('plant.') ||
+  assert.equal(typeof ItemPaint.get('island-bar'), 'function')
+  assert.deepEqual(Catalog.problems().filter(p => p.startsWith('island-bar') || p.startsWith('plant.') ||
     p.startsWith('bookshelf.one')), [])
 })
 
@@ -102,25 +102,24 @@ test('the new pieces go down on a floor', () => {
   let doc = LayoutOps.reset(DEFAULT, 'blank')
   doc = LayoutOps.paintFloor(doc, [2, 2, 12, 10], { st: 'wood-light', c: 0, lv: 0 })
   const at = { 'plant.fern': [3, 3], 'plant.grass': [4, 3], 'plant.tree': [5, 3], 'bookshelf.one': [7, 3],
-    'pantry.island-bar': [3, 6] }
+    'island-bar': [3, 6] }
   for (const [d, [x, y]] of Object.entries(at)) doc = LayoutOps.addItem(doc, { d, x, y }).doc
   const built = LayoutBuild.build(doc, { own: true })
   assert.deepEqual(LayoutRules.check(doc, built, {}).filter(q => q.cls === 'reject'), [])
   // flipped too
   doc = LayoutOps.addItem(doc, { d: 'bookshelf.one', x: 9, y: 3, f: 1 }).doc
-  doc = LayoutOps.addItem(doc, { d: 'pantry.island-bar', x: 9, y: 5, f: 1 }).doc
+  doc = LayoutOps.addItem(doc, { d: 'island-bar', x: 9, y: 5, f: 1 }).doc
   const b2 = LayoutBuild.build(doc, { own: true })
   assert.deepEqual(LayoutRules.check(doc, b2, {}).filter(q => q.cls === 'reject'), [])
 })
 
 test('the default island keeps its own island bar, as it was', () => {
-  const bar = DEFAULT.items.filter(it => it.d === 'pantry.island' || it.d === 'pantry.island-bar')
+  const bar = DEFAULT.items.filter(it => it.d === 'pantry.island' || it.d === 'island-bar')
   assert.deepEqual(bar, [{ id: 'pantry.island', d: 'pantry.island', x: 22, y: 2, nudge: [-0.45, 0.4] }])
 })
 
 // ---- the hung pieces' ghost snaps to the wall pointed at (GĐ5 FW5) ----
 const { EditPick } = loadWeb('edit-pick')
-const { mountU } = loadWeb('mount-side')
 
 test('a hung piece points at the wall whose face is under the pointer, not the floor\'s edge behind it', () => {
   const built = LayoutBuild.build(DEFAULT, { own: true })
@@ -146,23 +145,4 @@ test('a hung piece points at the wall whose face is under the pointer, not the f
     }
   }
   assert.ok(floorWrong > tried / 2, 'the floor\'s edge under the pointer was elsewhere (the bug)')
-})
-
-test('a clock put up or moved hangs in the middle of its edge; a window and the books just in from its start', () => {
-  assert.equal(mountU('clock', '0,3,w'), 0.5)
-  assert.equal(mountU('clock', '3,0,n'), 0.5)
-  assert.ok(mountU('wall.window', '3,0,n') > 0 && mountU('wall.books', '0,3,w') > 0)
-  assert.equal(mountU('wall.window', '0,3,w'), 0, 'its art already sits on a left wall\'s edges')
-  assert.equal(mountU('wall.window-small', '3,0,n'), 0)
-  let doc = LayoutOps.reset(DEFAULT, 'blank')
-  doc = LayoutOps.paintFloor(doc, [2, 2, 9, 8], { st: 'wood-light', c: 0, lv: 0 })
-  doc = LayoutOps.drawWall(doc, '2,2,n', 7, { k: 'wall', st: 'white', c: 0 })
-  doc = LayoutOps.drawWall(doc, '2,2,w', 6, { k: 'wall', st: 'white', c: 0 })
-  const out = LayoutOps.addMount(doc, { d: 'clock', at: '2,3,w' })
-  const clock = out.doc.items.find(it => it.id === out.id)
-  assert.equal(clock.u, 0.5)
-  const moved = LayoutOps.moveMount(out.doc, out.id, '2,5,w').items.find(it => it.id === out.id)
-  assert.deepEqual([moved.at, moved.u], ['2,5,w', 0.5])
-  const w = LayoutOps.addMount(doc, { d: 'wall.window-small', at: '4,2,n' })
-  assert.equal(w.doc.items.find(it => it.id === w.id).u, undefined)
 })
