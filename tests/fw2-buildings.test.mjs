@@ -261,3 +261,38 @@ test("B15: placing a wall piece, the status line says to click a wall's edge, in
   loadI18n('en');
   assert.match(EditPanel.status({ edit: run(twoFloors(), { type: 'pick', d: 'door.plain' }) })[0], /a wall's edge/);
 });
+
+// ---- B7: a floor stroke over the shore margin keeps its valid cells ----
+test('B7: a floor box touching the shore margin lays its valid cells; the status line names what it left out', () => {
+  const { EditPanel } = loadWeb('edit-panel');
+  const { LayoutDefault } = loadWeb('layout-default');
+  const { LayoutRuns } = loadWeb('layout-runs');
+  loadI18n('en');
+  const margin = EditText.issue({ code: 'floor.margin' });
+  let s = run(start(LayoutDefault.blank('m')), { type: 'tool', tool: 'floor' });
+  s = run(s, { type: 'down', ...at(-2, -6), shift: false }, { type: 'move', ...at(24, 20) });
+  assert.equal(s.drag.ok, true, 'the stroke is not refused whole');
+  assert.equal(s.drag.drop.length, 8, 'the 8 margin cells dropped');
+  // while dragging the status line says why cells are left out
+  assert.ok(EditPanel.status({ edit: s })[0].includes(margin), EditPanel.status({ edit: s })[0]);
+  s = run(s, { type: 'up' });
+  const cells = LayoutRuns.cells(s.draft.floors);
+  assert.equal(cells.size ?? cells.length, 27 * 27 - 8);
+  assert.equal(s.past.length, 2 - 1, 'one command');
+  assert.ok(EditPanel.status({ edit: s })[0].includes(margin), 'after the drop too');
+  assert.deepEqual(
+    s.issues.filter(q => q.code === 'floor.margin'),
+    [],
+  );
+  s = run(s, { type: 'undo' });
+  assert.equal(s.draft.floors.length, 0);
+  s = run(s, { type: 'redo' });
+  assert.equal((LayoutRuns.cells(s.draft.floors).size ?? LayoutRuns.cells(s.draft.floors).length), 27 * 27 - 8);
+  // wholly off free land (out at sea): refused, the reason shown while dragging
+  let w = run(start(LayoutDefault.blank('m')), { type: 'tool', tool: 'floor' });
+  w = run(w, { type: 'down', ...at(-40, -40), shift: false }, { type: 'move', ...at(-37, -37) });
+  assert.equal(w.drag.ok, false);
+  assert.ok(EditPanel.status({ edit: w })[0].includes(margin));
+  w = run(w, { type: 'up' });
+  assert.equal(w.draft.floors.length, 0);
+});

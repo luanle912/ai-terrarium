@@ -1132,6 +1132,7 @@ export default {
 "build.placeHint":"Colocando {name}: clic en una casilla, o flechas + Enter · R girar · Esc parar",
 "build.placeHintTop":"Colocando {name}: clic en un punto amarillo de una mesa o encimera · Esc parar",
 "build.placeHintWall":"Colocando {name}: clic en el borde de una pared · Esc parar",
+"build.floor.clipped":"{why}: esas casillas se dejan fuera",
 "build.place.top":"Sobre una mesa, una encimera o un estante",
 "build.place.desk":"Sobre un escritorio",
 "build.selectIt":"Seleccionarlo",

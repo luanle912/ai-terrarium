@@ -95,6 +95,8 @@ test('a floor drag of 30 moves builds nothing; the drop builds once and is one c
   assert.deepEqual(run(s, { type: 'undo' }).draft.floors, TOWN.floors)
 })
 
+// (a stroke only partly in the margin lays its other cells since GĐ5 FW2 B7: tests/fw2-buildings.test.mjs; one wholly
+// in it is still refused)
 test('a floor dropped at the shore: no command, the status is floor.margin', () => {
   const rb = fake(),
     { minY, maxY } = TB.island.bounds
@@ -107,7 +109,6 @@ test('a floor dropped at the shore: no command, the status is floor.margin', () 
     start(rb),
     { type: 'tool', tool: 'floor' },
     { type: 'down', tile: T(x, y) },
-    { type: 'move', tile: T(x + 2, y + 1) },
   )
   assert.equal(s.drag.ok, false)
   assert.equal(s.drag.why.code, 'floor.margin')

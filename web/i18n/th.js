@@ -1132,6 +1132,7 @@ export default {
 "build.placeHint":"กำลังวาง{name}: คลิกช่อง หรือปุ่มลูกศร + Enter · R พลิก · Esc หยุด",
 "build.placeHintTop":"กำลังวาง{name}: คลิกจุดเหลืองบนโต๊ะหรือเคาน์เตอร์ · Esc หยุด",
 "build.placeHintWall":"กำลังวาง{name}: คลิกที่ขอบผนัง · Esc หยุด",
+"build.floor.clipped":"{why}: ช่องเหล่านั้นจะถูกข้ามไป",
 "build.place.top":"วางบนโต๊ะ เคาน์เตอร์ หรือชั้นวาง",
 "build.place.desk":"วางบนโต๊ะทำงาน",
 "build.selectIt":"เลือกชิ้นนี้",

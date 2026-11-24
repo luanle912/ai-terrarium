@@ -1132,6 +1132,7 @@ export default {
 "build.placeHint":"Đang đặt {name}: bấm vào ô, hay mũi tên + Enter · R lật · Esc thôi",
 "build.placeHintTop":"Đang đặt {name}: bấm chấm vàng trên bàn hoặc quầy · Esc thôi",
 "build.placeHintWall":"Đang đặt {name}: bấm vào mép một bức tường · Esc thôi",
+"build.floor.clipped":"{why}: các ô đó được bỏ qua",
 "build.place.top":"Đặt lên bàn, mặt quầy hoặc kệ",
 "build.place.desk":"Đặt lên bàn làm việc",
 "build.selectIt":"Chọn món này",

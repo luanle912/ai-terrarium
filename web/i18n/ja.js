@@ -1132,6 +1132,7 @@ export default {
 "build.placeHint":"{name}を配置中：マスをクリック、または矢印 + Enter · R 反転 · Esc 終了",
 "build.placeHintTop":"{name}を配置中：テーブルかカウンターの黄色い点をクリック · Esc 終了",
 "build.placeHintWall":"{name}を配置中：壁の縁をクリック · Esc 終了",
+"build.floor.clipped":"{why}：そのマスは除かれます",
 "build.place.top":"テーブル・カウンター・棚の上に置きます",
 "build.place.desk":"机の上に置きます",
 "build.selectIt":"選択する",

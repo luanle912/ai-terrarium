@@ -140,6 +140,10 @@ function statusOf(host) {
     g = s.drag,
     p = s.tool === 'place' ? s.placing : null;
   if (g && g.kind === 'move' && !g.ok && g.why) return [issueText(g.why), RED];
+  // a shell stroke refused, or a floor stroke leaving the shore margin's cells out, while dragging (GĐ5 FW2 B7)
+  if (g && (g.kind === 'rect' || g.kind === 'line') && g.why)
+    return g.ok ? [tr('build.floor.clipped', { why: issueText(g.why) }), GOLD] : [issueText(g.why), RED];
+  if (s.status && s.status.code === 'floor.clipped') return [tr('build.floor.clipped', { why: issueText(s.status.issue) }), GOLD];
   if (p && p.to && !p.ok && p.why && !g) return [issueText(p.why), RED];
   if (s.status && s.status.code === 'zone.cell') return [tr('build.zone.noDesk'), GOLD];
   // (a lake deleted: what went with it, g3; no refusal)

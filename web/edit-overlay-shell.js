@@ -9,7 +9,8 @@
 //                      cells' centre; a sliver, no seat and under 3 cells, never one); the zone asked about
 //                      (zonePick) outlined. The polygons and names are laid out once per Built (zonesOf), never per
 //                      draw
-//     a rect drag      floor, path, flower (drag.kind 'rect'): the cells of drag.rect filled green (fits) or red
+//     a rect drag      floor, path, flower (drag.kind 'rect'): the cells of drag.rect filled green (fits) or red;
+//                      the cells a floor stroke leaves out (drag.drop, the shore margin's: GĐ5 FW2 B7) red over it;
 //                      (refused), outlined; an erase (Alt, drag.erase): only a red dashed outline
 //     a line drag      wall (drag.kind 'line'): each edge of the line a 3 px segment on the floor, red where the rule
 //                      refused that edge (drag.why.cells, wall.island), green elsewhere; an erase: red, dashed
@@ -215,6 +216,19 @@ function drawRect(ctx, g, raised) {
   ctx.fill();
   ctx.strokeStyle = g.ok ? PALETTE.fits : PALETTE.refused;
   ctx.stroke();
+  // the cells a floor stroke leaves out (the shore margin's, GĐ5 FW2 B7): red over the green
+  if (!g.drop) return;
+  ctx.beginPath();
+  for (const c of g.drop) {
+    const h = raised(c[0], c[1]) ? FLOOR : 0;
+    ctx.moveTo(X(c[0], c[1]), Y(c[0], c[1], h));
+    ctx.lineTo(X(c[0] + 1, c[1]), Y(c[0] + 1, c[1], h));
+    ctx.lineTo(X(c[0] + 1, c[1] + 1), Y(c[0] + 1, c[1] + 1, h));
+    ctx.lineTo(X(c[0], c[1] + 1), Y(c[0], c[1] + 1, h));
+    ctx.closePath();
+  }
+  ctx.fillStyle = REFUSED_FILL;
+  ctx.fill();
 }
 
 // An edge (x, y, n: along x; else along y) as a segment on the floor, at the level of the higher cell beside it.

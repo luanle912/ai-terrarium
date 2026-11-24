@@ -19,7 +19,9 @@
 //                       cells between the two, half open);
 //                       wall: a line drag along its own line (an n line keeps its y, a w line its x; the pointer's
 //                       cell says how far): drag.e, drag.n; ok, why by LayoutRules.fitsShell (floor.margin,
-//                       wall.island; nothing for an erase, a path, cover), no build. A hung piece placed: placing.at
+//                       wall.island; nothing for an erase, a path, cover), no build; a floor stroke whose only
+//                       refusal is floor.margin on some of its cells is ok, those cells drag.drop (left out at the
+//                       up, status floor.clipped then: GĐ5 FW2 B7). A hung piece placed: placing.at
 //                       the edge under the pointer (null: none near, fit.mount); dragged: drag.at (fitsShell mount:
 //                       fit.mount with args.why)
 //   down { tile, edge, erase, id, shift }  floor, path, cover: a rect drag (erase: the stroke erases); wall: a line
@@ -87,8 +89,30 @@ function rectOf(a, b) {
 }
 function rectDrag(s, g, to) {
   const rect = rectOf(g.from, to),
-    why = shellWhy(s, { kind: g.tool, rect, erase: g.erase });
-  return { ...g, to, rect, ok: !why, why };
+    list = LayoutRules.fitsShell(s.built, { kind: g.tool, rect, erase: g.erase }),
+    why = firstReject(list, null);
+  // A floor stroke over the shore margin (floor.margin, its only refusal) keeps its other cells: drop the margin's,
+  // why the reason the status line names (GĐ5 FW2 B7); all of it in the margin: refused
+  if (why && why.code === 'floor.margin' && g.tool === 'floor' && list.every(q => q === why || q.cls !== 'reject')) {
+    const n = (rect[2] - rect[0]) * (rect[3] - rect[1]);
+    if (why.cells && why.cells.length < n) return { ...g, to, rect, ok: true, why, drop: why.cells };
+  }
+  return { ...g, to, rect, ok: !why, why, drop: null };
+}
+// The rows of rect less the cells of drop, as rectangles one row high (the runs between them); O(rect)
+function runsOf(rect, drop) {
+  const out = [],
+    off = new Set();
+  for (const c of drop) off.add(c[0] + ',' + c[1]);
+  for (let y = rect[1]; y < rect[3]; y++) {
+    let x0 = null;
+    for (let x = rect[0]; x <= rect[2]; x++) {
+      const on = x < rect[2] && !off.has(x + ',' + y);
+      if (on && x0 === null) x0 = x;
+      else if (!on && x0 !== null) out.push([x0, y, x, y + 1]), (x0 = null);
+    }
+  }
+  return out;
 }
 // a line from its first edge (x, y on side) to `along` (x for an n line, y for a w one)
 function lineDrag(s, g, along) {
@@ -151,8 +175,14 @@ function strokeOp(s, g) {
   const r = g.rect;
   if (g.tool === 'floor') {
     if (g.erase) return doc => LayoutOps.eraseFloor(doc, r);
-    const lv = b.floor.lv === null ? levelFor(s, r) : b.floor.lv;
-    return doc => LayoutOps.paintFloor(doc, r, { ...b.floor, lv });
+    const lv = b.floor.lv === null ? levelFor(s, r) : b.floor.lv,
+      st = { ...b.floor, lv };
+    if (g.drop) {
+      // (the margin's cells left out, B7: the rest laid row by row, one command)
+      const runs = runsOf(r, g.drop);
+      return doc => runs.reduce((d, q) => LayoutOps.paintFloor(d, q, st), doc);
+    }
+    return doc => LayoutOps.paintFloor(doc, r, st);
   }
   if (g.tool === 'path')
     return g.erase ? doc => LayoutOps.erasePath(doc, r) : doc => LayoutOps.paintPath(doc, r, b.path);
@@ -242,7 +272,9 @@ function up(s) {
     return commit(s, doc => LayoutOps.moveMount(doc, g.ids[0], g.at), undefined, true);
   }
   if (!g.ok) return refused(s, g.why);
-  return commit(s, strokeOp(s, g), undefined, true);
+  const out = commit(s, strokeOp(s, g), undefined, true);
+  // (cells left out of a floor stroke: the status line says why, until the next action, B7)
+  return g.drop && out.draft !== s.draft ? { ...out, status: { code: 'floor.clipped', issue: g.why } } : out;
 }
 
 // --- the zone's project, the building's level
