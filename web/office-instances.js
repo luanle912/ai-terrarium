@@ -168,8 +168,8 @@ function place() {
   }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
-  // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it); on a
-  // floor below the highest level, the difference
+  // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it);
+  // on a floor below the highest level, the difference
   const L = currentScene(),
     floors = L.shell && L.shell.floors,
     onFloor = (x, y) =>

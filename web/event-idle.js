@@ -17,8 +17,8 @@ const key = (x, y) => x + ',' + y,
   cheb = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 
 // Where the event's activities happen on an island:
-//   pitch { a, b }   two lawn cells in one row GAP apart, on the front lawn (y >= H: south of the buildings, BuildPlaces;
-//                    with no lawn there, anywhere on it), off the paths, clear of the
+//   pitch { a, b }   two lawn cells in one row GAP apart, on the front lawn (y >= H: south of the buildings,
+//                    BuildPlaces; with no lawn there, anywhere on it), off the paths, clear of the
 //                    presents (drop) and of `avoid` (the elves' way), as near the middle of that lawn as can be
 //   rink { cx, cy, rx, ry, t0 }   the largest round on the ice (iceSet) that keeps 3 tiles from the penguins (huddle)
 //   spots            the idle spots, in a fixed order; one the island has no room for is left out; `gift` (the spot

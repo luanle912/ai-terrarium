@@ -11,6 +11,9 @@ export const NOT_DATA = new Set([
   'adopt', 'currentScene',
   // GĐ3 Task 3: the shell's ground under a point, a live binding; PA (probed below) is PG lifted by it
   'GROUND',
+  // GĐ5 FW1: whether a point is on the shell's floors and the lift there (live bindings, probed through outdoors), and
+  // whether the scene is the user's own
+  'onFloorAt', 'floorLift', 'OWN',
 ])
 // Functions the fixture froze in `skipped` that the facade no longer exports: addV and addH (phase 1 kept them only
 // inside buildLegacy, then in web/scene-legacy.js, now gone: the walls come from the layout document), behindWalls
