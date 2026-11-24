@@ -347,3 +347,32 @@ test('B10: a wall-less floor at night is baked as outdoors (its day boards under
   assert.equal(filled(1)(shape(SHAPES.flat2), day).filter(c => /rgba\(13, ?19, ?34/.test(String(c))).length, 0);
   void lerpTheme;
 });
+
+test('R3a: with Select, the pinned building panel shows in the builder panel (over the inventory); not by hover alone', () => {
+  const { EditPanel } = loadWeb('edit-panel');
+  loadI18n('en');
+  const hostOf = s => {
+    const host = {
+      building: true,
+      agents: [],
+      asked: [],
+      edit: s,
+      buildDo(a) {
+        host.edit = EditState.reduce(host.edit, a);
+      },
+      buildAnswer() {},
+      buildUi() {},
+      leaveBuild() {},
+      buildSay() {},
+    };
+    return host;
+  };
+  const sections = host => nodes(EditPanel.panel(host), q => q['data-section'] === 'building').length;
+  const hovered = hostOf(run(twoFloors(), { type: 'move', ...at(1, 1) }));
+  assert.equal(sections(hovered), 0, 'hover alone: the inventory as before');
+  const pinned = hostOf(run(twoFloors(), { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false }));
+  assert.equal(sections(pinned), 1);
+  const box = nodes(EditPanel.panel(pinned), q => q['data-action'] === 'raised')[0];
+  box.props.onChange();
+  assert.equal(EditShellPanels.building(pinned.edit).lv, 1);
+});

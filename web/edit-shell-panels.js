@@ -12,6 +12,7 @@
 //   EditShellPanels.focus(state) -> the building (Select, Floor) or the zone (Zone) under the pointer, -1 none: what
 //                     the toolbar's render key holds (web/office-build.js buildUi), so the panel follows the pointer
 //                     from one building to the next and renders no more often. O(1), allocates nothing.
+//   EditShellPanels.pinned(state) -> the pinned building, -1 none (the builder's panel shows it with Select)
 //   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors, pin }   (lv -1: of both levels; pin:
 //                     the building is the pinned one)
 //   EditShellPanels.zone(state, projects) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list }
@@ -43,6 +44,13 @@ function focus(s) {
   return i < 0 ? -1 : b.shell.bld[i];
 }
 
+// the pinned building (state.pin, GĐ5 FW2 R3a), -1 none: with Select it alone shows the panel (a hover would swap the
+// inventory away as the pointer crosses the floors)
+function pinned(s) {
+  const b = s.built,
+    i = s.pin && b && b.grid && b.shell ? b.grid.idx(s.pin.x, s.pin.y) : -1;
+  return i >= 0 && !s.sel.length ? b.shell.bld[i] : -1;
+}
 function building(s) {
   if (s.tool === 'zone') return null;
   const k = focus(s),
@@ -158,4 +166,4 @@ function panel(host, style) {
   return el;
 }
 
-export const EditShellPanels = { focus, building, zone, projects, panel };
+export const EditShellPanels = { focus, pinned, building, zone, projects, panel };

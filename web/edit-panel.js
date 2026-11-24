@@ -268,6 +268,9 @@ function main(host, s) {
     el =
       EditShellPanels.panel(host, INLINE) ||
       h('div', { style: { fontSize: 11, color: 'var(--muted)' } }, tr('build.building.hint'));
+  // Select with a building pinned (a click or Enter on its floor, GĐ5 FW2 R3a, B9): its panel over the inventory
+  else if (s.tool === 'select' && EditShellPanels.pinned(s) >= 0)
+    el = h('div', { style: { ...INLINE, gap: 8 } }, EditShellPanels.panel(host, INLINE), EditInventory.panel(host));
   else el = EditInventory.panel(host);
   return h(
     'div',
