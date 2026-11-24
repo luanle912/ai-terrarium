@@ -1253,7 +1253,7 @@ export default {
 "rules.scenery.clear":"Necesita terreno libre: sin suelo, camino, flores, piezas, paredes ni desembarco debajo",
 "rules.fit.shadow":"Detrás de una montaña: no se puede poner nada donde la montaña lo tapa",
 "rules.fit.shadow.hides":"Detrás de la montaña, que lo tapa: mueve {what}",
-"rules.fit.shadow.landing":"La montaña taparía el embarcadero, por donde la gente llega a la isla: ponla en otro sitio",
+"rules.fit.shadow.landing":"La montaña taparía el desembarco, por donde la gente llega a la isla: ponla en otro sitio",
 "rules.lake.spill":"Aquí el lago se vierte al mar: pon una cascada en su borde",
 "rules.lake.spill.east":"El lago se vierte al mar por su lado este, donde no cabe una cascada: muévelo hacia dentro o a la orilla sur",
 "rules.falls.shore":"Una cascada va sobre el agua de un lago, en el borde de la isla",

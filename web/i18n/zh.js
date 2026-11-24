@@ -1253,7 +1253,7 @@ export default {
 "rules.scenery.clear":"需要一块空地：下面不能有地板、小路、花、物品、墙或登岛处",
 "rules.fit.shadow":"在山后面：山遮住的地方不能放东西",
 "rules.fit.shadow.hides":"在山后面被山挡住了：请移走{what}",
-"rules.fit.shadow.landing":"山会挡住大家上岛的码头：请换个地方放",
+"rules.fit.shadow.landing":"山会挡住大家上岛的登岛处：请换个地方放",
 "rules.lake.spill":"湖水在这里流进大海：在湖边放一道瀑布",
 "rules.lake.spill.east":"湖水在东边流进大海，那里放不了瀑布：把湖移到岛内，或移到南岸",
 "rules.falls.shore":"瀑布要放在岛边湖面的水上",
