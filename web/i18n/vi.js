@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"Đêm Giáng sinh",
 "assets.item.people.person":"Người",
 "assets.item.people.sub-agent":"Sub-agent",
+"assets.item.people.stander":"Đứng làm việc",
 "assets.item.people.fate":"Rời đảo",
 "assets.item.people.status-bubble":"Dấu trạng thái",
 "assets.item.rooms.restroom":"Nhà vệ sinh",

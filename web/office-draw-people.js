@@ -11,6 +11,7 @@ import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xm
 import { ICON, ST, shade, text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import './office-draw-stand.js';
 // Drawing people (at desks, walking, asleep, in the pond) and the office dogs.
 mixin(
   ClaudeOffice,
@@ -156,6 +157,8 @@ mixin(
         const r = 0.45 + Math.sin(t * 5) * 0.05;
         poly([PA(a.x - r, a.y - r), PA(a.x + r, a.y - r), PA(a.x + r, a.y + r), PA(a.x - r, a.y + r)], null, '#ffd166');
       }
+      // standing at work, a laptop in hand (GĐ5 Q5: web/office-draw-stand.js)
+      if (this.standsAtWork(a)) return this.drawStander(G, a, sx, sy);
       if (a.status === 'idle' && !a.moving && a.actNow === 'bath') {
         // only head and shoulders above the water, ripples around
         const R = rect,

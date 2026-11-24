@@ -4,8 +4,9 @@
 // 'x,y', one of the scene's places.stand, web/build-stand.js: a scene with the event on has fewer, the big tree's
 // cells taken, and is adopted without layoutAdopted). A layout that moves or removes desks and spots sends nobody away.
 //   layoutAdopted()        a new layout was adopted (web/layout-sync.js): settles everyone on it (below)
-//   standGoal(a, near)     where someone with no desk stands: the first free place, or the free one nearest `near`'s
-//                          (a sub-agent beside its standing parent)
+//   standGoal(a, near)     where someone with no desk stands: a place in a group (GĐ5 Q5, standPick), held in
+//                          this.standHeld (standTable); `near` a sub-agent's standing parent
+//   standLeave(a)          whoever leaves lets go of their place (web/office-agents.js leave)
 //   SceneKeys.deskId(i), SceneKeys.spotKey(i)   the current scene's desk id and idle spot key at an index
 // (An event switched on or off adopts a build of the same document, its spots after the others, without calling
 // layoutAdopted: web/office-goals.js lets go of an index past the end.)
@@ -31,16 +32,29 @@ const keys = memoScene(() => {
     L = legacyOf(s),
     desks = deskIdsOf(L),
     spots = spotKeysOf(L);
-  const stand = SceneLayout.standOf(s);
+  const stand = SceneLayout.standOf(s),
+    { groups, spots: at } = SceneLayout.groupsOf(s),
+    cells = stand.map(p => p.tile[0] + ',' + p.tile[1]);
+  // each place's goal, made once per scene: in its group (0.2 in, facing as its half of the group does, GĐ5 Q5), and
+  // the hub's (Q7: at the cell's middle, no group)
+  const goal = (p, i, pt, spot) => Object.freeze({ key: 'stand:' + cells[i], tile: p.tile, pt, spot });
   return {
     desks,
     spots,
     stand,
-    standAt: new Map(stand.map((p, i) => [p.tile[0] + ',' + p.tile[1], i])),
+    groups,
+    group: at.group,
+    cells,
+    goals: stand.map((p, i) => goal(p, i, at.pt[i], at.front[i] ? FACE_FRONT : FACE_IN)),
+    plain: stand.map((p, i) => goal(p, i, p.pt, undefined)),
+    standAt: new Map(cells.map((k, i) => [k, i])),
     desk: new Map(desks.map((id, i) => [id, i])),
     spot: new Map(spots.map((k, i) => [k, i])),
   };
 });
+// How someone at a place of a group faces once there (web/office-agents.js updateAgent: g.spot.front; no act).
+const FACE_FRONT = Object.freeze({ front: true, act: null }),
+  FACE_IN = Object.freeze({ front: false, act: null });
 export const SceneKeys = {
   deskId: i => keys().desks[i] ?? null,
   spotKey: i => (i == null ? null : (keys().spots[i] ?? null)),
@@ -105,42 +119,118 @@ const offSpot = a => Object.assign(a, { actNow: null, wcIn: false, wcT: 0, stool
 mixin(
   ClaudeOffice,
   class {
-    // Someone with no desk: their place to stand and work, held by its cell (a.standAt) while the scene still has it
-    // and nobody before them in the list holds it; else the free one nearest the cell they had (or `near`'s, a
-    // standing parent's, for a sub-agent), the first free one for someone new. With no place at all: where they stand.
+    // Someone with no desk: their place to stand and work (GĐ5 Q5). this.standHeld[i] is the id of whoever holds
+    // place i (0: nobody), made again from everyone's a.standAt only when the scene changes (standTable). Held, it is
+    // their goal as it was (a.standGoal, one frozen object per place and scene): nothing is allocated. Otherwise the
+    // place of their cell, if the scene still has it and nobody holds it; else one by the groups' rules (standPick);
+    // the hub's islands (Q7) the first free place, at its middle, in no group. With no place at all: where they stand.
     standGoal(a, near = null) {
-      const K = keys(),
-        list = K.stand;
-      // whether someone else has cell k: the first in the list who holds it keeps it
-      const held = k => {
-        for (const o of this.agents) if (o.standAt === k && !o.gone && !o.leaving) return o !== a;
-        return false;
-      };
-      let i = a.standAt != null ? K.standAt.get(a.standAt) : undefined;
-      if (i === undefined || held(a.standAt)) {
-        const from = near && near.standAt != null ? near.standAt : a.standAt,
-          c = from != null ? from.split(',').map(Number) : null;
-        let best = Infinity;
-        i = undefined;
-        for (let j = 0; j < list.length; j++) {
-          const t = list[j].tile;
-          if (held(t[0] + ',' + t[1])) continue;
-          const far = c ? Math.hypot(t[0] - c[0], t[1] - c[1]) : 0;
-          if (far < best) [best, i] = [far, j];
-          if (!c) break;
-        }
-        a.standAt = i === undefined ? null : list[i].tile[0] + ',' + list[i].tile[1];
+      const K = keys();
+      if (this.standFor !== K) this.standTable(K);
+      const held = this.standHeld,
+        i = a.standIx;
+      if (i >= 0 && held[i] === a.id) return a.standGoal;
+      let j = a.standAt != null ? (K.standAt.get(a.standAt) ?? -1) : -1;
+      if (j >= 0 && !this.standFree(j, a)) j = -1;
+      if (j < 0) j = this.standPick(K, a, near);
+      if (j < 0) {
+        a.standIx = -1;
+        a.standAt = null;
+        return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
       }
-      if (i === undefined) return { key: 'stand', tile: [fl(a.x), fl(a.y)], pt: [a.x, a.y] };
-      // the goal and its key kept on the person (a.standKey, a.standGoal) and made again only when the place changes:
-      // read every frame, it makes no string (C17)
-      const s = list[i],
-        g = a.standGoal;
-      if (!g || g.tile !== s.tile || g.pt !== s.pt) {
-        a.standKey = 'stand:' + a.standAt;
-        a.standGoal = { key: a.standKey, tile: s.tile, pt: s.pt };
-      }
+      held[j] = a.id;
+      a.standIx = j;
+      this.standSet(a, K, j);
       return a.standGoal;
+    }
+    // Whoever holds place j as they go (leave, below) or take a desk lets go of it.
+    standLeave(a) {
+      const i = a.standIx;
+      if (i >= 0 && this.standHeld && this.standHeld[i] === a.id) this.standHeld[i] = 0;
+      a.standIx = -1;
+    }
+    // The table for scene K: everyone standing keeps the place of their cell while K has it and nobody before them in
+    // the list holds it (they find another at their next standGoal). Its store is kept while it is large enough.
+    standTable(K) {
+      const n = K.stand.length;
+      if (!this.standHeld || this.standHeld.length < n) this.standHeld = new Int32Array(Math.max(n, 64));
+      const held = this.standHeld;
+      held.fill(0);
+      this.standFor = K;
+      for (const a of this.agents) {
+        const j = a.standAt != null && !a.gone && !a.leaving ? (K.standAt.get(a.standAt) ?? -1) : -1;
+        if (j >= 0 && !held[j]) {
+          held[j] = a.id;
+          a.standIx = j;
+          this.standSet(a, K, j);
+        } else a.standIx = -1;
+      }
+    }
+    // a's place is j of scene K: its cell, key and goal (strings and goals made once per scene, none here)
+    standSet(a, K, j) {
+      a.standAt = K.cells[j];
+      const g = this.hubIsland ? K.plain[j] : K.goals[j];
+      if (a.standKey !== g.key) a.standKey = g.key;
+      a.standGoal = g;
+    }
+    // Whether place j is free for a: nobody holds it, a does, or its holder no longer stands there (gone, leaving or
+    // holding another place); a stale hold is let go of.
+    standFree(j, a) {
+      const id = this.standHeld[j];
+      if (!id || id === a.id) return true;
+      const o = this.byId(id);
+      if (o && !o.gone && !o.leaving && o.standIx === j) return false;
+      this.standHeld[j] = 0;
+      return true;
+    }
+    // A free place for a by the groups' rules (GĐ5 Q5), -1 for none: (a) a sub-agent in its standing parent's group
+    // (`near`, else its parent), that full the free place nearest its parent's; (b) a group with someone of a's
+    // project and room; (c) a group of 1–3 with room; (d) the first empty group. Within a group its first free place.
+    // The hub: the first free place. Only when someone takes a place (they come, a place went), never per frame.
+    standPick(K, a, near) {
+      const n = K.stand.length;
+      if (this.hubIsland) {
+        for (let j = 0; j < n; j++) if (this.standFree(j, a)) return j;
+        return -1;
+      }
+      const G = K.groups,
+        free = g => {
+          for (const j of g.at) if (j >= 0 && this.standFree(j, a)) return j;
+          return -1;
+        },
+        count = g => {
+          let c = 0;
+          for (const j of g.at) if (j >= 0 && !this.standFree(j, a)) c++;
+          return c;
+        };
+      const p = near || (a.parent != null ? this.byId(a.parent) : null);
+      if (p && p.standIx >= 0 && this.standHeld[p.standIx] === p.id) {
+        const j = free(G[K.group[p.standIx]]);
+        if (j >= 0) return j;
+        // its parent's group full: the free place nearest its parent's, beside it (as before GĐ5)
+        const [px, py] = K.stand[p.standIx].tile;
+        let best = -1,
+          least = Infinity;
+        for (let i = 0; i < n; i++) {
+          const [x, y] = K.stand[i].tile,
+            far = Math.hypot(x - px, y - py);
+          if (far < least && this.standFree(i, a)) [best, least] = [i, far];
+        }
+        return best;
+      }
+      for (const g of G) {
+        if (free(g) < 0) continue;
+        for (const j of g.at) {
+          const o = j >= 0 && !this.standFree(j, a) ? this.byId(this.standHeld[j]) : null;
+          if (o && o.dept === a.dept) return free(g);
+        }
+      }
+      for (const g of G) {
+        const c = count(g);
+        if (c >= 1 && c <= 3 && free(g) >= 0) return free(g);
+      }
+      for (const g of G) if (!count(g) && free(g) >= 0) return free(g);
+      return -1;
     }
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free
@@ -213,6 +303,8 @@ mixin(
         a.deskId = p ? p.deskId : null;
       }
       for (const a of live) if (a.desk >= 0) a.standAt = null;
+      // places to stand: held again by cell in the new scene (whoever sits now lets go of theirs)
+      this.standTable(K);
       const cells = prev ? changedCells(prev, cur) : null,
         sent = [];
       for (const a of live) {

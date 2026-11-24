@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"平安夜",
 "assets.item.people.person":"人物",
 "assets.item.people.sub-agent":"子代理",
+"assets.item.people.stander":"站着工作",
 "assets.item.people.fate":"离开小岛",
 "assets.item.people.status-bubble":"状态标记",
 "assets.item.rooms.restroom":"洗手间",

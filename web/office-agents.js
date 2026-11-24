@@ -198,6 +198,7 @@ mixin(
         if (g && g.key.startsWith('stand:')) {
           [a.x, a.y] = g.pt;
           a.goalKey = g.key;
+          if (g.spot) a.dirFront = g.spot.front; // (facing as their half of the group does, GĐ5 Q5)
         } else if (!parent && !seated) this.arriveStart(a);
         else {
           a.from = this.entryFor(a);
@@ -228,6 +229,7 @@ mixin(
       EventIdle.offRink(a, EVENT_IDLE, CRITTER_PLACES.water);
       a.leftWhy = why;
       a.status = 'leaving';
+      this.standLeave(a); // their place to stand is free for the next (web/office-rebuilt.js)
       this.log(a, tr('office.log.sessionEnded'));
       if (WorldLogic.leaveGone(document.visibilityState)) return void (a.gone = true);
       // the door nearest to where they stand, or the dock (web/office-zones.js exitFor, GĐ5 Q4)

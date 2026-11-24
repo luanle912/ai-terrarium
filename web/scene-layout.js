@@ -57,6 +57,8 @@
 //                                 the frame (the page reaches the layout modules only through here and main.js)
 //   SceneLayout.standOf(scene)    where people with no desk stand to work in `scene` (web/build-stand.js): a build's
 //                                 own (legacy.stand), else made once from the scene's own sets (personGrid)
+//   SceneLayout.groupsOf(scene)   { groups, spots } of standOf(scene)'s places (BuildStand.groups and .spots, GĐ5 Q5):
+//                                 a build's own places.groups, else made; once per scene
 //   SceneLayout.todayProps()      the default document's table of device lights (built.props.names of its build, from
 //                                 its items alone: PropUse's today, web/prop-use.js)
 //   SceneLayout.preview(b, doc)   the builder's draft (web/office-build.js): b, a build of doc (own) it made, known
@@ -92,6 +94,7 @@ let doc = null,
 const made = new WeakMap(),
   foreign = new WeakMap(),
   stands = new WeakMap(),
+  standGroups = new WeakMap(),
   pieces = new WeakMap();
 // a scene from elsewhere -> its walking grid and its shell, made once
 const grids = new WeakMap(),
@@ -391,6 +394,15 @@ export const SceneLayout = {
     if (L.stand) return L.stand;
     if (!stands.has(L)) stands.set(L, BuildStand.make(personGrid(L), standParts(L)));
     return stands.get(L);
+  },
+  groupsOf(scene) {
+    const L = scene.legacy || scene;
+    if (!standGroups.has(L)) {
+      const stand = SceneLayout.standOf(scene),
+        groups = (scene.places && scene.places.groups) || BuildStand.groups(stand);
+      standGroups.set(L, { groups, spots: BuildStand.spots(stand, groups) });
+    }
+    return standGroups.get(L);
   },
   todayProps: () =>
     BuildSpots.props(

@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"คืนคริสต์มาสอีฟ",
 "assets.item.people.person":"คน",
 "assets.item.people.sub-agent":"เอเจนต์ย่อย",
+"assets.item.people.stander":"ยืนทำงาน",
 "assets.item.people.fate":"ออกจากเกาะ",
 "assets.item.people.status-bubble":"เครื่องหมายสถานะ",
 "assets.item.rooms.restroom":"ห้องน้ำ",

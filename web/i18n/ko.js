@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"크리스마스이브",
 "assets.item.people.person":"사람",
 "assets.item.people.sub-agent":"서브 에이전트",
+"assets.item.people.stander":"서서 일하기",
 "assets.item.people.fate":"섬 떠나기",
 "assets.item.people.status-bubble":"상태 표시",
 "assets.item.rooms.restroom":"화장실",

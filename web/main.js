@@ -55,6 +55,7 @@ import './office-draw-critters.js';
 import './office-draw-bears.js';
 import './office-draw-idle-xmas.js';
 import './office-draw-people.js';
+import './office-draw-stand.js';
 import './office-render.js';
 import './office-render-header.js';
 import './office-render-panels.js';

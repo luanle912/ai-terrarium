@@ -23,11 +23,14 @@ const results = Object.fromEntries(CASES.map(kase => [kase, (async () => {
 })()]))
 const of = (list, id) => list.find(a => a.id === id)
 const STAND = /^stand:-?\d+,-?\d+$/
-// someone arrived at their place to stand: there, still, holding it
+// someone arrived at their place to stand: there (at its group's spot, GĐ5 Q5: 0.2 in toward the group's middle),
+// still, holding it
+const { BuildStand } = loadWeb('build-stand')
+const spotsOf = r => (r.spots ??= BuildStand.spots(r.stand, BuildStand.groups(r.stand)))
 const standsAt = (r, a) => {
   assert.match(String(a.goalKey), STAND, JSON.stringify(a))
-  const s = r.stand.find(p => p.tile.join(',') === a.standAt)
-  assert.ok(s && !a.moving && a.x === s.pt[0] && a.y === s.pt[1], JSON.stringify(a))
+  const i = r.stand.findIndex(p => p.tile.join(',') === a.standAt), s = r.stand[i], pt = s && spotsOf(r).pt[i]
+  assert.ok(s && !a.moving && a.x === pt[0] && a.y === pt[1], JSON.stringify(a))
   return s
 }
 const nobodyLeft = r => {
@@ -115,17 +118,24 @@ test('spots removed while in use: those people let go and leave not all at once;
   }
 })
 
-test('a standing parent: its sub-agent stands beside it', async () => {
+test('a standing parent: its sub-agent stands beside it, in its group', async () => {
   const r = await results.sub, p = of(r.after, r.setup.parent), s = of(r.after, r.setup.sub)
   nobodyLeft(r)
   const ps = standsAt(r, p).tile, ss = standsAt(r, s).tile
   const far = Math.hypot(ps[0] - ss[0], ps[1] - ss[1])
-  // the nearest place nobody else holds
-  const others = new Set(r.after.filter(a => a.id !== s.id).map(a => a.standAt))
-  const near = Math.min(...r.stand.map(c => (others.has(c.tile.join(',')) ? Infinity
-    : Math.hypot(c.tile[0] - ps[0], c.tile[1] - ps[1]))))
-  assert.equal(far, near)
-  assert.ok(far <= 1.5, 'next to it: ' + far)
+  // (GĐ5 Q5 rule a) a place of its parent's group; that full (here: the parent's three neighbours in the list took it
+  // before the sub-agent's turn), the nearest place nobody else holds
+  const ix = a => r.stand.findIndex(c => c.tile.join(',') === a.standAt), { group } = spotsOf(r)
+  const mates = r.after.filter(a => a.id !== s.id && a.standAt != null && group[ix(a)] === group[ix(p)])
+  if (group[ix(s)] !== group[ix(p)]) {
+    assert.equal(mates.length, BuildStand.groups(r.stand)[group[ix(p)]].at.filter(i => i >= 0).length, 'full')
+    const others = new Set(r.after.filter(a => a.id !== s.id).map(a => a.standAt))
+    const near = Math.min(...r.stand.map(c => (others.has(c.tile.join(',')) ? Infinity
+      : Math.hypot(c.tile[0] - ps[0], c.tile[1] - ps[1]))))
+    assert.equal(far, near)
+    // (the groups pack the standing two rows deep, so the nearest free place may be two cells off)
+    assert.ok(far <= 2, 'beside it: ' + far)
+  } else assert.ok(far <= 1.5, 'next to it: ' + far)
 })
 
 test('someone on a cell a new item takes is put on the nearest cell people stand on', async () => {

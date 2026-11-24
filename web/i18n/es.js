@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"Nochebuena",
 "assets.item.people.person":"Persona",
 "assets.item.people.sub-agent":"Subagente",
+"assets.item.people.stander":"Trabajando de pie",
 "assets.item.people.fate":"Dejar la isla",
 "assets.item.people.status-bubble":"Marcas de estado",
 "assets.item.rooms.restroom":"Baños",

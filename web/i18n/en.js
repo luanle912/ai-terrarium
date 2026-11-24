@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"Christmas Eve",
 "assets.item.people.person":"Person",
 "assets.item.people.sub-agent":"Sub-agent",
+"assets.item.people.stander":"Standing at work",
 "assets.item.people.fate":"Leaving the island",
 "assets.item.people.status-bubble":"Status marks",
 "assets.item.rooms.restroom":"Restroom",

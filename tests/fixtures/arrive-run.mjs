@@ -126,7 +126,9 @@ const CASES = {
     out.arrivals = (o.arrivals || []).length
     out.people = o.agents.map(a => ({ arrive: a.arrive || null, seated: a.seated, goal: a.goalKey, x: a.x, y: a.y,
       moving: a.moving, path: a.path.length }))
-    out.stand = SL().built().places.stand.map(p => p.pt)
+    // (where each place's person stands: in toward their group's middle, GĐ5 Q5)
+    const { BuildStand } = loadWeb('build-stand'), B = SL().built()
+    out.stand = BuildStand.spots(B.places.stand, B.places.groups).pt
   },
   // one new session for each way in, played out in turn
   kinds(o) {

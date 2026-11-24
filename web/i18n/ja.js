@@ -267,6 +267,7 @@ export default {
 "assets.eve.eve":"クリスマスイブ",
 "assets.item.people.person":"人物",
 "assets.item.people.sub-agent":"サブエージェント",
+"assets.item.people.stander":"立って作業",
 "assets.item.people.fate":"島を去る",
 "assets.item.people.status-bubble":"ステータス表示",
 "assets.item.rooms.restroom":"トイレ",

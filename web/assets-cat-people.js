@@ -545,4 +545,56 @@ const BUBBLE = {
   },
 };
 
-export const PEOPLE = [PERSON, SUB_AGENT, FATES, BUBBLE];
+// ---- standing at work (GĐ5 Q5) ----
+// Someone with no desk at their place in a group, a laptop in both hands, its screen in the status's colour (blinking
+// on error): facing front the lid's back, lit at its edge and logo; facing in, the screen held out to their right.
+const STAND = {
+  ...A,
+  id: 5,
+  sid: 'assets-stander',
+  look: PeopleLogic.look('assets-stander'),
+  outfit: null,
+  actNow: null,
+  moving: false,
+  seated: false,
+  sleeping: false,
+  stool: 0,
+  parent: null,
+};
+STAND.skin = STAND.look.skin;
+STAND.acc = STAND.look.acc;
+const drawStand = (x, y) => NOW.s.host.drawStander(NOW.s.G, NOW.who, x, y);
+const STANDER = {
+  id: 'people.stander',
+  cat: 'people',
+  name: () => tr('assets.item.people.stander'),
+  tags: ['animated', 'state'],
+  when: { always: true },
+  where: 'office',
+  source: [
+    { file: 'web/office-draw-stand.js', fn: 'drawStander' },
+    { file: 'web/build-stand.js', fn: 'groups' },
+  ],
+  axes: [
+    axis(
+      'status',
+      () => tr('assets.axis.status'),
+      ['working', 'thinking', 'talking', 'waiting', 'permission', 'error', 'idle', 'done'].map(k =>
+        val(k, STATUS_LABEL[k]),
+      ),
+    ),
+    axis('pose', () => tr('assets.axis.pose'), POSE.values.slice(0, 2)),
+  ],
+  sweep: ['status', 'pose'],
+  uses: ['light'],
+  draw(ctx, view, t) {
+    aim(ctx, view, t);
+    STAND.status = view.pick.status || 'working';
+    STAND.dirFront = view.pick.pose !== 'back';
+    [STAND.x, STAND.y] = SPOT;
+    NOW.who = STAND;
+    atFeet(ctx, view, STAND.x, STAND.y, drawStand);
+  },
+};
+
+export const PEOPLE = [PERSON, SUB_AGENT, STANDER, FATES, BUBBLE];
