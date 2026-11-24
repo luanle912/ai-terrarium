@@ -42,6 +42,22 @@ const edgeOf = at => {
   return [+p[0], +p[1], p[2]];
 };
 
+// The buildings with no wall of any kind on any of their cells' edges (GĐ5 FW2 B10), by building: open to the sky, so
+// lit at night as the lawn is (the bake: their day boards under the night's veil), not as a room. The walls are not in
+// rev.shell, so the island image's key holds this too (web/office-draw.js imageKey).
+const SHUT = 1 | 2 | 4;
+export function openOf(shell, grid) {
+  return shell.buildings.map(b =>
+    b.cells.every(i => {
+      const cx = i % grid.w,
+        cy = (i - cx) / grid.w;
+      if ((shell.edgeN[i] | shell.edgeW[i]) & SHUT) return false;
+      if (cy + 1 < grid.h && shell.edgeN[i + grid.w] & SHUT) return false;
+      return !(cx + 1 < grid.w && shell.edgeW[i + 1] & SHUT);
+    }),
+  );
+}
+
 // ---- the plan ----
 export function floorPlan(built) {
   const { shell, grid } = built,
@@ -56,18 +72,7 @@ export function floorPlan(built) {
   const works = built.zones.filter(z => z.work),
     work = new Int16Array(grid.w * grid.h).fill(-1);
   works.forEach((z, zi) => z.cells.forEach(c => (work[c] = zi)));
-  // the buildings with no wall of any kind on any of their cells' edges (GĐ5 FW2 B10): open to the sky, so lit at
-  // night as the lawn is (the bake: their day boards under the night's veil), not as a room
-  const SHUT = 1 | 2 | 4,
-    open = shell.buildings.map(b =>
-      b.cells.every(i => {
-        const cx = i % grid.w,
-          cy = (i - cx) / grid.w;
-        if ((shell.edgeN[i] | shell.edgeW[i]) & SHUT) return false;
-        if (cy + 1 < grid.h && shell.edgeN[i + grid.w] & SHUT) return false;
-        return !(cx + 1 < grid.w && shell.edgeW[i + 1] & SHUT);
-      }),
-    );
+  const open = openOf(shell, grid);
   const cells = [];
   for (let i = 0; i < grid.w * grid.h; i++) {
     if (shell.level[i] < 0) continue;

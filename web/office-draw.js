@@ -20,6 +20,7 @@ import { eventTreeSprite } from './event-tree-sprite.js';
 import { CritterSync } from './office-critters-sync.js';
 import { ShellPaint } from './shell-paint.js';
 import { facesOf } from './shell-paint-bake.js';
+import { openOf } from './shell-paint-floor.js';
 import { DrawCull } from './draw-cull.js';
 import { DrawSprite } from './draw-sprite.js';
 import './office-draw-walk.js';
@@ -39,7 +40,8 @@ const holidayTrees = holidayKeys;
 // (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
 // the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks and
 // walls decide it), the raised faces as laid out (a wall at a face's start moves it) and the flights of stairs
-// (movable from GĐ3 Task 8). Any other wall or item moved bakes nothing again.
+// (movable from GĐ3 Task 8) and which buildings are open to the sky (no wall round them, GĐ5 FW2 B10). Any other wall
+// or item moved bakes nothing again.
 const KEYS = new WeakMap();
 function imageKey(built) {
   let k = KEYS.get(built);
@@ -56,7 +58,8 @@ function imageKey(built) {
       faces = JSON.stringify(facesOf(built.shell, built.grid)),
       stairs = built.shell.stairs.map(s => `${s.side}${s.x},${s.y},${s.len}`).join('|');
     k = `${built.rev.art}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
-    k += `|${stairs}`;
+    // (which buildings are open to the sky, lit at night as the lawn: the walls decide it, GĐ5 FW2 B10)
+    k += `|${stairs}|${openOf(built.shell, built.grid).map(o => (o ? 1 : 0)).join('')}`;
     KEYS.set(built, k);
   }
   return k;
@@ -102,6 +105,7 @@ const themeAt = dfB =>
         : lerpTheme(dfB / 10));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
+export { imageKey };
 export const treeDusk = dfB => (1 - dfB / 10) * 0.6;
 // The holiday trees are the tree.holiday label's variants: 'none' (the season's tree stays), 'xmas' the decorated
 // Christmas tree, any other a small holiday's own; each drawn by the office's drawEventTree.

@@ -376,3 +376,16 @@ test('R3a: with Select, the pinned building panel shows in the builder panel (ov
   box.props.onChange();
   assert.equal(EditShellPanels.building(pinned.edit).lv, 1);
 });
+
+test('B10: the island image is baked again when walls go up round an open floor (its night look follows them)', () => {
+  const { imageKey } = loadWeb('office-draw');
+  const open = shape(SHAPES.flat2),
+    walled = { ...open, walls: [{ e: '0,0,n', n: 4, k: 'wall', st: 'white' }] },
+    b0 = build(open),
+    b1 = LayoutBuild.build(walled, { ...OWN, prev: b0 });
+  assert.equal(b0.rev.shell, b1.rev.shell, 'the walls are not in rev.shell');
+  assert.notEqual(imageKey(b0), imageKey(b1));
+  // a wall moved along a walled building's side: the same image
+  const moved = { ...open, walls: [{ e: '1,0,n', n: 3, k: 'wall', st: 'white' }] };
+  assert.equal(imageKey(LayoutBuild.build(moved, { ...OWN, prev: b1 })), imageKey(b1));
+});
