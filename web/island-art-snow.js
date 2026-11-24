@@ -36,7 +36,14 @@ export function drawSnowLawn(pt, P, S, C, island, block, depth) {
   const { ctx } = pt,
     // tiles the office, the lakes or the mountains cover anyway are skipped
     covered = new Set(),
-    inside = (x, y) => (block && x >= 0 && y >= 0 && x < block.W && y < block.H) || covered.has(x + ',' + y),
+    // the office: the scene's floors (block.floor, web/office-draw.js blockOf) wherever they are, else the block W x H
+    // from the origin
+    office = !block
+      ? () => false
+      : block.floor
+        ? (x, y) => block.floor.has(x + ',' + y)
+        : (x, y) => x >= 0 && y >= 0 && x < block.W && y < block.H,
+    inside = (x, y) => office(x, y) || covered.has(x + ',' + y),
     lit = S(PAL.lit),
     shade = S(PAL.shade),
     tip = C('#7d9550'),
@@ -67,10 +74,15 @@ export function drawSnowLawn(pt, P, S, C, island, block, depth) {
     }
   }
   if (depth < 2 || !block) return;
-  for (const d of SnowLogic.drifts(island, block.W, block.H)) {
-    // against the office the drift leans on the foundation; elsewhere it lies round the thing's foot
+  for (const d of SnowLogic.drifts(island, block.W, block.H, block.floor)) {
+    // against the office the drift leans on the foundation (the floor behind it); elsewhere it lies round the thing's
+    // foot
     const wall = d.side === 'wall',
-      [px, py] = P(d.x + (wall && d.x >= block.W ? 0.22 : 0.5), d.y + (wall && d.y >= block.H ? 0.22 : 0.5), 0),
+      [px, py] = P(
+        d.x + (wall && office(d.x - 1, d.y) ? 0.22 : 0.5),
+        d.y + (wall && office(d.x, d.y - 1) ? 0.22 : 0.5),
+        0,
+      ),
       h = d.h * 2 + (depth === 3 ? 2 : 0);
     mound(ctx, S, px, py + (wall ? 1 : 3), wall ? 22 : d.side === 'tree' ? 16 : 11, wall ? h + 1 : h);
   }

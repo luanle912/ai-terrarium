@@ -59,14 +59,20 @@ function imageKey(built) {
   }
   return k;
 }
-// The block the island's lawn is laid round (the snow's, the season's flowers', the snowmen's): the first building's
-// box from the origin.
+// The block the island's lawn is laid round (the season's flowers', the snowmen's): the first building's box from the
+// origin. floor: every floor cell of the scene (the shell's, as 'x,y' keys), where the snow (web/island-art-snow.js)
+// leaves the lawn bare and lays its drifts along the near sides, wherever the floors stand (the box from the origin
+// put them on open lawn on an island built elsewhere: the PO's "lỗi sàn tuyết", 2026-11-24). Made once per Built.
 const BLOCKS = new WeakMap();
 function blockOf(built) {
   let b = BLOCKS.get(built);
   if (!b) {
-    const box = built.shell.buildings.length ? built.shell.buildings[0].box : [0, 0, 0, 0];
-    BLOCKS.set(built, (b = Object.freeze({ W: box[2], H: box[3] })));
+    const box = built.shell.buildings.length ? built.shell.buildings[0].box : [0, 0, 0, 0],
+      { x0, y0, w } = built.grid,
+      level = built.shell.level,
+      floor = new Set();
+    for (let i = 0; i < level.length; i++) if (level[i] >= 0) floor.add(x0 + (i % w) + ',' + (y0 + Math.floor(i / w)));
+    BLOCKS.set(built, (b = Object.freeze({ W: box[2], H: box[3], floor })));
   }
   return b;
 }
