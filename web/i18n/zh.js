@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"吊柜",
 "catalog.pantry.neon":"霓虹灯",
 "catalog.pantry.island":"吧台",
-"catalog.pantry.island-bar":"吧台",
+"catalog.island-bar":"吧台",
 "catalog.pantry.stool":"高脚凳",
 "catalog.pantry.pendant":"吊灯",
 "catalog.pantry.sofa":"沙发",

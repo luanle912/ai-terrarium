@@ -495,8 +495,8 @@ test('the top pieces the editor offers, and the hosts with a surface they go to'
     'pantry.sink'])
   const hosts = Catalog.all().filter(k => k.surface).map(k => k.id).sort()
   // (GĐ5 FW5: the one-cell bookshelf and the island bar the inventory offers, the old ones kept)
-  assert.deepEqual(hosts, ['bookshelf', 'bookshelf.one', 'coffee-bar', 'desk', 'pantry.cabinet', 'pantry.island',
-    'pantry.island-bar', 'shelf', 'table.dining', 'table.pantry'])
+  assert.deepEqual(hosts, ['bookshelf', 'bookshelf.one', 'coffee-bar', 'desk', 'island-bar', 'pantry.cabinet',
+    'pantry.island', 'shelf', 'table.dining', 'table.pantry'])
 })
 
 // ---- Task 16 fix round 1 ----

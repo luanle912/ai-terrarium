@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"Alacena",
 "catalog.pantry.neon":"Neón",
 "catalog.pantry.island":"Barra",
-"catalog.pantry.island-bar":"Barra",
+"catalog.island-bar":"Barra",
 "catalog.pantry.stool":"Taburete",
 "catalog.pantry.pendant":"Colgante",
 "catalog.pantry.sofa":"Sofá",

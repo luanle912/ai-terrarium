@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"Tủ treo",
 "catalog.pantry.neon":"Đèn neon",
 "catalog.pantry.island":"Quầy bar",
-"catalog.pantry.island-bar":"Quầy bar",
+"catalog.island-bar":"Quầy bar",
 "catalog.pantry.stool":"Ghế cao",
 "catalog.pantry.pendant":"Đèn thả",
 "catalog.pantry.sofa":"Sofa",

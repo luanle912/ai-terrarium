@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"吊り戸棚",
 "catalog.pantry.neon":"ネオン看板",
 "catalog.pantry.island":"カウンター",
-"catalog.pantry.island-bar":"カウンター",
+"catalog.island-bar":"カウンター",
 "catalog.pantry.stool":"スツール",
 "catalog.pantry.pendant":"ペンダント",
 "catalog.pantry.sofa":"ソファ",

@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"벽장",
 "catalog.pantry.neon":"네온 사인",
 "catalog.pantry.island":"바 카운터",
-"catalog.pantry.island-bar":"바 카운터",
+"catalog.island-bar":"바 카운터",
 "catalog.pantry.stool":"스툴",
 "catalog.pantry.pendant":"펜던트등",
 "catalog.pantry.sofa":"소파",

@@ -147,34 +147,6 @@ export const PANTRY_DEFS = [
     })),
     props: ['island'],
   }),
-  // the island bar the inventory offers (GĐ5 FW5 B16): the kitchen island's art (I.island, 3.5 x 0.95 tiles) on one
-  // row of four cells, a quarter cell in from each end (its painter, pantry-items.js), its seats on the row in front.
-  // The old one's art lay on the back row of its 4 x 2, half a cell up-left of the middle; it stays for the default
-  // (its own, nudged) and the documents that hold one.
-  def('island-bar', {
-    max: 2,
-    size: [4, 1],
-    mask: ['####'],
-    layer: 'block',
-    parts: [[0.25, 0, 3.5, 0.95]],
-    height: 16,
-    surface: {
-      z: 15,
-      slots: [
-        [1.4, 0.45],
-        [2.6, 0.45],
-      ],
-    },
-    spots: [0.8, 1.6, 2.4, 3.2].map((ptx, i) => ({
-      act: 'table',
-      tile: [i, 1],
-      pt: [ptx, 1.55],
-      stool: 2,
-      front: false,
-      prop: 'island',
-    })),
-    props: ['island'],
-  }),
   def('stool', { max: 16, ...free, height: 10 }),
   // the pendant lamp: after dark its shade (z 32) casts a cone of light about 32 px wide down to the counter
   def('pendant', { max: 8, layer: 'ceiling', ...free, height: 40, light: { z: 32, r: 16 } }),
@@ -279,6 +251,37 @@ export const PANTRY_DEFS = [
     { id: 'cooler', max: 3, height: 36, asset: 'office.cooler' },
     // (its front says SNACK: never a mirror image, Q15)
     { id: 'vending', max: 2, height: 46, flip: 'none', asset: 'office.vending' },
+    // the island bar the inventory offers (GĐ5 FW5 B16): the kitchen island's art (I.island, 3.5 x 0.95 tiles) on one
+    // row of four cells, a quarter cell in from each end (its painter, pantry-items.js), its seats on the row in
+    // front. The old one's art lay on the back row of its 4 x 2, half a cell up-left of the middle; it stays for the
+    // default (its own, nudged) and the documents that hold one. Not a pantry.<name>: drawn by its painter, as the
+    // kit's pieces are (the scene's pantry loop draws PantryItems' own pieces only).
+    {
+      id: 'island-bar',
+      max: 2,
+      size: [4, 1],
+      mask: ['####'],
+      layer: 'block',
+      parts: [[0.25, 0, 3.5, 0.95]],
+      height: 16,
+      surface: {
+        z: 15,
+        slots: [
+          [1.4, 0.45],
+          [2.6, 0.45],
+        ],
+      },
+      spots: [0.8, 1.6, 2.4, 3.2].map((ptx, i) => ({
+        act: 'table',
+        tile: [i, 1],
+        pt: [ptx, 1.55],
+        stool: 2,
+        front: false,
+        prop: 'island',
+      })),
+      props: ['island'],
+      asset: 'pantry.island-bar',
+    },
     // the round pantry table and its four stools: two things stand on its top, round its middle
     {
       id: 'table.pantry',

@@ -104,14 +104,14 @@ function entry(name) {
   };
 }
 
-// The island bar the builder offers (pantry.island-bar, GĐ5 FW5 B16): the kitchen island's art a quarter cell along
+// The island bar the builder offers (island-bar, GĐ5 FW5 B16): the kitchen island's art a quarter cell along
 // x, as its painter draws it (web/pantry-items.js), on its 4 x 1 cells.
 function barEntry() {
   const it = PantryItems.I.island;
   return {
     ...entry('island'),
     id: 'pantry.island-bar',
-    def: 'pantry.island-bar',
+    def: 'island-bar',
     name: () => tr('assets.item.pantry.island-bar'),
     footprint: [4, 1],
     draw(ctx, view, t) {

@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"ตู้แขวน",
 "catalog.pantry.neon":"ป้ายนีออน",
 "catalog.pantry.island":"เคาน์เตอร์บาร์",
-"catalog.pantry.island-bar":"เคาน์เตอร์บาร์",
+"catalog.island-bar":"เคาน์เตอร์บาร์",
 "catalog.pantry.stool":"สตูล",
 "catalog.pantry.pendant":"โคมไฟห้อย",
 "catalog.pantry.sofa":"โซฟา",

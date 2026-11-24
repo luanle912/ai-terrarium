@@ -49,7 +49,7 @@ const NOT_PLACED_TODAY = Object.fromEntries([
 NOT_PLACED_TODAY['wall.window-small'] = 'new in GĐ3 (Task 8, C2): the one-edge window the user puts up on a wall'
 for (const id of ['scenery.lake.s', 'scenery.mountain.s'])
   NOT_PLACED_TODAY[id] = 'new in GĐ4b (Task 7, Q9): the small lake and mountain the user places'
-for (const id of ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'pantry.island-bar'])
+for (const id of ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar'])
   NOT_PLACED_TODAY[id] = 'new in GĐ5 FW5 (R4): the pieces the inventory offers whose art sits on their cells'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.

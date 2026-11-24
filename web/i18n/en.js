@@ -934,7 +934,7 @@ export default {
 "catalog.pantry.wallcab":"Wall cabinet",
 "catalog.pantry.neon":"Neon sign",
 "catalog.pantry.island":"Island bar",
-"catalog.pantry.island-bar":"Island bar",
+"catalog.island-bar":"Island bar",
 "catalog.pantry.stool":"Stool",
 "catalog.pantry.pendant":"Pendant",
 "catalog.pantry.sofa":"Sofa",

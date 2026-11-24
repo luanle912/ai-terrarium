@@ -37,7 +37,7 @@ const BUILD = Object.freeze([
 ]);
 // Kinds the catalogue keeps for the documents that hold one, no longer offered (GĐ5 FW5 R4: their art straddled their
 // cells): the double planter (its three plants one to a cell instead: plant.fern, plant.grass, plant.tree), the
-// two-cell bookshelf (bookshelf.one), the kitchen island (pantry.island-bar; the default's own stays where it stands)
+// two-cell bookshelf (bookshelf.one), the kitchen island (island-bar; the default's own stays where it stands)
 const RETIRED = Object.freeze(['plants', 'bookshelf', 'pantry.island']);
 const GROUP_NAME = {
   office: () => tr('build.group.office'),
