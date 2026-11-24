@@ -127,20 +127,20 @@ function place() {
   DOORS.forEach(d => Object.freeze(Object.freeze(d.at) && d));
   Object.freeze(DOORS);
 
-  // The windows: the scene's wall.window items on a back wall ('x,y,n'), x where the piece starts along it (its edge's
-  // x + u), y the wall's line, lift its wall's (liftAt), in the items' order (the default's are
-  // OFFICE_PLACES.windows).
+  // The windows: the scene's wall.window items, those on a back wall ('x,y,n') in the items' order first (the
+  // default's are OFFICE_PLACES.windows), then those on a left-hand wall ('x,y,w'; GĐ4b Task 9), so the default's
+  // keep their places; x, y the point where the piece starts along its edge (its edge's x + u on a back wall, y + u on
+  // a left-hand one), side its edge's side, lift its wall's (liftAt).
   const hung = d => (currentScene().items || []).filter(p => p.def.id === d && !p.it.hide && p.it.at);
-  WINDOWS = hung('wall.window')
-    .map(({ it }) => [...it.at.split(','), it.u || 0])
-    .filter(e => e[2] === 'n')
-    .map(([x, y, , u], i) => ({
-      id: 'window.' + i,
-      x: +x + u,
-      y: +y,
-      lift: liftAt(+x, +y, 'n'),
-      lowered: cut.has(x + ',' + y + ',n'),
-    }));
+  const wins = hung('wall.window').map(({ it }) => [...it.at.split(','), it.u || 0]);
+  WINDOWS = [...wins.filter(e => e[2] === 'n'), ...wins.filter(e => e[2] === 'w')].map(([x, y, side, u], i) => ({
+    id: 'window.' + i,
+    x: side === 'n' ? +x + u : +x,
+    y: side === 'n' ? +y : +y + u,
+    side,
+    lift: liftAt(+x, +y, side),
+    lowered: cut.has(x + ',' + y + ',' + side),
+  }));
   // The pots are the scene's pot items (a pot can be moved): the middle of each one's cell, in the items' order (the
   // default's is OFFICE_PLACES.pots'). A hidden pot, or one put on something (`at`), is not dressed.
   // dz: -FLOOR_Z for one on the lawn, off every floor run (US-22: drawn at the lawn's level, its dressing with it)

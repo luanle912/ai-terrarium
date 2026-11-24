@@ -1,63 +1,84 @@
 // Wall pieces of the office: windows, clock, EXIT sign, posters, doors and the rug, registered into F.
-import { F, mix, mount, text3 } from './decor-kit.js';
+import { F, mix, mount, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
 import { OFFICE_PLACES } from './office-places.js';
-export function windowDraw(g, night, t) {
-  g.fillStyle = night ? '#3d4970' : '#f6f4ee';
-  g.fillRect(0, 0, 38, 36);
-  g.fillStyle = night ? '#2b3452' : '#d9cfbd';
-  g.fillRect(0, 34, 38, 2);
-  for (let y = 2; y < 32; y++) {
-    g.fillStyle = night ? mix('#0c1a33', '#24477a', y / 32) : mix('#7cc4ff', '#d6efff', y / 32);
-    g.fillRect(2, y, 34, 1);
+// The pane, 38 × 36: its sky, what is out there (the sun and the clouds; the moon, the stars, the town and its lit
+// windows), the blinds, the frame's bars and the glare. part (GĐ4b Task 9, M2: the large island's images,
+// web/shell-paint.js): 0 all of it; 1 what stands still behind (the sky, the sun, the moon, the town); 2 only what
+// moves (the clouds; the stars and the lit windows: a few dozen pixels, none under a thing of part 1); 3 what stands
+// still over it (the blinds, the bars, the glare). Parts 1, 2, 3 in turn draw what 0 draws
+// (tests/window-west.test.mjs).
+export function windowDraw(g, night, t, part = 0) {
+  const back = part === 0 || part === 1,
+    live = part === 0 || part === 2,
+    front = part === 0 || part === 3;
+  if (back) {
+    g.fillStyle = night ? '#3d4970' : '#f6f4ee';
+    g.fillRect(0, 0, 38, 36);
+    g.fillStyle = night ? '#2b3452' : '#d9cfbd';
+    g.fillRect(0, 34, 38, 2);
+    for (let y = 2; y < 32; y++) {
+      g.fillStyle = night ? mix('#0c1a33', '#24477a', y / 32) : mix('#7cc4ff', '#d6efff', y / 32);
+      g.fillRect(2, y, 34, 1);
+    }
   }
   if (night) {
-    [
-      [6, 8],
-      [14, 5],
-      [28, 10],
-      [22, 16],
-      [9, 20],
-      [31, 24],
-    ].forEach(([x, y], k) => {
-      g.fillStyle = (Math.floor(t * 1.3) + k) % 4 ? '#cfe3ff' : '#4a6fa8';
-      g.fillRect(x, y, 1, 1);
-    });
-    g.fillStyle = '#f3f0d0';
-    g.fillRect(26, 4, 5, 5);
-    g.fillStyle = mix('#0c1a33', '#24477a', 0.15);
-    g.fillRect(28, 4, 3, 3);
-    g.fillStyle = '#16294a';
-    [
-      [2, 28, 7, 4],
-      [9, 25, 6, 7],
-      [15, 27, 8, 5],
-      [23, 24, 6, 8],
-      [29, 26, 7, 6],
-    ].forEach(r => g.fillRect(...r));
-    g.fillStyle = '#ffd166';
-    [
-      [11, 27],
-      [17, 29],
-      [25, 26],
-      [31, 28],
-      [5, 30],
-    ].forEach(([x, y], k) => {
-      if ((Math.floor(t * 0.5) + k) % 5) g.fillRect(x, y, 1, 1);
-    });
+    if (live)
+      [
+        [6, 8],
+        [14, 5],
+        [28, 10],
+        [22, 16],
+        [9, 20],
+        [31, 24],
+      ].forEach(([x, y], k) => {
+        g.fillStyle = (Math.floor(t * 1.3) + k) % 4 ? '#cfe3ff' : '#4a6fa8';
+        g.fillRect(x, y, 1, 1);
+      });
+    if (back) {
+      g.fillStyle = '#f3f0d0';
+      g.fillRect(26, 4, 5, 5);
+      g.fillStyle = mix('#0c1a33', '#24477a', 0.15);
+      g.fillRect(28, 4, 3, 3);
+      g.fillStyle = '#16294a';
+      [
+        [2, 28, 7, 4],
+        [9, 25, 6, 7],
+        [15, 27, 8, 5],
+        [23, 24, 6, 8],
+        [29, 26, 7, 6],
+      ].forEach(r => g.fillRect(...r));
+    }
+    if (live) {
+      g.fillStyle = '#ffd166';
+      [
+        [11, 27],
+        [17, 29],
+        [25, 26],
+        [31, 28],
+        [5, 30],
+      ].forEach(([x, y], k) => {
+        if ((Math.floor(t * 0.5) + k) % 5) g.fillRect(x, y, 1, 1);
+      });
+    }
   } else {
-    g.fillStyle = '#fff3b0';
-    g.fillRect(6, 6, 5, 5);
-    g.fillStyle = '#ffe066';
-    g.fillRect(7, 7, 3, 3);
-    const off = Math.floor((t * 3) % 44) - 8;
-    g.fillStyle = '#ffffff';
-    g.fillRect(off, 14, 9, 2);
-    g.fillRect(off + 2, 12, 5, 2);
-    g.fillRect(off + 16, 22, 7, 2);
-    g.fillRect(off + 18, 20, 3, 2);
+    if (back) {
+      g.fillStyle = '#fff3b0';
+      g.fillRect(6, 6, 5, 5);
+      g.fillStyle = '#ffe066';
+      g.fillRect(7, 7, 3, 3);
+    }
+    if (live) {
+      const off = Math.floor((t * 3) % 44) - 8;
+      g.fillStyle = '#ffffff';
+      g.fillRect(off, 14, 9, 2);
+      g.fillRect(off + 2, 12, 5, 2);
+      g.fillRect(off + 16, 22, 7, 2);
+      g.fillRect(off + 18, 20, 3, 2);
+    }
   }
+  if (!front) return;
   g.fillStyle = night ? '#4a5780' : '#ffffff';
   for (let y = 2; y < 12; y += 2) {
     g.fillRect(2, y, 34, 1);
@@ -155,10 +176,21 @@ export function doorDraw(g) {
   g.fillStyle = '#c9a77a';
   g.fillRect(6, 21, 6, 1);
 }
+// Which part of a window F.window and windowLeft draw (WINDOW_PART.now, set round a call by web/shell-paint.js on the
+// large island, GĐ4b Task 9, M2): 0 all of it; 1 the mount and the pane's still sky behind; 2 only what moves on the
+// pane; 3 what stands still over it, the sill and the pot plant. 1, 2, 3 in turn draw what 0 draws.
+export const WINDOW_PART = { now: 0 };
+// the pane's parts 2 and 3 (windowDraw), drawn with the pen mount() draws it with (dir: 'back' or 'left')
+const panePart = (ctx, X, Y, dir, night, t, part) =>
+  windowDraw(wallPen(ctx, X + (dir === 'left' ? 2 : -2), Y + 1, dir), night, t, part);
 F.window = (K, t, o) => {
-  const { box, P, cyl, rect, blob } = K;
+  const { box, P, cyl, rect, blob } = K,
+    part = WINDOW_PART.now;
   const [X, Y] = P(0.3, 0, 54);
-  mount(K.ctx, g => windowDraw(g, o.night, t), 38, 36, X, Y, 'back', '#1f2638');
+  if (part === 0) mount(K.ctx, g => windowDraw(g, o.night, t), 38, 36, X, Y, 'back', '#1f2638');
+  else if (part === 1) mount(K.ctx, g => windowDraw(g, o.night, t, 1), 38, 36, X, Y, 'back', '#1f2638');
+  else panePart(K.ctx, X, Y, 'back', o.night, t, part);
+  if (part === 1 || part === 2) return;
   box(0.2, 0, 2.55, 0.3, 17, 19, o.night ? '#4a5780' : '#ffffff');
   cyl(0.7, 0.15, 19, 23, 0.07, '#c46a48', '#a5573b');
   {
@@ -194,9 +226,13 @@ F.door = (K, t) => {
 // F.window turned onto the left wall (x and y swapped): the pane mounted along y, the sill and the pot plant on it.
 // The office never hangs one there; the catalogue's flipped window does.
 export function windowLeft(K, t, o) {
-  const { box, P, cyl, rect } = K;
+  const { box, P, cyl, rect } = K,
+    part = WINDOW_PART.now;
   const [X, Y] = P(0, 0.3 + 38 / 16, 54);
-  mount(K.ctx, g => windowDraw(g, o.night, t), 38, 36, X, Y, 'left', '#1f2638');
+  if (part === 0) mount(K.ctx, g => windowDraw(g, o.night, t), 38, 36, X, Y, 'left', '#1f2638');
+  else if (part === 1) mount(K.ctx, g => windowDraw(g, o.night, t, 1), 38, 36, X, Y, 'left', '#1f2638');
+  else panePart(K.ctx, X, Y, 'left', o.night, t, part);
+  if (part === 1 || part === 2) return;
   box(0, 0.2, 0.3, 2.55, 17, 19, o.night ? '#4a5780' : '#ffffff');
   cyl(0.15, 0.7, 19, 23, 0.07, '#c46a48', '#a5573b');
   const [px, py] = P(0.15, 0.7, 23);

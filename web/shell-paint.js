@@ -31,7 +31,7 @@ import { BuildArt } from './build-art.js';
 import { DrawList } from './draw-list.js';
 import { WALL_BAND } from './decor-kit.js';
 import { OfficeDecor as OD } from './office-decor.js';
-import { doorBack } from './decor-wall.js';
+import { WINDOW_PART, doorBack } from './decor-wall.js';
 import { FLOOR_Z, OX, OY, P, PG, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { painted } from './office-draw-paint.js';
@@ -376,6 +376,13 @@ function stateOf(G, piece) {
 // Recorded whole (the wall pens' band open: WALL_BAND), so one list serves every strip it is drawn in, the strip's
 // clip cutting it there.
 function kept(G, host, piece, state, extra) {
+  const list = listOf(G, host, piece, state, extra);
+  // (on the large island, from an image of the list: web/draw-sprite.js)
+  if (!SPRITES || !DrawSprite.draw(G.ctx, piece, list, WALL_BAND.k, WALL_BAND.xa, WALL_BAND.xb))
+    DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
+}
+// piece's list at (EPOCH, state, extra), recorded the first time
+function listOf(G, host, piece, state, extra) {
   const c = piece.kept || (piece.kept = DrawList.cache(64));
   let list = c.get(EPOCH, state, extra, 0, 0, 0);
   if (!list) {
@@ -387,17 +394,30 @@ function kept(G, host, piece, state, extra) {
     WALL_BAND.xb = Infinity;
     Object.assign(RG, G);
     RG.ctx = REC.start(list, G.ctx);
+    WINDOW_PART.now = piece.part || 0;
     try {
       art(RG, host, piece);
     } finally {
       WALL_BAND.xa = xa;
       WALL_BAND.xb = xb;
+      WINDOW_PART.now = 0;
     }
     c.put(list, EPOCH, state, extra, 0, 0, 0);
   }
-  // (on the large island, from an image of the list: web/draw-sprite.js)
-  if (!SPRITES || !DrawSprite.draw(G.ctx, piece, list, WALL_BAND.k, WALL_BAND.xa, WALL_BAND.xb))
-    DrawList.replay(G.ctx, list, WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
+  return list;
+}
+// A window on the large island (GĐ4b Task 9, M2): what moves on its pane (the clouds; the stars and the lit windows)
+// steps every third of a second or so, and an image drawn again at each step was a new image about every frame. So
+// it is three pieces (web/decor-wall.js WINDOW_PART): the mount and the pane's still sky, and what stands still over
+// the pane with the sill and the pot plant, each an image by day or by night; between them what moves, a few dozen
+// calls replayed from its kept list. The parts are made the first time (nothing per frame).
+const PART_KEYS = { kept: null, spr: null };
+function windowParts(G, host, piece, state) {
+  const p = piece.parts || (piece.parts = [1, 2, 3].map(part => ({ ...piece, ...PART_KEYS, parts: null, part })));
+  const night = state >= 100 ? 1 : 0;
+  kept(G, host, p[0], night, 0);
+  DrawList.replay(G.ctx, listOf(G, host, p[1], state, 0), WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);
+  kept(G, host, p[2], night, 0);
 }
 function art(G, host, piece) {
   const { ctx, th } = G;
@@ -425,6 +445,7 @@ function hungPiece(G, host, piece) {
   if (piece.kind === 'board') return board(G, host, piece);
   const state = stateOf(G, piece);
   if (state < 0) piece.o.draw(G, host);
+  else if (SPRITES && piece.d === 'wall.window') windowParts(G, host, piece, state);
   else kept(G, host, piece, state, 0);
 }
 

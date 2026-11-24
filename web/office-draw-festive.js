@@ -3,7 +3,8 @@
 //   floor.corridor  'plain' (nothing over the tiles) or 'runner': a red carpet with gold edges down both corridors,
 //                   kept off the big tree's cells (EventLogic.TREE_CELLS)
 //   floor.pantry    the kitchen side's tile at (x, y) for a daylight factor: 'checker' or 'checker-red'
-//   window          frost in the glass's corners, a star hung in the middle (on every one of WINDOWS)
+//   window          frost in the glass's corners, a star hung in the middle (on every one of WINDOWS, a back wall's or
+//                   a left-hand wall's)
 //   shelf           a short garland along the shelf's top (SHELF), plant.pot red baubles and a bow (POTS), clock a
 //                   sprig of holly over it (CLOCK)
 // Rectangles and polygons only, every place worked out once; a frame without the event pushes nothing.
@@ -159,12 +160,15 @@ Paint.variant('floor.pantry', 'checker-red', (x, y, df) =>
 );
 
 // ---- window: frost and a star ----
-// Where each window's glass is drawn from (the pen of F.window's mount, web/decor-wall.js): a pixel (c, r) of the
-// 38 × 36 pane is at (x + c, y + r + c >> 1) on the back wall.
-export const windowPen = (X, Y) => [R(X - 2), R(Y + 1)];
+// Where each window's glass is drawn from (the pen of F.window's mount, or windowLeft's on a left-hand wall: side
+// 'w'; web/decor-wall.js): a pixel (c, r) of the 38 × 36 pane is at (x + c, y + r + c >> 1) on the back wall, at
+// (x + c, y + r - c >> 1) on a left-hand one.
+export const windowPen = (X, Y, side) => [R(side === 'w' ? X + 2 : X - 2), R(Y + 1)];
 let WIN_AT;
-// The frost, by pairs of columns (two columns drop together on the back wall): [first column, height, from the top
-// (1) or the bottom (0)]. The bottom-left corner stays nearly clear: the sill's pot plant stands in front of it.
+// The frost, by pairs of columns (two columns drop together on the wall): [first column, height, from the top (1) or
+// the bottom (0)]. The corner the sill's pot plant stands in front of stays nearly clear: the bottom-left on a back
+// wall; on a left-hand wall the plant stands at the pane's other end, so the frost is laid mirrored there (column c
+// at 36 - c, a pair's first column; the crystals and the star likewise).
 const FROST = [
   [2, 5, 1],
   [4, 3, 1],
@@ -188,13 +192,14 @@ function frost(G, win, x, y) {
   const { ctx } = G,
     tones = Light.night(G.df) ? FROST_NIGHT : FROST_DAY,
     body = tones[0],
-    rim = tones[1];
+    rim = tones[1],
+    w = win !== null && win.side === 'w';
   for (let i = 0; i < FROST.length; i++) {
-    const c = FROST[i][0],
+    const c = w ? 36 - FROST[i][0] : FROST[i][0],
       h = FROST[i][1],
       top = FROST[i][2],
       r = top ? 2 : 32 - h,
-      sy = y + r + (c >> 1);
+      sy = w ? y + r - (c >> 1) : y + r + (c >> 1);
     ctx.fillStyle = body;
     ctx.fillRect(x + c, sy, 2, h);
     ctx.fillStyle = rim;
@@ -202,14 +207,20 @@ function frost(G, win, x, y) {
   }
   // a crystal or two on the glass by the big corner
   ctx.fillStyle = body;
-  ctx.fillRect(x + 27, y + 24 + 13, 1, 1);
-  ctx.fillRect(x + 31, y + 20 + 15, 1, 1);
+  if (w) {
+    ctx.fillRect(x + 10, y + 24 - 5, 1, 1);
+    ctx.fillRect(x + 6, y + 20 - 3, 1, 1);
+  } else {
+    ctx.fillRect(x + 27, y + 24 + 13, 1, 1);
+    ctx.fillRect(x + 31, y + 20 + 15, 1, 1);
+  }
 }
 // The star hangs on a red thread from the top of the glass, in the middle; it glows after dark.
 function star(G, win, x, y) {
   const { ctx } = G,
-    c = 18,
-    dy = y + (c >> 1);
+    w = win !== null && win.side === 'w',
+    c = w ? 19 : 18,
+    dy = w ? y - (c >> 1) : y + (c >> 1);
   ctx.fillStyle = '#c8323a';
   ctx.fillRect(x + c, dy + 2, 1, 4);
   litStar(ctx, x + c, dy + 6, R(G.t * 1.3) & 1, Light.glow(G.df) * 0.7);
@@ -325,12 +336,13 @@ function holly(G, clock) {
 }
 Paint.overlay('clock', 'holly-sprig', holly);
 
-// A window's overlays off the pane's mount (x, y: where F.window mounts it, P(0.3, 0, 54) off its kit), for the
-// /assets page's window: G holds ctx, t and df.
-export function layWindow(G, look, X, Y) {
+// A window's overlays off the pane's mount (x, y: where F.window mounts it, P(0.3, 0, 54) off its kit; windowLeft,
+// P(0, 0.3 + 38 / 16, 54), on a left-hand wall: side 'w'), for the /assets page's window: G holds ctx, t and df.
+const LEFT_WIN = Object.freeze({ side: 'w' });
+export function layWindow(G, look, X, Y, side = 'n') {
   if (!look) return;
-  const [x, y] = windowPen(X, Y);
-  for (const f of Paint.overlaysOf('window', look)) f(G, null, x, y);
+  const [x, y] = windowPen(X, Y, side);
+  for (const f of Paint.overlaysOf('window', look)) f(G, side === 'w' ? LEFT_WIN : null, x, y);
 }
 
 mixin(
@@ -345,10 +357,14 @@ mixin(
         cut = !this.building;
       for (let j = 0; j < wins.length; j++) {
         const f = wins[j];
-        for (let i = 0; i < WINDOWS.length; i++)
-          if (cut && WINDOWS[i].lowered) continue;
-          else if (WINDOWS[i].x - WINDOWS[i].y + 2.8 > c0 && WINDOWS[i].x - WINDOWS[i].y + 0.2 < c1)
-            f(G, WINDOWS[i], WIN_AT[i][0], WIN_AT[i][1]);
+        for (let i = 0; i < WINDOWS.length; i++) {
+          // (its columns: x - y + 0.2 .. + 2.8 along a back wall, x - y - 2.8 .. - 0.2 along a left-hand one)
+          const w = WINDOWS[i],
+            c = w.x - w.y;
+          if (cut && w.lowered) continue;
+          else if (w.side === 'w' ? c - 0.2 > c0 && c - 2.8 < c1 : c + 2.8 > c0 && c + 0.2 < c1)
+            f(G, w, WIN_AT[i][0], WIN_AT[i][1]);
+        }
       }
       for (let j = 0; j < clocks.length; j++)
         for (let i = 0; i < CLOCK.length; i++) {
@@ -397,7 +413,12 @@ function place() {
   layRunner();
   layPieces();
   // (at the window's and the clock's own wall's floor: lift, web/office-instances.js)
-  WIN_AT = WINDOWS.map(w => windowPen(...PG(w.x + 0.3, w.y, 54 + w.lift)));
+  // (the pane's mount: F.window's P(0.3, 0, 54), windowLeft's P(0, 0.3 + 38 / 16, 54), web/decor-wall.js)
+  WIN_AT = WINDOWS.map(w =>
+    w.side === 'w'
+      ? windowPen(...PG(w.x, w.y + 0.3 + 38 / 16, 54 + w.lift), 'w')
+      : windowPen(...PG(w.x + 0.3, w.y, 54 + w.lift), 'n'),
+  );
   SHELF_AT = SHELF.map(shelfAt);
   POT_AT = POTS.map(potAt);
   CLOCK_AT = CLOCK.map(c => PG(c.at[0], c.at[1], c.at[2] + c.lift).map(R));

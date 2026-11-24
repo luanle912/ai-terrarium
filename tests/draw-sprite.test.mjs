@@ -14,7 +14,8 @@
 //   (f) town('l') in node, 120 frames in a row after two (fix round 1, I1): with the picture's time standing still,
 //       no image is drawn again with nobody about, and with people walking only a desk whose owner sits, gets up or
 //       changes status; with time going on, a window's next state too (never a new k, never what the frame left
-//       set); a Built not drawn for KEEP frames has
+//       set); with nobody about and time going on, as good as none, none at a state seen before (GĐ4b Task 9, M2: a
+//       window's view drawn over its still picture); a Built not drawn for KEEP frames has
 //       its images let go (closed, dropped)
 import { test as nodeTest } from 'node:test';
 import assert from 'node:assert/strict';
@@ -249,7 +250,13 @@ if (!isMainThread && workerData?.steady) {
     if (i < 40) return;
     if (i === 42) for (const key of Object.keys(DS.STATS)) DS.STATS[key] = 0;
     proto.draw.call(o, fixed ? 100 : i * 0.05);
-    if (i === 161) out = { ...DS.STATS, groups: DS.GROUPS.length };
+    if (i === 161) {
+      out = { ...DS.STATS, groups: DS.GROUPS.length };
+      // (the same 120 moments drawn again: every state of the picture seen once already, M2)
+      const before = DS.STATS.redraws;
+      for (let j = 42; j < 162; j++) proto.draw.call(o, fixed ? 100 : j * 0.05);
+      out.again = DS.STATS.redraws - before;
+    }
   };
   recordScene({ at: '2026-07-20T12:00:00', agents, seed: 1, sleigh: false }, { afterLoad, each, steps: 162 });
   parentPort.postMessage(out);
@@ -286,6 +293,10 @@ test("(f) town('l'): 120 frames in a row draw an image again only when its pictu
     assert.equal(going.inh + going.k, 0, `${agents} agents, time going: ${JSON.stringify(going)}`);
     // the windows' views step a few times a second (each window's every third of a second): under two images a frame
     assert.ok(going.list <= 240, JSON.stringify(going));
+    // (GĐ4b Task 9, M2) and their next state draws no image: what moves on a pane is drawn over its still picture,
+    // so with nobody about time going on draws as good as none (144 before), and a state seen once draws none
+    if (!agents) assert.ok(going.redraws <= 12, JSON.stringify(going));
+    if (!agents) assert.equal(going.again, 0, JSON.stringify(going));
   }
 });
 

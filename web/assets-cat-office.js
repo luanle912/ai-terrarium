@@ -121,12 +121,14 @@ const KIT = [
     uses: ['light', 'event'],
     axes: [WALL_SIDE],
     draw(ctx, view, t) {
-      const K = kitOf(ctx, view);
-      // turned onto the left wall as the catalogue's flipped window (the look's overlays are the back wall's only)
-      if (view.pick.wall === 'left') return windowLeft(K, t, view.env.df < 0.5 ? NIGHT_ON : NIGHT_OFF);
-      F.window(K, t, view.env.df < 0.5 ? NIGHT_ON : NIGHT_OFF);
-      // what the look lays on a window (frost, a star), off the pane's mount as the office lays it
-      layWindow({ ctx, t, df: view.env.df }, view.env.look, ...K.P(0.3, 0, 54));
+      const K = kitOf(ctx, view),
+        left = view.pick.wall === 'left';
+      // turned onto the left wall as the catalogue's flipped window
+      (left ? windowLeft : F.window)(K, t, view.env.df < 0.5 ? NIGHT_ON : NIGHT_OFF);
+      // what the look lays on a window (frost, a star), off the pane's mount as the office lays it (GĐ4b Task 9: on
+      // either wall)
+      if (left) layWindow({ ctx, t, df: view.env.df }, view.env.look, ...K.P(0, 0.3 + 38 / 16, 54), 'w');
+      else layWindow({ ctx, t, df: view.env.df }, view.env.look, ...K.P(0.3, 0, 54));
     },
   }),
   kitPiece('walldecor', WALL, {
