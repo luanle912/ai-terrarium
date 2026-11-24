@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"抬高地板",
 "build.building.stairs":"楼梯：{n}",
 "build.building.doors":"门：{n}",
+"build.building.pinned":"已固定 · 按 Esc 或点击草地取消",
+"build.building.pinHint":"点击地板可让此面板保持打开",
 "build.zone":"区域",
 "build.zone.hint":"点击有桌子的区域来指定项目",
 "build.zone.noDesk":"这个区域还没有桌子",

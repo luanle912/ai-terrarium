@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"높인 바닥",
 "build.building.stairs":"계단: {n}",
 "build.building.doors":"문: {n}",
+"build.building.pinned":"고정됨 · Esc 또는 잔디를 클릭하면 해제",
+"build.building.pinHint":"바닥을 클릭하면 이 패널이 열린 채로 유지됩니다",
 "build.zone":"구역",
 "build.zone.hint":"책상이 있는 구역을 클릭해 프로젝트를 지정",
 "build.zone.noDesk":"이 구역에는 아직 책상이 없습니다",

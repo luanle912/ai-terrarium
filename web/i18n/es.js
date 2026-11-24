@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"Suelo elevado",
 "build.building.stairs":"Escaleras: {n}",
 "build.building.doors":"Puertas: {n}",
+"build.building.pinned":"Fijado · Esc o un clic en el césped lo suelta",
+"build.building.pinHint":"Haz clic en el suelo para mantener abierto este panel",
 "build.zone":"Zona",
 "build.zone.hint":"Haz clic en una zona con mesas para asignarle un proyecto",
 "build.zone.noDesk":"Esta zona aún no tiene mesas",

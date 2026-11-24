@@ -121,3 +121,106 @@ test('B6: the stairs ghost faces the hovered edge (south or east) by itself; R s
   c = run(c, { type: 'move', tile: T(4, 5), id: null, lock: null, slot: null, edge: { e: '4,5,w', side: 'w', x: 4, y: 5 } });
   assert.equal(c.placing.f, 0);
 });
+
+// ---- R3a, B9: the building panel pinned ----
+globalThis.React ??= { createElement: () => null, Component: class {} };
+globalThis.React.createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(Infinity) });
+const { EditShellPanels } = loadWeb('edit-shell-panels');
+const { EditKeys } = loadWeb('edit-keys');
+const at = (x, y, more = {}) => ({ tile: T(x, y), id: null, lock: null, slot: null, edge: null, ...more });
+const nodes = (el, pred, out = []) => {
+  if (!el || typeof el !== 'object') return out;
+  if (Array.isArray(el)) return (el.forEach(n => nodes(n, pred, out)), out);
+  if (el.props && pred(el.props)) out.push(el);
+  (el.kids || []).forEach(n => nodes(n, pred, out));
+  return out;
+};
+// flat2: two flat floors, A [0, 0, 4, 3) and B [10, -3, 13, 0), no walls
+const kOf = (s, x, y) => s.built.shell.bld[s.built.grid.idx(x, y)];
+const twoFloors = () => start(shape(SHAPES.flat2));
+
+test('R3a: a click on a floor with Select pins its panel; the pointer may go elsewhere (the panel), it stays', () => {
+  let s = twoFloors();
+  const A = kOf(s, 1, 1),
+    B = kOf(s, 11, -2);
+  s = run(s, { type: 'move', ...at(1, 1) });
+  assert.equal(EditShellPanels.focus(s), A, 'hover shows it, as before');
+  s = run(s, { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false });
+  // the pointer leaves the island for the panel: no hover at all
+  s = run(s, { type: 'move', tile: null, id: null, lock: null, slot: null, edge: null });
+  assert.equal(EditShellPanels.focus(s), A, 'pinned');
+  // hover over another building: the pinned one wins
+  s = run(s, { type: 'move', ...at(11, -2) });
+  assert.equal(EditShellPanels.focus(s), A);
+  // Raised floor acts on the pinned building, not the hovered one
+  s = run(s, { type: 'level', lv: 1 });
+  assert.equal(s.built.shell.buildings[kOf(s, 1, 1)].lv, 1);
+  assert.equal(s.built.shell.buildings[kOf(s, 11, -2)].lv, 0);
+  assert.equal(EditShellPanels.building(s).lv, 1);
+  // undo and redo cover it; the pin stays (it is no action)
+  s = run(s, { type: 'undo' });
+  assert.equal(EditShellPanels.building(s).lv, 0);
+  s = run(s, { type: 'redo' });
+  assert.equal(EditShellPanels.building(s).lv, 1);
+  assert.equal(s.past.length, 1);
+  // a click on B moves the pin there
+  s = run(s, { type: 'down', ...at(11, -2), shift: false }, { type: 'up', shift: false }, { type: 'move', ...at(1, 1) });
+  assert.equal(EditShellPanels.focus(s), kOf(s, 11, -2));
+  void B;
+});
+
+test('R3a: unpinned by Esc, a click on the lawn or water, a tool change, the building deleted', () => {
+  const pinned = () => run(twoFloors(), { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false });
+  const off = s => run(s, { type: 'move', tile: null, id: null, lock: null, slot: null, edge: null });
+  assert.ok(EditShellPanels.focus(off(pinned())) >= 0);
+  assert.equal(EditShellPanels.focus(off(run(pinned(), { type: 'esc' }))), -1, 'Esc');
+  assert.equal(
+    EditShellPanels.focus(off(run(pinned(), { type: 'down', ...at(6, 6), shift: false }, { type: 'up', shift: false }))),
+    -1,
+    'the lawn',
+  );
+  assert.equal(EditShellPanels.focus(off(run(pinned(), { type: 'tool', tool: 'floor' }))), -1, 'a tool change');
+  assert.equal(EditShellPanels.focus(off(run(pinned(), { type: 'tool', tool: 'select' }))) >= 0, true, 'the same tool');
+  // the building erased (Floor, Erase, a stroke over it): unpinned, and undo does not pin it again
+  let s = run(pinned(), { type: 'tool', tool: 'floor' }, { type: 'down', ...at(1, 1), shift: false });
+  assert.ok(s.pin && EditShellPanels.focus(s) >= 0, 'a click with Floor pins too');
+  s = run(s, { type: 'up' }, { type: 'erase', on: true });
+  s = run(s, { type: 'down', ...at(0, 0), shift: false, erase: false }, { type: 'move', ...at(3, 2) }, { type: 'up' });
+  assert.equal(s.built.shell.bld[s.built.grid.idx(1, 1)], -1, JSON.stringify(s.status));
+  assert.equal(s.pin, null);
+  s = run(s, { type: 'undo' });
+  assert.equal(EditShellPanels.focus(off(s)), -1);
+});
+
+test('B9: the keyboard cursor on a floor and Enter pin the building panel; the panel shows with no pointer', () => {
+  let s = twoFloors();
+  const press = (st, key) => {
+    const r = EditKeys.actions(st, key, EditKeys.cursorOf(st) || T(1, 1));
+    return r.actions.reduce(EditState.reduce, st);
+  };
+  s = press(s, 'Enter'); // the cursor shown at (1, 1)
+  assert.equal(EditShellPanels.focus(s), -1, 'no pointer, nothing pinned yet');
+  s = press(s, 'Enter');
+  assert.equal(EditShellPanels.focus(s), kOf(s, 1, 1));
+  const host = { edit: s, buildDo(a) { host.edit = EditState.reduce(host.edit, a); } };
+  loadI18n('en');
+  const p = EditShellPanels.panel(host, {});
+  assert.equal(p && p.props['data-section'], 'building');
+  const box = nodes(p, q => q['data-action'] === 'raised')[0];
+  box.props.onChange();
+  assert.equal(EditShellPanels.building(host.edit).lv, 1);
+  // the cursor on the lawn and Enter: unpinned
+  s = press(press(host.edit, 'ArrowDown'), 'ArrowDown');
+  s = press(press(s, 'ArrowDown'), 'Enter');
+  assert.equal(EditShellPanels.focus(s), -1);
+});
+
+test('R3a: the panel says how to keep it (not pinned) and that it is pinned', () => {
+  loadI18n('en');
+  const texts = el => nodes(el, () => true).flatMap(n => (n.kids || []).filter(k => typeof k === 'string'));
+  let s = run(twoFloors(), { type: 'move', ...at(1, 1) });
+  const host = { edit: s, buildDo() {} };
+  assert.ok(texts(EditShellPanels.panel(host, {})).includes('Click the floor to keep this panel open'));
+  host.edit = run(s, { type: 'down', ...at(1, 1), shift: false }, { type: 'up', shift: false });
+  assert.ok(texts(EditShellPanels.panel(host, {})).some(t => /^Pinned/.test(t)));
+});

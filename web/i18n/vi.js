@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"Nền nâng",
 "build.building.stairs":"Bậc thang: {n}",
 "build.building.doors":"Cửa: {n}",
+"build.building.pinned":"Đã ghim · Esc hoặc bấm ra bãi cỏ để bỏ ghim",
+"build.building.pinHint":"Bấm vào sàn để giữ bảng này mở",
 "build.zone":"Khu",
 "build.zone.hint":"Bấm vào một khu có bàn để gán project",
 "build.zone.noDesk":"Khu này chưa có bàn",

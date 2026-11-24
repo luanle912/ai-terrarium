@@ -98,7 +98,7 @@ function init({ base, baseRev, draft = null, events = [], rebuild, fits = Layout
     ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
     ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
     ...{ brush: EditTools.BRUSH, zonePick: null, edge: null, erase: false },
-    ...{ status: null, closed: null, events, rebuild, fits, kcur: null, kcurOff: false },
+    ...{ status: null, closed: null, events, rebuild, fits, kcur: null, kcurOff: false, pin: null },
   };
 }
 
@@ -487,8 +487,36 @@ function esc(s) {
   return s.sel.length ? { ...s, sel: [] } : s;
 }
 
+// The building panel pinned (GĐ5 FW2 R3a, B9): state.pin, a cell { x, y } of the building whose panel stays while the
+// pointer goes elsewhere (web/edit-shell-panels.js focus: it wins over the hover). A press with Select (no Shift) or
+// Floor pins the floor under it, or unpins on the lawn or water; so does pin { tile } (Enter on the keyboard's
+// cursor). Unpinned by Esc (once nothing else is to back out of), another tool, or the building gone from the cell
+// (an erase, an undo). No command: nothing in past.
+const PIN_TOOLS = new Set(['select', 'floor']);
+function floorAt(b, t) {
+  const g = b && b.grid,
+    sh = b && b.shell,
+    i = g && sh && t ? g.idx(t.x, t.y) : -1;
+  return i >= 0 && sh.bld[i] >= 0;
+}
+const pinOf = (b, t) => (floorAt(b, t) ? { x: t.x, y: t.y } : null);
+function pinned(s, a, out) {
+  let pin = out.pin ?? null;
+  if (a.type === 'down' && !a.shift && !(s.view.multi && !a.key) && PIN_TOOLS.has(s.tool) && a.tile)
+    pin = pinOf(out.built, a.tile);
+  if (out.tool !== s.tool) pin = null;
+  else if (pin && out.built !== s.built && !floorAt(out.built, pin)) pin = null;
+  return pin === (out.pin ?? null) ? out : { ...out, pin };
+}
 function reduce(s, a) {
-  const out = step(s, a);
+  if (a.type === 'pin') {
+    const pin = s.tool === 'select' ? pinOf(s.built, a.tile) : null;
+    return pin === s.pin || (pin && s.pin && sameTile(pin, s.pin)) ? s : { ...s, pin };
+  }
+  // Esc unpins once there is nothing else to back out of (a question, a drag, a piece placed, a selection, a zone)
+  if (a.type === 'esc' && s.pin && !s.confirm && !s.drag && s.tool !== 'place' && !s.sel.length && !s.zonePick)
+    return { ...s, pin: null };
+  const out = pinned(s, a, step(s, a));
   // the piece being placed at its limit after a command: back to select
   if (out !== s && out.draft !== s.draft && out.tool === 'place' && out.placing && atMax(out.draft, out.placing.d))
     return { ...out, tool: 'select', placing: null };

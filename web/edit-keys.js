@@ -20,8 +20,9 @@
 //                     Enter up (on a red cell nothing: the drag stays, the status line saying why, until Esc);
 //                     the Select tool, nothing selected, no drag (fix round 1: cursor): an arrow moves the cell
 //                     cursor (kcur, kept inside the grid's box, GĐ5 Task 11: from a middle of the view off it, the
-//                     box's nearest cell); Enter with no cursor yet shows it (kcur only), else no action and pick:
-//                     the cursor's cell, where the page picks as a click there does (EditPick, the front-most piece
+//                     box's nearest cell); Enter with no cursor yet shows it (kcur only), else pin { tile } (the
+//                     building there pinned, its panel shown; off the floors unpinned: GĐ5 FW2 B9) and pick: the
+//                     cursor's cell, where the page picks as a click there does (EditPick, the front-most piece
 //                     first) and selects what it finds; the mouse over the island hides it (EditState kcurOff),
 //                     the next arrow shows it again;
 //                     anything else (a shell tool, the pan tool, a box drag, a piece hung on a wall or set on a
@@ -133,7 +134,8 @@ function actions(s, key, cursor) {
   if (m === 'cursor') {
     const at = s.kcur || (cursor && onGrid(s, cursor.x, cursor.y));
     if (!at) return NONE;
-    if (enter) return s.kcur ? { actions: NONE.actions, cursor: at, pick: at } : out([kcur(at)], at);
+    // (Enter on a cell: the building there pinned, its panel shown, or unpinned off the floors: GĐ5 FW2 B9)
+    if (enter) return s.kcur ? { actions: [{ type: 'pin', tile: at }], cursor: at, pick: at } : out([kcur(at)], at);
     const t = onGrid(s, at.x + d[0], at.y + d[1]);
     return out([kcur(t)], t);
   }

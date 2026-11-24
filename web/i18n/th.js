@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"ยกพื้น",
 "build.building.stairs":"บันได: {n}",
 "build.building.doors":"ประตู: {n}",
+"build.building.pinned":"ปักหมุดแล้ว · กด Esc หรือคลิกที่สนามหญ้าเพื่อเลิก",
+"build.building.pinHint":"คลิกที่พื้นเพื่อให้แผงนี้เปิดค้างไว้",
 "build.zone":"โซน",
 "build.zone.hint":"คลิกโซนที่มีโต๊ะเพื่อกำหนดโปรเจกต์",
 "build.zone.noDesk":"โซนนี้ยังไม่มีโต๊ะ",

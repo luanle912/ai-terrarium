@@ -1,6 +1,7 @@
 // The builder's building and zone panels (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 15), shown in the
 // item panel's place (web/edit-props.js) when nothing is selected:
-//   - the building panel, with Select or Floor, over a floor cell: the building under the pointer (BuildShell's
+//   - the building panel, with Select or Floor, over a floor cell or pinned (state.pin: a click on its floor, or
+//     Enter on the keyboard's cursor there, GĐ5 FW2 R3a, B9; it wins over the hover): the building (BuildShell's
 //     buildings), its area in cells, a Raised floor switch (its level: EditTools level, LayoutOps.setLevel), its
 //     flights of stairs and its doors;
 //   - the zone panel, with Zone: the zone clicked (zonePick), its project chosen from the folder names of the sessions
@@ -11,7 +12,8 @@
 //   EditShellPanels.focus(state) -> the building (Select, Floor) or the zone (Zone) under the pointer, -1 none: what
 //                     the toolbar's render key holds (web/office-build.js buildUi), so the panel follows the pointer
 //                     from one building to the next and renders no more often. O(1), allocates nothing.
-//   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors }   (lv -1: of both levels)
+//   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors, pin }   (lv -1: of both levels; pin:
+//                     the building is the pinned one)
 //   EditShellPanels.zone(state, projects) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list }
 //   EditShellPanels.projects(host) -> string[]: the sessions' project names (their departments: the folder of their
 //                     cwd, web/office-agents.js addAgent) and the document's, sorted, each once. While building the
@@ -32,7 +34,11 @@ function focus(s) {
     if (s.zonePick) return s.zonePick.zone;
     return t && b.zoneAt ? b.zoneAt(t.x, t.y) : -1;
   }
-  if ((s.tool !== 'select' && s.tool !== 'floor') || s.sel.length || !t || !b.shell || !b.grid) return -1;
+  if ((s.tool !== 'select' && s.tool !== 'floor') || s.sel.length || !b.shell || !b.grid) return -1;
+  // the pinned building first (GĐ5 FW2 R3a: a click or Enter on its floor), else the one under the pointer
+  const p = s.pin ? b.grid.idx(s.pin.x, s.pin.y) : -1;
+  if (p >= 0 && b.shell.bld[p] >= 0) return b.shell.bld[p];
+  if (!t) return -1;
   const i = b.grid.idx(t.x, t.y);
   return i < 0 ? -1 : b.shell.bld[i];
 }
@@ -42,7 +48,9 @@ function building(s) {
   const k = focus(s),
     B = k >= 0 ? s.built.shell.buildings[k] : null;
   if (!B) return null;
-  return { k, area: B.cells.length, lv: B.lv, stairs: B.stairs.length, doors: B.doors.length };
+  const i = s.pin ? s.built.grid.idx(s.pin.x, s.pin.y) : -1,
+    pin = i >= 0 && s.built.shell.bld[i] === k;
+  return { k, area: B.cells.length, lv: B.lv, stairs: B.stairs.length, doors: B.doors.length, pin };
 }
 
 function zone(s, projects = []) {
@@ -90,6 +98,8 @@ function buildingBody(host, m) {
     ),
     line(tr('build.building.stairs', { n: String(m.stairs) }), 's'),
     line(tr('build.building.doors', { n: String(m.doors) }), 'd'),
+    // (pinned by a click on its floor, or not yet: how to keep it while the pointer comes here, GĐ5 FW2 R3a)
+    line(m.pin ? tr('build.building.pinned') : tr('build.building.pinHint'), 'p', { color: 'var(--muted)' }),
   ];
 }
 function zoneBody(host, m) {

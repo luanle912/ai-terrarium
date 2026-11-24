@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"床を上げる",
 "build.building.stairs":"階段：{n}",
 "build.building.doors":"ドア：{n}",
+"build.building.pinned":"固定中 · Esc か芝生をクリックで解除",
+"build.building.pinHint":"床をクリックするとこのパネルが開いたままになります",
 "build.zone":"ゾーン",
 "build.zone.hint":"机のあるゾーンをクリックしてプロジェクトを割り当て",
 "build.zone.noDesk":"このゾーンにはまだ机がありません",

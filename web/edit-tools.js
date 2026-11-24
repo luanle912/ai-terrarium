@@ -32,7 +32,8 @@
 //                       the zones' projects carried over it (LayoutOps.carryZones). A stroke the rules refuse: no
 //                       command, status says why (its own code: floor.margin, wall.island, fit.mount)
 //   zone { project }    setZone of zonePick's cell (null: the project taken off; command), zonePick closed
-//   level { lv }        setLevel of the building under the pointer (hover.tile; command)
+//   level { lv }        setLevel of the pinned building (state.pin, EditState), else the one under the pointer
+//                       (hover.tile; command)
 //   esc                 zonePick closed, else a shell tool's drag dropped, else the tool (pan too) left for select
 // Cost of a move: one fitsShell when the stroke's cells or edges changed (its ok/why), a new drag record; no build,
 // no flood; the edge key is EditPick's (made once per edge).
@@ -252,7 +253,8 @@ function chooseZone(s, project) {
   return { ...out, zonePick: null };
 }
 function level(s, lv) {
-  const t = s.hover && s.hover.tile;
+  // the pinned building's (GĐ5 FW2 R3a: its panel's switch), else the one under the pointer
+  const t = s.pin || (s.hover && s.hover.tile);
   if (!t) return s;
   return commit(s, doc => LayoutOps.setLevel(doc, [t.x, t.y], lv), undefined, true);
 }

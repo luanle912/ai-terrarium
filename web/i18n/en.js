@@ -1187,6 +1187,8 @@ export default {
 "build.building.raised":"Raised floor",
 "build.building.stairs":"Stairs: {n}",
 "build.building.doors":"Doors: {n}",
+"build.building.pinned":"Pinned · Esc or a click on the lawn lets it go",
+"build.building.pinHint":"Click the floor to keep this panel open",
 "build.zone":"Zone",
 "build.zone.hint":"Click a zone with desks to give it a project",
 "build.zone.noDesk":"No desk in this zone yet",

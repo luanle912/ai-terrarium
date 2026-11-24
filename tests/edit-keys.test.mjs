@@ -174,7 +174,8 @@ test('Enter with no cursor yet shows it; on a cell it asks the page to pick ther
   s = press(s, ['Enter'], { x: 2, y: 1, z: 0 })
   assert.deepEqual([s.kcur.x, s.kcur.y], [2, 1])
   const r = EditKeys.actions(s, 'Enter', null)
-  assert.deepEqual(r.actions, [])
+  // (the building there pinned, GĐ5 FW2 B9: its panel shows)
+  assert.deepEqual(r.actions, [{ type: 'pin', tile: s.kcur }])
   assert.equal(r.pick, s.kcur, 'the page picks what a click at the cell finds, then selects it')
 })
 
