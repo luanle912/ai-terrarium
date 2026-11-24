@@ -135,6 +135,9 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     // (several, or one with riders: each one's own rules, then one flood for them all, the others off their old
     // cells too and on their new ones: G9)
     if (many || rides.length) cand.group = true;
+    // a falls selected with others (its lake among them: Shift-click, a box) is held to B5 as a rider is: refused
+    // where it would pour onto the land (alone, redOf's falls.shore turns it red already; GĐ5 FW5 fix round 1, F1)
+    if (many && def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f)) return carried(id, cand);
     const why = (many ? firstReject : redOf)(s.fits(s.built, cand), group);
     if (why) return why;
     cands.push(cand);
@@ -156,13 +159,20 @@ const GROUND = new Set(['fit.island', 'fit.ground']);
 // its +y side (+x flipped, GĐ5 Q16) off the island's land. Carried onto the land, the drag is refused, red, and the
 // status says why (GĐ5 FW5 B5: before, the drop went through and the falls poured through the lawn).
 const carriedInland = (s, x, y, f) => s.built.island.cells.has(f ? x + 1 + ',' + y : x + ',' + (y + 1));
+const FALLS = 'scenery.falls';
+const carried = (id, cand) => ({
+  code: 'falls.carried',
+  cls: 'reject',
+  id,
+  key: 'rules.falls.carried',
+  cells: [[cand.x, cand.y]],
+});
 function riderFits(s, ids, id, dx, dy, group, cands) {
   const it = itemOf(s, id),
     def = it && Catalog.get(it.d);
   if (!it || !def || it.hide || it.at || !Number.isInteger(it.x)) return null;
   const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0, rides: group, group: true };
-  if (def.id === 'scenery.falls' && carriedInland(s, cand.x, cand.y, cand.f))
-    return { code: 'falls.carried', cls: 'reject', id, key: 'rules.falls.carried', cells: [[cand.x, cand.y]] };
+  if (def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f)) return carried(id, cand);
   for (const q of s.fits(s.built, cand)) {
     if (q.cls !== 'reject' || (def.ground === 'water' && CARRIED.has(q.code))) continue;
     if (GROUND.has(q.code) && q.cells && q.cells.every(c => underMoved(s, ids, c[0], c[1]))) continue;

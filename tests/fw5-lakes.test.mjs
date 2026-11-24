@@ -68,6 +68,24 @@ test('B5: a lake drag that would land its falls inland is refused, red, and the 
   assert.deepEqual(item(up.draft, falls), item(doc, falls))
 })
 
+// FW5 fix round 1 (review F1): the lake and its falls selected together (Shift-click, a box) are no way round it
+test('B5: a lake and its falls selected together, dragged so the falls lands inland: red, the drop does nothing', () => {
+  const { doc, lake, falls } = qaLake()
+  const it = item(doc, lake)
+  let s = reduce(stateOf(doc), { type: 'select', ids: [lake, falls] })
+  assert.deepEqual(s.sel, [lake, falls])
+  s = drag(s, lake, [it.x + WATER[0], it.y + WATER[1]], [-1, -8])
+  assert.deepEqual(s.drag.ids, [lake, falls], 'both are dragged, the falls as a selected piece, not a rider')
+  assert.equal(s.drag.ok, false, 'the ghost is red')
+  assert.equal(s.drag.why.code, 'falls.carried')
+  const up = reduce(s, { type: 'up' })
+  assert.equal(up.draft, s.draft, 'the drop does nothing')
+  // together a cell west (the falls still over the sea): green, one command
+  const ok = reduce(drag(reduce(stateOf(doc), { type: 'select', ids: [lake, falls] }), lake,
+    [it.x + WATER[0], it.y + WATER[1]], [0, 1]), { type: 'up' })
+  assert.equal(ok.past.length, 1, 'a move keeping it over the sea goes through')
+})
+
 test('B5: a lake drag that keeps its falls over the sea still fits, and every one that fits keeps it so', () => {
   const { doc, lake, falls } = qaLake()
   const it = item(doc, lake),
