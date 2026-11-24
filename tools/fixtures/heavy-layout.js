@@ -213,7 +213,17 @@ export function indoor(doc, base, list = INDOOR, opts = {}) {
   // where people stand to use what stands (the spots) is left free, and stays reached
   const reach = LayoutReach.of(base),
     spotCells = [];
+  // (a late spot, GĐ5 Task 6: the arcades' and the sofas', dropped by the build where something stands, is no cell the
+  // fill keeps off the medium island, nor a new piece's: the fixtures stay as they were made, when those spots were
+  // LayoutDefault.FREE_SPOTS, on the medium island only)
+  const late = sp => {
+    if (base.size === 'm') return false;
+    const h = sp.key.lastIndexOf('#'),
+      p = base.byId.get(sp.key.slice(0, h));
+    return !!(p && p.def.spots[+sp.key.slice(h + 1)]?.late);
+  };
   for (const sp of base.spots) {
+    if (late(sp)) continue;
     const i = g.idx(sp.tile[0], sp.tile[1]);
     if (i < 0) continue;
     taken[i] = 1;
@@ -227,12 +237,13 @@ export function indoor(doc, base, list = INDOOR, opts = {}) {
         if (!ok(LayoutRules.fits(base, { d, x, y }))) continue;
         const cells = Catalog.footprint(def, 0).cells.map(([dx, dy, ch]) => [g.idx(x + dx, y + dy), ch]);
         const box = rect(def, x, y),
-          spots = def.spots.map(sp => g.idx(x + sp.tile[0], y + sp.tile[1])).filter(i => !box.includes(i));
+          own = def.spots.filter(sp => !sp.late),
+          spots = own.map(sp => g.idx(x + sp.tile[0], y + sp.tile[1])).filter(i => !box.includes(i));
         if (box.some(i => i < 0 || (def.layer === 'flat' ? flat[i] : taken[i]))) continue;
         if (spots.some(i => i < 0 || taken[i] || blocked[i])) continue;
         const solid = def.block === 'mask' ? cells.filter(([, ch]) => ch === '#').map(([i]) => i) : [];
         solid.forEach(i => (blocked[i] = 1));
-        const mine = def.spots.map(sp => [x + sp.tile[0], y + sp.tile[1]]);
+        const mine = own.map(sp => [x + sp.tile[0], y + sp.tile[1]]);
         if ((solid.length || mine.length) && !reachedAll(base, blocked, [...spotCells, ...mine])) {
           solid.forEach(i => (blocked[i] = 0));
           continue;

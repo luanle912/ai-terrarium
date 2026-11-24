@@ -118,6 +118,9 @@ const ACT = {
   smoke: () => tr('catalog.act.smoke'),
   bath: () => tr('catalog.act.bath'),
   gift: () => tr('catalog.act.gift'),
+  arcade: () => tr('catalog.act.arcade'),
+  phone: () => tr('catalog.act.phone'),
+  stretch: () => tr('catalog.act.stretch'),
 };
 
 const of = (table, key) => (table[key] ? table[key]() : key);
