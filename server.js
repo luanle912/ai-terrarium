@@ -256,6 +256,19 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
         .catch(() => { res.writeHead(500); res.end('error'); });
       return;
     }
+    // The island before the last Done (GĐ5 Q12): read only, guarded as GET /api/layout is. { layout, savedAt } | null
+    // (none, or a file that does not read as a layout); the store's own file, never a path from the request.
+    if (route === '/api/layout/prev' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (!joinRequestAllowed(req, port, allowedHosts, 'layout')) { res.writeHead(403); res.end('Forbidden'); return; }
+      Promise.resolve().then(() => layout())
+        .then(st => {
+          const body = JSON.stringify(st.prev());
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(body);
+        })
+        .catch(() => { if (!res.headersSent) { res.writeHead(500); res.end('error'); } });
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
     const co = corsOrigin(req.headers.origin, allowedOrigin);
     if (co) { res.setHeader('Access-Control-Allow-Origin', co); res.setHeader('Vary', 'Origin'); }

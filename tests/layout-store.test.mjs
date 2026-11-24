@@ -631,3 +631,54 @@ test('by default the steady clock is the process\'s own: a real store refuses B 
   assert.equal((await s.putDraft(D, { tab: 'B', baseRev: 0 })).status, 409)
   assert.equal(s.get().draft.at, at)
 })
+
+// GĐ5 Task 9 (Q12): the island as it was before the last Done, read from island-layout.prev.json on each ask.
+test('prev: none before two puts; after two, the first document with its savedAt', async () => {
+  const dir = tmpDir()
+  let t = 100
+  const s = await createLayoutStore(dir, { now: () => t })
+  assert.equal(s.prev(), null, 'a new store has no previous island')
+  assert.deepEqual(await s.put(D, 0), { ok: true, rev: 1 })
+  assert.equal(s.prev(), null, 'one Done over no file: nothing before it')
+  t = 200
+  assert.deepEqual(await s.put(movedDesk(), 1), { ok: true, rev: 2 })
+  assert.deepEqual(s.prev(), { layout: D, savedAt: 100 })
+  t = 300
+  assert.deepEqual(await s.put(null, 2), { ok: true, rev: 3 })
+  assert.deepEqual(s.prev(), { layout: movedDesk(), savedAt: 200 })
+  assert.deepEqual(await s.put(D, 3), { ok: true, rev: 4 })
+  assert.deepEqual(s.prev(), { layout: null, savedAt: 300 }, 'a default saved is a previous island too')
+})
+
+test('prev: a broken, foreign, newer or oversized prev file is null; nothing thrown, the file left as it was', async () => {
+  const dir = tmpDir(), f = path.join(dir, 'island-layout.prev.json')
+  const s = await createLayoutStore(dir)
+  const big = JSON.stringify({ rev: 1, savedAt: 1, layout: { ...D, pad: 'x'.repeat(LayoutSchema.MAX_BYTES * 4) } })
+  for (const body of ['{"rev": 2, "lay', '[]', '{"rev": 1}', 'null', saved(1, { ...D, v: LayoutSchema.VERSION + 1 }),
+    saved(1, { ...D, size: 'xl' }), saved(1, { ...D, pad: 'x'.repeat(LayoutSchema.MAX_BYTES) }), big]) {
+    fs.writeFileSync(f, body)
+    assert.equal(s.prev(), null, body.slice(0, 40))
+    assert.equal(fs.readFileSync(f, 'utf8'), body, 'the file is never touched')
+    assert.deepEqual(bads(dir), [], 'never set aside')
+  }
+  // a directory where the file should be (a read that fails): null too
+  fs.rmSync(f)
+  fs.mkdirSync(f)
+  assert.equal(s.prev(), null)
+})
+
+test('prev: an older document is brought up to this version and cleaned, as the file itself is', async () => {
+  const dir = tmpDir()
+  const old = oldBlank('s')
+  fs.writeFileSync(path.join(dir, 'island-layout.prev.json'), JSON.stringify({ rev: 1, savedAt: 7, layout: old }))
+  const s = await createLayoutStore(dir)
+  write(dir, saved(1, old))
+  const served = (await createLayoutStore(dir)).get().layout
+  const p = s.prev()
+  assert.equal(p.savedAt, 7)
+  assert.deepEqual(p.layout, served, 'the same document the main file serves')
+  assert.notDeepEqual(p.layout, old, 'brought up (GĐ4a: shrunk to its land)')
+  // no savedAt (a hand-made file): null for it, the document still served
+  fs.writeFileSync(path.join(dir, 'island-layout.prev.json'), JSON.stringify({ rev: 1, layout: D }))
+  assert.deepEqual(s.prev(), { layout: D, savedAt: null })
+})
