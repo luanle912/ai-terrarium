@@ -16,6 +16,8 @@ import { ClaudeOffice, mixin } from './office.js';
 const placeKey = s =>
   s.tool !== 'place' || !s.placing ? null : s.placing.ok === false && s.placing.why ? s.placing.why.code : s.placing.d;
 // the sessions waiting, while the zone panel lists the projects
+// the focus handed back with no scroll (the stage never scrolls)
+const KEEP = { preventScroll: true };
 const snapKey = (o, s) => (s.tool === 'zone' && s.zonePick ? o.pendingSnap || null : null);
 
 mixin(
@@ -63,9 +65,17 @@ mixin(
       this.buildNote = key ? { key, args, at: Date.now() } : null;
       this.buildUi();
     }
+    // Open: where the focus was kept (the dialog takes it as it mounts, web/edit-ui.js); shut: handed back there, when
+    // that element is still on the page (GĐ5 Task 10 fix round 1)
     buildKeysShow(on) {
+      const doc = typeof document !== 'undefined' ? document : null;
+      if (on && !this.buildKeys) this.buildKeysFrom = doc ? doc.activeElement : null;
+      const from = !on && this.buildKeys ? this.buildKeysFrom : null;
       this.buildKeys = !!on;
       this.buildUi(true);
+      if (on) return;
+      this.buildKeysFrom = null;
+      if (from && from !== (doc && doc.body) && from.focus && from.isConnected !== false) from.focus(KEEP);
     }
   },
 );

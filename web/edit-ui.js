@@ -206,13 +206,26 @@ function keysBox(host) {
     'keys',
     'dialog',
     520,
+    KEYS_PROPS,
   );
 }
+// The shortcuts take the focus as they open (GĐ5 Task 10 fix round 1: a keyboard-only user is in the dialog, Tab
+// within it); shut, the page hands it back where it was (office-build-ui.js buildKeysShow). A ref made once: React
+// calls it as the dialog mounts, never on its renders after.
+const FOCUS = { preventScroll: true };
+function focusIn(el) {
+  if (!el || !el.focus) return;
+  const doc = el.ownerDocument,
+    at = doc && doc.activeElement;
+  if (!(at && el.contains && el.contains(at))) el.focus(FOCUS);
+}
+const KEYS_PROPS = Object.freeze({ tabIndex: -1, ref: focusIn });
 
-const box = (kids, kind, role = 'dialog', width = 340) =>
+const box = (kids, kind, role = 'dialog', width = 340, more = null) =>
   h(
     'div',
     {
+      ...more,
       role,
       'data-section': 'dialog',
       'data-dialog': kind,

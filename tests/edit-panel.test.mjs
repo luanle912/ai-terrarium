@@ -187,6 +187,16 @@ test('"?" opens the shortcuts: every key said, closed by its button', () => {
   for (const k of rows)
     assert.ok(t.includes(k), k)
   for (const s of texts(d)) assert.doesNotMatch(s, /^build\./, s)
+  // GĐ5 Task 10 fix round 1: the dialog takes the focus as it mounts (its ref, one function: never on a re-render),
+  // unless the focus is in it already
+  assert.equal(d.props.tabIndex, -1)
+  assert.equal(EditUi.dialog(host).props.ref, d.props.ref, 'the same ref every render')
+  const focused = []
+  const el = (inside) => ({ focus: o => focused.push(o), contains: () => inside, ownerDocument: { activeElement: {} } })
+  d.props.ref(el(false))
+  d.props.ref(el(true))
+  d.props.ref(null)
+  assert.deepEqual(focused, [{ preventScroll: true }])
   click(one(d, 'data-action', 'keys-close'))
   assert.equal(EditUi.dialog(host), null)
 })
