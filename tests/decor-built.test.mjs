@@ -122,16 +122,13 @@ test('M5 a flat floor beside a raised one: its desk, desk decoration and pot sta
   assert.deepEqual(dz, { '13,12': 0, '23,12': -8, '15,15': -8 })
 })
 
-test('M5 the live desk is drawn at its floor level: moved down on a lower floor', () => {
+test('M5 the live desk is drawn at its floor level: its own projection on a lower floor', () => {
   adoptOwn(MIXED)
-  const { ClaudeOffice } = loadWeb('office')
-  loadWeb('office-draw-furniture')
-  const moves = []
-  const host = { drawDeskAt: () => moves.push('draw') }
-  const ctx = { save: () => moves.push('save'), translate: (x, y) => moves.push(['t', x, y]), restore: () => moves.push('restore') }
-  ClaudeOffice.prototype.drawDesk.call(host, { ctx }, S.DESKS[0], 0)
-  ClaudeOffice.prototype.drawDesk.call(host, { ctx }, S.DESKS[1], 1)
-  assert.deepEqual(moves, ['draw', 'save', ['t', 0, 8], 'draw', 'restore'])
+  const { sceneItems } = loadWeb('office-draw-items')
+  const [d1, d2] = sceneItems().desks
+  assert.equal(d1.PF, undefined, 'the raised floor: the office P')
+  assert.deepEqual(d2.PF(d2.gx + 1, d2.gy + 1, 15), S.PA(d2.gx + 1, d2.gy + 1, 15))
+  assert.match(readWeb('office-draw-items'), /OfficeDecor\.deskWorkstation\(ctx, d\.PF \|\| P,/)
 })
 
 test('M5 the default island: desks, decorations and pots as before (one raised floor)', () => {
@@ -145,6 +142,7 @@ test('M5 the default island: desks, decorations and pots as before (one raised f
     if (o) assert.equal(o.oy, S.P(p.it.x + (p.it.nudge || [0, 0])[0], p.it.y + (p.it.nudge || [0, 0])[1], 0)[1], p.it.id)
   }
   assert.ok(OI.POTS.every(p => p.dz === undefined || p.dz === -S.FLOOR_Z))
+  assert.ok(loadWeb('office-draw-items').sceneItems().desks.every(d => d.PF === undefined))
 })
 
 test("L3 the user's own copy of the default, no big tree: the aisle runner runs on over (9, 6) and (9, 7)", () => {

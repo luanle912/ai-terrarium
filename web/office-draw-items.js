@@ -8,7 +8,7 @@
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
 import { PropUse } from './prop-use.js';
-import { P, currentScene } from './office-scene.js';
+import { FLOOR_Z, P, PG, currentScene, floorLift } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { DrawSprite } from './draw-sprite.js';
@@ -43,6 +43,13 @@ function pantryOf(list) {
   pieces.forEach((p, i) => (p.z = Z[i]));
   return pieces;
 }
+// A desk drawn on a floor below the highest level (floorLift, GĐ5 FW1 M5) gets its own projection, PF: the office's P
+// moved down to its floor (a flat floor beside a raised one); one on the highest level draws in P as ever.
+function withLift(d) {
+  const lift = floorLift(d.gx, d.gy);
+  if (lift !== FLOOR_Z) d.PF = (x, y, z = 0) => PG(x, y, z + lift);
+  return d;
+}
 // The scene's items by what draws them: the desks ({ gx, gy } as DESKS has them, by desk number), the pots (the middle
 // of their cell) and the pantry's pieces (the shelves are office-instances.js SHELF).
 export const sceneItems = memoScene(() => {
@@ -53,9 +60,11 @@ export const sceneItems = memoScene(() => {
     desks: list
       .filter(p => p.def.limit === 'desk')
       .map(({ it, light }) =>
-        it.f
-          ? { id: it.id, gx: it.x, gy: it.y, light, c: it.c, f: 1 }
-          : { id: it.id, gx: it.x, gy: it.y, light, c: it.c },
+        withLift(
+          it.f
+            ? { id: it.id, gx: it.x, gy: it.y, light, c: it.c, f: 1 }
+            : { id: it.id, gx: it.x, gy: it.y, light, c: it.c },
+        ),
       ),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
     pantry: pantryOf(list),
@@ -75,8 +84,8 @@ mixin(
         const owner = this.agents.find(a => this.deskIx(a) === i && !a.leaving && (!a.parent || a.subDesk)),
           on = lit[d.light] ?? 0; // d.light: built.props.index(desk, 'monitor')
         // (its node: the desk item's, web/office-draw-walk.js)
-        OfficeDecor.deskWorkstation(ctx, P, d, owner, t, () => this.drawPerson(G, owner), on, still).forEach(it =>
-          items.push(((it.node = d.id), it)),
+        OfficeDecor.deskWorkstation(ctx, d.PF || P, d, owner, t, () => this.drawPerson(G, owner), on, still).forEach(
+          it => items.push(((it.node = d.id), it)),
         );
       });
     }
