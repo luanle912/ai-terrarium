@@ -5,7 +5,17 @@
 //     order, but for the desks' seats, the idle spots (and a restroom spot's vanity), the EXIT door's cell and the one
 //     just outside it, the stairs' cells and `off` (keys: the restroom block's floor, nobody works in there). With no
 //     floor at all: the lawn's cells people stand on within 6 cells of the door, nearest first, then (y, x). pt is the
-//     cell's middle. Someone standing takes the first one nobody else holds (web/office-rebuilt.js).
+//     cell's middle. Someone standing takes one by the groups' rules (web/office-rebuilt.js standGoal).
+//   BuildStand.groups(stand)  [{ at: Int16Array(4), mid: [x, y] }]: built.places.groups (GĐ5 Q5), frozen, made once
+//     per Built: the places cut into groups that stand and work together, in the list's order: every 2 × 2 block of
+//     places nobody's group has yet (its top-left first in the list's order) is a group of four; then every pair side
+//     by side (across first, then up and down) a group of two; the rest one each. `at` the group's places (indices
+//     into stand, in the list's order, -1 past its size), `mid` the middle of its cells; the groups in the order of
+//     their first place.
+//   BuildStand.spots(stand, groups)  { pt: [[x, y]], front: Uint8Array, group: Int16Array }: per place, where its
+//     person stands (0.2 of a cell from the cell's middle toward the group's, on each axis that differs), whether they
+//     face front (1: the back half of the group, by x + y then y, faces out toward the viewer; the front half faces
+//     in; one alone faces front) and its group's index.
 import { BuildGrid } from './build-grid.js';
 
 const { FLOOR, PERSON } = BuildGrid,
@@ -43,4 +53,76 @@ function make(grid, { seats = [], spots = [], door = null, stairs = [], off = []
   return cells.map(([x, y]) => ({ tile: [x, y], pt: [x + 0.5, y + 0.5] }));
 }
 
-export const BuildStand = { make };
+// The groups (above): blocks of four, then pairs, then one each.
+function groups(stand) {
+  const n = stand.length,
+    at = new Map(),
+    taken = new Uint8Array(n),
+    found = [];
+  stand.forEach((s, i) => at.set(s.tile[0] + ',' + s.tile[1], i));
+  const free = (x, y) => {
+    const i = at.get(x + ',' + y);
+    return i !== undefined && !taken[i] ? i : -1;
+  };
+  const take = list => {
+    list.sort((a, b) => a - b);
+    for (const i of list) taken[i] = 1;
+    found.push(list);
+  };
+  for (let i = 0; i < n; i++) {
+    if (taken[i]) continue;
+    const [x, y] = stand[i].tile,
+      r = free(x + 1, y),
+      d = free(x, y + 1),
+      rd = free(x + 1, y + 1);
+    if (r >= 0 && d >= 0 && rd >= 0) take([i, r, d, rd]);
+  }
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+  ])
+    for (let i = 0; i < n; i++) {
+      if (taken[i]) continue;
+      const j = free(stand[i].tile[0] + dx, stand[i].tile[1] + dy);
+      if (j >= 0) take([i, j]);
+    }
+  for (let i = 0; i < n; i++) if (!taken[i]) take([i]);
+  found.sort((a, b) => a[0] - b[0]);
+  return Object.freeze(
+    found.map(list => {
+      const g = new Int16Array(4).fill(-1);
+      let mx = 0,
+        my = 0;
+      list.forEach((i, k) => {
+        g[k] = i;
+        mx += stand[i].tile[0] + 0.5;
+        my += stand[i].tile[1] + 0.5;
+      });
+      return Object.freeze({ at: g, mid: Object.freeze([mx / list.length, my / list.length]) });
+    }),
+  );
+}
+
+const IN = 0.2;
+function spots(stand, gs) {
+  const n = stand.length,
+    pt = new Array(n),
+    front = new Uint8Array(n),
+    group = new Int16Array(n).fill(-1);
+  gs.forEach((g, gi) => {
+    const list = [...g.at].filter(i => i >= 0),
+      [mx, my] = g.mid;
+    for (const i of list) {
+      const [cx, cy] = stand[i].pt;
+      pt[i] = Object.freeze([cx + IN * Math.sign(mx - cx), cy + IN * Math.sign(my - cy)]);
+      group[i] = gi;
+    }
+    const depth = i => stand[i].tile[0] + stand[i].tile[1];
+    const order = list.sort((a, b) => depth(a) - depth(b) || stand[a].tile[1] - stand[b].tile[1]);
+    const back = Math.max(1, Math.floor(order.length / 2));
+    order.forEach((i, k) => (front[i] = k < back ? 1 : 0));
+  });
+  return { pt, front, group };
+}
+
+export const BuildStand = { make, groups, spots };

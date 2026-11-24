@@ -50,9 +50,10 @@
 //           way people path over it (BuildGrid.nav)
 //   seats, spots, props   the desks' seats, the idle spots (keyed by item) and the table of device lights
 //                         (web/build-spots.js)
-//   places  { stand, arrive }: where people with no desk stand to work (web/build-stand.js); where people arrive
-//           (GĐ5 Q1, Task 3), frozen: dock the landing's cell (a copy), lawn the fates' lawn (FATE_PLACES.lawn, the
-//           very list: the open lawn a parachute, a balloon, a beam or a bird sets someone down on)
+//   places  { stand, groups, arrive }: where people with no desk stand to work and in which groups (web/build-stand.js,
+//           GĐ5 Q5); where people arrive (GĐ5 Q1, Task 3), frozen: dock the landing's cell (a copy), lawn the fates'
+//           lawn (FATE_PLACES.lawn, the very list: the open lawn a parachute, a balloon, a beam or a bird sets someone
+//           down on)
 //   critters  { dogs, bears, birds, why: { bears } }: the animals the document asks for (its critters), each held to
 //           Catalog.ANIMALS; with no igloo item no bears (bears 0, why.bears 'need-igloo', else null). legacy.critters
 //           and legacy.kennelIds (each kennel's item id, DOG_HOUSES' order) too: web/office-critters-sync.js
@@ -454,7 +455,11 @@ function build(layout, { events, own = false, prev = null } = {}) {
     byId: new Map(items.map(p => [p.it.id, p])),
     seats,
     spots,
-    places: { stand, arrive: Object.freeze({ dock: Object.freeze([...landing]), lawn: places.FATE_PLACES.lawn }) },
+    places: {
+      stand,
+      groups: BuildStand.groups(stand),
+      arrive: Object.freeze({ dock: Object.freeze([...landing]), lawn: places.FATE_PLACES.lawn }),
+    },
     critters,
     props,
     draw,
