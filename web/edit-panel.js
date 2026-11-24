@@ -93,8 +93,8 @@ function fold(host) {
 // at least 36 px (web/styles.css).
 const isCoarse = host => !!(host.coarseMq && host.coarseMq.matches);
 const anyCoarse = host => isCoarse(host) || !!(host.anyCoarseMq && host.anyCoarseMq.matches);
-// (folded on any touch screen the strip is 4 px wider: its buttons 36 px)
-const stripW = host => STRIP + (anyCoarse(host) ? 4 : 0);
+// (folded on any touch screen the strip is 8 px wider: its buttons 44 px, GĐ5 FW4)
+const stripW = host => STRIP + (anyCoarse(host) ? 8 : 0);
 
 // The panel's scale (GĐ5 FW4 R3b): one CSS custom property, --build-ui, on the panel, which is zoomed by it (every
 // px inside it with it: the tools, the cards, the status, the building panel). Auto by the viewport's CSS width (1

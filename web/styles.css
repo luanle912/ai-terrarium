@@ -219,32 +219,48 @@ button {
   border-bottom-width: 2px;
   padding: 2px 4px;
 }
+/* The builder's panel (GĐ5 FW4 R3b): every button and every part's heading at least 32 px at the panel's scale 1 (it
+   is zoomed by --build-ui, web/edit-panel.js, so more on a big screen) */
+[data-section='panel'] button {
+  min-height: 32px;
+  min-width: 32px !important; /* (over a control's own inline minWidth: the animals' counts) */
+}
+[data-section='panel'] summary {
+  min-height: 32px;
+  line-height: 32px;
+}
 /* The builder's panel on any touch screen, a touch laptop's too (GĐ4a Q10, GĐ5 Q14; web/edit-panel.js): every
-   button a finger's size. (Select many and the finger's gestures follow (pointer: coarse): office.js coarseMq.) */
+   button a finger's size, 44 px (FW4). (Select many and the finger's gestures follow (pointer: coarse): office.js
+   coarseMq.) */
 @media (any-pointer: coarse) {
   [data-section='panel'] button {
-    min-height: 36px;
-    min-width: 36px !important; /* (over a control's own inline minWidth: the animals' counts) */
+    min-height: 44px;
+    min-width: 44px !important; /* (over a control's own inline minWidth: the animals' counts) */
   }
   /* the questions too (change size, back to default, clear all, keep building): web/edit-ui.js */
   [data-section='dialog'] button {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* the panel's parts' headings */
+  [data-section='panel'] summary {
+    min-height: 44px;
+    line-height: 44px;
   }
   /* a lake's four switches (web/edit-props.js): the whole row, box and word, takes the tap */
   [data-section='panel'] [data-lake-row] {
-    min-height: 36px;
+    min-height: 44px;
     padding-right: 6px;
   }
   /* the Build hint's × (web/edit-ui.js): the hint is outside the panel */
   [data-section='build-hint'] button {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
   }
   /* Restore previous (GĐ5 Q12) */
   [data-section='panel'] [data-action='restore'] {
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 @media (hover: none) {

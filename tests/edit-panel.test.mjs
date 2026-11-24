@@ -265,13 +265,13 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   const host = hostOf()
   const mouse = EditPanel.panel(host)
   assert.equal(nodes(mouse, q => q['data-action'] === 'multi').length, 0, 'no Select many for a mouse')
-  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]), ['▦'])
+  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]), ['▦', 'Floor'])
   host.coarseMq = { matches: true }
   const touch = EditPanel.panel(host)
   assert.notEqual(touch, mouse, 'the panel follows the pointer kind')
   const floor = nodes(one(touch, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]
   assert.deepEqual(texts(floor), ['▦', 'Floor'])
-  assert.ok(floor.props.style.width >= 36 && floor.props.style.height >= 36, 'a finger-sized tool button')
+  assert.ok(floor.props.style.height >= 44, 'a finger-sized tool button (FW4: 44 px)')
   // the Select tool's hint in a finger's words (a mouse's: click, a box)
   assert.match(texts(one(touch, 'data-tool-caption', 'select')).join(''), /tap a piece.*drag the ground to move the view/)
   assert.match(texts(one(mouse, 'data-tool-caption', 'select')).join(''), /click a piece/)
@@ -288,7 +288,7 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   // the folded strip on a touch screen is wider by its 36 px buttons
   host.coarseMq = { matches: true }
   host.buildPanelMin = true
-  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 4 + 20)
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 8 + 20)
   host.buildPanelMin = false
 })
 
@@ -349,7 +349,7 @@ test('a short screen (1280 x 420): the head with Done never scrolls; the body un
   assert.equal(one(p, 'data-panel', 'main').props.style.minHeight, EditPanel.MAIN_MIN)
   // (the touch screen's 36 px buttons: one rule of web/styles.css for every button of the panel)
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
-  assert.match(css, /@media \(any-pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 36px;\s*min-width: 36px( !important)?;/)
+  assert.match(css, /@media \(any-pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 44px;\s*min-width: 44px( !important)?;/)
 })
 
 test('the new names in all 7 tables: the build tab is not "Build" again (D13); Select many, Duplicate', () => {
@@ -418,7 +418,7 @@ test('I1: the hint\'s × is 36 px on a touch screen (the hint is outside the pan
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
   const coarse = /@media \(any-pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
   assert.ok(coarse, 'the touch screen\'s block')
-  assert.match(coarse[1], /\[data-section='build-hint'\] button \{\s*min-height: 36px;\s*min-width: 36px;/)
+  assert.match(coarse[1], /\[data-section='build-hint'\] button \{\s*min-height: 44px;\s*min-width: 44px;/)
 })
 
 test('the Build button: on a tablet or a touch laptop (wide), never under narrowMq (a phone, or one on its side)', () => {
@@ -490,7 +490,7 @@ test('Restore previous is at least 36 px on any touch screen ((any-pointer: coar
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
   const m = /@media \(any-pointer: coarse\) \{([^@]*)\}\s*(?:@|$|\/\*)/.exec(css)
   assert.ok(m, 'an (any-pointer: coarse) block')
-  assert.match(m[1], /\[data-action='restore'\][^{]*\{[^}]*min-height: 36px/)
+  assert.match(m[1], /\[data-action='restore'\][^{]*\{[^}]*min-height: 44px/)
   for (const lang of ['es', 'ja', 'vi', 'th', 'ko', 'zh', 'en']) {
     I18n.setLang(lang, { persist: false })
     // the label on one line in the Island part: its row wraps, the button alone is under the panel's inner width
@@ -529,7 +529,7 @@ test('Q14: the targets are 36 px on any touch screen ((any-pointer: coarse)), a 
   ]) {
     const at = body.indexOf(sel + ' {')
     assert.ok(at >= 0, sel)
-    assert.match(body.slice(at, body.indexOf('}', at)), /min-height: 36px;/, sel)
+    assert.match(body.slice(at, body.indexOf('}', at)), /min-height: 44px;/, sel)
   }
   // Select many and the finger's gestures stay with (pointer: coarse): the page's coarseMq
   assert.match(readFileSync(new URL('../web/office.js', import.meta.url), 'utf8'),
@@ -543,7 +543,7 @@ test('Q14: Select many by (pointer: coarse) only; the folded strip widens on any
   host.buildUiKey = null
   assert.equal(nodes(EditPanel.panel(host), q => q['data-action'] === 'multi').length, 0)
   host.buildPanelMin = true
-  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 4 + 20)
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 8 + 20)
   host.anyCoarseMq = { matches: false }
   assert.equal(EditPanel.pad(host), EditPanel.STRIP + 20)
   host.buildPanelMin = false

@@ -11,6 +11,7 @@ globalThis.React ??= { createElement: () => null, Component: class {} }
 globalThis.React.createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(Infinity) })
 
 const { EditPanel } = loadWeb('edit-panel')
+const { EditShellUi } = loadWeb('edit-shell-ui')
 const { EditState } = loadWeb('edit-state')
 const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutBuild } = loadWeb('layout-build')
@@ -180,4 +181,80 @@ test('R3b: the page rescales and measures on a resize (the stage’s ResizeObser
   assert.match(ui, /buildMeasure\(\)/)
   assert.match(ui, /EditPanel\.rescale\(this, /)
   assert.match(ui, /EditPanel\.measure\(this, /)
+})
+
+// ---- R3b: hit targets and the tools' names ----
+const css = () => read('web/styles.css')
+const ruleOf = (text, sel) => {
+  const at = text.indexOf(sel + ' {')
+  assert.ok(at >= 0, sel)
+  return text.slice(at, text.indexOf('}', at))
+}
+test('R3b: every button of the panel and every part’s heading is at least 32 px at scale 1; 44 px on any touch screen', () => {
+  const c = css()
+  const outside = c.slice(0, c.indexOf('@media (any-pointer: coarse)'))
+  assert.match(ruleOf(outside, "[data-section='panel'] button"), /min-height: 32px;[\s\S]*min-width: 32px !important;/)
+  assert.match(ruleOf(outside, "[data-section='panel'] summary"), /min-height: 32px;/)
+  const coarse = c.slice(c.indexOf('@media (any-pointer: coarse)'))
+  for (const sel of ["[data-section='panel'] button", "[data-section='dialog'] button", "[data-section='build-hint'] button",
+    "[data-section='panel'] [data-lake-row]", "[data-section='panel'] [data-action='restore']",
+    "[data-section='panel'] summary"])
+    assert.match(ruleOf(coarse, sel), /min-height: 44px;/, sel)
+  // the folded strip on a touch screen: its 44 px buttons and the strip's padding
+  const host = hostOf()
+  host.anyCoarseMq = { matches: true }
+  host.buildPanelMin = true
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 8 + 20)
+})
+
+// a name's width at size px in the panel's JetBrains Mono (0.6 em a Latin letter, 1 em a CJK or Hangul one, about
+// 0.62 em a Thai one, the marks over and under none)
+const widthAt = (text, size) => {
+  let w = 0
+  for (const ch of text.normalize('NFC')) {
+    const c = ch.codePointAt(0)
+    if ((c >= 0x300 && c <= 0x36f) || c === 0xe31 || (c >= 0xe34 && c <= 0xe3a) || (c >= 0xe47 && c <= 0xe4e)) continue
+    w += c >= 0x2e80 ? size : c >= 0xe00 && c <= 0xe7f ? size * 0.62 : size * 0.6
+  }
+  return w
+}
+test('R3b: with a mouse each tool’s name shows next to its icon where it fits (4 a row), else the icon alone, named in title and aria-label', () => {
+  const host = hostOf()
+  const shown = {}
+  for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
+    I18n.setLang(lang, { persist: false })
+    host.buildUiKey = null
+    host.shellToolsEl = null
+    const p = EditPanel.panel(host)
+    const grid = one(p, 'data-tool-grid', 'mouse')
+    assert.equal(grid.props.style.gridTemplateColumns, 'repeat(4, minmax(0, 1fr))')
+    const tools = nodes(grid, q => q['data-tool'] !== undefined)
+    assert.equal(tools.length, 7, lang)
+    shown[lang] = []
+    for (const b of tools) {
+      const t = b.props['data-tool'], name = I18n.tr('build.tool.' + t)
+      assert.equal(b.props['aria-label'], name)
+      assert.match(b.props.title, new RegExp('^' + name.replace(/[()]/g, '\\$&')))
+      assert.equal(b.props.style.flexDirection || 'row', 'row', 'the name beside the icon')
+      const said = nodes(b, () => true).flatMap(n => n.kids.filter(k => typeof k === 'string'))
+      if (said.length === 2) {
+        assert.equal(said[1], name)
+        assert.ok(widthAt(name, 10) <= EditShellUi.ROW_NAME_PX, `${lang} ${t}: "${name}" shown`)
+        shown[lang].push(t)
+      } else {
+        assert.equal(said.length, 1)
+        assert.ok(widthAt(name, 10) > EditShellUi.ROW_NAME_PX, `${lang} ${t}: "${name}" fits, yet hidden`)
+      }
+    }
+  }
+  I18n.setLang('en', { persist: false })
+  assert.equal(shown.en.length, 7, 'every English name')
+  assert.ok(!shown.es.includes('select'), 'es "Seleccionar" too long: the icon alone')
+})
+test('R3b: on a touch screen the seven tools fill one row (a grid of 7), each 44 px tall', () => {
+  const host = hostOf()
+  host.coarseMq = { matches: true }
+  const grid = one(EditPanel.panel(host), 'data-tool-grid', 'touch')
+  assert.equal(grid.props.style.gridTemplateColumns, 'repeat(7, minmax(0, 1fr))')
+  for (const b of nodes(grid, q => q['data-tool'] !== undefined)) assert.ok(b.props.style.height >= 44)
 })

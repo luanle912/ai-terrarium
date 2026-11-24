@@ -203,7 +203,7 @@ test('I1: the lake\'s four switches are rows marked for the touch screen\'s 36 p
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
   const coarse = /@media \(any-pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
   assert.ok(coarse, 'the touch screen\'s block')
-  assert.match(coarse[1], /\[data-section='panel'\] \[data-lake-row\] \{\s*min-height: 36px;/)
+  assert.match(coarse[1], /\[data-section='panel'\] \[data-lake-row\] \{\s*min-height: 44px;/)
 })
 
 // GĐ3 Task 8 (C11): Clear all is reset 'blank' (LayoutOps.clear and the 'clear' question are gone): the island down to

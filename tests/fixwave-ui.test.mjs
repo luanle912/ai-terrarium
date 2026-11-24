@@ -105,5 +105,5 @@ test('M1: a dialog\'s buttons are 36 px on a touch screen, as the panel\'s', () 
     /@media \(any-pointer: coarse\) \{[^}]*\}\s*(\/\*[^*]*\*\/\s*)?\[data-section='dialog'\] button \{([^}]*)\}/
   const m = coarse.exec(css)
   assert.ok(m, 'a rule for the dialogs\' buttons in the touch screen\'s block')
-  assert.match(m[2], /min-height: 36px;\s*min-width: 36px/)
+  assert.match(m[2], /min-height: 44px;\s*min-width: 44px/)
 })
