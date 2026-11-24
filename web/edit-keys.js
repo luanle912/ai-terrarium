@@ -19,9 +19,11 @@
 //                     a move drag (the keyboard's: the page never asks while the mouse holds one): an arrow is move,
 //                     Enter up (on a red cell nothing: the drag stays, the status line saying why, until Esc);
 //                     the Select tool, nothing selected, no drag (fix round 1: cursor): an arrow moves the cell
-//                     cursor (kcur); Enter with no cursor yet shows it (kcur only), else no action and pick: the
-//                     cursor's cell, where the page picks as a click there does (EditPick, the front-most piece
-//                     first) and selects what it finds;
+//                     cursor (kcur, kept inside the grid's box, GĐ5 Task 11: from a middle of the view off it, the
+//                     box's nearest cell); Enter with no cursor yet shows it (kcur only), else no action and pick:
+//                     the cursor's cell, where the page picks as a click there does (EditPick, the front-most piece
+//                     first) and selects what it finds; the mouse over the island hides it (EditState kcurOff),
+//                     the next arrow shows it again;
 //                     anything else (a shell tool, the pan tool, a box drag, a piece hung on a wall or set on a
 //                     counter, which the mouse places by edge and slot): no action, the page pans for an arrow.
 //                     W A S D are never an action (they always pan).
@@ -80,6 +82,12 @@ function modeOf(s) {
 }
 // the cell (x, y) as the picking gives it (z: a raised floor's height there)
 const tileAt = (s, x, y) => ({ x, y, z: EditPick.raisedOf(s.built)(x, y) ? 8 : 0 });
+// the cursor's cell kept inside the grid's box (GĐ5 Task 11: it never walks off the island's frame)
+const clamp = (v, lo, n) => (v < lo ? lo : v >= lo + n ? lo + n - 1 : v);
+function onGrid(s, x, y) {
+  const g = s.built && s.built.grid;
+  return g ? tileAt(s, clamp(x, g.x0, g.w), clamp(y, g.y0, g.h)) : tileAt(s, x, y);
+}
 const moveTo = tile => ({ type: 'move', tile, id: null, lock: null, slot: null, edge: null });
 const kcur = tile => ({ type: 'kcur', tile });
 const out = (actions, cursor) => ({ actions, cursor });
@@ -123,10 +131,10 @@ function actions(s, key, cursor) {
     return out([{ type: 'down', tile: from, id: it.id, shift: false, key: true }, moveTo(t), kcur(t)], t);
   }
   if (m === 'cursor') {
-    const at = s.kcur || cursor;
+    const at = s.kcur || (cursor && onGrid(s, cursor.x, cursor.y));
     if (!at) return NONE;
     if (enter) return s.kcur ? { actions: NONE.actions, cursor: at, pick: at } : out([kcur(at)], at);
-    const t = tileAt(s, at.x + d[0], at.y + d[1]);
+    const t = onGrid(s, at.x + d[0], at.y + d[1]);
     return out([kcur(t)], t);
   }
   return NONE;

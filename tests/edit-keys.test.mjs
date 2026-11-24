@@ -224,3 +224,38 @@ test('a mouse drag in progress (a box) is none of the keys’', () => {
   assert.equal(s.drag.kind, 'box')
   assert.deepEqual(EditKeys.actions(s, R, { x: 0, y: 0, z: 0 }).actions, [])
 })
+
+// ---- GĐ5 Task 11 (preflight ruling, from T10 round 1): the cursor kept on the grid; hidden by the mouse ----
+test('the Select cursor stops at the grid’s box: an arrow off it leaves the cursor on the last cell', () => {
+  let s = start()
+  const g = s.built.grid,
+    x1 = g.x0 + g.w - 1,
+    y1 = g.y0 + g.h - 1
+  // from the middle of a view that is off the grid: the first cell is the nearest of the box
+  s = press(s, [R], { x: x1 + 9, y: g.y0 - 4, z: 0 })
+  assert.deepEqual([s.kcur.x, s.kcur.y], [x1, g.y0])
+  s = press(s, [R, R, U, U])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [x1, g.y0], 'held at the corner')
+  s = press(s, [L])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [x1 - 1, g.y0])
+  s = EditState.reduce(s, { type: 'kcur', tile: { x: g.x0, y: y1, z: 0 } })
+  s = press(s, [L, D])
+  assert.deepEqual([s.kcur.x, s.kcur.y], [g.x0, y1])
+  // Enter with no cursor yet, the view's middle off the grid: shown on the box's nearest cell
+  const e = press(start(), ['Enter'], { x: g.x0 - 5, y: y1 + 5, z: 0 })
+  assert.deepEqual([e.kcur.x, e.kcur.y], [g.x0, y1])
+})
+
+test('the mouse hides the cursor (kcurOff), the next arrow shows it again from where it was', () => {
+  let s = press(start(), [R, R], { x: 2, y: 1, z: 0 })
+  assert.deepEqual([s.kcur.x, s.kcur.y], [4, 1])
+  assert.equal(s.kcurOff, false)
+  const off = EditState.reduce(s, { type: 'kcurOff' })
+  assert.equal(off.kcurOff, true)
+  assert.equal(off.kcur, s.kcur, 'the cell kept')
+  assert.equal(EditState.reduce(off, { type: 'kcurOff' }), off, 'hidden already: the same state')
+  assert.equal(EditState.reduce(start(), { type: 'kcurOff' }).kcurOff, false, 'no cursor: nothing to hide')
+  s = press(off, [D])
+  assert.equal(s.kcurOff, false, 'shown again')
+  assert.deepEqual([s.kcur.x, s.kcur.y], [4, 2], 'from where it was')
+})

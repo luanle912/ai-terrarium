@@ -993,9 +993,19 @@ async function runKeys() {
     key('Escape')
     out.cursor.esc = { sel: o.edit.sel.length, kcur: [o.edit.kcur.x - d1.x, o.edit.kcur.y - d1.y],
       mode: loadWeb('edit-keys').EditKeys.modeOf(o.edit) }
-    // the cursor walked off the view's right: the camera follows
+    // the cursor walked off the view's right: the camera follows (zoomed in: the grid's edge, where it stops since
+    // GĐ5 Task 11, is out of the view)
+    o.cam = { z: 3, tx: 0, ty: 0 }
     for (let i = 0; i < 80; i++) key('ArrowRight')
     out.cursor.follow = cam()[0] < 0
+    // (GĐ5 Task 11) held at the grid's edge; the mouse over the island hides it, the next arrow shows it from there
+    const g = o.edit.built.grid
+    out.cursor.edge = o.edit.kcur.x === g.x0 + g.w - 1
+    const kx = o.edit.kcur.x
+    o.buildPointerMove({ clientX: 120, clientY: 110, pointerId: 3, pointerType: 'mouse', target: o.canvas })
+    out.cursor.mouse = o.edit.kcurOff
+    key('ArrowLeft')
+    out.cursor.back = [o.edit.kcurOff, o.edit.kcur.x - kx]
     o.cam = { z: 1, tx: 0, ty: 0 }
   }
   // ---- fix round 1: a card picked by the keyboard (buildGhostMid): the ghost in the middle at once, and again ----
@@ -1098,7 +1108,7 @@ if (isMainThread) {
     'shows its ghost; "?" takes and hands back the focus; the keyboard drag’s flag clears', async () => {
     const K = await keysRun
     assert.deepEqual(K.cursor, { at: [0, 0], sel0: 0, enter: true, sel: true, moved: [1, 0, 1],
-      esc: { sel: 0, kcur: [0, 0], mode: 'cursor' }, follow: true })
+      esc: { sel: 0, kcur: [0, 0], mode: 'cursor' }, follow: true, edge: true, mouse: true, back: [false, -1] })
     assert.deepEqual(K.ghostMid, { first: true, again: true })
     assert.deepEqual(K.dialogFocus, { open: true, kept: true, back: [{ preventScroll: true }], open2: false })
     assert.deepEqual(K.keyDrag, { on: true, esc: false, on2: true, cancel: false })

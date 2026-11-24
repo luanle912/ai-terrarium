@@ -39,7 +39,8 @@
 //                  shell tool has the pointer
 //   the box drag   the cells between its corners
 //   the key cursor the keyboard's cell cursor (state.kcur, GĐ5 Task 10 fix round 1) while the Select tool has nothing
-//                  selected and no drag: a light diamond (PALETTE.cursor)
+//                  selected and no drag, unless the mouse hid it (state.kcurOff, GĐ5 Task 11): a light diamond
+//                  (PALETTE.cursor)
 //   the shell      the shell's tools (web/edit-overlay-shell.js, GĐ3 Task 14): the zones' tints and names, a
 //                  floor, path or flower stroke's frame, a wall stroke's edges, a hung piece's shadow, the edge lit
 //   issue marks    a dot over each item (or the first cell) an issue names: reject #e5484d, pending #f5a524, warn
@@ -350,8 +351,9 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ...[st.hover && st.hover.id, st.hover && st.hover.lock, v],
     // the shell's tools (edit-overlay-shell.js): the tool (the zones' tint), the zone asked about, the edge lit
     ...[st.tool, st.zonePick, st.edge],
-    // the keyboard's cell cursor
+    // the keyboard's cell cursor, hidden by the mouse
     st.kcur,
+    st.kcurOff,
   ];
 
   function render() {
@@ -514,7 +516,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     // the keyboard's cell cursor (web/edit-keys.js): the Select tool with nothing selected; a light diamond, filled
     // faintly, outlined (no allocation: the diamond's path, the palette's colour)
     const kc = st.kcur;
-    if (kc && st.tool === 'select' && !st.sel.length && !g) {
+    if (kc && !st.kcurOff && st.tool === 'select' && !st.sel.length && !g) {
       ctx.beginPath();
       diamond(ctx, OX, OY, kc.x, kc.y, kc.z || 0);
       ctx.setLineDash(SOLID);

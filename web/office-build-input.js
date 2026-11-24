@@ -35,6 +35,7 @@ const PICK_VIEW = { OX: 0, OY: 0, LW: 1, LH: 1, cam: { tx: 0, ty: 0, z: 1 }, rec
 // A pointer move's action, one record reused (EditState's reducers read its fields and keep none of the record; the
 // tile in it is kept while the cell stays: buildPoint)
 const MOVE = { type: 'move', tile: null, id: null, lock: null, slot: null, edge: null };
+const KCUR_OFF = Object.freeze({ type: 'kcurOff' });
 // The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
 const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z: 'zone' });
 // what Space clicks while it has the focus (a checkbox or a radio too: its own toggle)
@@ -245,6 +246,8 @@ mixin(
       // a finger has no hover: only the one pressed on the island moves anything
       if ((e.pointerType === 'touch' || e.pointerType === 'pen') && this.buildPtr !== e.pointerId) return;
       if (this.buildPtr == null && !this.onScene(e)) return;
+      // the keyboard's cell cursor hidden while the pointer works the island (shown again by the next arrow)
+      if (this.edit.kcur && !this.edit.kcurOff) this.buildDo(KCUR_OFF);
       this.buildSlideAt(e);
       this.buildDo(this.buildPoint(e, MOVE));
     }

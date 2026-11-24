@@ -141,7 +141,9 @@ function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = fals
         const idle = { ...s, tool: 'select', placing: null, sel: [], drag: null }
         const cur = { ...idle, kcur: { x: 3, y: 3, z: 8 } }
         out.kcur = { none: strokes(idle), shown: strokes(cur), sel: strokes({ ...cur, sel: ids.slice(0, 1) }),
-          placing: strokes({ ...s, kcur: cur.kcur }), moved: strokes({ ...cur, kcur: { x: 4, y: 3, z: 8 } }) }
+          placing: strokes({ ...s, kcur: cur.kcur }), moved: strokes({ ...cur, kcur: { x: 4, y: 3, z: 8 } }),
+          // (GĐ5 Task 11) the mouse over the island hid it; the next arrow shows it again
+          off: strokes({ ...cur, kcurOff: true }), back: strokes({ ...cur, kcurOff: false }) }
       }
       // hidden: no call while the scene runs 60 frames (drawn, simulated), even with a draw left pending
       ov.draw({ ...s }, view)
@@ -350,7 +352,8 @@ if (isMainThread) {
       assert.equal(r.hidden.moves, 2, 'one diamond a hidden cell')
       // heavy() is full to its edges: no free cell for a pot among the office's
       assert.ok(heavy ? r.ghostRed : r.ghostGreen && r.ghostRed, 'the ghost went green and red')
-      assert.deepEqual(r.kcur, { none: 0, shown: 1, sel: 0, placing: 0, moved: 1 }, 'the keyboard cursor')
+      assert.deepEqual(r.kcur, { none: 0, shown: 1, sel: 0, placing: 0, moved: 1, off: 0, back: 1 },
+        'the keyboard cursor')
       assert.deepEqual(r.hiddenSize, [0, 0, 'none'], 'hidden: emptied and out of sight')
       assert.equal(r.hiddenCalls, 0, 'hidden: no call over 60 frames of the scene')
       assert.ok(r.again > 0, 'drawn again once shown')

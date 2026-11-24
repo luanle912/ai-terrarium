@@ -13,7 +13,7 @@
 //   confirmSize, prev: { layout, savedAt } | null | undefined (the island before the last Done, GĐ5 Q12: undefined
 //   not loaded yet, null none), view: { grid, light, hideWalls, multi? }, dirty,
 //   status: null | { code, why?, issue? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
-//   fits, kcur }
+//   fits, kcur, kcurOff }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
 //   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
@@ -54,7 +54,8 @@
 //   add { d, x, y, f }  addItem there (command; sel the new item): an event's piece on its own cell (the inventory)
 //   critters { patch }  LayoutOps.setCritters (command): the animals' panel (web/edit-props.js), { dogs, bears, birds }
 //   kcur { tile }       the keyboard's cell cursor (web/edit-keys.js, GĐ5 Task 10 fix round 1): state.kcur, drawn
-//                       by the overlay while the Select tool has nothing selected; no command
+//                       by the overlay while the Select tool has nothing selected; no command; shown (kcurOff false)
+//   kcurOff             the mouse over the island (GĐ5 Task 11): the cursor hidden (kcurOff true), its cell kept
 //   cancelDrag          the drag dropped (a second finger down: the pinch takes over, web/office-touch.js): no
 //                       command, nothing in past
 // view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up, but for a
@@ -96,7 +97,7 @@ function init({ base, baseRev, draft = null, events = [], rebuild, fits = Layout
     ...{ base, baseRev, draft: doc, built: r.built, issues: r.issues, past: [], future: [], sel: [] },
     ...{ tool: 'select', placing: null, hover: null, drag: null, confirm: null, view: VIEW, dirty: false },
     ...{ brush: EditTools.BRUSH, zonePick: null, edge: null, erase: false },
-    ...{ status: null, closed: null, events, rebuild, fits, kcur: null },
+    ...{ status: null, closed: null, events, rebuild, fits, kcur: null, kcurOff: false },
   };
 }
 
@@ -491,8 +492,11 @@ function step(s, a) {
     case 'esc':
       return esc(s);
     case 'kcur':
-      // the keyboard's cell cursor (web/edit-keys.js): the same state while it is the same cell
-      return sameTile(s.kcur, a.tile) ? s : { ...s, kcur: a.tile || null };
+      // the keyboard's cell cursor (web/edit-keys.js): the same state while it is the same cell, shown
+      return sameTile(s.kcur, a.tile) && !s.kcurOff ? s : { ...s, kcur: a.tile || null, kcurOff: false };
+    case 'kcurOff':
+      // the mouse over the island (web/office-build-input.js): the cursor hidden, its cell kept for the next arrow
+      return s.kcur && !s.kcurOff ? { ...s, kcurOff: true } : s;
     case 'cancelDrag':
       // a second finger down (web/office-touch.js): the drag dropped, no command, nothing in past
       return s.drag ? { ...s, drag: null } : s;
