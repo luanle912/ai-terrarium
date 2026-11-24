@@ -194,7 +194,9 @@ mixin(
       // Approval, errors, the selected and the hovered agent always show their bubble. "Gọn" (compact) also keeps the
       // bubbles of agents at work, while agents on a break speak a line when they change activity and fade
       // (BubbleLogic).
-      const shown = this.agents.filter(a => !a.gone);
+      // (someone arriving speaks once their scene is over: web/office-arrive.js; the bubble hung at their place
+      // would cover the canopy, the balloon or the bird)
+      const shown = this.agents.filter(a => !a.gone && !a.arrive);
       const pinnedOf = a => sel === a.id || this.hoverId === a.id || a.status === 'permission' || a.status === 'error';
       const busy = a => BubbleLogic.BUSY.has(a.status);
       const talk = BubbleLogic.step(
