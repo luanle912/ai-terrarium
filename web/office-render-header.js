@@ -20,6 +20,15 @@ mixin(
         },
         'CLAUDE CO.',
       );
+      // B17 (GĐ5 FW4): on a wide screen the chips' row never wraps. Short of room the season's label gives way (an
+      // ellipsis, down to its dot); a row under 900 px (styles.css, a container query) shows the counts as their
+      // squares and numbers alone (a count's label never cut: an ellipsis there reads worse than none). The whole
+      // label in each chip's title; the row clips what still does not fit. On a phone the strip scrolls
+      // sideways instead, as before.
+      const fit = !narrow,
+        CHIP = fit ? { flex: '0 0 auto' } : null,
+        KEEP = fit ? { flex: 'none' } : null,
+        LABEL = fit ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : null;
       const seasonChip =
         seasonInfo &&
         h(
@@ -28,8 +37,13 @@ mixin(
             className: 'chip',
             role: 'button',
             tabIndex: 0,
-            title: tr('settings.season'),
-            style: { borderColor: seasonInfo.accent, gap: 6, cursor: 'pointer' },
+            title: fit ? seasonInfo.label + ' · ' + tr('settings.season') : tr('settings.season'),
+            style: {
+              borderColor: seasonInfo.accent,
+              gap: 6,
+              cursor: 'pointer',
+              ...(fit && { flex: '0 1 auto', minWidth: 34, overflow: 'hidden' }),
+            },
             onClick: () => this.openSeasonSettings(),
             onKeyDown: e => {
               if (e.key === 'Enter' || e.key === ' ') this.openSeasonSettings();
@@ -43,17 +57,22 @@ mixin(
               background: seasonInfo.accent,
               display: 'inline-block',
               boxShadow: '0 0 4px ' + seasonInfo.accent,
+              ...KEEP,
             },
           }),
-          h('span', { style: { color: seasonInfo.accent, fontWeight: 600 } }, seasonInfo.label),
+          h(
+            'span',
+            { 'data-chip-label': 'season', style: { color: seasonInfo.accent, fontWeight: 600, ...LABEL } },
+            seasonInfo.label,
+          ),
         );
       const summaryChips = summary.map((c, i) =>
         h(
           'div',
-          { key: i, className: 'chip' },
-          h('span', { style: { width: 8, height: 8, background: c.color, display: 'inline-block' } }),
-          h('span', null, c.label),
-          h('strong', { style: { color: '#ffffff' } }, c.n),
+          { key: i, className: 'chip', title: fit ? c.label + ' ' + c.n : undefined, style: CHIP },
+          h('span', { style: { width: 8, height: 8, background: c.color, display: 'inline-block', ...KEEP } }),
+          h('span', { 'data-chip-label': 'count', style: LABEL }, c.label),
+          h('strong', { style: { color: '#ffffff', ...KEEP } }, c.n),
         ),
       );
       const deptLabel = h('span', { style: { fontSize: 10, color: '#5d6578' } }, tr('header.depts'));
@@ -191,7 +210,7 @@ mixin(
         : [
             h(
               'header',
-              { key: 'hdr', style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' } },
+              { key: 'hdr', style: { display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '8px 16px' } },
               h(
                 'div',
                 {
@@ -216,9 +235,12 @@ mixin(
               h(
                 'div',
                 {
+                  className: 'hdr-chips',
                   style: {
                     display: 'flex',
-                    flexWrap: 'wrap',
+                    flexWrap: 'nowrap',
+                    overflow: 'hidden',
+                    containerType: 'inline-size',
                     gap: 6,
                     fontSize: 11,
                     alignItems: 'center',

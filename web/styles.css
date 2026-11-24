@@ -75,6 +75,13 @@ button {
     --bubble-w: 150px;
   }
 }
+/* the header's chips (web/office-render-header.js, GĐ5 FW4 B17): a row under 900 px shows each count as its square
+   and number (the label in the chip's title), so the header stays one row at 1180 px */
+@container (max-width: 900px) {
+  .hdr-chips [data-chip-label='count'] {
+    display: none;
+  }
+}
 .chip {
   display: flex;
   align-items: center;

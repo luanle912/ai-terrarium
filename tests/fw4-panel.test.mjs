@@ -398,3 +398,40 @@ test('B14: the cursor is drawn on a canvas of its own (2 px, the cell’s ink), 
   assert.match(css, /@keyframes build-kcur/)
   assert.match(css, /prefers-reduced-motion: reduce\)[^@]*\.build-kcur \{[^}]*animation: none/)
 })
+
+// ---- B17: the header on one row (1440 px at Christmas, 1180 px any day): the chips' labels give way, never the row ----
+test('B17: the wide header never wraps; the season’s label shrinks, the counts collapse to square and number under 900 px', () => {
+  const { ClaudeOffice } = loadWeb('office')
+  loadWeb('office-render-header')
+  const self = { worldChip: () => null, serverVersion: '2.6.0', openSeasonSettings() {}, setState() {} }
+  const summary = [{ color: '#3e8ed0', label: 'Talking / waiting', n: 3 }, { color: '#f5a524', label: 'Awaiting approval', n: 0 }]
+  const [hdr] = ClaudeOffice.prototype.renderHeader.call(self, {
+    deptList: [], hdrCtl: {}, isLive: true, isSim: false, ls: 'ok', narrow: false, paused: false,
+    seasonInfo: { accent: '#46a758', label: 'Winter · Christmas' }, srcColor: '#46a758', srcLabel: 'LIVE', summary,
+  })
+  assert.equal(hdr.props.style.flexWrap, 'nowrap', 'the header one row')
+  const row = hdr.kids[1]
+  assert.equal(row.props.style.flexWrap, 'nowrap')
+  assert.equal(row.props.style.overflow, 'hidden')
+  assert.equal(row.props.style.minWidth, 0)
+  const chips = row.kids.filter(k => k && k.props && k.props.className === 'chip')
+  assert.equal(chips.length, 3, 'the season and the two counts')
+  assert.equal(row.props.className, 'hdr-chips')
+  assert.equal(row.props.style.containerType, 'inline-size')
+  // the season's label gives way (down to its dot); under 900 px of row the counts' labels go
+  assert.equal(chips[0].props.style.flex, '0 1 auto')
+  assert.ok(chips[0].props.style.minWidth > 20, 'its dot kept')
+  for (const c of chips.slice(1)) assert.equal(c.props.style.flex, '0 0 auto', 'a count never cut')
+  assert.equal(chips[0].kids.find(k => k.props && k.props['data-chip-label'])?.props['data-chip-label'], 'season')
+  assert.match(read('web/styles.css'),
+    /@container \(max-width: 900px\) \{\s*\.hdr-chips \[data-chip-label='count'\] \{\s*display: none;/)
+  for (const c of chips) {
+    const label = c.kids.find(k => k.props && k.props['data-chip-label'] !== undefined)
+    assert.ok(label, 'its label marked')
+    for (const [k, v] of Object.entries({ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, whiteSpace: 'nowrap' }))
+      assert.equal(label.props.style[k], v, k)
+    assert.ok(c.props.title, 'the whole label in its title')
+    for (const k of c.kids.filter(k => k !== label && k.props)) assert.equal(k.props.style.flex, 'none', 'square, count kept')
+  }
+  assert.match(chips[1].props.title, /Talking \/ waiting/)
+})
