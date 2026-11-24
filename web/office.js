@@ -108,7 +108,7 @@ export class ClaudeOffice extends React.Component {
     // re-render after a new frame (another island size) would otherwise wipe the canvas drawn at k.
     this.setCanvas = el => {
       this.canvas = el;
-      if (el) (el.width = LW), (el.height = LH);
+      if (el) ((el.width = LW), (el.height = LH));
     };
     this.setStage = el => {
       this.stageEl = el;
@@ -388,7 +388,10 @@ export class ClaudeOffice extends React.Component {
     // of its own: the channel)
     const onDraft = d => this.buildResume(d),
       onNotice = n => this.buildSay && this.buildSay('layout.notice.' + n);
-    LayoutSync.start(this, { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel });
+    // (FW3 M6, cache: the last document, built at once on a reload; none: the sky alone until the first answer)
+    const sync = { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel };
+    LayoutSync.start(this, { ...sync, cache: this.storage });
+    LayoutSync.boot(this);
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes
@@ -599,6 +602,11 @@ export class ClaudeOffice extends React.Component {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.computeMoment();
+    // waiting for the first layout (FW3 M6, LayoutSync.boot): the sky alone, no island, nobody moved
+    if (this.layoutSync && this.layoutSync.held) {
+      this.env = this.envNow();
+      return void this.drawSky(ts / 1000);
+    }
     if (this.look !== this.lastLook) this.seeLook(); // a new Look: everything follows now, paused or not
     // building (web/office-build.js): the island stands still as when paused, the user's pause left alone
     if (!this.state.paused && !this.building) {

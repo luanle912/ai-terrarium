@@ -20,6 +20,12 @@
 //                     useLayout) never does
 //                     With debug (?debug) host.useLayout(doc) shows a document at once, for tools that must never
 //                     write to the user's own (it is followed until the server's revision changes).
+//                     cache (FW3 M6): the page's localStorage, where the last document given (each GET's answer,
+//                     each Done) is kept as { rev, layout } under 'terrarium.layout.last' (every access in try/catch)
+//   LayoutSync.boot(host)  FW3 M6, once the page has started: the cached document adopted at once (a cached default:
+//                     shown already); with none, host.layoutSync.held until the first answer, a snapshot with no
+//                     layoutRev, a failed GET or HOLD_MS (400 ms), then host.layoutReleased() once. The first answer
+//                     equal to the cached document builds nothing and seats nobody again. Returns whether it holds
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
 //                                        threw: the island stays as it was, and the console says why once). While
@@ -50,9 +56,75 @@
 //                     takes a fresh id (two tabs never share a lock)
 //   LayoutSync.tabReady(host)   a Promise: settled once a duplicate would have been told (at once with no channel)
 import { SceneLayout } from './scene-layout.js';
+import { LayoutEqual } from './layout-equal.js';
 
 // a fetch that failed is tried again on the first snapshot after this long
 const RETRY_MS = 30_000;
+// FW3 M6: the last layout document the page was given (a GET's answer, a Done), kept in the page's localStorage
+// (opts.cache) as { rev, layout }, so that a reload builds it at once instead of the default; with none, how long the
+// page holds (only the sky, nobody seated) for the first answer before the default is drawn.
+const CACHE_KEY = 'terrarium.layout.last',
+  HOLD_MS = 400;
+function cachePut(s, rev, layout) {
+  if (!s.cache) return;
+  try {
+    s.cache.setItem(CACHE_KEY, JSON.stringify({ rev, layout }));
+  } catch (e) {}
+}
+function cacheDrop(s) {
+  try {
+    s.cache.removeItem(CACHE_KEY);
+  } catch (e) {}
+}
+// The cached { rev, layout }, or null (none, unreadable: dropped).
+function cacheGet(s) {
+  let v = null;
+  try {
+    v = s.cache.getItem(CACHE_KEY);
+  } catch (e) {
+    return null;
+  }
+  if (v == null) return null;
+  try {
+    const j = JSON.parse(v);
+    if (j && typeof j === 'object' && !Array.isArray(j) && 'layout' in j) {
+      if (j.layout === null) return { rev: j.rev, layout: null };
+      if (j.layout && typeof j.layout === 'object' && !Array.isArray(j.layout) && SceneLayout.vet(j.layout))
+        return { rev: j.rev, layout: j.layout };
+    }
+  } catch (e) {}
+  cacheDrop(s);
+  return null;
+}
+// The hold is over (the first answer, a snapshot with no layoutRev, a failed GET, HOLD_MS): host.layoutReleased()
+// once (the page seats whom it held back).
+function release(host) {
+  const s = host.layoutSync;
+  if (!s || !s.held) return;
+  s.held = false;
+  clearTimeout(s.holdTimer);
+  s.holdTimer = null;
+  if (host.layoutReleased) host.layoutReleased();
+}
+// FW3 M6: the page's first layout, before any snapshot. A cached document (opts.cache) is adopted at once, the people
+// settled on it (no fresh: whoever comes later comes to it); a cached default is already shown. With none the page
+// holds (s.held: web/office.js draws only the sky and seats nobody) until release. Returns whether it holds. No cache
+// store (node, a page given none): nothing, as before.
+function boot(host) {
+  const s = host.layoutSync;
+  if (!s || !s.cache) return false;
+  const c = cacheGet(s);
+  if (c) {
+    s.cached = c;
+    if (c.layout !== null && !use(host, c.layout, 'cache')) {
+      s.cached = null;
+      cacheDrop(s);
+    } else return false;
+  }
+  s.held = true;
+  s.holdTimer = setTimeout(() => release(host), s.holdMs);
+  return true;
+}
 
 const say = (s, rev, text) => {
   if (s.warned === rev) return;
@@ -124,14 +196,20 @@ async function pull(host, url) {
       s.answered = true;
       // null while the default stands (never a document of the server's: SceneLayout.own()): nothing to build again,
       // and the people seated on it sit where they belong
-      if (j.layout !== null || SceneLayout.own()) {
+      // (the first answer the very document the page built from its cache: nothing built again, nobody seated
+      // again, FW3 M6)
+      const cached = first && s.cached && LayoutEqual.equal(j.layout, s.cached.layout);
+      cachePut(s, j.rev, j.layout);
+      if (!cached && (j.layout !== null || SceneLayout.own())) {
         if (first) s.fresh = true;
         use(host, j.layout, j.rev);
       }
+      release(host);
     } while (s.want !== asked && s.want !== s.seen);
   } catch (e) {
     // (a page told to stop following, retryAt Infinity: the golden tool's stopped office, stays stopped)
     if (s.retryAt !== Infinity) s.retryAt = s.now() + RETRY_MS;
+    release(host);
   } finally {
     s.busy = false;
   }
@@ -139,7 +217,9 @@ async function pull(host, url) {
 
 function receive(host, snap, url) {
   const s = host.layoutSync;
-  if (!s || !snap || typeof snap.layoutRev !== 'number') return;
+  if (!s || !snap) return;
+  // (an older server: no layout to wait for, FW3 M6)
+  if (typeof snap.layoutRev !== 'number') return void release(host);
   s.url = url;
   s.want = snap.layoutRev;
   if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) pull(host, url);
@@ -154,6 +234,9 @@ function start(host, opts = {}) {
   Object.assign(host.layoutSync, { answered: false, fresh: false });
   Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
   Object.assign(host.layoutSync, { onDraft, onNotice, ready: Promise.resolve() });
+  // (FW3 M6: the last document's store, the page's localStorage; none: nothing kept, no hold)
+  Object.assign(host.layoutSync, { cache: opts.cache || null, cached: null, held: false, holdTimer: null });
+  host.layoutSync.holdMs = Math.min(HOLD_MS, opts.holdMs || HOLD_MS);
   if (debug) host.useLayout = doc => use(host, doc);
   if (channel) guardTab(host, channel);
 }
@@ -238,6 +321,7 @@ async function save(host, doc, baseRev, { settle = null } = {}) {
   see(s, r.body.rev);
   if (settle) settle();
   use(host, doc, r.body.rev);
+  cachePut(s, r.body.rev, doc);
   return { ok: true, rev: r.body.rev };
 }
 async function saveDraft(host, doc, baseRev, { take = false } = {}) {
@@ -266,4 +350,18 @@ async function pullPrev(host) {
   return doc ? { layout: doc, savedAt } : null;
 }
 
-export const LayoutSync = { start, see, receive, use, save, saveDraft, dropDraft, pullPrev, tab, tabReady, HELLO_MS };
+export const LayoutSync = {
+  start,
+  boot,
+  see,
+  receive,
+  use,
+  save,
+  saveDraft,
+  dropDraft,
+  pullPrev,
+  tab,
+  tabReady,
+  HELLO_MS,
+  HOLD_MS,
+};

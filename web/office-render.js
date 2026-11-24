@@ -218,9 +218,11 @@ mixin(
         shown.map(a => ({ id: a.id, group: this.standGroupOf(a), first: pinnedOf(a) })),
       );
       // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own panel
-      const building = !!this.building;
+      const building = !!this.building,
+        // (no island drawn yet while the page waits for its first layout, FW3 M6: no bubbles either)
+        held = !!(this.layoutSync && this.layoutSync.held);
       const bubbles =
-        others || building
+        others || building || held
           ? []
           : shown.map(a => {
               const v =

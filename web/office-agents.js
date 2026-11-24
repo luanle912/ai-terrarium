@@ -56,6 +56,8 @@ mixin(
               // the viewer's, so followed while viewing as another person too
               this.fromServer(snap, url);
               if (this.state.asOthers) return;
+              // (the page still waits for its first layout, FW3 M6: the newest snapshot seats them once it comes)
+              if (this.layoutSync && this.layoutSync.held) return void (this.heldSnap = snap);
               this.syncLive(snap);
               this.state.live !== 'ok' && this.setState({ live: 'ok' });
             } catch (err) {}
@@ -69,6 +71,14 @@ mixin(
         const n = this.state.agentCount;
         for (let i = 0; i < n; i++) this.addAgent({ seated: true });
       }
+    }
+
+    // The first layout has come (or the wait is over, FW3 M6, LayoutSync.boot): the newest snapshot held back while
+    // the page waited seats its sessions now, on the island they belong to.
+    layoutReleased() {
+      const snap = this.heldSnap;
+      this.heldSnap = null;
+      if (snap && this.isLive && !this.state.asOthers) this.syncLive(snap);
     }
 
     // "Xem như người khác": the island is fed from the same public view the hub would get (Kín or Cơ bản) instead of
