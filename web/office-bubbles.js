@@ -6,9 +6,10 @@
 //                          and errors besides (BubbleLogic.quiet, FW3 B4, review 2, 6). Made on the render's tick.
 //   placeBubbles()         each frame: every bubble drawn moved to its person's head, then apart where bubbles overlap
 //                          in screen space (BubbleLogic.spread: approval and errors first, keeping their place; the
-//                          rest, lowest first, stacked above, at most 3 heights; a fading bubble takes no room). Each bubble's size is measured every MEASURE_MS
-//                          (its box over its parent's, in the scene's units); the buffers are kept and grown only when
-//                          there are more bubbles than ever before: nothing allocated per frame for the spread.
+//                          rest, lowest first, stacked above, at most 3 heights; a fading bubble takes no room). Each
+//                          bubble's size is measured every MEASURE_MS (its box over its parent's, in the scene's
+//                          units); the buffers are kept and grown only when there are more bubbles than ever before:
+//                          nothing allocated per frame for the spread.
 import { BubbleLogic } from './bubble-logic.js';
 import { LH, LW, actLabel } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
