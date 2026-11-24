@@ -56,6 +56,19 @@ export let DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_
 export let ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR;
 // The ground's height (px) under a point (web/build-shell.js ground: SceneLayout.shellOf the scene); allocates nothing.
 export let GROUND;
+// Whether the point (x, y) is on a floor cell of the scene's shell, wherever its floors stand (GĐ5 FW1 L1: not the box
+// W x H from the origin; the default's one office is that box); allocates nothing. OWN: the scene is the user's own
+// (SceneLayout.ownOf).
+export let onFloorAt, OWN;
+const floorTest = (level, { minX, maxX, minY, maxY }) => {
+  const w = maxX - minX,
+    h = maxY - minY;
+  return (x, y) => {
+    const fx = Math.floor(x) - minX,
+      fy = Math.floor(y) - minY;
+    return fx >= 0 && fy >= 0 && fx < w && fy < h && level[fy * w + fx] >= 0;
+  };
+};
 let scene;
 // Takes a scene as the current one: a build's legacy view (web/layout-build.js), or a Built, whose `legacy` it is.
 // What other modules worked out from the scene follows it through SceneHooks (web/scene-hooks.js).
@@ -67,6 +80,8 @@ export function adopt(next) {
   ({ DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES, EVENT_IDLE, FATE_PLACES, EVENT_LAND } = L);
   ({ ZONES, DESKS, BLOCK, IDLE_SPOTS, SEGS, EDGE, DOOR } = L);
   GROUND = SceneLayout.shellOf(L).ground;
+  onFloorAt = floorTest(SceneLayout.shellOf(L).level, ISLAND.bounds);
+  OWN = SceneLayout.ownOf(L);
   scene = next;
   SceneHooks.fire(prev, next);
 }
@@ -79,8 +94,8 @@ export const PG = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z];
 export const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
 // PA: on the ground wherever it is (the shell's: a floor's level, a flight's slope, the restroom block's floor).
 export const PA = (x, y, z = 0) => PG(x, y, z + GROUND(x, y));
-// Out in the open: not on the office floor, not in the restroom block.
-export const outdoors = (x, y) => !(x >= 0 && y >= 0 && x < W && y < H) && !RestroomLogic.onFloor(WC, x, y);
+// Out in the open: not on a floor (onFloorAt), not in the restroom block.
+export const outdoors = (x, y) => !onFloorAt(x, y) && !RestroomLogic.onFloor(WC, x, y);
 export const REAL_WEATHER_EVERY_MS = 15 * 60_000;
 export const WEATHER_LABEL = {
   clear: tr('weather.label.clear'),

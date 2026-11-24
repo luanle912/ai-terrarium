@@ -65,11 +65,18 @@ export const SceneKeys = {
 let before = null;
 SceneHooks.onBuilt(prev => (before = prev));
 
-// Whether a person may stand on cell (x, y) of a scene L, as the walking grid says (BuildGrid.nav's stand).
-const walker = L => (x, y) => {
-  const k = x + ',' + y;
-  if (x >= 0 && y >= 0 && x < L.W && y < L.H) return !L.BLOCK.has(k);
-  return L.WC.floorSet.has(k) ? L.WC_WALK.has(k) : L.LAWN_WALK.has(k);
+// Whether a person may stand on cell (x, y) of a scene L, as the walking grid says (BuildGrid.nav's stand): a floor
+// cell of its shell (wherever its floors are: not the box W x H from the origin, GĐ5 FW1 M3) off BLOCK, the restroom's
+// floor on WC_WALK, else the lawn walked.
+export const walker = L => {
+  const { level } = SceneLayout.shellOf(L),
+    { idx } = SceneLayout.gridOf(L);
+  return (x, y) => {
+    const k = x + ',' + y,
+      i = idx(x, y);
+    if (i >= 0 && level[i] >= 0) return !L.BLOCK.has(k);
+    return L.WC.floorSet.has(k) ? L.WC_WALK.has(k) : L.LAWN_WALK.has(k);
+  };
 };
 // The cells whose walking changed from scene A to B, and those of them nobody may stand on now.
 function changedCells(A, B) {

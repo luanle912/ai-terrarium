@@ -16,8 +16,10 @@ import {
   H,
   IDLE_SPOTS,
   LAWN_WALK,
+  OWN,
   SIM_DEPTS,
   W,
+  onFloorAt,
 } from './office-scene.js';
 import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, startCell } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -571,12 +573,18 @@ mixin(
         wet = fx ? Math.max(fx.rain, fx.storm) : 0;
       w.wet = w.wet ? wet > 0.2 : wet > 0.4;
       w.frozen = SeasonLogic.look(this.seasonNow()).frozen;
-      // People out on the lawn (down the stairs, bathing in the pond) are who the dogs run over to greet.
+      // People out on the lawn (down the stairs, bathing in the pond) are who the dogs run over to greet: on the user's
+      // own island anyone on the lawn walked, off every floor (GĐ5 FW1 L1); on any other, as ever, in front of the
+      // office (past the box W x H from the origin).
       // `act` is what they are doing, or the idle spot they are walking to, so a smoker is left alone on the way too.
       // People going to or at the restroom are left out altogether: the dogs leave them be.
       w.agents = this.agents
         .filter(
-          a => (a.x >= W || a.y >= H) && !a.wcIn && !a.arrive && LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)),
+          a =>
+            (OWN ? !onFloorAt(a.x, a.y) : a.x >= W || a.y >= H) &&
+            !a.wcIn &&
+            !a.arrive &&
+            LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)),
         )
         .map(a => ({
           id: a.id,
@@ -593,13 +601,14 @@ mixin(
       this.dogsStep(w, dt);
       this.stepPrints(dt, w);
     }
-    // Footprints in lying snow (SnowLogic): whoever walks the lawn, person or dog, leaves one every half tile.
+    // Footprints in lying snow (SnowLogic): whoever walks the lawn (off every floor: onFloorAt), person or dog, leaves
+    // one every half tile.
     stepPrints(dt, w) {
       this.printNow = (this.printNow || 0) + dt;
       if (SnowLogic.depth(this.snowShown || 0) < 2 || w.calm) return;
       if (!this.prints) this.prints = SnowLogic.prints();
       for (const a of this.agents)
-        if (a.x >= W || a.y >= H || a.x < 0 || a.y < 0) SnowLogic.walkPrint(this.prints, a, ON_LAWN, this.printNow);
+        if (!onFloorAt(a.x, a.y)) SnowLogic.walkPrint(this.prints, a, ON_LAWN, this.printNow);
       for (const d of this.dogs) if (d.act !== 'inside') SnowLogic.walkPrint(this.prints, d, ON_LAWN, this.printNow);
     }
   },

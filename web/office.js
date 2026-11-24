@@ -108,7 +108,7 @@ export class ClaudeOffice extends React.Component {
     // re-render after a new frame (another island size) would otherwise wipe the canvas drawn at k.
     this.setCanvas = el => {
       this.canvas = el;
-      if (el) (el.width = LW), (el.height = LH);
+      if (el) ((el.width = LW), (el.height = LH));
     };
     this.setStage = el => {
       this.stageEl = el;
@@ -502,7 +502,13 @@ export class ClaudeOffice extends React.Component {
     }
     const next = SceneLayout.sceneFor(currentScene(), e ? [e.key] : []);
     if (next) adopt(next);
-    if (e && (fresh || next)) EventLandmark.shoo(EVENT_LAND, this.dogs || []);
+    // (off the scene's church only: none on the user's own island without one, EventLandmark.offOf)
+    if (e && (fresh || next))
+      EventLandmark.shoo(
+        EVENT_LAND,
+        this.dogs || [],
+        EventLandmark.offOf(EVENT_LAND, SceneLayout.ownOf(currentScene())),
+      );
     this.evE = e;
     this.evScene = currentScene();
     return this.evNow;

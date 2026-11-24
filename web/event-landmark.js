@@ -84,13 +84,18 @@ function site(island, block) {
   return SITE;
 }
 
+// The cells the event's start shoos the dogs off (shoo's roam): the scene's church's (land.off); with none, the
+// default's site (ROAM_OFF) on a scene not the user's own, and nothing on the user's own island, where no church
+// stands (GĐ5 FW1 L4: a dog there froze and jumped off the default cathedral's ground).
+const offOf = (land, own) => land.off || (own ? null : ROAM_OFF);
 // A dog sent off the site: it stands still and picks something new to do on its next step. shoo(land, dogs, roam)
 // sends off the dogs standing on the site or heading across it (land: the lawn they roam, its roamList; roam: the
-// cells they keep off: the build's church's roamOff, land.off; else, with none, ROAM_OFF).
+// cells they keep off: the build's church's roamOff, land.off; else, with none, ROAM_OFF; null: none, offOf).
 const stopped = () => ({ act: 'idle', path: [], until: 0, wag: false, partner: null, lead: false, playing: false });
 const offIn = (roam, p) => roam.has(key(fl(p[0]), fl(p[1])));
 const off = p => offIn(ROAM_OFF, p);
 function shoo(land, dogs, roam = land.off || ROAM_OFF) {
+  if (!roam) return;
   for (const d of dogs) {
     const inside = offIn(roam, [d.x, d.y]);
     if (!inside && !(d.path || []).some(p => offIn(roam, p))) continue;
@@ -172,4 +177,17 @@ function take(land, walk = WALK_OFF, roam = ROAM_OFF) {
   }
 }
 
-export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, siteAt, walkOff, roamOff, reserve, take, shoo };
+export const EventLandmark = {
+  SITE,
+  MASS,
+  WALK_OFF,
+  ROAM_OFF,
+  site,
+  siteAt,
+  walkOff,
+  roamOff,
+  reserve,
+  take,
+  offOf,
+  shoo,
+};
