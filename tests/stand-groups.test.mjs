@@ -178,3 +178,43 @@ test('canvas calls: a stander costs at most 80 calls a frame', async () => {
   assert.equal(r.standing, 32)
   assert.ok(r.per <= 80, String(r.per))
 })
+
+// ---- fix round 1: the hub as before GĐ5 (Q7), and a live sub-agent at its parent's desk ----
+const hyp = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1])
+const cellOf = k => k.split(',').map(Number)
+test('the hub: a sub-agent stands at the free place nearest its standing parent\'s (no group)', async () => {
+  const r = await run({ kase: 'hubSub' })
+  const ps = cellOf(r.parent.standAt), ss = cellOf(r.sub.standAt), held = new Set(r.others)
+  const near = Math.min(...r.stand.filter(c => !held.has(c.tile.join(','))).map(c => hyp(c.tile, ps)))
+  assert.equal(hyp(ss, ps), near)
+  assert.ok(near <= 1.5, String(near))
+  // at the cell's middle, as before
+  assert.deepEqual(r.sub.pt, r.stand[r.sub.ix].pt)
+})
+
+test('the hub: someone whose cell another holds takes the free place nearest the cell they had', async () => {
+  const r = await run({ kase: 'hubLost' })
+  const mine = cellOf(r.now.standAt), free = r.stand.filter((c, i) => !r.held[i] || r.held[i] === r.now.id)
+  assert.equal(r.held[r.now.ix], r.now.id)
+  assert.notDeepEqual(mine, r.had)
+  assert.equal(hyp(mine, r.had), Math.min(...free.map(c => hyp(c.tile, r.had))))
+  // not merely the first free place (what the groups' first pass would give the hub), and ties: the first in the list
+  assert.notEqual(r.now.ix, r.firstFree)
+  assert.equal(r.now.ix, r.stand.findIndex(c => hyp(c.tile, r.had) === hyp(mine, r.had) &&
+    (!r.held[r.stand.indexOf(c)] || r.held[r.stand.indexOf(c)] === r.now.id)))
+})
+
+test('the hub\'s search for a place allocates nothing (600 frames, 32 people)', async () => {
+  const r = await run({ kase: 'alloc', hub: true })
+  assert.deepEqual(r.sites, [])
+})
+
+test('a live sub-agent that comes to its parent\'s desk lets go of its place to stand', async () => {
+  const r = await run({ kase: 'liveSub' })
+  assert.equal(r.before.desk, -1)
+  assert.ok(r.heldBefore >= 0, 'it stood, holding a place')
+  assert.ok(r.dad.desk >= 0)
+  assert.equal(r.after.desk, r.dad.desk)
+  assert.equal(r.after.ix, -1)
+  assert.equal(r.heldAfter, -1, 'its place is free')
+})

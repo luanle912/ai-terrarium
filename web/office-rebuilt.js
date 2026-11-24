@@ -169,6 +169,9 @@ mixin(
     // a's place is j of scene K: its cell, key and goal (strings and goals made once per scene, none here)
     standSet(a, K, j) {
       a.standAt = K.cells[j];
+      // (its cell as numbers too: the nearest place to it is found without parsing a.standAt, standNearest)
+      a.standX = K.stand[j].tile[0];
+      a.standY = K.stand[j].tile[1];
       const g = this.hubIsland ? K.plain[j] : K.goals[j];
       if (a.standKey !== g.key) a.standKey = g.key;
       a.standGoal = g;
@@ -186,13 +189,23 @@ mixin(
     // A free place for a by the groups' rules (GĐ5 Q5), -1 for none: (a) a sub-agent in its standing parent's group
     // (`near`, else its parent), that full the free place nearest its parent's; (b) a group with someone of a's
     // project and room; (c) a group of 1–3 with room; (d) the first empty group. Within a group its first free place.
-    // The hub: the first free place. Only when someone takes a place (they come, a place went), never per frame.
+    // The hub: nearest a standing parent's, or their own lost cell, else the first free. Only when someone takes a
+    // place (they come, a place went), never per frame.
     standPick(K, a, near) {
       const n = K.stand.length;
+      // the hub (Q7, as before GĐ5): the free place nearest the standing parent's cell (`near`), else nearest the
+      // cell they had (one they lost), else the first free one
       if (this.hubIsland) {
+        if (near && near.standAt != null && near.standX != null)
+          return this.standNearest(K, a, near.standX, near.standY);
+        if (a.standAt != null && a.standX != null) return this.standNearest(K, a, a.standX, a.standY);
         for (let j = 0; j < n; j++) if (this.standFree(j, a)) return j;
         return -1;
       }
+      return this.standPickGroup(K, a, near);
+    }
+    // (standPick's rules a–d, apart: their closures would make standPick itself allocate on the hub's path)
+    standPickGroup(K, a, near) {
       const G = K.groups,
         free = g => {
           for (const j of g.at) if (j >= 0 && this.standFree(j, a)) return j;
@@ -208,15 +221,7 @@ mixin(
         const j = free(G[K.group[p.standIx]]);
         if (j >= 0) return j;
         // its parent's group full: the free place nearest its parent's, beside it (as before GĐ5)
-        const [px, py] = K.stand[p.standIx].tile;
-        let best = -1,
-          least = Infinity;
-        for (let i = 0; i < n; i++) {
-          const [x, y] = K.stand[i].tile,
-            far = Math.hypot(x - px, y - py);
-          if (far < least && this.standFree(i, a)) [best, least] = [i, far];
-        }
-        return best;
+        return this.standNearest(K, a, p.standX, p.standY);
       }
       for (const g of G) {
         if (free(g) < 0) continue;
@@ -231,6 +236,21 @@ mixin(
       }
       for (const g of G) if (!count(g) && free(g) >= 0) return free(g);
       return -1;
+    }
+    // The free place nearest cell (x, y) for a (ties: the first in the list), -1 for none. Nothing allocated.
+    standNearest(K, a, x, y) {
+      const list = K.stand;
+      let best = -1,
+        least = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i].tile,
+          far = Math.hypot(t[0] - x, t[1] - y);
+        if (far < least && this.standFree(i, a)) {
+          best = i;
+          least = far;
+        }
+      }
+      return best;
     }
     // A new layout was adopted (web/layout-sync.js). Nobody is sent away:
     //   desks   each owner keeps the desk of their a.deskId wherever it now stands; one whose desk is gone takes a free

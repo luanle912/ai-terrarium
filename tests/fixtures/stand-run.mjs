@@ -99,6 +99,56 @@ const CASES = {
     out.people = o.agents.map(a => (o.drawPerson(G, a), { ...who(o, a), drawn: drawn.get(a.id) || 'person' }))
     out.stand = groupsNow().stand
   },
+  // the hub (Q7, as before GĐ5): a sub-agent beside its standing parent, by the nearest free place to the parent's
+  hubSub(o) {
+    o.hubIsland = true
+    const p = []
+    for (let i = 0; i < 6; i++) p.push(add(o, 'p' + (i % 2)))
+    frames(o, 2)
+    const s = busy(o.addAgent({ parent: p[2] }))
+    frames(o, 400)
+    out.parent = who(o, p[2])
+    out.sub = who(o, s)
+    out.others = o.agents.filter(a => a !== s).map(a => a.standAt)
+    out.stand = groupsNow().stand
+  },
+  // the hub: someone whose cell another before them holds now takes the free place nearest the cell they had
+  hubLost(o) {
+    o.hubIsland = true
+    const p = []
+    for (let i = 0; i < 6; i++) p.push(add(o, 'p' + (i % 2)))
+    frames(o, 2)
+    const a = p[3], b = p[5], had = a.standIx
+    // b holds a's place now (as one before a in the list would keep it); b's own is let go of
+    out.firstFree = b.standIx
+    o.standHeld[b.standIx] = 0
+    o.standHeld[had] = b.id
+    b.standIx = had
+    o.standGoal(a)
+    out.had = groupsNow().stand[had].tile
+    out.now = who(o, a)
+    out.held = [...o.standHeld].slice(0, groupsNow().stand.length)
+    out.ids = o.agents.map(x => x.id)
+    out.stand = groupsNow().stand
+  },
+  // a live sub-agent listed before its parent stands; the parent comes with a desk: the sub-agent takes it and lets go
+  // of its place to stand (web/office-agents.js syncLive)
+  liveSub(o) {
+    o.firstSnap = true
+    const S1 = [{ id: 'x', status: 'working', cwd: '/tmp/a' }, { id: 'kid', parentId: 'dad', status: 'working',
+      cwd: '/tmp/a' }]
+    o.syncLive({ sessions: S1 })
+    const kid = o.agents.find(a => a.sid === 'kid'), x = o.agents.find(a => a.sid === 'x')
+    frames(o, 2)
+    out.before = who(o, kid)
+    out.heldBefore = o.standHeld.indexOf(kid.id)
+    x.gone = true
+    o.syncLive({ sessions: [{ id: 'dad', status: 'working', cwd: '/tmp/a' }, S1[1]] })
+    const dad = o.agents.find(a => a.sid === 'dad')
+    out.dad = { desk: dad.desk }
+    out.after = who(o, kid)
+    out.heldAfter = o.standHeld.indexOf(kid.id)
+  },
   // the pose's calls, facing front and in, at work and in error (t = 0: the error's screen lit)
   pose(o) {
     const a = add(o, 'p1')
@@ -158,6 +208,7 @@ function crowd(o) {
 }
 
 async function allocJob(o) {
+  if (opts.hub) o.hubIsland = true
   const list = crowd(o)
   frames(o, 2)
   const { quietCanvas } = await import('../draw-cull.mjs')
@@ -170,6 +221,8 @@ async function allocJob(o) {
       const a = list[i]
       o.goalFor(a)
       o.standGoal(a)
+      // (the hub's search for a place: the nearest free one to a cell, what a sub-agent or one who lost theirs runs)
+      if (opts.hub) o.standPick(o.standFor, a, list[(i + 1) % list.length])
       // (planted: the person's pixels made again each frame, which allocates in drawStander: the trap must see it)
       if (opts.plant && i === 0) a.standArt = null
       o.drawStander(G, a, at[i][0], at[i][1])
@@ -236,7 +289,15 @@ function deskCase(o) {
   out.held = [...o.standHeld]
 }
 const afterLoad = () => {
-  if (opts.kase !== 'desk') S().adopt(SL().use(D().blank('m'), true).legacy)
+  if (opts.kase === 'desk') return
+  let doc = D().blank('m')
+  // (liveSub: the default with one desk)
+  if (opts.kase === 'liveSub') {
+    doc = D().make()
+    const desks = doc.items.filter(it => it.d === 'desk')
+    doc.items = doc.items.filter(it => it.d !== 'desk' || it === desks[0])
+  }
+  S().adopt(SL().use(doc, true).legacy)
 }
 recordScene({ at: '2026-07-20T12:00:00', agents: 0, seed: 1, sleigh: false }, { afterLoad, each, steps: AT + 2 })
 if (pending) await allocJob(pending)

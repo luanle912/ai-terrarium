@@ -48,6 +48,8 @@ export const SCENE_METHODS = [
   'standSet',
   'standFree',
   'standPick',
+  'standPickGroup',
+  'standNearest',
   'updateAgent',
   'draw',
   'followFrame',
