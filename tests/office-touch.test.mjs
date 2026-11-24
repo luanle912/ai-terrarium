@@ -391,6 +391,54 @@ async function run() {
     fire('up', lawn.x, lawn.y);
     out.multi.cleared = o.edit.sel.length;
   }
+  // ---- Select: a tap on a floor pins its building's panel, a tap on the lawn unpins (FW2 review 2); Esc with the
+  // pointer still over that floor renders the panel again (the toolbar's key holds the pin: FW2 review 1) ----
+  goHome();
+  {
+    const b = o.edit.built,
+      k = o.wrapEl.getBoundingClientRect().width / scene.LW;
+    let floor = null;
+    for (let y = 1; y < 14 && !floor; y++)
+      for (let x = 1; x < 27 && !floor; x++) {
+        const [sx, sy] = at(x, y);
+        if (sx < 200 || sx > SW - 450 || sy < 150 || sy > SH - 150) continue;
+        const pt = o.buildPoint({ clientX: sx, clientY: sy - 8 * k }),
+          i = b.grid.idx(x, y);
+        if (!pt.id && !pt.lock && pt.tile.x === x && pt.tile.y === y && b.shell.bld[i] >= 0)
+          floor = { x: sx, y: sy - 8 * k, tile: pt.tile };
+      }
+    // (a cell of grass: the test's lawn above may be the office's floor)
+    let grass = null;
+    for (let y = 16; y < 40 && !grass; y++)
+      for (let x = 4; x < 40 && !grass; x++) {
+        const [sx, sy] = at(x, y);
+        if (sx < 200 || sx > SW - 450 || sy < 150 || sy > SH - 150) continue;
+        const pt = o.buildPoint({ clientX: sx, clientY: sy }),
+          i = b.grid.idx(x, y);
+        if (!pt.id && !pt.lock && pt.tile.x === x && pt.tile.y === y && i >= 0 && b.shell.bld[i] < 0)
+          grass = { x: sx, y: sy };
+      }
+    out.touchPin = { floor: !!floor, grass: !!grass };
+    if (floor) {
+      fire('down', floor.x, floor.y);
+      fire('up', floor.x, floor.y);
+      out.touchPin.pinned = o.edit.pin && [o.edit.pin.x, o.edit.pin.y];
+      out.touchPin.want = [floor.tile.x, floor.tile.y];
+      out.touchPin.commands = o.edit.past.length;
+      // the pointer over that floor (a mouse would hover it), the panel rendered, then Esc
+      o.buildDo({ type: 'move', tile: floor.tile, id: null, lock: null, slot: null, edge: null });
+      o.buildUi(true);
+      const k0 = o.buildUiKey;
+      o.buildDo({ type: 'esc' });
+      out.touchPin.esc = { pin: o.edit.pin, rendered: o.buildUiKey !== k0 };
+      // pinned again by a tap, then a tap on the lawn
+      fire('down', floor.x, floor.y);
+      fire('up', floor.x, floor.y);
+      out.touchPin.again = !!o.edit.pin;
+      if (grass) fire('down', grass.x, grass.y), fire('up', grass.x, grass.y);
+      out.touchPin.lawn = o.edit.pin;
+    }
+  }
   // ---- what a finger's moves make: inside a cell (the stroke), and the pinch ----
   {
     const { Session } = await import('node:inspector/promises');
@@ -620,6 +668,16 @@ if (isMainThread) {
   });
   test('Select many: two taps select two items; a tap on the ground keeps them; off, it empties them', () => {
     assert.deepEqual(R.multi, { sel: R.multi.want, want: R.multi.want, commands: 0, kept: 2, cleared: 0 });
+  });
+  test('Select: a tap on a floor pins its panel, a tap on the lawn unpins; Esc over it renders the panel again', () => {
+    const T = R.touchPin;
+    assert.equal(T.floor, true, 'a floor cell in view');
+    assert.equal(T.grass, true, 'a grass cell in view');
+    assert.deepEqual(T.pinned, T.want);
+    assert.equal(T.commands, 0, 'no command');
+    assert.deepEqual(T.esc, { pin: null, rendered: true });
+    assert.equal(T.again, true);
+    assert.equal(T.lawn, null);
   });
   test("a finger's moves make nothing of their own: inside a cell while stroking, and the pinch", () => {
     assert.deepEqual(

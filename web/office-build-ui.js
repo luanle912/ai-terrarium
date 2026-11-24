@@ -49,7 +49,7 @@ mixin(
               k.zs === snapKey(this, s)
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
-                if (k.fc === EditShellPanels.focus(s) && k.sv === !!this.buildSaving) return;
+                if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       if (s) {
         Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
@@ -58,6 +58,8 @@ mixin(
         Object.assign(K, { pl: placeKey(s), zs: snapKey(this, s), h: !!(s.hover && s.hover.lock) });
         // the building or the zone under the pointer (its panel)
         Object.assign(K, { w: (s.drag && s.drag.why) || null, fc: EditShellPanels.focus(s) });
+        // (the pin: its panel's "Pinned" line, and with Select the panel itself, GĐ5 FW2 review 1)
+        K.pn = s.pin;
       }
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }

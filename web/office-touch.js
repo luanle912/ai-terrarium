@@ -80,9 +80,13 @@ mixin(
         F.pan = null;
         const d = this.drag,
           s = this.edit;
-        // a tap on empty ground (the view never moved): the selection emptied, as a click there does
+        // a tap on empty ground (the view never moved): the selection emptied, as a click there does; the building
+        // there pinned (its panel), on the lawn or water unpinned, as a click's press does (GĐ5 FW2 review 2)
         if (d && d.id === e.pointerId && !d.on && e.type !== 'pointercancel' && s.tool === 'select')
-          if (s.sel.length && !s.view.multi && !this.buildHeld()) this.buildDo(NONE);
+          if (!s.view.multi && !this.buildHeld()) {
+            if (s.sel.length) this.buildDo(NONE);
+            if (F.pt.tile) this.buildDo({ type: 'pin', tile: F.pt.tile });
+          }
         return; // (office.js onUp ends the drag)
       }
       if (this.buildPtr !== e.pointerId) return;
