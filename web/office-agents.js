@@ -424,6 +424,7 @@ mixin(
           if (p) {
             a.parent = p.id;
             if (a.desk !== p.desk) {
+              if (p.desk >= 0) this.standLeave(a); // (at its parent's desk now: its place to stand is free)
               a.desk = p.desk;
               a.deskId = p.deskId ?? null;
               a.goalKey = null;
