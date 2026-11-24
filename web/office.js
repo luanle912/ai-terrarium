@@ -600,9 +600,9 @@ export class ClaudeOffice extends React.Component {
       if (this.agents.some(a => a.gone)) {
         const goneA = this.agents.filter(a => a.gone);
         goneA.forEach(a => this.goneSids.set(a.sid, a.leftWhy || 'missing'));
-        // out of the EXIT door: they drop straight down from it (web/office-draw-fall.js)
+        // out of a door (or off the dock): they drop straight down from it (web/office-draw-fall.js)
         // or some other way, where they stand (web/office-draw-fate.js)
-        goneA.forEach(a => (a.exited ? this.startFall(a, ts / 1000) : a.fated && this.startFate(a)));
+        goneA.forEach(a => (a.exited ? this.startFall(a, ts / 1000, a.exitAt) : a.fated && this.startFate(a)));
         const goneIds = goneA.map(a => a.id);
         this.agents = this.agents.filter(a => !a.gone);
         if (goneIds.includes(this.state.sel)) this.setState({ sel: null });

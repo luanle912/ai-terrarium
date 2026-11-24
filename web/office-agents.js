@@ -230,13 +230,15 @@ mixin(
       a.status = 'leaving';
       this.log(a, tr('office.log.sessionEnded'));
       if (WorldLogic.leaveGone(document.visibilityState)) return void (a.gone = true);
+      // the door nearest to where they stand, or the dock (web/office-zones.js exitFor, GĐ5 Q4)
+      a.exitAt = this.exitFor(a);
       this.pickFate(a);
     }
-    // How they go (web/fate-logic.js): out of the door they came in by (entryFor), or some other way that suits the
+    // How they go (web/fate-logic.js): out of the door nearest to them (a.exitAt), or some other way that suits the
     // weather, at a spot on the lawn, in the lake or a few steps along the way. A spot nobody can walk to falls back to
     // the door.
     pickFate(a) {
-      const way = bfs(startCell(a.x, a.y), this.entryFor(a).tile);
+      const way = bfs(startCell(a.x, a.y), (a.exitAt || this.exitFor(a)).tile);
       a.fate = FateLogic.pick(this.fateCtx(), Math.random, this.lastFate, this.forceFate);
       a.fateGoal = FateLogic.goal(a.fate, FATE_PLACES, way, Math.random);
       if (a.fateGoal && !bfs(startCell(a.x, a.y), a.fateGoal.tile).length) a.fateGoal = null;
@@ -396,6 +398,7 @@ mixin(
           if (back.leftWhy !== 'missing') continue;
           back.leaving = false;
           back.goalKey = null;
+          back.exitAt = null;
           a = back;
         }
         if (!a) {

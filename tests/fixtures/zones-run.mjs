@@ -51,7 +51,7 @@ const CASES = {
           fromInner: bfs(o.entryFor(a).tile, seat).map(p => [p[0] + 0.5, p[1] + 0.5]) }
       })
       out.owners = [...o.colOwners()]
-      // one leaves: out by the door they came in by
+      // one leaves: out by the door nearest to them (just in by it: the one they came in by)
       const p2 = o.agents.find(a => a.dept === 'p2')
       o.leave(p2)
       p2.fateGoal = null

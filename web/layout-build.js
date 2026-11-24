@@ -43,6 +43,8 @@
 //   desks   [{ id, gx, gy, zone }]: the desks in document order (legacy DESKS' order), zone the work zone its first
 //           seat on the floor is in, -1 for none; deskIndex Map desk id -> its index there; entries (Int16Array by
 //           desk) the index in shell.doors of the door its owner comes in by, -1 none (web/build-entries.js)
+//   exits   (Int16Array by grid cell) the index in shell.doors of the door nearest by steps to someone starting at
+//           that cell, -1 none: the door they leave by (web/build-exits.js, GĐ5 Q4)
 //   grid    the walking grid (web/build-grid.js): BLOCK, LAWN_WALK and LAWN_WALK_ALL are read from it; DOG and
 //           CRITTER mark where the dogs and the critters roam (web/build-places.js); canStep, cost and start are the
 //           way people path over it (BuildGrid.nav)
@@ -86,6 +88,7 @@ import { EventLandmark } from './event-landmark.js';
 import { BuildEvent } from './build-event.js';
 import { BuildOrder } from './build-order.js';
 import { BuildStand } from './build-stand.js';
+import { BuildExits } from './build-exits.js';
 import { BuildEntries } from './build-entries.js';
 import { LayoutSlots } from './layout-slots.js';
 import { LayoutLand } from './layout-land.js';
@@ -445,6 +448,7 @@ function build(layout, { events, own = false, prev = null } = {}) {
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     deskIndex: new Map(desks.map(({ it }, i) => [it.id, i])),
     entries: BuildEntries.make(SHELL, grid, DESKS),
+    exits: BuildExits.make(SHELL, grid),
     grid,
     items,
     byId: new Map(items.map(p => [p.it.id, p])),

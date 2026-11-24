@@ -58,7 +58,7 @@ test('town: someone at a desk in B appears at B\'s door and walks in from its in
   }
   const B = r.doors.find(d => d.id === 'door.B')
   for (const p of r.people.filter(p => p.dept === 'p2')) assert.deepEqual([p.x, p.y], B.pt)
-  // and goes out the way they came in
+  // and goes out by the door nearest to them (GĐ5 Q4: from just inside it, the one they came in by)
   assert.deepEqual(r.exit.goal, { key: 'exit', tile: B.inner, pt: B.pt })
 })
 

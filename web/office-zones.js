@@ -15,6 +15,13 @@
 //                    stairs either: the landing (built.landing, the boat dock, GĐ5 Q2; a scene built elsewhere: the
 //                    cell outside DOOR). Someone with no desk: the way in (legacy DOOR), as in GĐ2. Each answer is made
 //                    once per scene: nothing allocated per call.
+//   exitFor(a)       { tile, pt, door } where a leaves by (GĐ5 Q4): the door nearest by steps to where they stand now
+//                    (built.exits, web/build-exits.js; door its index in shell.doors): tile its inner cell when they
+//                    are on its building's floor, else its outer cell; pt the door's point (where they step out, and
+//                    whose screen column they drop down: web/office-draw-fall.js). No door reached: the dock (door -1,
+//                    tile the landing, pt the middle of its sea edge, BuildLand.DOCK_SEA). An island of the world
+//                    view (this.hubIsland, Q7) keeps entryFor. Each answer is made once per scene: nothing allocated
+//                    per call.
 //   deskIx(a), deskOf(a)  the index of a's desk in the current scene by its id (built.deskIndex, a Map made once per
 //                    Built), -1 / null when that desk is not in the scene (taken out of the draft while building);
 //                    someone given a desk by hand (no deskId at all: /assets) by a.desk. What the frame draws at a
@@ -23,6 +30,8 @@ import { DESKS, DOOR, currentScene } from './office-scene.js';
 import { memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { BuildEntries } from './build-entries.js';
+import { BuildExits } from './build-exits.js';
+import { BuildLand } from './build-land.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { deskIdsOf } from './office-rebuilt.js';
 
@@ -59,9 +68,22 @@ const view = memoScene(() => {
       i = grid.idx(seat[0], seat[1]);
     return BuildEntries.foot(shell, i >= 0 ? shell.bld[i] : -1, seat) || landing;
   });
+  // the ways out: each door's from inside its building and from outside it (2e, 2e + 1), then the dock's edge
+  const nav = SceneLayout.gridOf(L),
+    sea = BuildLand.DOCK_SEA,
+    ways = shell.doors.flatMap((d, k) => [
+      { tile: d.inner, pt: d.pt, door: k },
+      { tile: d.outer, pt: d.pt, door: k },
+    ]);
   return {
     desks,
     deskIndex: B.deskIndex,
+    nav,
+    exits: B.exits && B.grid === nav ? B.exits : BuildExits.make(shell, nav),
+    bld: shell.bld,
+    doorBld: Int16Array.from(shell.doors, d => d.bld),
+    ways,
+    dock: { tile: landing.tile, pt: [w[0] + 0.5 + sea[0] / 2, w[1] + 0.5 + sea[1] / 2], door: -1 },
     deskZone: Int16Array.from(desks, d => d.zone),
     work,
     project,
@@ -89,6 +111,14 @@ mixin(
       const V = view(),
         k = this.deskIx(a);
       return k >= 0 && k < V.entry.length ? V.entry[k] : V.wayIn;
+    }
+    exitFor(a) {
+      if (this.hubIsland) return this.entryFor(a);
+      const V = view(),
+        i = V.nav.startIx(a.x, a.y),
+        e = i >= 0 ? V.exits[i] : -1;
+      if (e < 0) return V.dock;
+      return V.ways[2 * e + (V.bld[i] === V.doorBld[e] ? 0 : 1)];
     }
     colOwners() {
       const V = view(),

@@ -1,0 +1,180 @@
+// How people leave (tests/exits.test.mjs; web/office-zones.js exitFor, web/office-draw-fall.js), in a process of its
+// own (tests/scene-oplog.mjs recordScene: one scene per process). `node tests/fixtures/exits-run.mjs '<{ kase }>'`:
+// the case's document is adopted before the office is made; at step AT the case does what it tests and writes what it
+// saw to `out`; the scene then runs on to its last step (a throw fails the run). The allocation trap (kase 'alloc')
+// calls exitFor under the heap's sampling profiler.
+import { Session } from 'node:inspector/promises'
+import v8 from 'node:v8'
+import vm from 'node:vm'
+import { recordScene } from '../scene-oplog.mjs'
+import { loadWeb } from '../web.mjs'
+import { town } from '../../tools/fixtures/town-layout.js'
+
+export const AT = 60
+const opts = JSON.parse(process.argv[2])
+const out = {}
+const S = () => loadWeb('office-scene')
+const SL = () => loadWeb('scene-layout').SceneLayout
+const D = () => loadWeb('layout-default').LayoutDefault
+const use = doc => S().adopt(SL().use(doc, true).legacy)
+function docOf(name) {
+  if (!name || name === 'default') return null
+  if (name === 'blank-s') return D().blank('s')
+  if (name === 'town-m') return town('m')
+  throw new Error('no document ' + name)
+}
+// in by the door (no arrival scene), at work for good, leaving by the door when they go
+const prep = o => {
+  o.arriveStyle = () => 'door'
+  o.forceFate = 'exit'
+}
+const busy = a => Object.assign(a, { until: Infinity, target: null, status: 'working' })
+const startOf = a => SL().gridOf(S().currentScene()).startIx(a.x, a.y)
+const seen = a => ({ id: a.id, x: a.x, y: a.y, start: startOf(a), exitAt: a.exitAt, goal: a.goalKey })
+// a seated person of department dk at their desk, worked out as the frame does
+const seated = (o, dk) => {
+  const a = busy(o.addAgent({ deptKey: dk, seated: true }))
+  o.updateAgent(a, 0)
+  return a
+}
+const PG = () => S().PG
+let later = null
+
+const CASES = {
+  // the town: one seated in each building, then someone on the lawn between B and C, leave
+  town(o) {
+    prep(o)
+    const people = ['p1', 'p2', 'p3'].map(dk => seated(o, dk))
+    const lawn = busy(o.addAgent({ deptKey: 'p1' }))
+    const [sx, sy] = SL().gridOf(S().currentScene()).start(opts.lawn[0] + 0.5, opts.lawn[1] + 0.5)
+    Object.assign(lawn, { x: sx + 0.5, y: sy + 0.5, path: [], goalKey: null, from: null })
+    people.push(lawn)
+    out.before = people.map(a => ({ id: a.id, desk: o.deskOf(a), start: startOf(a) }))
+    for (const a of people) o.leave(a)
+    out.people = people.map(seen)
+    out.goals = people.map(a => o.goalFor(a))
+    out.same = people.map(a => o.exitFor(a) === a.exitAt)
+  },
+  // two leave by two doors and walk all the way out: each drops from the door they went by
+  walk(o) {
+    prep(o)
+    const a = seated(o, 'p1'),
+      b = seated(o, 'p2')
+    o.leave(a)
+    o.leave(b)
+    out.people = [a, b].map(seen)
+    later = o => {
+      out.gone = [a, b].map(p => !o.agents.includes(p))
+      out.fallers = (o.fallers || []).map(f => ({ sx: f.sx, sy: f.sy, outAt: f.outAt }))
+      out.cols = [a, b].map(p => PG()(p.exitAt.pt[0], p.exitAt.pt[1], 0))
+    }
+  },
+  // the default: whoever sits leaves by the EXIT door, as today; a fall with no point given starts at DOOR (M1)
+  default(o) {
+    prep(o)
+    const list = o.agents.filter(a => a.seated)
+    out.seated = list.length
+    out.entry = list.map(a => o.entryFor(a))
+    for (const a of list) o.leave(a)
+    out.people = list.map(seen)
+    out.door = S().DOOR
+    o.fallers = null
+    o.startFall(list[0], 1)
+    o.startFall(list[0], 1, list[0].exitAt)
+    out.fallers = o.fallers.map(f => ({ sx: f.sx, sy: f.sy, outAt: f.outAt }))
+    out.col = PG()(S().DOOR.pt[0], S().DOOR.pt[1], 0)
+  },
+  // no door at all: out by the dock, and off its edge
+  blank(o) {
+    prep(o)
+    const a = busy(o.addAgent({ deptKey: 'p1' }))
+    o.updateAgent(a, 0)
+    o.leave(a)
+    out.people = [seen(a)]
+    out.landing = SL().built().landing
+    later = o => {
+      out.gone = !o.agents.includes(a)
+      out.fallers = (o.fallers || []).map(f => ({ sx: f.sx, sy: f.sy }))
+      out.col = PG()(a.exitAt.pt[0], a.exitAt.pt[1], 0)
+    }
+  },
+  // an island of the world view keeps the door they came in by (GĐ5 Q7)
+  hub() {
+    const { IslandScene } = loadWeb('island-scene')
+    const isl = new IslandScene({ state: {} }, 'hub-1')
+    const a = isl.addAgent({ live: { id: 's1', name: 'x', project: 'p1', status: 'working' } })
+    out.same = isl.exitFor(a) === isl.entryFor(a)
+    out.exitAt = isl.exitFor(a)
+    out.entry = isl.entryFor(a)
+  },
+}
+
+async function allocJob(o) {
+  prep(o)
+  const people = ['p1', 'p2', 'p3'].map(dk => seated(o, dk))
+  const lawn = busy(o.addAgent({ deptKey: 'p1' }))
+  Object.assign(lawn, { x: 20.5, y: 11.5 })
+  people.push(lawn)
+  let sink = 0
+  const calls = () => {
+    for (let i = 0; i < 2500; i++) for (let k = 0; k < 4; k++) sink += o.exitFor(people[k]).door
+  }
+  // (warmed until the engine has compiled it all)
+  for (let i = 0; i < 40; i++) calls()
+  vm.runInNewContext('gc')()
+  // what is allocated in office-zones.js, build-grid.js and scene-hooks.js (and the built-ins they call) while the
+  // calls run n rounds of 10,000, by function: what the engine compiles or sets up as a profile starts shows up once
+  // at a function's first line, the same for one round or three; anything a call allocates would be 10,000 more a round
+  const s = new Session()
+  s.connect()
+  await s.post('HeapProfiler.enable')
+  const OWN = /\/web\/(office-zones|build-grid|scene-hooks)\.js$/
+  async function profiled(n) {
+    await s.post('HeapProfiler.startSampling', { samplingInterval: 1, includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true })
+    for (let i = 0; i < n; i++) calls()
+    const { profile } = await s.post('HeapProfiler.stopSampling')
+    const where = new Map()
+    const walk = (n, parent) => {
+      const f = n.callFrame
+      if (OWN.test(f.url) || (!f.url && parent && OWN.test(parent.url)))
+        where.set(n.id, `${f.url ? '' : (parent.functionName || '(anon)') + ' > '}${f.functionName || '(anon)'} ` +
+          `${(f.url || parent.url).split('/').pop()}:${(f.url ? f : parent).lineNumber + 1}`)
+      for (const c of n.children) walk(c, f)
+    }
+    walk(profile.head, null)
+    const sites = {}
+    for (const { size, nodeId } of profile.samples) {
+      const k = where.get(nodeId)
+      if (k && size > 16) sites[k] = (sites[k] || 0) + 1
+    }
+    return sites
+  }
+  out.one = await profiled(1)
+  out.three = await profiled(3)
+  s.disconnect()
+  out.calls = 10000
+  out.sink = sink
+}
+
+// (the trap's flags before anything is compiled, as tests/fixtures/arrive-run.mjs sets them: no inlining, so what is
+// allocated is put down to the function that does it)
+if (opts.kase === 'alloc') {
+  v8.setFlagsFromString('--no-turbo-inlining')
+  v8.setFlagsFromString('--no-maglev-inlining')
+  v8.setFlagsFromString('--expose-gc')
+}
+const doc = docOf(opts.doc)
+const STEPS = opts.steps || AT + 2
+let job = null
+const each = (i, o) => {
+  if (i === AT) {
+    if (opts.kase === 'alloc') job = allocJob(o)
+    else CASES[opts.kase](o)
+  }
+  if (i === STEPS - 1 && later) later(o)
+}
+recordScene({ at: '2026-07-20T12:00:00', agents: opts.agents || 0, seed: 1, sleigh: false },
+  { afterLoad: () => doc && use(doc), each, steps: STEPS })
+if (job) await job
+process.stdout.write(JSON.stringify(out))

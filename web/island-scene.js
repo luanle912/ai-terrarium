@@ -31,6 +31,7 @@ export const SCENE_METHODS = [
   'deskIx',
   'deskOf',
   'entryFor',
+  'exitFor',
   'freeDesk',
   'log',
   'byId',

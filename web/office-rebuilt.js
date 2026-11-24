@@ -239,6 +239,8 @@ mixin(
         if (cells && a.path.length && LookChange.crosses(a.path, cells.changed)) a.goalKey = null;
       }
       LookChange.stagger(sent.length, Math.random).forEach((s, i) => (sent[i].hold = s));
+      // whoever is on the way out goes by the door nearest to them in the new scene (exitFor)
+      for (const a of live) if (a.leaving && a.exitAt) a.exitAt = this.exitFor(a);
       // a goal that moved (a desk, a spot, a place to stand, a parent's desk) is walked to again; one still where it
       // was only takes its new name (a spot's number is in it), so nobody at it starts over
       for (const a of live) {

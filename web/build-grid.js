@@ -9,7 +9,8 @@
 //   BuildGrid.keep(grid, island, k)  then takes the bears' ring and an event's cells off the people's lawn
 //   BuildGrid.nav(grid, L, shell, landing)  then the way people walk it over the shell (web/build-shell.js), once
 //                                    per scene (see there): grid.canStep(a, b, to), grid.cost(cell) and
-//                                    grid.start(x, y), what web/office-util.js paths by
+//                                    grid.start(x, y), what web/office-util.js paths by (grid.startIx(x, y): its
+//                                    cell's index, -1 off the grid)
 //   PERSON DOG BEAR CRITTER FLOOR PAVED WATER   the flags: who may stand on a cell, and what the cell is
 import { RestroomLogic } from './restroom-logic.js';
 import { BuildShell } from './build-shell.js';
@@ -293,6 +294,16 @@ function nav(grid, L, shell, landing = null) {
     if (j >= 0) return [(j % w) + x0, Math.floor(j / w) + y0];
     if (landing) return [landing[0], landing[1]];
     return [Math.min(W - 1, Math.max(0, fx)), Math.min(H - 1, Math.max(0, fy))];
+  };
+  // (start's cell as its index in the grid, -1 when it is off the grid: allocates nothing; office-zones.js exitFor)
+  grid.startIx = (x, y) => {
+    const fx = Math.floor(x),
+      fy = Math.floor(y),
+      i = idx(fx, fy),
+      j = i >= 0 ? from[i] : -1;
+    if (j >= 0) return j;
+    if (landing) return idx(landing[0], landing[1]);
+    return idx(Math.min(W - 1, Math.max(0, fx)), Math.min(H - 1, Math.max(0, fy)));
   };
   return grid;
 }
