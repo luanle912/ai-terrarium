@@ -244,8 +244,9 @@ function check(built, c, it, def, out, ghost = false) {
     const i = c.g.idx(it.x + 1, it.y);
     if (i < 0 || s.lake[i] < 0) out.push(c.issue('chair.water', id, [[it.x + 1, it.y]]));
   }
-  // any other item put into a mountain's shadow (a tree's ghost; check() finds it as the mountain's)
-  if (kind === null && s.shadow.size) {
+  // any other item put into a mountain's shadow (a tree's ghost, a fishing chair's, its lake carrying it there: B-13;
+  // check() finds it as the mountain's)
+  if ((kind === null || (ghost && kind === 'chair')) && s.shadow.size) {
     const cells = [];
     for (const [dx, dy] of feet(def, it.f).cells) {
       const i = c.g.idx(it.x + dx, it.y + dy);

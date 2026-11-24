@@ -17,7 +17,8 @@
 //   the walls: placing.at, drag.at an edge) are web/edit-tools.js's: reduce hands it every action first.
 //   tile { x, y, z } (EditPick.screenToTile); why the first issue of class reject fits gave (null: ok); a box drag's
 //   ids the selection it adds to (Shift), else []; a move drag's rides what stands on a lake of ids and goes with it
-//   (LayoutOps.riders, worked out at the press: its ghost, its overlaps left out, its old cells free for the flood);
+//   (LayoutOps.riders, worked out at the press: its ghost, its overlaps left out, its old cells free for the flood;
+//   each, but a hidden one, held where it lands too, and in the one flood: B-13);
 //   at a slot (EditPick.pickSlot's record { host, slot, ... }) where
 //   a counter-top piece (layer 'top') goes: the one being placed, or the one being dragged (drag.top, its d)
 // Actions ({ type, ... }):
@@ -102,8 +103,9 @@ const itemOf = (s, id) => {
 // riding its lake it stays on its water.)
 const RED = new Set(['falls.shore', 'chair.water']);
 const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
-// The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand.
-// A piece on a counter in a group without all its hosts: the drop is refused (LayoutOps top.alone): the ghost red.
+// The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand, then what rides
+// them where it would land (B-13: the drop checks them too). A piece on a counter in a group without all its hosts:
+// the drop is refused (LayoutOps top.alone): the ghost red.
 const ALONE = Object.freeze({ code: 'top.alone', cls: 'reject', id: null, key: 'rules.top.alone' });
 function moveFits(s, ids, dx, dy, rides = NONE) {
   for (const id of ids) {
@@ -119,13 +121,48 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     if (!it || !def || it.at || def.layer === 'top') continue;
     const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 };
     if (rides.length) cand.rides = rides;
-    // (several: each one's own rules, then one flood for them all, the others off their old cells too: G9)
-    if (many) cand.group = true;
+    // (several, or one with riders: each one's own rules, then one flood for them all, the others off their old
+    // cells too and on their new ones: G9)
+    if (many || rides.length) cand.group = true;
     const why = (many ? firstReject : redOf)(s.fits(s.built, cand), group);
     if (why) return why;
     cands.push(cand);
   }
-  return many && cands.length ? LayoutRules.reachGroup(s.built, cands, group) : null;
+  for (const id of rides) {
+    const why = riderFits(s, ids, id, dx, dy, group, cands);
+    if (why) return why;
+  }
+  return (many || rides.length) && cands.length ? LayoutRules.reachGroup(s.built, cands, group) : null;
+}
+// A rider (a pavilion, a falls, a fishing chair) where its lake takes it, held to its own rules against the build
+// before the move (fits: the moving pieces left out, off their old cells), less what the lake's water carries along:
+// a pavilion's or a falls' place on the water (the lake's own rules hold its new cells), a chair's facing it, and the
+// ground under the lake's old cells (lawn once it has gone). Its cand joins the group's flood (cands). A hidden piece
+// is not checked by the drop either (web/layout-rules.js place()).
+const CARRIED = new Set(['fit.ground', 'pavilion.stones', 'pavilion.one']);
+const GROUND = new Set(['fit.island', 'fit.ground']);
+function riderFits(s, ids, id, dx, dy, group, cands) {
+  const it = itemOf(s, id),
+    def = it && Catalog.get(it.d);
+  if (!it || !def || it.hide || it.at || !Number.isInteger(it.x)) return null;
+  const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0, rides: group, group: true };
+  for (const q of s.fits(s.built, cand)) {
+    if (q.cls !== 'reject' || (def.ground === 'water' && CARRIED.has(q.code))) continue;
+    if (GROUND.has(q.code) && q.cells && q.cells.every(c => underMoved(s, ids, c[0], c[1]))) continue;
+    if (firstReject([q], group)) return q;
+  }
+  cands.push(cand);
+  return null;
+}
+// whether (x, y) is a cell of the mask of a lake or a mountain of ids where it stands now (the scenery never flips)
+function underMoved(s, ids, x, y) {
+  for (const id of ids) {
+    const it = itemOf(s, id),
+      def = it && Catalog.get(it.d),
+      row = def && def.layer === 'scenery' && def.mask && def.mask[y - it.y];
+    if (row && (row[x - it.x] || '.') !== '.') return true;
+  }
+  return false;
 }
 const NONE = Object.freeze([]);
 // what rides the lakes of ids (LayoutOps.riders), [] for none: once per press

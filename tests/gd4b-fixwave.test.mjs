@@ -2,10 +2,14 @@
 // builder after the whole-branch review and the user-story audit.
 //   - B-04 / M6: Ctrl+D copies a lake or a mountain as it copies any piece (beside it, where it fits as a placed one
 //     would; at its cap the limit says so; with no room near, the status says that, never "Overlaps")
+//   - B-13 / M1: a lake's move ghost holds what rides it (its fishing chair, its pavilion, its falls) where each would
+//     land: every green move of every lake of the default (its chair shown), terrain('l') and terrain('s') within 8
+//     cells is taken on the drop
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { oldBlank } from './gd4a-docs.mjs'
+import { terrain } from '../tools/fixtures/terrain-layout.js'
 
 globalThis.React ??= { createElement: () => null, Component: class {} }
 globalThis.document ??= { documentElement: {} }
@@ -76,4 +80,51 @@ test('B-04: at its cap the copy is refused by the limit; with no room near, the 
     assert.equal(EditText.issue(s.status.issue), I18n.tr('build.dup.room'))
     assert.doesNotMatch(EditText.issue(s.status.issue), /Overlaps/)
   }
+})
+
+test('B-13: a lake\'s move ghost is green only where the drop takes it, what rides it included', () => {
+  const unhide = d => ({ ...d, items: d.items.map(({ hide, ...it }) => it) })
+  for (const [name, doc] of [
+    ['default, its chair shown', unhide(LayoutDefault.make({ events: [] }))],
+    ['terrain(l)', terrain('l')],
+    ['terrain(s)', terrain('s')],
+  ]) {
+    const s0 = stateOf(doc)
+    let green = 0
+    const wrong = []
+    for (const lake of doc.items.filter(it => it.d.startsWith('scenery.lake.'))) {
+      const from = { x: lake.x, y: lake.y, z: 0 }
+      const held = reduce(s0, { type: 'down', tile: from, id: lake.id })
+      assert.ok(held.drag && held.drag.rides.length, name + ' ' + lake.id + ' has riders')
+      for (let dx = -8; dx <= 8; dx++)
+        for (let dy = -8; dy <= 8; dy++) {
+          if (!dx && !dy) continue
+          const s = reduce(held, { type: 'move', tile: { x: lake.x + dx, y: lake.y + dy, z: 0 }, id: lake.id })
+          if (!s.drag.ok) continue
+          green++
+          const done = reduce(s, { type: 'up' })
+          if (done.past.length !== 1) wrong.push(`${lake.id} ${dx},${dy} ${done.status && done.status.code}`)
+        }
+    }
+    assert.ok(green > 0, name)
+    assert.deepEqual(wrong, [], name + ': green, then refused on the drop')
+  }
+})
+
+test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as any piece\'s (its lake carrying it there)',
+  () => {
+  const doc = LayoutDefault.blank('l')
+  doc.items.push({ id: 'm', d: 'scenery.mountain.l', x: 10, y: 6 })
+  const built = LayoutBuild.build(doc, { own: true })
+  // a shadow cell no one walks: the first the tree's ghost is refused on
+  const S = loadWeb('scenery-stamp').SceneryStamp.of('scenery.mountain.l')
+  const [dx, dy] = S.shadow.find(([a, b]) => !S.walkable.some(([p, q]) => p === a && q === b))
+  const at = { x: 10 + dx, y: 6 + dy, f: 0 }
+  assert.ok(LayoutRules.fits(built, { d: 'tree', ...at }).some(q => q.code === 'fit.shadow'))
+  const chair = LayoutRules.fits(built, { d: 'fishing-chair', ...at })
+  assert.ok(chair.some(q => q.code === 'fit.shadow' && q.cls === 'reject'), JSON.stringify(chair.map(q => q.code)))
+  // check() keeps finding it as the mountain's, once
+  doc.items.push({ id: 'c', d: 'fishing-chair', ...at })
+  const all = LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }), {}).filter(q => q.code === 'fit.shadow')
+  assert.deepEqual(all.map(q => q.id), ['m'])
 })

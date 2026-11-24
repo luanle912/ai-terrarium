@@ -338,8 +338,10 @@ if (isMainThread) {
       const host = { theme: { _day: 1 }, env: { season: 'summer' }, look: null, snowShown: 0 }
       const view = { rk: 2, host, t: 0, day: 10 }
       let floods = 0
-      const ghost = LayoutReach.ghost
+      const ghost = LayoutReach.ghost, ghostMany = LayoutReach.ghostMany
       LayoutReach.ghost = (...a) => (floods++, ghost(...a))
+      // (a lake with riders floods once with them where they land: the group's flood, B-13)
+      LayoutReach.ghostMany = (...a) => (floods++, ghostMany(...a))
       try {
         const lake = item(base, 'lake'), at = [lake.x + WATER[0], lake.y + WATER[1]]
         s = reduce(s, { type: 'down', tile: tile(...at), id: 'lake' })
@@ -362,6 +364,7 @@ if (isMainThread) {
         assert.ok(floods - f0 >= 1, 'it floods')
       } finally {
         LayoutReach.ghost = ghost
+        LayoutReach.ghostMany = ghostMany
         O.destroy()
         globalThis.document = had
       }
