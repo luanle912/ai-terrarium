@@ -142,7 +142,9 @@ the land: overlapping water, a mountain, a building or another piece turns the g
 keeps the cells behind its peak clear (no piece stands where it would hide it; people still walk two of those cells
 behind the large peak) and never hides the landing. The waterfall goes on a lake's water at the island's edge, pouring
 south, where the water would otherwise spill into the sea (until then the lake is unfinished and **Done** waits; a lake
-that meets the sea only on its east side has to move); **Ctrl+D** copies a lake or a mountain beside itself; the
+that meets the sea only on its east side takes a waterfall on that edge too: put it there and press **R** so it pours
+east). A lake is not moved where its waterfall would pour onto the land. **Ctrl+D** copies a lake (with its switches)
+or a mountain beside itself, never where the copy would spill into the sea; the
 pavilion stands in a lake with a row of stepping stones to its bank, one per lake; the fishing chair faces the water.
 Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one step you can undo. A selected lake has
 switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe only at a lake and fish only from a
