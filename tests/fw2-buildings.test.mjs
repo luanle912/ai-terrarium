@@ -389,3 +389,19 @@ test('B10: the island image is baked again when walls go up round an open floor 
   const moved = { ...open, walls: [{ e: '1,0,n', n: 3, k: 'wall', st: 'white' }] };
   assert.equal(imageKey(LayoutBuild.build(moved, { ...OWN, prev: b1 })), imageKey(b1));
 });
+
+// ---- FW2 fix round 1 (fw2-review.md) ----
+test('review 3: a flight through one door at an inner corner may not cover a second door\'s outer cell', () => {
+  // L (raised, walled): door A on the upper arm's south wall at 4,4,n; door B on the lower arm's east wall at 4,4,w.
+  // A south flight at (4, 4) goes through A, but (4, 4) is also B's outer cell: refused, as before FW2
+  let D = LayoutOps.addDoor(shape(SHAPES.L), { d: 'door.plain', at: '4,4,n' }).doc;
+  D = LayoutOps.addDoor(D, { d: 'door.plain', at: '4,4,w' }).doc;
+  const ghost = LayoutRules.fits(build(D), { d: 'stairs', x: 4, y: 4, f: 1 });
+  assert.ok(codes(ghost).includes('fit.overlap'), codes(ghost).join());
+  // A alone: allowed (B2)
+  const one = LayoutOps.addDoor(shape(SHAPES.L), { d: 'door.plain', at: '4,4,n' }).doc;
+  assert.equal(
+    LayoutRules.fits(build(one), { d: 'stairs', x: 4, y: 4, f: 1 }).filter(i => i.code === 'fit.overlap').length,
+    0,
+  );
+});

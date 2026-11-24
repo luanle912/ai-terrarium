@@ -219,8 +219,12 @@ function makeCtx(built) {
   const occ = new Map(),
     flat = new Map(),
     kept = new Map(); // cell -> the id of the item whose way in it is (null: no item's)
+  // (how many reservations for no item each cell has, whoever made them: a flight under a door is let through only
+  // when the doors it goes through are all of them, below)
+  const nulls = new Map();
   const keep = (x, y, owner) => {
     const i = idx(x, y);
+    if (i >= 0 && owner === null) nulls.set(i, (nulls.get(i) || 0) + 1);
     if (i >= 0 && !kept.has(i)) kept.set(i, owner);
   };
   built.items.forEach((p, n) => {
@@ -246,7 +250,9 @@ function makeCtx(built) {
     smoke = built.items.find(p => p.def.id === 'block.smoking');
   for (const k of (L.WC && L.WC.walk) || []) keepKey(keep, k, wc ? wc.it.id : null);
   for (const [x, y] of (L.SMOKE && L.SMOKE.entry) || []) keep(x, y, smoke ? smoke.it.id : null);
-  // (a door's own cell: the side of its edge a flight meeting it stands on, by the edge's side, 1 n, 2 w)
+  // (a door's own cell: the side of its edge a flight meeting it stands on; how many doors of each side have it as
+  // their own, n in the low byte, w in the next; with nulls, doorCell(i, south) says whether every reservation for
+  // no item on cell i is a door a flight of that way there goes through: FW2 review 3)
   const doorCell = new Map();
   for (const { it, def } of built.items)
     if (def.id.startsWith('door.') && typeof it.at === 'string') {
@@ -254,7 +260,7 @@ function makeCtx(built) {
         i = idx(+x, +y);
       keep(+x, +y, null);
       side === 'n' ? keep(+x, +y - 1, null) : keep(+x - 1, +y, null);
-      if (i >= 0) doorCell.set(i, (doorCell.get(i) || 0) | (side === 'n' ? 1 : 2));
+      if (i >= 0) doorCell.set(i, (doorCell.get(i) || 0) + (side === 'n' ? 1 : 256));
     }
   for (const hd of built.hidden) {
     for (const k of hd.cells) keepKey(keep, k, hd.id);
@@ -266,7 +272,12 @@ function makeCtx(built) {
   const mine = builtDocItems(built),
     per = new Map();
   for (const it of mine) per.set(it.d, (per.get(it.d) || 0) + 1);
-  return scn({ g, ground, shore, edges, occ, flat, kept, doorCell, slots, counts: countsOf(mine), per });
+  const through = (i, south) => {
+    const v = doorCell.get(i) || 0,
+      n = south ? v & 255 : v >> 8;
+    return n > 0 && n === nulls.get(i);
+  };
+  return scn({ g, ground, shore, edges, occ, flat, kept, through, slots, counts: countsOf(mine), per });
 }
 const land = (g, ground, x, y) => {
   const i = g.idx(x, y);
@@ -461,7 +472,7 @@ function overlaps(built, c, it, def, cells, before) {
     // a cell kept for no item (owner null: a door's, a block's with no item) or for another item; a flight's cell
     // under a door it meets (its top edge the door's: GĐ5 FW2 B2) is the way through it
     if (solid && ch === '#' && c.kept.has(i) && (c.kept.get(i) === null || c.kept.get(i) !== it.id))
-      if (!(stairs && c.kept.get(i) === null && (c.doorCell.get(i) || 0) & (it.f ? 1 : 2))) bad = true;
+      if (!(stairs && c.kept.get(i) === null && c.through(i, !!it.f))) bad = true;
     if (bad) out.cells.push([x, y]);
   }
   return out;
