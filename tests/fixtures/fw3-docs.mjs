@@ -42,3 +42,16 @@ export function edgeDoc() {
   doc.items.push({ id: 'door.edge', d: 'door.plain', at: '3,-16,n' })
   return doc
 }
+
+// FW3 review 9: a room of three floor cells (10..12, 5) walled round, its one door on the south wall at x = 11: the
+// cells north of the room are next to it across the wall, those south of the door nearest on foot.
+export function roomDoc() {
+  const { LayoutDefault } = loadWeb('layout-default')
+  const doc = LayoutDefault.blank('m')
+  const W = (e, n, more = {}) => ({ e, n, k: 'wall', st: 'white', ...more })
+  doc.floors.push({ x: 10, y: 5, n: 3, st: 'wood-light', lv: 0 })
+  doc.walls.push(W('10,5,n', 3), W('10,6,n', 1), W('11,6,n', 1, { open: 'door' }), W('12,6,n', 1), W('10,5,w', 1),
+    W('13,5,w', 1))
+  doc.items.push({ id: 'door.room', d: 'door.plain', at: '11,6,n' })
+  return doc
+}

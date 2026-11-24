@@ -416,14 +416,27 @@ export const SceneLayout = {
     }
     return standGroups.get(L);
   },
-  // FW3 B4: the cells of those who find no place to stand (BuildStand.spare), nearest the places first: a build's own
-  // parts, else the scene's own (standParts); made once per scene, on the first ask
+  // FW3 B4: the cells of those who find no place to stand (BuildStand.spare), nearest the places on foot first (the
+  // walking grid's canStep, review 9): a build's own grid and parts; a copy with the events' cells (copyWith) its
+  // base build's, the copy's BLOCK left out too; a scene from elsewhere with no build its own sets (personGrid,
+  // standParts: review 3, the grid standOf uses). Made once per scene, on the first ask.
   spareOf(scene) {
     const L = scene.legacy || scene;
     if (!spares.has(L)) {
       const o = made.get(L),
-        parts = o && o.built && o.built.standParts ? o.built.standParts : standParts(L);
-      spares.set(L, BuildStand.spare(SceneLayout.gridOf(scene), parts, SceneLayout.standOf(scene)));
+        bo = o && o.base ? made.get(o.base) : null,
+        b = (o && o.built) || (bo && bo.built) || null,
+        nav = SceneLayout.gridOf(scene),
+        step = (p, q) => nav.canStep(p, q);
+      let grid, parts;
+      if (b && b.standParts) {
+        grid = b.grid;
+        parts = b.legacy === L ? b.standParts : { ...b.standParts, off: [...b.standParts.off, ...(L.BLOCK || [])] };
+      } else {
+        grid = personGrid(L);
+        parts = standParts(L);
+      }
+      spares.set(L, BuildStand.spare(grid, parts, SceneLayout.standOf(scene), nav.canStep ? step : null));
     }
     return spares.get(L);
   },

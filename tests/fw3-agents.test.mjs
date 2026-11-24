@@ -268,3 +268,22 @@ async () => {
   assert.ok(overlaps(box) < overlaps(head) / 2, JSON.stringify(box))
   assert.ok(r.sameBuf)
 })
+
+test('B4 review 3: a scene from elsewhere (sent through SceneWire): more people than places still spread one a ' +
+  'cell over spare cells near the floor, never stacked', async () => {
+  const r = await stand({ kase: 'many', doc: 'tiny', n: 9, foreign: true })
+  assert.equal(r.places.length, 3)
+  const cells = r.people.map(p => key([Math.floor(p.x), Math.floor(p.y)]))
+  assert.equal(new Set(cells).size, 9, JSON.stringify(cells))
+  assert.ok(r.same.every(Boolean))
+})
+
+test('B4 review 9: spare cells are ranked by walking from the places, not across a wall: a walled room\'s ' +
+  'overflow stands outside its door, never just behind its north wall', async () => {
+  const r = await stand({ kase: 'many', doc: 'room', n: 6 })
+  const placed = new Set(r.places.map(key))
+  const out = r.people.map(p => [Math.floor(p.x), Math.floor(p.y)]).filter(c => !placed.has(key(c)))
+  assert.equal(out.length, 6 - r.places.length)
+  assert.equal(new Set(out.map(key)).size, out.length)
+  for (const c of out) assert.ok(c[1] >= 6, 'behind the wall: ' + key(c) + ' of ' + JSON.stringify(out))
+})

@@ -9,7 +9,7 @@ import { Session } from 'node:inspector/promises'
 import v8 from 'node:v8'
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
-import { b3doc, tinyDoc } from './fw3-docs.mjs'
+import { b3doc, tinyDoc, roomDoc } from './fw3-docs.mjs'
 
 const opts = JSON.parse(process.argv[2])
 const out = {}
@@ -341,6 +341,13 @@ const afterLoad = () => {
   let doc = D().blank('m')
   if (opts.doc === 'b3') doc = b3doc()
   if (opts.doc === 'tiny') doc = tinyDoc()
+  if (opts.doc === 'room') doc = roomDoc()
+  // (a scene from elsewhere: the build sent through SceneWire, as a file or another machine hands it over; FW3
+  // review 3)
+  if (opts.foreign) {
+    const { SceneWire } = loadWeb('scene-wire')
+    return S().adopt(SceneWire.decode(SceneWire.encode(SL().use(doc, true).legacy)))
+  }
   // (liveSub: the default with one desk)
   if (opts.kase === 'liveSub') {
     doc = D().make()

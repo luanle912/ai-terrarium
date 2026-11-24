@@ -13,7 +13,7 @@
 //     by side (across first, then up and down) a group of two; the rest one each. `at` the group's places (indices
 //     into stand, in the list's order, -1 past its size), `mid` the middle of its cells; the groups in the order of
 //     their first place.
-//   BuildStand.spare(grid, parts, stand)  the cells of those who find no place (FW3 B4; below)
+//   BuildStand.spare(grid, parts, stand, step)  the cells of those who find no place (FW3 B4; below)
 //   BuildStand.spots(stand, groups)  { pt: [[x, y]], front: Uint8Array, group: Int16Array }: per place, where its
 //     person stands (0.2 of a cell from the cell's middle toward the group's, on each axis that differs), whether they
 //     face front (1: the back half of the group, by x + y then y, faces out toward the viewer; the front half faces
@@ -137,44 +137,46 @@ function spots(stand, gs) {
 }
 
 // FW3 B4: where those who find no place stand, one a cell (web/office-rebuilt.js standSpill): every cell a person may
-// stand on that is no place (`stand`) and none make leaves out, nearest the places first (in steps across the grid's
-// box, 4 ways; a tie (y, x)), then those no place reaches (none at all: (y, x)). [[x, y]], made once per scene, only
-// when someone spills.
-function spare(grid, parts, stand) {
+// stand on (grid's PERSON) that is no place (`stand`) and none make leaves out, nearest the places first in the steps
+// people walk (step(a, b): the walking grid's canStep, review 9; a tie (y, x)); a cell no place reaches on foot is
+// left out. No step given (a grid that has none): steps across the grid's box, 4 ways. No place at all: every such
+// cell in (y, x) order. [[x, y]], made once per scene, only when someone spills.
+const SIDES = [1, 0, -1, 0, 0, 1, 0, -1];
+function spare(grid, parts, stand, step = null) {
   const skip = skipOf(parts),
     { x0, y0, w, h, flags, idx } = grid,
     N = w * h,
     far = new Int32Array(N).fill(-1),
     queue = new Int32Array(N),
-    place = new Set(stand.map(p => p.tile[0] + ',' + p.tile[1]));
+    place = new Set(stand.map(p => p.tile[0] + ',' + p.tile[1])),
+    a = [0, 0],
+    b = [0, 0];
   let tail = 0;
   for (const p of stand) {
     const i = idx(p.tile[0], p.tile[1]);
     if (i >= 0 && far[i] < 0) (far[i] = 0), (queue[tail++] = i);
   }
   for (let head = 0; head < tail; head++) {
-    const i = queue[head],
-      x = i % w,
-      y = (i / w) | 0;
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const u = x + dx,
-        v = y + dy;
-      if (u < 0 || v < 0 || u >= w || v >= h || far[v * w + u] >= 0) continue;
-      far[v * w + u] = far[i] + 1;
-      queue[tail++] = v * w + u;
+    const i = queue[head];
+    a[0] = x0 + (i % w);
+    a[1] = y0 + ((i / w) | 0);
+    for (let s = 0; s < 8; s += 2) {
+      b[0] = a[0] + SIDES[s];
+      b[1] = a[1] + SIDES[s + 1];
+      const j = idx(b[0], b[1]);
+      if (j < 0 || far[j] >= 0 || (step && !step(a, b))) continue;
+      far[j] = far[i] + 1;
+      queue[tail++] = j;
     }
   }
-  const out = [];
+  const all = !tail,
+    out = [];
   for (let i = 0; i < N; i++) {
     const x = x0 + (i % w),
       y = y0 + ((i / w) | 0),
       k = x + ',' + y;
-    if (flags[i] & PERSON && !skip.has(k) && !place.has(k)) out.push([x, y, far[i] < 0 ? Infinity : far[i]]);
+    if (!(flags[i] & PERSON) || skip.has(k) || place.has(k) || (!all && far[i] < 0)) continue;
+    out.push([x, y, far[i]]);
   }
   out.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
   return out.map(c => [c[0], c[1]]);
