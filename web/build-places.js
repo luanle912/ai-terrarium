@@ -5,14 +5,14 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
-//     s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1, gift }
+//     s = { W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade, gift }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
 //       blocks  BuildSpots.blocks(): the kennels, the igloo, the block rectangles the dogs keep off
 //       den     [x, y] the land's point the dogs sleep round (BuildLand.DEN of its size): the roam cell nearest it
 //               (denCell) seeds their den
-//       backX1  where the back wall's line ends (legacy BACK_X1: the restroom's east end while it continues the
-//               office's back wall, else W): no dog right behind it
+//       shade   the strip behind every tall wall (BuildWallShade.of, web/build-wall-shade.js): no dog there, where the
+//               wall would hide it
 //       gift    the spot beside the big tree (BuildEvent.gift: where its item stands), null for none (C10)
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
@@ -39,15 +39,15 @@ function denCell(roam, [x, y]) {
   return best;
 }
 
-function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 = W, gift = null }) {
+function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), gift = null }) {
   const { DOG_HOUSES, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
   // pool under the mountain falls, on the mountain, the bench, the smoking corner, the restroom or the kennels. They
   // drink at the lake and, where they can reach it, at the pool. The mountain is part of the island picture under
   // every sprite, so no dog stands where it would be drawn over it: up to as many rows behind a mountain cell as the
   // stone above that cell rises (8 px a row), and at least the two rows behind its grassy foot. The strip right behind
-  // the walls is left out too: web/office-draw.js would draw a dog there correctly, before the walls, but they would
-  // hide it whole.
+  // every tall wall is left out too (shade): web/office-draw.js would draw a dog there correctly, before the walls,
+  // but they would hide it whole.
   // (each lake, mountain and pavilion of the island's lists, web/island-scenery.js; an empty list: none)
   const REST = ISLAND.rest,
     LAKES = IslandScenery.of(ISLAND).lakes,
@@ -78,8 +78,7 @@ function make({ W, H, TH, WALL_REACH, ISLAND, STAIRS, lawn, blocks, den, backX1 
       REST.bench && { x: REST.bench.x, y: REST.bench.y, w: 1, h: 1 },
       ...rects.kennels,
     ].filter(Boolean),
-    wallReach: WALL_REACH,
-    backX1,
+    shade,
     tall: [],
   });
   // They run across the stone paths and past the stairs but never lie, sit, sniff or sleep on them (the stairs' foot

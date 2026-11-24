@@ -85,6 +85,7 @@ import { BuildGrid } from './build-grid.js';
 import { LayoutDefault } from './layout-default.js';
 import { BuildSpots } from './build-spots.js';
 import { BuildPlaces } from './build-places.js';
+import { BuildWallShade } from './build-wall-shade.js';
 import { EventLandmark } from './event-landmark.js';
 import { BuildEvent } from './build-event.js';
 import { BuildOrder } from './build-order.js';
@@ -327,11 +328,13 @@ function build(layout, { events, own = false, prev = null } = {}) {
   // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
   const den = BuildLand.DEN[layout.size],
     landing = BuildLand.LANDING[layout.size];
-  // (the back wall's line runs on along the restroom only while it continues it, as the default's: GĐ3 Task 11)
-  const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W;
+  // (legacy BACK_X1 only, for the readers of the default's strip: the back wall's line runs on along the restroom only
+  // while it continues it, as the default's, GĐ3 Task 11; the dogs keep out of the strip behind every tall wall, shade)
+  const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W,
+    shade = BuildWallShade.of(SHELL, blocks, WALL_REACH);
   // (the spot beside the big tree: where its item stands, none without one)
   const gift = BuildEvent.gift(items, hidden, own, layout),
-    s = { W, H, TH, WALL_REACH, ISLAND, STAIRS, blocks, den, backX1, gift },
+    s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift },
     places = BuildPlaces.make({ ...s, lawn: LAWN_WALK_ALL });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: ev.walk });

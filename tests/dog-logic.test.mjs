@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { loadDogLogic, loadDogSprites } from './load-dog-logic.mjs'
+import { loadWeb } from './web.mjs'
 
 const Dog = loadDogLogic()
 const Sprites = loadDogSprites()
@@ -15,7 +16,11 @@ for (let y = -2; y < H + 6; y++) for (let x = -2; x < W + 6; x++) if (!(x >= 0 &
 const pond = new Set([key(13, 8), key(14, 8), key(13, 9), key(14, 9)])
 walk.add(key(13, 8)) // a bathing spot: agents may stand in it, dogs never
 const avoid = [{ x: W + 1, y: 0, w: 3, h: 3 }]
-const roam = Dog.roamCells(walk, { W, H, pond, avoid })
+// the strip behind the office's back and left walls, 4 rows deep (web/build-wall-shade.js; GĐ5 Task 8: roamCells takes
+// it in place of wallReach 4 and backX1 W, the strip it worked out itself)
+const shade = loadWeb('build-wall-shade').BuildWallShade.of(
+  { strips: [{ side: 'n', x: 0, y: 0, n: W }, { side: 'w', x: 0, y: 0, n: H }] }, { WC: { none: true } }, 4)
+const roam = Dog.roamCells(walk, { W, H, pond, avoid, shade })
 // Stone paths and the cells at the foot of the stairs: dogs may run across them but never settle on them.
 const clear = new Set()
 for (let x = 0; x <= W + 3; x++) clear.add(key(x, H + 1))
@@ -60,7 +65,7 @@ test('over a long day no dog ever sets foot in the reserved area', () => {
 test('a lawn cell cut off from the rest (a tree, a rock and the cliff on all four sides) is not part of the dogs\' lawn', () => {
   // (3, H+4) keeps its four diagonal neighbours, but every diagonal step would cut the corner of a blocked cell.
   const walk2 = new Set(walk); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) walk2.delete(key(3 + dx, H + 4 + dy))
-  const roam2 = Dog.roamCells(walk2, { W, H, pond, avoid })
+  const roam2 = Dog.roamCells(walk2, { W, H, pond, avoid, shade })
   assert.ok(!roam2.has(key(3, H + 4)))
   assert.equal(roam2.size, roam.size - 5)
   // every remaining cell reaches every other one
@@ -72,7 +77,7 @@ test('a dog that cannot reach where it meant to go never stands there waiting fo
   // Stranded on a cell with no way out (only possible if it was put there): it may idle, but never sits in
   // 'drink' or 'rest' with an endless timer while nowhere near the water or a resting spot.
   const walk2 = new Set(walk); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) walk2.delete(key(3 + dx, H + 4 + dy))
-  const roam2 = Dog.roamCells(walk2, { W, H, pond, avoid })
+  const roam2 = Dog.roamCells(walk2, { W, H, pond, avoid, shade })
   const w = world({ roam: roam2, roamList: [...roam2].map(k => k.split(',').map(Number)), rand: rng(41) }), dogs = Dog.create(w)
   Object.assign(dogs[0], { x: 3.5, y: H + 4.5, path: [], act: 'idle', until: 0 })
   simulate(dogs, w, 180, ds => {
@@ -207,7 +212,7 @@ test('a person coming out on the lawn gets a dog sitting by them, wagging', () =
 test('someone bathing in the middle of the pond gets a dog sitting at the nearest bank', () => {
   // A 3×3 pond: the bather's own cell has water on all eight sides.
   const pond3 = new Set(); for (let x = 12; x <= 14; x++) for (let y = 8; y <= 10; y++) pond3.add(key(x, y))
-  const roam3 = Dog.roamCells(walk, { W, H, pond: pond3, avoid })
+  const roam3 = Dog.roamCells(walk, { W, H, pond: pond3, avoid, shade })
   const w = world({ roam: roam3, roamList: [...roam3].map(k => k.split(',').map(Number)), drink: Dog.drinkSpots(roam3, pond3, clear), agents: [{ id: 'b', x: 13.5, y: 9.5 }] })
   const dogs = Dog.create(w)
   let sat = null
