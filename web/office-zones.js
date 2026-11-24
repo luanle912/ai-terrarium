@@ -188,7 +188,7 @@ mixin(
           const dk = list[i].dept;
           let c = 0;
           for (let j = 0; j < list.length; j++) if (zs[j] === z && list[j].dept === dk) c++;
-          if (c > most) ((most = c), (best = dk));
+          if (c > most) (most = c), (best = dk);
         }
         out[z] = best;
       }
@@ -217,7 +217,7 @@ mixin(
       for (let k = 0; k < n; k++) {
         if (used[k] || V.deskZone[k] !== z) continue;
         const far = Math.abs(V.desks[k].gx - o.gx) + Math.abs(V.desks[k].gy - o.gy);
-        if (far < least) ((best = k), (least = far));
+        if (far < least) (best = k), (least = far);
       }
       return best;
     }
