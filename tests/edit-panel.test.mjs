@@ -600,7 +600,8 @@ test('g1: the fishing chair and the pavilion go by one name each in the card, th
     ja: ['釣り椅子', '一柱寺'],
     ko: ['낚시 의자', '일주사'],
     zh: ['钓鱼椅', '独柱寺'],
-    es: ['silla de pesca', 'pagoda'],
+    // (the card's 13 letters: "Silla pesca", said as the piece's name in the rules too)
+    es: ['silla pesca', 'pagoda'],
     th: ['เก้าอี้ตกปลา', 'เจดีย์'],
   }
   const CHAIR = ['rules.chair.water', 'build.place.fishing'],
