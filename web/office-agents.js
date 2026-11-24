@@ -493,7 +493,7 @@ mixin(
         // anywhere else (e.g. just in through the door) it starts inside.
         const f = a.from,
           from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
-        a.path = bfs(from, g.tile)
+        a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile))
           .map(p => [p[0] + 0.5, p[1] + 0.5])
           .concat([[g.pt[0], g.pt[1]]]);
         if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);

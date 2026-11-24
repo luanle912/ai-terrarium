@@ -233,8 +233,11 @@ export const startCell = (x, y) => navGrid().start(x, y);
 // stairs. Out on the lawn grass costs more than the garden path, so agents keep to the path unless it is a long way
 // round. The restroom block is floor like the office: walked from the pantry beside it, never stepped onto from the
 // lawn. The goal itself may be a cell nobody stands on. All of it is the grid's (BuildGrid.nav); the planner is
-// SkyLogic's.
-export function bfs(from, to) {
+// SkyLogic's. keepOff (FW3 B3): { bld, b }, a building the walk never steps onto (bld by the grid's cells, as the
+// shell's): a leaver out of a door walks on round it, never back in.
+export function bfs(from, to, keepOff = null) {
   const g = navGrid();
-  return SkyLogic.cheapestPath(from, to, (c, n) => g.canStep(c, n, to), g.cost);
+  if (!keepOff) return SkyLogic.cheapestPath(from, to, (c, n) => g.canStep(c, n, to), g.cost);
+  const { bld, b } = keepOff;
+  return SkyLogic.cheapestPath(from, to, (c, n) => g.canStep(c, n, to) && bld[g.idx(n[0], n[1])] !== b, g.cost);
 }

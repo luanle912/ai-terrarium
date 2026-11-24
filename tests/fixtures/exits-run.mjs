@@ -9,6 +9,7 @@ import vm from 'node:vm'
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
 import { town } from '../../tools/fixtures/town-layout.js'
+import { b3doc } from './fw3-docs.mjs'
 
 export const AT = 60
 const opts = JSON.parse(process.argv[2])
@@ -21,6 +22,7 @@ function docOf(name) {
   if (!name || name === 'default') return null
   if (name === 'blank-s') return D().blank('s')
   if (name === 'town-m') return town('m')
+  if (name === 'b3') return b3doc()
   throw new Error('no document ' + name)
 }
 // in by the door (no arrival scene), at work for good, leaving by the door when they go
@@ -97,6 +99,26 @@ const CASES = {
       out.fallers = (o.fallers || []).map(f => ({ sx: f.sx, sy: f.sy }))
       out.col = PG()(a.exitAt.pt[0], a.exitAt.pt[1], 0)
     }
+  },
+  // FW3 B3: someone standing just inside a door leaves by a fate on the lawn (opts.fate) or none (the door): the walk
+  // as the frame works it out (goalFor, then updateAgent's path), with the scene's buildings by cell
+  via(o) {
+    prep(o)
+    o.forceFate = opts.fate || 'exit'
+    const a = busy(o.addAgent({ deptKey: 'p1' }))
+    Object.assign(a, { x: opts.at[0], y: opts.at[1], path: [], goalKey: null, from: null, arrive: null })
+    o.leave(a)
+    o.updateAgent(a, 0)
+    const B = SL().built(), g = B.grid
+    out.exitAt = a.exitAt
+    out.fate = a.fate
+    out.goal = a.goalKey
+    out.path = a.path.map(p => [p[0], p[1]])
+    out.doors = B.shell.doors.map(d => ({ inner: d.inner, outer: d.outer, bld: d.bld }))
+    out.bld = out.path.map(p => {
+      const i = g.idx(Math.floor(p[0]), Math.floor(p[1]))
+      return i >= 0 ? B.shell.bld[i] : -1
+    })
   },
   // an island of the world view keeps the door they came in by (GĐ5 Q7)
   hub() {

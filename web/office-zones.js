@@ -43,6 +43,7 @@ import { SEA } from './office-draw-arrive.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { SceneKeys, deskIdsOf } from './office-rebuilt.js';
 import { deskX, deskY } from './desk-at.js';
+import { bfs } from './office-util.js';
 
 // What a scene built elsewhere (no Built: a test's copy, a file) lacks, made once from what it kept.
 function foreignOf(L, P) {
@@ -128,6 +129,31 @@ mixin(
         e = i >= 0 ? V.exits[i] : -1;
       if (e < 0) return V.dock;
       return V.ways[2 * e + (V.bld[i] === V.doorBld[e] ? 0 : 1)];
+    }
+    // FW3 B3: the door a leaver on their way to a fate's spot walks out of first, { tile, b }: its outer cell and its
+    // building, when their exitAt is that door's inner cell (they stood on its building's floor) and the spot is off
+    // that building; else null (no door: the dock; on the hub; a spot inside, on the way to the door). Nothing
+    // allocated: the way out's own object (view().ways) and a number.
+    fateVia(a) {
+      const e = a.exitAt,
+        f = a.fateGoal;
+      if (this.hubIsland || !e || !f || !(e.door >= 0)) return null;
+      const V = view(),
+        inner = V.ways[2 * e.door],
+        out = V.ways[2 * e.door + 1];
+      if (!inner || inner.tile[0] !== e.tile[0] || inner.tile[1] !== e.tile[1]) return null;
+      const b = V.doorBld[e.door],
+        i = V.nav.idx(f.tile[0], f.tile[1]);
+      if (b < 0 || (i >= 0 && V.bld[i] === b)) return null;
+      return out;
+    }
+    // The walk for goal g of a leaver (fateVia): out to the door's outer cell, then on to the spot never stepping back
+    // onto the building (that leg none: straight on from the door). Cells, as bfs gives them.
+    viaPath(from, g) {
+      const V = view(),
+        v = g.via.tile,
+        rest = bfs(v, g.tile, { bld: V.bld, b: V.doorBld[g.via.door] });
+      return bfs(from, v).concat(rest.length || (v[0] === g.tile[0] && v[1] === g.tile[1]) ? rest : bfs(v, g.tile));
     }
     colOwners() {
       const V = view(),

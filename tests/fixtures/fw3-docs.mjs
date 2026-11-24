@@ -1,0 +1,23 @@
+// The island of QA's B3 and B4 (.superpowers/sdd/2026-11-24-island-builder-gd5-plan/qa-report.md): the blank medium
+// island, one flat floor [0, 23) x [-5, 17), walls on its north and west edges only (east and south open), wooden doors
+// on the north wall at x = 1, 3, 5, and one desk (desks: how many, in a row from (10, 4)).
+import { loadWeb } from '../web.mjs'
+
+export const DOORS = [1, 3, 5]
+export function b3doc(desks = 1) {
+  const { LayoutDefault } = loadWeb('layout-default')
+  const doc = LayoutDefault.blank('m')
+  const W = (e, n, more = {}) => ({ e, n, k: 'wall', st: 'white', ...more })
+  for (let y = -5; y <= 16; y++) doc.floors.push({ x: 0, y, n: 23, st: 'wood-light', lv: 0 })
+  // the north wall, a door at each of DOORS
+  let x = 0
+  for (const d of DOORS) {
+    if (d > x) doc.walls.push(W(x + ',-5,n', d - x))
+    doc.walls.push(W(d + ',-5,n', 1, { open: 'door' }))
+    doc.items.push({ id: 'door.' + d, d: 'door.plain', at: d + ',-5,n' })
+    x = d + 1
+  }
+  doc.walls.push(W(x + ',-5,n', 23 - x), W('0,-5,w', 22))
+  for (let i = 0; i < desks; i++) doc.items.push({ id: 'desk.' + i, d: 'desk', x: 10 + 3 * i, y: 4 })
+  return doc
+}

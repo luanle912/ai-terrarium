@@ -52,7 +52,8 @@ mixin(
   class {
     goalFor(a) {
       if (a.leaving) {
-        if (a.fateGoal) return { key: 'fate', ...a.fateGoal };
+        // (out of the door they leave by first, when they stand in its building and the spot is not: FW3 B3)
+        if (a.fateGoal) return { key: 'fate', ...a.fateGoal, via: this.fateVia(a) };
         // out by the door nearest to them, or the dock (a.exitAt, set as they left: web/office-zones.js exitFor)
         const e = a.exitAt || (a.exitAt = this.exitFor(a));
         return { key: 'exit', tile: e.tile, pt: e.pt };
