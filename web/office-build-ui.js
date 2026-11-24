@@ -72,6 +72,7 @@ mixin(
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }
     buildResize() {
+      this.hdrMeasureDue = true; // (the header's chips row too, building or not: FW4 fix M6)
       if (!this.building) return;
       this.buildMeasureDue = true;
       if (EditPanel.rescale(this, this.viewW())) this.buildUi(true);
@@ -87,8 +88,9 @@ mixin(
     buildFocusIn() {
       const st = this.stageEl;
       if (!this.building) return void (this.buildFocusDue = false);
-      if (st && st.querySelector && EditPanel.focusIn(st.querySelector('[data-section="panel"]')))
-        this.buildFocusDue = false;
+      const panel = st && st.querySelector ? st.querySelector('[data-section="panel"]') : null;
+      // (after a fold by keyboard, the fold button that replaced the one pressed: M5)
+      if (EditPanel.focusIn(panel, this.buildFocusTo)) this.buildFocusDue = this.buildFocusTo = false;
     }
     // The relative luminance (0..1) of the island's bake at scene point (x, y), NaN when unknown: the keyboard cursor's
     // ink follows it (web/edit-overlay.js, B14). One pixel read, only when the cursor moves or the light changes.
@@ -97,12 +99,22 @@ mixin(
         img = ic && ic.img,
         k = (ic && ic.k) || 1;
       if (!img || !img.getContext) return NaN;
+      // (kept per bake, by pixel: an arrow held reads each cell's pixel once, FW4 fix N2)
+      const px = Math.floor(x * k),
+        py = Math.floor(y * k),
+        at = py * 65536 + px;
+      let c = this.lumCache;
+      if (!c || c.img !== img) c = this.lumCache = { img, m: new Map() };
+      if (c.m.has(at)) return c.m.get(at);
+      let v = NaN;
       try {
-        const d = img.getContext('2d').getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
-        return d && d[3] ? EditOverlay.luminance(d[0], d[1], d[2]) : NaN;
+        const d = img.getContext('2d').getImageData(px, py, 1, 1).data;
+        v = d && d[3] ? EditOverlay.luminance(d[0], d[1], d[2]) : NaN;
       } catch (e) {
-        return NaN;
+        v = NaN;
       }
+      c.m.set(at, v);
+      return v;
     }
     // the viewport's CSS width (the panel's scale steps by it)
     viewW() {
@@ -118,12 +130,15 @@ mixin(
       const doc = typeof document !== 'undefined' ? document : null;
       // (the button clicked, which a click leaves unfocused; else the focus at the key; else the "?" button: B13)
       if (on && !this.buildKeys) this.buildKeysFrom = EditPanel.keysFrom(doc, this.stageEl, opener);
-      const from = !on && this.buildKeys ? this.buildKeysFrom : null;
+      const shut = !on && this.buildKeys,
+        from = shut ? this.buildKeysFrom : null;
       this.buildKeys = !!on;
       this.buildUi(true);
-      if (on) return;
+      if (!shut) return;
       this.buildKeysFrom = null;
-      if (from && from !== (doc && doc.body) && from.focus && from.isConnected !== false) from.focus(KEEP);
+      // (its opener gone, or none: a panel control, never the body: FW4 fix M4)
+      const to = EditPanel.focusBack(doc, this.stageEl, from);
+      if (to && to.focus) to.focus(KEEP);
     }
   },
 );

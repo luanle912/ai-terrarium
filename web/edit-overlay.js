@@ -248,7 +248,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     g.fill();
     g.globalAlpha = 1;
     g.strokeStyle = ink;
-    g.lineWidth = 2;
+    g.lineWidth = 2; // (2 scene px: 2 CSS px at the home view, thinner zoomed out, thicker zoomed in; review N4)
     g.stroke();
   }
   const kcurHide = () => kc && (kc.style.display = 'none');

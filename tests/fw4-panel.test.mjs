@@ -125,7 +125,7 @@ test('R3b: A−/A+ in the head, three steps, kept per viewer; a storage that thr
     assert.equal(host.buildMeasureDue, true, 'the new width measured after the render')
     host.buildUiKey = null
     const h2 = one(EditPanel.panel(host), 'data-panel', 'head')
-    assert.equal(one(h2, 'data-action', 'ui-bigger').props.disabled, true, 'auto+1 the last')
+    assert.equal(one(h2, 'data-action', 'ui-bigger').props['aria-disabled'], true, 'auto+1 the last (fix N1)')
     one(h2, 'data-action', 'ui-smaller').props.onClick()
     one(h2, 'data-action', 'ui-smaller').props.onClick()
     assert.equal(host.buildScalePick, -1)
@@ -417,14 +417,12 @@ test('B17: the wide header never wraps; the season’s label shrinks, the counts
   const chips = row.kids.filter(k => k && k.props && k.props.className === 'chip')
   assert.equal(chips.length, 3, 'the season and the two counts')
   assert.equal(row.props.className, 'hdr-chips')
-  assert.equal(row.props.style.containerType, 'inline-size')
-  // the season's label gives way (down to its dot); under 900 px of row the counts' labels go
+  assert.equal(row.props['data-compact'], '0', 'nothing measured yet: in full (fix M6: by measured overflow)')
+  // the season's label gives way (down to its dot); a row that still overflows: the counts' labels go
   assert.equal(chips[0].props.style.flex, '0 1 auto')
   assert.ok(chips[0].props.style.minWidth > 20, 'its dot kept')
   for (const c of chips.slice(1)) assert.equal(c.props.style.flex, '0 0 auto', 'a count never cut')
   assert.equal(chips[0].kids.find(k => k.props && k.props['data-chip-label'])?.props['data-chip-label'], 'season')
-  assert.match(read('web/styles.css'),
-    /@container \(max-width: 900px\) \{\s*\.hdr-chips \[data-chip-label='count'\] \{\s*display: none;/)
   for (const c of chips) {
     const label = c.kids.find(k => k.props && k.props['data-chip-label'] !== undefined)
     assert.ok(label, 'its label marked')
@@ -457,4 +455,203 @@ test('wisps: drawFront draws the near bank and the wisps over the island outside
     globalThis.document = was
   }
   assert.match(read('web/office-draw.js'), /build: !!this\.building/)
+})
+
+// ======== FW4 fix round 1 (fw4-review.md) ========
+// a tiny DOM with attributes: el(tag, attrs, kids); a selector's last compound (tag and [k] / [k="v"]) is matched
+function dom() {
+  const doc = { activeElement: null }
+  const compound = s => {
+    const tag = /^[a-z]+/i.exec(s)?.[0] || null, attrs = [...s.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)].map(m => [m[1], m[2]])
+    return { tag, attrs }
+  }
+  const el = (tag, attrs = {}, kids = []) => {
+    const e = { tag, attrs, kids, isConnected: true, ownerDocument: doc, focused: 0,
+      focus() { e.focused++; doc.activeElement = e },
+      contains: n => n === e || e.kids.some(k => k.contains(n)),
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
+      querySelectorAll(sel) {
+        const out = [], walk = n => n.kids.forEach(k => { if (k.matches(sel)) out.push(k); walk(k) })
+        walk(this)
+        return out
+      },
+      matches: sel => sel.split(',').some(s => {
+        const c = compound(s.trim().split(' ').pop())
+        return (!c.tag || c.tag === e.tag) && c.attrs.every(([k, v]) => k in e.attrs && (v === undefined || e.attrs[k] === v))
+      }) }
+    return e
+  }
+  doc.body = el('body')
+  return { doc, el }
+}
+
+test('fix 1 (concern 2): entering Build focuses the active tool’s button (Select by default), not Pan', () => {
+  const { el } = dom()
+  const pan = el('button', { 'data-tool': 'pan', 'aria-pressed': 'false' })
+  const sel = el('button', { 'data-tool': 'select', 'aria-pressed': 'true' })
+  const panel = el('div', { 'data-section': 'panel' }, [el('button', { 'data-action': 'keys' }), pan, sel])
+  assert.equal(EditPanel.focusIn(panel), true)
+  assert.equal(sel.focused, 1)
+  assert.equal(pan.focused, 0)
+})
+
+test('fix M2: the View, Animals and Island parts sit in one row while shut; one opened takes the whole width', () => {
+  const host = hostOf()
+  const p = EditPanel.panel(host)
+  const row = one(p, 'data-parts', 'row')
+  assert.equal(row.props.style.display, 'flex')
+  assert.equal(row.props.style.flexWrap, 'wrap')
+  const parts = nodes(row, q => ['view', 'animals', 'island'].includes(q['data-panel']))
+  assert.equal(parts.length, 3)
+  for (const d of parts) assert.equal(d.props.style.flex, '1 1 auto')
+  assert.match(read('web/styles.css'), /\[data-parts\] > details\[open\] \{\s*flex-basis: 100%;/)
+})
+
+test('fix M3: A−/A+ are named apart from fold/unfold in every table', () => {
+  for (const l of I18n.CODES) {
+    I18n.setLang(l, { persist: false })
+    const ui = [I18n.tr('build.ui.smaller'), I18n.tr('build.ui.bigger')]
+    const fold = [I18n.tr('build.panel.fold'), I18n.tr('build.panel.unfold')]
+    for (const u of ui) assert.ok(!fold.includes(u), `${l}: "${u}" is also fold/unfold`)
+    assert.notEqual(ui[0], ui[1], l)
+  }
+  I18n.setLang('en', { persist: false })
+})
+
+test('fix M4: "?" shut with its opener gone, or opened from the strip with nothing focused: focus to a panel control', () => {
+  const { doc, el } = dom()
+  const keys = el('button', { 'data-action': 'keys' }), sel = el('button', { 'data-tool': 'select', 'aria-pressed': 'true' })
+  const panel = el('div', { 'data-section': 'panel' }, [keys, sel])
+  const stage = el('div', { 'data-build-stage': '' }, [panel])
+  const gone = el('button'); gone.isConnected = false
+  assert.equal(EditPanel.focusBack(doc, stage, gone), keys, 'opener gone: the "?" button')
+  assert.equal(EditPanel.focusBack(doc, stage, doc.body), keys, 'the body is no place')
+  assert.equal(EditPanel.focusBack(doc, stage, null), keys)
+  const live = el('button')
+  assert.equal(EditPanel.focusBack(doc, stage, live), live, 'the opener still there')
+  // folded: the strip has no "?" button: its first button (Unfold)
+  const unfold = el('button', { 'data-action': 'panel-fold' })
+  const strip = el('div', { 'data-section': 'panel' }, [unfold, el('button', { 'data-action': 'undo' })])
+  const stage2 = el('div', { 'data-build-stage': '' }, [strip])
+  assert.equal(EditPanel.focusBack(doc, stage2, null), unfold)
+  // no panel at all: the stage itself
+  const bare = el('div', { 'data-build-stage': '' })
+  assert.equal(EditPanel.focusBack(doc, bare, null), bare)
+  assert.match(read('web/office-build-ui.js'), /EditPanel\.focusBack\(/)
+})
+
+test('fix M5: folding or unfolding by keyboard puts the focus on the new fold button; by mouse it stays where it was', () => {
+  const host = hostOf()
+  const fold = one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'panel-fold')
+  fold.props.onClick({ detail: 0 })
+  assert.equal(host.buildPanelMin, true)
+  assert.equal(host.buildFocusTo, '[data-action="panel-fold"]', 'a keyboard press (detail 0)')
+  assert.equal(host.buildFocusDue, true)
+  host.buildFocusDue = false
+  host.buildFocusTo = null
+  host.buildUiKey = null
+  const unfold = one(EditPanel.panel(host), 'data-action', 'panel-fold')
+  unfold.props.onClick({ detail: 1 })
+  assert.equal(host.buildPanelMin, false)
+  assert.equal(host.buildFocusDue, false, 'a mouse click: no focus moved')
+  // the page focuses what it was asked
+  const { el } = dom()
+  const f = el('button', { 'data-action': 'panel-fold' })
+  const panel = el('div', { 'data-section': 'panel' }, [el('button', { 'data-tool': 'select', 'aria-pressed': 'true' }), f])
+  assert.equal(EditPanel.focusIn(panel, '[data-action="panel-fold"]'), true)
+  assert.equal(f.focused, 1)
+  assert.match(read('web/office-build-ui.js'), /EditPanel\.focusIn\([^)]*buildFocusTo/)
+})
+
+test('fix N1: A−/A+ at their end are aria-disabled, never disabled (the focus stays on them), and do nothing', () => {
+  const host = hostOf()
+  host.viewW = () => 1920
+  host.buildScalePick = 1
+  EditPanel.rescale(host, 1920)
+  const plus = one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'ui-bigger')
+  assert.ok(!plus.props.disabled)
+  assert.equal(plus.props['aria-disabled'], true)
+  plus.props.onClick()
+  assert.equal(host.buildScalePick, 1)
+  assert.equal(host.renders, 0)
+})
+
+test('fix M7: on a touch screen A− never takes the panel under scale 1 (its targets stay 44 px)', () => {
+  const host = hostOf()
+  host.anyCoarseMq = { matches: true }
+  host.viewW = () => 1440
+  host.buildScalePick = -1
+  EditPanel.rescale(host, 1440)
+  assert.equal(host.buildScale, 1, 'a stored A− on a tablet: 1')
+  host.buildScalePick = 0
+  EditPanel.rescale(host, 1440)
+  const minus = one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'ui-smaller')
+  assert.equal(minus.props['aria-disabled'], true, 'nothing under 1 to go to')
+  minus.props.onClick()
+  assert.equal(host.buildScalePick, 0)
+  // a big touch screen: A− from 1.3 to 1.15 is fine
+  host.viewW = () => 1920
+  EditPanel.rescale(host, 1920)
+  host.buildUiKey = null
+  one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'ui-smaller').props.onClick()
+  assert.equal(host.buildScale, 1.15)
+})
+
+test('fix M6: the header’s counts collapse by measured overflow (any language, world mode), and come back when room returns', () => {
+  const { HeaderFit } = loadWeb('office-render-header')
+  let f = HeaderFit.next(null, 'k1', 1000, 1000)
+  assert.equal(f.level, 0)
+  assert.equal(f.key, 'k1')
+  assert.equal(HeaderFit.next(null, 'k0', 1040, 992).level, 1, 'the first measure of a full row that overflows')
+  const g = HeaderFit.next(f, 'k1', 1040, 992)
+  assert.equal(g.level, 1, 'overflowing: the counts as squares and numbers')
+  assert.equal(g.need, 1040)
+  assert.equal(HeaderFit.next(g, 'k1', 600, 992), g, 'still short of 1040: the same')
+  assert.equal(HeaderFit.next(g, 'k1', 600, 1040), g, 'just the room it needed: kept (its digits move it a little)')
+  const back = HeaderFit.next(g, 'k1', 600, 1040 + HeaderFit.SLACK)
+  assert.equal(back.level, 0, 'room again')
+  const other = HeaderFit.next(g, 'k2', 600, 992)
+  assert.equal(other.level, 0, 'new content: measured again in full')
+  assert.equal(other.again, true)
+  // the row carries the level; no container query left
+  const { ClaudeOffice } = loadWeb('office')
+  const self = { worldChip: () => null, serverVersion: '2.6.0', openSeasonSettings() {}, setState() {}, hdrFit: g }
+  const [hdr] = ClaudeOffice.prototype.renderHeader.call(self, {
+    deptList: [], hdrCtl: {}, isLive: true, isSim: false, ls: 'ok', narrow: false, paused: false,
+    seasonInfo: { accent: '#46a758', label: 'Winter · Christmas' }, srcColor: '#46a758', srcLabel: 'LIVE',
+    summary: [{ color: '#3e8ed0', label: 'Typing', n: 3 }],
+  })
+  assert.equal(hdr.kids[1].props['data-compact'], '1')
+  const css = read('web/styles.css')
+  assert.match(css, /\.hdr-chips\[data-compact='1'\] \[data-chip-label='count'\] \{\s*display: none;/)
+  assert.doesNotMatch(css, /@container/)
+  const office = read('web/office.js')
+  assert.match(office.slice(office.indexOf('new ResizeObserver'), office.indexOf('this.ro.observe')), /buildResize\(\)/)
+  assert.match(read('web/office-build-ui.js'), /buildResize\(\) \{\s*this\.hdrMeasureDue = true;/)
+  assert.match(office, /componentDidUpdate[\s\S]*?hdrMeasureDue[\s\S]*?hdrMeasure\(\)/)
+})
+
+test('fix N2: the cursor’s luminance is read once a cell per bake (holding an arrow reads no pixel twice)', () => {
+  const { ClaudeOffice } = loadWeb('office')
+  loadWeb('office-build-ui')
+  let reads = 0
+  const bake = () => ({ getContext: () => ({ getImageData: () => (reads++, { data: [200, 180, 140, 255] }) }) })
+  const self = { islandCache: { img: bake(), k: 2 } }
+  const lum = (x, y) => ClaudeOffice.prototype.buildLumAt.call(self, x, y)
+  const a = lum(100, 50)
+  assert.ok(a > 0.18)
+  assert.equal(lum(100, 50), a)
+  assert.equal(lum(100.4, 50.2), a, 'the same pixel')
+  assert.equal(reads, 1)
+  lum(140, 50)
+  assert.equal(reads, 2, 'another cell: one read')
+  self.islandCache = { img: bake(), k: 2 }
+  lum(100, 50)
+  assert.equal(reads, 3, 'a new bake: read again')
+})
+
+test('fix M6: the header is measured again once the web fonts land (their widths are not the fallback’s)', () => {
+  assert.match(read('web/office.js'), /componentDidMount\(\) \{[\s\S]{0,80}this\.hdrWatch\(\)/)
+  const office = read('web/office-render-header.js')
+  assert.match(office, /document\.fonts[\s\S]{0,200}?loadingdone[\s\S]{0,120}?hdrMeasureDue = true/)
 })

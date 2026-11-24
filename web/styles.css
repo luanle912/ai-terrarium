@@ -75,12 +75,10 @@ button {
     --bubble-w: 150px;
   }
 }
-/* the header's chips (web/office-render-header.js, GĐ5 FW4 B17): a row under 900 px shows each count as its square
-   and number (the label in the chip's title), so the header stays one row at 1180 px */
-@container (max-width: 900px) {
-  .hdr-chips [data-chip-label='count'] {
-    display: none;
-  }
+/* the header's chips (web/office-render-header.js, GĐ5 FW4 B17, fix M6): a row that overflows (measured on a resize
+   or a change of what it says) shows each count as its square and number, the label in the chip's title */
+.hdr-chips[data-compact='1'] [data-chip-label='count'] {
+  display: none;
 }
 .chip {
   display: flex;
@@ -253,6 +251,10 @@ button {
 [data-section='panel'] summary {
   min-height: 32px;
   line-height: 32px;
+}
+/* the folded parts (View, Animals, Island) side by side while shut; an opened one takes the row (FW4 fix M2) */
+[data-parts] > details[open] {
+  flex-basis: 100%;
 }
 /* The builder's panel on any touch screen, a touch laptop's too (GĐ4a Q10, GĐ5 Q14; web/edit-panel.js): every
    button a finger's size, 44 px (FW4). (Select many and the finger's gestures follow (pointer: coarse): office.js

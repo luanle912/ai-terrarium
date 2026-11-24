@@ -68,14 +68,28 @@ function noFocus(e) {
   if (t.closest && t.closest(NO_FOCUS)) e.preventDefault();
 }
 
-// B13 (GĐ5 FW4): entering Build hands the focus to the panel's first tool button (folded: the strip's first button);
-// whether there was one to take it (none yet: asked again after the next render)
+// B13 (GĐ5 FW4): entering Build hands the focus to the panel's active tool (Select by default; FW4 fix round 1),
+// else its first tool, else (folded) the strip's first button; or to `prefer` when it is there (the fold button after
+// a fold by keyboard, M5). Whether there was one to take it (none yet: asked again after the next render)
 const FOCUS = { preventScroll: true };
-function focusIn(panel) {
-  const b = panel && panel.querySelector ? panel.querySelector('[data-tool]') || panel.querySelector('button') : null;
+const ACTIVE_TOOL = '[data-tool][aria-pressed="true"]';
+function focusIn(panel, prefer = null) {
+  const q = sel => (sel && panel && panel.querySelector ? panel.querySelector(sel) : null);
+  const b = q(prefer) || q(ACTIVE_TOOL) || q('[data-tool]') || q('button');
   if (!b || !b.focus) return false;
   b.focus(FOCUS);
   return true;
+}
+// Where the shortcuts dialog hands the focus as it shuts (FW4 fix M4): its opener while it is still on the page (and
+// not the body), else the panel's "?" button, else (folded) the strip's first button, else the stage itself
+function focusBack(doc, stage, from) {
+  if (from && from !== (doc && doc.body) && from.isConnected !== false) return from;
+  const panel = stage && stage.querySelector ? stage.querySelector('[data-section="panel"]') : null,
+    b =
+      panel && panel.querySelector
+        ? panel.querySelector('[data-action="keys"]') || panel.querySelector('button')
+        : null;
+  return b || stage || null;
 }
 // Where the shortcuts dialog hands the focus back as it shuts: the button that opened it (a click on "?" takes no
 // focus, noFocus), else what had the focus at the "?" key, else (the page's body) the panel's "?" button.
@@ -95,8 +109,14 @@ function restore(host) {
   }
   host.buildPanelMin = min;
 }
-function fold(host) {
+// (by keyboard, a click of detail 0, the focus goes to the fold button that replaces this one: FW4 fix M5; by mouse it
+// stays where it was, as noFocus keeps it)
+function fold(host, e = null) {
   host.buildPanelMin = !host.buildPanelMin;
+  if (e && e.detail === 0) {
+    host.buildFocusTo = '[data-action="panel-fold"]';
+    host.buildFocusDue = true;
+  }
   try {
     if (host.buildPanelMin) localStorage.setItem(STORE, 'min');
     else localStorage.removeItem(STORE);
@@ -127,6 +147,9 @@ function scaleOf(vw, pick = 0) {
   return s <= 1 ? s : Math.max(1, Math.min(s, Math.floor(((CAP * vw) / WIDTH) * 1000) / 1000));
 }
 const scaleNow = host => host.buildScale || 1;
+// the lowest A− step: on any touch screen none that takes the panel under 1 (its 44 px targets, FW4 fix M7)
+const minPick = (host, vw) => (anyCoarse(host) && scaleOf(vw, -1) < 1 ? 0 : -1);
+const viewOf = host => (host.viewW ? host.viewW() : 0);
 function scaleRead(host) {
   let pick = 0;
   try {
@@ -138,15 +161,16 @@ function scaleRead(host) {
 }
 // The scale for a viewport vw px wide: whether it changed
 function rescale(host, vw) {
-  const s = scaleOf(vw, host.buildScalePick || 0);
+  const s = scaleOf(vw, Math.max(minPick(host, vw), host.buildScalePick || 0));
   if (s === host.buildScale) return false;
   host.buildScale = s;
   return true;
 }
 // A−/A+: the choice kept (a storage that throws: for this visit), the scale again, the panel measured once rendered
 function resize(host, step) {
-  const pick = Math.max(-1, Math.min(1, (host.buildScalePick || 0) + step));
-  if (pick === (host.buildScalePick || 0)) return;
+  const was = Math.max(minPick(host, viewOf(host)), host.buildScalePick || 0),
+    pick = Math.max(minPick(host, viewOf(host)), Math.min(1, was + step));
+  if (pick === was) return;
   host.buildScalePick = pick;
   try {
     if (pick) localStorage.setItem(SCALE_STORE, String(pick));
@@ -154,7 +178,7 @@ function resize(host, step) {
   } catch (e) {
     // (private window, storage off)
   }
-  rescale(host, host.viewW ? host.viewW() : 0);
+  rescale(host, viewOf(host));
   host.buildMeasureDue = true;
   host.buildUi(true);
 }
@@ -196,13 +220,20 @@ const RED = '#ff8b8f',
   ORANGE = '#f5a524',
   GOLD = '#ffd166';
 
-const btn = (label, onClick, { accent = false, off = false, title, active = false, act, big = false } = {}) =>
+// (soft: off by aria-disabled and a click that does nothing, never disabled, so the focus stays on it: FW4 fix N1)
+const NOOP = () => {};
+const btn = (
+  label,
+  onClick,
+  { accent = false, off = false, title, active = false, act, big = false, soft = false } = {},
+) =>
   h(
     'button',
     {
       'data-action': act,
       className: 'btn' + (accent ? ' btn-accent' : '') + (active ? ' btn-active' : ''),
-      disabled: off,
+      disabled: off && !soft,
+      'aria-disabled': soft && off ? true : undefined,
       title,
       'aria-label': title || undefined,
       style: {
@@ -211,7 +242,7 @@ const btn = (label, onClick, { accent = false, off = false, title, active = fals
         opacity: off && !active ? 0.5 : 1,
         cursor: off ? 'default' : 'pointer',
       },
-      onClick,
+      onClick: soft && off ? NOOP : onClick,
     },
     label,
   );
@@ -304,15 +335,17 @@ function head(host, s, busy, blocked, open) {
       btn('A−', () => resize(host, -1), {
         act: 'ui-smaller',
         title: tr('build.ui.smaller'),
-        off: (host.buildScalePick || 0) <= -1,
+        off: (host.buildScalePick || 0) <= minPick(host, viewOf(host)),
+        soft: true,
       }),
       btn('A+', () => resize(host, 1), {
         act: 'ui-bigger',
         title: tr('build.ui.bigger'),
         off: (host.buildScalePick || 0) >= 1,
+        soft: true,
       }),
       btn('?', e => host.buildKeysShow(true, (e && e.currentTarget) || null), { act: 'keys', title: tr('build.keys') }),
-      btn('»', () => fold(host), { act: 'panel-fold', title: tr('build.panel.fold') }),
+      btn('»', e => fold(host, e), { act: 'panel-fold', title: tr('build.panel.fold') }),
     ),
     h(
       'div',
@@ -378,7 +411,7 @@ function main(host, s) {
 const part = (key, title, ...body) =>
   h(
     'details',
-    { 'data-panel': key, style: { borderTop: '1px solid var(--border)', paddingTop: 4 } },
+    { 'data-panel': key, style: { borderTop: '1px solid var(--border)', paddingTop: 4, flex: '1 1 auto' } },
     h('summary', { style: { cursor: 'pointer', fontSize: 11, color: GOLD, userSelect: 'none' } }, title),
     h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6 } }, ...body),
   );
@@ -521,7 +554,7 @@ function strip(host, s, busy, blocked) {
       label,
     );
   return [
-    icon('«', tr('build.panel.unfold'), () => fold(host), 'panel-fold'),
+    icon('«', tr('build.panel.unfold'), e => fold(host, e), 'panel-fold'),
     icon('↶', tr('build.undo'), () => host.buildDo({ type: 'undo' }), 'undo', { off: busy || !s.past.length }),
     icon('↷', tr('build.redo'), () => host.buildDo({ type: 'redo' }), 'redo', { off: busy || !s.future.length }),
     icon('✓', tr('build.done'), () => host.leaveBuild('done'), 'done', { accent: true, off: busy || blocked }),
@@ -572,9 +605,15 @@ function panel(host) {
             ),
             status(host, s, open),
             main(host, s),
-            view(host, s),
-            part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
-            island(host, s, busy),
+            // the three folded parts in one row while shut (an opened one takes the whole width, styles.css), so a
+            // short screen keeps the middle's room (FW4 fix M2: 1024 x 768 on touch, 44 px headings)
+            h(
+              'div',
+              { 'data-parts': 'row', style: { display: 'flex', flexWrap: 'wrap', columnGap: 8 } },
+              view(host, s),
+              part('animals', tr('build.critters'), EditProps.animalsPanel(host)),
+              island(host, s, busy),
+            ),
           ),
         ]),
   );
@@ -584,6 +623,6 @@ function panel(host) {
 
 export const EditPanel = {
   ...{ panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus },
-  ...{ scaleOf, scaleRead, rescale, measure, focusIn, keysFrom },
+  ...{ scaleOf, scaleRead, rescale, measure, focusIn, focusBack, keysFrom },
   ...{ WIDTH, STRIP, MAIN_MIN, STEPS },
 };
