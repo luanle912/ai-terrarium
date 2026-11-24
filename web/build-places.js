@@ -106,7 +106,7 @@ function make({ W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade = new Set(), 
     drink: DogLogic.drinkSpots(DOG_ROAM, new Set([...WATER].filter(k => !STONES.has(k) && !BATHS.has(k))), DOG_CLEAR),
     // (no bench, no rest corner: null, DogLogic's w.rest)
     rest: REST.bench
-      ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, FISH_PT ? [FISH_PT] : [])
+      ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, FISH_PT ? [FISH_PT] : [], REST.bench.f)
       : null,
   };
   // The polar bears' igloo (its item; none: no bears), right up against the mountain's foot. They walk where a dog

@@ -124,8 +124,10 @@ function denCells(roam, tree, clear = new Set()) {
 // The quiet cell right beside a seat (the bench at the rest corner) where a dog lies while someone sits there: off the
 // paths, on the viewer's side first so the seat and the person never hide it, and never in the screen column (x − y
 // within a tile) right behind where someone else stands (`people`, [x, y] points, e.g. the angler). Null when there is
-// none.
-function besideCell(roam, at, clear = new Set(), people = []) {
+// none. f: a flipped bench (long along y, GĐ5 Q15): the tie between two cells as near the viewer is broken along y,
+// the mirror of along x.
+function besideCell(roam, at, clear = new Set(), people = [], f = 0) {
+  const a = f ? 1 : 0;
   const out = [];
   for (const [dx, dy] of N8) {
     const c = [at[0] + dx, at[1] + dy],
@@ -135,7 +137,7 @@ function besideCell(roam, at, clear = new Set(), people = []) {
     if (people.some(([x, y]) => Math.abs(x - y - (cx - cy)) < 1 && x + y > cx + cy)) continue;
     out.push(c);
   }
-  return out.sort((p, q) => q[0] + q[1] - (p[0] + p[1]) || Math.abs(p[0] - at[0]) - Math.abs(q[0] - at[0]))[0] || null;
+  return out.sort((p, q) => q[0] + q[1] - (p[0] + p[1]) || Math.abs(p[a] - at[a]) - Math.abs(q[a] - at[a]))[0] || null;
 }
 
 // Math.hypot(x, y) to the bit, as V8 works it out (the larger one scaled to 1, the root of the sum of squares, scaled

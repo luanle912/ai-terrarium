@@ -391,3 +391,16 @@ test('a flipped piece is picked where its mirror image is drawn, not where it st
   assert.notEqual(EditPick.pickItem(B, view, ...at(32.5, -6 + 0.5)), id)
   S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
 })
+
+// Round 1: the dog lying beside the bench's sitter: a flipped bench's cell is the mirror of the unflipped one's (on an
+// open lawn: x and y swapped round the bench)
+test('the dog beside a flipped bench lies on the mirror of the unflipped bench\'s cell', () => {
+  const { DogPlaces } = loadWeb('dog-places')
+  const roam = new Set()
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) roam.add(x + ',' + y)
+  // (the corner cell in front taken: two cells as near the viewer are left, one either side)
+  roam.delete('5,5')
+  const at = [4, 4], a = DogPlaces.besideCell(roam, at), b = DogPlaces.besideCell(roam, at, new Set(), [], 1)
+  assert.deepEqual(a, [4, 5])
+  assert.deepEqual(b, [at[0] + a[1] - at[1], at[1] + a[0] - at[0]])
+})
