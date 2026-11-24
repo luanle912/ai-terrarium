@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"Pan",
 "build.panel":"Build the island",
 "build.panel.fold":"Fold the panel",
+"build.ui.smaller":"Smaller panel",
+"build.ui.bigger":"Larger panel",
 "build.panel.unfold":"Open the panel",
 "build.part.view":"View",
 "build.part.island":"Island",

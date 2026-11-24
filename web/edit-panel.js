@@ -85,6 +85,7 @@ function fold(host) {
   } catch (e) {
     // (private window, storage off: folded for this visit only)
   }
+  host.buildMeasureDue = true;
   host.buildUi(true);
 }
 // A touch screen (GĐ4a Q10, (pointer: coarse): office.js coarseMq): the tools' names under their icons, Select many.
@@ -94,7 +95,72 @@ const isCoarse = host => !!(host.coarseMq && host.coarseMq.matches);
 const anyCoarse = host => isCoarse(host) || !!(host.anyCoarseMq && host.anyCoarseMq.matches);
 // (folded on any touch screen the strip is 4 px wider: its buttons 36 px)
 const stripW = host => STRIP + (anyCoarse(host) ? 4 : 0);
-const pad = host => (host.building && host.edit ? (host.buildPanelMin ? stripW(host) : WIDTH) + 2 * GAP : 0);
+
+// The panel's scale (GĐ5 FW4 R3b): one CSS custom property, --build-ui, on the panel, which is zoomed by it (every
+// px inside it with it: the tools, the cards, the status, the building panel). Auto by the viewport's CSS width (1
+// under 1600 px, 1.15 from 1600, 1.3 from 1920, 1.5 from 2400), A−/A+ one step either side (kept per viewer); above 1
+// never wider than 30% of the viewport (nor under 1 by that cap).
+const STEPS = [0.85, 1, 1.15, 1.3, 1.5, 1.75],
+  SCALE_STORE = 'ai-terrarium.buildScale',
+  CAP = 0.3;
+const autoStep = vw => (vw >= 2400 ? 4 : vw >= 1920 ? 3 : vw >= 1600 ? 2 : 1);
+function scaleOf(vw, pick = 0) {
+  const s = STEPS[Math.max(0, Math.min(STEPS.length - 1, autoStep(vw) + pick))];
+  return s <= 1 ? s : Math.max(1, Math.min(s, Math.floor(((CAP * vw) / WIDTH) * 1000) / 1000));
+}
+const scaleNow = host => host.buildScale || 1;
+function scaleRead(host) {
+  let pick = 0;
+  try {
+    pick = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(SCALE_STORE)) || 0 : 0;
+  } catch (e) {
+    pick = 0;
+  }
+  host.buildScalePick = Math.max(-1, Math.min(1, Math.round(pick)));
+}
+// The scale for a viewport vw px wide: whether it changed
+function rescale(host, vw) {
+  const s = scaleOf(vw, host.buildScalePick || 0);
+  if (s === host.buildScale) return false;
+  host.buildScale = s;
+  return true;
+}
+// A−/A+: the choice kept (a storage that throws: for this visit), the scale again, the panel measured once rendered
+function resize(host, step) {
+  const pick = Math.max(-1, Math.min(1, (host.buildScalePick || 0) + step));
+  if (pick === (host.buildScalePick || 0)) return;
+  host.buildScalePick = pick;
+  try {
+    if (pick) localStorage.setItem(SCALE_STORE, String(pick));
+    else localStorage.removeItem(SCALE_STORE);
+  } catch (e) {
+    // (private window, storage off)
+  }
+  rescale(host, host.viewW ? host.viewW() : 0);
+  host.buildMeasureDue = true;
+  host.buildUi(true);
+}
+// What the panel takes off the stage's right, measured (its left edge to the end of the stage's padding box, read
+// on a resize and after a render that changed the scale or the fold, never per frame): whether it changed. Kept with
+// what it was measured at; another scale, fold or pointer falls back to the width the scale gives until measured.
+const measureKey = host => scaleNow(host) + (host.buildPanelMin ? 'm' : 'f') + (anyCoarse(host) ? 'c' : '');
+function measure(host, stage, el) {
+  if (!stage || !el || !el.getBoundingClientRect) return false;
+  const r = stage.getBoundingClientRect(),
+    q = el.getBoundingClientRect(),
+    w = Math.ceil(r.left + (stage.clientLeft || 0) + stage.clientWidth - q.left),
+    k = measureKey(host),
+    m = host.buildPanelW;
+  if (!(w > 0) || (m && m.k === k && m.w === w)) return false;
+  host.buildPanelW = { k, w };
+  return true;
+}
+function pad(host) {
+  if (!host.building || !host.edit) return 0;
+  const m = host.buildPanelW;
+  if (m && m.k === measureKey(host)) return m.w + GAP;
+  return Math.ceil((host.buildPanelMin ? stripW(host) : WIDTH) * scaleNow(host)) + 2 * GAP;
+}
 
 // What the limits count now (LayoutRules.counts), once per draft.
 const COUNTS = new WeakMap();
@@ -217,6 +283,16 @@ function head(host, s, busy, blocked, open) {
       'div',
       { style: { ...ROW, flexWrap: 'nowrap' } },
       h('strong', { style: { color: GOLD, flex: '1 1 auto' } }, tr('build.panel')),
+      btn('A−', () => resize(host, -1), {
+        act: 'ui-smaller',
+        title: tr('build.ui.smaller'),
+        off: (host.buildScalePick || 0) <= -1,
+      }),
+      btn('A+', () => resize(host, 1), {
+        act: 'ui-bigger',
+        title: tr('build.ui.bigger'),
+        off: (host.buildScalePick || 0) >= 1,
+      }),
       btn('?', () => host.buildKeysShow(true), { act: 'keys', title: tr('build.keys') }),
       btn('»', () => fold(host), { act: 'panel-fold', title: tr('build.panel.fold') }),
     ),
@@ -441,9 +517,10 @@ function panel(host) {
     lang = tr('build.panel'),
     k = host.buildUiKey,
     c = host.panelEl;
-  const coarse = isCoarse(host) + 2 * anyCoarse(host);
+  const coarse = isCoarse(host) + 2 * anyCoarse(host),
+    scale = scaleNow(host);
   if (k && c && c.k === k && c.min === min && c.lang === lang && c.look === host.look && c.coarse === coarse)
-    return c.el;
+    if (c.scale === scale) return c.el;
   const busy = !!host.buildBusy,
     open = s.issues.filter(q => q.cls === 'pending' || q.cls === 'reject'),
     blocked = open.length > 0;
@@ -455,9 +532,12 @@ function panel(host) {
       'data-section': 'panel',
       'data-folded': min ? 'yes' : 'no',
       onMouseDown: noFocus,
-      style: min
-        ? { ...PANEL, width: stripW(host), padding: '6px 4px', alignItems: 'center' }
-        : { ...PANEL, width: WIDTH, padding: 8 },
+      style: {
+        ...PANEL,
+        ...(min ? { width: stripW(host), padding: '6px 4px', alignItems: 'center' } : { width: WIDTH, padding: 8 }),
+        '--build-ui': scale,
+        zoom: 'var(--build-ui)',
+      },
     },
     ...(min
       ? strip(host, s, busy, blocked)
@@ -480,11 +560,12 @@ function panel(host) {
           ),
         ]),
   );
-  host.panelEl = { k, min, lang, look: host.look, coarse, el };
+  host.panelEl = { k, min, lang, look: host.look, coarse, scale, el };
   return el;
 }
 
 export const EditPanel = {
   ...{ panel, status: statusOf, pad, restore, fold, isCoarse, textEntry, noFocus },
-  ...{ WIDTH, STRIP, MAIN_MIN },
+  ...{ scaleOf, scaleRead, rescale, measure },
+  ...{ WIDTH, STRIP, MAIN_MIN, STEPS },
 };

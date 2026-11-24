@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"Mover vista",
 "build.panel":"Construir la isla",
 "build.panel.fold":"Plegar el panel",
+"build.ui.smaller":"Panel más pequeño",
+"build.ui.bigger":"Panel más grande",
 "build.panel.unfold":"Abrir el panel",
 "build.part.view":"Vista",
 "build.part.island":"Isla",

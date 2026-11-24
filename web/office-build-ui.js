@@ -8,7 +8,12 @@
 //                     is picked (Task 15 review M2): the builder's tick asks (office-build-draft.js buildTick)
 //   buildSay(key, args)  a note (EditUi.note), or none
 //   buildKeysShow(on) the shortcuts dialog shown or shut
+//   buildResize()     the window resized (the stage's ResizeObserver, office.js): the panel's scale for the viewport's
+//                     width again (EditPanel.rescale, GĐ5 FW4 R3b), and its width measured after the next render
+//   buildMeasure()    after a render that asked it (componentDidUpdate, buildMeasureDue): the panel's width read
+//                     (EditPanel.measure), the stage laid out again when it changed. Never per frame
 import { EditShellPanels } from './edit-shell-panels.js';
+import { EditPanel } from './edit-panel.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 // What the panel shows of the piece being placed: its definition and why it may not go where the pointer is (a
@@ -62,6 +67,22 @@ mixin(
         K.pn = s.pin;
       }
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
+    }
+    buildResize() {
+      if (!this.building) return;
+      this.buildMeasureDue = true;
+      if (EditPanel.rescale(this, this.viewW())) this.buildUi(true);
+      else this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
+    }
+    buildMeasure() {
+      this.buildMeasureDue = false;
+      const st = this.stageEl;
+      if (!this.building || !st || !st.querySelector) return;
+      if (EditPanel.measure(this, st, st.querySelector('[data-section="panel"]'))) this.buildUi(true);
+    }
+    // the viewport's CSS width (the panel's scale steps by it)
+    viewW() {
+      return typeof window !== 'undefined' ? window.innerWidth || 0 : 0;
     }
     buildSay(key, args = null) {
       this.buildNote = key ? { key, args, at: Date.now() } : null;

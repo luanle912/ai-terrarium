@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"เลื่อนมุมมอง",
 "build.panel":"สร้างเกาะ",
 "build.panel.fold":"ย่อแผง",
+"build.ui.smaller":"ย่อแผง",
+"build.ui.bigger":"ขยายแผง",
 "build.panel.unfold":"ขยายแผง",
 "build.part.view":"การแสดงผล",
 "build.part.island":"เกาะ",

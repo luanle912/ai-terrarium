@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"移動",
 "build.panel":"島を作る",
 "build.panel.fold":"パネルを畳む",
+"build.ui.smaller":"パネルを小さく",
+"build.ui.bigger":"パネルを大きく",
 "build.panel.unfold":"パネルを開く",
 "build.part.view":"表示",
 "build.part.island":"島",

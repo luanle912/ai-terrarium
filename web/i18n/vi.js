@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"Di chuyển",
 "build.panel":"Xây đảo",
 "build.panel.fold":"Thu gọn bảng",
+"build.ui.smaller":"Thu nhỏ bảng",
+"build.ui.bigger":"Phóng to bảng",
 "build.panel.unfold":"Mở bảng",
 "build.part.view":"Hiển thị",
 "build.part.island":"Đảo",

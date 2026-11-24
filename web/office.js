@@ -318,6 +318,7 @@ export class ClaudeOffice extends React.Component {
           const b = this.camBox();
           if (b) this.setCam(CameraLogic.clamp(this.cam, b));
           this.drawSky(performance.now() / 1000);
+          this.buildResize(); // (the builder's panel: its scale for the new width, measured again: GĐ5 FW4 R3b)
         });
         this.ro.observe(st);
       }
@@ -558,6 +559,8 @@ export class ClaudeOffice extends React.Component {
       this.wx = SkyLogic.startTransition(this.wx, 'clear', now, SkyLogic.transitionMs(Math.random()));
   }
   componentDidUpdate(_, ps) {
+    // the builder's panel measured once rendered at a new scale or fold (web/office-build-ui.js; never per frame)
+    if (this.buildMeasureDue) this.buildMeasure();
     if (
       ps.dataSource !== this.state.dataSource ||
       ps.endpoint !== this.state.endpoint ||

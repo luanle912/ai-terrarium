@@ -224,6 +224,11 @@ mixin(
       this.buildUiKey = null;
       this.buildKeys = false;
       EditPanel.restore(this);
+      // the panel's scale for this viewport and the viewer's A−/A+ (GĐ5 FW4 R3b), measured once rendered
+      EditPanel.scaleRead(this);
+      EditPanel.rescale(this, this.viewW());
+      this.buildPanelW = null;
+      this.buildMeasureDue = true;
       fadePeople(this);
       this.buildListen(true);
       const w = this.wrapEl;

@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"이동",
 "build.panel":"섬 짓기",
 "build.panel.fold":"패널 접기",
+"build.ui.smaller":"패널 작게",
+"build.ui.bigger":"패널 크게",
 "build.panel.unfold":"패널 펼치기",
 "build.part.view":"보기",
 "build.part.island":"섬",

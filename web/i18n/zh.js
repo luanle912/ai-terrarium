@@ -1206,6 +1206,8 @@ export default {
 "build.tool.pan":"平移",
 "build.panel":"建造岛屿",
 "build.panel.fold":"收起面板",
+"build.ui.smaller":"缩小面板",
+"build.ui.bigger":"放大面板",
 "build.panel.unfold":"展开面板",
 "build.part.view":"显示",
 "build.part.island":"岛屿",

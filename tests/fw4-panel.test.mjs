@@ -1,0 +1,183 @@
+// GĐ5 FW4, the Build panel and UI (po-fixwave.md FW4, fw4-brief.md): R3b the panel scales with the screen (one CSS
+// custom property, --build-ui, stepped by the viewport's width, capped at 30% of it, A−/A+ per viewer), the camera,
+// the culling and the edge slide on its measured width; hit targets; the tools' names where they fit; the "?" text of
+// the arrows; B13 focus; B14 the keyboard cursor; B17 the header on one row; the cloud wisps hidden while building.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { loadWeb } from './web.mjs'
+
+globalThis.React ??= { createElement: () => null, Component: class {} }
+globalThis.React.createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(Infinity) })
+
+const { EditPanel } = loadWeb('edit-panel')
+const { EditState } = loadWeb('edit-state')
+const { LayoutDefault } = loadWeb('layout-default')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutRules } = loadWeb('layout-rules')
+const { I18n } = loadWeb('i18n')
+I18n.setLang('en', { persist: false })
+
+const nodes = (el, pred, out = []) => {
+  if (!el || typeof el !== 'object') return out
+  if (Array.isArray(el)) return (el.forEach(n => nodes(n, pred, out)), out)
+  if (el.props && pred(el.props)) out.push(el)
+  ;(el.kids || []).forEach(n => nodes(n, pred, out))
+  return out
+}
+const one = (el, k, v) => {
+  const got = nodes(el, p => p[k] === v)
+  assert.equal(got.length, 1, `${k}=${v}: ${got.length}`)
+  return got[0]
+}
+const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
+const rebuild = doc => {
+  const built = LayoutBuild.build(doc, { events: [], own: true, prev: null })
+  return { built, issues: LayoutRules.check(doc, built, {}) }
+}
+const BASE = EditState.init({ base: LayoutDefault.make(), baseRev: 0, rebuild })
+function hostOf() {
+  const host = {
+    building: true, renders: 0, edit: BASE,
+    buildDo(a) { host.edit = EditState.reduce(host.edit, a) },
+    buildUi() { host.renders++ }, leaveBuild() {}, buildKeysShow() {},
+  }
+  return host
+}
+const storage = (fail = false) => {
+  const m = new Map()
+  const f = fn => (...a) => { if (fail) throw new Error('storage off'); return fn(...a) }
+  return { m, getItem: f(k => (m.has(k) ? m.get(k) : null)), setItem: f((k, v) => m.set(k, String(v))),
+    removeItem: f(k => m.delete(k)) }
+}
+const withStorage = (s, fn) => {
+  const was = globalThis.localStorage
+  try { globalThis.localStorage = s; return fn() } finally { globalThis.localStorage = was }
+}
+
+// ---- R3b: the scale ----
+test('R3b: the scale steps by the viewport width: 1, 1.15 at 1600, 1.3 at 1920, 1.5 at 2400', () => {
+  const at = vw => EditPanel.scaleOf(vw, 0)
+  assert.equal(at(1024), 1)
+  assert.equal(at(1180), 1)
+  assert.equal(at(1440), 1)
+  assert.equal(at(1599), 1)
+  assert.equal(at(1600), 1.15)
+  assert.equal(at(1919), 1.15)
+  assert.equal(at(1920), 1.3)
+  assert.equal(at(2399), 1.3)
+  assert.equal(at(2400), 1.5)
+  assert.equal(at(2560), 1.5)
+  assert.equal(at(3024), 1.5)
+})
+
+test('R3b: A−/A+ one step either side of auto; above 1 never more than 30% of the viewport, never below 1 by it', () => {
+  assert.ok(EditPanel.scaleOf(1440, -1) < 1, 'A− below auto 1')
+  assert.equal(EditPanel.scaleOf(1920, -1), 1.15)
+  assert.equal(EditPanel.scaleOf(1920, 1), 1.5)
+  assert.equal(EditPanel.scaleOf(2560, 1) > 1.5, true)
+  for (const vw of [1024, 1180, 1280, 1440, 1600, 1920, 2400, 2560, 3024, 3840])
+    for (const pick of [-1, 0, 1]) {
+      const s = EditPanel.scaleOf(vw, pick)
+      if (s > 1) assert.ok(EditPanel.WIDTH * s <= 0.3 * vw + 1e-9, `${vw} ${pick}: ${s}`)
+      assert.ok(s >= 0.85, `${vw} ${pick}: ${s}`)
+    }
+  // A+ at 1180: 1.15 would be 33%: capped, but not under 1
+  const s = EditPanel.scaleOf(1180, 1)
+  assert.ok(s >= 1 && EditPanel.WIDTH * s <= 0.3 * 1180 + 1e-9, String(s))
+})
+
+test('R3b: the panel carries --build-ui and is zoomed by it, the folded strip too; the cache follows the scale', () => {
+  const host = hostOf()
+  EditPanel.rescale(host, 1920)
+  assert.equal(host.buildScale, 1.3)
+  const p = EditPanel.panel(host)
+  assert.equal(p.props.style['--build-ui'], 1.3)
+  assert.equal(p.props.style.zoom, 'var(--build-ui)')
+  assert.equal(EditPanel.rescale(host, 1920), false, 'no change, no new scale')
+  assert.equal(EditPanel.rescale(host, 2560), true)
+  const q = EditPanel.panel(host)
+  assert.notEqual(q, p, 'a new scale is a new panel')
+  assert.equal(q.props.style['--build-ui'], 1.5)
+  host.buildPanelMin = true
+  host.buildUiKey = null
+  const strip = EditPanel.panel(host)
+  assert.equal(strip.props.style.zoom, 'var(--build-ui)')
+})
+
+test('R3b: A−/A+ in the head, three steps, kept per viewer; a storage that throws is no failure', () => {
+  const s = storage()
+  withStorage(s, () => {
+    const host = hostOf()
+    host.viewW = () => 1920
+    EditPanel.scaleRead(host)
+    EditPanel.rescale(host, 1920)
+    assert.equal(host.buildScalePick, 0)
+    const head = one(EditPanel.panel(host), 'data-panel', 'head')
+    const minus = one(head, 'data-action', 'ui-smaller'), plus = one(head, 'data-action', 'ui-bigger')
+    assert.ok(minus.props['aria-label'] && plus.props['aria-label'])
+    plus.props.onClick()
+    assert.equal(host.buildScalePick, 1)
+    assert.equal(host.buildScale, 1.5)
+    assert.equal(s.m.get('ai-terrarium.buildScale'), '1')
+    assert.ok(host.renders >= 1)
+    assert.equal(host.buildMeasureDue, true, 'the new width measured after the render')
+    host.buildUiKey = null
+    const h2 = one(EditPanel.panel(host), 'data-panel', 'head')
+    assert.equal(one(h2, 'data-action', 'ui-bigger').props.disabled, true, 'auto+1 the last')
+    one(h2, 'data-action', 'ui-smaller').props.onClick()
+    one(h2, 'data-action', 'ui-smaller').props.onClick()
+    assert.equal(host.buildScalePick, -1)
+    assert.equal(host.buildScale, 1.15)
+    assert.equal(s.m.get('ai-terrarium.buildScale'), '-1')
+    const again = hostOf()
+    EditPanel.scaleRead(again)
+    assert.equal(again.buildScalePick, -1, 'read back on the next Build')
+  })
+  withStorage(storage(true), () => {
+    const host = hostOf()
+    host.viewW = () => 1440
+    EditPanel.scaleRead(host)
+    assert.equal(host.buildScalePick, 0)
+    EditPanel.rescale(host, 1440)
+    one(one(EditPanel.panel(host), 'data-panel', 'head'), 'data-action', 'ui-bigger').props.onClick()
+    assert.equal(host.buildScalePick, 1, 'for this visit')
+  })
+})
+
+test('R3b: pad is the measured panel (its left edge to the stage’s right, and the gap) once measured at this scale', () => {
+  const host = hostOf()
+  EditPanel.rescale(host, 1920)
+  // before any measure: the width the scale gives
+  assert.equal(EditPanel.pad(host), Math.ceil(EditPanel.WIDTH * 1.3) + 20)
+  const stage = { clientLeft: 2, clientWidth: 1800, getBoundingClientRect: () => ({ left: 16, right: 1820 }) }
+  const panel = { getBoundingClientRect: () => ({ left: 1360, right: 1805, width: 445 }) }
+  assert.equal(EditPanel.measure(host, stage, panel), true)
+  // the stage's padding box ends at 16 + 2 + 1800 = 1818: 1818 − 1360 = 458, and the gap
+  assert.equal(EditPanel.pad(host), 458 + 10)
+  assert.equal(EditPanel.measure(host, stage, panel), false, 'the same: no change')
+  // another scale, or folded: the old measure is not used
+  EditPanel.rescale(host, 2560)
+  assert.equal(EditPanel.pad(host), Math.ceil(EditPanel.WIDTH * 1.5) + 20)
+  EditPanel.rescale(host, 1920)
+  assert.equal(EditPanel.pad(host), 468)
+  host.buildPanelMin = true
+  assert.equal(EditPanel.pad(host), Math.ceil(EditPanel.STRIP * 1.3) + 20)
+  host.building = false
+  assert.equal(EditPanel.pad(host), 0)
+  assert.equal(EditPanel.measure(host, stage, null), false, 'no panel, nothing measured')
+})
+
+test('R3b: the page rescales and measures on a resize (the stage’s ResizeObserver) and after a render asks it, never per frame', () => {
+  const office = read('web/office.js')
+  const ro = office.slice(office.indexOf('new ResizeObserver'), office.indexOf('this.ro.observe'))
+  assert.match(ro, /buildResize\(\)/)
+  assert.match(office, /componentDidUpdate[\s\S]*?buildMeasureDue[\s\S]*?buildMeasure\(\)/)
+  const frame = read('web/office-draw.js') + read('web/office-build-pan.js')
+  assert.doesNotMatch(frame, /buildMeasure|EditPanel\.measure/)
+  const ui = read('web/office-build-ui.js')
+  assert.match(ui, /buildResize\(\)/)
+  assert.match(ui, /buildMeasure\(\)/)
+  assert.match(ui, /EditPanel\.rescale\(this, /)
+  assert.match(ui, /EditPanel\.measure\(this, /)
+})
