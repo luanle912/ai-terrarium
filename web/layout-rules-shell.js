@@ -38,7 +38,9 @@
 //                          args.why 'wall' | 'face' | 'door' | 'overlap' (with)
 //           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
-//                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR)
+//                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR);
+//                          a door is one edge and a flight two, so a flight one of whose top edges is a door may have
+//                          its other walled (GĐ5 FW2 B2: people go up through the door)
 //           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
 //                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
@@ -294,6 +296,7 @@ function stairs(built, it, def, issue, out) {
     len = longest(def),
     id = it.id ?? null,
     bad = reset();
+  let door = false;
   for (let k = 0; k < len; k++) {
     const bx = south ? it.x + k : it.x,
       by = south ? it.y : it.y + k,
@@ -302,9 +305,13 @@ function stairs(built, it, def, issue, out) {
       la = level(built, ax, ay),
       lb = level(built, bx, by),
       b = bits(built, bx, by, south);
+    if (b & DOOR) door = true;
     if (lb >= 0 && la < 0) add(bad, 'side', bx, by);
-    else if (la !== 1 || lb === 1 || (b & SHUT && !(b & DOOR))) add(bad, 'edge', bx, by);
+    else if (la !== 1 || lb === 1) add(bad, 'edge', bx, by);
+    else if (b & SHUT && !(b & DOOR)) add(bad, 'wall', bx, by);
   }
+  // a door is one edge, a flight two: a flight meeting a door goes through it, its other edge walled (GĐ5 FW2 B2)
+  if (bad.wall && !door) for (let j = 0; j < bad.wall.length; j++) add(bad, 'edge', bad.wall[j][0], bad.wall[j][1]);
   if (bad.side) out.push(issue('stairs.side', id, bad.side));
   else if (bad.edge) out.push(issue('stairs.edge', id, bad.edge));
 }

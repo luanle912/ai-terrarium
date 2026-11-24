@@ -246,11 +246,15 @@ function makeCtx(built) {
     smoke = built.items.find(p => p.def.id === 'block.smoking');
   for (const k of (L.WC && L.WC.walk) || []) keepKey(keep, k, wc ? wc.it.id : null);
   for (const [x, y] of (L.SMOKE && L.SMOKE.entry) || []) keep(x, y, smoke ? smoke.it.id : null);
+  // (a door's own cell: the side of its edge a flight meeting it stands on, by the edge's side, 1 n, 2 w)
+  const doorCell = new Map();
   for (const { it, def } of built.items)
     if (def.id.startsWith('door.') && typeof it.at === 'string') {
-      const [x, y, side] = it.at.split(',');
+      const [x, y, side] = it.at.split(','),
+        i = idx(+x, +y);
       keep(+x, +y, null);
       side === 'n' ? keep(+x, +y - 1, null) : keep(+x - 1, +y, null);
+      if (i >= 0) doorCell.set(i, (doorCell.get(i) || 0) | (side === 'n' ? 1 : 2));
     }
   for (const hd of built.hidden) {
     for (const k of hd.cells) keepKey(keep, k, hd.id);
@@ -262,7 +266,7 @@ function makeCtx(built) {
   const mine = builtDocItems(built),
     per = new Map();
   for (const it of mine) per.set(it.d, (per.get(it.d) || 0) + 1);
-  return scn({ g, ground, shore, edges, occ, flat, kept, slots, counts: countsOf(mine), per });
+  return scn({ g, ground, shore, edges, occ, flat, kept, doorCell, slots, counts: countsOf(mine), per });
 }
 const land = (g, ground, x, y) => {
   const i = g.idx(x, y);
@@ -434,6 +438,7 @@ const PAIR = { it: null, def: null }; // (the record pairOk is handed: one, so a
 function overlaps(built, c, it, def, cells, before) {
   const solid = SOLID.has(def.layer),
     map = solid ? c.occ : def.layer === 'flat' ? c.flat : null,
+    stairs = def.id === 'stairs',
     out = { cells: [], with: [] };
   if (!map) return out;
   const dflt = asDefault(it);
@@ -453,8 +458,10 @@ function overlaps(built, c, it, def, cells, before) {
         if (!out.with.includes(e.p.it.id)) out.with.push(e.p.it.id);
       }
     }
-    // a cell kept for no item (owner null: a door's, a block's with no item) or for another item
-    if (solid && ch === '#' && c.kept.has(i) && (c.kept.get(i) === null || c.kept.get(i) !== it.id)) bad = true;
+    // a cell kept for no item (owner null: a door's, a block's with no item) or for another item; a flight's cell
+    // under a door it meets (its top edge the door's: GĐ5 FW2 B2) is the way through it
+    if (solid && ch === '#' && c.kept.has(i) && (c.kept.get(i) === null || c.kept.get(i) !== it.id))
+      if (!(stairs && c.kept.get(i) === null && (c.doorCell.get(i) || 0) & (it.f ? 1 : 2))) bad = true;
     if (bad) out.cells.push([x, y]);
   }
   return out;
