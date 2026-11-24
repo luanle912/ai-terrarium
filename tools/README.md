@@ -1048,3 +1048,49 @@ node tools/golden.mjs --record <golden-gd4b-final-terrain-l> --eval @tools/fixtu
 
 Looked at (terrain('s') and terrain('l'), day and Christmas night): every lake reads from every side with its pavilion,
 stones and lotus, the falls only at the shore, nothing standing behind a mountain.
+
+## Island builder phase 5 (2026-11-24)
+
+### D0: the baseline phase 5 is measured against (GĐ5 Task 1)
+
+Measured as in the phase 4b gate (Task 11): one headless Chrome with its GPU, two servers on their own ports with a
+throwaway HOME (`CLAUDE_DIR` inside it, `TERRARIUM_HUB=http://127.0.0.1:9`, `TERRARIUM_CLAUDE` pointing at nothing),
+stopped by PID: the phase 4b head (1644ae1, the plan's commit over 2b9f6e2, `git archive`) and Task 1 (800c9bf, the
+boat dock). Three rounds, each scene on the head then on Task 1; each cell the median of three, ms p50 / p95 and page
+canvas calls p50. 1-minute load 1.7–6.6 (mostly 2–4). The bare islands have evals of their own now:
+`tools/fixtures/bare-s-eval.js` and `bare-l-eval.js` (`LayoutDefault.blank('s' | 'l')`, 16 simulated agents).
+
+| Scene (eval) | Moment | phase 4b head (D0) | Task 1 |
+|---|---|---|---|
+| default, 16 agents | 20 Jul 12:00 | 2.9 / 3.4, 15,279 | 2.9 / 3.3, 15,246 |
+| default, 16 agents | 20 Dec 12:00 | 3.1 / 3.5, 16,349 | 3.1 / 3.6, 16,342 |
+| default, 16 agents | 20 Dec 21:00 | 3.2 / 3.6, 16,697 | 3.1 / 3.6, 16,655 |
+| heavy() | 20 Jul 12:00 | 6.4 / 7.0, 27,216 | 6.3 / 7.0, 27,236 |
+| heavy() | 20 Dec 21:00 | 6.7 / 7.5, 28,878 | 6.8 / 7.5, 28,877 |
+| town() | 20 Jul 12:00 | 4.8 / 5.4, 22,354 | 4.7 / 5.3, 22,315 |
+| town() | 20 Dec 21:00 | 5.4 / 6.0, 25,362 | 5.5 / 6.1, 25,384 |
+| town('s') | 20 Jul 12:00 | 3.0 / 3.5, 9,937 | 3.0 / 3.5, 9,973 |
+| town('s') | 20 Dec 21:00 | 3.2 / 3.6, 11,084 | 3.2 / 3.7, 11,056 |
+| town('l'), home zoom | 20 Jul 12:00 | 3.5 / 4.3, 10,498 | 3.7 / 4.4, 10,518 |
+| town('l'), home zoom | 20 Dec 21:00 | 4.4 / 5.3, 14,275 | 4.5 / 5.3, 14,304 |
+| town('l'), zoom 1 | 20 Jul 12:00 | 3.3 / 4.1, 10,494 | 3.3 / 4.1, 10,647 |
+| town('l'), zoom 1 | 20 Dec 21:00 | 4.0 / 4.9, 14,340 | 4.1 / 5.1, 14,442 |
+| terrain('l'), home zoom | 20 Jul 12:00 | 3.0 / 3.6, 8,683 | 2.9 / 3.6, 8,685 |
+| terrain('l'), home zoom | 20 Dec 21:00 | 3.2 / 3.8, 9,937 | 3.2 / 3.8, 9,901 |
+| terrain('l'), zoom 1 | 20 Jul 12:00 | 2.8 / 3.5, 8,676 | 2.9 / 3.6, 8,677 |
+| terrain('l'), zoom 1 | 20 Dec 21:00 | 3.0 / 3.8, 9,962 | 3.0 / 3.7, 9,903 |
+| terrain('s') | 20 Jul 12:00 | 2.9 / 3.4, 9,012 | 2.9 / 3.4, 8,988 |
+| terrain('s') | 20 Dec 21:00 | 3.1 / 3.6, 10,032 | 3.0 / 3.6, 10,024 |
+| blank('s') | 20 Jul 12:00 | 1.6 / 2.9, 728 | 1.6 / 2.8, 737 |
+| blank('s') | 20 Dec 21:00 | 1.7 / 3.1, 1,332 | 1.7 / 3.0, 1,275 |
+| blank('l'), home zoom | 20 Jul 12:00 | 1.6 / 2.8, 730 | 1.6 / 2.9, 722 |
+| blank('l'), home zoom | 20 Dec 21:00 | 1.5 / 3.1, 1,296 | 1.6 / 3.0, 1,345 |
+
+Task 1 draws nothing new outside the builder (the dock is only the overlay's: a dashed, named cell), so the two sides
+are the same within the run-to-run spread (calls ±1.5 %: the walkers, more on the bare islands where they are most of
+the picture). Every later GĐ5 gate compares against the D0 column.
+
+**Golden.** On Task 1 (800c9bf): the medium island against golden-base-gd4b with no tolerance 12/12 equal, bit for
+bit; golden-gd4b-final-bare-s / -bare-l (`--eval @tools/fixtures/bare-s-eval.js` / `bare-l-eval.js`), -town-l,
+-terrain-s, -terrain-l with `--tolerance 2/255,0.1` 12/12 each. None recorded again. The op-log of the default
+(tests/scene-oplog.test.mjs) and tests/fixtures/scene-default.json unchanged.
