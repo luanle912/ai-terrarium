@@ -496,3 +496,55 @@ test('reset size on the real build: l has the large frame, undo the medium one',
   assert.deepEqual(s.built.frame, BUILT.frame)
   assert.notDeepEqual(LayoutBuild.build(LayoutDefault.blank('l')).frame, BUILT.frame)
 })
+
+// GĐ5 Task 9 (Q12): Restore previous, the island before the last Done (GET /api/layout/prev), asked, one command.
+const { LayoutOps } = loadWeb('layout-ops')
+test('restore: prev unknown until prevLoaded; reset prev asks only when there is one; Yes is one command', () => {
+  const rb = fake()
+  let s = start(rb)
+  assert.equal(s.prev, undefined, 'not loaded yet')
+  assert.equal(run(s, { type: 'reset', how: 'prev' }).confirm, null, 'nothing to restore yet')
+  assert.equal(run(s, { type: 'prevLoaded', prev: null }, { type: 'reset', how: 'prev' }).confirm, null, 'none')
+  const old = LayoutDefault.blank('s')
+  s = run(s, { type: 'pick', d: 'pot' }, { type: 'move', tile: T(3, -4) }, { type: 'down', tile: T(3, -4) })
+  const mine = s.draft
+  assert.ok(mine.nextId > old.nextId, 'the draft has spent more ids than the previous island')
+  s = run(s, { type: 'prevLoaded', prev: { layout: old, savedAt: 123 } })
+  assert.deepEqual(s.prev, { layout: old, savedAt: 123 })
+  const past = s.past.length
+  s = run(s, { type: 'reset', how: 'prev' })
+  assert.equal(s.confirm, 'prev')
+  assert.equal(run(s, { type: 'confirmNo' }).draft, mine)
+  assert.equal(run(s, { type: 'esc' }).draft, mine)
+  s = run(s, { type: 'confirmYes' })
+  assert.equal(s.confirm, null)
+  assert.deepEqual({ ...s.draft, nextId: 0 }, { ...old, nextId: 0 }, 'the previous island')
+  assert.equal(s.draft.nextId, mine.nextId, 'nextId never goes down')
+  assert.deepEqual([s.past.length, s.tool, s.placing, s.sel, s.dirty], [past + 1, 'select', null, [], true])
+  s = run(s, { type: 'undo' })
+  assert.equal(s.draft, mine, 'undo gives the draft back')
+})
+
+test('restore: a previous island that was the default (layout null) restores the default', () => {
+  let s = start(fake(), { base: LayoutDefault.blank('l') })
+  s = run(s, { type: 'prevLoaded', prev: { layout: null, savedAt: 5 } }, { type: 'reset', how: 'prev' },
+    { type: 'confirmYes' })
+  assert.deepEqual({ ...s.draft, nextId: 0 }, { ...LayoutDefault.make({ events: [] }), nextId: 0 })
+  assert.deepEqual(LayoutOps.restore(BASE, { layout: null, savedAt: 1 }), LayoutOps.reset(BASE, 'default'))
+})
+
+test('restore: a previous island the rules now find wrong is taken (as a loaded one); Done stays off', () => {
+  const old = LayoutDefault.blank('s')
+  const bad = [{ code: 'fit.dock', cls: 'reject', id: 'x' }, { code: 'reach.lost', cls: 'pending', id: 'y' }]
+  const rb = fake(doc => (doc.size === 's' ? bad : []))
+  let s = run(start(rb), { type: 'prevLoaded', prev: { layout: old, savedAt: 1 } }, { type: 'reset', how: 'prev' },
+    { type: 'confirmYes' })
+  assert.equal(s.draft.size, 's')
+  assert.equal(s.status, null)
+  assert.deepEqual(s.issues, bad, 'listed: what keeps Done off')
+  assert.equal(s.past.length, 1)
+  // an ordinary command onto a new reject is still refused
+  s = run(s, { type: 'undo' })
+  const r = run({ ...s, rebuild: fake(() => bad) }, { type: 'reset', how: 'blank' }, { type: 'confirmYes' })
+  assert.equal(r.status.code, 'fit.dock')
+})

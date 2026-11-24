@@ -1,11 +1,13 @@
 // The builder's command (web/edit-state.js, web/edit-tools.js): an edit of the draft taken as one step of the
 // history, built once. Pure: no office-scene, no React, no DOM.
-//   EditCommit.commit(s, op, selAfter, carry) -> State: op(draft) the new draft (or { doc, ids }); selAfter(result) the
-//                     selection after it (sel kept unless given). A command pushes { draft, sel } onto past (the last
+//   EditCommit.commit(s, op, selAfter, carry, force) -> State: op(draft) the new draft (or { doc, ids });
+//                     selAfter(result) the selection after it (sel kept unless given). A command pushes { draft, sel } onto past (the last
 //                     CAP kept), empties future, calls rebuild once, dirty true. One whose result the rules reject (an
 //                     issue of class reject that the draft before did not have) is not taken: draft, built and
 //                     history stay, status says why; an OpError is status too. One that changes nothing is no command.
-//                     carry: a shell edit (a floor, a wall, a door): the zones' projects carried over it. The
+//                     force: taken whatever the rules say (Restore previous: a document of the user's, as a loaded
+//                     one is; what the rules find is listed and keeps Done off). carry: a shell edit (a floor, a
+//                     wall, a door): the zones' projects carried over it. The
 //                     rebuild is asked rebuild(doc, s, { carry }) and does it (the page: carried() between the build
 //                     and SceneLayout.preview and the rules, so what is painted and checked is the carried
 //                     document), answering { built, issues, doc } with the carried doc; one that answers no doc (a
@@ -28,7 +30,7 @@ function firstReject(issues, group) {
   return null;
 }
 
-function commit(s, op, selAfter = () => s.sel, carry = false) {
+function commit(s, op, selAfter = () => s.sel, carry = false, force = false) {
   let out;
   try {
     out = op(s.draft);
@@ -47,7 +49,7 @@ function commit(s, op, selAfter = () => s.sel, carry = false) {
   }
   const had = new Set(s.issues.filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id)),
     bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
-  if (bad) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
+  if (bad && !force) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
   const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
   past.push({ draft: s.draft, sel: s.sel });
   return {

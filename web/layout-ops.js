@@ -44,6 +44,8 @@
 //   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size
 //                     (LayoutDefault.blank: since GĐ4b no lake, mountain, falls, pavilion or fishing chair either, Q11;
 //                     it saves); nextId never goes down
+//   restore(doc, prev)            the island before the last Done (prev { layout, savedAt }, GĐ5 Q12): prev.layout,
+//                     the default's (reset 'default') when null; nextId never goes down
 //   resize(doc, 'm' | 's' | 'l')  an empty island of that size (as blank: nothing at all) with doc's animal switches;
 //                     the same size: 'size.same'
 //   ...LayoutOpsShell the shell's edits (floors, paths, cover, walls, doors, hung pieces, zones):
@@ -468,6 +470,15 @@ function reset(doc, kind) {
   return { ...fresh, nextId: Math.max(was, fresh.nextId) };
 }
 
+// The island before the last Done (GĐ5 Q12; prev { layout, savedAt } as GET /api/layout/prev answers, already brought
+// up and cleaned): its document, the default's for layout null (as reset 'default'); nextId never down.
+function restore(doc, prev) {
+  if (!prev || prev.layout === undefined) refuse('reset.kind', 'no previous island');
+  if (prev.layout === null) return reset(doc, 'default');
+  const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
+  return { ...prev.layout, nextId: Math.max(was, prev.layout.nextId || 1) };
+}
+
 // Another size (GĐ4a Q5): an empty island of that size, the animals' switches kept (they are no pieces), the zones gone
 // (a blank island has none), nextId never down. The same size is refused (nothing to change).
 function resize(doc, size) {
@@ -480,5 +491,5 @@ function resize(doc, size) {
 
 // prettier-ignore
 export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
-  resize, riders,
+  resize, restore, riders,
   ...LayoutOpsShell, OpError, CODES };
