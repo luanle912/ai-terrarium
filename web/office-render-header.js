@@ -2,9 +2,44 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+
+// B17 (GĐ5 FW4, fix M6): whether the wide header's counts show as their squares and numbers alone (level 1), by the
+// chips row's measured overflow: on a resize, or when what it says changed (its labels, the season, the world chip:
+// `key`), never per frame. { key, level, need (the row's full width when it overflowed), again (measure once more) }.
+// Back to full labels only with room for them and a little more (the counts' digits move it by a few px).
+const SLACK = 24;
+function next(fit, key, scrollW, clientW) {
+  // what it says changed: collapsed, shown in full and measured again; in full already, measured now
+  if (fit && fit.key !== key && fit.level) return { key, level: 0, need: 0, again: true };
+  if (!fit || fit.key !== key) fit = { key, level: 0, need: 0, again: false };
+  if (fit.level === 0) return scrollW > clientW + 0.5 ? { key, level: 1, need: scrollW, again: false } : fit;
+  return clientW >= fit.need + SLACK ? { key, level: 0, need: 0, again: false } : fit;
+}
+export const HeaderFit = { next, SLACK };
+
 mixin(
   ClaudeOffice,
   class {
+    // The header's chips row measured again once the web fonts land, wider than the fallback's (at mount)
+    hdrWatch() {
+      if (typeof document !== 'undefined' && document.fonts && document.fonts.addEventListener)
+        document.fonts.addEventListener('loadingdone', () => {
+          this.hdrMeasureDue = true;
+          this.setState(p => ({ hdrTick: (p.hdrTick || 0) + 1 }));
+        });
+    }
+    // The header's chips row measured (after a render that asked it: a resize, a change of what it says): its counts
+    // collapsed or shown again (HeaderFit), rendered again when that changed. Never per frame.
+    hdrMeasure() {
+      this.hdrMeasureDue = false;
+      const row = typeof document !== 'undefined' ? document.querySelector('.hdr-chips') : null;
+      if (!row) return;
+      const f = HeaderFit.next(this.hdrFit, this.hdrKey, row.scrollWidth, row.clientWidth);
+      if (f === this.hdrFit) return;
+      this.hdrFit = f;
+      if (f.again) this.hdrMeasureDue = true; // (shown in full again: measured once it is)
+      this.setState(p => ({ hdrTick: (p.hdrTick || 0) + 1 }));
+    }
     // The header of the local page: logo, season, status and department chips, data source, pause and add.
     renderHeader({ deptList, hdrCtl, isLive, isSim, ls, narrow, paused, seasonInfo, srcColor, srcLabel, summary }) {
       const logo = h(
@@ -21,10 +56,9 @@ mixin(
         'CLAUDE CO.',
       );
       // B17 (GĐ5 FW4): on a wide screen the chips' row never wraps. Short of room the season's label gives way (an
-      // ellipsis, down to its dot); a row under 900 px (styles.css, a container query) shows the counts as their
-      // squares and numbers alone (a count's label never cut: an ellipsis there reads worse than none). The whole
-      // label in each chip's title; the row clips what still does not fit. On a phone the strip scrolls
-      // sideways instead, as before.
+      // ellipsis, down to its dot); a row that still overflows (measured: HeaderFit, hdrMeasure) shows the counts as
+      // their squares and numbers alone (a count's label never cut: an ellipsis there reads worse than none). The
+      // whole label in each chip's title. On a phone the strip scrolls sideways instead, as before.
       const fit = !narrow,
         CHIP = fit ? { flex: '0 0 auto' } : null,
         KEEP = fit ? { flex: 'none' } : null,
@@ -176,12 +210,22 @@ mixin(
             },
           },
           seasonChip,
-          this.worldChip(),
+          wc,
           summaryChips,
           deptList.length > 0 && h('span', { style: { width: 4, flex: 'none' } }),
           deptList.length > 0 && deptLabel,
           deptChips,
         );
+      // what the chips row says (a change: measured again; its counts' digits: measured, the level kept)
+      const wc = this.worldChip ? this.worldChip() : null;
+      if (fit) {
+        const key =
+            (seasonInfo ? seasonInfo.label : '') + '|' + (wc ? 'w' : '') + summary.map(c => '|' + c.label).join(''),
+          digits = summary.reduce((n, c) => n + String(c.n).length, 0);
+        if (!this.hdrFit || this.hdrFit.key !== key || this.hdrDigits !== digits) this.hdrMeasureDue = true;
+        this.hdrKey = key;
+        this.hdrDigits = digits;
+      }
       const oneRow = narrow && window.innerWidth > 640;
       const top = narrow
         ? [
@@ -236,11 +280,11 @@ mixin(
                 'div',
                 {
                   className: 'hdr-chips',
+                  'data-compact': this.hdrFit && this.hdrFit.level ? '1' : '0',
                   style: {
                     display: 'flex',
                     flexWrap: 'nowrap',
                     overflow: 'hidden',
-                    containerType: 'inline-size',
                     gap: 6,
                     fontSize: 11,
                     alignItems: 'center',
@@ -249,7 +293,7 @@ mixin(
                   },
                 },
                 seasonChip,
-                this.worldChip(),
+                wc,
                 summaryChips,
               ),
               h(

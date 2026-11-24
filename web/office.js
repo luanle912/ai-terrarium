@@ -302,6 +302,7 @@ export class ClaudeOffice extends React.Component {
 
   componentDidMount() {
     this.boot();
+    this.hdrWatch(); // (the header measured again once the web fonts land: FW4 fix M6)
     const st = this.stageEl;
     if (st) {
       st.addEventListener('wheel', this.onWheel, { passive: false });
@@ -318,7 +319,7 @@ export class ClaudeOffice extends React.Component {
           const b = this.camBox();
           if (b) this.setCam(CameraLogic.clamp(this.cam, b));
           this.drawSky(performance.now() / 1000);
-          this.buildResize(); // (the builder's panel: its scale for the new width, measured again: GĐ5 FW4 R3b)
+          this.buildResize(); // (the header and the builder's panel measured again for the new width: GĐ5 FW4)
         });
         this.ro.observe(st);
       }
@@ -562,6 +563,7 @@ export class ClaudeOffice extends React.Component {
     // the builder's panel measured once rendered at a new scale or fold (web/office-build-ui.js; never per frame)
     if (this.buildMeasureDue) this.buildMeasure();
     if (this.buildFocusDue) this.buildFocusIn(); // (Build just entered: the focus into its panel, B13)
+    if (this.hdrMeasureDue) this.hdrMeasure(); // (the header's chips row, its overflow: FW4 fix M6)
     if (
       ps.dataSource !== this.state.dataSource ||
       ps.endpoint !== this.state.endpoint ||
