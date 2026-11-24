@@ -33,8 +33,12 @@ const GROUPS = ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block', 'eve
 // the build group, in this order (taken out of their catalogue groups)
 const BUILD = Object.freeze([
   ...['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide'],
-  ...['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf', 'stairs', 'sign.zone'],
+  ...['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'stairs', 'sign.zone'],
 ]);
+// Kinds the catalogue keeps for the documents that hold one, no longer offered (GĐ5 FW5 R4: their art straddled their
+// cells): the double planter (its three plants one to a cell instead: plant.fern, plant.grass, plant.tree), the
+// two-cell bookshelf (bookshelf.one), the kitchen island (pantry.island-bar; the default's own stays where it stands)
+const RETIRED = Object.freeze(['plants', 'bookshelf', 'pantry.island']);
 const GROUP_NAME = {
   office: () => tr('build.group.office'),
   pantry: () => tr('build.group.pantry'),
@@ -97,6 +101,7 @@ function defs() {
   }
   for (const d of Catalog.all()) {
     if (!Catalog.placeable(d) || !(d.movable || d.event) || d.layer === 'mount' || BUILD.includes(d.id)) continue;
+    if (RETIRED.includes(d.id)) continue;
     const g = d.event ? 'event' : d.group;
     if (byGroup.has(g)) byGroup.get(g).push(d);
   }

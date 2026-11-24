@@ -44,7 +44,7 @@ export const DEFS = {
   smoking: ['block.smoking'],
   igloo: ['igloo'],
   kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',
-    'lamp.desk'],
+    'lamp.desk', 'plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one'],
 }
 // The shell's pieces (GĐ3 Task 8): movable by the shell's edits rather than the move test's (+2, +1) cells. The doors
 // and what hangs on the walls are put up, moved along the walls and taken down by web/layout-ops-shell.js (addDoor,

@@ -1,7 +1,7 @@
 // Office furniture registered into F: desks and chairs, bookshelves, coffee corner, fridge, cooler, vending machine,
 // tables, glass partitions and plants.
 import { SCREEN } from './office-decor.js';
-import { F, shade, text3, wallPen } from './decor-kit.js';
+import { F, kit, shade, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
 // The desk's wood and the chair's fabric by the desk's colour axes (catalog-office.js desk colors; the item's c): each
 // axis's first is today's. A wood: its top, its shade (legs, the near face), the far face and the grain lines; a
@@ -432,64 +432,75 @@ F.partition = (K, t, o) => {
   box(2.28, -0.02, 0.14, 0.14, 0, 21, '#8b93a7');
   box(2.28, 1.86, 0.14, 0.14, 0, 21, '#8b93a7');
 };
-F.plants = (K, t) => {
+// The three plants of the double planter (F.plants), each on its own: the fern in a white pot, the tall grass in a dark
+// one, the little tree in a terracotta one, at (x, y) of the kit. F.plants draws the three where it always has; the
+// inventory's single plants (plant.fern, plant.grass, plant.tree: GĐ5 FW5 R4) one in the middle of its cell.
+const fern = (K, t, x, y) => {
   const { cyl, P, rect, blob, line } = K;
-  cyl(0.4, 0.4, 0, 9, 0.2, '#f6f4ee', '#e3ddd0');
-  {
-    const [px, py] = P(0.4, 0.4, 9);
-    rect(px - 4, py - 1, 9, 1, '#5c4330');
-    const sw = Math.sin(t * 1.2) * 0.6;
-    [
-      [-9, -11, 6],
-      [7, -13, 6],
-      [-1, -20, 6],
-      [10, -4, 5],
-      [-11, -3, 5],
-    ].forEach(([dx, dy, r], i) => {
-      line([px, py], [px + dx * 0.7 + sw, py + dy * 0.7], '#2e6b40');
-      blob(px + dx + sw, py + dy, r, i % 2 ? '#2e8556' : '#3fa36b');
-      rect(px + dx + sw - 1, py + dy - r + 2, 1, r * 2 - 3, '#25704a');
-      rect(px + dx + sw + 2, py + dy - 1, 2, 1, shade('#3fa36b', -30));
-    });
-  }
-  cyl(1.5, 0.3, 0, 7, 0.15, '#2d3142', '#20232d');
-  {
-    const [px, py] = P(1.5, 0.3, 7);
-    [
-      [-3, 18],
-      [-1, 24],
-      [1, 21],
-      [3, 16],
-      [0, 13],
-      [-4, 12],
-      [4, 11],
-    ].forEach(([dx, h], i) => {
-      const sw = Math.round(Math.sin(t * 1.5 + i) * 0.5);
-      for (let y = 0; y < h; y++) {
-        const w = y > h - 3 ? 1 : 2;
-        rect(px + dx + sw * (y / h), py - y, w, 1, y % 4 === 0 ? '#6fae5f' : '#3f7d4a');
-      }
-      rect(px + dx - 1, py - h * 0.6, 1, h * 0.5, '#c9c25a');
-    });
-  }
-  cyl(1.25, 1.3, 0, 8, 0.18, '#c46a48', '#a5573b');
-  {
-    const [px, py] = P(1.25, 1.3, 8);
-    rect(px, py - 24, 2, 24, '#7a4a2a');
-    [
-      [-4, -22],
-      [4, -19],
-      [-5, -15],
-      [4, -11],
-      [-3, -26],
-      [3, -27],
-      [-4, -8],
-    ].forEach(([dx, dy], i) => {
-      blob(px + 1 + dx, py + dy, 3, i % 2 ? '#2f7a45' : '#3f9a5a');
-      rect(px + 1 + dx, py + dy - 1, 1, 2, '#56b874');
-    });
-  }
+  cyl(x, y, 0, 9, 0.2, '#f6f4ee', '#e3ddd0');
+  const [px, py] = P(x, y, 9);
+  rect(px - 4, py - 1, 9, 1, '#5c4330');
+  const sw = Math.sin(t * 1.2) * 0.6;
+  [
+    [-9, -11, 6],
+    [7, -13, 6],
+    [-1, -20, 6],
+    [10, -4, 5],
+    [-11, -3, 5],
+  ].forEach(([dx, dy, r], i) => {
+    line([px, py], [px + dx * 0.7 + sw, py + dy * 0.7], '#2e6b40');
+    blob(px + dx + sw, py + dy, r, i % 2 ? '#2e8556' : '#3fa36b');
+    rect(px + dx + sw - 1, py + dy - r + 2, 1, r * 2 - 3, '#25704a');
+    rect(px + dx + sw + 2, py + dy - 1, 2, 1, shade('#3fa36b', -30));
+  });
 };
+const grass = (K, t, x, y) => {
+  const { cyl, P, rect } = K;
+  cyl(x, y, 0, 7, 0.15, '#2d3142', '#20232d');
+  const [px, py] = P(x, y, 7);
+  [
+    [-3, 18],
+    [-1, 24],
+    [1, 21],
+    [3, 16],
+    [0, 13],
+    [-4, 12],
+    [4, 11],
+  ].forEach(([dx, h], i) => {
+    const sw = Math.round(Math.sin(t * 1.5 + i) * 0.5);
+    for (let y = 0; y < h; y++) {
+      const w = y > h - 3 ? 1 : 2;
+      rect(px + dx + sw * (y / h), py - y, w, 1, y % 4 === 0 ? '#6fae5f' : '#3f7d4a');
+    }
+    rect(px + dx - 1, py - h * 0.6, 1, h * 0.5, '#c9c25a');
+  });
+};
+const sapling = (K, t, x, y) => {
+  const { cyl, P, rect, blob } = K;
+  cyl(x, y, 0, 8, 0.18, '#c46a48', '#a5573b');
+  const [px, py] = P(x, y, 8);
+  rect(px, py - 24, 2, 24, '#7a4a2a');
+  [
+    [-4, -22],
+    [4, -19],
+    [-5, -15],
+    [4, -11],
+    [-3, -26],
+    [3, -27],
+    [-4, -8],
+  ].forEach(([dx, dy], i) => {
+    blob(px + 1 + dx, py + dy, 3, i % 2 ? '#2f7a45' : '#3f9a5a');
+    rect(px + 1 + dx, py + dy - 1, 1, 2, '#56b874');
+  });
+};
+F.plants = (K, t) => {
+  fern(K, t, 0.4, 0.4);
+  grass(K, t, 1.5, 0.3);
+  sapling(K, t, 1.25, 1.3);
+};
+F.plantFern = (K, t) => fern(K, t, 0.5, 0.5);
+F.plantGrass = (K, t) => grass(K, t, 0.5, 0.5);
+F.plantTree = (K, t) => sapling(K, t, 0.5, 0.5);
 // The catalogue's painters (web/item-paint.js) for the kit pieces the live game never stands anywhere, as /assets shows
 // them: the kit at the origin, one way round (flip 'none').
 const KIT = {
@@ -501,5 +512,15 @@ const KIT = {
   'table.pantry': 'table',
   partition: 'partition',
   plants: 'plants',
+  'plant.fern': 'plantFern',
+  'plant.grass': 'plantGrass',
+  'plant.tree': 'plantTree',
 };
 for (const [id, key] of Object.entries(KIT)) ItemPaint.register(id, (K, inst, t) => F[key](K.kit, t));
+// The one-cell bookshelf (GĐ5 FW5 R4): the kit's bookshelf, 1.2 tiles along x, an eighth of a cell back along x (2 px
+// left, 1 up: whole px) so it overhangs its cell by at most 2 px at either end; the old two-cell one's art straddled
+// its cells. Flipped, its mirror image round the anchor's column (ItemPaint.mirror) lies on the same cell.
+const SHELF_BACK = [-2, -1];
+ItemPaint.register('bookshelf.one', (K, inst, t) =>
+  F.bookshelf(kit(K.ctx, K.ox + SHELF_BACK[0], K.oy + SHELF_BACK[1]), t),
+);

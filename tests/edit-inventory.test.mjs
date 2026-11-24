@@ -82,7 +82,7 @@ test('the build group holds the shell pieces; the block group the restroom and t
     ids = g => gs.find(q => q.id === g).items.map(c => c.def.id)
   const build = ids('build')
   for (const d of ['wall.window-small', 'wall.window', 'wall.window-wide', 'door.plain', 'door.glass', 'stairs',
-    'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf', 'sign.zone'])
+    'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'sign.zone'])
     assert.ok(build.includes(d), d)
   assert.deepEqual(build, EditInventory.BUILD.filter(d => build.includes(d)), 'in BUILD order')
   for (const d of ['block.restroom', 'block.church']) assert.ok(ids('block').includes(d), d)

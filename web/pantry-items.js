@@ -153,4 +153,17 @@ for (const name of ORDER)
     PAINT_O.c = (inst.c && inst.c[0]) || 0;
     it.draw(k, t, PAINT_O);
   });
+// The island bar the inventory offers (pantry.island-bar, GĐ5 FW5 B16): the kitchen island's own drawing a quarter
+// cell along x (4 px right, 2 down: whole px), so its 3.5 tiles lie in the middle of its four cells.
+const BAR_IN = [4, 2];
+ItemPaint.register('pantry.island-bar', (K, inst, t, st) => {
+  const it = I.island,
+    z = inst.z || 0,
+    k = kit(K.ctx, K.ox + BAR_IN[0], K.oy + BAR_IN[1] - z);
+  if (!z) k.shadow(0, 0, it.size[0], it.size[1], 0.22);
+  PAINT_O.night = Light.night(st.df);
+  PAINT_O.use = inst.use || 0;
+  PAINT_O.c = (inst.c && inst.c[0]) || 0;
+  it.draw(k, t, PAINT_O);
+});
 export const PantryItems = { I, kit, PLANT, LAYOUT, ORDER, depths };

@@ -113,6 +113,34 @@ const KIT = [
     catalogueOnly: true,
     tags: ['animated'],
   }),
+  // the double planter's plants one to a cell, and the one-cell bookshelf: what the builder offers (GĐ5 FW5 R4)
+  kitPiece('plantFern', FURN, {
+    def: 'plant.fern',
+    name: () => tr('assets.item.office.plant-fern'),
+    catalogueOnly: true,
+    tags: ['animated'],
+  }),
+  kitPiece('plantGrass', FURN, {
+    def: 'plant.grass',
+    name: () => tr('assets.item.office.plant-grass'),
+    catalogueOnly: true,
+  }),
+  kitPiece('plantTree', FURN, {
+    def: 'plant.tree',
+    name: () => tr('assets.item.office.plant-tree'),
+    catalogueOnly: true,
+  }),
+  kitPiece('bookshelfOne', FURN, {
+    def: 'bookshelf.one',
+    name: () => tr('assets.item.office.bookshelf-one'),
+    catalogueOnly: true,
+    source: [{ file: FURN, fn: 'F.bookshelf' }],
+    // (an eighth of a cell back, as its painter draws it: web/decor-furniture.js)
+    draw: (ctx, view, t) => {
+      const st = AssetsStage.stage(ctx, view);
+      F.bookshelf(OfficeDecor.kit(ctx, st.ox - 2, st.oy - 1), t);
+    },
+  }),
   kitPiece('window', WALL, {
     def: 'wall.window',
     name: () => tr('assets.item.office.window'),

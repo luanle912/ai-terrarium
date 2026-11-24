@@ -1,0 +1,119 @@
+// GĐ5 fix wave FW5, R4 (.superpowers/sdd/2026-11-24-island-builder-gd5-plan/po-fixwave.md, FW5; fw5-brief.md): every
+// inventory piece's art sits on its own cells (the contact sheets, fw5-report.md). The misfits fixed:
+//   - the double planter ("Plants", 2 x 2, three pots on three of its four cells) is split: the inventory offers its
+//     three plants one to a cell (plant.fern, plant.grass, plant.tree), each with the old one's max; the old kind
+//     stays in the catalogue (old documents load and draw it) but is offered no more (the default never had one)
+//   - the bookshelf (1.2 tiles of art on a 2 x 1 footprint, straddling its cells) is offered as bookshelf.one: one
+//     cell, its art moved 2 px back so it sits on that cell either way round; the old kind stays for old documents
+//   - the island bar (B16: 3.5 x 0.95 tiles of art on the back row of a 4 x 2 footprint, its front row bare) is offered
+//     as pantry.island-bar: 4 x 1, its art centred on its row, the seats on the row in front; the default's own
+//     pantry.island stays as it is (the medium island bit-exact)
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { loadWeb } from './web.mjs'
+import { loadI18n } from './load-i18n.mjs'
+
+loadI18n('en')
+globalThis.React ??= { createElement: () => null, Component: class {} }
+globalThis.document ??= { documentElement: {} }
+const { Catalog } = loadWeb('catalog')
+for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']) loadWeb('catalog-' + f)
+const { EditInventory } = loadWeb('edit-inventory')
+const { LayoutDefault } = loadWeb('layout-default')
+const { LayoutOps } = loadWeb('layout-ops')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutRules } = loadWeb('layout-rules')
+const { LayoutMigrate } = loadWeb('layout-migrate')
+const { ItemPaint } = loadWeb('item-paint')
+loadWeb('decor-furniture')
+loadWeb('pantry-items')
+const { CatalogNames } = loadWeb('catalog-names')
+
+const DEFAULT = LayoutDefault.make()
+const offered = () => EditInventory.groups({ doc: DEFAULT, events: [] }).flatMap(g => g.items.map(c => c.def.id))
+const NEW = ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'pantry.island-bar']
+const OLD = ['plants', 'bookshelf', 'pantry.island']
+
+test('the inventory offers the new pieces, not the old misfits', () => {
+  const ids = offered()
+  for (const d of NEW) assert.ok(ids.includes(d), d + ' offered')
+  for (const d of OLD) assert.ok(!ids.includes(d), d + ' no longer offered')
+  assert.ok(EditInventory.BUILD.includes('bookshelf.one') && !EditInventory.BUILD.includes('bookshelf'))
+})
+
+test('the plants: one plant a cell, each with the double planter\'s max and limit', () => {
+  const old = Catalog.get('plants')
+  for (const id of ['plant.fern', 'plant.grass', 'plant.tree']) {
+    const d = Catalog.get(id)
+    assert.deepEqual(d.size, [1, 1], id)
+    assert.deepEqual(d.mask, ['#'], id)
+    assert.equal(d.max, old.max, id)
+    assert.equal(d.limit, 'plant', id)
+    assert.equal(d.movable, true, id)
+    assert.equal(typeof ItemPaint.get(id), 'function', id + ' painter')
+    assert.notEqual(CatalogNames.name(id), 'catalog.' + id, id + ' name')
+  }
+})
+
+test('the bookshelf: one cell, flipping as its mirror image', () => {
+  const d = Catalog.get('bookshelf.one')
+  assert.deepEqual(d.size, [1, 1])
+  assert.equal(d.flip, 'mirror')
+  assert.equal(d.max, Catalog.get('bookshelf').max)
+  // its top's slots inside its cell
+  for (const [x, y] of d.surface.slots) assert.ok(x > 0 && x < 1 && y > 0 && y < 1, `${x},${y}`)
+  assert.equal(typeof ItemPaint.get('bookshelf.one'), 'function')
+})
+
+test('B16: the island bar: 4 x 1, its art centred on its row, its seats on the row in front', () => {
+  const d = Catalog.get('pantry.island-bar'),
+    old = Catalog.get('pantry.island')
+  assert.deepEqual(d.size, [4, 1])
+  assert.deepEqual(d.mask, ['####'])
+  // the art (old.parts' 3.5 x 0.95) moved a quarter cell along x: the same margin both ends
+  const [[x, y, w, h]] = d.parts
+  assert.equal(x, (4 - old.parts[0][2]) / 2)
+  assert.equal(x + w, 4 - x)
+  assert.ok(y >= 0 && y + h <= 1)
+  for (const s of d.spots) {
+    assert.equal(s.tile[1], 1, 'a seat on the row in front')
+    assert.equal(Math.floor(s.pt[0]), s.tile[0], 'its point in its cell')
+    assert.ok(s.pt[1] >= 1 && s.pt[1] < 2)
+  }
+  for (const [sx, sy] of d.surface.slots) assert.ok(sx >= x && sx <= x + w && sy >= 0 && sy <= 1)
+  assert.equal(typeof ItemPaint.get('pantry.island-bar'), 'function')
+  assert.deepEqual(Catalog.problems().filter(p => p.startsWith('pantry.island-bar') || p.startsWith('plant.') ||
+    p.startsWith('bookshelf.one')), [])
+})
+
+test('the old kinds still load: a document with plants, a bookshelf and the old bar is sound', () => {
+  let doc = LayoutOps.reset(DEFAULT, 'blank')
+  doc = LayoutOps.paintFloor(doc, [2, 2, 12, 10], { st: 'wood-light', c: 0, lv: 0 })
+  doc = { ...doc, items: [...doc.items, { id: 'p1', d: 'plants', x: 3, y: 3 }, { id: 'b1', d: 'bookshelf', x: 6, y: 3 },
+    { id: 'i1', d: 'pantry.island', x: 3, y: 7 }], nextId: Math.max(doc.nextId, 2) }
+  const up = LayoutMigrate.up(doc)
+  assert.ok(up.doc, JSON.stringify(up.problems || up))
+  const built = LayoutBuild.build(up.doc, { own: true })
+  for (const id of ['p1', 'b1', 'i1']) assert.ok(built.byId.get(id), id + ' built')
+  assert.deepEqual(LayoutRules.check(up.doc, built, {}).filter(q => q.cls === 'reject'), [])
+})
+
+test('the new pieces go down on a floor', () => {
+  let doc = LayoutOps.reset(DEFAULT, 'blank')
+  doc = LayoutOps.paintFloor(doc, [2, 2, 12, 10], { st: 'wood-light', c: 0, lv: 0 })
+  const at = { 'plant.fern': [3, 3], 'plant.grass': [4, 3], 'plant.tree': [5, 3], 'bookshelf.one': [7, 3],
+    'pantry.island-bar': [3, 6] }
+  for (const [d, [x, y]] of Object.entries(at)) doc = LayoutOps.addItem(doc, { d, x, y }).doc
+  const built = LayoutBuild.build(doc, { own: true })
+  assert.deepEqual(LayoutRules.check(doc, built, {}).filter(q => q.cls === 'reject'), [])
+  // flipped too
+  doc = LayoutOps.addItem(doc, { d: 'bookshelf.one', x: 9, y: 3, f: 1 }).doc
+  doc = LayoutOps.addItem(doc, { d: 'pantry.island-bar', x: 9, y: 5, f: 1 }).doc
+  const b2 = LayoutBuild.build(doc, { own: true })
+  assert.deepEqual(LayoutRules.check(doc, b2, {}).filter(q => q.cls === 'reject'), [])
+})
+
+test('the default island keeps its own island bar, as it was', () => {
+  const bar = DEFAULT.items.filter(it => it.d === 'pantry.island' || it.d === 'pantry.island-bar')
+  assert.deepEqual(bar, [{ id: 'pantry.island', d: 'pantry.island', x: 22, y: 2, nudge: [-0.45, 0.4] }])
+})

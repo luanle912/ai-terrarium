@@ -263,7 +263,8 @@ test("the event's pieces are placed and moved like any movable piece; reset neve
   assert.deepEqual(back.items.filter(it => event.has(it.d)), [])
   assert.deepEqual(back, { ...LayoutDefault.make(), nextId: 1 })
   const blank = reset({ ...d, size: 's' }, 'blank')
-  assert.deepEqual(blank, LayoutDefault.blank('s'))
+  // (Clear all keeps the dogs and the birds, the bears off with no igloo: GĐ5 FW5 B11)
+  assert.deepEqual(blank, { ...LayoutDefault.blank('s'), critters: { ...d.critters, bears: 0 } })
   assert.notEqual(reset(d, 'default').items, reset(d, 'default').items, 'each reset its own copy')
 })
 
@@ -493,8 +494,9 @@ test('the top pieces the editor offers, and the hosts with a surface they go to'
   assert.deepEqual(tops.map(k => k.id).sort(), ['lamp.desk', 'pantry.espresso', 'pantry.grinder', 'pantry.microwave',
     'pantry.sink'])
   const hosts = Catalog.all().filter(k => k.surface).map(k => k.id).sort()
-  assert.deepEqual(hosts, ['bookshelf', 'coffee-bar', 'desk', 'pantry.cabinet', 'pantry.island', 'shelf', 'table.dining',
-    'table.pantry'])
+  // (GĐ5 FW5: the one-cell bookshelf and the island bar the inventory offers, the old ones kept)
+  assert.deepEqual(hosts, ['bookshelf', 'bookshelf.one', 'coffee-bar', 'desk', 'pantry.cabinet', 'pantry.island',
+    'pantry.island-bar', 'shelf', 'table.dining', 'table.pantry'])
 })
 
 // ---- Task 16 fix round 1 ----
@@ -588,7 +590,8 @@ test("resize: blank(size), the animals kept, nextId never down; the same size is
     const out = edit(freeze(d), x => LayoutOps.resize(x, size))
     assert.equal(out.size, size)
     assert.deepEqual(out.items, LayoutDefault.blank(size).items)
-    assert.deepEqual(out.critters, d.critters)
+    // (the bears off: no igloo on a blank island, GĐ5 FW5 B11)
+    assert.deepEqual(out.critters, { ...d.critters, bears: 0 })
     assert.ok(out.nextId >= d.nextId)
     const b = LayoutBuild.build(out)
     assert.deepEqual(LayoutRules.check(out, b).filter(q => q.cls === 'reject' || q.cls === 'pending'), [])

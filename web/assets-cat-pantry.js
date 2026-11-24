@@ -104,4 +104,24 @@ function entry(name) {
   };
 }
 
-export const PANTRY = PantryItems.ORDER.filter(n => NAMES[n] && PantryItems.I[n]).map(entry);
+// The island bar the builder offers (pantry.island-bar, GĐ5 FW5 B16): the kitchen island's art a quarter cell along
+// x, as its painter draws it (web/pantry-items.js), on its 4 x 1 cells.
+function barEntry() {
+  const it = PantryItems.I.island;
+  return {
+    ...entry('island'),
+    id: 'pantry.island-bar',
+    def: 'pantry.island-bar',
+    name: () => tr('assets.item.pantry.island-bar'),
+    footprint: [4, 1],
+    draw(ctx, view, t) {
+      const st = AssetsStage.stage(ctx, view),
+        k = PantryItems.kit(ctx, st.ox + 4, st.oy + 2);
+      k.shadow(0, 0, it.size[0], it.size[1], 0.22);
+      PO.night = view.env.df < 0.5;
+      PO.use = view.pick.use === 'use' ? 1 : 0;
+      it.draw(k, t, PO);
+    },
+  };
+}
+export const PANTRY = [...PantryItems.ORDER.filter(n => NAMES[n] && PantryItems.I[n]).map(entry), barEntry()];

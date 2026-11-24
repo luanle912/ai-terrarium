@@ -161,6 +161,33 @@ export const OFFICE_DEFS = [
     limit: 'plant',
     asset: 'office.plants',
   }),
+  // the double planter's three plants, one to a cell (GĐ5 FW5 R4, the PO: "two plants take up 4 cells"): what the
+  // inventory offers in its stead, each with its max; the double planter stays for the documents that hold one
+  ...[
+    ['plant.fern', 32],
+    ['plant.grass', 32],
+    ['plant.tree', 38],
+  ].map(([id, height]) =>
+    office({ id, max: 8, movable: true, height, limit: 'plant', asset: 'office.' + id.replace('.', '-') }),
+  ),
+  // the bookshelf on one cell (GĐ5 FW5 R4): the kit's 1.2-tile bookshelf drawn an eighth of a cell back
+  // (decor-furniture.js), so it sits on its cell either way round; the two-cell one above stays for the documents
+  // that hold one, the inventory offers this one. Its top's slots are the old one's, moved back with the art.
+  office({
+    id: 'bookshelf.one',
+    flip: 'mirror',
+    max: 8,
+    movable: true,
+    height: 54,
+    surface: {
+      z: 36.5,
+      slots: [
+        [0.175, 0.25],
+        [0.725, 0.22],
+      ],
+    },
+    asset: 'office.bookshelf-one',
+  }),
   // the poster, the square clock and an EXIT sign along the back wall
   office({
     id: 'wall.decor',
