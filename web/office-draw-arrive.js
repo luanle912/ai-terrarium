@@ -27,6 +27,13 @@ const SHADOW = steps('20,24,40'),
   BEAM_CORE = steps('236,250,255');
 // the balloon's envelope, its stripes' widths top to bottom
 const ENVELOPE = Object.freeze([8, 14, 18, 20, 20, 18, 14, 10, 6]);
+// the big bird: its outline, body, wings, the near wing and its light edge, the underside
+const BIRD_LINE = '#1f2533',
+  BIRD_BODY = '#6b7c96',
+  BIRD_WING = '#4f5d75',
+  BIRD_NEAR = '#8796ad',
+  BIRD_LIGHT = '#c3ccda',
+  BIRD_UNDER = '#e6ebf2';
 const WOOD = '#a0703c',
   WOOD_D = '#6f4a24',
   WOOD_L = '#c08c52',
@@ -107,6 +114,12 @@ function pier(ctx, tx, ty, z, q) {
 // The pier's sea end (screen px): where the stairs and the boat meet it.
 const endX = (tx, ty) => sx(tx + SEA[0] * 0.6, ty + 0.5),
   endY = (tx, ty, z) => sy(tx + SEA[0] * 0.6, ty + 0.5, z);
+// The sky stairs' step k (0 the top), its middle at the top of its puff: k + 1 steps of 0.45 of a tile out to sea
+// from the pier's end along SEA, 6 px lower each.
+const stepX = (tx, ty, k) =>
+    sx(tx + 0.5 + SEA[0] * (0.75 + 0.45 * (k + 1)), ty + 0.5 + SEA[1] * (0.75 + 0.45 * (k + 1))),
+  stepY = (tx, ty, z, k) =>
+    sy(tx + 0.5 + SEA[0] * (0.75 + 0.45 * (k + 1)), ty + 0.5 + SEA[1] * (0.75 + 0.45 * (k + 1)), z) + 6 * (k + 1);
 // a little boat of cloud, its keel's middle at (x, y), a mast and a sail
 function boat(ctx, x, y, q, sail) {
   puff(ctx, x, y - 6, 26, q);
@@ -131,16 +144,18 @@ const SCENES = {
       ey = endY(tx, ty, z),
       fade = clamp((r.dur - u) / 0.4);
     pier(ctx, tx, ty, z, Math.min(clamp(u / 0.3), fade));
-    // four steps out to sea and down from the pier's end
+    // four steps out to sea (SEA) and down from the pier's end, hanging in the open sky
     for (let k = 3; k >= 0; k--) {
       const q = Math.min(clamp((u - 0.1 * (4 - k)) / 0.3), clamp((r.dur - 0.3 - u + 0.1 * k) / 0.4));
-      if (q > 0) puff(ctx, ex - 7 * (k + 1), ey + 4 + 7 * k, 12, q);
+      if (q > 0) puff(ctx, stepX(tx, ty, k), stepY(tx, ty, z, k), 12, q);
     }
-    // up the steps (0.5 to 1.6 s), along the pier to their place (to 2.1 s)
+    // up the steps from the lowest (0.5 to 1.6 s), along the pier to their place (to 2.1 s)
     const c = ease((u - 0.5) / 1.1),
       w = ease((u - 1.6) / 0.5),
-      px = u < 1.6 ? ex - 28 + 28 * c : ex + (X - ex) * w,
-      py = u < 1.6 ? ey + 25 - 25 * c : ey + (Y - ey) * w;
+      lx = stepX(tx, ty, 3),
+      ly = stepY(tx, ty, z, 3),
+      px = u < 1.6 ? lx + (ex - lx) * c : ex + (X - ex) * w,
+      py = u < 1.6 ? ly + (ey - ly) * c : ey + (Y - ey) * w;
     if (u >= 0.45) person(S, G, a, px - X, py - Y, u < 2.1, true);
   },
   // A cloud boat sails in out of the sky to the pier's end; the person steps off it onto the pier and walks in; the
@@ -258,38 +273,50 @@ const SCENES = {
       R(ctx, X - 8 + ((k * 7) % 16), Y - 4 - 40 * p, 1, 1, at(BEAM_CORE, q * (1 - p)));
     }
   },
-  // A big bird flies in with them hanging from its feet, sets them down and flies off.
+  // A big bird flies in with them riding on its back, comes down beside their place, lets them hop off and flies off.
   bird(S, G, a, r, X, Y, u) {
     const { ctx } = G,
       come = 1 - ease(u / 1.8),
-      down = ease((u - 1.8) / 0.5),
-      go = ease((u - 2.4) / 1),
-      bx = X + 80 * come - 90 * go,
-      by = Y - 52 - 50 * come + 16 * down - 40 * go,
+      down = ease((u - 1.8) / 0.4),
+      hop = ease((u - 2.2) / 0.3),
+      go = ease((u - 2.5) / 0.9),
+      bx = X + 14 + 76 * come - 94 * go,
+      by = Y - 40 - 50 * come + 32 * down - 32 * go - 50 * go,
       flap = Math.floor(u * 8) % 2,
-      q = 1 - clamp((u - 2.9) / 0.5);
-    shadow(ctx, X, Y, 6, 0.3 * (u < 2.4 ? 1 - come : 1 - go));
-    if (u < 2.3) person(S, G, a, bx - X, by + 30 - Y, false, true);
-    else person(S, G, a, 0, 0, false, true);
+      q = 1 - clamp((u - 2.9) / 0.5),
+      riding = u < 2.2;
+    shadow(ctx, bx, Y, 10 - 4 * go, 0.3 * q * (1 - 0.5 * come));
     ctx.globalAlpha = Math.round(q * 16) / 16;
-    // legs down to the person's shoulders, the body, the head and beak, the wings up or down
-    if (u < 2.3) {
-      R(ctx, bx - 3, by + 2, 1, 8, '#c98a2a');
-      R(ctx, bx + 2, by + 2, 1, 8, '#c98a2a');
-    }
-    R(ctx, bx - 8, by - 4, 16, 6, '#4a5568');
-    R(ctx, bx - 6, by + 1, 12, 2, '#cbd2dc');
-    R(ctx, bx + 6, by - 8, 6, 6, '#4a5568');
-    R(ctx, bx + 9, by - 7, 1, 1, '#fdfdfd');
-    R(ctx, bx + 12, by - 6, 4, 2, '#f5a524');
-    R(ctx, bx - 12, by - 3, 4, 2, '#2d3748');
+    // the far wing, behind the rider: up or down
     if (flap) {
-      R(ctx, bx - 14, by - 14, 10, 4, '#2d3748');
-      R(ctx, bx - 6, by - 10, 8, 6, '#4a5568');
+      R(ctx, bx - 13, by - 27, 22, 17, BIRD_LINE);
+      R(ctx, bx - 12, by - 26, 20, 15, BIRD_WING);
+      R(ctx, bx - 12, by - 26, 20, 3, BIRD_LIGHT);
     } else {
-      R(ctx, bx - 16, by + 1, 12, 3, '#2d3748');
-      R(ctx, bx - 6, by - 1, 8, 4, '#4a5568');
+      R(ctx, bx - 19, by - 1, 24, 13, BIRD_LINE);
+      R(ctx, bx - 18, by, 22, 11, BIRD_WING);
     }
+    // the tail, the body (outlined, its underside light), the head, the eye and the beak
+    R(ctx, bx - 27, by - 5, 12, 8, BIRD_LINE);
+    R(ctx, bx - 26, by - 4, 11, 6, BIRD_WING);
+    R(ctx, bx - 17, by - 7, 34, 15, BIRD_LINE);
+    R(ctx, bx - 16, by - 6, 32, 13, BIRD_BODY);
+    R(ctx, bx - 14, by + 2, 28, 4, BIRD_UNDER);
+    R(ctx, bx + 13, by - 16, 14, 13, BIRD_LINE);
+    R(ctx, bx + 14, by - 15, 12, 11, BIRD_BODY);
+    R(ctx, bx + 20, by - 13, 3, 3, '#fdfdfd');
+    R(ctx, bx + 21, by - 12, 1, 1, BIRD_LINE);
+    R(ctx, bx + 26, by - 11, 8, 4, '#f5a524');
+    R(ctx, bx + 26, by - 8, 6, 1, '#c98a2a');
+    ctx.globalAlpha = 1;
+    // the rider sits on its back (the near wing folded over their legs); then hops down to their place
+    if (riding) person(S, G, a, bx - 3 - X, by - 3 - Y, false, true);
+    else
+      person(S, G, a, (bx - 3 - X) * (1 - hop), (by - 3 - Y) * (1 - hop) - 8 * Math.sin(Math.PI * hop), hop < 1, true);
+    ctx.globalAlpha = Math.round(q * 16) / 16;
+    R(ctx, bx - 13, by - 9, 22, 9, BIRD_LINE);
+    R(ctx, bx - 12, by - 8, 20, 7, BIRD_NEAR);
+    R(ctx, bx - 12, by - 8, 20, 2, BIRD_LIGHT);
     ctx.globalAlpha = 1;
   },
 };
