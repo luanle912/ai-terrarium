@@ -149,3 +149,35 @@ test('B4: the bubble\'s group of each (standGroupOf): their group to stand in wh
   assert.equal(t.people.filter(p => p.bubbleGroup >= 0).length, 3)
   assert.ok(t.people.filter(p => p.bubbleGroup < 0).length === 3)
 })
+
+// FW3 review 1 (High): the door first only where it can be walked through and the walk is not much longer
+test('B3 review 1: the default island (its EXIT is a drop door): rocket, balloon and ufo leavers walk the path ' +
+  'they walked before FW3, 36 cells to (24, 20); no via', async () => {
+  for (const fate of ['rocket', 'balloon', 'ufo']) {
+    const r = await run({ kase: 'via', doc: 'default', at: [3.5, 8.5], fate })
+    assert.equal(r.goal, 'fate', fate)
+    assert.deepEqual(r.fateTile, [24, 20], fate)
+    assert.equal(r.via, null, fate)
+    assert.equal(r.path.length, 36, fate)
+  }
+})
+
+test('B3 review 1: a door whose outer cell is off the island is never the way out first; the walk never steps ' +
+  'off the island or back across the floor', async () => {
+  const r = await run({ kase: 'via', doc: 'edge', at: [3.5, -15.5], fate: 'rocket' })
+  assert.equal(r.exitAt.door, 0)
+  assert.equal(r.via, null)
+  assert.ok(!r.path.some(p => Math.floor(p[1]) <= -17), JSON.stringify(r.path.slice(0, 6)))
+})
+
+test('B3 review 1: the door first only while it is not much longer than the straight walk (at most x 1.25 + 4)',
+  async () => {
+    // QA's island, someone by door 0 whose fate spot lies far east: through the door is about as short (kept)
+    const r = await run({ kase: 'via', doc: 'b3', at: [0.7, -4.3], fate: 'rocket' })
+    assert.ok(r.via)
+    // the same island, someone deep in the south-east of the floor: its nearest door is far north; the door first
+    // would be much longer than straight out the open side, so straight it is
+    const f = await run({ kase: 'via', doc: 'b3', at: [21.5, 15.5], fate: 'rocket' })
+    const cells = f.path.map(cellOf)
+    assert.ok(!cells.some(c => f.doors.some(d => same(c, d.outer))), JSON.stringify(cells.slice(0, 10)))
+  })

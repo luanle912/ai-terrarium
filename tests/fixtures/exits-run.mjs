@@ -9,7 +9,7 @@ import vm from 'node:vm'
 import { recordScene } from '../scene-oplog.mjs'
 import { loadWeb } from '../web.mjs'
 import { town } from '../../tools/fixtures/town-layout.js'
-import { b3doc } from './fw3-docs.mjs'
+import { b3doc, edgeDoc } from './fw3-docs.mjs'
 
 export const AT = 60
 const opts = JSON.parse(process.argv[2])
@@ -23,6 +23,7 @@ function docOf(name) {
   if (name === 'blank-s') return D().blank('s')
   if (name === 'town-m') return town('m')
   if (name === 'b3') return b3doc()
+  if (name === 'edge') return edgeDoc()
   throw new Error('no document ' + name)
 }
 // in by the door (no arrival scene), at work for good, leaving by the door when they go
@@ -113,6 +114,8 @@ const CASES = {
     out.exitAt = a.exitAt
     out.fate = a.fate
     out.goal = a.goalKey
+    out.via = o.fateVia ? o.fateVia(a) : null
+    out.fateTile = a.fateGoal ? a.fateGoal.tile : null
     out.path = a.path.map(p => [p[0], p[1]])
     out.doors = B.shell.doors.map(d => ({ inner: d.inner, outer: d.outer, bld: d.bld }))
     out.bld = out.path.map(p => {

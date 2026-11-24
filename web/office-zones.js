@@ -101,6 +101,9 @@ const view = memoScene(() => {
     wayIn,
   };
 });
+// a leaver's walk out of the door first may be at most this much longer than the straight one (FW3 review 1)
+const VIA_LONG = 1.25,
+  VIA_MORE = 4;
 // the zone of each person, by their place in the list: kept and grown, never shrunk
 let zoneBuf = new Int16Array(64);
 
@@ -130,10 +133,11 @@ mixin(
       if (e < 0) return V.dock;
       return V.ways[2 * e + (V.bld[i] === V.doorBld[e] ? 0 : 1)];
     }
-    // FW3 B3: the door a leaver on their way to a fate's spot walks out of first, { tile, b }: its outer cell and its
-    // building, when their exitAt is that door's inner cell (they stood on its building's floor) and the spot is off
-    // that building; else null (no door: the dock; on the hub; a spot inside, on the way to the door). Nothing
-    // allocated: the way out's own object (view().ways) and a number.
+    // FW3 B3: the door a leaver on their way to a fate's spot walks out of first, { tile, door }: its outer cell, when
+    // their exitAt is that door's inner cell (they stood on its building's floor), the spot is off that building and
+    // the door is one people walk through, its inner and outer cells a step apart either way, both stood on (review 1:
+    // not a drop door such as the default's EXIT, nor one facing the island's edge); else null (no door: the dock; on
+    // the hub; a spot inside, on the way to the door). Nothing allocated: the way out's own object (view().ways).
     fateVia(a) {
       const e = a.exitAt,
         f = a.fateGoal;
@@ -142,18 +146,27 @@ mixin(
         inner = V.ways[2 * e.door],
         out = V.ways[2 * e.door + 1];
       if (!inner || inner.tile[0] !== e.tile[0] || inner.tile[1] !== e.tile[1]) return null;
+      if (!V.nav.canStep(inner.tile, out.tile) || !V.nav.canStep(out.tile, inner.tile)) return null;
       const b = V.doorBld[e.door],
         i = V.nav.idx(f.tile[0], f.tile[1]);
       if (b < 0 || (i >= 0 && V.bld[i] === b)) return null;
       return out;
     }
     // The walk for goal g of a leaver (fateVia): out to the door's outer cell, then on to the spot never stepping back
-    // onto the building (that leg none: straight on from the door). Cells, as bfs gives them.
+    // onto the building. The straight walk instead (as before FW3) when either leg finds no way, or the two are much
+    // longer than it: more than VIA_LONG x its cells + VIA_MORE (review 1). Cells, as bfs gives them; run only when
+    // the goal changes.
     viaPath(from, g) {
       const V = view(),
         v = g.via.tile,
-        rest = bfs(v, g.tile, { bld: V.bld, b: V.doorBld[g.via.door] });
-      return bfs(from, v).concat(rest.length || (v[0] === g.tile[0] && v[1] === g.tile[1]) ? rest : bfs(v, g.tile));
+        at = (c, t) => c[0] === t[0] && c[1] === t[1],
+        direct = bfs(from, g.tile),
+        first = at(from, v) ? [] : bfs(from, v),
+        rest = at(v, g.tile) ? [] : bfs(v, g.tile, { bld: V.bld, b: V.doorBld[g.via.door] });
+      if ((!first.length && !at(from, v)) || (!rest.length && !at(v, g.tile))) return direct;
+      const n = first.length + rest.length;
+      if (direct.length && n > direct.length * VIA_LONG + VIA_MORE) return direct;
+      return first.concat(rest);
     }
     colOwners() {
       const V = view(),

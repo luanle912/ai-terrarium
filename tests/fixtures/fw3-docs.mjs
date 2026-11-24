@@ -30,3 +30,15 @@ export function tinyDoc() {
   doc.floors.push({ x: 10, y: 5, n: 3, st: 'wood-light', lv: 0 })
   return doc
 }
+
+// FW3 review 1: a building at the medium island's north edge, floor [0, 10) x [-16, -12], walls north, west and east
+// (south open), a wooden door on the north wall at x = 3 whose outer cell (3, -17) is off the island.
+export function edgeDoc() {
+  const { LayoutDefault } = loadWeb('layout-default')
+  const doc = LayoutDefault.blank('m')
+  const W = (e, n, more = {}) => ({ e, n, k: 'wall', st: 'white', ...more })
+  for (let y = -16; y <= -12; y++) doc.floors.push({ x: 0, y, n: 10, st: 'wood-light', lv: 0 })
+  doc.walls.push(W('0,-16,n', 3), W('3,-16,n', 1, { open: 'door' }), W('4,-16,n', 6), W('0,-16,w', 5), W('10,-16,w', 5))
+  doc.items.push({ id: 'door.edge', d: 'door.plain', at: '3,-16,n' })
+  return doc
+}
