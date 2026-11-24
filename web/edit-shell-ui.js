@@ -10,7 +10,8 @@
 // state is the office's (host.edit).
 //   EditShellUi.tools(host)    the tool buttons; the same element while the tool, Hide walls, Select many, the
 //                              screen's pointer and the language stay. On a touch screen ((pointer: coarse), office.js
-//                              coarseMq) each tool's name under its icon, and Select many (data-action="multi",
+//                              coarseMq) each tool's name under its icon where it fits (else the icon alone, the
+//                              name its title and aria-label: GĐ5 Q14), and Select many (data-action="multi",
 //                              view.multi: a tap adds to the selection or takes out, as Shift), shown there or while on
 //   EditShellUi.options(host)  the chosen tool's options, or null (Select, Zone, Pan: none); Floor, Path, Flowers and
 //                              Wall: the Erase toggle (data-action="erase") first; the same element
@@ -125,16 +126,29 @@ const chip = (label, onClick, { on = false, title, data = {}, swatch = null, ico
 const label = text => h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, text);
 
 // On a touch screen ((pointer: coarse)) a tool's button is its icon with its name under it, 42 px by 40 (the seven
-// in one row of the panel).
-const named = (t, onClick, on) =>
+// in one row of the panel); a name wider than its 40 px (vi "Di chuyển", es "Seleccionar": GĐ5 Q14) is left out, the
+// icon alone, the name in its title and aria-label (and in the caption under the row once it is on). The width is
+// the name's at 9 px in the panel's JetBrains Mono: 0.6 em a Latin letter, 1 em a CJK or Hangul one, about 0.62 em a
+// Thai one; the marks over or under a letter none. Once per language (the tools' cache: tools() below).
+const NAME_PX = 40;
+const MARK = c => (c >= 0x300 && c <= 0x36f) || c === 0xe31 || (c >= 0xe34 && c <= 0xe3a) || (c >= 0xe47 && c <= 0xe4e);
+function fits(name) {
+  let w = 0;
+  for (const ch of name.normalize('NFC')) {
+    const c = ch.codePointAt(0);
+    if (!MARK(c)) w += c >= 0x2e80 ? 9 : c >= 0xe00 && c <= 0xe7f ? 5.58 : 5.4;
+  }
+  return w <= NAME_PX;
+}
+const named = (t, onClick, on, name = TOOL_NAME[t]()) =>
   h(
     'button',
     {
       'data-tool': t,
-      'aria-label': TOOL_NAME[t](),
+      'aria-label': name,
       'aria-pressed': on,
       className: 'btn' + (on ? ' btn-active' : ''),
-      title: TOOL_NAME[t](),
+      title: name,
       onClick,
       style: {
         width: 42,
@@ -149,11 +163,13 @@ const named = (t, onClick, on) =>
       },
     },
     h('span', { style: { fontSize: 15, lineHeight: '16px' } }, TOOL_ICON[t]),
-    h(
-      'span',
-      { style: { fontSize: 9, lineHeight: '10px', maxWidth: 40, overflow: 'hidden', whiteSpace: 'nowrap' } },
-      TOOL_NAME[t](),
-    ),
+    fits(name)
+      ? h(
+          'span',
+          { style: { fontSize: 9, lineHeight: '10px', maxWidth: NAME_PX, overflow: 'hidden', whiteSpace: 'nowrap' } },
+          name,
+        )
+      : null,
   );
 const coarseOf = host => !!(host.coarseMq && host.coarseMq.matches);
 function tools(host) {

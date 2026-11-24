@@ -150,8 +150,10 @@ export class ClaudeOffice extends React.Component {
     // strip, so the island keeps the height. render() runs every 300 ms (uiTimer), so it simply reads the query each
     // time.
     this.narrowMq = window.matchMedia ? window.matchMedia('(max-width: 640px), (max-height: 520px)') : null;
-    // a touch screen (GĐ4a Q10): the builder's panel with finger-sized buttons and Select many (web/edit-panel.js)
+    // a touch screen (GĐ4a Q10): Select many, the tools named (web/edit-panel.js); any touch screen, a touch laptop's
+    // too (GĐ5 Q14): the panel's buttons a finger's size (web/styles.css, the folded strip's width)
     this.coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+    this.anyCoarseMq = window.matchMedia ? window.matchMedia('(any-pointer: coarse)') : null;
     // Camera: drag pans, wheel/trackpad pinch zooms about the cursor, two fingers pinch-zoom (CameraLogic). kZoom is
     // the zoom the canvas resolution follows; it catches up 150 ms after the last wheel tick so the island bitmap is
     // not re-baked on every tick.
@@ -308,6 +310,7 @@ export class ClaudeOffice extends React.Component {
       st.addEventListener('pointerup', this.onUp);
       st.addEventListener('pointercancel', this.onUp);
       st.addEventListener('scroll', this.onStageScroll);
+      this.stageGestures(true); // (iPad Safari: a pinch zooms the island, not the page: web/office-touch.js)
       // A resized window changes the fitted layout; pull the view back inside the new limits, and repaint the sky at
       // the new size before the browser shows it (no stretched or short sky for a frame).
       if (window.ResizeObserver) {
@@ -416,6 +419,7 @@ export class ClaudeOffice extends React.Component {
       st.removeEventListener('pointerup', this.onUp);
       st.removeEventListener('pointercancel', this.onUp);
       st.removeEventListener('scroll', this.onStageScroll);
+      this.stageGestures(false);
     }
     this.ro && this.ro.disconnect();
     clearTimeout(this.kTimer);

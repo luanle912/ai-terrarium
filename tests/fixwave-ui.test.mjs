@@ -102,7 +102,7 @@ test('US-43: the Build button has a badge while an event brings new pieces to th
 test('M1: a dialog\'s buttons are 36 px on a touch screen, as the panel\'s', () => {
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
   const coarse =
-    /@media \(pointer: coarse\) \{[^}]*\}\s*(\/\*[^*]*\*\/\s*)?\[data-section='dialog'\] button \{([^}]*)\}/
+    /@media \(any-pointer: coarse\) \{[^}]*\}\s*(\/\*[^*]*\*\/\s*)?\[data-section='dialog'\] button \{([^}]*)\}/
   const m = coarse.exec(css)
   assert.ok(m, 'a rule for the dialogs\' buttons in the touch screen\'s block')
   assert.match(m[2], /min-height: 36px;\s*min-width: 36px/)

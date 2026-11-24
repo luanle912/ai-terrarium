@@ -13,6 +13,7 @@
 //   pointercancel (the browser took the touch): the drag dropped, no command.
 //   buildTouchDown(e)  a finger or a pen pressed on the island (buildPointerDown, the island taking edits)
 //   buildTouchUp(e)    one lifted, or cancelled (buildPointerUp)
+//   stageGestures(on)  iPad Safari's gesturestart / gesturechange on the island prevented (GĐ5 Q14), building or not
 // Cost: a finger's move is the mouse's (buildPointerMove: records reused, nothing made unless the cell changed);
 // the camera's drag and pinch office.js's onDrag (points updated in place, views in turn: nothing made); a press
 // and a lift make the pinch's and the drag's records (office.js onDown), never per move.
@@ -20,6 +21,8 @@ import { ClaudeOffice, mixin } from './office.js';
 
 const CANCEL = Object.freeze({ type: 'cancelDrag' }),
   NONE = Object.freeze({ type: 'select', ids: Object.freeze([]) });
+
+const noZoom = e => e.preventDefault();
 
 // The finger's own records, made once per page: the point under it (a move action), the press and the lift
 // (EditState's reducers read their fields and keep none of the records), and the finger whose drag is the camera's.
@@ -96,6 +99,16 @@ mixin(
       D.id = null;
       D.edge = F.pt.edge;
       this.buildDo(D);
+    }
+    // iPad Safari (GĐ5 Q14): a pinch on the island is the camera's (office.js onDown / onDrag), never the page's
+    // zoom; its gesturestart / gesturechange prevented, building or not. Set up as the page mounts, taken down as it
+    // goes (office.js).
+    stageGestures(on) {
+      const st = this.stageEl;
+      if (!st || !st.addEventListener) return;
+      const m = on ? 'addEventListener' : 'removeEventListener';
+      st[m]('gesturestart', noZoom);
+      st[m]('gesturechange', noZoom);
     }
     // a second finger: the builder's drag dropped (no command); the camera's too (office.js onDown did)
     buildTouchCancel() {

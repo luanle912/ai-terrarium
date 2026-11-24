@@ -219,8 +219,9 @@ button {
   border-bottom-width: 2px;
   padding: 2px 4px;
 }
-/* The builder's panel on a touch screen (GĐ4a Q10; web/edit-panel.js): every button a finger's size */
-@media (pointer: coarse) {
+/* The builder's panel on any touch screen, a touch laptop's too (GĐ4a Q10, GĐ5 Q14; web/edit-panel.js): every
+   button a finger's size. (Select many and the finger's gestures follow (pointer: coarse): office.js coarseMq.) */
+@media (any-pointer: coarse) {
   [data-section='panel'] button {
     min-height: 36px;
     min-width: 36px !important; /* (over a control's own inline minWidth: the animals' counts) */
@@ -237,6 +238,11 @@ button {
   }
   /* the Build hint's × (web/edit-ui.js): the hint is outside the panel */
   [data-section='build-hint'] button {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  /* Restore previous (GĐ5 Q12) */
+  [data-section='panel'] [data-action='restore'] {
     min-height: 36px;
     min-width: 36px;
   }
@@ -463,12 +469,5 @@ button {
   .sky-sheet,
   .sky-legend {
     animation: none;
-  }
-}
-/* Restore previous (GĐ5 Q12, web/edit-panel.js) on any touch screen, a laptop's too (Q14) */
-@media (any-pointer: coarse) {
-  [data-section='panel'] [data-action='restore'] {
-    min-height: 36px;
-    min-width: 36px;
   }
 }

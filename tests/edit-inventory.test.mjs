@@ -201,7 +201,7 @@ test('I1: the lake\'s four switches are rows marked for the touch screen\'s 36 p
   assert.deepEqual(rows.map(r => r.props['data-lake-row']), ['ducks', 'fish', 'weed', 'lotus'])
   for (const r of rows) assert.equal(r.type, 'label', 'the whole row (box and word) takes the tap')
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
-  const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
+  const coarse = /@media \(any-pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
   assert.ok(coarse, 'the touch screen\'s block')
   assert.match(coarse[1], /\[data-section='panel'\] \[data-lake-row\] \{\s*min-height: 36px;/)
 })

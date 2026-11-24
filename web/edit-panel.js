@@ -17,8 +17,9 @@
 // The panel is as tall as what it holds (at most the stage's height, the middle scrolling then): with the Floor or the
 // Zone tool, whose part is short, it ends under it and leaves the island below uncovered (review UX #3). Under the head
 // the rest is one body (data-panel body) that scrolls when even the middle at its least (MAIN_MIN) does not fit (D15:
-// a stage under 450 px); the head, Done in it, never scrolls away. On a touch screen ((pointer: coarse), isCoarse)
-// every button is at least 36 px (web/styles.css) and the tools show their names (web/edit-shell-ui.js).
+// a stage under 450 px); the head, Done in it, never scrolls away. On any touch screen ((any-pointer: coarse), a
+// touch laptop's too: GĐ5 Q14) every button is at least 36 px (web/styles.css); on one whose finger is the pointer
+// ((pointer: coarse), isCoarse) the tools show their names too (web/edit-shell-ui.js).
 // Folded: a strip of Unfold, Undo, Redo and Done. React elements through h(); every string through tr(); the state is
 // the office's (host.edit, host.buildPanelMin, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
@@ -83,11 +84,13 @@ function fold(host) {
   }
   host.buildUi(true);
 }
-// A touch screen (GĐ4a Q10, (pointer: coarse): office.js coarseMq): every button of the panel at least 36 px
-// (web/styles.css), the tools' names under their icons, Select many.
+// A touch screen (GĐ4a Q10, (pointer: coarse): office.js coarseMq): the tools' names under their icons, Select many.
+// Any touch screen, a touch laptop's too (GĐ5 Q14, (any-pointer: coarse): anyCoarseMq): every button of the panel
+// at least 36 px (web/styles.css).
 const isCoarse = host => !!(host.coarseMq && host.coarseMq.matches);
-// (folded on a touch screen the strip is 4 px wider: its buttons 36 px)
-const stripW = host => STRIP + (isCoarse(host) ? 4 : 0);
+const anyCoarse = host => isCoarse(host) || !!(host.anyCoarseMq && host.anyCoarseMq.matches);
+// (folded on any touch screen the strip is 4 px wider: its buttons 36 px)
+const stripW = host => STRIP + (anyCoarse(host) ? 4 : 0);
 const pad = host => (host.building && host.edit ? (host.buildPanelMin ? stripW(host) : WIDTH) + 2 * GAP : 0);
 
 // What the limits count now (LayoutRules.counts), once per draft.
@@ -422,7 +425,7 @@ function panel(host) {
     lang = tr('build.panel'),
     k = host.buildUiKey,
     c = host.panelEl;
-  const coarse = isCoarse(host);
+  const coarse = isCoarse(host) + 2 * anyCoarse(host);
   if (k && c && c.k === k && c.min === min && c.lang === lang && c.look === host.look && c.coarse === coarse)
     return c.el;
   const busy = !!host.buildBusy,

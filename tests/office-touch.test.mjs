@@ -16,6 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import v8 from 'node:v8';
+import { readFileSync } from 'node:fs';
 import { loadWeb } from './web.mjs';
 import { loadPage } from './scene-oplog.mjs';
 
@@ -529,6 +530,27 @@ async function run() {
     handler(e);
     out.menu.after = { building: o.building, listener: on.has('contextmenu'), prevented: e.defaultPrevented };
   }
+  // ---- iPad Safari (GĐ5 Q14): a pinch's gesturestart / gesturechange on the island zooms the island, not the page ----
+  {
+    const gesture = type => {
+      const e = {
+        type,
+        target: o.canvas,
+        defaultPrevented: false,
+        preventDefault() {
+          this.defaultPrevented = true;
+        },
+      };
+      const f = on.get(type);
+      if (f) f(e);
+      return e.defaultPrevented;
+    };
+    o.stageGestures(true);
+    out.gesture = { start: gesture('gesturestart'), change: gesture('gesturechange'), building: o.building };
+    o.stageGestures(false);
+    out.gesture.off = [on.has('gesturestart'), on.has('gesturechange')];
+    o.stageGestures(true);
+  }
   clock.restore();
   return out;
 }
@@ -617,6 +639,13 @@ if (isMainThread) {
     assert.ok(B.underEdge < 0, `at the stage's own right edge under the panel it slides (${B.underEdge})`);
     assert.ok(B.beside < 0, `past the panel's left edge beside it, it slides (${B.beside})`);
     assert.equal(B.left, 0);
+  });
+  test('iPad Safari (Q14): gesturestart and gesturechange on the island are prevented (no page zoom), building or not', () => {
+    assert.deepEqual(R.gesture, { start: true, change: true, building: false, off: [false, false] });
+    // the page sets them up as it mounts and takes them down as it goes
+    const src = readFileSync(new URL('../web/office.js', import.meta.url), 'utf8');
+    assert.match(/componentDidMount\(\) \{[\s\S]*?\n  \}/.exec(src)[0], /this\.stageGestures\(true\)/);
+    assert.match(/componentWillUnmount\(\) \{[\s\S]*?\n  \}/.exec(src)[0], /this\.stageGestures\(false\)/);
   });
   test("a long press while building: no browser menu on the island (its pointercancel would drop the drag); after, the page's", () => {
     assert.deepEqual(R.menu, {

@@ -349,7 +349,7 @@ test('a short screen (1280 x 420): the head with Done never scrolls; the body un
   assert.equal(one(p, 'data-panel', 'main').props.style.minHeight, EditPanel.MAIN_MIN)
   // (the touch screen's 36 px buttons: one rule of web/styles.css for every button of the panel)
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
-  assert.match(css, /@media \(pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 36px;\s*min-width: 36px( !important)?;/)
+  assert.match(css, /@media \(any-pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 36px;\s*min-width: 36px( !important)?;/)
 })
 
 test('the new names in all 7 tables: the build tab is not "Build" again (D13); Select many, Duplicate', () => {
@@ -416,7 +416,7 @@ test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone
 
 test('I1: the hint\'s × is 36 px on a touch screen (the hint is outside the panel)', () => {
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
-  const coarse = /@media \(pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
+  const coarse = /@media \(any-pointer: coarse\) \{([\s\S]*?)\n\}/.exec(css)
   assert.ok(coarse, 'the touch screen\'s block')
   assert.match(coarse[1], /\[data-section='build-hint'\] button \{\s*min-height: 36px;\s*min-width: 36px;/)
 })
@@ -502,4 +502,91 @@ test('Restore previous is at least 36 px on any touch screen ((any-pointer: coar
     assert.ok(w < 300, `${lang}: ${label} ~${Math.round(w)} px`)
   }
   I18n.setLang('en', { persist: false })
+})
+
+// ---- GĐ5 Task 11 (Q14): touch on a tablet and a touch laptop ----
+// the CSS's touch blocks: { query: body } of every @media (…pointer: coarse) block
+const coarseBlocks = css => {
+  const out = []
+  for (const m of css.matchAll(/@media \((any-pointer|pointer): coarse\) \{/g)) {
+    let depth = 1, i = m.index + m[0].length
+    for (; i < css.length && depth; i++) depth += css[i] === '{' ? 1 : css[i] === '}' ? -1 : 0
+    out.push({ query: m[1], body: css.slice(m.index + m[0].length, i - 1) })
+  }
+  return out
+}
+test('Q14: the targets are 36 px on any touch screen ((any-pointer: coarse)), a touch laptop’s too', () => {
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  const blocks = coarseBlocks(css)
+  assert.deepEqual(blocks.map(b => b.query), ['any-pointer'], 'one block, (any-pointer: coarse); none by (pointer: coarse)')
+  const body = blocks[0].body
+  for (const sel of [
+    "[data-section='panel'] button",
+    "[data-section='dialog'] button",
+    "[data-section='panel'] [data-lake-row]",
+    "[data-section='build-hint'] button",
+    "[data-section='panel'] [data-action='restore']",
+  ]) {
+    const at = body.indexOf(sel + ' {')
+    assert.ok(at >= 0, sel)
+    assert.match(body.slice(at, body.indexOf('}', at)), /min-height: 36px;/, sel)
+  }
+  // Select many and the finger's gestures stay with (pointer: coarse): the page's coarseMq
+  assert.match(readFileSync(new URL('../web/office.js', import.meta.url), 'utf8'),
+    /this\.coarseMq = window\.matchMedia \? window\.matchMedia\('\(pointer: coarse\)'\)/)
+})
+
+test('Q14: Select many by (pointer: coarse) only; the folded strip widens on any touch screen (its 36 px buttons)', () => {
+  const host = hostOf()
+  host.coarseMq = { matches: false }
+  host.anyCoarseMq = { matches: true } // a touch laptop: the mouse its first pointer
+  host.buildUiKey = null
+  assert.equal(nodes(EditPanel.panel(host), q => q['data-action'] === 'multi').length, 0)
+  host.buildPanelMin = true
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 4 + 20)
+  host.anyCoarseMq = { matches: false }
+  assert.equal(EditPanel.pad(host), EditPanel.STRIP + 20)
+  host.buildPanelMin = false
+})
+
+// A label's width at the tools' 9 px (JetBrains Mono: 0.6 em a Latin letter; a CJK or Hangul one 1 em; a Thai one
+// about 0.62 em, its marks above and below none), against the name's 40 px under the icon.
+const NAME_PX = 40
+const widthAt9 = text => {
+  let w = 0
+  for (const ch of text.normalize('NFC')) {
+    const c = ch.codePointAt(0)
+    if ((c >= 0x300 && c <= 0x36f) || c === 0xe31 || (c >= 0xe34 && c <= 0xe3a) || (c >= 0xe47 && c <= 0xe4e)) continue
+    w += c >= 0x2e80 ? 9 : c >= 0xe00 && c <= 0xe7f ? 9 * 0.62 : 9 * 0.6
+  }
+  return w
+}
+test('Q14: on a touch screen a tool’s name shows only where it fits; else the icon alone, its name in aria-label and title', () => {
+  const host = hostOf()
+  host.coarseMq = { matches: true }
+  const shown = {}
+  for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
+    I18n.setLang(lang, { persist: false })
+    host.buildUiKey = null
+    host.shellToolsEl = null
+    const tools = nodes(one(EditPanel.panel(host), 'data-panel', 'tools'), q => q['data-tool'] !== undefined)
+    assert.equal(tools.length, 7, lang)
+    shown[lang] = []
+    for (const b of tools) {
+      const t = b.props['data-tool'], name = I18n.tr('build.tool.' + t)
+      assert.equal(b.props['aria-label'], name, `${lang} ${t}`)
+      assert.equal(b.props.title, name, `${lang} ${t}`)
+      const said = texts(b)
+      assert.ok(said.length === 1 || said.length === 2, `${lang} ${t}: ${said}`)
+      if (said.length === 2) {
+        assert.equal(said[1], name)
+        assert.ok(widthAt9(name) <= NAME_PX, `${lang} ${t}: "${name}" ~${widthAt9(name)} px shown`)
+        shown[lang].push(t)
+      } else assert.ok(widthAt9(name) > NAME_PX, `${lang} ${t}: "${name}" fits, yet hidden`)
+    }
+  }
+  I18n.setLang('en', { persist: false })
+  // the one clipped at 1180 px (GĐ4b Task 11): vi Pan's "Di chuyển"; every English name still shows
+  assert.ok(!shown.vi.includes('pan'))
+  assert.equal(shown.en.length, 7)
 })
