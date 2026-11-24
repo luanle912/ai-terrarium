@@ -162,7 +162,8 @@ export function linePx(g, a, b, colour) {
   }
 }
 // The 2x2 ordered dither: 0, 0.5, 0.75, 0.25 over a pixel's (x, y) parity, for stepped colour bands that blend.
-export const bayer = (x, y) => [0, 0.5, 0.75, 0.25][(x & 1) + ((y & 1) << 1)];
+const BAYER = [0, 0.5, 0.75, 0.25];
+export const bayer = (x, y) => BAYER[(x & 1) + ((y & 1) << 1)];
 // A pixel layer worked out once and recoloured at every bake: each pixel holds an index into a list of
 // [colour, snow] keys (0 is clear), so a new light or snow level only maps the few keys through C and writes the
 // pixels. g takes the canvas calls fillPx and linePx make (whole-pixel fillRects in one fillStyle) and records them.
@@ -194,6 +195,11 @@ export function paletteLayer(w, h) {
     y1 = Math.max(y1, yb);
   };
   const set = (x, y, i) => fill(x, y, 1, 1, i);
+  // for a pass that writes idx itself (in the layer): rows ya..yb were written
+  const mark = (ya, yb) => {
+    y0 = Math.min(y0, ya);
+    y1 = Math.max(y1, yb);
+  };
   const g = {
     fillStyle: '',
     fillRect(x, y, w, h) {
@@ -213,7 +219,7 @@ export function paletteLayer(w, h) {
     if (y1 > y0) L.g.putImageData(L.img, 0, 0, 0, y0, W, y1 - y0);
     return L.cv;
   };
-  return { w: W, h: H, idx, keys, key, set, g, paint };
+  return { w: W, h: H, idx, keys, key, set, mark, g, paint };
 }
 // A cache of light-independent layers per island and scene frame (world mode bakes many islands, each its own).
 export function perFrame(store, island, frame, make) {

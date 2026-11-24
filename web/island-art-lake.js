@@ -64,24 +64,28 @@ export function lakeField(island) {
       for (let i = -1; i <= 1; i++) if (wet.has(c.x + i + ',' + (c.y + j))) v += KERNEL[(j + 1) * 3 + i + 1];
     blur[gi(c.x, c.y)] = v / 16; // past the shore is sky, not water: 0
   }
-  const B = (x, y) => {
-    const i = gi(x, y);
-    return i < 0 ? 0 : blur[i];
-  };
+  // wetQ[i]: one of the four blur values the read at a point of cell i's quad weighs is not 0 (else the read is 0)
+  const wetQ = new Uint8Array(blur.length);
+  for (let i = 0; i + GW + 1 < blur.length; i++)
+    wetQ[i] = blur[i] || blur[i + 1] || blur[i + GW] || blur[i + GW + 1] ? 1 : 0;
   const at = (x, y) => {
     for (let i = 0; i < falls.length; i++) {
       const f = falls[i];
       if (Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05) return 0.75;
     }
-    const t = gi(Math.floor(x), Math.floor(y));
-    if (t < 0 || !land[t]) return 0;
+    const tx = Math.floor(x),
+      ty = Math.floor(y);
+    if (tx < gx0 || ty < gy0 || tx >= gx1 || ty >= gy1 || !land[(ty - gy0) * GW + tx - gx0]) return 0;
+    // a land tile has the ring of sky round it inside the grid, so its four blur values are all on it
     const u = x - 0.5,
       v = y - 0.5,
       i = Math.floor(u),
       j = Math.floor(v),
-      a = u - i,
+      q = (j - gy0) * GW + i - gx0;
+    if (!wetQ[q]) return 0;
+    const a = u - i,
       b = v - j;
-    return (B(i, j) * (1 - a) + B(i + 1, j) * a) * (1 - b) + (B(i, j + 1) * (1 - a) + B(i + 1, j + 1) * a) * b;
+    return (blur[q] * (1 - a) + blur[q + 1] * a) * (1 - b) + (blur[q + GW] * (1 - a) + blur[q + GW + 1] * a) * b;
   };
   const out = { at, wet };
   fields.set(island, out);
@@ -126,22 +130,20 @@ function paintWater(P, island, lake) {
     W = sx1 - sx0,
     H = sy1 - sy0,
     L = paletteLayer(W, H),
-    rgb = L.key,
     kind = new Uint8Array(W * H), // 0 nothing, 1 water, 2 bank wall, 3 cobble, 4 cobble side
     deep = new Float32Array(W * H),
     cell = new Int32Array(W * H);
-  const lawnAt = (sx, sy, z) => {
-    const a = (sx + 0.5 - OX) / 16,
-      b = (sy + 0.5 - OY + z) / 8;
-    return [(a + b) / 2, (b - a) / 2];
-  };
-  for (let y = 0; y < H; y++)
+  // each pixel's lawn tile at the lawn's level (x0, y0) and the water's (x1, y1), worked out inline (no pair per pixel)
+  for (let y = 0; y < H; y++) {
+    const b0 = (sy0 + y + 0.5 - OY + 0) / 8,
+      b1 = (sy0 + y + 0.5 - OY + WATER_Z) / 8;
     for (let x = 0; x < W; x++) {
       const i = y * W + x,
-        [x0, y0] = lawnAt(sx0 + x, sy0 + y, 0),
-        [x1, y1] = lawnAt(sx0 + x, sy0 + y, WATER_Z),
+        a = (sx0 + x + 0.5 - OX) / 16,
+        x0 = (a + b0) / 2,
+        y0 = (b0 - a) / 2,
         f0 = at(x0, y0),
-        f1 = at(x1, y1);
+        f1 = at((a + b1) / 2, (b1 - a) / 2);
       if (f0 >= WATER_T || (f1 >= WATER_T && !island.cells.has(Math.floor(x0) + ',' + Math.floor(y0)))) {
         kind[i] = f1 >= WATER_T ? 1 : 2;
         deep[i] = f1;
@@ -152,12 +154,23 @@ function paintWater(P, island, lake) {
         cell[i] = Math.floor((x0 + ox) * 3 + (r & 1) * 0.5) * 1009 + r;
       }
     }
+  }
   // the cobbles' side: two pixels under a cobble on the lawn
   for (let y = H - 1; y > 0; y--)
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (kind[i] === 0 && (kind[i - W] === 3 || (y > 1 && kind[i - W] === 4 && kind[i - 2 * W] === 3))) kind[i] = 4;
     }
+  // each colour's key once (each colour here has one snow level), in the order the pixels first ask for them
+  const ids = new Map(),
+    rgb = (c, s) => {
+      let k = ids.get(c);
+      if (k === undefined) ids.set(c, (k = L.key(c, s)));
+      return k;
+    },
+    idx = L.idx;
+  let ya = H,
+    yb = 0;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = y * W + x,
@@ -176,8 +189,11 @@ function paintWater(P, island, lake) {
         c = rgb(edge ? MORTAR : COBBLE[Math.floor(hash(n, 7, 81) * 3)], 0.8);
         if (!edge && y > 0 && kind[i - W] === 3 && cell[i - W] !== n) c = rgb('#ddd8cd', 0.8);
       } else c = rgb(COBBLE_SIDE, 0.3);
-      L.set(x, y, c);
+      idx[i] = c; // the layer is W × H: every pixel is on it (L.set's own test)
+      if (y < ya) ya = y;
+      yb = y + 1;
     }
+  if (yb > ya) L.mark(ya, yb);
   return { L, sx0, sy0, kind };
 }
 

@@ -412,8 +412,10 @@ function listOf(G, host, piece, state, extra) {
 // the pane with the sill and the pot plant, each an image by day or by night; between them what moves, a few dozen
 // calls replayed from its kept list. The parts are made the first time (nothing per frame).
 const PART_KEYS = { kept: null, spr: null };
+// (made apart: its closure over the piece would make a context at every call, every frame)
+const partsOf = piece => [1, 2, 3].map(part => ({ ...piece, ...PART_KEYS, parts: null, part }));
 function windowParts(G, host, piece, state) {
-  const p = piece.parts || (piece.parts = [1, 2, 3].map(part => ({ ...piece, ...PART_KEYS, parts: null, part })));
+  const p = piece.parts || (piece.parts = partsOf(piece));
   const night = state >= 100 ? 1 : 0;
   kept(G, host, p[0], night, 0);
   DrawList.replay(G.ctx, listOf(G, host, p[1], state, 0), WALL_BAND.xa, WALL_BAND.xb, WALL_BAND.k);

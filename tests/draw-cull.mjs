@@ -34,6 +34,8 @@ const inWorker = (kind, opts) =>
   })
 export const cullFrame = opts => inWorker('cullFrame', opts)
 export const allocFrames = opts => inWorker('allocFrames', opts)
+export const drawAlloc = opts => inWorker('drawAlloc', opts)
+export const nodeBoxes = opts => inWorker('nodeBoxes', opts)
 
 export function diff(whole, culled, view, k) {
   const v = [(view[0] + PAD) * k, (view[1] + PAD) * k, (view[2] - PAD) * k, (view[3] - PAD) * k],
@@ -292,5 +294,140 @@ async function allocJob({ doc, at, agents, cam, frames, stage }) {
   return { frames, culled: culled / frames, nodes: n, sites: [...sites] }
 }
 
+// GĐ4b Task 11 (D11): whole frames (o.draw, every painter) with the camera at cam, so the view is not null and every
+// branch that reads it runs (the walk's culled nodes and actors, ShellPaint's strips cut to the view, the island's
+// blit, the large island's images copied by columns), under the heap's sampling profiler: the sites under those
+// modules (web/draw-cull.js, office-draw-walk.js, shell-paint*.js, draw-sprite.js) and how many objects each made
+const CULLED = /\/web\/(draw-cull|office-draw-walk|shell-paint|shell-paint-floor|shell-paint-bake|draw-sprite)\.js$/
+async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites }) {
+  v8.setFlagsFromString('--no-turbo-inlining')
+  v8.setFlagsFromString('--no-maglev-inlining')
+  const clock = clockShim(globalThis, startOf(at, 40))
+  Math.random = mulberry32(1)
+  loadPage()
+  adoptOf(doc, at)()
+  // (sprites: the large island's still pieces drawn from images of them, as the page does for a Built of size l; the
+  // scene here adopts the legacy view, which has no size)
+  if (sprites) loadWeb('draw-sprite').DrawSprite.state.force = true
+  const { LW } = loadWeb('office-scene')
+  const Office = loadWeb('office').ClaudeOffice
+  const cv = { scene: quietCanvas(), back: recordingCanvas(), front: recordingCanvas() }
+  cv.scene.clientWidth = LW
+  const flyNow = loadWeb('event-critters').EventCritters.flyNow
+  const each = (i, o) => i || placeOf(o, stage, cam)
+  const opts = { ...sceneOptions({ agents, sleigh: false }, LW, LH0()), steps: 40, each, flyNow }
+  const o = runScene(Office, cv, clock, opts)
+  let t = 1,
+    views = 0
+  // (warm: the bakes, the plans, the images and every state of the kept lists made once)
+  for (let i = 0; i < 1500; i++) (clock.tick(50), o.draw((t += 0.05)))
+  const s = new Session()
+  s.connect()
+  await s.post('HeapProfiler.enable')
+  await s.post('HeapProfiler.startSampling', {
+    samplingInterval: 1,
+    includeObjectsCollectedByMajorGC: true,
+    includeObjectsCollectedByMinorGC: true,
+  })
+  for (let i = 0; i < frames; i++) {
+    clock.tick(50)
+    o.draw((t += 0.05))
+    if (o.cullView) views++
+  }
+  const { profile } = await s.post('HeapProfiler.stopSampling')
+  s.disconnect()
+  // (the site is the frame that makes the object, or a built-in it calls straight: a culling module's own code; the
+  // painters it calls, the decor kit's points among them, are the art's, not the culling's)
+  const where = new Map()
+  const walk = (n, parent) => {
+    const f = n.callFrame,
+      own = CULLED.test(f.url) || CALLERS.has(f.functionName),
+      mine = own || (!f.url && parent && (CULLED.test(parent.url) || CALLERS.has(parent.functionName)))
+    if (mine) where.set(n.id, `${f.functionName || '(anon)'} ${(f.url || parent.url).split('/').pop()}:` +
+      (f.lineNumber + 1))
+    for (const c of n.children) walk(c, f)
+  }
+  walk(profile.head, null)
+  const sites = new Map()
+  for (const { size, nodeId } of profile.samples) {
+    const k = where.get(nodeId)
+    if (k && size > 16) sites.set(k, (sites.get(k) || 0) + 1)
+  }
+  return { frames, views, nodes: o.walkState.draw.nodes.length, ...nodesOf(o), sites: [...sites] }
+}
+const LH0 = () => loadWeb('office-scene').LH
+
+// GĐ4b Task 11 (D12): per doc (drawn whole at `at`, no people, 4 steps), each node of the draw graph the frame's walk
+// drew: the box of its painting calls in frame px (device px / k; a text's width is not known here: left out) against
+// the node's cull box (web/draw-cull.js; frame px, never-culled nodes left out): [{ nodes, drawn, out: [[id, how far
+// past, side]] }], how far past the cull box each node's calls reach when they do (> 0)
+// (size: the docs are every definition placements() puts on that size's BASE, worked out here, then docs; names: what
+// each is)
+async function nodeBoxesJob({ docs = [], at, size }) {
+  const res = [],
+    names = docs.map((_, i) => 'doc ' + i)
+  let wrapped = false,
+    cur = null
+  if (size) {
+    loadPage()
+    const { base, placements } = await import('./placed-drawn.mjs')
+    const ps = placements(at, base(size)).filter(p => p.doc)
+    docs = [...ps.map(p => p.doc), ...docs]
+    names.unshift(...ps.map(p => `${size} ${p.d}`))
+  }
+  for (let d = 0; d < docs.length; d++) {
+    const tap = boxTap(),
+      seen = new Map()
+    let office = null
+    const afterLoad = () => {
+      adoptOf(docs[d], at)()
+      if (wrapped) return
+      wrapped = true
+      const { BuildOrder } = loadWeb('build-order'),
+        walk = BuildOrder.walk
+      BuildOrder.walk = (draw, actors, n, drawNode, drawActor) =>
+        walk(draw, actors, n, (nd, i) => {
+          const from = cur.tap.out.length
+          drawNode(nd, i)
+          cur.seen.set(i, [nd.id, from, cur.tap.out.length])
+        }, drawActor)
+    }
+    cur = { tap, seen }
+    recordScene({ at, agents: 0, seed: 1, sleigh: false }, { afterLoad, again: d > 0 || !!size, steps: 4, tap,
+      each: (i, o) => {
+        office = o
+        seen.clear()
+      } })
+    // (the last frame's calls: what each node drew in it)
+    const S = office.walkState.S,
+      k = office.k,
+      out = []
+    let drawn = 0
+    for (const [i, [id, a, b]] of seen) {
+      const x0 = S.box[i * 4], y0 = S.box[i * 4 + 1], x1 = S.box[i * 4 + 2], y1 = S.box[i * 4 + 3]
+      if (!(x1 - x0 < 1e6 && y1 - y0 < 1e6)) continue
+      let worst = 0,
+        side = '',
+        call = '',
+        any = false
+      for (let j = a; j < b; j++) {
+        const c = tap.out[j]
+        if (Number.isNaN(c[1]) || /^(fill|stroke)Text\(/.test(c[0])) continue
+        any = true
+        const past = [x0 - c[1] / k, y0 - c[2] / k, c[3] / k - x1, c[4] / k - y1]
+        for (let q = 0; q < 4; q++)
+          if (past[q] > worst) (worst = past[q]), (side = ['left', 'top', 'right', 'bottom'][q]), (call = c[0])
+      }
+      if (!any) continue
+      drawn++
+      if (worst > 0) out.push([id, +worst.toFixed(1), side, call.slice(0, 90)])
+    }
+    res.push({ name: names[d], nodes: S.box.length / 4, drawn, out })
+  }
+  return res
+}
+
 if (!isMainThread && workerData?.cullFrame) parentPort.postMessage(frameJob(workerData.cullFrame))
+if (!isMainThread && workerData?.nodeBoxes) parentPort.postMessage(await nodeBoxesJob(workerData.nodeBoxes))
+if (!isMainThread && workerData?.drawAlloc) parentPort.postMessage(await drawAllocJob(workerData.drawAlloc))
 if (!isMainThread && workerData?.allocFrames) parentPort.postMessage(await allocJob(workerData.allocFrames))

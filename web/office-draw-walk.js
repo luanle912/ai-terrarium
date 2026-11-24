@@ -32,45 +32,53 @@ mixin(
     walkBegin(G, props, hv, held, plant, dusk) {
       const of = currentScene();
       let w = this.walkState;
-      if (!w || w.of !== of || w.props !== props || w.hv !== hv) {
-        const draw = SceneLayout.drawOf(of),
-          grid = SceneLayout.gridOf(of),
-          n = draw.nodes.length,
-          S = staticDraw(draw, grid, props, ISLAND.decor, held, {
-            items: of.items || [],
-            desks: DESKS,
-            pots: POTS,
-            shelves: SHELF,
-            houses: DOG_HOUSES,
-            igloo: BEARS && BEARS.igloo,
-            tree: EventLogic.TREE_AT,
-            // (the church's site: its lights' host, where its item stands; web/office-draw-cathedral.js)
-            site: SceneLayout.churchOf(of),
-            pavilions: ISLAND.pavilions,
-            cull: this.cullFrame(of),
-          });
-        w = this.walkState = {
-          ...{ of, props, hv, S, draw, grid, items: (w && w.items) || [], actors: [], m: 0 },
-          ...{
-            entryOf: new Int32Array(n),
-            head: new Int32Array(n),
-            next: new Int32Array(64),
-          },
-          looseSlot: S.loose.map(l => SceneLayout.order.actorSlot(draw, grid, l.x, l.y, l.z)),
-        };
-        w.drawNode = (node, i) => this.walkNode(node, i);
-        // what lies flat with no loop of its own, pushed each frame for the flat pass (entries made once)
-        w.flat = S.flat.map(e => ({ flat: true, z: e.z, node: e.id, f: () => e.o.draw(w.G, this), b: e.b }));
-        w.drawActor = a => this.walkActor(a);
-      }
+      // (made apart, walkMake: its closures over w would make a context at every call, every frame)
+      if (!w || w.of !== of || w.props !== props || w.hv !== hv) w = this.walkMake(of, props, hv, held, w);
       w.G = G;
       w.plant = plant;
       w.dusk = dusk;
       w.items.length = 0;
       // (the view: web/office-draw.js, worked out before this; a flat piece off it is left out)
       const v = this.cullView;
-      for (const e of w.flat) if (!v || !e.b || DrawCull.sees(v, e.b, 0)) w.items.push(e);
+      // (indexed loops here and in drawWalk: a for-of's iterator is an object a frame where the engine keeps it)
+      for (let j = 0; j < w.flat.length; j++) {
+        const e = w.flat[j];
+        if (!v || !e.b || DrawCull.sees(v, e.b, 0)) w.items.push(e);
+      }
       return w.items;
+    }
+    // The walk's state for a scene and its bake's props (walkBegin, once per scene or bake).
+    walkMake(of, props, hv, held, w) {
+      const draw = SceneLayout.drawOf(of),
+        grid = SceneLayout.gridOf(of),
+        n = draw.nodes.length,
+        S = staticDraw(draw, grid, props, ISLAND.decor, held, {
+          items: of.items || [],
+          desks: DESKS,
+          pots: POTS,
+          shelves: SHELF,
+          houses: DOG_HOUSES,
+          igloo: BEARS && BEARS.igloo,
+          tree: EventLogic.TREE_AT,
+          // (the church's site: its lights' host, where its item stands; web/office-draw-cathedral.js)
+          site: SceneLayout.churchOf(of),
+          pavilions: ISLAND.pavilions,
+          cull: this.cullFrame(of),
+        });
+      w = this.walkState = {
+        ...{ of, props, hv, S, draw, grid, items: (w && w.items) || [], actors: [], m: 0 },
+        ...{
+          entryOf: new Int32Array(n),
+          head: new Int32Array(n),
+          next: new Int32Array(64),
+        },
+        looseSlot: S.loose.map(l => SceneLayout.order.actorSlot(draw, grid, l.x, l.y, l.z)),
+      };
+      w.drawNode = (node, i) => this.walkNode(node, i);
+      // what lies flat with no loop of its own, pushed each frame for the flat pass (entries made once)
+      w.flat = S.flat.map(e => ({ flat: true, z: e.z, node: e.id, f: () => e.o.draw(w.G, this), b: e.b }));
+      w.drawActor = a => this.walkActor(a);
+      return w;
     }
     // The flat pieces among the entries (the pantry's rug), by depth, on the floor before anything stands on it.
     drawFlatItems(items) {
@@ -122,11 +130,13 @@ mixin(
         const slot = e.x !== undefined ? this.walkSlot(e.x, e.y, e.z) : 0;
         this.walkPut('entry', e, slot, e.z);
       }
-      for (const d of this.dogs) {
-        const z = d.x + d.y;
+      for (let j = 0; j < this.dogs.length; j++) {
+        const d = this.dogs[j],
+          z = d.x + d.y;
         if (this.walkSees(d.x, d.y, UP)) this.walkPut('dog', d, this.walkSlot(d.x, d.y, z), z);
       }
-      for (const a of this.agents) {
+      for (let j = 0; j < this.agents.length; j++) {
+        const a = this.agents[j];
         // a sleeper's desk by its id (a draft may have taken it away, or renumbered DESKS: web/office-zones.js deskIx)
         const ix = a.sleeping ? this.deskIx(a) : -1;
         if (ix >= 0) {

@@ -32,8 +32,10 @@ const FILL = ['fillStyle', 'globalAlpha'],
 // widest line it sets (lw), or null when it cannot be drawn as an image; what it leaves set (end: [[name, value]]);
 // which properties its draws read from the canvas before it sets them (inh: a fill only its fill style and alpha, a
 // stroke only its pen and alpha; never one it does not draw with, so a leftover pen never draws a fill's image again).
-function shape(list) {
-  if (list.spr !== undefined) return list.spr;
+// (the cache read apart from the work: shapeOf's closure over its box makes a context at every call, a frame's
+// hundreds of copies on the large island)
+const shape = list => (list.spr !== undefined ? list.spr : shapeOf(list));
+function shapeOf(list) {
   let x0 = Infinity,
     y0 = Infinity,
     x1 = -Infinity,

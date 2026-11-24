@@ -92,3 +92,47 @@ test('one outline colour: no #2b2350 left anywhere in web/', () => {
   const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js') || f.endsWith('.css'))
   for (const f of files) assert.ok(!/2b2350/i.test(readFileSync(new URL(f, dir), 'utf8')), `${f} still uses #2b2350`)
 })
+
+// GĐ4b Task 11: lakeField's read was made cheaper (no closure per corner, a quad that weighs only dry land reads 0
+// at once); it must read exactly what the plain bilinear read of the blur did, everywhere, for one lake and four.
+test('lakeField reads exactly the plain bilinear blur (the default island and terrain(l)), falls and sky too',
+  async () => {
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { IslandScenery } = loadWeb('island-scenery')
+  const { terrain } = await import('../tools/fixtures/terrain-layout.js')
+  const KERNEL = [1, 2, 1, 2, 4, 2, 1, 2, 1]
+  const plain = isl => {
+    const { lakes, falls } = IslandScenery.of(isl),
+      wet = new Set()
+    for (const l of lakes) for (const k of l.cells) wet.add(k)
+    const blur = new Map()
+    for (const c of isl.list) {
+      let v = 0
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) if (wet.has(c.x + i + ',' + (c.y + j))) v += KERNEL[(j + 1) * 3 + i + 1]
+      blur.set(c.x + ',' + c.y, Math.fround(v / 16))
+    }
+    const B = (x, y) => blur.get(x + ',' + y) ?? 0
+    return (x, y) => {
+      for (const f of falls) if (Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05) return 0.75
+      if (!isl.cells.has(Math.floor(x) + ',' + Math.floor(y))) return 0
+      const u = x - 0.5, v = y - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j
+      return (B(i, j) * (1 - a) + B(i + 1, j) * a) * (1 - b) + (B(i, j + 1) * (1 - a) + B(i + 1, j + 1) * a) * b
+    }
+  }
+  for (const isl of [island, LayoutBuild.build(terrain('l'), { own: true }).island]) {
+    const fast = lakeField(isl).at, ref = plain(isl)
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0, wetN = 0
+    for (const c of isl.list) {
+      x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x); y1 = Math.max(y1, c.y)
+    }
+    for (let y = y0 - 2; y <= y1 + 2; y += 0.137)
+      for (let x = x0 - 2; x <= x1 + 2; x += 0.113) {
+        const r = ref(x, y)
+        assert.equal(fast(x, y), r, `at(${x}, ${y})`)
+        n++
+        if (r >= WATER_T) wetN++
+      }
+    assert.ok(n > 50000 && wetN > 1000, `${n} reads, ${wetN} wet`)
+  }
+})

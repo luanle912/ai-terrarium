@@ -13,13 +13,22 @@
 //       45 % of zoom 1's
 //   (d) 600 frames of the culling (the view, the blit, the floor's cells, every node's box, every person and dog)
 //       allocate nothing
+//   (d2) GĐ4b Task 11 (D11): 120 whole frames (every painter) of town('l') and terrain('l') with the camera on a part
+//       of the island, so the view is never null and every branch that reads it runs (the walk's culled nodes and
+//       actors, ShellPaint's strips cut to it, the blit, the large island's images copied by columns): the culling's
+//       modules allocate nothing frame after frame (the frame's list of entries, emptied and pushed to again each
+//       frame, aside: one array a frame, the walk's since GĐ4a)
+//   (f) GĐ4b Task 11 (D12): every definition the inventory offers, placed on each size (tests/placed-drawn.mjs), and
+//       the terrain islands with their lakes and the pavilions moved with them: each item node's painting calls lie
+//       within its cull box widened by PAD (what the view is widened by: a call no further out is never left out
+//       while it shows)
 //   (e) ShellPaint's sets (setsOf, by row and column) are the very sets every line tried against every other made, on
 //       the default, heavy(), town(), town('l') and a document of 1,536 wall edges, which plans in ≤ 5 ms
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { loadWeb } from './web.mjs'
-import { PAGE, allocFrames, cullFrame, diff } from './draw-cull.mjs'
+import { PAGE, allocFrames, cullFrame, diff, drawAlloc, nodeBoxes } from './draw-cull.mjs'
 import { loadPage } from './scene-oplog.mjs'
 import { PAD } from '../web/draw-cull.js'
 
@@ -150,6 +159,64 @@ test('(d) 600 frames of the culling allocate nothing', async () => {
     assert.ok(r.culled > 0, `${at}: nodes left out (${r.culled} of ${r.nodes})`)
     assert.deepEqual(r.sites, [], `${at}: the culling allocates`)
   }
+})
+
+test('(d2) whole frames with a view on the large island: the culling modules allocate nothing', async () => {
+  const { terrain } = await import('../tools/fixtures/terrain-layout.js')
+  const FRAMES = 120
+  const runs = await Promise.all([
+    [town('l'), '2026-12-20T21:00:00'],
+    [terrain('l'), '2026-07-20T12:00:00'],
+  ].map(([doc, at]) => drawAlloc({ doc, at, agents: 16, cam: corner(2, 0.5, 0.5, L), frames: FRAMES, stage: PAGE,
+    sprites: true })))
+  for (const [i, r] of runs.entries()) {
+    const name = ['town(l)', 'terrain(l)'][i]
+    assert.equal(r.views, FRAMES, `${name}: a view every frame`)
+    assert.ok(r.culled > 0, `${name}: nodes left out (${r.culled} of ${r.nodes})`)
+    // (the frame's list of entries: emptied each frame, its first push makes its store again; GĐ4a's, not the view's)
+    const list = r.sites.filter(([k]) => /^walkBegin /.test(k))
+    assert.ok(list.every(([, n]) => n <= FRAMES), `${name}: ${JSON.stringify(list)}`)
+    const often = r.sites.filter(([k, n]) => !/^walkBegin /.test(k) && n >= FRAMES / 4)
+    assert.deepEqual(often, [], `${name}: allocates frame after frame`)
+  }
+})
+
+test('(f) every placeable definition: its painter draws inside its node\'s cull box (PAD), pavilions moved too',
+  async t => {
+  const { terrain } = await import('../tools/fixtures/terrain-layout.js')
+  const { LayoutOps } = loadWeb('layout-ops')
+  const moved = [
+    ['the default, its lake moved (-1, -1)', LayoutOps.moveItems(LayoutDefault.make(), ['lake'], -1, -1)],
+    ['terrain(l)', terrain('l')],
+    ['terrain(l), lake a moved (-15, -15)', LayoutOps.moveItems(terrain('l'), ['lake.a'], -15, -15)],
+    ['terrain(s)', terrain('s')],
+  ].map(([name, d]) => [name, d.doc || d])
+  const jobs = []
+  for (const size of ['s', 'm', 'l'])
+    for (const at of ['2026-07-20T12:00:00', '2026-12-20T21:00:00']) {
+      const extra = size === 'm' ? moved : []
+      jobs.push(nodeBoxes({ size, at, docs: extra.map(n => n[1]) }).then(r => r.map((x, i) =>
+        [at, i < r.length - extra.length ? x.name : extra[i - (r.length - extra.length)][0], x])))
+    }
+  const all = (await Promise.all(jobs)).flat()
+  let most = 0
+  const bad = []
+  for (const [at, name, r] of all) {
+    assert.ok(r.drawn > 0, `${at} ${name}: no node drawn`)
+    // (the shell's strips are clipped to their columns, and a wall's slanted path boxed square overstates them: the
+    // walls are (b)'s, call by call; here the items' painters)
+    for (const [id, past, side, call] of r.out) {
+      if (/^(wall|door|rim):/.test(id)) continue
+      most = Math.max(most, past)
+      if (past > PAD) bad.push(`${at.slice(5, 13)} ${name}: ${id} ${past} px ${side}: ${call}`)
+    }
+  }
+  t.diagnostic(`${all.length} documents; the furthest an item's call goes past its box: ${most} px (PAD ${PAD})`)
+  assert.deepEqual(bad, [])
+  assert.ok(all.some(([, name]) => /lake a moved/.test(name)), 'the pavilion moved with its lake')
+  for (const size of ['s', 'm', 'l'])
+    for (const d of ['pavilion', 'scenery.lake.l', 'scenery.mountain.l', 'scenery.falls'])
+      assert.ok(all.some(([, name]) => name === `${size} ${d}`), `${size} ${d} placed`)
 })
 
 // ---- (e) the plan's sets ----

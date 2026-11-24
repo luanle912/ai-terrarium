@@ -53,6 +53,7 @@ export const SCENE_METHODS = [
   'shellStrip',
   'shellFlat',
   'walkBegin',
+  'walkMake',
   'drawFlatItems',
   'drawWalk',
   'walkPut',
