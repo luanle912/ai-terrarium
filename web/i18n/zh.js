@@ -1254,6 +1254,7 @@ export default {
 "rules.fit.shadow":"在山后面：山遮住的地方不能放东西",
 "rules.fit.shadow.hides":"在山后面被山挡住了：请移走{what}",
 "rules.lake.spill":"湖水在这里流进大海：在湖边放一道瀑布",
+"rules.lake.spill.east":"湖水在东边流进大海，那里放不了瀑布：把湖移到岛内，或移到南岸",
 "rules.falls.shore":"瀑布要放在岛边湖面的水上",
 "rules.pavilion.stones":"独柱寺四周要是湖水，还要有一排踏石通到岸边",
 "rules.pavilion.one":"这个湖已经有独柱寺了",

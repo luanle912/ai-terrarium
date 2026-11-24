@@ -100,8 +100,9 @@ const itemOf = (s, id) => {
 // The pending codes that still turn a piece's own ghost red (plan Q4, Q8): a falls is put down, or moved alone, only
 // onto a lake's water over the sea (falls.shore), a fishing chair only facing a lake's water (chair.water); carried
 // off it by its lake, or in a group with it, either is only pending. (A pavilion's codes are rejects: red alone,
-// riding its lake it stays on its water.)
-const RED = new Set(['falls.shore', 'chair.water']);
+// riding its lake it stays on its water.) A lake is not put down, or moved alone, where its water meets the sea only
+// to the east (lake.spill, which fits() says in that case only: no falls could ever go there, B-14).
+const RED = new Set(['falls.shore', 'chair.water', 'lake.spill']);
 const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand, then what rides
 // them where it would land (B-13: the drop checks them too). A piece on a counter in a group without all its hosts:

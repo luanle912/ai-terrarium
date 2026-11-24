@@ -1254,6 +1254,7 @@ export default {
 "rules.fit.shadow":"Sau núi: không được đặt gì ở chỗ núi che khuất",
 "rules.fit.shadow.hides":"Sau núi, chỗ núi che khuất: hãy dời {what}",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
+"rules.lake.spill.east":"Hồ tràn ra biển ở phía đông, nơi không đặt được thác nước: dời hồ vào trong đảo, hoặc ra bờ nam",
 "rules.falls.shore":"Thác nước đặt trên nước của hồ, sát mép đảo",
 "rules.pavilion.stones":"Chùa Một Cột cần nước hồ quanh trụ và một hàng đá bước tới bờ",
 "rules.pavilion.one":"Hồ này đã có Chùa Một Cột",

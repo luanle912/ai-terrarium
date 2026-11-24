@@ -1254,6 +1254,7 @@ export default {
 "rules.fit.shadow":"山の陰です：山に隠れる場所には何も置けません",
 "rules.fit.shadow.hides":"山の陰に隠れています：{what} を動かしてください",
 "rules.lake.spill":"ここで湖が海に流れ出ます：湖のふちに滝を置いてください",
+"rules.lake.spill.east":"湖が東側で海に流れ出ていて、そこには滝を置けません：島の内側か南の岸へ動かしてください",
 "rules.falls.shore":"滝は島の端にある湖の水の上に置きます",
 "rules.pavilion.stones":"一柱寺のまわりは湖の水で、岸まで飛び石が並ぶ必要があります",
 "rules.pavilion.one":"この湖にはもう一柱寺があります",

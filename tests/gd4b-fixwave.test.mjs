@@ -5,6 +5,9 @@
 //   - B-13 / M1: a lake's move ghost holds what rides it (its fishing chair, its pavilion, its falls) where each would
 //     land: every green move of every lake of the default (its chair shown), terrain('l') and terrain('s') within 8
 //     cells is taken on the drop
+//   - B-14: a lake whose water meets the sea only on its east side (+x) can take no waterfall there (a falls pours
+//     south, falls.shore): its ghost is red (lake.spill, args.east) and the words say to move it; a lake meeting the
+//     sea on its south side is put down, and lake.spill says to put a waterfall on its edge
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -127,4 +130,34 @@ test('B-13: a fishing chair\'s ghost in a mountain\'s shadow is fit.shadow, as a
   doc.items.push({ id: 'c', d: 'fishing-chair', ...at })
   const all = LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }), {}).filter(q => q.code === 'fit.shadow')
   assert.deepEqual(all.map(q => q.id), ['m'])
+})
+
+test('B-14: a lake meeting the sea only to the east is red (move it); one meeting it to the south takes a falls', () => {
+  const tile = (x, y) => ({ x, y, z: 0 })
+  // blank('s'): lake.s at (28, 0) meets the sea on its east side only; at (3, 9) on its south side
+  let s = reduce(stateOf(LayoutDefault.blank('s')), { type: 'pick', d: 'scenery.lake.s' }, { type: 'move', tile: tile(28, 0) })
+  assert.equal(s.placing.ok, false)
+  assert.equal(s.placing.why.code, 'lake.spill')
+  assert.equal(s.placing.why.args.east, true)
+  const east = EditText.issue(s.placing.why)
+  assert.equal(east, I18n.tr('rules.lake.spill.east'))
+  assert.doesNotMatch(east, /put a waterfall/i)
+  s = reduce(s, { type: 'down', tile: tile(28, 0) })
+  assert.equal(s.past.length, 0, 'not put down')
+  // the same lake put there by a document (a draft from before): check() says the same
+  const doc = LayoutDefault.blank('s')
+  doc.items.push({ id: 'k', d: 'scenery.lake.s', x: 28, y: 0 })
+  const q = LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }), {}).find(q => q.code === 'lake.spill')
+  assert.equal(q.cls, 'pending')
+  assert.equal(q.args.east, true)
+  // to the south: green, put down; check() asks for a falls, whose ghost on that edge is green
+  s = reduce(s, { type: 'move', tile: tile(3, 9) })
+  assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code)
+  s = reduce(s, { type: 'down', tile: tile(3, 9) })
+  assert.equal(s.past.length, 1)
+  const south = s.issues.find(q => q.code === 'lake.spill')
+  assert.ok(south && !(south.args && south.args.east))
+  assert.equal(EditText.issue(south), I18n.tr('rules.lake.spill'))
+  const fallsAt = south.cells.map(([x, y]) => LayoutRules.fits(s.built, { d: 'scenery.falls', x, y, f: 0 }))
+  assert.ok(fallsAt.some(out => !out.some(q => q.cls === 'reject' || q.code === 'falls.shore')), 'a falls fits there')
 })
