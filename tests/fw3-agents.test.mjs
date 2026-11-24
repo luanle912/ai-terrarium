@@ -108,3 +108,44 @@ test('B4: more people than places (3): the rest spread over the free cells neare
   }
   assert.ok(r.same.every(Boolean), 'a goal made again: ' + JSON.stringify(r.same))
 })
+
+test('B4: one bubble a standing group: the one who last spoke; rotating as another speaks; the selected, hovered, ' +
+  'asking or failing first; desks and those alone untouched', async () => {
+  const { loadBubbleLogic } = await import('./load-bubble-logic.mjs')
+  const B = loadBubbleLogic()
+  const ag = (id, status, group, extra = {}) =>
+    ({ id, status, tool: ['Edit', 'a.ts'], actNow: null, target: null, pinned: true, group, first: false, ...extra })
+  const mem = new Map()
+  let list = [ag('a', 'working', 0), ag('b', 'working', 0), ag('c', 'working', 0), ag('d', 'working', 0),
+    ag('e', 'working', 1), ag('f', 'working', -1), ag('g', 'working', -1)]
+  B.step(mem, list, 0)
+  // nobody has spoken yet: the first of each group
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['b', 'c', 'd'])
+  // c changes what it does: c speaks for its group
+  list[2] = ag('c', 'thinking', 0)
+  B.step(mem, list, 1000)
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['a', 'b', 'd'])
+  // then d
+  list[3] = ag('d', 'talking', 0)
+  B.step(mem, list, 2000)
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['a', 'b', 'c'])
+  // b asks for approval (first): b, whoever spoke last
+  list[1] = ag('b', 'permission', 0, { first: true })
+  B.step(mem, list, 2500)
+  list[0] = ag('a', 'thinking', 0)
+  B.step(mem, list, 3000)
+  assert.deepEqual([...B.quiet(mem, list)].sort(), ['a', 'c', 'd'])
+  // no group anywhere: nobody quiet
+  assert.equal(B.quiet(mem, list.map(x => ({ ...x, group: -1 }))).size, 0)
+})
+
+test('B4: the bubble\'s group of each (standGroupOf): their group to stand in while at their place, -1 for one who ' +
+  'spilt (no group: their own bubble)', async () => {
+  const r = await stand({ kase: 'many', doc: 'b3', n: 8 })
+  for (const p of r.people) assert.equal(p.bubbleGroup, p.group, JSON.stringify(p))
+  // (one sits at the desk; seven stand, in groups by project)
+  assert.equal(r.people.filter(p => p.bubbleGroup >= 0).length, 7)
+  const t = await stand({ kase: 'many', doc: 'tiny', n: 6 })
+  assert.equal(t.people.filter(p => p.bubbleGroup >= 0).length, 3)
+  assert.ok(t.people.filter(p => p.bubbleGroup < 0).length === 3)
+})

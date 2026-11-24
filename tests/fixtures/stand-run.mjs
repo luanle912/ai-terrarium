@@ -155,7 +155,8 @@ const CASES = {
     for (let i = 0; i < opts.n; i++) add(o, 'p' + (i % 4))
     frames(o, 400)
     const B = SL().built()
-    out.people = o.agents.map(a => ({ ...who(o, a), moving: a.moving, path: a.path.length }))
+    out.people = o.agents.map(a => ({ ...who(o, a), moving: a.moving, path: a.path.length,
+      bubbleGroup: o.standGroupOf ? o.standGroupOf(a) : null }))
     out.doors = B.shell.doors.map(d => [d.inner, d.outer])
     out.places = groupsNow().stand.map(p => p.tile)
     // a few frames more: the same goal object each frame (nothing made per frame)

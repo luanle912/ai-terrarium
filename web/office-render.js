@@ -212,6 +212,11 @@ mixin(
         })),
         performance.now(),
       );
+      // one bubble a standing group (FW3 B4): its speaker's, the selected, hovered, asking or failing first
+      const hush = BubbleLogic.quiet(
+        this.bubbleMem,
+        shown.map(a => ({ id: a.id, group: this.standGroupOf(a), first: pinnedOf(a) })),
+      );
       // building (web/office-build.js): no bubbles, panels or settings over the island; the builder's own panel
       const building = !!this.building;
       const bubbles =
@@ -224,7 +229,7 @@ mixin(
                   : bubbleMode === 'speech'
                     ? talk.get(a.id)
                     : null;
-              const txt = v ? this.bubbleText(a) : null;
+              const txt = v && !hush.has(a.id) ? this.bubbleText(a) : null;
               if (!txt) return null;
               const [sx, sy] = this.headPos(a),
                 c = (ST[a.status] || ST.working)[1];

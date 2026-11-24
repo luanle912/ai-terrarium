@@ -59,9 +59,29 @@ function step(mem, agents, now) {
   }
   return out;
 }
+// One bubble a standing group (FW3 B4): of the agents in a group (group >= 0, the index of their group to stand in;
+// -1 at a desk or anywhere else) only the group's speaker keeps a bubble: one marked first (selected, hovered, asking
+// for approval or failing) before the rest, then whoever last began a new line (mem's at, as step keeps it), a tie
+// the first in the list. As another in the group speaks, the bubble moves to them. Returns the Set of ids to keep
+// quiet (step's mem and agents, each with group and first).
+function quiet(mem, agents) {
+  const best = new Map(),
+    out = new Set();
+  const at = a => {
+    const m = mem.get(a.id);
+    return m ? m.at : -Infinity;
+  };
+  for (const a of agents) {
+    if (!(a.group >= 0)) continue;
+    const b = best.get(a.group);
+    if (!b || (a.first && !b.first) || (!!a.first === !!b.first && at(a) > at(b))) best.set(a.group, a);
+  }
+  for (const a of agents) if (a.group >= 0 && best.get(a.group) !== a) out.add(a.id);
+  return out;
+}
 // Settings choice, remembered under STORAGE_KEY: 'speech' (compact: agents at work keep their bubble, a break speaks
 // a line and fades), 'always', 'off' (only approvals, errors, the selected and the hovered agent).
 const MODES = ['speech', 'always', 'off'],
   STORAGE_KEY = 'terrarium-bubbles';
 const BUSY = new Set(['working', 'thinking', 'talking', 'waiting']);
-export const BubbleLogic = { SHOW_MS, FADE_MS, COOL_MS, MAX_TALKING, MODES, STORAGE_KEY, BUSY, topic, step };
+export const BubbleLogic = { SHOW_MS, FADE_MS, COOL_MS, MAX_TALKING, MODES, STORAGE_KEY, BUSY, topic, step, quiet };

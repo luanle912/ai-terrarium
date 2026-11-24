@@ -155,6 +155,13 @@ mixin(
       this.standSet(a, K, j);
       return a.standGoal;
     }
+    // The group a's bubble speaks for (FW3 B4, web/office-render.js: one bubble a group): the index of their group to
+    // stand in while they stand at work at their place (standsAtWork), else -1 (at a desk, on the way, one who spilt).
+    standGroupOf(a) {
+      const i = a.standIx;
+      if (!(i >= 0) || this.standFor !== keys() || this.standHeld[i] !== a.id || !this.standsAtWork(a)) return -1;
+      return this.standFor.group[i];
+    }
     // Whoever holds place j as they go (leave, below) or take a desk lets go of it.
     standLeave(a) {
       const i = a.standIx;
