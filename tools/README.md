@@ -918,3 +918,48 @@ Golden, the medium island: `--check <golden-base-gd4a> --tolerance 2/255,0.1` 12
 blank('s'), blank('l') and town('l') were recorded again on the Task 12 commit (their land, frame and town changed):
 `--record <golden-gd4a-blank-s | -blank-l | -town-l> --eval @…` as above, the blanks' evals made from today's
 `LayoutDefault.blank(size)`; Task 11's recordings kept beside them as `*-task11`.
+
+## Island builder phase 4b (2026-11-24)
+
+### GĐ4b Task 8: the terrain at the scenery's caps
+
+`tools/fixtures/terrain-layout.js`, `terrain(size)`: `LayoutDefault.blank(size)` with the scenery at the size's caps
+(plan Q3: lakes s 2 / m 3 / l 4, mountains and falls 1 / 2 / 2, a pavilion and a fishing chair on every lake), then
+buildings A and D taken whole out of `town(size)` (which does not change by a byte; on the large island D moves by
+(-12, -4) to [0, 11, 10, 18), off the south-west lake), then desks on the lawn to the size's cap. `terrain('l')`: two
+`lake.l` (south-east and south-west shores, a falls each), two `lake.s` inland, `mountain.l` at the north point and
+`mountain.s` on the east lawn, 38 desks, 7.7 KB; `terrain('s')`: `lake.l` with its falls, `lake.s`, `mountain.l`, 16
+desks, 5.8 KB. `node tools/fixtures/terrain-layout.js` writes `terrain-s-eval.js` (32 agents), `terrain-l-eval.js`
+(48 agents, the page's own camera) and `terrain-l-fit-eval.js` (48 agents, then zoom 1).
+
+| Canvas calls in node (`node tests/heavy-calls.mjs`), Jul 0 / Jul 16 / Dec 0 / Dec 16 agents | |
+|---|---|
+| default, heavy(), town('s'), town('l') | unchanged (Task 7's numbers) |
+| terrain('s') | 30,906 / 33,499 / 31,551 / 34,036 |
+| terrain('l') | 49,520 / 52,166 / 50,172 / 52,922 |
+
+In the page (perf-frame, one headless Chrome with its GPU, two servers with a throwaway HOME: 9ce8f8e and the branch,
+three alternating rounds, each cell the median of three, ms p50 / p95 and page calls p50; load 2–5):
+
+| Scene (eval) | Moment | before (9ce8f8e) | after | gate |
+|---|---|---|---|---|
+| default, 16 agents | 20 Jul 12:00 | 2.9 / 3.3, 15,273 | 2.9 / 3.3, 15,243 | +10 %, calls not more (the walkers) |
+| default, 16 agents | 20 Dec 21:00 | 3.1 / 3.6, 16,643 | 3.1 / 3.5, 16,698 | same |
+| town('l'), home zoom | 20 Jul 12:00 | | 3.4 / 5.5, 10,212 | ≤ 9 / 12, 45,000 |
+| town('l'), home zoom | 20 Dec 21:00 | | 4.1 / 5.8, 13,674 | same |
+| terrain('l'), home zoom | 20 Jul 12:00 | 3.0 / 3.8, 8,606 | 2.9 / 3.7, 8,553 | same |
+| terrain('l'), home zoom | 20 Dec 21:00 | 3.1 / 3.9, 9,873 | 3.1 / 3.9, 9,811 | same |
+| terrain('l'), zoom 1 | 20 Jul 12:00 | | 2.8 / 3.6, 8,633 | same |
+| terrain('l'), zoom 1 | 20 Dec 21:00 | | 2.9 / 3.8, 9,827 | same |
+| terrain('s') | 20 Jul 12:00 | | 2.8 / 3.3, 9,012 | same |
+| terrain('s') | 20 Dec 21:00 | | 3.0 / 3.5, 10,070 | same |
+
+The island's image (renderIsland, largest bake a run, median of three): default 34.8 (Jul) / 37.9 (Dec) ms, terrain('l')
+54.7 / 53.6 (zoom 1 55.0 / 52.0), town('l') 37.1 / 41.9, terrain('s') 28: four lakes take the large island to about
+1.4–1.6 times the medium one (gate 1.6; the same before this task: the cost is the four lakes' water, laid out once per
+lake and frame).
+
+In node (tests/terrain-layout.test.mjs, bfs-time, scenery-lists): `build(terrain('l'))` cold 37.9 ms (lowest of the
+processes; gate 110), s 17.8 (70); with prev, a desk moved, l 6.5 / s 2.4 ms (20); check l 0.70 / s 0.46 ms (2); bfs,
+terrain('l')'s longest walks 0.49 ms (1.5); lakeAt of its four lakes cold 2.6 ms (12), none made again when a desk
+moves; 600 frames of the four lakes' life allocate nothing.
