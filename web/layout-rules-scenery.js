@@ -39,7 +39,8 @@
 //   pending  lake.spill     a lake with a cell of water whose +y or +x side is the sea, and no falls on any such cell
 //                           of it (place the lake first, its falls after: fits() leaves it out); args { east: true }
 //                           when no such cell has the sea at +y (a flipped falls pours there: GĐ5 Q16, the words say
-//                           to press R; GĐ4b B-14's red ghost for it is gone)
+//                           to press R; GĐ4b B-14's red ghost for it is gone); args.full when the island already
+//                           holds as many falls as its size may (the words: move the lake or remove a falls)
 //            falls.shore    a falls not on a lake's water, or whose +y side (+x flipped, GĐ5 Q16) is not the sea (it
 //                           is not built, nor drawn: web/build-land.js); fits() says it too, so its ghost is red
 //            chair.water    a fishing chair whose +x cell (the side it faces; +y flipped) is not a lake's water
@@ -115,6 +116,9 @@ function make(built, c) {
     shadow = new Map(),
     rank = new Map(),
     pavs = [];
+  // (the falls the island holds, hidden ones too, as limit.item counts them, against what its size may hold: a lake
+  // that spills when none is left to place says so, GĐ5 Task 12 round 2)
+  let fallsN = 0;
   const at = (x, y) => g.idx(x, y),
     key = k => {
       const j = k.indexOf(',');
@@ -129,6 +133,7 @@ function make(built, c) {
   for (let li = lakes.length - 1; li >= 0; li--) for (const k of lakes[li].cells) if (key(k) >= 0) lake[key(k)] = li;
   built.items.forEach(({ it, def }, n) => {
     rank.set(it.id, n);
+    if (def.id === FALLS) fallsN++;
     if (it.hide || it.at || !whole(it)) return;
     const kind = kindOf(def);
     if (kind === 'lake' || kind === 'mountain') {
@@ -148,7 +153,12 @@ function make(built, c) {
       if (i >= 0) push(falls, i, { n, id: it.id });
     } else if (kind === 'pavilion') pavs.push({ n, id: it.id, x: it.x, y: it.y });
   });
-  return { land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, landing: at(...built.landing) };
+  const F = Catalog.get(FALLS),
+    full = fallsN >= Math.min(Catalog.maxOf(F, built.size), Catalog.limitsOf(built.size).falls);
+  return {
+    ...{ land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, full },
+    landing: at(...built.landing),
+  };
 }
 
 const walkable = (S, dx, dy) => S.walkable.some(([a, b]) => a === dx && b === dy);
@@ -362,9 +372,12 @@ function spill(c, s, it, fp, out, ghost) {
     if (s.falls.has(i)) fall = true;
   }
   if (!edge.length) return;
-  if (!fall) out.push(c.issue('lake.spill', it.id ?? null, edge, south ? null : EAST));
+  if (!fall)
+    out.push(c.issue('lake.spill', it.id ?? null, edge, s.full ? (south ? FULL : EAST_FULL) : south ? null : EAST));
 }
-const EAST = Object.freeze({ east: true });
+const EAST = Object.freeze({ east: true }),
+  FULL = Object.freeze({ full: true }),
+  EAST_FULL = Object.freeze({ east: true, full: true });
 // A pavilion: its 3 x 3 the water of one lake, a line of stones, the lake's only one (above).
 function pavilion(c, s, it, out, ghost) {
   const g = c.g,

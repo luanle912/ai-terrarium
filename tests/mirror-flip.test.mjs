@@ -455,3 +455,36 @@ test('a throwing painter inside a flipped desk\'s or pantry piece\'s mirror: the
     S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
   }
 })
+
+// Round 2: a lake that spills, east-only or south, when the island already holds as many falls as its size may (s: 1):
+// the words say so (move the lake, or remove a waterfall), never "put a waterfall"
+test('a spilling lake with the falls at their cap: lake.spill says to move it or remove a falls (s)', () => {
+  const { Catalog: C } = loadWeb('catalog')
+  assert.equal(Math.min(C.maxOf(C.get('scenery.falls'), 's'), C.limitsOf('s').falls), 1)
+  const [x, y] = eastCell()
+  // the east-only lake k, and a second lake (south shore) with its own falls: the one falls of s is used
+  const d = EAST()
+  d.items.push({ id: 'k2', d: 'scenery.lake.s', x: 3, y: 9 })
+  const B0 = build(d), south = LayoutRules.check(d, B0, {}).find(q => q.code === 'lake.spill' && q.id === 'k2')
+  const fit = south.cells.find(([a, b]) => !LayoutRules.fits(B0, { d: 'scenery.falls', x: a, y: b, f: 0 })
+    .some(q => q.cls === 'reject' || q.code === 'falls.shore'))
+  d.items.push({ id: 'w2', d: 'scenery.falls', x: fit[0], y: fit[1] })
+  const q = LayoutRules.check(d, build(d), {}).find(q => q.code === 'lake.spill')
+  assert.equal(q.id, 'k')
+  assert.equal(q.args.full, true)
+  const words = EditText.issue(q)
+  assert.equal(words, loadWeb('i18n').I18n.tr('rules.lake.spill.full'))
+  assert.doesNotMatch(words, /press R|put a waterfall/i)
+  assert.match(words, /move/i)
+  // below the cap (the south lake's falls gone, nothing else): the east words again
+  const e = EAST(), qe = LayoutRules.check(e, build(e), {}).find(q => q.code === 'lake.spill')
+  assert.equal(qe.args.east, true)
+  assert.equal(qe.args.full, undefined)
+  // a south spill at the cap too: the same words
+  const s2 = EAST()
+  s2.items.push({ id: 'w', d: 'scenery.falls', x, y, f: 1 }, { id: 'k2', d: 'scenery.lake.s', x: 3, y: 9 })
+  const q2 = LayoutRules.check(s2, build(s2), {}).find(q => q.code === 'lake.spill')
+  assert.equal(q2.id, 'k2')
+  assert.equal(q2.args.full, true)
+  assert.equal(EditText.issue(q2), words)
+})

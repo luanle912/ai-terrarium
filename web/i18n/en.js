@@ -1277,6 +1277,7 @@ export default {
 "rules.fit.dock":"This is the boat dock, where people come onto the island: keep this cell clear",
 "rules.lake.spill":"The lake runs into the sea here: put a waterfall on its edge",
 "rules.lake.spill.east":"The lake runs into the sea on its east side: put a waterfall on that edge, then press R (Flip) so it pours to the right",
+"rules.lake.spill.full":"The lake runs into the sea here, and the island already has all the waterfalls it may hold: move the lake inland, or remove another waterfall",
 "rules.falls.shore":"A waterfall goes on a lake's water at the island's edge",
 "rules.pavilion.stones":"The pagoda needs open lake water all round it and a line of stones to the shore",
 "rules.pavilion.one":"This lake already has a pagoda",

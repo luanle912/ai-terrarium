@@ -67,7 +67,13 @@ const RULE_TEXT = {
         ? tr('rules.fit.shadow.hides', { what: q.args.ds.map(d => CatalogNames.name(d)).join(', ') })
         : tr('rules.fit.shadow'),
   // (its water meets the sea only to the east: a falls there, flipped with R, pours that way: GĐ5 Q16)
-  'lake.spill': q => (q.args && q.args.east ? tr('rules.lake.spill.east') : tr('rules.lake.spill')),
+  // (no falls left to place, the size's cap reached: move the lake or remove one, GĐ5 Task 12 round 2)
+  'lake.spill': q =>
+    q.args && q.args.full
+      ? tr('rules.lake.spill.full')
+      : q.args && q.args.east
+        ? tr('rules.lake.spill.east')
+        : tr('rules.lake.spill'),
   'falls.shore': () => tr('rules.falls.shore'),
   'pavilion.stones': () => tr('rules.pavilion.stones'),
   'pavilion.one': () => tr('rules.pavilion.one'),

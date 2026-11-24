@@ -1277,6 +1277,7 @@ export default {
 "rules.fit.dock":"여기는 사람들이 섬에 오르는 선착장이에요: 이 칸은 비워 두세요",
 "rules.lake.spill":"여기서 호수가 바다로 넘쳐요: 호수 가장자리에 폭포를 놓으세요",
 "rules.lake.spill.east":"호수가 동쪽에서 바다로 넘쳐요: 그 가장자리에 폭포를 놓고 R(뒤집기)을 눌러 오른쪽으로 흐르게 하세요",
+"rules.lake.spill.full":"여기서 호수가 바다로 넘치는데, 이 섬에 놓을 수 있는 폭포가 이미 다 찼어요: 호수를 섬 안쪽으로 옮기거나 다른 폭포를 지우세요",
 "rules.falls.shore":"폭포는 섬 가장자리의 호수 물 위에 놓아요",
 "rules.pavilion.stones":"일주사 둘레는 호수 물이어야 하고 물가까지 징검돌이 이어져야 해요",
 "rules.pavilion.one":"이 호수에는 이미 일주사가 있어요",
