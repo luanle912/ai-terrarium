@@ -252,7 +252,11 @@ button {
   min-height: 32px;
   line-height: 32px;
 }
-/* the folded parts (View, Animals, Island) side by side while shut; an opened one takes the row (FW4 fix M2) */
+/* the folded parts (View, Animals, Island) side by side while shut; an opened one takes the row (FW4 fix M2; no
+   inline flex on them, or it would beat the [open] rule: re-review R1) */
+[data-parts] > details {
+  flex: 1 1 auto;
+}
 [data-parts] > details[open] {
   flex-basis: 100%;
 }

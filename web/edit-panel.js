@@ -411,7 +411,8 @@ function main(host, s) {
 const part = (key, title, ...body) =>
   h(
     'details',
-    { 'data-panel': key, style: { borderTop: '1px solid var(--border)', paddingTop: 4, flex: '1 1 auto' } },
+    // (its flex is the stylesheet's, [data-parts] > details, so an opened one's flex-basis 100% wins: re-review R1)
+    { 'data-panel': key, style: { borderTop: '1px solid var(--border)', paddingTop: 4 } },
     h('summary', { style: { cursor: 'pointer', fontSize: 11, color: GOLD, userSelect: 'none' } }, title),
     h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 6 } }, ...body),
   );
