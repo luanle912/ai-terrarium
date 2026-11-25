@@ -17,6 +17,7 @@ import { PantryItems } from './pantry-items.js';
 import { EventLandmark } from './event-landmark.js';
 import { EventLogic } from './event-logic.js';
 import { OFFICE_PLACES } from './office-places.js';
+import { MOUNT_ART } from './mount-side.js';
 
 // Cells of today's BLOCK that no item's mask covers. Phase 5 cleans them up.
 const BLOCKERS = [
@@ -37,6 +38,9 @@ const near = v => Math.round(v * 1e9) / 1e9;
 
 const fl = Math.floor;
 const frac = v => near(v - fl(v));
+// a hung piece's u: where its art is drawn from (today's place) less how far past u its painter draws it from (GĐ5 R8:
+// its art centred on its span, web/mount-side.js artU), so it draws where it did
+const uOf = (id, v) => near(frac(v) - (MOUNT_ART[id] || 0));
 const bbox = cells => {
   const c = [...cells].map(k => k.split(',').map(Number));
   return [Math.min(...c.map(p => p[0])), Math.min(...c.map(p => p[1]))];
@@ -53,7 +57,7 @@ function of(F, { events = false } = {}) {
   A.pots.forEach(([x, y], i) => put('pot', fl(x), fl(y), `pots[${i}]`));
   put('shelf', fl(A.shelf[0]), fl(A.shelf[1]), 'shelf');
   // on the edges: the windows along the back wall, the clock and the EXIT door on the left one
-  put('clock', fl(A.clock[0]), fl(A.clock[1]), 'clock', { u: frac(A.clock[1]) });
+  put('clock', fl(A.clock[0]), fl(A.clock[1]), 'clock', { u: uOf('clock', A.clock[1]) });
   A.windows.forEach((x, i) => put('wall.window', fl(x), 0, `windows[${i}]`, { u: frac(x) }));
   // the EXIT door on the edge of the way out: the cell its leaf's middle stands on (F.door draws the leaf exitLeaf
   // cells along from today's kit)
@@ -63,7 +67,7 @@ function of(F, { events = false } = {}) {
   put('usage-board', 0, 0, 'office-draw.js usage board', { u: 0 });
   // the left wall's fixed pieces (GĐ3 Task 6): its two glass ledges and its row of books
   put('wall.ledges', 0, fl(A.ledges), 'office-draw-walls.js ledges', { u: frac(A.ledges) });
-  put('wall.books', 0, fl(A.books), 'office-draw-walls.js books', { u: frac(A.books) });
+  put('wall.books', 0, fl(A.books), 'office-draw-walls.js books', { u: uOf('wall.books', A.books) });
   // the floor's paint: each aisle's dashed line (along y from its cell, `mid` across it; flipped along x), the word
   A.aisles.forEach(([x0, y0, x1, y1], i) => {
     const across = y0 === y1,

@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"Phía tường nó quay ra cần có sàn",
 "rules.fit.mount.door":"Không treo đè lên cửa được",
 "rules.fit.mount.overlap":"Chồng lên một món khác trên tường",
+"rules.fit.mount.side":"Tranh này chỉ treo được ở tường sau",
 "rules.block.attach":"Cửa của nó phải mở ra sàn của cùng một toà",
 "rules.building.stairs":"Toà có nền nâng cần bậc thang",
 "rules.building.levels":"Sàn một toà phải cùng một độ cao",

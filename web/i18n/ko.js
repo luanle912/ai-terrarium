@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"바라보는 쪽에 바닥이 있어야 해요",
 "rules.fit.mount.door":"문 위에는 걸 수 없어요",
 "rules.fit.mount.overlap":"벽의 다른 물건과 겹쳐요",
+"rules.fit.mount.side":"이건 뒷벽에만 걸 수 있어요",
 "rules.block.attach":"출입구가 한 건물의 바닥으로 이어져야 해요",
 "rules.building.stairs":"높인 건물에는 계단이 필요해요",
 "rules.building.levels":"한 건물의 바닥은 높이가 같아야 해요",

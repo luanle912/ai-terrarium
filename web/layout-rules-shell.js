@@ -36,8 +36,10 @@
 //                          opened for it). A piece of def.onCells (the pantry's wall cabinet and neon) stands on
 //                          cells (x, y; nudge along its line): every cell a floor, no door's edge behind them (n
 //                          edges; flipped, w), the band as above, no wall (catalog-item.js). Any other hung piece with
-//                          no edge (at) is on no wall: why 'wall'
-//                          args.why 'wall' | 'face' | 'door' | 'overlap' (with)
+//                          no edge (at) is on no wall: why 'wall'. A piece being put up or moved (fitsShell) on a
+//                          side it does not hang on (web/mount-side.js sideOk: the wall decor, back walls only, GĐ5
+//                          R8): why 'side'
+//                          args.why 'wall' | 'face' | 'door' | 'overlap' (with) | 'side'
 //           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
 //                          the top's edge (the flight leads nowhere: BuildGrid.nav steps across heights only at STAIR);
@@ -63,6 +65,8 @@
 //           warn.hiddenBare  a floor piece hidden out of its event (the big tree) with no floor under a cell of it: a
 //                          warning while it is hidden (a document saved so stays a document the server takes, R6 fix
 //                          round 3); when its event comes back it stands and the ground rule (fit.ground) applies
+//           warn.mountSide  a hung piece saved on a side it does not hang on (the wall decor on a left wall, before GĐ5
+//                          R8): drawn as it was, a warning, so a document saved so stays one the server takes
 //           door.out       a door whose outer cell nobody stands on (water, the mountain, a big scenery piece, off the
 //                          island)
 import { Catalog } from './catalog.js';
@@ -71,6 +75,7 @@ import { BuildGrid } from './build-grid.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
+import { sideOk } from './mount-side.js';
 
 const CLASSES = {
   reject: [
@@ -85,7 +90,7 @@ const CLASSES = {
     'fit.hidden',
   ],
   pending: ['building.stairs', 'building.levels', 'door.need'],
-  warn: ['zone.seed', 'door.step', 'door.out', 'warn.hiddenBare'],
+  warn: ['zone.seed', 'door.step', 'door.out', 'warn.hiddenBare', 'warn.mountSide'],
 };
 const RULES = Object.freeze(Object.fromEntries(Object.entries(CLASSES).flatMap(([cls, l]) => l.map(c => [c, cls]))));
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
@@ -263,7 +268,7 @@ const level = (built, x, y) => {
 };
 // The cells at fault by why, reused (the lists made go into the issues): reset() before an item.
 const BAD = { wall: null, face: null, door: null, side: null, edge: null },
-  WHYS = ['wall', 'face', 'door'];
+  WHYS = ['wall', 'face', 'door', 'side'];
 function reset() {
   BAD.wall = BAD.face = BAD.door = BAD.side = BAD.edge = null;
   return BAD;
@@ -294,6 +299,11 @@ function item(built, it, def, issue, out, ghost) {
         for (let j = 0; j < list.length; j++) doorUnder(list[j], ghost, n ? x : y, bad, x, y);
       }
     } else {
+      // on a side it does not hang on: refused while it is put up or moved, a warning on a saved document
+      if (!sideOk(def.id, n ? 'n' : 'w')) {
+        if (ghost !== undefined) add(bad, 'side', x, y);
+        else out.push(issue('warn.mountSide', id, [[x, y]]));
+      }
       const cnt = Math.ceil((it.u || 0) + longest(def));
       for (let k = 0; k < cnt; k++) {
         const ex = n ? x + k : x,
@@ -362,8 +372,7 @@ function stairs(built, it, def, issue, out) {
     else if (la !== 1 || lb === 1) {
       add(bad, 'edge', bx, by);
       if (la === 0) flat = true;
-    }
-    else if (b & SHUT && !(b & DOOR)) add(bad, 'wall', bx, by);
+    } else if (b & SHUT && !(b & DOOR)) add(bad, 'wall', bx, by);
   }
   // a door is one edge, a flight two: a flight meeting a door goes through it, its other edge walled (GĐ5 FW2 B2)
   if (bad.wall && !door) for (let j = 0; j < bad.wall.length; j++) add(bad, 'edge', bad.wall[j][0], bad.wall[j][1]);

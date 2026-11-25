@@ -23,7 +23,8 @@
 //   addMount(doc, { d, at, u = 0 })  { doc, id }: a hung piece (layer 'mount', not a door, not the pantry's wall
 //                     pieces, which stand on cells) on edge at, u along it; every edge it covers (hungEdges) a wall
 //                     it hangs on (Catalog.hangsOn: 'wall', or 'low' for a piece hung low) and no door, else
-//                     mount.wall
+//                     mount.wall; a piece that hangs on one side only (web/mount-side.js ONE_SIDE: the wall decor,
+//                     back walls) on the other: mount.side (moveMount too)
 //   addDoor(doc, { d, at })  { doc, id }: one edit: edge at, of a wall of kind 'wall' with no door (else door.wall),
 //                     becomes an opening (its run cut in three: before, [at, n 1, open 'door'], after) and the door
 //                     item d ('door.*') hangs in it
@@ -47,6 +48,7 @@ import './catalog-outdoor.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutOpBase } from './layout-op-base.js';
 import { LayoutSchema } from './layout-schema.js';
+import { sideOk } from './mount-side.js';
 
 const { refuse, cellOk, freshId, takenIds, overMax } = LayoutOpBase;
 const { CELL, RUN } = LayoutSchema.LIMITS;
@@ -268,8 +270,11 @@ function hungDef(d, door) {
   if (!Catalog.placeable(def) || !def.movable) refuse('def.fixed', `${d} is not movable`);
   return def;
 }
-// every edge a wall the piece may hang on (Catalog.hangsOn: the rule fit.mount asks the same), none a door's
+// every edge a wall the piece may hang on (Catalog.hangsOn: the rule fit.mount asks the same), none a door's; on a side
+// it hangs on (sideOk: the rule fit.mount's why 'side')
 function onWall(m, it, def) {
+  const side = it.at.slice(it.at.lastIndexOf(',') + 1);
+  if (!sideOk(def.id, side)) refuse('mount.side', `${it.d} hangs on a back wall ('n') only, not on ${it.at}`);
   for (const k of hungEdges(it, def)) {
     const v = m.get(k);
     if (!v || v.open || !Catalog.hangsOn(def, v.k)) refuse('mount.wall', `${it.d} over ${k}: no wall it hangs on`);

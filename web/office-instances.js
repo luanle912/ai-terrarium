@@ -9,6 +9,7 @@ import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { ShellCut } from './shell-paint-cut.js';
 import { OFFICE_PLACES as AT } from './office-places.js';
+import { artU } from './mount-side.js';
 
 // A wall is a run a -> b on the floor plan, z0..z1 up, and the side that faces the camera ('back' the one along x,
 // 'left' along y, 'front' the one at the foot of the restroom block, 'east' its far end). t: how far the face the
@@ -187,11 +188,12 @@ function place() {
   // corridor between the zones (a free-standing box on the back wall; the scene's shelf items, each where it stands)
   // and the round clock on the left wall. The kit's own bookshelf and wall-decor clock are catalogue pieces, not
   // instances.
-  // The clocks: the scene's clock items, each at its point u along its edge, the middle of its mount (def.mount) up
-  // from its wall's floor (lift: liftAt); the first is today's clock.left.
+  // The clocks: the scene's clock items, each at its point artU(u) along its edge (the middle of its span:
+  // web/mount-side.js), the middle of its mount (def.mount) up from its wall's floor (lift: liftAt); the first is
+  // today's clock.left.
   CLOCK = hung('clock').map(({ it, def }, i) => {
     const [x, y, side] = it.at.split(','),
-      u = it.u || 0,
+      u = artU('clock', it.u || 0),
       n = side === 'n';
     return {
       id: i ? 'clock.' + i : 'clock.left',

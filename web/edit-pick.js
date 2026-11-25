@@ -245,6 +245,12 @@ function boxOf(B, o, n, p, raised, FZ, shell) {
     z0 = floor,
     h = def.height;
   if (def.layer === 'mount') {
+    // one hung on an edge: its span [u, u + its length) along it (a door: its one edge), as the rules have it and its
+    // art is centred on (web/mount-side.js artU), not its node's line (that one is its footprint's, unflipped)
+    if (typeof it.at === 'string') {
+      hungSpan(it, def);
+      (x0 = SPAN[0]), (y0 = SPAN[1]), (x1 = SPAN[2]), (y1 = SPAN[3]);
+    }
     if (y0 === y1) y1 += 0.5;
     if (x0 === x1) x1 += 0.5;
     const m0 = def.mount ? def.mount[0] : def.height * 0.6,
@@ -267,6 +273,21 @@ function boxOf(B, o, n, p, raised, FZ, shell) {
   B[o + 5] = h;
   B[o + 6] = def.layer === 'mount' || def.layer === 'ceiling' ? 0 : def.overhang || 0;
   B[o + 7] = fixedOf(def);
+}
+// A hung piece's span along its edge into SPAN [x0, y0, x1, y1] (a line: x0 === x1 or y0 === y1).
+const SPAN = [0, 0, 0, 0];
+function hungSpan(it, def) {
+  const a = it.at.indexOf(','),
+    b = it.at.indexOf(',', a + 1),
+    x = +it.at.slice(0, a),
+    y = +it.at.slice(a + 1, b),
+    u = it.u || 0,
+    len = def.id.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]);
+  const n = it.at.slice(b + 1) === 'n';
+  SPAN[0] = n ? x + u : x;
+  SPAN[1] = n ? y : y + u;
+  SPAN[2] = n ? x + u + len : x;
+  SPAN[3] = n ? y : y + u + len;
 }
 // the lift of a wall's edge 'x,y,side' (FZ on a raised floor, else 0)
 function wallLift(shell, at, FZ) {

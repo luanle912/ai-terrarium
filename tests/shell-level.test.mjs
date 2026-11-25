@@ -19,6 +19,7 @@ import { loadWeb } from './web.mjs'
 import { recordScene } from './scene-oplog.mjs'
 import { town, BOX } from '../tools/fixtures/town-layout.js'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
+const { artU } = loadWeb('mount-side')
 
 // ---- the documents ----
 // town() with B and D raised (lv 1): the walls, doors and partitions of each the same, on FLOOR_Z
@@ -173,7 +174,8 @@ if (isMainThread) {
         hung++
         if (q.kind === 'wide') assert.equal(q.Q, S.P, q.at0)
         if (q.kind === 'painted') {
-          const u = built.items[q.doc].it.u || 0
+          // (from the point its art is laid out from: artU, GĐ5 R8)
+          const u = artU(q.d, built.items[q.doc].it.u || 0)
           assert.equal(q.o.oy, (side === 'n' ? S.P(x + u, y, 0) : S.P(x, y + u, 0))[1], q.at0)
         }
       }
@@ -264,8 +266,9 @@ if (isMainThread) {
           const it = built.byId.get(id).it,
             [x, y, side] = it.at.split(',').map((v, i) => (i < 2 ? +v : v)),
             q = p.hung.find(h => h.at0 === it.at),
-            // the art's floor: how far its origin stands over the lawn's point there
-            lift = S.PG(x, y, 0)[1] - q.o.oy
+            // the art's floor: how far its origin (the middle of its span, artU: GĐ5 R8) stands over the lawn's point
+            a = artU('clock', it.u || 0),
+            lift = S.PG(side === 'n' ? x + a : x, side === 'n' ? y : y + a, 0)[1] - q.o.oy
           assert.equal(lift, lv * 8, `lv ${lv} ${id}: the art on its wall's floor`)
           assert.ok(EditPick.box(built, id, box), id)
           // its mount's band from the art's floor, 4 px over its top (review M1: no bare wall under the face)

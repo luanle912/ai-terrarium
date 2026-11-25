@@ -47,6 +47,7 @@ const RULE_TEXT = {
   'warn.eventHidden': () => tr('rules.warn.eventHidden'),
   // a hidden floor piece with no floor under it (R6 fix round 3)
   'warn.hiddenBare': () => tr('rules.warn.hiddenBare'),
+  'warn.mountSide': () => tr('rules.fit.mount.side'),
   'warn.bears': () => tr('rules.warn.bears'),
   'warn.noBench': () => tr('rules.warn.noBench'),
   'warn.noSmoking': () => tr('rules.warn.noSmoking'),
@@ -116,6 +117,7 @@ const OP_TEXT = {
   'edge.door': () => tr('ops.edge.door'),
   'door.wall': () => tr('ops.door.wall'),
   'mount.wall': () => tr('ops.mount.wall'),
+  'mount.side': () => tr('rules.fit.mount.side'),
   rect: () => tr('ops.rect'),
   'zone.cell': () => tr('build.zone.noDesk'),
   // the builder's own: R or Flip on a piece whose definition does not flip (G8)
@@ -128,6 +130,7 @@ const MOUNT_WHY = {
   face: () => tr('rules.fit.mount.face'),
   door: () => tr('rules.fit.mount.door'),
   overlap: () => tr('rules.fit.mount.overlap'),
+  side: () => tr('rules.fit.mount.side'),
 };
 const LISTS = new Set(['limit.walls', 'limit.wallEdges', 'limit.floors', 'limit.paths', 'limit.cover', 'limit.zones']);
 // A limit the document is over (LayoutRules.check's n and over: a document saved before its caps fell, GĐ4a Task 12):

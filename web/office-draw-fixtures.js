@@ -9,6 +9,7 @@ import { OFFICE_PLACES } from './office-places.js';
 import { BuildArt } from './build-art.js';
 import { shade } from './office-util.js';
 import { ItemPaint } from './item-paint.js';
+import { artU } from './mount-side.js';
 
 // The pot's colours past today's (catalog-office.js pot colors; the first, today's, is the theme's th.pot): each by day
 // and after dark, lerped by the theme's daylight (th._day) as the themes lerp theirs (office-themes.js). One remembered
@@ -120,9 +121,9 @@ ItemPaint.register('shelf', (K, inst) =>
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
 // from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's. A hung clock of a
-// build (inst.side: office-draw-paint.js hung) hangs at its own point u along its edge, the middle of its mount up
-// (the clock's def.mount: CLOCK's height), drawn there
-// through K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
+// build (inst.side: office-draw-paint.js hung) hangs at its point artU(u) along its edge (the middle of its span,
+// web/mount-side.js), the middle of its mount up (the clock's def.mount: CLOCK's height), drawn there through
+// K.scene (C24: ShellPaint draws the wall's clock so, web/shell-paint.js), its face and the run made once.
 // (the hung clock apart from the catalogue's: a frame that draws it makes no closure context)
 ItemPaint.register('clock', (K, inst) => (inst.side ? hungClock(K, inst) : catalogueClock(K, inst)));
 // On a flat wall (inst.flat, GĐ3 Task 14b) the face is laid out FLOOR_Z lower (drawOfficeClock draws in the office's
@@ -134,7 +135,8 @@ function hungClock(K, inst) {
 function layClock(K, inst) {
   const M = Catalog.get('clock').mount,
     n = inst.side === 'n',
-    at = [n ? inst.x + inst.u : inst.x, n ? inst.y : inst.y + inst.u, (M[0] + M[1]) / 2 - (inst.flat ? FLOOR_Z : 0)];
+    a = artU('clock', inst.u),
+    at = [n ? inst.x + a : inst.x, n ? inst.y : inst.y + a, (M[0] + M[1]) / 2 - (inst.flat ? FLOOR_Z : 0)];
   inst.face = at;
   inst.run = () => drawOfficeClock(K.ctx, at);
 }

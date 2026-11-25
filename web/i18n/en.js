@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"The side of the wall it faces needs a floor",
 "rules.fit.mount.door":"Can't hang over a door",
 "rules.fit.mount.overlap":"Overlaps another piece on the wall",
+"rules.fit.mount.side":"This piece hangs only on a back wall",
 "rules.block.attach":"Its doors must open onto the floor of one building",
 "rules.building.stairs":"A raised building needs stairs",
 "rules.building.levels":"A building's floor must be all at one height",

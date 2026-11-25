@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"ด้านที่มันหันออกไปต้องมีพื้น",
 "rules.fit.mount.door":"แขวนทับประตูไม่ได้",
 "rules.fit.mount.overlap":"ทับกับของชิ้นอื่นบนผนัง",
+"rules.fit.mount.side":"ชิ้นนี้แขวนได้เฉพาะผนังด้านหลัง",
 "rules.block.attach":"ประตูของมันต้องเปิดสู่พื้นของอาคารเดียวกัน",
 "rules.building.stairs":"อาคารยกพื้นต้องมีบันได",
 "rules.building.levels":"พื้นของอาคารต้องสูงเท่ากันทั้งหมด",

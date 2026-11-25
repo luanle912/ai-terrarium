@@ -9,7 +9,8 @@
 // the user changed is never touched, and a fixed one no longer matches, so a fix-up runs once. A zone's project name
 // saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects). A path's
 // tile or a flower off the land (before surface.land) is dropped (LayoutLand.clean); a small or large island saved
-// before it shrank (GĐ4a Task 12) fits its land again (LayoutShrink.fix).
+// before it shrank (GĐ4a Task 12) fits its land again (LayoutShrink.fix). The default's clock and books where it had
+// them before GĐ5 R8 take the u it lays them out with now (hungSince).
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutLand } from './layout-land.js';
@@ -64,7 +65,7 @@ const FLOORS = Array.from({ length: OLD_H }, (_, y) => [
 ]).flat();
 const PIECES = [
   { id: 'ledges', d: 'wall.ledges', at: '0,1,w', u: 0.3 },
-  { id: 'books', d: 'wall.books', at: '0,9,w', u: 0.6 },
+  { id: 'books', d: 'wall.books', at: '0,9,w', u: 0.2875 },
   { id: 'aisle.0', d: 'floor.aisle', x: 9, y: 0, o: { n: 14, mid: 0.5 } },
   { id: 'aisle.1', d: 'floor.aisle', x: 0, y: 7, f: 1, o: { n: 20, mid: 0 } },
   { id: 'aisle.2', d: 'floor.aisle', x: 19, y: 0, o: { n: 14, mid: 0.5 } },
@@ -94,6 +95,21 @@ function gainedSinceTask6(doc) {
   if (Number.isInteger(doc.nextId) || nextId !== (Number.isInteger(doc.nextId) ? doc.nextId : 1)) out.nextId = nextId;
   return out;
 }
+// The default's clock and row of books as saved before GĐ5 R8: since then a hung piece's art is centred on its span
+// [u, u + its length) (web/mount-side.js artU), and the default lays them out with u that much less, so they draw
+// where they did. A document saved with them where the default had them (that edge, that u: a piece put up in the
+// builder has none) takes the new u, so it draws as it did too; once moved, it no longer matches (runs once).
+const HUNG_U = [
+  ['clock', '0,12,w', 0.8, 0.3],
+  ['wall.books', '0,9,w', 0.6, 0.2875],
+];
+function hungSince(doc) {
+  const items = doc.items;
+  if (!Array.isArray(items)) return doc;
+  const was = it => it && HUNG_U.find(([d, at, u]) => it.d === d && it.at === at && it.u === u);
+  if (!items.some(was)) return doc;
+  return { ...doc, items: items.map(it => (was(it) ? { ...it, u: was(it)[3] } : it)) };
+}
 // Project names over LayoutSchema.PROJECT_MAX cut to it (the rest of each zone as it is); the same doc when none is.
 function longProjects(doc) {
   const zones = doc.zones;
@@ -115,7 +131,7 @@ function longProjects(doc) {
 // shadow, not every land cell behind the ridge). A blank medium island saved before keeps them likewise.
 // GĐ4b Task 3: a GĐ4a small or large island's lake takes the medium lake's shape tile (LayoutShrink.seed), so its life
 // is drawn as it was; no notice (nothing of the user's changes).
-const FIXES = [gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutShrink.seed, LayoutLand.clean];
+const FIXES = [hungSince, gainedSinceTask6, longProjects, LayoutShrink.fix, LayoutShrink.seed, LayoutLand.clean];
 
 function up(doc) {
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'not a layout document' };

@@ -35,6 +35,7 @@ import { WINDOW_PART, doorBack } from './decor-wall.js';
 import { FLOOR_Z, OX, OY, P, PG, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { painted } from './office-draw-paint.js';
+import { artU } from './mount-side.js';
 import { snowTones } from './office-draw-winter.js';
 import { Light } from './light.js';
 import { themeAt } from './office-themes.js';
@@ -208,8 +209,9 @@ function layHung(p, built) {
     d = def.id,
     [x, y, side] = edge(it.at),
     n = side === 'n',
-    u = it.u || 0,
-    // the point u along the edge, its column
+    // the point its art is laid out from along the edge (artU: u, or past it so the art is centred on its span
+    // [u, u + its length), web/mount-side.js), its column
+    u = artU(d, it.u || 0),
     px = n ? x + u : x,
     py = n ? y : y + u,
     c = px - py,

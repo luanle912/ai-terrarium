@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"El lado de la pared hacia el que mira necesita suelo",
 "rules.fit.mount.door":"No se puede colgar sobre una puerta",
 "rules.fit.mount.overlap":"Se solapa con otra pieza de la pared",
+"rules.fit.mount.side":"Esta pieza solo se cuelga en una pared del fondo",
 "rules.block.attach":"Sus puertas deben dar al suelo de un mismo edificio",
 "rules.building.stairs":"Un edificio elevado necesita escaleras",
 "rules.building.levels":"El suelo de un edificio debe estar a una sola altura",

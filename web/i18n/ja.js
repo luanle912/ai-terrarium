@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"向いている側に床が必要です",
 "rules.fit.mount.door":"ドアの上には掛けられません",
 "rules.fit.mount.overlap":"壁の別の物と重なっています",
+"rules.fit.mount.side":"これは奥の壁にしか掛けられません",
 "rules.block.attach":"出入口は一つの建物の床に面する必要があります",
 "rules.building.stairs":"上げ床の建物には階段が必要です",
 "rules.building.levels":"建物の床はすべて同じ高さにします",

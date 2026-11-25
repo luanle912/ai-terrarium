@@ -28,6 +28,7 @@ const CODES = Object.freeze({
   'edge.door': 'a wall drawn over a door edge: the door is moved or removed first',
   'door.wall': "a door goes only into an edge of a wall of kind 'wall' (no door there yet)",
   'mount.wall': "a hung piece goes only on edges of a wall of kind 'wall', none of them a door",
+  'mount.side': "a piece that hangs on one side only (the wall decor: a back wall's) goes on no other",
   rect: `a rectangle is [x0, y0, x1, y1], whole cells, x0 < x1, y0 < y1, within ±${CELL}`,
   'zone.cell': 'the cell is in no work zone (no floor, or a zone with no desk)',
 });

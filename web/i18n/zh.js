@@ -1293,6 +1293,7 @@ export default {
 "rules.fit.mount.face":"它朝向的那一侧需要有地板",
 "rules.fit.mount.door":"不能挂在门上",
 "rules.fit.mount.overlap":"与墙上的其他物件重叠",
+"rules.fit.mount.side":"这件只能挂在后墙上",
 "rules.block.attach":"它的门必须通向同一栋建筑的地板",
 "rules.building.stairs":"架高的建筑需要楼梯",
 "rules.building.levels":"一栋建筑的地板必须一样高",

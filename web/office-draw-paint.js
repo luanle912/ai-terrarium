@@ -4,7 +4,7 @@
 // definition. Each is made once per scene (`painted`): its K (the art's origin on the ground it stands on, its kits
 // made when first asked for and kept while the canvas is the same), its inst; a frame only sets the frame's G, host
 // and st on it and calls the painter, so nothing is allocated per frame for it.
-import { mountSide } from './mount-side.js';
+import { artU, mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
@@ -135,17 +135,19 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
   if (o.mir) inst.mx = ox;
   return o;
 }
-// A hung piece (at 'x,y,side', u along it): its art's origin the point u along its edge, on its wall's floor (the
-// edge's level in shell: P on a raised one, PG on a flat one, GĐ3 Task 14b; a painter drawing through K.scene in the
-// office's P is moved down to it, unless it lays itself out on the flat floor: inst.flat); inst x, y its edge's cell,
-// u, side, and flip when it hangs on the side other than its own.
+// A hung piece (at 'x,y,side', u along it): its art's origin the point artU(u) along its edge (web/mount-side.js),
+// on its wall's floor (the edge's level in shell: P on a raised one, PG on a flat one, GĐ3 Task 14b; a painter
+// drawing through K.scene in the office's P is moved down to it, unless it lays itself out on the flat floor:
+// inst.flat); inst x, y its edge's cell, u, side, and flip when it hangs on the side other than its own.
 function hung({ it, def }, fn, shell) {
   const [ex, ey, side] = it.at.split(','),
     x = +ex,
     y = +ey,
     u = it.u || 0,
     Q = !shell || !shell.edgeLv || shell.edgeLv(x, y, side) >= 1 ? P : PG,
-    [ox, oy] = side === 'n' ? Q(x + u, y, 0) : Q(x, y + u, 0),
+    // (its art centred on its span [u, u + its length): from artU, web/mount-side.js)
+    a = artU(def.id, u),
+    [ox, oy] = side === 'n' ? Q(x + a, y, 0) : Q(x, y + a, 0),
     // (flipped when it hangs on the side other than its own: web/mount-side.js)
     flip = side !== mountSide(def.id),
     inst = { id: def.id, x, y, u, side, flip, nudge: [0, 0], use: 0, lit: 0 },
