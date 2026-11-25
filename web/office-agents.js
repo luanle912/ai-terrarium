@@ -41,6 +41,8 @@ const ON_LAWN = (x, y) => {
   }
   return lawnNum.has(cellNum(Math.floor(x), Math.floor(y)));
 };
+// a cell's middle, a step of a new walk (pathTo)
+const cellMid = p => [p[0] + 0.5, p[1] + 0.5];
 // One person as the dogs see them (stepDogs: kept, filled in each frame)
 const seenBy = () => ({ id: 0, x: 0, y: 0, act: null, at: false });
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
@@ -572,9 +574,7 @@ mixin(
     pathTo(a, g) {
       const f = a.from,
         from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
-      a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile))
-        .map(p => [p[0] + 0.5, p[1] + 0.5])
-        .concat([[g.pt[0], g.pt[1]]]);
+      a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile)).map(cellMid).concat([[g.pt[0], g.pt[1]]]);
       if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
       a.from = null;
     }

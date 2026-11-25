@@ -306,8 +306,11 @@ mixin(
     }
     // A sleeper's Z's rising off the head.
     drawZzz(G, a) {
+      // (headPos's pair read by index: no iterator a frame, GĐ5 Task 14)
       const { ctx, th, t } = G,
-        [hx, hy] = this.headPos(a);
+        h = this.headPos(a),
+        hx = h[0],
+        hy = h[1];
       for (let k = 0; k < 3; k++) {
         const p = (t * 0.5 + k * 0.33) % 1;
         ctx.globalAlpha = Math.min(1, (1 - p) * 1.4);

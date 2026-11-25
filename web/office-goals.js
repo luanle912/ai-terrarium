@@ -63,7 +63,9 @@ const fixed = memoScene(() => ({
 }));
 // A person's own goals, filled in as they change: waiting where they stand, beside a parent's desk, at a visit, on the
 // way out (by a door, or to a fate's spot)
-const place = key => ({ key, tile: [0, 0], pt: [0, 0], by: null, slot: -1, d: null });
+// (the desk it was worked out at kept as its numbers, gx, gy, f: no desk object of a scene since left held, review L3)
+const place = key => ({ key, tile: [0, 0], pt: [0, 0], by: null, slot: -1, gx: NaN, gy: NaN, f: -1 });
+const moved = (g, d) => g.gx !== d.gx || g.gy !== d.gy || g.f !== (d.f ? 1 : 0);
 const goalsOf = a =>
   a.goals ||
   (a.goals = {
@@ -92,6 +94,7 @@ function besideDesk(g, d, u, v, row) {
   const k = d.f ? 0 : 1;
   g.tile[k] += row * 1.2;
   g.pt[k] += row * 1.2;
+  (g.gx = d.gx), (g.gy = d.gy), (g.f = d.f ? 1 : 0);
 }
 mixin(
   ClaudeOffice,
@@ -144,11 +147,11 @@ mixin(
       for (; i < list.length && list[i] !== a; i++) if (besideParent(list[i], a.parent)) slot++;
       if (i === list.length || !besideParent(a, a.parent)) slot = 0;
       const g = goalsOf(a).sub;
-      if (g.by !== a.parent || g.slot !== slot || g.d !== d) {
+      if (g.by !== a.parent || g.slot !== slot || moved(g, d)) {
         const s = SUB_SPOTS[slot % SUB_SPOTS.length];
         besideDesk(g, d, s[0], s[1], Math.floor(slot / SUB_SPOTS.length));
         if (g.by !== a.parent || g.slot !== slot) g.key = keyOf('sub', a.parent, slot);
-        (g.by = a.parent), (g.slot = slot), (g.d = d);
+        (g.by = a.parent), (g.slot = slot);
       }
       return g;
     }
@@ -163,11 +166,11 @@ mixin(
       if (i === list.length || !visiting(a, t)) slot = 0;
       slot %= 3;
       const g = goalsOf(a).visit;
-      if (g.by !== t.id || g.slot !== slot || g.d !== d) {
+      if (g.by !== t.id || g.slot !== slot || moved(g, d)) {
         const v = VISIT_SPOTS[slot];
         besideDesk(g, d, v[0], v[1], 0);
         if (g.by !== t.id || g.slot !== slot) g.key = keyOf('visit', t.id, slot);
-        (g.by = t.id), (g.slot = slot), (g.d = d);
+        (g.by = t.id), (g.slot = slot);
       }
       return g;
     }

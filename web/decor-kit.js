@@ -48,16 +48,25 @@ export function text3(g, str, x, y, col) {
   g.fillStyle = col;
   x = Math.round(x);
   y = Math.round(y);
-  [...String(str).toUpperCase()].forEach((ch, i) => {
-    const f = FONT[ch];
-    if (!f) return;
-    const gx = x + i * 4;
+  // (by index, not a list of its letters and a closure a call: a sleeper's Z's are drawn every frame, GĐ5 Task 14;
+  // a letter of two units, past U+FFFF, one column, as the list of its letters had it)
+  const s = String(str).toUpperCase();
+  for (let i = 0, col = -1; i < s.length; i++) {
+    col++;
+    const u = s.charCodeAt(i);
+    if (u >= 0xd800 && u < 0xdc00 && i + 1 < s.length) {
+      i++;
+      continue;
+    }
+    const f = FONT[s[i]];
+    if (!f) continue;
+    const gx = x + col * 4;
     for (let b = 0; b < 15; b++)
       if (f[b] === '1') {
         if (g.__wall) g.glyph(gx + 1, gx + (b % 3), y + Math.floor(b / 3), 1, 1);
         else g.fillRect(gx + (b % 3), y + Math.floor(b / 3), 1, 1);
       }
-  });
+  }
 }
 export const textW = s => String(s).length * 4 - 1;
 const shadeOf = (h, p) => {
