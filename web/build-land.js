@@ -43,12 +43,13 @@
 // where the land has them) builds today's island, and a medium island without them has none.
 //
 // The small and large islands' DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23, rounded:
-// s [29, 8], l [35, 8], xs [25, 7] (R5; tests/island-land-sizes.test.mjs). The docks (GĐ5 Q2): the -x shore cell people stand on
-// nearest the landing each size had before (s [5, 7], m [-1, 7], l [-4, 7]): l [-7, 7]; on the small island [2, 9],
-// since the nearest, [3, 7], lies on town('s')'s path down x 3 (tests/dock.test.mjs); on the medium island [-5, 12]
-// (GĐ5 Task 3, M8): the nearest, [-4, 7], stands behind the office's west wall on screen, which hid the arrivals
-// there (tests/arrive.test.mjs: the sky stairs and the boat at the dock show in the home view on every size). The
-// extra-small island's (R5, it had no landing before): [7, 9], the middle of its straight -x shore (x 7, y 7 to 11).
+// s [29, 8], l [35, 8], xs [25, 7] (R5; tests/island-land-sizes.test.mjs). The docks (GĐ5 Q2): the -x shore cell
+// people stand on nearest the landing each size had before (s [5, 7], m [-1, 7], l [-4, 7]): l [-7, 7]; on the small
+// island [2, 9], since the nearest, [3, 7], lies on town('s')'s path down x 3 (tests/dock.test.mjs); on the medium
+// island [-5, 12] (GĐ5 Task 3, M8): the nearest, [-4, 7], stands behind the office's west wall on screen, which hid
+// the arrivals there (tests/arrive.test.mjs: the sky stairs and the boat at the dock show in the home view on every
+// size). The extra-small island's (R5, it had no landing before): [7, 9], the middle of its straight -x shore (x 7,
+// y 7 to 11).
 import { IslandLand } from './island-land.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';

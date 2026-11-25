@@ -148,11 +148,12 @@ or a mountain beside itself, never where the copy would spill into the sea; the
 pavilion stands in a lake with a row of stepping stones to its bank, one per lake; the fishing chair faces the water.
 Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one step you can undo. A selected lake has
 switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe only at a lake and fish only from a
-fishing chair; an island with no lake has neither (and no skating at Christmas). How many: small island 2 lakes, 1
-mountain, 1 waterfall; medium 3, 2, 2; large 4, 2, 2; a pavilion and a chair per lake.
+fishing chair; an island with no lake has neither (and no skating at Christmas). How many: tiny island 1 lake, 1
+mountain, 1 waterfall; small 2, 1, 1; medium 3, 2, 2; large 4, 2, 2; a pavilion and a chair per lake.
 
-**Island size**: the **Island** section of the panel picks **Small**, **Medium** or **Large** (200, 400 or 480 pieces;
-small 16 desks, 64 plants, 10 lamps, 6 benches; medium 32, 120, 20, 12; large 38, 144, 24, 14). A box asks first, as
+**Island size**: the **Island** section of the panel picks **Tiny**, **Small**, **Medium** or **Large** (100, 200, 400
+or 480 pieces; tiny 8 desks, 32 plants, 5 lamps, 3 benches; small 16, 64, 10, 6; medium 32, 120, 20, 12; large 38, 144,
+24, 14). The tiny island has about half the small one's land. A box asks first, as
 a new size starts bare (no lake or mountain either), and it can be undone until **Done**. The large island is wider
 than the screen: drag the view to any shore, use the arrow keys or WASD, and the view slides by itself while you drag
 a piece near its edge.

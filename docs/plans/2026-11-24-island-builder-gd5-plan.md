@@ -616,7 +616,12 @@ PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14
   bậc thang đặt cạnh sàn chưa nâng nói rõ "chọn sàn, bật Nền nâng"; dòng phím mũi tên trong hộp "?" theo con trỏ ô (Task 10).
 - **R4 — món theo ô:** rà mọi món trong kho (hình so với ô chiếm), món nào lệch giữa ô thì vẽ lại cho gọn 1 hoặc 2 ô; tủ
   sách; chậu cây đôi tách thành từng cây 1 ô; bóng đồ treo tường bám đúng cạnh đang trỏ. Gửi PO bảng hình để duyệt.
-- **R5 — cỡ đảo "Rất nhỏ" = 50% số ô của Nhỏ:** đất, giới hạn món theo cỡ, bến, camera, chuyển tài liệu, nút cỡ, 7 bảng.
+- **R5 (PO 2026-11-25) — cỡ đảo "Rất nhỏ" = 50% số ô của Nhỏ:** đất, giới hạn món theo cỡ, bến, camera, chuyển tài liệu,
+  nút cỡ, 7 bảng. Khoá `'xs'`, thứ tự `xs, s, m, l`. Đất: lục giác `R 11, K 15.5` cùng tâm (18.5, 7), **476 ô** (0.49 của
+  968; R, K của Nhỏ chia √2 rồi làm tròn). Giới hạn `SIZE_LIMITS.xs`: tổng 100, bàn 8, cây 32, đèn 5, hồ 1, núi 1, thác 1;
+  mỗi `maxBy.xs` = `s` chia đôi, làm tròn, ít nhất 1. Bến (7, 9), chỗ chó ngủ (25, 7), `BOX_AT` (8, 9); khung
+  `LW 592, LH 577, OX 112, OY 40, FH 480` (kMax 4). Nhãn: vi "Rất nhỏ", en "Tiny", es "Muy pequeña", ja "極小",
+  ko "아주 작게", zh "极小", th "เล็กมาก". Test `tests/size-xs.test.mjs`.
 - **PO quyết sau (không chặn):** người tuyết tự động mùa đông trên mọi đảo (giữ hay thành món); người đứng dồn quanh bến trên
   đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
 

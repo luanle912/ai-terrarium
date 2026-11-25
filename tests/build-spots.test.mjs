@@ -124,7 +124,7 @@ test('a pot or any solid piece on the lawn takes its cell off the dogs\' lawn to
 test('the dogs\' den: the default\'s is the fixture\'s; a tree on the den point moves it to the nearest roam cell', () => {
   const { BuildLand } = loadWeb('build-land')
   const { DogLogic } = loadWeb('dog-logic')
-  assert.deepEqual(BuildLand.DEN, { s: [29, 8], m: [33, 8], l: [35, 8] })
+  assert.deepEqual(BuildLand.DEN, { xs: [25, 7], s: [29, 8], m: [33, 8], l: [35, 8] })
   assert.deepEqual(snapshotValue(B.legacy.DOG_PLACES.den), fixture.exports.DOG_PLACES.den)
   assert.ok(B.legacy.DOG_ROAM.has('33,8'), 'the default\'s dogs roam the den point')
   const b = edit(d => d.items.push({ id: 'i1', d: 'tree', x: 33, y: 8 }))

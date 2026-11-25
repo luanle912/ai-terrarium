@@ -207,7 +207,7 @@ test('a wall run is cut where its style or colour changes; a door stands for the
   ])
   // GĐ5 Task 1: LANDING is the boat dock (tests/dock.test.mjs); since Task 3 an island with no door has its way in
   // there too (the medium island's dock [-5, 12] since Task 3, M8)
-  assert.deepEqual(BuildLand.LANDING, { s: [2, 9], m: [-5, 12], l: [-7, 7] })
+  assert.deepEqual(BuildLand.LANDING, { xs: [7, 9], s: [2, 9], m: [-5, 12], l: [-7, 7] })
   const b = LayoutBuild.build(LayoutDefault.blank('m'))
   assert.deepEqual(b.legacy.DOOR, { tile: [-5, 12], pt: [-4.5, 12.5] })
   assert.deepEqual(b.landing, [-5, 12])
