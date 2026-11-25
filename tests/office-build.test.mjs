@@ -572,6 +572,9 @@ if (!isMainThread && workerData?.officeBuild) run().then(r => parentPort.postMes
 // standing, and are the user's after Done.
 // R6 fix round 1: with { at, leave }, another moment (07-20: summer, no event) or Cancel instead of Done; the default's
 // own snowmen join the draft as snowman items while they show, on today's tiles in today's looks.
+// leave 'reload' (R6 fix round 2, M1): Build opened and left as it was, the draft saved at once, then a reload of the
+// tab (buildStop, buildResume with that draft): the draft equals the base Build opened on, so it is dropped and Build
+// stays closed.
 async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   const { clockShim } = await import('../tools/cdp.mjs')
   const clock = clockShim(globalThis, new Date(at).getTime())
@@ -611,6 +614,19 @@ async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   out.baseSnowmen = men(o.edit.base.items)
   out.draftSnowmen = men(o.edit.draft.items)
   out.rejects = (o.edit.issues || []).filter(q => q.cls === 'reject').map(q => q.code)
+  if (leave === 'reload') {
+    for (let i = 0; i < 20 && (o.buildSaving || !srv.draft); i++) await new Promise(r => setTimeout(r, 0))
+    out.draftSaved = !!srv.draft
+    const d = srv.draft
+    o.buildStop()
+    o.buildResumed = false
+    o.buildResume(d)
+    for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0))
+    out.reopened = o.building
+    out.draftAfter = srv.draft
+    clock.restore()
+    return out
+  }
   const ds = new Set(o.edit.draft.items.map(it => it.d))
   out.inDraft = ['event.big-tree', 'block.church'].filter(d => ds.has(d))
   // (the event's pieces: the big tree, and the church the game places in the default, no event's since GĐ3 Task 12)
@@ -1277,6 +1293,27 @@ if (isMainThread) {
     assert.deepEqual(E.baseSnowmen, [])
     assert.deepEqual(E.savedSnowmen, [])
   })
+  // R6 fix round 2 (M4): winter with no event (01-20): the snowmen alone join, no event's piece
+  test('01-20 (winter, no event), the untouched default: its three snowmen alone join the base', async () => {
+    const E = await inWorker({ event: { at: '2026-01-20T12:00:00' } })
+    const TODAY = [[39, 16, 2], [1, 16, 0], [8, 16, 1]]
+    assert.deepEqual(E.events, ['winter'])
+    assert.deepEqual(E.inDraft, [], 'no big tree, no church')
+    assert.deepEqual(E.baseSnowmen, TODAY)
+    assert.deepEqual(E.rejects, [])
+    assert.deepEqual(E.savedSnowmen, TODAY)
+    assert.deepEqual(E.shownAfter, TODAY)
+  })
+  // R6 fix round 2 (M1): a draft equal to the base Build opened on (seeded) is no draft: a reload leaves Build closed
+  for (const at of ['2026-01-20T12:00:00', '2026-12-20T12:00:00'])
+    test(`${at.slice(5, 10)}, the untouched default: Build opened, nothing done, a reload: the draft dropped, Build ` +
+      'stays closed', async () => {
+      const E = await inWorker({ event: { at, leave: 'reload' } })
+      assert.equal(E.baseSnowmen.length, 3)
+      assert.equal(E.draftSaved, true, 'the draft saved at once (the lock)')
+      assert.equal(E.reopened, false, 'not opened again')
+      assert.equal(E.draftAfter, null, 'dropped')
+    })
   test('12-20, Cancel: nothing saved, the default shown again with the game\'s own snowmen', async () => {
     const E = await inWorker({ event: { leave: 'cancel' } })
     assert.equal(E.baseSnowmen.length, 3)

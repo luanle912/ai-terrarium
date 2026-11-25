@@ -204,7 +204,8 @@ test('the default island in winter keeps today\'s snowmen, on the same tiles', (
 
 // R6 fix round 1: the untouched default's own snowmen join its Build base as snowman items while they show
 // (web/office-build.js buildOpen, BuildEvent.snowmen), so after Done the user's own island shows the same three
-test('BuildEvent.snowmen: the default\'s three as items on today\'s tiles in today\'s looks, in winter or an event', () => {
+test('BuildEvent.snowmen: the default\'s three as items on today\'s tiles and looks, in winter or an event',
+  () => {
   const { BuildEvent } = loadWeb('build-event')
   const b = build(LayoutDefault.make(), ['winter'], false)
   const men = BuildEvent.snowmen(b, ['winter'])
@@ -218,4 +219,67 @@ test('BuildEvent.snowmen: the default\'s three as items on today\'s tiles in tod
   assert.deepEqual(own.items.filter(p => p.def.id === ID).map(p => [p.it.x, p.it.y]), TODAY.map(([x, y]) => [x, y]))
   assert.equal(new Set(men.map(it => it.id)).size, 3)
   assert.ok(men.every(it => !LayoutDefault.make().items.some(q => q.id === it.id)), 'ids of their own')
+})
+
+// R6 fix round 2 (M2): a piece hidden out of season keeps its cells: a floor, a run of tiles or an item laid over a
+// hidden snowman is refused (fit.hidden, fit.overlap), so the layout never turns into a reject when winter comes back
+test('a hidden snowman keeps its cells: no floor, path tile or item over it out of season', () => {
+  const doc0 = mine(), [x, y] = lawnCell(doc0)
+  const { doc, id } = withSnowman(doc0, [x, y])
+  const b = build(doc, [])
+  assert.deepEqual(b.hidden.map(h => h.id), [id])
+  const shell = (kind, rect) => LayoutRules.fitsShell(b, { kind, rect }).filter(q => q.code === 'fit.hidden')
+  assert.equal(shell('floor', [x - 1, y - 1, x + 2, y + 2]).length, 1, 'a floor stroke over it')
+  assert.deepEqual(shell('floor', [x - 1, y - 1, x + 2, y + 2])[0].cells, [[x, y]])
+  assert.equal(shell('path', [x - 1, y, x + 2, y + 1]).length, 1, 'a path stroke over it')
+  assert.deepEqual(shell('path', [x + 1, y, x + 3, y + 1]), [], 'beside it')
+  assert.ok(rejects(LayoutRules.fits(b, { d: 'bush', x, y })).includes('fit.overlap'), 'an item on it')
+  // the whole check: a document with a run of tiles over it, saved in summer, is refused in summer already
+  const tiles = { ...doc, paths: [...doc.paths, { id: 'pz', k: 'tiles', y, x: x - 1, n: 3, st: 'stone' }] }
+  const off = LayoutRules.check(tiles, build(tiles, []), {}).filter(q => q.code === 'fit.hidden')
+  assert.deepEqual(off.map(q => [q.cls, q.id, q.cells]), [['reject', id, [[x, y]]]])
+  const floor = { ...doc, floors: [...doc.floors, { y, x: x - 1, n: 3, st: 'tile', lv: 0 }]
+    .sort((p, q) => p.y - q.y || p.x - q.x) }
+  assert.deepEqual(LayoutRules.check(floor, build(floor, []), {}).filter(q => q.code === 'fit.hidden').map(q => q.id),
+    [id])
+  // standing (winter) it is the usual rules': nothing hidden to keep
+  assert.deepEqual(LayoutRules.check(doc, build(doc, ['winter']), {}).filter(q => q.code === 'fit.hidden'), [])
+  I18n.setLang('en', { persist: false })
+  const { EditText } = loadWeb('edit-text')
+  assert.equal(EditText.issue(off[0]), 'A piece hidden until its season stands here')
+})
+
+// R6 fix round 2 (M3): the page's eventNow rebuilds the scene when the shown season changes, with no reload: a placed
+// snowman stands in winter, goes to hidden in summer and stands again on its cell back in winter
+test('eventNow: the shown season changing rebuilds the scene, the placed snowman going and coming back', () => {
+  const doc0 = mine(), at = lawnCell(doc0)
+  const { doc, id } = withSnowman(doc0, at, [1])
+  S.adopt(SceneLayout.use(doc, true).legacy)
+  const host = { moment: { event: null, season: 'winter' } }
+  const eventNow = () => ClaudeOffice.prototype.eventNow.call(host)
+  const stands = () => SceneLayout.built().items.find(p => p.it.id === id)
+  try {
+    eventNow()
+    assert.deepEqual(SceneLayout.events(), ['winter'])
+    assert.ok(stands(), 'standing in winter')
+    assert.equal(S.currentScene(), SceneLayout.built().legacy, 'adopted')
+    const winter = SceneLayout.built()
+    eventNow()
+    assert.equal(SceneLayout.built(), winter, 'nothing changed: no build')
+    host.moment = { event: null, season: 'summer' }
+    eventNow()
+    assert.ok(!stands(), 'gone in summer')
+    assert.deepEqual(SceneLayout.built().hidden.map(h => h.id), [id])
+    assert.equal(S.currentScene(), SceneLayout.built().legacy)
+    host.moment = { event: null, season: 'autumn' }
+    const summer = SceneLayout.built()
+    eventNow()
+    assert.equal(SceneLayout.built(), summer, 'autumn asks for nothing: no build')
+    host.moment = { event: null, season: 'winter' }
+    eventNow()
+    assert.deepEqual([stands().it.x, stands().it.y, stands().it.c], [...at, [1]], 'back on its cell')
+  } finally {
+    SceneLayout.sceneFor(S.currentScene(), [])
+    S.adopt(SceneLayout.use(LayoutDefault.make()).legacy)
+  }
 })
