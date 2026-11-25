@@ -146,7 +146,7 @@ function hung({ it, def }, fn, shell) {
     u = it.u || 0,
     Q = !shell || !shell.edgeLv || shell.edgeLv(x, y, side) >= 1 ? P : PG,
     // (its art centred on its span [u, u + its length): from artU, web/mount-side.js)
-    a = artU(def.id, u),
+    a = artU(def.id, u, side),
     [ox, oy] = side === 'n' ? Q(x + a, y, 0) : Q(x, y + a, 0),
     // (flipped when it hangs on the side other than its own: web/mount-side.js)
     flip = side !== mountSide(def.id),

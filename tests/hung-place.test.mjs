@@ -216,6 +216,9 @@ test('(3) the wall decor hangs on back walls only: refused on a left wall, a sav
   const issues = LayoutRules.check(saved, LayoutBuild.build(saved, { own: true }), {})
   assert.deepEqual(issues.filter(q => q.cls === 'reject'), [])
   assert.deepEqual(issues.filter(q => q.code === 'warn.mountSide').map(q => [q.cls, q.id]), [['warn', 'dec']])
+  // and drawn as it was (its art from u, not moved along as on a back wall)
+  assert.equal(artU('wall.decor', 0, 'w'), 0)
+  assert.equal(artU('wall.decor', 0, 'n'), 0.09375)
   // its words, in each table
   const { I18n } = loadWeb('i18n')
   const { EditText } = loadWeb('edit-text')

@@ -211,7 +211,7 @@ function layHung(p, built) {
     n = side === 'n',
     // the point its art is laid out from along the edge (artU: u, or past it so the art is centred on its span
     // [u, u + its length), web/mount-side.js), its column
-    u = artU(d, it.u || 0),
+    u = artU(d, it.u || 0, side),
     px = n ? x + u : x,
     py = n ? y : y + u,
     c = px - py,
