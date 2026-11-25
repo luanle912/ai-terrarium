@@ -631,6 +631,12 @@ PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14
   hỏi tới mùa đó; đổi mùa thì dựng lại cảnh. Đảo của người dùng không còn người tuyết tự động (đảo, trời, hub, bake);
   đảo mặc định giữ ba người tuyết như cũ. Chữ: tên món và "Chỉ có vào mùa đông hoặc khi có sự kiện" ở 7 bảng. Test
   `tests/snowman-item.test.mjs`.
+  Vòng sửa 1: mở Build trên đảo mặc định khi người tuyết đang hiện (mùa đông hoặc sự kiện) thì ba người tuyết của
+  mặc định vào nền Build thành món `event.snowman` đúng ô, đúng dáng (`BuildEvent.snowmen`, như cây thông lớn), nên sau
+  Xong đảo của người dùng vẫn có đúng ba người tuyết đó; ngoài mùa không thêm gì, Hủy không lưu gì. Vòng sửa 2: bản
+  nháp bằng đúng nền Build đã mở (kể cả phần thêm của sự kiện và người tuyết) là không có nháp, tải lại không mở lại
+  Build; món đang ẩn ngoài mùa vẫn giữ ô của nó (sàn, đường lát hoặc món khác đè lên bị từ chối, luật `fit.hidden`
+  "Ô của một món đang ẩn chờ mùa" ở 7 bảng).
 - **PO quyết sau (không chặn):** người đứng dồn quanh bến trên
   đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
 

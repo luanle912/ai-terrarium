@@ -154,7 +154,9 @@ mountain, 1 waterfall; small 2, 1, 1; medium 3, 2, 2; large 4, 2, 2; a pavilion 
 **Snowmen** are pieces on the **Event** tab in winter or while an event is on: up to six, each in one of three looks
 (the tall one in a top hat, the stout one with a bucket, the small one), on open lawn only, never on water, a floor, a
 path or another piece, and nobody walks through one. Out of season they stay where you put them, hidden, and come back
-in winter. An island you have built gets no snowmen of its own; the island as it shipped keeps its three.
+in winter; while hidden they keep their cells, so no floor, path or piece goes where one stands. An island you have
+built gets no snowmen of its own; the island as it shipped keeps its three, and opening Build on it in winter or
+during an event turns those three into pieces you own, on the same spots, once you press **Done**.
 
 **Island size**: the **Island** section of the panel picks **Tiny**, **Small**, **Medium** or **Large** (100, 200, 400
 or 480 pieces; tiny 8 desks, 32 plants, 5 lamps, 3 benches; small 16, 64, 10, 6; medium 32, 120, 20, 12; large 38, 144,
