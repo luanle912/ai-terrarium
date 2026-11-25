@@ -29,7 +29,8 @@
 //   fit.frame    the drawn box (the footprint raised by def.height, on the floor's lift indoors) inside the frame of
 //                the island's size (LayoutFrame.fits)
 //   fit.ground   floor -> every cell on a floor run; grass -> the land off the floors (not water, not the mountain);
-//                both -> either, all cells the same; water -> water; shore -> land beside water or the sea
+//                both -> either, all cells the same; water -> water; shore -> land beside water or the sea; a piece
+//                whose rules say off-path (the snowman) on no path's cell either (a trail's or a tile run's)
 //   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
 //                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
 //                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden),
@@ -370,7 +371,8 @@ function place(built, c, it, def, before, other, out, ghost = false) {
     cells = fp.cells;
   const off = [],
     wrong = [],
-    kinds = new Set();
+    kinds = new Set(),
+    offPath = def.rules.includes('off-path');
   for (const [dx, dy] of cells) {
     const x = it.x + dx,
       y = it.y + dy,
@@ -381,7 +383,7 @@ function place(built, c, it, def, before, other, out, ghost = false) {
       continue;
     }
     kinds.add(k);
-    if (!groundOk(def.ground, k, c.shore[i])) wrong.push([x, y]);
+    if (!groundOk(def.ground, k, c.shore[i]) || (offPath && built.onPath?.(x, y))) wrong.push([x, y]);
   }
   if (off.length) out.push(issue('fit.island', id, off));
   if (def.ground === 'both' && kinds.size > 1)

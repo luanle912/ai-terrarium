@@ -187,17 +187,17 @@ export function drawLow(ctx, P, C, d) {
   (d.kind === 'rock' ? drawRock : drawMushroom)(painter(ctx, Q), Q, C, e);
 }
 
-// Where winter's snowmen stand on an island laid round `block` (web/office-draw.js blockOf): on the user's own, round
-// its own floors and off its items (GĐ5 FW1 H3); on any other, round the block W x H from the origin, as ever.
-export const snowmenOf = (island, block) =>
-  SeasonIsland.snowmanTiles(island, block.W, block.H, 3, block.own ? block : null);
+// Where winter's snowmen stand by themselves on an island laid round `block` (web/office-draw.js blockOf): none on the
+// user's own, whose snowmen are the items placed (event.snowman, drawn by their painter: R6, PO 2026-11-25); on any
+// other (the untouched default), round the block W x H from the origin, as ever.
+export const snowmenOf = (island, block) => (block.own ? [] : SeasonIsland.snowmanTiles(island, block.W, block.H));
 
 // Everything that stands up off the lawn, each baked into its own small sprite at the island image's resolution and
 // light: [{ x, y, z, img, dx, dy, lamp, lantern }]. (x, y) is its tile, z its depth among the scene's sorted sprites
 // (x + y of the point that decides what it hides), dx, dy where the sprite goes in canvas px, lamp the lamp's index or
 // -1, lantern true for a pavilion (pav its index in ISLAND.pavilions). The island's trees, in the look's variant
 // (tree.island), are marked tree: true, so the office can draw the look's holiday tree (tree.holiday) in place of the
-// few by it (web/office-draw.js); in winter the snowmen stand among them (SeasonIsland.snowmanTiles).
+// few by it (web/office-draw.js); in winter the snowmen stand among them (snowmenOf: the default's alone).
 // Someone behind a lamp post, a bush, the bench, a tree, a snowman or the pavilion is hidden by it.
 export function renderProps(island, frame, k, env) {
   const { P, C, depth, S } = bakeTools(frame, env),

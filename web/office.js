@@ -491,22 +491,22 @@ export class ClaudeOffice extends React.Component {
     this.look = Theme.resolve(this.moment);
     return this.moment;
   }
-  // The moment's event ({ key, since }, as EventLogic.active gives it), one object while the event stays the same.
-  // The event is an input of the scene's build (web/layout-build.js): when it comes or goes, or a scene without it is
-  // adopted while it is on, the scene is built again with or without the big tree's cells and the cathedral's ground
-  // (web/scene-layout.js) and adopted; nothing is rewritten in place. Each scene of the world view asks too: the first
-  // to see the change builds, the others find the scene already built with it. Dogs on the cathedral's ground are sent
-  // off. Asked every frame: while the event object and the scene are the ones it last settled, it returns at once.
+  // The moment's event ({ key, since }, EventLogic.active's), one object while it stays the same, and its shown season:
+  // inputs of the scene's build, the season when a piece asks for it (SceneLayout.occasions: winter, the snowmen, R6).
+  // When one changes, or a scene without them is adopted, the scene is built again (the big tree's cells, the
+  // cathedral's ground, the pieces shown) and adopted, never rewritten in place; each scene of the world view asks too.
+  // Dogs on the cathedral's ground are sent off. Asked every frame: with nothing changed it returns at once.
   eventNow() {
-    const e = this.moment && this.moment.event;
-    if (e === this.evE && currentScene() === this.evScene) return this.evNow;
+    const e = this.moment && this.moment.event,
+      season = this.moment ? this.moment.season : null;
+    if (e === this.evE && season === this.evSeason && currentScene() === this.evScene) return this.evNow;
     const k = e ? e.key + '@' + e.since : '',
       fresh = this.evK !== k;
     if (fresh) {
       this.evK = k;
       this.evNow = e;
     }
-    const next = SceneLayout.sceneFor(currentScene(), e ? [e.key] : []);
+    const next = SceneLayout.sceneFor(currentScene(), SceneLayout.occasions(e ? e.key : null, season));
     if (next) adopt(next);
     // (off the scene's church only: none on the user's own island without one, EventLandmark.offOf)
     if (e && (fresh || next))
@@ -515,7 +515,7 @@ export class ClaudeOffice extends React.Component {
         this.dogs || [],
         EventLandmark.offOf(EVENT_LAND, SceneLayout.ownOf(currentScene())),
       );
-    this.evE = e;
+    (this.evE = e), (this.evSeason = season);
     this.evScene = currentScene();
     return this.evNow;
   }

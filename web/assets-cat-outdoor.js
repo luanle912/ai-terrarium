@@ -131,7 +131,9 @@ const PAVILION = {
   },
 };
 
-// ---- the snowmen of winter (web/island-art-season.js), on the tiles the game gives them ----
+// ---- the snowmen of winter (web/island-art-season.js), on the tiles the game gives them on the default ----
+// They are the snowman item's art too (event.snowman, R6): its three looks, the one the user picks for it; the default
+// keeps its own three, on these tiles, while a user's island has only those placed (in winter or during an event).
 const SNOWMEN = [0, 1, 2].map(
   look =>
     SeasonIsland.snowmanTiles(ISLAND, blockOf().W, blockOf().H).find(m => m.look % 3 === look) || { x: 0, y: 0, look },
@@ -140,9 +142,10 @@ const snowmanOf = pick => SNOWMEN[Math.max(0, ['tall', 'stout', 'small'].indexOf
 const paintSnowman = s => drawSnowman(s.pt, s.PG, s.C, snowmanOf(s.view.pick));
 const SNOWMAN = {
   id: 'outdoor.snowman',
+  def: 'event.snowman',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.snowman'),
-  when: { seasons: ['winter'] },
+  when: { seasons: ['winter'], event: 'christmas' },
   where: 'lawn',
   source: [{ file: 'web/island-art-season.js', fn: 'drawSnowman' }],
   axes: [

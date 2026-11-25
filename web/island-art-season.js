@@ -318,6 +318,12 @@ export function drawSnowman(pt, P, C, m) {
     dot(hx, ty - 1, '#5e4029', 2);
   }
 }
+// The catalogue's painter (web/item-paint.js): the snowman item (event.snowman, R6) on its cell moved to the origin,
+// in the look its colour picks (inst.c[0]: 0 tall, 1 stout, 2 small). Drawn live, as the item stands, never baked.
+ItemPaint.register('event.snowman', (K, inst) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  drawSnowman(painter(K.ctx, P), P, K.C, { x: d.x, y: d.y, look: (inst.c && inst.c[0]) || 0 });
+});
 
 // ---- spring flowers ----
 const PETALS = ['#ff9ec4', '#ffffff', '#c9a7f0', '#ffd166'];

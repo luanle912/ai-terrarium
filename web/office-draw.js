@@ -1,5 +1,4 @@
 import { SeasonTree } from './season-tree.js';
-import { Catalog } from './catalog.js';
 import { SeasonLogic } from './season-logic.js';
 import { CameraLogic } from './camera-logic.js';
 import { SkyRender } from './sky-render.js';
@@ -64,14 +63,13 @@ function imageKey(built) {
   }
   return k;
 }
-// The block the island's lawn is laid round (the season's flowers', the snowmen's): the first building's box from the
-// origin. floor: every floor cell of the scene (the shell's, as 'x,y' keys), where the snow (web/island-art-snow.js)
-// leaves the lawn bare and lays its drifts along the near sides, wherever the floors stand (the box from the origin
-// put them on open lawn on an island built elsewhere: the PO's "lỗi sàn tuyết", 2026-11-24). own: the scene is the
-// user's own (built.legacy.own); then the snowmen and spring's flowers keep off its floors and its items (items: the
-// cells the items standing on the land take, their footprints) wherever they stand, and the snowmen gather by the
-// floors, or by the landing (the boat dock) on an island with none (GĐ5 FW1 H3, M1), and a flower the season hides
-// stays as a bud (B8); any other scene (the untouched default) as ever. Made once per Built.
+// The block the island's lawn is laid round (the season's flowers', the default's snowmen's): the first building's box
+// from the origin. floor: every floor cell of the scene (the shell's, as 'x,y' keys), where the snow
+// (web/island-art-snow.js) leaves the lawn bare and lays its drifts along the near sides, wherever the floors stand
+// (the box from the origin put them on open lawn on an island built elsewhere: the PO's "lỗi sàn tuyết", 2026-11-24).
+// own: the scene is the user's own (built.legacy.own); then spring's flowers keep off its floors wherever they stand
+// and a flower the season hides stays as a bud (GĐ5 FW1 M1, B8), and the game lays no snowmen (its snowmen are the
+// items placed, R6: web/sky-island.js snowmenOf); any other scene (the untouched default) as ever. Made once per Built.
 const BLOCKS = new WeakMap();
 function blockOf(built) {
   let b = BLOCKS.get(built);
@@ -79,17 +77,10 @@ function blockOf(built) {
     const box = built.shell.buildings.length ? built.shell.buildings[0].box : [0, 0, 0, 0],
       { x0, y0, w } = built.grid,
       level = built.shell.level,
-      floor = new Set(),
-      own = !!built.legacy.own,
-      items = new Set();
+      floor = new Set();
     for (let i = 0; i < level.length; i++) if (level[i] >= 0) floor.add(x0 + (i % w) + ',' + (y0 + Math.floor(i / w)));
-    if (own)
-      for (const { it, def } of built.items)
-        if (!it.hide && !it.at && Number.isFinite(it.x))
-          for (const [dx, dy] of Catalog.footprint(def, it.f).cells) items.add(it.x + dx + ',' + (it.y + dy));
-    b = { W: box[2], H: box[3], floor, own };
-    if (own) Object.assign(b, { items, home: built.landing });
-    BLOCKS.set(built, (b = Object.freeze(b)));
+    b = Object.freeze({ W: box[2], H: box[3], floor, own: !!built.legacy.own });
+    BLOCKS.set(built, b);
   }
   return b;
 }

@@ -32,6 +32,8 @@ const RULE_TEXT = {
   'event.blocked': () => tr('rules.event.blocked'),
   // the inventory's own: an event's piece while its event is off
   'event.hidden': q => tr('build.event.hidden', { event: event(q.args && q.args.event) }),
+  // a season's piece out of its season (the snowman, R6: shown in winter or while an event is on)
+  'when.hidden': () => tr('build.when.winter'),
   'reach.cut': () => tr('rules.reach.cut'),
   'reach.lost': () => tr('rules.reach.lost'),
   'build.failed': () => tr('rules.build.failed'),

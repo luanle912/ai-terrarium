@@ -3,10 +3,11 @@
 // size); a piece greyed, saying why, when a limit stops it (its group's, its own, the total) or its event is off.
 // React elements through h(); the office's builder state (host.edit, web/office-build.js) is read, never kept here.
 //   EditInventory.groups({ doc, events })  [{ id, items: [cell] }]: office, pantry, outdoor, scenery (the lake, the
-//                     mountain, the falls, the pavilion and the fishing chair, GĐ4b Q14), build, block, and event
-//                     while the event is on or the document holds one of its pieces; cell = { def, group, n, max, off,
-//                     why, note }: n the document's items of it (hidden ones too, as limit.item counts), why the issue
-//                     that greys it ({ code, args }: limit.<group>, limit.item, limit.total, event.hidden), note the
+//                     mountain, the falls, the pavilion and the fishing chair, GĐ4b Q14), build, block, and event while
+//                     the event is on (or winter, for the snowman: a piece's `when`, R6) or the document holds one of
+//                     its pieces; cell = { def, group, n, max, off, why, note }: n the document's items of it (hidden
+//                     ones too, as limit.item counts), why the issue that greys it ({ code, args }: limit.<group>,
+//                     limit.item, limit.total, event.hidden, when.hidden for a season's piece out of season), note the
 //                     line a place with people's or animals' life says (it works only where it is placed). Only
 //                     movable, placeable pieces the editor puts down. The build group (GĐ3 Task 15, BUILD in its order)
 //                     holds what goes into or onto the shell: the doors, the windows of three sizes, the pieces hung on
@@ -113,7 +114,12 @@ function defs() {
 
 // The limit that stops one more of def, or null.
 function whyOff(def, n, counts, events, L, size) {
-  if (def.event && !events.includes(def.event)) return { code: 'event.hidden', args: { event: def.event } };
+  if (!Catalog.shownIn(def, events)) {
+    // (a piece of a season's too, the snowman: "only in winter or during an event", R6)
+    const w = Catalog.whenOf(def),
+      season = w.find(k => Catalog.SEASONS.includes(k));
+    return season ? { code: 'when.hidden', args: { season } } : { code: 'event.hidden', args: { event: w[0] } };
+  }
   if (def.limit !== 'total' && (counts[def.limit] || 0) >= L[def.limit])
     return { code: 'limit.' + def.limit, args: { max: L[def.limit] } };
   if (n >= Catalog.maxOf(def, size)) return { code: 'limit.item', args: { max: Catalog.maxOf(def, size) } };
@@ -133,11 +139,11 @@ function groups({ doc, events = [] }) {
   for (const it of doc.items) {
     per.set(it.d, (per.get(it.d) || 0) + 1);
     if (it.hide) hid.set(it.d, (hid.get(it.d) || 0) + 1);
-    if (!held && Catalog.get(it.d)?.event) held = true;
+    if (!held && Catalog.get(it.d) && Catalog.whenOf(Catalog.get(it.d))) held = true;
   }
   const out = [];
   for (const [id, list] of defs()) {
-    if (id === 'event' && !held && !list.some(d => events.includes(d.event))) continue;
+    if (id === 'event' && !held && !list.some(d => Catalog.whenOf(d) && Catalog.shownIn(d, events))) continue;
     if (!list.length) continue;
     const items = list.map(def => {
       const n = per.get(def.id) || 0,
@@ -247,8 +253,9 @@ function pick(host, c, e) {
   else host.buildDo({ type: 'pick', d: def.id });
 }
 // Whether an event brings new pieces to the user's own island (on the default the game stands them itself): the
-// Event tab's dot and "New for the event", and the Build button's badge (US-43, web/edit-ui.js)
-const eventNew = (events = SceneLayout.events()) => events.length > 0 && SceneLayout.own();
+// Event tab's dot and "New for the event", and the Build button's badge (US-43, web/edit-ui.js). A season carried in
+// the events (winter, for the snowman: SceneLayout.occasions) is no event.
+const eventNew = (events = SceneLayout.events()) => events.some(k => !Catalog.SEASONS.includes(k)) && SceneLayout.own();
 function panel(host) {
   const s = host.edit;
   if (!host.building || !s) return null;

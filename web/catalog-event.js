@@ -1,6 +1,7 @@
 // The catalogue's event group: what the game places itself while the Christmas event is on (the cathedral, which it
 // places in the default too, is a block of no event's, web/catalog-blocks.js). People who never built keep today's
-// events; for the others the game places none (spec 12.2).
+// events; for the others the game places none (spec 12.2). Beside them the pieces the user places that stand only at
+// times (`when`), the snowman.
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -24,6 +25,23 @@ export const EVENT_DEFS = [
     event: 'christmas',
     spots: [{ act: 'gift', tile: [1, 1], pt: [1.3, 1.4], front: false, event: true }],
     asset: 'plants.big-tree',
+  }),
+  // the snowman (R6, PO 2026-11-25): winter's snowman as a piece the user places on the lawn, one cell that nobody
+  // walks through, standing while the shown season is winter or an event is on (when), else kept hidden in the
+  // document as the big tree is out of Christmas. No event of its own: the game never places it, and an island holds
+  // up to six. Its colour axis is its look (web/island-art-season.js drawSnowman): the red scarf and top hat, the
+  // blue scarf and bucket, the small one in a green scarf
+  item({
+    id: 'event.snowman',
+    max: 6,
+    movable: true,
+    group: 'event',
+    height: 34,
+    when: ['christmas', 'winter'],
+    // (on the open lawn only: off the paths too, the trails and the tile runs: LayoutRules fit.ground)
+    rules: ['off-path'],
+    colors: [['#d94a5a', '#3e8ed0', '#46a758']],
+    asset: 'outdoor.snowman',
   }),
 ];
 Catalog.register(EVENT_DEFS);

@@ -74,6 +74,7 @@ const NAME = {
   'scenery.mountain.s': () => tr('catalog.scenery.mountain.s'),
   'scenery.falls': () => tr('catalog.scenery.falls'),
   'event.big-tree': () => tr('catalog.event.big-tree'),
+  'event.snowman': () => tr('catalog.event.snowman'),
   'door.plain': () => tr('catalog.door.plain'),
   'door.glass': () => tr('catalog.door.glass'),
   'wall.window-wide': () => tr('catalog.wall.window-wide'),

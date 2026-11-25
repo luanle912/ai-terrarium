@@ -3,6 +3,7 @@
 // objects (the land's generated parts aside, shared with prev below; never written to).
 // `events` are the events on (['christmas']): an event is an input of the build (spec 5.3), so its items stand and its
 // cells are taken only in a build made with it, and turning it on or off is a new build, never a rewrite in place.
+// They carry the shown season too when a definition's `when` names it ('winter': SceneLayout.occasions, R6).
 // `own`: the document is the user's own (the server's, web/scene-layout.js own()), not the untouched default (spec 10,
 // 12.2). `prev`: the Built before an edit (the editor's); when the new build's land is the same (rev.land, landKey) the
 // generated land is taken from it (BuildLand.make's base) instead of made again, about half the build's time. The
@@ -12,8 +13,9 @@
 // item it holds stands, and blocks its mask's cells like any item, only while its event is on; while it is off the
 // item is in `hidden` and its cells are walked over. The church is no event's (GĐ3 Task 12): it stands all year where
 // the document puts it, and its dogs keep off its roamOff.
-//   hidden  [{ id, d, cells, x, y, f }]: the document's event items whose event is off: not built, blocking nothing,
-//           their cells (keys of the mask's non-'.' cells) kept for the editor (the overlap check, a dashed outline)
+//   hidden  [{ id, d, cells, x, y, f }]: the document's event items whose event is off (and those whose `when` is):
+//           not built, blocking nothing, their cells (keys of the mask's non-'.' cells) kept for the editor (the
+//           overlap check, a dashed outline)
 //   rev     { all, land, art, shell, items, nav }: the build's numbers, by part: land stays the same from build to
 //           build while the size and the land's items (BuildLand.LAND_DEFS: their definitions, places, s, a and o)
 //           do; art likewise, but of a lake's options o only lotus (what the island's image draws: the ducks, the fish
@@ -37,6 +39,7 @@
 //   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
 //   zoneIssues  the document's zone seeds that give no work zone its project ({ code: 'zone.seed', id, cells }): the
 //           source LayoutRules reads its zone.seed warnings from
+//   onPath  (x, y) whether the cell is a path's (a trail's or a run of tiles'): what an off-path piece keeps off
 //   landing  [x, y] the cell people come onto the island by, the boat dock (BuildLand.LANDING, GĐ5 Q2): where the
 //           reach flood starts, the way in of an island with no door, the start of the walk to a desk no door or
 //           stairs reach (web/office-zones.js entryFor)
@@ -204,7 +207,8 @@ function todayOrder(W) {
 // The document's items with their definitions, then (the default only, not own) the items the events on place
 // themselves (BuildEvent.adds: on the medium island only) where they have room (BuildEvent.fit): the default document
 // never holds them, an event is an input of the build. An item of an event stands only while that event is on; one
-// the document holds while its event is off goes to `hidden`.
+// the document holds while its event is off goes to `hidden`. So does one of a definition shown only at times (`when`,
+// the snowman: Catalog.shownIn) while none of them is on.
 const placeOf = ({ x, y, f }) => ({ x, y, f: f || 0 });
 function place(layout, on, issues, own, hidden) {
   const out = [];
@@ -229,12 +233,18 @@ function place(layout, on, issues, own, hidden) {
     // a place the build cannot work out (no x, y and no host's slot) is left out, never a NaN
     if (!it.at && !(Number.isInteger(it.x) && Number.isInteger(it.y)))
       issues.push({ code: 'top.place', id: it.id, why: 'no x, y and no slot of a host (on + slot) to stand in' });
-    else if (!def.event || on.has(def.event)) out.push({ it, def });
+    else if (Catalog.shownIn(def, on)) out.push({ it, def });
     else hidden.push({ id: it.id, d: it.d, cells: it.at ? [] : cellsOf(it, def, c => c !== '.'), ...placeOf(it) });
   }
   return out;
 }
 
+// The cells the paths take, as 'x,y': the trails' (the land's paths) and the runs of tiles' (the shell's).
+function pathCells(island, shell) {
+  const out = new Set(island.paths.cells);
+  for (const p of shell.paths) for (let x = p.x; x < p.x + p.n; x++) out.add(x + ',' + p.y);
+  return out;
+}
 // The animals a document asks for, as its scene has them (built.critters above).
 function crittersOf(c, igloo) {
   const A = Catalog.ANIMALS,
@@ -394,7 +404,8 @@ function build(layout, { events, own = false, prev = null } = {}) {
     });
   const rev = ++REV,
     sk = BuildShell.key(layout);
-  let offLand = null;
+  let offLand = null,
+    onPath = null;
   const landRev = kept(LANDS, lk, rev, LANDS_KEPT),
     artRev = kept(ARTS, ak, rev, LANDS_KEPT);
   // the last few shells only (an editor session makes one per floor edit): a key used again moves to the newest
@@ -460,6 +471,9 @@ function build(layout, { events, own = false, prev = null } = {}) {
     // whether a cell is off the land a path's tile or a flower may lie on (LayoutLand.off, made on first ask): the
     // bake draws no tile there (web/shell-paint-bake.js)
     offLand: (x, y) => (offLand ??= LayoutLand.off(layout))(x, y),
+    // whether a cell is a path's, a trail's or a run of tiles' (made on first ask): a piece whose rules say off-path
+    // (the snowman, R6) stands on none (LayoutRules fit.ground)
+    onPath: (x, y) => (onPath ??= pathCells(ISLAND, SHELL)).has(x + ',' + y),
     desks: desks.map(({ it }, i) => ({ id: it.id, ...DESKS[i] })),
     deskIndex: new Map(desks.map(({ it }, i) => [it.id, i])),
     entries: BuildEntries.make(SHELL, grid, DESKS),

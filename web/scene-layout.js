@@ -41,7 +41,11 @@
 //   SceneLayout.eventCells(scene) the cells the event's pieces take in `scene` (a Set; once per scene): by name in
 //                                 the default and in a scene from elsewhere, the standing event items' masks in a
 //                                 user's own (the big tree's: the church is no event's, it stands all year)
-//   SceneLayout.events()          the events the scene is built with now
+//   SceneLayout.events()          the events the scene is built with now (with the season a `when` asks for, below)
+//   SceneLayout.occasions(event, season)  what a scene is built with for the moment's event key (or null) and its
+//                                 shown season: the event, then the season when some definition's `when` names it
+//                                 (['christmas', 'winter'], ['winter']: the snowman, R6); never a season no piece
+//                                 asks for, so the other seasons build nothing again
 //   SceneLayout.take(doc)         use() for a document from elsewhere: { built, why } (below)
 //   SceneLayout.vet(doc)          a document from elsewhere brought up to this version and cleaned, as take() does,
 //                                 without building or taking it: the clean document, or null (GĐ5 Q12: the previous
@@ -366,6 +370,10 @@ export const SceneLayout = {
   ownOf: scene => piecesOf(scene.legacy || scene).own,
   treeOf: scene => piecesOf(scene.legacy || scene).tree,
   events: () => events.slice(),
+  occasions: (event, season) => [
+    ...(event ? [event] : []),
+    ...(season && Catalog.seasonsAsked().has(season) ? [season] : []),
+  ],
   // A document from elsewhere (the server's: web/layout-sync.js), brought up to this version and checked first:
   // { built, why } with why null when it is shown, else why the default (with the events' pieces) is shown instead.
   take(next) {

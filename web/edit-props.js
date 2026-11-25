@@ -134,12 +134,14 @@ function lakeBody(host, m) {
 }
 
 // What each colour axis paints and what its colours are called (def.colors, in order; the first today's): the desk's
-// wood and chair, the pot, the sofa's fabric. An axis this table does not know: "Colour n", its colours by number.
+// wood and chair, the pot, the sofa's fabric, the snowman's look. An axis this table does not know: "Colour n", its
+// colours by number.
 const PART = {
   wood: () => tr('build.axis.wood'),
   chair: () => tr('build.axis.chair'),
   pot: () => tr('build.axis.pot'),
   fabric: () => tr('build.axis.fabric'),
+  look: () => tr('assets.axis.look'),
 };
 const COLOUR = {
   oak: () => tr('build.colour.oak'),
@@ -154,6 +156,9 @@ const COLOUR = {
   teal: () => tr('build.colour.teal'),
   purple: () => tr('build.colour.purple'),
   rust: () => tr('build.colour.rust'),
+  tall: () => tr('assets.snowman.tall'),
+  stout: () => tr('assets.snowman.stout'),
+  small: () => tr('assets.snowman.small'),
 };
 const AXES = {
   desk: [
@@ -162,6 +167,8 @@ const AXES = {
   ],
   pot: [['pot', ['terracotta', 'white', 'navy']]],
   'pantry.sofa': [['fabric', ['teal', 'purple', 'rust']]],
+  // (the snowman's colour is its look, by its scarf: R6)
+  'event.snowman': [['look', ['tall', 'stout', 'small']]],
 };
 function axisName(d, i, n = 1) {
   const a = AXES[d] && AXES[d][i];

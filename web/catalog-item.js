@@ -30,6 +30,10 @@
 //              and in the room); every other mount piece hangs on an edge (LayoutRules fit.mount)
 //   overhang   how far (in screen columns x - y, 16 px each) the art reaches past its footprint's columns; required
 //              when that is more than half a cell (spec 4.2): the draw order (web/build-order.js) widens the node by it
+//   rules      what more its place asks: 'touches-water', 'floor-edge', 'attach-floor', 'off-path' (not on a path's
+//              cell: the snowman)
+//   when       null all year; else the events and seasons it stands in (R6: the snowman's ['christmas', 'winter']),
+//              out of them kept hidden in the document as an event's piece is out of its event (Catalog.shownIn)
 export const item = o => ({
   name: 'catalog.' + o.id,
   size: [1, 1],
@@ -49,6 +53,7 @@ export const item = o => ({
   label: null,
   asset: null,
   event: null,
+  when: null,
   parts: null,
   entrances: null,
   overhang: 0,

@@ -96,6 +96,19 @@ const get = id => byId.get(id);
 const all = () => defs.slice();
 const byGroup = group => defs.filter(d => d.group === group);
 const placeable = d => d.group !== 'internal';
+// The seasons a definition's `when` may name besides the events (the shown season: web/season-logic.js KEYS).
+const SEASONS = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
+// When a definition stands (R6): its `when`, the events and seasons it shows in (the snowman: ['christmas',
+// 'winter']); else its event's alone (the big tree); else null, all year.
+const whenOf = d => (d.when && d.when.length ? d.when : d.event ? [d.event] : null);
+// Whether a definition stands with `on` (the build's events, which carry the shown season a `when` asks for:
+// SceneLayout.occasions), an array or a Set: always with no `when`, else while one of them is on.
+function shownIn(d, on) {
+  const w = whenOf(d);
+  return !w || w.some(k => (on instanceof Set ? on.has(k) : on.includes(k)));
+}
+// The seasons some definition's `when` names: those the shown season is carried into a build for.
+const seasonsAsked = () => new Set(defs.flatMap(d => (d.when || []).filter(k => SEASONS.includes(k))));
 function maxOf(d, size = 'm') {
   const def = typeof d === 'string' ? byId.get(d) : d;
   if (!def || !Number.isInteger(def.max)) return Infinity;
@@ -254,6 +267,12 @@ function defProblems(d) {
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
   // an event's piece moves as any other (GĐ4b D15: the rules hold no fixed cell for one)
   if (d.event && !d.movable) out.push(`${at}: an event's piece must be movable`);
+  // (`when`: the events and seasons it shows in, R6; a piece shown only then is movable as an event's is)
+  if (d.when != null) {
+    if (!Array.isArray(d.when) || !d.when.length || d.when.some(k => typeof k !== 'string' || !k))
+      out.push(`${at}: when is a list of events and seasons`);
+    else if (!d.movable) out.push(`${at}: a piece shown only at times must be movable`);
+  }
   out.push(...maxByProblems(d, at));
   // a hung piece says how high it hangs on its wall: [z0, z1] px up from the floor
   const m = d.mount;
@@ -291,6 +310,10 @@ export const Catalog = {
   footprint,
   parts,
   placeable,
+  whenOf,
+  shownIn,
+  seasonsAsked,
+  SEASONS,
   maxOf,
   registerCover,
   COVER,
