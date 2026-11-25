@@ -4,7 +4,7 @@ import { DogSprites } from './dog-sprites.js';
 import { DogXmas } from './dog-sprites-xmas.js';
 import { Paint } from './paint.js';
 import { SmokeLogic } from './smoke-logic.js';
-import { FLOOR_Z, ISLAND, OX, OY, P, PA, PG, TH, TW, floorLift, outdoors } from './office-scene.js';
+import { FLOOR_Z, ISLAND, OX, OY, P, PA, PAY, PG, TH, TW, floorLift, outdoors } from './office-scene.js';
 import { WATER_Z } from './island-land.js';
 import { LOOK, PERSON } from './office-people.js';
 import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xmas.js';
@@ -145,13 +145,14 @@ mixin(
       R(bx - 1, bob, 2, 1, '#ffffff');
     }
 
+    // (the feet's point as P's or PA's two numbers; the rest, its closures a context a call, drawFigure: GĐ5 Q18)
     drawPerson(G, a) {
-      const { ctx, poly, box, rect, th, t } = G,
+      const { poly, t } = G,
         o = outfitOf(a, G.look);
       if (a.sleeping) return this.drawSleeper(G, a);
-      let [sx, sy] = a.seated ? P(a.x, a.y, 11.5) : PA(a.x, a.y, a.actNow === 'skate' ? WATER_Z : 0);
-      sx = Math.round(sx);
-      sy = Math.round(sy);
+      const y = a.seated ? OY + (a.x + a.y) * TH - (11.5 + FLOOR_Z) : PAY(a.x, a.y, a.actNow === 'skate' ? WATER_Z : 0);
+      let sx = Math.round(OX + (a.x - a.y) * TW),
+        sy = Math.round(y);
       if (a.status === 'error' && !a.moving && !a.seated) sx += Math.floor(t * 16) % 2 ? 1 : -1;
       if (this.state.sel === a.id) {
         const r = 0.45 + Math.sin(t * 5) * 0.05;
@@ -159,6 +160,10 @@ mixin(
       }
       // standing at work, a laptop in hand (GĐ5 Q5: web/office-draw-stand.js)
       if (this.standsAtWork(a)) return this.drawStander(G, a, sx, sy);
+      return this.drawFigure(G, a, o, sx, sy);
+    }
+    drawFigure(G, a, o, sx, sy) {
+      const { ctx, poly, box, rect, th, t } = G;
       if (a.status === 'idle' && !a.moving && a.actNow === 'bath') {
         // only head and shoulders above the water, ripples around
         const R = rect,

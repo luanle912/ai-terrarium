@@ -151,12 +151,12 @@ test('the builder: the hidden chair is picked and dashed; moved a cell it is dra
   assert.ok(ctx.ops.length > 10, 'the chair is drawn')
   for (const c of ['#6b4428', '#e6e9ef', '#e5484d', '#f6f4ee']) assert.ok(!fills.includes('fillStyle=' + c) &&
     !fills.includes('strokeStyle=' + c), 'no rod, line or float: ' + c)
-  // the angler draws their own rod (one rod, B9): drawPerson calls drawRod for 'fish' (its frames are the op-log's,
-  // tests/scene-oplog: unchanged)
+  // the angler draws their own rod (one rod, B9): drawPerson calls drawRod for 'fish', in its figure's part
+  // (drawFigure since GĐ5 Task 14; its frames are the op-log's, tests/scene-oplog: unchanged)
   loadWeb('office-draw-people')
   const people = loadWeb('office').ClaudeOffice.prototype
   assert.equal(typeof people.drawRod, 'function')
-  assert.match(String(people.drawPerson), /act === 'fish'\) this\.drawRod\(/)
+  assert.match(String(people.drawFigure), /act === 'fish'\) this\.drawRod\(/)
   // a ride on the lake keeps hide (only the chair's own edit shows it)
   const rode = LayoutOps.moveItems(d, ['lake'], -1, 0)
   assert.equal(item(rode, 'fish').hide, true)

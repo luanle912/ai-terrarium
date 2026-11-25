@@ -273,7 +273,10 @@ async function allocJob(o) {
       if (opts.hub) o.standPick(o.standFor, a, list[(i + 1) % list.length])
       // (planted: the person's pixels made again each frame, which allocates in drawStander: the trap must see it)
       if (opts.plant && i === 0) a.standArt = null
-      o.drawStander(G, a, at[i][0], at[i][1])
+      // (drawPerson, which works out the feet's point and hands a stander to drawStander: GĐ5 Task 14, its point
+      // once PA's pair a frame; on the hub nobody stands at work, drawn as before GĐ5: the pose alone, as ever)
+      if (opts.hub) o.drawStander(G, a, at[i][0], at[i][1])
+      else o.drawPerson(G, a)
     }
   }
   for (let i = 0; i < 3000; i++) frame()
@@ -285,7 +288,7 @@ async function allocJob(o) {
   for (let i = 0; i < 600; i++) frame()
   const { profile } = await s.post('HeapProfiler.stopSampling')
   s.disconnect()
-  const OWN = /\/web\/office-(rebuilt|goals|draw-stand)\.js$/
+  const OWN = /\/web\/office-(rebuilt|goals|draw-stand|draw-people)\.js$/
   const where = new Map()
   const walk = (n, parent) => {
     const f = n.callFrame, own = OWN.test(f.url), mine = own || (!f.url && parent && OWN.test(parent.url))

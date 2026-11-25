@@ -94,6 +94,8 @@ export const PG = (x, y, z = 0) => [OX + (x - y) * TW, OY + (x + y) * TH - z];
 export const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
 // PA: on the ground wherever it is (the shell's: a floor's level, a flight's slope, the restroom block's floor).
 export const PA = (x, y, z = 0) => PG(x, y, z + GROUND(x, y));
+// (PA's screen y alone, and its x is PG's: OX + (x - y) * TW; a person's foot worked out with no pair made)
+export const PAY = (x, y, z = 0) => OY + (x + y) * TH - (z + GROUND(x, y));
 // The lift (px over the lawn) of what stands on a floor at (x, y): that floor's own level (GĐ5 FW1 M5: on an island
 // with raised and flat floors, not FLOOR_Z, the highest level's, for all of them), FLOOR_Z off every floor (the
 // restroom's floor, and as P everywhere for a scene of one raised floor, the default's); allocates nothing.

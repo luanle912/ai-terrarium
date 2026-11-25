@@ -164,7 +164,8 @@ test('the pose: a laptop lit by the status (ST.error on error), no seated body; 
   assert.equal(r.standing, 'stander')
 })
 
-test('allocation trap: 600 frames, 32 standing: nothing allocated in standGoal, goalFor or drawStander', async () => {
+test('allocation trap: 600 frames, 32 standing: nothing allocated in standGoal, goalFor, drawPerson or drawStander',
+  async () => {
   const r = await run({ kase: 'alloc' })
   assert.equal(r.standing, 32)
   assert.deepEqual(r.sites, [])

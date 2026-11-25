@@ -94,6 +94,7 @@ export const SCENE_METHODS = [
   'drawDesk',
   'actArms',
   'drawPerson',
+  'drawFigure',
   'standsAtWork',
   'drawStander',
   'standMark',
