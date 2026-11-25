@@ -283,3 +283,34 @@ test('eventNow: the shown season changing rebuilds the scene, the placed snowman
     S.adopt(SceneLayout.use(LayoutDefault.make()).legacy)
   }
 })
+
+// R6 fix round 3: a hidden floor piece with no floor under it (a big tree whose floor was erased, saved so before
+// fit.hidden came) is a warning while it is hidden, not a reject: the document passes check() all year outside its
+// event and the server takes its draft; when Christmas comes it stands and the ground rule applies as before
+test('a saved big tree whose floor is gone, outside Christmas: warn.hiddenBare, no reject, its draft taken',
+  async () => {
+  const doc0 = mine(), [x, y] = lawnCell(doc0)
+  const { doc, id } = LayoutOps.addItem(doc0, { d: 'event.big-tree', x, y })
+  const off = build(doc, ['winter'])
+  assert.deepEqual(off.hidden.map(h => h.id), [id])
+  const issues = LayoutRules.check(doc, off, {})
+  assert.deepEqual(issues.filter(q => q.cls === 'reject').map(q => q.code), [])
+  const bare = issues.filter(q => q.code === 'warn.hiddenBare')
+  assert.deepEqual(bare.map(q => [q.cls, q.id]), [['warn', id]])
+  assert.ok(!issues.some(q => q.code === 'fit.hidden'))
+  I18n.setLang('en', { persist: false })
+  const { EditText } = loadWeb('edit-text')
+  assert.equal(EditText.issue(bare[0]), 'A piece hidden for its season has no floor under it')
+  // at Christmas it stands, on the lawn: the ground rule as before
+  const on = LayoutRules.check(doc, build(doc, ['christmas', 'winter']), {})
+  assert.ok(on.some(q => q.cls === 'reject' && q.code === 'fit.ground' && q.id === id))
+  assert.ok(!on.some(q => q.code === 'warn.hiddenBare'))
+  // the server takes it as a document and as a draft
+  const { createRequire } = await import('node:module')
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path')
+  const { createLayoutStore } = createRequire(import.meta.url)('../lib/layout-store.js')
+  const s = await createLayoutStore(fs.mkdtempSync(path.join(os.tmpdir(), 'terr-r6-')))
+  assert.equal((await s.putDraft(doc, { tab: 'A', baseRev: 0 })).ok, true, 'the draft taken')
+  const put = await s.put(doc, 0, { tab: 'A' })
+  assert.equal(put.ok, true, 'Done saves it: ' + JSON.stringify(put))
+})
