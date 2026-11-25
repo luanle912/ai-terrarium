@@ -54,8 +54,19 @@ const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
   FADE = 0.35;
 
-// The untouched default's own snowmen as items, while they show (R6): on the tiles and in the looks of its build.
-const snowmenOf = events => (SceneLayout.built() ? BuildEvent.snowmen(SceneLayout.built(), events) : []);
+// The base Build opens on with no draft: the document shown; the untouched default while an event or its snowmen show
+// with the event's pieces (LayoutBuild.eventAdds) and its own snowmen as items on their tiles in their looks
+// (BuildEvent.snowmen, R6) joined. What a draft is compared with too (enterBuild: equal, it is no draft).
+function baseOf(events = SceneLayout.events()) {
+  const base = SceneLayout.doc(),
+    built = SceneLayout.built();
+  if (SceneLayout.own() || !events.length) return base;
+  const adds = [
+    ...LayoutBuild.eventAdds(base.items, events, base.size),
+    ...(built ? BuildEvent.snowmen(built, events) : []),
+  ];
+  return adds.length ? { ...base, items: [...base.items, ...adds] } : base;
+}
 // The rules' reach of a build, once per build (the check of the next edit compares with it; the ghost too).
 const reachOf = LayoutReach.cached;
 // The builder's rebuild (EditState): the draft built as the user's own (Done saves it so), with the events now,
@@ -178,8 +189,10 @@ mixin(
           this.buildUi(true);
           return false;
         }
-        // a draft equal to its base (an edit undone, then a reload) is no draft: dropped, and not opened again
-        if (d && d.layout && !held && d.baseRev === j.rev && LayoutEqual.equal(d.layout, SceneLayout.doc())) {
+        // a draft equal to its base (an edit undone, then a reload) is no draft: dropped, and not opened again. The
+        // base is the one Build opens on (baseOf: the untouched default's with the event's pieces and its snowmen
+        // seeded while they show), so a Build opened and left as it was is no draft either (R6 fix round 2, M1)
+        if (d && d.layout && !held && d.baseRev === j.rev && LayoutEqual.equal(d.layout, baseOf())) {
           // dropped before this tab's own draft is saved below (a DELETE landing after it would drop that one)
           await LayoutSync.dropDraft(this).catch(() => {});
           d = null;
@@ -204,13 +217,8 @@ mixin(
     // they stand; after Done they are the user's (kept hidden out of season, on their place). So do its own snowmen
     // while they show (winter or an event), as snowman items on their tiles in their looks (R6).
     buildOpen(draft, rev) {
-      const events = SceneLayout.events();
-      let base = SceneLayout.doc();
-      if (!draft && !SceneLayout.own() && events.length) {
-        // (and the default's own snowmen while they show, as snowman items on their tiles: R6)
-        const adds = [...LayoutBuild.eventAdds(base.items, events, base.size), ...snowmenOf(events)];
-        if (adds.length) base = { ...base, items: [...base.items, ...adds] };
-      }
+      const events = SceneLayout.events(),
+        base = draft ? SceneLayout.doc() : baseOf(events);
       this.buildFrom = currentScene();
       this.buildBuilt = SceneLayout.built();
       this.pendingSnap = null;
