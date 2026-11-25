@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"誰もここに来られません",
 "rules.warn.noDesk":"島に机がありません",
 "rules.warn.eventHidden":"イベントの品はイベントまで隠れています",
+"rules.warn.hiddenBare":"季節で隠れている物の下に床がありません",
 "rules.warn.bears":"クマにはかまくらが必要です",
 "rules.warn.noBench":"ベンチがありません: 外で休む人がいません",
 "rules.warn.noSmoking":"喫煙所がありません",

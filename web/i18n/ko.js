@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"아무도 여기 올 수 없어요",
 "rules.warn.noDesk":"섬에 책상이 없어요",
 "rules.warn.eventHidden":"이벤트 물건이 이벤트까지 숨어 있어요",
+"rules.warn.hiddenBare":"계절로 숨겨진 물건 아래에 바닥이 없어요",
 "rules.warn.bears":"곰에게는 이글루가 필요해요",
 "rules.warn.noBench":"벤치가 없어요: 밖에서 쉬는 사람이 없어요",
 "rules.warn.noSmoking":"흡연 구역이 없어요",

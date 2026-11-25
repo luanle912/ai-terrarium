@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"Không ai tới được chỗ này",
 "rules.warn.noDesk":"Đảo chưa có bàn",
 "rules.warn.eventHidden":"Món event đang ẩn chờ tới event",
+"rules.warn.hiddenBare":"Một món đang ẩn theo mùa không còn sàn dưới nó",
 "rules.warn.bears":"Gấu cần lều tuyết",
 "rules.warn.noBench":"Không có ghế dài: không ai nghỉ ngoài trời",
 "rules.warn.noSmoking":"Không có góc hút thuốc",

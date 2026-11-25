@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"ไม่มีใครไปถึงที่นี่ได้",
 "rules.warn.noDesk":"เกาะยังไม่มีโต๊ะ",
 "rules.warn.eventHidden":"ของอีเวนต์ซ่อนรอจนถึงอีเวนต์",
+"rules.warn.hiddenBare":"ของที่ซ่อนตามฤดูกาลไม่มีพื้นอยู่ข้างใต้แล้ว",
 "rules.warn.bears":"หมีต้องมีอิกลู",
 "rules.warn.noBench":"ไม่มีม้านั่ง: ไม่มีใครพักข้างนอก",
 "rules.warn.noSmoking":"ไม่มีมุมสูบบุหรี่",

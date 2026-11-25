@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"Nobody can reach this",
 "rules.warn.noDesk":"The island has no desk",
 "rules.warn.eventHidden":"An event piece waits hidden until its event",
+"rules.warn.hiddenBare":"A piece hidden for its season has no floor under it",
 "rules.warn.bears":"Bears need an igloo",
 "rules.warn.noBench":"No bench: nobody rests outside",
 "rules.warn.noSmoking":"No smoking corner",

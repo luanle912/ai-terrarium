@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"没人能到这里",
 "rules.warn.noDesk":"小岛上没有桌子",
 "rules.warn.eventHidden":"活动物件隐藏中,等活动开始",
+"rules.warn.hiddenBare":"一件按季节隐藏的物件下面没有地板了",
 "rules.warn.bears":"熊需要雪屋",
 "rules.warn.noBench":"没有长椅:没人在户外休息",
 "rules.warn.noSmoking":"没有吸烟角",

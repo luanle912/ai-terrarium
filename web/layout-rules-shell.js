@@ -44,9 +44,9 @@
 //                          a top's inner cell is a flat floor (the fix: raise it)
 //           fit.hidden     a cell a piece hidden out of its season or event keeps (built.hidden: the snowman out of
 //                          winter, the big tree out of Christmas) under what it could not stand with when shown: a
-//                          floor under a lawn piece, a path's tile under an off-path one, no floor under a floor piece
-//                          (R6 fix round 2: never a layout that turns into a reject when the season comes back; an
-//                          item on one is fit.overlap already, its cells kept)
+//                          floor under a lawn piece, a path's tile under an off-path one (R6 fix round 2: never a
+//                          layout that turns into a reject when the season comes back; an item on one is fit.overlap
+//                          already, its cells kept)
 //           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
 //                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
@@ -58,6 +58,9 @@
 //           door.step      a door between heights (a raised floor and the lawn) that no flight meets: people only
 //                          appear at it, nobody walks through; the EXIT door (door.exit) is the way people appear by
 //                          and is not warned
+//           warn.hiddenBare  a floor piece hidden out of its event (the big tree) with no floor under a cell of it: a
+//                          warning while it is hidden (a document saved so stays a document the server takes, R6 fix
+//                          round 3); when its event comes back it stands and the ground rule (fit.ground) applies
 //           door.out       a door whose outer cell nobody stands on (water, the mountain, a big scenery piece, off the
 //                          island)
 import { Catalog } from './catalog.js';
@@ -79,7 +82,7 @@ const CLASSES = {
     'fit.hidden',
   ],
   pending: ['building.stairs', 'building.levels', 'door.need'],
-  warn: ['zone.seed', 'door.step', 'door.out'],
+  warn: ['zone.seed', 'door.step', 'door.out', 'warn.hiddenBare'],
 };
 const RULES = Object.freeze(Object.fromEntries(Object.entries(CLASSES).flatMap(([cls, l]) => l.map(c => [c, cls]))));
 const { WALL, LOW, PLANTER, DOOR, STAIR } = BuildShell.E,
@@ -180,7 +183,8 @@ function makeCtx(built) {
     if (!lines.has(b.line)) lines.set(b.line, []);
     lines.get(b.line).push(b);
   });
-  // what a hidden piece's cells hold off (fit.hidden): index -> its id, its def's needs (FLOOR_NO, PATH_NO, FLOOR_YES)
+  // what a hidden piece's cells hold off (fit.hidden, warn.hiddenBare): index -> its id, its def's needs (FLOOR_NO,
+  // PATH_NO, FLOOR_YES)
   const held = new Map();
   for (const hd of built.hidden || []) {
     const def = Catalog.get(hd.d);
@@ -405,7 +409,8 @@ function check(built, issue, out, doc = null) {
     for (let x = p.x; x < p.x + p.n; x++) if (offLand(c, g.idx(x, p.y))) off.push([x, p.y]);
   for (const f of (doc && doc.cover) || []) if (offLand(c, g.idx(f.x, f.y))) off.push([f.x, f.y]);
   if (off.length) out.push(issue('surface.land', null, off));
-  // what a hidden piece keeps (fit.hidden): no floor or path's tile laid under it, no floor gone from under a floor one
+  // what a hidden piece keeps (fit.hidden): no floor or path's tile laid under it; a floor gone from under a floor one
+  // is said (warn.hiddenBare)
   if (c.held.size) {
     const run = list => (list || []).flatMap(r => Array.from({ length: r.n }, (_, k) => [r.x + k, r.y]));
     heldUnder(c, run(L.shell.floors), true, issue, out);
@@ -414,7 +419,7 @@ function check(built, issue, out, doc = null) {
     for (const [i, h] of c.held)
       if (h.want & FLOOR_YES && !(sh.level[i] >= 0))
         (bare.get(h.id) || bare.set(h.id, []).get(h.id)).push([(i % g.w) + g.x0, Math.floor(i / g.w) + g.y0]);
-    for (const [id, at] of bare) out.push(issue('fit.hidden', id, at));
+    for (const [id, at] of bare) out.push(issue('warn.hiddenBare', id, at));
   }
   // the boat dock: no floor, no path's tile on it (web/layout-rules-dock.js)
   LayoutRulesDock.runs(built, L.shell.floors, out);

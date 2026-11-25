@@ -45,6 +45,8 @@ const RULE_TEXT = {
   'warn.unreached': () => tr('rules.warn.unreached'),
   'warn.noDesk': () => tr('rules.warn.noDesk'),
   'warn.eventHidden': () => tr('rules.warn.eventHidden'),
+  // a hidden floor piece with no floor under it (R6 fix round 3)
+  'warn.hiddenBare': () => tr('rules.warn.hiddenBare'),
   'warn.bears': () => tr('rules.warn.bears'),
   'warn.noBench': () => tr('rules.warn.noBench'),
   'warn.noSmoking': () => tr('rules.warn.noSmoking'),

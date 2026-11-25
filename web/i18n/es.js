@@ -1091,6 +1091,7 @@ export default {
 "rules.warn.unreached":"Nadie puede llegar aquí",
 "rules.warn.noDesk":"La isla no tiene escritorios",
 "rules.warn.eventHidden":"Una pieza de evento espera oculta hasta su evento",
+"rules.warn.hiddenBare":"Un objeto oculto por temporada ya no tiene suelo debajo",
 "rules.warn.bears":"Los osos necesitan un iglú",
 "rules.warn.noBench":"Sin banco: nadie descansa fuera",
 "rules.warn.noSmoking":"Sin rincón de fumadores",
