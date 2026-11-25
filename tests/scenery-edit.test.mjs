@@ -522,6 +522,19 @@ async function page({ kind, SW, SH }) {
   })
   out.open = o.edit.issues.filter(q => q.cls === 'pending' || q.cls === 'reject').map(q => q.code)
   out.drag = o.edit.drag
+  // then two cells west, its falls still over the sea: green, one command, its riders along (fix round 1, F5)
+  const c = at(from[0] - 2, from[1]), p1 = o.edit.past.length
+  fire('down', a)
+  for (let i = 1; i <= 6; i++) fire('move', [a[0] + ((c[0] - a[0]) * i) / 6, a[1] + ((c[1] - a[1]) * i) / 6])
+  out.ok2 = o.edit.drag && o.edit.drag.ok
+  fire('up', c)
+  out.commands2 = o.edit.past.length - p1
+  out.moved2 = ['lake', 'falls', 'fish', 'pavilion'].map(id => {
+    const was = doc.items.find(it => it.id === id), now = o.edit.draft.items.find(it => it.id === id)
+    return [id, now.x - was.x, now.y - was.y]
+  })
+  out.open2 = o.edit.issues.filter(q => q.cls === 'pending' || q.cls === 'reject').map(q => q.code)
+  out.drag2 = o.edit.drag
   return out
 }
 if (!isMainThread && workerData?.scenery)
@@ -530,7 +543,8 @@ if (!isMainThread && workerData?.scenery)
 if (isMainThread)
   for (const run of [{ kind: 'mouse', SW: 1440, SH: 900 }, { kind: 'touch', SW: 1180, SH: 820 }])
     test(`the page, by ${run.kind} (${run.SW} x ${run.SH}): the lake dragged into the middle, its falls carried ` +
-      'onto the land: red, no command (GĐ5 FW5 B5)', async () => {
+      'onto the land: red, no command (GĐ5 FW5 B5); two cells west: green, one command, its riders along',
+    async () => {
       const R = await new Promise((resolve, reject) => {
         const w = new Worker(new URL(import.meta.url), { workerData: { scenery: run } })
         w.once('message', r => (w.terminate(), resolve(r)))
@@ -548,4 +562,10 @@ if (isMainThread)
       assert.deepEqual(R.moved, [['lake', 0, 0], ['falls', 0, 0], ['fish', 0, 0], ['pavilion', 0, 0]])
       assert.deepEqual(R.open, [])
       assert.equal(R.drag, null)
+      // two cells west instead: green, one command, the lake's pavilion, falls and chair along, nothing open
+      assert.equal(R.ok2, true, 'green')
+      assert.equal(R.commands2, 1)
+      assert.deepEqual(R.moved2, [['lake', -2, 0], ['falls', -2, 0], ['fish', -2, 0], ['pavilion', -2, 0]])
+      assert.deepEqual(R.open2, [])
+      assert.equal(R.drag2, null)
     })
