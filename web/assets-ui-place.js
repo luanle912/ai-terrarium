@@ -102,14 +102,15 @@ function limitLines(def) {
     k = def.limit,
     cap = Catalog.LIMITS[k],
     out = [tr('assets.place.limit.of', { name: N.limit(k), n: cap })];
-  if (S.s[k] !== cap || S.l[k] !== cap) out.push(tr('assets.place.limit.sizes', { s: S.s[k], m: cap, l: S.l[k] }));
+  if (S.xs[k] !== cap || S.s[k] !== cap || S.l[k] !== cap)
+    out.push(tr('assets.place.limit.sizes', { xs: S.xs[k], s: S.s[k], m: cap, l: S.l[k] }));
   if (k !== 'total') {
     out.push(tr('assets.place.limit.total', { n: Catalog.LIMITS.total }));
-    out.push(tr('assets.place.limit.sizes', { s: S.s.total, m: S.m.total, l: S.l.total }));
+    out.push(tr('assets.place.limit.sizes', { xs: S.xs.total, s: S.s.total, m: S.m.total, l: S.l.total }));
   }
   if (def.maxBy) {
     const n = sz => Catalog.maxOf(def, sz);
-    out.push(tr('assets.place.limit.item', { s: n('s'), m: n('m'), l: n('l') }));
+    out.push(tr('assets.place.limit.item', { xs: n('xs'), s: n('s'), m: n('m'), l: n('l') }));
   }
   return out;
 }

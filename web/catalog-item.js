@@ -21,8 +21,8 @@
 //   max        how many of it one island may hold (the product's per-item cap, besides its limit group's and the
 //              total: LayoutRules limit.item); every placeable definition sets it (Catalog.problems), the internal
 //              group none
-//   maxBy      optional { s, l }: the max on the small and large island (maxOf(def, size)); required when max
-//              equals its limit group's cap, and for bench and rock (GĐ4a Q3)
+//   maxBy      optional { xs, s, l }: the max on the extra-small, small and large island (maxOf(def, size));
+//              required when max equals its limit group's cap, and for bench and rock (GĐ4a Q3)
 //   mount      for layer 'mount' (a piece hung on a wall's edge): [z0, z1], the px up from the floor it takes on the
 //              wall (GĐ3 Task 6), read roughly off the drawing as height is; null for the rest
 //   onCells    for layer 'mount': the piece stands on cells (x, y, nudge) instead of hanging on an edge (at), and

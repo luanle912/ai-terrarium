@@ -15,7 +15,7 @@
 //                        with holes behind a part that still says 'front' is caught by problems() alone (the
 //                        catalog-coverage test runs it on every definition): nothing at build time checks it again
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
-//   limitsOf(size)       the limits of an island size (SIZE_LIMITS s, m = LIMITS, l); maxOf(def | id, size) takes
+//   limitsOf(size)       the limits of an island size (SIZE_LIMITS xs, s, m = LIMITS, l); maxOf(def | id, size) takes
 //                        def.maxBy[size] when it has one
 //   maxOf(def | id)      how many of it an island may hold: its own max (every placeable definition has one), Infinity
 //                        for the internal group or an unknown id
@@ -46,7 +46,10 @@ const LIMITS = Object.freeze({
 // 250 / 20 / 80 / 12, l 600 / 48 / 180 / 30; benches s 8, l 18; rocks s 38, l 90; stairs s 4, l 8).
 // GĐ4b Task 8 (plan Q3): the scenery by size too, the lakes s 2 / m 3 / l 4, the mountains and the falls 1 / 2 / 2
 // (the medium island's R§4 numbers, the others by Task 12's factors x 0.5 and x 1.2, rounded, at least 1).
+// R5 (PO 2026-11-25): the extra-small island, about half the small one's land, its limits the small one's halved,
+// rounded, at least 1.
 const SIZE_LIMITS = Object.freeze({
+  xs: Object.freeze({ ...LIMITS, total: 100, desk: 8, plant: 32, lamp: 5, lake: 1, mountain: 1, falls: 1 }),
   s: Object.freeze({ ...LIMITS, total: 200, desk: 16, plant: 64, lamp: 10, lake: 2, mountain: 1, falls: 1 }),
   m: LIMITS,
   l: Object.freeze({ ...LIMITS, total: 480, desk: 38, plant: 144, lamp: 24, lake: 4, mountain: 2, falls: 2 }),
@@ -204,28 +207,34 @@ function colorProblems(d, at) {
   return bad ? [`${at}: colors take at most 4 axes of 2-4 colors`] : [];
 }
 
-// maxBy { s, l } follows the island size; a definition as big as its group's cap must have one (Q3).
+// maxBy { xs, s, l } follows the island size; a definition as big as its group's cap must have one (Q3).
 function maxByProblems(d, at) {
   const out = [],
     by = d.maxBy;
   if (by != null) {
-    if (typeof by !== 'object' || Array.isArray(by)) return [`${at}: maxBy is an object { s, l }`];
+    if (typeof by !== 'object' || Array.isArray(by)) return [`${at}: maxBy is an object { xs, s, l }`];
     for (const [k, v] of Object.entries(by)) {
-      if (k !== 's' && k !== 'l') out.push(`${at}: maxBy has the keys s and l only, not ${k}`);
+      if (k !== 'xs' && k !== 's' && k !== 'l') out.push(`${at}: maxBy has the keys xs, s and l only, not ${k}`);
       else if (!(Number.isInteger(v) && v >= 1)) out.push(`${at}: maxBy.${k} needs an integer >= 1`);
       else if (d.limit !== 'total' && d.limit in LIMITS && v > SIZE_LIMITS[k][d.limit])
         out.push(`${at}: maxBy.${k} ${v} is over the ${k} island's ${d.limit} limit ${SIZE_LIMITS[k][d.limit]}`);
     }
-    // the small island holds no more of it than the medium one, the large one no fewer (GĐ4a Task 4 carry)
+    // the small island holds no more of it than the medium one, the large one no fewer (GĐ4a Task 4 carry); the
+    // extra-small one no more than the small one (R5)
+    if (Number.isInteger(by.xs) && Number.isInteger(by.s) && by.xs > by.s)
+      out.push(`${at}: maxBy.xs ${by.xs} is over its maxBy.s ${by.s}`);
     if (Number.isInteger(by.s) && Number.isInteger(d.max) && by.s > d.max)
       out.push(`${at}: maxBy.s ${by.s} is over its max ${d.max}`);
     if (Number.isInteger(by.l) && Number.isInteger(d.max) && d.max > by.l)
       out.push(`${at}: max ${d.max} is over its maxBy.l ${by.l}`);
   }
   const sized =
-    d.limit in LIMITS && (SIZE_LIMITS.s[d.limit] !== LIMITS[d.limit] || SIZE_LIMITS.l[d.limit] !== LIMITS[d.limit]);
-  if (Number.isInteger(d.max) && sized && d.max === LIMITS[d.limit] && !(by && by.s && by.l))
-    out.push(`${at}: max equals the ${d.limit} cap, so it needs maxBy { s, l }`);
+    d.limit in LIMITS &&
+    (SIZE_LIMITS.xs[d.limit] !== LIMITS[d.limit] ||
+      SIZE_LIMITS.s[d.limit] !== LIMITS[d.limit] ||
+      SIZE_LIMITS.l[d.limit] !== LIMITS[d.limit]);
+  if (Number.isInteger(d.max) && sized && d.max === LIMITS[d.limit] && !(by && by.xs && by.s && by.l))
+    out.push(`${at}: max equals the ${d.limit} cap, so it needs maxBy { xs, s, l }`);
   return out;
 }
 

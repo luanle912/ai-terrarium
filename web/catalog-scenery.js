@@ -16,7 +16,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.lake.l',
     max: 3,
-    maxBy: { s: 2, l: 4 },
+    maxBy: { xs: 1, s: 2, l: 4 },
     movable: true,
     size: [14, 13],
     mask: [
@@ -46,7 +46,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.lake.s',
     max: 3,
-    maxBy: { s: 2, l: 4 },
+    maxBy: { xs: 1, s: 2, l: 4 },
     movable: true,
     size: [7, 7],
     mask: ['.s####.', '#s####.', '######.', '######.', '#######', '#######', '....###'],
@@ -61,7 +61,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.mountain.l',
     max: 2,
-    maxBy: { s: 1, l: 2 },
+    maxBy: { xs: 1, s: 1, l: 2 },
     movable: true,
     size: [13, 14],
     mask: [
@@ -88,7 +88,7 @@ export const SCENERY_DEFS = [
   scenery({
     id: 'scenery.mountain.s',
     max: 2,
-    maxBy: { s: 1, l: 2 },
+    maxBy: { xs: 1, s: 1, l: 2 },
     movable: true,
     size: [7, 7],
     mask: ['######.', '#######', '#######', '#######', '#######', '######.', '.####..'],
@@ -102,7 +102,7 @@ export const SCENERY_DEFS = [
     id: 'scenery.falls',
     flip: 'mirror',
     max: 2,
-    maxBy: { s: 1, l: 2 },
+    maxBy: { xs: 1, s: 1, l: 2 },
     movable: true,
     ground: 'water',
     block: 'none',
