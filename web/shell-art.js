@@ -10,6 +10,7 @@
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
 import { FONT, shade } from './office-util.js';
+import { ART } from './mount-side.js';
 
 const R = Math.round;
 // officeG's poly (web/office-util.js) with its outline given, without a closure per call.
@@ -86,14 +87,15 @@ export function drawLedges(ctx, list, on) {
   }
 }
 
-// ---- the row of books: a board 2.4 cells long, 20 px up, 0.28 deep, and eight books on it ----
+// ---- the row of books: a board 2.4 cells long (web/mount-side.js ART), 20 px up, 0.28 deep, eight books on it ----
 const BOOKS = ['#e5484d', '#3e8ed0', '#f5a524', '#46a758', '#8e4ec6', '#12a594', '#e8e2d6', '#5b5bd6'],
-  BOOK_H = [8, 6, 9, 7, 8, 5, 7, 9];
+  BOOK_H = [8, 6, 9, 7, 8, 5, 7, 9],
+  BOARD = ART['wall.books'][2];
 export function booksOf(P, x, y, side, u = 0) {
   const s = startOf(x, y, side, u),
     n = side === 'n';
   return {
-    board: n ? boxOf(P, s, y, 2.4, 0.28, 20, 22) : boxOf(P, x, s, 0.28, 2.4, 20, 22),
+    board: n ? boxOf(P, s, y, BOARD, 0.28, 20, 22) : boxOf(P, x, s, 0.28, BOARD, 20, 22),
     books: BOOKS.map((col, k) => ({
       box: n
         ? boxOf(P, s + 0.08 + k * 0.27, y + 0.03, 0.2, 0.2, 22, 22 + BOOK_H[k])
@@ -102,7 +104,7 @@ export function booksOf(P, x, y, side, u = 0) {
       l: shade(col, -22),
       r: shade(col, -38),
     })),
-    cols: n ? [s - y - 0.28, s + 2.4 - y] : [x - (s + 2.4), x - s + 0.28],
+    cols: n ? [s - y - 0.28, s + BOARD - y] : [x - (s + BOARD), x - s + 0.28],
   };
 }
 export function drawBooks(ctx, b, th, on) {

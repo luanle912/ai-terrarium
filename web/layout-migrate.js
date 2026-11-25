@@ -97,18 +97,19 @@ function gainedSinceTask6(doc) {
 }
 // The default's clock and row of books as saved before GĐ5 R8: since then a hung piece's art is centred on its span
 // [u, u + its length) (web/mount-side.js artU), and the default lays them out with u that much less, so they draw
-// where they did. A document saved with them where the default had them (that edge, that u: a piece put up in the
-// builder has none) takes the new u, so it draws as it did too; once moved, it no longer matches (runs once).
+// where they did. A document saved with the default's own (its id, on that edge, at that u: a piece put up in the
+// builder has another id and no u) takes the new u, so it draws as it did too; once moved, it no longer matches (runs
+// once). A user's own piece on that edge, whatever its u, is never touched (review M2).
 const HUNG_U = [
-  ['clock', '0,12,w', 0.8, 0.3],
-  ['wall.books', '0,9,w', 0.6, 0.2875],
+  ['clock', 'clock', '0,12,w', 0.8, 0.3],
+  ['books', 'wall.books', '0,9,w', 0.6, 0.2875],
 ];
 function hungSince(doc) {
   const items = doc.items;
   if (!Array.isArray(items)) return doc;
-  const was = it => it && HUNG_U.find(([d, at, u]) => it.d === d && it.at === at && it.u === u);
+  const was = it => it && HUNG_U.find(([id, d, at, u]) => it.id === id && it.d === d && it.at === at && it.u === u);
   if (!items.some(was)) return doc;
-  return { ...doc, items: items.map(it => (was(it) ? { ...it, u: was(it)[3] } : it)) };
+  return { ...doc, items: items.map(it => (was(it) ? { ...it, u: was(it)[4] } : it)) };
 }
 // Project names over LayoutSchema.PROJECT_MAX cut to it (the rest of each zone as it is); the same doc when none is.
 function longProjects(doc) {

@@ -36,9 +36,11 @@ export const shelfOf = (id, x, y) => ({
 // Where the EXIT door's wreath hangs: on its leaf, whose middle stands u along its edge 'x,y,side' (web/decor-wall.js
 // draws the leaf off a kit OFFICE_PLACES.exitLeaf back from it), a twentieth of a tile on, 24 px up.
 const exitWreath = (x, y, side, u) => (side === 'n' ? [x + u + 0.05, y, 24] : [x, y + u + 0.05, 24]);
-// The default's EXIT wreath (its leaf at OFFICE_PLACES.exit + exitLeaf): the catalogue's picture of the door
-// (web/assets-cat-office.js).
-export const EXIT_WREATH = Object.freeze(exitWreath(AT.exit[0], AT.exit[1] + AT.exitLeaf, 'w', 0));
+// The default's EXIT wreath (its leaf at OFFICE_PLACES.exit + exitLeaf, moved onto its opening by artU: GĐ5 R8 fix
+// round 1, the PO): the catalogue's picture of the door (web/assets-cat-office.js, off EXIT.kit).
+export const EXIT_WREATH = Object.freeze(
+  exitWreath(AT.exit[0], AT.exit[1] + AT.exitLeaf, 'w', artU('door.exit', 0, 'w')),
+);
 // One door of the scene's shell ({ id, d, at }: web/build-shell.js doors) as a door instance: the EXIT (door.exit, its
 // leaf u along the edge: its item's u) or a door (door.plain, door.glass, any later: its wreath over the edge's
 // middle), lift its wall's (liftAt), lowered when the cutaway draws it as a sill outside Build mode (`cut`, a front
@@ -46,7 +48,8 @@ export const EXIT_WREATH = Object.freeze(exitWreath(AT.exit[0], AT.exit[1] + AT.
 function shellDoor({ id, d, at }, cut) {
   const [x, y, side] = at.split(','),
     p = (currentScene().items || []).find(q => q.it && q.it.id === id),
-    u = (p && p.it.u) || 0,
+    // (the EXIT's leaf at its art's point: artU, the opening's middle)
+    u = artU(d, (p && p.it.u) || 0, side),
     exit = d === 'door.exit';
   return {
     id: exit ? 'door.exit' : 'door.' + id,
@@ -137,7 +140,8 @@ function place() {
   // over the middle of a doorway (the swing doors move, the wall above them does not), halfway between the door's top
   // and the wall's; a kennel's is its house's cell (the gable's spot is the kennel's own,
   // web/office-draw-doghouse.js).
-  EXIT = { kit: [...AT.exit] };
+  // (the default's kit where its door is drawn: moved with its leaf onto its opening, artU)
+  EXIT = { kit: [AT.exit[0], artU('door.exit', AT.exit[1], 'w')] };
   // (lift as a wall's: the px over the lawn its `at` z counts from, the EXIT's its edge's floor's; a kennel's door is
   // the kennel's, on the lawn)
   DOORS = [

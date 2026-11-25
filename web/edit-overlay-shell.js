@@ -23,6 +23,7 @@
 // EditPick.FLOOR).
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
+import { spanOf } from './mount-side.js';
 
 const TW = 16,
   TH = 8,
@@ -295,25 +296,27 @@ function litEdge(ctx, at, raised) {
   ctx.lineWidth = 1;
 }
 // A hung piece's shadow on the wall over edge `at`: the band def.mount up the wall from its floor (shell.edgeLv, where
-// the art stands: GĐ3 Task 14b), as long as the piece; then the edge lit.
+// the art stands: GĐ3 Task 14b), over its span (web/mount-side.js spanOf: put up or moved, u 0); then the edge lit.
 function hungShadow(ctx, d, at, ok, raised, shell) {
   const def = Catalog.get(d),
     e = edgeOf(at);
   if (!def || !e) return;
-  const len = d.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]),
+  const [a0, a1] = spanOf(def, 0),
     m = def.mount || [0, def.height || 0],
     // (the level the art stands at: the shell's edgeLv, which a raised restroom block beside it does not lift)
     f =
       shell && shell.edgeLv ? (shell.edgeLv(e.x, e.y, e.n ? 'n' : 'w') >= 1 ? FLOOR : 0) : edgeZ(raised, e.x, e.y, e.n),
     z0 = f + m[0],
     z1 = f + m[1],
-    x1 = e.n ? e.x + len : e.x,
-    y1 = e.n ? e.y : e.y + len;
+    x0 = e.n ? e.x + a0 : e.x,
+    y0 = e.n ? e.y : e.y + a0,
+    x1 = e.n ? e.x + a1 : e.x,
+    y1 = e.n ? e.y : e.y + a1;
   ctx.beginPath();
-  ctx.moveTo(X(e.x, e.y), Y(e.x, e.y, z0));
+  ctx.moveTo(X(x0, y0), Y(x0, y0, z0));
   ctx.lineTo(X(x1, y1), Y(x1, y1, z0));
   ctx.lineTo(X(x1, y1), Y(x1, y1, z1));
-  ctx.lineTo(X(e.x, e.y), Y(e.x, e.y, z1));
+  ctx.lineTo(X(x0, y0), Y(x0, y0, z1));
   ctx.closePath();
   ctx.fillStyle = ok ? FITS_FILL : REFUSED_FILL;
   ctx.fill();

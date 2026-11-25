@@ -71,7 +71,8 @@ export const OFFICE_DEFS = [
     label: 'clock',
     asset: 'office.clock',
   }),
-  // the usage board: 78 px along the left wall from y 4.9 toward the back corner, 48 px tall, its foot 50 px up
+  // the usage board: 78 px along the left wall from y 4.9 toward the back corner, 48 px tall, its top 50 px up (its
+  // mount: its frame, z 2..50, GĐ5 R8 fix round 1; height stays its old box's, the inventory card's frame)
   office({
     id: 'usage-board',
     movable: true,
@@ -81,7 +82,7 @@ export const OFFICE_DEFS = [
     layer: 'mount',
     block: 'none',
     height: 98,
-    mount: [50, 98],
+    mount: [2, 50],
     flip: 'kit',
     label: 'board.usage',
     asset: 'office.usage-board',

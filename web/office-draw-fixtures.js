@@ -9,7 +9,7 @@ import { OFFICE_PLACES } from './office-places.js';
 import { BuildArt } from './build-art.js';
 import { shade } from './office-util.js';
 import { ItemPaint } from './item-paint.js';
-import { artU } from './mount-side.js';
+import { ART, artU } from './mount-side.js';
 
 // The pot's colours past today's (catalog-office.js pot colors; the first, today's, is the theme's th.pot): each by day
 // and after dark, lerped by the theme's daylight (th._day) as the themes lerp theirs (office-themes.js). One remembered
@@ -68,14 +68,16 @@ function faceAt(at) {
   return f;
 }
 const TICKS = [0, -6, 5, 0, 0, 6, -5, 0],
-  NOW = new Date();
+  NOW = new Date(),
+  // the face's rim, either side of its point (web/mount-side.js ART: half an edge, 8 px)
+  RIM = ART.clock[2] * 16;
 export function drawOfficeClock(ctx, at = (CLOCK[0] || TODAY_CLOCK).at) {
   const c = faceAt(at),
     cx = c.x,
     cy = c.y;
   ctx.fillStyle = '#1a1c24';
   ctx.beginPath();
-  ctx.ellipse(cx, cy, 8, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, RIM, 9, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#f6f4ee';
   ctx.beginPath();

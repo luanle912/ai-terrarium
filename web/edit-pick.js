@@ -54,6 +54,7 @@
 import { Catalog } from './catalog.js';
 import { LayoutSlots } from './layout-slots.js';
 import { SceneryStamp } from './scenery-stamp.js';
+import { sideOk, spanOf } from './mount-side.js';
 
 const TW = 16,
   TH = 8,
@@ -135,7 +136,8 @@ function screenToEdge(sx, sy, view, raised) {
 // pointed at, not to the floor's edge under the point, which lies a cell or two behind the wall's face). Of the edges
 // that hold a wall it may hang on (built.shell.edgeN, edgeW: a wall; a low one for a piece hung low enough,
 // Catalog.hangsOn), the frontmost whose face holds the point; none: screenToEdge's (the floor's edge, so the ghost
-// still follows and the rules say why). The same reused record.
+// still follows and the rules say why). Never an edge on a side def does not hang on (the wall decor: back walls only,
+// web/mount-side.js sideOk; null instead). The same reused record.
 const E_WALL = 1, // BuildShell.E: WALL, LOW
   E_LOW = 2;
 function screenToWallEdge(sx, sy, view, built, def) {
@@ -152,6 +154,8 @@ function screenToWallEdge(sx, sy, view, built, def) {
     bside = '',
     best = -Infinity;
   for (const side of SIDES) {
+    // (a piece that hangs on one side only is offered no other: web/mount-side.js sideOk)
+    if (!sideOk(def.id, side)) continue;
     // the edge's column k = x - y, how far along it the point lies (t, 0..1), its floor line there: 8 (x + y) + 8 t
     const k = side === 'n' ? Math.floor(c) : Math.ceil(c),
       t = side === 'n' ? c - k : k - c,
@@ -171,7 +175,10 @@ function screenToWallEdge(sx, sy, view, built, def) {
       }
     }
   }
-  if (best === -Infinity) return screenToEdge(sx, sy, view, raisedOf(built));
+  if (best === -Infinity) {
+    const e = screenToEdge(sx, sy, view, raisedOf(built));
+    return e && sideOk(def.id, e.side) ? e : null;
+  }
   if (EDGE.x !== bx || EDGE.y !== by || EDGE.side !== bside) {
     EDGE.x = bx;
     EDGE.y = by;
@@ -274,20 +281,20 @@ function boxOf(B, o, n, p, raised, FZ, shell) {
   B[o + 6] = def.layer === 'mount' || def.layer === 'ceiling' ? 0 : def.overhang || 0;
   B[o + 7] = fixedOf(def);
 }
-// A hung piece's span along its edge into SPAN [x0, y0, x1, y1] (a line: x0 === x1 or y0 === y1).
+// A hung piece's span along its edge (web/mount-side.js spanOf) into SPAN [x0, y0, x1, y1] (a line: x0 === x1 or
+// y0 === y1).
 const SPAN = [0, 0, 0, 0];
 function hungSpan(it, def) {
   const a = it.at.indexOf(','),
     b = it.at.indexOf(',', a + 1),
     x = +it.at.slice(0, a),
     y = +it.at.slice(a + 1, b),
-    u = it.u || 0,
-    len = def.id.startsWith('door.') ? 1 : Math.max(def.size[0], def.size[1]);
-  const n = it.at.slice(b + 1) === 'n';
-  SPAN[0] = n ? x + u : x;
-  SPAN[1] = n ? y : y + u;
-  SPAN[2] = n ? x + u + len : x;
-  SPAN[3] = n ? y : y + u + len;
+    [a0, a1] = spanOf(def, it.u || 0),
+    n = it.at.slice(b + 1) === 'n';
+  SPAN[0] = n ? x + a0 : x;
+  SPAN[1] = n ? y : y + a0;
+  SPAN[2] = n ? x + a1 : x;
+  SPAN[3] = n ? y : y + a1;
 }
 // the lift of a wall's edge 'x,y,side' (FZ on a raised floor, else 0)
 function wallLift(shell, at, FZ) {

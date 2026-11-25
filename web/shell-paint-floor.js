@@ -20,6 +20,7 @@ import { Light } from './light.js';
 import { FLOOR_Z, P, lerpHex } from './office-scene.js';
 import { ALONG_X, ALONG_Y, aisleOf, drawWord, fill, lightOf, matOf, memo, shadeOf, wordOf } from './shell-art.js';
 import { ShellCut } from './shell-paint-cut.js';
+import { artU } from './mount-side.js';
 
 // What the floor's paint may reach past its box (its pixels' edges), in cells.
 const N = 0.25;
@@ -132,7 +133,8 @@ export function floorPlan(built) {
       .filter(({ it }) => it.at)
       .map(({ it }) => {
         const [x, y, side] = edgeOf(it.at);
-        return matOf(Q, x, y, side, (side === 'n' ? x : y) + (it.u || 0));
+        // (under its leaf: the opening's middle, artU)
+        return matOf(Q, x, y, side, (side === 'n' ? x : y) + artU('door.exit', it.u || 0, side));
       }),
     // (lowered: its window on a wall the cutaway lowers: no light while cut, web/shell-paint-cut.js)
     lights: items

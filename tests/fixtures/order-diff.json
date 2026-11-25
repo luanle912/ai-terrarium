@@ -4669,7 +4669,6 @@
     "e56.05: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
-    "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
     "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
@@ -5423,7 +5422,6 @@
     "e56.05: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
-    "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
     "person:14: desk.12 < . < seg:16,6,n (was seg:11,12,w < . < pantry.island#0)",
     "person:4: seg:11,10,w < . < seg:13,8,n (was seg:16,6,n < . < pantry.cabinet.1#0)",
     "person:5: desk.14 < . < seg:17,8,n (was pantry.pendant.1 < . < pantry.stool.2)",
@@ -6185,7 +6183,6 @@
     "e56.05: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
-    "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
     "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
@@ -7704,7 +7701,6 @@
     "e56.05: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56.65: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
     "e56: bench < . < tree.35.11 (was tree.25.28 < . < pavilion)",
-    "e7.6: bush.13.-10 < . < tree.21.-14 (was seg:1,6,n < . < tree.21.-13)",
     "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
@@ -8470,6 +8466,41 @@
     "prop: ^ < . < igloo (was xmas-tree#0 < . < desk.6)",
     "prop: desk.11 < . < seg:12,6,n (was pantry.island#0 < . < seg:19,5,w)",
     "prop: tree.36.12 < . < lamp.33.15 (was tree.25.28 < . < pavilion)"
+   ]
+  }
+ },
+ "ruled": {
+  "why": "GĐ5 R8 fix round 1 (the PO, 2026-11-25): the default's EXIT door on its opening",
+  "walls": {
+   "07-20T12h-0": "9586e18ec333b4a6",
+   "07-20T12h-16": "9586e18ec333b4a6",
+   "07-20T21h-0": "8f0ff38de7f03bc1",
+   "07-20T21h-16": "8f0ff38de7f03bc1",
+   "10-20T12h-0": "9586e18ec333b4a6",
+   "10-20T12h-16": "9586e18ec333b4a6",
+   "12-20T12h-0": "0d8638cafb189a5a",
+   "12-20T12h-16": "0d8638cafb189a5a",
+   "12-20T21h-0": "add45308745f5ded",
+   "12-20T21h-16": "add45308745f5ded",
+   "12-24T21h-0": "add45308745f5ded",
+   "12-24T21h-16": "add45308745f5ded"
+  },
+  "units": {
+   "12-20T12h-0": [
+    "phase 1's e:7.6 (5 calls) is not drawn",
+    "a:e8.1 draws what phase 1 did not"
+   ],
+   "12-20T12h-16": [
+    "phase 1's e:7.6 (5 calls) is not drawn",
+    "a:e8.1 draws what phase 1 did not"
+   ],
+   "12-20T21h-0": [
+    "phase 1's e:7.6 (5 calls) is not drawn",
+    "a:e8.1 draws what phase 1 did not"
+   ],
+   "12-24T21h-0": [
+    "phase 1's e:7.6 (5 calls) is not drawn",
+    "a:e8.1 draws what phase 1 did not"
    ]
   }
  }

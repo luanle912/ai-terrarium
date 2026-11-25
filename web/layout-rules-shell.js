@@ -31,14 +31,15 @@
 //                          low one also for a piece no higher than Catalog.LOW_TOP px, mount[1]: Catalog.hangsOn,
 //                          which LayoutOps.addMount asks too), the face it is seen on (the
 //                          +y cell of an n edge, the +x cell of a w one) a floor, no door's edge among them, and its
-//                          band (along the line from at + u, its longest side long, by mount [z0, z1] up) clear of
-//                          every other hung piece's on the line; a door: its edge a wall of kind 'wall' (in check(),
-//                          opened for it). A piece of def.onCells (the pantry's wall cabinet and neon) stands on
-//                          cells (x, y; nudge along its line): every cell a floor, no door's edge behind them (n
-//                          edges; flipped, w), the band as above, no wall (catalog-item.js). Any other hung piece with
-//                          no edge (at) is on no wall: why 'wall'. A piece being put up or moved (fitsShell) on a
-//                          side it does not hang on (web/mount-side.js sideOk: the wall decor, back walls only, GĐ5
-//                          R8): why 'side'
+//                          band (along the line its span, web/mount-side.js spanOf: from at + u, its longest side
+//                          long; by mount [z0, z1] up) clear of every other hung piece's on the line but one it may
+//                          stand against (LEAN: the usage board and the glass ledges); a door: its edge a wall of
+//                          kind 'wall' (in check(), opened for it). A piece of def.onCells (the pantry's wall
+//                          cabinet and neon) stands on cells (x, y; nudge along its line): every cell a floor, no
+//                          door's edge behind them (n edges; flipped, w), the band as above, no wall
+//                          (catalog-item.js). Any other hung piece with no edge (at) is on no wall: why 'wall'. A
+//                          piece being put up or moved (fitsShell) on a side it does not hang on (web/mount-side.js
+//                          sideOk: the wall decor, back walls only, GĐ5 R8): why 'side'
 //                          args.why 'wall' | 'face' | 'door' | 'overlap' (with) | 'side'
 //           stairs.side    the flight's top on no south or east edge of a floor: the floor is on the flight's side
 //           stairs.edge    the top's inner cell no raised floor, the flight's cell not lower, or a wall with no door on
@@ -75,7 +76,7 @@ import { BuildGrid } from './build-grid.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
-import { sideOk } from './mount-side.js';
+import { sideOk, spanLen, spanStart } from './mount-side.js';
 
 const CLASSES = {
   reject: [
@@ -223,15 +224,16 @@ function heldUnder(c, cells, floor, issue, out, named = true) {
 }
 // The band of a hung piece or a pantry wall piece into b ({ line, a0, a1, z0, z1, door }; a new one when none is
 // given), null for anything else.
-const band = () => ({ line: 0, a0: 0, a1: 0, z0: 0, z1: 0, door: false, id: null, n: -1 });
+const band = () => ({ line: 0, a0: 0, a1: 0, z0: 0, z1: 0, door: false, id: null, n: -1, d: '' });
 function bandOf(it, def, b = band()) {
   if (it.hide || !def.mount) return null;
   if (hungAt(it, def)) {
     const e = parseEdge(it.at);
     if (!e.ok) return null;
     b.line = e.n ? 2 * e.y : 2 * e.x + 1;
-    b.a0 = (e.n ? e.x : e.y) + (it.u || 0);
-    b.a1 = b.a0 + (isDoor(def) ? 1 : longest(def));
+    // its span (web/mount-side.js spanOf: from u, its length; the usage board's from its art)
+    b.a0 = (e.n ? e.x : e.y) + spanStart(def, it.u || 0);
+    b.a1 = b.a0 + spanLen(def);
     b.door = isDoor(def);
   } else if (onCells(it, def)) {
     const fp = feet(def, it.f),
@@ -243,6 +245,7 @@ function bandOf(it, def, b = band()) {
   } else return null;
   b.z0 = def.mount[0];
   b.z1 = def.mount[1];
+  b.d = def.id;
   return b;
 }
 // the ghost's band, reused (fitsShell allocates nothing)
@@ -256,6 +259,12 @@ function feet(def, f) {
   return v[f ? 1 : 0];
 }
 const crosses = (a, b) => a.a0 < b.a1 && b.a0 < a.a1 && a.z0 < b.z1 && b.z0 < a.z1;
+// The two kinds whose bands may cross (GĐ5 R8 fix round 1, the PO): the usage board stands against the glass ledges,
+// as the default hangs them on its left wall. The ledges are clear glass half a px thick, 18 px up, drawn over the
+// board's face; the board's band reaches down to them since its mount is its art's (z 2..50, no longer 50..98). No
+// other pair may.
+const LEAN = Object.freeze({ 'usage-board': 'wall.ledges', 'wall.ledges': 'usage-board' });
+const clash = (a, b) => LEAN[a.d] !== b.d && crosses(a, b);
 
 // The bits of edge (x, y, n | w), 0 off the grid.
 function bits(built, x, y, n) {
@@ -304,7 +313,7 @@ function item(built, it, def, issue, out, ghost) {
         if (ghost !== undefined) add(bad, 'side', x, y);
         else out.push(issue('warn.mountSide', id, [[x, y]]));
       }
-      const cnt = Math.ceil((it.u || 0) + longest(def));
+      const cnt = Math.ceil((it.u || 0) + spanLen(def));
       for (let k = 0; k < cnt; k++) {
         const ex = n ? x + k : x,
           ey = n ? y : y + k,
@@ -334,7 +343,7 @@ function item(built, it, def, issue, out, ghost) {
   const list = lineOf(built, me.line);
   for (let j = 0; j < list.length; j++) {
     const o = list[j];
-    if (o.id !== ghost && !o.door && crosses(me, o))
+    if (o.id !== ghost && !o.door && clash(me, o))
       return void out.push(issue('fit.mount', id, [cellAt(me)], { why: 'overlap', with: o.id }));
   }
 }
@@ -442,7 +451,7 @@ function check(built, issue, out, doc = null) {
   for (const list of c.lines.values())
     for (let j = 1; j < list.length; j++)
       for (let i = 0; i < j; i++)
-        if (!list[i].door && !list[j].door && crosses(list[i], list[j])) {
+        if (!list[i].door && !list[j].door && clash(list[i], list[j])) {
           out.push(issue('fit.mount', list[j].id, [cellAt(list[j])], { why: 'overlap', with: list[i].id }));
           break;
         }

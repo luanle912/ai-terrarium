@@ -3,6 +3,12 @@ import { F, mix, mount, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
 import { OFFICE_PLACES } from './office-places.js';
+import { ART } from './mount-side.js';
+// Where the wall decor's art starts and ends (web/mount-side.js ART): its poster's mount at DECOR[0] + its pen's 2 px,
+// its EXIT sign's 27 px ending at DECOR[1]; the EXIT door's leaf and mat from LEAF[0] to LEAF[1] past its kit (its
+// point OFFICE_PLACES.exitLeaf along, the leaf centred on it).
+const DECOR = ART['wall.decor'].slice(1),
+  LEAF = ART['door.exit'].slice(1).map(v => OFFICE_PLACES.exitLeaf + v);
 // The pane, 38 × 36: its sky, what is out there (the sun and the clouds; the moon, the stars, the town and its lit
 // windows), the blinds, the frame's bars and the glare. part (GĐ4b Task 9, M2: the large island's images,
 // web/shell-paint.js): 0 all of it; 1 what stands still behind (the sky, the sun, the moon, the town); 2 only what
@@ -202,11 +208,11 @@ F.window = (K, t, o) => {
 };
 F.walldecor = (K, t) => {
   const { P, ctx } = K;
-  let [X, Y] = P(0.25, 0, 50);
+  let [X, Y] = P(DECOR[0] + 2 / 16, 0, 50);
   mount(ctx, posterDraw, 22, 28, X, Y, 'back', '#1a1c24');
   [X, Y] = P(2.0, 0, 46);
   mount(ctx, clockDraw, 15, 15, X, Y, 'back', '#1a1c24');
-  [X, Y] = P(3.0, 0, 54);
+  [X, Y] = P(DECOR[1] - 27 / 16, 0, 54);
   mount(ctx, g => exitDraw(g, t), 27, 11, X, Y, 'back', '#0b2a17');
   const [gx, gy] = P(3.38, 0, 44);
   ctx.globalAlpha = 0.12;
@@ -216,9 +222,9 @@ F.walldecor = (K, t) => {
 };
 F.door = (K, t) => {
   const { P, poly, ctx } = K;
-  const [X, Y] = P(0, 2.1, 44);
+  const [X, Y] = P(0, LEAF[1], 44);
   mount(ctx, doorDraw, 20, 42, X, Y, 'left', '#3f2716');
-  poly([P(0.05, 0.9), P(0.95, 0.9), P(0.95, 2.1), P(0.05, 2.1)], '#9e3b2b');
+  poly([P(0.05, LEAF[0]), P(0.95, LEAF[0]), P(0.95, LEAF[1]), P(0.05, LEAF[1])], '#9e3b2b');
   poly([P(0.12, 0.98), P(0.88, 0.98), P(0.88, 2.02), P(0.12, 2.02)], null, '#c95a43');
   const [ex, ey] = P(0, 2.3, 54);
   mount(ctx, g => exitDraw(g, t), 27, 11, ex, ey, 'left', '#0b2a17');
@@ -243,9 +249,9 @@ export function windowLeft(K, t, o) {
 // F.door turned onto the back wall: the leaf, the mat in front of it and the EXIT sign over it, x and y swapped.
 export function doorBack(K, t) {
   const { P, poly, ctx } = K;
-  const [X, Y] = P(2.1 - 20 / 16, 0, 44);
+  const [X, Y] = P(LEAF[1] - 20 / 16, 0, 44);
   mount(ctx, doorDraw, 20, 42, X, Y, 'back', '#3f2716');
-  poly([P(0.9, 0.05), P(0.9, 0.95), P(2.1, 0.95), P(2.1, 0.05)], '#9e3b2b');
+  poly([P(LEAF[0], 0.05), P(LEAF[0], 0.95), P(LEAF[1], 0.95), P(LEAF[1], 0.05)], '#9e3b2b');
   poly([P(0.98, 0.12), P(0.98, 0.88), P(2.02, 0.88), P(2.02, 0.12)], null, '#c95a43');
   const [ex, ey] = P(2.3 - 27 / 16, 0, 54);
   mount(ctx, g => exitDraw(g, t), 27, 11, ex, ey, 'back', '#0b2a17');
@@ -258,11 +264,12 @@ ItemPaint.register('wall.window', (K, inst, t, st) => {
   NIGHT_O.night = Light.night(st.df);
   (inst.flip ? windowLeft : F.window)(K.kit, t, NIGHT_O);
 });
-// The EXIT door hangs on its opening's edge (the anchor; u the leaf's middle past the edge's start): today's art is
-// drawn from a kit standing OFFICE_PLACES.exitLeaf cells further back along the wall, along y (left wall) or x.
+// The EXIT door hangs on its opening's edge (the anchor): its leaf's middle at its painted origin (web/mount-side.js
+// artU: the opening's middle, GĐ5 R8 fix round 1), today's art drawn from a kit standing OFFICE_PLACES.exitLeaf cells
+// further back along the wall, along y (left wall) or x.
 const along = (kit, dx, dy) => ({ ...kit, P: (x, y, z) => kit.P(x + dx, y + dy, z) });
 ItemPaint.register('door.exit', (K, inst, t) => {
-  const d = (inst.u || 0) - OFFICE_PLACES.exitLeaf;
+  const d = -OFFICE_PLACES.exitLeaf;
   return inst.flip ? doorBack(along(K.kit, d, 0), t) : F.door(along(K.kit, 0, d), t);
 });
 ItemPaint.register('wall.decor', (K, inst, t) => F.walldecor(K.kit, t));

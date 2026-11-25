@@ -8,7 +8,12 @@
 //   (2) the default's own hung pieces draw where they did (their u less the art's shift, web/mount-side.js artU), and
 //       their pick boxes now hold their art too; a document saved with the old default's u takes the new one
 //   (3) the wall decor (its art has letters: it is not mirrored) hangs on back walls only: refused on a left wall by
-//       the op and while it is put up or moved, a document saved with one there only warned (warn.mountSide)
+//       the op and while it is put up or moved, a document saved with one there only warned (warn.mountSide), its
+//       ghost never offered a left wall
+// Fix round 1 (hung-review.md, the PO's rulings): every hung kind of the catalogue is measured (a new one too, or this
+// fails); the spans come from one function (web/mount-side.js spanOf); the shifts from the art each painter draws
+// (ART), checked against what it draws; the EXIT door's leaf on its opening; the usage board's mount and span its
+// art's, the default passing check() with its board against its glass ledges (LEAN).
 // Along a wall, a point's screen x gives how far along it is (t, in cells); a part standing out into the room (a
 // sill, a shelf, a door's mat) is drawn that much nearer the wall's start (and 16 px a cell lower), so its span's
 // start is read DEPTH later.
@@ -33,7 +38,7 @@ const { EditPick } = loadWeb('edit-pick')
 const { EditOverlayShell } = loadWeb('edit-overlay-shell')
 const { Catalog } = loadWeb('catalog')
 const { themeAt } = loadWeb('office-themes')
-const { artU } = loadWeb('mount-side')
+const { ART, MOUNT_ART, artU, spanLen, spanOf } = loadWeb('mount-side')
 const { BuildArt } = loadWeb('build-art')
 const S = loadWeb('office-scene')
 
@@ -94,8 +99,9 @@ function onWall(X, Y, x, y, side, lift) {
 // how far the part nearest the wall's start stands out into the room (cells)
 const DEPTH = { 'wall.window': 0.3, 'wall.books': 0.28, 'wall.window-wide': 0.2, 'wall.window-small': 0.2,
   'door.plain': 0.3, 'door.glass': 0.3 }
+// how far under its floor a piece's art reaches besides its depth: the usage board's drop shadow, 4 px under its frame
+const DROP = { 'usage-board': 5 }
 const PX = 1 / 16, WALL = BuildArt.WALL_Z
-const lenOf = def => (def.id.startsWith('door.') ? 1 : Math.max(...def.size))
 // the art's span along its edge and its height, the shadow's and the pick box's middles along it, in cells from at
 function measure(d, at, u = 0, doc = null) {
   const def = Catalog.get(d), id = 'h'
@@ -107,7 +113,7 @@ function measure(d, at, u = 0, doc = null) {
   const lift = built.shell.edgeLv(x, y, side) >= 1 ? S.FLOOR_Z : 0
   const pts = artPoints(built).map(([X, Y]) => onWall(X, Y, x, y, side, lift))
   const ts = pts.map(q => q[0]), zs = pts.map(q => q[1])
-  const t0 = Math.min(...ts) + (DEPTH[d] || 0), t1 = Math.max(...ts)
+  const t0 = Math.min(...ts) + (DEPTH[d] || 0), t1 = Math.max(...ts), raw = Math.min(...ts)
   // the pick box (the outline): its face on the wall's line, from its start
   const box = new Float64Array(8)
   assert.ok(EditPick.box(built, doc.items.find(q => q.at === at && q.d === d).id, box), `${d} ${at}: a box`)
@@ -118,14 +124,15 @@ function measure(d, at, u = 0, doc = null) {
     t[k] || (() => {})), set: (t, k, v) => ((t[k] = v), true) })
   EditOverlayShell.draw(ctx, { built, tool: 'place', placing: { at, d, ok: true } }, EditPick.raisedOf(built))
   const shadow = moves.slice(0, 4).map(([X, Y]) => onWall(X, Y, x, y, side, lift)[0])
-  return { def, u, t0, t1, z0: Math.min(...zs), z1: Math.max(...zs), n: pts.length, pick, lift, box,
+  return { def, u, t0, t1, raw, z0: Math.min(...zs), z1: Math.max(...zs), n: pts.length, pick, lift, box, built,
     shadow: [Math.min(...shadow), Math.max(...shadow)] }
 }
 
-// the kinds the builder offers that hang on an edge (the usage board and the EXIT door are the default's own art, off
-// their span as the default draws them: R8 report)
-const KINDS = ['clock', 'wall.window', 'wall.books', 'wall.ledges', 'wall.decor', 'wall.window-wide',
-  'wall.window-small', 'door.plain', 'door.glass']
+// every kind the catalogue hangs on an edge (layer mount, placeable, not standing on cells), but the EXIT door: its art
+// (the leaf, its mat and the EXIT sign over it) is wider than its one-edge opening; its own test below
+const OWN_TEST = new Set(['door.exit'])
+const HUNG = Catalog.all().filter(def => def.layer === 'mount' && !def.onCells && Catalog.placeable(def))
+const KINDS = HUNG.map(def => def.id).filter(id => !OWN_TEST.has(id))
 const near = (a, b, tol = PX) => Math.abs(a - b) <= tol + 1e-9
 
 test('(1) every hung kind on a back and a left wall, at a long wall\'s start, middle and end: its art inside its' +
@@ -134,24 +141,34 @@ test('(1) every hung kind on a back and a left wall, at a long wall\'s start, mi
   for (const d of KINDS)
     for (const side of ['n', 'w']) {
       if (d === 'wall.decor' && side === 'w') continue // (3)
-      const def = Catalog.get(d), len = lenOf(def), L = side === 'n' ? NX : NY
+      const def = Catalog.get(d), len = spanLen(def), L = side === 'n' ? NX : NY, [a0, a1] = spanOf(def, 0)
       for (const k of [0, Math.floor((L - len) / 2), L - len]) {
         const at = side === 'n' ? `${X0 + k},${Y0},n` : `${X0},${Y0 + k},w`
         const m = measure(d, at)
         const what = `${d} ${at}`
         assert.ok(m.n > 0, `${what}: drawn`)
         // inside its span (a part standing out into the room from its own start) and on the wall
-        assert.ok(m.t0 >= -PX - 1e-9 && m.t1 <= len + PX + 1e-9, `${what}: art ${m.t0}..${m.t1} in 0..${len}`)
+        assert.ok(m.t0 >= a0 - PX - 1e-9 && m.t1 <= a1 + PX + 1e-9, `${what}: art ${m.t0}..${m.t1} in ${a0}..${a1}`)
         assert.ok(m.z1 <= WALL + 1, `${what}: art up to ${m.z1} px, the wall ${WALL}`)
-        assert.ok(m.z0 >= -16 * (DEPTH[d] || 0) - 1, `${what}: art from ${m.z0} px`)
+        assert.ok(m.z0 >= -16 * (DEPTH[d] || 0) - (DROP[d] || 0) - 1, `${what}: art from ${m.z0} px`)
         // its middle the span's, as the shadow's and the pick box's are
-        assert.ok(near((m.t0 + m.t1) / 2, len / 2), `${what}: art's middle ${(m.t0 + m.t1) / 2}, the span's ${len / 2}`)
-        assert.deepEqual(m.shadow, [0, len], `${what}: the shadow over its span`)
-        assert.deepEqual(m.pick, [0, len], `${what}: the pick box over its span`)
+        assert.ok(near((m.t0 + m.t1) / 2, (a0 + a1) / 2), `${what}: art's middle ${(m.t0 + m.t1) / 2}`)
+        assert.deepEqual(m.shadow, [a0, a1], `${what}: the shadow over its span`)
+        assert.deepEqual(m.pick, [a0, a1], `${what}: the pick box over its span`)
+        // the art drawn as ART says (its painter's numbers): where it starts and ends, to a px
+        if (ART[d] && !(d === 'wall.decor' && side === 'w')) {
+          const sh = MOUNT_ART[d] || 0, [, s0, s1] = ART[d]
+          assert.ok(near(m.raw + (DEPTH[d] || 0), s0 + sh, PX + 1e-9) && near(m.t1, s1 + sh, PX + 1e-9),
+            `${what}: art ${m.raw}..${m.t1}, ART ${s0 + sh}..${s1 + sh}`)
+        }
         rows.push(d)
       }
     }
   assert.equal(rows.length, (KINDS.length * 2 - 1) * 3)
+  // (the catalogue's hung kinds, all of them: a new one is measured too)
+  for (const id of ['clock', 'usage-board', 'wall.window', 'wall.decor', 'door.plain', 'door.glass', 'wall.window-wide',
+    'wall.window-small', 'wall.ledges', 'wall.books']) assert.ok(KINDS.includes(id), id)
+  assert.equal(KINDS.length + OWN_TEST.size, HUNG.length)
 })
 
 test('(1) the clock, the PO\'s case: its face in the middle of its edge and of its mount, on both walls', () => {
@@ -175,25 +192,71 @@ test('(2) the default\'s hung pieces draw where they did, and their pick boxes h
     assert.equal(artU(D.items.find(it => it.id === id).d, u(id)), u(id), id)
   // each one's art within its pick box's span (the default's own pieces, alone on the default's walls)
   const only = id => ({ ...D, items: D.items.filter(it => it.id === id || !it.at) })
-  for (const id of ['clock', 'books', 'window.0', 'ledges']) {
-    const it = D.items.find(q => q.id === id), len = lenOf(Catalog.get(it.d))
+  for (const id of ['clock', 'books', 'window.0', 'ledges', 'board']) {
+    const it = D.items.find(q => q.id === id), [a0, a1] = spanOf(Catalog.get(it.d), it.u || 0)
     const m = measure(it.d, it.at, it.u, only(id))
-    assert.ok(near(m.pick[0], it.u, 1e-9) && near(m.pick[1], it.u + len, 1e-9), `${id}: picked over ${m.pick}`)
-    assert.ok(m.t0 >= it.u - PX && m.t1 <= it.u + len + PX, `${id}: art ${m.t0}..${m.t1}`)
-    assert.ok(near((m.t0 + m.t1) / 2, it.u + len / 2), `${id}: art's middle ${(m.t0 + m.t1) / 2}`)
+    assert.ok(near(m.pick[0], a0, 1e-9) && near(m.pick[1], a1, 1e-9), `${id}: picked over ${m.pick}`)
+    assert.ok(m.t0 >= a0 - PX && m.t1 <= a1 + PX, `${id}: art ${m.t0}..${m.t1}`)
+    assert.ok(near((m.t0 + m.t1) / 2, (a0 + a1) / 2), `${id}: art's middle ${(m.t0 + m.t1) / 2}`)
   }
+})
+
+test('(2) the usage board: its mount and span its art\'s (z 2..50, from 2 px before u); the default with its board' +
+  ' against its glass ledges passes check() with no reject, and nothing else may cross the board', () => {
+  const def = Catalog.get('usage-board')
+  assert.deepEqual(def.mount, [2, 50])
+  const m = measure('usage-board', `${X0},${Y0 + 2},w`)
+  assert.ok(near(m.z1, def.mount[1], 1), `its top ${m.z1} px`)
+  assert.deepEqual(m.pick, [-0.125, 4.875])
+  assert.equal(m.box[4], m.lift + def.mount[0])
+  const D = LayoutDefault.make(), built = LayoutBuild.build(D, { own: true })
+  assert.deepEqual(LayoutRules.check(D, built, {}).filter(q => q.cls === 'reject').map(q => [q.code, q.id]), [])
+  // the default's board and ledges cross (the exception is needed, and narrow): a clock hung in the board's band
+  // is refused
+  const ledges = D.items.find(it => it.id === 'ledges')
+  assert.ok(ledges.at === '0,1,w' && spanOf(Catalog.get('wall.ledges'), ledges.u)[0] < 4.875)
+  const over = LayoutRules.fitsShell(built, { kind: 'mount', d: 'clock', at: '0,2,w', u: 0 })
+  assert.ok(over.some(q => q.code === 'fit.mount' && q.args.why === 'overlap' && q.args.with === 'board'),
+    JSON.stringify(over))
+})
+
+test('(2) the EXIT door: its leaf and mat on its opening\'s middle, the default\'s and one moved in Build', () => {
+  const S2 = S, { ShellPaint: SP } = { ShellPaint }
+  const leafAt = (doc, id) => {
+    const built = LayoutBuild.build(doc, { own: true })
+    S2.adopt(built.legacy)
+    const p = SP.plan(built), it = built.byId.get(id).it, [x, y, side] = it.at.split(',')
+    const q = p.doors.find(d => d.at0 === it.at)
+    // its kit's point, then the leaf's middle OFFICE_PLACES.exitLeaf along: in cells along the edge from its start
+    const lift = built.shell.edgeLv(+x, +y, side) >= 1 ? S2.FLOOR_Z : 0
+    const [t] = onWall(q.at[0], q.at[1], +x, +y, side, lift)
+    const mat = p.floor.mats[0].box
+    return { leaf: t + loadWeb('office-places').OFFICE_PLACES.exitLeaf, mat: side === 'n' ? (mat[0] + mat[2]) / 2 - +x
+      : (mat[1] + mat[3]) / 2 - +y }
+  }
+  const D = LayoutDefault.make()
+  assert.deepEqual(leafAt(D, 'exit'), { leaf: 0.5, mat: 0.5 }, 'the default\'s')
+  const moved = LayoutOps.moveMount(D, 'exit', '0,5,w')
+  assert.deepEqual(leafAt(moved, 'exit'), { leaf: 0.5, mat: 0.5 }, 'moved in Build')
+  // its ghost (painted at its origin): the opening's middle too
+  const def = Catalog.get('door.exit')
+  assert.equal(artU('door.exit', 0, 'w'), (ART['door.exit'][1] + ART['door.exit'][2]) / 2 + 0.5)
+  assert.equal(spanLen(def), 1)
 })
 
 test('(2) a document saved with the old default\'s clock and books takes their new u, once; a built clock is kept',
   () => {
   const D = LayoutDefault.make()
+  // (a user's own clocks on the default's clock's edge: one put up in Build, one written with the old default's u;
+  // neither is the default's, so neither is touched: review M2, M3)
   const old = { ...D, items: [...D.items.map(it => (it.id === 'clock' ? { ...it, u: 0.8 } : it.id === 'books' ?
-    { ...it, u: 0.6 } : it)), { id: 'c2', d: 'clock', at: '0,3,w' }] }
+    { ...it, u: 0.6 } : it)), { id: 'c2', d: 'clock', at: '0,12,w' }, { id: 'i7', d: 'clock', at: '0,12,w', u: 0.8 },
+  { id: 'b2', d: 'wall.books', at: '0,9,w', u: 0.6 }] }
   const up = LayoutMigrate.up(old)
   assert.ok(up.doc)
   const u = id => up.doc.items.find(it => it.id === id).u
-  assert.deepEqual([u('clock'), u('books'), u('c2')], [0.3, 0.2875, undefined])
-  assert.equal(up.doc.items.filter(it => it.d === 'wall.books').length, 1, 'no second row of books')
+  assert.deepEqual([u('clock'), u('books'), u('c2'), u('i7'), u('b2')], [0.3, 0.2875, undefined, 0.8, 0.6])
+  assert.equal(up.doc.items.filter(it => it.d === 'wall.books').length, 2, 'no third row of books')
   assert.equal(LayoutMigrate.up(D).doc, D, 'today\'s default untouched')
   assert.equal(LayoutMigrate.up(up.doc).doc, up.doc, 'runs once')
 })
@@ -216,6 +279,19 @@ test('(3) the wall decor hangs on back walls only: refused on a left wall, a sav
   const issues = LayoutRules.check(saved, LayoutBuild.build(saved, { own: true }), {})
   assert.deepEqual(issues.filter(q => q.cls === 'reject'), [])
   assert.deepEqual(issues.filter(q => q.code === 'warn.mountSide').map(q => [q.cls, q.id]), [['warn', 'dec']])
+  // its ghost never offered a left wall: the pointer on a left wall's face gives a window that edge, the decor none
+  const { OX, OY, LW, LH } = built.frame
+  const view = { k: 2, OX, OY, LW, LH, cam: { z: 1, tx: 0, ty: 0 }, rect: { left: 0, top: 0, width: LW * 2 } }
+  for (const k of [1, 3, 5]) {
+    const pt = EditPick.tileToScreen(X0, Y0 + k + 0.5, EditPick.FLOOR + 40, view)
+    const win = EditPick.screenToWallEdge(...pt, view, built, Catalog.get('wall.window'))
+    assert.equal(win && win.e, `${X0},${Y0 + k},w`, `a window at ${k}`)
+    const dec = EditPick.screenToWallEdge(...pt, view, built, Catalog.get('wall.decor'))
+    assert.ok(!dec || dec.side === 'n', `the decor at ${k}: ${dec && dec.e}`)
+    // and on a back wall's face, its edge
+    const bp = EditPick.tileToScreen(X0 + k + 0.5, Y0, EditPick.FLOOR + 40, view)
+    assert.equal(EditPick.screenToWallEdge(...bp, view, built, Catalog.get('wall.decor')).e, `${X0 + k},${Y0},n`)
+  }
   // and drawn as it was (its art from u, not moved along as on a back wall)
   assert.equal(artU('wall.decor', 0, 'w'), 0)
   assert.equal(artU('wall.decor', 0, 'n'), 0.09375)

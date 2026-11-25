@@ -48,7 +48,7 @@ import './catalog-outdoor.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutOpBase } from './layout-op-base.js';
 import { LayoutSchema } from './layout-schema.js';
-import { sideOk } from './mount-side.js';
+import { sideOk, spanLen } from './mount-side.js';
 
 const { refuse, cellOk, freshId, takenIds, overMax } = LayoutOpBase;
 const { CELL, RUN } = LayoutSchema.LIMITS;
@@ -86,7 +86,7 @@ function edgeKeys(e, n) {
 function hungEdges(it, def) {
   if (isDoor(def.id)) return [it.at];
   const [x, y, side] = it.at.split(','),
-    n = Math.ceil((it.u || 0) + Math.max(...def.size));
+    n = Math.ceil((it.u || 0) + spanLen(def));
   return Array.from({ length: n }, (_, i) => (side === 'n' ? `${+x + i},${y},n` : `${x},${+y + i},w`));
 }
 const plainWall = v => v !== undefined && v.k === 'wall' && !v.open;

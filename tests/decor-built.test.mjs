@@ -62,7 +62,8 @@ test('H1 an EXIT door on a building of the user\'s own: its wreath hangs on its 
       { e: '20,9,n', n: 1, k: 'wall', open: 'door' },
       { e: '21,9,n', n: 3, k: 'wall' },
     ],
-    items: [{ id: 'x1', d: 'door.exit', at: '20,9,n', f: 1, u: 0.5 }],
+    // (its leaf on its opening's middle, as the builder puts it there: no u, GĐ5 R8 fix round 1)
+    items: [{ id: 'x1', d: 'door.exit', at: '20,9,n', f: 1 }],
     nextId: 5,
   }
   const built = adoptOwn(doc)
@@ -82,13 +83,14 @@ test("H1 a door the cutaway draws as a sill is lowered: its wreath is left out o
   assert.match(readWeb('office-draw-xmas'), /if \(!\(cut && w\.door\.lowered === true\)\)/)
 })
 
-test('H1 the default island: the EXIT wreath where it always hung', () => {
+// (on its leaf, which stands on its opening's middle since GĐ5 R8 fix round 1, the PO: half an edge on from 7.05)
+test('H1 the default island: the EXIT wreath on its leaf', () => {
   adoptDefault()
   const exit = OI.DOORS.filter(d => d.kind === 'exit')
   assert.equal(exit.length, 1)
-  assert.deepEqual(exit[0].at, [0, 7.05, 24])
+  assert.deepEqual(exit[0].at, [0, 7.55, 24])
   assert.equal(exit[0].lowered, false)
-  assert.deepEqual(X.WREATH_SPOT, [0, 7.05, 24])
+  assert.deepEqual(X.WREATH_SPOT, [0, 7.55, 24])
   assert.equal(OI.DOORS.filter(d => d.kind === 'door').length, 0)
 })
 
