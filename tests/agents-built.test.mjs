@@ -87,11 +87,38 @@ test('L1 the default island: indoors is its office box, as before', () => {
     assert.equal(S.onFloorAt(x, y), x >= 0 && y >= 0 && x < 27 && y < 14, K(x, y))
 })
 
+// (what the frame runs, stepDogs and stepPrints, on a host with the scene's people, the pack's own step left out;
+// GĐ5 Task 14: this read the source with a pattern before)
 test('L1 the dogs greet and the snow takes footprints by the floors, not the box from the origin', () => {
-  const src = readWeb('office-agents')
-  assert.match(src, /OWN \? !onFloorAt\(a\.x, a\.y\) : a\.x >= W \|\| a\.y >= H/)
-  assert.match(src, /if \(!onFloorAt\(a\.x, a\.y\)\) SnowLogic\.walkPrint/)
-  assert.doesNotMatch(src, /a\.x >= W \|\| a\.y >= H \|\| a\.x < 0/)
+  loadWeb('office-agents')
+  const proto = loadWeb('office').ClaudeOffice.prototype
+  const b = SceneLayout.take(town('s')).built
+  S.adopt(b.legacy)
+  const L = b.legacy, floor = floorOf(b)
+  const lawn = cells(L).find(([x, y]) => !floor.has(K(x, y)) && L.LAWN_WALK.has(K(x, y)) && x >= 0 && y >= 0 &&
+    x < L.W && y < L.H)
+  const inside = cells(L).find(([x, y]) => floor.has(K(x, y)) && floor.has(K(x, y + 1)))
+  assert.ok(lawn && inside)
+  const person = (id, [x, y]) =>
+    ({ id, x: x + 0.2, y: y + 0.5, status: 'working', actNow: null, idleSpot: null, wcIn: false, arrive: null })
+  const out = person(1, lawn), home = person(2, inside)
+  let seen = null
+  const host = Object.assign(Object.create(proto), {
+    agents: [out, home], dogs: [], dogWorld: { now: 0 }, env: null, snowShown: 0, seasonNow: () => 'summer',
+    critterScene() {},
+    dogsStep(w) { seen = Array.from({ length: w.agents.length }, (_, i) => w.agents[i].id) },
+  })
+  // the dogs see the one on the lawn in the box from the origin, not the one on a floor
+  host.stepDogs(0.05)
+  assert.deepEqual(seen, [1])
+  // snow lying: each walks 0.6 of a tile; the one on the lawn leaves a print, the one on the floor none
+  host.snowShown = 1
+  const w = { calm: false }
+  host.stepPrints(0.05, w)
+  ;(out.x += 0.6), (home.y += 0.6)
+  host.stepPrints(0.05, w)
+  assert.equal(host.prints.n, 1)
+  assert.equal(home.px, undefined, 'no print kept for the one indoors')
 })
 
 test("L4 the event's start shoos dogs off the scene's church only; on a user's island without one, off nothing", () => {
