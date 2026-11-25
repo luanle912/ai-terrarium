@@ -146,3 +146,56 @@ test('a hung piece points at the wall whose face is under the pointer, not the f
   }
   assert.ok(floorWrong > tried / 2, 'the floor\'s edge under the pointer was elsewhere (the bug)')
 })
+
+// ---- FW5 fix round 1 (review F2): the one-cell bookshelf's and the island bar's painters make no kit a frame ----
+// A canvas that keeps each painting call's points where they land (its translate applied), and the translate itself.
+function recorder() {
+  const out = [], T = [0, 0]
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1,
+    translate(x, y) { T[0] += x; T[1] += y },
+    save() {}, restore() {}, beginPath() {}, closePath() {}, fill() { out.push(['fill', this.fillStyle]) },
+    stroke() { out.push(['stroke', this.strokeStyle]) },
+    moveTo(x, y) { out.push(['m', x + T[0], y + T[1]]) }, lineTo(x, y) { out.push(['l', x + T[0], y + T[1]]) },
+    fillRect(x, y, w, h) { out.push(['r', x + T[0], y + T[1], w, h, this.fillStyle]) },
+    arc(x, y, r) { out.push(['a', x + T[0], y + T[1], r]) }, ellipse(x, y, a, b) { out.push(['e', x + T[0], y + T[1], a, b]) },
+    createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+    setLineDash() {}, rect(x, y, w, h) { out.push(['rc', x + T[0], y + T[1], w, h]) }, clip() {},
+  }
+  return { ctx, out, T }
+}
+// a painter's K (office-draw-paint.js Painted): its kits made once, counted
+function fakeK(ctx, ox, oy, made) {
+  const { kit } = loadWeb('decor-kit'), { PantryItems } = loadWeb('pantry-items')
+  let k = null, pk = null
+  return {
+    ctx, ox, oy,
+    get kit() { return k || (made.n++, (k = kit(ctx, ox, oy))) },
+    get pantryKit() { return pk || (made.n++, (pk = PantryItems.kit(ctx, ox, oy))) },
+  }
+}
+
+test('F2: bookshelf.one and island-bar draw through their K\'s own kit, moved by a translate, the same pixels', () => {
+  const { kit } = loadWeb('decor-kit'), { PantryItems } = loadWeb('pantry-items'), { OfficeDecor } = loadWeb('office-decor')
+  const ox = 100, oy = 80, inst = { id: '', x: 0, y: 0, flip: false, nudge: [0, 0] }, st = { df: 1 }
+  // what each drew before (a kit of its own at the moved origin)
+  const want = {
+    'bookshelf.one': () => { const r = recorder(); OfficeDecor.F.bookshelf(kit(r.ctx, ox - 2, oy - 1), 0); return r.out },
+    'island-bar': () => {
+      const r = recorder(), it = PantryItems.I.island, k = PantryItems.kit(r.ctx, ox + 4, oy + 2)
+      k.shadow(0, 0, it.size[0], it.size[1], 0.22)
+      it.draw(k, 0, { night: false, use: 0, c: 0 })
+      return r.out
+    },
+  }
+  for (const id of ['bookshelf.one', 'island-bar']) {
+    const r = recorder(), made = { n: 0 }, K = fakeK(r.ctx, ox, oy, made)
+    for (let i = 0; i < 3; i++) {
+      r.out.length = 0
+      ItemPaint.get(id)(K, inst, 0, st)
+      assert.deepEqual(r.T, [0, 0], id + ': the translate undone')
+    }
+    assert.equal(made.n, 1, id + ': one kit, made by K once, not one a draw')
+    assert.deepEqual(r.out, want[id](), id + ': the same points as before')
+  }
+})

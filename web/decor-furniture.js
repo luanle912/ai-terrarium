@@ -1,7 +1,7 @@
 // Office furniture registered into F: desks and chairs, bookshelves, coffee corner, fridge, cooler, vending machine,
 // tables, glass partitions and plants.
 import { SCREEN } from './office-decor.js';
-import { F, kit, shade, text3, wallPen } from './decor-kit.js';
+import { F, shade, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
 // The desk's wood and the chair's fabric by the desk's colour axes (catalog-office.js desk colors; the item's c): each
 // axis's first is today's. A wood: its top, its shade (legs, the near face), the far face and the grain lines; a
@@ -519,8 +519,16 @@ const KIT = {
 for (const [id, key] of Object.entries(KIT)) ItemPaint.register(id, (K, inst, t) => F[key](K.kit, t));
 // The one-cell bookshelf (GĐ5 FW5 R4): the kit's bookshelf, 1.2 tiles along x, an eighth of a cell back along x (2 px
 // left, 1 up: whole px) so it overhangs its cell by at most 2 px at either end; the old two-cell one's art straddled
-// its cells. Flipped, its mirror image round the anchor's column (ItemPaint.mirror) lies on the same cell.
+// its cells. Flipped, its mirror image round the anchor's column (ItemPaint.mirror) lies on the same cell. Drawn with
+// its painter's own kit (made once, K.kit) under a whole-px translate, undone after: no kit a frame (fix round 1, F2;
+// the kit rounds its points, so whole px move them exactly as a kit at the moved origin did).
 const SHELF_BACK = [-2, -1];
-ItemPaint.register('bookshelf.one', (K, inst, t) =>
-  F.bookshelf(kit(K.ctx, K.ox + SHELF_BACK[0], K.oy + SHELF_BACK[1]), t),
-);
+ItemPaint.register('bookshelf.one', (K, inst, t) => {
+  const ctx = K.ctx;
+  ctx.translate(SHELF_BACK[0], SHELF_BACK[1]);
+  try {
+    F.bookshelf(K.kit, t);
+  } finally {
+    ctx.translate(-SHELF_BACK[0], -SHELF_BACK[1]);
+  }
+});
