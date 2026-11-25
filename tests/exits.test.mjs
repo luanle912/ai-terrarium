@@ -207,12 +207,12 @@ test('exitFor 10,000 times allocates nothing, by a door and by the dock', async 
     const r = await run({ kase: 'alloc', doc, dock })
     assert.equal(r.calls, 10000)
     assert.ok(r.doors.every(d => (dock ? d < 0 : d >= 0)), `${doc}: ${r.doors}`)
-    // nothing a call: every object counted, a boxed number too, three rounds make no more than one, give or take the
-    // few the engine makes as it compiles (some hundreds of numbers boxed in the first round, a few thousand under a
-    // loaded suite, a dozen here and there), and neither comes near 10,000 a round (a planted { i, e } in exitFor
-    // gives 10,007 and 30,017)
+    // nothing a call: every object counted, a boxed number too, each site's least over three profiles of one round
+    // and two of three (what the engine makes as a profile starts or as it compiles again, some hundreds of numbers
+    // boxed at times, lands in some, not all: fix round 1, review L1): under 100 either way, three no more than one
+    // (a planted { i, e } in exitFor gives 10,007 and 30,017 in every one)
     for (const [round, sites] of [['one', r.one], ['three', r.three]])
-      for (const [k, n] of Object.entries(sites)) assert.ok(n < 5000, `${doc}, ${round}: ${k} ${n}`)
+      for (const [k, n] of Object.entries(sites)) assert.ok(n < 100, `${doc}, ${round}: ${k} ${n}`)
     for (const k of new Set([...Object.keys(r.one), ...Object.keys(r.three)]))
       assert.ok((r.three[k] || 0) - (r.one[k] || 0) <= 50, `${doc}: three rounds less one, ${k}`)
   }

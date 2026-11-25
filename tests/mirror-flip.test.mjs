@@ -359,15 +359,19 @@ test('120 frames (after 1500) with 20 flipped pieces: no new allocation site', a
     'office-draw-items|item-paint|office-draw-people|island-life-water|island-season-life)\\.js$'
   const FRAMES = 120, at = '2026-07-20T21:00:00'
   const [a, b] = await Promise.all([D, F].map(doc => drawAlloc({ doc, at, agents: 16, cam: { z: 1, tx: 0, ty: 0 },
-    frames: FRAMES, stage: PAGE, files })))
-  assert.deepEqual(addedOrGrown(a, b, FRAMES), [], 'sites the flips added or grew')
+    frames: FRAMES, stage: PAGE, files, chunk: CHUNK })))
+  assert.deepEqual(addedOrGrown(a, b), [], 'sites the flips added or grew')
 })
-// What the flipped frames allocate that the unflipped do not, a frame after frame's worth (FRAMES / 4) or more: a site
-// they alone have, or one both have that makes that many more objects with the flips (GĐ5 Task 14: a site both have
-// was not compared before)
-function addedOrGrown(a, b, FRAMES) {
-  const was = new Map(a.sites), out = []
-  for (const [k, n] of b.sites) if (n - (was.get(k) || 0) >= FRAMES / 4) out.push([k, was.get(k) || 0, n])
+// What the flipped frames allocate that the unflipped do not, frame after frame: a site whose least over the three
+// profiles of 40 frames (each run's) is an object every other frame or more above the unflipped's least (GĐ5 Task
+// 14: a site both have was not compared before; fix round 1, review L2: what the engine makes as a profile starts or
+// as it compiles again lands in some profiles, not all, and the two runs' workers compile apart)
+const CHUNK = 40
+function addedOrGrown(a, b) {
+  const least = r => new Map(r.byChunk.map(([k, n]) => [k, Math.min(...n)])),
+    was = least(a),
+    out = []
+  for (const [k, n] of least(b)) if (n - (was.get(k) || 0) >= CHUNK / 2) out.push([k, was.get(k) || 0, n])
   return out
 }
 
@@ -383,8 +387,8 @@ test("120 frames of town('l'), every desk flipped, from images: no new allocatio
   const files = '/web/(office-draw-walk|office-decor|desk-sprite|desk-at|draw-sprite|item-paint|office-draw-people)\\.js$'
   const FRAMES = 120, at = '2026-07-20T12:00:00'
   const [a, b] = await Promise.all([D, F].map(doc => drawAlloc({ doc, at, agents: 16, cam: { z: 1, tx: 0, ty: 0 },
-    frames: FRAMES, stage: PAGE, files, sprites: true })))
-  assert.deepEqual(addedOrGrown(a, b, FRAMES), [], 'sites the flips added or grew')
+    frames: FRAMES, stage: PAGE, files, sprites: true, chunk: CHUNK })))
+  assert.deepEqual(addedOrGrown(a, b), [], 'sites the flips added or grew')
 })
 
 // ---- picking ----

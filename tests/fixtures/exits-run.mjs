@@ -203,8 +203,15 @@ async function allocJob(o) {
     }
     return sites
   }
-  out.one = await profiled(1)
-  out.three = await profiled(3)
+  // (each the least of a few profiles, site by site: what the engine makes as a profile starts, or as it compiles
+  // again, lands in some, never in all; a call's own object in every one, 10,000 a round)
+  const least = list => {
+    const out = {}
+    for (const k of new Set(list.flatMap(Object.keys))) out[k] = Math.min(...list.map(s => s[k] || 0))
+    return out
+  }
+  out.one = least([await profiled(1), await profiled(1), await profiled(1)])
+  out.three = least([await profiled(3), await profiled(3)])
   s.disconnect()
   out.calls = 10000
   out.sink = sink

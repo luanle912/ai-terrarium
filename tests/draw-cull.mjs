@@ -303,8 +303,16 @@ const CULLED = /\/web\/(draw-cull|office-draw-walk|shell-paint|shell-paint-floor
 // mirror's)
 // (step: each frame is the page's whole frame, o.frame: the people, the dogs and the critters moved, then drawn, and
 // every 250 ms the simulation's tick, GĐ5 Task 14; warm: how many frames before the sampled ones; every: the
-// profiler's sampling interval in bytes, 1 every object, more a sample of them, so that many frames take less time)
-async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, files, step, warm = 1500, every = 1 }) {
+// profiler's sampling interval in bytes, 1 every object, more a sample of them, so that many frames take less time;
+// chunk: how many frames each profile runs over (120: the most one string holds); byChunk then each site's objects in
+// each profile, in order: one frame after frame makes as many in every one, the engine (its code thrown away as a
+// profile starts and compiled again, a person in a new shape) a few in some, so a profile a frame counts the engine
+// at every frame; mix: before the warm frames, one
+// person asleep at their desk, one idle off to a spot, one with a sub-agent by them, all three kept so, and 5 frames
+// before the sampled ones and every 60 after someone leaves; then mixIn how many profiles ended with each: GĐ5 Task
+// 14 fix round 1)
+async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, files, step, warm = 1500, every = 1,
+  chunk = 120, mix = false }) {
   const MINE = files ? new RegExp(files) : CULLED
   v8.setFlagsFromString('--no-turbo-inlining')
   v8.setFlagsFromString('--no-maglev-inlining')
@@ -326,14 +334,35 @@ async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, file
   let t = 1,
     views = 0,
     ts = opts.steps * 50
+  let n = 0,
+    gone = 3
   const one = () => {
+    // (mix: someone leaves 5 frames before the sampled ones, and every 60 frames after: one on the way out in each)
+    if (mix && n >= warm - 5 && (n - (warm - 5)) % 60 === 0 && A[gone]) o.leave(A[gone++])
+    n++
     clock.tick(50)
     if (!step) return void o.draw((t += 0.05))
     o.frame((ts += 50))
     if (ts % 250 === 0) o.simTick()
   }
+  const A = o.agents.filter(a => !a.parent && a.desk >= 0),
+    hold = a => Object.assign(a, { until: Infinity })
+  if (mix) {
+    Object.assign(hold(A[0]), { status: 'idle', sleeping: true })
+    Object.assign(hold(A[1]), { status: 'idle' })
+    o.spawnSub(hold(A[2]))
+    hold(o.agents[o.agents.length - 1]).jobs = Infinity
+  }
   // (warm: the bakes, the plans, the images and every state of the kept lists made once)
   for (let i = 0; i < warm; i++) one()
+  const mixIn = { leaving: 0, sub: 0, sleeping: 0, atSpot: 0 }
+  const tally = () => {
+    const L = o.agents
+    if (L.some(a => a.leaving && !a.gone)) mixIn.leaving++
+    if (L.some(a => a.parent && !a.subDesk && !a.leaving)) mixIn.sub++
+    if (L.some(a => a.sleeping)) mixIn.sleeping++
+    if (L.some(a => a.actNow && !a.moving && !a.path.length)) mixIn.atSpot++
+  }
   // (the site is the frame that makes the object, or a built-in it calls straight: a culling module's own code; the
   // painters it calls, the decor kit's points among them, are the art's, not the culling's)
   const where = new Map()
@@ -348,31 +377,38 @@ async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, file
           (parent.lineNumber + 1))
     for (const c of n.children) walk(c, f)
   }
-  const sites = new Map()
+  const sites = new Map(),
+    byChunk = new Map(),
+    chunks = Math.ceil(frames / chunk)
   const s = new Session()
   s.connect()
   await s.post('HeapProfiler.enable')
   // (sampled 120 frames at a time: the profile of every allocation over more is past what one string can hold)
-  for (let done = 0; done < frames; done += 120) {
+  for (let done = 0, c = 0; done < frames; done += chunk, c++) {
     await s.post('HeapProfiler.startSampling', {
       samplingInterval: every,
       includeObjectsCollectedByMajorGC: true,
       includeObjectsCollectedByMinorGC: true,
     })
-    for (let i = done; i < Math.min(frames, done + 120); i++) {
+    for (let i = done; i < Math.min(frames, done + chunk); i++) {
       one()
       if (o.cullView) views++
     }
     const { profile } = await s.post('HeapProfiler.stopSampling')
+    if (mix) tally()
     where.clear()
     walk(profile.head, null)
     for (const { size, nodeId } of profile.samples) {
       const k = where.get(nodeId)
-      if (k && size > 16) sites.set(k, (sites.get(k) || 0) + 1)
+      if (!k || size <= 16) continue
+      sites.set(k, (sites.get(k) || 0) + 1)
+      if (!byChunk.has(k)) byChunk.set(k, new Array(chunks).fill(0))
+      byChunk.get(k)[c]++
     }
   }
   s.disconnect()
-  return { frames, views, nodes: o.walkState.draw.nodes.length, ...nodesOf(o), sites: [...sites] }
+  return { frames, views, nodes: o.walkState.draw.nodes.length, ...nodesOf(o), sites: [...sites],
+    byChunk: [...byChunk], mixIn }
 }
 const LH0 = () => loadWeb('office-scene').LH
 
