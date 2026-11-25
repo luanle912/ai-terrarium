@@ -637,6 +637,14 @@ PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14
   nháp bằng đúng nền Build đã mở (kể cả phần thêm của sự kiện và người tuyết) là không có nháp, tải lại không mở lại
   Build; món đang ẩn ngoài mùa vẫn giữ ô của nó (sàn, đường lát hoặc món khác đè lên bị từ chối, luật `fit.hidden`
   "Ô của một món đang ẩn chờ mùa" ở 7 bảng).
+- **R7 (PO 2026-11-25) — nâng sàn tìm được ("hiện tại vẫn chưa biết cách nâng sàn"):** công cụ Sàn có hàng **Độ cao**
+  (Tự động · Phẳng · Nâng, `data-floor-level`) dưới Kiểu và Màu: đặt `brush.floor.lv` null / 0 / 1 (Tự động là mặc
+  định, hàng ẩn khi Xoá/Cỏ đang bật). Nét kéo đã nhận `lv` rõ ràng từ trước (`LayoutOps.paintFloor` ghi đúng mức đó),
+  nên chip chỉ đặt cọ: trên bãi cỏ trống Nâng cho toà nâng, Phẳng cho toà phẳng, Tự động như cũ. Kéo Nâng cạnh toà
+  phẳng (hay ngược lại) ra toà hai mức: luật có sẵn `building.levels` ("Sàn của một toà phải cùng một độ cao") báo ở
+  thanh trạng thái, không thêm luật mới. Ô "Nền nâng" của bảng Toà giữ nguyên; lời gợi ý của công cụ Sàn
+  (`build.building.hint`) nói thêm "Bấm vào sàn để ghim toà, rồi bật Nền nâng". Chữ ở 7 bảng: `build.floor.level`,
+  `.auto` / `.flat` / `.raised` và mô tả (`.tip`) của từng chip. Test `tests/floor-level.test.mjs`.
 - **PO quyết sau (không chặn):** người đứng dồn quanh bến trên
   đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
 

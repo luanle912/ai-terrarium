@@ -126,8 +126,10 @@ work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
 
 The office itself is built the same way, from the panel on the right:
 
-- **Floor** (F): drag a box to lay floor in one of six styles and its colour, on the ground or raised a step. A raised
-  floor needs **stairs**, which go down from its south or east edge. Floor stays a cell back from the water.
+- **Floor** (F): drag a box to lay floor in one of six styles and its colour, on the ground or raised a step: pick
+  **Auto**, **Flat** or **Raised** under Height (Auto follows the building the stroke touches), or click a floor and
+  tick Raised floor to raise a whole building. A raised floor needs **stairs**, which go down from its south or
+  east edge. Floor stays a cell back from the water.
 - **Wall** (T): drag along the cell edges for a full wall, a low wall or a planter, in white, brick, wood or glass.
   Doors go into full walls; windows, the clock, the usage board and the shelves hang on them. A building can be any
   shape (an L, a U) and there can be several, each with its own doors; a room shut in with no door is flagged.
