@@ -123,6 +123,22 @@ const CASES = {
       return i >= 0 ? B.shell.bld[i] : -1
     })
   },
+  // FW3 review 12: a leaver's second leg with no way (its spot on the door's own building, which that leg keeps off):
+  // viaPath walks straight there (its fallback), not the first leg alone to the door
+  viaEmpty(o) {
+    const B = SL().built(), g = B.grid, d = B.shell.doors[0], { bfs } = loadWeb('office-util')
+    // (the floor cell of the door's building furthest, in steps, from its inner cell)
+    let tile = null, far = 0
+    for (let i = 0; i < g.w * g.h; i++) {
+      if (B.shell.bld[i] !== d.bld) continue
+      const c = [g.x0 + (i % g.w), g.y0 + Math.floor(i / g.w)], way = bfs(d.inner, c)
+      if (way.length > far) (far = way.length), (tile = c)
+    }
+    out.tile = tile
+    out.first = bfs(d.inner, d.outer)
+    out.direct = bfs(d.inner, tile)
+    out.path = o.viaPath(d.inner, { tile, via: { tile: d.outer, door: 0 } })
+  },
   // an island of the world view keeps the door they came in by (GĐ5 Q7)
   hub() {
     const { IslandScene } = loadWeb('island-scene')
@@ -136,10 +152,20 @@ const CASES = {
 
 async function allocJob(o) {
   prep(o)
-  const people = ['p1', 'p2', 'p3'].map(dk => seated(o, dk))
-  const lawn = busy(o.addAgent({ deptKey: 'p1' }))
-  Object.assign(lawn, { x: 20.5, y: 11.5 })
-  people.push(lawn)
+  // (on an island with no door, opts.dock: four by the landing, one of them off the grid, each leaving by the dock,
+  // exitFor's e < 0 way)
+  const people = opts.dock
+    ? [[0.5, 0.5], [1.5, -0.5], [-0.5, 1.5], [-60.5, -60.5]].map(([dx, dy]) => {
+      const a = busy(o.addAgent({ deptKey: 'p1' })), l = SL().built().landing
+      return Object.assign(a, { x: l[0] + dx, y: l[1] + dy })
+    })
+    : ['p1', 'p2', 'p3'].map(dk => seated(o, dk))
+  if (!opts.dock) {
+    const lawn = busy(o.addAgent({ deptKey: 'p1' }))
+    Object.assign(lawn, { x: 20.5, y: 11.5 })
+    people.push(lawn)
+  }
+  out.doors = people.map(a => o.exitFor(a).door)
   let sink = 0
   const calls = () => {
     for (let i = 0; i < 2500; i++) for (let k = 0; k < 4; k++) sink += o.exitFor(people[k]).door
@@ -171,7 +197,9 @@ async function allocJob(o) {
     const sites = {}
     for (const { size, nodeId } of profile.samples) {
       const k = where.get(nodeId)
-      if (k && size > 16) sites[k] = (sites[k] || 0) + 1
+      // (every object, a number the engine boxes too: the three rounds against the one tell a call's from the
+      // engine's own)
+      if (k && size > 0) sites[k] = (sites[k] || 0) + 1
     }
     return sites
   }

@@ -127,8 +127,9 @@ mixin(
     }
     exitFor(a) {
       if (this.hubIsland) return this.entryFor(a);
+      // (the cell's corner, as startIx floors it: whole numbers passed, none boxed a call, GĐ5 Task 14)
       const V = view(),
-        i = V.nav.startIx(a.x, a.y),
+        i = V.nav.startIx(Math.floor(a.x), Math.floor(a.y)),
         e = i >= 0 ? V.exits[i] : -1;
       if (e < 0) return V.dock;
       return V.ways[2 * e + (V.bld[i] === V.doorBld[e] ? 0 : 1)];

@@ -200,11 +200,38 @@ test('the hub keeps the door they came in by (Q7): exitFor is entryFor', async (
   assert.equal(r.exitAt.door, undefined)
 })
 
-test('exitFor 10,000 times allocates nothing', async () => {
-  const r = await run({ kase: 'alloc', doc: 'town-m' })
-  assert.equal(r.calls, 10000)
-  // nothing a call: one round or three, only the few (under 50) the engine makes as a profile starts, never 10,000 a
-  // round (a planted { i, e } in exitFor gives 10,007 and 30,017)
-  for (const [round, sites] of [['one', r.one], ['three', r.three]])
-    for (const [k, n] of Object.entries(sites)) assert.ok(n < 50, `${round}: ${k} ${n}`)
+test('exitFor 10,000 times allocates nothing, by a door and by the dock', async () => {
+  // (town('m'): three at their desks and one on the lawn, each by a door; blank('s'), no door: four by the landing,
+  // one off the grid, each by the dock, exitFor's e < 0 way, GĐ5 Task 14)
+  for (const [doc, dock] of [['town-m', false], ['blank-s', true]]) {
+    const r = await run({ kase: 'alloc', doc, dock })
+    assert.equal(r.calls, 10000)
+    assert.ok(r.doors.every(d => (dock ? d < 0 : d >= 0)), `${doc}: ${r.doors}`)
+    // nothing a call: every object counted, a boxed number too, three rounds make no more than one, give or take the
+    // few the engine makes as it compiles (a few hundred numbers boxed in the first round, a dozen here and there),
+    // and neither comes near 10,000 a round (a planted { i, e } in exitFor gives 10,007 and 30,017)
+    for (const [round, sites] of [['one', r.one], ['three', r.three]])
+      for (const [k, n] of Object.entries(sites)) assert.ok(n < 2000, `${doc}, ${round}: ${k} ${n}`)
+    for (const k of new Set([...Object.keys(r.one), ...Object.keys(r.three)]))
+      assert.ok((r.three[k] || 0) - (r.one[k] || 0) <= 50, `${doc}: three rounds less one, ${k}`)
+  }
+})
+
+// startIx is start's cell as an index (-1 off the grid), on any point: on the grid and off it, on cells nobody stands
+// on (water, walls' insides, rock) and between cells
+test('grid.startIx is grid.start\'s cell, off the grid and on cells nobody walks too', () => {
+  for (const [name, doc] of [['default', LayoutDefault.make()], ['town m', town('m')], ['blank s', LayoutDefault.blank('s')],
+    ['terrain l', terrain('l')]]) {
+    const { grid } = build(doc)
+    let off = 0, still = 0
+    for (let y = grid.y0 - 4; y < grid.y0 + grid.h + 4; y++)
+      for (let x = grid.x0 - 4; x < grid.x0 + grid.w + 4; x++)
+        for (const [fx, fy] of [[0.5, 0.5], [0.01, 0.99], [0.99, 0.2]]) {
+          const s = grid.start(x + fx, y + fy), i = grid.idx(s[0], s[1])
+          assert.equal(grid.startIx(x + fx, y + fy), i, `${name}: [${x + fx}, ${y + fy}]`)
+          if (grid.idx(x, y) < 0) off++
+          else if (grid.startIx(x + 0.5, y + 0.5) !== grid.idx(x, y)) still++
+        }
+    assert.ok(off > 0 && still > 0, `${name}: off the grid ${off}, on a cell nobody stands on ${still}`)
+  }
 })
