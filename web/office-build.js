@@ -6,7 +6,8 @@
 //   enterBuild({ take })  not as the wallpaper, in the world (hub) or with no layout sync; GET /api/layout: a draft of
 //                     another tab whose lock is fresh (the server's draft.fresh, else under LOCK_MS) asks first
 //                     (buildAsk 'take'; take: yes, the lock is taken); else the draft (this tab's, or one whose lock
-//                     ran out) is opened again over its base revision, or the document shown is. The draft is saved at once (the lock: a second tab is told).
+//                     ran out) is opened again over its base revision, or the document shown is. The draft is saved
+//                     at once (the lock: a second tab is told).
 //                     The island before the last Done (GET /api/layout/prev) is asked once then (buildPrev).
 //   leaveBuild('done' | 'cancel')
 //                     done: LayoutSync.save; ok: the document adopted, the people settled on it (the scene they were
