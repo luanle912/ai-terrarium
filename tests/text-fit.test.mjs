@@ -57,6 +57,17 @@ const { Catalog } = loadWeb('catalog')
 for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']) loadWeb('catalog-' + f)
 const { CatalogNames } = loadWeb('catalog-names')
 
+// Names given verbatim by the PO that take the cell's two lines (web/edit-inventory.js: two lines at most), broken at
+// a space into lines of 12 columns or fewer, each with why.
+const TWO_LINES = { 'es catalog.event.snowman': 'R6 (PO 2026-11-25), verbatim: "Muñeco de" / "nieve"' }
+const twoLines = v => {
+  const lines = []
+  for (const w of v.split(' '))
+    if (lines.length && cols(lines[lines.length - 1] + ' ' + w) <= 12) lines[lines.length - 1] += ' ' + w
+    else lines.push(w)
+  return lines.length <= 2 && lines.every(l => cols(l) <= 12)
+}
+
 test('every placeable item has a name in all seven languages that fits a 72 px inventory cell', () => {
   const placeable = Catalog.all().filter(Catalog.placeable)
   assert.ok(placeable.length > 60)
@@ -66,7 +77,8 @@ test('every placeable item has a name in all seven languages that fits a 72 px i
     for (const lang of LANGS) {
       const v = STRINGS[lang][d.name]
       if (!v) bad.push(`${lang} ${d.name} missing`)
-      else if (cols(v) > 12) bad.push(`${lang} ${d.name} ${cols(v)}: ${v}`)
+      else if (cols(v) > 12 && !(TWO_LINES[lang + ' ' + d.name] && twoLines(v)))
+        bad.push(`${lang} ${d.name} ${cols(v)}: ${v}`)
     }
   }
   assert.deepEqual(bad, [])

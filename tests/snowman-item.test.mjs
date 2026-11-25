@@ -1,0 +1,203 @@
+// R6 (PO 2026-11-25): winter's snowmen are an item the user places ("người tuyết", event.snowman), not ones the game
+// lays round the island by itself. The item shows, can be placed and is listed in the Event tab while the island's
+// shown season is winter or an event is on (its `when`: SceneLayout.occasions carries the season into the build's
+// events); at other times it stays in the document, hidden and not drawn, as the big tree outside Christmas. A user's
+// own island has no automatic snowmen any more (the island, the sky and hub views, the bake); the untouched default
+// keeps today's.
+import './page-env.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { loadWeb } from './web.mjs'
+
+globalThis.React ??= { createElement: () => null, Component: class {} }
+
+const S = loadWeb('office-scene')
+const { Catalog } = loadWeb('catalog')
+const { ItemPaint } = loadWeb('item-paint')
+const { LayoutDefault } = loadWeb('layout-default')
+const { LayoutBuild } = loadWeb('layout-build')
+const { LayoutRules } = loadWeb('layout-rules')
+const { LayoutOps } = loadWeb('layout-ops')
+const { SceneLayout } = loadWeb('scene-layout')
+const { EditInventory } = loadWeb('edit-inventory')
+const { SeasonIsland } = loadWeb('season-island')
+const { SeasonLogic } = loadWeb('season-logic')
+const { SkyRender } = loadWeb('sky-render')
+const { IslandScenery } = loadWeb('island-scenery')
+const { ClaudeOffice } = loadWeb('office')
+const { I18n } = loadWeb('i18n')
+const Sky = loadWeb('sky-island')
+loadWeb('office-draw')
+
+const ID = 'event.snowman'
+const K = (x, y) => x + ',' + y
+const codes = list => list.map(q => q.code)
+const rejects = list => list.filter(q => q.cls === 'reject').map(q => q.code)
+// the user's own copy of today's island (its lake, floors and trails) and a blank one
+const mine = () => structuredClone(LayoutDefault.make())
+const build = (doc, events, own = true) => LayoutBuild.build(doc, { events, own })
+// the first lawn cell the rules take a snowman on, scanning from (x0, y0)
+function lawnCell(doc, x0 = -10, y0 = 14) {
+  const b = build(doc, ['winter'])
+  for (let y = y0; y < y0 + 30; y++)
+    for (let x = x0; x < x0 + 40; x++) if (!LayoutRules.fits(b, { d: ID, x, y }).length) return [x, y]
+  throw new Error('no lawn for a snowman')
+}
+const withSnowman = (doc, [x, y], c) => LayoutOps.addItem(doc, { d: ID, x, y, ...(c ? { c } : {}) })
+// today's three on the default (SeasonIsland.snowmanTiles before R6): [x, y, look]
+const TODAY = [[39, 16, 2], [1, 16, 0], [8, 16, 1]]
+const cellsOfCard = (gs, d) => gs.flatMap(g => g.items.map(c => ({ ...c, g: g.id }))).find(c => c.def.id === d)
+
+test('the definition: one cell on the lawn, movable, solid, three looks, max 6, in the event group', () => {
+  const d = Catalog.get(ID)
+  assert.ok(d, 'registered')
+  assert.deepEqual([d.size, d.mask, d.ground, d.layer, d.block], [[1, 1], ['#'], 'grass', 'stand', 'mask'])
+  assert.equal(d.movable, true)
+  assert.equal(d.group, 'event')
+  assert.equal(d.event, null, 'no event of its own: not one a document, and the game never places it')
+  assert.deepEqual(d.when, ['christmas', 'winter'])
+  assert.equal(d.max, 6)
+  assert.equal(d.colors.length, 1)
+  assert.equal(d.colors[0].length, 3, 'three looks to pick from')
+  assert.equal(d.asset, 'outdoor.snowman')
+  assert.ok(ItemPaint.get(ID), 'its painter')
+  assert.deepEqual(Catalog.problems(), [])
+  for (const size of ['xs', 's', 'm', 'l']) assert.ok(Catalog.maxOf(d, size) >= 1, size)
+})
+
+test('Catalog.shownIn: always without `when`; with it, while one of its events or seasons is on', () => {
+  const d = Catalog.get(ID)
+  assert.equal(Catalog.shownIn(d, []), false)
+  assert.equal(Catalog.shownIn(d, ['winter']), true)
+  assert.equal(Catalog.shownIn(d, new Set(['christmas'])), true)
+  assert.equal(Catalog.shownIn(Catalog.get('event.big-tree'), ['winter']), false)
+  assert.equal(Catalog.shownIn(Catalog.get('event.big-tree'), ['christmas']), true)
+  assert.equal(Catalog.shownIn(Catalog.get('bush'), []), true)
+})
+
+test('SceneLayout.occasions: the event on, and the season shown when a definition asks for it', () => {
+  assert.deepEqual(SceneLayout.occasions(null, 'winter'), ['winter'])
+  assert.deepEqual(SceneLayout.occasions('christmas', 'winter'), ['christmas', 'winter'])
+  assert.deepEqual(SceneLayout.occasions('christmas', 'summer'), ['christmas'])
+  assert.deepEqual(SceneLayout.occasions(null, 'summer'), [])
+  assert.deepEqual(SceneLayout.occasions(null, 'spring'), [])
+})
+
+test('the inventory: listed in winter, and during Christmas in another season; not in summer', () => {
+  const doc = mine()
+  const winter = cellsOfCard(EditInventory.groups({ doc, events: ['winter'] }), ID)
+  assert.equal(winter.g, 'event')
+  assert.equal(winter.why, null)
+  const xmas = cellsOfCard(EditInventory.groups({ doc, events: ['christmas'] }), ID)
+  assert.equal(xmas.why, null)
+  const summer = EditInventory.groups({ doc, events: [] })
+  assert.ok(!summer.some(g => g.id === 'event'), 'no Event tab in summer for an island with no event piece')
+  // an island holding one: the tab shows, the snowman greyed with why
+  const held = withSnowman(doc, lawnCell(doc)).doc
+  const c = cellsOfCard(EditInventory.groups({ doc: held, events: [] }), ID)
+  assert.equal(c.why.code, 'when.hidden')
+  I18n.setLang('en', { persist: false })
+  const { EditText } = loadWeb('edit-text')
+  assert.equal(EditText.issue(c.why), 'Only in winter or during an event')
+  // a season is no event: no "new for the event" badge on the user's own island in winter alone
+  SceneLayout.use(mine(), true)
+  try {
+    assert.equal(EditInventory.eventNew(['winter']), false)
+    assert.equal(EditInventory.eventNew(['christmas', 'winter']), true)
+  } finally {
+    SceneLayout.use(LayoutDefault.make())
+  }
+})
+
+test('placed in winter: built, blocking its cell, drawn; summer: kept in the document, not built, not drawn', () => {
+  const doc0 = mine(), at = lawnCell(doc0)
+  const before = build(doc0, ['winter'])
+  assert.ok(before.legacy.LAWN_WALK.has(K(...at)), 'the lawn cell is walked before')
+  const { doc, id } = withSnowman(doc0, at, [2])
+  const w = build(doc, ['winter'])
+  const p = w.items.find(q => q.it.id === id)
+  assert.ok(p, 'built in winter')
+  assert.deepEqual(p.it.c, [2])
+  assert.ok(!w.legacy.LAWN_WALK.has(K(...at)), 'nobody walks through it')
+  assert.ok(w.draw.nodes.some(n => n.ref && n.ref.it && n.ref.it.id === id), 'in the draw order')
+  // its painter draws its look: the scarf of look 2 (green)
+  const fills = []
+  const ctx = new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : undefined),
+    set: (o, k, v) => ((o[k] = v), k === 'fillStyle' && fills.push(v), true),
+  })
+  const K0 = { ctx, ox: 0, oy: 0, PG: (x, y, z = 0) => [(x - y) * 16, (x + y) * 8 - z], C: c => c }
+  ItemPaint.get(ID)(K0, { id: ID, x: at[0], y: at[1], c: [2], nudge: [0, 0] }, 0, {})
+  assert.ok(fills.includes('#46a758'), 'the green scarf')
+  // with the Christmas event alone it stands too
+  assert.ok(build(doc, ['christmas']).items.some(q => q.it.id === id))
+  const s = build(doc, [])
+  assert.ok(!s.items.some(q => q.it.id === id), 'not built in summer')
+  assert.deepEqual(s.hidden.map(h => h.id), [id], 'kept, hidden')
+  assert.ok(doc.items.some(it => it.id === id), 'still in the document')
+  assert.ok(!s.draw.nodes.some(n => n.ref && n.ref.it && n.ref.it.id === id), 'not drawn')
+  assert.ok(s.legacy.LAWN_WALK.has(K(...at)), 'its cell walked over while hidden')
+  assert.ok(codes(LayoutRules.check(doc, s, {})).includes('warn.eventHidden'))
+})
+
+test('placement: refused on water, a floor, a trail and another item; taken on open lawn', () => {
+  const doc = mine(), b = build(doc, ['winter'])
+  const lake = [...IslandScenery.of(b.island).lakes[0].cells][0].split(',').map(Number)
+  assert.ok(rejects(LayoutRules.fits(b, { d: ID, x: lake[0], y: lake[1] })).length > 0, 'water')
+  const f = b.legacy.shell.floors[0]
+  assert.deepEqual(rejects(LayoutRules.fits(b, { d: ID, x: f.x, y: f.y })), ['fit.ground'], 'a floor')
+  const path = [...b.island.paths.cells].map(k => k.split(',').map(Number))
+    .find(([x, y]) => !rejects(LayoutRules.fits(b, { d: 'bush', x, y })).length)
+  assert.ok(path, 'a trail cell a bush may stand on')
+  assert.deepEqual(rejects(LayoutRules.fits(b, { d: ID, x: path[0], y: path[1] })), ['fit.ground'], 'a path')
+  const bush = doc.items.find(it => it.d === 'bush')
+  assert.ok(rejects(LayoutRules.fits(b, { d: ID, x: bush.x, y: bush.y })).includes('fit.overlap'), 'another item')
+  const [x, y] = lawnCell(doc)
+  assert.deepEqual(LayoutRules.fits(b, { d: ID, x, y }), [], 'open lawn')
+})
+
+test('placement: refused on a run of path tiles', () => {
+  const blank = LayoutDefault.blank('m'), [x, y] = lawnCell(blank, 4, 4)
+  const doc = { ...blank, paths: [{ id: 'p9', k: 'tiles', y, x, n: 2, st: 'stone' }], nextId: blank.nextId + 1 }
+  const b = build(doc, ['winter'])
+  assert.deepEqual(rejects(LayoutRules.fits(b, { d: ID, x, y })), ['fit.ground'])
+  assert.deepEqual(LayoutRules.fits(b, { d: ID, x, y: y + 1 }).filter(q => q.code === 'fit.ground'), [])
+})
+
+// The env a bake of the scene in `season` is handed (ClaudeOffice rebakeIsland's light), the renderers stubbed.
+function bakeEnv(built, season = 'winter') {
+  S.adopt(built.legacy)
+  let env = null
+  const ri = SkyRender.renderIsland, rp = SkyRender.renderProps
+  SkyRender.renderIsland = (island, frame, k, e) => ((env = e), { width: 1, height: 1 })
+  SkyRender.renderProps = () => []
+  try {
+    ClaudeOffice.prototype.rebakeIsland.call({ islandCache: null }, built, S.currentScene(), 1, 10, 7, season,
+      SeasonLogic.look(season), null, null, { key: 'k', imgK: 'i', lookK: 'l' })
+  } finally {
+    SkyRender.renderIsland = ri
+    SkyRender.renderProps = rp
+  }
+  return env
+}
+
+test('a user\'s own island with no snowman item has no snowmen in winter: the island, the sky view, the bake', () => {
+  for (const doc of [mine(), LayoutDefault.blank('s'), LayoutDefault.blank('xs')]) {
+    const built = build(doc, ['winter'])
+    const env = bakeEnv(built)
+    assert.equal(env.block.own, true)
+    assert.deepEqual(Sky.snowmenOf(built.island, env.block), [], doc.size)
+    assert.ok(!built.items.some(p => p.def.id === ID))
+  }
+})
+
+test('the default island in winter keeps today\'s snowmen, on the same tiles', () => {
+  const built = build(LayoutDefault.make(), ['winter'], false)
+  const env = bakeEnv(built)
+  assert.equal(env.block.own, false)
+  const men = Sky.snowmenOf(built.island, env.block)
+  assert.deepEqual(men, SeasonIsland.snowmanTiles(built.island, 27, 14))
+  // today's three, pinned
+  assert.deepEqual(men.map(m => [m.x, m.y, m.look]), TODAY)
+  assert.ok(!LayoutDefault.make().items.some(it => it.d === ID), 'no snowman item in the default document')
+})

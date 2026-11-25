@@ -1,7 +1,8 @@
-// The seasons' still pieces on a user's own island (GĐ5 FW1, audit-default-leaks H3, M1; QA B1, B8): winter's
-// snowmen and spring's extra flowers keep off the scene's own floors and items, wherever they stand, not a box from the
-// island's origin (web/office-draw.js blockOf gave the first building's far corner as W x H from 0, 0); a flower bed
-// placed in winter shows, as buds under snow. The untouched default draws as before.
+// The seasons' still pieces on a user's own island (GĐ5 FW1, audit-default-leaks H3, M1; QA B1, B8): spring's extra
+// flowers keep off the scene's own floors and items, wherever they stand, not a box from the island's origin
+// (web/office-draw.js blockOf gave the first building's far corner as W x H from 0, 0); a flower bed placed in winter
+// shows, as buds under snow. Winter's snowmen: none laid by the game on the user's own island since R6 (the items
+// placed are its snowmen). The untouched default draws as before.
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -85,32 +86,15 @@ const near = (set, x, y, r = 1) => {
   return false
 }
 
-for (const [name, doc] of [['eye-check s', PO], ['town s', town('s')], ['town m', town('m')], ['town l', town('l')]])
-  test(`H3 ${name}: winter's snowmen stand off every floor and item, and not beside one`, () => {
-    const { env, island, built } = bakeEnv(doc)
-    const men = Sky.snowmenOf(island, env.block), floor = floorOf(built), items = itemCells(built)
-    assert.ok(men.length > 0, 'some snowmen')
-    for (const { x, y } of men) {
-      assert.ok(!near(floor, x, y), `${K(x, y)} on or by a floor`)
-      assert.ok(!near(items, x, y), `${K(x, y)} on or by an item`)
-    }
+// R6 (PO 2026-11-25): the snowmen of the user's own island are the items placed (event.snowman, tests/snowman-item);
+// the game lays none by itself, wherever its floors stand, on a blank island and round a flower bed alike
+for (const [name, doc] of [['eye-check s', PO], ['town s', town('s')], ['town m', town('m')], ['town l', town('l')],
+  ['blank s', LayoutDefault.blank('s')]])
+  test(`H3, R6 ${name}: no snowman laid by the game on the user's own island in winter`, () => {
+    const { env, island } = bakeEnv(doc)
+    assert.equal(env.block.own, true)
+    assert.deepEqual(Sky.snowmenOf(island, env.block), [])
   })
-
-test('H3 eye-check s: the snowmen gather by the floors, not by the box from the origin', () => {
-  const { env, island, built } = bakeEnv(PO)
-  const floor = [...floorOf(built)].map(k => k.split(',').map(Number))
-  const to = (x, y) => Math.min(...floor.map(([fx, fy]) => Math.hypot(fx - x, fy - y)))
-  // the two "by the office" ones (the first goes by the lake) stand within a few tiles of a floor
-  for (const { x, y } of Sky.snowmenOf(island, env.block).slice(1)) assert.ok(to(x, y) <= 6, `${K(x, y)} far off`)
-})
-
-test('H3 blank s: with no floor the snowmen stand by the landing, on the island', () => {
-  const { env, island, built } = bakeEnv(LayoutDefault.blank('s'))
-  const men = Sky.snowmenOf(island, env.block)
-  assert.ok(men.length > 0)
-  for (const { x, y } of men) assert.ok(island.cells.has(K(x, y)))
-  assert.deepEqual(env.block.home, built.landing)
-})
 
 test('H3 the default island: the snowmen are those of the block from the origin, as before', () => {
   const { env, island } = bakeEnv(null, 'winter', false)
@@ -177,16 +161,10 @@ test('B8 the bake draws the lawn flowers through drawLawnFlower, with the scene 
   assert.match(Sky.renderIsland.toString(), /drawLawnFlower\(ctx, P, C, d, look, own, depth, S\)/)
 })
 
-// FW1 review 5: a snowman never stands on (or beside) the user's flower bed, which winter shows as buds
-test('FW1 review 5: a flower bed laid where the snowmen stood: they stand elsewhere, off and away from it', () => {
-  const first = bakeEnv(PO)
-  const was = Sky.snowmenOf(first.island, first.env.block)
-  const cover = [...PO.cover]
-  for (const { x, y } of was) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cover.push({ x: x + a, y: y + b, k: 'flower' })
+// FW1 review 5 (a snowman beside the user's flower bed): none is laid on the user's own island since R6
+test('FW1 review 5, R6: a flower bed on the user\'s island, in winter: no snowman laid by it', () => {
+  const cover = [...PO.cover, { x: 16, y: 10, k: 'flower' }]
   const { env, island } = bakeEnv({ ...PO, cover })
-  const bed = new Set(island.decor.filter(d => d.kind === 'flower').map(d => K(d.x, d.y)))
-  assert.ok(bed.size > PO.cover.length)
-  const men = Sky.snowmenOf(island, env.block)
-  assert.ok(men.length > 0)
-  for (const { x, y } of men) assert.ok(!near(bed, x, y), `${K(x, y)} on or by the bed`)
+  assert.ok(island.decor.filter(d => d.kind === 'flower').length > PO.cover.length)
+  assert.deepEqual(Sky.snowmenOf(island, env.block), [])
 })

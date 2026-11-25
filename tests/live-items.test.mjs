@@ -103,7 +103,8 @@ function afterLoad() {
     if (!once) doc.items.push(it)
     placed.push(it)
   }
-  built = LayoutBuild.build(doc)
+  // (built in winter: the snowman stands only in winter or during an event, R6; no event's pieces join the default)
+  built = LayoutBuild.build(doc, { events: ['winter'] })
   S.adopt(built.legacy)
   // what the walk draws for each node, and each flat entry, is its item's
   const { ClaudeOffice } = loadWeb('office')

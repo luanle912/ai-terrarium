@@ -51,6 +51,7 @@ for (const id of ['scenery.lake.s', 'scenery.mountain.s'])
   NOT_PLACED_TODAY[id] = 'new in GĐ4b (Task 7, Q9): the small lake and mountain the user places'
 for (const id of ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar'])
   NOT_PLACED_TODAY[id] = 'new in GĐ5 FW5 (R4): the pieces the inventory offers whose art sits on their cells'
+NOT_PLACED_TODAY['event.snowman'] = 'new in GĐ5 R6: the snowman the user places; the default keeps the game\'s own'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>
@@ -255,7 +256,7 @@ test('a placement is a whole anchor cell and a nudge under one cell', () => {
 test('colour axes only on the palette-drawn items, today\'s colour first', () => {
   const src = f => readFileSync(new URL('../web/' + f, import.meta.url), 'utf8')
   const withColours = Catalog.all().filter(d => d.colors.length).map(d => d.id).sort()
-  assert.deepEqual(withColours, ['desk', 'pantry.sofa', 'pot'])
+  assert.deepEqual(withColours, ['desk', 'event.snowman', 'pantry.sofa', 'pot'])
   for (const id of withColours) for (const a of def(id).colors) assert.ok(a.length >= 2 && a.length <= 4, id)
   // (GĐ2 Task 6: the painters draw every colour of an axis from a table, one row a colour in the axis's order, today's
   // first: each row starts with the axis's colour)
@@ -274,6 +275,9 @@ test('colour axes only on the palette-drawn items, today\'s colour first', () =>
   assert.match(src('decor-furniture.js'), new RegExp(`\\['${wood[0]}', '#9c7148', '#86603c', '#b88a5c'\\]`), 'today\'s')
   const { THEMES } = loadWeb('office-scene')
   assert.equal(def('pot').colors[0][0], THEMES.day.pot, 'the pot by day')
+  // (R6: the snowman's axis is its look, named by its scarf: SNOWMEN's scarves in look order, the tall one's first)
+  const scarves = /const SNOWMEN = \[([\s\S]*?)\];/.exec(src('island-art-season.js'))[1]
+  assert.deepEqual([...scarves.matchAll(/scarf: \['(#[0-9a-f]{6})'/g)].map(m => m[1]), def('event.snowman').colors[0])
 })
 
 test('the new definitions: doors and the wide window on a wall, the pantry tables\' tops, the rug, the desk lamp', () => {

@@ -214,7 +214,8 @@ export function recordHubAgents(at) {
       const now = scene.currentScene()
       out.events = {
         hubOn, stale, own: now.own === true, desk: [scene.DESKS[0].gx, scene.DESKS[0].gy],
-        current: SceneLayout.sceneFor(now, [e.key]) === null, built: SceneLayout.built().legacy === now,
+        // (with the season a piece asks for: winter, SceneLayout.occasions, R6)
+        current: SceneLayout.sceneFor(now, SceneLayout.occasions(e.key, host.moment.season)) === null, built: SceneLayout.built().legacy === now,
         rebuilt: now !== off.legacy,
       }
     }

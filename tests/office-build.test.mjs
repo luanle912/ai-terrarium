@@ -1228,7 +1228,8 @@ if (isMainThread) {
   test('12-20, the untouched default: the event pieces join the draft, stand, and are the user\'s after Done',
     async () => {
       const E = await inWorker({ event: true })
-      assert.deepEqual(E.events, ['christmas'])
+      // (and the shown season, winter, which the snowman asks for: SceneLayout.occasions, R6)
+      assert.deepEqual(E.events, ['christmas', 'winter'])
       assert.equal(E.defaultShown, true)
       assert.deepEqual(E.inDraft, ['event.big-tree', 'block.church'])
       assert.ok(E.standing.includes('event.big-tree') && E.standing.includes('block.church'), E.standing.join())
