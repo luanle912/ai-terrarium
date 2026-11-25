@@ -34,6 +34,14 @@ test('B3: standing by door 0 inside, a lawn fate: out of door 0 first (its outer
   }
 })
 
+test('B3 review 12: a second leg with no way (the spot on the door\'s own building) walks straight there, not to the ' +
+  'door alone', async () => {
+  const r = await run({ kase: 'viaEmpty', doc: 'b3' })
+  assert.ok(r.tile && r.first.length > 0 && r.direct.length > 1, JSON.stringify(r))
+  assert.deepEqual(r.path, r.direct)
+  assert.deepEqual(r.path[r.path.length - 1], r.tile)
+})
+
 test('B3: the door itself (exit) goes to the door as before; a fate along the way stays on the way', async () => {
   const r = await run({ kase: 'via', doc: 'b3', at: [0.7, -4.3], fate: 'exit' })
   assert.equal(r.goal, 'exit')
@@ -157,6 +165,13 @@ test('B4 review 6: the speaker is one of those whose bubble is drawn: quiet is h
   B.step(mem, [ag('a', 'working'), ag('b', 'idle')], 1000)
   // b spoke last but its line has faded (not handed in): a is the group's bubble
   assert.deepEqual([...B.quiet(mem, [ag('a', 'working')])], [])
+})
+
+test('B4 review 11, at bubblesNow: a group whose latest speaker\'s line has faded shows the other\'s bubble', async () => {
+  const r = await stand({ kase: 'hush' })
+  // b speaking: its line is the group's; once it faded, a's (not none)
+  assert.deepEqual(r.spoke, [[2, 'show']], JSON.stringify(r))
+  assert.deepEqual(r.later, [[1, 'show']], JSON.stringify(r))
 })
 
 test('B4: the bubble\'s group of each (standGroupOf): their group to stand in while at their place, -1 for one who ' +

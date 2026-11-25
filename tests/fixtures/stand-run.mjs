@@ -177,7 +177,7 @@ const CASES = {
     out.urgent = ids()
     out.ids = p.map(a => a.id)
   },
-  // FW3 fix round: placeBubbles over four bubbles hung at one group (fake elements, 60 x 14 in the scene's units):
+  // FW3 fix round: placeBubbles (run by the frame) over four bubbles hung at one group (fake elements, 60 x 14 in the scene's units):
   // where each is put, and whether a second run (no new bubble) allocates its buffers again
   place(o) {
     const p = [0, 1, 2, 3].map(() => add(o, 'p1'))
@@ -187,7 +187,8 @@ const CASES = {
     const parent = { getBoundingClientRect: () => ({ width: LW, height: LH }) }
     for (const a of p)
       o.bubbleEls[a.id] = { style: {}, offsetParent: parent, getBoundingClientRect: () => ({ width: 60, height: 14 }) }
-    o.placeBubbles(0)
+    // (by the page's frame, which places them after it draws: FW3 review 12)
+    o.frame(o.last + 50)
     const buf = o.bubbleBuf
     out.at = p.map(a => ({ id: a.id, head: o.headPos(a), left: o.bubbleEls[a.id].style.left,
       top: o.bubbleEls[a.id].style.top }))
@@ -196,6 +197,24 @@ const CASES = {
     out.LW = LW
     out.LH = LH
     for (const a of p) delete o.bubbleEls[a.id]
+  },
+  // FW3 review 11: bubblesNow hands BubbleLogic.quiet only the bubbles it draws. Two of one group at work; b turns
+  // idle (it spoke last) and its line fades: a's is the group's bubble (handed every one shown, b would be the speaker
+  // and a quiet: none drawn)
+  hush(o) {
+    let T = 0
+    Object.defineProperty(globalThis, 'performance', { value: { now: () => T }, configurable: true })
+    const ag = (id, status) => ({ id, status, tool: ['Edit', 'a.ts'], actNow: null, target: null, gone: false })
+    const a = ag(1, 'working'), b = ag(2, 'working')
+    const host = Object.assign(Object.create(Object.getPrototypeOf(o)), { agents: [a, b], bubbleMem: new Map(),
+      hoverId: null, look: o.look, standGroupOf: () => 0, bubbleText: p => 'line ' + p.id })
+    const now = () => host.bubblesNow(null, 'speech').map(x => [x.a.id, x.v])
+    out.first = now()
+    T = 1000
+    b.status = 'idle'
+    out.spoke = now()
+    T = 600000
+    out.later = now()
   },
   // the pose's calls, facing front and in, at work and in error (t = 0: the error's screen lit)
   pose(o) {
