@@ -136,8 +136,10 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     // cells too and on their new ones: G9)
     if (many || rides.length) cand.group = true;
     // a falls selected with others (its lake among them: Shift-click, a box) is held to B5 as a rider is: refused
-    // where it would pour onto the land (alone, redOf's falls.shore turns it red already; GĐ5 FW5 fix round 1, F1)
-    if (many && def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f)) return carried(id, cand);
+    // where it would pour onto the land (alone, redOf's falls.shore turns it red already; GĐ5 FW5 fix round 1, F1);
+    // its lake not among them, the status says a falls' own rule, not to move the lake (FW5 review N1)
+    if (many && def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f))
+      return ids.some(l => l !== id && LayoutOps.riders(s.draft, l).includes(id)) ? carried(id, cand) : shore(id, cand);
     const why = (many ? firstReject : redOf)(s.fits(s.built, cand), group);
     if (why) return why;
     cands.push(cand);
@@ -167,6 +169,7 @@ const carried = (id, cand) => ({
   key: 'rules.falls.carried',
   cells: [[cand.x, cand.y]],
 });
+const shore = (id, cand) => ({ ...carried(id, cand), code: 'falls.shore', key: 'rules.falls.shore' });
 function riderFits(s, ids, id, dx, dy, group, cands) {
   const it = itemOf(s, id),
     def = it && Catalog.get(it.d);

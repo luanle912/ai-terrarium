@@ -86,6 +86,25 @@ test('B5: a lake and its falls selected together, dragged so the falls lands inl
   assert.equal(ok.past.length, 1, 'a move keeping it over the sea goes through')
 })
 
+// FW5 review N1 (GĐ5 Task 14): the falls selected with another piece, not its lake, dragged off the island's edge: refused
+// as before, the status saying a falls' own rule (falls.shore), not to move the lake (falls.carried)
+test('B5 N1: a falls dragged with a piece other than its lake, inland: red, its own rule said', () => {
+  const { doc, lake, falls } = qaLake()
+  const d = LayoutOps.addItem(doc, { d: 'tree', x: 10, y: 4 }).doc, tree = d.items.at(-1).id
+  const fl = item(d, falls)
+  let s = reduce(stateOf(d), { type: 'select', ids: [falls, tree] })
+  s = drag(s, falls, [fl.x, fl.y], [-1, -8])
+  assert.deepEqual(s.drag.ids, [falls, tree])
+  assert.equal(s.drag.ok, false, 'the ghost is red')
+  assert.equal(s.drag.why.code, 'falls.shore')
+  assert.equal(EditText.issue(s.drag.why), tr('rules.falls.shore'))
+  assert.equal(reduce(s, { type: 'up' }).draft, s.draft, 'the drop does nothing')
+  // its lake among those selected: the lake's message, as before
+  let t = reduce(stateOf(d), { type: 'select', ids: [lake, falls, tree] })
+  t = drag(t, falls, [fl.x, fl.y], [-1, -8])
+  assert.equal(t.drag.why.code, 'falls.carried')
+})
+
 test('B5: a lake drag that keeps its falls over the sea still fits, and every one that fits keeps it so', () => {
   const { doc, lake, falls } = qaLake()
   const it = item(doc, lake),
