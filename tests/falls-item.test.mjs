@@ -151,8 +151,17 @@ test('600 frames of two falls (sheets, spray, rainbow; ice in winter) allocate n
   }
   const OWN_FILES = /\/web\/island-(life|life-water|lake-life|season-life)\.js$/
   const NUMERIC = new Set(['sx', 'sy'])
+  // What a frame makes is made in every window of frames; a one-time event of the engine is not. FW5 fix round 1: a
+  // window now and then caught one burst of ~33 samples (24 B to 4 KB, the same set every time, under drawFall >
+  // quadY > noop) as the engine re-tiered the falls' code, at 05a7468 too (2 of 12 runs alone) as at f18799a (5 of
+  // 12): a site counts only when it is sampled at the rate in both of two windows in a row, so a real allocation (n
+  // samples a window) still fails here and a one-off burst does not.
   async function sampled(e, n) {
     for (let i = 0; i < 3000; i++) frame(e)
+    const a = await sampleOnce(e, n), b = new Map(await sampleOnce(e, n))
+    return a.filter(([site]) => b.has(site))
+  }
+  async function sampleOnce(e, n) {
     const s = new Session()
     s.connect()
     await s.post('HeapProfiler.enable')
