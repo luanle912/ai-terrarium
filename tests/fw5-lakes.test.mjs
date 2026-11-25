@@ -140,14 +140,23 @@ test('B12: a lake copy never lands where it spills into the sea or carries a fal
   }
 })
 
-test('B12: a copy that would spill is put at the nearest step that does not, else refused', () => {
-  // the default's lake: one step east puts its copy over the sea's edge; every copy placed stays clear of it
-  const doc = LayoutDefault.make()
-  let s = reduce(stateOf(doc), { type: 'select', ids: ['lake'] }, { type: 'dup' })
-  if (s.draft.items.length > doc.items.length) {
-    const copy = s.draft.items.at(-1).id
-    assert.deepEqual(s.issues.filter(q => q.id === copy && q.code === 'lake.spill'), [])
-  } else assert.ok(s.status && s.status.issue && EditText.issue(s.status.issue) !== tr('build.refused'))
+// (fix round 1, F4: on a case that spilled before the fix) the small island's lake.s at (20, 6): its first step east
+// (28, 6) puts the copy over the sea's edge (lake.spill: where it landed before); the copy goes to the next step of
+// the ring that does not, and carries no spill
+test('B12: a copy that would spill is put at the nearest step that does not', () => {
+  const doc = LayoutOps.addItem(LayoutDefault.blank('s'), { d: 'scenery.lake.s', x: 20, y: 6 }).doc
+  const id = doc.items.at(-1).id
+  // the first step spills
+  const first = LayoutOps.duplicate(doc, [id], 8, 0)
+  const b = LayoutBuild.build(first.doc, { own: true })
+  assert.ok(LayoutRules.check(first.doc, b, {}).some(q => q.id === first.ids[0] && q.code === 'lake.spill'),
+    'the first step east spills (the case)')
+  const s = reduce(stateOf(doc), { type: 'select', ids: [id] }, { type: 'dup' })
+  assert.equal(s.draft.items.length, doc.items.length + 1, 'a copy is put down')
+  const copy = s.draft.items.at(-1)
+  assert.notDeepEqual([copy.x, copy.y], [28, 6], 'not at the step that spills')
+  assert.deepEqual([copy.x, copy.y], [20, 14], 'the next step of the ring: south')
+  assert.deepEqual(s.issues.filter(q => q.id === copy.id && (q.code === 'lake.spill' || q.code === 'falls.shore')), [])
 })
 
 test('B11: Clear all and a size change keep the dogs and the birds, the bears off with no igloo, one path', () => {

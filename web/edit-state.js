@@ -367,8 +367,9 @@ const STEPS = [
   [2, 2],
 ];
 // A big piece (a lake, a mountain: a stamp wider or deeper than two cells, GĐ4b fix wave B-04) is copied clear of
-// itself: its box and a cell along, then two boxes along, east and south first (24 steps; the fits once each, a
-// command, never a pointer move). Where none fits, the status says there is no room for it near (DUP_ROOM).
+// itself: its box and a cell along, then two boxes along, east and south first (16 steps; the fits once each, a
+// command, never a pointer move; with scenery, a build for each step that fits, for its spill: B12). Where none fits,
+// the status says there is no room for it near (DUP_ROOM).
 const DUP_ROOM = Object.freeze({ code: 'dup.room', cls: 'reject', id: null, key: 'build.dup.room' });
 const RING = [
   [1, 0],
