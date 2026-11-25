@@ -37,6 +37,7 @@ import { ClaudeOffice, mixin } from './office.js';
 import { painted } from './office-draw-paint.js';
 import { snowTones } from './office-draw-winter.js';
 import { Light } from './light.js';
+import { themeAt } from './office-themes.js';
 import { SnowLogic } from './snow-logic.js';
 import { SceneLayout } from './scene-layout.js';
 import { booksOf, drawBooks, drawLedges, edge, fill, ledgesOf, setsOf, shadeOf } from './shell-art.js';
@@ -324,10 +325,22 @@ let EPOCH = 0;
 // how many lists were recorded (tests)
 const STATS = { records: 0 };
 const SEEN = { wl: null, wr: null, trim: null, stroke: null, fa: null, df: NaN, look: null, snow: NaN, k: NaN };
+// The theme and the light the kept pictures are drawn in: G's own, but at dusk (the frame's theme of a light between
+// night and day, which steps every minute) the theme at the tenth of the day the island's image is baked in
+// (themeAt), so that they are drawn again when that steps, not each minute (GĐ5 D15). One object, filled per call.
+const LIT = { th: null, df: 1 };
+function lightOf(G) {
+  const df = G.df,
+    q = Math.round(df * 10);
+  if (df > 0 && df < 1 && G.th && G.th._day === df) (LIT.th = themeAt(q)), (LIT.df = q / 10);
+  else (LIT.th = G.th), (LIT.df = df);
+  return LIT;
+}
 function epoch(G, host) {
   // (the snow as the art reads it: its depth, which steps at three tenths of the cover, not the cover itself, which
   // changes every frame while snow builds or melts)
-  const th = G.th,
+  const L = lightOf(G),
+    th = L.th,
     snow = SnowLogic.depth(host.snowShown || 0),
     S = SEEN;
   if (
@@ -336,13 +349,13 @@ function epoch(G, host) {
     S.trim !== th.trim ||
     S.stroke !== th.stroke ||
     S.fa !== th.fa ||
-    S.df !== G.df ||
+    S.df !== L.df ||
     S.look !== G.look ||
     S.snow !== snow ||
     S.k !== host.k
   ) {
     (S.wl = th.wl), (S.wr = th.wr), (S.trim = th.trim), (S.stroke = th.stroke), (S.fa = th.fa);
-    (S.df = G.df), (S.look = G.look), (S.snow = snow), (S.k = host.k);
+    (S.df = L.df), (S.look = G.look), (S.snow = snow), (S.k = host.k);
     EPOCH++;
   }
 }
@@ -393,6 +406,8 @@ function listOf(G, host, piece, state, extra) {
     WALL_BAND.xa = -Infinity;
     WALL_BAND.xb = Infinity;
     Object.assign(RG, G);
+    const L = lightOf(G);
+    (RG.th = L.th), (RG.df = L.df);
     RG.ctx = REC.start(list, G.ctx);
     WINDOW_PART.now = piece.part || 0;
     try {

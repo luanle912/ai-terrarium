@@ -10,7 +10,8 @@ import { dropSnowScratch } from './island-art-snow.js';
 import { SceneHooks } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { LayoutFrame } from './layout-frame.js';
-import { FH, ISLAND, LH, LW, OX, OY, P, PG, THEMES, currentScene, lerpTheme } from './office-scene.js';
+import { FH, ISLAND, LH, LW, OX, OY, P, PG, currentScene } from './office-scene.js';
+import { themeAt } from './office-themes.js';
 import { isCold, officeG } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Labels, OUTDOOR_LABELS } from './labels.js';
@@ -84,16 +85,6 @@ function blockOf(built) {
   }
   return b;
 }
-// The office's theme at a tenth of a day (what the image is baked in), kept.
-const THEME_AT = [];
-const themeAt = dfB =>
-  THEME_AT[dfB] ||
-  (THEME_AT[dfB] =
-    dfB <= 0
-      ? Object.assign({ _day: 0 }, THEMES.night)
-      : dfB >= 10
-        ? Object.assign({ _day: 1 }, THEMES.day)
-        : lerpTheme(dfB / 10));
 // How strongly a holiday tree takes the lawn's night tint at light level dfB (0..10): SkyRender.night's
 // (1 - light) x 0.6.
 export { imageKey };
