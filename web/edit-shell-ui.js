@@ -289,6 +289,11 @@ function eraseRow(host, erase) {
   );
 }
 const coverRows = (host, b, erase) => [eraseRow(host, erase)];
+const LEVELS = [
+  ['auto', null],
+  ['flat', 0],
+  ['raised', 1],
+];
 function floorRows(host, b, erase) {
   const set = patch => {
     host.buildDo({ type: 'erase', on: false });
@@ -328,6 +333,25 @@ function floorRows(host, b, erase) {
       label(tr('build.props.color')),
       colours(Catalog.FLOOR_COLORS[b.st], b.c, c => set({ c }), 'data-floor-colour', nameOf(FLOOR_NAME, b.st)),
     ),
+    // Height: the brush's lv, null (the level of the building it touches), 0 flat or 1 raised; no height to erase
+    erase
+      ? null
+      : h(
+          'div',
+          { key: 'l', style: ROW },
+          label(tr('build.floor.level')),
+          LEVELS.map(([name, lv]) =>
+            h(
+              'span',
+              { key: name },
+              chip(tr('build.floor.level.' + name), () => set({ lv }), {
+                on: b.lv === lv,
+                title: tr('build.floor.level.' + name + '.tip'),
+                data: { 'data-floor-level': name },
+              }),
+            ),
+          ),
+        ),
   ];
 }
 function wallRows(host, b, erase) {
