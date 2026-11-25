@@ -3,7 +3,7 @@
 import './decor-wall.js';
 import './decor-furniture.js';
 import { BH, BW, boardSurface, drawUsageBoard, fmtReset } from './decor-boards.js';
-import { F, dyOf, kit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
+import { F, dyOf, kit, makeKit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
 import { clockDraw, doorDraw, exitDraw, posterDraw, windowDraw } from './decor-wall.js';
 import { ItemPaint } from './item-paint.js';
 import { DeskSprite } from './desk-sprite.js';
@@ -189,6 +189,7 @@ export const OfficeDecor = {
   ITEMS,
   F,
   kit,
+  makeKit,
   SCREEN,
   SCREEN_MAP,
   deskWorkstation,

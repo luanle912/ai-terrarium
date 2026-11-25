@@ -28,7 +28,21 @@ import './office-zones.js';
 import './office-arrive.js';
 import { SceneKeys } from './office-rebuilt.js';
 import { deskX, deskY } from './desk-at.js';
-const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
+// The lawn's cells (LAWN_WALK, 'x,y') as numbers, made again when the scene's set is another: whether a cell is lawn
+// asked every frame with no key string made (GĐ5 Q18)
+let lawnOf = null,
+  lawnNum = null;
+const cellNum = (x, y) => (x + 4096) * 8192 + (y + 4096);
+const ON_LAWN = (x, y) => {
+  if (lawnOf !== LAWN_WALK || lawnNum.size !== LAWN_WALK.size) {
+    lawnNum = new Set();
+    for (const k of LAWN_WALK) lawnNum.add(cellNum(+k.slice(0, k.indexOf(',')), +k.slice(k.indexOf(',') + 1)));
+    lawnOf = LAWN_WALK;
+  }
+  return lawnNum.has(cellNum(Math.floor(x), Math.floor(y)));
+};
+// One person as the dogs see them (stepDogs: kept, filled in each frame)
+const seenBy = () => ({ id: 0, x: 0, y: 0, act: null, at: false });
 // Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
 mixin(
   ClaudeOffice,
@@ -237,7 +251,9 @@ mixin(
       if (a.hist.length > 7) a.hist.pop();
     }
     byId(id) {
-      return this.agents.find(a => a.id === id);
+      const list = this.agents;
+      for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+      return undefined;
     }
     leave(a, why = 'missing') {
       if (a.leaving) return;
@@ -265,7 +281,8 @@ mixin(
     }
     // Finished sub-agents walk out 3 s after their 'done' (called from frame and from the hidden-tab timer).
     doneSweep(now) {
-      for (const a of this.agents) if (WorldLogic.doneDue(a, now)) this.leave(a, 'done');
+      // (an indexed loop: run every frame, GĐ5 Q18; leave() takes nobody out of the list)
+      for (let i = 0, L = this.agents; i < L.length; i++) if (WorldLogic.doneDue(L[i], now)) this.leave(L[i], 'done');
     }
     setWork(a) {
       a.status = 'working';
@@ -485,7 +502,7 @@ mixin(
         a.moving = false;
         a.path = [];
         a.goalKey = d ? 'seat' : null;
-        if (d) [a.x, a.y] = [deskX(d, 1, 1.45), deskY(d, 1, 1.45)];
+        if (d) (a.x = deskX(d, 1, 1.45)), (a.y = deskY(d, 1, 1.45));
       }
       if (a.sleeping) return;
       const g = this.goalFor(a);
@@ -499,52 +516,12 @@ mixin(
         a.mir = false;
         a.wcIn = false;
         if (!g.keepWc) a.wcT = 0;
-        // Out on the lawn (the rest corner too) or in the restroom block an agent paths from where it stands;
-        // anywhere else (e.g. just in through the door) it starts inside.
-        const f = a.from,
-          from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
-        a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile))
-          .map(p => [p[0] + 0.5, p[1] + 0.5])
-          .concat([[g.pt[0], g.pt[1]]]);
-        if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
-        a.from = null;
+        this.pathTo(a, g);
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
       if (a.linger > 0) a.linger -= dt * this.speed;
       if (a.hold > 0) a.hold -= dt * this.speed;
-      if (a.path.length) {
-        a.moving = true;
-        let step = 2.6 * this.speed * dt;
-        while (step > 0 && a.path.length) {
-          const [tx, ty] = a.path[0],
-            dx = tx - a.x,
-            dy = ty - a.y,
-            dist = Math.hypot(dx, dy);
-          if (dist > 0.001) a.dirFront = dx + dy > 0.0001 ? true : dx + dy < -0.0001 ? false : a.dirFront;
-          if (dist <= step) {
-            a.x = tx;
-            a.y = ty;
-            a.path.shift();
-            step -= dist;
-          } else {
-            a.x += (dx / dist) * step;
-            a.y += (dy / dist) * step;
-            step = 0;
-          }
-        }
-        if (!a.path.length) {
-          a.moving = false;
-          if (g.key === 'seat') a.seated = true;
-          if (g.key === 'sleep') a.sleeping = true;
-          if (g.stool) a.stool = g.stool;
-          if (g.key === 'exit') a.gone = a.exited = true;
-          if (g.key === 'fate') a.gone = a.fated = true;
-          a.dirFront = g.spot ? g.spot.front : false;
-          if (g.spot) a.actNow = g.spot.act;
-          // (at a mirror-flipped piece's spot, or a flipped desk: drawn mirrored, GĐ5 Q15)
-          a.mir = !!(g.mir || (g.spot && g.spot.mir));
-        }
-      }
+      if (a.path.length) this.walkAlong(a, dt, g);
       // At a stall or the vanity: count the visit along (RestroomLogic.visit); while inside the stall, the person is
       // not drawn.
       else if (a.actNow === 'skate') EventIdle.skate(a, EVENT_IDLE.rink, dt * this.speed);
@@ -552,6 +529,54 @@ mixin(
         a.wcT = (a.wcT || 0) + dt * this.speed;
         a.wcIn = RestroomLogic.visit(a.wcT) === 'inside';
       }
+    }
+
+    // A step along a's path to goal g, this frame's dt (the walk apart from updateAgent: the engine keeps it compiled
+    // as a whole, nothing made a frame, GĐ5 Q18)
+    walkAlong(a, dt, g) {
+      a.moving = true;
+      let step = 2.6 * this.speed * dt;
+      while (step > 0 && a.path.length) {
+        const tx = a.path[0][0],
+          ty = a.path[0][1],
+          dx = tx - a.x,
+          dy = ty - a.y,
+          dist = Math.hypot(dx, dy);
+        if (dist > 0.001) a.dirFront = dx + dy > 0.0001 ? true : dx + dy < -0.0001 ? false : a.dirFront;
+        if (dist <= step) {
+          a.x = tx;
+          a.y = ty;
+          a.path.shift();
+          step -= dist;
+        } else {
+          a.x += (dx / dist) * step;
+          a.y += (dy / dist) * step;
+          step = 0;
+        }
+      }
+      if (!a.path.length) {
+        a.moving = false;
+        if (g.key === 'seat') a.seated = true;
+        if (g.key === 'sleep') a.sleeping = true;
+        if (g.stool) a.stool = g.stool;
+        if (g.key === 'exit') a.gone = a.exited = true;
+        if (g.key === 'fate') a.gone = a.fated = true;
+        a.dirFront = g.spot ? g.spot.front : false;
+        if (g.spot) a.actNow = g.spot.act;
+        // (at a mirror-flipped piece's spot, or a flipped desk: drawn mirrored, GĐ5 Q15)
+        a.mir = !!(g.mir || (g.spot && g.spot.mir));
+      }
+    }
+    // The walk to a new goal g (run only when it changes): out on the lawn (the rest corner too) or in the restroom
+    // block an agent paths from where it stands; anywhere else (e.g. just in through the door) it starts inside.
+    pathTo(a, g) {
+      const f = a.from,
+        from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
+      a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile))
+        .map(p => [p[0] + 0.5, p[1] + 0.5])
+        .concat([[g.pt[0], g.pt[1]]]);
+      if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
+      a.from = null;
     }
 
     // Which props are in use (web/prop-use.js) and how lit each one is, stepped with the simulation: two arrays per
@@ -588,25 +613,26 @@ mixin(
       // office (past the box W x H from the origin).
       // `act` is what they are doing, or the idle spot they are walking to, so a smoker is left alone on the way too.
       // People going to or at the restroom are left out altogether: the dogs leave them be.
-      w.agents = this.agents
-        .filter(
-          a =>
-            (OWN ? !onFloorAt(a.x, a.y) : a.x >= W || a.y >= H) &&
-            !a.wcIn &&
-            !a.arrive &&
-            LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)),
-        )
-        .map(a => ({
-          id: a.id,
-          x: a.x,
-          y: a.y,
-          act:
-            a.actNow ||
-            (a.status === 'idle' && a.idleSpot != null && IDLE_SPOTS[a.idleSpot] ? IDLE_SPOTS[a.idleSpot].act : null),
-          // arrived and doing it (the bench sitter gets a dog lying beside the bench, DogLogic 'company')
-          at: !!a.actNow,
-        }))
-        .filter(a => a.act !== 'wc');
+      // (a list kept from frame to frame, as an array is read: length and [i]; its people kept and filled in, GĐ5 Q18)
+      const seen = this.dogSeen || (this.dogSeen = { length: 0 }),
+        list = this.agents;
+      let n = 0;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!((OWN ? !onFloorAt(a.x, a.y) : a.x >= W || a.y >= H) && !a.wcIn && !a.arrive && ON_LAWN(a.x, a.y)))
+          continue;
+        const act =
+          a.actNow ||
+          (a.status === 'idle' && a.idleSpot != null && IDLE_SPOTS[a.idleSpot] ? IDLE_SPOTS[a.idleSpot].act : null);
+        if (act === 'wc') continue;
+        const s = seen[n] || (seen[n] = seenBy());
+        (s.id = a.id), (s.x = a.x), (s.y = a.y), (s.act = act);
+        // arrived and doing it (the bench sitter gets a dog lying beside the bench, DogLogic 'company')
+        s.at = !!a.actNow;
+        n++;
+      }
+      seen.length = n;
+      w.agents = seen;
       // (with a kennel or without: web/office-critters-sync.js)
       this.dogsStep(w, dt);
       this.stepPrints(dt, w);

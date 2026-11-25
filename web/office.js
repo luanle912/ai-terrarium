@@ -617,7 +617,7 @@ export class ClaudeOffice extends React.Component {
     if (this.look !== this.lastLook) this.seeLook(); // a new Look: everything follows now, paused or not
     // building (web/office-build.js): the island stands still as when paused, the user's pause left alone
     if (!this.state.paused && !this.building) {
-      this.agents.forEach(a => this.updateAgent(a, dt));
+      for (let i = 0, L = this.agents, n = L.length; i < n; i++) if (i in L) this.updateAgent(L[i], dt);
       this.stepDogs(dt);
       this.stepCritters(dt);
       this.stepBears(dt);

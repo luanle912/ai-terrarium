@@ -225,7 +225,7 @@ class Stage {
   }
   // The furniture kit (web/decor-kit.js) and the pantry kit (web/pantry-kit.js), both standing at (ox, oy).
   get kit() {
-    return this._kit || (this._kit = OfficeDecor.kit(this.ctx, this.ox, this.oy));
+    return this._kit || (this._kit = OfficeDecor.makeKit(this.ctx, this.ox, this.oy));
   }
   get pantryKit() {
     return this._pantryKit || (this._pantryKit = PantryItems.kit(this.ctx, this.ox, this.oy));

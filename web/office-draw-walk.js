@@ -25,6 +25,23 @@ const walker = a => !a.sleeping && !a.seated && !a.wcIn && !a.arrive;
 // sleeper with its Z's rising.
 const UP = DrawCull.ACTOR_UP + 24,
   UP_ZZZ = UP + 40;
+// The frame's list of entries, kept from frame to frame: push, length and [k] as an array's, emptied by its count
+// (an array's length = 0 throws its store away, and the frame's first push made it again: GĐ5 Q18), what it held
+// past the count let go of as it is emptied.
+function entryList() {
+  const l = {
+    length: 0,
+    push(e) {
+      this[this.length++] = e;
+      return this.length;
+    },
+    empty() {
+      for (let k = 0; k < this.length; k++) this[k] = undefined;
+      this.length = 0;
+    },
+  };
+  return l;
+}
 
 mixin(
   ClaudeOffice,
@@ -39,7 +56,7 @@ mixin(
       w.G = G;
       w.plant = plant;
       w.dusk = dusk;
-      w.items.length = 0;
+      w.items.empty();
       // (the view: web/office-draw.js, worked out before this; a flat piece off it is left out)
       const v = this.cullView;
       // (indexed loops here and in drawWalk: a for-of's iterator is an object a frame where the engine keeps it)
@@ -68,7 +85,7 @@ mixin(
           cull: this.cullFrame(of),
         });
       w = this.walkState = {
-        ...{ of, props, hv, S, draw, grid, items: (w && w.items) || [], actors: [], m: 0 },
+        ...{ of, props, hv, S, draw, grid, items: (w && w.items) || entryList(), actors: [], m: 0 },
         ...{
           entryOf: new Int32Array(n),
           head: new Int32Array(n),

@@ -16,8 +16,8 @@
 //   (d2) GĐ4b Task 11 (D11): 120 whole frames (every painter) of town('l') and terrain('l') with the camera on a part
 //       of the island, so the view is never null and every branch that reads it runs (the walk's culled nodes and
 //       actors, ShellPaint's strips cut to it, the blit, the large island's images copied by columns): the culling's
-//       modules allocate nothing frame after frame (the frame's list of entries, emptied and pushed to again each
-//       frame, aside: one array a frame, the walk's since GĐ4a)
+//       modules allocate nothing frame after frame (the frame's list of entries among them: kept and emptied by its
+//       count since GĐ5 Task 14, no longer one array a frame)
 //   (f) GĐ4b Task 11 (D12): every definition the inventory offers, placed on each size (tests/placed-drawn.mjs), and
 //       the terrain islands with their lakes and the pavilions moved with them: each item node's painting calls lie
 //       within its cull box widened by PAD (what the view is widened by: a call no further out is never left out
@@ -173,10 +173,8 @@ test('(d2) whole frames with a view on the large island: the culling modules all
     const name = ['town(l)', 'terrain(l)'][i]
     assert.equal(r.views, FRAMES, `${name}: a view every frame`)
     assert.ok(r.culled > 0, `${name}: nodes left out (${r.culled} of ${r.nodes})`)
-    // (the frame's list of entries: emptied each frame, its first push makes its store again; GĐ4a's, not the view's)
-    const list = r.sites.filter(([k]) => /^walkBegin /.test(k))
-    assert.ok(list.every(([, n]) => n <= FRAMES), `${name}: ${JSON.stringify(list)}`)
-    const often = r.sites.filter(([k, n]) => !/^walkBegin /.test(k) && n >= FRAMES / 4)
+    // (the frame's list of entries too: kept, emptied by its count, GĐ5 Task 14; no longer one array a frame)
+    const often = r.sites.filter(([, n]) => n >= FRAMES / 4)
     assert.deepEqual(often, [], `${name}: allocates frame after frame`)
   }
 })

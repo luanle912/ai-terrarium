@@ -429,8 +429,8 @@ function art(G, host, piece) {
   else if (piece.kind === 'door') BuildArt.door(ctx, piece.Q, piece.at, piece.style, th);
   else if (piece.kind === 'sill') BuildArt.sill(ctx, piece.Q, piece.at, piece.style, th);
   else if (piece.kind === 'exit') {
-    // the kit made once per canvas (OfficeDecor.kit at today's point)
-    if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.kit(ctx, piece.at[0], piece.at[1]));
+    // the kit made once per canvas (OfficeDecor.makeKit at today's point: kept, so not the canvas's one kit)
+    if (piece.ctx !== ctx) (piece.ctx = ctx), (piece.kit = OD.makeKit(ctx, piece.at[0], piece.at[1]));
     (piece.n ? doorBack : OD.F.door)(piece.kit, G.t);
   } else if (piece.kind === 'run') {
     RUN_O.c = piece.s.c;
