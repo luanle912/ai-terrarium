@@ -26,9 +26,14 @@
 //   BuildEvent.lawn(items, own)  { tree, walk, church }: in a default the big tree's cells and the church's walkOff,
 //                       which the build takes off the lawn by name; church the church's item standing (any document),
 //                       whose roamOff the dogs keep off (C9)
+//   BuildEvent.snowmen(built, on)  the untouched default's own snowmen (SeasonIsland.snowmanTiles, on the box of its
+//                       build `built`) as snowman items on the same tiles in the same looks, while they show with `on`
+//                       (winter or an event: the item's `when`), else []: what the default's Build base takes so they
+//                       stay, the user's own, after Done (R6 fix round 1, as the event's pieces join it)
 import { Catalog } from './catalog.js';
 import { LayoutDefault } from './layout-default.js';
 import { EventLandmark } from './event-landmark.js';
+import { SeasonIsland } from './season-island.js';
 
 const TREE = 'event.big-tree',
   CHURCH = 'block.church',
@@ -126,4 +131,17 @@ function lawn(items, own) {
   return { tree, walk: !own && church ? EventLandmark.walkOff(church) : [], church };
 }
 
-export const BuildEvent = { PIECES, adds, fit, blocked, gift, lawn };
+const SNOWMAN = 'event.snowman';
+function snowmen(built, on) {
+  const def = Catalog.get(SNOWMAN);
+  if (!def || !Catalog.shownIn(def, on)) return [];
+  return SeasonIsland.snowmanTiles(built.island, built.legacy.W, built.legacy.H).map(({ x, y, look }) => ({
+    id: `snowman.${x}.${y}`,
+    d: SNOWMAN,
+    x,
+    y,
+    ...(look ? { c: [look] } : {}),
+  }));
+}
+
+export const BuildEvent = { PIECES, adds, fit, blocked, gift, lawn, snowmen };

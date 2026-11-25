@@ -37,6 +37,7 @@ import { EditPanel } from './edit-panel.js';
 import { EditUi } from './edit-ui.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
+import { BuildEvent } from './build-event.js';
 import { LayoutRules } from './layout-rules.js';
 import { LayoutReach } from './layout-reach.js';
 import { LayoutSync } from './layout-sync.js';
@@ -53,6 +54,8 @@ const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
   FADE = 0.35;
 
+// The untouched default's own snowmen as items, while they show (R6): on the tiles and in the looks of its build.
+const snowmenOf = events => (SceneLayout.built() ? BuildEvent.snowmen(SceneLayout.built(), events) : []);
 // The rules' reach of a build, once per build (the check of the next edit compares with it; the ghost too).
 const reachOf = LayoutReach.cached;
 // The builder's rebuild (EditState): the draft built as the user's own (Done saves it so), with the events now,
@@ -198,12 +201,14 @@ mixin(
     }
     // Build mode, on the document shown or the draft ({ layout }), over revision rev. The untouched default while an
     // event is on: the event's pieces (the big tree, the cathedral) join the document as items, so they stay where
-    // they stand; after Done they are the user's (kept hidden out of season, on their place).
+    // they stand; after Done they are the user's (kept hidden out of season, on their place). So do its own snowmen
+    // while they show (winter or an event), as snowman items on their tiles in their looks (R6).
     buildOpen(draft, rev) {
       const events = SceneLayout.events();
       let base = SceneLayout.doc();
       if (!draft && !SceneLayout.own() && events.length) {
-        const adds = LayoutBuild.eventAdds(base.items, events, base.size);
+        // (and the default's own snowmen while they show, as snowman items on their tiles: R6)
+        const adds = [...LayoutBuild.eventAdds(base.items, events, base.size), ...snowmenOf(events)];
         if (adds.length) base = { ...base, items: [...base.items, ...adds] };
       }
       this.buildFrom = currentScene();
