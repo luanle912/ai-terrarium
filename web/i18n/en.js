@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"Goes outside the island's frame",
 "rules.fit.ground":"Can't stand on this ground",
 "rules.fit.overlap":"Overlaps something already there",
+"rules.fit.hidden":"A piece hidden until its season stands here",
 "rules.fit.edge":"Would cross a wall or a door",
 "rules.fit.surface":"Needs a free spot on a counter",
 "rules.limit.group":"Too many of this kind (at most {max})",

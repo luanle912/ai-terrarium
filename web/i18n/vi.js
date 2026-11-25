@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"Vượt ra ngoài khung đảo",
 "rules.fit.ground":"Không đặt được trên nền này",
 "rules.fit.overlap":"Đè lên món đã có",
+"rules.fit.hidden":"Ô của một món đang ẩn chờ mùa",
 "rules.fit.edge":"Sẽ cắt qua tường hay cửa",
 "rules.fit.surface":"Cần chỗ trống trên mặt quầy",
 "rules.limit.group":"Quá nhiều món loại này (tối đa {max})",

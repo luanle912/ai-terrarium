@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"섬의 틀 밖으로 나가요",
 "rules.fit.ground":"이 바닥에는 놓을 수 없어요",
 "rules.fit.overlap":"이미 있는 것과 겹쳐요",
+"rules.fit.hidden":"계절까지 숨겨진 물건의 자리예요",
 "rules.fit.edge":"벽이나 문을 가로질러요",
 "rules.fit.surface":"카운터에 빈자리가 필요해요",
 "rules.limit.group":"이 종류가 너무 많아요 (최대 {max})",

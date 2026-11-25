@@ -23,6 +23,8 @@ const RULE_TEXT = {
   'fit.overlap': () => tr('rules.fit.overlap'),
   'fit.edge': () => tr('rules.fit.edge'),
   'fit.surface': () => tr('rules.fit.surface'),
+  // a hidden piece's cell under a floor or a path (R6 fix round 2)
+  'fit.hidden': () => tr('rules.fit.hidden'),
   // the stairs' (web/layout-rules-shell.js): a flight goes down from a raised floor's south or east edge
   'stairs.side': () => tr('rules.stairs.side'),
   // (at a flat floor's edge: how to raise it, GĐ5 FW2)

@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"ล้นออกนอกกรอบเกาะ",
 "rules.fit.ground":"วางบนพื้นแบบนี้ไม่ได้",
 "rules.fit.overlap":"ทับกับของที่มีอยู่แล้ว",
+"rules.fit.hidden":"ตรงนี้มีของที่ซ่อนไว้รอฤดูกาล",
 "rules.fit.edge":"จะตัดผ่านผนังหรือประตู",
 "rules.fit.surface":"ต้องมีที่ว่างบนเคาน์เตอร์",
 "rules.limit.group":"ชนิดนี้มากเกินไป (สูงสุด {max})",

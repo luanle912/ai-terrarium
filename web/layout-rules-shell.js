@@ -42,6 +42,11 @@
 //                          a door is one edge and a flight two, so a flight one of whose top edges is a door may have
 //                          its other walled (GĐ5 FW2 B2: people go up through the door); args.why 'flat' when
 //                          a top's inner cell is a flat floor (the fix: raise it)
+//           fit.hidden     a cell a piece hidden out of its season or event keeps (built.hidden: the snowman out of
+//                          winter, the big tree out of Christmas) under what it could not stand with when shown: a
+//                          floor under a lawn piece, a path's tile under an off-path one, no floor under a floor piece
+//                          (R6 fix round 2: never a layout that turns into a reject when the season comes back; an
+//                          item on one is fit.overlap already, its cells kept)
 //           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
 //                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
@@ -63,7 +68,16 @@ import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
 
 const CLASSES = {
-  reject: ['floor.margin', 'surface.land', 'wall.island', 'fit.mount', 'stairs.side', 'stairs.edge', 'block.attach'],
+  reject: [
+    'floor.margin',
+    'surface.land',
+    'wall.island',
+    'fit.mount',
+    'stairs.side',
+    'stairs.edge',
+    'block.attach',
+    'fit.hidden',
+  ],
   pending: ['building.stairs', 'building.levels', 'door.need'],
   warn: ['zone.seed', 'door.step', 'door.out'],
 };
@@ -166,7 +180,34 @@ function makeCtx(built) {
     if (!lines.has(b.line)) lines.set(b.line, []);
     lines.get(b.line).push(b);
   });
-  return { g, land, bad, lines };
+  // what a hidden piece's cells hold off (fit.hidden): index -> its id, its def's needs (FLOOR_NO, PATH_NO, FLOOR_YES)
+  const held = new Map();
+  for (const hd of built.hidden || []) {
+    const def = Catalog.get(hd.d);
+    if (!def) continue;
+    const want =
+      (def.ground === 'floor' ? FLOOR_YES : def.ground === 'both' ? 0 : FLOOR_NO) |
+      (def.rules.includes('off-path') ? PATH_NO : 0);
+    for (const k of hd.cells) {
+      const j = k.indexOf(','),
+        i = idx(+k.slice(0, j), +k.slice(j + 1));
+      if (i >= 0 && want) held.set(i, { id: hd.id, want });
+    }
+  }
+  return { g, land, bad, lines, held };
+}
+const FLOOR_NO = 1,
+  PATH_NO = 2,
+  FLOOR_YES = 4;
+// fit.hidden over the cells (x, y) of a floor (floor) or a path's tile (else): pushed per hidden piece into out, named
+// by its id (named; a stroke's ghost: null, as its other issues)
+function heldUnder(c, cells, floor, issue, out, named = true) {
+  const by = new Map();
+  for (const [x, y] of cells) {
+    const h = c.held.get(c.g.idx(x, y));
+    if (h && h.want & (floor ? FLOOR_NO : PATH_NO)) (by.get(h.id) || by.set(h.id, []).get(h.id)).push([x, y]);
+  }
+  for (const [id, at] of by) out.push(issue('fit.hidden', named ? id : null, at));
 }
 // The band of a hung piece or a pantry wall piece into b ({ line, a0, a1, z0, z1, door }; a new one when none is
 // given), null for anything else.
@@ -364,6 +405,17 @@ function check(built, issue, out, doc = null) {
     for (let x = p.x; x < p.x + p.n; x++) if (offLand(c, g.idx(x, p.y))) off.push([x, p.y]);
   for (const f of (doc && doc.cover) || []) if (offLand(c, g.idx(f.x, f.y))) off.push([f.x, f.y]);
   if (off.length) out.push(issue('surface.land', null, off));
+  // what a hidden piece keeps (fit.hidden): no floor or path's tile laid under it, no floor gone from under a floor one
+  if (c.held.size) {
+    const run = list => (list || []).flatMap(r => Array.from({ length: r.n }, (_, k) => [r.x + k, r.y]));
+    heldUnder(c, run(L.shell.floors), true, issue, out);
+    heldUnder(c, run(sh.paths), false, issue, out);
+    const bare = new Map();
+    for (const [i, h] of c.held)
+      if (h.want & FLOOR_YES && !(sh.level[i] >= 0))
+        (bare.get(h.id) || bare.set(h.id, []).get(h.id)).push([(i % g.w) + g.x0, Math.floor(i / g.w) + g.y0]);
+    for (const [id, at] of bare) out.push(issue('fit.hidden', id, at));
+  }
   // the boat dock: no floor, no path's tile on it (web/layout-rules-dock.js)
   LayoutRulesDock.runs(built, L.shell.floors, out);
   LayoutRulesDock.runs(built, sh.paths, out);
@@ -454,6 +506,11 @@ function cellZoneOf(built) {
   return a;
 }
 
+const rectCells = r => {
+  const out = [];
+  for (let y = r[1]; y < r[3]; y++) for (let x = r[0]; x < r[2]; x++) out.push([x, y]);
+  return out;
+};
 // The local rules of a stroke while it is dragged (above).
 function fitsShell(built, cand, issue) {
   const out = [];
@@ -470,6 +527,7 @@ function fitsShell(built, cand, issue) {
         if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
       }
     if (cells) out.push(issue('floor.margin', null, cells));
+    if (c.held.size) heldUnder(c, rectCells(r), true, issue, out, false);
     LayoutRulesDock.rect(built, r, out);
   } else if (cand.kind === 'path' || cand.kind === 'cover') {
     const r = cand.rect;
@@ -478,6 +536,7 @@ function fitsShell(built, cand, issue) {
     for (let y = r[1]; y < r[3]; y++)
       for (let x = r[0]; x < r[2]; x++) if (offLand(c, g.idx(x, y))) (cells || (cells = [])).push([x, y]);
     if (cells) out.push(issue('surface.land', null, cells));
+    if (cand.kind === 'path' && c.held.size) heldUnder(c, rectCells(r), false, issue, out, false);
     if (cand.kind === 'path') LayoutRulesDock.rect(built, r, out);
   } else if (cand.kind === 'wall') offIsland(c, g, cand.e, cand.n, issue, out);
   else if (cand.kind === 'mount') {

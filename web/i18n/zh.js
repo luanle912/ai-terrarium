@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"超出了小岛的边框",
 "rules.fit.ground":"不能放在这种地面上",
 "rules.fit.overlap":"与已有物件重叠",
+"rules.fit.hidden":"这里有一件隐藏到其季节的物件",
 "rules.fit.edge":"会穿过墙或门",
 "rules.fit.surface":"需要台面上的空位",
 "rules.limit.group":"此类太多(最多 {max})",

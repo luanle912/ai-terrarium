@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"Se sale del marco de la isla",
 "rules.fit.ground":"No puede ir sobre este suelo",
 "rules.fit.overlap":"Se solapa con algo que ya está",
+"rules.fit.hidden":"Aquí hay un objeto oculto hasta su temporada",
 "rules.fit.edge":"Cruzaría una pared o una puerta",
 "rules.fit.surface":"Necesita un hueco libre en una encimera",
 "rules.limit.group":"Demasiados de este tipo (máximo {max})",

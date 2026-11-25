@@ -1073,6 +1073,7 @@ export default {
 "rules.fit.frame":"島の枠からはみ出します",
 "rules.fit.ground":"この地面には置けません",
 "rules.fit.overlap":"すでにあるものと重なります",
+"rules.fit.hidden":"季節まで隠れている物の場所です",
 "rules.fit.edge":"壁やドアをまたいでしまいます",
 "rules.fit.surface":"カウンターの空きが必要です",
 "rules.limit.group":"この種類が多すぎます (最大 {max})",
