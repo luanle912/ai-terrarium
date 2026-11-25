@@ -622,7 +622,16 @@ PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14
   mỗi `maxBy.xs` = `s` chia đôi, làm tròn, ít nhất 1. Bến (7, 9), chỗ chó ngủ (25, 7), `BOX_AT` (8, 9); khung
   `LW 592, LH 577, OX 112, OY 40, FH 480` (kMax 4). Nhãn: vi "Rất nhỏ", en "Tiny", es "Muy pequeña", ja "極小",
   ko "아주 작게", zh "极小", th "เล็กมาก". Test `tests/size-xs.test.mjs`.
-- **PO quyết sau (không chặn):** người tuyết tự động mùa đông trên mọi đảo (giữ hay thành món); người đứng dồn quanh bến trên
+- **R6 (PO 2026-11-25) — người tuyết thành món người dùng đặt:** món `event.snowman` (tab Sự kiện), 1 ô trên cỏ,
+  di chuyển được, chắn đường như bụi cây, `max 6` (chỉ tính vào tổng), 3 dáng chọn bằng trục màu (cao mũ chóp, mập
+  đội xô, nhỏ nghiêng đầu), luật `off-path` (không trên đường mòn, đường lát, nước, sàn, món khác: `fit.ground`).
+  Hiện, đặt được và có trong kho khi mùa đang hiện là đông (cả chọn trong Settings và xem thử 1 phút) hoặc có sự kiện;
+  ngoài lúc đó nằm ẩn trong tài liệu như cây thông lớn ngoài Giáng sinh. Cơ chế chung: `def.when` (`['christmas',
+  'winter']`), `Catalog.shownIn`, `SceneLayout.occasions(event, season)` đưa mùa vào `events` của build chỉ khi có món
+  hỏi tới mùa đó; đổi mùa thì dựng lại cảnh. Đảo của người dùng không còn người tuyết tự động (đảo, trời, hub, bake);
+  đảo mặc định giữ ba người tuyết như cũ. Chữ: tên món và "Chỉ có vào mùa đông hoặc khi có sự kiện" ở 7 bảng. Test
+  `tests/snowman-item.test.mjs`.
+- **PO quyết sau (không chặn):** người đứng dồn quanh bến trên
   đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
 
 ## Đẩy sang giai đoạn sau
