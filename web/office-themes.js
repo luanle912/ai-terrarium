@@ -117,8 +117,7 @@ export function lerpTheme(f) {
   }
   return o;
 }
-// The office's theme at a tenth of a day (dfB 0..10), kept: what the island's image is baked in (web/office-draw.js),
-// and the walls' kept pictures are drawn in (web/shell-paint.js, so that dusk does not draw them again each minute).
+// The office's theme at a tenth of a day (dfB 0..10), kept: what the island's image is baked in (web/office-draw.js)
 const THEME_AT = [];
 export const themeAt = dfB =>
   THEME_AT[dfB] ||
@@ -128,3 +127,13 @@ export const themeAt = dfB =>
       : dfB >= 10
         ? Object.assign({ _day: 1 }, THEMES.day)
         : lerpTheme(dfB / 10));
+// ... and at a twentieth (k 0..20), kept: the walls' at dusk (web/shell-paint.js, Light.step)
+const THEME_20 = [];
+export const themeAt20 = k =>
+  THEME_20[k] ||
+  (THEME_20[k] =
+    k <= 0
+      ? Object.assign({ _day: 0 }, THEMES.night)
+      : k >= 20
+        ? Object.assign({ _day: 1 }, THEMES.day)
+        : lerpTheme(k / 20));

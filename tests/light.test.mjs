@@ -46,3 +46,19 @@ test('no light threshold is written out in the drawing code any more: they all r
     assert.match(src, /from '\.\/light\.js'/, f)
   }
 })
+
+// GĐ5 Task 14 fix round 1 (review I2): the walls' df at dusk and dawn, Light.step: a twentieth, on the same side of
+// every threshold as df (a window kept as night never drawn as day), never more than a twentieth off; 0 and 1 as they are
+test('Light.step: a twentieth on the same side of every threshold, at most a twentieth from df', () => {
+  assert.deepEqual([0, 1].map(Light.step), [0, 1])
+  for (let i = 1; i < 10000; i++) {
+    const df = i / 10000, v = Light.step(df)
+    assert.equal(Light.sides(v), Light.sides(df), String(df))
+    assert.equal(Math.round(v * 20), v * 20, String(df))
+    assert.ok(Math.abs(v - df) <= 0.05 + 1e-12, String(df))
+  }
+  // just under 0.5 (dusk at 17:16, dawn at 05:44): night, not the day of 0.5's other side
+  assert.equal(Light.step(0.48255), 0.45)
+  assert.equal(Light.step(0.52), 0.55)
+})
+

@@ -38,7 +38,7 @@ import { painted } from './office-draw-paint.js';
 import { artU } from './mount-side.js';
 import { snowTones } from './office-draw-winter.js';
 import { Light } from './light.js';
-import { themeAt } from './office-themes.js';
+import { themeAt20 } from './office-themes.js';
 import { SnowLogic } from './snow-logic.js';
 import { SceneLayout } from './scene-layout.js';
 import { booksOf, drawBooks, drawLedges, edge, fill, ledgesOf, setsOf, shadeOf } from './shell-art.js';
@@ -325,24 +325,26 @@ const REC = DrawList.recorder(),
   RG = {};
 let EPOCH = 0;
 // how many lists were recorded (tests)
-const STATS = { records: 0 };
+const STATS = { records: 0, df: NaN, keptDf: NaN, mismatch: 0 };
 const SEEN = { wl: null, wr: null, trim: null, stroke: null, fa: null, df: NaN, look: null, snow: NaN, k: NaN };
-// The theme and the light the kept pictures are drawn in: G's own, but at dusk (the frame's theme of a light between
-// night and day, which steps every minute) the theme at the tenth of the day the island's image is baked in
-// (themeAt), so that they are drawn again when that steps, not each minute (GĐ5 D15). One object, filled per call.
+// The theme and the light the walls are drawn in, kept pictures and live lines alike (strip): G's own, but at dusk
+// and dawn (the frame's theme of a light between night and day, which steps every minute) one quantized df,
+// Light.step's (a twentieth, never across a threshold the scene reads: a window kept as night is drawn as night), and
+// its theme, so the kept ones are drawn again when that steps, not each minute (GĐ5 D15, Task 14 fix round 1).
+// One object, filled per call; STATS.df the df the walls were last drawn in, STATS.keptDf the last recorded list's.
 const LIT = { th: null, df: 1 };
 function lightOf(G) {
-  const df = G.df,
-    q = Math.round(df * 10);
-  if (df > 0 && df < 1 && G.th && G.th._day === df) (LIT.th = themeAt(q)), (LIT.df = q / 10);
-  else (LIT.th = G.th), (LIT.df = df);
+  const df = G.df;
+  if (df > 0 && df < 1 && G.th && G.th._day === df) {
+    const v = Light.step(df);
+    (LIT.th = themeAt20(Math.round(v * 20))), (LIT.df = v);
+  } else (LIT.th = G.th), (LIT.df = df);
   return LIT;
 }
 function epoch(G, host) {
   // (the snow as the art reads it: its depth, which steps at three tenths of the cover, not the cover itself, which
   // changes every frame while snow builds or melts)
-  const L = lightOf(G),
-    th = L.th,
+  const th = G.th,
     snow = SnowLogic.depth(host.snowShown || 0),
     S = SEEN;
   if (
@@ -351,13 +353,13 @@ function epoch(G, host) {
     S.trim !== th.trim ||
     S.stroke !== th.stroke ||
     S.fa !== th.fa ||
-    S.df !== L.df ||
+    S.df !== G.df ||
     S.look !== G.look ||
     S.snow !== snow ||
     S.k !== host.k
   ) {
     (S.wl = th.wl), (S.wr = th.wr), (S.trim = th.trim), (S.stroke = th.stroke), (S.fa = th.fa);
-    (S.df = L.df), (S.look = G.look), (S.snow = snow), (S.k = host.k);
+    (S.df = G.df), (S.look = G.look), (S.snow = snow), (S.k = host.k);
     EPOCH++;
   }
 }
@@ -408,8 +410,11 @@ function listOf(G, host, piece, state, extra) {
     WALL_BAND.xa = -Infinity;
     WALL_BAND.xb = Infinity;
     Object.assign(RG, G);
-    const L = lightOf(G);
-    (RG.th = L.th), (RG.df = L.df);
+    STATS.keptDf = RG.df;
+    // (a window's list keyed as night, or as day, drawn so: Light.step keeps the walls' df on the night's side; its
+    // still parts, 1 and 3 on the large island, are keyed 1 by night, its moving part and a whole pane 100 and up)
+    const night = piece.part === 1 || piece.part === 3 ? state === 1 : state >= 100;
+    if (piece.d === 'wall.window' && night !== Light.night(RG.df)) STATS.mismatch++;
     RG.ctx = REC.start(list, G.ctx);
     WINDOW_PART.now = piece.part || 0;
     try {
@@ -572,8 +577,18 @@ function strip(G, s, o) {
   // the view's columns (the look's lights and dressing: by columns), ±Infinity with none
   VC[0] = VIEW ? (VIEW[0] - OX) / TW - 1 : -Infinity;
   VC[1] = VIEW ? (VIEW[2] - OX) / TW + 1 : Infinity;
-  epoch(G, o.host);
-  pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
+  // (at dusk the walls in one quantized light and its theme, kept pictures and live lines alike: lightOf)
+  const th = G.th,
+    df = G.df,
+    L = lightOf(G);
+  (G.th = L.th), (G.df = L.df);
+  STATS.df = L.df;
+  try {
+    epoch(G, o.host);
+    pieces(G, (s && p.sets.get(s)) || p.all, o.host, o.hide);
+  } finally {
+    (G.th = th), (G.df = df);
+  }
   WALL_BAND.xa = -Infinity;
   WALL_BAND.xb = Infinity;
   VIEW = null;
