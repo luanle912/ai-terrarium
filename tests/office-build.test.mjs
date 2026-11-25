@@ -570,9 +570,11 @@ if (!isMainThread && workerData?.officeBuild) run().then(r => parentPort.postMes
 
 // The untouched default at 12-20 (Christmas on): the big tree and the cathedral join the draft as items, stay
 // standing, and are the user's after Done.
-async function runEvent() {
+// R6 fix round 1: with { at, leave }, another moment (07-20: summer, no event) or Cancel instead of Done; the default's
+// own snowmen join the draft as snowman items while they show, on today's tiles in today's looks.
+async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   const { clockShim } = await import('../tools/cdp.mjs')
-  const clock = clockShim(globalThis, new Date('2026-12-20T12:00:00').getTime())
+  const clock = clockShim(globalThis, new Date(at).getTime())
   globalThis.requestAnimationFrame = f => setTimeout(() => f(0), 0)
   globalThis.cancelAnimationFrame = id => clearTimeout(id)
   loadPage()
@@ -599,21 +601,36 @@ async function runEvent() {
   let ts = 1000
   for (let i = 0; i < 3; i++) { clock.tick(50); o.frame((ts += 50)) }
   const out = { events: SceneLayout.events(), defaultShown: !SceneLayout.own() }
+  // the default's own snowmen as the island shows them before Build: [x, y, look]
+  const Sky = loadWeb('sky-island')
+  const before = SceneLayout.built()
+  const block = { W: before.legacy.W, H: before.legacy.H, own: false }
+  out.autoBefore = Sky.snowmenOf(before.island, block).map(m => [m.x, m.y, m.look % 3])
+  const men = items => items.filter(it => it.d === 'event.snowman').map(it => [it.x, it.y, (it.c && it.c[0]) || 0])
   await o.enterBuild()
+  out.baseSnowmen = men(o.edit.base.items)
+  out.draftSnowmen = men(o.edit.draft.items)
+  out.rejects = (o.edit.issues || []).filter(q => q.cls === 'reject').map(q => q.code)
   const ds = new Set(o.edit.draft.items.map(it => it.d))
   out.inDraft = ['event.big-tree', 'block.church'].filter(d => ds.has(d))
   // (the event's pieces: the big tree, and the church the game places in the default, no event's since GĐ3 Task 12)
   const piece = p => p.def.event || p.def.id === 'block.church'
   out.standing = o.edit.built.items.filter(piece).map(p => p.def.id).sort()
   out.dirtyFree = o.edit.draft === o.edit.base
-  await o.leaveBuild('done')
+  await o.leaveBuild(leave)
+  out.savedSnowmen = srv.layout ? men(srv.layout.items) : []
   out.saved = srv.layout ? srv.layout.items.filter(it => ds.has(it.d) && /event|church/.test(it.d)).map(it => it.d) : []
   out.own = SceneLayout.own()
   out.standingAfter = (scene.currentScene().items || []).filter(piece).map(p => p.def.id).sort()
+  // what the island shows after: the snowman items standing, and the game's own (none on the user's own island)
+  const after = SceneLayout.built()
+  out.shownAfter = men((after.items || []).map(p => p.it))
+  out.autoAfter = Sky.snowmenOf(after.island, { W: after.legacy.W, H: after.legacy.H, own: !!after.legacy.own }).length
   clock.restore()
   return out
 }
-if (!isMainThread && workerData?.event) runEvent().then(r => parentPort.postMessage(r))
+if (!isMainThread && workerData?.event) runEvent(workerData.event === true ? {} : workerData.event)
+  .then(r => parentPort.postMessage(r))
 
 // ---- GĐ4a Task 6: the camera by island size, and the edge-slide while dragging ----
 // A canvas that draws nothing and allocates nothing (every method one shared function).
@@ -1234,10 +1251,40 @@ if (isMainThread) {
       assert.deepEqual(E.inDraft, ['event.big-tree', 'block.church'])
       assert.ok(E.standing.includes('event.big-tree') && E.standing.includes('block.church'), E.standing.join())
       assert.equal(E.dirtyFree, true, 'nothing to throw away: Cancel asks nothing')
-      assert.deepEqual(E.saved.sort(), ['block.church', 'event.big-tree'])
+      assert.deepEqual(E.saved.sort(), ['block.church', 'event.big-tree', 'event.snowman', 'event.snowman',
+        'event.snowman'])
       assert.equal(E.own, true)
       assert.ok(E.standingAfter.includes('event.big-tree') && E.standingAfter.includes('block.church'))
     })
+  // R6 fix round 1: the default's own snowmen join the Build base as snowman items while they show
+  test('12-20, the untouched default: its three snowmen join the base as items on their tiles, and stay after Done',
+    async () => {
+      const E = await inWorker({ event: true })
+      const TODAY = [[39, 16, 2], [1, 16, 0], [8, 16, 1]]
+      assert.deepEqual(E.autoBefore, TODAY, "the game's own three before Build")
+      assert.deepEqual(E.baseSnowmen, TODAY, 'in the base, same tiles and looks')
+      assert.deepEqual(E.draftSnowmen, TODAY)
+      assert.deepEqual(E.rejects, [], 'nothing refused')
+      assert.deepEqual(E.savedSnowmen, TODAY, 'saved by Done')
+      assert.equal(E.own, true)
+      assert.deepEqual(E.shownAfter, TODAY, 'the user\'s own island shows the same three, as its items')
+      assert.equal(E.autoAfter, 0, 'and none laid by the game')
+    })
+  test('07-20 (summer, no event), the untouched default: no snowman joins the base', async () => {
+    const E = await inWorker({ event: { at: '2026-07-20T12:00:00' } })
+    assert.deepEqual(E.events, [])
+    assert.deepEqual(E.autoBefore.length, 3, '(the default has its tiles; they are not shown in summer)')
+    assert.deepEqual(E.baseSnowmen, [])
+    assert.deepEqual(E.savedSnowmen, [])
+  })
+  test('12-20, Cancel: nothing saved, the default shown again with the game\'s own snowmen', async () => {
+    const E = await inWorker({ event: { leave: 'cancel' } })
+    assert.equal(E.baseSnowmen.length, 3)
+    assert.deepEqual(E.savedSnowmen, [])
+    assert.equal(E.own, false)
+    assert.equal(E.autoAfter, 3)
+    assert.deepEqual(E.shownAfter, [])
+  })
   test('Space on a control is left to the browser (keydown and keyup); on the island it pans', () => {
     assert.deepEqual(R.space, { controlDown: false, controlUp: false, panLetGo: false, groundDown: true, held: true,
       groundUp: true })

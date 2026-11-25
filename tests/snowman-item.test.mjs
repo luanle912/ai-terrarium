@@ -201,3 +201,21 @@ test('the default island in winter keeps today\'s snowmen, on the same tiles', (
   assert.deepEqual(men.map(m => [m.x, m.y, m.look]), TODAY)
   assert.ok(!LayoutDefault.make().items.some(it => it.d === ID), 'no snowman item in the default document')
 })
+
+// R6 fix round 1: the untouched default's own snowmen join its Build base as snowman items while they show
+// (web/office-build.js buildOpen, BuildEvent.snowmen), so after Done the user's own island shows the same three
+test('BuildEvent.snowmen: the default\'s three as items on today\'s tiles in today\'s looks, in winter or an event', () => {
+  const { BuildEvent } = loadWeb('build-event')
+  const b = build(LayoutDefault.make(), ['winter'], false)
+  const men = BuildEvent.snowmen(b, ['winter'])
+  assert.deepEqual(men.map(it => [it.d, it.x, it.y, (it.c && it.c[0]) || 0]), TODAY.map(m => [ID, ...m]))
+  assert.deepEqual(BuildEvent.snowmen(b, ['christmas']).length, 3)
+  assert.deepEqual(BuildEvent.snowmen(b, []), [], 'none out of season')
+  // they pass the rules on the user's own copy, stand in winter and nothing the game lays stays beside them
+  const doc = { ...LayoutDefault.make(), items: [...LayoutDefault.make().items, ...men] }
+  const own = build(doc, ['winter'])
+  assert.deepEqual(LayoutRules.check(doc, own, {}).filter(q => q.cls === 'reject').map(q => q.code), [])
+  assert.deepEqual(own.items.filter(p => p.def.id === ID).map(p => [p.it.x, p.it.y]), TODAY.map(([x, y]) => [x, y]))
+  assert.equal(new Set(men.map(it => it.id)).size, 3)
+  assert.ok(men.every(it => !LayoutDefault.make().items.some(q => q.id === it.id)), 'ids of their own')
+})
