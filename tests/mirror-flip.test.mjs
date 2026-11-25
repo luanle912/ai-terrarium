@@ -360,9 +360,31 @@ test('120 frames (after 1500) with 20 flipped pieces: no new allocation site', a
   const FRAMES = 120, at = '2026-07-20T21:00:00'
   const [a, b] = await Promise.all([D, F].map(doc => drawAlloc({ doc, at, agents: 16, cam: { z: 1, tx: 0, ty: 0 },
     frames: FRAMES, stage: PAGE, files })))
-  const often = r => new Map(r.sites.filter(([, n]) => n >= FRAMES / 4))
-  const was = often(a), now = often(b)
-  assert.deepEqual([...now.keys()].filter(k => !was.has(k)), [], 'sites the flips added')
+  assert.deepEqual(addedOrGrown(a, b, FRAMES), [], 'sites the flips added or grew')
+})
+// What the flipped frames allocate that the unflipped do not, a frame after frame's worth (FRAMES / 4) or more: a site
+// they alone have, or one both have that makes that many more objects with the flips (GĐ5 Task 14: a site both have
+// was not compared before)
+function addedOrGrown(a, b, FRAMES) {
+  const was = new Map(a.sites), out = []
+  for (const [k, n] of b.sites) if (n - (was.get(k) || 0) >= FRAMES / 4) out.push([k, was.get(k) || 0, n])
+  return out
+}
+
+// The large island draws its desks from images (web/desk-sprite.js), mirrored under the transform when flipped: 120
+// frames (after 1500) of town('l') with every desk flipped against the same unflipped, its still pieces from images
+test("120 frames of town('l'), every desk flipped, from images: no new allocation site, none grown", async () => {
+  const { PAGE, drawAlloc } = await import('./draw-cull.mjs')
+  const { town } = await import('../tools/fixtures/town-layout.js')
+  const D = town('l')
+  const ids = D.items.filter(it => it.d === 'desk').map(it => it.id)
+  assert.ok(ids.length >= 16, String(ids.length))
+  const F = flip(D, ...ids)
+  const files = '/web/(office-draw-walk|office-decor|desk-sprite|desk-at|draw-sprite|item-paint|office-draw-people)\\.js$'
+  const FRAMES = 120, at = '2026-07-20T12:00:00'
+  const [a, b] = await Promise.all([D, F].map(doc => drawAlloc({ doc, at, agents: 16, cam: { z: 1, tx: 0, ty: 0 },
+    frames: FRAMES, stage: PAGE, files, sprites: true })))
+  assert.deepEqual(addedOrGrown(a, b, FRAMES), [], 'sites the flips added or grew')
 })
 
 // ---- picking ----
