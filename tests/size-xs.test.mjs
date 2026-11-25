@@ -152,18 +152,29 @@ function withFalls(doc, at) {
   return null
 }
 
-// An xs island built up to its caps: its one lake with its falls, its mountain, its 8 desks, a bench, an igloo, the
-// dogs and the bears (made once: the search takes a second)
+// how many of doc's pieces count as plants (the limit's)
+const plants = doc => doc.items.filter(it => (Catalog.get(it.d) || {}).limit === 'plant').length
+// An xs island built up to its caps: its one lake with its falls, its mountain, its 8 desks, a bench, an igloo, its
+// 5 desk lamps and 32 plants (mushrooms, low on the lawn, in nobody's way: GĐ5 Task 14, R5 review L1), the dogs and the
+// bears (made once: the search takes a second)
 let BUILT = null
 function builtUp() {
   if (BUILT) return structuredClone(BUILT)
   // the lake where its falls can pour into the sea: the first place, from the back of the island, the op takes it at
-  // and nothing but its spill is wrong with
+  // and nothing but its spill is wrong with (a place whose water is not all on the land, or none of it at the sea's
+  // edge, passed over before a build: none of those is that place, R5 review L2)
   const blank = LayoutDefault.blank('xs'),
-    g = LayoutBuild.build(blank, { own: true }).grid
+    B0 = LayoutBuild.build(blank, { own: true }),
+    g = B0.grid,
+    land = B0.island.cells,
+    water = Catalog.footprint(Catalog.get('scenery.lake.s')).cells,
+    shore = (x, y) =>
+      water.every(([dx, dy]) => land.has(K(x + dx, y + dy))) &&
+      water.some(([dx, dy]) => !land.has(K(x + dx, y + dy + 1)))
   let doc = null
   for (let y = g.y0; y < g.y0 + g.h && !doc; y++)
     for (let x = g.x0; x < g.x0 + g.w && !doc; x++) {
+      if (!shore(x, y)) continue
       let lake
       try {
         lake = add(blank, 'scenery.lake.s', [x, y])
@@ -194,6 +205,21 @@ function builtUp() {
     assert.ok(at, 'room for desk ' + (n + 1))
     doc = add(doc, 'desk', at)
   }
+  // a lamp on each of five desks
+  for (const it of doc.items.filter(q => q.d === 'desk').slice(0, 5))
+    doc = LayoutOps.addItem(doc, { d: 'lamp.desk', on: [it.id] }).doc
+  // the plants, each on a lawn cell its own rules take and the island's check still passes with (every third cell
+  // tried, so they stand apart)
+  const B = LayoutBuild.build(doc, { own: true }),
+    more = Catalog.limitsOf('xs').plant - plants(doc)
+  for (let i = 0, n = 0; i < g.w * g.h && n < more; i += 3) {
+    const x = g.x0 + (i % g.w), y = g.y0 + Math.floor(i / g.w)
+    if (!B.legacy.LAWN_WALK.has(K(x, y)) || LayoutRules.fits(B, { d: 'mushroom', x, y, f: 0 }).some(open)) continue
+    const next = add(doc, 'mushroom', [x, y])
+    if (bad(next, LayoutBuild.build(next, { own: true })).length) continue
+    doc = next
+    n++
+  }
   BUILT = { ...doc, critters: { dogs: 3, bears: 2, birds: true } }
   return structuredClone(BUILT)
 }
@@ -205,11 +231,14 @@ test('an xs island built up to its caps passes check(); its people, dogs and bea
   assert.deepEqual(bad(doc, B), [])
   const n = d => doc.items.filter(it => it.d === d).length
   assert.deepEqual([n('scenery.lake.s'), n('scenery.mountain.s'), n('scenery.falls'), n('desk')], [1, 1, 1, 8])
+  assert.deepEqual([n('lamp.desk'), plants(doc)], [5, 32])
   assert.deepEqual([B.island.lakes.length, B.island.mountains.length, B.island.falls.length], [1, 1, 1])
   // every limit at its cap or under it; one more desk or lake is a limit
   assert.deepEqual(LayoutRules.check(doc, B).filter(q => /^limit\./.test(q.code)), [])
-  for (const d of ['desk', 'scenery.lake.s', 'scenery.mountain.s'])
+  for (const d of ['desk', 'scenery.lake.s', 'scenery.mountain.s', 'mushroom'])
     assert.throws(() => LayoutOps.addItem(doc, { d, x: 18, y: 7, f: 0 }), e => /limit/.test(e.code || e.message), d)
+  const free = doc.items.find(it => it.d === 'desk' && !doc.items.some(q => q.on && q.on[0] === it.id))
+  assert.throws(() => LayoutOps.addItem(doc, { d: 'lamp.desk', on: [free.id] }), e => /limit/.test(e.code || e.message))
   // people: seated at the desks, standing and arriving at the dock
   assert.equal(B.seats.length, 8)
   assert.ok(B.places.stand.length > 0)
@@ -301,9 +330,11 @@ test("the page's layout cache (LayoutSync.remember) gives an xs island back as i
   assert.deepEqual(SceneLayout.doc(), doc)
 })
 
-test('the server stores an xs island: put checks it (the rules worker) and get serves it as it was', async () => {
+test('the server stores an xs island: put checks it (the rules worker) and get serves it as it was', async t => {
   const { createLayoutStore } = require('../lib/layout-store.js')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-xs-'))
+  // (its temp dir taken away after: R5 review L3)
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const s = await createLayoutStore(dir)
   const doc = builtUp()
   const put = await s.put(doc, 0)
