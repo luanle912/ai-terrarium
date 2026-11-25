@@ -25,12 +25,13 @@ const walker = a => !a.sleeping && !a.seated && !a.wcIn && !a.arrive;
 // sleeper with its Z's rising.
 const UP = DrawCull.ACTOR_UP + 24,
   UP_ZZZ = UP + 40;
-// The frame's list of entries, kept from frame to frame: push, length and [k] as an array's, emptied by its count
-// (an array's length = 0 throws its store away, and the frame's first push made it again: GĐ5 Q18), what it held
-// past the count let go of as it is emptied.
+// The frame's list of entries, kept from frame to frame: push, length, [k] and for-of as an array's, emptied by its
+// count (an array's length = 0 throws its store away, and the frame's first push made it again: GĐ5 Q18), what it
+// held past the count let go of as it is emptied.
 function entryList() {
   const l = {
     length: 0,
+    [Symbol.iterator]: Array.prototype.values,
     push(e) {
       this[this.length++] = e;
       return this.length;

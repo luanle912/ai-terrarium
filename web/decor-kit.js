@@ -145,8 +145,8 @@ export function mount(ctx, draw, w, h, X0, Y0, dir, edge, glow) {
   skewRect(ctx, X0, Y0, w, h, dir, edge);
   draw(wallPen(ctx, X0 + dx, Y0 + 1, dir));
 }
-// The kit of shapes on ctx with its origin at (ox, oy), drawn in the island's tile units (x, y along the floor, z up, in
-// px). makeKit builds one; kit(ctx, ox, oy) is the one kit of that ctx, built once (GĐ5 Q18: the frame drew with a
+// The kit of shapes on ctx with its origin at (ox, oy), drawn in the island's tile units (x, y along the floor, z up,
+// in px). makeKit builds one; kit(ctx, ox, oy) is the one kit of that ctx, built once (GĐ5 Q18: the frame drew with a
 // new one, its closures and every point an array, about forty times a frame), its origin set by kit.at(ox, oy):
 // a kit kept for later (a painter's own, a piece's) is made with makeKit, as kit's next call moves the ctx's one.
 // P(x, y, z) is the point [sx, sy], written to one of P_RING pairs taken in turn (read it, or hand a few to poly,

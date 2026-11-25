@@ -614,7 +614,7 @@ mixin(
       // `act` is what they are doing, or the idle spot they are walking to, so a smoker is left alone on the way too.
       // People going to or at the restroom are left out altogether: the dogs leave them be.
       // (a list kept from frame to frame, as an array is read: length and [i]; its people kept and filled in, GĐ5 Q18)
-      const seen = this.dogSeen || (this.dogSeen = { length: 0 }),
+      const seen = this.dogSeen || (this.dogSeen = { length: 0, [Symbol.iterator]: Array.prototype.values }),
         list = this.agents;
       let n = 0;
       for (let i = 0; i < list.length; i++) {
