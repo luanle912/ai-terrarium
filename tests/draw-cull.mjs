@@ -301,7 +301,10 @@ async function allocJob({ doc, at, agents, cam, frames, stage }) {
 const CULLED = /\/web\/(draw-cull|office-draw-walk|shell-paint|shell-paint-floor|shell-paint-bake|draw-sprite)\.js$/
 // (files: a pattern of the modules whose allocations are counted, the culling's by default; GĐ5 Task 12 counts the
 // mirror's)
-async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, files }) {
+// (step: each frame is the page's whole frame, o.frame: the people, the dogs and the critters moved, then drawn, and
+// every 250 ms the simulation's tick, GĐ5 Task 14; warm: how many frames before the sampled ones; every: the
+// profiler's sampling interval in bytes, 1 every object, more a sample of them, so that many frames take less time)
+async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, files, step, warm = 1500, every = 1 }) {
   const MINE = files ? new RegExp(files) : CULLED
   v8.setFlagsFromString('--no-turbo-inlining')
   v8.setFlagsFromString('--no-maglev-inlining')
@@ -321,24 +324,16 @@ async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, file
   const opts = { ...sceneOptions({ agents, sleigh: false }, LW, LH0()), steps: 40, each, flyNow }
   const o = runScene(Office, cv, clock, opts)
   let t = 1,
-    views = 0
-  // (warm: the bakes, the plans, the images and every state of the kept lists made once)
-  for (let i = 0; i < 1500; i++) (clock.tick(50), o.draw((t += 0.05)))
-  const s = new Session()
-  s.connect()
-  await s.post('HeapProfiler.enable')
-  await s.post('HeapProfiler.startSampling', {
-    samplingInterval: 1,
-    includeObjectsCollectedByMajorGC: true,
-    includeObjectsCollectedByMinorGC: true,
-  })
-  for (let i = 0; i < frames; i++) {
+    views = 0,
+    ts = opts.steps * 50
+  const one = () => {
     clock.tick(50)
-    o.draw((t += 0.05))
-    if (o.cullView) views++
+    if (!step) return void o.draw((t += 0.05))
+    o.frame((ts += 50))
+    if (ts % 250 === 0) o.simTick()
   }
-  const { profile } = await s.post('HeapProfiler.stopSampling')
-  s.disconnect()
+  // (warm: the bakes, the plans, the images and every state of the kept lists made once)
+  for (let i = 0; i < warm; i++) one()
   // (the site is the frame that makes the object, or a built-in it calls straight: a culling module's own code; the
   // painters it calls, the decor kit's points among them, are the art's, not the culling's)
   const where = new Map()
@@ -346,16 +341,37 @@ async function drawAllocJob({ doc, at, agents, cam, frames, stage, sprites, file
     const f = n.callFrame,
       own = MINE.test(f.url) || CALLERS.has(f.functionName),
       mine = own || (!f.url && parent && (MINE.test(parent.url) || CALLERS.has(parent.functionName)))
-    if (mine) where.set(n.id, `${f.functionName || '(anon)'} ${(f.url || parent.url).split('/').pop()}:` +
-      (f.lineNumber + 1))
+    // (a built-in by the function that calls it: 'filter < stepDogs office-agents.js:572')
+    if (mine)
+      where.set(n.id, f.url ? `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}` :
+        `${f.functionName || '(anon)'} < ${parent.functionName || '(anon)'} ${parent.url.split('/').pop()}:` +
+          (parent.lineNumber + 1))
     for (const c of n.children) walk(c, f)
   }
-  walk(profile.head, null)
   const sites = new Map()
-  for (const { size, nodeId } of profile.samples) {
-    const k = where.get(nodeId)
-    if (k && size > 16) sites.set(k, (sites.get(k) || 0) + 1)
+  const s = new Session()
+  s.connect()
+  await s.post('HeapProfiler.enable')
+  // (sampled 120 frames at a time: the profile of every allocation over more is past what one string can hold)
+  for (let done = 0; done < frames; done += 120) {
+    await s.post('HeapProfiler.startSampling', {
+      samplingInterval: every,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    })
+    for (let i = done; i < Math.min(frames, done + 120); i++) {
+      one()
+      if (o.cullView) views++
+    }
+    const { profile } = await s.post('HeapProfiler.stopSampling')
+    where.clear()
+    walk(profile.head, null)
+    for (const { size, nodeId } of profile.samples) {
+      const k = where.get(nodeId)
+      if (k && size > 16) sites.set(k, (sites.get(k) || 0) + 1)
+    }
   }
+  s.disconnect()
   return { frames, views, nodes: o.walkState.draw.nodes.length, ...nodesOf(o), sites: [...sites] }
 }
 const LH0 = () => loadWeb('office-scene').LH
