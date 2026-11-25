@@ -529,7 +529,7 @@ function restore(doc, prev) {
 // Another size (GĐ4a Q5): an empty island of that size, the animals' switches kept (they are no pieces), the zones gone
 // (a blank island has none), nextId never down. The same size is refused (nothing to change).
 function resize(doc, size) {
-  if (!['s', 'm', 'l'].includes(size)) refuse('reset.kind', `no size ${size}`);
+  if (!LayoutSchema.SIZES.includes(size)) refuse('reset.kind', `no size ${size}`);
   if (doc.size === size) refuse('size.same', `already ${size}`);
   const fresh = LayoutDefault.blank(size),
     was = Number.isInteger(doc.nextId) ? doc.nextId : 1;

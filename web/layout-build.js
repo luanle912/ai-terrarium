@@ -157,7 +157,8 @@ function doorOf(doors, way) {
 // Legacy W, H, for the readers not moved onto the shell yet: the box from the origin of the building the way in is in,
 // 0 x 0 when it is in none. An island with no door has its way in at the dock since GĐ5 Task 3; its box is still
 // read at the cell its way in had before (BOX_AT), so what W and H rule (the dogs' lawn, who is outdoors) stays put.
-const BOX_AT = Object.freeze({ s: [5, 7], m: [-1, 7], l: [-4, 7] });
+// (the extra-small island, R5, had no way in before: one cell in from its dock)
+const BOX_AT = Object.freeze({ xs: [8, 9], s: [5, 7], m: [-1, 7], l: [-4, 7] });
 function boxOf(shell, grid, [x, y]) {
   const i = grid.idx(x, y),
     b = i >= 0 ? shell.bld[i] : -1;

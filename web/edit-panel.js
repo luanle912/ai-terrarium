@@ -449,8 +449,9 @@ function view(host, s) {
     ),
   );
 }
-// The three sizes in one row, the one in use off and bold, its cap (the most pieces) under each.
+// The four sizes in one row (R5: xs first), the one in use off and bold, its cap (the most pieces) under each.
 const SIZES = [
+  ['xs', () => tr('build.size.xs')],
   ['s', () => tr('build.size.s')],
   ['m', () => tr('build.size.m')],
   ['l', () => tr('build.size.l')],

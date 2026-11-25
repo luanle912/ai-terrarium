@@ -72,7 +72,7 @@ import './catalog-event.js';
 import './catalog-build.js';
 const VERSION = 1;
 const MAX_BYTES = 262144;
-const SIZES = Object.freeze(['s', 'm', 'l']);
+const SIZES = Object.freeze(['xs', 's', 'm', 'l']);
 const EDGE = /^-?\d+,-?\d+,[nw]$/;
 // v1's hard limits (header): coordinates within ±CELL, runs 1..RUN long, all the trails at most TRAIL points.
 const LIMITS = Object.freeze({ CELL: 64, RUN: 128, TRAIL: 64 });
@@ -222,7 +222,7 @@ function item(c, e, p) {
 
 function top(c, doc) {
   c.want(doc.v === VERSION, 'v', `is not ${VERSION}`);
-  c.want(SIZES.includes(doc.size), 'size', "is not 's', 'm' or 'l'");
+  c.want(SIZES.includes(doc.size), 'size', "is not 'xs', 's', 'm' or 'l'");
   c.list(doc, 'floors', (e, p) => floor(c, e, p));
   c.list(doc, 'paths', (e, p) => path(c, e, p));
   c.list(doc, 'cover', (e, p) => cover(c, e, p));

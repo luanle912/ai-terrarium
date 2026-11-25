@@ -474,7 +474,7 @@ const restoreYes = s => ({
   ),
   confirm: null,
 });
-const SIZES = new Set(['s', 'm', 'l']);
+const SIZES = new Set(['xs', 's', 'm', 'l']);
 function confirmYes(s) {
   const how = s.confirm;
   if (how === 'size')

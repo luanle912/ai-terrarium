@@ -43,11 +43,12 @@
 // where the land has them) builds today's island, and a medium island without them has none.
 //
 // The small and large islands' DEN (GĐ4a Q8): the medium island's offset from the middle times R / 23, rounded:
-// s [29, 8], l [35, 8] (tests/island-land-sizes.test.mjs). The docks (GĐ5 Q2): the -x shore cell people stand on
+// s [29, 8], l [35, 8], xs [25, 7] (R5; tests/island-land-sizes.test.mjs). The docks (GĐ5 Q2): the -x shore cell people stand on
 // nearest the landing each size had before (s [5, 7], m [-1, 7], l [-4, 7]): l [-7, 7]; on the small island [2, 9],
 // since the nearest, [3, 7], lies on town('s')'s path down x 3 (tests/dock.test.mjs); on the medium island [-5, 12]
 // (GĐ5 Task 3, M8): the nearest, [-4, 7], stands behind the office's west wall on screen, which hid the arrivals
-// there (tests/arrive.test.mjs: the sky stairs and the boat at the dock show in the home view on every size).
+// there (tests/arrive.test.mjs: the sky stairs and the boat at the dock show in the home view on every size). The
+// extra-small island's (R5, it had no landing before): [7, 9], the middle of its straight -x shore (x 7, y 7 to 11).
 import { IslandLand } from './island-land.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
@@ -55,12 +56,17 @@ import { SCENERY_DEFS } from './catalog-scenery.js';
 
 const F = Object.freeze;
 // Each size's island, drawn round an office of this many cells (none: the bare hexagon of its size).
-const LAND = F({ s: F({ office: null }), m: F({ office: F({ W: 27, H: 14 }) }), l: F({ office: null }) });
+const LAND = F({
+  xs: F({ office: null }),
+  s: F({ office: null }),
+  m: F({ office: F({ W: 27, H: 14 }) }),
+  l: F({ office: null }),
+});
 // Each size's point the dogs curl up round at night (web/build-places.js: the roam cell nearest it seeds their den): on
 // the medium island by the grove on the east lawn.
-const DEN = F({ s: F([29, 8]), m: F([33, 8]), l: F([35, 8]) });
+const DEN = F({ xs: F([25, 7]), s: F([29, 8]), m: F([33, 8]), l: F([35, 8]) });
 // Each size's dock (LANDING above), and the way out to sea from it.
-const LANDING = F({ s: F([2, 9]), m: F([-5, 12]), l: F([-7, 7]) }),
+const LANDING = F({ xs: F([7, 9]), s: F([2, 9]), m: F([-5, 12]), l: F([-7, 7]) }),
   DOCK_SEA = F([-1, 0]);
 // What goes into the land (LAND_DEFS above).
 const LAND_DEFS = F(new Set([...SCENERY_DEFS.map(d => d.id), 'pavilion', 'fishing-chair']));

@@ -541,12 +541,15 @@ const stairs = (W, H) => [
 ];
 const STAIR_RUN = 0.6;
 
-// ---- the three sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q1, Q2) ----
+// ---- the sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q1, Q2; R5 adds xs) ----
 // Each size's hexagon: the medium one is today's (centre(27, 14)); the small and large ones keep its middle, R rounded
 // to whole cells (so the top and bottom points move by whole cells), K's half kept. GĐ4a Task 12 (PO, 23/11): each a
 // fifth smaller than Task 1's (s R 18, K 23.5: 1201 cells; l R 29, K 38.5: 3097): s 968 cells (0.806 of 1201, about
-// 49 % of the medium island's 1965), l 2500 (0.807 of 3097, about 127 %).
+// 49 % of the medium island's 1965), l 2500 (0.807 of 3097, about 127 %). R5 (PO 2026-11-25): the extra-small one,
+// the small one's R and K over the square root of 2 (11.3, 15.2) to a whole R and K's half: xs 476 cells (0.49 of the
+// small island's 968, about 24 % of the medium one's).
 const SHAPES = Object.freeze({
+  xs: Object.freeze({ cx: 18.5, cy: 7, R: 11, K: 15.5 }),
   s: Object.freeze({ cx: 18.5, cy: 7, R: 16, K: 21.5 }),
   m: Object.freeze({ cx: 18.5, cy: 7, R: 23, K: 30.5 }),
   l: Object.freeze({ cx: 18.5, cy: 7, R: 26, K: 34.5 }),

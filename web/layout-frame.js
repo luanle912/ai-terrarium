@@ -1,7 +1,7 @@
 // The scene's frame (logical canvas size LW x LH, the origin OX/OY of tile 0,0, and the fitted height FH) depends on
 // the island size only, never on what stands on the island: moving a tree must not resize the canvas and throw away
 // every bake. Pure; worked out once and pinned here, never per build.
-//   of(size)    { LW, LH, OX, OY, FH } of 's' | 'm' | 'l', a fresh copy
+//   of(size)    { LW, LH, OX, OY, FH } of 'xs' | 's' | 'm' | 'l', a fresh copy
 //   M           the medium frame: what SkyLogic.sceneFrame works out for the default island (27 x 14 tiles, TW 16,
 //               TH 8, wall 64, pad 16)
 //   MARGIN      { left, right, top, bottom, fit }: how far M reaches past the medium land's box on screen (its cells
@@ -16,8 +16,11 @@
 const M = Object.freeze({ LW: 1104, LH: 931, OX: 368, OY: 202, FH: 834 });
 const MARGIN = Object.freeze({ left: 16, right: 16, top: 16, bottom: 16, fit: 56 });
 // small: land box x -192..576, y -74..601, top 464; large: x -416..784, y -234..772, top 624 (GĐ4a Task 12's lands,
-// a fifth smaller than Task 1's; those frames were s 864 x 771, l 1360 x 1150)
+// a fifth smaller than Task 1's; those frames were s 864 x 771, l 1360 x 1150). The extra-small one (R5) never had
+// GĐ4a's scenery: its land box x -96..464, y -24..521, top 384 with a falls at its bottom point (as the s and l ones
+// had theirs) and the sky over a peak as high as sceneFrame lets one raise the top (tests/size-xs.test.mjs).
 const FRAMES = Object.freeze({
+  xs: Object.freeze({ LW: 592, LH: 577, OX: 112, OY: 40, FH: 480 }),
   s: Object.freeze({ LW: 800, LH: 707, OX: 208, OY: 90, FH: 610 }),
   m: M,
   l: Object.freeze({ LW: 1232, LH: 1038, OX: 432, OY: 250, FH: 930 }),

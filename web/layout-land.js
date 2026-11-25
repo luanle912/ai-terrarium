@@ -74,7 +74,7 @@ function off(arg) {
   return f;
 }
 
-const SIZES = new Set(['s', 'm', 'l']);
+const SIZES = new Set(['xs', 's', 'm', 'l']);
 function clean(doc) {
   if (!doc || !SIZES.has(doc.size)) return doc;
   const paths = Array.isArray(doc.paths) ? doc.paths : [],
