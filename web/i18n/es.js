@@ -1286,6 +1286,7 @@ export default {
 "build.eraseHint.wall":"arrastra por los bordes de las celdas para quitar muros",
 "build.toolHint.zone":"haz clic en una zona con mesas para darle un proyecto",
 "rules.floor.margin":"El suelo necesita tierra libre, a una casilla del agua",
+"rules.floor.level":"Un suelo {lv} no puede unirse a un edificio {other}: deja una casilla de césped, o pulsa el edificio y activa Suelo elevado para todo",
 "rules.surface.land":"Los caminos y las flores van sobre tierra: ni en el agua, ni en la montaña, ni fuera de la isla",
 "rules.wall.island":"Una pared necesita tierra al menos a un lado",
 "rules.fit.mount":"Necesita una pared donde colgarse (una baja solo admite piezas pequeñas)",

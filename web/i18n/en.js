@@ -1286,6 +1286,7 @@ export default {
 "build.eraseHint.wall":"drag along cell edges to take walls away",
 "build.toolHint.zone":"click a zone with desks to give it a project",
 "rules.floor.margin":"Floor needs free land, a cell back from the water",
+"rules.floor.level":"A {lv} floor can't join a {other} building: leave a cell of lawn, or click the building and turn on Raised floor for all of it",
 "rules.surface.land":"Paths and flowers go on land: not the water, the mountain or off the island",
 "rules.wall.island":"A wall needs land on at least one side",
 "rules.fit.mount":"Needs a wall to hang on (a low wall holds only small pieces)",

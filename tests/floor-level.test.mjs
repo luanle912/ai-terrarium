@@ -1,6 +1,6 @@
 // R7 (PO 2026-11-25): the Floor tool's Height row (Tự động / Phẳng / Nâng, web/edit-shell-ui.js floorRows): the brush's
-// lv null / 0 / 1. A stroke at a level lays floor at it on bare lawn; next to a building of the other level it makes a
-// building of both (LayoutOps.paintFloor's own rule, an explicit lv is laid as it is), which the check names.
+// lv null / 0 / 1. A stroke at a level lays floor at it on bare lawn; touching a building of the other level it
+// is refused while dragged (floor.level, F1: the ghost red, nothing laid); Auto takes the touched building's level.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -137,18 +137,56 @@ test('Raised then Flat beside each other, apart: a raised building and a flat on
   assert.deepEqual(s.built.shell.buildings.map(q => q.lv), [1, 0])
 })
 
-test('Auto next to a raised building takes its level (unchanged); Flat next to it: mixed, the check says so', () => {
+test('Auto next to a raised building takes its level (unchanged)', () => {
   const [x, y] = lawn(), a = [x, y, x + 4, y + 3], side = [x + 4, y, x + 6, y + 3]
   const raised = stroke(start(1), a)
   const auto = stroke(EditState.reduce(raised, { type: 'brush', patch: { floor: { lv: null } } }), side)
   assert.deepEqual(lvs(auto.draft, side), [1])
   assert.deepEqual(auto.built.shell.buildings.map(q => q.lv), [1])
-  const flat = stroke(EditState.reduce(raised, { type: 'brush', patch: { floor: { lv: 0 } } }), side)
-  assert.equal(flat.past.length, 2, 'laid as asked')
-  assert.deepEqual(flat.built.shell.buildings.map(q => q.lv), [-1])
-  const q = flat.issues.find(i => i.code === 'building.levels')
-  assert.ok(q, 'the check names it')
-  assert.match(EditText.open(q), /one height/)
+})
+
+test('Flat beside or over a raised building, Raised beside a flat one: red ghost, nothing laid (F1)', () => {
+  const [x, y] = lawn(), a = [x, y, x + 4, y + 3]
+  const raised = stroke(start(1), a), flatB = stroke(start(0), a)
+  const cases = [
+    [raised, 0, [x + 4, y, x + 6, y + 3], 'beside'],
+    [raised, 0, [x + 1, y + 1, x + 2, y + 2], 'over a cell of it'],
+    [flatB, 1, [x, y + 3, x + 4, y + 4], 'below'],
+  ]
+  for (const [base, lv, r, what] of cases) {
+    let s = EditState.reduce(base, { type: 'brush', patch: { floor: { lv } } })
+    s = EditState.reduce(s, { type: 'down', tile: T(r[0], r[1]) })
+    s = EditState.reduce(s, { type: 'move', tile: T(r[2] - 1, r[3] - 1) })
+    assert.equal(s.drag.ok, false, what)
+    assert.equal(s.drag.why.code, 'floor.level', what)
+    assert.equal(s.drag.why.args.lv, lv, what)
+    assert.equal(s.drag.drop, null, 'the whole stroke is refused')
+    s = EditState.reduce(s, { type: 'up' })
+    assert.equal(s.past.length, 1, `${what}: no command`)
+    assert.deepEqual(s.draft.floors, base.draft.floors, what)
+    assert.equal(s.status.code, 'floor.level', what)
+    assert.match(EditText.issue(s.status.issue), /^A (flat|raised) floor can't join a (flat|raised) building/, what)
+    assert.equal(s.issues.some(q => q.code === 'building.levels'), false)
+  }
+})
+
+test('floor.level leaves Auto, Erase and the same level alone, and a stroke apart from the building', () => {
+  const [x, y] = lawn(), a = [x, y, x + 4, y + 3]
+  const raised = stroke(start(1), a)
+  const same = stroke(raised, [x + 4, y, x + 6, y + 3])
+  assert.equal(same.past.length, 2)
+  assert.deepEqual(same.built.shell.buildings.map(q => q.lv), [1])
+  const flatBrush = EditState.reduce(raised, { type: 'brush', patch: { floor: { lv: 0 } } })
+  const apart = stroke(flatBrush, [x + 6, y, x + 8, y + 3])
+  assert.equal(apart.past.length, 2)
+  assert.deepEqual(apart.built.shell.buildings.map(q => q.lv), [1, 0])
+})
+
+test('floor.level is worded in the 7 tables with its two heights filled in', () => {
+  for (const [lang, t] of Object.entries(STRINGS)) {
+    assert.ok(t['rules.floor.level'].includes('{lv}') && t['rules.floor.level'].includes('{other}'), lang)
+  }
+  assert.ok(STRINGS.vi['rules.floor.level'].startsWith('Sàn {lv} không nối được với toà {other}: chừa một ô cỏ'))
 })
 
 test('the 7 tables have the Height row, its three chips, their tooltips and the longer Floor hint', () => {
@@ -163,7 +201,8 @@ test('the 7 tables have the Height row, its three chips, their tooltips and the 
     assert.ok(cols(t['build.floor.level']) <= 12, `${lang} label`)
   }
   assert.equal(STRINGS.vi['build.floor.level'], 'Độ cao')
-  assert.deepEqual(['auto', 'flat', 'raised'].map(k => STRINGS.vi['build.floor.level.' + k]), ['Tự động', 'Phẳng', 'Nâng'])
+  const vi = ['auto', 'flat', 'raised'].map(k => STRINGS.vi['build.floor.level.' + k])
+  assert.deepEqual(vi, ['Tự động', 'Phẳng', 'Nâng'])
   assert.equal(STRINGS.vi['build.building.hint'],
     'Trỏ vào một toà để xem; kéo để lát sàn. Bấm vào sàn để ghim toà, rồi bật Nền nâng')
 })

@@ -87,9 +87,11 @@ function rectOf(a, b) {
     y0 = Math.min(a.y, b.y);
   return [x0, y0, Math.max(a.x, b.x) + 1, Math.max(a.y, b.y) + 1];
 }
+// The explicit level of a floor stroke (brush lv 0 | 1), else undefined: Auto takes the touched building's own
+const levelOf = (s, g) => (g.tool === 'floor' && !g.erase && s.brush.floor.lv !== null ? s.brush.floor.lv : undefined);
 function rectDrag(s, g, to) {
   const rect = rectOf(g.from, to),
-    list = LayoutRules.fitsShell(s.built, { kind: g.tool, rect, erase: g.erase }),
+    list = LayoutRules.fitsShell(s.built, { kind: g.tool, rect, erase: g.erase, lv: levelOf(s, g) }),
     why = firstReject(list, null);
   // A floor stroke over the shore margin (floor.margin, its only refusal) keeps its other cells: drop the margin's,
   // why the reason the status line names (GĐ5 FW2 B7); all of it in the margin: refused

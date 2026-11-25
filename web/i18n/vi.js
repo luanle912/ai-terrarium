@@ -1286,6 +1286,7 @@ export default {
 "build.eraseHint.wall":"kéo dọc cạnh ô để bỏ tường",
 "build.toolHint.zone":"bấm một khu có bàn để gán dự án",
 "rules.floor.margin":"Sàn cần đất trống, cách mép nước một ô",
+"rules.floor.level":"Sàn {lv} không nối được với toà {other}: chừa một ô cỏ, hoặc bấm vào toà rồi bật Nền nâng cho cả toà",
 "rules.surface.land":"Lối đi và hoa cần nằm trên đất: không trên nước, núi hay ngoài đảo",
 "rules.wall.island":"Tường cần có đất ở ít nhất một bên",
 "rules.fit.mount":"Cần một bức tường để treo (tường thấp chỉ treo đồ nhỏ)",

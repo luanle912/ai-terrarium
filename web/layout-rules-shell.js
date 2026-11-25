@@ -18,6 +18,8 @@
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
+//   reject  floor.level    a floor stroke at an explicit level (cand.lv) touching or joining a building of the other
+//                  (R7: Flat beside a raised building, Raised beside a flat one; Auto never)
 //   reject  floor.margin   a floor cell not on free land (water, off the island, a mountain or its shadow, a big
 //                          scenery piece's cell) or less than a cell from the water or the shore (a neighbour across
 //                          a side not land)
@@ -73,6 +75,7 @@ import { LayoutRulesDock } from './layout-rules-dock.js';
 const CLASSES = {
   reject: [
     'floor.margin',
+    'floor.level',
     'surface.land',
     'wall.island',
     'fit.mount',
@@ -532,6 +535,20 @@ function fitsShell(built, cand, issue) {
         if (i < 0 || c.bad[i]) (cells || (cells = [])).push([x, y]);
       }
     if (cells) out.push(issue('floor.margin', null, cells));
+    // floor.level: a stroke at an explicit level (cand.lv 0 | 1, R7) may not touch or join a building of the other
+    // one (a cell in it or beside it across a side: the 4-connected scan of EditTools' levelFor)
+    if ((cand.lv === 0 || cand.lv === 1) && built.shell) {
+      const sh = built.shell;
+      let other = false;
+      for (let y = r[1] - 1; y <= r[3] && !other; y++)
+        for (let x = r[0] - 1; x <= r[2] && !other; x++) {
+          if ((x < r[0] || x >= r[2]) && (y < r[1] || y >= r[3])) continue;
+          const i = g.idx(x, y),
+            b = i < 0 ? -1 : sh.bld[i];
+          if (b >= 0 && sh.buildings[b].lv !== cand.lv) other = true;
+        }
+      if (other) out.push(issue('floor.level', null, null, { lv: cand.lv }));
+    }
     if (c.held.size) heldUnder(c, rectCells(r), true, issue, out, false);
     LayoutRulesDock.rect(built, r, out);
   } else if (cand.kind === 'path' || cand.kind === 'cover') {

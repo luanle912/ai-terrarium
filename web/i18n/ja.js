@@ -1286,6 +1286,7 @@ export default {
 "build.eraseHint.wall":"セルの辺に沿ってドラッグして壁を取り除く",
 "build.toolHint.zone":"机のあるゾーンをクリックしてプロジェクトを割り当て",
 "rules.floor.margin":"床は水辺から1マス離れた空き地に敷きます",
+"rules.floor.level":"{lv}の床は{other}の建物につなげられません。芝を1マス空けるか、建物をクリックして「床を上げる」で建物ごと切り替えてください",
 "rules.surface.land":"道と花は陸地に置きます。水の上、山の上、島の外には置けません",
 "rules.wall.island":"壁は少なくとも片側に陸地が必要です",
 "rules.fit.mount":"掛ける壁が必要です（低い壁には小物だけ）",

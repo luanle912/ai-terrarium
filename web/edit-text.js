@@ -52,6 +52,13 @@ const RULE_TEXT = {
   'warn.noSmoking': () => tr('rules.warn.noSmoking'),
   // the shell's (web/layout-rules-shell.js); a hung piece says why it does not fit (args.why)
   'floor.margin': () => tr('rules.floor.margin'),
+  // a stroke at one height touching a building at the other (R7): the two heights by their chips' words
+  'floor.level': q => {
+    const flat = String(tr('build.floor.level.flat')).toLowerCase(),
+      raised = String(tr('build.floor.level.raised')).toLowerCase(),
+      want = q.args && q.args.lv === 0;
+    return tr('rules.floor.level', { lv: want ? flat : raised, other: want ? raised : flat });
+  },
   'surface.land': () => tr('rules.surface.land'),
   'wall.island': () => tr('rules.wall.island'),
   'fit.mount': q => MOUNT_WHY[q.args && q.args.why]?.() ?? tr('rules.fit.mount'),
