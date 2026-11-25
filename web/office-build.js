@@ -4,9 +4,9 @@
 // never in React's state: a pointer move reduces it and hands it to the overlay (web/edit-overlay.js, one picture per
 // animation frame at most), and React renders again only when what the toolbar shows changed (uiKey).
 //   enterBuild({ take })  not as the wallpaper, in the world (hub) or with no layout sync; GET /api/layout: a draft of
-//                     another tab whose lock is fresh (under LOCK_MS) asks first (buildAsk 'take'; take: yes, the lock
-//                     is taken); else the draft (this tab's, or one whose lock ran out) is opened again over its base
-//                     revision, or the document shown is. The draft is saved at once (the lock: a second tab is told).
+//                     another tab whose lock is fresh (the server's draft.fresh, else under LOCK_MS) asks first
+//                     (buildAsk 'take'; take: yes, the lock is taken); else the draft (this tab's, or one whose lock
+//                     ran out) is opened again over its base revision, or the document shown is. The draft is saved at once (the lock: a second tab is told).
 //                     The island before the last Done (GET /api/layout/prev) is asked once then (buildPrev).
 //   leaveBuild('done' | 'cancel')
 //                     done: LayoutSync.save; ok: the document adopted, the people settled on it (the scene they were
@@ -165,7 +165,10 @@ mixin(
         LayoutSync.see(s, j.rev);
         LayoutSync.remember(this, j.rev, j.layout); // (the page's cache, FW3 M6 review 4)
         let d = j.draft || null;
-        const held = d && d.editor !== LayoutSync.tab(this) && Date.now() - d.at < LOCK_MS;
+        // the server's own word on the lock (fresh, by its steady clock: lib/layout-store.js get) when it gives one;
+        // else by `at` (Kiet 25/11: a day-old draft the server held on after a restart opened Build, then closed it)
+        const fresh = d && (typeof d.fresh === 'boolean' ? d.fresh : Date.now() - d.at < LOCK_MS),
+          held = fresh && d.editor !== LayoutSync.tab(this);
         if (held && !take) {
           this.buildAsk = { kind: 'take', at: d.at };
           this.buildUi(true);

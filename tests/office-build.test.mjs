@@ -22,12 +22,16 @@ function fakeServer() {
   const srv = { rev: 0, layout: null, draft: null, log: [], gen: 0, slow: false, release: null, stale: null,
     holdDel: false, releaseDel: null }
   const res = (status, b) => ({ ok: status === 200, status, json: async () => b })
+  // the lock fresh by the server's steady clock (lib/layout-store.js): by `at`, unless the server holds it on after a
+  // restart (srv.restart: a draft first read by a new server, fresh for 60 s whatever its age)
+  const fresh = d => srv.restart || Date.now() - d.at < 60000
   srv.fetch = async (url, opts = {}) => {
     const m = opts.method || 'GET', body = opts.body ? JSON.parse(opts.body) : null
     srv.log.push({ m, url, body })
     // GĐ5 Task 9: the island before the last Done (lib/layout-store.js prev()), asked once per Build mode
     if (m === 'GET' && url.endsWith('/prev')) return res(200, srv.prev === undefined ? null : srv.prev)
-    if (m === 'GET') return res(200, { rev: srv.rev, layout: srv.layout, ...(srv.draft ? { draft: srv.draft } : {}) })
+    if (m === 'GET')
+      return res(200, { rev: srv.rev, layout: srv.layout, ...(srv.draft ? { draft: { ...srv.draft, fresh: fresh(srv.draft) } } : {}) })
     if (url.endsWith('/draft')) {
       if (m === 'PUT' && srv.stale !== null) {
         // one refusal as the store gives it: { stale, rev } (rev moved on, or a put/drop raced the rules)
@@ -45,7 +49,7 @@ function fakeServer() {
         }
       }
       if (m === 'PUT' && body.baseRev !== srv.rev) return res(409, { ok: false, stale: true, rev: srv.rev })
-      const held = srv.draft && srv.draft.editor !== body.tab && Date.now() - srv.draft.at < 60000
+      const held = srv.draft && srv.draft.editor !== body.tab && fresh(srv.draft)
       if (held && !body.take) return res(409, { editor: srv.draft.editor, at: srv.draft.at })
       if (m === 'DELETE' && srv.holdDel) {
         await new Promise(r => (srv.releaseDel = r))
@@ -57,7 +61,7 @@ function fakeServer() {
       return res(200, { ok: true, at: srv.draft.at })
     }
     if (body.baseRev !== srv.rev) return res(409, { rev: srv.rev })
-    const held = srv.draft && srv.draft.editor !== body.tab && Date.now() - srv.draft.at < 60000
+    const held = srv.draft && srv.draft.editor !== body.tab && fresh(srv.draft)
     if (held) return res(409, { rev: srv.rev, editor: srv.draft.editor, at: srv.draft.at })
     srv.rev++
     srv.layout = body.layout
@@ -225,6 +229,19 @@ async function run() {
   for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
   await o.buildSaveDraft()
   out.takenLeft = !o.building && o.buildNote && o.buildNote.key
+
+  // ---- a day-old draft of another tab the server still holds (it restarted, Kiet 25/11): asked, never opened and
+  // closed again ----
+  srv.draft = { editor: 'gone-tab', at: Date.now() - 36_000_000, baseRev: srv.rev, layout: srv.layout }
+  srv.restart = true
+  o.buildNote = null
+  const opened = await o.enterBuild()
+  for (let i = 0; i < 20 && o.buildSaving; i++) await tick()
+  await tick()
+  out.restart = { opened, ask: o.buildAsk && o.buildAsk.kind, building: o.building, note: o.buildNote && o.buildNote.key }
+  o.buildAnswer(false)
+  srv.restart = false
+  srv.draft = null
 
   // ---- a reload with this tab's draft: Build mode again on it ----
   const mine = structuredClone(srv.layout)
@@ -1200,6 +1217,9 @@ if (isMainThread) {
     assert.equal(R.ask, 'take')
     assert.equal(R.took, true)
     assert.equal(R.takenLeft, 'build.taken')
+  })
+  test("a day-old draft the server still holds after a restart: asked to take it, Build never opened and closed", () => {
+    assert.deepEqual(R.restart, { opened: false, ask: 'take', building: false, note: null })
   })
   test('a draft save in flight: Done and Cancel wait for it, so the draft never lands after them', () => {
     for (const how of ['done', 'cancel'])

@@ -175,7 +175,7 @@ test('the draft: saved, the lock refused to another tab (409), taken, dropped; G
     const drop = tab => r.call('DELETE', '/api/layout/draft', { tab })
     const get = async () => parse(await r.call('GET', '/api/layout'))
     assert.deepEqual(parse(await draft('tab-A')), { ok: true, at: t })
-    assert.deepEqual((await get()).draft, { layout: D, baseRev: 0, editor: 'tab-A', at: t })
+    assert.deepEqual((await get()).draft, { layout: D, baseRev: 0, editor: 'tab-A', at: t, fresh: true })
     t += 1500
     const refused = await draft('tab-B', movedDesk())
     assert.equal(refused.status, 409)
@@ -313,7 +313,7 @@ test('the running server: a PUT is saved under HOME and the next snapshot carrie
       const got = parse(await request(port, { path: '/api/layout', headers: ok }))
       assert.equal(got.rev, 1)
       assert.deepEqual(got.layout, movedDesk())
-      assert.deepEqual(got.draft, { layout: D, baseRev: 1, editor: 'tab-A', at: parse(d).at })
+      assert.deepEqual(got.draft, { layout: D, baseRev: 1, editor: 'tab-A', at: parse(d).at, fresh: true })
     } finally {
       server.kill()
     }

@@ -377,7 +377,7 @@ test('the lock: A drafts, B without take 409 { editor: A }; B takes; A refused; 
   assert.equal(fs.statSync(f).mode & 0o777, 0o600)
   assert.deepEqual(readJson(f), { editor: 'A', at: t, baseRev: 0, layout: D })
   assert.deepEqual(s.draft(), { layout: D, baseRev: 0, editor: 'A', at: t })
-  assert.deepEqual(s.get().draft, s.draft(), 'GET carries the draft')
+  assert.deepEqual(s.get().draft, { ...s.draft(), fresh: true }, 'GET carries the draft, its lock fresh')
   t += 1000
   assert.deepEqual(await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 }), { ok: false, status: 409, editor: 'A',
     at: t - 1000 })
@@ -622,6 +622,26 @@ test('a lock first read by a new server (a draft a day old) is fresh for 60 s of
   assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).status, 409, 'not yet')
   steady += 1
   assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).ok, true)
+})
+
+// GĐ5 (Kiet, 25/11): the page judged a lock by `at` (a day old: free) while the server held it 60 s more after a
+// restart, so Build opened, its first draft save was refused and Build closed again ("Another tab took over"). GET
+// now says whether the lock is fresh by the server's own steady clock (fresh), and the page goes by that.
+test('GET says whether the draft\'s lock is fresh by the steady clock: a day-old draft read by a new server is, for 60 s', async () => {
+  const dir = tmpDir()
+  const first = await createLayoutStore(dir, { now: () => 1_000_000, mono: () => 0 })
+  await first.putDraft(D, { tab: 'A', baseRev: 0 })
+  assert.equal(first.get().draft.fresh, true, 'just written')
+  let wall = 1_000_000 + 86_400_000, steady = 777
+  const s = await createLayoutStore(dir, { now: () => wall, mono: () => steady })
+  assert.equal(s.get().draft.fresh, true, 'first read after a restart: fresh, as putDraft judges it')
+  assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).status, 409, 'and B is refused alike')
+  steady += 59_999
+  assert.equal(s.get().draft.fresh, true)
+  steady += 1
+  assert.equal(s.get().draft.fresh, false, 'free at 60 s of steady time')
+  assert.equal((await s.putDraft(movedDesk(), { tab: 'B', baseRev: 0 })).ok, true, 'and B wins alike')
+  assert.equal(s.draft().fresh, undefined, 'the draft itself carries no fresh: only GET says it')
 })
 
 test('by default the steady clock is the process\'s own: a real store refuses B at once, and GET still carries at', async () => {
