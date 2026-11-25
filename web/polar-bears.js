@@ -95,7 +95,10 @@ function kept(L, x, y) {
   if (!ig) return false;
   const dx = x - ig.x,
     dy = y - ig.y;
-  return Math.hypot(x + 0.5 - (ig.x + 1), y + 0.5 - (ig.y + 1)) <= KEEP_R || (dx >= 0 && dx < 2 && dy >= 0 && dy < 2);
+  // (DogLogic.hypot: Math.hypot's to the bit, with no list of its arguments made each idle dog each frame)
+  return (
+    DogLogic.hypot(x + 0.5 - (ig.x + 1), y + 0.5 - (ig.y + 1)) <= KEEP_R || (dx >= 0 && dx < 2 && dy >= 0 && dy < 2)
+  );
 }
 // The zone cell nearest a point, that is not `not`.
 function nearest(L, x, y, not) {
