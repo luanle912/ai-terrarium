@@ -289,10 +289,11 @@ function eraseRow(host, erase) {
   );
 }
 const coverRows = (host, b, erase) => [eraseRow(host, erase)];
+// (name, brush lv, the chip's text and its tooltip: literal tr() calls, the key check reads them)
 const LEVELS = [
-  ['auto', null],
-  ['flat', 0],
-  ['raised', 1],
+  ['auto', null, () => tr('build.floor.level.auto'), () => tr('build.floor.level.auto.tip')],
+  ['flat', 0, () => tr('build.floor.level.flat'), () => tr('build.floor.level.flat.tip')],
+  ['raised', 1, () => tr('build.floor.level.raised'), () => tr('build.floor.level.raised.tip')],
 ];
 function floorRows(host, b, erase) {
   const set = patch => {
@@ -340,13 +341,13 @@ function floorRows(host, b, erase) {
           'div',
           { key: 'l', style: ROW },
           label(tr('build.floor.level')),
-          LEVELS.map(([name, lv]) =>
+          LEVELS.map(([name, lv, text, tip]) =>
             h(
               'span',
               { key: name },
-              chip(tr('build.floor.level.' + name), () => set({ lv }), {
+              chip(text(), () => set({ lv }), {
                 on: b.lv === lv,
-                title: tr('build.floor.level.' + name + '.tip'),
+                title: tip(),
                 data: { 'data-floor-level': name },
               }),
             ),
