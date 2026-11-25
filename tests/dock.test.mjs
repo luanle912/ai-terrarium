@@ -30,13 +30,14 @@ const { I18n } = loadWeb('i18n')
 
 const json = f => JSON.parse(readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'))
 // (the medium island's [-5, 12] since GĐ5 Task 3, M8: [-4, 7] stood behind the office's west wall on screen)
-const DOCK = { s: [2, 9], m: [-5, 12], l: [-7, 7] }
+const DOCK = { xs: [7, 9], s: [2, 9], m: [-5, 12], l: [-7, 7] }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const K = (x, y) => x + ',' + y
 const docks = list => list.filter(q => q.code === 'fit.dock')
 // the documents the phase's islands are made of
 const NAMED = [
   ['make()', () => LayoutDefault.make(), {}],
+  ["blank('xs')", () => LayoutDefault.blank('xs'), { own: true }],
   ["blank('s')", () => LayoutDefault.blank('s'), { own: true }],
   ["blank('m')", () => LayoutDefault.blank('m'), { own: true }],
   ["blank('l')", () => LayoutDefault.blank('l'), { own: true }],
@@ -53,7 +54,7 @@ test('LANDING is each size\'s dock, a standing shore cell with the sea off its -
   assert.ok(Object.isFrozen(BuildLand.LANDING) && Object.isFrozen(BuildLand.DOCK_SEA))
   // (GĐ5 Task 3: people appear at the dock when no door says; the old landing, WAY_IN, is gone)
   assert.equal(BuildLand.WAY_IN, undefined)
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const B = LayoutBuild.build(LayoutDefault.blank(z), { own: true }),
       [x, y] = B.landing,
       [sx, sy] = BuildLand.DOCK_SEA
@@ -85,7 +86,7 @@ test('the named documents: nothing rejected or pending, nothing on the dock', ()
 })
 
 test('fits(): a tree, a bush, a partition, a wall cabinet on the dock: fit.dock; a flower, a wall edge pass', () => {
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const B = LayoutBuild.build(LayoutDefault.blank(z), { own: true }),
       [x, y] = B.landing
     for (const d of ['tree', 'bush', 'partition', 'pantry.wallcab']) {
@@ -112,7 +113,7 @@ test('fits(): a tree, a bush, a partition, a wall cabinet on the dock: fit.dock;
 // Fix round 1: a shell tool's mount candidate standing on cells (the stairs, a pantry wall piece: x, y) is refused on
 // the dock while dragged (fitsShell), as fits() refuses it; one hung at an edge of the dock (at) never counts (M3)
 test('fitsShell mount: the stairs or a wall cabinet standing on the dock: fit.dock; hung at its edge: none', () => {
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const B = LayoutBuild.build(LayoutDefault.blank(z), { own: true }),
       [x, y] = B.landing
     for (const d of ['stairs', 'pantry.wallcab']) {
@@ -135,7 +136,7 @@ test('fitsShell mount: the stairs or a wall cabinet standing on the dock: fit.do
 })
 
 test('check(): a floor, a path tile on the dock refused; a trail, a flower, walls round it pass', () => {
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const base = LayoutDefault.blank(z),
       [x, y] = DOCK[z],
       run = (extra, name) => {
@@ -238,7 +239,7 @@ test('in the builder the dock is a dashed cell with its name', () => {
   const wrap = { ownerDocument: { createElement: () => cv }, appendChild() {} }
   let f = null
   const ov = EditOverlay.create(wrap, { raf: g => ((f = g), 1), caf() {} })
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const doc = LayoutDefault.blank(z),
       rebuild = d => {
         const built = LayoutBuild.build(d, { own: true })

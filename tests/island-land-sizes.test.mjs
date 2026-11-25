@@ -215,9 +215,10 @@ test("GĐ4a's mountain holds the medium island's moved by its SHIFT, and every l
 })
 
 test('BuildLand by size: DEN on the land, LANDING a shore lawn cell, the sea off its -x, reaching the bath', () => {
-  assert.deepEqual(BuildLand.LAND, { s: { office: null }, m: { office: { W: 27, H: 14 } }, l: { office: null } })
-  assert.deepEqual(BuildLand.DEN, { s: [29, 8], m: [33, 8], l: [35, 8] })
-  assert.deepEqual(BuildLand.LANDING, { s: [2, 9], m: [-5, 12], l: [-7, 7] })
+  assert.deepEqual(BuildLand.LAND, { xs: { office: null }, s: { office: null }, m: { office: { W: 27, H: 14 } },
+    l: { office: null } })
+  assert.deepEqual(BuildLand.DEN, { xs: [25, 7], s: [29, 8], m: [33, 8], l: [35, 8] })
+  assert.deepEqual(BuildLand.LANDING, { xs: [7, 9], s: [2, 9], m: [-5, 12], l: [-7, 7] })
   for (const [z, I] of Object.entries(OLD)) {
     const shore = new Map(I.list.map(c => [K(c.x, c.y), c.shore]))
     const off = k => I.pond.cells.has(k) || I.mountain.cells.has(k) || I.mountain.pool.cells.has(k)

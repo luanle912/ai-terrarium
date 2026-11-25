@@ -28,21 +28,24 @@ const real = () => (doc, prev) => {
 
 // GĐ4a Task 12 (PO, 23/11): the small and large islands a fifth smaller, their limits a fifth lower (they were s 250,
 // 20, 80, 12, benches 8, rocks 38; l 600, 48, 180, 30, 18, 90)
-test("limitsOf: the product owner's table for the three sizes; medium is LIMITS itself, frozen", () => {
-  const S = Catalog.limitsOf('s'), M = Catalog.limitsOf('m'), L = Catalog.limitsOf('l')
+test("limitsOf: the product owner's table for the four sizes; medium is LIMITS itself, frozen", () => {
+  const XS = Catalog.limitsOf('xs'), S = Catalog.limitsOf('s'), M = Catalog.limitsOf('m'), L = Catalog.limitsOf('l')
+  assert.deepEqual([XS.total, XS.desk, XS.plant, XS.lamp], [100, 8, 32, 5])
   assert.deepEqual([S.total, S.desk, S.plant, S.lamp], [200, 16, 64, 10])
   assert.deepEqual([M.total, M.desk, M.plant, M.lamp], [400, 32, 120, 20])
   assert.deepEqual([L.total, L.desk, L.plant, L.lamp], [480, 38, 144, 24])
   assert.equal(M, Catalog.LIMITS)
   assert.equal(Catalog.limitsOf(), Catalog.LIMITS, 'no size: medium')
   for (const k of ['restroom', 'smoking', 'church', 'kennel'])
-    assert.deepEqual([S[k], L[k]], [Catalog.LIMITS[k], Catalog.LIMITS[k]], k + ' does not follow the size')
+    assert.deepEqual([XS[k], S[k], L[k]], [Catalog.LIMITS[k], Catalog.LIMITS[k], Catalog.LIMITS[k]],
+      k + ' does not follow the size')
   // (GĐ4b Task 8, plan Q3: the scenery follows the size: tested below)
-  for (const t of [S, M, L]) assert.ok(Object.isFrozen(t))
+  for (const t of [XS, S, M, L]) assert.ok(Object.isFrozen(t))
   assert.equal(Catalog.SIZE_LIMITS.s, S)
 })
 
 test('maxOf(def, size): maxBy where a definition has it, max elsewhere, Infinity for the unknown', () => {
+  assert.equal(Catalog.maxOf('bench', 'xs'), 3)
   assert.equal(Catalog.maxOf('bench', 's'), 6)
   assert.equal(Catalog.maxOf('bench'), 12)
   assert.equal(Catalog.maxOf('bench', 'l'), 14)
@@ -56,7 +59,7 @@ test('maxOf(def, size): maxBy where a definition has it, max elsewhere, Infinity
   assert.equal(Catalog.maxOf(Catalog.get('desk'), 's'), 16, 'a definition as well as an id')
   // every definition as big as its group's cap follows each size's cap
   for (const d of Catalog.all().filter(q => q.max === Catalog.LIMITS[q.limit]))
-    for (const z of ['s', 'l']) assert.equal(Catalog.maxOf(d, z), Catalog.limitsOf(z)[d.limit], `${d.id} ${z}`)
+    for (const z of ['xs', 's', 'l']) assert.equal(Catalog.maxOf(d, z), Catalog.limitsOf(z)[d.limit], `${d.id} ${z}`)
 })
 
 test('problems() judges maxBy: a missing one, one over the size cap, bad keys and values', () => {
@@ -72,11 +75,17 @@ test('problems() judges maxBy: a missing one, one over the size cap, bad keys an
       return Catalog.problems()
     }
     assert.ok(run({ max: 120, maxBy: undefined }).some(p => /fake: max equals the plant cap/.test(p)))
-    assert.ok(run({ max: 120, maxBy: { s: 90, l: 144 } }).some(p => /maxBy\.s 90 is over the s island's plant limit 64/.test(p)))
-    assert.ok(run({ max: 50, maxBy: { m: 5 } }).some(p => /keys s and l only/.test(p)))
+    assert.ok(run({ max: 120, maxBy: { xs: 32, s: 90, l: 144 } }).some(p => /maxBy\.s 90 is over the s island's plant limit 64/.test(p)))
+    assert.ok(run({ max: 50, maxBy: { m: 5 } }).some(p => /keys xs, s and l only/.test(p)))
     assert.ok(run({ max: 50, maxBy: { s: 0 } }).some(p => /maxBy\.s needs an integer >= 1/.test(p)))
     assert.ok(run({ max: 50, maxBy: { l: 1.5 } }).some(p => /maxBy\.l needs an integer/.test(p)))
-    assert.deepEqual(run({ max: 120, maxBy: { s: 64, l: 144 } }), [])
+    assert.deepEqual(run({ max: 120, maxBy: { xs: 32, s: 64, l: 144 } }), [])
+    // R5: the extra-small island's too: needed with s and l, at most its cap, at most the small island's
+    assert.ok(run({ max: 120, maxBy: { s: 64, l: 144 } }).some(p => /needs maxBy \{ xs, s, l \}/.test(p)))
+    assert.ok(run({ max: 120, maxBy: { xs: 40, s: 64, l: 144 } }).some(p => /maxBy\.xs 40 is over the xs island's plant limit 32/.test(p)))
+    assert.ok(run({ max: 50, maxBy: { xs: 0 } }).some(p => /maxBy\.xs needs an integer >= 1/.test(p)))
+    assert.ok(run({ max: 10, maxBy: { xs: 6, s: 5 } }).some(p => /fake: maxBy\.xs 6 is over its maxBy\.s 5/.test(p)))
+    assert.deepEqual(run({ max: 10, maxBy: { xs: 5, s: 5, l: 10 } }), [], 'xs equal to s is fine')
     assert.deepEqual(run({ max: 50, maxBy: undefined }), [], 'a small max with no maxBy is fine')
     // GĐ4a Task 4 carry: the small island holds no more than the medium one, the large one no fewer
     assert.ok(run({ max: 10, maxBy: { s: 12 } }).some(p => /fake: maxBy\.s 12 is over its max 10/.test(p)))
@@ -117,7 +126,7 @@ function fill(z, d, n) {
   return doc
 }
 
-for (const [z, cap] of [['s', 16], ['l', 38]]) {
+for (const [z, cap] of [['xs', 8], ['s', 16], ['l', 38]]) {
   test(`${z}: desk ${cap} passes, the next is a limit.desk (max ${cap}) in fits and check; the op, the card, the counter`, () => {
     const doc = fill(z, 'desk', cap)
     assert.equal(doc.size, z)
@@ -163,7 +172,7 @@ for (const [z, cap] of [['s', 16], ['l', 38]]) {
 }
 
 test('the bench: the 6th on the small island puts place back to select (the owner rule); the 12th on medium', () => {
-  for (const [z, n] of [['s', 6], ['m', 12], ['l', 14]]) {
+  for (const [z, n] of [['xs', 3], ['s', 6], ['m', 12], ['l', 14]]) {
     let s = EditState.init({ base: LayoutDefault.blank(z), baseRev: 1, draft: null, events: [], rebuild: real() })
     const run = (...a) => a.reduce(EditState.reduce, s)
     let placed = 0
@@ -296,16 +305,16 @@ test('over the caps after Task 12: "Desks: 44 / 38 — remove 6" in the status l
 
 // ---- GĐ4b Task 8 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q3): the scenery's caps by size ----
 
-const LAKE_CAP = { s: 2, m: 3, l: 4 }
-test('the scenery by size (Q3): lakes 2 / 3 / 4, mountains and falls 1 / 2 / 2; a definition up to its group', () => {
-  const t = k => ['s', 'm', 'l'].map(z => Catalog.limitsOf(z)[k])
-  assert.deepEqual(t('lake'), [2, 3, 4])
-  assert.deepEqual(t('mountain'), [1, 2, 2])
-  assert.deepEqual(t('falls'), [1, 2, 2])
+const LAKE_CAP = { xs: 1, s: 2, m: 3, l: 4 }
+test('the scenery by size (Q3, R5): lakes 1 / 2 / 3 / 4, mountains and falls 1 / 1 / 2 / 2; a definition up to its group', () => {
+  const t = k => ['xs', 's', 'm', 'l'].map(z => Catalog.limitsOf(z)[k])
+  assert.deepEqual(t('lake'), [1, 2, 3, 4])
+  assert.deepEqual(t('mountain'), [1, 1, 2, 2])
+  assert.deepEqual(t('falls'), [1, 1, 2, 2])
   assert.deepEqual([Catalog.LIMITS.lake, Catalog.LIMITS.mountain, Catalog.LIMITS.falls], [3, 2, 2], 'medium: R§4')
   // each scenery definition may be as many as its group's cap (max the medium one, maxBy the others: problems() has
   // the rule), the pavilion and the fishing chair as many as the size's lakes
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const L = Catalog.limitsOf(z)
     for (const d of ['scenery.lake.l', 'scenery.lake.s']) assert.equal(Catalog.maxOf(d, z), L.lake, `${d} ${z}`)
     for (const d of ['scenery.mountain.l', 'scenery.mountain.s']) assert.equal(Catalog.maxOf(d, z), L.mountain, d + z)

@@ -58,6 +58,7 @@ const use = doc => S().adopt(SL().use(doc, true).legacy)
 // the documents the cases name
 function docOf(name) {
   if (!name || name === 'default') return null
+  if (name === 'blank-xs') return D().blank('xs')
   if (name === 'blank-s') return D().blank('s')
   if (name === 'blank-m') return D().blank('m')
   if (name === 'blank-l') return D().blank('l')

@@ -47,6 +47,8 @@ test('the small and large frames are their land with the margin round it, pinned
     assert.deepEqual(LayoutFrame.of(z), derive(oldLand(z)), z)
     assert.notEqual(LayoutFrame.of(z), LayoutFrame.of(z), z + ' a fresh copy')
   }
+  assert.ok(LayoutFrame.of('xs').LW < LayoutFrame.of('s').LW)
+  assert.ok(LayoutFrame.of('xs').LH < LayoutFrame.of('s').LH)
   assert.ok(LayoutFrame.of('s').LW < 1104 && 1104 < LayoutFrame.of('l').LW)
   assert.ok(LayoutFrame.of('s').LH < 931 && 931 < LayoutFrame.of('l').LH)
   assert.throws(() => LayoutFrame.of('xl'), /unknown/)
@@ -54,7 +56,7 @@ test('the small and large frames are their land with the margin round it, pinned
 })
 
 test('every land cell of each size, its cliff too, lies inside its frame', () => {
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const F = LayoutFrame.of(z), out = []
     for (const c of IslandLand.landOf(z).list) {
       const box = {
@@ -73,6 +75,7 @@ test('kMax: 4 on the medium and small frames, about 3.6 on the large one (no can
   const k = z => LayoutFrame.kMax(LayoutFrame.of(z))
   assert.equal(k('m'), 4)
   assert.equal(k('s'), 4)
+  assert.equal(k('xs'), 4)
   assert.ok(k('l') > 3.5 && k('l') < 3.7, String(k('l')))
   const { LW, LH } = LayoutFrame.of('l'), px = (LW * k('l')) * (LH * k('l'))
   assert.ok(px <= 1104 * 4 * 931 * 4 + 1, String(px))
@@ -82,7 +85,7 @@ test('kMax: 4 on the medium and small frames, about 3.6 on the large one (no can
 // GĐ4a's (tests/gd4a-docs.mjs oldBlank) kept GĐ3's blank('m') items, on the small and large islands the medium ones
 // moved whole by the land's old SHIFT (LayoutShrink.AT, frozen): still loaded as they are.
 test("blank(size) is bare; GĐ4a's blank('m') was GĐ3's, its blank('s' | 'l') the same items moved whole (AT)", () => {
-  for (const z of ['s', 'm', 'l']) {
+  for (const z of ['xs', 's', 'm', 'l']) {
     const b = LayoutDefault.blank(z)
     assert.deepEqual(b.items, [], z)
     assert.equal(LayoutSchema.clean(b).ok, true, z)

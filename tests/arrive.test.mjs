@@ -153,7 +153,7 @@ test('the allocation trap: 600 frames of 12 scenes (two of each) allocate nothin
 // the view, and at least half of its opaque pixels (fillRect, device px) are left uncovered by what the frame draws
 // after it (a later fill by its outline, any other call by its box: the fewest pixels that can show)
 const SHOWN = { walk: [0.8, 1.4, 2], boat: [0.8, 1.6, 2.4, 3.2] }
-for (const doc of ['default', 'blank-m', 'blank-s', 'blank-l'])
+for (const doc of ['default', 'blank-m', 'blank-xs', 'blank-s', 'blank-l'])
   for (const style of ['walk', 'boat'])
     test(`M8: ${doc}, ${style}: at the dock, in the home view, at least half of it uncovered`, async () => {
       const rs = await Promise.all(SHOWN[style].map(u => run({ kase: 'visible', doc, style, u, page: true })))

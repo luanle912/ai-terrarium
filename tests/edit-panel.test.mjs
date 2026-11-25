@@ -235,17 +235,17 @@ test.after(() => {
   globalThis.React.createElement = realCreate
 })
 
-test('the Island part: three size buttons in one row above Back to default; the one in use is off; the box asks', () => {
+test('the Island part: four size buttons in one row above Back to default; the one in use is off; the box asks', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
   const island = one(p, 'data-panel', 'island')
   const acts = nodes(island, q => q['data-action']).map(n => n.props['data-action'])
   // (GĐ5 Task 9: Restore previous under them)
-  assert.deepEqual(acts, ['size-s', 'size-m', 'size-l', 'reset-default', 'clear', 'restore'])
+  assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'reset-default', 'clear', 'restore'])
   const b = k => one(island, 'data-action', 'size-' + k)
-  assert.deepEqual(['s', 'm', 'l'].map(k => !!b(k).props.disabled), [false, true, false])
+  assert.deepEqual(['xs', 's', 'm', 'l'].map(k => !!b(k).props.disabled), [false, false, true, false])
   assert.match(b('m').props.className, /btn-active/)
-  assert.match(texts(island).join('|'), /Small.*up to 200.*Medium.*up to 400.*Large.*up to 480/)
+  assert.match(texts(island).join('|'), /Tiny.*up to 100.*Small.*up to 200.*Medium.*up to 400.*Large.*up to 480/)
   b('l').props.onClick()
   assert.equal(host.edit.confirm, 'size')
   host.buildAsk = null
