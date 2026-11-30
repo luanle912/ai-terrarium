@@ -20,7 +20,7 @@ const { createGoogleCheck } = require('./google-check.js');
 const { sha256hex } = require('./auth.js');
 const { errorPage, PAGE_CSP } = require('./pages.js');
 
-const ROUTE_MODULES = [require('./auth.js').routes, require('./pairing.js').routes, require('./publish.js').routes, require('./me.js').routes, require('./health.js').routes];
+const ROUTE_MODULES = [require('./auth.js').routes, require('./pairing.js').routes, require('./publish.js').routes, require('./me.js').routes, require('./health.js').routes, require('./privacy.js').routes];
 
 const HOUR = 3600 * 1000;
 
