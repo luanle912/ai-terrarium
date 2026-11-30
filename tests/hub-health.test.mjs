@@ -127,3 +127,18 @@ test('metrics count accepted and refused publishes, refused streams and 429s', a
     ac.abort();
   } finally { await h.close(); }
 });
+
+test('GET /privacy is public, names the Google scopes and links from every page footer', async () => {
+  const h = await startDevHub();
+  try {
+    const r = await fetch(h.url + '/privacy');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+    const body = await r.text();
+    assert.match(body, /<html lang="en">/);
+    assert.match(body, /Limited Use/);
+    assert.match(body, /openid/);
+    assert.match(body, /href="\/me\/leave"/);
+    assert.match(await (await fetch(h.url + '/')).text(), /href="\/privacy"/);
+  } finally { await h.close(); }
+});

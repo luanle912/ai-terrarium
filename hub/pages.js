@@ -86,15 +86,16 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .who .email{color:var(--muted);overflow-wrap:anywhere}
 .avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:700 24px 'Pixelify Sans',monospace;color:#fff;flex:none;box-shadow:inset 0 -5px 0 #00000055}
 .foot{font-size:12px;color:var(--muted);text-align:center}
+.policy h2{margin-top:8px}.policy ul{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}.policy p,.policy li{max-width:65ch}
 @media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}}
 `;
 
-function layout(title, body, { wide = false, head = '' } = {}) {
+function layout(title, body, { wide = false, head = '', lang = 'vi' } = {}) {
   const brand = `<a class="brand" href="/">${LOGO ? `<img src="${LOGO}" alt="">` : ''}AI Terrarium</a>`;
-  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">` +
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">` +
     `<title>${escapeHtml(title)} · AI Terrarium</title>${head}` +
     `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
-    `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}<p class="foot">Mỗi phiên Claude Code là một nhân vật trên đảo của bạn</p></main></body></html>`;
+    `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}<p class="foot">Mỗi phiên Claude Code là một nhân vật trên đảo của bạn · <a href="/privacy">Quyền riêng tư</a></p></main></body></html>`;
 }
 
 // Small pixel icons drawn on a 16x16 grid.
@@ -233,4 +234,48 @@ function errorPage(status, message) {
     `<p class="muted">${escapeHtml(text)}</p><div class="row" style="justify-content:center">${login}<a class="btn ghost" href="/">Về thế giới</a></div></section>`);
 }
 
-module.exports = { escapeHtml, devicePage, mePage, leavePage, leftPage, welcomePage, errorPage, ISLAND_COLORS, PAGE_CSP, NEW_DEVICE_MS, isNewDevice };
+// privacyPage({contact}): the privacy policy, in English for Google's OAuth review. Keep it true to what the hub stores
+// (db.js), sends (publish.js, validate.js) and deletes (accounts.leave): update it with any change to those.
+function privacyPage({ contact = '' } = {}) {
+  const mail = contact ? `<a href="mailto:${escapeHtml(contact)}">${escapeHtml(contact)}</a>` : 'the hub owner';
+  return layout('Privacy Policy',
+    `<article class="card policy"><h1>Privacy Policy</h1><p class="muted small">Last updated: 30 November 2026</p>` +
+    `<p>AI Terrarium is an open-source plugin for Claude Code that draws each running Claude Code session as a pixel character on a small island. ` +
+    `This hub lets people who sign in with Google see each other's islands in one shared sky. This page explains what the hub collects, why, and how to delete it.</p>` +
+    `<h2>Google user data we access</h2><ul>` +
+    `<li>The hub uses Google Sign-In with only the <code>openid</code>, <code>email</code> and <code>profile</code> scopes.</li>` +
+    `<li>From Google it receives your Google account ID, email address, whether the email is verified, and your display name.</li>` +
+    `<li>It also receives a refresh token, stored encrypted, used only to re-check once a day that your Google sign-in is still valid and allowed.</li>` +
+    `<li>The hub does not read your Gmail, Drive, contacts, calendar, YouTube or any other Google data.</li></ul>` +
+    `<h2>How we use it</h2><ul>` +
+    `<li>To sign you in, keep you signed in, and decide whether your account may use this hub.</li>` +
+    `<li>To show your name and email on your own account page (<code>/me</code>). Your email is never shown to other users.</li>` +
+    `<li>To name your island: by default it is called "Đảo" followed by your display name. Other signed-in users see the island name and colour. You can rename it at any time.</li>` +
+    `<li>Google user data is not used for advertising, is not sold, and is not used to train AI models.</li></ul>` +
+    `<h2>Data from your machines</h2><ul>` +
+    `<li>A machine you pair sends only a filtered status of its Claude Code sessions: state (working, waiting, idle…), the kind of tool in use, a department letter or name.</li>` +
+    `<li>If you choose to share more, it also sends the tool name and Claude model name.</li>` +
+    `<li>It never sends session names, folder paths, prompts, file contents or commands.</li>` +
+    `<li>This status is kept in memory only, never written to disk or logs, and disappears when the machine stops sending.</li></ul>` +
+    `<h2>What the hub stores</h2><ul>` +
+    `<li>Your account: Google account ID, email, name, role, and sign-up and last sign-in times.</li>` +
+    `<li>Your island: name, colour and position in the sky.</li>` +
+    `<li>Paired machines: the name you gave each one, a hash of its access token, and when it was paired, last used or revoked.</li>` +
+    `<li>Sign-in sessions: a hash of the session cookie and its expiry, up to 7 days.</li>` +
+    `<li>Pending pairing codes, with the requesting IP address: deleted once they expire after 10 minutes.</li>` +
+    `<li>A security log of account actions (pairing or revoking a machine, island changes, bans, leaving) with the IP address: kept for 180 days.</li></ul>` +
+    `<h2>Sharing</h2><p>We do not sell or share your data. The hub has no ads, analytics or tracking scripts, and it sets only the cookies it needs to keep you signed in. ` +
+    `It talks only to Google (to sign you in, check your sign-in and revoke access); its HTTPS traffic may pass through a hosting proxy such as Cloudflare. ` +
+    `AI Terrarium's use and transfer of information received from Google APIs adheres to the ` +
+    `<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>` +
+    `<h2>Deleting your data</h2><ul>` +
+    `<li>Use <a href="/me/leave">Leave hub</a> on your account page. It deletes your island and paired machines, ends your sessions, revokes the hub's Google access, and erases your email, name and refresh token.</li>` +
+    `<li>The hub keeps only your Google account ID, so a ban stays in force, and the security log until it expires.</li>` +
+    `<li>You can also remove the hub's access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>` +
+    `<li>To ask for anything else to be deleted, email ${mail}.</li></ul>` +
+    `<h2>Security</h2><p>All traffic uses HTTPS. Session cookies and machine tokens are stored only as hashes and the Google refresh token only encrypted.</p>` +
+    `<h2>Changes and contact</h2><p>We will update this page, and its date, when the hub starts collecting anything new. Questions: ${mail}.</p>` +
+    `<div class="row"><a class="btn ghost" href="/">Back to the hub</a></div></article>`, { wide: true, lang: 'en' });
+}
+
+module.exports = { escapeHtml, privacyPage, devicePage, mePage, leavePage, leftPage, welcomePage, errorPage, ISLAND_COLORS, PAGE_CSP, NEW_DEVICE_MS, isNewDevice };

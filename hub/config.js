@@ -89,6 +89,7 @@ function loadConfig(env = process.env) {
 
   return {
     publicUrl, origin, secure, allowedDomains, ownerEmails,
+    contactEmail: String(env.HUB_CONTACT_EMAIL || '').trim() || ownerEmails[0] || '',
     googleClientId, googleClientSecret, secretKey,
     port, host: env.HUB_HOST || '127.0.0.1', dbPath: env.HUB_DB || './data/hub.sqlite',
     trustProxy, devLogin, metricsToken,
