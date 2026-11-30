@@ -237,7 +237,8 @@ function errorPage(status, message) {
 // privacyPage({contact}): the privacy policy, in English for Google's OAuth review. Keep it true to what the hub stores
 // (db.js), sends (publish.js, validate.js) and deletes (accounts.leave): update it with any change to those.
 function privacyPage({ contact = '' } = {}) {
-  const mail = contact ? `<a href="mailto:${escapeHtml(contact)}">${escapeHtml(contact)}</a>` : 'the hub owner';
+  // email_off: Cloudflare would otherwise swap the address for a link that needs a script, and pages carry none.
+  const mail = contact ? `<!--email_off--><a href="mailto:${escapeHtml(contact)}">${escapeHtml(contact)}</a><!--/email_off-->` : 'the hub owner';
   return layout('Privacy Policy',
     `<article class="card policy"><h1>Privacy Policy</h1><p class="muted small">Last updated: 30 November 2026</p>` +
     `<p>AI Terrarium is an open-source plugin for Claude Code that draws each running Claude Code session as a pixel character on a small island. ` +
