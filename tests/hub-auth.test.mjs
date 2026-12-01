@@ -299,9 +299,9 @@ test('requireCsrf accepts the form field and rejects others', async () => {
   await h.hub.close();
 });
 
-test('login is limited to 30 per hour per ip', async () => {
+test('login is limited to 60 per hour per ip (spec C8)', async () => {
   const h = setup();
-  for (let i = 0; i < 30; i++) assert.equal((await call(h.hub, 'GET', '/auth/login')).status, 302);
+  for (let i = 0; i < 60; i++) assert.equal((await call(h.hub, 'GET', '/auth/login')).status, 302);
   assert.equal((await call(h.hub, 'GET', '/auth/login')).status, 429);
   await h.hub.close();
 });
@@ -396,8 +396,8 @@ test('the internal consent hop is not charged to the login limiter, but only wit
     const cb = await call(h.hub, 'GET', `/auth/callback?code=c&state=${retry.state}`, { cookie: retry.cookie });
     assert.equal(cb.headers.Location, '/', 'login ' + i + ' finishes');
   }
-  // 20 real starts so far (consent hops free); a plain ?consent=1 and a forged cookie are charged: 10 left, then 429
-  for (let i = 0; i < 10; i++) assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1')).status, 302);
+  // 20 real starts so far (consent hops free); a plain ?consent=1 and a forged cookie are charged: 40 left, then 429
+  for (let i = 0; i < 40; i++) assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1')).status, 302);
   assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1')).status, 429);
   assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1', { cookie: '__Host-tr_consent=forged' })).status, 429);
   await h.hub.close();
@@ -408,7 +408,7 @@ test('a consent cookie is single use', async () => {
   noRefresh(h);
   const first = await signIn(h);
   const consentCookie = cookiesOf(first.cb).map(pair).find((c) => /tr_consent=./.test(c));
-  for (let i = 0; i < 29; i++) await call(h.hub, 'GET', '/auth/login');
+  for (let i = 0; i < 59; i++) await call(h.hub, 'GET', '/auth/login');
   assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1', { cookie: consentCookie })).status, 302, 'free once');
   assert.equal((await call(h.hub, 'GET', '/auth/login?consent=1', { cookie: consentCookie })).status, 429, 'then charged');
   await h.hub.close();

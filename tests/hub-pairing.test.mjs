@@ -554,10 +554,10 @@ test('token endpoint ignores cookies', async () => {
   } finally { await h.close(); }
 });
 
-test('start is limited per ip', async () => {
+test('start is limited to 30 an hour per ip (spec C8)', async () => {
   const h = await startDevHub();
   try {
-    for (let i = 0; i < 10; i++) assert.equal((await postJson(h.url, '/api/v1/device/start', { os: 'macos' })).status, 200);
+    for (let i = 0; i < 30; i++) assert.equal((await postJson(h.url, '/api/v1/device/start', { os: 'macos' })).status, 200);
     assert.equal((await postJson(h.url, '/api/v1/device/start', { os: 'macos' })).status, 429);
   } finally { await h.close(); }
 });

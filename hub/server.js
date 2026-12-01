@@ -69,13 +69,12 @@ const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.ht
 
 // Token buckets (spec C8; rate = tokens a second). Keys are chosen by the route that uses them.
 const LIMITS = {
-  deviceStart: { rate: 10 / 3600, burst: 10 }, // key: IP
+  deviceStart: { rate: 30 / 3600, burst: 30 }, // key: IP
   deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
   ingestIp: { rate: 50, burst: 100 }, // key: IP, taken before the token lookup (many machines share a NAT)
   ingestDevice: { rate: 4, burst: 8 }, // key: device id
   ingestAccount: { rate: 8, burst: 16 }, // key: island id (one island per account)
-  login: { rate: 30 / 3600, burst: 30 }, // key: IP
-  signup: { rate: 5 / 86400, burst: 5 }, // key: IP (used by Task 9's sign-up)
+  login: { rate: 60 / 3600, burst: 60 }, // key: IP
   watch: { rate: 2, burst: 4 }, // key: session token hash
   nameCheck: { rate: 2, burst: 4 }, // key: user id (spec C8: 2 a second)
   general: { rate: 2, burst: 120 }, // key: user or IP; every route without ownLimit (120 a minute)
@@ -86,21 +85,21 @@ function createTouch(db, now, gapMs = TOUCH_GAP_MS) {
   const kinds = ['user', 'island', 'device', 'session'];
   const pending = Object.fromEntries(kinds.map((k) => [k, new Map()])); // id -> at | {at, expiresAt}
   const written = Object.fromEntries(kinds.map((k) => [k, new Map()])); // id -> when this process last wrote it
+  // Due rows of one kind; nothing is marked until the transaction commits, so a failed flush loses no row.
   function take(kind, all, t) {
+    for (const [id, at] of written[kind]) if (t - at >= gapMs) written[kind].delete(id);
     const out = [];
     for (const [id, v] of pending[kind]) {
       const last = written[kind].get(id);
       if (!all && last !== undefined && t - last < gapMs) continue;
       out.push([id, v]);
-      pending[kind].delete(id);
-      written[kind].set(id, t);
     }
-    for (const [id, at] of written[kind]) if (t - at >= gapMs) written[kind].delete(id);
     return out;
   }
   function flush(all = false) {
     const t = now();
-    const [u, i, d, s] = kinds.map((k) => take(k, all, t));
+    const batch = kinds.map((k) => take(k, all, t));
+    const [u, i, d, s] = batch;
     if (!u.length && !i.length && !d.length && !s.length) return;
     db.tx(() => {
       if (u.length) db.touchUsers(u.map(([id, at]) => ({ id, at })));
@@ -108,6 +107,12 @@ function createTouch(db, now, gapMs = TOUCH_GAP_MS) {
       if (d.length) db.touchDevices(d.map(([id, at]) => ({ id, at })));
       if (s.length) {
         db.touchSessions(s.map(([tokenHash, v]) => ({ tokenHash, lastSeenAt: v.at, expiresAt: v.expiresAt })));
+      }
+    });
+    kinds.forEach((k, n) => {
+      for (const [id, v] of batch[n]) {
+        if (pending[k].get(id) === v) pending[k].delete(id); // a newer touch meanwhile stays for the next flush
+        written[k].set(id, t);
       }
     });
   }
@@ -389,6 +394,9 @@ function createHub(config, deps = {}) {
     ...r,
     handler(req, res, rc) {
       if (!limiters.general.take(generalKey(req), d.now())) {
+        if (rc.path.startsWith('/api/')) {
+          return sendApiError(res, 429, 'rate_limited', 'too many requests', { 'Retry-After': '30', ...NO_STORE });
+        }
         return send(res, 429, 'too many requests', { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '30' });
       }
       return r.handler(req, res, rc);

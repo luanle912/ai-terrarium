@@ -163,6 +163,8 @@ test('other routes are limited to 120 a minute per ip', async () => {
     assert.equal(last.status, 429);
     assert.ok(n <= 121 && n > 80, `limited after ${n}`);
     assert.equal(last.headers.get('retry-after'), '30');
+    assert.equal(last.headers.get('content-type'), 'application/json; charset=utf-8', 'an /api route answers JSON');
+    assert.equal((await last.json()).error.code, 'rate_limited');
     // the machine's packets keep their own limit and are not hit by the general one
     const r = await sendAgents(h.url, paired.token, { v: 1, seq: 1, agents: [] });
     assert.equal(r.status, 200);
