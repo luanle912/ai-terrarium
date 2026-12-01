@@ -3,7 +3,6 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
-import { SHARE_LABEL } from './world-ui.js';
 import { WorldLogic } from './world-logic.js';
 // The local server's answer to join / leave: {res} for a 2xx JSON object, else {fail}. A non-2xx answer keeps its
 // status and the first 120 characters of its body for the error line; no answer at all carries no status.
@@ -50,13 +49,13 @@ Object.assign(ClaudeOffice.prototype, {
         local();
       });
   },
-  // Local page: the "Thế giới" chip follows the publisher every 5 s; hidden while it is off. The whole answer is kept
-  // in state.preview for the "Máy này" row. When the local server stops answering (two failed polls in a row) a
-  // chip already shown turns grey ("localDown") instead of vanishing.
+  // Local page: the "Thế giới" chip follows the publisher (/api/publisher) every 5 s; hidden while it is off. The
+  // whole answer is kept in state.preview for the "Máy này" row. When the local server stops answering (two failed
+  // polls in a row) a chip already shown turns grey ("localDown") instead of vanishing.
   pollPreview() {
     this.previewFails = 0;
     const tick = () =>
-      fetch('/api/public-preview', { cache: 'no-store' })
+      fetch('/api/publisher', { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .catch(() => null)
         .then(d => {
@@ -72,16 +71,10 @@ Object.assign(ClaudeOffice.prototype, {
           this.previewFails = 0;
           const hub = typeof d.hub === 'string' && /^https?:\/\//.test(d.hub) ? d.hub : '';
           const deviceId = typeof d.deviceId === 'string' ? d.deviceId : null;
-          const v =
-            typeof d.state === 'string' && d.state !== 'off'
-              ? { state: d.state, share: d.share === 'co-ban' ? 'co-ban' : 'kin', hub, deviceId }
-              : null;
+          const v = typeof d.state === 'string' && d.state !== 'off' ? { state: d.state, hub, deviceId } : null;
           const joinable = d.state === 'off';
           if (joinable !== !!this.state.joinable) this.setState({ joinable });
-          if (
-            !v !== !c ||
-            (v && (v.state !== c.state || v.share !== c.share || v.hub !== c.hub || v.deviceId !== c.deviceId))
-          )
+          if (!v !== !c || (v && (v.state !== c.state || v.hub !== c.hub || v.deviceId !== c.deviceId)))
             this.setState({ worldChip: v });
           this.setState({ preview: d });
           if (v && v.state !== 'revoked') this.machineTick();
@@ -179,7 +172,7 @@ Object.assign(ClaudeOffice.prototype, {
       );
     if (!c) return null;
     const [text, col] = {
-      sending: [tr('world.chip.sending', { share: SHARE_LABEL.get(c.share) }), '#46a758'],
+      sending: [tr('world.chip.sending'), '#46a758'],
       private: [tr('world.chip.private'), '#8b8fa3'],
       offline: [tr('world.chip.offline'), '#e5484d'],
       revoked: [tr('world.chip.revoked'), '#e5484d'],
@@ -228,7 +221,7 @@ Object.assign(ClaudeOffice.prototype, {
     else if (j.phase === 'leaving') line = tr('world.join.leaving');
     else if (j.phase === 'pending') line = tr('world.join.pending', { code: String(j.code || '') });
     else if (c && c.state === 'revoked') line = tr('world.join.revoked');
-    else if (joined) line = tr('world.join.joined', { share: SHARE_LABEL.get(c.share) });
+    else if (joined) line = tr('world.join.joined');
     const btns = [];
     if (joined) {
       if (c.hub)

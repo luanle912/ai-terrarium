@@ -42,7 +42,10 @@ test('handler rejects foreign hosts, unknown paths and non-GET methods', async (
     const ok = await request(port, { path: '/snapshot', headers: { Origin: 'http://localhost:3000' } });
     assert.equal(ok.status, 200);
     assert.equal(ok.headers['access-control-allow-origin'], undefined);
-    assert.deepEqual(JSON.parse((await request(port, { path: '/api/public-preview' })).body), { state: 'off' });
+    const pub = await request(port, { path: '/api/publisher' });
+    assert.deepEqual(JSON.parse(pub.body), { state: 'off' });
+    assert.equal(pub.headers['cache-control'], 'no-store');
+    assert.equal((await request(port, { path: '/api/public-preview' })).status, 404, 'the preview of others is gone');
   } finally { await close(server); }
 });
 
@@ -94,19 +97,23 @@ test('makeJoinFlow: pending, reuse while pending, joined, already joined, error'
   const { makeJoinFlow } = require('../server.js');
   let t = 1000, cfg = null, finish, fail;
   const opened = [], calls = [];
-  const join = (hub, o) => new Promise((res, rej) => { calls.push(hub); o.onStart({ userCode: 'KHMT-BQXP', url: hub + '/device?code=KHMT-BQXP', expiresIn: 600 }); finish = res; fail = rej; });
-  const flow = makeJoinFlow({ join, readCfg: () => cfg, openBrowser: u => opened.push(u), hub: 'https://hub.example', name: 'Mac', now: () => t });
+  const join = (hub, o) => new Promise((res, rej) => { calls.push(hub); assert.ok(!('name' in o), 'no device name (SEC-19)'); o.onStart({ userCode: 'KHMT-BQXP', url: hub + '/device?code=KHMT-BQXP', expiresIn: 600 }); finish = res; fail = rej; });
+  const flow = makeJoinFlow({ join, readCfg: () => cfg, openBrowser: u => opened.push(u), hub: 'https://hub.example', now: () => t });
   assert.deepEqual(await flow.start(), { phase: 'pending', code: 'KHMT-BQXP', url: 'https://hub.example/device?code=KHMT-BQXP', expiresAt: 601000 });
   assert.equal((await flow.start()).code, 'KHMT-BQXP');
   assert.equal(calls.length, 1, 'a second click reuses the pending code');
   finish({}); await new Promise(r => setImmediate(r));
   assert.deepEqual(flow.status(), { phase: 'joined', hub: 'https://hub.example' });
-  cfg = { hub: 'https://hub.example', token: 'trd_x' };
+  cfg = { hub: 'https://hub.example', token: 'trd_x', deviceSecret: 'ab'.repeat(32), accountSecret: 'cd'.repeat(32) };
   assert.deepEqual(await flow.start(), { phase: 'joined', hub: 'https://hub.example' });
   assert.deepEqual(opened, ['https://hub.example'], 'already joined: just open the world');
-  cfg = { hub: 'https://hub.example', token: 'trd_x', revoked: true };
+  cfg = { ...cfg, revoked: true };
   await flow.start();
   assert.equal(calls.length, 2, 'a revoked device pairs again');
+  finish({}); await new Promise(r => setImmediate(r));
+  cfg = { hub: 'https://hub.example', token: 'trd_x', salt: 'ab'.repeat(32), share: 'kin' };
+  await flow.start();
+  assert.equal(calls.length, 3, 'a config from an older version pairs again');
   fail(new Error('pairing was denied')); await new Promise(r => setImmediate(r));
   assert.deepEqual(flow.status(), { phase: 'error', error: 'pairing was denied' });
 });
@@ -116,14 +123,14 @@ test('makeJoinFlow.leave cancels a pending join and the old attempt cannot write
   let stop, finish;
   const join = (hub, o) => new Promise((res) => { stop = o.shouldStop; o.onStart({ userCode: 'AAAA-BBBB', url: null, expiresIn: 600 }); finish = res; });
   const leaves = [];
-  const flow = makeJoinFlow({ join, leave: async (log) => { leaves.push(1); log('Left the hub. Local config removed.'); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example', name: 'Mac' });
+  const flow = makeJoinFlow({ join, leave: async (log) => { leaves.push(1); log('Left the hub. Local config removed.'); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example' });
   assert.equal((await flow.start()).phase, 'pending');
   assert.deepEqual(await flow.leave(), { phase: 'left' });
   assert.equal(stop(), true, 'the polling loop is told to stop');
   finish({}); await new Promise(r => setImmediate(r));
   assert.deepEqual(flow.status(), { phase: 'idle' }, 'a late success of the cancelled join is ignored');
   assert.equal(leaves.length, 1);
-  const flow2 = makeJoinFlow({ join, leave: async (log) => { log('Could not reach the hub; revoke this device at https://hub.example/me.'); log('Left the hub. Local config removed.'); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example', name: 'Mac' });
+  const flow2 = makeJoinFlow({ join, leave: async (log) => { log('Could not reach the hub; revoke this device at https://hub.example/me.'); log('Left the hub. Local config removed.'); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example' });
   assert.deepEqual(await flow2.leave(), { phase: 'left', warn: 'hub_unreachable' });
 });
 
@@ -131,7 +138,7 @@ test('makeJoinFlow: a start that never reaches pending turns into an error after
   const { makeJoinFlow } = require('../server.js');
   let t = 1000, stop, finish, starts = 0;
   const join = (hub, o) => new Promise((res) => { starts++; stop = o.shouldStop; finish = () => { o.onStart({ userCode: 'AAAA-BBBB', url: null, expiresIn: 600 }); res({}); }; });
-  const flow = makeJoinFlow({ join, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example', name: 'Mac', now: () => t });
+  const flow = makeJoinFlow({ join, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example', now: () => t });
   flow.start();
   assert.deepEqual(flow.status(), { phase: 'starting', startedAt: 1000 });
   t += 60000;
@@ -149,7 +156,7 @@ test('makeJoinFlow.leave while starting: the attempt is stopped before leave awa
   const { makeJoinFlow } = require('../server.js');
   let stop, finish, seenByLeave;
   const join = (hub, o) => new Promise((res) => { stop = o.shouldStop; finish = res; });
-  const flow = makeJoinFlow({ join, leave: async () => { seenByLeave = stop(); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example', name: 'Mac' });
+  const flow = makeJoinFlow({ join, leave: async () => { seenByLeave = stop(); return 0; }, readCfg: () => null, openBrowser() {}, hub: 'https://hub.example' });
   flow.start();
   assert.equal(flow.status().phase, 'starting');
   const p = flow.leave();
@@ -192,25 +199,6 @@ test('a second server waits for the port and takes over', async () => {
   await close(b);
 });
 
-test('preview works before joining', () => {
-  const { makePublicPreview } = require('../server.js');
-  const snapshot = { at: 1, usage: {}, version: 'x', sessions: [{ id: 'real-session-1', name: 'my-secret-name', project: 'secret-proj', cwd: '/Users/me/secret', status: 'working', tool: 'Bash', parentId: null, updatedAt: 1 }] };
-  const salt = 'cd'.repeat(32);
-  const preview = makePublicPreview({ publisher: null, getSnapshot: () => snapshot, salt });
-  const a = preview(), b = preview();
-  assert.equal(a.state, 'off');
-  assert.match(a.view.sessions[0].id, /^[0-9a-f]{12}$/);
-  const json = JSON.stringify(a);
-  assert.ok(!json.includes('cwd') && !json.includes('my-secret-name') && !json.includes('secret-proj'));
-  assert.equal(b.view.sessions[0].id, a.view.sessions[0].id);
-  // a publisher without a view falls back to the preview view but keeps its own state
-  const p2 = makePublicPreview({ publisher: { state: () => ({ state: 'offline' }), view: () => null }, getSnapshot: () => snapshot, salt })();
-  assert.equal(p2.state, 'offline'); assert.ok(p2.view);
-  const mine = { sessions: [] };
-  const p3 = makePublicPreview({ publisher: { state: () => ({ state: 'sending', share: 'kin' }), view: () => mine }, getSnapshot: () => snapshot, salt })();
-  assert.equal(p3.view, mine); assert.equal(p3.share, 'kin');
-});
-
 test('GET /api/log returns the ring buffer and never a token', async () => {
   const { createLogBuffer } = require('../lib/logbuf.js');
   const buf = createLogBuffer({ sink: () => {} });
@@ -241,22 +229,15 @@ test('/api/log refuses foreign hosts and POST', async () => {
   } finally { await close(server); }
 });
 
-test('public-preview carries the publisher fields and marks a stale view', () => {
-  const { makePublicPreview } = require('../server.js');
-  const snapshot = { at: 1, usage: {}, version: 'x', sessions: [] };
-  const salt = 'cd'.repeat(32);
-  const fields = { share: 'kin', private: false, hub: 'https://h', deviceId: 'ab12cd34ef567890', instance: 'f'.repeat(16), lastOkAt: 5, lastAttemptAt: 6, lastErr: { code: 'http:503', at: 6 }, failures: 2, nextRetryAt: 9, hubAck: 'json' };
-  for (const st of ['offline', 'rejected', 'standby', 'paused']) {
-    const p = makePublicPreview({ publisher: { state: () => ({ state: st, ...fields }), view: () => ({ sessions: [] }) }, getSnapshot: () => snapshot, salt })();
-    assert.equal(p.view.stale, true, st);
-    for (const k of Object.keys(fields)) assert.deepEqual(p[k], fields[k], k);
-  }
-  for (const st of ['sending', 'connecting', 'private', 'off', 'revoked']) {
-    const p = makePublicPreview({ publisher: { state: () => ({ state: st, ...fields }), view: () => ({ sessions: [] }) }, getSnapshot: () => snapshot, salt })();
-    assert.ok(!p.view.stale, st);
-  }
-  const fb = makePublicPreview({ publisher: { state: () => ({ state: 'offline', ...fields }), view: () => null }, getSnapshot: () => snapshot, salt })();
-  assert.equal(fb.view.stale, true); assert.equal(fb.failures, 2);
+test('/api/publisher passes the publisher state through and nothing else', async () => {
+  const fields = { state: 'sending', private: false, hub: 'https://h', island: 'Sunny Fox', deviceId: 'ab12cd34ef567890', instance: 'f'.repeat(16), lastOkAt: 5, lastAttemptAt: 6, lastErr: { code: 'http:503', at: 6 }, failures: 2, nextRetryAt: 9 };
+  const server = http.createServer();
+  const port = await listen(server);
+  server.on('request', createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, port, allowedHosts: [], allowedOrigin: '', publisherState: () => fields }));
+  try {
+    assert.deepEqual(JSON.parse((await request(port, { path: '/api/publisher' })).body), fields);
+    assert.equal((await request(port, { path: '/api/publisher', headers: { Host: 'evil.example' } })).status, 403);
+  } finally { await close(server); }
 });
 
 test('/assets serves the assets shell, and the office page does not load any assets-* module', async () => {
@@ -282,4 +263,24 @@ test('/assets serves the assets shell, and the office page does not load any ass
   const p2 = await listen(missing);
   missing.on('request', createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, assetsFile: '/nonexistent.html', port: p2, allowedHosts: [], allowedOrigin: '' }));
   try { assert.equal((await request(p2, { path: '/assets' })).status, 404); } finally { await close(missing); }
+});
+
+test('the local page offers no share level, no project list and no view-as-others', async () => {
+  const { readWeb } = await import('./web.mjs');
+  // the local page's own parts: the world section of Settings, the settings panel, the live data source, the render
+  const local = ['world-local', 'office-render-settings', 'office-agents', 'office-render', 'office-render-panels', 'office'];
+  for (const name of local) {
+    const code = readWeb(name);
+    for (const bad of [/asOthers/, /public-preview/, /SHARE_LABEL/, /co-ban/, /'kin'/, /\.projects\b/, /renderOthersPanel/, /pollOthers/])
+      assert.ok(!bad.test(code), `${name}.js has ${bad}`);
+  }
+  for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
+    const table = readWeb('i18n/' + lang);
+    for (const key of ['settings.asOthers', 'settings.viewingAsOthers', 'settings.othersLevel'])
+      assert.ok(!table.includes('"' + key), `${lang}: ${key}`);
+    for (const key of ['world.chip.sending', 'world.join.joined']) {
+      const line = table.split('\n').find((l) => l.startsWith(`"${key}"`));
+      assert.ok(line && !line.includes('{share}'), `${lang}: ${key} still names a share level`);
+    }
+  }
 });

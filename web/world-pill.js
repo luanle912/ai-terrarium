@@ -1,4 +1,4 @@
-// "Máy này" on the local page: what this machine's publisher is doing, read from /api/public-preview. DOM-free so
+// "Máy này" on the local page: what this machine's publisher is doing, read from /api/publisher. DOM-free so
 // tests/world-logic.test.mjs can run it; WorldLogic (world-logic.js) re-exports all of it.
 export const WorldPill = (() => {
   // Tone of each publisher state (the dot colour and whether the error line shows):

@@ -6,11 +6,14 @@ import os from 'node:os'
 import path from 'node:path'
 
 const require = createRequire(import.meta.url)
-const { configDir, readConfig, writeConfig, validHubUrl, runCommand } = require('../lib/terrarium-config.js')
+const { configDir, readConfig, writeConfig, validHubUrl, runCommand, configState } = require('../lib/terrarium-config.js')
 
 const TOKEN = 'tok_abcdefghijklmnopqrstuvwxyz0123456789WXYZ'
-const base = () => ({ hub: 'https://hub.example', token: TOKEN, deviceId: 'd1', islandId: 'i1', salt: 'ab'.repeat(16),
-  share: 'kin', projects: [], private: false, revoked: false })
+const base = () => ({ hub: 'https://hub.example', token: TOKEN, viewToken: 'trv_view', deviceId: 'd1', islandId: 'i1',
+  islandName: 'Sunny Fox', accountSecret: 'ab'.repeat(32), deviceSecret: 'cd'.repeat(32) })
+// what a machine paired before GĐ6 holds
+const oldCfg = () => ({ hub: 'https://hub.example', token: TOKEN, deviceId: 'd1', islandId: 'i1', salt: 'ab'.repeat(32),
+  share: 'kin', projects: ['secret'], private: false })
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'terrarium-cfg-')), '.claude-terrarium')
 const mode = (p) => fs.statSync(p).mode & 0o777
 const run = async (dir, argv, extra = {}) => { const lines = []; const code = await runCommand(argv, { dir, log: (m) => lines.push(String(m)), ...extra }); return { code, out: lines.join('\n') } }
@@ -41,31 +44,47 @@ test('validHubUrl', () => {
   for (const u of ['http://a.b', 'ftp://x', 'javascript:alert(1)', 'http://localhost.evil.com', 'http://localhost@evil.com', '', null]) assert.equal(validHubUrl(u), false, String(u))
 })
 
-test('share co-ban then kin', async () => {
+test('private on|off asks the hub with the device token and keeps no local flag', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  assert.equal((await run(dir, ['share', 'co-ban'])).code, 0); assert.equal(readConfig(dir).share, 'co-ban')
-  assert.equal((await run(dir, ['share', 'kin'])).code, 0); assert.equal(readConfig(dir).share, 'kin')
-  assert.equal((await run(dir, ['share', 'bogus'])).code, 1)
+  const calls = []
+  const setPrivate = async (hub, token, on) => { calls.push([hub, token, on]); return 'ok' }
+  let r = await run(dir, ['private', 'on'], { setPrivate })
+  assert.equal(r.code, 0); assert.match(r.out, /private: on/)
+  r = await run(dir, ['private', 'off'], { setPrivate })
+  assert.equal(r.code, 0); assert.match(r.out, /private: off/)
+  assert.deepEqual(calls, [['https://hub.example', TOKEN, true], ['https://hub.example', TOKEN, false]])
+  assert.deepEqual(readConfig(dir), base(), 'config.json is not touched')
+  assert.equal((await run(dir, ['private', 'maybe'], { setPrivate })).code, 1)
+  r = await run(dir, ['private', 'on'], { setPrivate: async () => 'failed' })
+  assert.equal(r.code, 1); assert.match(r.out, /Could not reach the hub/)
+  r = await run(dir, ['private', 'on'], { setPrivate: async () => 'gone' })
+  assert.equal(r.code, 1); assert.match(r.out, /join again/)
 })
 
-test('share projects a,b', async () => {
+test('share is gone', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  assert.equal((await run(dir, ['share', 'projects', 'a,b'])).code, 0)
-  assert.deepEqual(readConfig(dir).projects, ['a', 'b'])
-  assert.equal((await run(dir, ['share', 'projects', ''])).code, 0)
-  assert.deepEqual(readConfig(dir).projects, [])
+  const r = await run(dir, ['share', 'co-ban'])
+  assert.equal(r.code, 1); assert.match(r.out, /removed/)
+  assert.deepEqual(readConfig(dir), base())
 })
 
-test('private on|off', async () => {
-  const dir = tmp(); writeConfig(dir, base())
-  await run(dir, ['private', 'on']); assert.equal(readConfig(dir).private, true)
-  await run(dir, ['private', 'off']); assert.equal(readConfig(dir).private, false)
-  assert.equal((await run(dir, ['private', 'maybe'])).code, 1)
+test('an old config with salt and share is read without crashing and asks to join again', async () => {
+  const dir = tmp(); writeConfig(dir, oldCfg())
+  assert.equal(configState(readConfig(dir)), 'old')
+  assert.equal(configState(base()), 'paired')
+  assert.equal(configState(null), 'none')
+  assert.equal(configState({ ...base(), deviceSecret: 'nope' }), 'old')
+  const st = await run(dir, ['status'])
+  assert.equal(st.code, 0); assert.match(st.out, /run: server\.js join/)
+  assert.ok(!st.out.includes('secret'), st.out)
+  let called = 0
+  const p = await run(dir, ['private', 'on'], { setPrivate: async () => { called++; return 'ok' } })
+  assert.equal(p.code, 1); assert.match(p.out, /join again/); assert.equal(called, 0)
 })
 
 test('commands on a missing config fail clearly without creating one', async () => {
   const dir = tmp()
-  for (const argv of [['share', 'kin'], ['private', 'on'], ['share', 'projects', 'a']]) assert.equal((await run(dir, argv)).code, 1)
+  for (const argv of [['share', 'kin'], ['private', 'on'], ['private', 'off']]) assert.equal((await run(dir, argv)).code, 1)
   assert.equal(fs.existsSync(dir), false)
 })
 
@@ -79,17 +98,19 @@ test('status never prints the full token', async () => {
   const dir = tmp(); writeConfig(dir, base())
   const { code, out } = await run(dir, ['status'])
   assert.equal(code, 0); assert.ok(!out.includes(TOKEN)); assert.ok(out.includes('…' + TOKEN.slice(-4)))
+  assert.match(out, /island: Sunny Fox/)
+  for (const secret of ['ab'.repeat(32), 'cd'.repeat(32), 'trv_view']) assert.ok(!out.includes(secret))
   assert.ok(!out.includes(TOKEN.slice(0, 12)))
   assert.equal((await run(tmp(), ['status'])).code, 0)
 })
 
 test('join validates the hub url and delegates', async () => {
   const dir = tmp(); const calls = []
-  const join = async (hub, o) => { calls.push([hub, o]); return 0 }
+  const join = async (...a) => { calls.push(a); return 0 }
   assert.equal((await run(dir, ['join', 'http://evil.com'], { join })).code, 1)
   assert.equal(calls.length, 0)
   assert.equal((await run(dir, ['join', 'https://hub.example', '--name', 'Kiet'], { join })).code, 0)
-  assert.deepEqual(calls, [['https://hub.example', { name: 'Kiet' }]])
+  assert.deepEqual(calls, [['https://hub.example']], 'no device name is passed on (SEC-19)')
   const r = await run(dir, ['join', 'https://hub.example']); assert.equal(r.code, 1)
 })
 
@@ -101,7 +122,7 @@ test('unknown argv returns null', async () => {
 
 test('status strips control characters from what it prints', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-ctl-'));
-  writeConfig(dir, { hub: 'https://hub.example/\x1b[31m', token: 'trd_abcd', share: 'kin', projects: ['a\x1b[2Jb'], private: false });
+  writeConfig(dir, { ...base(), hub: 'https://hub.example/\x1b[31m', islandName: 'a\x1b[2Jb' });
   const logs = [];
   await runCommand(['status'], { dir, log: (l) => logs.push(l) });
   assert.ok(!/[\x00-\x1f\x7f-\x9f]/.test(logs.join('')), JSON.stringify(logs));

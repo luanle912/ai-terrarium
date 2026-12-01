@@ -136,8 +136,7 @@ mixin(
         this.state;
       const isLive = dataSource === 'live',
         isSim = !isLive,
-        ls = live,
-        others = isLive && this.state.asOthers;
+        ls = live;
       const cnt = k => this.agents.filter(a => !a.leaving && k.includes(a.status)).length;
       // the moment's season, a preview or the Settings choice included; the small holiday's or the event's name
       const seasonInfo = SeasonLogic.seasonChip(this.moment);
@@ -198,7 +197,7 @@ mixin(
         held = !!(this.layoutSync && this.layoutSync.held);
       const said = this.bubblesNow(sel, bubbleMode);
       const bubbles =
-        others || building || held
+        building || held
           ? []
           : said.map(({ a, v, txt }) => {
               const [sx, sy] = this.headPos(a),
@@ -408,9 +407,7 @@ mixin(
             },
           }),
 
-          // As others see it the panel carries only what the hub gets: no name, folder, activity text or history.
-          !wp && !building && this.renderOthersPanel({ others, s, selData }),
-          !wp && !building && this.renderDetailPanel({ others, s, selData }),
+          !wp && !building && this.renderDetailPanel({ s, selData }),
           !wp && EditUi.button(this),
           !wp && EditUi.hint(this),
           !wp && EditPanel.panel(this),
@@ -428,32 +425,6 @@ mixin(
                 onClick: () => this.setState(p => ({ showSettings: !p.showSettings })),
               },
               '⚙',
-            ),
-
-          !wp &&
-            others &&
-            h(
-              'div',
-              {
-                role: 'status',
-                style: {
-                  position: 'absolute',
-                  zIndex: 5,
-                  left: 10,
-                  top: 10,
-                  padding: '3px 8px',
-                  background: 'var(--surface)',
-                  border: '2px solid #f5a524',
-                  fontSize: 11,
-                  color: 'var(--fg)',
-                },
-              },
-              tr('settings.viewingAsOthers', {
-                level:
-                  this.state.othersShare === 'co-ban'
-                    ? tr('settings.othersLevel.basic')
-                    : tr('settings.othersLevel.private'),
-              }),
             ),
 
           !wp &&

@@ -56,7 +56,6 @@ mixin(
       this.goneSids = new Map();
       this.depts = new Map();
       this.firstSnap = true;
-      this.stopOthers();
       if (this.isLive) {
         const url = this.state.endpoint || 'http://localhost:4317/events';
         this.setState({ live: 'connecting', sel: null });
@@ -68,10 +67,8 @@ mixin(
           es.onmessage = e => {
             try {
               const snap = JSON.parse(e.data);
-              // what the local server shares with its pages, the settings and the layout (ClaudeOffice.fromServer):
-              // the viewer's, so followed while viewing as another person too
+              // what the local server shares with its pages, the settings and the layout (ClaudeOffice.fromServer)
               this.fromServer(snap, url);
-              if (this.state.asOthers) return;
               // (the page still waits for its first layout, FW3 M6: the newest snapshot seats them once it comes)
               if (this.layoutSync && this.layoutSync.held) return void (this.heldSnap = snap);
               this.syncLive(snap);
@@ -81,7 +78,6 @@ mixin(
         } catch (e) {
           this.setState({ live: 'error' });
         }
-        if (this.state.asOthers) this.pollOthers();
       } else {
         this.setState({ live: 'off', sel: null });
         const n = this.state.agentCount;
@@ -94,36 +90,7 @@ mixin(
     layoutReleased() {
       const snap = this.heldSnap;
       this.heldSnap = null;
-      if (snap && this.isLive && !this.state.asOthers) this.syncLive(snap);
-    }
-
-    // "Xem như người khác": the island is fed from the same public view the hub would get (Kín or Cơ bản) instead of
-    // the full local stream, so the owner sees exactly what others see. Polled once a second; stale answers are
-    // dropped.
-    stopOthers() {
-      clearInterval(this.othersTimer);
-      this.othersTimer = null;
-      this.othersGen = (this.othersGen || 0) + 1;
-      this.raw = new Map();
-      this.noUsage = false;
-    }
-    pollOthers() {
-      const gen = this.othersGen;
-      this.noUsage = true; // the hub view carries no 5H / 7D usage, so the wall bars go off like in the world
-      const tick = () =>
-        fetch('/api/public-preview', { cache: 'no-store' })
-          .then(r => (r.ok ? r.json() : null))
-          .catch(() => null)
-          .then(d => {
-            if (gen !== this.othersGen || !d || !d.view || !Array.isArray(d.view.sessions)) return;
-            const ss = WorldLogic.clientSessions(d.view.sessions);
-            this.raw = new Map(ss.map(x => [x.id, x]));
-            this.syncLive({ sessions: ss });
-            const sh = d.share === 'co-ban' ? 'co-ban' : 'kin';
-            if (this.state.othersShare !== sh) this.setState({ othersShare: sh });
-          });
-      tick();
-      this.othersTimer = setInterval(tick, 1000);
+      if (snap && this.isLive) this.syncLive(snap);
     }
 
     dept(key, label) {

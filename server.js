@@ -131,7 +131,9 @@ function joinRequestAllowed(req, port, extra = [], action = 'join') {
 
 // The "Tham gia / Thoát thế giới" buttons: pair with the default hub in the background, or leave it.
 // `gen` retires an older join attempt, so a cancelled one can neither write a config nor overwrite the status.
-function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date.now }) {
+// No device name is sent: the hub names the machine itself (SEC-19). A config from an older version (configState
+// 'old') counts as not joined, so the button pairs again.
+function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, now = Date.now }) {
   let cur = { phase: 'idle' }, gen = 0;
   // A start that has not reached 'pending' within 60 s (hub hung) becomes an error; bumping gen stops that join and
   // keeps its late answer from overwriting the error.
@@ -143,7 +145,7 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date
     start() {
       expire();
       const c = readCfg();
-      if (c && typeof c.token === 'string' && c.token && !c.revoked) {
+      if (require('./lib/terrarium-config.js').configState(c) === 'paired' && !c.revoked) {
         try { openBrowser(c.hub); } catch {}
         return Promise.resolve({ phase: 'joined', hub: c.hub });
       }
@@ -152,7 +154,7 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, name, now = Date
       cur = { phase: 'starting', startedAt: now() };
       return new Promise(resolve => {
         const set = v => { if (gen === my) cur = v; resolve({ ...v }); };
-        join(hub, { name, openBrowser, log: () => {}, shouldStop: () => gen !== my,
+        join(hub, { openBrowser, log: () => {}, shouldStop: () => gen !== my,
           onStart: s => set({ phase: 'pending', code: s.userCode, url: s.url, expiresAt: now() + s.expiresIn * 1000 }) })
           .then(() => set({ phase: 'joined', hub }))
           .catch(e => set({ phase: 'error', error: String((e && e.message) || 'join failed').slice(0, 200) }));
@@ -193,7 +195,7 @@ function readBody(req, max) {
   });
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
@@ -284,8 +286,9 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
       doScan(); res.write('data: ' + JSON.stringify(snap()) + '\n\n'); clients.add(res); req.on('close', () => clients.delete(res));
     } else if (route === '/snapshot') { doScan(); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(snap(), null, 2)); }
     else if (route === '/api/log') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ lines: logLines() })); }
-    else if (route === '/api/public-preview') {
-      Promise.resolve().then(() => publicPreview()).then(j => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); })
+    // What this machine's publisher is doing (lib/publisher.js state()): the local page's world chip and "Máy này" row.
+    else if (route === '/api/publisher') {
+      Promise.resolve().then(() => publisherState()).then(j => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(j)); })
         .catch(() => { res.writeHead(500); res.end('error'); });
     }
     else if (route === '/' || route === '/index.html') {
@@ -321,47 +324,30 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
   });
 }
 
-// Preview of what the hub would see. Before joining (or while the publisher has no view) it is a Kín view built with a
-// RAM-only salt; once the publisher has its own view, that one is used.
-function makePublicPreview({ publisher, getSnapshot, salt }) {
-  const { createPublicView } = require('./lib/public-view.js');
-  const viewFn = createPublicView(salt);
-  // A view that is not reaching the hub (offline, rejected, standby, paused) is marked stale for the page.
-  const STALE = ['offline', 'rejected', 'standby', 'paused'];
-  const mark = (st, view) => (STALE.includes(st.state) ? { ...view, stale: true } : view);
-  return () => {
-    const v = publisher ? publisher.view() : null;
-    const st = publisher ? publisher.state() : { state: 'off' };
-    if (v) return { ...st, view: mark(st, v) };
-    return { ...st, view: mark(st, viewFn(getSnapshot(), { share: 'kin', projects: [], private: false })) };
-  };
-}
-
 async function main() {
   // Subcommands (status/share/private/leave/join) run before listening; null means "serve as usual".
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
-  const joinCmd = async (hub, { name }) => {
-    try { await pub.join(hub, { name, dir: cfgLib.configDir() }); return 0; }
+  const joinCmd = async hub => {
+    try { await pub.join(hub, { dir: cfgLib.configDir() }); return 0; }
     catch (e) { console.log('join: ' + e.message); return 1; }
   };
   // wallpaper [install|build]: build (and install) the macOS wallpaper app in wallpaper/ (lib/wallpaper.js).
   if (process.argv[2] === 'wallpaper') process.exit(require('./lib/wallpaper.js').run(process.argv.slice(3)));
   if (process.argv[2] === 'statusline') process.exit(require('./lib/statusline.js').main(process.argv.slice(3), cfgLib.configDir()));
-  const code = await cfgLib.runCommand(process.argv.slice(2), { join: joinCmd, revokeSelf: pub.revokeSelf });
+  const code = await cfgLib.runCommand(process.argv.slice(2), { join: joinCmd, revokeSelf: pub.revokeSelf, setPrivate: pub.setPrivate });
   if (typeof code === 'number') process.exit(code);
   setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
   let publisher = null;
-  // The salt only lives in RAM: it is used for the preview before joining, never written to disk.
-  const publicPreview = makePublicPreview({ publisher: { state: () => publisher ? publisher.state() : { state: 'off' }, view: () => publisher ? publisher.view() : null }, getSnapshot: snapshot, salt: crypto.randomBytes(32).toString('hex') });
+  const publisherState = () => (publisher ? publisher.state() : { state: 'off' });
   const joinFlow = makeJoinFlow({
     join: pub.join, readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
     leave: log => cfgLib.runCommand(['leave'], { log, revokeSelf: pub.revokeSelf }),
-    hub: process.env.TERRARIUM_HUB || DEFAULT_HUB, name: os.hostname(),
+    hub: process.env.TERRARIUM_HUB || DEFAULT_HUB,
   });
   // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
   await layoutStore().catch(e => console.log('layout: ' + e.message));
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
-  listenWithRetry(http.createServer(createHandler({ publicPreview, joinFlow, logLines: buf.lines })), PORT, '127.0.0.1')
+  listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines })), PORT, '127.0.0.1')
     .then(() => {
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT})`);
       // Only the process that holds the port publishes.
@@ -369,6 +355,6 @@ async function main() {
     });
 }
 
-module.exports = { readAppended, hostAllowed, corsOrigin, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
+module.exports = { readAppended, hostAllowed, corsOrigin, createHandler, listenWithRetry, snapshot, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();

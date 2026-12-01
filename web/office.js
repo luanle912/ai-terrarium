@@ -77,7 +77,6 @@ export class ClaudeOffice extends React.Component {
       live: 'off',
       dataSource: 'live',
       endpoint: ep,
-      asOthers: false,
       agentCount: 6,
       speed: 1,
       bubbleMode: this.loadBubbleMode(),
@@ -564,11 +563,7 @@ export class ClaudeOffice extends React.Component {
     if (this.buildMeasureDue) this.buildMeasure();
     if (this.buildFocusDue) this.buildFocusIn(); // (Build just entered: the focus into its panel, B13)
     if (this.hdrMeasureDue) this.hdrMeasure(); // (the header's chips row, its overflow: FW4 fix M6)
-    if (
-      ps.dataSource !== this.state.dataSource ||
-      ps.endpoint !== this.state.endpoint ||
-      ps.asOthers !== this.state.asOthers
-    ) {
+    if (ps.dataSource !== this.state.dataSource || ps.endpoint !== this.state.endpoint) {
       this.startSource();
       return;
     }

@@ -254,17 +254,6 @@ mixin(
                 onChange: e => this.setState({ endpoint: e.target.value }),
               }),
             ),
-          isLive &&
-            h(
-              'label',
-              { title: tr('settings.asOthers.title') },
-              tr('settings.asOthers'),
-              h('input', {
-                type: 'checkbox',
-                checked: !!this.state.asOthers,
-                onChange: e => this.setState({ asOthers: e.target.checked, sel: null }),
-              }),
-            ),
           isLive && this.worldJoinSection(),
           isSim &&
             h(

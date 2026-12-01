@@ -1,207 +1,217 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
 
 const require = createRequire(import.meta.url)
-const { createPublicView, kindOf, STATUSES, KINDS, MAX_SESSIONS } = require('../lib/public-view.js')
+const { createPublicView, kindOf, repoId, createRepoIds, KINDS, MAX_AGENTS } = require('../lib/public-view.js')
+const { cleanPacket } = require('../hub/packet.js')
 
-const SALT = 'a1'.repeat(32)
+const DEV = 'a1'.repeat(32)
+const ACCT = 'b2'.repeat(32)
+const SESSION_UUID = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
 const mk = (o = {}) => ({
-  id: 'real-id-1', parentId: null, name: 'secret-session-name', project: 'ai-terrarium', cwd: '/Users/victim/secret',
-  model: 'claude-opus-4-5', tokens: 123, status: 'working', tool: 'Bash',
+  id: SESSION_UUID, parentId: null, name: 'secret-session-name', project: 'secret-repo', cwd: '/Users/kiet/secret-repo',
+  model: 'claude-x', tokens: 123, status: 'working', tool: 'Bash',
   detail: 'curl -H "Authorization: Bearer XYZ" sk-ant-api03-SECRET', talkingTo: '', _sendTo: { name: 'x' },
   recent: [{ t: '10:00:00', text: 'sk-ant-api03-SECRET' }], updatedAt: 1000, ...o,
 })
 const snap = (sessions) => ({ at: 1, sessions, usage: { token: 'sk-ant-api03-SECRET' }, version: '1.3.4' })
-const opts = (o = {}) => ({ share: 'kin', projects: [], private: false, ...o })
+const snapshotWith = (o) => snap([mk(o)])
+const hmac16 = (keyHex, s) => crypto.createHmac('sha256', Buffer.from(keyHex, 'hex')).update(s).digest('hex').slice(0, 16)
+const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pv-test-')))
 
-test('no secret leaves the machine', () => {
-  const s = snap([mk(), mk({ id: 'real-id-2', parentId: 'real-id-1', name: 'reviewer', talkingTo: 'secret-session-name' })])
-  for (const share of ['kin', 'co-ban']) {
-    const json = JSON.stringify(createPublicView(SALT)(s, opts({ share, projects: ['ai-terrarium'] })))
-    for (const bad of ['SECRET', 'victim', 'Bearer', 'secret-session-name', 'real-id', 'usage', 'cwd', '_sendTo', 'recent', 'detail']) {
-      assert.ok(!json.includes(bad), `${share} leaked ${bad}`)
-    }
+// A repo on disk: <root>/<name>/.git/config with an optional origin url.
+function repo(root, name, url) {
+  const dir = path.join(root, name)
+  fs.mkdirSync(path.join(dir, '.git'), { recursive: true })
+  const cfg = '[core]\n\tbare = false\n' + (url ? `[remote "upstream"]\n\turl = https://example.com/other/thing.git\n[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n` : '')
+  fs.writeFileSync(path.join(dir, '.git', 'config'), cfg)
+  return dir
+}
+
+test('the packet has only v, seq, vendors, agents and each agent only its six keys', () => {
+  const view = createPublicView(DEV, ACCT)
+  const p = view(snap([mk(), mk({ id: 'child-1', parentId: SESSION_UUID, status: 'permission' })]), 7)
+  assert.deepEqual(Object.keys(p).sort(), ['agents', 'seq', 'v', 'vendors'])
+  assert.equal(p.v, 1)
+  assert.equal(p.seq, 7)
+  assert.deepEqual(p.vendors, ['claude'])
+  assert.equal(p.agents.length, 2)
+  for (const a of p.agents) {
+    assert.deepEqual(Object.keys(a).sort(), ['key', 'parent', 'room', 'state', 'toolKind', 'waitReason'])
+    assert.match(a.key, /^[0-9a-f]{16}$/)
+    assert.match(a.room, /^[0-9a-f]{16}$/)
   }
+  assert.equal(p.agents[1].parent, p.agents[0].key)
+  // the hub's own check takes it unchanged
+  const r = cleanPacket(JSON.parse(JSON.stringify(p)))
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.value, p)
 })
 
-test('ids are stable, salted and 12 hex', () => {
-  const s = snap([mk()])
-  const a = createPublicView(SALT)(s, opts()).sessions[0].id
-  const b = createPublicView(SALT)(s, opts()).sessions[0].id
-  const c = createPublicView('b2'.repeat(32))(s, opts()).sessions[0].id
-  assert.equal(a, b)
-  assert.notEqual(a, c)
-  assert.match(a, /^[0-9a-f]{12}$/)
+test('no project name, path, tool name, model or session id appears in the packet', () => {
+  const view = createPublicView(DEV, ACCT)
+  const text = JSON.stringify(view(snapshotWith({ cwd: '/Users/kiet/secret-repo', tool: 'Bash', model: 'claude-x' })))
+  for (const s of ['secret-repo', 'kiet', 'Bash', 'claude-x', SESSION_UUID, 'secret-session-name', 'sk-ant', 'XYZ'])
+    assert.ok(!text.includes(s), s)
 })
 
-test('kin hides project names', () => {
-  const view = createPublicView(SALT)
-  const s1 = snap([mk({ id: '1', project: 'alpha' }), mk({ id: '2', project: 'beta' })])
-  const o1 = view(s1, opts()).sessions
-  assert.deepEqual(o1.map(x => x.dept), ['A', 'B'])
-  const s2 = snap([mk({ id: '2', project: 'beta' }), mk({ id: '1', project: 'alpha' })])
-  assert.deepEqual(view(s2, opts()).sessions.map(x => x.dept), ['B', 'A'])
+test('key = HMAC(deviceSecret, vendor|sessionId) and a missing vendor is claude', () => {
+  const view = createPublicView(DEV, ACCT)
+  const [a, b] = view(snap([mk(), mk({ id: 'other', vendor: 'codex' })])).agents
+  assert.equal(a.key, hmac16(DEV, 'claude|' + SESSION_UUID))
+  assert.equal(b.key, hmac16(DEV, 'codex|other'))
+  assert.deepEqual(view(snap([mk(), mk({ id: 'other', vendor: 'codex' })])).vendors, ['claude', 'codex'])
+  // another device secret gives other keys
+  assert.notEqual(createPublicView('c3'.repeat(32), ACCT)(snap([mk()])).agents[0].key, a.key)
 })
 
-test('co-ban shows only allowed projects', () => {
-  const view = createPublicView(SALT)
-  const s = snap([mk({ id: '1', project: 'ai-terrarium' }), mk({ id: '2', project: 'other' })])
-  const out = view(s, opts({ share: 'co-ban', projects: ['ai-terrarium'] })).sessions
-  assert.equal(out[0].dept, 'ai-terrarium')
-  assert.match(out[1].dept, /^[A-P]$/)
+test('the same repo in a worktree, a subfolder and a clone via ssh or https gives one room', () => {
+  const root = tmp()
+  const main = repo(root, 'Main', 'git@github.com:Org/Repo.git')
+  fs.mkdirSync(path.join(main, 'src', 'deep'), { recursive: true })
+  // a worktree: .git is a file pointing at <main>/.git/worktrees/wt
+  fs.mkdirSync(path.join(main, '.git', 'worktrees', 'wt'), { recursive: true })
+  const wt = path.join(root, 'elsewhere', 'wt')
+  fs.mkdirSync(path.join(wt, 'pkg'), { recursive: true })
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'wt')}\n`)
+  const https = repo(root, 'clone-https', 'https://user@github.com/org/repo')
+  const ssh = repo(root, 'clone-ssh', 'ssh://git@github.com/org/repo.git/')
+  const ids = [main, path.join(main, 'src', 'deep'), wt, path.join(wt, 'pkg'), https, ssh].map((d) => repoId(d))
+  for (const id of ids) assert.equal(id, 'github.com/org/repo')
+  const view = createPublicView(DEV, ACCT)
+  const rooms = new Set(view(snap(ids.map((_, i) => mk({ id: 's' + i, cwd: [main, path.join(main, 'src', 'deep'), wt, path.join(wt, 'pkg'), https, ssh][i] })))).agents.map((a) => a.room))
+  assert.equal(rooms.size, 1)
+  assert.equal([...rooms][0], hmac16(ACCT, 'github.com/org/repo'))
 })
 
-test('tool and model only at co-ban', () => {
-  const view = createPublicView(SALT)
-  const s = snap([mk({ id: '1' }), mk({ id: '2', tool: 'mcp__github__create_issue', model: 'gpt-4' })])
-  const kin = view(s, opts()).sessions
-  assert.ok(!('tool' in kin[0]) && !('model' in kin[0]))
-  const cb = view(s, opts({ share: 'co-ban' })).sessions
-  assert.equal(cb[0].tool, 'Bash')
-  assert.equal(cb[0].model, 'claude-opus-4-5')
-  assert.equal(cb[1].tool, 'mcp__github')
-  assert.equal(cb[1].kind, 'mcp')
-  assert.ok(!('model' in cb[1]))
+test('a relative gitdir pointer is followed too', () => {
+  const root = tmp()
+  const main = repo(root, 'main', 'https://example.com/Team/App.git')
+  fs.mkdirSync(path.join(main, '.git', 'worktrees', 'feat'), { recursive: true })
+  const wt = path.join(root, 'feat')
+  fs.mkdirSync(wt)
+  fs.writeFileSync(path.join(wt, '.git'), 'gitdir: ../main/.git/worktrees/feat')
+  assert.equal(repoId(wt), 'example.com/team/app')
 })
 
-test('kindOf', () => {
-  assert.equal(kindOf('Bash'), 'shell')
-  assert.equal(kindOf('Edit'), 'edit')
-  assert.equal(kindOf('Grep'), 'read')
-  assert.equal(kindOf('WebFetch'), 'web')
-  assert.equal(kindOf('Agent'), 'agent')
-  assert.equal(kindOf(''), 'none')
-  assert.equal(kindOf('Foo'), 'other')
-  assert.equal(kindOf('mcp__x__y'), 'mcp')
-  assert.ok(KINDS.includes('mcp') && STATUSES.includes('permission'))
+test('two machines with one account secret give the same room; different accounts differ', () => {
+  const root = tmp()
+  const d = repo(root, 'r', 'https://example.com/a/b.git')
+  const one = createPublicView(DEV, ACCT)(snapshotWith({ cwd: d })).agents[0]
+  const two = createPublicView('d4'.repeat(32), ACCT)(snapshotWith({ cwd: d })).agents[0]
+  const other = createPublicView(DEV, 'e5'.repeat(32))(snapshotWith({ cwd: d })).agents[0]
+  assert.equal(one.room, two.room)
+  assert.notEqual(one.key, two.key, 'keys stay per device')
+  assert.notEqual(one.room, other.room)
 })
 
-test('talkingTo by name becomes the hashed id', () => {
-  const view = createPublicView(SALT)
-  const s = snap([
-    mk({ id: 'a', talkingTo: 'reviewer' }),
-    mk({ id: 'b', name: 'reviewer', parentId: 'a', talkingTo: 'ghost' }),
-  ])
-  const out = view(s, opts()).sessions
-  assert.equal(out[0].talkingTo, out[1].id)
-  assert.equal(out[1].talkingTo, null)
-  assert.equal(out[1].parent, out[0].id)
-  assert.equal(out[0].parent, null)
+test('a folder that is not a repo uses its own name; no remote uses the repo folder name', () => {
+  const root = tmp()
+  const plain = path.join(root, 'just-a-folder')
+  fs.mkdirSync(plain)
+  assert.equal(repoId(plain), 'just-a-folder')
+  const local = repo(root, 'Local-Only', null)
+  fs.mkdirSync(path.join(local, 'sub'))
+  assert.equal(repoId(path.join(local, 'sub')), 'Local-Only')
+  // a worktree of a repo without a remote names the main repo's folder
+  fs.mkdirSync(path.join(local, '.git', 'worktrees', 'w2'), { recursive: true })
+  const wt = path.join(root, 'w2')
+  fs.mkdirSync(wt)
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(local, '.git', 'worktrees', 'w2')}\n`)
+  assert.equal(repoId(wt), 'Local-Only')
+  // no cwd at all: no room
+  assert.equal(createPublicView(DEV, ACCT)(snapshotWith({ cwd: '' })).agents[0].room, null)
 })
 
-test('waitingOn is hashed like id', () => {
-  const s = snap([mk({ id: 'a', status: 'waiting', waitingOn: 'b' }), mk({ id: 'b' })])
-  const out = createPublicView(SALT)(s, opts()).sessions
-  assert.equal(out[0].waitingOn, out[1].id)
+test('repoIds are cached by cwd for 60 s', () => {
+  const root = tmp()
+  const d = path.join(root, 'grows-a-repo')
+  fs.mkdirSync(d)
+  const clock = { t: 0 }
+  const ids = createRepoIds({ now: () => clock.t })
+  assert.equal(ids(d), 'grows-a-repo')
+  fs.mkdirSync(path.join(d, '.git'))
+  fs.writeFileSync(path.join(d, '.git', 'config'), '[remote "origin"]\n\turl = https://example.com/x/y\n')
+  clock.t += 59_000
+  assert.equal(ids(d), 'grows-a-repo', 'still cached')
+  clock.t += 2_000
+  assert.equal(ids(d), 'example.com/x/y')
 })
 
-test('unknown status becomes working', () => {
-  const out = createPublicView(SALT)(snap([mk({ status: 'exploding' })]), opts()).sessions
-  assert.equal(out[0].status, 'working')
+test('status and tool map to state, toolKind and waitReason as the table says', () => {
+  const view = createPublicView(DEV, ACCT)
+  const one = (o) => { const a = view(snapshotWith(o)).agents[0]; return [a.state, a.toolKind, a.waitReason] }
+  assert.deepEqual(one({ status: 'working', tool: 'Bash' }), ['tool', 'shell', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Edit' }), ['tool', 'edit', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Write' }), ['tool', 'edit', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Read' }), ['tool', 'read', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Grep' }), ['tool', 'search', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Glob' }), ['tool', 'search', null])
+  assert.deepEqual(one({ status: 'working', tool: 'WebFetch' }), ['tool', 'web', null])
+  assert.deepEqual(one({ status: 'working', tool: 'mcp__srv__fn' }), ['tool', 'mcp', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Agent' }), ['tool', 'subagent', null])
+  assert.deepEqual(one({ status: 'working', tool: 'Task' }), ['tool', 'subagent', null])
+  assert.deepEqual(one({ status: 'working', tool: 'SomethingNew' }), ['tool', 'other', null])
+  assert.deepEqual(one({ status: 'working', tool: '' }), ['tool', 'other', null])
+  assert.deepEqual(one({ status: 'thinking', tool: 'Bash' }), ['thinking', null, null])
+  assert.deepEqual(one({ status: 'talking' }), ['talking', null, null])
+  assert.deepEqual(one({ status: 'permission' }), ['waiting_human', null, 'permission'])
+  assert.deepEqual(one({ status: 'waiting' }), ['waiting_human', null, 'input'])
+  assert.deepEqual(one({ status: 'idle' }), ['idle', null, null])
+  assert.deepEqual(one({ status: 'done' }), ['done', null, null])
+  assert.deepEqual(one({ status: 'error' }), ['error', null, null])
+  assert.deepEqual(one({ status: 'exploding' }), ['idle', null, null])
+  assert.deepEqual(KINDS, ['read', 'edit', 'shell', 'search', 'web', 'mcp', 'subagent', 'other'])
+  assert.equal(kindOf(undefined), 'other')
 })
 
-test('private sends no sessions', () => {
-  assert.deepEqual(createPublicView(SALT)(snap([mk()]), opts({ private: true })), { private: true, sessions: [] })
-})
-
-test('caps at 32, roots first', () => {
+test('caps at 32 agents, roots first; duplicates leave once', () => {
   const list = []
   for (let i = 0; i < 35; i++) list.push(mk({ id: 'k' + i, parentId: 'r0', updatedAt: 5000 + i }))
   for (let i = 0; i < 5; i++) list.push(mk({ id: 'r' + i, updatedAt: i }))
-  const out = createPublicView(SALT)(snap(list), opts()).sessions
-  assert.equal(out.length, MAX_SESSIONS)
-  assert.equal(out.filter(x => x.parent === null).length, 5)
-})
-
-test('output keys are exactly the allowlist', () => {
-  const view = createPublicView(SALT)
-  const s = snap([mk({ id: 'a', status: 'waiting', waitingOn: 'b' }), mk({ id: 'b', parentId: 'a' })])
-  const base = ['id', 'parent', 'status', 'waitingOn', 'talkingTo', 'dept', 'kind']
-  for (const x of view(s, opts()).sessions) for (const k of Object.keys(x)) assert.ok(base.includes(k), k)
-  for (const x of view(s, opts({ share: 'co-ban' })).sessions) for (const k of Object.keys(x)) assert.ok([...base, 'tool', 'model'].includes(k), k)
-})
-
-test('kin never shows a listed project name', () => {
-  const s = snap([mk({ id: '1', project: 'ai-terrarium' })])
-  const out = createPublicView(SALT)(s, opts({ share: 'kin', projects: ['ai-terrarium'] }))
-  assert.ok(!JSON.stringify(out).includes('ai-terrarium'))
-  assert.match(out.sessions[0].dept, /^[A-P]$/)
-})
-
-test('co-ban tool is sanitized', () => {
-  const view = createPublicView(SALT)
-  const s = snap([
-    mk({ id: '1', tool: 'Bash; rm -rf /Users/victim' }),
-    mk({ id: '2', tool: 'A'.repeat(80) }),
-    mk({ id: '4', tool: 'B'.repeat(32) + '/Users/victim' }),
-    mk({ id: '3', tool: 'mcp__ev il/srv__fn' }),
-  ])
-  for (const x of view(s, opts({ share: 'co-ban' })).sessions) {
-    if ('tool' in x) assert.match(x.tool, /^[A-Za-z0-9_.-]{0,32}$/)
-  }
-  // Path text after the 32-char cap must not survive.
-  const long = view(snap([mk({ id: '4', tool: 'B'.repeat(32) + '/Users/victim' })]), opts({ share: 'co-ban' }))
-  assert.ok(!JSON.stringify(long).includes('victim'))
-})
-
-test('co-ban listed project failing the dept regex becomes a letter', () => {
-  const view = createPublicView(SALT)
-  const bad = ['../x', 'p'.repeat(41)]
-  const s = snap(bad.map((p, i) => mk({ id: 'i' + i, project: p })))
-  const out = view(s, opts({ share: 'co-ban', projects: bad })).sessions
-  for (const x of out) assert.match(x.dept, /^[A-P]$/)
-})
-
-test('createPublicView rejects a salt that is not 64 hex chars', () => {
-  for (const bad of ['', 'zz', 'ab'.repeat(16), 'ab'.repeat(33), 'g'.repeat(64), undefined, null, 5])
-    assert.throws(() => createPublicView(bad), /salt/, String(bad));
-  assert.doesNotThrow(() => createPublicView('AB'.repeat(32)));
-});
-
-test('the 17th project shares the last room instead of wrapping to A', () => {
-  const v = createPublicView(SALT)
-  const sessions = Array.from({ length: 20 }, (_, i) => mk({ id: 'id-' + i, project: 'proj-' + i }))
-  const out = v(snap(sessions), opts()).sessions
-  const depts = out.map((s) => s.dept)
-  assert.equal(depts[0], 'A'); assert.equal(depts[15], 'P')
-  for (const d of depts.slice(16)) assert.equal(d, 'P')
-  assert.equal(depts.filter((d) => d === 'A').length, 1)
-})
-
-test('duplicate session ids leave the machine once', () => {
-  const s = snap([
+  const out = createPublicView(DEV, ACCT)(snap(list)).agents
+  assert.equal(out.length, MAX_AGENTS)
+  assert.equal(out.filter((x) => x.parent === null).length, 5)
+  const dup = createPublicView(DEV, ACCT)(snap([
     mk({ id: 'dup', status: 'idle', updatedAt: 1000 }),
-    mk({ id: 'other', parentId: 'dup', status: 'working', updatedAt: 3000 }),
-    mk({ id: 'dup', status: 'thinking', updatedAt: 2000 }),
-  ])
-  const out = createPublicView(SALT)(s, opts()).sessions
-  assert.equal(out.length, 2)
-  const child = out.find((x) => x.parent)
-  const dups = out.filter((x) => !x.parent)
-  assert.equal(dups.length, 1, 'one element per id')
-  assert.equal(dups[0].status, 'thinking', 'the newer root is kept')
-  assert.equal(child.parent, dups[0].id, 'a parent pointing at the dropped twin still resolves')
+    mk({ id: 'kid', parentId: 'dup', status: 'thinking', updatedAt: 3000 }),
+    mk({ id: 'dup', status: 'talking', updatedAt: 2000 }),
+  ])).agents
+  assert.equal(dup.length, 2)
+  const root = dup.find((a) => a.parent === null)
+  assert.equal(root.state, 'talking', 'the newer copy is kept')
+  assert.equal(dup.find((a) => a.parent).parent, root.key)
+  // a parent that is not in the packet becomes null
+  assert.equal(createPublicView(DEV, ACCT)(snap([mk({ id: 'orphan', parentId: 'gone' })])).agents[0].parent, null)
 })
 
-test('room letters come from the letter store', () => {
-  const crypto = require('crypto')
-  const asked = []
-  const store = { get: () => undefined, assign: (k) => { asked.push(k); return 'K' } }
-  const view = createPublicView(SALT, { letters: store })
-  const out = view(snap([mk({ project: 'alpha' }), mk({ id: 'real-id-2', project: 'beta' })]), opts()).sessions
-  assert.deepEqual(out.map((s) => s.dept), ['K', 'K'])
-  const key = (p) => crypto.createHmac('sha256', Buffer.from(SALT, 'hex')).update('dept:' + p).digest('hex').slice(0, 12)
-  assert.deepEqual(asked, [key('alpha'), key('beta')], 'keys are HMAC(salt, dept:project), 12 hex')
-  // a letter the store already knows is used as is
-  const view2 = createPublicView(SALT, { letters: { get: () => 'C', assign: () => { throw new Error('not called') } } })
-  assert.equal(view2(snap([mk()]), opts()).sessions[0].dept, 'C')
+test('createPublicView rejects secrets that are not 64 hex chars', () => {
+  for (const bad of ['', 'zz', 'ab'.repeat(16), 'g'.repeat(64), undefined, null, 5]) {
+    assert.throws(() => createPublicView(bad, ACCT), /deviceSecret/, String(bad))
+    assert.throws(() => createPublicView(DEV, bad), /accountSecret/, String(bad))
+  }
+  assert.doesNotThrow(() => createPublicView('AB'.repeat(32), ACCT))
 })
 
-test("the default store keeps today's order", () => {
-  const view = createPublicView(SALT)
-  const v1 = view(snap([mk({ project: 'p1' }), mk({ id: 'real-id-2', project: 'p2' })]), opts()).sessions
-  assert.deepEqual(v1.map((s) => s.dept), ['A', 'B'])
-  const v2 = view(snap([mk({ project: 'p3' }), mk({ id: 'real-id-2', project: 'p1' })]), opts()).sessions
-  assert.deepEqual(v2.map((s) => s.dept), ['C', 'A'])
+test('repoId reads only .git, its gitdir pointer and .git/config', () => {
+  const root = tmp()
+  const main = repo(root, 'main', 'https://example.com/a/b')
+  fs.mkdirSync(path.join(main, '.git', 'worktrees', 'w'), { recursive: true })
+  // files repoId must never open
+  for (const f of ['HEAD', 'commondir', 'credentials', 'FETCH_HEAD']) fs.writeFileSync(path.join(main, '.git', f), 'x')
+  fs.writeFileSync(path.join(main, '.git', 'worktrees', 'w', 'commondir'), '../..')
+  const wt = path.join(root, 'w')
+  fs.mkdirSync(wt)
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(main, '.git', 'worktrees', 'w')}`)
+  const opened = []
+  const realRead = fs.readFileSync
+  fs.readFileSync = function (p, ...rest) { opened.push(String(p)); return realRead.call(this, p, ...rest) }
+  try { repoId(wt); repoId(main) } finally { fs.readFileSync = realRead }
+  const allowed = new Set([path.join(wt, '.git'), path.join(main, '.git', 'config')])
+  for (const p of opened) assert.ok(allowed.has(p), 'read ' + p)
 })
