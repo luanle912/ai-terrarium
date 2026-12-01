@@ -292,7 +292,7 @@ After a `git pull`, restart `node server.js` so it serves the new page.
 
 ### Language
 
-The page is available in Tiếng Việt, English, 日本語, 한국어, 简体中文, Español and ไทย. It starts in your browser's language (English if it is not one of these); pick another under **Language** at the top of the ⚙ panel and the page reloads in it and remembers the choice. The hub sign-in pages and the `server.js` command-line messages are still Vietnamese.
+The page is available in Tiếng Việt, English, 日本語, 한국어, 简体中文, Español and ไทย. It starts in your browser's language (English if it is not one of these); pick another under **Language** at the top of the ⚙ panel and the page reloads in it and remembers the choice. The hub's own pages (sign-in, `/device`, `/me`, `/admin`) follow your browser's language in the same seven; the `server.js` command-line messages are English.
 
 ### Weather
 
@@ -308,51 +308,40 @@ Open the ⚙ panel in the bottom-right corner of the office:
 
 ## 🏝️ Chia sẻ đảo
 
-Ai có tài khoản Google cũng đưa được đảo của mình lên bầu trời chung tại **https://terrarium.openlabs.click**.
-Chỉ trạng thái đã lọc rời khỏi máy: không có nội dung, đường dẫn hay tên agent. Mức Cơ bản gửi thêm tên tool và model;
-tên project chỉ gửi khi bạn chọn.
+Ai có tài khoản Google cũng đưa được đảo của mình lên hub công khai, nơi tới 1000 đảo cùng sống. Chỉ một gói trạng thái
+đã lọc rời khỏi máy (trạng thái, loại tool, khoá agent và phòng đã băm): không nội dung, đường dẫn, tên project, vendor,
+model hay danh tính máy.
 
 **Tham gia:** mở ⚙ Cài đặt ở góc phải dưới trang `http://localhost:4317`, mục **Thế giới**, bấm **Tham gia thế giới**.
-Trang hub mở ra với mã đã điền sẵn: đăng nhập Google (lần đầu) rồi bấm **Cho phép**. Vài giây sau đảo của bạn xuất hiện
-và chip "Thế giới" trên header chuyển xanh; bấm chip để mở thế giới. Muốn rút ra thì bấm **Thoát thế giới** trong cùng mục.
+Trang local hiện một mã (dạng `ABCD-EFGH`) và mở trang `/device` của hub: đăng nhập Google (lần đầu), **gõ mã** rồi bấm
+**Cho phép**. Mỗi tài khoản có một đảo với tên ngẫu nhiên (đổi được ở `/me`); hub đầy thì bạn vào danh sách chờ và được
+báo khi tới lượt. Vài giây sau đảo của bạn xuất hiện và chip "Thế giới" trên header chuyển xanh; bấm chip để mở thế
+giới. Muốn rút ra thì bấm **Thoát thế giới** trong cùng mục.
 
 **Máy này đang gửi thế nào?** Dưới dòng "đã tham gia" trong mục **Thế giới** có ô **Máy này**: trạng thái (đang gửi,
 đang kết nối, riêng tư, mất kết nối, hub từ chối, máy khác đang gửi, chờ đăng nhập lại hub, bị thu hồi), "gửi lúc …"
-của lần gửi cuối, lỗi cuối (mã lỗi như `network:ECONNREFUSED` hay `timeout`, số lần thất bại; thời gian chờ chỉ hiện khi
-đã hẹn thử lại, "đang thử lại" khi đến lúc, và không hiện gì khi đang chờ bạn đăng nhập lại) và nút **Nhật ký** mở 50
-dòng gần nhất của publisher. Gói bị hub từ chối hiện đỏ "hub từ chối" kèm lý do (ví dụ `duplicate id`). Nếu server
-local không trả lời, chip "Thế giới" chuyển xám thay vì biến mất. Server cũ không có nhật ký thì ô chỉ có trạng thái.
+của lần gửi cuối, lỗi cuối và nút **Nhật ký** mở 50 dòng gần nhất của connector. Nếu server local không trả lời, chip
+"Thế giới" chuyển xám thay vì biến mất.
 
-Trang thế giới có chip kết nối với nút **?** giải thích ba trạng thái: xám **Đảo offline** (máy của một đảo ngừng
-gửi: đảo mờ dần từ 45 giây, ghi "gửi lúc …", offline sau 90 giây), vàng **Đang kết nối lại** (trang mất luồng từ hub
-và tự nối lại, mọi đảo tạm mờ), đỏ **Hub không phản hồi** (hub không trả lời, từ chối hoặc đang bận; trang tự thử
-lại). Trong **Của tôi**, máy bạn đang dùng có nhãn "Máy này" và giờ gửi cuối.
-
-Trang local có công tắc **Xem như người khác** trong Cài đặt để xem đúng phần người khác thấy, kể cả khi chưa tham gia.
-Trên hub, ở chế độ **Của tôi** và trang `/me`, bạn đổi tên và màu đảo, xem và thu hồi từng máy, hoặc rời hub.
+**Trang của hub:** một **danh sách đảo** có ô tìm theo tên và công tắc "chỉ đảo online"; bấm một đảo để xem nó
+(`/i/<id>`, gửi được đường dẫn cho người khác). Đảo của bạn quản lý ở `/me`: đổi tên và màu, bật riêng tư, đặt tên và
+thu hồi từng máy (tối đa 5), đọc thông báo, xoá tài khoản. Thấy đảo có tên hay bảng chữ xấu thì bấm **Báo cáo**. Các
+trang của hub có đủ 7 ngôn ngữ, theo ngôn ngữ của trình duyệt.
 
 Vẫn dùng được từ terminal:
 
 ```bash
-node server.js join https://terrarium.openlabs.click   # Pair this machine; approve it in your browser
-node server.js share kin|co-ban                         # Set the share level (Private or Basic)
+node server.js join https://terrarium.example.com      # Pair this machine: type the code it prints at <hub>/device
 node server.js private on|off                           # Hide or show your agents to others
-node server.js status                                   # Show the current hub connection and settings
+node server.js status                                   # Show the current hub connection and island
 node server.js leave                                    # Revoke this device on the hub and remove the local config
 ```
 
-Owner của hub có thêm quyền "Xoá đảo" của một member. Người nghỉ việc mất quyền trong vòng 24 giờ, tự động
-(hub dùng quyền truy cập offline của Google, nên lần đăng nhập đầu có màn hình đồng ý).
+Một máy không dùng 60 ngày thì bị thu hồi; một đảo mà cả máy lẫn chủ cùng vắng 60 ngày thì bị gỡ cùng tài khoản (bạn
+được báo trước 7 ngày ở `/me`). Admin của hub ẩn, đổi tên, xoá đảo và khoá tài khoản ở trang `/admin`.
 
-**Bầu trời 8 đảo.** Một hub chứa tối đa 8 đảo, mỗi đảo một chỗ cố định. Ở **Toàn cảnh**, đảo của bạn nằm **giữa**, to hơn
-một chút, 7 chỗ còn lại xếp vòng quanh (đảo offline mờ đi nhưng giữ chỗ, chỗ chưa ai dùng ghi "chỗ trống"). Không kéo,
-không zoom. **Bấm một đảo** để vào xem (mây khép rồi mở), nút **← Toàn cảnh** hoặc phím **Esc** để ra. Chưa có đảo thì ô
-giữa là "chỗ của bạn" (bấm để xem cách ghép máy); hub đủ 8 đảo thì ô giữa ghi "Hub đã đủ 8 đảo" và `join` báo
-`the hub is full (8 islands)`: nhờ owner "Xoá đảo" bớt một đảo để lấy chỗ. Trên điện thoại, đảo của bạn ở trên cùng, các
-đảo còn lại xếp hai cột bên dưới.
-
-Muốn dựng hub riêng (giới hạn theo tên miền công ty, owner, sao lưu): [docs/hub-setup.md](docs/hub-setup.md).
-Đặt `TERRARIUM_HUB=<url>` để nút Tham gia trỏ về hub của bạn.
+Muốn dựng hub riêng (hub công khai hay chỉ cho tên miền công ty, admin, systemd, sao lưu, Cloudflare):
+[docs/hub-setup.md](docs/hub-setup.md). Đặt `TERRARIUM_HUB=<url>` để nút Tham gia trỏ về hub của bạn.
 
 ---
 

@@ -1235,3 +1235,13 @@ Run on the work machine (Apple Silicon, 10 cores, 24 GB; Node 24.22.1), hub and 
 
 All four thresholds PASS. (Recorded before the tool gained its silent-stream check and per-person IP on packets;
 neither changes what the hub does with this load: ingest is keyed by device, not IP.)
+
+## Hub backup (GĐ6a Task 20)
+
+`node tools/hub-backup.mjs --db <hub.sqlite> --out <dir> [--mark <file>]` copies the hub database with
+`node:sqlite`'s `backup()` in its own process (the hub keeps writing; a WAL reader blocks nobody), switches the copy
+to a rollback journal, runs `PRAGMA integrity_check` on it and prints its path, `<dir>/hub-<UTC basic ISO>.sqlite`
+(0600). Exit 1: the copy failed or the check is not `ok` (nothing is left in `<dir>`, the mark is untouched); exit 2:
+usage or no database (never creates one). `--mark` touches a file after a good copy (`HUB_BACKUP_MARK`, the
+`terrarium_backup_age_seconds` of `/metrics`). Compression, encryption and upload are in `deploy/hub-backup.service`;
+tests: `tests/hub-backup.test.mjs` (no zstd, age or rclone needed).

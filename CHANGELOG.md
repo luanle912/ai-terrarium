@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A hub for a thousand islands** — The hub now holds up to 1000 islands (`HUB_MAX_ISLANDS`), one per Google account, each with a random name from a pool of about 4000 (rename it at `/me`: 3–24 characters, three times a day; the old name stays yours for 7 days). When the hub is full a newcomer signs in and joins a **waitlist**: a freed place goes to whoever has waited longest, held for them for 14 days, and nobody new jumps the queue. The world page is an **island list** with a search box and an "online only" switch (virtualised, so 1000 rows cost about twenty) and opens one island at `/i/<id>`. Its React now comes from the hub itself, scripts only from the hub, with Trusted Types.
+- **`/me` and `/admin` on the hub** — `/me` renames and recolours your island, makes it private, names and revokes each machine (up to 5), shows notices (a new machine, removal coming, a place granted…) and deletes the account after you type the island's name. Admins (`HUB_OWNER_EMAILS`) hide, unhide, rename and delete islands, ban and unban accounts, read and resolve members' **reports** of an island and read the audit log, at `/admin` or through `/api/v1/admin/*`. Every server-built hub page speaks the page's 7 languages.
+- **The hourly reaper** — Removes an island and its account after 60 days with neither machine nor owner about (`HUB_ISLAND_IDLE_DAYS`; 14 days for an island never paired nor built), warning the owner 7 days ahead; revokes a machine unused for 60 days (`HUB_DEVICE_IDLE_DAYS`); grants freed places to the waitlist; purges expired sessions, codes, marks and old audit rows.
+- **Machine packet v1 and new pairing** — Machines send a filtered v1 packet to `POST /api/v1/agents` with hashed agent keys and rooms; nothing else is trusted. Pairing is at `/api/v1/device/*`; the hub's `/device` page never takes the code from the URL, so the code is typed. A paired machine also gets a **view-only token** to watch its own island from the local page.
+- **Public sign-in** — On a hub open to every Google account (`HUB_ALLOWED_DOMAINS=*`) sessions slide for 30 days of use (`HUB_SESSION_DAYS`, at most 180 days) and no Google refresh token is asked for or kept; at most 5 new accounts per IP a day. A hub limited to company domains keeps today's hourly Google check.
+- **Hub metrics, a load tool and backups** — `/metrics` reports islands, waitlist, streams by kind, ingest results, event-loop lag, memory, open files and the backup's age; `tools/hub-load.mjs` drives a hub with many machines and viewers (results in `tools/README.md`). `tools/hub-backup.mjs` makes a consistent, checked copy of the database while the hub runs; the hub asks for an early backup (a `backup-now` file next to `HUB_DB`, at most once a minute) right after an account removal, a revoke or a ban. `deploy/` has the systemd units: the sandboxed hub, the hourly backup (zstd, age, rclone to R2) and the early-backup path unit. `docs/hub-setup.md` is rewritten: public and company hubs, admin, Cloudflare, backup and restore.
+
 - **People arrive in six ways, at a boat dock** — A new session no longer steps out of a door: it comes up a cloud stair or off a cloud boat at the boat dock on the west shore, or drops in by parachute, balloon, teleport beam or a big bird onto open lawn. **⚙ Settings → Arriving** picks one way, or **Random** (by the weather and the hour, never the same way twice in a row). Reduced motion skips the scenes; at most twelve play at once. The dock is a cell of the shore kept clear: Build mode refuses a piece, floor or path there (a wall may run along its edges; an island saved with something on it still loads and saves, its cell marked) and shows it as a dashed **Dock** cell while it matters. Islands in the world view keep today's door.
 - **Leaving by the nearest door** — Someone whose session ends walks to the door nearest to where they stand and leaves from it, not from the office's EXIT door; with no door in reach, from the boat dock.
 - **Standing to work, in groups** — Someone with no desk stands with an open laptop that shows their status, in a group of four, two or one: a sub-agent with its parent, then people of the same project together. A sub-agent now sits at the free desk nearest its parent's in the same zone, or stands beside its parent.
@@ -29,8 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The hub starts on a new database** — The hub's schema is new and an old database file is refused at start (move it away or point `HUB_DB` at a new file); everyone signs in again and every machine pairs again.
 - **One dog pack** — Dogs with a kennel and dogs without one play, greet and rest together; no dog stands hidden behind the wall of a building you built. Changing the number of polar bears or moving their igloo fades them out and in instead of making them jump, and each lake's ducks, fish and duckweed move on their own rhythm.
 - **The default island's igloo** shows only in winter until you move or change it; then it stays all year.
+
+### Removed
+
+- **From the hub** — the sky of eight islands and its fixed places, share levels and the project list, "View as others", the `share` command and `join --name`, `/api/publish` and `/api/me*` (now `/api/v1/me`).
 
 ### Fixed
 
