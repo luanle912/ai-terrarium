@@ -597,7 +597,7 @@ export default {
 "server.needed.title":"Claude Office にはローカルサーバーが必要です",
 "server.needed.body":"このページは Claude Code のセッションを可視化します。接続するには、お使いのマシンで次を実行してください：",
 "server.needed.streams":"サーバーは ~/.claude/projects を読み取り、セッションの状態を SSE で {endpoint} に配信します",
-"server.needed.tip":"ヒント：この URL に ?server=host:port を付けるとエンドポイントを変更できます",
+"server.locked":"このページには新しいリンクが必要です。ターミナルで {cmd} を実行し、表示されたリンクを開いてください。",
 "detail.field.kind":"作業の種類",
 "detail.kind.shell":"コマンド実行",
 "detail.kind.edit":"コード編集",

@@ -597,7 +597,7 @@ export default {
 "server.needed.title":"Claude Office necesita un servidor local",
 "server.needed.body":"Esta página muestra tus sesiones de Claude Code. Para conectarte, ejecuta en tu equipo:",
 "server.needed.streams":"El servidor lee ~/.claude/projects y transmite el estado de las sesiones por SSE a {endpoint}",
-"server.needed.tip":"Consejo: añade ?server=host:port a esta URL para cambiar el endpoint",
+"server.locked":"Esta página necesita un enlace nuevo: ejecuta {cmd} en una terminal y abre el enlace que muestra.",
 "detail.field.kind":"TIPO DE TRABAJO",
 "detail.kind.shell":"Ejecutando comandos",
 "detail.kind.edit":"Editando código",

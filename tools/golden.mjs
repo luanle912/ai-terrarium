@@ -34,6 +34,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import zlib from 'node:zlib'
 import { page, sleep, freezeClock } from './cdp.mjs'
+import { openLocal } from './local-open.mjs'
 import { SCENES, STEPS, DT, FLY, FALL, sceneName, sceneOptions, startOf, mulberry32, runScene }
   from '../tests/scene-oplog.mjs'
 import { imagesOf, lineUp, sceneGaps, propPlaces, movedProps } from './golden-keys.mjs'
@@ -389,8 +390,9 @@ const bootScript = s => `(async () => {
   return { scene: png(o.canvas), back: png(o.backCanvas), front: png(o.frontCanvas) }
 })()`
 
-async function drawScenes(url, cdpPort) {
+async function drawScenes(url, cdpPort, home) {
   const p = await page(cdpPort)
+  await openLocal(p, url, home)   // the web-session cookie, from the install secret under the server's temp HOME
   const browser = (await p.send('Browser.getVersion')).result
   await p.send('Emulation.setDeviceMetricsOverride', { width: 1512, height: 982, deviceScaleFactor: 2, mobile: false })
   const own = new URL(url).host
@@ -536,8 +538,8 @@ try {
   console.log(`server pid ${server.pid} on port ${port}, chrome pid ${chrome.pid} on port ${cdpPort}`)
   const url = `http://localhost:${port}/`
   const gone = p => p.done.then(() => { throw new Error(`${p.spawnfile} stopped: ${p.failed?.message || p.exitCode}`) })
-  await Promise.race([until('the server', async () => (await fetch(url)).ok), gone(server)])
-  const shots = await Promise.race([drawScenes(url, cdpPort), gone(server), gone(chrome)])
+  await Promise.race([until('the server', async () => (await fetch(url + 'web/main.js')).ok), gone(server)])
+  const shots = await Promise.race([drawScenes(url, cdpPort, home), gone(server), gone(chrome)])
   ok = o.mode === 'record' ? record(o.dir, shots) : check(o.dir, shots, o.tol, o.ruled)
 } catch (e) {
   console.error(e.message)

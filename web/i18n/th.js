@@ -596,7 +596,7 @@ export default {
 "server.needed.title":"Claude Office ต้องใช้เซิร์ฟเวอร์ในเครื่อง",
 "server.needed.body":"หน้านี้แสดง session ของ Claude Code ของคุณเป็นภาพ หากต้องการเชื่อมต่อ ให้รันคำสั่งนี้บนเครื่องของคุณ:",
 "server.needed.streams":"เซิร์ฟเวอร์อ่าน ~/.claude/projects แล้วสตรีมสถานะ session ผ่าน SSE ไปที่ {endpoint}",
-"server.needed.tip":"เคล็ดลับ: เติม ?server=host:port ต่อท้าย URL นี้เพื่อเปลี่ยน endpoint",
+"server.locked":"หน้านี้ต้องใช้ลิงก์ใหม่: รัน {cmd} ในเทอร์มินัลแล้วเปิดลิงก์ที่แสดงออกมา",
 "detail.field.kind":"ประเภทงาน",
 "detail.kind.shell":"รันคำสั่ง",
 "detail.kind.edit":"แก้โค้ด",

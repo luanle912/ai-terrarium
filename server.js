@@ -10,7 +10,6 @@ const PORT = +process.env.PORT || 4317;
 const ACTIVE_MS = (+process.env.ACTIVE_MIN || 120) * 60e3;
 const PERM_MS = (+process.env.PERM_SEC || 8) * 1e3;
 const MAX_CLIENTS = 20;
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '';
 const DEFAULT_HUB = 'https://terrarium.openlabs.click';
 const files = new Map();
 // Transcript parsing and the status decision live in lib/status.js (pure functions, tested with fixture transcripts).
@@ -117,8 +116,28 @@ function hostAllowed(host, port, extra = []) {
   const h = String(host).toLowerCase();
   return ['localhost', '127.0.0.1', '[::1]'].some(n => h === n + ':' + port) || extra.some(e => String(e).toLowerCase() === h);
 }
-// CORS: echo only the one configured origin; everything else gets no CORS header at all.
-function corsOrigin(origin, allowedOrigin) { return origin && allowedOrigin && origin === allowedOrigin ? origin : null; }
+
+// SEC-12 (lib/local-auth.js), in this order: the control port answers only to localhost (a cookie is bound to the host
+// name, and 127.0.0.1 is kept for a view-only port), /open and /web/* need no credentials, a request another site
+// started (Sec-Fetch-Site other than same-origin / none) is refused, and everything else needs the install secret or
+// a web session. True when it has answered.
+const OPEN_HINT = 'node server.js open';
+function localGate(auth, req, res, route, port, allowedHosts) {
+  const host = String(req.headers.host || '').toLowerCase();
+  if ((host === '127.0.0.1:' + port || host === '[::1]:' + port) && !allowedHosts.some(e => String(e).toLowerCase() === host)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(`Forbidden: use http://localhost:${port}\n`); return true;
+  }
+  if (route === '/open') return auth.handleOpen(req, res);
+  if (route.startsWith('/web/')) return false;
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') { res.writeHead(403); res.end('Forbidden'); return true; }
+  if (auth.check(req)) return false;
+  if ((route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(`<!doctype html><meta charset="utf-8"><title>Terrarium</title><p>This page needs a fresh link. In a terminal, run <code>${OPEN_HINT}</code> (in the terrarium folder) and open the link it prints.</p>\n`);
+  } else { res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('{"error":"unauthorized"}'); }
+  return true;
+}
 
 // Only this page may start pairing: its Origin must be our own, and the custom header forces a CORS preflight that a
 // foreign site never gets past (we answer no OPTIONS), so a drive-by page cannot pair this machine to its own hub.
@@ -193,10 +212,17 @@ function readBody(req, max) {
   });
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publicPreview = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, auth = null } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
+    // auth: lib/local-auth.js createLocalAuth (main() always passes one); null only in tests of the routes below
+    if (auth && localGate(auth, req, res, route, port, allowedHosts)) return;
+    // `node server.js open` asks for a one-time link with the install secret (a web session cannot mint one)
+    if (auth && route === '/api/open-ticket' && req.method === 'POST') {
+      if (!auth.hasSecret(req)) { res.writeHead(403); res.end('Forbidden'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ticket: auth.openTicket() })); return;
+    }
     if ((route === '/api/join' || route === '/api/leave') && req.method === 'POST' && joinFlow) {
       const action = route === '/api/join' ? 'join' : 'leave';
       if (!joinRequestAllowed(req, port, allowedHosts, action)) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -275,8 +301,6 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
-    const co = corsOrigin(req.headers.origin, allowedOrigin);
-    if (co) { res.setHeader('Access-Control-Allow-Origin', co); res.setHeader('Vary', 'Origin'); }
     if (route === '/api/join' && joinFlow) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(joinFlow.status())); }
     else if (route === '/events') {
       if (clients.size >= MAX_CLIENTS) { res.writeHead(429); res.end('Too many connections'); return; }
@@ -338,7 +362,7 @@ function makePublicPreview({ publisher, getSnapshot, salt }) {
 }
 
 async function main() {
-  // Subcommands (status/share/private/leave/join, hooks …, doctor) run before listening; null means "serve as usual".
+  // Subcommands (status/share/private/leave/join, hooks …, doctor, open) run before listening; null means "serve as usual".
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
   const joinCmd = async (hub, { name }) => {
     try { await pub.join(hub, { name, dir: cfgLib.configDir() }); return 0; }
@@ -361,14 +385,16 @@ async function main() {
   // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
   await layoutStore().catch(e => console.log('layout: ' + e.message));
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
-  listenWithRetry(http.createServer(createHandler({ publicPreview, joinFlow, logLines: buf.lines })), PORT, '127.0.0.1')
+  // SEC-12: the install secret (made here on first start) and the web sessions; every request needs one of them
+  const auth = require('./lib/local-auth.js').createLocalAuth({ dir: cfgLib.configDir() });
+  listenWithRetry(http.createServer(createHandler({ publicPreview, joinFlow, logLines: buf.lines, auth })), PORT, '127.0.0.1')
     .then(() => {
-      console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT})`);
+      console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
       publisher = pub.startPublisher({ getSnapshot: snapshot, dir: cfgLib.configDir(), log: buf.log });
     });
 }
 
-module.exports = { readAppended, hostAllowed, corsOrigin, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
+module.exports = { readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();

@@ -267,7 +267,7 @@ node server.js leave                                # Revoke this device on the 
 - **Xem như người khác (GĐ2).** Trang local có công tắc "Xem như người khác" trong Cài đặt, vẽ đúng phần người khác sẽ
   thấy. Dùng được cả khi máy chưa `join`, để xem trước mình sẽ lộ gì. Tải lại trang là tắt.
 
-## 6. Server local: host và CORS
+## 6. Server local: host và quyền truy cập
 
 Server local (cổng `4317`) chỉ tin các tên loopback trên đúng cổng của nó, để chống DNS rebinding (B3). Nếu có người
 mở trang local qua tunnel hoặc qua LAN, thêm tên đó vào `ALLOWED_HOSTS`, cách nhau bằng dấu phẩy:
@@ -276,8 +276,18 @@ mở trang local qua tunnel hoặc qua LAN, thêm tên đó vào `ALLOWED_HOSTS`
 ALLOWED_HOSTS=my-mac.local:4317 node server.js
 ```
 
-CORS của server local đã siết (B4): mặc định không cho origin nào khác đọc. Muốn cho một trang cụ thể (ví dụ trang
-hosted) gọi tới, đặt `ALLOWED_ORIGIN=https://origin-cua-trang`.
+Mọi request tới server local, kể cả đọc, phải có quyền (SEC-12): CLI và app hình nền gửi **bí mật lần cài**
+(`~/.claude-terrarium/local-secret`, quyền 0600, tạo khi server chạy lần đầu); trình duyệt dùng cookie phiên web. Mở
+trang bằng lệnh:
+
+```bash
+node server.js open
+```
+
+Lệnh in và mở một link `http://localhost:4317/open?t=…` dùng một lần, hạn 60 giây; server đổi link đó lấy cookie
+phiên web (hạn 30 ngày, không bao giờ chứa bí mật lần cài). Trang chỉ mở được qua `localhost`: `127.0.0.1:4317` và
+`[::1]:4317` trả 403. Server không trả lời trang của origin khác (không còn `ALLOWED_ORIGIN`, trang không còn đọc
+`?server=`).
 
 Các biến khác của server local: `PORT` (mặc định `4317`), `CLAUDE_DIR` (mặc định `~/.claude/projects`).
 

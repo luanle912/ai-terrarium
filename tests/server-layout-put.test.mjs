@@ -293,7 +293,8 @@ test('the running server: a PUT is saved under HOME and the next snapshot carrie
     try {
       let snap = null
       for (let i = 0; i < 100 && !snap; i++) {
-        try { snap = parse(await request(port, { path: '/snapshot', headers: host })) }
+        // SEC-12: the install secret the server writes under HOME as it starts (lib/local-auth.js)
+        try { ok['x-terrarium-secret'] = host['x-terrarium-secret'] = fs.readFileSync(path.join(cfg, 'local-secret'), 'utf8'); snap = parse(await request(port, { path: '/snapshot', headers: host })) }
         catch { await new Promise(r => setTimeout(r, 100)) }
       }
       assert.ok(snap, 'the server answers')

@@ -292,6 +292,24 @@ mixin(
         !wp &&
           isLive &&
           ls === 'error' &&
+          this.state.authNeeded &&
+          h(
+            'div',
+            {
+              style: {
+                padding: '10px 16px',
+                border: '2px solid #e5484d',
+                background: '#2a1418',
+                fontSize: 12,
+                color: '#ffd7d9',
+              },
+            },
+            tr('server.locked', { cmd: 'node server.js open' }),
+          ),
+        !wp &&
+          isLive &&
+          ls === 'error' &&
+          !this.state.authNeeded &&
           h(
             'div',
             {
@@ -325,7 +343,6 @@ mixin(
               'npx claude-office@latest\n# or: node claude-office-server.js',
             ),
             h('span', { style: { color: 'var(--muted)' } }, tr('server.needed.streams', { endpoint })),
-            h('span', { style: { color: 'var(--muted)', fontSize: 11 } }, tr('server.needed.tip')),
           ),
 
         h(
