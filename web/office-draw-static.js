@@ -35,8 +35,9 @@ export const OWN = Object.freeze({ PROP: 0, TREE: 1, SEG: 2, POT: 3, SHELF: 4, P
 const PROPS = new Set(['tree', 'bush', 'lamp', 'bench', 'pavilion']),
   ENTRY = new Set(['desk', 'block.kennel', 'block.smoking', 'block.restroom', 'igloo', 'event.big-tree']),
   BLOCKS = ['block.smoking', 'block.restroom'],
-  // drawn elsewhere: the church by the landmark's sprites (its site), the stairs with the plinth, the blocker never
-  ELSEWHERE = new Set(['block.church', 'stairs', 'blocker']);
+  // drawn elsewhere: the church by the landmark's sprites (its site), the stairs with the plinth, the blocker never,
+  // the reindeer item as its reindeer (web/office-draw-critters.js, grazing round it)
+  ELSEWHERE = new Set(['block.church', 'stairs', 'blocker', 'event.reindeer']);
 const byZ = (p, q) => p.z - q.z;
 // How far past a corner the columns go with the strip along y (tiles; past the walls' thickness, 0.35).
 const CORNER = 0.5;

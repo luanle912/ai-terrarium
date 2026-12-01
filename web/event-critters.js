@@ -10,6 +10,8 @@
 //       frozen, calm        the lake is iced over; the viewer asked for reduced motion
 //       dogs                [{x, y}], who the reindeer look up at
 //       only                'reindeer' on the other islands of the world view
+//       deer                the reindeer's homes the island's items give ([[x, y]...], the user's own island: its
+//                           event.reindeer items standing, PO 01/12/2026), or null: the game's own three (homes)
 //       now, rand }         seconds (step moves it on) and the dice
 import { DogLogic } from './dog-logic.js';
 
@@ -51,7 +53,8 @@ const facing = (dx, dy, was) => (dx - dy > 0.01 ? 1 : dx - dy < -0.01 ? -1 : was
 // gather, two tiles west of the foot of the front stairs (so people coming down do not walk through them); `edge`,
 // the lawn cell at the island's front edge nearest it, where the elves come from; `ice`, the lake's cells a cell or
 // more from the shore, without those in `skip` (the pavilion and its stepping stones, where people bathe).
-function places({ roam, roamList, clear, houses, stairs, water, skip = [] }) {
+// `deer`: the homes of the reindeer items placed (the user's own island; null on the default: the game picks them).
+function places({ roam, roamList, clear, houses, stairs, water, skip = [], deer = null }) {
   const s = stairs.find(st => st.side === 'south'),
     no = new Set(skip);
   let drop = null,
@@ -78,14 +81,18 @@ function places({ roam, roamList, clear, houses, stairs, water, skip = [] }) {
     const [x, y] = k.split(',').map(Number);
     if (!no.has(k) && N8.every(([dx, dy]) => water.has(key(x + dx, y + dy)))) ice.push([x, y]);
   }
-  return { roam, roamList, clear, houses, water, drop, edge, ice, iceSet: new Set(ice.map(c => key(c[0], c[1]))) };
+  // (deer only when given: the default's places stay as the fixtures froze them)
+  const out = { roam, roamList, clear, houses, water, drop, edge, ice, iceSet: new Set(ice.map(c => key(c[0], c[1]))) };
+  if (deer) out.deer = deer;
+  return out;
 }
 
 // What is worked out once per world and kept on it (the places do not change while the page is open).
 function known(w) {
-  if (w.kept && w.kept.roam === w.roam && w.kept.ice === w.ice && w.kept.edge === w.edge && w.kept.drop === w.drop)
-    return w.kept;
-  const k = { roam: w.roam, ice: w.ice, edge: w.edge, drop: w.drop };
+  const kp = w.kept;
+  if (kp && kp.roam === w.roam && kp.ice === w.ice && kp.edge === w.edge && kp.drop === w.drop && kp.deer === w.deer)
+    return kp;
+  const k = { roam: w.roam, ice: w.ice, edge: w.edge, drop: w.drop, deer: w.deer };
   k.homes = homes(w);
   k.route = route(w);
   k.huddle = huddle(w.ice || []);
@@ -93,10 +100,12 @@ function known(w) {
   return (w.kept = k);
 }
 
-// Where the three reindeer live: the lawn cell furthest back, the one furthest east and the one furthest west and
-// front, each with lawn all round it, off the paths, away from the kennels' doors and the presents, and more than
-// RANGE from one another.
+// Where the three reindeer live. On the user's own island, the reindeer items placed (w.deer, in document order, at
+// most REINDEER): only those, none by the game (PO 01/12/2026). Else (the untouched default) the lawn cell furthest
+// back, the one furthest east and the one furthest west and front, each with lawn all round it, off the paths, away
+// from the kennels' doors and the presents, and more than RANGE from one another.
 function homes(w) {
+  if (w.deer) return w.deer.slice(0, REINDEER).map(own);
   const { roam, roamList = [], clear, houses = [], drop } = w,
     doors = new Set(houses.map(h => key(h.door[0], h.door[1]))),
     ok = roamList.filter(
@@ -542,6 +551,7 @@ export const EventCritters = {
   LANDED_MAX,
   PLACED_MAX,
   places,
+  homes,
   wanted,
   create,
   sync,

@@ -1,7 +1,7 @@
 // The catalogue's event group: what the game places itself while the Christmas event is on (the cathedral, which it
 // places in the default too, is a block of no event's, web/catalog-blocks.js). People who never built keep today's
 // events; for the others the game places none (spec 12.2). Beside them the pieces the user places that stand only at
-// times (`when`), the snowman.
+// times (`when`), the snowman and the reindeer.
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
@@ -42,6 +42,21 @@ export const EVENT_DEFS = [
     rules: ['off-path'],
     colors: [['#d94a5a', '#3e8ed0', '#46a758']],
     asset: 'outdoor.snowman',
+  }),
+  // the reindeer (PO 01/12/2026): a Christmas reindeer's home the user places on the lawn, one cell off the paths;
+  // the reindeer grazes round it within EventCritters.RANGE and comes back (web/event-critters.js homes). It stands
+  // while Christmas is on (when), else kept hidden in the document as the big tree is. It blocks nobody's way (the
+  // reindeer itself is drawn, never the item: web/office-draw-critters.js). Up to three, as today's three
+  item({
+    id: 'event.reindeer',
+    max: 3,
+    movable: true,
+    group: 'event',
+    block: 'none',
+    height: 20,
+    when: ['christmas'],
+    rules: ['off-path'],
+    asset: 'animals.reindeer',
   }),
 ];
 Catalog.register(EVENT_DEFS);

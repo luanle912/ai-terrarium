@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"瀑布",
 "catalog.event.big-tree":"圣诞树",
 "catalog.event.snowman":"雪人",
+"catalog.event.reindeer":"驯鹿",
 "catalog.door.plain":"木门",
 "catalog.door.glass":"玻璃门",
 "catalog.wall.window-wide":"宽窗",

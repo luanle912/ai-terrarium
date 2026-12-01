@@ -13,6 +13,7 @@ import { CRITTER_PLACES, LW, OX, OY, TH, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { SceneHooks } from './scene-hooks.js';
+import { ItemPaint } from './item-paint.js';
 
 const NOSE_GLOW = '#ff4d4d',
   NIGHT = '#0d1322',
@@ -231,3 +232,11 @@ mixin(
     }
   },
 );
+
+// The catalogue's painter (web/item-paint.js): the reindeer item (event.reindeer, PO 01/12/2026) as a reindeer grazing
+// in the middle of its cell, its cell moved to the origin: the builder's card and ghost, and /assets. On the island
+// the item itself is never drawn (web/office-draw-static.js ELSEWHERE): its reindeer is, by critterItems above.
+const STILL = { kind: 'reindeer', id: 0, act: 'graze', x: 0.5, y: 0.5, face: 1, red: false };
+ItemPaint.register('event.reindeer', (K, inst, t, st) => {
+  K.scene(0, 0, 0, () => K.host.drawCritter(K.G, STILL, Math.round(st.df * 10)), true);
+});

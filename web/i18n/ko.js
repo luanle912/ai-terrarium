@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"폭포",
 "catalog.event.big-tree":"큰 트리",
 "catalog.event.snowman":"눈사람",
+"catalog.event.reindeer":"순록",
 "catalog.door.plain":"나무 문",
 "catalog.door.glass":"유리문",
 "catalog.wall.window-wide":"넓은 창문",

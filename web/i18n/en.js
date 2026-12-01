@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"Waterfall",
 "catalog.event.big-tree":"Xmas tree",
 "catalog.event.snowman":"Snowman",
+"catalog.event.reindeer":"Reindeer",
 "catalog.door.plain":"Wooden door",
 "catalog.door.glass":"Glass door",
 "catalog.wall.window-wide":"Wide window",

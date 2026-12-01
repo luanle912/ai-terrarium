@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"Cascada",
 "catalog.event.big-tree":"Abeto grande",
 "catalog.event.snowman":"Muñeco de nieve",
+"catalog.event.reindeer":"Reno",
 "catalog.door.plain":"Puerta",
 "catalog.door.glass":"Cristalera",
 "catalog.wall.window-wide":"Ventanal",

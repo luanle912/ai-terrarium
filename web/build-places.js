@@ -20,6 +20,8 @@
 //               (GĐ5 FW1 H2, L2); none given: the block W x H from the origin
 //       own     the document is the user's own: the land's outdoor spots (the default's, ISLAND.spots) are not its
 //               (FW1 L5)
+//       deer    the reindeer items' cells standing ([[x, y]...]: the user's own island's homes for its reindeer, PO
+//               01/12/2026), or null: the game picks the default's three (EventCritters.homes)
 import { DogLogic } from './dog-logic.js';
 import { PolarBears } from './polar-bears.js';
 import { EventCritters } from './event-critters.js';
@@ -58,6 +60,7 @@ function make({
   gift = null,
   boxes = null,
   own = false,
+  deer = null,
 }) {
   const { DOG_HOUSES, igloo, rects } = blocks;
   // The office dogs live on the lawn all round the office, by the lake and on the back lawn; never in the lake, the
@@ -140,7 +143,8 @@ function make({
   };
   // Where the Christmas critters go (web/event-critters.js): the dogs' winter lawn, a spot for the presents by the
   // front stairs, the island's front edge, and the lakes' ice away from their pavilions, the stepping stones and the
-  // bathers (no lake: no ice).
+  // bathers (no lake: no ice). The reindeer live by their items on the user's own island (deer), else where the game
+  // puts them.
   const ICE_WATER = LAKES.length === 1 ? LAKES[0].cells : new Set(LAKES.flatMap(l => [...l.cells]));
   const CRITTER_PLACES = EventCritters.places({
     roam: DOG_ROAM_WINTER,
@@ -149,6 +153,7 @@ function make({
     houses: DOG_HOUSES,
     stairs: STAIRS,
     water: ICE_WATER,
+    deer,
     skip: [
       ...STONES,
       ...BATHS,

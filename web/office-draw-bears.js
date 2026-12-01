@@ -102,6 +102,8 @@ mixin(
       Object.assign(this.dogWorld, DOG_PLACES);
       if (!this.critterWorld) return;
       Object.assign(this.critterWorld, CRITTER_PLACES);
+      // (the reindeer items' homes: a scene with none, the default, leaves the game to pick them)
+      this.critterWorld.deer = CRITTER_PLACES.deer || null;
       // the event's critters follow now, even while building or paused (nothing steps): one whose home the new
       // places no longer give it would stand off the land or on nothing
       EventCritters.sync(this.critters, this.critterWorld);

@@ -30,10 +30,15 @@
 //                       build `built`) as snowman items on the same tiles in the same looks, while they show with `on`
 //                       (winter or an event: the item's `when`), else []: what the default's Build base takes so they
 //                       stay, the user's own, after Done (R6 fix round 1, as the event's pieces join it)
+//   BuildEvent.reindeer(built, on)  the untouched default's own reindeer homes (EventCritters.homes on its build's
+//                       CRITTER_PLACES) as reindeer items on the same cells while Christmas is on with `on` (the item's
+//                       `when`), else []: what the default's Build base takes so its three stay after Done (PO 01/12)
+//   BuildEvent.REINDEER  the reindeer item's definition id
 import { Catalog } from './catalog.js';
 import { LayoutDefault } from './layout-default.js';
 import { EventLandmark } from './event-landmark.js';
 import { SeasonIsland } from './season-island.js';
+import { EventCritters } from './event-critters.js';
 
 const TREE = 'event.big-tree',
   CHURCH = 'block.church',
@@ -144,4 +149,12 @@ function snowmen(built, on) {
   }));
 }
 
-export const BuildEvent = { PIECES, adds, fit, blocked, gift, lawn, snowmen };
+const REINDEER = 'event.reindeer';
+function reindeer(built, on) {
+  const def = Catalog.get(REINDEER),
+    pl = built.legacy.CRITTER_PLACES;
+  if (!def || !pl || !Catalog.shownIn(def, on)) return [];
+  return EventCritters.homes({ ...pl, deer: null }).map(([x, y]) => ({ id: `reindeer.${x}.${y}`, d: REINDEER, x, y }));
+}
+
+export const BuildEvent = { PIECES, REINDEER, adds, fit, blocked, gift, lawn, snowmen, reindeer };

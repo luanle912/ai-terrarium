@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"滝",
 "catalog.event.big-tree":"大ツリー",
 "catalog.event.snowman":"雪だるま",
+"catalog.event.reindeer":"トナカイ",
 "catalog.door.plain":"木のドア",
 "catalog.door.glass":"ガラスドア",
 "catalog.wall.window-wide":"大きな窓",

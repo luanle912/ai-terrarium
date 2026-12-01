@@ -57,7 +57,8 @@ const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
 
 // The base Build opens on with no draft: the document shown; the untouched default while an event or its snowmen show
 // with the event's pieces (LayoutBuild.eventAdds) and its own snowmen as items on their tiles in their looks
-// (BuildEvent.snowmen, R6) joined. What a draft is compared with too (enterBuild: equal, it is no draft).
+// (BuildEvent.snowmen, R6) and, at Christmas, its own reindeer as items on their homes (BuildEvent.reindeer, PO
+// 01/12/2026) joined. What a draft is compared with too (enterBuild: equal, it is no draft).
 function baseOf(events = SceneLayout.events()) {
   const base = SceneLayout.doc(),
     built = SceneLayout.built();
@@ -65,6 +66,7 @@ function baseOf(events = SceneLayout.events()) {
   const adds = [
     ...LayoutBuild.eventAdds(base.items, events, base.size),
     ...(built ? BuildEvent.snowmen(built, events) : []),
+    ...(built ? BuildEvent.reindeer(built, events) : []),
   ];
   return adds.length ? { ...base, items: [...base.items, ...adds] } : base;
 }
@@ -216,7 +218,8 @@ mixin(
     // Build mode, on the document shown or the draft ({ layout }), over revision rev. The untouched default while an
     // event is on: the event's pieces (the big tree, the cathedral) join the document as items, so they stay where
     // they stand; after Done they are the user's (kept hidden out of season, on their place). So do its own snowmen
-    // while they show (winter or an event), as snowman items on their tiles in their looks (R6).
+    // while they show (winter or an event), as snowman items on their tiles in their looks (R6), and its reindeer at
+    // Christmas on their homes (PO 01/12/2026).
     buildOpen(draft, rev) {
       const events = SceneLayout.events(),
         base = draft ? SceneLayout.doc() : baseOf(events);

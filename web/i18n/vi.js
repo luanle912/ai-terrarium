@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"Thác nước",
 "catalog.event.big-tree":"Cây Noel",
 "catalog.event.snowman":"Người tuyết",
+"catalog.event.reindeer":"Tuần lộc",
 "catalog.door.plain":"Cửa gỗ",
 "catalog.door.glass":"Cửa kính",
 "catalog.wall.window-wide":"Cửa sổ rộng",

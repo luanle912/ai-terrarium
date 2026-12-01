@@ -347,8 +347,10 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W,
     shade = BuildWallShade.of(SHELL, blocks, WALL_REACH);
   // (the spot beside the big tree: where its item stands, none without one)
+  // (the reindeer's homes on the user's own island: its reindeer items standing, PO 01/12/2026; the default: none)
   const gift = BuildEvent.gift(items, hidden, own, layout),
-    s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift, boxes: SHELL.buildings.map(b => b.box), own },
+    deer = own ? items.filter(p => p.def.id === BuildEvent.REINDEER && !p.it.hide).map(({ it }) => [it.x, it.y]) : null,
+    s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift, boxes: SHELL.buildings.map(b => b.box), own, deer },
     places = BuildPlaces.make({ ...s, lawn: LAWN_WALK_ALL });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: ev.walk });

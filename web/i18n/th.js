@@ -975,6 +975,7 @@ export default {
 "catalog.scenery.falls":"น้ำตก",
 "catalog.event.big-tree":"ต้นคริสต์มาส",
 "catalog.event.snowman":"ตุ๊กตาหิมะ",
+"catalog.event.reindeer":"กวางเรนเดียร์",
 "catalog.door.plain":"ประตูไม้",
 "catalog.door.glass":"ประตูกระจก",
 "catalog.wall.window-wide":"หน้าต่างกว้าง",

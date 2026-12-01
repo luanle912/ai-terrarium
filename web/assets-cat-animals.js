@@ -364,10 +364,12 @@ const FIREFLY = {
 // ---- the Christmas critters and the winter bears ----
 const drawCritter = () => NOW.s.host.drawCritter(NOW.s.G, NOW.critter, dfB(NOW.view));
 // One critter the office's drawCritter draws (its feet on the scene's origin), its act set before each draw.
-export function critterEntry({ id, name, kind, moving, when, where, extra = [], set, source = [] }) {
+// def: the catalogue definition it is the art of (the reindeer's, event.reindeer), else none.
+export function critterEntry({ id, def, name, kind, moving, when, where, extra = [], set, source = [] }) {
   const c = { kind, id: 0, act: moving[0], x: 0, y: 0, face: 1, red: false };
   return {
     id,
+    ...(def ? { def } : {}),
     cat: id.split('.')[0],
     name,
     tags: ['animated'],
@@ -392,6 +394,7 @@ export function critterEntry({ id, name, kind, moving, when, where, extra = [], 
 }
 const REINDEER = critterEntry({
   id: 'animals.reindeer',
+  def: 'event.reindeer',
   name: () => tr('assets.item.animals.reindeer'),
   kind: 'reindeer',
   moving: ['walk'],
