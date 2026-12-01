@@ -17,9 +17,14 @@
 //                     An event's pieces (the big tree, the church) are the event group's; they stand only on their own
 //                     cell, so a click puts one there.
 //   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
-//   EditInventory.panel(host)  the panel while building: the group tabs, the cells, the notes; the same element
-//                     while nothing it shows changed (React then leaves it alone: no render per pointer move)
-//   It lies in the builder's panel (web/edit-panel.js), four cells to a row.
+//   EditInventory.panel(host)  the panel while building: the search box, the category column (vertical, the group
+//                     tabs), the cells, the notes; the same element while nothing it shows changed (React then leaves
+//                     it alone: no render per pointer move)
+//   EditInventory.search(host, text)  the search text kept in host.buildFind (in the panel's render key, redrawn)
+//   EditInventory.find(gs, text)  the cells of every group whose translated name holds text, without regard to case
+//                     or Vietnamese marks (đ is d); text empty: null. While the box holds text the column's first
+//                     entry is "Results" (selected, with the count) and the cells are those.
+//   It lies in the builder's panel (web/edit-panel.js, R9 Task 2), the column beside three cells to a row.
 // The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
@@ -28,6 +33,7 @@ import { LayoutRules } from './layout-rules.js';
 import { SceneLayout } from './scene-layout.js';
 import { EditText } from './edit-text.js';
 import { EditThumb } from './edit-thumb.js';
+import { EditKeys } from './edit-keys.js';
 import { h } from './office-scene.js';
 
 const GROUPS = ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block', 'event'];
@@ -78,8 +84,9 @@ const noteOf = def =>
       : def.layer === 'mount'
         ? tr('build.place.wall')
         : null;
-const CELL_W = 72,
-  COLS = 4,
+const CELL_W = 78,
+  COLS = 3,
+  CAT_W = 72,
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
@@ -223,7 +230,12 @@ function cell(c, { thumb: pic, active, onPick }) {
       },
       name,
     ),
-    h('span', { style: { fontSize: 9, color: c.off ? '#ff8b8f' : 'var(--muted)' } }, count(c)),
+    h(
+      'span',
+      { style: { fontSize: 9, color: c.off ? '#ff8b8f' : 'var(--muted)' } },
+      // (a season's piece out of its season says so on the card)
+      c.why && c.why.code === 'when.hidden' ? tr('build.card.offseason') : count(c),
+    ),
   );
 }
 function grid(group, opts) {
@@ -234,9 +246,8 @@ function grid(group, opts) {
   );
 }
 
-// (in the builder's panel's flow: four cells and their gaps wide)
-const ROW_W = COLS * CELL_W + (COLS - 1) * 4;
-const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: ROW_W };
+// (in the builder's panel's flow: the column and the cells beside it)
+const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: '100%' };
 // A click: the piece taken up to place (again: put back). An event's piece too: every one is movable (GĐ4b D15).
 // A click on a card picks it, a click on the card being placed puts it down (esc). By the keyboard (Enter, Space: a
 // click whose detail is 0) the card is picked, or kept, and its ghost shown in the middle of the view at once
@@ -256,6 +267,102 @@ function pick(host, c, e) {
 // Event tab's dot and "New for the event", and the Build button's badge (US-43, web/edit-ui.js). A season carried in
 // the events (winter, for the snowman: SceneLayout.occasions) is no event.
 const eventNew = (events = SceneLayout.events()) => events.some(k => !Catalog.SEASONS.includes(k)) && SceneLayout.own();
+// ---- search (R9 Task 2) ----
+// a name as it is searched: lower case, no marks (NFD, the combining marks dropped), đ as d
+const norm = t =>
+  String(t || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0111/g, 'd'); // (the d with a stroke)
+// the cells whose translated name holds text, every group's, in the groups' order; null for no text
+function find(gs, text) {
+  const q = norm(text).trim();
+  if (!q) return null;
+  return gs.flatMap(g => g.items.filter(c => norm(CatalogNames.name(c.def.id)).includes(q)));
+}
+function search(host, text) {
+  host.buildFind = String(text || '');
+  host.buildUi(true);
+}
+const FOCUS = { preventScroll: true };
+// Esc in the box: the text first, then the focus back to the stage
+function findKey(host, e) {
+  if (e.key !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (host.buildFind) return search(host, '');
+  const st = host.stageEl;
+  if (st && st.focus) st.focus(FOCUS);
+}
+const FIND_BOX = { padding: '4px 6px', fontSize: 12, width: '100%', boxSizing: 'border-box' };
+function findBox(host, find) {
+  return h('input', {
+    type: 'text',
+    'data-find': '',
+    value: find,
+    placeholder: tr('build.find'),
+    'aria-label': tr('build.find'),
+    autoComplete: 'off',
+    spellCheck: false,
+    onChange: e => search(host, e.target.value),
+    onKeyDown: e => findKey(host, e),
+    style: FIND_BOX,
+  });
+}
+// the column's entries: the results while there is text, then the groups
+function column(host, gs, tab, results, fresh) {
+  const ids = (results ? ['@find'] : []).concat(gs.map(g => g.id)),
+    sel = results ? '@find' : tab,
+    go = id => {
+      host.buildFind = '';
+      host.buildTab = id;
+      host.buildUi(true);
+    };
+  const entry = (id, label) =>
+    h(
+      'button',
+      {
+        key: id,
+        role: 'tab',
+        'data-group': id,
+        'aria-selected': id === sel,
+        className: 'btn' + (id === sel ? ' btn-active' : ''),
+        style: { padding: '4px 6px', fontSize: 11, textAlign: 'left', overflowWrap: 'anywhere', width: '100%' },
+        onClick: () => (id === '@find' ? null : go(id)),
+        // Tab and Shift+Tab walk the categories (EditKeys.catStep); past the first or last the focus leaves
+        onKeyDown: e => {
+          const to = EditKeys.catStep(ids, id, e);
+          if (!to) return;
+          e.preventDefault();
+          const row = e.currentTarget && e.currentTarget.parentNode,
+            b = row && row.querySelector ? row.querySelector('[data-group="' + to + '"]') : null;
+          if (to !== '@find') go(to);
+          if (b && b.focus) b.focus(FOCUS);
+        },
+      },
+      label,
+    );
+  return h(
+    'div',
+    {
+      role: 'tablist',
+      'aria-orientation': 'vertical',
+      style: {
+        width: CAT_W,
+        flex: '0 0 ' + CAT_W + 'px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 3,
+        position: 'sticky',
+        top: 0,
+        alignSelf: 'flex-start',
+      },
+    },
+    results ? entry('@find', tr('build.find.results') + ' ' + results.length) : null,
+    gs.map(q => entry(q.id, GROUP_NAME[q.id]() + (q.id === 'event' && fresh ? ' •' : ''))),
+  );
+}
 function panel(host) {
   const s = host.edit;
   if (!host.building || !s) return null;
@@ -265,11 +372,13 @@ function panel(host) {
     active = s.tool === 'place' && s.placing ? s.placing.d : null,
     fresh = eventNew(events),
     lang = tr('build.inventory'),
+    text = host.buildFind || '',
     m = host.invEl;
   if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
-    if (m.lang === lang) return m.el;
-  // one line per note: the pieces sharing one (the counter-top ones) named together
-  const g = gs.find(q => q.id === tab),
+    if (m.lang === lang && m.text === text) return m.el;
+  const results = find(gs, text),
+    g = results ? { id: '@find', items: results } : gs.find(q => q.id === tab),
+    // one line per note: the pieces sharing one (the counter-top ones) named together
     notes = [];
   for (const c of g.items) {
     if (!c.note) continue;
@@ -285,41 +394,33 @@ function panel(host) {
   const el = h(
     'div',
     { role: 'region', 'aria-label': lang, 'data-section': 'inventory', style: PANEL },
-    h('strong', { style: { color: '#ffd166' } }, lang),
+    findBox(host, text),
     h(
       'div',
-      { role: 'tablist', style: { display: 'flex', flexWrap: 'wrap', gap: 3 } },
-      gs.map(q =>
-        h(
-          'button',
-          {
-            key: q.id,
-            role: 'tab',
-            'data-group': q.id,
-            'aria-selected': q.id === tab,
-            className: 'btn' + (q.id === tab ? ' btn-active' : ''),
-            style: { padding: '2px 6px', fontSize: 11 },
-            onClick: () => {
-              host.buildTab = q.id;
-              host.buildUi(true);
-            },
-          },
-          GROUP_NAME[q.id]() + (q.id === 'event' && fresh ? ' •' : ''),
-        ),
+      { style: { display: 'flex', gap: 6, alignItems: 'flex-start' } },
+      column(host, gs, tab, results, fresh),
+      h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 } },
+        !results && tab === 'event' && fresh
+          ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, tr('build.event.new'))
+          : null,
+        results && !results.length
+          ? h('div', { 'data-find-none': '', style: { fontSize: 11, color: 'var(--muted)' } }, tr('build.find.none'))
+          : null,
+        grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: (c, e) => pick(host, c, e) }),
+        notes.length
+          ? h(
+              'ul',
+              { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)' } },
+              notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
+            )
+          : null,
       ),
     ),
-    tab === 'event' && fresh ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, tr('build.event.new')) : null,
-    grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: (c, e) => pick(host, c, e) }),
-    notes.length
-      ? h(
-          'ul',
-          { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)' } },
-          notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
-        )
-      : null,
   );
-  host.invEl = { gs, tab, active, fresh, look: host.look, lang, el };
+  host.invEl = { gs, tab, active, fresh, look: host.look, lang, text, el };
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, eventNew, GROUPS, BUILD, CELL_W };
+export const EditInventory = { groups, grid, panel, search, find, norm, eventNew, GROUPS, BUILD, CELL_W, COLS };

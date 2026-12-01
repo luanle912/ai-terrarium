@@ -308,6 +308,8 @@ mixin(
       else if (mod && lower === 'y') a = { type: 'redo' };
       else if (mod && lower === 'd') a = { type: 'dup' };
       else if (mod || e.altKey) return;
+      // "/" the inventory's search box (R9 Task 2; only while it is on the page)
+      else if (EditKeys.isFind(e)) return void (this.buildFindFocus() && e.preventDefault());
       else if (lower === 'r') a = { type: 'flip' };
       else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
       // 1–7 the rail's tools, 8 View, 9 Island (R9: web/edit-rail.js)

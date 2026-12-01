@@ -58,10 +58,11 @@ mixin(
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
                 if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving)
-                  if (k.pg === (this.buildPage || null)) return;
+                  if (k.pg === (this.buildPage || null) && k.fd === (this.buildFind || '')) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       // (the panel's page, R9: web/edit-rail.js)
       K.pg = this.buildPage || null;
+      K.fd = this.buildFind || ''; // (the inventory's search text, R9 Task 2)
       if (s) {
         Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
         Object.assign(K, { i: s.issues, sel: s.sel, v: s.view, t: s.tool, br: s.brush, zp: s.zonePick });
@@ -94,6 +95,14 @@ mixin(
       const panel = st && st.querySelector ? st.querySelector('[data-section="panel"]') : null;
       // (after a fold by keyboard, the fold button that replaced the one pressed: M5)
       if (EditPanel.focusIn(panel, this.buildFocusTo)) this.buildFocusDue = this.buildFocusTo = false;
+    }
+    // "/": the focus to the inventory's search box when the panel shows it; whether it did
+    buildFindFocus() {
+      const st = this.stageEl,
+        box = st && st.querySelector ? st.querySelector('[data-section="panel"] [data-find]') : null;
+      if (!box || !box.focus) return false;
+      box.focus({ preventScroll: true });
+      return true;
     }
     // The relative luminance (0..1) of the island's bake at scene point (x, y), NaN when unknown: the keyboard cursor's
     // ink follows it (web/edit-overlay.js, B14). One pixel read, only when the cursor moves or the light changes.

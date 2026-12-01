@@ -240,6 +240,7 @@ mixin(
       this.edit = null;
       this.buildUiKey = null;
       this.buildKeys = false;
+      this.buildFind = ''; // (the inventory's search text, R9 Task 2)
       this.buildPage = null; // (the panel's middle on the tool's own, R9)
       EditPanel.restore(this);
       // the panel's scale for this viewport and the viewer's A−/A+ (GĐ5 FW4 R3b), measured once rendered

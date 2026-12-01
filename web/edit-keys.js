@@ -28,6 +28,11 @@
 //                     anything else (a shell tool, the pan tool, a box drag, a piece hung on a wall or set on a
 //                     counter, which the mouse places by edge and slot): no action, the page pans for an arrow.
 //                     W A S D are never an action (they always pan).
+//   EditKeys.catStep(ids, id, e) -> id | null  the inventory's category column (R9 Task 2): Tab is the next category,
+//                     Shift+Tab the one before, from id in ids; null past the first or last (the focus then leaves as
+//                     the browser has it) or for any other key
+//   EditKeys.isFind(e) -> boolean  "/" with no Ctrl, Cmd or Alt: the page puts the focus in the inventory's search
+//                     box (never while typing in a text field: the page's own guard comes first)
 // Cost: per key press, a tile and an action or two (as a pointer move that changes the cell); nothing per frame.
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
@@ -142,4 +147,12 @@ function actions(s, key, cursor) {
   return NONE;
 }
 
-export const EditKeys = { step, modeOf, cursorOf, actions };
+function catStep(ids, id, e) {
+  if (!e || e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return null;
+  const i = ids.indexOf(id),
+    j = i + (e.shiftKey ? -1 : 1);
+  return i < 0 || j < 0 || j >= ids.length ? null : ids[j];
+}
+const isFind = e => !!e && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+export const EditKeys = { step, modeOf, cursorOf, actions, catStep, isFind };
