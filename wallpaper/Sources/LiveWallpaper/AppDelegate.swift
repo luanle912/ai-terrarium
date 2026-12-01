@@ -17,7 +17,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Đổi URL: defaults write local.kham.livewallpaper url "http://localhost:xxxx/"
-        let url = UserDefaults.standard.string(forKey: "url").flatMap(URL.init(string:)) ?? Self.defaultURL
+        let configured = UserDefaults.standard.string(forKey: "url").flatMap(URL.init(string:)) ?? Self.defaultURL
+        // Server local chỉ trả lời tên localhost (SEC-12): URL cũ đặt 127.0.0.1 / [::1] thì đổi sang localhost.
+        let url = LocalAccess.localhostURL(configured)
+        if url != configured { NSLog("LiveWallpaper: \(configured.absoluteString) → \(url.absoluteString) (server chỉ trả lời localhost)") }
         controller = WallpaperController(url: url)
         controller.onStateChange = { [weak self] in self?.refreshMenu() }
         // Mở app là đủ: app tự chạy server terrarium nếu chưa có ai chạy (ServerSupervisor).
@@ -118,7 +121,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let kept = (parts.queryItems ?? []).filter { $0.name != "wallpaper" }
         parts.queryItems = kept.isEmpty ? nil : kept
-        NSWorkspace.shared.open(parts.url ?? controller.url)
+        let page = parts.url ?? controller.url
+        // Trình duyệt chưa có phiên web (SEC-12): xin server một link dùng một lần, như `node server.js open`.
+        guard server.isLocal, let secret = LocalAccess.secret() else { NSWorkspace.shared.open(page); return }
+        parts.path = "/api/open-ticket"
+        parts.query = nil
+        guard let ticketURL = parts.url else { NSWorkspace.shared.open(page); return }
+        var request = URLRequest(url: ticketURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5
+        request.setValue(secret, forHTTPHeaderField: LocalAccess.header)
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            let ticket = json?["ticket"] as? String
+            DispatchQueue.main.async {
+                guard let ticket, var link = URLComponents(url: page, resolvingAgainstBaseURL: false) else {
+                    NSWorkspace.shared.open(page)
+                    return
+                }
+                link.path = "/open"
+                link.queryItems = [URLQueryItem(name: "t", value: ticket)]
+                NSWorkspace.shared.open(link.url ?? page)
+            }
+        }.resume()
     }
 
     @objc private func toggleLaunchAtLogin() {

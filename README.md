@@ -40,9 +40,14 @@ Each active **Claude Code session** becomes an animated character sitting at a d
 /plugin install ai-terrarium --marketplace luanle912/ai-terrarium
 ```
 
-Open your browser → **http://localhost:4317** — that's it.
+Open the page with a one-time link — that's it:
 
-> The server starts automatically with every new Claude Code session. No config needed.
+```bash
+node <plugin folder>/server.js open   # prints http://localhost:4317/open?t=… and opens it in your browser
+```
+
+> The server starts automatically with every new Claude Code session; its toast shows the exact command. The link
+> works once, for 60 seconds, and keeps that browser signed in for 30 days. A page opened without it says how to get one.
 
 ---
 
@@ -275,10 +280,28 @@ Don't want to install the plugin? Run the server standalone:
 ```bash
 git clone https://github.com/luanle912/ai-terrarium.git
 node ai-terrarium/server.js
-# → http://localhost:4317
+# in another terminal: a one-time link to http://localhost:4317 (the page needs it)
+node ai-terrarium/server.js open
 ```
 
 After a `git pull`, restart `node server.js` so it serves the new page.
+
+---
+
+## 🤝 Agents from other tools
+
+Claude Code sessions show up on their own (the server reads their transcripts). The terrarium hook is the way in for
+other tools; for now it knows **Claude Code and Codex**. Install it into their settings:
+
+```bash
+node server.js hooks install      # shows what it will change, then asks; --yes to skip the question, --vendor codex for one tool
+node server.js hooks status       # what is installed where
+node server.js hooks uninstall    # takes our entries out again (a file we created is deleted)
+node server.js doctor             # checks the hook setup and the local server
+```
+
+Each edited file keeps a backup next to it. Until this checkout ships the hook program itself, `hooks install` says so
+and writes nothing.
 
 ---
 
@@ -411,6 +434,10 @@ node <đường dẫn repo>/server.js wallpaper build   # chỉ build ra wallpap
 Xong là xong: app tự chạy server nếu chưa có ai chạy (xem dưới), biểu tượng hiện trên menu bar, hình nền đổi thành văn
 phòng sau vài giây. Muốn bật cùng máy: menu bar → **Khởi động cùng máy**.
 
+Server chỉ mở trang cho ai có bí mật lần cài (`~/.claude-terrarium/local-secret`, server tạo ở lần chạy đầu). App tự
+đọc file này và mở trang bằng `/open`, không cần làm gì thêm; trong trình duyệt thì dùng **Mở trong trình duyệt** ở
+menu bar, hoặc `node <đường dẫn repo>/server.js open` (in và mở một link dùng một lần).
+
 ### Nó làm gì
 
 | Lúc | App làm gì |
@@ -421,7 +448,7 @@ phòng sau vài giây. Muốn bật cùng máy: menu bar → **Khởi động c�
 | Hình nền bị cửa sổ khác che kín | WebKit tự dừng vẽ |
 | Chưa có server ở `localhost:4317` | Tự chạy `node server.js` của repo đã cài app; server chết thì bật lại (3 s, rồi giãn dần tới 60 s); thoát app thì tắt server đó |
 | Đã có server khác (plugin của một phiên Claude Code, hay chạy tay) | Dùng luôn, không chạy thêm |
-| Server chưa trả lời | Ẩn cửa sổ (wallpaper tĩnh lộ ra), 5 giây thử lại một lần |
+| Server chưa trả lời, hoặc chưa có file bí mật | Ẩn cửa sổ (wallpaper tĩnh lộ ra), 5 giây thử lại một lần |
 
 Menu bar: trạng thái hình nền và server, **Tải lại trang**, **Chụp làm wallpaper ngay**, **Mở trong trình duyệt**
 (trang thường, có header và cài đặt), **Khởi động cùng máy**, **Thoát**.
@@ -437,7 +464,7 @@ App nhớ đường dẫn `node` và `server.js` **lúc build**. Sau `git pull` 
 ### Tuỳ chỉnh
 
 ```bash
-defaults write local.kham.livewallpaper url "http://localhost:4317/?wallpaper=1"   # địa chỉ trang
+defaults write local.kham.livewallpaper url "http://localhost:4317/?wallpaper=1"   # địa chỉ trang (127.0.0.1 tự đổi thành localhost)
 defaults write local.kham.livewallpaper node /đường/dẫn/node                       # node khác bản lúc build
 defaults write local.kham.livewallpaper server /đường/dẫn/server.js                # server.js khác
 ```

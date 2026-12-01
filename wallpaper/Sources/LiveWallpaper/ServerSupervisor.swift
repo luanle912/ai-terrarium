@@ -33,7 +33,7 @@ final class ServerSupervisor {
     }
 
     /// Chỉ trông server trên máy này.
-    var isLocal: Bool { ["localhost", "127.0.0.1", "::1"].contains(url.host ?? "") }
+    var isLocal: Bool { LocalAccess.isLocal(url) }
 
     func start() {
         guard isLocal, script != nil else { return }
@@ -78,7 +78,10 @@ final class ServerSupervisor {
         var request = URLRequest(url: url)
         request.timeoutInterval = 2
         request.httpMethod = "HEAD"
+        if let secret = LocalAccess.secret() { request.setValue(secret, forHTTPHeaderField: LocalAccess.header) }
         URLSession.shared.dataTask(with: request) { _, response, _ in
+            // Trả lời gì cũng là có server, kể cả 401 (chưa có file bí mật, hoặc bí mật của bản cài khác): không chạy
+            // thêm server thứ hai giành cổng.
             let up = response is HTTPURLResponse
             DispatchQueue.main.async { MainActor.assumeIsolated { done(up) } }
         }.resume()
@@ -149,5 +152,41 @@ final class ServerSupervisor {
     private static func findNode(_ recorded: String?) -> String? {
         let candidates = [recorded, "/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"].compactMap { $0 }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}
+
+/// SEC-12 (lib/local-auth.js): server local chỉ trả lời request có bí mật lần cài (header) hoặc cookie phiên web, và
+/// chỉ với tên máy `localhost` (127.0.0.1 và [::1] bị 403 vì cookie gắn với tên máy).
+enum LocalAccess {
+    static let header = "X-Terrarium-Secret"
+    /// `~/.claude-terrarium/local-secret` (0600), server tạo ở lần chạy đầu.
+    static let secretFile = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".claude-terrarium/local-secret")
+
+    /// Bí mật lần cài, hoặc nil khi server chưa tạo (hay file không phải do server ghi).
+    static func secret() -> String? {
+        guard let text = try? String(contentsOf: secretFile, encoding: .utf8) else { return nil }
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.count == 64 && s.allSatisfy { "0123456789abcdef".contains($0) } ? s : nil
+    }
+
+    static func isLocal(_ url: URL) -> Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url.host ?? "") }
+
+    /// 127.0.0.1 / [::1] → localhost, giữ cổng, đường dẫn và query.
+    static func localhostURL(_ url: URL) -> URL {
+        guard let host = url.host, ["127.0.0.1", "::1", "[::1]"].contains(host),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.host = "localhost"
+        return parts.url ?? url
+    }
+
+    /// GET /open kèm bí mật: server đặt cookie phiên web rồi chuyển (302) về `/`.
+    static func openRequest(for url: URL, secret: String) -> URLRequest {
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) ?? URLComponents()
+        parts.path = "/open"
+        parts.query = nil
+        var request = URLRequest(url: parts.url ?? url)
+        request.setValue(secret, forHTTPHeaderField: header)
+        return request
     }
 }
