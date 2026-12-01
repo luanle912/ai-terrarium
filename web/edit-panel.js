@@ -10,11 +10,13 @@
 //            building or zone panel, the inventory (web/edit-panel-frame.js)
 //   foot     (stays) the draft's state, the status in the counters' place while there is one, else the counters,
 //            and "N to fix" opening the issues' page (web/edit-panel-frame.js)
-// The panel is as tall as what it holds (at most the stage's height): with the Floor or the Zone tool, whose part is
-// short, it ends under it and leaves the island below uncovered (review UX #3). On a short stage (D15: under 450 px)
-// the middle and the rail scroll and the head and the foot stay: Done never scrolls away. On any touch screen
-// ((any-pointer: coarse), a touch laptop's too: GĐ5 Q14) every button is at least 44 px (web/styles.css) and the rail
-// names its tools under their icons, as it does from --build-ui 1.3.
+// The panel is always as tall as the stage (less GAP above and below: PO 01/12, over review UX #3's panel that ended
+// under a short tool), whatever the tool or what it holds: the head and the foot stay pinned, the rail and the middle
+// fill the height between them (the middle's content from its top, the room left at its bottom) and scroll inside
+// when it is short (D15: under 450 px): Done never scrolls away. Folded, the strip spans the height too. On any
+// touch screen ((any-pointer: coarse), a touch laptop's too: GĐ5 Q14) every button is at least 44 px (web/styles.css),
+// the rail is 52 px (the panel 8 px wider with it) and names its tools under their icons, as it does from
+// --build-ui 1.3.
 // Folded: a strip of Done, Undo, Redo, the seven tools and Unfold (web/edit-rail.js). React elements through h(); every
 // string through tr(); the state is the office's (host.edit, host.buildPanelMin, host.buildPage, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
@@ -115,6 +117,9 @@ function keysFrom(doc, stage, opener) {
 const { isCoarse, anyCoarse } = EditRail;
 // (folded on any touch screen the strip is 8 px wider: its buttons 44 px, GĐ5 FW4)
 const stripW = EditRail.railW;
+// the open panel's width: the middle's 340 beside the rail (its 8 px more on any touch screen widen the panel, so the
+// middle keeps its 340: the sweep found the inventory 4 px too wide for it there, R9 Task 5)
+const openW = host => WIDTH + stripW(host) - STRIP;
 
 // The panel's scale (GĐ5 FW4 R3b): one CSS custom property, --build-ui, on the panel, which is zoomed by it (every
 // px inside it with it: the tools, the cards, the status, the building panel). Auto by the viewport's CSS width (1
@@ -183,7 +188,7 @@ function pad(host) {
   if (!host.building || !host.edit) return 0;
   const m = host.buildPanelW;
   if (m && m.k === measureKey(host)) return m.w + GAP;
-  return Math.ceil((host.buildPanelMin ? stripW(host) : WIDTH) * scaleNow(host)) + 2 * GAP;
+  return Math.ceil((host.buildPanelMin ? stripW(host) : openW(host)) * scaleNow(host)) + 2 * GAP;
 }
 
 const PANEL = {
@@ -191,7 +196,7 @@ const PANEL = {
   zIndex: 100,
   top: GAP,
   right: GAP,
-  maxHeight: 'calc(100% - ' + 2 * GAP + 'px)',
+  height: 'calc(100% - ' + 2 * GAP + 'px)',
   boxSizing: 'border-box',
   background: 'var(--surface)',
   border: '2px solid var(--border)',
@@ -202,9 +207,9 @@ const PANEL = {
   flexDirection: 'column',
   overflow: 'hidden',
 };
-// The rail and the middle side by side between the head and the foot: as tall as what they hold, at most what the
-// stage leaves (each scrolls then: D15), so the head (Done in it) and the foot always show.
-const ROW = { display: 'flex', flex: '0 1 auto', minHeight: 0, alignItems: 'stretch' };
+// The rail and the middle side by side between the head and the foot: all the height the two leave (each scrolls
+// inside when it is not enough: D15), so the head (Done in it) and the foot always show, at the panel's top and foot.
+const ROW = { display: 'flex', flex: '1 1 auto', minHeight: 0, alignItems: 'stretch' };
 // what the head's A−/A+ do and whether they can (web/edit-panel-frame.js head)
 const UI = {
   resize,
@@ -239,7 +244,7 @@ function panel(host) {
         ...PANEL,
         ...(min
           ? { width: stripW(host), padding: '6px 4px', gap: 3, alignItems: 'stretch', overflowY: 'auto' }
-          : { width: WIDTH }),
+          : { width: openW(host) }),
         '--build-ui': scale,
         zoom: 'var(--build-ui)',
       },

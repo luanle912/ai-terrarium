@@ -48,7 +48,10 @@ Bốn điểm chốt theo đề xuất:
 
 ### 4.1 Khung
 
-Panel nằm bên phải sân khấu, có 3 vùng cố định và 1 vùng giữa:
+Panel nằm bên phải sân khấu, có 3 vùng cố định và 1 vùng giữa. **Panel luôn cao bằng sân khấu** (trừ lề 10px trên và
+dưới), dù đang dùng công cụ nào hay phần giữa có ít nội dung (PO 01/12, thay cho cách cũ: panel kết thúc ngay dưới nội
+dung ngắn). Đầu và chân luôn ghim ở trên cùng và dưới cùng; phần giữa lấp chỗ còn lại, nội dung bắt đầu từ trên, chỗ
+trống dồn xuống dưới, và cuộn bên trong khi không đủ chỗ. Khi thu gọn, thanh dọc cũng cao hết sân khấu.
 
 - **Đầu** (cố định): "Build", ↶ Undo, ↷ Redo, Cancel, Done (màu nhấn), A−, A+, ?, ». Nếu không đủ chỗ thì A−, A+, ? vào menu ⋮. Đầu
   panel chỉ được một hàng.
@@ -102,7 +105,10 @@ Panel nằm bên phải sân khấu, có 3 vùng cố định và 1 vùng giữa
 ### 4.5 Kho đồ
 
 - **Cột danh mục dọc**, theo thứ tự hiện nay: Office, Pantry, Outdoors, Lakes & mountains, Walls & doors, Places, Event.
-  Tên đầy đủ, xuống dòng trong cột nếu cần, cột rộng khoảng 72px ở cỡ 1. Event chỉ hiện khi có, như luật hiện nay.
+  Tên đầy đủ, xuống dòng trong cột nếu cần, cột rộng 76px ở cỡ 1. Event chỉ hiện khi có, như luật hiện nay. Tên chỉ
+  xuống dòng ở dấu cách, không bao giờ cắt giữa một từ (PO 01/12); từ nào không vừa ở cỡ chữ 11px thì nhãn đó nhỏ xuống
+  một nấc (10px). Tiếng Thái (không có dấu cách) xuống dòng theo cách ngắt từ thường của trình duyệt; tiếng Hàn giữ nguyên
+  từ (keep-all).
 - **Ô tìm.** Gõ để lọc theo tên món đã dịch, không phân biệt dấu và hoa thường, trên mọi danh mục. Khi có chữ trong ô, danh
   mục đổi thành "Kết quả". Phím `/` để vào ô tìm, Esc để xoá chữ.
 - **Thẻ.** Như hiện nay, có hình và số dùng/tối đa. Hết lượt thì mờ. Món theo mùa ngoài mùa thì có nhãn mùa.

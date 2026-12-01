@@ -89,7 +89,7 @@ const noteOf = def =>
         : null;
 const CELL_W = 78,
   COLS = 3,
-  CAT_W = 72,
+  CAT_W = 76,
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
@@ -325,6 +325,28 @@ function findBox(host, find) {
     style: FIND_BOX,
   });
 }
+// A category's label (PO 01/12: "Lakes & mountains" broke inside "mountains"): its words whole, at 11 px when each
+// fits the button's inside (CAT_W less its 6 px paddings and 2 px borders) at the panel's JetBrains Mono (0.6 em a
+// letter, 1 em a CJK or Hangul one, the marks none), else one step down, 10 px. Korean keeps its words whole too
+// (keep-all), the others break as the browser does (Thai by its dictionary, Chinese and Japanese between letters).
+const CAT_IN = CAT_W - 16; // (76 less 12 of padding, 4 of border: 60)
+const wordW = (w, size) => {
+  let n = 0;
+  for (const ch of w.normalize('NFC')) {
+    const c = ch.codePointAt(0);
+    n += c >= 0x2e80 ? size : c >= 0x300 && c <= 0x36f ? 0 : size * 0.6;
+  }
+  return n;
+};
+// (a Thai word, with no spaces, wraps where the browser's dictionary says: not measured here)
+const catSize = label =>
+  String(label)
+    .split(/\s+/)
+    .every(w => /[\u0e00-\u0e7f]/.test(w) || wordW(w, 11) <= CAT_IN + 1e-9)
+    ? 11
+    : 10;
+const CAT_TEXT = { padding: '4px 6px', textAlign: 'left', overflowWrap: 'normal', width: '100%' };
+const catBreak = label => (/[\uac00-\ud7a3]/.test(label) ? 'keep-all' : 'normal');
 // the column's entries: the results while there is text, then the groups
 function column(host, gs, tab, results, fresh) {
   const ids = (results ? ['@find'] : []).concat(gs.map(g => g.id)),
@@ -343,7 +365,9 @@ function column(host, gs, tab, results, fresh) {
         'data-group': id,
         'aria-selected': id === sel,
         className: 'btn' + (id === sel ? ' btn-active' : ''),
-        style: { padding: '4px 6px', fontSize: 11, textAlign: 'left', overflowWrap: 'anywhere', width: '100%' },
+        // (broken only at spaces, never inside a word: a word too wide at 11 px takes the label to 10; th, ja, zh
+        // break as the browser does, by word; PO 01/12)
+        style: { ...CAT_TEXT, fontSize: catSize(label), wordBreak: catBreak(label) },
         onClick: () => (id === '@find' ? null : go(id)),
         // Tab and Shift+Tab walk the categories (EditKeys.catStep); past the first or last the focus leaves
         onKeyDown: e => {

@@ -342,8 +342,9 @@ function middle(host, s, busy, open, pg) {
       'div',
       {
         'data-scroll': '',
+        // (the middle's height all its own: the content from the top, what is left below it)
         style: {
-          flex: '0 1 auto',
+          flex: '1 1 auto',
           minHeight: 0,
           overflowY: 'auto',
           overscrollBehavior: 'contain',

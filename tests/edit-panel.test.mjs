@@ -343,8 +343,10 @@ test('the item panel: Duplicate sends dup (one item and several); its copies sel
 test('a short screen (1280 x 420): the head with Done and the foot stay; the middle and the rail scroll (D15)', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
-  // the panel no taller than the stage; the row between the head and the foot takes what is left and scrolls
-  assert.equal(p.props.style.maxHeight, 'calc(100% - 20px)')
+  // the panel as tall as the stage, always (PO 01/12); the row between the head and the foot takes what is left and
+  // scrolls
+  assert.equal(p.props.style.height, 'calc(100% - 20px)')
+  assert.equal(p.props.style.maxHeight, undefined)
   assert.equal(p.props.style.display, 'flex')
   assert.equal(p.props.style.flexDirection, 'column')
   const head = one(p, 'data-panel', 'head'), foot = one(p, 'data-panel', 'foot')
@@ -353,6 +355,7 @@ test('a short screen (1280 x 420): the head with Done and the foot stay; the mid
   assert.equal(nodes(head, q => q['data-action'] === 'done').length, 1)
   const row = nodes(p, q => q['data-row'] !== undefined)[0]
   assert.equal(row.props.style.minHeight, 0, 'the row may shrink below what it holds')
+  assert.equal(row.props.style.flex, '1 1 auto', 'and grows to fill the height')
   assert.deepEqual(attrs(row, 'data-panel'), ['rail', 'middle'])
   assert.equal(one(p, 'data-panel', 'rail').props.style.overflowY, 'auto')
   const scroll = nodes(one(p, 'data-panel', 'middle'), q => q['data-scroll'] !== undefined)[0]

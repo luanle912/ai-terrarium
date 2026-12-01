@@ -271,7 +271,12 @@ function animalsBody(host, a) {
       : null,
     h(
       'label',
-      { key: 'birds', style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, cursor: 'pointer' } },
+      // (data-check-row: the whole row a finger's size on a touch screen, web/styles.css; R9 Task 5)
+      {
+        key: 'birds',
+        'data-check-row': 'birds',
+        style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, cursor: 'pointer' },
+      },
       h('input', {
         type: 'checkbox',
         checked: a.birds,

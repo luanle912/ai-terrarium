@@ -19,7 +19,8 @@
 //   EditRail.key(host, k)        a digit key: 1–7 a tool (as its button), 8 View, 9 Island; whether k was one
 //   EditRail.restore(host) / fold(host, e) / unfold(host)  the folded state read back / switched / opened (each kept
 //                                in localStorage, in a try/catch: a storage that throws keeps it for this visit)
-//   EditRail.selected(host, was, s)  a selection made on the island while folded: the panel opens again (§4.6)
+//   EditRail.selected(host, was, s)  a selection made on the island while folded: the panel opens again (§4.6), once
+//                                its drag (a press on the piece) is let go
 // React elements through h(); every string through tr(). Nothing here runs per frame or per pointer move.
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
@@ -86,9 +87,13 @@ function unfold(host, render = true) {
   return true;
 }
 const selKey = sel => (sel.length ? sel.join(',') : '');
+// (a press on a piece picks it and starts its drag: the panel opens once the drag is let go, never mid-press, as the
+// wider panel lays the island out again under the pointer and the piece would jump: T1 review P7, seen in the browser)
 function selected(host, was, s) {
-  if (!host.buildPanelMin || !s || !s.sel.length) return false;
-  if (was && selKey(was.sel) === selKey(s.sel)) return false;
+  if (!host.buildPanelMin || !s || !s.sel.length) return (host.buildUnfoldDue = false);
+  if (!(was && selKey(was.sel) === selKey(s.sel))) host.buildUnfoldDue = true;
+  if (!host.buildUnfoldDue || s.drag) return false;
+  host.buildUnfoldDue = false;
   return unfold(host);
 }
 

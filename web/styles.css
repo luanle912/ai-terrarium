@@ -270,6 +270,14 @@ button {
     min-height: 44px;
     min-width: 44px;
   }
+  /* the Island page's Birds switch: the whole row (R9 Task 5) */
+  [data-section='panel'] [data-check-row] {
+    min-height: 44px;
+  }
+  /* the inventory's search box (R9 Task 5: 26 px on a tablet before) */
+  [data-section='panel'] input[data-find] {
+    min-height: 44px;
+  }
   /* the head's ⋮ menu */
   [data-section='panel'] summary {
     min-height: 44px;

@@ -154,6 +154,19 @@ test('a piece selected on the island while folded opens the panel (buildSet)', (
   o.buildPanelMin = true
   o.buildSet(EditState.reduce(o.edit, { type: 'view', patch: { grid: true } }))
   assert.equal(o.buildPanelMin, true, 'the same selection: still folded')
+  // a press on a piece while folded (T1 review P7): picked and dragged, the panel opens only once the drag is let go
+  // (opened mid-press, the island laid out again under the pointer and the piece jumped cells)
+  o.buildSet(EditState.reduce(o.edit, { type: 'select', ids: [] }))
+  const t = { x: desk.x, y: desk.y, z: 0 }
+  o.buildSet(EditState.reduce(o.edit, { type: 'down', tile: t, id: desk.id }))
+  assert.deepEqual(o.edit.sel, [desk.id])
+  assert.ok(o.edit.drag, 'a drag')
+  assert.equal(o.buildPanelMin, true, 'still folded mid-press')
+  o.buildSet(EditState.reduce(o.edit, { type: 'move', tile: t, id: desk.id }))
+  assert.equal(o.buildPanelMin, true)
+  o.buildSet(EditState.reduce(o.edit, { type: 'up' }))
+  assert.equal(o.edit.drag, null)
+  assert.equal(o.buildPanelMin, false, 'open once let go')
 })
 
 // a <details> open, its summary and a button in it
@@ -356,4 +369,73 @@ test('an input method composing: the box shows the text, the search waits for co
   } finally {
     I18n.setLang('en', { persist: false })
   }
+})
+
+// PO 01/12 (1): the panel always as tall as the stage; the head and the foot pinned, the middle filling the rest (its
+// content from the top), the strip too when folded
+test('the panel is as tall as the stage whatever the tool; the middle fills it, the content at its top', () => {
+  const host = hostOf()
+  for (const t of ['select', 'floor', 'zone', 'pan']) {
+    host.buildDo({ type: 'tool', tool: t })
+    const p = (host.buildUiKey = {}, EditPanel.panel(host))
+    assert.equal(p.props.style.height, 'calc(100% - 20px)', t)
+    assert.equal(nodes(p, q => q['data-row'] !== undefined)[0].props.style.flex, '1 1 auto', t)
+    const scroll = nodes(one(p, 'data-panel', 'middle'), q => q['data-scroll'] !== undefined)[0]
+    assert.equal(scroll.props.style.flex, '1 1 auto', t)
+    assert.equal(scroll.props.style.justifyContent, undefined, 'from the top')
+    assert.equal(one(p, 'data-panel', 'head').props.style.flex, '0 0 auto')
+    assert.equal(one(p, 'data-panel', 'foot').props.style.flex, '0 0 auto')
+  }
+  host.buildPanelMin = true
+  assert.equal(EditPanel.panel(host).props.style.height, 'calc(100% - 20px)', 'folded')
+  // on any touch screen the rail's 8 px more widen the panel: the middle keeps its 340
+  host.buildPanelMin = false
+  host.anyCoarseMq = { matches: true }
+  assert.equal((host.buildUiKey = {}, EditPanel.panel(host)).props.style.width, 392)
+  assert.equal(EditPanel.pad(host), 392 + 20)
+})
+
+// PO 01/12 (2): a category's name breaks only at its spaces, never inside a word; a word too wide at 11 px, 10 px
+test('the category column: names whole words, one step smaller where a word is too wide, in all 7 languages', () => {
+  const host = hostOf()
+  try {
+    for (const l of I18n.CODES) {
+      I18n.setLang(l, { persist: false })
+      host.buildFind = host.buildFindQ = l === 'es' ? 'a' : ''
+      host.invEl = null
+      const tabs = nodes(EditInventory.panel(host), q => q.role === 'tab')
+      assert.ok(tabs.length >= 6, l)
+      for (const b of tabs) {
+        const st = b.props.style, label = texts(b)
+        assert.notEqual(st.overflowWrap, 'anywhere', l + ' ' + label)
+        assert.ok(!['break-all', 'break-word'].includes(st.wordBreak), l + ' ' + label)
+        // every word (Thai, Chinese and Japanese aside: the browser's own breaks) fits the 60 px inside at its size
+        for (const w of label.split(/\s+/).filter(w => !/[฀-๿　-鿿]/.test(w))) {
+          const px = [...w].reduce((n, ch) => n + (/[가-힣]/.test(ch) ? 1 : 0.6) * st.fontSize, 0)
+          assert.ok(px <= 60 + 1e-9, `${l} "${w}" ${px} px at ${st.fontSize}`)
+        }
+      }
+      const sizes = Object.fromEntries(tabs.map(b => [b.props['data-group'], b.props.style.fontSize]))
+      if (l === 'en') assert.equal(sizes.scenery, 11, 'mountains: 9 letters, 59.4 px')
+      if (l === 'es') assert.equal(sizes['@find'], 10, 'Resultados: 10 letters')
+      if (l === 'ko') assert.ok(tabs.every(b => b.props.style.wordBreak === 'keep-all'))
+    }
+  } finally {
+    I18n.setLang('en', { persist: false })
+  }
+})
+
+// the sweep's tablet (R9 Task 5): the search box and the Birds row a finger's size on any touch screen
+test('on any touch screen the search box and the Birds row are 44 px', async () => {
+  const { readFileSync } = await import('node:fs')
+  const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
+  const coarse = css.slice(css.indexOf('@media (any-pointer: coarse)'))
+  for (const sel of ["[data-section='panel'] input[data-find]", "[data-section='panel'] [data-check-row]"]) {
+    const at = coarse.indexOf(sel + ' {')
+    assert.ok(at >= 0, sel)
+    assert.match(coarse.slice(at, coarse.indexOf('}', at)), /min-height: 44px;/, sel)
+  }
+  const host = hostOf()
+  EditPanel.openPage(host, 'island')
+  assert.equal(nodes(region(host, 'middle'), q => q['data-check-row'] === 'birds').length, 1)
 })

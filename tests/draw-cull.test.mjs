@@ -99,8 +99,8 @@ test('(b) town(l): nothing that meets the view is left out', async t => {
   }
 })
 
-// C1 (Task 7 review): the builder's panel (the stage's padding, camBox's stagePad) is set in from the stage's edge and
-// only as tall as what it holds, so the island shows beside and below it: the view is the whole stage. At zoom 2 on
+// C1 (Task 7 review): the builder's panel (the stage's padding, camBox's stagePad) is set in from the stage's edge
+// (since R9 as tall as the stage, PO 01/12), so the island shows beside it: the view is the whole stage. At zoom 2 on
 // the large island's east side with the panel's padding set, nothing whose box meets the whole stage is left out.
 test('(b2) the builder panel: the island under and beside it is still drawn', async t => {
   const doc = town('l'),
