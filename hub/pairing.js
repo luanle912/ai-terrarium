@@ -1,28 +1,48 @@
 'use strict';
-// Device pairing (spec 9.2): the machine asks for a code, the owner types it in the browser and approves.
-//   POST /api/device/start, POST /api/device/token  JSON, unauthenticated, never read cookies (S11)
-//   GET /device, POST /device                       browser form (session + CSRF)
-// Only SHA-256 hashes of device_code and device tokens are stored (S9). Nothing secret is logged.
-// GĐ6 (Task 8, minimal; Task 10 moves these to /api/v1 and finishes them): approving needs an island (ctx.ensure; a
-// waitlisted user is refused), the device belongs to the island, and the token answer is
-// {token: 'trd_…', viewToken: 'trv_…', deviceId, islandId, islandName, accountSecret} once. start takes optional
-// {os, connector}. revoke-self goes through members.revokeDevice.
+// Device pairing and the device token's own calls (spec C5, A5 "Nối máy").
+//   Machine routes (JSON; never read cookies, SEC-11):
+//     POST /api/v1/device/start {name?, os, connector} -> {device_code, user_code, verification_uri, interval,
+//          expires_in}. verification_uri is always config.origin + '/device' (no code in it). ownLimit (per IP).
+//     POST /api/v1/device/token {device_code} -> 428 authorization_pending | 403 access_denied | 410 expired_token |
+//          429 slow_down | 200 {token, viewToken, deviceId, islandId, islandName, accountSecret} (once only).
+//          A code approved while the island had room is still refused (403) if it is full by then.
+//     Bearer trd_… only (the view token trv_ and cookies get 401):
+//     POST /api/v1/device/private {on: boolean} -> 204   the whole island private (db + live); audit 'island_private'
+//     POST /api/v1/device/revoke                 -> 204   through members.revokeDevice (audit + hooks)
+//     GET  /api/v1/device/me -> {deviceId, islandId, islandName, minConnector?}   changes nothing (no touch, no audit)
+//   Browser routes (session; never take Authorization: Bearer -> 401):
+//     GET  /device                     the code form; never reads the query string (no prefilled code)
+//     POST /device/lookup, /device/approve, /device/deny   form + Origin + CSRF; approve/deny audit
+//          'device_approved' / 'device_denied' and approve calls ctx.notify(userId, 'device_added', {name}).
+// Rules: a user without an island (waitlisted) cannot look up or approve; an island with MAX_DEVICES unrevoked
+// devices gets the limit page (409, link to /me); MAX_WRONG wrong codes within WRONG_WINDOW_MS block code entry for
+// that account (user id, RAM) for LOCK_MS. Token creation audits 'device_paired'.
+// Device names: the name sent is kept when it is non-empty after cleaning; otherwise defaultDeviceName(os, n) =
+// "<Mac|Windows|Linux|Other> <n>", n = the island's unrevoked devices + 1. An os outside macos|windows|linux is
+// stored as 'other'. Tokens: 'trd_' / 'trv_' + base64url(32 bytes); only SHA-256 hashes are stored. Nothing secret
+// (tokens, device codes, user codes) is logged. CF-IPCountry is read only behind Cloudflare (trustProxy
+// 'cloudflare') and kept in RAM with the pending code.
+// Exports: routes, newUserCode, normalizeUserCode, defaultDeviceName, MAX_DEVICES.
 
 const crypto = require('node:crypto');
-const { HttpError, send, sendJson } = require('./http.js');
+const { HttpError, send, sendJson, sendApiError } = require('./http.js');
 const { sha256hex } = require('./auth.js');
 const { open } = require('./secret.js');
-const { devicePage, PAGE_CSP } = require('./pages.js');
+const { devicePage, DEVICE_TEXT, PAGE_CSP } = require('./pages.js');
 
 const ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 const CODE_TTL_MS = 600 * 1000;
 const INTERVAL_S = 5;
-const BODY_LIMIT = 4096; // S15
+const BODY_LIMIT = 16 * 1024; // spec C1
+const MAX_DEVICES = 5;
 const MAX_WRONG = 5;
-const WRONG_WINDOW_MS = 10 * 60 * 1000;
-const WAITLIST_MSG = 'Bạn đang trong danh sách chờ: khi có chỗ, đảo của bạn sẽ được tạo và bạn ghép máy được.';
-const OS_LIST = ['macos', 'windows', 'linux'];
+const WRONG_WINDOW_MS = 3600 * 1000;
+const LOCK_MS = 3600 * 1000;
+const OS_LABEL = { macos: 'Mac', windows: 'Windows', linux: 'Linux', other: 'Other' };
 const VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+const CODE_RE = /^[A-Z]{4}-[A-Z]{4}$/;
+const BEARER_RE = /^Bearer (\S{1,200})$/;
+const COUNTRY_RE = /^[A-Z][A-Z0-9]$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const HTML = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
 
@@ -38,16 +58,18 @@ function normalizeUserCode(s) {
   return t.length === 8 ? t.slice(0, 4) + '-' + t.slice(4) : t;
 }
 
+// '' when nothing printable is left: the device then gets defaultDeviceName.
 function cleanName(v) {
-  const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-  return s || 'Máy';
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 
-const json = (res, status, obj) => sendJson(res, status, obj);
+const defaultDeviceName = (os, n) => `${OS_LABEL[os] || OS_LABEL.other} ${n}`;
 
 function routes(ctx) {
   const { config, db, deps, limiters, helpers } = ctx;
-  const wrong = new Map(); // session token_hash -> {fails: [ms...], lockedUntil}
+  const wrong = new Map(); // user id -> {fails: [ms...], lockedUntil}
+  const countries = new Map(); // code_hash -> {country, expiresAt}   (RAM only, as long as the code lives)
 
   async function jsonBody(req) {
     const raw = await helpers.readBody(req, BODY_LIMIT);
@@ -58,154 +80,225 @@ function routes(ctx) {
     } catch { throw new HttpError(400, 'bad json'); }
   }
 
-  function locked(key, now) {
-    const w = wrong.get(key);
-    return !!w && w.lockedUntil > now;
-  }
+  const locked = (key, now) => (wrong.get(key)?.lockedUntil ?? 0) > now;
   function recordWrong(key, now) {
-    if (wrong.size > 10000) for (const [k, v] of wrong) if (v.lockedUntil <= now && !v.fails.some((t) => now - t < WRONG_WINDOW_MS)) wrong.delete(k);
+    if (wrong.size > 10000) {
+      for (const [k, v] of wrong) if (v.lockedUntil <= now && !v.fails.some((t) => now - t < WRONG_WINDOW_MS)) wrong.delete(k);
+    }
     const w = wrong.get(key) || { fails: [], lockedUntil: 0 };
     w.fails = w.fails.filter((t) => now - t < WRONG_WINDOW_MS);
     w.fails.push(now);
-    if (w.fails.length >= MAX_WRONG) { w.lockedUntil = now + WRONG_WINDOW_MS; w.fails = []; }
+    if (w.fails.length >= MAX_WRONG) { w.lockedUntil = now + LOCK_MS; w.fails = []; }
     wrong.set(key, w);
   }
 
-  function html(res, status, body) { send(res, status, body, HTML); }
+  function countryOf(req) {
+    if (config.trustProxy !== 'cloudflare') return null;
+    const c = String(req.headers['cf-ipcountry'] || '').trim().toUpperCase();
+    return COUNTRY_RE.test(c) && c !== 'XX' && c !== 'T1' ? c : null;
+  }
+  function rememberCountry(hash, country, expiresAt, now) {
+    if (countries.size > 10000) for (const [k, v] of countries) if (v.expiresAt <= now) countries.delete(k);
+    if (country && countries.size <= 20000) countries.set(hash, { country, expiresAt });
+  }
 
-  const audit = (action, actorId, target, req) =>
-    db.addAudit({ at: deps.now(), actorId, action, target, ip: helpers.clientIp(req) });
-  // A waitlisted user has no island to pair into. Not a wrong code: the same code works once a place is granted.
-  const waitlisted = (res, s) => html(res, 400, devicePage({ csrf: s.session.csrf, error: WAITLIST_MSG }));
+  const html = (res, status, body) => send(res, status, body, HTML);
+  const audit = (action, actorId, target, req, detail = null) =>
+    db.addAudit({ at: deps.now(), actorId, action, target, ip: helpers.clientIp(req), detail });
+  const unauth = (res) => sendApiError(res, 401, 'unauthenticated', 'unknown or revoked device token',
+    { 'WWW-Authenticate': 'Bearer' });
+
+  // The device behind a Bearer trd_ token, or null. Same cache and rules as POST /api/v1/agents.
+  function deviceOf(req) {
+    const m = BEARER_RE.exec(String(req.headers.authorization || ''));
+    const entry = m ? ctx.tokens.device(sha256hex(m[1])) : null;
+    if (!entry || entry.row.revoked_at != null || entry.banned) return null;
+    return entry.row;
+  }
+
+  // A browser route: a bearer token is refused even next to a valid cookie.
+  function browserSession(req) {
+    if (req.headers.authorization) throw new HttpError(401, 'not signed in');
+    return helpers.requireSession(req);
+  }
 
   const list = [];
 
   list.push({
-    method: 'POST', path: '/api/device/start', ownLimit: true,
+    method: 'POST', path: '/api/v1/device/start', ownLimit: true,
     async handler(req, res) {
       const now = deps.now();
       if (!limiters.deviceStart.take(helpers.clientIp(req), now)) throw new HttpError(429, 'too many requests');
       const body = await jsonBody(req);
       const name = cleanName(body.name);
-      const os = OS_LIST.includes(body.os) ? body.os : 'other';
+      const os = Object.hasOwn(OS_LABEL, body.os) ? body.os : 'other';
       const connectorVer = typeof body.connector === 'string' && VERSION_RE.test(body.connector) ? body.connector : '';
       const deviceCode = crypto.randomBytes(32).toString('base64url');
+      const codeHash = sha256hex(deviceCode);
+      const expiresAt = now + CODE_TTL_MS;
       let userCode = null;
       for (let i = 0; i < 8 && !userCode; i++) {
         const c = newUserCode();
         try {
-          db.createDeviceCode({ codeHash: sha256hex(deviceCode), userCode: c, name, os, connectorVer, now,
-            expiresAt: now + CODE_TTL_MS, ip: helpers.clientIp(req) });
+          db.createDeviceCode({ codeHash, userCode: c, name, os, connectorVer, now, expiresAt, ip: helpers.clientIp(req) });
           userCode = c;
         } catch (e) { if (!/UNIQUE|constraint/i.test(String(e && e.message))) throw e; }
       }
       if (!userCode) throw new HttpError(503, 'try again');
-      json(res, 200, { device_code: deviceCode, user_code: userCode, verification_uri: config.publicUrl + '/device', expires_in: CODE_TTL_MS / 1000, interval: INTERVAL_S });
+      rememberCountry(codeHash, countryOf(req), expiresAt, now);
+      sendJson(res, 200, { device_code: deviceCode, user_code: userCode, verification_uri: config.origin + '/device',
+        expires_in: CODE_TTL_MS / 1000, interval: INTERVAL_S });
     },
   });
 
   list.push({
-    method: 'POST', path: '/api/device/token', ownLimit: true,
+    method: 'POST', path: '/api/v1/device/token', ownLimit: true,
     async handler(req, res) {
       const body = await jsonBody(req);
-      if (typeof body.device_code !== 'string' || !body.device_code || body.device_code.length > 200) throw new HttpError(400, 'bad request');
+      if (typeof body.device_code !== 'string' || !body.device_code || body.device_code.length > 200) {
+        throw new HttpError(400, 'bad request');
+      }
       const now = deps.now();
       const hash = sha256hex(body.device_code);
       const row = db.getDeviceCodeByHash(hash);
-      if (!row) return json(res, 410, { error: 'expired_token' });
-      if (row.expires_at <= now) { db.deleteDeviceCode(hash); return json(res, 410, { error: 'expired_token' }); }
-      if (!limiters.deviceToken.take(hash, now)) return json(res, 429, { error: 'slow_down' });
+      const gone = () => { countries.delete(hash); return sendJson(res, 410, { error: 'expired_token' }); };
+      if (!row) return gone();
+      if (row.expires_at <= now) { db.deleteDeviceCode(hash); return gone(); }
+      if (!limiters.deviceToken.take(hash, now)) return sendJson(res, 429, { error: 'slow_down' });
       db.touchDeviceCodePoll(hash, now);
-      if (row.denied) { db.deleteDeviceCode(hash); return json(res, 403, { error: 'access_denied' }); }
-      if (row.approved_user_id == null) return json(res, 428, { error: 'authorization_pending' });
+      const denied = () => sendJson(res, 403, { error: 'access_denied' });
+      if (row.denied) { db.deleteDeviceCode(hash); countries.delete(hash); return denied(); }
+      if (row.approved_user_id == null) return sendJson(res, 428, { error: 'authorization_pending' });
       // Claim the row first: of two concurrent polls only one deletes it and gets the token.
-      if (!db.deleteDeviceCode(hash)) return json(res, 410, { error: 'expired_token' });
+      if (!db.deleteDeviceCode(hash)) return gone();
+      countries.delete(hash);
       const user = db.getUserById(row.approved_user_id);
       const island = user && db.getIslandByUser(user.id);
-      if (!user || !island || ctx.members.blocked(user.google_sub)) return json(res, 403, { error: 'access_denied' });
+      if (!user || !island || ctx.members.blocked(user.google_sub)) return denied();
       let accountSecret;
-      try { accountSecret = open(config.secretKey, Buffer.from(user.account_secret_enc).toString('utf8'), 'acct:' + user.google_sub); } catch {
-        throw new HttpError(500, 'account secret unreadable');
-      }
+      try {
+        accountSecret = open(config.secretKey, Buffer.from(user.account_secret_enc).toString('utf8'), 'acct:' + user.google_sub);
+      } catch { throw new HttpError(500, 'account secret unreadable'); }
       const token = 'trd_' + crypto.randomBytes(32).toString('base64url');
       const viewToken = 'trv_' + crypto.randomBytes(32).toString('base64url');
       const id = crypto.randomBytes(8).toString('hex');
-      db.createDevice({ id, islandId: island.id, name: row.name, os: row.os, connectorVer: row.connector_ver,
-        tokenHash: sha256hex(token), viewTokenHash: sha256hex(viewToken), now });
-      audit('device_paired', user.id, 'device:' + id, req);
-      json(res, 200, { token, viewToken, deviceId: id, islandId: island.id, islandName: island.name, accountSecret });
+      // Count and insert in one transaction: the island never goes past MAX_DEVICES.
+      const made = db.tx(() => {
+        const n = db.countDevices(island.id);
+        if (n >= MAX_DEVICES) return false;
+        db.createDevice({ id, islandId: island.id, name: row.name || defaultDeviceName(row.os, n + 1), os: row.os,
+          connectorVer: row.connector_ver, tokenHash: sha256hex(token), viewTokenHash: sha256hex(viewToken), now });
+        audit('device_paired', user.id, 'device:' + id, req);
+        return true;
+      });
+      if (!made) return denied();
+      sendJson(res, 200, { token, viewToken, deviceId: id, islandId: island.id, islandName: island.name, accountSecret });
     },
   });
 
-  // The machine retires its own token (leave / re-join). Bearer only: cookies are never read here.
   list.push({
-    method: 'POST', path: '/api/device/revoke-self',
+    method: 'POST', path: '/api/v1/device/private',
+    async handler(req, res) {
+      const device = deviceOf(req);
+      if (!device) return unauth(res);
+      const body = await jsonBody(req);
+      if (typeof body.on !== 'boolean') return sendApiError(res, 400, 'invalid', 'need {on: true | false}');
+      const at = deps.now();
+      db.tx(() => {
+        db.setPrivate(device.island_id, body.on ? at : null);
+        audit('island_private', null, 'island:' + device.island_id, req, body.on ? 'on' : 'off');
+      });
+      ctx.live.setPrivate(device.island_id, body.on);
+      send(res, 204, '', NO_STORE);
+    },
+  });
+
+  list.push({
+    method: 'POST', path: '/api/v1/device/revoke',
     handler(req, res) {
-      const m = /^Bearer (\S{1,200})$/.exec(String(req.headers.authorization || ''));
-      const device = m && db.getDeviceByTokenHash(sha256hex(m[1]));
-      if (!device) throw new HttpError(401, 'unauthorized');
-      ctx.members.revokeDevice(device.id, device.island_id, { ip: helpers.clientIp(req) }); // hooks end its streams
-      send(res, 204, '');
+      const device = deviceOf(req);
+      if (!device) return unauth(res);
+      // The audit row and the hooks (streams, live agents, token cache) are members.revokeDevice's.
+      ctx.members.revokeDevice(device.id, device.island_id, { actorId: null, ip: helpers.clientIp(req) });
+      send(res, 204, '', NO_STORE);
+    },
+  });
+
+  list.push({
+    method: 'GET', path: '/api/v1/device/me',
+    handler(req, res) {
+      const device = deviceOf(req);
+      const island = device && db.getIsland(device.island_id);
+      if (!island) return unauth(res);
+      const reply = { deviceId: device.id, islandId: island.id, islandName: island.name };
+      if (config.minConnector) reply.minConnector = config.minConnector;
+      sendJson(res, 200, reply);
     },
   });
 
   list.push({
     method: 'GET', path: '/device',
-    // ?code= (from the local page's join button) opens the confirm page; approving still needs the POST below.
-    handler(req, res, rc) {
-      const raw = rc && rc.query ? rc.query.get('code') : null;
-      const code = raw ? normalizeUserCode(raw) : '';
-      const valid = /^[A-Z]{4}-[A-Z]{4}$/.test(code);
-      const s = helpers.requireSession(req);
-      if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, ...(valid ? { 'Set-Cookie': helpers.pairCookie(code) } : {}) });
-      const csrf = s.session.csrf;
-      if (!valid) return html(res, 200, devicePage({ csrf }));
-      const now = deps.now();
-      const key = s.session.token_hash;
-      if (locked(key, now)) return html(res, 429, devicePage({ csrf, error: 'Nhập sai quá nhiều lần. Thử lại sau 10 phút.' }));
-      const row = db.getDeviceCodeByUserCode(code);
-      if (!row || row.expires_at <= now || row.denied || row.approved_user_id != null) {
-        recordWrong(key, now);
-        return html(res, 200, devicePage({ csrf, error: 'Mã không đúng hoặc đã hết hạn.' }));
-      }
-      html(res, 200, devicePage({ csrf, device: { name: row.name, userCode: row.user_code, requestedAt: row.created_at } }));
+    handler(req, res) {
+      const s = browserSession(req);
+      if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
+      const error = locked(s.user.id, deps.now()) ? DEVICE_TEXT.locked : undefined;
+      html(res, 200, devicePage({ csrf: s.session.csrf, error }));
     },
   });
 
-  list.push({
-    method: 'POST', path: '/device',
-    async handler(req, res) {
-      const s = helpers.requireSession(req);
-      if (!s) throw new HttpError(401, 'not signed in');
-      const form = new URLSearchParams((await helpers.readBody(req, BODY_LIMIT)).toString('utf8'));
-      if (!helpers.requireCsrf(req, s.session, form.get('csrf') || '')) throw new HttpError(403, 'forbidden');
-      const now = deps.now();
-      const key = s.session.token_hash;
-      const csrf = s.session.csrf;
-      if (locked(key, now)) return html(res, 429, devicePage({ csrf, error: 'Nhập sai quá nhiều lần. Thử lại sau 10 phút.' }));
-      const action = form.get('action');
-      if (!['lookup', 'approve', 'deny'].includes(action)) throw new HttpError(400, 'bad request');
-      const code = normalizeUserCode(form.get('user_code'));
-      const row = /^[A-Z]{4}-[A-Z]{4}$/.test(code) ? db.getDeviceCodeByUserCode(code) : undefined;
-      if (!row || row.expires_at <= now || row.denied || row.approved_user_id != null) {
-        recordWrong(key, now);
-        return html(res, 400, devicePage({ csrf, error: 'Mã không đúng hoặc đã hết hạn.' }));
-      }
-      const device = { name: row.name, userCode: row.user_code, requestedAt: row.created_at };
-      if (action === 'deny') { db.denyDeviceCode(row.code_hash); return html(res, 200, devicePage({ csrf, done: 'denied' })); }
-      const has = ctx.ensure(s.user);
-      if (!has) throw new HttpError(401, 'not signed in');
-      if (!has.island) return waitlisted(res, s);
-      if (action === 'lookup') return html(res, 200, devicePage({ csrf, device }));
-      if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) {
-        recordWrong(key, now);
-        return html(res, 400, devicePage({ csrf, error: 'Mã không đúng hoặc đã hết hạn.' }));
-      }
-      html(res, 200, devicePage({ csrf, done: 'approved', device }));
-    },
-  });
+  // POST /device/<action>: session, Origin and CSRF first; then the lock, the code, the island and its room.
+  async function deviceForm(action, req, res) {
+    const s = browserSession(req);
+    if (!s) throw new HttpError(401, 'not signed in');
+    const form = new URLSearchParams((await helpers.readBody(req, BODY_LIMIT)).toString('utf8'));
+    if (!helpers.requireCsrf(req, s.session, form.get('csrf') || '')) throw new HttpError(403, 'forbidden');
+    const now = deps.now();
+    const key = s.user.id;
+    const csrf = s.session.csrf;
+    if (locked(key, now)) return html(res, 429, devicePage({ csrf, error: DEVICE_TEXT.locked }));
+    const code = normalizeUserCode(form.get('user_code'));
+    const row = CODE_RE.test(code) ? db.getDeviceCodeByUserCode(code) : undefined;
+    if (!row || row.expires_at <= now || row.denied || row.approved_user_id != null) {
+      recordWrong(key, now);
+      return html(res, 400, devicePage({ csrf, error: locked(key, now) ? DEVICE_TEXT.locked : DEVICE_TEXT.wrongCode }));
+    }
+    if (action === 'deny') {
+      db.tx(() => {
+        db.denyDeviceCode(row.code_hash);
+        audit('device_denied', s.user.id, null, req, row.os);
+      });
+      return html(res, 200, devicePage({ csrf, done: 'denied' }));
+    }
+    // A waitlisted user has no island to pair into. Not a wrong code: the same code works once a place is granted.
+    const has = ctx.ensure(s.user);
+    if (!has) throw new HttpError(401, 'not signed in');
+    if (!has.island) return html(res, 400, devicePage({ csrf, error: DEVICE_TEXT.waitlist }));
+    const n = db.countDevices(has.island.id);
+    if (n >= MAX_DEVICES) return html(res, 409, devicePage({ csrf, limit: MAX_DEVICES }));
+    const c = countries.get(row.code_hash);
+    const device = {
+      name: row.name || defaultDeviceName(row.os, n + 1), os: OS_LABEL[row.os] || OS_LABEL.other,
+      connectorVer: row.connector_ver, from: (c && c.country) || row.ip, userCode: row.user_code,
+      ageMin: Math.max(0, Math.floor((now - row.created_at) / 60000)),
+    };
+    if (action === 'lookup') return html(res, 200, devicePage({ csrf, device }));
+    const ok = db.tx(() => {
+      if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) return false;
+      audit('device_approved', s.user.id, 'island:' + has.island.id, req, row.os);
+      return true;
+    });
+    if (!ok) {
+      recordWrong(key, now);
+      return html(res, 400, devicePage({ csrf, error: DEVICE_TEXT.wrongCode }));
+    }
+    ctx.notify(s.user.id, 'device_added', { name: device.name });
+    html(res, 200, devicePage({ csrf, done: 'approved', device }));
+  }
+  for (const action of ['lookup', 'approve', 'deny']) {
+    list.push({ method: 'POST', path: '/device/' + action, handler: (req, res) => deviceForm(action, req, res) });
+  }
 
   return list;
 }
 
-module.exports = { routes, WAITLIST_MSG, newUserCode, normalizeUserCode };
+module.exports = { routes, newUserCode, normalizeUserCode, defaultDeviceName, MAX_DEVICES };

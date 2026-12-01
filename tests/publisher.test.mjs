@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { startDevHub, devLogin, postDeviceForm, openStream, getJson } from './hub-helpers.mjs';
+import { startDevHub, devLogin, postDeviceForm, openStream, getJson, pairDevice } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { startPublisher, join, makeOpenBrowser, revokeSelf, setPrivate, parseRetryAfter, CONNECTOR_VERSION } = require('../lib/publisher.js');
@@ -194,7 +194,7 @@ function fakeHub(script) {
   const fetch = async (url, opts) => {
     seen.push(url); bodies.push(opts && opts.body);
     const j = (status, body) => ({ status, json: async () => body });
-    if (url.endsWith('/api/device/start')) return j(200, { device_code: 'DC', user_code: 'KHMT-BQXP', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 });
+    if (url.endsWith('/api/v1/device/start')) return j(200, { device_code: 'DC', user_code: 'KHMT-BQXP', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 });
     return script(seen.filter((u) => u.endsWith('/token')).length, j);
   };
   return { fetch, seen, bodies };
@@ -206,7 +206,7 @@ test('join stores the token 0600 and prints only the code and link', async () =>
   const h = fakeHub((n, j) => n === 1 ? j(428, { error: 'authorization_pending' }) : n === 2 ? j(429, { error: 'slow_down' }) : j(200, TOKEN_REPLY()));
   const cfg = await join('https://hub.example/', { dir, fetch: h.fetch, log: (l) => logs.push(l), openBrowser: (u) => opened.push(u), sleep: async (ms) => { sleeps.push(ms); } });
   assert.deepEqual(sleeps, [5000, 5000, 10000]);
-  assert.deepEqual(opened, ['https://hub.example/device?code=KHMT-BQXP']);
+  assert.deepEqual(opened, ['https://hub.example/device']);
   const out = logs.join('\n');
   assert.match(out, /KHMT-BQXP/); assert.match(out, /hub\.example\/device/);
   assert.ok(!out.includes('trd_') && !out.includes('SECRETSECRET') && !out.includes('EFEF'));
@@ -265,6 +265,7 @@ test('integration: join + approve + the publisher\'s agents show up on the islan
     const me = await getJson(h.url, '/api/me', login);
     assert.equal(me.devices.length, 1);
     assert.notEqual(me.devices[0].name, os.hostname());
+    assert.match(me.devices[0].name, /^(Mac|Windows|Linux|Other) 1$/);
 
     stream = await openStream(h.url, login.cookie, { watch: cfg.islandId });
     assert.equal(stream.status, 200);
@@ -297,13 +298,13 @@ test('join refuses a verification_uri on another origin', async () => {
   const opened = [];
   const h = fakeHub((n, j) => j(200, TOKEN_REPLY()));
   await join('https://hub.example', { dir: path.join(tmp(), 'c'), fetch: h.fetch, log() {}, openBrowser: (u) => opened.push(u), sleep: async () => {} });
-  assert.deepEqual(opened, ['https://hub.example/device?code=KHMT-BQXP']);
+  assert.deepEqual(opened, ['https://hub.example/device']);
 });
 
 test('join never sends the hostname; the device name on the hub is the default', async () => {
   const h = fakeHub((n, j) => j(200, TOKEN_REPLY()));
   await join('https://hub.example', { dir: path.join(tmp(), 'c'), fetch: h.fetch, log() {}, openBrowser() {}, sleep: async () => {}, platform: 'darwin' });
-  const start = JSON.parse(h.bodies[h.seen.findIndex((u) => u.endsWith('/api/device/start'))]);
+  const start = JSON.parse(h.bodies[h.seen.findIndex((u) => u.endsWith('/api/v1/device/start'))]);
   assert.deepEqual(start, { os: 'macos', connector: CONNECTOR_VERSION });
   for (const b of h.bodies) if (b) assert.ok(!b.includes(os.hostname()), 'hostname sent: ' + b);
   const other = fakeHub((n, j) => j(200, TOKEN_REPLY()));
@@ -352,7 +353,7 @@ test('join clamps the hub-provided interval to 1..60 s and expires_in to 1800 s'
     const sleeps = [];
     const fetch = async (url) => {
       const j = (status, body) => ({ status, json: async () => body });
-      if (url.endsWith('/api/device/start')) return j(200, { device_code: 'DC', user_code: 'AAAA-BBBB', verification_uri: 'https://hub.example/device', ...start });
+      if (url.endsWith('/api/v1/device/start')) return j(200, { device_code: 'DC', user_code: 'AAAA-BBBB', verification_uri: 'https://hub.example/device', ...start });
       return j(428, {});
     };
     await assert.rejects(join('https://hub.example', { dir: path.join(tmp(), 'c'), fetch, log() {}, openBrowser() {}, sleep: async (ms) => { sleeps.push(ms); } }), /expired/);
@@ -374,7 +375,7 @@ test('join strips control characters from hub-provided strings before printing',
   const logs = [];
   const fetch = async (url) => {
     const j = (status, body) => ({ status, json: async () => body });
-    if (url.endsWith('/api/device/start')) return j(200, { device_code: 'DC', user_code: 'AB\x1b[2JCD\x07', verification_uri: 'https://hub.example/\x1b]0;pwn\x07device\x9b', expires_in: 600, interval: 5 });
+    if (url.endsWith('/api/v1/device/start')) return j(200, { device_code: 'DC', user_code: 'AB\x1b[2JCD\x07', verification_uri: 'https://hub.example/\x1b]0;pwn\x07device\x9b', expires_in: 600, interval: 5 });
     return j(200, TOKEN_REPLY({ islandName: 'Isl\x1b[2Jand\x07' }));
   };
   await join('https://hub.example', { dir: path.join(tmp(), 'c'), fetch, log: (l) => logs.push(l), openBrowser() {}, sleep: async () => {} });
@@ -433,8 +434,8 @@ const joinHub = (extra) => {
   const fetch = async (url, opts) => {
     calls.push({ url, opts, fileExists: extra && extra.dir ? readConfig(extra.dir) : null })
     const j = (s, b) => ({ status: s, json: async () => b })
-    if (url.endsWith('/api/device/start')) return j(200, { device_code: 'DC', user_code: 'KHMT-BQXP', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 })
-    if (url.endsWith('/api/device/token')) return j(200, TOKEN_REPLY({ token: 'trd_new', deviceId: 'dn', islandId: 'in' }))
+    if (url.endsWith('/api/v1/device/start')) return j(200, { device_code: 'DC', user_code: 'KHMT-BQXP', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 })
+    if (url.endsWith('/api/v1/device/token')) return j(200, TOKEN_REPLY({ token: 'trd_new', deviceId: 'dn', islandId: 'in' }))
     return { status: 204 }
   }
   return { fetch, calls }
@@ -725,8 +726,8 @@ test('leave during an in-flight token poll: no config is written and the new tok
   const j = (s, b) => ({ status: s, json: async () => b });
   const fetch = async (url, opts) => {
     calls.push({ url, opts });
-    if (url.endsWith('/api/device/start')) return j(200, { device_code: 'DC', user_code: 'AAAA-BBBB', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 });
-    if (url.endsWith('/api/device/token')) { stop = true; return j(200, TOKEN_REPLY({ token: 'trd_fresh' })); }
+    if (url.endsWith('/api/v1/device/start')) return j(200, { device_code: 'DC', user_code: 'AAAA-BBBB', verification_uri: 'https://hub.example/device', expires_in: 600, interval: 5 });
+    if (url.endsWith('/api/v1/device/token')) { stop = true; return j(200, TOKEN_REPLY({ token: 'trd_fresh' })); }
     return { status: 204 };
   };
   await assert.rejects(join('https://hub.example', { dir, fetch, log() {}, openBrowser() {}, sleep: async () => {}, shouldStop: () => stop }), /cancelled/);
@@ -945,4 +946,20 @@ test('a 400 from the v1 hub logs its error message', async () => {
   await r.step();
   assert.ok(r.logs.includes('terrarium: hub rejected the packet (400: agents must be an array)'), r.logs.join('\n'));
   r.pub.stop();
+});
+
+test('integration: setPrivate and revokeSelf against the real hub endpoints', async () => {
+  const h = await startDevHub();
+  try {
+    const login = await devLogin(h.url, 'ann@example.com', 'Ann');
+    const d = await pairDevice(h.url, login);
+    assert.equal(await setPrivate(h.url, d.token, true), 'ok');
+    assert.notEqual(h.hub.db.getIsland(d.islandId).private_at, null);
+    assert.equal(await setPrivate(h.url, d.token, false), 'ok');
+    assert.equal(h.hub.db.getIsland(d.islandId).private_at, null);
+    assert.equal(await setPrivate(h.url, d.viewToken, true), 'gone', 'the view token cannot');
+    assert.equal(await revokeSelf(h.url, d.token), 'ok');
+    assert.equal(await revokeSelf(h.url, d.token), 'gone');
+    assert.equal(await setPrivate(h.url, d.token, true), 'gone');
+  } finally { await h.close(); }
 });

@@ -6,7 +6,8 @@
 // `deps.routeModules` from tests) are concatenated into one router. Handlers may be async; an HttpError's status is
 // the reply's.
 //   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
-//          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts), googleCheck, closers}
+//          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts), googleCheck, closers,
+//          notify(userId, kind, data) (no-op for now)}
 // Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland, onUserGone ->
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
 // (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
@@ -274,6 +275,8 @@ function createHub(config, deps = {}) {
     ids.forEach((id) => ctx.tokens.forgetDevice(id));
   };
   ctx.members = createMembers(ctx);
+  // Owner notices (device_added, …). A no-op until Task 11's notices.js; pairing.js calls it after an approval.
+  ctx.notify = () => {};
   ctx.tokens = createTokenCache({ db, members: ctx.members, now: d.now, workspaceCheck: config.workspaceCheck });
 
   // members.ensure plus live state for a new island. null: the user went away under this request.

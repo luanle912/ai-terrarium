@@ -5,6 +5,7 @@
 //        owner boss@example.com, random HUB_SECRET_KEY. clock = {t, advance(ms)} drives deps.now unless opts.now is given.
 //   devLogin(url, email, name?)  -> {cookie, csrf, islandId}   (cookie = "tr_sess=...", ready for the Cookie header)
 //   getJson(url, path, login?)   -> parsed JSON of a 200 GET (throws otherwise)
+//   postDeviceForm(url, login, {action, ...fields}, headers?) -> Response   POST /device/<action> (form + CSRF)
 //   pairDevice(url, login, name?) -> {token, viewToken, deviceId, islandId, islandName, accountSecret, userCode}
 //   sendAgents(url, token, packet, headers?) -> {status, headers, body}   POST /api/v1/agents
 //   openStream(url, cookie, {watch?, headers?}) -> {status, events, until(pred, ms?), text(), done, close()}
@@ -78,18 +79,19 @@ export async function getJson(url, p, login) {
 export const postJson = (url, p, body, headers = {}) =>
   fetch(url + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
-export const postDeviceForm = (url, login, fields, headers = {}) =>
-  fetch(url + '/device', {
+// POST /device/<fields.action> (lookup | approve | deny) as a signed-in browser form.
+export const postDeviceForm = (url, login, { action, ...fields }, headers = {}) =>
+  fetch(url + '/device/' + action, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: login.cookie, origin: url, ...headers },
     body: new URLSearchParams({ csrf: login.csrf, ...fields }),
   });
 
 export async function pairDevice(url, login, name = 'Laptop') {
-  const start = await (await postJson(url, '/api/device/start', { name })).json();
+  const start = await (await postJson(url, '/api/v1/device/start', { name, os: 'macos', connector: '1.0.0' })).json();
   const ap = await postDeviceForm(url, login, { user_code: start.user_code, action: 'approve' });
   if (ap.status !== 200) throw new Error('approve failed: ' + ap.status);
-  const t = await postJson(url, '/api/device/token', { device_code: start.device_code });
+  const t = await postJson(url, '/api/v1/device/token', { device_code: start.device_code });
   if (t.status !== 200) throw new Error('token failed: ' + t.status);
   return { ...(await t.json()), userCode: start.user_code };
 }

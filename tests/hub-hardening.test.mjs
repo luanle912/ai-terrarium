@@ -146,7 +146,7 @@ test('the general limit is per user when signed in, per ip otherwise', async () 
     // a cookie that is not a valid session is not a user: it still counts against the ip
     assert.equal((await fetch(h.url + '/api/config', { headers: { cookie: 'tr_sess=nope' } })).status, 429);
     // a device token counts against its owner, not the ip
-    const self = await fetch(h.url + '/api/device/revoke-self', { method: 'POST', headers: { authorization: 'Bearer ' + paired.token } });
+    const self = await fetch(h.url + '/api/v1/device/revoke', { method: 'POST', headers: { authorization: 'Bearer ' + paired.token } });
     assert.equal(self.status, 204);
     // each signed-in user behind that ip still has a whole budget of their own
     const usedA = await drain({ cookie: a.cookie });

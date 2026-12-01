@@ -125,37 +125,62 @@ function welcomePage() {
     `<a class="btn ok wide" href="/auth/login">Đăng nhập bằng Google</a></section>`);
 }
 
-// devicePage({csrf, error, device: {name, userCode, requestedAt}, done: 'approved'|'denied'})
-// - no device: the form where the user types the code;
-// - device: confirmation with name, time requested, code and the two buttons (reached by lookup or ?code=).
-function devicePage({ csrf, error, device, done } = {}) {
+// Text of the pairing pages, kept together (English for now; Task 15 moves it into strings.js, 7 languages).
+const DEVICE_TEXT = {
+  formTitle: 'Pair a machine', formHint: 'Type the code shown on your machine.', codeLabel: 'Pairing code', next: 'Continue',
+  confirmTitle: 'Let this machine in?', confirmDoc: 'Approve machine',
+  nameLabel: 'Machine', osLabel: 'System', connectorLabel: 'Connector', fromLabel: 'Asked from', codeShown: 'Code on your machine',
+  ago: (n) => (n === 1 ? 'Asked 1 minute ago' : `Asked ${n} minutes ago`), unknown: 'unknown',
+  warn: 'Only approve if you just ran "join" (or pressed "Join the world") on your own machine.',
+  approve: 'Approve', deny: 'Deny',
+  approvedTitle: 'Approved', approved: 'will connect in a few seconds.', approvedNext: 'Opening your page…', toMe: 'Go to my page',
+  deniedTitle: 'Denied', denied: 'That machine will not be connected.', toWorld: 'Back to the world',
+  wrongCode: 'That code is wrong or has expired.',
+  locked: 'Too many wrong codes. Code entry is blocked for an hour.',
+  waitlist: 'You are on the waitlist: once a place opens, your island is made and you can pair machines.',
+  limitTitle: 'Machine limit reached', limit: (n) => `Your island already has ${n} machines. Revoke one on your page first.`,
+};
+
+// devicePage({csrf, error, device, done, limit})
+//   device = {name, os (label), connectorVer, from (country or IP), ageMin, userCode}
+// - nothing: the form where the user types the code (never prefilled);
+// - device: the approval page (name, system, connector, origin, age, the two buttons);
+// - done 'approved' | 'denied': the result; limit (a number): the island is full, with a link to /me.
+function devicePage({ csrf, error, device, done, limit } = {}) {
+  const T = DEVICE_TEXT;
   const err = error ? `<p class="notice bad" role="alert">${escapeHtml(error)}</p>` : '';
   if (done === 'approved') {
-    const who = device ? `<strong>${escapeHtml(device.name)}</strong>` : 'Máy đó';
-    return layout('Đã cho phép', `<section class="card hero">${ICON.check()}<h1>Đã cho phép</h1>` +
-      `<p>${who} sẽ tự kết nối trong vài giây.</p><p class="muted small">Đang mở thế giới…</p>` +
-      `<a class="btn ok wide" href="/">Xem thế giới ngay</a></section>`, { head: '<meta http-equiv="refresh" content="3;url=/">' });
+    return layout(T.approvedTitle, `<section class="card hero">${ICON.check()}<h1>${escapeHtml(T.approvedTitle)}</h1>` +
+      `<p><strong>${escapeHtml(device ? device.name : '')}</strong> ${escapeHtml(T.approved)}</p>` +
+      `<p class="muted small">${escapeHtml(T.approvedNext)}</p>` +
+      `<a class="btn ok wide" href="/me">${escapeHtml(T.toMe)}</a></section>`, { head: '<meta http-equiv="refresh" content="3;url=/me">' });
   }
   if (done) {
-    return layout('Đã từ chối', `<section class="card hero">${ICON.cross()}<h1>Đã từ chối</h1>` +
-      `<p class="muted">Máy đó sẽ không được kết nối.</p><a class="btn ghost wide" href="/">Về thế giới</a></section>`);
+    return layout(T.deniedTitle, `<section class="card hero">${ICON.cross()}<h1>${escapeHtml(T.deniedTitle)}</h1>` +
+      `<p class="muted">${escapeHtml(T.denied)}</p><a class="btn ghost wide" href="/">${escapeHtml(T.toWorld)}</a></section>`);
+  }
+  if (limit) {
+    return layout(T.limitTitle, `<section class="card hero">${ICON.lock()}<h1>${escapeHtml(T.limitTitle)}</h1>` +
+      `<p class="muted">${escapeHtml(T.limit(limit))}</p><a class="btn ok wide" href="/me">${escapeHtml(T.toMe)}</a></section>`);
   }
   if (device) {
-    return layout('Cho phép máy mới', `<section class="card"><h1>Cho máy này vào thế giới?</h1>${err}` +
-      `<div class="device">${ICON.computer()}<div><span class="label">Tên máy</span><strong>${escapeHtml(device.name)}</strong>` +
-      `<span class="muted small">Yêu cầu lúc: ${escapeHtml(when(device.requestedAt))}</span></div></div>` +
-      `<div class="field"><span class="label">Mã trên máy của bạn</span><div class="code">${escapeHtml(device.userCode)}</div></div>` +
-      `<p class="notice">Chỉ bấm Cho phép nếu bạn vừa bấm "Tham gia thế giới" (hoặc chạy lệnh join) trên máy của mình</p>` +
-      `<form method="post" action="/device" class="row">${csrfField(csrf)}` +
+    const fact = (label, value) => `<span class="muted small">${escapeHtml(label)}: ${escapeHtml(value || T.unknown)}</span>`;
+    const button = (action, cls, text) => `<form method="post" action="/device/${action}">${csrfField(csrf)}` +
       `<input type="hidden" name="user_code" value="${escapeHtml(device.userCode)}">` +
-      `<button class="btn ok" type="submit" name="action" value="approve">Cho phép</button>` +
-      `<button class="btn ghost" type="submit" name="action" value="deny">Từ chối</button></form></section>`);
+      `<button class="btn ${cls}" type="submit">${escapeHtml(text)}</button></form>`;
+    return layout(T.confirmDoc, `<section class="card"><h1>${escapeHtml(T.confirmTitle)}</h1>${err}` +
+      `<div class="device">${ICON.computer()}<div><span class="label">${escapeHtml(T.nameLabel)}</span>` +
+      `<strong>${escapeHtml(device.name)}</strong>${fact(T.osLabel, device.os)}${fact(T.connectorLabel, device.connectorVer)}` +
+      `${fact(T.fromLabel, device.from)}<span class="muted small">${escapeHtml(T.ago(device.ageMin))}</span></div></div>` +
+      `<div class="field"><span class="label">${escapeHtml(T.codeShown)}</span><div class="code">${escapeHtml(device.userCode)}</div></div>` +
+      `<p class="notice">${escapeHtml(T.warn)}</p>` +
+      `<div class="row">${button('approve', 'ok', T.approve)}${button('deny', 'ghost', T.deny)}</div></section>`);
   }
-  return layout('Ghép máy', `<section class="card"><h1>Ghép máy</h1>${err}` +
-    `<p class="muted">Gõ mã bạn thấy trên máy của mình.</p>` +
-    `<form method="post" action="/device" class="field">${csrfField(csrf)}` +
-    `<input type="text" name="user_code" aria-label="Mã ghép máy" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" maxlength="12" required>` +
-    `<button class="btn ok wide" type="submit" name="action" value="lookup">Tiếp tục</button></form></section>`);
+  return layout(T.formTitle, `<section class="card"><h1>${escapeHtml(T.formTitle)}</h1>${err}` +
+    `<p class="muted">${escapeHtml(T.formHint)}</p>` +
+    `<form method="post" action="/device/lookup" class="field">${csrfField(csrf)}` +
+    `<input type="text" name="user_code" aria-label="${escapeHtml(T.codeLabel)}" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" maxlength="12" required>` +
+    `<button class="btn ok wide" type="submit">${escapeHtml(T.next)}</button></form></section>`);
 }
 
 const SEND_LABEL = { sending: 'Đang gửi', private: 'Riêng tư', offline: 'Ngoại tuyến', revoked: 'Đã thu hồi' };
@@ -241,6 +266,6 @@ function errorPage(status, message) {
 }
 
 module.exports = {
-  escapeHtml, devicePage, mePage, leavePage, leftPage, welcomePage, errorPage, noticePage, ISLAND_COLORS, PAGE_CSP,
+  escapeHtml, devicePage, DEVICE_TEXT, mePage, leavePage, leftPage, welcomePage, errorPage, noticePage, ISLAND_COLORS, PAGE_CSP,
   NEW_DEVICE_MS, isNewDevice,
 };
