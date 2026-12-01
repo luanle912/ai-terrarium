@@ -162,6 +162,28 @@ test('restore deletes a file we created when nobody touched it since', () => {
   assert.equal(fs.existsSync(file + STATE_EXT), false)
 })
 
+test('restore deletes a file we created even after a second apply', () => {
+  const file = path.join(tmp(), 'hooks.json')
+  applyPlan(planJson(file, addOurs))
+  applyPlan(planJson(file, (o) => { o.hooks.Stop[0].hooks[0].command = OURS.replace('/n/', '/m/'); return o }))
+  assert.equal(fs.existsSync(file + BACKUP_EXT), false, 'our own first version is not an original to back up')
+  assert.equal(restore(file, removeOurs), 'restored')
+  assert.equal(fs.existsSync(file), false)
+  assert.equal(fs.existsSync(file + STATE_EXT), false)
+})
+
+test('planJson refuses instead of throwing when mutate throws or gives no object', () => {
+  const file = path.join(tmp(), 'settings.json')
+  fs.writeFileSync(file, '{"hooks": "oops"}')
+  const p = planJson(file, () => { throw new Error('hooks is not an object') })
+  assert.match(p.refuse, /hooks is not an object/)
+  assert.equal(p.changed, false)
+  assert.equal(p.after, null)
+  assert.match(planJson(file, () => [1]).refuse, /object/)
+  assert.throws(() => applyPlan(p), /refused/)
+  assert.equal(read(file), '{"hooks": "oops"}')
+})
+
 test('restore removes only our entries when the user edited the file since', () => {
   const file = path.join(tmp(), 'settings.json')
   fs.writeFileSync(file, '{"model": "x"}')
