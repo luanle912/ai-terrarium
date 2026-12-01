@@ -1,0 +1,85 @@
+'use strict';
+// Island names (spec B3, FR-N1..N4): the comparison key, the format check, banned words and the default-name pool.
+//
+// API:
+//   nameKey(s) -> string        NFKC -> lower case -> NFD minus combining marks -> đ to d -> whitespace runs to one
+//                               space -> trimmed. Two names with the same key are the same name (FR-N3).
+//   checkName(s, {banned}) -> {ok: true, name, key} | {ok: false, reason}
+//                               reason: 'too_short' | 'too_long' | 'bad_chars' | 'banned_word'.
+//                               name = s in NFC, whitespace runs collapsed to one space, trimmed; 3..24 code points;
+//                               letters, digits, single spaces, '-', '.', '_', at least one letter or digit.
+//                               A combining mark is allowed only right after a letter, at most 2 in a row (Thai vowel
+//                               and tone signs, decomposed Vietnamese that NFC cannot compose); this keeps names in
+//                               all 7 hub languages and still refuses "zalgo" stacks.
+//                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
+//                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
+//   loadPool(dir = __dirname) -> {names, banned}
+//                               names: every "<Adjective> <Noun>" of names-adj.txt x names-noun.txt (adjective-major
+//                               order); banned: names-banned.txt, each line put through nameKey and stripped of
+//                               spaces/'-'/'.'/'_'. In all three files a blank line or a line starting with '#' is
+//                               skipped.
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MIN_LEN = 3;
+const MAX_LEN = 24;
+const MAX_MARKS = 2;
+
+function nameKey(s) {
+  return String(s ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// The banned-word comparison form: the key without spaces and the allowed punctuation.
+const squash = (key) => key.replace(/[ ._-]/g, '');
+
+function goodChars(name) {
+  if (!/[\p{L}\p{N}]/u.test(name)) return false;
+  let marks = 0;
+  let prevLetter = false;
+  for (const ch of name) {
+    if (/\p{M}/u.test(ch)) {
+      if (!prevLetter || ++marks > MAX_MARKS) return false;
+      continue;
+    }
+    marks = 0;
+    if (/\p{L}/u.test(ch)) prevLetter = true;
+    else if (/[\p{N} ._-]/u.test(ch)) prevLetter = false;
+    else return false;
+  }
+  return true;
+}
+
+function checkName(s, { banned = [] } = {}) {
+  const name = String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const len = [...name].length;
+  if (len < MIN_LEN) return { ok: false, reason: 'too_short' };
+  if (len > MAX_LEN) return { ok: false, reason: 'too_long' };
+  if (!goodChars(name)) return { ok: false, reason: 'bad_chars' };
+  const key = nameKey(name);
+  const flat = squash(key);
+  for (const word of banned) if (word && flat.includes(word)) return { ok: false, reason: 'banned_word' };
+  return { ok: true, name, key };
+}
+
+function readList(file) {
+  return fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+}
+
+function loadPool(dir = __dirname) {
+  const adjectives = readList(path.join(dir, 'names-adj.txt'));
+  const nouns = readList(path.join(dir, 'names-noun.txt'));
+  const names = [];
+  for (const a of adjectives) for (const n of nouns) names.push(`${a} ${n}`);
+  const banned = readList(path.join(dir, 'names-banned.txt')).map((w) => squash(nameKey(w))).filter(Boolean);
+  return { names, banned };
+}
+
+module.exports = { nameKey, checkName, loadPool, MIN_LEN, MAX_LEN };

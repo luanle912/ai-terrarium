@@ -1,0 +1,164 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { nameKey, checkName, loadPool } = require('../hub/names.js');
+const { openData } = require('../hub/data.js');
+
+const HUB_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hub');
+const fresh = () => openData(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hub-names-')), 'hub.sqlite'));
+let subN = 0;
+function addIsland(db, name) {
+  const u = db.createUser({ googleSub: 'sub-' + ++subN, email: `u${subN}@example.com`,
+    accountSecretEnc: new Uint8Array([1]), now: 1000 });
+  db.raw.prepare(`INSERT INTO islands(id, user_id, name, name_key, color, created_at, last_active_at)
+                  VALUES(?,?,?,?,?,?,?)`).run('i' + subN, u.id, name, nameKey(name), '#88aa66', 1000, 1000);
+}
+
+test('nameKey folds case, accents, đ and spaces', () => {
+  assert.equal(nameKey('  Đảo   Xanh '), 'dao xanh');
+  assert.equal(nameKey('ＡＢＣ'), 'abc');
+  assert.equal(nameKey('Café'), 'cafe'); // decomposed accent
+  assert.equal(nameKey('Ünïcödé\tTest'), 'unicode test');
+  assert.equal(nameKey('Đđ'), 'dd');
+});
+
+test('checkName accepts 3..24 code points and rejects 2 and 25', () => {
+  assert.deepEqual(checkName('Abc'), { ok: true, name: 'Abc', key: 'abc' });
+  assert.equal(checkName('A'.repeat(24)).ok, true);
+  assert.deepEqual(checkName('Ab'), { ok: false, reason: 'too_short' });
+  assert.deepEqual(checkName('A'.repeat(25)), { ok: false, reason: 'too_long' });
+  assert.deepEqual(checkName(''), { ok: false, reason: 'too_short' });
+  assert.deepEqual(checkName('   '), { ok: false, reason: 'too_short' });
+  // trimmed and space-collapsed before counting
+  assert.deepEqual(checkName('  Đảo   Xanh  '), { ok: true, name: 'Đảo Xanh', key: 'dao xanh' });
+  assert.deepEqual(checkName('  Ab  '), { ok: false, reason: 'too_short' });
+  // counted by code point: 24 CJK characters / 24 astral letters are fine
+  assert.equal(checkName('島'.repeat(24)).ok, true);
+  assert.equal(checkName('𝐀'.repeat(24)).ok, true);
+  assert.equal(checkName('𝐀'.repeat(25)).reason, 'too_long');
+  assert.equal(checkName(null).reason, 'too_short');
+});
+
+test('checkName rejects emoji, control characters, a slash, and a name of only dots', () => {
+  for (const bad of ['Isle 🌴', 'Isle\u0007x', 'Isle\u0000x', 'Is\u200ble', 'Isle/Two', 'Isle<b>', '...', '- _ .',
+    'Isle!', 'Zalgo\u0301\u0301\u0301\u0301', '\u0301Isle']) {
+    assert.deepEqual(checkName(bad), { ok: false, reason: 'bad_chars' }, JSON.stringify(bad));
+  }
+  for (const good of ['Isle-2', 'Mr. Fox', 'snake_case', 'Đảo Xanh', 'みどりの島', '초록 섬', 'Isla Ñandú',
+    'เกาะสีเขียว', 'Café Isle']) {
+    assert.equal(checkName(good).ok, true, good);
+  }
+  // decomposed input is stored composed
+  assert.equal(checkName('Café Isle').name, 'Café Isle');
+});
+
+test('checkName finds a banned word inside a name and across spaces', () => {
+  const banned = ['admin', 'ditme'];
+  assert.deepEqual(checkName('Admin Isle', { banned }), { ok: false, reason: 'banned_word' });
+  assert.deepEqual(checkName('Theadministrator', { banned }), { ok: false, reason: 'banned_word' });
+  assert.deepEqual(checkName('A d m i n', { banned }), { ok: false, reason: 'banned_word' });
+  assert.deepEqual(checkName('Ad.min', { banned }), { ok: false, reason: 'banned_word' });
+  assert.deepEqual(checkName('ÁDMÍN', { banned }), { ok: false, reason: 'banned_word' });
+  assert.deepEqual(checkName('Địt mẹ', { banned }), { ok: false, reason: 'banned_word' });
+  assert.equal(checkName('Calm Meadow', { banned }).ok, true);
+  assert.equal(checkName('Admin Isle').ok, true); // no list given
+});
+
+test('every pool name passes checkName and has a unique key', () => {
+  const { names, banned } = loadPool(HUB_DIR);
+  assert.equal(names.length, 4096);
+  assert.ok(banned.length > 10);
+  const keys = new Set();
+  for (const n of names) {
+    const r = checkName(n, { banned });
+    assert.equal(r.ok, true, `${n}: ${r.reason}`);
+    assert.equal(r.name, n);
+    assert.ok([...n].length <= 21, n);
+    keys.add(r.key);
+  }
+  assert.equal(keys.size, names.length);
+  for (const b of banned) assert.equal(b, nameKey(b).replace(/[ ._-]/g, ''), `banned entry ${b} is a stripped key`);
+});
+
+test('the word lists hold 64 words each, 4..10 letters, capitalised', () => {
+  for (const file of ['names-adj.txt', 'names-noun.txt']) {
+    const words = fs.readFileSync(path.join(HUB_DIR, file), 'utf8').split('\n').map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+    assert.equal(words.length, 64, file);
+    assert.equal(new Set(words.map((w) => w.toLowerCase())).size, 64, `${file}: duplicates`);
+    for (const w of words) assert.match(w, /^[A-Z][a-z]{3,9}$/, `${file}: ${w}`);
+  }
+  const adj = new Set(fs.readFileSync(path.join(HUB_DIR, 'names-adj.txt'), 'utf8').split('\n'));
+  const noun = fs.readFileSync(path.join(HUB_DIR, 'names-noun.txt'), 'utf8').split('\n');
+  assert.deepEqual(noun.filter((w) => w && !w.startsWith('#') && adj.has(w)), [], 'a word in both lists');
+});
+
+test('loadPool skips blank lines and # comments', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-pool-'));
+  fs.writeFileSync(path.join(dir, 'names-adj.txt'), '# adjectives\nCalm\n\n  Bright  \n');
+  fs.writeFileSync(path.join(dir, 'names-noun.txt'), 'Meadow\r\n# nouns\r\nRiver\r\n');
+  fs.writeFileSync(path.join(dir, 'names-banned.txt'), '# list\nadmin\n\n');
+  assert.deepEqual(loadPool(dir), {
+    names: ['Calm Meadow', 'Calm River', 'Bright Meadow', 'Bright River'], banned: ['admin'] });
+});
+
+test('seedPool skips names already there and poolSize counts them', () => {
+  const db = fresh();
+  assert.equal(db.poolSize(), 0);
+  assert.equal(db.seedPool(['Calm Meadow', 'Bright River']), 2);
+  assert.equal(db.seedPool(['Calm Meadow', 'calm  meadow', 'Quiet Brook']), 1);
+  assert.equal(db.poolSize(), 3);
+  db.close();
+});
+
+test('pickFreeName skips names in use and names on hold, and returns null when none is left', () => {
+  const db = fresh();
+  assert.equal(db.pickFreeName(), null); // empty pool
+  db.seedPool(['Calm Meadow', 'Bright River', 'Quiet Brook']);
+  addIsland(db, 'Calm Meadow');
+  db.holdName(nameKey('Bright River'), 5000, 'h1');
+  for (const r of [0, 0.5, 0.999999]) {
+    assert.deepEqual(db.pickFreeName(() => r), { name: 'Quiet Brook', nameKey: 'quiet brook' });
+  }
+  addIsland(db, 'Quiet Brook');
+  assert.equal(db.pickFreeName(), null);
+  db.close();
+});
+
+test('pickFreeName spreads its picks over the free names', () => {
+  const db = fresh();
+  db.seedPool(['Calm Meadow', 'Bright River', 'Quiet Brook', 'Sunny Cove']);
+  const seen = new Set([0, 0.25, 0.5, 0.75].map((r) => db.pickFreeName(() => r).name));
+  assert.equal(seen.size, 4);
+  db.close();
+});
+
+test('a held name is free again after purgeHolds past its date', () => {
+  const db = fresh();
+  db.seedPool(['Calm Meadow']);
+  const key = nameKey('Calm Meadow');
+  db.holdName(key, 5000, 'owner-hash');
+  assert.equal(db.isHeld(key, 1000), true);
+  assert.equal(db.isHeld(key, 1000, 'someone-else'), true);
+  assert.equal(db.isHeld(key, 1000, 'owner-hash'), false); // the old owner may take it back
+  assert.equal(db.isHeld(key, 5000), false); // past its date even before the purge
+  assert.equal(db.isHeld('other', 1000), false);
+  assert.equal(db.pickFreeName(), null);
+  assert.equal(db.purgeHolds(4999), 0);
+  assert.equal(db.purgeHolds(5000), 1);
+  assert.equal(db.isHeld(key, 1000), false);
+  assert.deepEqual(db.pickFreeName(), { name: 'Calm Meadow', nameKey: key });
+  // a hold with no holder (account deleted) excepts nobody; holding again replaces the date and holder
+  db.holdName(key, 9000, null);
+  assert.equal(db.isHeld(key, 1000, null), true);
+  assert.equal(db.isHeld(key, 1000, 'owner-hash'), true);
+  db.holdName(key, 7000, 'h2');
+  assert.equal(db.isHeld(key, 8000), false);
+  assert.equal(db.isHeld(key, 6000, 'h2'), false);
+  db.close();
+});

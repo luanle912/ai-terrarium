@@ -21,6 +21,12 @@
 //             deleteSessionsForUser(userId) -> number, sessionTokensForUser(userId) -> string[],
 //             deleteAllSessions() -> number, purgeSessions(now) -> number
 //   login:    createLoginState({state, nonce, verifier, consent, now}), takeLoginState(state) -> row | undefined
+//   names:    seedPool(names) -> number added (a name whose key is already there is skipped), poolSize() -> number,
+//             pickFreeName(random = Math.random) -> {name, nameKey} | null (a pool name whose key is in neither
+//             islands nor name_holds, picked uniformly with random() in [0, 1)),
+//             holdName(nameKey, until, holder) (holder: opaque string or null; replaces an earlier hold),
+//             isHeld(nameKey, now, exceptHolder) -> bool (false once until <= now, or when holder === exceptHolder),
+//             purgeHolds(now) -> number
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
 //             purgeAudit(now, {rowMs, ipMs})
 //   close()
@@ -28,6 +34,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { nameKey } = require('./names.js');
 
 const SCHEMA_VERSION = 10;
 
@@ -371,6 +378,39 @@ function openData(dbPath) {
       if (row) run('DELETE FROM login_states WHERE state=?', state);
       return row;
     },
+
+    // names (spec B3). pickFreeName ignores a hold's date: purgeHolds runs first (the reaper) to free old holds.
+    seedPool(names) {
+      return tx(() => {
+        let added = 0;
+        for (const name of names) {
+          added += run('INSERT OR IGNORE INTO name_pool(name_key, name) VALUES(?,?)', nameKey(name), name).changes;
+        }
+        return added;
+      });
+    },
+    poolSize: () => get('SELECT COUNT(*) AS n FROM name_pool').n,
+    pickFreeName(random = Math.random) {
+      const FREE = `FROM name_pool p WHERE NOT EXISTS (SELECT 1 FROM islands i WHERE i.name_key=p.name_key)
+                      AND NOT EXISTS (SELECT 1 FROM name_holds h WHERE h.name_key=p.name_key)`;
+      return tx(() => {
+        const n = get(`SELECT COUNT(*) AS n ${FREE}`).n;
+        if (n === 0) return null;
+        const at = Math.min(n - 1, Math.max(0, Math.floor(random() * n) || 0));
+        const row = get(`SELECT p.name, p.name_key ${FREE} ORDER BY p.name_key LIMIT 1 OFFSET ?`, at);
+        return { name: row.name, nameKey: row.name_key };
+      });
+    },
+    holdName(key, until, holder = null) {
+      run(`INSERT INTO name_holds(name_key, until, holder) VALUES(?,?,?)
+           ON CONFLICT(name_key) DO UPDATE SET until=excluded.until, holder=excluded.holder`, key, until, holder);
+    },
+    isHeld(key, now, exceptHolder = null) {
+      const h = get('SELECT until, holder FROM name_holds WHERE name_key=?', key);
+      if (!h || h.until <= now) return false;
+      return !(exceptHolder != null && h.holder === exceptHolder);
+    },
+    purgeHolds: (now) => run('DELETE FROM name_holds WHERE until <= ?', now).changes,
 
     // audit (append-only; ip cleared after ipMs, rows deleted after rowMs)
     addAudit({ at, actorId = null, action, target = null, ip = null, detail = null }) {

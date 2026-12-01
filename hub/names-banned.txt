@@ -1,0 +1,52 @@
+# Banned words for island names (hub/names.js checkName). Draft for PO review; not exhaustive.
+# Each line is already a key (nameKey, then spaces/-/./_ removed): lower case, no accents, no spaces.
+# A name is refused when its squashed key CONTAINS a line anywhere, so keep entries long enough not to hit
+# ordinary words (no "ass", "cock", "dit", "lon": they are inside grass, peacock, credit, melon).
+# A line starting with '#' is a comment.
+#
+# Impersonation of the hub and its staff
+admin
+administrator
+moderator
+official
+staff
+support
+helpdesk
+sysadmin
+terrarium
+anthropic
+claude
+#
+# English profanity, slurs and hate
+fuck
+shit
+cunt
+bitch
+whore
+slut
+nigger
+nigga
+faggot
+retard
+rapist
+pedophile
+porn
+pussy
+nazi
+hitler
+kkk
+#
+# Vietnamese profanity (keys: accents removed, đ -> d)
+ditme
+ditmemay
+dume
+duma
+dmm
+dcm
+dkm
+vcl
+vkl
+concac
+cailon
+occho
+dumamay
