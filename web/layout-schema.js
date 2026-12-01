@@ -35,8 +35,10 @@
 //   items    [{ id, d, ... }]  id unique (also against paths), never reused; d a catalogue definition's id; where it
 //            stands, one of:
 //              x, y      the anchor cell (whole cells, may be negative)
-//              at, u     a wall-mounted piece: the edge it hangs on ('x,y,n' | 'x,y,w') and its place along it (0..1);
-//                        u only with at, and an item on an edge stands on nothing else (no x, y, no on)
+//              at, u     a wall-mounted piece: the edge it hangs on ('x,y,n' | 'x,y,w') and its place along it (0..1;
+//                        a door's from -0.5: the default's EXIT, its leaf on its opening's start corner, where people
+//                        step out, GĐ5 R8); u only with at, and an item on an edge stands on nothing else (no x, y, no
+//                        on)
 //              on        the ids of the items it stands on (a counter-top piece). The default's keep x, y and
 //                        nudge too, and LayoutBuild places them at x, y (+ nudge), today's exact places; the editor
 //                        (web/layout-ops.js) moves them with their host, keeping their place on it. A piece the editor
@@ -186,7 +188,8 @@ function item(c, e, p) {
     c.want(!('on' in e), p + '.on', 'an item on an edge stands on no other item');
   } else c.want(!('u' in e), p + '.u', 'is a place along an edge, but the item has no at');
   if (!hasX && !hasY && !('at' in e) && !('on' in e)) c.err(p, 'stands nowhere: no x, y, at or on');
-  c.opt(e, 'u', v => isNum(v) && v >= 0 && v < 1, p, 'is not in 0..1');
+  const u0 = isStr(e.d) && e.d.startsWith('door.') ? -0.5 : 0;
+  c.opt(e, 'u', v => isNum(v) && v >= u0 && v < 1, p, `is not in ${u0}..1`);
   c.opt(e, 'f', v => v === 0 || v === 1, p, 'is not 0 or 1');
   c.opt(e, 'c', v => Array.isArray(v) && v.length <= 4 && v.every(n => isInt(n) && n >= 0), p, 'is not colour indices');
   c.opt(e, 's', pair(cellIn), p, `is not a cell [x, y] within ±${CELL}`);

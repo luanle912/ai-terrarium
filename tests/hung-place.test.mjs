@@ -220,7 +220,12 @@ test('(2) the usage board: its mount and span its art\'s (z 2..50, from 2 px bef
     JSON.stringify(over))
 })
 
-test('(2) the EXIT door: its leaf and mat on its opening\'s middle, the default\'s and one moved in Build', () => {
+// Fix round 2 (the PO: the default's EXIT keeps its old look): the default's EXIT is laid out with u -0.5, its span the
+// half edges either side of its opening's start corner, where its leaf has always stood and people step out; one
+// moved in Build lands with no u, its leaf on its opening's middle. Either way its leaf and mat stand on its span's
+// middle.
+test('(2) the EXIT door: its leaf and mat on its span\'s middle, the default\'s where it always was, one moved in' +
+  ' Build on its opening', () => {
   const S2 = S, { ShellPaint: SP } = { ShellPaint }
   const leafAt = (doc, id) => {
     const built = LayoutBuild.build(doc, { own: true })
@@ -235,7 +240,12 @@ test('(2) the EXIT door: its leaf and mat on its opening\'s middle, the default\
       : (mat[1] + mat[3]) / 2 - +y }
   }
   const D = LayoutDefault.make()
-  assert.deepEqual(leafAt(D, 'exit'), { leaf: 0.5, mat: 0.5 }, 'the default\'s')
+  assert.equal(D.items.find(it => it.id === 'exit').u, -0.5)
+  assert.deepEqual(leafAt(D, 'exit'), { leaf: 0, mat: 0 }, 'the default\'s: on its opening\'s start corner, as ever')
+  assert.deepEqual(spanOf(Catalog.get('door.exit'), -0.5), [-0.5, 0.5], 'its span round it')
+  // the way people leave and arrive by: the edge's start corner, 0.9 of a tile outside, the same cell (0, 7)
+  const B = LayoutBuild.build(D, {})
+  assert.deepEqual([B.legacy.DOOR.tile, B.legacy.DOOR.pt], [[0, 7], [-0.9, 7]])
   const moved = LayoutOps.moveMount(D, 'exit', '0,5,w')
   assert.deepEqual(leafAt(moved, 'exit'), { leaf: 0.5, mat: 0.5 }, 'moved in Build')
   // its ghost (painted at its origin): the opening's middle too
@@ -252,13 +262,21 @@ test('(2) a document saved with the old default\'s clock and books takes their n
   const old = { ...D, items: [...D.items.map(it => (it.id === 'clock' ? { ...it, u: 0.8 } : it.id === 'books' ?
     { ...it, u: 0.6 } : it)), { id: 'c2', d: 'clock', at: '0,12,w' }, { id: 'i7', d: 'clock', at: '0,12,w', u: 0.8 },
   { id: 'b2', d: 'wall.books', at: '0,9,w', u: 0.6 }] }
+  // (the old default's EXIT: no u; fix round 2)
+  old.items = old.items.map(it => (it.id === 'exit' ? { id: it.id, d: it.d, at: it.at } : it))
   const up = LayoutMigrate.up(old)
   assert.ok(up.doc)
   const u = id => up.doc.items.find(it => it.id === id).u
-  assert.deepEqual([u('clock'), u('books'), u('c2'), u('i7'), u('b2')], [0.3, 0.2875, undefined, 0.8, 0.6])
+  assert.deepEqual([u('clock'), u('books'), u('c2'), u('i7'), u('b2'), u('exit')],
+    [0.3, 0.2875, undefined, 0.8, 0.6, -0.5])
   assert.equal(up.doc.items.filter(it => it.d === 'wall.books').length, 2, 'no third row of books')
   assert.equal(LayoutMigrate.up(D).doc, D, 'today\'s default untouched')
   assert.equal(LayoutMigrate.up(up.doc).doc, up.doc, 'runs once')
+  // the schema takes a door's u from -0.5 (the default's EXIT), any other piece's from 0
+  const { LayoutSchema } = loadWeb('layout-schema')
+  assert.ok(LayoutSchema.clean(D).ok, 'the default, its EXIT at u -0.5')
+  const bad = { ...D, items: D.items.map(it => (it.id === 'clock' ? { ...it, u: -0.5 } : it)) }
+  assert.equal(LayoutSchema.clean(bad).ok, false, 'a clock at u -0.5')
 })
 
 test('(3) the wall decor hangs on back walls only: refused on a left wall, a saved one there only warned', () => {

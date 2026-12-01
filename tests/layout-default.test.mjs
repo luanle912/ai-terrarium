@@ -122,7 +122,8 @@ test('the office: 16 desks, the pantry with nudges and what stands on what, the 
     [['1,0,n', 0.6], ['4,0,n', 0.8], ['11,0,n', 0.6], ['14,0,n', 0.8]],
   )
   // the one record of the way out: on the opening's edge, today's DOOR tile, the leaf's middle at the edge's start
-  assert.deepEqual(byId(D, 'exit'), { id: 'exit', d: 'door.exit', at: `0,${S.DOOR.tile[1]},w` })
+  // (u -0.5: its span the half edges either side of the edge's start, where its leaf stands: GĐ5 R8 fix round 2)
+  assert.deepEqual(byId(D, 'exit'), { id: 'exit', d: 'door.exit', at: `0,${S.DOOR.tile[1]},w`, u: -0.5 })
   // (its face at today's 12.8: u 0.3, the clock's art drawn half an edge past u, the middle of its span: GĐ5 R8)
   assert.deepEqual([byId(D, 'clock').at, byId(D, 'clock').u], ['0,12,w', 0.3])
   assert.equal(byId(D, 'board').at, '0,0,w')

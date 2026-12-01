@@ -226,8 +226,11 @@ test('moveMount: the EXIT door 0,7,w -> 0,10,w and back, the walls and items as 
   assert.deepEqual(LayoutSchema.clean(there).ok, true)
   const back = edit(freeze(there), x => O.moveMount(x, 'exit', '0,7,w'))
   assert.deepEqual(back.walls, d.walls)
-  assert.deepEqual(back.items, d.items)
-  assert.equal(O.moveMount(d, 'exit', '0,7,w'), d, 'onto its own edge: the same document')
+  // (moved, it has no u: back on its edge its leaf stands on its opening's middle, not the default's -0.5, GĐ5 R8)
+  const { u, ...exit } = get(d, 'exit')
+  assert.equal(u, -0.5)
+  assert.deepEqual(back.items, d.items.map(it => (it.id === 'exit' ? exit : it)))
+  assert.equal(O.moveMount(back, 'exit', '0,7,w'), back, 'onto its own edge with no u: the same document')
   // a hung piece: moved, u back to 0
   const c = edit(d, x => O.moveMount(x, 'clock', '0,11,w'))
   assert.deepEqual(get(c, 'clock'), { id: 'clock', d: 'clock', at: '0,11,w' })

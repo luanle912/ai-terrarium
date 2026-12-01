@@ -10,7 +10,7 @@
 // saved before LayoutSchema.PROJECT_MAX (GĐ3) is cut to it, so the document still cleans (longProjects). A path's
 // tile or a flower off the land (before surface.land) is dropped (LayoutLand.clean); a small or large island saved
 // before it shrank (GĐ4a Task 12) fits its land again (LayoutShrink.fix). The default's clock and books where it had
-// them before GĐ5 R8 take the u it lays them out with now (hungSince).
+// them, and its EXIT door, before GĐ5 R8 take the u it lays them out with now (hungSince).
 import { LayoutSchema } from './layout-schema.js';
 import { LayoutRuns } from './layout-runs.js';
 import { LayoutLand } from './layout-land.js';
@@ -100,9 +100,13 @@ function gainedSinceTask6(doc) {
 // where they did. A document saved with the default's own (its id, on that edge, at that u: a piece put up in the
 // builder has another id and no u) takes the new u, so it draws as it did too; once moved, it no longer matches (runs
 // once). A user's own piece on that edge, whatever its u, is never touched (review M2).
+// The default's EXIT door likewise (GĐ5 R8 fix round 2, the PO: its old look): saved with no u, its leaf on its
+// opening's start corner; now u -0.5, its span [-0.5, 0.5) where that leaf is (a door the builder put there has another
+// id, or was moved there and back: then it is the default's own, at the default's place).
 const HUNG_U = [
   ['clock', 'clock', '0,12,w', 0.8, 0.3],
   ['books', 'wall.books', '0,9,w', 0.6, 0.2875],
+  ['exit', 'door.exit', '0,7,w', undefined, -0.5],
 ];
 function hungSince(doc) {
   const items = doc.items;

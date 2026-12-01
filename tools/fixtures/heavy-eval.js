@@ -154,7 +154,7 @@
       {"id":"window.1","d":"wall.window","at":"4,0,n","u":0.8},
       {"id":"window.2","d":"wall.window","at":"11,0,n","u":0.6},
       {"id":"window.3","d":"wall.window","at":"14,0,n","u":0.8},
-      {"id":"exit","d":"door.exit","at":"0,7,w"},
+      {"id":"exit","d":"door.exit","at":"0,7,w","u":-0.5},
       {"id":"board","d":"usage-board","at":"0,0,w"},
       {"id":"ledges","d":"wall.ledges","at":"0,1,w","u":0.3},
       {"id":"books","d":"wall.books","at":"0,9,w","u":0.2875},

@@ -83,14 +83,13 @@ test("H1 a door the cutaway draws as a sill is lowered: its wreath is left out o
   assert.match(readWeb('office-draw-xmas'), /if \(!\(cut && w\.door\.lowered === true\)\)/)
 })
 
-// (on its leaf, which stands on its opening's middle since GĐ5 R8 fix round 1, the PO: half an edge on from 7.05)
-test('H1 the default island: the EXIT wreath on its leaf', () => {
+test('H1 the default island: the EXIT wreath where it always hung', () => {
   adoptDefault()
   const exit = OI.DOORS.filter(d => d.kind === 'exit')
   assert.equal(exit.length, 1)
-  assert.deepEqual(exit[0].at, [0, 7.55, 24])
+  assert.deepEqual(exit[0].at, [0, 7.05, 24])
   assert.equal(exit[0].lowered, false)
-  assert.deepEqual(X.WREATH_SPOT, [0, 7.55, 24])
+  assert.deepEqual(X.WREATH_SPOT, [0, 7.05, 24])
   assert.equal(OI.DOORS.filter(d => d.kind === 'door').length, 0)
 })
 
