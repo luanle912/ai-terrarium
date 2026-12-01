@@ -2,8 +2,8 @@
 // Live island state, in RAM only (spec A3.1): islands -> devices -> agents. Never written to disk, logs or audit.
 //   createLive({now, onChange}) -> live; onChange gets {type:'row', id} | {type:'island', id} | {type:'gone', id}
 //   load(rows[{id, name, hidden, private, rev}])   at start; those islands are 'waking' for OFFLINE_MS
-//   addIsland({id, name, rev, hidden?, private?}) (flags only for a new one), removeIsland(id), setName(id, name), setHidden(id, bool), setPrivate(id, bool),
-//   setRev(id, rev)
+//   addIsland({id, name, rev, hidden?, private?}) (flags only for a new one), removeIsland(id), setName(id, name),
+//   setHidden(id, bool), setPrivate(id, bool), setRev(id, rev)
 //   publish(islandId, deviceId, packet, {instance}) -> {accepted: true} | {accepted: false, reason: 'stale_seq', seq}
 //     | {accepted: false, reason: 'other_instance'} | {accepted: false, reason: 'no_island'}
 //     packet is already rebuilt by packet.js. One publishing instance holds each device (`instance || 'legacy'`);

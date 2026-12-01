@@ -62,9 +62,10 @@
 //             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing),
 //             purgeNotices(before) -> number (read notices read before `before`)
 //   reports:  addReport({islandId, reporterId, reason, note, day, now}) -> 'ok' | 'dup' (one per island, reporter and
-//             UTC day), hasReport(islandId, reporterId, day) -> bool, reportsBy(reporterId, day) -> number, listReports({open, before, limit}) -> [report +
-//             island_name] newest first, resolveReport(id, adminId, now) -> bool (open ones only),
-//             purgeReports(now, keepMs) -> number (resolved reports older than keepMs)
+//             UTC day), hasReport(islandId, reporterId, day) -> bool, reportsBy(reporterId, day) -> number,
+//             listReports({open, before, limit}) -> [report + island_name] newest first,
+//             resolveReport(id, adminId, now) -> bool (open ones only), purgeReports(now, keepMs) -> number
+//             (resolved reports older than keepMs)
 //   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
 //   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],

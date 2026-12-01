@@ -94,9 +94,10 @@ const sendApiError = (res, status, code, message, headers = {}) =>
 
 // routes: [{method, path: string | RegExp, handler(req, res, rc), head?}]; rc = {url, path, query, match}.
 // HEAD with no route of its own uses the GET route of the same path (Node drops the body), unless that route has
-// head: false (405, Allow: GET). No match -> 404. A handler error with .status maps to that status, anything else is a bare 500
-// (details are never sent to the client or logged). htmlError(status, message, req) -> {body, headers} renders a page
-// for browsers that navigate into an error (Accept: text/html, outside /api/); everyone else keeps plain text.
+// head: false (405, Allow: GET). No match -> 404. A handler error with .status maps to that status, anything else is a
+// bare 500 (details are never sent to the client or logged). htmlError(status, message, req) -> {body, headers}
+// renders a page for browsers that navigate into an error (Accept: text/html, outside /api/); everyone else keeps plain
+// text.
 function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, htmlError = null, onStatus = null } = {}) {
   return function handle(req, res) {
     const t0 = now();

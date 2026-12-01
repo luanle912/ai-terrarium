@@ -6,14 +6,15 @@
 //     domain-restricted hub, owner without a Google refresh token and last sign-in more than 24 h ago:
 //     403 {error: {code: 'login_required', message}} -> limits (device, account, whole hub): 429 + Retry-After ->
 //     body <= 16 KB (413) -> the token again (revoked during the upload: 401) -> packet.cleanPacket
-//     (400 {error: {code: 'invalid', message}}) -> live.publish -> touches (device, island), the island's first packet marks it paired ->
-//     200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the island's agents are
-//     hidden (it may beat faster so they come back soon after private is turned off).
+//     (400 {error: {code: 'invalid', message}}) -> live.publish -> touches (device, island), the island's first
+//     packet marks it paired -> 200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the
+//     island's agents are hidden (it may beat faster so they come back soon after private is turned off).
 //     Optional header X-Terrarium-Instance (16 hex) names the sending process; anything else is 'legacy'.
 //   createTokenCache({db, members, now, workspaceCheck?, ttlMs?, max?, missMax?}) -> ctx.tokens =
-//     {device(hash) -> entry | null, forgetDevice(id), size()}. entry = {row, banned, vendors, loginBy}: the device row of getDeviceByTokenHash (revoked rows
-//     never come back from it), whether its owner is banned, and loginBy (ms; null = never): with workspaceCheck and
-//     no refresh token, the owner's last sign-in (users.checked_at) + NO_REFRESH_TTL_MS. Kept TOKEN_TTL_MS; a sign-in
+//     {device(hash) -> entry | null, forgetDevice(id), size()}. entry = {row, banned, vendors, loginBy}: the device
+//     row of getDeviceByTokenHash (revoked rows never come back from it), whether its owner is banned, and loginBy
+//     (ms; null = never): with workspaceCheck and no refresh token, the owner's last sign-in (users.checked_at) +
+//     NO_REFRESH_TTL_MS. Kept TOKEN_TTL_MS; a sign-in
 //     drops the user's devices from the cache (auth.js), so the 24 h check stays a RAM lookup. A miss is cached too,
 //     in its own map of at most missMax hashes, so made-up tokens never push a real device out; the device map holds
 //     at most `max` hashes (oldest out first). forgetDevice drops a device at once (revoke, island removal, ban).

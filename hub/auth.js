@@ -27,7 +27,8 @@
 // Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
 // fixed 7 d / 24 h sessions stay; a user without a refresh token gets 24 h sessions, and ingest refuses their devices
 // 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id> or /device leaves the return path in the
-// tr_next cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its streams.
+// tr_next cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its
+// streams.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');

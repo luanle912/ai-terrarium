@@ -2,13 +2,13 @@
 // The owner's machine, view-only (spec C6): Bearer trv_… tokens, only under /api/v1/view/*, only for their own island.
 //   routes(ctx) -> [GET /api/v1/view/stream, GET /api/v1/view/layout]   Cookies and trd_ tokens are never read here.
 //     A missing, unknown or revoked trv_ (or a banned owner): 401 + WWW-Authenticate: Bearer.
-//     stream (head: false): an SSE stream of the device's island only: `island` frames and `ping` (streams.js, view-only:
-//       no hello, no world). The owner of a hidden island still gets its real frame. At most 2 per device and a hub-wide
-//       total; a refused one is 429 stream_cap + Retry-After: 30, like the browser stream.
+//     stream (head: false): an SSE stream of the device's island only: `island` frames and `ping` (streams.js,
+//       view-only: no hello, no world). The owner of a hidden island still gets its real frame. At most 2 per device
+//       and a hub-wide total; a refused one is 429 stream_cap + Retry-After: 30, like the browser stream.
 //     layout: {rev: 0, layout: null} in step 6a (the real layout comes in 6b).
 //   ctx.viewAlive(who) -> bool   the per-ping rights check of a view-only stream (server.js hands it to streams): the
-//     device still exists and is not revoked, its owner is not banned, the island still exists. A revoke also closes the
-//     stream at once (onDevicesGone -> streams.endDevice); this check is the backstop.
+//     device still exists and is not revoked, its owner is not banned, the island still exists. A revoke also closes
+//     the stream at once (onDevicesGone -> streams.endDevice); this check is the backstop.
 
 const { sendJson, sendApiError, SECURITY_HEADERS } = require('./http.js');
 const { sha256hex } = require('./auth.js');
