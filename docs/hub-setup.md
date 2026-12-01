@@ -222,7 +222,8 @@ token đã thu hồi quá vài phút trước sự cố. Mất dữ liệu tối
 | Đổi bí mật | Sửa `hub.env` → restart → kiểm đăng nhập → cập nhật bản cất trong trình quản lý mật khẩu |
 | Sự cố | Bật "Under Attack" hoặc chặn ở biên → đọc journal và bảng `audit` → thu hồi token, đổi bí mật nếu nghi lộ → viết lại diễn biến |
 
-Đọc nhật ký bằng CLI `sqlite3`, 200 dòng mới nhất (hoặc ở `/admin`):
+Đọc nhật ký bằng CLI `sqlite3` (`sudo apt install sqlite3`; bước khôi phục cũng dùng nó), 200 dòng mới nhất (hoặc ở
+`/admin`):
 
 ```bash
 sqlite3 /var/lib/terrarium/hub.sqlite \

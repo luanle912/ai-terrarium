@@ -28,7 +28,7 @@ systemd units for one hub on one Ubuntu 24.04 server behind Cloudflare Tunnel (s
 
 ```bash
 sudo useradd --system --home /nonexistent --shell /usr/sbin/nologin terrarium
-sudo apt install zstd age curl            # rclone: the official .deb from rclone.org, pinned
+sudo apt install zstd age curl sqlite3    # rclone: the official .deb from rclone.org, pinned; sqlite3: restore + audit
 sudo install -m 0644 deploy/hub.service deploy/hub-backup.service deploy/hub-backup.timer deploy/hub-backup.path \
   /etc/systemd/system/
 sudo systemctl daemon-reload
