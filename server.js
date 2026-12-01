@@ -338,7 +338,7 @@ function makePublicPreview({ publisher, getSnapshot, salt }) {
 }
 
 async function main() {
-  // Subcommands (status/share/private/leave/join) run before listening; null means "serve as usual".
+  // Subcommands (status/share/private/leave/join, hooks …, doctor) run before listening; null means "serve as usual".
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
   const joinCmd = async (hub, { name }) => {
     try { await pub.join(hub, { name, dir: cfgLib.configDir() }); return 0; }
