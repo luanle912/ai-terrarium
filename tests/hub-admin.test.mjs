@@ -219,6 +219,25 @@ test('admin delete: the owner gets a fresh default island on their next visit an
   } finally { if (list) list.close(); await h.close(); }
 });
 
+test('admin delete on a full hub keeps the place for the owner, not the oldest waiter', async () => {
+  const h = await startDevHub({ env: { HUB_MAX_ISLANDS: '2' } });
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const w = makeUser(h, 'w@example.com');
+    assert.equal(w.islandId, null);
+    assert.equal(h.hub.db.waitPosition(w.user.id), 1);
+    assert.equal((await post(h, boss, `/api/v1/admin/islands/${an.islandId}/delete`)).status, 204);
+    await new Promise((res) => setImmediate(res)); // the prompt grant step has run
+    assert.equal(h.hub.ctx.reaper.runOnce(h.clock.t).granted, 0, 'the hourly run gives nothing away either');
+    const me = await getMe(h, an);
+    assert.ok(me.island && me.island.id !== an.islandId, 'the owner gets a new island on the next visit');
+    assert.equal(me.waitlist, null);
+    assert.equal(h.hub.db.waitPosition(w.user.id), 1, 'the waiter is still waiting');
+    assert.equal(h.hub.db.countIslands(), 2);
+  } finally { await h.close(); }
+});
+
 test('ban: sessions gone, streams closed, devices 401, island hidden, sign-in refused', async () => {
   const h = await startDevHub();
   let st;

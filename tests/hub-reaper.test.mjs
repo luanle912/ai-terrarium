@@ -355,3 +355,43 @@ test('expired sessions are purged and the hourly run goes through deps.setInterv
     for (const m of made) assert.ok(cleared.includes(m.t));
   }
 });
+
+test('a row that throws is skipped: the other devices are revoked and the other owners warned', async () => {
+  const h = await startDevHub(PUBLIC);
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const d1 = await pairDevice(h.url, an, 'One');
+    const d2 = await pairDevice(h.url, an, 'Two');
+    const a = makeUser(h, 'a@example.com');
+    const b = makeUser(h, 'b@example.com');
+    const ctx = h.hub.ctx;
+    const revoke = ctx.members.revokeDevice;
+    const notify = ctx.notify;
+    ctx.members.revokeDevice = (id, ...rest) => {
+      if (id === d1.deviceId) throw new Error('boom');
+      return revoke(id, ...rest);
+    };
+    ctx.notify = (userId, ...rest) => {
+      if (userId === a.user.id) throw new Error('boom');
+      return notify(userId, ...rest);
+    };
+    try {
+      h.clock.advance(8 * DAY); // a and b are due within 7 days (never used)
+      ctx.touch.user(userIdOf(h, an.islandId));
+      let r = run(h);
+      assert.equal(r.warned, 1, 'b is warned although a throws');
+      assert.equal(notices(h, b.user.id, 'removal_soon').length, 1);
+      for (const x of [a, b]) ctx.touch.user(x.user.id);
+      h.clock.advance(53 * DAY);
+      ctx.touch.user(userIdOf(h, an.islandId));
+      for (const x of [a, b]) ctx.touch.user(x.user.id);
+      r = run(h);
+      assert.equal(r.devicesExpired, 1, 'the other device is revoked');
+      assert.equal((await sendAgents(h.url, d2.token, pkt())).status, 401);
+      assert.equal((await sendAgents(h.url, d1.token, pkt())).status, 200, 'the throwing one stays (retried next run)');
+    } finally {
+      ctx.members.revokeDevice = revoke;
+      ctx.notify = notify;
+    }
+  } finally { await h.close(); }
+});

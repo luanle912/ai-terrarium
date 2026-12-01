@@ -33,7 +33,7 @@
 //             deleteDeviceCodesForUser(userId) -> number (codes that user approved), purgeDeviceCodes(now) -> number
 //   waitlist: joinWaitlist(userId, now), waitPosition(userId) -> number (0 = granted) | null, ungrantedWaiters(),
 //             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
-//             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool
+//             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool, grantUser(userId, now)
 //   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
 //             touchUsers([{id, at}]), setEmail(id, email), deleteUser(id) -> bool,
 //             signupsFromIp(ip, sinceMs) -> number, clearSignupIps(before) -> number,
@@ -713,6 +713,11 @@ function openData(dbPath) {
       });
     },
     leaveWaitlist: (userId) => run('DELETE FROM waitlist WHERE user_id=?', userId).changes > 0,
+    // A place set aside for this user (granted now, whatever their place in line): an admin removed their island.
+    grantUser(userId, now) {
+      run(`INSERT INTO waitlist(user_id, joined_at, granted_at) VALUES(?,?,?)
+           ON CONFLICT(user_id) DO UPDATE SET granted_at=excluded.granted_at`, userId, now, now);
+    },
 
     // notices (kind must be one of the schema's CHECK list; a deleted user's notice is silently dropped)
     addNotice(userId, kind, data, now) {

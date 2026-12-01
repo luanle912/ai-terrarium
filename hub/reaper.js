@@ -10,7 +10,8 @@
 //   runOnce(now = deps.now()) -> {removed, warned, granted, devicesExpired, purged: {sessions, deviceCodes, logins,
 //       holds, marks, revoked, auditRows, auditIps, reports, signupIps, notices}}. First writes the RAM touches
 //       (activity used since the last flush counts), then, each step on its own (a failing step is logged and the
-//       next still runs):
+//       next still runs; removals, warnings and revocations are one step per row, so a row that throws is skipped
+//       and never stalls the rest):
 //     1. db.idleIslands (at most BATCH) -> removeAccount(userId, {why: 'idle' | 'unused'}): island and account go,
 //        no 'deleted' mark (a 'banned' mark is separate and stays), the name is held NAME_HOLD_MS for nobody.
 //     2. unread 'removal_soon' notices of islands no longer due within WARN_MS are marked read (a visit or a send
@@ -111,20 +112,22 @@ function createReaper(ctx) {
       if (step('remove', () => removeAccount(isl.userId, { why: isl.why, ip: null }), false)) r.removed++;
     }
 
-    step('warn', () => db.tx(() => {
-      db.retireRemovalNotices({ ...span, warnMs: WARN_MS });
-      for (const isl of db.removalSoon({ ...span, warnMs: WARN_MS, limit: BATCH })) {
-        if (notify(isl.userId, 'removal_soon', { removalAt: isl.removalAt }) != null) r.warned++;
+    // One step per row: a row that throws is logged and skipped, never rolls back or blocks the others.
+    step('retire warnings', () => db.retireRemovalNotices({ ...span, warnMs: WARN_MS }));
+    for (const isl of step('due islands', () => db.removalSoon({ ...span, warnMs: WARN_MS, limit: BATCH }), [])) {
+      if (step('warn', () => notify(isl.userId, 'removal_soon', { removalAt: isl.removalAt }), null) != null) {
+        r.warned++;
       }
-    }));
+    }
 
     r.granted = step('grant', () => grant(now), []).length;
 
-    step('devices', () => db.tx(() => {
-      for (const d of db.staleDevices({ now, idleMs: config.deviceIdleDays * DAY, limit: BATCH })) {
-        if (ctx.members.revokeDevice(d.id, d.islandId, { actorId: null, ip: null })) r.devicesExpired++;
+    const deviceMs = config.deviceIdleDays * DAY;
+    for (const d of step('stale devices', () => db.staleDevices({ now, idleMs: deviceMs, limit: BATCH }), [])) {
+      if (step('revoke', () => ctx.members.revokeDevice(d.id, d.islandId, { actorId: null, ip: null }), false)) {
+        r.devicesExpired++;
       }
-    }));
+    }
 
     r.purged = purge(now);
     return r;

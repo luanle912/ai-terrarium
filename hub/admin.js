@@ -9,8 +9,9 @@
 //                                                    is held NAME_HOLD_MS for nobody (the owner cannot take it back);
 //                                                    the owner's daily renames are untouched; notice island_renamed
 //                                                    {name}
-//   POST /api/v1/admin/islands/:id/delete          -> 204   members.removeIsland (the account stays; ensure gives a
-//                                                    fresh island on the next visit); notice island_deleted
+//   POST /api/v1/admin/islands/:id/delete          -> 204   members.removeIsland keepSlotForOwner (the account stays
+//                                                    and keeps its place: ensure gives a fresh island on the next
+//                                                    visit, even on a full hub); notice island_deleted
 //   GET  /api/v1/admin/users?q=&before=&limit=    -> {items: [{id, email, createdAt, lastSeenAt, island: {id, name,
 //                                                    hidden} | null, waitlist, banned, admin}], next}
 //   POST /api/v1/admin/users/:id/ban {reason}     -> 204   ctx.banUser (sessions, streams, devices, island hidden)
@@ -143,7 +144,8 @@ function routes(ctx) {
     const island = islandOr404(id);
     notAdmin(db.getUserById(island.user_id));
     db.tx(() => {
-      if (!ctx.members.removeIsland(island.id, { why: 'admin', actorId: a.actorId, ip: a.ip })) {
+      const opts = { why: 'admin', actorId: a.actorId, ip: a.ip, keepSlotForOwner: true };
+      if (!ctx.members.removeIsland(island.id, opts)) {
         throw new AdminError(404, 'not_found', 'no such island');
       }
       ctx.notify(island.user_id, 'island_deleted', null);

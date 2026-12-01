@@ -11,9 +11,11 @@
 //       without a grant -> new island; otherwise the end of the waitlist (an expired, untaken grant goes back
 //       to the end). New island: 16-char base32 id from deps.random, a pool name (another one on a clash, at most
 //       5 tries), else "Island " + the id's last 6 characters.
-//   removeIsland(islandId, {why, actorId, ip}) -> boolean   holds the name NAME_HOLD_MS for the owner (subHash),
-//       deletes the island (devices, layouts, drafts, reports go with it) and the owner's approved device codes,
-//       audits 'island_removed'; hooks onIslandGone(id), onDevicesGone(ids of its live devices).
+//   removeIsland(islandId, {why, actorId, ip, keepSlotForOwner}) -> boolean   holds the name NAME_HOLD_MS for the
+//       owner (subHash), deletes the island (devices, layouts, drafts, reports go with it) and the owner's approved
+//       device codes, audits 'island_removed'; hooks onIslandGone(id), onDevicesGone(ids of its live devices).
+//       keepSlotForOwner (the admin delete): in the same tx the owner gets a grant (db.grantUser, GRANT_TTL_MS), so
+//       the freed place is theirs at the next visit and no waiter or new user takes it.
 //   removeAccount(userId, {why: 'self' | 'idle' | 'unused', ip}) -> boolean   removeIsland (the name hold has no
 //       holder: the account is gone), delete the user, 'self' leaves a 'deleted' mark for REJOIN_WAIT_MS; audits
 //       'account_removed' without the email; hook onUserGone. A banned user asking 'self' gets false, nothing goes.
@@ -114,6 +116,7 @@ function createMembers(ctx) {
       if (!island) return false;
       const owner = db.getUserById(island.user_id);
       dropIsland(island, opts, owner ? subHash(owner.google_sub) : null);
+      if (opts.keepSlotForOwner && owner) db.grantUser(owner.id, deps.now());
       return true;
     });
   }

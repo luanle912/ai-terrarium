@@ -488,3 +488,27 @@ test('device codes carry os and connector version', () => {
   assert.equal(db.deleteDeviceCodesForUser(u.id), 1);
   assert.equal(db.deleteDeviceCode('h'), false);
 });
+
+test('removeIsland keepSlotForOwner grants the owner in the same tx; without it the place is free for anyone', () => {
+  const { m, user, db, advance } = setup({ max: 1 });
+  const a = user();
+  const ia = m.ensure(a).island;
+  const w = user();
+  assert.deepEqual(m.ensure(w), { waitlist: { position: 1 } });
+  assert.equal(m.removeIsland(ia.id, { why: 'admin', keepSlotForOwner: true }), true);
+  assert.equal(db.waitPosition(a.id), 0, 'the owner holds a grant');
+  assert.equal(db.activeGrants(T0, GRANT_TTL_MS), 1);
+  assert.ok(m.ensure(a).island, 'the owner takes it back');
+  assert.deepEqual(m.ensure(w), { waitlist: { position: 1 } });
+  // the reserved grant follows the 14-day rule
+  const ib = db.getIslandByUser(a.id);
+  assert.equal(m.removeIsland(ib.id, { why: 'admin', keepSlotForOwner: true }), true);
+  advance(GRANT_TTL_MS + 1);
+  assert.deepEqual(db.expireGrants(T0 + GRANT_TTL_MS + 1, GRANT_TTL_MS), [a.id]);
+  // no option: no grant
+  const two = setup();
+  const c = two.user();
+  const ic = two.m.ensure(c).island;
+  assert.equal(two.m.removeIsland(ic.id, { why: 'admin' }), true);
+  assert.equal(two.db.waitPosition(c.id), null);
+});
