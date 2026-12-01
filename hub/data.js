@@ -14,7 +14,8 @@
 //   islands:  createIsland({id, userId, name, nameKey, color, now}) -> island (throws code 'name_taken' |
 //             'id_taken' | 'has_island'), getIsland(id), getIslandByUser(userId), nameInUse(nameKey) -> bool,
 //             listIslands(), countIslands(),
-//             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
+//             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit' | 'missing',
+//             setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
 //             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
 //             removalSoon({now, idleMs, unusedMs, warnMs, limit}) -> [{id, userId, removalAt}] (not yet warned; due
@@ -527,7 +528,7 @@ function openData(dbPath) {
     renameIsland({ id, name, nameKey: key, day, maxPerDay }) {
       return tx(() => {
         const row = get('SELECT rename_day, rename_count FROM islands WHERE id=?', id);
-        if (!row) return 'taken';
+        if (!row) return 'missing';
         const used = row.rename_day === day ? row.rename_count : 0;
         if (used >= maxPerDay) return 'limit';
         try {

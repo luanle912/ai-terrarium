@@ -381,6 +381,8 @@ test('renameIsland allows 3 a day and reports taken on a key clash', () => {
   assert.equal(db.getIsland(a.id).name_key, 'three name');
   assert.equal(rn('Four Name', day + 1), 'ok'); // a new UTC day
   assert.equal(db.getIsland(a.id).rename_count, 1);
+  assert.equal(db.renameIsland({ id: 'zzzzzzzzzzzzzzzz', name: 'Gone Name', nameKey: 'gone name', day, maxPerDay: 3 }),
+    'missing', 'a missing island is not a name clash');
 });
 
 test('idleIslands returns idle after 60 days and never-used after 14, and nothing younger', () => {

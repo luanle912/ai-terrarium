@@ -174,6 +174,7 @@ function routes(ctx) {
         if (!sameKey && db.isHeld(c.key, now, s.user.subHash)) throw new MeError(409, 'name_held', 'name held');
         const r = db.renameIsland({ id: island.id, name: c.name, nameKey: c.key, day: day(now),
           maxPerDay: RENAMES_PER_DAY });
+        if (r === 'missing') throw new MeError(404, 'not_found', 'no island');
         if (r === 'taken') throw new MeError(409, 'name_taken', 'name taken');
         if (r === 'limit') throw new MeError(429, 'rate_limited', 'too many renames today'); // checked above
         if (!sameKey) db.holdName(island.name_key, now + NAME_HOLD_MS, s.user.subHash);
