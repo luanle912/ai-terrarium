@@ -68,6 +68,10 @@ test('dates follow the language', () => {
   assert.notEqual(formatDate('vi', at), formatDate('en', at));
   assert.match(formatDate('en', at), /2026/);
   assert.match(formatDate('en', at, { time: true }), /UTC$/);
+  // Vietnamese in plain numbers, not "24 thg 12, 2026"
+  assert.equal(formatDate('vi', at), '24/12/2026');
+  assert.match(formatDate('vi', at, { time: true }), /^15:30,? 24\/12\/2026 UTC$/);
+  assert.equal(t('vi', 'admin.resolve'), 'Đánh dấu đã xử lý');
 });
 
 test('the pages answer in the browser language, English by default', async () => {

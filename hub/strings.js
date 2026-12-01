@@ -307,7 +307,7 @@ const vi = {
   'admin.users': 'Người dùng',
   'admin.audit': 'Thao tác gần đây',
   'admin.none': 'Không tìm thấy gì.',
-  'admin.resolve': 'Đã xử lý',
+  'admin.resolve': 'Đánh dấu đã xử lý',
   'admin.hide': 'Ẩn',
   'admin.unhide': 'Hiện lại',
   'admin.rename': 'Đổi sang tên trong kho',
@@ -1185,7 +1185,7 @@ const th = {
   'admin.users': 'ผู้ใช้',
   'admin.audit': 'การกระทำล่าสุด',
   'admin.none': 'ไม่พบข้อมูล',
-  'admin.resolve': 'จัดการแล้ว',
+  'admin.resolve': 'ทำเครื่องหมายว่าจัดการแล้ว',
   'admin.hide': 'ซ่อน',
   'admin.unhide': 'แสดงอีกครั้ง',
   'admin.rename': 'เปลี่ยนชื่อจากคลังชื่อ',
@@ -1273,9 +1273,13 @@ function formatDate(lang, ms, { time = false } = {}) {
   const locale = LOCALES[lang] || LOCALES.en;
   const id = locale + (time ? ':t' : '');
   if (!formats.has(id)) {
-    formats.set(id, new Intl.DateTimeFormat(locale, time
-      ? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC', hour12: false }
-      : { dateStyle: 'long', timeZone: 'UTC' }));
+    // Vietnamese reads plain numbers ("15:30 24/12/2026"); the style presets give "24 thg 12, 2026".
+    const numeric = { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' };
+    formats.set(id, new Intl.DateTimeFormat(locale, lang === 'vi'
+      ? (time ? { ...numeric, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : numeric)
+      : time
+        ? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC', hour12: false }
+        : { dateStyle: 'long', timeZone: 'UTC' }));
   }
   const out = formats.get(id).format(new Date(ms));
   return time ? out + ' UTC' : out;
