@@ -188,6 +188,7 @@ const ME_TEXT = {
   privateTitle: 'Private', privateOn: 'Your island is private: others see it on the list, but not its agents.',
   privateOff: 'Your island is public: signed-in members see its agents.', makePrivate: 'Make private',
   makePublic: 'Make public', hidden: 'An admin has hidden your island from the list.',
+  hiddenReason: (r) => `Reason: ${r}`,
   removal: (t) => `Your island had no activity for a long time and was due for removal on ${t}. This visit keeps it.`,
   waitlist: (n) => `The hub is full. You are number ${n} on the waitlist; your island is made once a place opens.`,
   machines: 'Machines', pairNew: 'Pair a machine', noMachines: 'No machines yet.',
@@ -232,7 +233,7 @@ function meError(e) {
   return E[e.code] || E.invalid;
 }
 
-// mePage({csrf, email, island: {id, name, color, hidden, private, removalAt?} | null, waitlist: {position} | null,
+// mePage({csrf, email, island: {id, name, color, hidden, hiddenReason?, private, removalAt?} | null, waitlist: {position} | null,
 //         devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}], notices: [{id, kind, data, at}],
 //         limits: {renamesLeft, devicesLeft}, colors, error: {code, reason, value?, device?} | null})
 function mePage({ csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
@@ -255,7 +256,8 @@ function mePage({ csrf, email, island, waitlist, devices = [], notices = [], lim
   let isl;
   if (island) {
     const nameValue = error && error.value != null && !error.device ? error.value : island.name;
-    const flags = (island.hidden ? `<p class="notice bad">${t(T.hidden)}</p>` : '') +
+    const flags = (island.hidden ? `<p class="notice bad">${t(T.hidden)}` +
+      (island.hiddenReason ? ` ${t(T.hiddenReason(island.hiddenReason))}` : '') + '</p>' : '') +
       (island.removalAt != null ? `<p class="notice">${t(T.removal(when(island.removalAt)))}</p>` : '');
     isl = `<section class="card"><h2>${t(T.island)}</h2>${flags}` +
       post('/me/island', `<label class="field"><span class="label">${t(T.islandName)}</span>` +
@@ -324,6 +326,72 @@ function noticePage(title, text) {
     `<a class="btn ghost" href="/">AI Terrarium</a></div></section>`);
 }
 
+// Text of the admin page, kept together (English for now; Task 15 moves it into strings.js, 7 languages).
+const ADMIN_TEXT = {
+  title: 'Admin', search: 'Search', searchLabel: 'Island name, email or id', reports: 'Open reports',
+  noReports: 'No open reports.', islands: 'Islands', users: 'People', audit: 'Recent actions', none: 'Nothing found.',
+  resolve: 'Resolve', hide: 'Hide', unhide: 'Show again', rename: 'Rename from pool', delete: 'Delete island',
+  ban: 'Ban', unban: 'Lift ban', reason: 'Reason', visible: 'visible', private: 'private',
+  hiddenFor: (r) => `hidden: ${r}`, devices: (n) => `${n} machine${n === 1 ? '' : 's'}`, waitlist: 'waitlist',
+  noIsland: 'no island', banned: 'banned', admin: 'admin', created: 'created', seen: 'seen', more: 'More',
+  reasons: { name: 'name', sign: 'sign', abuse: 'abuse', other: 'other' },
+  forbiddenTitle: 'Admins only', forbidden: 'This page is for the hub\'s admins.',
+  errors: {
+    invalid: 'That value is not valid (a reason needs 1 to 200 characters).', not_found: 'Not found.',
+    admin_target: 'An admin cannot ban, hide or delete another admin.', not_banned: 'That account is not banned.',
+    no_free_name: 'The name pool has no free name left.',
+  },
+};
+
+const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td{border-top:1px solid var(--border);' +
+  'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
+  '.tbl input.plain{width:9rem}.wrap.admin{max-width:72rem}</style>';
+
+// adminPage({csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}}) — the shapes of
+// admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?}; search is GET /admin?q=.
+function adminPage({ csrf, q = '', islands = [], users = [], reports = [], audit = [], error = null, next = {} } = {}) {
+  const T = ADMIN_TEXT;
+  const t = (s) => escapeHtml(s);
+  const act = (what, id, label, { reason = false, danger = false } = {}) =>
+    `<form method="post" action="/admin/act">${csrfField(csrf)}<input type="hidden" name="do" value="${t(what)}">` +
+    `<input type="hidden" name="id" value="${t(id)}">` +
+    (reason ? `<input class="plain" type="text" name="reason" maxlength="200" required aria-label="${t(T.reason)}" ` +
+      `placeholder="${t(T.reason)}">` : '') +
+    `<button class="btn ${danger ? 'danger' : 'ghost'} sm" type="submit">${t(label)}</button></form>`;
+  const table = (rows) => (rows.length ? `<table class="tbl">${rows.join('')}</table>` : `<p class="muted">${t(T.none)}</p>`);
+  const more = (key) => (next[key] != null
+    ? `<a class="small" href="/admin?q=${encodeURIComponent(q)}&amp;${key}=${encodeURIComponent(next[key])}">${t(T.more)}</a>` : '');
+  const err = error ? `<p class="notice bad" role="alert">${t(T.errors[error.code] || T.errors.invalid)}</p>` : '';
+  const head = `<section class="card"><h1>${t(T.title)}</h1><form method="get" action="/admin" class="row">` +
+    `<input class="plain" type="search" name="q" value="${t(q)}" aria-label="${t(T.searchLabel)}" ` +
+    `placeholder="${t(T.searchLabel)}"><button class="btn ok sm" type="submit">${t(T.search)}</button></form></section>`;
+  const rep = reports.length ? table(reports.map((r) => `<tr><td><a href="/i/${t(r.island.id)}">${t(r.island.name)}</a></td>` +
+    `<td>${t(T.reasons[r.reason] || r.reason)}</td><td>${t(r.note || '')}</td><td class="muted">${t(when(r.createdAt))}</td>` +
+    `<td>${act('resolve', r.id, T.resolve)}</td></tr>`)) : `<p class="muted">${t(T.noReports)}</p>`;
+  const isl = table(islands.map((i) => {
+    const state = i.hidden ? T.hiddenFor(i.hiddenReason || '-') : i.private ? T.private : T.visible;
+    return `<tr><td><strong>${t(i.name)}</strong><br><span class="muted small">${t(i.id)}</span></td>` +
+      `<td>${t(i.owner.email)}<br><span class="muted small">${t(T.devices(i.devices))} · ${t(T.created)} ` +
+      `${t(when(i.createdAt))}</span></td><td>${t(state)}</td><td>` +
+      (i.hidden ? act('unhide', i.id, T.unhide) : act('hide', i.id, T.hide, { reason: true })) +
+      act('rename', i.id, T.rename) + act('delete', i.id, T.delete, { danger: true }) + '</td></tr>';
+  }));
+  const usr = table(users.map((u) => {
+    const where = u.island ? u.island.name : u.waitlist ? T.waitlist : T.noIsland;
+    const flags = [u.admin ? T.admin : '', u.banned ? T.banned : ''].filter(Boolean).join(' · ');
+    return `<tr><td>${t(u.email)}<br><span class="muted small">#${t(u.id)} · ${t(T.seen)} ${t(when(u.lastSeenAt))}` +
+      `</span></td><td>${t(where)}</td><td>${t(flags)}</td><td>` +
+      (u.admin ? '' : u.banned ? act('unban', u.id, T.unban) : act('ban', u.id, T.ban, { reason: true, danger: true })) +
+      '</td></tr>';
+  }));
+  const log = table(audit.map((a) => `<tr><td class="muted">${t(when(a.at))}</td><td>${t(a.actorId ?? '-')}</td>` +
+    `<td>${t(a.action)}</td><td>${t(a.target || '')}</td><td>${t(a.detail || '')}</td><td class="muted">${t(a.ip || '')}</td></tr>`));
+  const card = (title, inner) => `<section class="card"><h2>${t(title)}</h2>${inner}</section>`;
+  return layout(T.title, head + err + card(T.reports, rep) + card(T.islands, isl + more('islands')) +
+    card(T.users, usr + more('users')) + card(T.audit, log), { wide: true, head: ADMIN_CSS })
+    .replace('<main class="wrap wide">', '<main class="wrap wide admin">');
+}
+
 // Friendly page for errors a browser lands on. API callers keep the plain-text body.
 const ERROR_TEXT = {
   'this account is not allowed to sign in': 'Tài khoản này không được phép đăng nhập vào hub.',
@@ -347,5 +415,5 @@ function errorPage(status, message) {
 
 module.exports = {
   escapeHtml, devicePage, DEVICE_TEXT, mePage, deletePage, leftPage, ME_TEXT, welcomePage, errorPage, noticePage,
-  ISLAND_COLORS, PAGE_CSP,
+  adminPage, ADMIN_TEXT, ISLAND_COLORS, PAGE_CSP,
 };

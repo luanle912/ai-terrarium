@@ -17,7 +17,9 @@
 //             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
 //             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
-//             findIslands(q, {after, limit})
+//             findIslands(q, {after, limit}), setIslandName({id, name, nameKey}) -> 'ok' | 'taken' | 'gone' (an
+//             admin rename: the owner's daily count is not touched),
+//             adminIslands({q, before, limit}) -> [island + owner_email, devices] newest id first (id < before)
 //   devices:  createDevice({id, islandId, name, os, connectorVer, tokenHash, viewTokenHash, now}) -> device,
 //             getDeviceByTokenHash(h), getDeviceByViewTokenHash(h), listDevices(islandId), countDevices(islandId)
 //             (these four skip revoked devices), renameDevice(id, islandId, name) -> bool, setVendors(id, csv),
@@ -34,6 +36,7 @@
 //             touchUsers([{id, at}]), setEmail(id, email), deleteUser(id) -> bool,
 //             signupsFromIp(ip, sinceMs) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
+//             adminUsers({q, before, limit}) -> [user + island_id, island_name, island_hidden_at, waiting] by id desc,
 //             markCheckFailed(userId, now) -> {failSince}, setCheckWarned(userId, now),
 //             usersDueForCheck(now, staleMs) -> user[]
 //   marks:    setMark(subHash, kind, {reason, at, until}), getMark(subHash) -> mark | undefined,
@@ -52,6 +55,11 @@
 //   notices:  addNotice(userId, kind, data, now) -> id | null (null: no such user; data is stored as JSON),
 //             listNotices(userId, {limit = 20}) -> unread [{id, kind, data, at}] newest first,
 //             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing)
+//   reports:  addReport({islandId, reporterId, reason, note, day, now}) -> 'ok' | 'dup' (one per island, reporter and
+//             UTC day), reportsBy(reporterId, day) -> number, listReports({open, before, limit}) -> [report +
+//             island_name] newest first, resolveReport(id, adminId, now) -> bool (open ones only),
+//             purgeReports(now, keepMs) -> number (resolved reports older than keepMs)
+//   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
 //   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
 //             purgeAudit(now, {rowMs, ipMs})
@@ -339,6 +347,8 @@ function openData(dbPath) {
     err.code = code;
     return err;
   }
+  const clampLimit = (n) => Math.max(1, Math.min(200, Math.trunc(Number(n)) || 50));
+  const likeOf = (s) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%'; // LIKE wildcards in s match themselves
   const UNUSED_LAYOUT = 'NOT EXISTS (SELECT 1 FROM layouts l WHERE l.island_id=i.id AND l.doc IS NOT NULL)';
 
   const db = {
@@ -373,6 +383,17 @@ function openData(dbPath) {
       const n = Math.max(1, Math.min(200, limit | 0 || 50));
       return all(`SELECT * FROM users WHERE id > ? AND (email LIKE ? ESCAPE '\\' OR id = ?) ORDER BY id LIMIT ?`,
         after, like, id, n);
+    },
+    // Admin list: email contains q (wildcards literal) or id equals q, with or without an island; newest first.
+    adminUsers({ q = '', before = null, limit = 50 } = {}) {
+      const s = String(q ?? '').trim();
+      const id = /^\d+$/.test(s) ? Number(s) : -1;
+      return all(`SELECT u.*, i.id AS island_id, i.name AS island_name, i.hidden_at AS island_hidden_at,
+                         w.user_id IS NOT NULL AS waiting
+                    FROM users u LEFT JOIN islands i ON i.user_id=u.id LEFT JOIN waitlist w ON w.user_id=u.id
+                   WHERE u.id < ? AND (u.email LIKE ? ESCAPE '\\' OR u.id = ?)
+                   ORDER BY u.id DESC LIMIT ?`,
+      before ?? Number.MAX_SAFE_INTEGER, likeOf(s.toLowerCase()), id, clampLimit(limit));
     },
     setRefresh: (userId, enc) => run('UPDATE users SET refresh_enc=? WHERE id=?', enc, userId).changes > 0,
     markChecked: (userId, now) =>
@@ -502,6 +523,14 @@ function openData(dbPath) {
         return 'ok';
       });
     },
+    setIslandName({ id, name, nameKey: key }) {
+      try {
+        return run('UPDATE islands SET name=?, name_key=? WHERE id=?', name, key, id).changes > 0 ? 'ok' : 'gone';
+      } catch (e) {
+        if (islandClash(e).code === 'name_taken') return 'taken';
+        throw e;
+      }
+    },
     setIslandColor: (id, color) => run('UPDATE islands SET color=? WHERE id=?', color, id).changes > 0,
     // at = null shows the island again (and clears the reason).
     setHidden: (id, at, reason = null) =>
@@ -540,6 +569,17 @@ function openData(dbPath) {
       const n = Math.max(1, Math.min(200, limit | 0 || 50));
       return all(`SELECT * FROM islands WHERE id > ? AND (name_key LIKE ? ESCAPE '\\' OR id = ?) ORDER BY id LIMIT ?`,
         after, like, s, n);
+    },
+
+    // Admin list: name key or owner email contains q (wildcards literal), or id equals q; newest id first.
+    adminIslands({ q = '', before = null, limit = 50 } = {}) {
+      const s = String(q ?? '').trim();
+      return all(`SELECT i.*, u.email AS owner_email,
+                         (SELECT COUNT(*) FROM devices d WHERE d.island_id=i.id AND d.revoked_at IS NULL) AS devices
+                    FROM islands i JOIN users u ON u.id=i.user_id
+                   WHERE i.id < ? AND (i.name_key LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\' OR i.id = ?)
+                   ORDER BY i.id DESC LIMIT ?`,
+      before ?? '￿', likeOf(nameKey(s)), likeOf(s.toLowerCase()), s, clampLimit(limit));
     },
 
     // devices (token_hash / view_token_hash = SHA-256 of the tokens). The lookups and lists skip revoked devices;
@@ -668,6 +708,25 @@ function openData(dbPath) {
         return n;
       });
     },
+
+    // reports (spec B2): UNIQUE (island_id, reporter_id, day) makes a repeat on the same day a no-op.
+    addReport({ islandId, reporterId, reason, note = null, day, now }) {
+      return run(`INSERT INTO reports(island_id, reporter_id, reason, note, day, created_at) VALUES(?,?,?,?,?,?)
+                  ON CONFLICT(island_id, reporter_id, day) DO NOTHING`,
+      islandId, reporterId, reason, note, day, now).changes > 0 ? 'ok' : 'dup';
+    },
+    reportsBy: (reporterId, day) =>
+      get('SELECT COUNT(*) AS n FROM reports WHERE reporter_id=? AND day=?', reporterId, day).n,
+    listReports({ open = false, before = null, limit = 50 } = {}) {
+      return all(`SELECT r.*, i.name AS island_name FROM reports r JOIN islands i ON i.id=r.island_id
+                   WHERE r.id < ? AND (? = 0 OR r.resolved_at IS NULL) ORDER BY r.id DESC LIMIT ?`,
+      before ?? Number.MAX_SAFE_INTEGER, open ? 1 : 0, clampLimit(limit));
+    },
+    resolveReport: (id, adminId, now) =>
+      run('UPDATE reports SET resolved_at=?, resolved_by=? WHERE id=? AND resolved_at IS NULL', now, adminId, id)
+        .changes > 0,
+    purgeReports: (now, keepMs) =>
+      run('DELETE FROM reports WHERE resolved_at IS NOT NULL AND resolved_at < ?', now - keepMs).changes,
 
     layoutInfo(islandId) {
       const r = get('SELECT rev, doc IS NOT NULL AS built FROM layouts WHERE island_id=?', islandId);

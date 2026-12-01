@@ -19,7 +19,8 @@
 // Merge: agents of the online devices, first-connected device first, duplicate keys dropped, cut at MAX_AGENTS;
 // a parent left outside the merged set becomes null. Zones: each island maps at most MAX_ROOMS rooms to letters;
 // a new room takes the smallest free letter, else the letter of the unused room seen longest ago, else null.
-// Events fire only when the row or a frame string (frame or ownerFrame) really changed. No timers here: the server calls tick().
+// Events fire only when the row or a frame string (frame or ownerFrame) really changed. No timers here: the server
+// calls tick().
 
 const { viewerState, MAX_AGENTS } = require('./packet.js');
 

@@ -6,7 +6,8 @@
 // `deps.routeModules` from tests) are concatenated into one router. Handlers may be async; an HttpError's status is
 // the reply's.
 //   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
-//          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts), googleCheck, closers,
+//          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts),
+//          unbanUser(googleSub, opts) -> bool, googleCheck, closers,
 //          notices (notices.js), notify(userId, kind, data) = notices.add}
 // Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland, onUserGone ->
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
@@ -226,7 +227,8 @@ function viewerRoutes(ctx) {
 
 const ROUTE_MODULES = [
   require('./auth.js').routes, require('./pairing.js').routes, require('./ingest.js').routes, viewerRoutes,
-  require('./me.js').routes, require('./health.js').routes,
+  require('./me.js').routes, require('./health.js').routes, require('./reports.js').routes,
+  require('./admin.js').routes,
 ];
 
 function createHub(config, deps = {}) {
@@ -307,6 +309,19 @@ function createHub(config, deps = {}) {
       if (token && ctx.helpers.revokeGoogleToken) void ctx.helpers.revokeGoogleToken(token);
     }
     db.setRefresh(userId, null);
+    return true;
+  };
+
+  // Lifts a ban (members.unban) and shows the island again when the ban had hidden it (reason 'banned'); an island an
+  // admin hid for its own reason stays hidden. Used by the admin route and by a Google sign-in after 'google_revoked'.
+  ctx.unbanUser = (googleSub, opts = {}) => {
+    if (!ctx.members.unban(ctx.members.subHash(googleSub), opts)) return false;
+    const u = db.getUserBySub(googleSub);
+    const isl = u && db.getIslandByUser(u.id);
+    if (isl && isl.hidden_reason === 'banned') {
+      db.setHidden(isl.id, null);
+      live.setHidden(isl.id, false);
+    }
     return true;
   };
 

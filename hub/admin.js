@@ -1,0 +1,328 @@
+'use strict';
+// Hub administration (spec C6, FR-M1..M4, US-18). An admin is a signed-in user whose email is in config.ownerEmails
+// (helpers.isOwner), worked out again on every request: removing an email and restarting makes that user a member.
+//   GET  /api/v1/admin/islands?q=&before=&limit=  -> {items: [{id, name, owner: {id, email}, devices, createdAt,
+//                                                    lastActiveAt, hidden, hiddenReason, private}], next}
+//   POST /api/v1/admin/islands/:id/hide {reason}  -> 204   db + live hidden; notice island_hidden {reason}
+//   POST /api/v1/admin/islands/:id/unhide          -> 204   db + live shown; notice island_unhidden
+//   POST /api/v1/admin/islands/:id/rename          -> 200 {id, name}   a free pool name (db.pickFreeName); the old name
+//                                                    is held NAME_HOLD_MS for nobody (the owner cannot take it back);
+//                                                    the owner's daily renames are untouched; notice island_renamed
+//                                                    {name}
+//   POST /api/v1/admin/islands/:id/delete          -> 204   members.removeIsland (the account stays; ensure gives a
+//                                                    fresh island on the next visit); notice island_deleted
+//   GET  /api/v1/admin/users?q=&before=&limit=    -> {items: [{id, email, createdAt, lastSeenAt, island: {id, name,
+//                                                    hidden} | null, waitlist, banned, admin}], next}
+//   POST /api/v1/admin/users/:id/ban {reason}     -> 204   ctx.banUser (sessions, streams, devices, island hidden)
+//   POST /api/v1/admin/users/:id/unban             -> 204   ctx.unbanUser (shows the island a ban had hidden);
+//                                                    not banned -> 404 not_banned
+//   GET  /api/v1/admin/reports?open=1&before=&limit= -> {items: [{id, island: {id, name}, reporterId, reason, note,
+//                                                    createdAt, resolvedAt, resolvedBy}], next}
+//   POST /api/v1/admin/reports/:id/resolve         -> 204; unknown or already resolved -> 404
+//   GET  /api/v1/admin/audit?before=&limit=       -> {items: [{id, at, actorId, action, target, ip, detail}], next}
+//   GET  /admin (page, no script), POST /admin/act {csrf, do: hide|unhide|rename|delete|ban|unban|resolve, id,
+//        reason?} -> 302 /admin; a refused value shows the page again with the message and the API's status.
+// Lists: newest first, `before` (alias `cursor`) = the last id of the previous page, `limit` 1..MAX_LIMIT (default
+// DEFAULT_LIMIT); `next` is the id to pass as `before`, null on the last page.
+// Every route is a browser route (`Authorization` -> 401). Signed out -> 401, not an admin -> 403; writes also need
+// Origin + CSRF (403), checked before the body is read. An admin never bans, hides or deletes an admin's account or
+// island (403 admin_target), their own included. reason: 1..REASON_MAX characters (422 invalid).
+// Every write audits once with actorId, action, target and ip: island_hidden, island_unhidden, island_renamed,
+// island_removed (members), user_banned (members; plus device_revoked per machine), user_unbanned (members),
+// report_resolved.
+
+const { HttpError, send, sendJson } = require('./http.js');
+const { adminPage, noticePage, ADMIN_TEXT, PAGE_CSP } = require('./pages.js');
+const { NAME_HOLD_MS } = require('./members.js');
+
+const MAX_LIMIT = 200;
+const DEFAULT_LIMIT = 50;
+const REASON_MAX = 200;
+const PAGE_ROWS = 50;
+const AUDIT_ROWS = 30;
+const NAME_TRIES = 5;
+const BODY_LIMIT = 16 * 1024;
+const ISLAND_ID_RE = /^[a-z2-7]{16}$/;
+const NUM_ID_RE = /^\d{1,15}$/;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const HTML = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
+
+class AdminError extends HttpError {
+  constructor(status, code, message, headers = {}) {
+    super(status, message, headers);
+    this.code = code;
+  }
+}
+
+function routes(ctx) {
+  const { db, deps, live, helpers } = ctx;
+  const list = [];
+
+  // ---- who may act ----
+  function session(req) {
+    const s = req.headers.authorization ? null : helpers.requireSession(req);
+    if (!s) throw new AdminError(401, 'unauthenticated', 'not signed in');
+    return s;
+  }
+  function admin(s) {
+    if (!helpers.isOwner(s.user)) throw new AdminError(403, 'forbidden', 'admins only');
+    return s;
+  }
+  const csrfOrFail = (req, s, field) => {
+    if (!helpers.requireCsrf(req, s.session, field)) throw new AdminError(403, 'forbidden', 'forbidden');
+  };
+  const notAdmin = (user) => {
+    if (user && helpers.isOwner(user)) throw new AdminError(403, 'admin_target', 'not on an admin');
+  };
+  function cleanReason(r) {
+    const s = typeof r === 'string' ? r.trim() : '';
+    if (!s || [...s].length > REASON_MAX) throw new AdminError(422, 'invalid', `reason: 1 to ${REASON_MAX} characters`);
+    return s;
+  }
+  const islandOr404 = (id) => {
+    const island = ISLAND_ID_RE.test(id) ? db.getIsland(id) : undefined;
+    if (!island) throw new AdminError(404, 'not_found', 'no such island');
+    return island;
+  };
+  const userOr404 = (id) => {
+    const user = NUM_ID_RE.test(String(id)) ? db.getUserById(Number(id)) : undefined;
+    if (!user) throw new AdminError(404, 'not_found', 'no such user');
+    return user;
+  };
+
+  // ---- actions (shared by the API and the page's forms); a = {actorId, ip} ----
+  function hide(a, id, reason) {
+    const why = cleanReason(reason);
+    const island = islandOr404(id);
+    notAdmin(db.getUserById(island.user_id));
+    db.tx(() => {
+      const at = deps.now();
+      db.setHidden(island.id, at, why);
+      db.addAudit({ at, actorId: a.actorId, action: 'island_hidden', target: 'island:' + island.id, ip: a.ip,
+        detail: why });
+      ctx.notify(island.user_id, 'island_hidden', { reason: why });
+    });
+    live.setHidden(island.id, true);
+  }
+
+  function unhide(a, id) {
+    const island = islandOr404(id);
+    if (island.hidden_at == null) return; // already visible: nothing to do, nothing to audit
+    db.tx(() => {
+      const at = deps.now();
+      db.setHidden(island.id, null);
+      db.addAudit({ at, actorId: a.actorId, action: 'island_unhidden', target: 'island:' + island.id, ip: a.ip });
+      ctx.notify(island.user_id, 'island_unhidden', null);
+    });
+    live.setHidden(island.id, false);
+  }
+
+  function rename(a, id) {
+    const island = islandOr404(id);
+    const name = db.tx(() => {
+      for (let i = 0; i < NAME_TRIES; i++) {
+        const pick = db.pickFreeName(deps.random);
+        if (!pick) break;
+        const r = db.setIslandName({ id: island.id, name: pick.name, nameKey: pick.nameKey });
+        if (r === 'gone') throw new AdminError(404, 'not_found', 'no such island');
+        if (r === 'taken') continue;
+        const at = deps.now();
+        if (pick.nameKey !== island.name_key) db.holdName(island.name_key, at + NAME_HOLD_MS, null);
+        db.addAudit({ at, actorId: a.actorId, action: 'island_renamed', target: 'island:' + island.id, ip: a.ip,
+          detail: JSON.stringify({ from: island.name, to: pick.name }) });
+        ctx.notify(island.user_id, 'island_renamed', { name: pick.name });
+        return pick.name;
+      }
+      throw new AdminError(503, 'no_free_name', 'no free pool name');
+    });
+    live.setName(island.id, name);
+    return { id: island.id, name };
+  }
+
+  function remove(a, id) {
+    const island = islandOr404(id);
+    notAdmin(db.getUserById(island.user_id));
+    db.tx(() => {
+      if (!ctx.members.removeIsland(island.id, { why: 'admin', actorId: a.actorId, ip: a.ip })) {
+        throw new AdminError(404, 'not_found', 'no such island');
+      }
+      ctx.notify(island.user_id, 'island_deleted', null);
+    });
+  }
+
+  function ban(a, id, reason) {
+    const why = cleanReason(reason);
+    const user = userOr404(id);
+    notAdmin(user);
+    if (!ctx.banUser(user.id, why, { actorId: a.actorId, ip: a.ip })) {
+      throw new AdminError(404, 'not_found', 'no such user');
+    }
+  }
+
+  function unban(a, id) {
+    const user = userOr404(id);
+    if (!ctx.unbanUser(user.google_sub, { actorId: a.actorId, ip: a.ip })) {
+      throw new AdminError(404, 'not_banned', 'not banned');
+    }
+  }
+
+  function resolve(a, id) {
+    const ok = NUM_ID_RE.test(String(id)) && db.tx(() => {
+      const at = deps.now();
+      if (!db.resolveReport(Number(id), a.actorId, at)) return false;
+      db.addAudit({ at, actorId: a.actorId, action: 'report_resolved', target: 'report:' + Number(id), ip: a.ip });
+      return true;
+    });
+    if (!ok) throw new AdminError(404, 'not_found', 'no such open report');
+  }
+
+  // ---- lists ----
+  const limitOf = (q) => {
+    const n = Math.trunc(Number(q.get('limit')));
+    return Number.isFinite(n) && n > 0 ? Math.min(MAX_LIMIT, n) : DEFAULT_LIMIT;
+  };
+  const beforeOf = (q, re) => {
+    const b = q.get('before') ?? q.get('cursor');
+    return b != null && re.test(b) ? b : null;
+  };
+  const numBefore = (q) => {
+    const b = beforeOf(q, NUM_ID_RE);
+    return b == null ? null : Number(b);
+  };
+  const paged = (items, limit) => ({ items, next: items.length === limit && items.length ? items.at(-1).id : null });
+
+  const islandItem = (i) => ({
+    id: i.id, name: i.name, owner: { id: i.user_id, email: i.owner_email }, devices: i.devices,
+    createdAt: i.created_at, lastActiveAt: i.last_active_at, hidden: i.hidden_at != null,
+    hiddenReason: i.hidden_at != null ? i.hidden_reason ?? null : null, private: i.private_at != null,
+  });
+  const userItem = (u) => ({
+    id: u.id, email: u.email, createdAt: u.created_at, lastSeenAt: u.last_seen_at,
+    island: u.island_id ? { id: u.island_id, name: u.island_name, hidden: u.island_hidden_at != null } : null,
+    waitlist: !!u.waiting, banned: ctx.members.blocked(u.google_sub)?.kind === 'banned', admin: helpers.isOwner(u),
+  });
+  const reportItem = (r) => ({
+    id: r.id, island: { id: r.island_id, name: r.island_name }, reporterId: r.reporter_id, reason: r.reason,
+    note: r.note, createdAt: r.created_at, resolvedAt: r.resolved_at, resolvedBy: r.resolved_by,
+  });
+  const auditItem = (r) => ({
+    id: r.id, at: r.at, actorId: r.actor_id, action: r.action, target: r.target, ip: r.ip, detail: r.detail,
+  });
+
+  const lists = {
+    islands: (q, limit) => db.adminIslands({ q: q.get('q') || '', before: beforeOf(q, ISLAND_ID_RE), limit })
+      .map(islandItem),
+    users: (q, limit) => db.adminUsers({ q: q.get('q') || '', before: numBefore(q), limit }).map(userItem),
+    reports: (q, limit) => db.listReports({ open: q.get('open') === '1', before: numBefore(q), limit })
+      .map(reportItem),
+    audit: (q, limit) => db.listAudit({ before: numBefore(q), limit }).map(auditItem),
+  };
+
+  // ---- JSON API ----
+  const apiRoute = (fn) => async (req, res, rc) => {
+    try { await fn(req, res, rc); } catch (e) {
+      if (!(e instanceof AdminError)) throw e;
+      sendJson(res, e.status, { error: { code: e.code, message: e.message } }, e.headers);
+    }
+  };
+  async function jsonBody(req) {
+    const raw = (await helpers.readBody(req, BODY_LIMIT)).toString('utf8');
+    try {
+      const o = JSON.parse(raw || '{}');
+      if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('shape');
+      return o;
+    } catch { throw new AdminError(400, 'invalid', 'bad json'); }
+  }
+  const actor = (req, s) => ({ actorId: s.user.id, ip: helpers.clientIp(req) });
+
+  for (const what of Object.keys(lists)) {
+    list.push({
+      method: 'GET', path: '/api/v1/admin/' + what,
+      handler: apiRoute((req, res, rc) => {
+        admin(session(req));
+        const limit = limitOf(rc.query);
+        sendJson(res, 200, paged(lists[what](rc.query, limit), limit));
+      }),
+    });
+  }
+
+  const write = (path, fn) => list.push({
+    method: 'POST', path,
+    handler: apiRoute(async (req, res, rc) => {
+      const s = session(req);
+      csrfOrFail(req, s, '');
+      admin(s);
+      const body = await jsonBody(req);
+      const out = fn(actor(req, s), rc.match[1], body);
+      if (out === undefined) send(res, 204, '', NO_STORE);
+      else sendJson(res, 200, out);
+    }),
+  });
+  const ISL = '^\\/api\\/v1\\/admin\\/islands\\/([^/]{1,64})\\/';
+  const USR = '^\\/api\\/v1\\/admin\\/users\\/([^/]{1,32})\\/';
+  write(new RegExp(ISL + 'hide$'), (a, id, b) => hide(a, id, b.reason));
+  write(new RegExp(ISL + 'unhide$'), (a, id) => unhide(a, id));
+  write(new RegExp(ISL + 'rename$'), (a, id) => rename(a, id));
+  write(new RegExp(ISL + 'delete$'), (a, id) => remove(a, id));
+  write(new RegExp(USR + 'ban$'), (a, id, b) => ban(a, id, b.reason));
+  write(new RegExp(USR + 'unban$'), (a, id) => unban(a, id));
+  write(/^\/api\/v1\/admin\/reports\/([^/]{1,32})\/resolve$/, (a, id) => resolve(a, id));
+
+  // ---- page and forms ----
+  const html = (res, status, body) => send(res, status, body, HTML);
+  function renderPage(res, s, q, status = 200, error = null) {
+    const search = q.get('q') || '';
+    const iq = new URLSearchParams({ q: search, before: q.get('islands') || '' });
+    const uq = new URLSearchParams({ q: search, before: q.get('users') || '' });
+    const islands = lists.islands(iq, PAGE_ROWS);
+    const users = lists.users(uq, PAGE_ROWS);
+    html(res, status, adminPage({
+      csrf: s.session.csrf, q: search, islands, users, error,
+      reports: lists.reports(new URLSearchParams({ open: '1' }), PAGE_ROWS),
+      audit: lists.audit(new URLSearchParams(), AUDIT_ROWS),
+      next: { islands: paged(islands, PAGE_ROWS).next, users: paged(users, PAGE_ROWS).next },
+    }));
+  }
+
+  list.push({
+    method: 'GET', path: '/admin',
+    handler(req, res, rc) {
+      const s = req.headers.authorization ? null : helpers.requireSession(req);
+      if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
+      if (!helpers.isOwner(s.user)) return html(res, 403, noticePage(ADMIN_TEXT.forbiddenTitle, ADMIN_TEXT.forbidden));
+      renderPage(res, s, rc.query);
+    },
+  });
+
+  const FORM_ACTIONS = {
+    hide: (a, f) => hide(a, f.get('id') || '', f.get('reason') ?? ''),
+    unhide: (a, f) => unhide(a, f.get('id') || ''),
+    rename: (a, f) => { rename(a, f.get('id') || ''); },
+    delete: (a, f) => remove(a, f.get('id') || ''),
+    ban: (a, f) => ban(a, f.get('id') || '', f.get('reason') ?? ''),
+    unban: (a, f) => unban(a, f.get('id') || ''),
+    resolve: (a, f) => resolve(a, f.get('id') || ''),
+  };
+  list.push({
+    method: 'POST', path: '/admin/act',
+    async handler(req, res) {
+      const s = session(req);
+      const f = new URLSearchParams((await helpers.readBody(req, BODY_LIMIT)).toString('utf8'));
+      csrfOrFail(req, s, f.get('csrf') || '');
+      admin(s);
+      const fn = Object.hasOwn(FORM_ACTIONS, f.get('do')) ? FORM_ACTIONS[f.get('do')] : null;
+      try {
+        if (!fn) throw new AdminError(422, 'invalid', 'unknown action');
+        fn(actor(req, s), f);
+      } catch (e) {
+        if (!(e instanceof AdminError) || e.status === 401 || (e.status === 403 && e.code === 'forbidden')) throw e;
+        return renderPage(res, s, new URLSearchParams(), e.status, { code: e.code });
+      }
+      send(res, 302, '', { Location: '/admin', ...NO_STORE });
+    },
+  });
+
+  return list;
+}
+
+module.exports = { routes, MAX_LIMIT, DEFAULT_LIMIT, REASON_MAX };

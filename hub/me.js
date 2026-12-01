@@ -2,7 +2,7 @@
 // "My account" on the hub (spec C3, B3; FR-A8, FR-N2..N6, FR-M4): the JSON API, the server-rendered /me page (no
 // script; forms with a `csrf` field) and the owner's island removal. The API and the forms share one set of actions.
 //   GET   /api/v1/me                      runs ctx.ensure -> {csrf, role, island: {id, name, color, rev, hidden,
-//                                         private, removalAt?} | null, waitlist: {position} | null, devices: [{id,
+//                                         hiddenReason, private, removalAt?} | null, waitlist: {position} | null, devices: [{id,
 //                                         name, os, connectorVer, createdAt, lastUsedAt}], notices: [{id, kind, data,
 //                                         at}], limits: {renamesLeft, devicesLeft}}. Never another user's data, never
 //                                         an email.
@@ -111,7 +111,8 @@ function routes(ctx) {
   function islandView(island, user, now) {
     return {
       id: island.id, name: island.name, color: island.color, rev: db.layoutInfo(island.id).rev,
-      hidden: island.hidden_at != null, private: island.private_at != null, removalAt: removalAt(island, user, now),
+      hidden: island.hidden_at != null, hiddenReason: island.hidden_at != null ? island.hidden_reason ?? null : null,
+      private: island.private_at != null, removalAt: removalAt(island, user, now),
     };
   }
   // Everything /api/v1/me and /me show. null: the user went away under this request.

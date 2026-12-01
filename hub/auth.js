@@ -240,13 +240,7 @@ function routes(ctx) {
         if (who.refreshToken) void revokeToken(who.refreshToken); // not awaited, never rejects
         return pageReply(res, 403, AUTH_TEXT.bannedTitle, AUTH_TEXT.banned);
       }
-      ctx.members.unban(ctx.members.subHash(who.sub), { ip });
-      const u = db.getUserBySub(who.sub);
-      const isl = u && db.getIslandByUser(u.id);
-      if (isl && isl.hidden_reason === 'banned') {
-        db.setHidden(isl.id, null);
-        ctx.live.setHidden(isl.id, false);
-      }
+      ctx.unbanUser(who.sub, { ip }); // also shows the island the ban had hidden
     }
     let user = db.getUserBySub(who.sub);
     if (!user) {
