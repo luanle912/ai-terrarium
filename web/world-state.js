@@ -1,4 +1,5 @@
-// World mode state: the hub stream, my island and devices, removals, navigation between the sky and one island.
+// World mode state: the hub's list of islands and the island watched (stream protocol v1: state rows, watching, sid),
+// my island and devices (/api/v1/me), removals, navigation between the list and one island.
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
 import { ClaudeOffice } from './office.js';
@@ -16,7 +17,6 @@ import {
   isJson,
   okColor,
   releaseCanvas,
-  validSlot,
 } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
   startWorld(cfg) {
@@ -30,10 +30,16 @@ Object.assign(ClaudeOffice.prototype, {
     this.world = {
       me: cfg.me,
       csrf: typeof cfg.csrf === 'string' ? cfg.csrf : '',
+      // The stream state (WorldLogic.streamState): rows by id, the island watched, the stream's sid. islands is the
+      // rows as an array, for the views; scenes holds only the watched island's IslandScene.
+      ...WorldLogic.streamState(),
+      watching: view === 'mine' && WorldLogic.isIslandId(cfg.me.islandId) ? cfg.me.islandId : null,
+      openedWatch: null,
+      watchSeq: 0,
       islands: [],
       scenes: new Map(),
-      viewers: 0,
-      capacity: WorldLogic.SLOTS,
+      notice: null,
+      tooMany: false,
       conn: 'connecting',
       view,
       focus: null,
@@ -178,7 +184,7 @@ Object.assign(ClaudeOffice.prototype, {
       } catch (_) {}
     return id;
   },
-  // Asks /api/me when an unseen island may be mine (WorldLogic.meProbeStep), with one trailing call when throttled.
+  // Asks /api/v1/me when an unseen island may be mine (WorldLogic.meProbeStep), with one trailing call when throttled.
   meProbe(ids, first) {
     const w = this.world;
     if (!w || w.dead) return;
@@ -202,75 +208,147 @@ Object.assign(ClaudeOffice.prototype, {
   // Forget a selection or an owner's "Xoá đảo" question whose island is no longer in the world.
   dropGone() {
     const w = this.world,
-      has = id => w.islands.some(i => i.id === id);
+      has = id => w.rows.has(id);
     if (w.confirm && w.confirm.kind === 'remove' && !has(w.confirm.id)) {
       clearTimeout(w.confirm.timer);
       w.confirm = null;
       this.forceUpdate();
     }
     if (this.state.selIsland != null && !has(this.state.selIsland)) this.setState({ sel: null, selIsland: null });
-    // The island on screen is gone (an owner removed it, or I left the hub on another tab): back through the clouds.
-    // While clouds already run, navigate is refused: applyView lands on "Toàn cảnh" by itself, or worldFrame calls
-    // this again once they are gone.
-    if (WorldLogic.viewGone(w.view, w.view === 'one' ? w.focus : w.shown, has)) this.navigate({ view: 'all' });
+    // The island on screen left the list (removed, or hidden): back to the list. Only while on the list are rows kept
+    // current (a watching stream gets no `world.patch`), and a gone watched island says so itself ('unavailable').
+    // While clouds already run, navigate is refused: applyView lands on "Toàn cảnh" by itself.
+    if (w.watching == null && WorldLogic.viewGone(w.view, w.view === 'one' ? w.focus : w.shown, has))
+      this.navigate({ view: 'all' });
   },
-  worldMeta(d) {
+  // The stream state as WorldLogic's steps take it, and putting a step's result back.
+  streamOf(w) {
+    return { rows: w.rows, watching: w.watching, sid: w.sid };
+  },
+  setStream(w, st) {
+    w.rows = st.rows;
+    w.watching = st.watching;
+    w.sid = st.sid;
+  },
+  // A `world` or `world.patch` frame changed the rows.
+  rowsChanged() {
     const w = this.world;
-    // Only islands with a slot 0-7 have a place in the sky (an older hub sends none: nothing is shown).
-    w.islands = (Array.isArray(d.islands) ? d.islands : []).filter(
-      i => i && typeof i.id === 'string' && validSlot(i.slot),
-    );
-    w.viewers = Number.isFinite(d.viewers) ? d.viewers : 0;
-    // The hub's clock when it built this frame, and ours when it arrived: island ages are counted from these
-    // (WorldLogic.freshness), so a wrong clock on this computer does not age or freshen islands. An older hub sends no
-    // `now`: ages are then unknown and islands look as their online flag says.
-    w.hubNow = Number.isFinite(d.now) ? d.now : null;
-    w.recvAt = performance.now();
-    w.capacity = Number.isInteger(d.capacity) && d.capacity > 0 ? d.capacity : WorldLogic.SLOTS;
-    // Without an island of my own, an island never seen before may be mine (just paired on another tab): ask
-    // /api/me, at most once every ME_PROBE_MS, so the centre turns from "chỗ của bạn" into my island by itself.
+    w.islands = [...w.rows.values()];
+    // Without an island of my own, an island never seen before may be mine (granted or paired on another tab): ask
+    // /api/v1/me, at most once every ME_PROBE_MS.
     this.meProbe(
       w.islands.map(i => i.id),
       !w.metaSeen,
     );
-    const ids = new Set(w.islands.map(i => i.id));
-    for (const [id, sc] of [...w.scenes])
-      if (!ids.has(id)) {
-        releaseCanvas(sc);
-        w.scenes.delete(id);
-      }
-    for (const i of w.islands) if (!w.scenes.has(i.id)) w.scenes.set(i.id, new IslandScene(this, i.id));
     this.dropGone();
-    // My island's name, colour or sending state changed (a rename from /me, a device going offline...): the
-    // "Của tôi" panel asks /api/me again rather than wait for the next poll.
+    // My island's name or sending state changed (a rename from /me, a machine going offline...): the "Của tôi" panel
+    // asks /api/v1/me again rather than wait for the next poll.
     const m = this.myIsland(),
-      sig = m ? JSON.stringify([m.name, m.color, m.online, m.private, m.share]) : '';
+      sig = m ? JSON.stringify([m.name, m.online]) : '';
     const changed = w.metaSeen && sig !== w.mineSig;
     w.mineSig = sig;
     w.metaSeen = true;
     if (changed && w.view === 'mine' && document.visibilityState === 'visible') this.loadMe();
+    this.forceUpdate();
   },
-  // ---- "Của tôi": my island, colours and devices from GET /api/me ----
+  // `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}: who I am now, and the hub's clock.
+  helloFrom(w, d) {
+    this.setStream(w, WorldLogic.applyHello(this.streamOf(w), d));
+    if (d && Number.isFinite(d.now)) {
+      w.hubNow = d.now;
+      w.recvAt = performance.now();
+    }
+    const you = d && d.you;
+    if (you && typeof you === 'object') {
+      const islandId = WorldLogic.isIslandId(you.islandId) ? you.islandId : null,
+        moved = islandId !== w.me.islandId;
+      w.me = {
+        ...w.me,
+        islandId,
+        role: you.role === 'owner' ? 'owner' : 'member',
+        waitlist: you.waitlist && typeof you.waitlist === 'object' ? you.waitlist : null,
+      };
+      if (moved && w.view === 'mine') this.loadMe();
+    }
+    // The island to watch changed while this stream was opening: tell the hub now that there is a sid.
+    if (w.sid && w.watching !== w.openedWatch) this.postWatch(w);
+    this.forceUpdate();
+  },
+  // Watch one island (id) or the list (null). Only the watched island keeps a scene. With no stream (or no sid yet)
+  // the next stream opens with ?watch= (WorldLogic.streamUrl) or hello sends it.
+  setWatch(id) {
+    const w = this.world;
+    if (!w || w.dead) return;
+    const to = WorldLogic.isIslandId(id) ? id : null;
+    if (to === w.watching) return;
+    w.watching = to;
+    w.islandState = null;
+    for (const [k, sc] of [...w.scenes])
+      if (k !== to) {
+        releaseCanvas(sc);
+        w.scenes.delete(k);
+      }
+    this.postWatch(w);
+  },
+  // POST /api/v1/watch {sid, island} for what w.watching is now (WorldLogic.watchAnswer): 404 back to the list, 429
+  // once more after a second, anything else reopens the stream with ?watch=.
+  postWatch(w) {
+    clearTimeout(w.watchTimer);
+    if (!w.sid || !w.es || w.dead) return;
+    const id = w.watching,
+      seq = ++w.watchSeq;
+    w.openedWatch = id;
+    this.sendJson('POST', '/api/v1/watch', { sid: w.sid, island: id }).then(({ status }) => {
+      if (this.world !== w || w.dead || seq !== w.watchSeq) return;
+      const a = WorldLogic.watchAnswer(status);
+      if (a === 'ok') return;
+      if (a === 'retry')
+        w.watchTimer = setTimeout(() => {
+          if (this.world === w && seq === w.watchSeq) this.postWatch(w);
+        }, 1000);
+      else if (a === 'list' && id != null) this.leaveIsland(w, false);
+      else this.openWorldStream(w);
+    });
+  },
+  // The island watched is not available (hidden, removed, or never there): back to the list with one line saying so.
+  leaveIsland(w, gone) {
+    this.setStream(w, { ...this.streamOf(w), watching: null });
+    if (!gone) this.postWatch(w);
+    for (const sc of w.scenes.values()) releaseCanvas(sc);
+    w.scenes.clear();
+    w.islandState = null;
+    w.notice = { kind: 'unavailable' };
+    this.navigate({ view: 'all' });
+    this.forceUpdate();
+  },
+  // ---- "Của tôi": my island, its colours and machines from GET /api/v1/me ----
   loadMe() {
     const w = this.world,
       seq = ++w.meSeq;
-    return fetch('/api/me', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } })
+    return fetch('/api/v1/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { accept: 'application/json' },
+    })
       .then(r => (r.status === 200 && isJson(r) ? r.json() : Promise.reject(r.status)))
       .then(d => {
         if (this.world !== w || seq !== w.meSeq) return; // an older answer than one already asked for
         if (!d || typeof d !== 'object' || !Array.isArray(d.devices)) throw new Error('shape');
-        const island = d.island && typeof d.island === 'object' && HEX_ID.test(d.island.id) ? d.island : null;
+        const island = d.island && typeof d.island === 'object' && WorldLogic.isIslandId(d.island.id) ? d.island : null;
         w.mine = {
           island,
-          colors: (Array.isArray(d.colors) ? d.colors : []).filter(c => okColor(c) === c),
+          colors: WorldLogic.ISLAND_COLORS.filter(c => okColor(c) === c),
           devices: d.devices.filter(x => x && typeof x === 'object' && HEX_ID.test(x.id)),
+          waitlist: d.waitlist && typeof d.waitlist === 'object' ? d.waitlist : null,
+          notices: Array.isArray(d.notices) ? d.notices.filter(n => n && typeof n.kind === 'string') : [],
         };
         w.meErr = false;
         if (!w.draft || !w.draft.dirty || !island)
           w.draft = island ? { name: String(island.name || ''), color: island.color, dirty: false } : null;
-        // Pairing or removal since the page loaded moves "my island" (and the sky's centre with it).
+        // Pairing, a grant or a removal since the page loaded moves "my island".
         const id = island ? island.id : null;
-        if (id !== w.me.islandId) w.me = { ...w.me, islandId: id };
+        if (id !== w.me.islandId || w.mine.waitlist !== w.me.waitlist)
+          w.me = { ...w.me, islandId: id, waitlist: w.mine.waitlist };
       })
       .catch(() => {
         if (this.world === w && seq === w.meSeq) w.meErr = true;
@@ -279,9 +357,10 @@ Object.assign(ClaudeOffice.prototype, {
         if (this.world === w) this.forceUpdate();
       });
   },
-  postJson(path, body) {
+  // A JSON write to the hub with the session's CSRF token -> {status, data} (status 0: no answer).
+  sendJson(method, path, body) {
     return fetch(path, {
-      method: 'POST',
+      method,
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.world.csrf, accept: 'application/json' },
@@ -300,7 +379,7 @@ Object.assign(ClaudeOffice.prototype, {
     w.saveMsg = null;
     this.forceUpdate();
     const sent = { name: d.name, color: d.color };
-    this.postJson('/api/me/island', sent).then(({ status, data }) => {
+    this.sendJson('PATCH', '/api/v1/me/island', sent).then(({ status, data }) => {
       if (this.world !== w) return;
       w.saving = false;
       const i = status === 200 && data && data.island;
@@ -312,12 +391,21 @@ Object.assign(ClaudeOffice.prototype, {
       } else
         w.saveMsg = {
           ok: false,
-          text: status === 400 ? NAME_ERR : status === 404 ? tr('world.save.noIsland') : tr('world.save.failed'),
+          text:
+            status === 422
+              ? NAME_ERR
+              : status === 409
+                ? tr('world.save.taken')
+                : status === 429
+                  ? tr('world.save.tooMany')
+                  : status === 404
+                    ? tr('world.save.noIsland')
+                    : tr('world.save.failed'),
         };
       this.loadMe();
     });
   },
-  // Revoke one of my devices, after the in-panel "Thu hồi <tên>?".
+  // Revoke one of my machines, after the in-panel "Thu hồi <tên>?".
   revokeDevice(id) {
     const w = this.world,
       c = w.confirm;
@@ -325,9 +413,9 @@ Object.assign(ClaudeOffice.prototype, {
     c.busy = true;
     c.err = null;
     this.forceUpdate();
-    this.postJson('/api/me/devices/' + id + '/revoke').then(({ status }) => {
+    this.sendJson('POST', '/api/v1/me/devices/' + id + '/revoke').then(({ status }) => {
       if (this.world !== w) return;
-      if (status === 200) {
+      if (status === 204) {
         if (w.confirm === c) w.confirm = null;
       } else {
         c.busy = false;
@@ -336,18 +424,19 @@ Object.assign(ClaudeOffice.prototype, {
       this.loadMe();
     });
   },
-  // Owner: remove someone's island. Success shows up as the stream's 'remove' event, which closes the panel.
+  // Admin: delete someone's island. Success shows up as the island leaving the list (`world.patch` rm), which closes
+  // the panel.
   removeIsland(id) {
     const w = this.world,
       c = w.confirm;
-    if (!c || c.busy || !HEX_ID.test(id)) return;
+    if (!c || c.busy || !WorldLogic.isIslandId(id)) return;
     c.busy = true;
     c.err = null;
     this.forceUpdate();
-    this.postJson('/api/owner/islands/' + id + '/remove').then(({ status, data }) => {
+    this.sendJson('POST', '/api/v1/admin/islands/' + id + '/delete').then(({ status, data }) => {
       if (this.world !== w || w.confirm !== c) return;
-      // Stays "Đang gửi…" until the 'remove' event; if that is lost, the question closes after REMOVE_WAIT_MS anyway.
-      if (status === 200) {
+      // Stays "Đang gửi…" until the row goes; if that is lost, the question closes after REMOVE_WAIT_MS anyway.
+      if (status === 204) {
         c.timer = setTimeout(() => {
           if (this.world === w && w.confirm === c) {
             w.confirm = null;
@@ -358,27 +447,22 @@ Object.assign(ClaudeOffice.prototype, {
       }
       c.busy = false;
       c.err =
-        status === 403 && data && data.error === 'owner_island'
+        status === 403 && data && data.error && data.error.code === 'admin_target'
           ? tr('world.remove.ownerIsland')
           : tr('world.remove.failed');
       this.forceUpdate();
     });
   },
-  // My island: the one /api/me (or the page's config) names, only while the hub lists it in a slot.
+  // My island: the one /api/v1/me (or hello, or the page's config) names, only while the hub lists it.
   myIslandId() {
     const w = this.world,
       m = w.mine,
       id = m && m.island ? m.island.id : w.me.islandId;
-    return id && w.islands.some(i => i.id === id) ? id : null;
-  },
-  mySlot() {
-    const id = this.myIslandId(),
-      m = id && this.world.islands.find(i => i.id === id);
-    return m ? m.slot : null;
+    return id && w.rows.has(id) ? id : null;
   },
   myIsland() {
     const id = this.myIslandId();
-    return id ? this.world.islands.find(i => i.id === id) : null;
+    return id ? this.world.rows.get(id) : null;
   },
   // Moves between "Toàn cảnh" ('all'), one island ('one', focus = its id) and "Của tôi" ('mine') through the cloud
   // transition: worldFrame swaps the view (applyView) once the clouds cover it. A second request while the clouds
@@ -401,14 +485,16 @@ Object.assign(ClaudeOffice.prototype, {
     const el = this.worldScroller;
     if (el && el.style.cursor !== 'default') el.style.cursor = 'default';
   },
-  // Called once per transition, behind full cover. An island removed meanwhile lands on "Toàn cảnh".
+  // Called once per transition, behind full cover. An island removed meanwhile lands on "Toàn cảnh". The stream then
+  // watches the island landed on (or the list).
   applyView(to) {
     const w = this.world,
-      { view, focus } = WorldLogic.landingView(to, id => w.islands.some(i => i.id === id));
+      { view, focus } = WorldLogic.landingView(to, id => w.rows.has(id));
     const old = w.shown && w.scenes.get(w.shown);
     if (old) releaseCanvas(old);
     w.view = view;
     w.focus = focus;
+    this.setWatch(view === 'one' ? focus : view === 'mine' ? w.me.islandId : null);
     w.hover = null;
     w.shown = null;
     w.oneR = null;

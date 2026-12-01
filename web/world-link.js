@@ -109,6 +109,20 @@ export const WorldLink = (() => {
     return { link: l, act };
   }
 
+  // Why the hub closed the stream, from a probe GET of /api/v1/stream (an EventSource never sees the status): 429 is
+  // 'busy' until Retry-After (stream_cap: too many tabs, 30 s when the header is missing), 401 'signedout'; anything
+  // else (the stream opens, a proxy's 502) says nothing more than /api/config did: null.
+  const STREAM_CAP_S = 30;
+  function streamAnswer(status, code, retryS) {
+    if (status === 401) return { kind: 'signedout' };
+    if (status !== 429) return null;
+    const tooMany = code === 'stream_cap';
+    return { kind: 'busy', retryS: retryS > 0 ? retryS : tooMany ? STREAM_CAP_S : 1, tooMany };
+  }
+  // POST /api/v1/watch: 204 'ok'; 404 (no such island, or a sid the hub forgot) back to the list; 429 'retry' after its
+  // Retry-After; anything else (403 another session's sid, no answer, 5xx) reopens the stream with ?watch=.
+  const watchAnswer = status => (status === 204 ? 'ok' : status === 404 ? 'list' : status === 429 ? 'retry' : 'reopen');
+
   // A finished sub-agent leaves once it has been 'done' for more than DONE_LEAVE_MS.
   const DONE_LEAVE_MS = 3000;
   const doneDue = (a, now) => !!(a && a.parent && a.status === 'done' && a.doneAt && now - a.doneAt > DONE_LEAVE_MS);
@@ -128,6 +142,8 @@ export const WorldLink = (() => {
     reconnectDelay,
     linkStart,
     linkStep,
+    streamAnswer,
+    watchAnswer,
     DONE_LEAVE_MS,
     doneDue,
     leaveGone,

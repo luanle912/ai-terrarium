@@ -12,164 +12,36 @@ test('the world camera, spiral layout and level-of-detail helpers are gone (Task
   assert.equal(W.ISLAND_ASPECT, 0.62)
 })
 
-test('clientSessions maps a public view', () => {
-  const out = W.clientSessions([
-    { id: 's1', parent: 'p', status: 'working', waitingOn: null, talkingTo: 'x', dept: 'proj', kind: 'main', tool: 'Bash', model: 'm' },
-    { id: 's2', parent: null, status: 'idle', waitingOn: null, talkingTo: null, dept: 'proj', kind: 'main' },
-    { parent: 'p', status: 'idle' },
-    { id: 7 },
+test('clientAgents maps the island frame\'s agents to what the renderer takes', () => {
+  const out = W.clientAgents([
+    { key: '0123456789abcdef', parent: null, state: 'working', toolKind: 'edit', zone: 'B' },
+    { key: 'fedcba9876543210', parent: '0123456789abcdef', state: 'permission', toolKind: null, zone: null },
+    { key: 'nothex', parent: null, state: 'idle' },
+    { key: 'aaaaaaaaaaaaaaaa', parent: null, state: 'sleeping' },
+    null,
   ])
   assert.equal(out.length, 2)
-  assert.deepEqual(Object.keys(out[0]).sort(), ['id', 'kind', 'model', 'parentId', 'project', 'status', 'talkingTo', 'tool', 'waitingOn'])
-  assert.equal(out[0].parentId, 'p')
-  assert.equal(out[0].project, 'proj')
-  assert.deepEqual(Object.keys(out[1]).sort(), ['id', 'kind', 'parentId', 'project', 'status', 'talkingTo', 'waitingOn'])
+  assert.deepEqual(out[0], {
+    id: '0123456789abcdef', parentId: null, status: 'working', waitingOn: null, talkingTo: null, project: 'B',
+    kind: 'edit', tool: 'edit',
+  })
+  assert.equal(out[1].parentId, '0123456789abcdef')
+  assert.equal(out[1].status, 'permission')
+  assert.equal(out[1].project, null)
+  assert.equal('tool' in out[1], false)
+  assert.deepEqual(W.clientAgents(undefined), [])
 })
 
-// ---- 8-island sky (Task 4) ----
-const inside = (r, w, h) => r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= w + 1e-9 && r.y + r.h <= h + 1e-9
-const overlap = (a, b) => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9
-const cx = (r) => r.x + r.w / 2
-const cy = (r) => r.y + r.h / 2
-const ALL = [0, 1, 2, 3, 4, 5, 6, 7]
-const rects = (l) => [l.centre.rect, ...l.cells.map((c) => c.rect)]
-const noOverlap = (l) => {
-  const rs = rects(l)
-  for (let a = 0; a < rs.length; a++) for (let b = a + 1; b < rs.length; b++) assert.ok(!overlap(rs[a], rs[b]), `rects ${a},${b} overlap`)
-}
-const STAGES = [[1280, 720], [1024, 576], [800, 450]]
+test('the sky of eight is gone: no slots, sky layout or capacity (Task 16)', () => {
+  for (const k of ['SLOTS', 'skyLayout', 'skyHit', 'validSlot', 'capacity', 'CENTRE_SCALE', 'GUTTER', 'clientSessions'])
+    assert.equal(W[k], undefined, k)
+})
 
-test('sky constants', () => {
-  assert.equal(W.SLOTS, 8)
+test('view constants', () => {
   assert.equal(W.PHONE_MAX_W, 520)
-  assert.equal(W.CENTRE_SCALE, 1.4)
   assert.equal(W.HOVER_LIFT, 6)
-  assert.equal(W.GUTTER, 12)
   assert.equal(W.CLOUD_MS, W.CLOUD_IN_MS + W.CLOUD_HOLD_MS + W.CLOUD_OUT_MS)
   assert.equal(W.FADE_MS, 200)
-})
-
-test('me with 7 others', () => {
-  for (const [sw, sh] of STAGES) {
-    const l = W.skyLayout(ALL, 2, sw, sh)
-    assert.equal(l.phone, false)
-    assert.equal(l.centre.kind, 'mine')
-    assert.equal(l.centre.slot, 2)
-    assert.deepEqual(l.cells.map((c) => c.slot), [3, 4, 5, 6, 7, 0, 1])
-    assert.ok(l.cells.every((c) => c.kind === 'island'))
-    for (const r of rects(l)) assert.ok(inside(r, sw, sh), `inside ${sw}x${sh}`)
-    noOverlap(l)
-    for (const c of l.cells) {
-      assert.ok(l.centre.rect.w >= 1.3 * c.rect.w)
-      close(c.rect.h, c.rect.w * W.ISLAND_ASPECT, 1e-6)
-      close(c.rect.w, l.cells[0].rect.w)
-    }
-    close(l.centre.rect.w, W.CENTRE_SCALE * l.cells[0].rect.w, 1e-6)
-    assert.ok(Math.abs(cx(l.centre.rect) - sw / 2) <= 0.06 * sw)
-    assert.ok(cy(l.centre.rect) >= sh / 2)
-    const c = l.cells.map((x) => x.rect)
-    assert.ok(cy(c[0]) === cy(c[1]) && cy(c[1]) === cy(c[2]) && cx(c[0]) < cx(c[1]) && cx(c[1]) < cx(c[2]))
-    assert.ok(cx(c[3]) > cx(l.centre.rect))
-    assert.ok(cy(c[4]) === cy(c[5]) && cy(c[4]) > cy(c[2]) && cx(c[4]) > cx(c[5]))
-    assert.ok(cx(c[6]) < cx(l.centre.rect))
-  }
-})
-
-test('ring cell size at 1280x720 is the largest that fits', () => {
-  const l = W.skyLayout(ALL, 0, 1280, 720)
-  const w = Math.min((1280 - 4 * 12) / 3.4, (720 - 4 * 12) / (3.5 * W.ISLAND_ASPECT))
-  close(l.cells[0].rect.w, w, 1e-6)
-})
-
-test('me with 3 others', () => {
-  const l = W.skyLayout([1, 4, 5, 6], 4, 1280, 720)
-  assert.deepEqual(l.cells.map((c) => c.slot), [5, 6, 7, 0, 1, 2, 3])
-  assert.deepEqual(l.cells.map((c) => c.kind), ['island', 'island', 'empty', 'empty', 'island', 'empty', 'empty'])
-  const full = W.skyLayout(ALL, 4, 1280, 720)
-  assert.deepEqual(l.cells.map((c) => c.rect), full.cells.map((c) => c.rect))
-  assert.deepEqual(l.centre.rect, full.centre.rect)
-})
-
-test('neighbours are stable for a viewer', () => {
-  const a = W.skyLayout([1, 4], 4, 1280, 720)
-  const b = W.skyLayout([1, 4, 6], 4, 1280, 720)
-  assert.deepEqual(a.cells.map((c) => c.rect), b.cells.map((c) => c.rect))
-  assert.deepEqual(a.centre, b.centre)
-})
-
-test('me with no island and room: the centre is "yours" at the smallest free slot', () => {
-  const l = W.skyLayout([0, 1, 3], null, 1280, 720)
-  assert.equal(l.centre.kind, 'yours')
-  assert.equal(l.centre.slot, 2)
-  assert.deepEqual(l.cells.map((c) => c.slot), [3, 4, 5, 6, 7, 0, 1])
-})
-
-test('me with no island on a full hub: the centre says full and 8 cells ring it', () => {
-  for (const [sw, sh] of STAGES) {
-    const l = W.skyLayout(ALL, null, sw, sh)
-    assert.equal(l.centre.kind, 'full')
-    assert.equal(l.centre.slot, null)
-    assert.deepEqual(l.cells.map((c) => c.slot), ALL)
-    const c = l.cells.map((x) => x.rect)
-    assert.ok(cy(c[4]) === cy(c[5]) && cy(c[5]) === cy(c[6]) && cy(c[4]) > cy(c[3]))
-    assert.ok(cx(c[4]) > cx(c[5]) && cx(c[5]) > cx(c[6]) && cx(c[7]) < cx(l.centre.rect))
-    for (const r of rects(l)) assert.ok(inside(r, sw, sh))
-    noOverlap(l)
-  }
-})
-
-test('bad slots are ignored', () => {
-  const a = W.skyLayout([0, 0, 9, -1, 2.5, '3'], 5, 1280, 720)
-  const b = W.skyLayout([0], 5, 1280, 720)
-  assert.deepEqual(a, b)
-})
-
-test('layout is deterministic', () => {
-  assert.deepEqual(W.skyLayout([3, 1], 2, 1024, 576), W.skyLayout([3, 1], 2, 1024, 576))
-})
-
-test('phone: my island on top, the others in two columns', () => {
-  const l = W.skyLayout(ALL, 5, 390, 700)
-  assert.equal(l.phone, true)
-  assert.equal(l.centre.rect.x, 12)
-  assert.equal(l.centre.rect.w, 366)
-  for (const c of l.cells) assert.ok(c.rect.y >= l.centre.rect.y + l.centre.rect.h)
-  l.cells.forEach((c, i) => {
-    assert.ok(c.rect.x < 195 === (i % 2 === 0), `column of ${i}`)
-    close(c.rect.y, l.cells[i - (i % 2)].rect.y)
-    if (i >= 2) assert.ok(c.rect.y > l.cells[i - 2].rect.y)
-  })
-  close(l.cells[0].rect.w, l.cells[1].rect.w)
-  noOverlap(l)
-  const last = l.cells[6].rect
-  close(l.height, last.y + last.h + 12)
-  assert.ok(l.height > 700)
-  assert.equal(W.skyLayout(ALL, 5, 375, 600).phone, true)
-  assert.equal(W.skyLayout(ALL, 5, 521, 700).phone, false)
-  assert.equal(W.skyLayout(ALL, 5, 520, 700).phone, true)
-  assert.equal(W.skyLayout(ALL, 5, 1280, 720).height, 720)
-})
-
-test('hit testing uses the layout rects', () => {
-  const l = W.skyLayout([0, 1, 2, 5], 2, 1280, 720)
-  for (const c of l.cells) {
-    const h = W.skyHit(l, cx(c.rect), cy(c.rect))
-    assert.deepEqual(h, { slot: c.slot, kind: c.kind, centre: false })
-  }
-  assert.deepEqual(W.skyHit(l, cx(l.centre.rect), cy(l.centre.rect)), { slot: 2, kind: 'mine', centre: true })
-  assert.equal(W.skyHit(l, -5, -5), null)
-  assert.equal(W.skyHit(l, 1279, 719), null)
-  const f = W.skyLayout(ALL, null, 1280, 720)
-  assert.equal(W.skyHit(f, cx(f.centre.rect), cy(f.centre.rect)).kind, 'full')
-  const p = W.skyLayout(ALL, 5, 390, 700)
-  const row4 = p.cells[6].rect
-  assert.equal(W.skyHit(p, cx(row4), cy(row4)).slot, p.cells[6].slot)
-})
-
-test('hit testing checks the centre first', () => {
-  const l = W.skyLayout(ALL, 0, 1280, 720)
-  const probe = { ...l, cells: [{ slot: 3, kind: 'island', rect: { ...l.centre.rect } }] }
-  assert.equal(W.skyHit(probe, cx(l.centre.rect), cy(l.centre.rect)).centre, true)
 })
 
 test('easeInOut', () => {
