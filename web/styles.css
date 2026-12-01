@@ -165,7 +165,7 @@ button {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* World mode: the "← Overview" (world.view.all) button on one island. A chunky pixel plaque that presses down when
+/* World mode: the "← Island list" (world.view.list) button on one island. A chunky pixel plaque that presses down when
    clicked; it arrives as the clouds part, and names the Esc key where there is a keyboard. */
 .sky-back {
   position: absolute;

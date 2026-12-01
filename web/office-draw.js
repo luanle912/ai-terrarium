@@ -129,8 +129,8 @@ mixin(
         // as a wallpaper the far sky is redrawn on every other frame only (WallpaperLogic.skyDue)
         backDue = !this.wallpaper || WallpaperLogic.skyDue((this.skyFrames = (this.skyFrames || 0) + 1));
       // Clouds follow the island camera (zoom and pan), each layer by its depth.
-      // The world's "Toàn cảnh" of 8 islands keeps its own far islands (SkyRender.drawBack, env.overview).
-      const overview = !!(this.world && this.world.view === 'all'),
+      // The world's island list keeps its own far islands behind it (SkyRender.drawBack, env.overview).
+      const overview = !!(this.world && this.world.view !== 'one'),
         skyEnv = b
           ? { ...env, view: CameraLogic.skyView(this.cam, b), overview, build: !!this.building }
           : overview

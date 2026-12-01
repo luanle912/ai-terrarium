@@ -57,7 +57,7 @@ test('the page and every web/ file it loads are served, never cached stale, and 
     const page = await request(port, { path: '/' });
     assert.equal(page.status, 200);
     assert.equal(page.headers['cache-control'], 'no-cache');
-    assert.match(page.body, /<script type="module" src="web\/main\.js"><\/script>/);
+    assert.match(page.body, /<script type="module" src="\/web\/main\.js"><\/script>/);
     const assets = ['/web/styles.css', ...allModuleGraphs().map(n => `/web/${n}.js`)];
     assert.ok(assets.length > 30);
     for (const a of assets) {

@@ -100,7 +100,7 @@ test('the vendored React files match the SRI hashes previously used', () => {
   for (const page of ['claude-office.html', 'claude-assets.html']) {
     const text = fs.readFileSync(path.join(import.meta.dirname, '..', page), 'utf8');
     assert.ok(!/https?:\/\/[^"]*\.js/.test(text), `${page} loads no script from elsewhere`);
-    const tags = text.match(/<script src="web\/vendor\/[^>]*>/g) || [];
+    const tags = text.match(/<script src="\/?web\/vendor\/[^>]*>/g) || [];
     assert.deepEqual(tags.map((t) => /vendor\/([a-z-]+\.js)/.exec(t)[1]), ['react.js', 'react-dom.js'], page);
     for (const t of tags) assert.ok(t.includes(`integrity="${REACT_SRI[/vendor\/([a-z-]+\.js)/.exec(t)[1]]}"`), t);
   }

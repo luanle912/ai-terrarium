@@ -1,0 +1,193 @@
+/* World mode: the island list (web/world-list.js) over the sky. Rows are 44 px (WorldList.ROW_H), placed absolutely in
+   a body as tall as all of them; only the rows in view are built. */
+.wl {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px;
+  box-sizing: border-box;
+  font-size: 12px;
+  transition: opacity 0.25s;
+}
+.wl.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.wl-wait,
+.wl-guide {
+  flex: none;
+  background: var(--surface);
+  border: 3px solid var(--fg);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+.wl-wait {
+  border-left: 6px solid #f5a524;
+}
+.wl-guide {
+  border-left: 6px solid #ffd166;
+}
+.wl-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ffffff;
+}
+.wl-guide-close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex: none;
+}
+.wl-guide ol {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wl-guide li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.wl-guide li .btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.wl-guide code {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  padding: 6px 8px;
+  color: #ffd166;
+  font-size: 11px;
+  word-break: break-all;
+  user-select: all;
+}
+.wl-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.wl-search {
+  flex: 1 1 200px;
+  min-width: 0;
+  background: var(--surface);
+  border: 2px solid var(--fg);
+  color: var(--fg);
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.wl-online {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  background: var(--surface);
+  padding: 6px 8px;
+  border: 2px solid var(--border);
+  cursor: pointer;
+}
+.wl-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 3px solid var(--fg);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+.wl-body {
+  position: relative;
+}
+.wl-empty {
+  margin: 0;
+  padding: 14px;
+  color: var(--muted);
+}
+.wl-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+}
+.wl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.wl-row:hover,
+.wl-row:focus-visible {
+  background: #1d2433;
+  outline: none;
+}
+.wl-row:focus-visible {
+  box-shadow: inset 0 0 0 2px #ffd166;
+}
+.wl-row.is-mine {
+  box-shadow: inset 4px 0 0 #ffd166;
+}
+.wl-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: #5d6478;
+}
+.wl-dot.is-on {
+  background: #46a758;
+}
+.wl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffffff;
+}
+.wl-mine {
+  flex: none;
+  font-size: 10px;
+  color: #ffd166;
+}
+.wl-busy {
+  flex: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (max-width: 480px) {
+  .wl {
+    padding: 8px 0;
+  }
+  .wl-search {
+    font-size: 16px; /* no zoom on focus */
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl {
+    transition: none;
+  }
+}

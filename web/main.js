@@ -63,6 +63,7 @@ import './office-render-panels.js';
 import './office-render-settings.js';
 import './island-scene.js';
 import './world-ui.js';
+import './world-list.js';
 import './world-local.js';
 import './world-machine.js';
 import './world-state.js';

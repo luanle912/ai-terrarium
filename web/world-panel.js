@@ -1,4 +1,5 @@
-// World mode: the island panel (my island, another island, owner actions, devices) beside the sky or one island.
+// World mode: the island panel beside the island opened: mine (name, colour, machines), or another one (what it
+// shows, Báo cáo, and for owners Xoá đảo), or one agent of it.
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ST } from './office-util.js';
@@ -12,7 +13,6 @@ import {
   MUTED,
   PANEL,
   SEND_LABEL,
-  SHARE_LABEL,
   SMALL_BTN,
   TITLE,
   clip,
@@ -56,7 +56,7 @@ Object.assign(ClaudeOffice.prototype, {
         'aria-label': tr('world.panel.close'),
         onClick: () => {
           if (sel != null) return this.setState({ sel: null });
-          if (w.view === 'one') return this.navigate({ view: 'all' });
+          if (w.view === 'one') return this.backToList();
           w.confirm = null;
           this.setState({ sel: null, selIsland: null });
         },
@@ -129,21 +129,26 @@ Object.assign(ClaudeOffice.prototype, {
         ],
       );
     }
-    if (w.view === 'one' && sc && meta) {
+    if (w.view !== 'one' || w.dead) return null;
+    if (w.focus !== this.myIslandId() && meta) {
+      // Hub rows carry no colour and no private flag: the island frame's state says private and offline.
       const tl = tally(sc),
+        priv = w.islandState === 'private',
+        on = w.islandState ? w.islandState === 'online' : meta.online,
         bar = {
           label: tr('world.sheet.islandAria', { name: meta.name || '' }),
-          icon: swatch(meta.color),
+          icon: swatch(GOLD),
           title: meta.name || tr('world.island.fallbackName'),
           extra: close,
           sub:
-            (meta.online === false ? tr('world.island.offline') : tr('world.island.online')) +
+            (on ? tr('world.island.online') : tr('world.island.offline')) +
             ' · ' +
-            (meta.private ? tr('world.label.private') : tr('world.label.busy', { n: tl.busy })),
+            (priv ? tr('world.label.private') : tr('world.label.busy', { n: sc ? tl.busy : meta.busy })),
         };
       // Owners may remove anyone's island but their own (the hub also refuses another owner's).
       const canRemove = w.me.role === 'owner' && meta.id !== this.myIslandId() && meta.id !== w.me.islandId;
       const ask = canRemove && w.confirm && w.confirm.kind === 'remove' && w.confirm.id === meta.id ? w.confirm : null;
+      if (w.report && w.report.id === meta.id) return this.worldSheet(bar, [this.reportForm(meta.id)]);
       if (ask)
         return this.worldSheet(bar, [
           confirmRow(
@@ -158,22 +163,15 @@ Object.assign(ClaudeOffice.prototype, {
           ),
         ]);
       const counts = new Map();
-      for (const x of sc.agents) if (!x.leaving) counts.set(x.dept, (counts.get(x.dept) || 0) + 1);
+      if (sc) for (const x of sc.agents) if (!x.leaving) counts.set(x.dept, (counts.get(x.dept) || 0) + 1);
       return this.worldSheet(bar, [
         h(
           'div',
           { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
-          field(
-            tr('world.field.status'),
-            meta.online === false ? tr('world.island.offline') : tr('world.island.online'),
-          ),
-          field(
-            tr('world.field.shareLevel'),
-            meta.private ? tr('world.island.private') : SHARE_LABEL.get(meta.share) || '—',
-          ),
-          field(tr('world.field.sessions'), String(sc.raw.size)),
+          field(tr('world.field.status'), on ? tr('world.island.online') : tr('world.island.offline')),
+          field(tr('world.field.sessions'), String(sc ? sc.raw.size : 0)),
         ),
-        meta.private
+        priv
           ? h('span', { style: { color: 'var(--muted)' } }, tr('world.island.privateNote'))
           : h(
               'div',
@@ -181,7 +179,7 @@ Object.assign(ClaudeOffice.prototype, {
               h('span', { style: MUTED }, tr('world.field.dept')),
               counts.size
                 ? [...counts].map(([dk, n], i) => {
-                    const Dp = sc.depts.get(dk);
+                    const Dp = sc && sc.depts.get(dk);
                     return h(
                       'div',
                       { key: i, style: { display: 'flex', alignItems: 'center', gap: 8 } },
@@ -212,6 +210,20 @@ Object.assign(ClaudeOffice.prototype, {
                   })
                 : h('span', { style: { color: 'var(--muted)' } }, tr('world.island.noSessions')),
             ),
+        w.reportSent === meta.id && h('span', { role: 'status', style: { color: '#46a758' } }, tr('world.report.sent')),
+        w.reportSent !== meta.id &&
+          h(
+            'button',
+            {
+              className: 'btn',
+              onClick: () => {
+                w.report = { id: meta.id, reason: 'name', note: '', busy: false, err: null };
+                this.forceUpdate();
+              },
+              style: { ...SMALL_BTN, alignSelf: 'flex-start' },
+            },
+            tr('world.report.button'),
+          ),
         canRemove &&
           h(
             'button',
@@ -227,7 +239,7 @@ Object.assign(ClaudeOffice.prototype, {
           ),
       ]);
     }
-    if (w.view !== 'mine') return null;
+    if (w.focus !== this.myIslandId()) return null;
     const fullLink = h(
       'a',
       { href: 'http://localhost:4317', target: '_blank', rel: 'noopener noreferrer', style: LINK },
@@ -236,43 +248,6 @@ Object.assign(ClaudeOffice.prototype, {
     const meLink = h('a', { href: '/me', style: LINK }, tr('world.mine.link.manage'));
     const leaveLink = h('a', { href: '/me/leave', style: LINK }, tr('world.mine.link.leave'));
     const isl = w.mine ? w.mine.island : null;
-    if (w.mine ? !isl : !w.me.islandId) {
-      const origin = location.origin;
-      return this.worldSheet({ icon: swatch(GOLD), title: tr('world.join.title'), sub: tr('world.sheet.pairHint') }, [
-        h('span', { style: { lineHeight: 1.5 } }, tr('world.join.intro')),
-        h(
-          'ol',
-          { style: { margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, lineHeight: 1.5 } },
-          h(
-            'li',
-            null,
-            tr('world.join.step1'),
-            h(
-              'code',
-              {
-                style: {
-                  display: 'block',
-                  marginTop: 4,
-                  background: 'var(--bg)',
-                  padding: '6px 8px',
-                  color: '#ffd166',
-                  fontSize: 11,
-                  wordBreak: 'break-all',
-                  userSelect: 'all',
-                },
-              },
-              'node server.js join ' + origin,
-            ),
-          ),
-          h('li', null, tr('world.join.step2')),
-          h('li', null, tr('world.join.step3')),
-          h('li', null, tr('world.join.step4')),
-        ),
-        w.meErr && h('span', { role: 'alert', style: ERR }, tr('world.mine.devicesError')),
-        meLink,
-        leaveLink,
-      ]);
-    }
     // This computer ("Máy này", from the hub link's #this-device) leads the list.
     const devs = w.mine ? [...w.mine.devices].sort((a, b) => (b.id === w.thisDevice) - (a.id === w.thisDevice)) : [],
       colors = w.mine ? w.mine.colors : [],
@@ -321,13 +296,13 @@ Object.assign(ClaudeOffice.prototype, {
     return this.worldSheet(
       {
         label: tr('world.view.mine'),
-        icon: swatch(mine ? mine.color : isl && isl.color),
+        icon: swatch(isl ? isl.color : GOLD),
         title: (mine ? mine.name : isl && isl.name) || tr('world.mine.fallbackName'),
         sub: !mine
           ? tr('world.sheet.noDevice')
           : (sending ? tr('world.mine.sending') : tr('world.mine.disconnected')) +
             ' · ' +
-            (mine.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
+            (isl && isl.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
       },
       [
         // A device paired in the last 7 days: say so, in case it was not this person.
@@ -509,14 +484,7 @@ Object.assign(ClaudeOffice.prototype, {
                           ),
                           here && h('span', { className: 'sky-here' }, tr('world.mine.thisDevice')),
                         ),
-                        h(
-                          'span',
-                          { style: MUTED },
-                          lab +
-                            (!revoked && SHARE_LABEL.has(x.share)
-                              ? tr('world.mine.devices.shareSuffix', { level: SHARE_LABEL.get(x.share) })
-                              : ''),
-                        ),
+                        h('span', { style: MUTED }, lab),
                         Number.isFinite(sent) &&
                           h('span', { style: MUTED }, tr('world.mine.lastSent', { time: when(sent) })),
                       ),
@@ -533,8 +501,7 @@ Object.assign(ClaudeOffice.prototype, {
           h(
             'div',
             { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
-            field(tr('world.field.shareLevel'), SHARE_LABEL.get(mine.share) || '—'),
-            field(tr('world.mine.field.private'), mine.private ? tr('world.mine.yes') : tr('world.mine.no')),
+            field(tr('world.mine.field.private'), isl && isl.private ? tr('world.mine.yes') : tr('world.mine.no')),
             field(
               tr('world.mine.field.sendStatus'),
               sending ? tr('world.mine.sending') : tr('world.mine.disconnected'),
@@ -547,5 +514,92 @@ Object.assign(ClaudeOffice.prototype, {
         leaveLink,
       ],
     );
+  },
+  // "Báo cáo" on another island (POST /api/v1/islands/:id/report, hub/reports.js): a reason, an optional note of at
+  // most 280 characters, send or cancel. Sent: one line saying so in the island's panel.
+  reportForm(id) {
+    const w = this.world,
+      r = w.report,
+      phone = !!(this.phoneMq && this.phoneMq.matches);
+    const set = p => {
+      Object.assign(r, p, { err: null });
+      this.forceUpdate();
+    };
+    const reasons = [
+      ['name', tr('world.report.reason.name')],
+      ['sign', tr('world.report.reason.sign')],
+      ['abuse', tr('world.report.reason.abuse')],
+      ['other', tr('world.report.reason.other')],
+    ];
+    return h(
+      'div',
+      { key: 'report', style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+      h('strong', { style: { color: '#ffffff' } }, tr('world.report.title')),
+      h(
+        'label',
+        { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+        h('span', { style: MUTED }, tr('world.report.reason')),
+        h(
+          'select',
+          { value: r.reason, disabled: r.busy, onChange: e => set({ reason: e.target.value }) },
+          reasons.map(([v, label]) => h('option', { key: v, value: v }, label)),
+        ),
+      ),
+      h(
+        'label',
+        { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+        h('span', { style: MUTED }, tr('world.report.note')),
+        h('textarea', {
+          rows: 3,
+          maxLength: 280,
+          value: r.note,
+          disabled: r.busy,
+          style: { ...INPUT, resize: 'vertical', fontSize: phone ? 16 : 12 },
+          onChange: e => set({ note: e.target.value.slice(0, 280) }),
+        }),
+      ),
+      h(
+        'div',
+        { style: { display: 'flex', gap: 6 } },
+        h(
+          'button',
+          { className: 'btn btn-accent', disabled: r.busy, style: SMALL_BTN, onClick: () => this.sendReport(id) },
+          r.busy ? tr('world.confirm.busy') : tr('world.report.send'),
+        ),
+        h(
+          'button',
+          {
+            className: 'btn',
+            disabled: r.busy,
+            style: SMALL_BTN,
+            onClick: () => {
+              w.report = null;
+              this.forceUpdate();
+            },
+          },
+          tr('world.confirm.cancel'),
+        ),
+      ),
+      r.err && h('span', { role: 'alert', style: ERR }, r.err),
+    );
+  },
+  sendReport(id) {
+    const w = this.world,
+      r = w.report;
+    if (!r || r.busy || r.id !== id) return;
+    r.busy = true;
+    r.err = null;
+    this.forceUpdate();
+    const body = { reason: r.reason };
+    if (r.note.trim()) body.note = r.note.trim().slice(0, 280);
+    this.sendJson('POST', '/api/v1/islands/' + id + '/report', body).then(({ status }) => {
+      if (this.world !== w || w.report !== r) return;
+      r.busy = false;
+      if (status === 204) {
+        w.report = null;
+        w.reportSent = id;
+      } else r.err = status === 429 ? tr('world.report.tooMany') : tr('world.report.failed');
+      this.forceUpdate();
+    });
   },
 });

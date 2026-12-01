@@ -81,6 +81,17 @@ test('me lists the island, its devices and limits; a bearer token gets 401', asy
   } finally { await h.close(); }
 });
 
+test('me says whether the island was ever paired: false until a machine first sends (the newcomer guide)', async () => {
+  const h = await startDevHub();
+  try {
+    const login = await devLogin(h.url, 'new@example.com', 'New');
+    assert.equal((await getMe(h, login)).island.paired, false);
+    const a = await pairDevice(h.url, login, 'May A');
+    assert.equal((await sendAgents(h.url, a.token, pkt())).status, 200);
+    assert.equal((await getMe(h, login)).island.paired, true);
+  } finally { await h.close(); }
+});
+
 const manyChecks = { limits: { nameCheck: { rate: 1000, burst: 1000 } } };
 
 test('rename: each bad format returns its reason; a clash differing only in case or accents is name_taken', async () => {

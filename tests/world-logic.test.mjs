@@ -131,24 +131,25 @@ test('transStep with reduced motion fades, swapping at 100 ms and ending at 200 
 })
 
 test('beginTrans: a second navigation while the clouds run is ignored, not queued', () => {
-  const cur = { trans: null, reduced: false, view: 'all', focus: null }
+  const cur = { trans: null, reduced: false, view: 'list', focus: null }
   const go = (to, now, reduced = false) => { const t = W.beginTrans(cur, to, now, reduced); if (t) { cur.trans = t; cur.reduced = reduced } return t }
   assert.deepEqual(go({ view: 'one', focus: 'A' }, 0), { start: 0, to: { view: 'one', focus: 'A' }, swapped: false })
   assert.equal(go({ view: 'one', focus: 'B' }, 40), null)
-  assert.equal(go({ view: 'all' }, 500), null)
+  assert.equal(go({ view: 'list' }, 500), null)
   assert.equal(cur.trans.to.focus, 'A')
   cur.view = 'one'; cur.focus = 'A'
   assert.equal(go({ view: 'one', focus: 'A' }, 900), null, 'already there')
-  assert.ok(go({ view: 'all' }, 900, true))
-  assert.equal(go({ view: 'mine' }, 1050, false), null, 'the reduced fade still runs (200 ms)')
-  assert.ok(go({ view: 'mine' }, 1100, false))
+  assert.ok(go({ view: 'list' }, 900, true))
+  cur.view = 'list'
+  assert.equal(go({ view: 'one', focus: 'B' }, 1050, false), null, 'the reduced fade still runs (200 ms)')
+  assert.ok(go({ view: 'one', focus: 'B' }, 1100, false))
 })
 
 test('beginTrans: the same view is a no-op, another island is not', () => {
   const at = { trans: null, reduced: false, view: 'one', focus: 'A' }
   assert.equal(W.beginTrans(at, { view: 'one', focus: 'A' }, 0, false), null)
   assert.ok(W.beginTrans(at, { view: 'one', focus: 'B' }, 0, false))
-  assert.equal(W.beginTrans({ ...at, view: 'mine' }, { view: 'mine' }, 0, false), null)
+  assert.equal(W.beginTrans({ ...at, view: 'list' }, { view: 'list' }, 0, false), null)
 })
 
 // ---- one-island placement (fix round 1) ----
@@ -182,35 +183,32 @@ test('fitOne centres the island top (fh) in the area, like the local page', () =
   assert.equal(q.x, 750)
 })
 
-test('landingView falls back to "Toàn cảnh" when the island is gone before the swap', () => {
+test('landingView falls back to the list when the island is gone before the swap', () => {
   const has = (id) => id === 'A'
   assert.deepEqual(W.landingView({ view: 'one', focus: 'A' }, has), { view: 'one', focus: 'A' })
-  assert.deepEqual(W.landingView({ view: 'one', focus: 'B' }, has), { view: 'all', focus: null })
-  assert.deepEqual(W.landingView({ view: 'one' }, has), { view: 'all', focus: null })
-  assert.deepEqual(W.landingView({ view: 'mine' }, has), { view: 'mine', focus: null })
-  assert.deepEqual(W.landingView({ view: 'all' }, has), { view: 'all', focus: null })
-  assert.deepEqual(W.landingView({ view: 'bogus' }, has), { view: 'all', focus: null })
+  assert.deepEqual(W.landingView({ view: 'one', focus: 'B' }, has), { view: 'list', focus: null })
+  assert.deepEqual(W.landingView({ view: 'one' }, has), { view: 'list', focus: null })
+  assert.deepEqual(W.landingView({ view: 'list' }, has), { view: 'list', focus: null })
+  assert.deepEqual(W.landingView({ view: 'bogus' }, has), { view: 'list', focus: null })
 })
 
-test('viewGone: the island on screen was removed (one island, or mine)', () => {
+test('viewGone: the island on screen was removed', () => {
   const has = (id) => id === 'A'
   assert.equal(W.viewGone('one', 'A', has), false)
   assert.equal(W.viewGone('one', 'B', has), true)
-  assert.equal(W.viewGone('mine', 'B', has), true)
-  assert.equal(W.viewGone('mine', null, has), false)  // "Của tôi" without an island shows the pairing guide
-  assert.equal(W.viewGone('all', 'B', has), false)
+  assert.equal(W.viewGone('one', null, has), false)
+  assert.equal(W.viewGone('list', 'B', has), false)
 })
 
 test('Esc closes an open confirm first, then goes back; never while typing', () => {
   const base = { view: 'one', typing: false, settings: false, confirm: false }
   assert.equal(W.escAction(base), 'back')
-  assert.equal(W.escAction({ ...base, view: 'mine' }), 'back')
   assert.equal(W.escAction({ ...base, confirm: true }), 'confirm')
   assert.equal(W.escAction({ ...base, typing: true }), 'none')
   assert.equal(W.escAction({ ...base, typing: true, confirm: true }), 'none')
   assert.equal(W.escAction({ ...base, settings: true }), 'none')
-  assert.equal(W.escAction({ ...base, view: 'all' }), 'none')
-  assert.equal(W.escAction({ ...base, view: 'all', confirm: true }), 'none')
+  assert.equal(W.escAction({ ...base, view: 'list' }), 'none')
+  assert.equal(W.escAction({ ...base, view: 'list', confirm: true }), 'none')
   assert.equal(W.escAction({ ...base, mod: true }), 'none', 'Ctrl, Meta or Alt held')
   assert.equal(W.escAction({ ...base, mod: true, confirm: true }), 'none')
 })
@@ -565,7 +563,7 @@ test('legendRow maps link phases', () => {
 test('escAction closes the legend first', () => {
   const base = { view: 'one', typing: false, settings: false, confirm: true, legend: true }
   assert.equal(W.escAction(base), 'legend')
-  assert.equal(W.escAction({ ...base, view: 'all', confirm: false }), 'legend', 'on "Toàn cảnh" too')
+  assert.equal(W.escAction({ ...base, view: 'list', confirm: false }), 'legend', 'on the list too')
   assert.equal(W.escAction({ ...base, settings: true }), 'legend')
   assert.equal(W.escAction({ ...base, legend: false }), 'confirm')
   assert.equal(W.escAction({ ...base, typing: true }), 'none')

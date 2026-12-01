@@ -1,8 +1,7 @@
-// World mode: the page is served by a hub (GET /api/config says mode 'world'). Every island is an IslandScene fed by
-// /api/world/stream. "Toàn cảnh" is the 8-slot sky (WorldLogic.skyLayout): my island in the centre, the other seven
-// slots in a ring around it, each a small pixel-art island (drawSimpleIsland) rather than the full scene. "Của tôi"
-// and an island opened from the sky draw that one island in full. There is no world camera: no drag, zoom or minimap.
-// Shared by the world-*.js files: constants, label tables, the small-island art cache and panel styles.
+// World mode: the page is served by a hub (GET /api/config says mode 'world'). The hub's islands are a list
+// (web/world-list.js); the one island opened is an IslandScene fed by /api/v1/stream and drawn in full. There is no
+// world camera: no drag, zoom or minimap. Shared by the world-*.js files: constants, label tables, panel styles, and
+// the small-island art the assets wiki shows (paintIsland, paintTile; web/assets-cat-world.js).
 import { I18n, tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
 import { SkyRender } from './sky-render.js';
@@ -10,10 +9,11 @@ import { SeasonLogic } from './season-logic.js';
 import { h } from './office-scene.js';
 import { Paint } from './paint.js';
 import { Labels } from './labels.js';
-export const VIEW_KEY = 'ai-terrarium.view',
+// (world-state.js remembers the last view here; the page now always opens on the list, so the old key, which could
+// hold 'mine', is not read.)
+export const VIEW_KEY = 'ai-terrarium.worldView',
   DEVICE_KEY = 'ai-terrarium.thisDevice';
-export const OFF_MS = 250,
-  ME_PROBE_MS = 10000,
+export const ME_PROBE_MS = 10000,
   LINK_DIM = 0.55;
 export const KIND_LABEL = new Map([
   ['shell', tr('world.kind.shell')],
@@ -24,10 +24,6 @@ export const KIND_LABEL = new Map([
   ['mcp', tr('world.kind.mcp')],
   ['other', tr('world.kind.other')],
   ['none', '—'],
-]);
-export const SHARE_LABEL = new Map([
-  ['kin', tr('world.share.kin')],
-  ['co-ban', tr('world.share.coBan')],
 ]);
 export const BUSY = new Set(['working', 'thinking', 'talking']);
 // Lets go of a full-detail canvas (~20 MB at k=4); the next full draw makes a new one.
@@ -42,7 +38,6 @@ export const clip = (s, n) => {
   s = String(s == null ? '' : s);
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
-export const validSlot = s => Number.isInteger(s) && s >= 0 && s < WorldLogic.SLOTS;
 // "4 giây trước", "3 phút trước", "2 giờ trước" (WorldLogic.agoParts picks the unit), and a clock time.
 export const agoText = ms => {
   const { unit, n } = WorldLogic.agoParts(ms);
@@ -51,9 +46,6 @@ export const agoText = ms => {
   return tr('world.ago.s', { n: String(n) });
 };
 export const hhmmss = ms => new Date(ms).toTimeString().slice(0, 8);
-export const hhmm = ms => new Date(ms).toTimeString().slice(0, 5);
-// An island that is not sending: offline, or waking (the hub restarted and its machine has not sent again yet).
-export const dimmed = m => m.online === false || m.waking === true;
 // How many sessions of an island are at work, and whether one waits for approval or for another session.
 export const tally = sc => {
   let busy = 0,
@@ -66,76 +58,17 @@ export const tally = sc => {
   return { busy, alert };
 };
 
-// ---- simple islands for "Toàn cảnh" ----
-// Each is painted once into an ART_W x ART_H canvas (one art pixel = one canvas pixel) and stamped at a whole number
-// of device pixels per art pixel with smoothing off, so edges stay crisp at any devicePixelRatio. The art follows the
+// ---- small islands (the assets wiki's "world" cards; the sky of eight that showed them is gone) ----
+// Each is painted into an ART_W x ART_H canvas (one art pixel = one canvas pixel). The art follows the
 // scene's look: 2:1 isometric, three flat shades per block (top, left 12 % darker, right 30 % darker), 1 px outline.
 // Island: grass diamond, an earth-and-stone underside tapering to the front corner, one office block roofed in the
 // island colour with six windows (one lit per session at work, at most six), two trees, a path, a gold pennant on mine.
 export const ART_W = 88,
   ART_H = 59,
-  LABEL_H = 26,
-  LABEL_H2 = 38,
   ISL = { cx: 44, cy: 26, hw: 40 },
   BLD = { cx: 42, cy: 24, hw: 14, h: 12 };
 export const OUTLINE = '#141a26',
   GOLD = '#ffd166';
-// Painted sprites by key, least recently used first (a hit moves its key to the end; a full cache drops the first).
-// Each is painted on one scratch canvas made for read-backs (the outline pass reads its pixels), then copied into a
-// plain canvas: a willReadFrequently canvas stays in software memory, and the sky stamps up to eight every frame.
-export const ART = new Map(),
-  ART_MAX = 96;
-export let artScratch = null;
-export const art = (key, paint) => {
-  let c = ART.get(key);
-  if (c) {
-    ART.delete(key);
-    ART.set(key, c);
-    return c;
-  }
-  if (!artScratch) {
-    artScratch = document.createElement('canvas');
-    artScratch.width = ART_W;
-    artScratch.height = ART_H;
-  }
-  const g = artScratch.getContext('2d', { willReadFrequently: true });
-  g.clearRect(0, 0, ART_W, ART_H);
-  g.save();
-  paint(g);
-  g.restore();
-  c = document.createElement('canvas');
-  c.width = ART_W;
-  c.height = ART_H;
-  c.getContext('2d').drawImage(artScratch, 0, 0);
-  if (ART.size >= ART_MAX) ART.delete(ART.keys().next().value);
-  ART.set(key, c);
-  return c;
-};
-// Text measurements by key (plate widths, name plate fits), least recently used first like ART. Emptied when a web
-// font finishes loading, since the widths change with it.
-export const MEASURE = new Map(),
-  MEASURE_MAX = 128;
-export const measured = (key, fn) => {
-  let v = MEASURE.get(key);
-  if (v) {
-    MEASURE.delete(key);
-    MEASURE.set(key, v);
-    return v;
-  }
-  v = fn();
-  if (MEASURE.size >= MEASURE_MAX) MEASURE.delete(MEASURE.keys().next().value);
-  MEASURE.set(key, v);
-  return v;
-};
-if (document.fonts && document.fonts.addEventListener) {
-  document.fonts.addEventListener('loadingdone', () => MEASURE.clear());
-  if (document.fonts.ready) document.fonts.ready.then(() => MEASURE.clear());
-}
-export const textW = (ctx, f, s) =>
-  measured('w\n' + f + '\n' + s, () => {
-    ctx.font = f;
-    return { w: ctx.measureText(s).width };
-  }).w;
 export const px1 = (g, c, x, y, w, hh) => {
   g.fillStyle = c;
   g.fillRect(x, y, w || 1, hh || 1);
@@ -329,33 +262,6 @@ export function paintTile(g, kind) {
     yours ? 'rgba(255,209,102,0.4)' : 'rgba(255,255,255,0.14)',
   );
   outline(g, yours ? GOLD : kind === 'full' ? 'rgba(200,208,222,0.8)' : 'rgba(236,242,250,0.85)', true);
-}
-// Lines of text on a dark plate in the island-label style, centred on (x, y) in stage px: lines = [[text, font,
-// colour]].
-export function plate(ctx, x, y, lines, border, alpha) {
-  ctx.save();
-  let wd = 0;
-  for (const [s, f] of lines) wd = Math.max(wd, textW(ctx, f, s));
-  const lh = 15,
-    pw = Math.ceil(wd + 20),
-    ph = lines.length * lh + 8,
-    px = Math.round(x - pw / 2),
-    py = Math.round(y - ph / 2);
-  ctx.fillStyle = 'rgba(16,20,30,' + (alpha || 0.82) + ')';
-  ctx.fillRect(px, py, pw, ph);
-  if (border) {
-    ctx.strokeStyle = border;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
-  }
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  lines.forEach(([s, f, c], i) => {
-    ctx.font = f;
-    ctx.fillStyle = c;
-    ctx.fillText(s, px + pw / 2, py + 4 + lh * i + lh / 2 + 1);
-  });
-  ctx.restore();
 }
 // The connection panels ("Thử lại", "Phiên đã hết"); the island's own panel is worldSheet.
 export const PANEL = {

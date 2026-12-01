@@ -73,19 +73,19 @@ export const WorldLogic = (() => {
     const phase = cloudPhase(nowMs - trans.start, reduced);
     return { phase, swapNow: phase.swap && !trans.swapped, done: phase.done };
   }
-  // Where a transition lands: one island only while it is still in the world (has(id)), else "Toàn cảnh".
+  // The two views: the island list ('list') and one island ('one', focus = its id). Where a transition lands: one
+  // island only while it is still in the world (has(id)), else the list.
   function landingView(to, has) {
-    const v = to && to.view;
-    if (v === 'one')
-      return to.focus != null && has(to.focus) ? { view: 'one', focus: to.focus } : { view: 'all', focus: null };
-    return { view: v === 'mine' ? 'mine' : 'all', focus: null };
+    return to && to.view === 'one' && to.focus != null && has(to.focus)
+      ? { view: 'one', focus: to.focus }
+      : { view: 'list', focus: null };
   }
-  // The island on screen (one island, or mine in "Của tôi") was removed from the world.
-  const viewGone = (view, shownId, has) => (view === 'one' || view === 'mine') && shownId != null && !has(shownId);
+  // The island on screen was removed from the world.
+  const viewGone = (view, shownId, has) => view === 'one' && shownId != null && !has(shownId);
   // Esc: nothing while typing or with Ctrl, Meta or Alt held (mod); else close the connection legend when open (on any
-  // view); else nothing on "Toàn cảnh" or with the settings open; else close an open confirm, else go back.
+  // view); else nothing on the list or with the settings open; else close an open confirm, else back to the list.
   const escAction = ({ view, typing, settings, confirm, mod, legend }) =>
-    typing || mod ? 'none' : legend ? 'legend' : view === 'all' || settings ? 'none' : confirm ? 'confirm' : 'back';
+    typing || mod ? 'none' : legend ? 'legend' : view === 'list' || settings ? 'none' : confirm ? 'confirm' : 'back';
   // Without an island of my own, an island never seen before may be mine (paired on another tab), so /api/v1/me is
   // asked again: at most once per `every` ms, only while the tab is visible. A new island inside the window is not
   // lost: the probe stays pending and retryIn says when to call again. The first world list is only remembered.

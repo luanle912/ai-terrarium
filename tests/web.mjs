@@ -26,7 +26,7 @@ export function moduleGraph(entryHtml = 'claude-office.html') {
       visit(out.join('/'))
     }
   }
-  const entry = /<script type="module" src="web\/([a-z0-9/-]+)\.js"><\/script>/.exec(
+  const entry = /<script type="module" src="\/?web\/([a-z0-9/-]+)\.js"><\/script>/.exec(
     readFileSync(new URL('../' + entryHtml, import.meta.url), 'utf8'),
   )
   if (!entry) throw new Error(entryHtml + ' has no module entry under web/')
