@@ -112,10 +112,10 @@ export async function sendAgents(url, token, packet, headers = {}) {
 // One viewer stream (GET /api/v1/stream). Resolves once the response headers are in.
 //   {status, headers, events: [{event, data}], text(), until(pred, ms?) -> event, done (Promise<text>), close()}
 // A refused stream (status != 200) has its body read into `body` and no events.
-export async function openStream(url, cookie, { watch, headers = {} } = {}) {
+export async function openStream(url, cookie, { watch, headers = {}, path: route = '/api/v1/stream' } = {}) {
   const ac = new AbortController();
   const q = watch ? '?watch=' + encodeURIComponent(watch) : '';
-  const r = await fetch(url + '/api/v1/stream' + q, { headers: { ...(cookie ? { cookie } : {}), ...headers }, signal: ac.signal });
+  const r = await fetch(url + route + q, { headers: { ...(cookie ? { cookie } : {}), ...headers }, signal: ac.signal });
   const s = { status: r.status, headers: r.headers, events: [], close: () => ac.abort() };
   if (r.status !== 200) {
     s.body = await r.text();

@@ -231,7 +231,7 @@ function viewerRoutes(ctx) {
 const ROUTE_MODULES = [
   require('./auth.js').routes, require('./pairing.js').routes, require('./ingest.js').routes, viewerRoutes,
   require('./me.js').routes, require('./health.js').routes, require('./reports.js').routes,
-  require('./admin.js').routes,
+  require('./admin.js').routes, require('./view.js').routes,
 ];
 
 function createHub(config, deps = {}) {
@@ -268,6 +268,7 @@ function createHub(config, deps = {}) {
     limits: { total: config.streamsTotal, ...(deps.streamLimits || {}) },
     // Every ping re-checks each stream's session: one prepared lookup. A ban or account removal deletes sessions.
     check: (who) => {
+      if (who.own != null) return ctx.viewAlive(who); // a view-only stream: its device, not a session (view.js)
       const s = db.getSession(who.tokenHash);
       return !!s && s.user_id === who.userId && ctx.helpers.sessionExpiry(s) > d.now();
     },
