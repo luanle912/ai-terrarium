@@ -5,8 +5,8 @@
 //     A browser route: `Authorization` -> 401; session (401), then Origin + CSRF (403) before the body is read.
 //     Unknown or hidden island -> 404 (a hidden island answers as missing); your own island -> 422 own_island;
 //     a bad reason or note -> 422 invalid. One report per reporter, island and UTC day: a repeat answers 204 and
-//     stores nothing (it does not tell that the island was already reported). At most PER_DAY reports a UTC day per
-//     account -> 429 rate_limited with Retry-After (seconds to the next UTC day).
+//     stores nothing (it does not tell that the island was already reported), even at the cap. At most PER_DAY
+//     reports a UTC day per account -> 429 rate_limited with Retry-After (seconds to the next UTC day).
 // Admins read and resolve reports through admin.js.
 
 const { send, sendJson } = require('./http.js');
@@ -46,6 +46,7 @@ function routes(ctx) {
       const now = deps.now();
       const day = Math.floor(now / DAY_MS);
       const r = db.tx(() => {
+        if (db.hasReport(id, s.user.id, day)) return 'dup'; // before the count: a repeat at the cap is still a repeat
         if (db.reportsBy(s.user.id, day) >= PER_DAY) return 'limit';
         return db.addReport({ islandId: id, reporterId: s.user.id, reason, note: note || null, day, now });
       });

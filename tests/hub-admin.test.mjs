@@ -339,6 +339,8 @@ test('a report is stored once a day per reporter and island; the 11th in a day i
     assert.equal(r.status, 429);
     assert.ok(Number(r.headers.get('retry-after')) >= 1);
     assert.equal(rows().length, 10);
+    assert.equal((await report(h, an, others[3])).status, 204, 'a repeat at the cap still looks like a repeat');
+    assert.equal(rows().length, 10);
     // the next UTC day: the same island can be reported again
     h.clock.advance(DAY - (h.clock.t % DAY) + 1000); // within the session's life
     assert.equal((await report(h, an, others[0])).status, 204);

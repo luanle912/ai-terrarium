@@ -60,7 +60,7 @@
 //             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing),
 //             purgeNotices(before) -> number (read notices read before `before`)
 //   reports:  addReport({islandId, reporterId, reason, note, day, now}) -> 'ok' | 'dup' (one per island, reporter and
-//             UTC day), reportsBy(reporterId, day) -> number, listReports({open, before, limit}) -> [report +
+//             UTC day), hasReport(islandId, reporterId, day) -> bool, reportsBy(reporterId, day) -> number, listReports({open, before, limit}) -> [report +
 //             island_name] newest first, resolveReport(id, adminId, now) -> bool (open ones only),
 //             purgeReports(now, keepMs) -> number (resolved reports older than keepMs)
 //   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
@@ -753,6 +753,8 @@ function openData(dbPath) {
                   ON CONFLICT(island_id, reporter_id, day) DO NOTHING`,
       islandId, reporterId, reason, note, day, now).changes > 0 ? 'ok' : 'dup';
     },
+    hasReport: (islandId, reporterId, day) =>
+      !!get('SELECT 1 AS x FROM reports WHERE island_id=? AND reporter_id=? AND day=?', islandId, reporterId, day),
     reportsBy: (reporterId, day) =>
       get('SELECT COUNT(*) AS n FROM reports WHERE reporter_id=? AND day=?', reporterId, day).n,
     listReports({ open = false, before = null, limit = 50 } = {}) {
