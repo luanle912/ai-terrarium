@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"Tường & cửa",
 "build.place.wall":"Treo lên tường: bấm vào một cạnh tường",
 "build.tools":"Công cụ",
+"build.pages":"Trang",
 "build.tool.select":"Chọn",
 "build.tool.floor":"Sàn",
 "build.tool.path":"Lối",

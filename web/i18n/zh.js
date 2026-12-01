@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"墙与门",
 "build.place.wall":"挂在墙上：点击墙的一条边",
 "build.tools":"工具",
+"build.pages":"页面",
 "build.tool.select":"选择",
 "build.tool.floor":"地板",
 "build.tool.path":"小路",

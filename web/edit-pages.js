@@ -26,7 +26,7 @@ const NOOP = () => {};
 const btn = (
   label,
   onClick,
-  { accent = false, off = false, title, active = false, act, big = false, soft = false, aria } = {},
+  { accent = false, off = false, title, active = false, act, big = false, soft = false, aria, glyph = false } = {},
 ) =>
   h(
     'button',
@@ -39,7 +39,7 @@ const btn = (
       'aria-label': aria || title || undefined,
       style: {
         padding: big ? '5px 10px' : '3px 8px',
-        fontSize: big ? 12 : 11,
+        fontSize: glyph ? 15 : big ? 12 : 11,
         opacity: off && !active ? 0.5 : 1,
         cursor: off ? 'default' : 'pointer',
         whiteSpace: 'nowrap',

@@ -88,7 +88,8 @@ test('Path, Flowers and Wall have no Erase chip: it is the first swatch of the S
     assert.equal(e.length, 1, t)
     assert.equal(texts(e[0]), label, t)
     // the Style row's first control (Wall: after its Kind row)
-    const row = nodes(opts(host), p => p.style && p.style.flexWrap === 'wrap').find(r => nodes(r, p => p === e[0].props).length)
+    const row = nodes(opts(host), p => p.style && p.style.flexWrap === 'wrap')
+      .find(r => nodes(r, p => p === e[0].props).length)
     assert.ok(texts(row).startsWith('Style'), t)
     assert.equal(nodes(row, p => p['data-action'] !== undefined)[0], e[0], t + ': first in the Style row')
   }
@@ -96,7 +97,8 @@ test('Path, Flowers and Wall have no Erase chip: it is the first swatch of the S
 
 test('the erase swatch turns Erase on, any style swatch turns it off; the red dashed outline shows it', () => {
   const host = hostOf()
-  const styles = { floor: 'data-floor-style', path: 'data-path-style', cover: 'data-cover-style', wall: 'data-wall-style' }
+  const styles = { floor: 'data-floor-style', path: 'data-path-style', cover: 'data-cover-style',
+    wall: 'data-wall-style' }
   const other = { floor: 'tile', path: 'gravel', cover: 'flower', wall: 'brick' }
   for (const t of ['floor', 'path', 'cover', 'wall']) {
     host.buildDo({ type: 'tool', tool: t })
@@ -144,7 +146,8 @@ test('the Floor page: Style, Colour, Height, then the pinned building below', ()
   host.edit = { ...host.edit, pin }
   const m = middle(host)
   const o = nodes(m, p => p['data-section'] === 'tool-options')[0]
-  const rows = nodes(o, p => p.style && p.style.flexWrap === 'wrap').map(r => texts(r).match(/^(Style|Colour|Height)/)[0])
+  const rows = nodes(o, p => p.style && p.style.flexWrap === 'wrap')
+    .map(r => texts(r).match(/^(Style|Colour|Height)/)[0])
   assert.deepEqual(rows, ['Style', 'Colour', 'Height'])
   const b = nodes(m, p => p['data-section'] === 'building')
   assert.equal(b.length, 1)

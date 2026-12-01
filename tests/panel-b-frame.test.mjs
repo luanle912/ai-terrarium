@@ -4,7 +4,6 @@
 // again, closed by another tool); the foot's draft, counts and "N to fix" opening the issues' page; the folded strip
 // (Done, Undo, the tools, Unfold) opened again by a tool with options or a selection; the digit keys; the ⋮ menu.
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 
@@ -208,15 +207,11 @@ test('a page closes with another tool (a key too) and stays closed when that too
   assert.equal(EditPanel.page(host), null)
   assert.equal(EditRail.key(host, '0'), false)
   assert.deepEqual(Object.keys(EditRail.KEYS), ['1', '2', '3', '4', '5', '6', '7', '8', '9'])
-  // the digits reach the rail from the builder's keys, after the text-entry guard
-  const src = readFileSync(new URL('../web/office-build-input.js', import.meta.url), 'utf8')
-  assert.ok(src.indexOf('EditRail.KEYS[k]') > src.indexOf('EditPanel.textEntry(t)'))
+  // (the digits from the builder's keys, none while typing: tests/panel-b-polish.test.mjs)
 })
 
-test('the page is in the render key (a page opened renders the panel again)', () => {
-  const src = readFileSync(new URL('../web/office-build-ui.js', import.meta.url), 'utf8')
-  assert.match(src, /K\.pg = this\.buildPage \|\| null/)
-  assert.match(src, /k\.pg === \(this\.buildPage \|\| null\)/)
+// (the render key itself, driven through buildUi: tests/panel-b-polish.test.mjs)
+test('a page opened renders the panel again', () => {
   const host = hostOf()
   const a = EditPanel.panel(host)
   EditPanel.openPage(host, 'island')
@@ -286,7 +281,8 @@ test('the foot: a refusal takes the counters\' place (role="status"), red', () =
   assert.deepEqual(EditPanel.status(host), [hint.props.title, 'var(--muted)'])
 })
 
-test('folded: Done, Undo, the 7 tools, Unfold; Floor opens the panel again, Pan does not; a selection does', () => {
+test('folded: Done, Undo, Redo, the 7 tools, Unfold; Floor opens the panel again, Pan does not; a selection does',
+  () => {
   withStorage(m => {
     const host = hostOf()
     EditPanel.restore(host)
@@ -296,7 +292,7 @@ test('folded: Done, Undo, the 7 tools, Unfold; Floor opens the panel again, Pan 
     const strip = EditPanel.panel(host)
     assert.equal(strip.props['data-folded'], 'yes')
     assert.deepEqual(attrs(strip, 'data-action'),
-      ['done', 'undo', 'pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'panel-fold'])
+      ['done', 'undo', 'redo', 'pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'panel-fold'])
     click(one(strip, 'data-tool', 'pan'))
     assert.equal(host.edit.tool, 'pan')
     assert.equal(host.buildPanelMin, true, 'Pan has no options: still folded')
@@ -317,8 +313,7 @@ test('folded: Done, Undo, the 7 tools, Unfold; Floor opens the panel again, Pan 
     assert.equal(EditPanel.selected(host, was, host.edit), true)
     assert.equal(host.buildPanelMin, false)
     assert.equal(EditPanel.selected(host, host.edit, host.edit), false, 'nothing new')
-    const src = readFileSync(new URL('../web/office-build.js', import.meta.url), 'utf8')
-    assert.match(src, /EditPanel\.selected\(this, was, s\)/)
+    // (buildSet itself, folded: tests/panel-b-polish.test.mjs)
   })
 })
 

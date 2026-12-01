@@ -59,6 +59,7 @@
 //   kcurOff             the mouse over the island (GĐ5 Task 11): the cursor hidden (kcurOff true), its cell kept
 //   pathStyle { st }    the selected path run (state.pathSel, R9 Task 4) painted st: web/edit-path-sel.js, which
 //                       also takes delete and esc while a run is selected, and selects one on a Select click
+//   statusOff           the status line cleared (its few seconds over, web/office-build-draft.js): no command
 //   cancelDrag          the drag dropped (a second finger down: the pinch takes over, web/office-touch.js): no
 //                       command, nothing in past
 // view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up, but for a
@@ -614,6 +615,9 @@ function step(s, a) {
     case 'kcurOff':
       // the mouse over the island (web/office-build-input.js): the cursor hidden, its cell kept for the next arrow
       return s.kcur && !s.kcurOff ? { ...s, kcurOff: true } : s;
+    case 'statusOff':
+      // the status line's few seconds over (web/office-build-draft.js buildTick: spec §4.1); no command
+      return s.status ? { ...s, status: null } : s;
     case 'cancelDrag':
       // a second finger down (web/office-touch.js): the drag dropped, no command, nothing in past
       return s.drag ? { ...s, drag: null } : s;

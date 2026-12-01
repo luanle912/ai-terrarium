@@ -20,10 +20,13 @@
 //   EditInventory.panel(host)  the panel while building: the search box, the category column (vertical, the group
 //                     tabs), the cells, the notes; the same element while nothing it shows changed (React then leaves
 //                     it alone: no render per pointer move)
-//   EditInventory.search(host, text)  the search text kept in host.buildFind (in the panel's render key, redrawn)
-//   EditInventory.find(gs, text)  the cells of every group whose translated name holds text, without regard to case
-//                     or Vietnamese marks (đ is d); text empty: null. While the box holds text the column's first
-//                     entry is "Results" (selected, with the count) and the cells are those.
+//   EditInventory.search(host, text, ime)  the search text kept in host.buildFind (in the panel's render key,
+//                     redrawn); the text searched (host.buildFindQ) with it, except while an input method composes
+//                     (ja, zh, ko, th: ime true, from compositionstart to compositionend, T2 review 5), when it stays
+//   EditInventory.find(gs, text)  the cells of every group whose translated name holds text, without regard to case,
+//                     marks (đ is d) or width (NFKD: half-width kana, full-width Latin, T2 review 4); text empty:
+//                     null. While the box holds text the column's first entry is "Results" (selected, with the count)
+//                     and the cells are those.
 //   It lies in the builder's panel (web/edit-panel.js, R9 Task 2), the column beside three cells to a row.
 // The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
@@ -268,11 +271,12 @@ function pick(host, c, e) {
 // the events (winter, for the snowman: SceneLayout.occasions) is no event.
 const eventNew = (events = SceneLayout.events()) => events.some(k => !Catalog.SEASONS.includes(k)) && SceneLayout.own();
 // ---- search (R9 Task 2) ----
-// a name as it is searched: lower case, no marks (NFD, the combining marks dropped), đ as d
+// a name as it is searched: lower case, no marks (NFKD, the Latin combining marks dropped: the kana's voicing marks
+// and the Thai vowels stay, the same on both sides), the widths folded, đ as d
 const norm = t =>
   String(t || '')
     .toLowerCase()
-    .normalize('NFD')
+    .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\u0111/g, 'd'); // (the d with a stroke)
 // the cells whose translated name holds text, every group's, in the groups' order; null for no text
@@ -281,10 +285,13 @@ function find(gs, text) {
   if (!q) return null;
   return gs.flatMap(g => g.items.filter(c => norm(CatalogNames.name(c.def.id)).includes(q)));
 }
-function search(host, text) {
+function search(host, text, ime = false) {
   host.buildFind = String(text || '');
+  if (!ime) host.buildFindQ = host.buildFind;
   host.buildUi(true);
 }
+// the text searched: the box's, but while an input method composes the one before it began
+const queryOf = host => (host.buildFindIme ? host.buildFindQ || '' : host.buildFind || '');
 const FOCUS = { preventScroll: true };
 // Esc in the box: the text first, then the focus back to the stage
 function findKey(host, e) {
@@ -305,8 +312,16 @@ function findBox(host, find) {
     'aria-label': tr('build.find'),
     autoComplete: 'off',
     spellCheck: false,
-    onChange: e => search(host, e.target.value),
+    onChange: e => search(host, e.target.value, !!host.buildFindIme),
     onKeyDown: e => findKey(host, e),
+    onCompositionStart: () => {
+      host.buildFindIme = true;
+      host.buildFindQ = host.buildFind || '';
+    },
+    onCompositionEnd: e => {
+      host.buildFindIme = false;
+      search(host, e.target.value);
+    },
     style: FIND_BOX,
   });
 }
@@ -315,7 +330,7 @@ function column(host, gs, tab, results, fresh) {
   const ids = (results ? ['@find'] : []).concat(gs.map(g => g.id)),
     sel = results ? '@find' : tab,
     go = id => {
-      host.buildFind = '';
+      host.buildFind = host.buildFindQ = '';
       host.buildTab = id;
       host.buildUi(true);
     };
@@ -373,10 +388,11 @@ function panel(host) {
     fresh = eventNew(events),
     lang = tr('build.inventory'),
     text = host.buildFind || '',
+    q = queryOf(host),
     m = host.invEl;
   if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
-    if (m.lang === lang && m.text === text) return m.el;
-  const results = find(gs, text),
+    if (m.lang === lang && m.text === text && m.q === q) return m.el;
+  const results = find(gs, q),
     g = results ? { id: '@find', items: results } : gs.find(q => q.id === tab),
     // one line per note: the pieces sharing one (the counter-top ones) named together
     notes = [];
@@ -419,7 +435,7 @@ function panel(host) {
       ),
     ),
   );
-  host.invEl = { gs, tab, active, fresh, look: host.look, lang, text, el };
+  host.invEl = { gs, tab, active, fresh, look: host.look, lang, text, q, el };
   return el;
 }
 

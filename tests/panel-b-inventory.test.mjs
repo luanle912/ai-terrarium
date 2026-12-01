@@ -4,7 +4,6 @@
 // clears it, a second Esc leaves the box), "/" to the box, Tab and Shift+Tab between categories, three cards to a row,
 // a card at its max dimmed and aria-disabled, no Build key run while typing in the box.
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
@@ -99,7 +98,8 @@ test('search "cay" in Vietnamese finds every tree in every category; the column 
     const p = EditInventory.panel(host)
     const got = cards(p)
     assert.ok(got.length >= 2, 'several')
-    for (const c of got) assert.match(c.props.title.split(' · ')[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), /cay/)
+    for (const c of got)
+      assert.match(c.props.title.split(' · ')[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), /cay/)
     // from more than one category
     const gs = EditInventory.groups({ doc: host.edit.draft, events: [] })
     assert.ok(new Set(EditInventory.find(gs, 'cay').map(c => c.group)).size >= 2)
@@ -109,7 +109,8 @@ test('search "cay" in Vietnamese finds every tree in every category; the column 
     assert.equal(texts(sel[0]), 'Kết quả ' + got.length)
     // the diacritic-bearing text and đ
     assert.equal(EditInventory.norm('Đường Cây'), 'duong cay')
-    assert.equal(EditInventory.find(EditInventory.groups({ doc: host.edit.draft, events: [] }), 'CÂY').length, got.length)
+    assert.equal(EditInventory.find(EditInventory.groups({ doc: host.edit.draft, events: [] }), 'CÂY').length,
+      got.length)
   } finally {
     I18n.setLang('en', { persist: false })
   }
@@ -135,10 +136,8 @@ test('search covers every category and shows nothing found', () => {
   assert.equal(host.buildTab, 'pantry')
 })
 
-test('the search text is in the render key and survives a language change', () => {
-  const ui = readFileSync(new URL('../web/office-build-ui.js', import.meta.url), 'utf8')
-  assert.match(ui, /K\.fd = this\.buildFind \|\| ''/)
-  assert.match(ui, /k\.fd === \(this\.buildFind \|\| ''\)/)
+// (the render key itself, driven through buildUi: tests/panel-b-polish.test.mjs)
+test('the search text redraws the inventory and survives a language change', () => {
   const host = hostOf()
   type(host, 'desk')
   const a = EditInventory.panel(host)
@@ -187,7 +186,8 @@ test('"/" focuses the box, and no Build key runs while typing in it', () => {
   assert.equal(press('/', div).prevented, true)
   assert.equal(focused, 1)
   // typing in a text field: "/", V, F, R, Delete, Backspace, digits all stay with the field
-  for (const k of ['/', 'v', 'f', 'r', 'Delete', 'Backspace', '1', '8']) assert.equal(press(k, input).prevented, false, k)
+  for (const k of ['/', 'v', 'f', 'r', 'Delete', 'Backspace', '1', '8'])
+    assert.equal(press(k, input).prevented, false, k)
   assert.equal(focused, 1)
   assert.deepEqual(o.done, [])
   assert.ok(EditPanel.textEntry(input))

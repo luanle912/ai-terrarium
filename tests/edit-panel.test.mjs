@@ -153,9 +153,9 @@ test('folded to a strip of Done, Undo, the tools, Unfold; kept in localStorage; 
     assert.equal(globalThis.localStorage.m.get('ai-terrarium.buildPanel'), 'min')
     const strip = EditPanel.panel(host)
     assert.equal(strip.props['data-folded'], 'yes')
-    // (R9, spec §4.6: Done, Undo, the seven tools, Unfold at the foot)
+    // (R9, spec §4.6: Done, Undo, the seven tools, Unfold at the foot; Redo too, T1 review P1)
     assert.deepEqual(attrs(strip, 'data-action'),
-      ['done', 'undo', 'pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'panel-fold'])
+      ['done', 'undo', 'redo', 'pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'panel-fold'])
     assert.deepEqual(attrs(strip, 'data-panel'), [])
     assert.equal(EditPanel.pad(host), EditPanel.STRIP + 20)
     const again = hostOf()

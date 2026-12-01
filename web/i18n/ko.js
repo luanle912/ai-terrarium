@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"벽과 문",
 "build.place.wall":"벽에 걸기: 벽 가장자리를 클릭",
 "build.tools":"도구",
+"build.pages":"페이지",
 "build.tool.select":"선택",
 "build.tool.floor":"바닥",
 "build.tool.path":"길",

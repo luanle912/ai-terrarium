@@ -240,7 +240,8 @@ mixin(
       this.edit = null;
       this.buildUiKey = null;
       this.buildKeys = false;
-      this.buildFind = ''; // (the inventory's search text, R9 Task 2)
+      this.buildFind = this.buildFindQ = ''; // (the inventory's search text, R9 Task 2)
+      this.buildFindIme = false;
       this.buildPage = null; // (the panel's middle on the tool's own, R9)
       EditPanel.restore(this);
       // the panel's scale for this viewport and the viewer's A−/A+ (GĐ5 FW4 R3b), measured once rendered
@@ -249,6 +250,7 @@ mixin(
       this.buildPanelW = null;
       this.buildMeasureDue = true;
       this.buildFocusDue = true; // (the focus into the panel once rendered: B13)
+      this.buildFocusEntry = true; // (not a focus kept across a render: buildFocusIn)
       fadePeople(this);
       this.buildListen(true);
       const w = this.wrapEl;

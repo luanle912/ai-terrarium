@@ -103,22 +103,50 @@ function headFits(host) {
   // (nine in the row: eight gaps)
   return { all: fixed + 2 * b('A−', 11, 8) + min + 8 * HEAD_GAP <= HEAD_PX, min };
 }
+// The ⋮ menu shut after a click on A−, A+ or ? in it, on Esc and on a press outside it (shutMenu; T1 review P3), the
+// focus that was in it handed to its ⋮ (never left on a button no longer shown): close(d) its ⋮; shut(e) the ⋮ of the
+// menu clicked in, else the button clicked
+function close(d) {
+  const sum = d.querySelector ? d.querySelector('summary') : null,
+    doc = d.ownerDocument,
+    at = doc ? doc.activeElement : null;
+  d.open = false;
+  if (sum && sum.focus && at && at !== sum && d.contains && d.contains(at)) sum.focus({ preventScroll: true });
+  return sum;
+}
+const shut = e => {
+  const b = e && e.currentTarget,
+    d = b && b.closest ? b.closest('details[open]') : null;
+  return (d && close(d)) || b || null;
+};
 function sizers(host, ui) {
   return [
-    btn('A−', () => ui.resize(host, -1), {
+    btn('A−', e => (ui.resize(host, -1), shut(e)), {
       act: 'ui-smaller',
       title: tr('build.ui.smaller'),
       off: !ui.canSmaller(host),
       soft: true,
     }),
-    btn('A+', () => ui.resize(host, 1), {
+    btn('A+', e => (ui.resize(host, 1), shut(e)), {
       act: 'ui-bigger',
       title: tr('build.ui.bigger'),
       off: !ui.canBigger(host),
       soft: true,
     }),
-    btn('?', e => host.buildKeysShow(true, (e && e.currentTarget) || null), { act: 'keys', title: tr('build.keys') }),
+    // (the dialog's opener the ⋮ in the menu: the focus goes back there as it shuts)
+    btn('?', e => host.buildKeysShow(true, shut(e)), {
+      act: 'keys',
+      title: tr('build.keys'),
+    }),
   ];
+}
+// The ⋮ menu shut (Esc, a press outside it: web/office-build-input.js), when it is open under root and target (the
+// press's) is not in it: whether it was
+function shutMenu(root, target = null) {
+  const d = root && root.querySelector ? root.querySelector('[data-section="panel"] [data-menu="more"][open]') : null;
+  if (!d || (target && d.contains && d.contains(target))) return false;
+  close(d);
+  return true;
 }
 function more(host, ui) {
   return h(
@@ -194,15 +222,18 @@ function head(host, s, busy, blocked, open, ui) {
       },
       title,
     ),
+    // (the two glyphs a size up: at 11 px they read small, T1 review P12)
     btn('↶', () => host.buildDo({ type: 'undo' }), {
       off: busy || !s.past.length,
       title: tr('build.undo') + ' (Ctrl+Z)',
       act: 'undo',
+      glyph: true,
     }),
     btn('↷', () => host.buildDo({ type: 'redo' }), {
       off: busy || !s.future.length,
       title: tr('build.redo') + ' (Ctrl+Y)',
       act: 'redo',
+      glyph: true,
     }),
     btn(tr('build.cancel'), () => host.leaveBuild('cancel'), { off: busy, act: 'cancel' }),
     btn(tr('build.done'), () => host.leaveBuild('done'), {
@@ -359,6 +390,15 @@ function counts(host, s, pg) {
     );
   });
 }
+const CLAMP = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 2,
+  overflow: 'hidden',
+  overflowWrap: 'anywhere',
+};
 const FAILED = /^build\.(saveFailed|tooBig|draftRefused)$/;
 function draft(host, s) {
   const failed = !!(host.buildNote && FAILED.test(host.buildNote.key));
@@ -391,7 +431,18 @@ function foot(host, s, open, pg) {
       },
     },
     draft(host, s),
-    h('span', { role: 'status', 'aria-live': 'polite', style: { color: colour } }, alert ? said : null),
+    // (a long refusal shares the row and is cut at two lines, the whole in its tooltip: the foot stays at most two
+    // lines, T1 review P8)
+    h(
+      'span',
+      {
+        role: 'status',
+        'aria-live': 'polite',
+        title: alert ? said : undefined,
+        style: alert ? { ...CLAMP, color: colour } : { color: colour },
+      },
+      alert ? said : null,
+    ),
     ...(alert ? [] : counts(host, s, pg)),
     open.length
       ? h(
@@ -417,4 +468,4 @@ function foot(host, s, open, pg) {
   );
 }
 
-export const EditPanelFrame = { head, middle, foot, line, headFits, openOf };
+export const EditPanelFrame = { head, middle, foot, line, headFits, openOf, shutMenu };

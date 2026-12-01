@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"Paredes y puertas",
 "build.place.wall":"En una pared: haz clic en el borde de una pared",
 "build.tools":"Herramientas",
+"build.pages":"Páginas",
 "build.tool.select":"Seleccionar",
 "build.tool.floor":"Suelo",
 "build.tool.path":"Camino",

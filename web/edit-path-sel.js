@@ -8,7 +8,8 @@
 //   EditPathSel.reduce(state, action) -> State | null: null when the action is not its own (EditState goes on); with a
 //                  run selected: delete (Delete, "Delete this run") its cells erased (LayoutOps.erasePath, one per row
 //                  segment; one command, the run unselected); pathStyle { st } its cells painted st (LayoutOps.
-//                  paintPath, one per row segment; one command, the run kept selected in its new style); esc (no
+//                  paintPath, one per row segment; one command, the run kept selected in its new style, worked out
+//                  again: one beside it of that style joins it); esc (no
 //                  question, no drag) the run unselected
 //   EditPathSel.after(before, action, state) -> State: a Select click (a box drag's up on the cell it went down on, no
 //                  Shift, Select many off) that took no item: the path run of that cell selected (none: null); a
@@ -55,7 +56,10 @@ function reduce(s, a) {
         eachRow(r.path, (d, rect) => LayoutOps.paintPath(d, rect, { st: a.st })),
         NONE,
       );
-      return out.draft === s.draft ? out : { ...out, pathSel: { ...r, st: a.st } };
+      if (out.draft === s.draft) return out;
+      // (the run again from one of its cells: a style shared with a run beside it joins the two, T4 review 2)
+      const [x, y] = r.path[0];
+      return { ...out, pathSel: EditPick.pathRun(out.draft, x, y) || { ...r, st: a.st } };
     }
     case 'esc':
       return s.confirm || s.drag ? null : { ...s, pathSel: null };

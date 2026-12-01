@@ -144,6 +144,7 @@ test('"Delete this run" erases its cells alone; one Undo brings them back, still
   assert.equal(host.edit.pathSel, null)
 })
 
+// (T4 review 2: the gravel beside it joins the run, which is worked out again from its cells)
 test('"Change style → Gravel" paints those cells alone, one command, the run kept in its new style', () => {
   const host = hostOf(click(PAINTED, t(13, 22)))
   const before = host.edit.draft
@@ -153,9 +154,9 @@ test('"Change style → Gravel" paints those cells alone, one command, the run k
     '17,22:stone',
   ])
   assert.equal(host.edit.pathSel.st, 'gravel')
-  assert.deepEqual(host.edit.pathSel.path, RUN)
+  assert.deepEqual(host.edit.pathSel.path, [[12, 21], [13, 21], [12, 22], [13, 22], [14, 22], [15, 22], [12, 23]])
   assert.equal(host.edit.past.length, PAINTED.past.length + 1)
-  assert.equal(texts(nodes(middle(host), p => p['data-path-run'] !== undefined)[0]), 'Path · Gravel · 5 cells')
+  assert.equal(texts(nodes(middle(host), p => p['data-path-run'] !== undefined)[0]), 'Path · Gravel · 7 cells')
   // its own style again: nothing
   const s = host.edit
   host.buildDo({ type: 'pathStyle', st: 'gravel' })
@@ -215,4 +216,22 @@ test('the overlay outlines the run from edges worked out once at the click (noth
   for (const k in calls) calls[k] = 0
   EditOverlayShell.draw(ctx, { ...s, tool: 'path' }, raised)
   assert.equal(calls.moveTo, 0)
+})
+
+// T4 review 3: a stroke over part of the selected run changes the draft: the run is dropped, never left stale
+test('painting over part of a selected run drops it; a click then picks the run as it is now', () => {
+  const { EditPathSel } = loadWeb('edit-path-sel')
+  const s = click(PAINTED, t(13, 22))
+  // the path tool's stroke (the tool changed: dropped already) ...
+  let p = R(s, { type: 'tool', tool: 'path' })
+  assert.equal(p.pathSel, null)
+  p = R(p, { type: 'brush', patch: { path: { st: 'wood' } } })
+  p = stroke(p, t(14, 22), t(15, 22))
+  // ... and the rule itself: any draft change but undo or redo drops a run, whatever the tool
+  assert.equal(EditPathSel.after(s, { type: 'up' }, { ...s, draft: p.draft }).pathSel, null)
+  assert.equal(EditPathSel.after(s, { type: 'undo' }, { ...s, draft: p.draft }).pathSel, s.pathSel)
+  // back on Select: the stone run is the three cells left
+  const again = click(R(p, { type: 'tool', tool: 'select' }), t(13, 22))
+  assert.deepEqual(again.pathSel.path, [[12, 22], [13, 22], [12, 23]])
+  assert.equal(again.pathSel.st, 'stone')
 })

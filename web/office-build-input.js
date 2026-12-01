@@ -166,6 +166,10 @@ mixin(
           menu: e => {
             if (this.building && this.onScene(e)) e.preventDefault();
           },
+          // a press outside the head's open ⋮ menu shuts it (T1 review P3)
+          outside: e => {
+            if (this.building) EditPanel.shutMenu(this.stageEl, e.target);
+          },
           key: e => this.buildKey(e, true),
           keyUp: e => this.buildKey(e, false),
           // hidden, a tab's timers are throttled (the 20 s hold could pass the 60 s lock): saved at once, hidden or
@@ -207,6 +211,7 @@ mixin(
         st[m]('contextmenu', H.menu, true);
       }
       if (win) {
+        win[m]('pointerdown', H.outside, true);
         win[m]('keydown', H.key);
         win[m]('keyup', H.keyUp);
         win[m]('beforeunload', H.unload);
@@ -295,6 +300,8 @@ mixin(
       if (k === 'Escape') {
         this.buildKeyDrag = false;
         if (this.buildKeys) return this.buildKeysShow(false);
+        // (the head's ⋮ menu open: shut, and nothing else; P3)
+        if (EditPanel.shutMenu(this.stageEl)) return;
         if (this.buildAsk) return this.buildAnswer(false);
         if (this.buildIssues) return void ((this.buildIssues = null), this.buildUi(true));
         return this.buildDo({ type: 'esc' });
@@ -312,7 +319,8 @@ mixin(
       // "/" the inventory's search box (R9 Task 2; only while it is on the page)
       else if (EditKeys.isFind(e)) return void (this.buildFindFocus() && e.preventDefault());
       else if (lower === 'r') a = { type: 'flip' };
-      else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
+      // the letters as the rail's buttons and digits: folded, a tool with options opens the panel (T1 review P4)
+      else if (TOOL_KEYS[lower]) return void (e.preventDefault(), EditRail.pick(this, TOOL_KEYS[lower]));
       // 1–7 the rail's tools, 8 View, 9 Island (R9: web/edit-rail.js)
       else if (EditRail.KEYS[k]) return void (e.preventDefault(), EditRail.key(this, k));
       else if (k === 'Delete' || k === 'Backspace') a = { type: 'delete' };

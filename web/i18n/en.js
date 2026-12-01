@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"Walls & doors",
 "build.place.wall":"On a wall: click a wall's edge",
 "build.tools":"Tools",
+"build.pages":"Pages",
 "build.tool.select":"Select",
 "build.tool.floor":"Floor",
 "build.tool.path":"Path",

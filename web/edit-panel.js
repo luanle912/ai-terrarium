@@ -15,7 +15,7 @@
 // the middle and the rail scroll and the head and the foot stay: Done never scrolls away. On any touch screen
 // ((any-pointer: coarse), a touch laptop's too: GĐ5 Q14) every button is at least 44 px (web/styles.css) and the rail
 // names its tools under their icons, as it does from --build-ui 1.3.
-// Folded: a strip of Done, Undo, the seven tools and Unfold (web/edit-rail.js). React elements through h(); every
+// Folded: a strip of Done, Undo, Redo, the seven tools and Unfold (web/edit-rail.js). React elements through h(); every
 // string through tr(); the state is the office's (host.edit, host.buildPanelMin, host.buildPage, host.buildKeys).
 //   EditPanel.panel(host)  the panel while building, or null; the same element while the toolbar's render key
 //                          (web/office-build-ui.js buildUi, the page in it) and the language stay (the page renders
@@ -31,6 +31,8 @@
 //   EditPanel.WIDTH, STRIP its widths (px, border box, at scale 1)
 //   EditPanel.textEntry(el)  whether el takes typing (a text-like input, a textarea, a select, an editable element):
 //                          the builder's keys leave it alone; a checkbox, a radio or a button is none (US-28)
+//   EditPanel.focusKeep(doc, panel, at)  the focus, lost with the control that had it (at), to the rail's button on
+//   EditPanel.shutMenu(root, target)  the head's ⋮ menu shut (Esc, a press outside it): whether it was open
 //   EditPanel.noFocus(e)   the panel's and the dialogs' mousedown: a press on a button or a checkbox (a label too)
 //                          takes no focus, so Space after it pans and never clicks that button again (US-47 / G2); a
 //                          text entry takes it as ever. The keyboard's Tab still reaches every control
@@ -70,6 +72,15 @@ function focusIn(panel, prefer = null) {
   if (!b || !b.focus) return false;
   b.focus(FOCUS);
   return true;
+}
+// The control that had the focus gone with a render ("← Back" on the issues' page, an issue picked, a page shut by its
+// digit): the focus to the rail's button that is on (the page's, else the tool's), never left on the body (T1 review
+// P2). at: what had it before the render (office-build-ui.js buildUi); whether it moved it
+const RAIL_ON = '[data-panel="rail"] [aria-pressed="true"]';
+function focusKeep(doc, panel, at) {
+  const now = doc ? doc.activeElement : null;
+  if (!at || at.isConnected !== false || (now && now !== doc.body)) return false;
+  return focusIn(panel, RAIL_ON);
 }
 // Where the shortcuts dialog hands the focus as it shuts (FW4 fix M4): its opener while it is still on the page (and
 // not the body), else the panel's "?" button, else (folded) the strip's first button, else the stage itself
@@ -247,9 +258,10 @@ function panel(host) {
 
 const statusOf = host => EditPanelFrame.line(host).slice(0, 2);
 const { restore, fold, unfold, page, openPage, selected } = EditRail;
+const { shutMenu } = EditPanelFrame;
 
 export const EditPanel = {
   ...{ panel, status: statusOf, pad, restore, fold, unfold, page, openPage, selected, isCoarse, textEntry, noFocus },
-  ...{ scaleOf, scaleRead, rescale, measure, focusIn, focusBack, keysFrom },
+  ...{ scaleOf, scaleRead, rescale, measure, focusIn, focusBack, keysFrom, focusKeep, shutMenu },
   ...{ WIDTH, STRIP, STEPS },
 };

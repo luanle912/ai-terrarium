@@ -42,6 +42,8 @@ mixin(
     buildUi(force = false) {
       const s = this.edit,
         k = this.buildUiKey,
+        // (the page as the panel shows it: one closed since, by another tool or selection, is none, T1 review P9)
+        pg = this.buildPage ? EditPanel.page(this) : null,
         busy = this.buildBusy || null,
         ask = this.buildAsk || null,
         note = this.buildNote || null,
@@ -58,11 +60,11 @@ mixin(
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
                 if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving)
-                  if (k.pg === (this.buildPage || null) && k.fd === (this.buildFind || ''))
+                  if (k.pg === pg && k.fd === (this.buildFind || ''))
                   if (k.ps === (s.pathSel || null)) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       // (the panel's page, R9: web/edit-rail.js)
-      K.pg = this.buildPage || null;
+      K.pg = pg;
       K.fd = this.buildFind || ''; // (the inventory's search text, R9 Task 2)
       if (s) {
         Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
@@ -74,6 +76,12 @@ mixin(
         // (the pin: its panel's "Pinned" line, and with Select the panel itself, GĐ5 FW2 review 1)
         K.pn = s.pin;
         K.ps = s.pathSel || null; // (a path run selected, R9 Task 4)
+      }
+      // the control with the focus, should this render take it away (componentDidUpdate: buildFocusIn, T1 review P2)
+      const at = typeof document !== 'undefined' ? document.activeElement : null;
+      if (at && at.closest && at.closest('[data-section="panel"]')) {
+        this.buildFocusAt = at;
+        this.buildFocusDue = true;
       }
       this.setState(p => ({ buildTick: (p.buildTick || 0) + 1 }));
     }
@@ -90,13 +98,20 @@ mixin(
       if (!this.building || !st || !st.querySelector) return;
       if (EditPanel.measure(this, st, st.querySelector('[data-section="panel"]'))) this.buildUi(true);
     }
-    // B13: Build just entered: the focus to the panel's first tool button once it is on the page
+    // B13: Build just entered: the focus to the panel's first tool button once it is on the page; after a render that
+    // took away the control with the focus: the rail's button on (P2)
     buildFocusIn() {
-      const st = this.stageEl;
+      const st = this.stageEl,
+        at = this.buildFocusAt;
+      this.buildFocusAt = null;
       if (!this.building) return void (this.buildFocusDue = false);
       const panel = st && st.querySelector ? st.querySelector('[data-section="panel"]') : null;
+      // (a render while the focus was in the panel, no fold or entry waiting on it: kept, or handed to the rail)
+      if (at && !this.buildFocusTo && !this.buildFocusEntry)
+        return void ((this.buildFocusDue = false), EditPanel.focusKeep(globalThis.document, panel, at));
       // (after a fold by keyboard, the fold button that replaced the one pressed: M5)
-      if (EditPanel.focusIn(panel, this.buildFocusTo)) this.buildFocusDue = this.buildFocusTo = false;
+      if (EditPanel.focusIn(panel, this.buildFocusTo))
+        this.buildFocusDue = this.buildFocusTo = this.buildFocusEntry = false;
     }
     // "/": the focus to the inventory's search box when the panel shows it; whether it did
     buildFindFocus() {

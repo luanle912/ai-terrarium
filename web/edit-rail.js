@@ -6,7 +6,9 @@
 //             tooltip with its keys (the tool's letter where it has one, and its digit 1–9: KEYS). On a touch screen
 //             ((any-pointer: coarse)) or from --build-ui 1.3 the name shows small under the icon where it fits in two
 //             lines (else the icon alone)
-//   strip     (folded) ✓ Done, ↶ Undo, the seven tools, and « at the foot to open the panel again
+//             The tools and the pages are two groups (role="group", "Tools" and "Pages": T1 review P10)
+//   strip     (folded) ✓ Done, ↶ Undo, ↷ Redo (T1 review P1), the seven tools, and « at the foot to open the panel
+//             again
 // A page (View, Island, the issues' list) is the panel's state, never the document's: host.buildPage, null or
 // { p, at }, at the tool and the selection it was opened on; another tool or another selection closes it (a click on
 // a tool's button too). It is in the render key (web/office-build-ui.js buildUi).
@@ -74,12 +76,13 @@ function fold(host, e = null) {
   host.buildMeasureDue = true;
   host.buildUi(true);
 }
-function unfold(host) {
+// (render: false when the caller renders next itself)
+function unfold(host, render = true) {
   if (!host.buildPanelMin) return false;
   host.buildPanelMin = false;
   keep(false);
   host.buildMeasureDue = true;
-  host.buildUi(true);
+  if (render) host.buildUi(true);
   return true;
 }
 const selKey = sel => (sel.length ? sel.join(',') : '');
@@ -107,7 +110,7 @@ function openPage(host, p) {
   const s = host.edit;
   if (!s) return;
   host.buildPage = !p || page(host) === p ? null : { p, at: atOf(s) };
-  if (host.buildPage) unfold(host);
+  if (host.buildPage) unfold(host, false);
   host.buildUi(true);
 }
 function pick(host, t) {
@@ -225,6 +228,7 @@ function toolBtns(host, named, paged) {
   });
 }
 const COLUMN = { display: 'flex', flexDirection: 'column', gap: 3, flex: 'none', boxSizing: 'border-box' };
+const GROUP = { display: 'flex', flexDirection: 'column', gap: 3, flex: 'none' };
 // the rail's width: 44 px, 52 on any touch screen (its 44 px buttons)
 const railW = host => 44 + (anyCoarse(host) ? 8 : 0);
 function rail(host) {
@@ -234,8 +238,6 @@ function rail(host) {
     'div',
     {
       'data-panel': 'rail',
-      role: 'group',
-      'aria-label': tr('build.tools'),
       style: {
         ...COLUMN,
         width: railW(host),
@@ -246,28 +248,32 @@ function rail(host) {
         minHeight: 0,
       },
     },
-    ...toolBtns(host, named, !!now),
+    h('div', { role: 'group', 'aria-label': tr('build.tools'), style: GROUP }, ...toolBtns(host, named, !!now)),
     h('span', { 'aria-hidden': true, style: { flex: '1 0 10px' } }),
-    ...PAGES.map(p =>
-      h(
-        'span',
-        { key: p, style: { display: 'flex' } },
-        railBtn(
-          PAGE_ICON[p],
-          PAGE_NAME[p](),
-          digitOf('p', p),
-          now === p,
-          () => openPage(host, p),
-          {
-            'data-action': 'page-' + p,
-          },
-          named,
+    h(
+      'div',
+      { role: 'group', 'aria-label': tr('build.pages'), style: GROUP },
+      ...PAGES.map(p =>
+        h(
+          'span',
+          { key: p, style: { display: 'flex' } },
+          railBtn(
+            PAGE_ICON[p],
+            PAGE_NAME[p](),
+            digitOf('p', p),
+            now === p,
+            () => openPage(host, p),
+            {
+              'data-action': 'page-' + p,
+            },
+            named,
+          ),
         ),
       ),
     ),
   );
 }
-// Folded: ✓ Done, ↶ Undo, the seven tools, « at the foot.
+// Folded: ✓ Done, ↶ Undo, ↷ Redo, the seven tools, « at the foot.
 function strip(host, busy, blocked) {
   const s = host.edit;
   const icon = (label, title, onClick, act, o = {}) =>
@@ -288,6 +294,7 @@ function strip(host, busy, blocked) {
   return [
     icon('✓', tr('build.done'), () => host.leaveBuild('done'), 'done', { accent: true, off: busy || blocked }),
     icon('↶', tr('build.undo'), () => host.buildDo({ type: 'undo' }), 'undo', { off: busy || !s.past.length }),
+    icon('↷', tr('build.redo'), () => host.buildDo({ type: 'redo' }), 'redo', { off: busy || !s.future.length }),
     ...toolBtns(host, false, false),
     h('span', { key: 'gap', 'aria-hidden': true, style: { flex: '1 0 8px' } }),
     icon('«', tr('build.panel.unfold'), e => fold(host, e), 'panel-fold'),

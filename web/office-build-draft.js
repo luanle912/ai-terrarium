@@ -7,14 +7,17 @@
 //   buildQueue(ms)      the draft is behind the edits: a save ms (DRAFT_MS) from now; buildDraftWait the wait asked
 //   buildSaveDraft(take)  a save now (one at a time; another asked meanwhile runs after it)
 //   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held, the
-//                       panel asked whether it shows something new (buildUi: the sessions waiting, for the zone panel)
+//                       panel asked whether it shows something new (buildUi: the sessions waiting, for the zone panel);
+//                       the status line (a refusal in red, a fix in gold) cleared STATUS_MS after it came (spec §4.1)
 import { LayoutSync } from './layout-sync.js';
 import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 
 const DRAFT_MS = 1500,
   HOLD_MS = 20000,
-  BACK_MAX_MS = 60000;
+  BACK_MAX_MS = 60000,
+  STATUS_MS = 4000;
+const STATUS_OFF = Object.freeze({ type: 'statusOff' });
 
 mixin(
   ClaudeOffice,
@@ -88,9 +91,15 @@ mixin(
       if (this.overlay) this.overlay.draw(this.edit, v);
       if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
         this.buildSaveDraft();
+      // (the status kept with when it came: a new one starts its own seconds)
+      const st = this.edit.status,
+        at = this.buildStatusAt;
+      if (!st) this.buildStatusAt = null;
+      else if (!at || at.st !== st) this.buildStatusAt = { st, t: Date.now() };
+      else if (Date.now() - at.t >= STATUS_MS) return this.buildDo(STATUS_OFF);
       this.buildUi();
     }
   },
 );
 
-export const OfficeBuildDraft = { DRAFT_MS, HOLD_MS, BACK_MAX_MS };
+export const OfficeBuildDraft = { DRAFT_MS, HOLD_MS, BACK_MAX_MS, STATUS_MS };

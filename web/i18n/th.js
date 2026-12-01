@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"ผนังและประตู",
 "build.place.wall":"แขวนบนผนัง: คลิกที่ขอบผนัง",
 "build.tools":"เครื่องมือ",
+"build.pages":"หน้า",
 "build.tool.select":"เลือก",
 "build.tool.floor":"พื้น",
 "build.tool.path":"ทางเดิน",

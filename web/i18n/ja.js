@@ -1180,6 +1180,7 @@ export default {
 "build.group.build":"壁とドア",
 "build.place.wall":"壁に掛ける：壁の辺をクリック",
 "build.tools":"ツール",
+"build.pages":"ページ",
 "build.tool.select":"選択",
 "build.tool.floor":"床",
 "build.tool.path":"道",

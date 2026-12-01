@@ -603,6 +603,7 @@ function flood(at, k, seen, out = null) {
       const qx = x + N4[i],
         qy = y + N4[i + 1],
         q = qx * KEY + qy;
+      // (no cell below 0: the island's cells never are, and a key x * KEY + y is one cell's only for 0 <= y < KEY)
       if (qx >= 0 && qy >= 0 && !seen.has(q) && at.get(q) === st) (seen.add(q), todo.push(q));
     }
   }

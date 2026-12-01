@@ -215,8 +215,9 @@ test('the layout modules are pure, and the page only imports them, from main.js'
     for (const n of all) assert.doesNotMatch(readWeb(n), /\bReact\.|^\s*document\./m, `${name} reaches ${n}`)
   }
   const importers = allModuleGraphs().filter(n => importsOf(n).some(m => LAYOUT_MODULES.includes(m)))
-  assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(), ['edit-inventory', 'edit-overlay', 'edit-panel-frame', 'main', 'office-build',
-    'office-build-input', 'scene-layout', 'edit-shell-ui'].sort())
+  assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(),
+    ['edit-inventory', 'edit-overlay', 'edit-panel-frame', 'main', 'office-build', 'office-build-input', 'scene-layout',
+      'edit-shell-ui'].sort())
   assert.match(readWeb('main'), /^import '\.\/layout-default\.js';$/m, 'a bare import, no binding')
 })
 
