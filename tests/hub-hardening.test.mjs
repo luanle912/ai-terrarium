@@ -292,7 +292,12 @@ test('web/trusted.js runs before every other module and no hub text can reach an
     assert.equal(first, "import './trusted.js';", entry);
   }
   const sinks = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|srcdoc|createContextualFragment)\b|document\.write/;
-  const hits = fs.readdirSync(WEB).filter((f) => f.endsWith('.js') && f !== 'trusted.js')
+  // Every .js under web/, subfolders (themes/...) included; the translation tables and the vendored React are data and
+  // library code, not the page's own.
+  const files = fs.readdirSync(WEB, { recursive: true }).map((f) => f.split(path.sep).join('/'))
+    .filter((f) => f.endsWith('.js') && f !== 'trusted.js' && !/^(i18n|vendor)\//.test(f));
+  assert.ok(files.some((f) => f.includes('/')), 'the scan reaches into subfolders');
+  const hits = files
     .flatMap((f) => fs.readFileSync(path.join(WEB, f), 'utf8').split('\n').map((l, i) => [`${f}:${i + 1}`, l]))
     .filter(([, l]) => sinks.test(l.replace(/\/\/.*$/, '')));
   assert.deepEqual(hits.map(([at]) => at), [], 'hub text goes through textContent / React text, never HTML');
