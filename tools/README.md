@@ -1192,7 +1192,9 @@ takes only the document); at 16 the twelve with no desk stand in groups by the b
 
 `tools/hub-load.mjs` loads a **dev** hub (spec D8): it signs in N people with `/auth/dev`, pairs one machine each,
 then sends packets and holds viewer streams, reads `/metrics` every 10 s and prints PASS/FAIL against the thresholds
-(hub event-loop p99 < 100 ms, viewer latency p99 < 2000 ms, no stream cut, hub RSS < 400 MB; exit 1 on FAIL). See
+(hub event-loop p99 < 100 ms, viewer latency p99 < 2000 ms, no stream cut or silent, hub RSS < 400 MB; exit 1 on
+FAIL). Without `/metrics` data (no or wrong token) the lag and RSS checks FAIL, never pass. Use a fresh hub (empty
+DB) for every run. See
 the header of the file for the model. Each simulated person sends its own `CF-Connecting-IP` (10.x.y.1), so the hub
 runs with `HUB_TRUST_PROXY=cloudflare` and every per-IP cap (sign-ups, pairing, 20 streams) applies per person as
 behind Cloudflare: **no limit is overridden in the hub**. The default `HUB_MAX_ISLANDS` (1000) and
@@ -1205,7 +1207,8 @@ env -i PATH="$PATH" HOME=$S/home HUB_PUBLIC_URL=http://127.0.0.1:$PORT HUB_PORT=
   HUB_SECRET_KEY=$(openssl rand -base64 32) HUB_DB=$S/hub.sqlite HUB_METRICS_TOKEN=$TOKEN \
   node hub/server.js > $S/hub.log 2>&1 &
 HUB=$!
-node tools/hub-load.mjs --url http://127.0.0.1:$PORT --islands 1000 --viewers 2500 --busy 0.3 --seconds 120 --token $TOKEN
+HUB_METRICS_TOKEN=$TOKEN node tools/hub-load.mjs --url http://127.0.0.1:$PORT --islands 1000 --viewers 2500 \
+  --busy 0.3 --seconds 120
 kill $HUB
 ```
 
@@ -1230,4 +1233,5 @@ Run on the work machine (Apple Silicon, 10 cores, 24 GB; Node 24.22.1), hub and 
 | Hub open fds | ~2600 | |
 | Load tool's own event-loop p99 | 12.7 ms (4 workers) | |
 
-All four thresholds PASS.
+All four thresholds PASS. (Recorded before the tool gained its silent-stream check and per-person IP on packets;
+neither changes what the hub does with this load: ingest is keyed by device, not IP.)
