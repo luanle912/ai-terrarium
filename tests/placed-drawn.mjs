@@ -490,12 +490,21 @@ if (!isMainThread && workerData?.tallSize) {
       ok.over = { left: R.over.left / k, top: R.over.top / k, right: R.over.right / k, bottom: R.over.bottom / k }
       ok.worst = R.over.worst
       ok.frame = [S.LW, S.LH]
-      // what the piece adds (calls of a text more often than without it), inside its canvas and past it
+      // what the piece adds, inside its canvas and past it: the calls of a text whose box (where it lands) the island
+      // without the piece has fewer of (GĐ5 Task 15, D18: by the call's box, not by its place in the list: a call the
+      // piece makes before one of the island's with the same text is its own, the island's later one is not)
       ok.inside = 0
       ok.past = 0
+      const boxKey = p => p.b.map(v => Math.round(v * 100)).join(',')
       for (const [key, ps] of by) {
-        const had = (bare.get(key) || []).length
-        for (const p of ps.slice(had)) {
+        const had = new Map()
+        for (const q of bare.get(key) || []) had.set(boxKey(q), (had.get(boxKey(q)) || 0) + 1)
+        for (const p of ps) {
+          const n = had.get(boxKey(p)) || 0
+          if (n) {
+            had.set(boxKey(p), n - 1)
+            continue
+          }
           const [x0, y0, x1, y1] = p.b
           if (x1 > 0 && y1 > 0 && x0 < p.W && y0 < p.H) ok.inside++
           // (the scene's own reach is over's, its season's fall left out; a bake laid whole is no piece's call)

@@ -1,11 +1,12 @@
 // GĐ5 Task 14 (Q18): frame after frame, the furniture kit (web/decor-kit.js), the walk's list of entries
 // (web/office-draw-walk.js), the people's goals (web/office-goals.js) and the people as the dogs see them
 // (web/office-agents.js stepDogs, with updateAgent) allocate nothing; and nothing they do changes:
-//   (a) 600 whole frames (the people moved, the dogs, then the frame drawn, on the vector path) of the default at
+//   (a) 420 whole frames (the people moved, the dogs, then the frame drawn, on the vector path) of the default at
 //       20 Jul 12:00 and of town('s'), 16 at work, walking, talking, someone asleep at their desk, someone idle at
 //       their spot, a sub-agent by its parent, someone leaving (seeded before the frames, each asserted present in
-//       the sampled ones); the last 360 under the heap's sampling profiler (every object: tests/draw-cull.mjs
-//       drawAlloc, step, chunk, mix), 120 frames a profile. One object frame after frame is 120 in every profile;
+//       the sampled ones); the last 180 under the heap's sampling profiler (every object: tests/draw-cull.mjs
+//       drawAlloc, step, chunk, mix), 60 frames a profile (GĐ5 Task 15: 600 frames and 120 a profile took about
+//       111 s; the same three profiles, half as long). One object frame after frame is 60 in every profile;
 //       no site of the four modules makes that many in every one (the simulation's tick, every 250 ms, and the walk
 //       to a new goal aside: not the frame's). What the engine makes as a profile starts or as it compiles again (a
 //       person in a new shape: a few dozen numbers boxed in updateAgent on town('s')), and what runs only now and
@@ -36,10 +37,10 @@ const FILES = '/web/(decor-kit|office-draw-walk|office-goals|office-agents)\\.js
 // (the simulation's tick, every 250 ms, its lists and the built-ins it calls; the walk to a new goal and its cells:
 // not the frame's, though with people coming and going they run in every profile)
 const TICK = /^(\S+ < )?(simTick|pathTo|cellMid) office-agents\.js:/
-test('(a) 600 whole frames: the kit, the walk\'s list, the goals and the dogs\' view allocate nothing', async () => {
-  const FRAMES = 360, CHUNK = 120
+test('(a) 420 whole frames: the kit, the walk\'s list, the goals and the dogs\' view allocate nothing', async () => {
+  const FRAMES = 180, CHUNK = 60
   const runs = await Promise.all([null, town('s')].map(doc => drawAlloc({ doc, at: '2026-07-20T12:00:00', agents: 16,
-    cam: { z: 1, tx: 0, ty: 0 }, frames: FRAMES, stage: PAGE, files: FILES, step: true, warm: 600 - FRAMES,
+    cam: { z: 1, tx: 0, ty: 0 }, frames: FRAMES, stage: PAGE, files: FILES, step: true, warm: 240,
     chunk: CHUNK, mix: true })))
   for (const [i, r] of runs.entries()) {
     const name = ['the default', "town('s')"][i]

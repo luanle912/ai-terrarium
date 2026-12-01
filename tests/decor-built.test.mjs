@@ -5,7 +5,7 @@
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadWeb, readWeb } from './web.mjs'
+import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
 import { town } from '../tools/fixtures/town-layout.js'
 
@@ -80,7 +80,19 @@ test("H1 a door the cutaway draws as a sill is lowered: its wreath is left out o
   // looks at, a back one
   const low = Object.fromEntries(OI.DOORS.filter(d => d.kind === 'door').map(d => [d.id, d.lowered]))
   assert.deepEqual(low, { 'door.door.A': true, 'door.door.B': true, 'door.door.C': false })
-  assert.match(readWeb('office-draw-xmas'), /if \(!\(cut && w\.door\.lowered === true\)\)/)
+  // what a frame's xmasItems pushes at Christmas: no wreath on the two lowered doors outside Build, all three in it
+  const { Theme } = loadWeb('theme')
+  loadWeb('office-draw-cathedral')
+  const look = Theme.resolve({ season: 'winter', holiday: null, event: { key: 'christmas', since: 0 }, key: 'u-x' })
+  const proto = loadWeb('office').ClaudeOffice.prototype
+  const wreaths = building => {
+    const items = [], host = { building, env: { reduced: false }, cathedralItems: proto.cathedralItems }
+    proto.xmasItems.call(host, { ctx: {}, t: 1, df: 1, look }, items)
+    return X.WREATHS.filter(w => w.door.kind === 'door' && items.some(i => i.host === w.host && i.x === w.wx))
+      .map(w => w.door.id).sort()
+  }
+  assert.deepEqual(wreaths(false), ['door.door.C'])
+  assert.deepEqual(wreaths(true), ['door.door.A', 'door.door.B', 'door.door.C'])
 })
 
 test('H1 the default island: the EXIT wreath where it always hung', () => {
@@ -129,7 +141,19 @@ test('M5 the live desk is drawn at its floor level: its own projection on a lowe
   const [d1, d2] = sceneItems().desks
   assert.equal(d1.PF, undefined, 'the raised floor: the office P')
   assert.deepEqual(d2.PF(d2.gx + 1, d2.gy + 1, 15), S.PA(d2.gx + 1, d2.gy + 1, 15))
-  assert.match(readWeb('office-draw-items'), /OfficeDecor\.deskWorkstation\(ctx, d\.PF \|\| P,/)
+  // the page's desk pass (deskItems) hands each desk's workstation that projection, the office's P where none
+  const { OfficeDecor } = loadWeb('office-decor')
+  const proto = loadWeb('office').ClaudeOffice.prototype, was = OfficeDecor.deskWorkstation, seen = []
+  OfficeDecor.deskWorkstation = (ctx, P, d) => (seen.push([d, P]), [])
+  try {
+    Object.assign(Object.create(proto), { agents: [] }).deskItems({ ctx: {}, t: 0 }, [])
+  } finally {
+    OfficeDecor.deskWorkstation = was
+  }
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1][0], d2)
+  assert.equal(seen[1][1], d2.PF)
+  assert.equal(seen[0][1], S.P, 'the raised floor: the office P')
 })
 
 test('M5 the default island: desks, decorations and pots as before (one raised floor)', () => {

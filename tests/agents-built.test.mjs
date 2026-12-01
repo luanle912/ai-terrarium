@@ -5,7 +5,7 @@
 import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { loadWeb, readWeb } from './web.mjs'
+import { loadWeb } from './web.mjs'
 import { town } from '../tools/fixtures/town-layout.js'
 
 const S = loadWeb('office-scene')
@@ -132,5 +132,23 @@ test("L4 the event's start shoos dogs off the scene's church only; on a user's i
   const dog = { x: x + 0.5, y: y + 0.5, act: 'sniff', path: [[x + 1, y]], until: 9 }
   EventLandmark.shoo({ roamList: [[0, 0]] }, [dog], EventLandmark.offOf({}, true))
   assert.deepEqual(dog, { x: x + 0.5, y: y + 0.5, act: 'sniff', path: [[x + 1, y]], until: 9 })
-  assert.match(readWeb('office'), /EventLandmark\.shoo\([^;]*EventLandmark\.offOf\(EVENT_LAND, SceneLayout\.ownOf\(currentScene\(\)\)\)/s)
+})
+
+test("L4 the page's event start (eventNow): a dog there stays on a user's island, is sent off on the default", () => {
+  loadWeb('office-agents')
+  const proto = loadWeb('office').ClaudeOffice.prototype
+  const [x, y] = [...EventLandmark.ROAM_OFF][0].split(',').map(Number)
+  // Christmas begins: the dog sniffing on the default cathedral's ground
+  const start = () => {
+    const dog = { x: x + 0.5, y: y + 0.5, act: 'sniff', path: [[x + 1, y]], until: 9 }
+    const host = Object.assign(Object.create(proto),
+      { moment: { event: { key: 'christmas', since: '2026-12-01' }, season: 'winter' }, dogs: [dog] })
+    host.eventNow()
+    return dog
+  }
+  S.adopt(SceneLayout.take(town('s')).built.legacy)
+  assert.deepEqual(start(), { x: x + 0.5, y: y + 0.5, act: 'sniff', path: [[x + 1, y]], until: 9 })
+  S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
+  const dog = start()
+  assert.notDeepEqual([dog.x, dog.y, dog.act], [x + 0.5, y + 0.5, 'sniff'], 'sent off the church\'s ground')
 })
