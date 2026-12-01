@@ -99,6 +99,7 @@ const RULE_TEXT = {
   'fit.dock': () => tr('rules.fit.dock'),
   // a post straight behind a kennel (web/layout-rules-hide.js)
   'fit.behind': () => tr('rules.fit.behind'),
+  'warn.behind': () => tr('rules.warn.behind'),
 };
 // LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
 const OP_TEXT = {

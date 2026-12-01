@@ -1,8 +1,9 @@
 // PO 01/12/2026: a street lamp behind a kennel showed only its head. The lamp stood on the cell straight behind the
 // kennel on screen, (x - 1, y - 1): its cell wholly behind the kennel's, so drawn first (right), and the kennel's
 // 26 px picture covered the post's lower half, the glass sitting on the ridge. fit.behind (web/layout-rules-hide.js)
-// refuses a lamp or a zone sign there, and a kennel placed so that one stands there; the other cells round a kennel
-// (the post shows whole) and a tree (its crown over the roof) pass. The draw order is checked too.
+// refuses a lamp or a zone sign there while placed or dragged (the ghost), and a kennel moved so that one stands there;
+// the other cells round a kennel (the post shows whole) and a tree (its crown over the roof) pass. A document saved so
+// (the PO's own island) is only warned in check(), warn.behind: Done and the server take it. The draw order too.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -35,6 +36,7 @@ function doc(extra = [], at = [KX, KY]) {
   return d
 }
 const behind = list => list.filter(q => q.code === 'fit.behind')
+const either = list => list.filter(q => q.code === 'fit.behind' || q.code === 'warn.behind')
 const AROUND = [
   [-1, -1],
   [-1, 0],
@@ -46,7 +48,7 @@ const AROUND = [
   [1, 1],
 ]
 
-test('the PO case: a lamp straight behind the red kennel stands, and is drawn before it', () => {
+test('the PO case, saved: a lamp straight behind the blue kennel is drawn before it, warn.behind, no reject', async () => {
   // (the blue kennel is at (37, 9): (36, 8) is its (x - 1, y - 1))
   const d = doc([['lamp', KX - 1, KY]]),
     B = LayoutBuild.build(d),
@@ -54,19 +56,44 @@ test('the PO case: a lamp straight behind the red kennel stands, and is drawn be
     pos = id => B.draw.pos.get(id.startsWith('kennel') ? id + '#0' : id)
   assert.ok(pos('t.0') < pos('kennel.1'), 'the lamp before the blue kennel: the draw order is right')
   assert.ok(pos('t.0') < pos('kennel.0'), 'and before the red one')
-  const q = behind(LayoutRules.check(d, B))
+  const all = LayoutRules.check(d, B),
+    q = either(all)
+  assert.deepEqual(all.filter(i => i.cls === 'reject'), [], 'nothing refused')
   assert.equal(q.length, 1, JSON.stringify(q))
   assert.deepEqual(q[0], {
-    code: 'fit.behind',
-    cls: 'reject',
+    code: 'warn.behind',
+    cls: 'warn',
     id: 't.0',
-    key: 'rules.fit.behind',
+    key: 'rules.warn.behind',
     cells: [[KX - 1, KY]],
     args: { with: ['kennel.1'] },
   })
   assert.equal(LayoutRules.RULES['fit.behind'], 'reject')
-  assert.equal(EditText.issue(q[0]), I18n.tr('rules.fit.behind'))
-  assert.notEqual(I18n.tr('rules.fit.behind'), 'rules.fit.behind')
+  assert.equal(LayoutRules.RULES['warn.behind'], 'warn')
+  for (const k of ['fit.behind', 'warn.behind']) {
+    assert.equal(EditText.issue({ code: k }), I18n.tr('rules.' + k))
+    assert.notEqual(I18n.tr('rules.' + k), 'rules.' + k)
+  }
+  // the server takes it as a draft and as a document (Done)
+  const { createRequire } = await import('node:module')
+  const fs = await import('node:fs'),
+    os = await import('node:os'),
+    path = await import('node:path')
+  const { createLayoutStore } = createRequire(import.meta.url)('../lib/layout-store.js')
+  const s = await createLayoutStore(fs.mkdtempSync(path.join(os.tmpdir(), 'terr-behind-')))
+  const draft = await s.putDraft(d, { tab: 'A', baseRev: 0 })
+  assert.equal(draft.ok, true, 'the draft taken: ' + JSON.stringify(draft))
+  const put = await s.put(d, 0, { tab: 'A' })
+  assert.equal(put.ok, true, 'Done saves it: ' + JSON.stringify(put))
+})
+
+test('placing or dragging one there is still refused, in red with the reason (fit.behind)', () => {
+  const B = LayoutBuild.build(doc()),
+    // a new lamp, and the default's lamp at (28, 12) dragged there: (36, 8) is the blue kennel's (x - 1, y - 1)
+    add = behind(LayoutRules.fits(B, { d: 'lamp', x: KX - 1, y: KY, f: 0 })),
+    move = behind(LayoutRules.fits(B, { id: 'lamp.28.12', d: 'lamp', x: KX - 1, y: KY, f: 0 }))
+  assert.deepEqual(add.map(q => [q.cls, q.id, q.cells]), [['reject', null, [[KX - 1, KY]]]])
+  assert.deepEqual(move.map(q => [q.cls, q.id]), [['reject', 'lamp.28.12']])
 })
 
 test('fits(): a lamp or a zone sign only on the cell straight behind a kennel; a tree, a bush pass', () => {
@@ -132,5 +159,5 @@ test('the named islands hold no post straight behind a kennel', () => {
     [terrain('s'), { own: true }],
     [terrain('l'), { own: true }],
   ]
-  for (const [d, o] of NAMED) assert.deepEqual(behind(LayoutRules.check(d, LayoutBuild.build(d, o))), [])
+  for (const [d, o] of NAMED) assert.deepEqual(either(LayoutRules.check(d, LayoutBuild.build(d, o))), [])
 })

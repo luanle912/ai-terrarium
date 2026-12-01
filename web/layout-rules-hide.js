@@ -9,21 +9,23 @@
 // Only a tall thin piece reads wrong so: the lamp (25 px) and the zone sign (28 px, its board over the roof, its post
 // behind it). A tree (40 px) shows its crown over the roof as any tree behind a house: let through, as a bush (14 px:
 // wholly behind it) is. Pure: no office-scene, no React, no document; the server loads it.
-//   LayoutRulesHide.RULES  { 'fit.behind': 'reject' }
-//   LayoutRulesHide.check(built, out)  every post on a cell a kennel hides: fit.behind at the post, cells [its cell],
-//                   args { with: [the kennel's id] } (the overlay and the status line pick the kennel)
+//   LayoutRulesHide.RULES  { 'fit.behind': 'reject', 'warn.behind': 'warn' }
+//   LayoutRulesHide.check(built, out)  every post on a cell a kennel hides: warn.behind at the post, cells [its cell],
+//                   args { with: [the kennel's id] }; a warning only, as warn.hiddenBare and warn.mountSide: a
+//                   document saved so (the PO's own island) is still taken by Done and the server's draft and put
 //   LayoutRulesHide.fits(built, it, def, out)  the ghost: a post on such a cell, or a kennel whose hidden cell holds
-//                   a post (cells [the post's cell], args { with: [the other's id] }); the item itself (it.id) left out
-const RULES = Object.freeze({ 'fit.behind': 'reject' });
+//                   a post (cells [the post's cell], args { with: [the other's id] }): fit.behind, refused (red); the
+//                   item itself (it.id) left out
+const RULES = Object.freeze({ 'fit.behind': 'reject', 'warn.behind': 'warn' });
 // The low wide pieces and the cells (from their anchor) their picture hides a post on; the pieces with a post.
 const HIDES = Object.freeze({ 'block.kennel': Object.freeze([[-1, -1]]) });
 const POSTS = new Set(['lamp', 'sign.zone']);
 
-const issue = (id, cell, other) => ({
-  code: 'fit.behind',
-  cls: 'reject',
+const issue = (id, cell, other, code = 'fit.behind') => ({
+  code,
+  cls: RULES[code],
   id,
-  key: 'rules.fit.behind',
+  key: 'rules.' + code,
   cells: [[cell[0], cell[1]]],
   args: { with: [other] },
 });
@@ -54,7 +56,7 @@ function check(built, out) {
   const { posts, hidden } = ctxOf(built);
   for (const [k, id] of posts) {
     const by = hidden.get(k);
-    if (by !== undefined) out.push(issue(id, k.split(',').map(Number), by));
+    if (by !== undefined) out.push(issue(id, k.split(',').map(Number), by, 'warn.behind'));
   }
 }
 

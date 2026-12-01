@@ -68,7 +68,7 @@
 //   the scenery's (web/layout-rules-scenery.js): scenery.clear, fit.shadow, pavilion.stones, pavilion.one (reject);
 //                lake.spill, falls.shore, chair.water (pending)
 //   fit.dock     (reject) the boat dock kept clear (web/layout-rules-dock.js)
-//   fit.behind   (reject) a lamp or a zone sign straight behind a kennel, its post hidden (web/layout-rules-hide.js)
+//   fit.behind   (reject: a ghost; warn.behind in check) a lamp or zone sign right behind a kennel (layout-rules-hide)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
 //                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
 //                door.step, door.out (warn)

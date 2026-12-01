@@ -1323,6 +1323,7 @@ export default {
 "rules.fit.shadow.landing":"The mountain would hide the landing, where people come onto the island: put it elsewhere",
 "rules.fit.dock":"This is the boat dock, where people come onto the island: keep this cell clear",
 "rules.fit.behind":"Right behind a kennel its post would be hidden by the roof, with only its head showing: place it one cell aside",
+"rules.warn.behind":"The kennel hides the lamp's post, only its head shows: move it to another cell",
 "rules.lake.spill":"The lake runs into the sea here: put a waterfall on its edge",
 "rules.lake.spill.east":"The lake runs into the sea on its east side: put a waterfall on that edge, then press R (Flip) so it pours to the right",
 "rules.lake.spill.full":"The lake runs into the sea here, and the island already has all the waterfalls it may hold: move the lake inland, or remove another waterfall",

@@ -1323,6 +1323,7 @@ export default {
 "rules.fit.shadow.landing":"La montaña taparía el desembarco, por donde la gente llega a la isla: ponla en otro sitio",
 "rules.fit.dock":"Aquí está el muelle, por donde la gente llega a la isla: deja libre esta casilla",
 "rules.fit.behind":"Justo detrás de una caseta, el tejado taparía su poste y solo se vería la cabeza: ponlo una casilla al lado",
+"rules.warn.behind":"La caseta tapa el poste de la farola y solo se ve la cabeza: muévela a otra casilla",
 "rules.lake.spill":"Aquí el lago se vierte al mar: pon una cascada en su borde",
 "rules.lake.spill.east":"El lago se vierte al mar por su lado este: pon una cascada en ese borde y pulsa R (Girar) para que caiga hacia la derecha",
 "rules.lake.spill.full":"Aquí el lago se vierte al mar y la isla ya tiene todas las cascadas que admite: mueve el lago hacia dentro o quita otra cascada",
