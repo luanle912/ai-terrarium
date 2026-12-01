@@ -112,3 +112,13 @@ test('an oversized stream without newline is destroyed and the server survives',
     assert.equal(got.length, 1)
   } finally { await s.close() }
 })
+
+test('close resolves even while a silent connection stays open', async () => {
+  const dir = tmp()
+  const s = await listen(dir, () => {}, { log() {} })
+  const c = net.connect(s.path)
+  c.on('error', () => {})
+  await new Promise((r) => c.on('connect', r))
+  await Promise.race([s.close(), wait(1500).then(() => { throw new Error('close hung') })])
+  c.destroy()
+})
