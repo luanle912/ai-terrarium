@@ -140,9 +140,12 @@ lại nếu không muốn vậy.
   `frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`. Mọi phản hồi `/api` và `/auth` là `no-store`.
 - Mọi route ghi của trình duyệt cần phiên, `Origin` đúng và token CSRF. Route của máy chỉ nhận `Authorization: Bearer`,
   không đọc cookie.
-- Giới hạn (token bucket, trả 429 kèm `Retry-After`): đăng nhập 30 lần/giờ mỗi IP; bắt đầu ghép máy 10 lần/giờ mỗi IP;
-  máy gửi 4 gói/giây (burst 8) mỗi máy và 8 gói/giây mỗi đảo; kiểm tên 2 lần/giây; các route còn lại 120 yêu cầu/phút
-  mỗi người (hoặc mỗi IP khi chưa đăng nhập). Luồng xem: 5 mỗi người, 20 mỗi IP, `HUB_STREAMS_TOTAL` cả hub.
+- Giới hạn (token bucket, trả 429 kèm `Retry-After`): đăng nhập 60 lần/giờ mỗi IP; bắt đầu ghép máy 30 lần/giờ mỗi IP;
+  máy gửi 50 gói/giây (burst 100) mỗi IP, xét trước khi tra token (nhiều máy chung một NAT), rồi 4 gói/giây (burst 8)
+  mỗi máy và 8 gói/giây mỗi đảo; kiểm tên 2 lần/giây; các route còn lại 120 yêu cầu/phút mỗi người (hoặc mỗi IP khi
+  chưa đăng nhập; route `/api` trả JSON `rate_limited`). Luồng xem: 5 mỗi người, 20 mỗi IP, `HUB_STREAMS_TOTAL` cả hub.
+- Các giới hạn theo IP cần IP thật của người dùng: sau Cloudflare Tunnel phải đặt `HUB_TRUST_PROXY=cloudflare` (mục 8),
+  nếu không mọi yêu cầu mang IP của tunnel và giới hạn 50 gói/giây mỗi IP thành giới hạn chung của cả hub.
 - Không token, cookie, mã ghép hay query string nào trong log của hub.
 
 ## 8. Đứng sau Cloudflare Tunnel

@@ -6,7 +6,16 @@ import { WorldLogic } from './world-logic.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
 import { SettingsSync } from './settings-sync.js';
-import { DEVICE_KEY, HEX_ID, ME_PROBE_MS, REMOVE_WAIT_MS, isJson, okColor, releaseCanvas, when } from './world-ui.js';
+import {
+  DEVICE_KEY,
+  HEX_ID,
+  ME_PROBE_MS,
+  REMOVE_WAIT_MS,
+  isJson,
+  okColor,
+  releaseCanvas,
+  saveErrText,
+} from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
   startWorld(cfg) {
     if (this.building) this.buildStop(); // (canBuild waits for the boot, so never expected)

@@ -3,7 +3,7 @@
 // shape, stored notices on `/`, and the hub's reason for a refused rename.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 import { loadWorldLogic } from './load-world-logic.mjs'
 import { loadI18n } from './load-i18n.mjs'
@@ -131,4 +131,25 @@ test('I5: a refused rename says the hub\'s reason, held and the retry time; the 
     assert.match(t['world.save.tooManyAt'], /\{time\}/, l)
   }
   assert.match(src('world-state'), /WorldLogic\.saveError\(/)
+})
+
+test('every world-ui export a world-*.js module calls is imported there (a missing one is a ReferenceError)', () => {
+  const ui = Object.keys(loadWeb('world-ui'))
+  const files = readdirSync(new URL('../web/', import.meta.url)).filter(f => /^world-.*\.js$/.test(f) && f !== 'world-ui.js')
+  const missing = []
+  for (const f of files) {
+    const code = src(f.slice(0, -3))
+    const m = /import \{([^}]*)\} from '\.\/world-ui\.js';/.exec(code)
+    const imported = new Set(m ? m[1].split(',').map(s => s.trim()).filter(Boolean) : [])
+    // code only: no imports, no comments, no string contents
+    const body = code.replace(/^import [^;]*;$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1')
+      .replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, "''").replace(/\/\^[^/\n]*\$\//g, '//')
+      .replace(/\.\.\./g, ' ') // a spread is a use
+    for (const name of ui) {
+      const used = new RegExp(`(?<![.\\w$])${name}\\b`).test(body)
+      if (used && !imported.has(name)) missing.push(`${f}: ${name}`)
+      if (!used && imported.has(name)) missing.push(`${f}: ${name} imported but unused`)
+    }
+  }
+  assert.deepEqual(missing, [])
 })

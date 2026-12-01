@@ -1,7 +1,9 @@
 'use strict';
 // What a machine sends (spec C5): POST /api/v1/agents and the device-token cache.
 //   routes(ctx) -> [POST /api/v1/agents]   ownLimit. Bearer trd_… only: cookies are never read here (SEC-11).
-//     Order: limiters.ingestIp (key: client IP, 429 before any token lookup; spec C8 two keys) -> Authorization ->
+//     Order: limiters.ingestIp (key: client IP, 50/s burst 100, many machines share a NAT; 429 before any token
+//     lookup; spec C8 two keys; behind Cloudflare set HUB_TRUST_PROXY=cloudflare, else every packet has the
+//     tunnel's IP and this cap becomes hub-wide) -> Authorization ->
 //     SHA-256 -> ctx.tokens.device -> missing or revoked: 401 -> account banned: 401 ->
 //     domain-restricted hub, owner without a Google refresh token and last sign-in more than 24 h ago:
 //     403 {error: {code: 'login_required', message}} -> limits (device, account, whole hub): 429 + Retry-After ->
@@ -143,7 +145,8 @@ function routes(ctx) {
     if (!live.has(islandId)) {
       const isl = db.getIsland(islandId);
       if (!isl) return unauthorized(res);
-      live.addIsland({ id: isl.id, name: isl.name, rev: 0, hidden: isl.hidden_at != null, private: isl.private_at != null });
+      const hidden = isl.hidden_at != null;
+      live.addIsland({ id: isl.id, name: isl.name, rev: 0, hidden, private: isl.private_at != null });
     }
     const h = req.headers['x-terrarium-instance'];
     const instance = typeof h === 'string' && INSTANCE_RE.test(h) ? h : null;
