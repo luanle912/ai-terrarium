@@ -15,11 +15,14 @@
 //   EditShellPanels.pinned(state) -> the pinned building, -1 none (the builder's panel shows it with Select)
 //   EditShellPanels.building(state) -> null | { k, area, lv, stairs, doors, pin }   (lv -1: of both levels; pin:
 //                     the building is the pinned one)
-//   EditShellPanels.zone(state, projects) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list }
-//   EditShellPanels.projects(host) -> string[]: the sessions' project names (their departments: the folder of their
-//                     cwd, web/office-agents.js addAgent) and the document's, sorted, each once. While building the
-//                     sessions wait in host.pendingSnap (the newest snapshot): those, once there is one (a session
-//                     opened or closed since Build mode began shows at once: Task 15 review M2)
+//   EditShellPanels.zone(state, projects, open) -> null | { k, kind: 'none' | 'empty' | 'work', project, pick, list,
+//                     open (a Set: the listed names with a session open) }
+//   EditShellPanels.projects(host) -> string[]: the open sessions' project names (their departments: the folder of
+//                     their cwd, web/office-agents.js addAgent), sorted, then host.recentProjects (the server's, from
+//                     the session history, newest first), then the document's; each once. The open ones show (●).
+//                     While building the sessions wait in host.pendingSnap (the newest snapshot): those,
+//                     once there is one (a session opened or closed since Build mode began shows at once:
+//                     Task 15 review M2)
 //   EditShellPanels.panel(host, style) -> the panel, or null (the animals' panel then); the same element while what
 //                     it shows is the same
 import { tr } from './i18n.js';
@@ -61,19 +64,20 @@ function building(s) {
   return { k, area: B.cells.length, lv: B.lv, stairs: B.stairs.length, doors: B.doors.length, pin };
 }
 
-function zone(s, projects = []) {
+function zone(s, projects = [], open = []) {
   if (s.tool !== 'zone') return null;
   const k = focus(s),
     z = k >= 0 && s.built.zones ? s.built.zones[k] : null;
-  if (!z) return { k: -1, kind: 'none', project: null, pick: false, list: [] };
-  if (!z.work) return { k, kind: 'empty', project: null, pick: false, list: [] };
+  if (!z) return { k: -1, kind: 'none', project: null, pick: false, list: [], open: new Set() };
+  if (!z.work) return { k, kind: 'empty', project: null, pick: false, list: [], open: new Set() };
   const pick = !!s.zonePick && s.zonePick.zone === k;
-  return { k, kind: 'work', project: z.project ?? null, pick, list: pick ? projects : [] };
+  return { k, kind: 'work', project: z.project ?? null, pick, list: pick ? projects : [], open: new Set(open) };
 }
 
-function projects(host) {
+// The projects of the sessions open now (their departments), sorted, each once. While building the sessions wait in
+// host.pendingSnap, the newest snapshot.
+function opened(host) {
   const out = new Set(),
-    s = host.edit,
     snap = host.pendingSnap;
   if (snap && Array.isArray(snap.sessions))
     for (const q of snap.sessions) {
@@ -82,9 +86,19 @@ function projects(host) {
       if (own) out.add(own);
     }
   else for (const a of host.agents || []) if (a && !a.gone && !a.leaving && !a.parent && a.dept) out.add(a.dept);
+  return [...out].filter(p => typeof p === 'string' && p.length <= 64).sort();
+}
+
+// What the Zone tool offers: the open sessions' projects first, then the server's recent ones (names read from the
+// session history, newest first), then the ones a zone of the document already has; each once, each at most 64 long
+// (a longer name would be refused in the document).
+function projects(host) {
+  const out = new Set(opened(host)),
+    s = host.edit;
+  const recent = Array.isArray(host.recentProjects) ? host.recentProjects : [];
+  for (const p of recent) if (typeof p === 'string' && p) out.add(p);
   for (const z of (s && s.draft && s.draft.zones) || []) if (z && typeof z.project === 'string') out.add(z.project);
-  // (a name over LayoutSchema.PROJECT_MAX, 64, would be refused in the document: not offered)
-  return [...out].filter(p => p.length <= 64).sort();
+  return [...out].filter(p => p.length <= 64);
 }
 
 const line = (text, key, extra = {}) => h('div', { key, style: { fontSize: 11, ...extra } }, text);
@@ -116,7 +130,7 @@ function zoneBody(host, m) {
   if (m.kind === 'empty') return [...out, line(tr('build.zone.noDesk'), 'e', { color: '#ffd166' })];
   out.push(line(m.project ? tr('build.zone.project', { name: m.project }) : tr('build.zone.unassigned'), 'p'));
   if (!m.pick) return [...out, line(tr('build.zone.pick'), 'h', { color: 'var(--muted)' })];
-  const opt = (name, key, on) =>
+  const opt = (name, key, on, live) =>
     h(
       'button',
       {
@@ -124,19 +138,37 @@ function zoneBody(host, m) {
         className: 'btn' + (on ? ' btn-active' : ''),
         'aria-pressed': on,
         'data-project': name ?? '',
+        ...(live ? { 'data-open': '1', title: tr('build.zone.open') } : {}),
         onClick: () => host.buildDo({ type: 'zone', project: name }),
         style: { padding: '3px 8px', fontSize: 11, textAlign: 'left', overflowWrap: 'anywhere' },
       },
-      name ?? tr('build.zone.unassign'),
+      name == null ? tr('build.zone.unassign') : (live ? '\u25CF ' : '') + name,
     );
   if (!m.list.length) out.push(line(tr('build.zone.noProjects'), 'n', { color: 'var(--muted)' }));
   out.push(
     h(
       'div',
       { key: 'l', style: { display: 'flex', flexDirection: 'column', gap: 3 } },
-      m.list.map(p => opt(p, 'p:' + p, p === m.project)),
+      m.list.map(p => opt(p, 'p:' + p, p === m.project, m.open.has(p))),
       opt(null, 'none', m.project == null),
     ),
+  );
+  // (a name typed by hand: Enter assigns it; the panel's keys stay off while it has the focus, EditPanel.textEntry)
+  out.push(
+    h('input', {
+      key: 'i',
+      type: 'text',
+      maxLength: 64,
+      placeholder: tr('build.zone.typeName'),
+      'aria-label': tr('build.zone.typeName'),
+      'data-action': 'zone-name',
+      onKeyDown: e => {
+        if (e.key !== 'Enter') return;
+        const name = String(e.target.value || '').trim();
+        if (name) host.buildDo({ type: 'zone', project: name });
+      },
+      style: { fontSize: 11, padding: '3px 6px', width: '100%', boxSizing: 'border-box' },
+    }),
   );
   return out;
 }
@@ -147,7 +179,7 @@ function panel(host, style) {
   const isZone = s.tool === 'zone';
   if (!isZone && focus(s) < 0) return null;
   const list = isZone ? projects(host) : null,
-    m = isZone ? zone(s, list) : building(s),
+    m = isZone ? zone(s, list, opened(host)) : building(s),
     key = JSON.stringify(m),
     lang = tr('build.zone') + tr('build.building'),
     c = host.shellPanelEl;

@@ -469,6 +469,36 @@ test("the zone panel: the sessions' projects, the document's, Unassign; a zone w
   assert.ok(texts(p).includes('No desk in this zone yet'), texts(p).join(' | '))
 })
 
+test('the zone panel with no session open: recent projects after the open ones, a typed name assigns', () => {
+  const host = hostOf([{ dept: 'zeta' }])
+  host.recentProjects = ['rec2', 'zeta', 'rec1', 'x'.repeat(65)]
+  assert.deepEqual(EditShellPanels.projects(host), ['zeta', 'rec2', 'rec1'], 'open first, recent after, once each, <= 64')
+  host.buildDo({ type: 'tool', tool: 'zone' })
+  const z = host.edit.built.zones.find(q => q.work)
+  const pick = () => host.buildDo({ type: 'down', tile: { x: z.seed[0], y: z.seed[1], z: 8 }, id: null, shift: false })
+  pick()
+  let p = EditProps.panel(host, { thumb: () => null })
+  const btn = nodes(p, q => q['data-project'] !== undefined)
+  assert.deepEqual(btn.map(n => n.props['data-project']), ['zeta', 'rec2', 'rec1', ''])
+  assert.deepEqual(btn.map(n => n.props['data-open'] === '1'), [true, false, false, false], 'only the open one marked')
+  assert.ok(texts(btn[0]).includes('\u25CF zeta') && texts(btn[1]).includes('rec2'))
+  click(one(p, 'data-project', 'rec1'))
+  assert.equal(host.edit.built.zones[z.i].project, 'rec1')
+  // nothing open and nothing recent: the typed name still assigns (Enter; blank does nothing)
+  host.agents = []
+  host.recentProjects = []
+  pick()
+  p = EditProps.panel(host, { thumb: () => null })
+  const box = one(p, 'data-action', 'zone-name')
+  box.props.onKeyDown({ key: 'Enter', target: { value: '   ' } })
+  assert.equal(host.edit.built.zones[z.i].project, 'rec1', 'blank: nothing')
+  pick()
+  box.props.onKeyDown({ key: 'a', target: { value: 'my-app' } })
+  assert.equal(host.edit.zonePick !== null, true, 'only Enter assigns')
+  box.props.onKeyDown({ key: 'Enter', target: { value: ' my-app ' } })
+  assert.equal(host.edit.built.zones[z.i].project, 'my-app')
+})
+
 test.after(() => {
   globalThis.React.createElement = realCreate
 })

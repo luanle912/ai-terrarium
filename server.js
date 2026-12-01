@@ -26,11 +26,15 @@ function walk(dir, out = []) {
   for (const e of ents) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p, out); else if (TRANSCRIPT_RE.test(e.name)) out.push(p); }
   return out;
 }
+// The project folders of the session history, names only (lib/recent-projects.js): the Zone tool's "recent" list.
+const recent = require('./lib/recent-projects.js').createRecentProjects({ root: ROOT });
 function scan() {
   const now = Date.now();
+  recent.begin();
   for (const f of files.keys()) { try { fs.accessSync(f); } catch { files.delete(f); } }
   for (const f of walk(ROOT)) {
     let stat; try { stat = fs.statSync(f); } catch { continue; }
+    recent.note(f, stat.mtimeMs);
     if (now - stat.mtimeMs > ACTIVE_MS) { files.delete(f); continue; }
     let st = files.get(f);
     if (!st) { st = newState(f, stat.mtimeMs); files.set(f, st); }
@@ -43,6 +47,7 @@ function scan() {
     if (st.offset === 0 && stat.size > MAX_TAIL) { st.offset = stat.size - MAX_TAIL; st.restBuf = null; }
     try { readAppended(f, st, stat.size, l => { try { ingest(st, JSON.parse(l), wasIncremental); } catch {} }); } catch {}
   }
+  recent.end();
 }
 
 // Feeds each whole line appended to f between st.offset and size to onLine, reading `chunk` bytes at a time through
@@ -97,7 +102,7 @@ function snapshot() {
   const u = currentUsage(now);
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, version: VERSION };
+  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');

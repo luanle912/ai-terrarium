@@ -401,6 +401,8 @@ mixin(
     }
 
     syncLive(snap) {
+      // the server's recent project names (the Zone tool lists them with no session open), kept while building too
+      if (Array.isArray(snap.recentProjects)) this.recentProjects = snap.recentProjects;
       // while building the island stands still: the newest snapshot waits, leaveBuild applies it (web/office-build.js);
       // the zone panel's projects follow it (web/office-build-ui.js buildUi, asked on the builder's tick)
       if (this.building) return void (this.pendingSnap = snap);
