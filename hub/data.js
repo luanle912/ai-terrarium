@@ -17,7 +17,8 @@
 //             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
 //             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
-//             removalSoon({now, idleMs, unusedMs, warnMs, limit}) -> [{id, userId, removalAt}] (not yet warned),
+//             removalSoon({now, idleMs, unusedMs, warnMs, limit}) -> [{id, userId, removalAt}] (not yet warned; due
+//             after now, within warnMs: an overdue island is removed, not warned),
 //             retireRemovalNotices({now, idleMs, unusedMs, warnMs}) -> number,
 //             findIslands(q, {after, limit}), setIslandName({id, name, nameKey}) -> 'ok' | 'taken' | 'gone' (an
 //             admin rename: the owner's daily count is not touched),
@@ -583,10 +584,10 @@ function openData(dbPath) {
     removalSoon({ now, idleMs, unusedMs, warnMs, limit = 200 }) {
       return all(
         `SELECT r.id, r.userId, r.removalAt FROM (${REMOVALS}) r
-          WHERE r.removalAt <= ? AND NOT EXISTS (SELECT 1 FROM notices n
+          WHERE r.removalAt > ? AND r.removalAt <= ? AND NOT EXISTS (SELECT 1 FROM notices n
                   WHERE n.user_id=r.userId AND n.kind='removal_soon' AND n.read_at IS NULL)
           ORDER BY r.removalAt, r.id LIMIT ?`,
-        idleMs, unusedMs, idleMs, now + warnMs, Math.max(1, limit | 0)).map((r) => ({ ...r }));
+        idleMs, unusedMs, idleMs, now, now + warnMs, Math.max(1, limit | 0)).map((r) => ({ ...r }));
     },
     // Marks read every unread 'removal_soon' notice whose owner's island is no longer due within warnMs (a visit or a
     // send reset the clock) or is gone, so the next approach warns afresh. -> number marked

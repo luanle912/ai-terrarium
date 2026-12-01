@@ -16,16 +16,17 @@
 // island; it returns null when the user is gone. ctx.touch = {user(id), island(id), device(id),
 // session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined} keeps last-used
 // times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each row at most once per TOUCH_GAP_MS; close()
-// writes what is left. reaper.runOnce runs every HOUR (deps.setInterval) and is stopped in close().
+// writes what is left. reaper.runOnce runs every HOUR (deps.setInterval) and once REAPER_BOOT_MS after the start
+// (deps.setTimeout); both are stopped in close().
 // The same three hooks call ctx.backupSoon(): <dir of HUB_DB>/backup-now, at most once a minute (backup-trigger.js).
 // ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
 // best-effort revoke of the user's Google refresh token (never blocks the removal).
 // Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
 // pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
 // (ingest.js, pairing.js) never read cookies.
-// deps (tests): now, log, random, fetch, setInterval/clearInterval (the hub's own timers), streamTimers
-// {setInterval, clearInterval} (streams.js's), backupTimers {setTimeout, clearTimeout} (backup-trigger.js's),
-// streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
+// deps (tests): now, log, random, fetch, setInterval/clearInterval and setTimeout/clearTimeout (the hub's own timers),
+// streamTimers {setInterval, clearInterval} (streams.js's), backupTimers {setTimeout, clearTimeout}
+// (backup-trigger.js's), streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
 // touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules.
 
 const http = require('node:http');
@@ -53,6 +54,7 @@ const { langOf } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
 
 const HOUR = 3600 * 1000;
+const REAPER_BOOT_MS = 60_000;
 const TICK_MS = 5000;
 const TOUCH_FLUSH_MS = 60_000;
 const TOUCH_GAP_MS = 10 * 60_000;
@@ -445,6 +447,10 @@ function createHub(config, deps = {}) {
   // The one hourly cleanup path: the reaper writes pending touches first, then removes, warns, grants, expires and
   // purges (sessions included).
   every(() => ctx.reaper.runOnce(d.now()), HOUR, 'reaper');
+  // ...and once REAPER_BOOT_MS after a start, so a hub that was down for a while does not wait an hour to catch up.
+  const later = deps.setTimeout || setTimeout;
+  const bootRun = later(() => { try { ctx.reaper.runOnce(d.now()); } catch { d.log('reaper failed'); } }, REAPER_BOOT_MS);
+  if (bootRun && typeof bootRun.unref === 'function') bootRun.unref();
   // B12: hourly Google check, only where the hub is limited to a Workspace domain. Failures are logged without detail.
   if (config.workspaceCheck) {
     every(() => { ctx.googleCheck.runOnce().catch(() => d.log('google check failed')); }, HOUR, 'google check');
@@ -455,6 +461,7 @@ function createHub(config, deps = {}) {
     if (closed) return;
     closed = true;
     timers.forEach((t) => clearTimer(t));
+    (deps.clearTimeout || clearTimeout)(bootRun);
     ctx.googleCheck.stop();
     ctx.reaper.stop();
     try { streams.closeAll(); } catch { /* ignore */ }

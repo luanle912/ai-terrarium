@@ -395,3 +395,23 @@ test('a row that throws is skipped: the other devices are revoked and the other 
     }
   } finally { await h.close(); }
 });
+
+test('removalSoon leaves out islands already overdue (those are removed, not warned)', async () => {
+  const h = await startDevHub(PUBLIC);
+  try {
+    const { islandId } = makeUser(h, 'late@example.com');
+    h.hub.ctx.touch.flush(true);
+    const q = (now) => h.hub.db.removalSoon({ now, idleMs: 60 * DAY, unusedMs: 14 * DAY, warnMs: 7 * DAY })
+      .map((r) => r.id);
+    assert.deepEqual(q(h.clock.t + 10 * DAY), [islandId], 'due in 4 days: warned');
+    assert.deepEqual(q(h.clock.t + 15 * DAY), [], 'already past its removal date');
+  } finally { await h.close(); }
+});
+
+test('the hub runs the reaper once shortly after boot, then hourly', async () => {
+  const timers = [];
+  const h = await startDevHub({ deps: { setTimeout: (fn, ms) => { timers.push(ms); return { unref() {} }; } } });
+  try {
+    assert.ok(timers.includes(60_000), 'a deferred first run 60 s after boot: ' + timers.join(','));
+  } finally { await h.close(); }
+});
