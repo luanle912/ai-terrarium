@@ -645,6 +645,19 @@ PO dùng thử bản Task 1–13 và báo; các việc sau làm trước Task 14
   thanh trạng thái, không thêm luật mới. Ô "Nền nâng" của bảng Toà giữ nguyên; lời gợi ý của công cụ Sàn
   (`build.building.hint`) nói thêm "Bấm vào sàn để ghim toà, rồi bật Nền nâng". Chữ ở 7 bảng: `build.floor.level`,
   `.auto` / `.flat` / `.raised` và mô tả (`.tip`) của từng chip. Test `tests/floor-level.test.mjs`.
+- **R9 (PO 2026-11-25, làm từ 01/12) — bảng Build phương án B ("anh thao tác rất khó xài"):** PO chọn phương án B cùng
+  4 điểm đề xuất. Spec `docs/specs/2026-11-25-build-panel-b-design.md`, kế hoạch
+  `docs/plans/2026-11-25-build-panel-b-plan.md`. Bảng có 4 vùng: **đầu** đứng yên (↶ ↷, Huỷ, Xong, A−/A+, ?, »; A−/A+/?
+  vào menu ⋮ khi hàng không đủ chỗ), **thanh công cụ dọc** 44 px đứng yên (7 công cụ, rồi trang 👁 Hiển thị và 🏝 Đảo;
+  phím 1–7, 8, 9), **phần giữa** đổi theo việc đang làm và cuộn (dòng gợi ý một dòng; kho đồ có cột danh mục dọc, ô tìm
+  `/`, lưới 3 cột; thuộc tính món; tuỳ chọn công cụ), **chân** đứng yên (trạng thái nháp, tổng món, giới hạn của danh mục,
+  "N vấn đề" mở danh sách; dòng từ chối đỏ hiện 4 giây). Xoá là ô kiểu đầu tiên ("Cỏ ✕", tường "Xoá ✕"), Alt + kéo vẫn
+  xoá. Công cụ Chọn bấm vào đường lát thì chọn cả đoạn liền cùng kiểu: đổi kiểu hoặc "Xoá đoạn này", một lần Undo.
+  Thu gọn còn Xong, ↶, ↷, 7 công cụ, «. Task 1 `f6fea36` (+ `7ddbb42` phím mở menu ⋮), Task 2 `0fbdd3b`, Task 3
+  `cd78ce5`, Task 4 `2016468`, Task 5 dọn 27 mục review, soát trên trình duyệt (7 ngôn ngữ × 4 cỡ ở 1440×900 và
+  1024×768, 1024×600, tablet 768×1024 cảm ứng) và tài liệu. PO thêm 01/12: panel luôn cao bằng sân khấu (đầu, chân
+  ghim; phần giữa lấp chỗ còn lại và cuộn bên trong), tên danh mục chỉ xuống dòng ở dấu cách (cột 76 px, từ không vừa
+  thì nhãn nhỏ xuống 10 px; tiếng Thái ngắt từ như trình duyệt, tiếng Hàn keep-all). Test `tests/panel-b-*.test.mjs`.
 - **PO quyết sau (không chặn):** người đứng dồn quanh bến trên
   đảo trống (bán kính 6 ô); chỗ gọi điện thứ 4 của sofa cách 8 hàng; túi cỏ 63 ô chó không tới ở town('l').
 

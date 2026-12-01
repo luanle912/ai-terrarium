@@ -124,6 +124,24 @@ can be undone. The draft saves itself as you go; **Done** saves the island for t
 drops the changes. Places work only when they are placed: no bench, nobody rests outside; no desks, people stand and
 work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
 
+**The panel** on the right is always as tall as the stage and keeps its head, its tool bar and its foot in place; only
+the middle changes with what you are doing, and scrolls when it does not fit:
+
+- **Head:** ↶ Undo, ↷ Redo, **Cancel**, **Done**, **A−** / **A+** (the panel's size) and **?** (the shortcuts; the
+  last three sit in a **⋮** menu where the row is too narrow, as on a touch screen), and **»** to fold the panel to a
+  strip of Done, Undo, Redo and the tools (« opens it again; a tool with options, or a piece picked on the island,
+  opens it too).
+- **Tool bar** (down the left side): Pan, Select, Floor, Path, Flowers, Wall, Zone, then the **👁 View** page (Hide
+  walls, Grid, Auto / Day / Night) and the **🏝 Island** page (size, animals, Restore previous, Back to default, Clear
+  all). The keys **1**–**7** pick the tools in that order, **8** and **9** open the two pages; a page's button again
+  goes back to the tool. On a touch screen, or from A+ 1.3, each tool's name shows under its icon.
+- **Middle:** a one-line hint, then the inventory (a column of categories, a search box, three cards to a row), the
+  selected piece's panel, or the tool's options. Type in the search box (**/** to get there, **Esc** to clear it) to
+  find a piece by its name in any category, without minding case or accents.
+- **Foot:** the draft's state, the pieces against the limit, the limits of the open category, and **N to fix** when
+  something keeps **Done** off (click it for the list; an entry selects the piece). A refusal shows here in red for a
+  few seconds.
+
 The office itself is built the same way, from the panel on the right:
 
 - **Floor** (F): drag a box to lay floor in one of six styles and its colour, on the ground or raised a step: pick
@@ -133,7 +151,9 @@ The office itself is built the same way, from the panel on the right:
 - **Wall** (T): drag along the cell edges for a full wall, a low wall or a planter, in white, brick, wood or glass.
   Doors go into full walls; windows, the clock, the usage board and the shelves hang on them. A building can be any
   shape (an L, a U) and there can be several, each with its own doors; a room shut in with no door is flagged.
-- **Path** (L) and **Flowers**: stone, gravel or wooden paths, and flower beds, on the lawn.
+- **Path** (L) and **Flowers**: stone, gravel or wooden paths, and flower beds, on the lawn. With **Select**, a click
+  on a path (where no piece stands) picks its whole run, the joined cells of one style: change its style or **Delete
+  this run** (or press Delete), in one step you can undo.
 - **Zone** (Z): walls split the floor into zones. Click a zone with desks to give it a project: that project's people
   sit there and come in by their building's door.
 - **Toilet**: the restroom moves as one block, its doors against a building's floor.
@@ -160,7 +180,7 @@ in winter; while hidden they keep their cells, so no floor, path or piece goes w
 built gets no snowmen of its own; the island as it shipped keeps its three, and opening Build on it in winter or
 during an event turns those three into pieces you own, on the same spots, once you press **Done**.
 
-**Island size**: the **Island** section of the panel picks **Tiny**, **Small**, **Medium** or **Large** (100, 200, 400
+**Island size**: the **🏝 Island** page of the panel picks **Tiny**, **Small**, **Medium** or **Large** (100, 200, 400
 or 480 pieces; tiny 8 desks, 32 plants, 5 lamps, 3 benches; small 16, 64, 10, 6; medium 32, 120, 20, 12; large 38, 144,
 24, 14). The tiny island has about half the small one's land. A box asks first, as
 a new size starts bare (no lake or mountain either), and it can be undone until **Done**. The large island is wider
@@ -170,7 +190,8 @@ a piece near its edge.
 **Touch screens**: tap to place or pick, drag to move a piece or draw floors and walls, two fingers to pan and zoom;
 the panel's **Select many** and **Duplicate** stand in for Shift and Ctrl+D.
 
-Hold **Alt** while dragging to erase. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
+To erase, pick the first swatch of a tool's Style row (**Grass ✕**, for walls **Erase ✕**), or hold **Alt** while
+dragging. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
 shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** and a new size
 take the lakes and mountains away too; **Back to default** brings back the island as it shipped. The island holds still
 while you build, and a one-time note by the **Build** button points to it until Build mode is first opened (its ×
