@@ -242,7 +242,7 @@ button {
   border-bottom-width: 2px;
   padding: 2px 4px;
 }
-/* The builder's panel (GĐ5 FW4 R3b): every button and every part's heading at least 32 px at the panel's scale 1 (it
+/* The builder's panel (GĐ5 FW4 R3b): every button and the ⋮ menu's at least 32 px at the panel's scale 1 (it
    is zoomed by --build-ui, web/edit-panel.js, so more on a big screen) */
 [data-section='panel'] button {
   min-height: 32px;
@@ -252,13 +252,10 @@ button {
   min-height: 32px;
   line-height: 32px;
 }
-/* the folded parts (View, Animals, Island) side by side while shut; an opened one takes the row (FW4 fix M2; no
-   inline flex on them, or it would beat the [open] rule: re-review R1) */
-[data-parts] > details {
-  flex: 1 1 auto;
-}
-[data-parts] > details[open] {
-  flex-basis: 100%;
+/* the head's ⋮ menu (A−, A+, ? where the head's row would not hold them: R9, web/edit-panel-frame.js): its button
+   alone, no disclosure marker */
+[data-menu] > summary::-webkit-details-marker {
+  display: none;
 }
 /* The builder's panel on any touch screen, a touch laptop's too (GĐ4a Q10, GĐ5 Q14; web/edit-panel.js): every
    button a finger's size, 44 px (FW4). (Select many and the finger's gestures follow (pointer: coarse): office.js
@@ -273,10 +270,11 @@ button {
     min-height: 44px;
     min-width: 44px;
   }
-  /* the panel's parts' headings */
+  /* the head's ⋮ menu */
   [data-section='panel'] summary {
     min-height: 44px;
     line-height: 44px;
+    min-width: 44px !important;
   }
   /* a lake's four switches (web/edit-props.js): the whole row, box and word, takes the tap */
   [data-section='panel'] [data-lake-row] {

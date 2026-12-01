@@ -261,6 +261,7 @@ test('the Build panel: four size buttons in one row, xs s m l, each with its cap
     rebuild: d => { const built = LayoutBuild.build(d, { own: true }); return { built, issues: [] } } })
   const host = { building: true, agents: [], renders: 0, edit: s, buildDo() {}, buildUi() {}, leaveBuild() {},
     buildSay() {}, buildAnswer() {}, buildKeysShow() {} }
+  EditPanel.openPage(host, 'island') // (R9: on the Island page)
   const all = []
   const walk = n => {
     if (!n || typeof n !== 'object') return

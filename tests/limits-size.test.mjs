@@ -299,8 +299,23 @@ test('over the caps after Task 12: "Desks: 44 / 38 — remove 6" in the status l
   const counter = all.find(n => n.props['data-count'] === 'desk')
   assert.equal(counter.props.title, 'Desks: 44 / 38 — remove 6')
   assert.equal(all.find(n => n.props['data-count'] === 'lamp').props.title, undefined, 'at or under its cap: none')
-  const texts = all.flatMap(n => (n.kids || []).filter(k => typeof k === 'string'))
-  assert.ok(texts.some(t => / — remove \d+$/.test(t) && /^\d+ to fix|· /.test(t)), texts.filter(t => /remove/.test(t)).join('|'))
+  // (R9: the foot's "N to fix" says the first in its tooltip; its page lists them)
+  const issues = all.find(n => n.props['data-action'] === 'issues')
+  assert.match(issues.props.title, /^\d+ to fix before Done · .* — remove \d+$/)
+  EditPanel.openPage(host, 'issues')
+  const listed = []
+  const walk2 = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(walk2)
+    if (n.props && n.props['data-page'] === 'issues') listed.push(n)
+    ;(n.kids || []).forEach(walk2)
+  }
+  walk2(EditPanel.panel(host))
+  const said = []
+  const words = n =>
+    n && typeof n === 'object' ? (n.kids || []).forEach(k => (typeof k === 'string' ? said.push(k) : words(k))) : 0
+  words(listed[0])
+  assert.ok(said.some(t => / — remove \d+$/.test(t)), said.join('|'))
 })
 
 // ---- GĐ4b Task 8 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q3): the scenery's caps by size ----

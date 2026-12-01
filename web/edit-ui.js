@@ -168,6 +168,8 @@ const KEYS = [
     'F · L · T · Z',
     () => [tr('build.tool.floor'), tr('build.tool.path'), tr('build.tool.wall'), tr('build.tool.zone')].join(' · '),
   ],
+  // the rail's buttons by number (R9: web/edit-rail.js)
+  ['1 – 7 · 8 · 9', () => [tr('build.tools'), tr('build.part.view'), tr('build.part.island')].join(' · ')],
   ['Esc', () => tr('build.keys.esc')],
   ['R', () => tr('build.flip')],
   ['Del', () => tr('build.delete')],

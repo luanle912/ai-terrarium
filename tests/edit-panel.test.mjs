@@ -76,34 +76,35 @@ test('the panel holds every part, top down, and each control once', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
   assert.equal(p.props['data-section'], 'panel')
-  // (under the head one body that scrolls on a short screen, D15)
-  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'body', 'tools', 'status', 'main', 'view', 'animals', 'island'])
-  for (const sec of ['tools', 'inventory', 'animals']) assert.equal(nodes(p, q => q['data-section'] === sec).length, 1)
-  for (const act of ['panel-fold', 'undo', 'redo', 'cancel', 'done', 'hide-walls', 'grid', 'light-auto', 'light-day',
-    'light-night', 'reset-default', 'clear', 'keys'])
+  // (R9: the head, the rail, the middle, the foot; tests/panel-b-frame.test.mjs)
+  assert.deepEqual(attrs(p, 'data-panel'), ['head', 'rail', 'middle', 'foot'])
+  assert.equal(nodes(p, q => q['data-section'] === 'inventory').length, 1)
+  for (const act of ['panel-fold', 'undo', 'redo', 'cancel', 'done', 'keys', 'page-view', 'page-island'])
     one(p, 'data-action', act)
-  // Back to default and Clear all lie in the folded Island part, far from Done (in the head)
-  const island = one(p, 'data-panel', 'island')
-  assert.equal(island.type, 'details')
+  // Back to default and Clear all lie on the Island page, far from Done (in the head)
+  assert.equal(nodes(p, q => q['data-action'] === 'clear').length, 0)
+  EditPanel.openPage(host, 'island')
+  const island = one(EditPanel.panel(host), 'data-page', 'island')
   assert.equal(nodes(island, q => q['data-action'] === 'clear').length, 1)
+  EditPanel.openPage(host, 'view')
+  for (const act of ['hide-walls', 'grid', 'light-auto', 'light-day', 'light-night'])
+    one(EditPanel.panel(host), 'data-action', act)
+  EditPanel.openPage(host, null)
   assert.equal(nodes(one(p, 'data-panel', 'head'), q => q['data-action'] === 'done').length, 1)
-  // "?" in the head, by the fold button (review UX #3); the counters two by two
+  // "?" in the head, by the fold button (review UX #3)
   assert.equal(nodes(one(p, 'data-panel', 'head'), q => q['data-action'] === 'keys').length, 1)
-  const grid = nodes(one(p, 'data-panel', 'status'), q => q.style && q.style.display === 'grid')
-  assert.equal(grid.length, 1)
-  assert.equal(grid[0].props.style.gridTemplateColumns, '1fr 1fr')
-  // (all items, desks, greenery, lamps; GĐ4b Task 8: lakes, mountains, waterfalls, Task 10: on the scenery tab only)
-  assert.deepEqual(grid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp'])
+  // the counts in the foot (all items, desks, greenery, lamps; GĐ4b Task 8: lakes, mountains, waterfalls, Task 10: on
+  // the scenery tab only)
+  assert.deepEqual(attrs(one(p, 'data-panel', 'foot'), 'data-count'), ['total', 'desk', 'plant', 'lamp'])
   host.buildTab = 'scenery'
-  const sceneryGrid = nodes(one(EditPanel.panel(host), 'data-panel', 'status'),
-    q => q.style && q.style.display === 'grid')
-  assert.deepEqual(sceneryGrid[0].kids.map(k => k.props['data-count']), ['total', 'desk', 'plant', 'lamp', 'lake',
-    'mountain', 'falls'])
+  host.buildUiKey = {}
+  assert.deepEqual(attrs(one(EditPanel.panel(host), 'data-panel', 'foot'), 'data-count'),
+    ['total', 'lake', 'mountain', 'falls'])
   delete host.buildTab
-  // the tool on named under the row, with its key and what it does (review I4)
+  // the tool on named in the middle's hint line, with its key and what it does (review I4)
   const cap = one(p, 'data-tool-caption', 'select')
   assert.match(texts(cap).join(''), /^Select \(Esc\) · click a piece/)
-  assert.deepEqual(attrs(one(p, 'data-panel', 'tools'), 'data-tool'),
+  assert.deepEqual(attrs(one(p, 'data-panel', 'rail'), 'data-tool'),
     ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'])
   for (const t of texts(p)) assert.doesNotMatch(t, /^build\./, t)
   // the same element while the render key stays (the page renders every 300 ms)
@@ -117,8 +118,9 @@ test('the panel holds every part, top down, and each control once', () => {
 
 test('the middle follows the tool: the inventory, the building, the zone, the selection', () => {
   const host = hostOf([{ dept: 'alpha' }])
-  const main = () => one(EditPanel.panel(host), 'data-panel', 'main')
-  const section = () => attrs(main(), 'data-section')[0]
+  const main = () => one(EditPanel.panel(host), 'data-panel', 'middle')
+  // (the tool's options above what it works with: R9)
+  const section = () => attrs(main(), 'data-section').filter(x => x !== 'tool-options')[0]
   assert.equal(section(), 'inventory')
   host.buildDo({ type: 'tool', tool: 'pan' })
   assert.equal(section(), 'inventory')
@@ -136,7 +138,8 @@ test('the middle follows the tool: the inventory, the building, the zone, the se
   assert.equal(section(), 'item')
 })
 
-test('folded to a strip of Unfold, Undo, Redo, Done; kept in localStorage; a storage that fails is no failure', () => {
+test('folded to a strip of Done, Undo, the tools, Unfold; kept in localStorage; a storage that fails is none',
+  () => {
   const was = globalThis.localStorage
   try {
     globalThis.localStorage = storage()
@@ -150,7 +153,9 @@ test('folded to a strip of Unfold, Undo, Redo, Done; kept in localStorage; a sto
     assert.equal(globalThis.localStorage.m.get('ai-terrarium.buildPanel'), 'min')
     const strip = EditPanel.panel(host)
     assert.equal(strip.props['data-folded'], 'yes')
-    assert.deepEqual(attrs(strip, 'data-action'), ['panel-fold', 'undo', 'redo', 'done'])
+    // (R9, spec §4.6: Done, Undo, the seven tools, Unfold at the foot)
+    assert.deepEqual(attrs(strip, 'data-action'),
+      ['done', 'undo', 'pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'panel-fold'])
     assert.deepEqual(attrs(strip, 'data-panel'), [])
     assert.equal(EditPanel.pad(host), EditPanel.STRIP + 20)
     const again = hostOf()
@@ -183,7 +188,8 @@ test('"?" opens the shortcuts: every key said, closed by its button', () => {
   for (const k of ['H', 'Space + drag', 'Ctrl+Z', 'Ctrl+D', 'Esc', 'Floor · Path · Wall · Zone'])
     assert.ok(t.includes(k), k)
   // GĐ5 Q13: the arrows and Enter place and move; W A S D always pan
-  const rows = ['W A S D | Move the view a step', '← ↑ → ↓ | Move the piece being placed', 'Enter | Place the piece']
+  const rows = ['W A S D | Move the view a step', '← ↑ → ↓ | Move the piece being placed', 'Enter | Place the piece',
+    '1 – 7 · 8 · 9 | Tools · View · Island']
   for (const k of rows)
     assert.ok(t.includes(k), k)
   for (const s of texts(d)) assert.doesNotMatch(s, /^build\./, s)
@@ -235,13 +241,15 @@ test.after(() => {
   globalThis.React.createElement = realCreate
 })
 
-test('the Island part: four size buttons in one row above Back to default; the one in use is off; the box asks', () => {
+test('the Island page: four size buttons in one row above Back to default; the one in use is off; the box asks', () => {
   const host = hostOf()
+  EditPanel.openPage(host, 'island')
   const p = EditPanel.panel(host)
-  const island = one(p, 'data-panel', 'island')
-  const acts = nodes(island, q => q['data-action']).map(n => n.props['data-action'])
-  // (GĐ5 Task 9: Restore previous under them)
-  assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'reset-default', 'clear', 'restore'])
+  const island = one(p, 'data-page', 'island')
+  const acts = nodes(island, q => q['data-action'] && !q['data-critter'] && q['data-section'] !== 'animals')
+    .map(n => n.props['data-action']).filter(a => /^(size-|reset-|clear|restore)/.test(a))
+  // (R9, spec §4.2: the sizes, the animals, then Restore previous, Back to default, Clear all)
+  assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'restore', 'reset-default', 'clear'])
   const b = k => one(island, 'data-action', 'size-' + k)
   assert.deepEqual(['xs', 's', 'm', 'l'].map(k => !!b(k).props.disabled), [false, false, true, false])
   assert.match(b('m').props.className, /btn-active/)
@@ -265,13 +273,15 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   const host = hostOf()
   const mouse = EditPanel.panel(host)
   assert.equal(nodes(mouse, q => q['data-action'] === 'multi').length, 0, 'no Select many for a mouse')
-  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]), ['▦', 'Floor'])
+  // (R9: the rail's icons alone with a mouse at scale 1, the name in the tooltip)
+  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]), ['▦'])
   host.coarseMq = { matches: true }
   const touch = EditPanel.panel(host)
   assert.notEqual(touch, mouse, 'the panel follows the pointer kind')
-  const floor = nodes(one(touch, 'data-panel', 'tools'), q => q['data-tool'] === 'floor')[0]
+  const floor = nodes(one(touch, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]
   assert.deepEqual(texts(floor), ['▦', 'Floor'])
-  assert.ok(floor.props.style.height >= 44, 'a finger-sized tool button (FW4: 44 px)')
+  // a finger-sized tool button (FW4: 44 px, the stylesheet's (any-pointer: coarse) rule), in a rail 8 px wider
+  assert.equal(one(touch, 'data-panel', 'rail').props.style.width, 52)
   // the Select tool's hint in a finger's words (a mouse's: click, a box)
   assert.match(texts(one(touch, 'data-tool-caption', 'select')).join(''), /tap a piece.*drag the ground to move the view/)
   assert.match(texts(one(mouse, 'data-tool-caption', 'select')).join(''), /click a piece/)
@@ -330,23 +340,24 @@ test('the item panel: Duplicate sends dup (one item and several); its copies sel
   one(EditPanel.panel(host), 'data-action', 'dup')
 })
 
-test('a short screen (1280 x 420): the head with Done never scrolls; the body under it does (D15)', () => {
+test('a short screen (1280 x 420): the head with Done and the foot stay; the middle and the rail scroll (D15)', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
-  // the panel no taller than the stage; its body takes what is left and scrolls
+  // the panel no taller than the stage; the row between the head and the foot takes what is left and scrolls
   assert.equal(p.props.style.maxHeight, 'calc(100% - 20px)')
   assert.equal(p.props.style.display, 'flex')
   assert.equal(p.props.style.flexDirection, 'column')
-  const head = one(p, 'data-panel', 'head'), body = one(p, 'data-panel', 'body')
+  const head = one(p, 'data-panel', 'head'), foot = one(p, 'data-panel', 'foot')
   assert.equal(head.props.style.flex, '0 0 auto', 'the head keeps its height')
+  assert.equal(foot.props.style.flex, '0 0 auto', 'the foot keeps its height')
   assert.equal(nodes(head, q => q['data-action'] === 'done').length, 1)
-  assert.equal(body.props.style.overflowY, 'auto')
-  assert.equal(body.props.style.minHeight, 0, 'the body may shrink below what it holds (it scrolls then)')
-  assert.equal(body.props.style.flex, '1 1 auto')
-  // every part but the head inside the body, the island part (Clear all) last in it
-  assert.deepEqual(attrs(body, 'data-panel'), ['body', 'tools', 'status', 'main', 'view', 'animals', 'island'])
-  // the middle gives up its height first, never below MAIN_MIN
-  assert.equal(one(p, 'data-panel', 'main').props.style.minHeight, EditPanel.MAIN_MIN)
+  const row = nodes(p, q => q['data-row'] !== undefined)[0]
+  assert.equal(row.props.style.minHeight, 0, 'the row may shrink below what it holds')
+  assert.deepEqual(attrs(row, 'data-panel'), ['rail', 'middle'])
+  assert.equal(one(p, 'data-panel', 'rail').props.style.overflowY, 'auto')
+  const scroll = nodes(one(p, 'data-panel', 'middle'), q => q['data-scroll'] !== undefined)[0]
+  assert.equal(scroll.props.style.overflowY, 'auto')
+  assert.equal(scroll.props.style.minHeight, 0)
   // (the touch screen's 36 px buttons: one rule of web/styles.css for every button of the panel)
   const css = readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8')
   assert.match(css, /@media \(any-pointer: coarse\) \{\s*\[data-section='panel'\] button \{\s*min-height: 44px;\s*min-width: 44px( !important)?;/)
@@ -432,7 +443,8 @@ test('the Build button: on a tablet or a touch laptop (wide), never under narrow
 // GĐ5 Task 9 (Q12): Restore previous in the Island part, asked first with the date it was saved; one command.
 test('Restore previous: off while unknown, off with a note when none; the box says when; Yes restores', () => {
   const host = hostOf()
-  const restoreOf = () => one(one(EditPanel.panel(host), 'data-panel', 'island'), 'data-action', 'restore')
+  EditPanel.openPage(host, 'island')
+  const restoreOf = () => one(one(EditPanel.panel(host), 'data-page', 'island'), 'data-action', 'restore')
   assert.equal(restoreOf().props.disabled, true, 'not known yet')
   assert.deepEqual(texts(restoreOf()), ['Restore previous'])
   assert.equal(nodes(EditPanel.panel(host), q => q['data-note'] === 'restore').length, 0, 'no note while unknown')
@@ -480,7 +492,10 @@ test('Restore previous: a previous island the rules now refuse (a pot on the doc
   assert.deepEqual(open.map(q => q.code), ['fit.dock'])
   const p = EditPanel.panel(host)
   assert.equal(one(one(p, 'data-panel', 'head'), 'data-action', 'done').props.disabled, true)
-  const listed = nodes(one(p, 'data-panel', 'status'), q => typeof q.onClick === 'function')
+  // (R9: "1 to fix" in the foot opens the list in the middle)
+  click(one(one(p, 'data-panel', 'foot'), 'data-action', 'issues'))
+  const listed = nodes(one(EditPanel.panel(host), 'data-page', 'issues'),
+    q => typeof q.onClick === 'function' && q['data-action'] !== 'page-back')
   assert.equal(listed.length, 1, 'listed, a button that selects the piece')
   listed[0].props.onClick()
   assert.deepEqual(host.edit.sel, ['i900'])
@@ -549,17 +564,23 @@ test('Q14: Select many by (pointer: coarse) only; the folded strip widens on any
   host.buildPanelMin = false
 })
 
-// A label's width at the tools' 9 px (JetBrains Mono: 0.6 em a Latin letter; a CJK or Hangul one 1 em; a Thai one
-// about 0.62 em, its marks above and below none), against the button’s 38 px inside its borders.
+// A label's width at the rail's 8 px (JetBrains Mono: 0.6 em a Latin letter; a CJK or Hangul one 1 em; a Thai one
+// about 0.62 em, its marks above and below none), against the button's 38 px inside, in at most two lines (R9).
 const NAME_PX = 38
-const widthAt9 = text => {
+const widthAt8 = text => {
   let w = 0
   for (const ch of text.normalize('NFC')) {
     const c = ch.codePointAt(0)
     if ((c >= 0x300 && c <= 0x36f) || c === 0xe31 || (c >= 0xe34 && c <= 0xe3a) || (c >= 0xe47 && c <= 0xe4e)) continue
-    w += c >= 0x2e80 ? 9 : c >= 0xe00 && c <= 0xe7f ? 9 * 0.62 : 9 * 0.6
+    w += c >= 0x2e80 ? 8 : c >= 0xe00 && c <= 0xe7f ? 8 * 0.62 : 8 * 0.6
   }
   return w
+}
+// whether a name lies in two lines of NAME_PX: each word in one line (a CJK one may break), the words greedily
+const twoLines = name => {
+  const words = name.split(/\s+/).filter(Boolean)
+  if (words.some(w => widthAt8(w) > NAME_PX && ![...w].every(ch => ch.codePointAt(0) >= 0x2e80))) return false
+  return widthAt8(name) <= 2 * NAME_PX
 }
 test('Q14: on a touch screen a tool’s name shows only where it fits; else the icon alone, its name in aria-label and title', () => {
   const host = hostOf()
@@ -568,27 +589,26 @@ test('Q14: on a touch screen a tool’s name shows only where it fits; else the 
   for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
     I18n.setLang(lang, { persist: false })
     host.buildUiKey = null
-    host.shellToolsEl = null
-    const tools = nodes(one(EditPanel.panel(host), 'data-panel', 'tools'), q => q['data-tool'] !== undefined)
+    const tools = nodes(one(EditPanel.panel(host), 'data-panel', 'rail'), q => q['data-tool'] !== undefined)
     assert.equal(tools.length, 7, lang)
     shown[lang] = []
     for (const b of tools) {
       const t = b.props['data-tool'], name = I18n.tr('build.tool.' + t)
       assert.equal(b.props['aria-label'], name, `${lang} ${t}`)
-      assert.equal(b.props.title, name, `${lang} ${t}`)
+      assert.ok(b.props.title.startsWith(name + ' ('), `${lang} ${t}: ${b.props.title}`)
       const said = texts(b)
       assert.ok(said.length === 1 || said.length === 2, `${lang} ${t}: ${said}`)
       if (said.length === 2) {
         assert.equal(said[1], name)
-        assert.ok(widthAt9(name) <= NAME_PX, `${lang} ${t}: "${name}" ~${widthAt9(name)} px shown`)
+        assert.ok(twoLines(name), `${lang} ${t}: "${name}" ~${widthAt8(name)} px shown`)
         shown[lang].push(t)
-      } else assert.ok(widthAt9(name) > NAME_PX, `${lang} ${t}: "${name}" fits, yet hidden`)
+      } else assert.ok(!twoLines(name), `${lang} ${t}: "${name}" fits, yet hidden`)
     }
   }
   I18n.setLang('en', { persist: false })
-  // the one clipped at 1180 px (GĐ4b Task 11): vi Pan's "Di chuyển"; every English name still shows
-  assert.ok(!shown.vi.includes('pan'))
+  // every English name shows; es "Seleccionar", a word wider than a line, does not
   assert.equal(shown.en.length, 7)
+  assert.ok(!shown.es.includes('select'))
 })
 
 // GĐ5 Task 11 (g1, GĐ4b US audit): one name per piece in every table: the inventory's card, the rules, the place

@@ -57,8 +57,11 @@ mixin(
               k.zs === snapKey(this, s)
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
-                if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving) return;
+                if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving)
+                  if (k.pg === (this.buildPage || null)) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
+      // (the panel's page, R9: web/edit-rail.js)
+      K.pg = this.buildPage || null;
       if (s) {
         Object.assign(K, { s: s.status, d: s.dirty, p: s.past.length, f: s.future.length, c: s.confirm });
         Object.assign(K, { i: s.issues, sel: s.sel, v: s.view, t: s.tool, br: s.brush, zp: s.zonePick });

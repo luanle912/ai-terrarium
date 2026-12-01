@@ -24,6 +24,7 @@ import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 import { CameraLogic } from './camera-logic.js';
 import { EditPanel } from './edit-panel.js';
+import { EditRail } from './edit-rail.js';
 import { EditKeys } from './edit-keys.js';
 import { EditState } from './edit-state.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -309,6 +310,8 @@ mixin(
       else if (mod || e.altKey) return;
       else if (lower === 'r') a = { type: 'flip' };
       else if (TOOL_KEYS[lower]) a = { type: 'tool', tool: TOOL_KEYS[lower] };
+      // 1–7 the rail's tools, 8 View, 9 Island (R9: web/edit-rail.js)
+      else if (EditRail.KEYS[k]) return void (e.preventDefault(), EditRail.key(this, k));
       else if (k === 'Delete' || k === 'Backspace') a = { type: 'delete' };
       else {
         if (this.buildPtr == null && this.buildArrow(e, k)) return;

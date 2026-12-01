@@ -240,6 +240,7 @@ mixin(
       this.edit = null;
       this.buildUiKey = null;
       this.buildKeys = false;
+      this.buildPage = null; // (the panel's middle on the tool's own, R9)
       EditPanel.restore(this);
       // the panel's scale for this viewport and the viewer's A−/A+ (GĐ5 FW4 R3b), measured once rendered
       EditPanel.scaleRead(this);
@@ -283,6 +284,8 @@ mixin(
         this.critterScene(); // the draft's animals, at once (web/office-critters-sync.js)
       }
       if (was && s.draft !== was.draft) this.buildQueue();
+      // a piece selected on the island while the panel is folded: the panel opens again (R9, spec §4.6)
+      EditPanel.selected(this, was, s);
       if (this.overlay) this.overlay.draw(s, this.buildView());
       this.buildCursor();
       this.buildUi();

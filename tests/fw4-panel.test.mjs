@@ -83,9 +83,11 @@ test('R3b: A−/A+ one step either side of auto; above 1 never more than 30% of 
       if (s > 1) assert.ok(EditPanel.WIDTH * s <= 0.3 * vw + 1e-9, `${vw} ${pick}: ${s}`)
       assert.ok(s >= 0.85, `${vw} ${pick}: ${s}`)
     }
-  // A+ at 1180: 1.15 would be 33%: capped, but not under 1
+  // A+ at 1180: 1.15 would be over 30%: capped, but not under 1 (R9: the panel with its rail is 384 px, 1 then)
   const s = EditPanel.scaleOf(1180, 1)
-  assert.ok(s >= 1 && EditPanel.WIDTH * s <= 0.3 * 1180 + 1e-9, String(s))
+  assert.ok(s >= 1 && (s === 1 || EditPanel.WIDTH * s <= 0.3 * 1180 + 1e-9), String(s))
+  // A+ at 1440: capped at 30% too
+  assert.ok(EditPanel.WIDTH * EditPanel.scaleOf(1440, 1) <= 0.3 * 1440 + 1e-9)
 })
 
 test('R3b: the panel carries --build-ui and is zoomed by it, the folded strip too; the cache follows the scale', () => {
@@ -218,45 +220,38 @@ const widthAt = (text, size) => {
   }
   return w
 }
-test('R3b: with a mouse each tool’s name shows next to its icon where it fits (4 a row), else the icon alone, named in title and aria-label', () => {
+// (R9: the rail's tools, web/edit-rail.js)
+test('R3b: at scale 1 a rail tool is its icon, named by title and aria-label; from 1.3 its name under it', () => {
   const host = hostOf()
-  const shown = {}
+  const { EditRail } = loadWeb('edit-rail')
   for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
     I18n.setLang(lang, { persist: false })
-    host.buildUiKey = null
-    host.shellToolsEl = null
-    const p = EditPanel.panel(host)
-    const grid = one(p, 'data-tool-grid', 'mouse')
-    assert.equal(grid.props.style.gridTemplateColumns, 'repeat(4, minmax(0, 1fr))')
-    const tools = nodes(grid, q => q['data-tool'] !== undefined)
-    assert.equal(tools.length, 7, lang)
-    shown[lang] = []
-    for (const b of tools) {
-      const t = b.props['data-tool'], name = I18n.tr('build.tool.' + t)
-      assert.equal(b.props['aria-label'], name)
-      assert.match(b.props.title, new RegExp('^' + name.replace(/[()]/g, '\\$&')))
-      assert.equal(b.props.style.flexDirection || 'row', 'row', 'the name beside the icon')
-      const said = nodes(b, () => true).flatMap(n => n.kids.filter(k => typeof k === 'string'))
-      if (said.length === 2) {
-        assert.equal(said[1], name)
-        assert.ok(widthAt(name, 10) <= EditShellUi.ROW_NAME_PX, `${lang} ${t}: "${name}" shown`)
-        shown[lang].push(t)
-      } else {
-        assert.equal(said.length, 1)
-        assert.ok(widthAt(name, 10) > EditShellUi.ROW_NAME_PX, `${lang} ${t}: "${name}" fits, yet hidden`)
+    for (const scale of [1, 1.3]) {
+      host.buildScale = scale
+      host.buildUiKey = null
+      const tools = nodes(one(EditPanel.panel(host), 'data-panel', 'rail'), q => q['data-tool'] !== undefined)
+      assert.equal(tools.length, 7, lang)
+      for (const b of tools) {
+        const t = b.props['data-tool'], name = I18n.tr('build.tool.' + t)
+        assert.equal(b.props['aria-label'], name)
+        assert.match(b.props.title, new RegExp('^' + name.replace(/[()]/g, '\\$&') + ' \\('))
+        assert.equal(b.props.style.flexDirection, 'column', 'the name under the icon')
+        const said = nodes(b, () => true).flatMap(n => n.kids.filter(k => typeof k === 'string'))
+        assert.equal(said.length, scale >= 1.3 && EditRail.fitsTwo(name) ? 2 : 1, `${lang} ${t} ${scale}`)
       }
     }
   }
   I18n.setLang('en', { persist: false })
-  assert.equal(shown.en.length, 7, 'every English name')
-  assert.ok(!shown.es.includes('select'), 'es "Seleccionar" too long: the icon alone')
+  host.buildScale = 1
 })
-test('R3b: on a touch screen the seven tools fill one row (a grid of 7), each 44 px tall', () => {
+test('R3b: on a touch screen the rail is a column 8 px wider, its buttons the stylesheet’s 44 px', () => {
   const host = hostOf()
   host.coarseMq = { matches: true }
-  const grid = one(EditPanel.panel(host), 'data-tool-grid', 'touch')
-  assert.equal(grid.props.style.gridTemplateColumns, 'repeat(7, minmax(0, 1fr))')
-  for (const b of nodes(grid, q => q['data-tool'] !== undefined)) assert.ok(b.props.style.height >= 44)
+  const rail = one(EditPanel.panel(host), 'data-panel', 'rail')
+  assert.equal(rail.props.style.flexDirection, 'column')
+  assert.equal(rail.props.style.width, 52)
+  assert.match(ruleOf(css().slice(css().indexOf('@media (any-pointer: coarse)')), "[data-section='panel'] button"),
+    /min-height: 44px;/)
 })
 
 // ---- the "?" keys text: the arrows move the cursor, never "pan" ----
@@ -495,16 +490,18 @@ test('fix 1 (concern 2): entering Build focuses the active tool’s button (Sele
   assert.equal(pan.focused, 0)
 })
 
-test('fix M2: the View, Animals and Island parts sit in one row while shut; one opened takes the whole width', () => {
+test('fix M2 (R9): View, Animals and Island are pages now: no folded part is left in the panel', () => {
   const host = hostOf()
   const p = EditPanel.panel(host)
-  const row = one(p, 'data-parts', 'row')
-  assert.equal(row.props.style.display, 'flex')
-  assert.equal(row.props.style.flexWrap, 'wrap')
-  const parts = nodes(row, q => ['view', 'animals', 'island'].includes(q['data-panel']))
-  assert.equal(parts.length, 3)
-  // (their flex is the stylesheet's since the re-review, R1: see the R1 test below)
-  assert.match(read('web/styles.css'), /\[data-parts\] > details\[open\] \{\s*flex-basis: 100%;/)
+  // (the one <details> left is the head's ⋮ menu, where the head's row would not hold A−, A+ and ?)
+  const details = []
+  const walk = n =>
+    n && typeof n === 'object' && (n.type === 'details' && details.push(n), (n.kids || []).forEach(walk))
+  walk(p)
+  assert.ok(details.every(d => d.props['data-menu'] === 'more'), details.map(d => d.props['data-menu']).join())
+  assert.equal(nodes(p, q => q['data-parts'] !== undefined).length, 0)
+  for (const r of ['view', 'animals', 'island']) assert.equal(nodes(p, q => q['data-panel'] === r).length, 0, r)
+  assert.doesNotMatch(read('web/styles.css'), /\[data-parts\]/)
 })
 
 test('fix M3: A−/A+ are named apart from fold/unfold in every table', () => {
@@ -658,33 +655,6 @@ test('fix M6: the header is measured again once the web fonts land (their widths
 })
 
 // ======== FW4 re-review (R1–R3) ========
-// The cascade for the parts' flex-basis as the browser resolves it: an inline style beats the stylesheet; between two
-// stylesheet rules the more specific wins ([open] adds an attribute). styles.css's rules read as written.
-function partsBasis(props, open) {
-  const st = props.style || {}
-  if (st.flexBasis !== undefined) return String(st.flexBasis)
-  if (st.flex !== undefined) return String(st.flex).split(/\s+/)[2] || '0%'
-  const css = read('web/styles.css')
-  const rule = sel => {
-    const at = css.indexOf(sel + ' {')
-    if (at < 0) return null
-    const body = css.slice(at, css.indexOf('}', at))
-    const b = /flex-basis:\s*([^;]+);/.exec(body), f = /\bflex:\s*([^;]+);/.exec(body)
-    return b ? b[1].trim() : f ? f[1].trim().split(/\s+/)[2] || '0%' : null
-  }
-  return (open && rule('[data-parts] > details[open]')) || rule('[data-parts] > details') || 'auto'
-}
-test('R1: an opened part takes the whole row (no inline flex overrides the [open] rule); shut ones share it', () => {
-  const p = EditPanel.panel(hostOf())
-  const parts = nodes(one(p, 'data-parts', 'row'), q => ['view', 'animals', 'island'].includes(q['data-panel']))
-  assert.equal(parts.length, 3)
-  for (const d of parts) {
-    assert.equal(partsBasis(d.props, true), '100%', `${d.props['data-panel']} open`)
-    assert.equal(partsBasis(d.props, false), 'auto', `${d.props['data-panel']} shut: by its content`)
-  }
-  assert.match(read('web/styles.css'), /\[data-parts\] > details \{\s*flex: 1 1 auto;/)
-})
-
 test('R2a: the counts shown in full again are measured once more (digits may have grown meanwhile)', () => {
   const { HeaderFit } = loadWeb('office-render-header')
   const g = HeaderFit.next(null, 'k', 1040, 992)
