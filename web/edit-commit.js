@@ -3,7 +3,8 @@
 //   EditCommit.commit(s, op, selAfter, carry, force) -> State: op(draft) the new draft (or { doc, ids });
 //                     selAfter(result) the selection after it (sel kept unless given). A command pushes { draft, sel }
 //                     onto past (the last CAP kept), empties future, calls rebuild once, dirty true. One whose result
-//                     the rules reject (an issue of class reject that the draft before did not have) is not taken:
+//                     the rules reject (an issue of class reject that the draft before did not have, or a warning
+//                     an edit may not bring: HOLD, a hidden piece's box, GĐ5 final review) is not taken:
 //                     draft, built and history stay, status says why; an OpError is status too. One that changes
 //                     nothing is no command. force: taken whatever the rules say (Restore previous: a document of the
 //                     user's, as a loaded one is; what the rules find is listed and keeps Done off). carry: a shell
@@ -18,8 +19,12 @@
 //                     out (it moves too); null for none
 import { LayoutOps } from './layout-ops.js';
 import { BuildZones } from './build-zones.js';
+import { LayoutRulesSeason } from './layout-rules-season.js';
 
 const CAP = 200;
+// the warnings of a document loaded so (warn-not-reject: Done and the server take it) that an edit may not bring
+const HOLD = LayoutRulesSeason.HOLD;
+const barred = q => q.cls === 'reject' || HOLD.has(q.code);
 
 function firstReject(issues, group) {
   for (const q of issues) {
@@ -48,8 +53,8 @@ function commit(s, op, selAfter = () => s.sel, carry = false, force = false) {
     const c = carried(doc, s.built, r.built);
     if (c.doc !== doc) (doc = c.doc), (r = { ...r, built: c.built });
   }
-  const had = new Set(s.issues.filter(q => q.cls === 'reject').map(q => q.code + '|' + q.id)),
-    bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
+  const had = new Set(s.issues.filter(barred).map(q => q.code + '|' + q.id)),
+    bad = r.issues.find(q => barred(q) && !had.has(q.code + '|' + q.id));
   if (bad && !force) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
   const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
   past.push(snap(s));
@@ -74,4 +79,4 @@ function carried(doc, before, built) {
   return { doc: next, built: { ...built, zones: z.zones, zoneIssues: z.issues } };
 }
 
-export const EditCommit = { commit, carried, firstReject, snap, CAP };
+export const EditCommit = { commit, carried, firstReject, snap, CAP, HOLD };

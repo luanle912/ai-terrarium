@@ -212,7 +212,8 @@ dashed cell labelled **Dock** on the Places tab and while a piece is near it.
 
 **Christmas pieces**: during the event the **Event** tab also holds the **reindeer** (up to three, each grazing round
 its spot) and the big tree, which takes its four cells for placing but blocks nobody's way. Out of season they stay
-hidden where you put them, keeping their cells. The default island's igloo shows only in winter until you move or
+hidden where you put them, keeping their cells: no floor, path, piece or wall across them, and the big tree keeps the
+floor under it. The default island's igloo shows only in winter until you move or
 change it; then it stays all year.
 
 **Zones** can be given a project with no session open: the Zone panel lists the open projects first, then the recent

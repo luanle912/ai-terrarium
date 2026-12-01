@@ -28,6 +28,8 @@
 //                           marks them); in
 //                           fits() the mountain, or any piece put into a shadow (a tree's ghost: args { with: the
 //                           mountain }). A shadow off the land is fine (the sky)
+//            fit.hidden     fits() only: a ghost's mask or a mountain's shadow on a cell of a piece hidden out of
+//                           its season (built.hidden: what it could not stand with when it shows, final review I1)
 //            floor.margin   fits() only: a lake's ghost with a floor's cell beside its water (check() finds it as the
 //                           floor's, web/layout-rules-shell.js), so the ghost is red at once
 //            fit.frame      the mask's drawn box (raised by the definition's height: the mountain's 102 px) outside
@@ -125,6 +127,9 @@ function make(built, c) {
       return g.idx(+k.slice(0, j), +k.slice(j + 1));
     };
   for (const q of I.list) land[at(q.x, q.y)] = 1;
+  // the cells of the pieces hidden out of their season (built.hidden), which a ghost may not take (fit.hidden)
+  const hid = new Set();
+  for (const hd of built.hidden || []) for (const k of hd.cells) if (key(k) >= 0) hid.add(key(k));
   for (const p of (built.shell && built.shell.paths) || [])
     for (let x = p.x; x < p.x + p.n; x++) if (at(x, p.y) >= 0) tiles[at(x, p.y)] = 1;
   for (const k of I.paths.cells) if (key(k) >= 0) trail[key(k)] = 1;
@@ -156,7 +161,7 @@ function make(built, c) {
   const F = Catalog.get(FALLS),
     full = fallsN >= Math.min(Catalog.maxOf(F, built.size), Catalog.limitsOf(built.size).falls);
   return {
-    ...{ land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, full },
+    ...{ land, tiles, trail, flower, lake, lakes, mask, falls, shadow, rank, pavs, full, hid },
     landing: at(...built.landing),
   };
 }
@@ -285,6 +290,7 @@ function big(built, c, s, it, def, kind, out, ghost) {
     fp = feet(def, it.f),
     clear = [],
     shade = [],
+    held = [],
     with_ = [];
   let off = true; // (every cell refused is off the island: g2, the plainer words)
   for (const [dx, dy] of fp.cells) {
@@ -292,6 +298,7 @@ function big(built, c, s, it, def, kind, out, ghost) {
       y = it.y + dy,
       i = g.idx(x, y),
       why = blocked(c, s, i, kind, with_);
+    if (ghost && s.hid.has(i)) held.push([x, y]);
     if (why) {
       clear.push([x, y]);
       if (why !== 'off') off = false;
@@ -315,12 +322,15 @@ function big(built, c, s, it, def, kind, out, ghost) {
       if (i < 0 || !s.land[i]) continue;
       // (the landing, where people come onto the island: never behind the rock, M3)
       if (i === s.landing) landing = true;
+      if (ghost && s.hid.has(i)) held.push([x, y]);
       if (covers(c, s, i, x, y, ids, ds, walkable(S, dx, dy)) || i === s.landing) hid.push([x, y]);
     }
     // (with: the pieces it hides, ds their definitions: the panel names them and selects them, the overlay marks them;
     // landing: the landing is among its cells)
     if (hid.length) out.push(c.issue('fit.shadow', id, hid, shadowArgs(ids, ds, landing)));
+    if (held.length) out.push(c.issue('fit.hidden', id, held));
   } else if (kind === 'lake') {
+    if (held.length) out.push(c.issue('fit.hidden', id, held));
     if (ghost) margin(c, s, it, fp, out);
     spill(c, s, it, fp, out, ghost);
   } else {
@@ -328,6 +338,7 @@ function big(built, c, s, it, def, kind, out, ghost) {
     const i = g.idx(it.x, it.y),
       j = it.f ? g.idx(it.x + 1, it.y) : g.idx(it.x, it.y + 1);
     if (i < 0 || s.lake[i] < 0 || (j >= 0 && s.land[j])) out.push(c.issue('falls.shore', id, [[it.x, it.y]]));
+    if (held.length) out.push(c.issue('fit.hidden', id, held));
   }
 }
 const shadowArgs = (ids, ds, landing) => {

@@ -12,9 +12,11 @@
 //                   dragged: cand = { kind: 'floor' | 'path' | 'cover' | 'wall' | 'mount', rect | e + n | d + at (or
 //                   d + x, y, f: a piece standing on cells, the stairs or the pantry's), id?, u?, erase }. No build, no
 //                   flood; nothing allocated but the issues (what it reads is made once per build). floor:
-//                   floor.margin, fit.dock; path: surface.land, fit.dock; cover: surface.land; wall: wall.island;
-//                   mount: fit.mount, stairs.*, fit.dock (a piece on cells); erasing: nothing (what it leaves,
-//                   fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
+//                   floor.margin, fit.dock, fit.hidden; path: surface.land, fit.dock, fit.hidden; cover:
+//                   surface.land; wall: wall.island, fit.hidden (an edge inside a hidden piece's box,
+//                   web/layout-rules-season.js); mount: fit.mount, stairs.*, fit.dock (a piece on cells); erasing a
+//                   floor: fit.hidden under a hidden floor piece (the big tree out of Christmas), else nothing (what
+//                   it leaves, fit.ground of an item on a floor erased, reach.cut, is the check's at the commit)
 //   LayoutRulesShell.pairOk(built, a, b)  C12: whether two default pieces overlapping where it places them still may:
 //                   both on one building's floor, no wall on an edge inside the box round the two (fit.overlap)
 // The rules, by code:
@@ -51,7 +53,8 @@
 //                          winter, the big tree out of Christmas) under what it could not stand with when shown: a
 //                          floor under a lawn piece, a path's tile under an off-path one (R6 fix round 2: never a
 //                          layout that turns into a reject when the season comes back; an item on one is fit.overlap
-//                          already, its cells kept)
+//                          already, its cells kept); in a stroke also a floor erased under a floor piece and a wall
+//                          on an edge inside a hidden piece's box (GĐ5 final review I1)
 //           block.attach   a block of rule attach-floor (the restroom): the cell west of each of its ways in
 //                          (def.entrances, placed) a floor, all of one building and one level (WC.lv is it)
 //   pending building.stairs a raised building no flight climbs to
@@ -65,7 +68,7 @@
 //                          and is not warned
 //           warn.hiddenBare  a floor piece hidden out of its event (the big tree) with no floor under a cell of it: a
 //                          warning while it is hidden (a document saved so stays a document the server takes, R6 fix
-//                          round 3); when its event comes back it stands and the ground rule (fit.ground) applies
+//                          round 3); when its event comes back it stands, warn.shownGround (layout-rules-season)
 //           warn.mountSide  a hung piece saved on a side it does not hang on (the wall decor on a left wall, before GĐ5
 //                          R8): drawn as it was, a warning, so a document saved so stays one the server takes
 //           door.out       a door whose outer cell nobody stands on (water, the mountain, a big scenery piece, off the
@@ -76,6 +79,7 @@ import { BuildGrid } from './build-grid.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
+import { LayoutRulesSeason } from './layout-rules-season.js';
 import { sideOk, spanLen, spanStart } from './mount-side.js';
 
 const CLASSES = {
@@ -221,6 +225,17 @@ function heldUnder(c, cells, floor, issue, out, named = true) {
     if (h && h.want & (floor ? FLOOR_NO : PATH_NO)) (by.get(h.id) || by.set(h.id, []).get(h.id)).push([x, y]);
   }
   for (const [id, at] of by) out.push(issue('fit.hidden', named ? id : null, at));
+}
+// fit.hidden over the floor cells in rect [x0, y0, x1, y1) a hidden floor piece stands on (an erase stroke's)
+function heldFloor(c, sh, r, issue, out) {
+  let at = null;
+  for (let y = r[1]; y < r[3]; y++)
+    for (let x = r[0]; x < r[2]; x++) {
+      const i = c.g.idx(x, y),
+        h = i < 0 ? null : c.held.get(i);
+      if (h && h.want & FLOOR_YES && sh.level[i] >= 0) (at || (at = [])).push([x, y]);
+    }
+  if (at) out.push(issue('fit.hidden', null, at));
 }
 // The band of a hung piece or a pantry wall piece into b ({ line, a0, a1, z0, z1, door }; a new one when none is
 // given), null for anything else.
@@ -446,6 +461,7 @@ function check(built, issue, out, doc = null) {
   LayoutRulesDock.runs(built, L.shell.floors, out);
   LayoutRulesDock.runs(built, sh.paths, out);
   for (const wl of L.shell.walls || []) offIsland(c, g, wl.e, wl.n, issue, out);
+  LayoutRulesSeason.walls(built, L.shell.walls, issue, out);
   // each item's own; the bands pair by pair (the later one in the build's order at fault)
   for (const { it, def } of built.items) item(built, it, def, issue, out);
   for (const list of c.lines.values())
@@ -540,9 +556,14 @@ const rectCells = r => {
 // The local rules of a stroke while it is dragged (above).
 function fitsShell(built, cand, issue) {
   const out = [];
-  if (!cand || cand.erase) return out;
+  if (!cand || (cand.erase && cand.kind !== 'floor')) return out;
   const c = ctxOf(built),
     g = built.grid;
+  // erasing: only the floor under a floor piece hidden out of its season, which it holds (fit.hidden)
+  if (cand.erase) {
+    if (c.held.size && Array.isArray(cand.rect)) heldFloor(c, built.shell, cand.rect, issue, out);
+    return out;
+  }
   if (cand.kind === 'floor') {
     const r = cand.rect;
     if (!Array.isArray(r) || r.length !== 4) return out;
@@ -578,8 +599,10 @@ function fitsShell(built, cand, issue) {
     if (cells) out.push(issue('surface.land', null, cells));
     if (cand.kind === 'path' && c.held.size) heldUnder(c, rectCells(r), false, issue, out, false);
     if (cand.kind === 'path') LayoutRulesDock.rect(built, r, out);
-  } else if (cand.kind === 'wall') offIsland(c, g, cand.e, cand.n, issue, out);
-  else if (cand.kind === 'mount') {
+  } else if (cand.kind === 'wall') {
+    offIsland(c, g, cand.e, cand.n, issue, out);
+    LayoutRulesSeason.wall(built, cand.e, cand.n, issue, out);
+  } else if (cand.kind === 'mount') {
     const def = Catalog.get(cand.d);
     if (def) item(built, cand, def, issue, out, cand.id ?? null);
     // a piece standing on cells (the stairs, the pantry's wall pieces: x, y) on the dock, as fits() has it; one hung

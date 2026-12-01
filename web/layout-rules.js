@@ -33,7 +33,7 @@
 //                whose rules say off-path (the snowman) on no path's cell either (a trail's or a tile run's)
 //   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
 //                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
-//                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden);
+//                (both sides of its edge), a cell of a piece kept hidden out of its event or season (built.hidden);
 //                flat on no flat (the big tree's gift spot lies in its own box, which nothing else takes). Two of the
 //                default's own items exactly where the default places them (same id, d, x, y, f and nudge as in
 //                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass while both stand
@@ -44,6 +44,8 @@
 //                box) as well: people walk them, nothing else stands there (its art, drawn whole at its first part,
 //                would be painted over)
 //   fit.edge     no wall, glass wall, planter or door on an edge inside the footprint's box (its holes' too)
+//   (a standing seasonal piece's fit.ground off the floor and fit.edge: warn.shownGround / warn.shownEdge in check(),
+//   a ghost's refused: web/layout-rules-season.js, with warn.hiddenEdge)
 //   fit.surface  a piece standing on (on) items that are not pieces themselves, the first with a surface (the
 //                microwave rests on a cabinet and the drink fridge beside it, which has none); a slot
 //                within the first host's slots and free (a piece with no slot holds the slot nearest its place)
@@ -71,10 +73,10 @@
 //   fit.behind   (reject: a ghost; warn.behind in check) a lamp or zone sign right behind a kennel (layout-rules-hide)
 //   warn.treeCells  fit.overlap in check() on the big tree's cells before its presents, a ghost's refused (r.-tree)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
-//                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
-//                door.step, door.out (warn)
-//   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden an event's piece
-//                kept while its event is off; warn.bears bears with no igloo (the igloo deleted: no bears);
+//                stairs.edge, block.attach, fit.hidden (reject); building.stairs, building.levels, door.need
+//                (pending); zone.seed, door.step, door.out, warn.hiddenBare, warn.mountSide (warn)
+//   warn.unreached an item with spots none of which is reached; warn.noDesk no desk; warn.eventHidden a piece
+//                kept hidden out of its event or season; warn.bears bears with no igloo (the igloo deleted: no bears);
 //                warn.noBench no bench (no rest corner); warn.noSmoking no smoking corner (nobody goes out to smoke).
 //                In the user's own document a deleted bench, smoking corner or igloo is simply not there (LayoutBuild)
 // The check is worked out whole each time (O(cells + items) and one flood); what depends on the build alone is
@@ -97,6 +99,7 @@ import { LayoutRulesScenery } from './layout-rules-scenery.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
 import { LayoutRulesHide } from './layout-rules-hide.js';
 import { LayoutRulesTree } from './layout-rules-tree.js';
+import { LayoutRulesSeason } from './layout-rules-season.js';
 import { IslandScenery } from './island-scenery.js';
 import { BuildEvent } from './build-event.js';
 
@@ -134,6 +137,7 @@ const RULES = Object.freeze({
   ...LayoutRulesDock.RULES,
   ...LayoutRulesHide.RULES,
   ...LayoutRulesTree.RULES,
+  ...LayoutRulesSeason.RULES,
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -386,13 +390,14 @@ function place(built, c, it, def, before, other, out, ghost = false) {
         cells.map(q => at(it, q)),
       ),
     );
-  else if (wrong.length) out.push(issue('fit.ground', id, wrong, { ground: def.ground }));
+  else if (wrong.length)
+    out.push(issue(LayoutRulesSeason.code(def, 'fit.ground', ghost), id, wrong, { ground: def.ground }));
   const anchor = g.idx(it.x, it.y),
     z = anchor >= 0 && ground[anchor] === G_FLOOR ? built.legacy.FLOOR_Z : 0;
   if (!LayoutFrame.fits(built.frame, boxOf(built.frame, it.x, it.y, fp.w, fp.h, z, def.height)))
     out.push(issue('fit.frame', id, [[it.x, it.y]]));
   const cut = edgeCuts(c, it, fp);
-  if (cut.length) out.push(issue('fit.edge', id, cut));
+  if (cut.length) out.push(issue(LayoutRulesSeason.code(def, 'fit.edge', ghost), id, cut));
   const hit = overlaps(built, c, it, def, body(def, it.f), before);
   // (a spot in the ghost's own hole is met by both)
   if (ghost)
