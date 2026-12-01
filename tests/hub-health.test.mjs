@@ -49,19 +49,14 @@ test('HEAD on the stream is 405 and opens no stream', async () => {
   } finally { await h.close(); }
 });
 
-test('/healthz answers ok with uptime and db', async () => {
+test('/healthz answers ok and db, and no numbers (spec C7)', async () => {
   const h = await startDevHub();
   try {
     h.clock.advance(12_500);
     const r = await fetch(h.url + '/healthz');
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('cache-control'), 'no-store');
-    const j = await r.json();
-    assert.equal(j.ok, true);
-    assert.equal(j.db, 'ok');
-    assert.equal(j.uptimeS, 12);
-    assert.equal(j.streams, 0);
-    assert.equal(typeof j.version, 'string');
+    assert.deepEqual(await r.json(), { ok: true, db: 'ok' });
   } finally { await h.close(); }
 });
 

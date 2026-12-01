@@ -1,6 +1,7 @@
 'use strict';
 // Health and metrics for uptime monitors and Prometheus.
-//   GET /healthz   {ok, uptimeS, db, streams, version}; 503 {ok: false, db: 'error'} when the database does not answer.
+//   GET /healthz   {ok: true, db: 'ok'}; 503 {ok: false, db: 'error'} when the database does not answer. No numbers
+//                  (spec C7): uptime and stream counts are /metrics' business.
 //                  Public, no-store, under the general rate limit. HEAD works too (the router reuses the GET route).
 //   GET /metrics   Prometheus text 0.0.4, only with HUB_METRICS_TOKEN: 404 when unset, 401 unless `Bearer <token>`.
 //                  Counters and gauges only: never a token, email, name or id.
@@ -21,11 +22,7 @@
 const crypto = require('node:crypto');
 const { monitorEventLoopDelay } = require('node:perf_hooks');
 const fs = require('node:fs');
-const path = require('node:path');
 
-const VERSION = (() => {
-  try { return JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.claude-plugin', 'plugin.json'), 'utf8')).version || 'dev'; } catch { return 'dev'; }
-})();
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const LAG_WINDOW_MS = 10_000;
 const CLASSES = ['2xx', '3xx', '4xx', '5xx', '429'];
@@ -65,7 +62,6 @@ function routes(ctx) {
   const { config, db, deps, live, helpers } = ctx;
   const startedAt = deps.now();
   const uptime = () => Math.max(0, Math.floor((deps.now() - startedAt) / 1000));
-  const streamCount = () => (ctx.streams ? ctx.streams.count() : 0);
   const lag = config.metricsToken ? createLag() : null;
   if (lag) ctx.closers.push(() => lag.stop());
   const list = [];
@@ -76,7 +72,7 @@ function routes(ctx) {
       let dbOk = true;
       try { db.countIslands(); } catch { dbOk = false; }
       if (!dbOk) return helpers.sendJson(res, 503, { ok: false, db: 'error' });
-      helpers.sendJson(res, 200, { ok: true, uptimeS: uptime(), db: 'ok', streams: streamCount(), version: VERSION });
+      helpers.sendJson(res, 200, { ok: true, db: 'ok' }); // no numbers here (spec C7): they live in /metrics
     },
   });
 

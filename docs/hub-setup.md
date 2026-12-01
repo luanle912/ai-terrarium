@@ -170,8 +170,8 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
 
 ## 9. Theo dõi: `/healthz` và `/metrics`
 
-- **`GET /healthz`** (hoặc `HEAD`): không cần đăng nhập, trả `200 {ok, uptimeS, db, streams, version}`, hoặc `503` khi
-  không đọc được SQLite. Kiểm từ ngoài mỗi 3–5 phút, báo khi hỏng 2 lần liền.
+- **`GET /healthz`** (hoặc `HEAD`): không cần đăng nhập, trả `200 {ok: true, db: "ok"}` (không lộ số liệu nào), hoặc
+  `503` khi không đọc được SQLite. Kiểm từ ngoài mỗi 3–5 phút, báo khi hỏng 2 lần liền.
 - **`GET /metrics`** (Prometheus) chỉ bật khi đặt `HUB_METRICS_TOKEN`; gọi với `Authorization: Bearer <token>`. Không có
   token, email, tên hay id nào trong đó. Số liệu: `terrarium_uptime_seconds`, `terrarium_islands`,
   `terrarium_islands_online`, `terrarium_agents`, `terrarium_waitlist`, `terrarium_streams{kind}`,
