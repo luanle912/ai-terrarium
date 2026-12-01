@@ -23,7 +23,6 @@
 //   /me/devices/rename, /me/devices/revoke,
 //   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; success -> 302 /me (delete -> the
 //   goodbye page), a refused value -> the /me page again with the message and the API's status.
-//   POST  /api/owner/islands/:id/remove               owners only; never an owner's island (until the admin task)
 // Every route here is a browser route: `Authorization` -> 401. Writes: session + Origin + CSRF (403), checked before
 // the JSON body is read. Rename (one db.tx, spec B3): format -> banned words -> 3 a UTC day -> name_holds (the user's
 // own hold does not count) -> update (UNIQUE catches a race) -> the old key held NAME_HOLD_MS for this user; a rename
@@ -368,21 +367,6 @@ function routes(ctx) {
   formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res, req) => {
     helpers.clearSessionCookie(res);
     send(res, 200, leftPage(langOf(req)), HTML);
-  });
-
-  list.push({
-    method: 'POST', path: /^\/api\/owner\/islands\/([a-z2-7]{16})\/remove$/,
-    handler(req, res, rc) {
-      const s = session(req);
-      csrfOrFail(req, s, '');
-      if (!helpers.isOwner(s.user)) return sendJson(res, 403, { error: 'forbidden' });
-      const island = db.getIsland(rc.match[1]);
-      if (!island) throw new HttpError(404, 'not found');
-      const holder = db.getUserById(island.user_id);
-      if (holder && helpers.isOwner(holder)) return sendJson(res, 403, { error: 'owner_island' });
-      members.removeIsland(island.id, { why: 'admin', actorId: s.user.id, ip: helpers.clientIp(req) });
-      sendJson(res, 200, { ok: true });
-    },
   });
 
   return list;

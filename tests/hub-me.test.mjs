@@ -525,57 +525,15 @@ test('the /me page has no script and escapes every value', async () => {
   } finally { await h.close(); }
 });
 
-test('an owner removes a member\'s island; the member gets a new one on the next page load', async () => {
-  const h = await startDevHub({ deps: fastStreams });
-  let st;
+test('the old owner-only remove route is gone; admins delete through /api/v1/admin', async () => {
+  const h = await startDevHub();
   try {
     const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
     const member = await devLogin(h.url, 'an@example.com', 'An');
-    const a = await pairDevice(h.url, member, 'May A');
-    await sendAgents(h.url, a.token, pkt());
-    st = await openStream(h.url, boss.cookie);
-    await st.until((e) => e.event === 'world');
-    const r = await api(h, boss, `/api/owner/islands/${a.islandId}/remove`, {});
-    assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), { ok: true });
-    assert.ok(await st.until((e) => e.event === 'world.patch' && e.data.rm.includes(a.islandId)));
-    assert.equal((await sendAgents(h.url, a.token, pkt({ seq: 2 }))).status, 401);
-    const again = await devLogin(h.url, 'an@example.com', 'An');
-    assert.notEqual(again.islandId, a.islandId);
-    const b = await pairDevice(h.url, again, 'May A2');
-    assert.equal(b.islandId, again.islandId);
-    const rows = audit(h, 'island_removed');
-    assert.equal(rows.length, 1);
-    assert.notEqual(rows[0].actor_id, h.hub.db.getIsland(b.islandId).user_id); // the owner, not the member
-    assert.notEqual(rows[0].actor_id, null);
-    assert.equal((await api(h, boss, `/api/owner/islands/${'a'.repeat(16)}/remove`, {})).status, 404);
-  } finally { if (st) st.close(); await h.close(); }
-});
-
-test('owners cannot remove an owner\'s island, members cannot remove anything', async () => {
-  const h = await startDevHub({ env: { HUB_OWNER_EMAILS: 'boss@example.com,boss2@example.com' } });
-  try {
-    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
-    const boss2 = await devLogin(h.url, 'boss2@example.com', 'Boss2');
-    const member = await devLogin(h.url, 'an@example.com', 'An');
-    const mine = boss.islandId;
-    const theirs = boss2.islandId;
-    const ans = member.islandId;
-    let r = await api(h, boss, `/api/owner/islands/${theirs}/remove`, {});
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'owner_island' });
-    r = await api(h, boss, `/api/owner/islands/${mine}/remove`, {});
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'owner_island' });
-    r = await api(h, member, `/api/owner/islands/${theirs}/remove`, {});
-    assert.equal(r.status, 403);
-    assert.deepEqual(await r.json(), { error: 'forbidden' });
-    r = await api(h, member, `/api/owner/islands/${ans}/remove`, {});
-    assert.deepEqual(await r.json(), { error: 'forbidden' });
-    assert.equal((await api(h, boss, `/api/owner/islands/${ans}/remove`, {}, { 'x-csrf-token': 'bad' })).status, 403);
-    assert.ok(h.hub.db.getIsland(theirs) && h.hub.db.getIsland(mine) && h.hub.db.getIsland(ans));
+    const r = await api(h, boss, `/api/owner/islands/${member.islandId}/remove`, {});
+    assert.equal(r.status, 404);
+    assert.ok(h.hub.db.getIsland(member.islandId), 'the island is still there');
     assert.equal(audit(h, 'island_removed').length, 0);
-    assert.equal((await getMe(h, boss)).role, 'owner');
   } finally { await h.close(); }
 });
 
