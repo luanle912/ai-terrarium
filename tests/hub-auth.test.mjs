@@ -802,17 +802,18 @@ test('leaving a domain-restricted hub revokes the Google refresh token, best eff
   await h.hub.close();
 });
 
-test('POST /me/leave goes through the revoking removal', async () => {
+test('POST /me/delete goes through the revoking removal', async () => {
   const h = setup();
   const { cookie } = await signIn(h);
   const csrf = JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie })).text).csrf;
   h.google.calls.length = 0;
-  const req = { method: 'POST', url: '/me/leave', headers: {
+  const islandName = h.hub.db.getIslandByUser(h.hub.db.getUserBySub('s1').id).name;
+  const req = { method: 'POST', url: '/me/delete', headers: {
     cookie, origin: 'https://terrarium.example.com', 'content-type': 'application/x-www-form-urlencoded' },
   socket: { remoteAddress: '1.2.3.4' } };
   const { Readable, Writable } = require('node:stream');
   const r = await new Promise((resolve) => {
-    const body = Buffer.from('csrf=' + encodeURIComponent(csrf));
+    const body = Buffer.from('csrf=' + encodeURIComponent(csrf) + '&confirm=' + encodeURIComponent(islandName));
     const rq = Object.assign(new Readable({ read() { this.push(body); this.push(null); } }), req);
     const res = new Writable({ write(c, e, cb) { cb(); } });
     res.headersSent = false;

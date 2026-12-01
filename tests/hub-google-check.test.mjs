@@ -292,12 +292,12 @@ test('a user whose refresh token was dropped loses a 7-day session after 24 h (s
   const { h, login, user, db } = await setup();
   try {
     const stream = await openStream(h.url, login.cookie);
-    assert.equal((await fetch(h.url + '/api/me', { headers: { cookie: login.cookie } })).status, 200);
+    assert.equal((await fetch(h.url + '/api/v1/me', { headers: { cookie: login.cookie } })).status, 200);
     db.setRefresh(user.id, null); // what the unreadable-key branch does
     h.clock.advance(24 * HOUR - 1000);
-    assert.equal((await fetch(h.url + '/api/me', { headers: { cookie: login.cookie } })).status, 200, 'not yet 24 h');
+    assert.equal((await fetch(h.url + '/api/v1/me', { headers: { cookie: login.cookie } })).status, 200, 'not yet 24 h');
     h.clock.advance(1001);
-    assert.equal((await fetch(h.url + '/api/me', { headers: { cookie: login.cookie } })).status, 401);
+    assert.equal((await fetch(h.url + '/api/v1/me', { headers: { cookie: login.cookie } })).status, 401);
     await stream.done; // closed at the next ping (the session is gone)
     assert.equal(db.sessionTokensForUser(user.id).length, 0);
   } finally { await h.close(); }

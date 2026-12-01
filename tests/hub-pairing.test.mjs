@@ -155,7 +155,7 @@ test('the token response carries the island name and the account secret, once on
   } finally { await h.close(); }
 });
 
-test('the device token cannot open a stream, read /api/me or save anything', async () => {
+test('the device token cannot open a stream, read /api/v1/me or save anything', async () => {
   const h = await startDevHub();
   try {
     const login = await devLogin(h.url, 'ann@example.com', 'Ann');
@@ -164,7 +164,7 @@ test('the device token cannot open a stream, read /api/me or save anything', asy
     assert.equal(st.status, 401);
     const both = await openStream(h.url, login.cookie, { headers: bearer(d.token) });
     assert.equal(both.status, 401, 'a bearer token on a browser route is refused even with a cookie');
-    assert.equal((await fetch(h.url + '/api/me', { headers: bearer(d.token) })).status, 401);
+    assert.equal((await fetch(h.url + '/api/v1/me', { headers: bearer(d.token) })).status, 401);
     assert.equal((await fetch(h.url + '/device', { headers: bearer(d.token), redirect: 'manual' })).status, 401);
     const s = await start(h);
     const f = await fetch(h.url + '/device/approve', {
@@ -174,7 +174,8 @@ test('the device token cannot open a stream, read /api/me or save anything', asy
     });
     assert.equal(f.status, 401);
     assert.equal(h.hub.db.getDeviceCodeByHash(sha256hex(s.device_code)).approved_user_id, null);
-    const save = await postJson(h.url, '/api/me/island', { name: 'Taken Over' }, { ...bearer(d.token), origin: h.url });
+    const save = await fetch(h.url + '/api/v1/me/island', { method: 'PATCH', body: JSON.stringify({ name: 'Taken Over' }),
+      headers: { 'content-type': 'application/json', ...bearer(d.token), origin: h.url, 'x-csrf-token': login.csrf } });
     assert.equal(save.status, 401);
     assert.notEqual(h.hub.db.getIsland(d.islandId).name, 'Taken Over');
   } finally { await h.close(); }
@@ -190,7 +191,7 @@ test('the view token reads only /api/v1/view/*', async () => {
     assert.equal((await devPost(h, 'private', d.viewToken, { on: true })).status, 401);
     assert.equal((await devPost(h, 'revoke', d.viewToken)).status, 401);
     assert.equal((await openStream(h.url, null, { headers: bearer(d.viewToken) })).status, 401);
-    assert.equal((await fetch(h.url + '/api/me', { headers: bearer(d.viewToken) })).status, 401);
+    assert.equal((await fetch(h.url + '/api/v1/me', { headers: bearer(d.viewToken) })).status, 401);
     assert.equal(h.hub.db.getIsland(d.islandId).private_at, null);
     assert.equal(h.hub.db.listDevices(d.islandId).length, 1);
   } finally { await h.close(); }

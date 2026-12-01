@@ -13,6 +13,10 @@
 //                               all 7 hub languages and still refuses "zalgo" stacks.
 //                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
 //                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
+//   checkDeviceName(s) -> {ok: true, name} | {ok: false, reason}   a machine's name as its owner sets it: the
+//                               island-name rules (same characters, NFC, spaces collapsed) but 1..32 code points and no
+//                               banned-word check (only the owner sees it).
+//                               reason: 'too_short' | 'too_long' | 'bad_chars'.
 //   loadPool(dir = __dirname) -> {names, banned}
 //                               names: every "<Adjective> <Noun>" of names-adj.txt x names-noun.txt (adjective-major
 //                               order); banned: names-banned.txt, each line put through nameKey and stripped of
@@ -69,6 +73,16 @@ function checkName(s, { banned = [] } = {}) {
   return { ok: true, name, key };
 }
 
+const DEVICE_MAX_LEN = 32;
+function checkDeviceName(s) {
+  const name = String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const len = [...name].length;
+  if (len < 1) return { ok: false, reason: 'too_short' };
+  if (len > DEVICE_MAX_LEN) return { ok: false, reason: 'too_long' };
+  if (!goodChars(name)) return { ok: false, reason: 'bad_chars' };
+  return { ok: true, name };
+}
+
 function readList(file) {
   return fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 }
@@ -82,4 +96,4 @@ function loadPool(dir = __dirname) {
   return { names, banned };
 }
 
-module.exports = { nameKey, checkName, loadPool, MIN_LEN, MAX_LEN };
+module.exports = { nameKey, checkName, checkDeviceName, loadPool, MIN_LEN, MAX_LEN, DEVICE_MAX_LEN };

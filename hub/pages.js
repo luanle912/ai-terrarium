@@ -112,8 +112,6 @@ const ICON = {
 };
 
 const when = (t) => (t == null ? '-' : new Date(t).toISOString().replace('T', ' ').slice(0, 16) + ' UTC');
-const NEW_DEVICE_MS = 7 * 24 * 3600 * 1000; // a device paired this recently is flagged "Máy mới"
-const isNewDevice = (d, now) => d.revoked_at == null && now - d.created_at < NEW_DEVICE_MS;
 const safeColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c : '#888888');
 const csrfField = (csrf) => `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`;
 
@@ -183,58 +181,140 @@ function devicePage({ csrf, error, device, done, limit } = {}) {
     `<button class="btn ok wide" type="submit">${escapeHtml(T.next)}</button></form></section>`);
 }
 
-const SEND_LABEL = { sending: 'Đang gửi', private: 'Riêng tư', offline: 'Ngoại tuyến', revoked: 'Đã thu hồi' };
+// Text of the account pages, kept together (English for now; Task 15 moves it into strings.js, 7 languages).
+const ME_TEXT = {
+  title: 'My island', signOut: 'Sign out', island: 'Your island', islandName: 'Island name', color: 'Island colour',
+  save: 'Save', renamesLeft: (n) => (n === 1 ? '1 rename left today' : `${n} renames left today`),
+  privateTitle: 'Private', privateOn: 'Your island is private: others see it on the list, but not its agents.',
+  privateOff: 'Your island is public: signed-in members see its agents.', makePrivate: 'Make private',
+  makePublic: 'Make public', hidden: 'An admin has hidden your island from the list.',
+  removal: (t) => `Your island had no activity for a long time and was due for removal on ${t}. This visit keeps it.`,
+  waitlist: (n) => `The hub is full. You are number ${n} on the waitlist; your island is made once a place opens.`,
+  machines: 'Machines', pairNew: 'Pair a machine', noMachines: 'No machines yet.',
+  devicesLeft: (n) => `${n} more machine${n === 1 ? '' : 's'} can be paired.`,
+  pairedAt: 'Paired', lastSent: 'last sent', neverSent: 'never sent', rename: 'Rename', revoke: 'Revoke',
+  machineName: 'Machine name',
+  notices: 'Notices', markRead: 'Mark all read',
+  notice: {
+    device_added: (d) => `A new machine was paired: ${d.name || '?'}. Not you? Revoke it below.`,
+    removal_soon: () => 'Your island will be removed soon unless you visit or a machine sends.',
+    island_hidden: () => 'An admin hid your island.', island_unhidden: () => 'Your island is visible again.',
+    island_renamed: (d) => `An admin renamed your island to ${d.name || '?'}.`,
+    island_deleted: () => 'An admin removed your island; you have a new one.',
+    island_granted: () => 'A place opened: your island is ready.',
+  },
+  toWorld: 'Back to the world', deleteLink: 'Delete my account',
+  deleteTitle: 'Delete your account?', deleteDoc: 'Delete account',
+  deleteWarn: 'Your island, its layout and every paired machine are deleted and you are signed out. This cannot be ' +
+    'undone, and this Google account cannot sign up again for 7 days.',
+  deleteType: (name) => `Type your island name (${name}) to confirm.`, deleteTypeNoIsland: 'Type "delete" to confirm.',
+  confirmLabel: 'Confirm', deleteButton: 'Delete my account', back: 'Back',
+  leftTitle: 'Account deleted', left: 'Your island and machines are gone. You can sign up again after 7 days.',
+  signIn: 'Sign in',
+  errors: {
+    name_invalid: {
+      too_short: 'Names need at least 3 characters.', too_long: 'Names have at most 24 characters.',
+      bad_chars: 'Use letters, digits, single spaces and - . _ only.', banned_word: 'That name is not allowed.',
+    },
+    device_name: { too_short: 'Give the machine a name.', too_long: 'Machine names have at most 32 characters.',
+      bad_chars: 'Use letters, digits, single spaces and - . _ only.' },
+    name_taken: 'Another island has that name.', name_held: 'That name was dropped recently and is held for 7 days.',
+    rate_limited: 'You renamed your island 3 times today. Try again tomorrow.',
+    confirm_mismatch: 'That is not your island name. Nothing was deleted.',
+    not_found: 'That machine is not on your island.', invalid: 'That value is not valid.',
+  },
+};
 
-// mePage({csrf, user: {name, email}, island: {name, color} | null, colors, now,
-//         devices: [{id, name, created_at, last_used_at, revoked_at, send?}]})
-function mePage({ csrf, user, island, devices = [], colors = ISLAND_COLORS, now = Date.now() } = {}) {
-  const revokeForm = (d, cls = 'btn danger sm') => `<form method="post" action="/me/devices/revoke">${csrfField(csrf)}` +
-    `<input type="hidden" name="device_id" value="${escapeHtml(d.id)}"><button class="${cls}" type="submit">Thu hồi</button></form>`;
-  const name = (user && user.name) || 'Tôi';
-  const color = island ? safeColor(island.color) : '#4a90d9';
-  const who = `<section class="card"><div class="row spread"><div class="who">` +
-    `<div class="avatar" style="background:${escapeHtml(color)}">${escapeHtml(String(name).trim().charAt(0).toUpperCase() || '?')}</div>` +
-    `<div><h1>${escapeHtml(name)}</h1><p class="email">${escapeHtml((user && user.email) || '')}</p></div></div>` +
-    `<form method="post" action="/auth/logout">${csrfField(csrf)}<button class="btn ghost sm" type="submit">Đăng xuất</button></form></div></section>`;
-  const fresh = devices.filter((d) => isNewDevice(d, now)).map((d) =>
-    `<div class="notice"><p>Máy mới: <strong>${escapeHtml(d.name)}</strong>, lúc ${escapeHtml(when(d.created_at))}</p>` +
-    `<p>Không phải bạn ghép? Thu hồi ngay.</p><div class="row">${revokeForm(d)}</div></div>`).join('');
-  const isl = island
-    ? `<section class="card"><h2>Đảo của bạn</h2><form method="post" action="/me/island" class="field" style="gap:16px">${csrfField(csrf)}` +
-      `<label class="field"><span class="label">Tên đảo</span><input class="plain" type="text" name="name" value="${escapeHtml(island.name)}" maxlength="24" required></label>` +
-      `<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="padding:0;margin-bottom:6px">Màu đảo</legend><div class="swatches">` +
-      colors.map((col) => `<label title="${escapeHtml(col)}"><input type="radio" name="color" value="${escapeHtml(col)}"${col === island.color ? ' checked' : ''}>` +
-        `<span style="background:${escapeHtml(safeColor(col))}"></span></label>`).join('') +
-      `</div></fieldset><div class="row"><button class="btn ok" type="submit">Lưu</button></div></form></section>`
-    : `<section class="card"><h2>Đảo của bạn</h2><p class="muted">Bạn chưa có đảo. Ghép máy đầu tiên để tạo đảo.</p>` +
-      `<div class="row"><a class="btn ok" href="/device">Ghép máy đầu tiên</a></div></section>`;
-  const items = devices.map((d) => {
-    const revoked = d.revoked_at != null;
-    const st = revoked ? 'revoked' : (SEND_LABEL[d.send] ? d.send : null);
-    const pill = st ? `<span class="pill ${st}">${SEND_LABEL[st]}</span>` : '';
-    const meta = revoked ? `Đã thu hồi lúc ${escapeHtml(when(d.revoked_at))}`
-      : `Ghép lúc ${escapeHtml(when(d.created_at))} · ${d.last_used_at == null ? 'chưa gửi lần nào' : 'gửi lần cuối ' + escapeHtml(when(d.last_used_at))}`;
-    return `<div class="item${revoked ? ' off' : ''}"><span class="name">${escapeHtml(d.name)}</span>${pill}` +
-      `${revoked ? '' : revokeForm(d, 'btn ghost sm')}<span class="meta">${meta}</span></div>`;
-  }).join('');
-  const list = devices.length ? `<div class="list">${items}</div>` : '<p class="muted">Chưa có máy nào.</p>';
-  const machines = `<section class="card"><div class="row spread"><h2>Máy</h2><a class="btn ghost sm" href="/device">Ghép máy mới</a></div>${list}</section>`;
-  const nav = `<div class="row spread"><a class="btn ok" href="/">Về thế giới</a><a class="link-danger small" href="/me/leave">Rời hub</a></div>`;
-  return layout('Của tôi', `${who}${fresh}${isl}${machines}${nav}`, { wide: true });
+// The text for an error {code, reason, device} from me.js.
+function meError(e) {
+  const E = ME_TEXT.errors;
+  if (e.code === 'name_invalid') return (e.device ? E.device_name : E.name_invalid)[e.reason] || E.invalid;
+  return E[e.code] || E.invalid;
 }
 
-function leavePage({ csrf } = {}) {
-  return layout('Rời hub',
-    `<section class="card">${ICON.cross(48)}<h1>Rời hub?</h1><div class="notice bad"><p>Đảo và mọi máy đã ghép của bạn sẽ bị xoá, quyền truy cập Google của hub bị thu hồi và bạn bị đăng xuất. ` +
-    `Không thể hoàn tác.</p><p>Bạn vẫn có thể đăng nhập lại sau này để tạo đảo mới.</p></div>` +
-    `<form method="post" action="/me/leave" class="row">${csrfField(csrf)}<button class="btn danger" type="submit">Rời hub</button>` +
-    `<a class="btn ghost" href="/me">Quay lại</a></form></section>`);
+// mePage({csrf, email, island: {id, name, color, hidden, private, removalAt?} | null, waitlist: {position} | null,
+//         devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}], notices: [{id, kind, data, at}],
+//         limits: {renamesLeft, devicesLeft}, colors, error: {code, reason, value?, device?} | null})
+function mePage({ csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
+  error = null } = {}) {
+  const T = ME_TEXT;
+  const t = (s) => escapeHtml(s);
+  const post = (action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>` +
+    `${csrfField(csrf)}${inner}</form>`;
+  const who = `<section class="card"><div class="row spread"><div><h1>${t(T.title)}</h1>` +
+    `<p class="email">${t(email || '')}</p></div>` +
+    post('/auth/logout', `<button class="btn ghost sm" type="submit">${t(T.signOut)}</button>`) + '</div></section>';
+  const err = error ? `<p class="notice bad" role="alert">${t(meError(error))}</p>` : '';
+  const noticeItems = notices.map((n) => {
+    const f = T.notice[n.kind];
+    return `<p>${t(f ? f(n.data || {}) : n.kind)} <span class="muted small">${t(when(n.at))}</span></p>`;
+  }).join('');
+  const noticeBox = notices.length ? `<section class="card"><h2>${t(T.notices)}</h2><div class="notice">${noticeItems}` +
+    post('/me/notices/read', `<input type="hidden" name="ids" value="${t(notices.map((n) => n.id).join(','))}">` +
+      `<button class="btn ghost sm" type="submit">${t(T.markRead)}</button>`) + '</div></section>' : '';
+  let isl;
+  if (island) {
+    const nameValue = error && error.value != null && !error.device ? error.value : island.name;
+    const flags = (island.hidden ? `<p class="notice bad">${t(T.hidden)}</p>` : '') +
+      (island.removalAt != null ? `<p class="notice">${t(T.removal(when(island.removalAt)))}</p>` : '');
+    isl = `<section class="card"><h2>${t(T.island)}</h2>${flags}` +
+      post('/me/island', `<label class="field"><span class="label">${t(T.islandName)}</span>` +
+        `<input class="plain" type="text" name="name" value="${t(nameValue)}" maxlength="24" required></label>` +
+        `<span class="muted small">${t(T.renamesLeft(limits.renamesLeft ?? 0))}</span>` +
+        `<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="padding:0;margin-bottom:6px">` +
+        `${t(T.color)}</legend><div class="swatches">` +
+        colors.map((col) => `<label title="${t(col)}"><input type="radio" name="color" value="${t(col)}"` +
+          `${col === island.color ? ' checked' : ''}><span style="background:${t(safeColor(col))}"></span></label>`).join('') +
+        `</div></fieldset><div class="row"><button class="btn ok" type="submit">${t(T.save)}</button></div>`,
+      'field') +
+      `<div class="field"><span class="label">${t(T.privateTitle)}</span>` +
+      `<p class="muted">${t(island.private ? T.privateOn : T.privateOff)}</p>` +
+      post('/me/private', `<input type="hidden" name="on" value="${island.private ? '0' : '1'}">` +
+        `<button class="btn ghost sm" type="submit">${t(island.private ? T.makePublic : T.makePrivate)}</button>`) +
+      '</div></section>';
+  } else {
+    isl = `<section class="card"><h2>${t(T.island)}</h2>` +
+      `<p class="muted">${t(T.waitlist(waitlist ? waitlist.position : '?'))}</p></section>`;
+  }
+  const items = devices.map((d) => {
+    const hid = `<input type="hidden" name="device_id" value="${t(d.id)}">`;
+    const meta = `${t(T.pairedAt)} ${t(when(d.createdAt))} · ` +
+      (d.lastUsedAt == null ? t(T.neverSent) : `${t(T.lastSent)} ${t(when(d.lastUsedAt))}`);
+    return `<div class="item"><span class="name">${t(d.name)}</span>` +
+      post('/me/devices/revoke', `${hid}<button class="btn danger sm" type="submit">${t(T.revoke)}</button>`) +
+      `<span class="meta">${meta}</span>` +
+      post('/me/devices/rename', `${hid}<span class="row"><input class="plain" type="text" name="name" ` +
+        `aria-label="${t(T.machineName)}" value="${t(d.name)}" maxlength="32" required>` +
+        `<button class="btn ghost sm" type="submit">${t(T.rename)}</button></span>`, 'meta') + '</div>';
+  }).join('');
+  const machines = island ? `<section class="card"><div class="row spread"><h2>${t(T.machines)}</h2>` +
+    `<a class="btn ghost sm" href="/device">${t(T.pairNew)}</a></div>` +
+    (devices.length ? `<div class="list">${items}</div>` : `<p class="muted">${t(T.noMachines)}</p>`) +
+    `<p class="muted small">${t(T.devicesLeft(limits.devicesLeft ?? 0))}</p></section>` : '';
+  const nav = `<div class="row spread"><a class="btn ok" href="/">${t(T.toWorld)}</a>` +
+    `<a class="link-danger small" href="/me/delete">${t(T.deleteLink)}</a></div>`;
+  return layout(T.title, `${who}${err}${noticeBox}${isl}${machines}${nav}`, { wide: true });
+}
+
+// The delete step: type the island name (or "delete" without an island), then the button.
+function deletePage({ csrf, islandName, error } = {}) {
+  const T = ME_TEXT;
+  const err = error ? `<p class="notice bad" role="alert">${escapeHtml(error)}</p>` : '';
+  const ask = islandName != null ? T.deleteType(islandName) : T.deleteTypeNoIsland;
+  return layout(T.deleteDoc, `<section class="card">${ICON.cross(48)}<h1>${escapeHtml(T.deleteTitle)}</h1>${err}` +
+    `<div class="notice bad"><p>${escapeHtml(T.deleteWarn)}</p></div>` +
+    `<form method="post" action="/me/delete" class="field">${csrfField(csrf)}` +
+    `<label class="field"><span class="label">${escapeHtml(ask)}</span>` +
+    `<input class="plain" type="text" name="confirm" aria-label="${escapeHtml(T.confirmLabel)}" autocomplete="off" required>` +
+    `</label><div class="row"><button class="btn danger" type="submit">${escapeHtml(T.deleteButton)}</button>` +
+    `<a class="btn ghost" href="/me">${escapeHtml(T.back)}</a></div></form></section>`);
 }
 
 function leftPage() {
-  return layout('Đã rời hub', `<section class="card hero">${ICON.check()}<h1>Đã rời hub</h1>` +
-    `<p class="muted">Đảo và các máy của bạn đã được xoá. Bạn có thể đăng nhập lại bất cứ lúc nào.</p>` +
-    `<a class="btn ok wide" href="/auth/login">Đăng nhập lại</a></section>`);
+  const T = ME_TEXT;
+  return layout(T.leftTitle, `<section class="card hero">${ICON.check()}<h1>${escapeHtml(T.leftTitle)}</h1>` +
+    `<p class="muted">${escapeHtml(T.left)}</p>` +
+    `<a class="btn ok wide" href="/auth/login">${escapeHtml(T.signIn)}</a></section>`);
 }
 
 // A plain message page (sign-in refusals: blocked, rejoin wait, sign-up limit). title/text are escaped here.
@@ -266,6 +346,6 @@ function errorPage(status, message) {
 }
 
 module.exports = {
-  escapeHtml, devicePage, DEVICE_TEXT, mePage, leavePage, leftPage, welcomePage, errorPage, noticePage, ISLAND_COLORS, PAGE_CSP,
-  NEW_DEVICE_MS, isNewDevice,
+  escapeHtml, devicePage, DEVICE_TEXT, mePage, deletePage, leftPage, ME_TEXT, welcomePage, errorPage, noticePage,
+  ISLAND_COLORS, PAGE_CSP,
 };

@@ -262,7 +262,7 @@ test('integration: join + approve + the publisher\'s agents show up on the islan
     assert.equal(cfg.islandId, login.islandId);
     assert.ok(logs.some((l) => l === `Connected to island "${cfg.islandName}"`), logs.join('\n'));
     // the device got the hub's default name, never this machine's hostname (SEC-19)
-    const me = await getJson(h.url, '/api/me', login);
+    const me = await getJson(h.url, '/api/v1/me', login);
     assert.equal(me.devices.length, 1);
     assert.notEqual(me.devices[0].name, os.hostname());
     assert.match(me.devices[0].name, /^(Mac|Windows|Linux|Other) 1$/);

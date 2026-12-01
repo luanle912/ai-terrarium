@@ -7,7 +7,7 @@
 // the reply's.
 //   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
 //          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts), googleCheck, closers,
-//          notify(userId, kind, data) (no-op for now)}
+//          notices (notices.js), notify(userId, kind, data) = notices.add}
 // Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland, onUserGone ->
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
 // (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
@@ -34,6 +34,7 @@ const { createLive } = require('./live.js');
 const { createStreams } = require('./streams.js');
 const { createMembers } = require('./members.js');
 const { loadPool } = require('./names.js');
+const { createNotices } = require('./notices.js');
 const { createJwks } = require('./jwt.js');
 const { createGoogleCheck } = require('./google-check.js');
 const { createTokenCache } = require('./ingest.js');
@@ -67,6 +68,7 @@ const LIMITS = {
   login: { rate: 30 / 3600, burst: 30 }, // key: IP
   signup: { rate: 5 / 86400, burst: 5 }, // key: IP (used by Task 9's sign-up)
   watch: { rate: 2, burst: 4 }, // key: session token hash
+  nameCheck: { rate: 2, burst: 4 }, // key: user id (spec C8: 2 a second)
   general: { rate: 2, burst: 120 }, // key: user or IP; every route without ownLimit (120 a minute)
 };
 
@@ -275,8 +277,9 @@ function createHub(config, deps = {}) {
     ids.forEach((id) => ctx.tokens.forgetDevice(id));
   };
   ctx.members = createMembers(ctx);
-  // Owner notices (device_added, …). A no-op until Task 11's notices.js; pairing.js calls it after an approval.
-  ctx.notify = () => {};
+  // Owner notices (device_added, …): stored, then pushed on the user's open streams.
+  ctx.notices = createNotices(ctx);
+  ctx.notify = (userId, kind, data) => ctx.notices.add(userId, kind, data);
   ctx.tokens = createTokenCache({ db, members: ctx.members, now: d.now, workspaceCheck: config.workspaceCheck });
 
   // members.ensure plus live state for a new island. null: the user went away under this request.

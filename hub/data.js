@@ -12,7 +12,8 @@
 //   db.afterCommit(fn)                fn() once the OUTERMOST tx commits (now, outside a tx); dropped when the level
 //                                     that queued it rolls back. All run; the first throw is rethrown afterwards.
 //   islands:  createIsland({id, userId, name, nameKey, color, now}) -> island (throws code 'name_taken' |
-//             'id_taken' | 'has_island'), getIsland(id), getIslandByUser(userId), listIslands(), countIslands(),
+//             'id_taken' | 'has_island'), getIsland(id), getIslandByUser(userId), nameInUse(nameKey) -> bool,
+//             listIslands(), countIslands(),
 //             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
 //             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
@@ -48,6 +49,10 @@
 //             holdName(nameKey, until, holder) (holder: opaque string or null; replaces an earlier hold),
 //             isHeld(nameKey, now, exceptHolder) -> bool (false once until <= now, or when holder === exceptHolder),
 //             purgeHolds(now) -> number
+//   notices:  addNotice(userId, kind, data, now) -> id | null (null: no such user; data is stored as JSON),
+//             listNotices(userId, {limit = 20}) -> unread [{id, kind, data, at}] newest first,
+//             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing)
+//   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
 //             purgeAudit(now, {rowMs, ipMs})
 //   close()
@@ -476,6 +481,7 @@ function openData(dbPath) {
     },
     getIsland: (id) => get('SELECT * FROM islands WHERE id=?', id),
     getIslandByUser: (userId) => get('SELECT * FROM islands WHERE user_id=?', userId),
+    nameInUse: (key) => !!get('SELECT 1 AS x FROM islands WHERE name_key=?', key),
     listIslands: () => all('SELECT * FROM islands ORDER BY created_at, id'),
     countIslands: () => get('SELECT COUNT(*) AS n FROM islands').n,
     // day: the UTC day number of now. The caller checks format, banned words and name_holds first, and holds the
@@ -636,6 +642,37 @@ function openData(dbPath) {
       });
     },
     leaveWaitlist: (userId) => run('DELETE FROM waitlist WHERE user_id=?', userId).changes > 0,
+
+    // notices (kind must be one of the schema's CHECK list; a deleted user's notice is silently dropped)
+    addNotice(userId, kind, data, now) {
+      const r = run(`INSERT INTO notices(user_id, kind, data, created_at)
+                     SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id=?)`,
+      userId, kind, data == null ? null : JSON.stringify(data), now, userId);
+      return r.changes > 0 ? Number(r.lastInsertRowid) : null;
+    },
+    listNotices(userId, { limit = 20 } = {}) {
+      const n = Math.max(1, Math.min(100, limit | 0 || 20));
+      return all(`SELECT id, kind, data, created_at FROM notices WHERE user_id=? AND read_at IS NULL
+                  ORDER BY id DESC LIMIT ?`, userId, n).map((r) => {
+        let data = null;
+        try { data = r.data == null ? null : JSON.parse(r.data); } catch { data = null; }
+        return { id: r.id, kind: r.kind, data, at: r.created_at };
+      });
+    },
+    readNotices(userId, ids, now) {
+      return tx(() => {
+        let n = 0;
+        for (const id of ids) {
+          n += run('UPDATE notices SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL', now, id, userId).changes;
+        }
+        return n;
+      });
+    },
+
+    layoutInfo(islandId) {
+      const r = get('SELECT rev, doc IS NOT NULL AS built FROM layouts WHERE island_id=?', islandId);
+      return r ? { rev: r.rev, built: !!r.built } : { rev: 0, built: false };
+    },
 
     // audit (append-only; ip cleared after ipMs, rows deleted after rowMs)
     addAudit({ at, actorId = null, action, target = null, ip = null, detail = null }) {

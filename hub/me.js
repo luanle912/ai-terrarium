@@ -1,175 +1,365 @@
 'use strict';
-// "Của tôi" on the hub: the /me page, its JSON API, leaving the hub, and owners removing an island.
-//   GET  /me, POST /me/island, POST /me/devices/revoke, GET+POST /me/leave   browser pages (session + CSRF field)
-//   GET  /api/me                                                            island, colours, devices with send state
-//   POST /api/me/island, POST /api/me/devices/:id/revoke                    JSON, CSRF header + Origin
-//   POST /api/owner/islands/:id/remove                                      owners only; never an owner's island
-// GĐ6 (Task 8, minimal; Task 11 replaces these with /api/v1/me): islands, devices and removals go through data.js and
-// members.js. A rename is checked by names.checkName (3 a day); "leave" is ctx.removeAccount(why 'self').
+// "My account" on the hub (spec C3, B3; FR-A8, FR-N2..N6, FR-M4): the JSON API, the server-rendered /me page (no
+// script; forms with a `csrf` field) and the owner's island removal. The API and the forms share one set of actions.
+//   GET   /api/v1/me                      runs ctx.ensure -> {csrf, role, island: {id, name, color, rev, hidden,
+//                                         private, removalAt?} | null, waitlist: {position} | null, devices: [{id,
+//                                         name, os, connectorVer, createdAt, lastUsedAt}], notices: [{id, kind, data,
+//                                         at}], limits: {renamesLeft, devicesLeft}}. Never another user's data, never
+//                                         an email.
+//   PATCH /api/v1/me/island {name?, color?}           -> {island}; 422 name_invalid (+reason) | invalid, 409
+//                                                       name_taken | name_held, 429 rate_limited (+retryAt,
+//                                                       Retry-After)
+//   POST  /api/v1/names/check {name}                  -> {ok: true} | {ok: false, reason} (+ 'taken', 'held');
+//                                                       ownLimit: limiters.nameCheck per user
+//   POST  /api/v1/me/private {on}                     -> 204 (db + live; audit 'island_private' when it changes)
+//   PATCH /api/v1/me/devices/:id {name}               -> 204; 1..32 chars, island-name characters (names.js)
+//   POST  /api/v1/me/devices/:id/revoke               -> 204 through members.revokeDevice; not yours -> 404
+//   POST  /api/v1/me/notices/read {ids}               -> 204 (ids of other users change nothing)
+//   POST  /api/v1/me/delete {confirm}                 -> 204 + session cookie cleared. confirm = the island's name
+//                                                       (same name key; 'delete' when the user has no island), else
+//                                                       422 confirm_mismatch; banned -> 403. Through ctx.removeAccount.
+//   GET /me, GET /me/delete (confirm page; GET /me/leave redirects there); POST /me/island, /me/private,
+//   /me/devices/rename, /me/devices/revoke,
+//   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; success -> 302 /me (delete -> the
+//   goodbye page), a refused value -> the /me page again with the message and the API's status.
+//   POST  /api/owner/islands/:id/remove               owners only; never an owner's island (until the admin task)
+// Every route here is a browser route: `Authorization` -> 401. Writes: session + Origin + CSRF (403), checked before
+// the JSON body is read. Rename (one db.tx, spec B3): format -> banned words -> 3 a UTC day -> name_holds (the user's
+// own hold does not count) -> update (UNIQUE catches a race) -> the old key held NAME_HOLD_MS for this user; a rename
+// that keeps the key (case or accents only) holds nothing. Then live.setName. Audits: island_renamed,
+// island_private, device_revoked (members), account_removed (members).
+// removalAt: when the reaper would remove the island, computed from the stored activity (users.last_seen_at as it was
+// before this visit, islands.last_active_at, created_at; idle = config.islandIdleDays, never paired and never built =
+// UNUSED_MS), shown only when it is at most REMOVAL_WARN_MS away. This visit itself resets the clock (FR-A10).
 
 const { HttpError, send, sendJson } = require('./http.js');
-const { mePage, leavePage, leftPage, ISLAND_COLORS, PAGE_CSP, isNewDevice } = require('./pages.js');
-const { checkName } = require('./names.js');
+const { mePage, deletePage, leftPage, PAGE_CSP, ME_TEXT } = require('./pages.js');
+const { checkName, checkDeviceName, nameKey } = require('./names.js');
+const { NAME_HOLD_MS, ISLAND_COLORS } = require('./members.js');
+const { MAX_DEVICES } = require('./pairing.js');
 
 const RENAMES_PER_DAY = 3;
 const DAY_MS = 86400000;
-
-const BODY_LIMIT = 4096; // S15
+const UNUSED_MS = 14 * DAY_MS;
+const REMOVAL_WARN_MS = 7 * DAY_MS;
+const DEVICE_ID_RE = /^[0-9a-f]{16}$/;
+const BODY_LIMIT = 16 * 1024; // spec C1
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const HTML = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
 
+// A refusal the API sends as {error: {code, message, ...extra}} and a form shows on the page.
+class MeError extends HttpError {
+  constructor(status, code, message, extra = {}, headers = {}) {
+    super(status, message, headers);
+    this.code = code;
+    this.extra = extra;
+  }
+}
+
 function routes(ctx) {
-  const { db, deps, live, helpers, members } = ctx;
+  const { db, deps, live, helpers, members, config } = ctx;
   const list = [];
   const redirect = (res, to) => send(res, 302, '', { Location: to, ...NO_STORE });
-  const html = (res, body) => send(res, 200, body, HTML);
+  const html = (res, status, body) => send(res, status, body, HTML);
+  const day = (t) => Math.floor(t / DAY_MS);
 
+  // Browser routes only: a bearer token is refused outright, cookie or not.
   function session(req) {
-    const s = helpers.requireSession(req);
-    if (!s) throw new HttpError(401, 'not signed in');
+    const s = req.headers.authorization ? null : helpers.requireSession(req);
+    if (!s) throw new MeError(401, 'unauthenticated', 'not signed in');
     return s;
   }
-  async function formBody(req) {
-    return new URLSearchParams((await helpers.readBody(req, BODY_LIMIT)).toString('utf8'));
-  }
+  const pageSession = (req) => (req.headers.authorization ? null : helpers.requireSession(req));
+  const csrfOrFail = (req, s, field) => {
+    if (!helpers.requireCsrf(req, s.session, field)) throw new MeError(403, 'forbidden', 'forbidden');
+  };
   async function jsonBody(req) {
     const raw = await helpers.readBody(req, BODY_LIMIT);
     try {
       const o = JSON.parse(raw.toString('utf8') || '{}');
       if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('shape');
       return o;
-    } catch { throw new HttpError(400, 'bad json'); }
+    } catch { throw new MeError(400, 'invalid', 'bad json'); }
   }
-  const csrfOrFail = (req, s, field) => { if (!helpers.requireCsrf(req, s.session, field)) throw new HttpError(403, 'forbidden'); };
-
-  // Validates {name?, color?} (undefined = keep) and applies it. Returns the island row.
-  function updateIsland(s, req, input) {
+  async function formBody(req) {
+    return new URLSearchParams((await helpers.readBody(req, BODY_LIMIT)).toString('utf8'));
+  }
+  // An API handler: a MeError becomes the C1 error body with its code and extra fields.
+  const apiRoute = (fn) => async (req, res, rc) => {
+    try { await fn(req, res, rc); } catch (e) {
+      if (!(e instanceof MeError)) throw e;
+      sendJson(res, e.status, { error: { code: e.code, message: e.message, ...e.extra } }, e.headers);
+    }
+  };
+  const islandOf = (s) => {
     const island = db.getIslandByUser(s.user.id);
-    if (!island) throw new HttpError(404, 'no island');
-    let name = null;
-    if (input.name !== undefined) {
-      const c = checkName(input.name, { banned: ctx.names.banned });
-      if (!c.ok) throw new HttpError(400, 'bad name');
-      name = c;
+    if (!island) throw new MeError(404, 'not_found', 'no island');
+    return island;
+  };
+
+  // ---- reads ----
+  function removalAt(island, user, now) {
+    const seen = user.last_seen_at;
+    let at = Math.max(island.last_active_at, seen) + config.islandIdleDays * DAY_MS;
+    if (!island.paired_once && !db.layoutInfo(island.id).built) {
+      at = Math.min(at, Math.max(island.created_at, seen) + UNUSED_MS);
     }
+    return at - now <= REMOVAL_WARN_MS ? at : undefined;
+  }
+  const renamesLeft = (island, now) =>
+    Math.max(0, RENAMES_PER_DAY - (island.rename_day === day(now) ? island.rename_count : 0));
+  function islandView(island, user, now) {
+    return {
+      id: island.id, name: island.name, color: island.color, rev: db.layoutInfo(island.id).rev,
+      hidden: island.hidden_at != null, private: island.private_at != null, removalAt: removalAt(island, user, now),
+    };
+  }
+  // Everything /api/v1/me and /me show. null: the user went away under this request.
+  function state(s) {
+    const now = deps.now();
+    const r = ctx.ensure(s.user);
+    if (!r) return null;
+    const island = r.island ? db.getIsland(r.island.id) || r.island : null;
+    const devices = island ? db.listDevices(island.id).map((d) => ({
+      id: d.id, name: d.name, os: d.os, connectorVer: d.connector_ver, createdAt: d.created_at,
+      lastUsedAt: d.last_used_at,
+    })) : [];
+    return {
+      csrf: s.session.csrf, role: helpers.isOwner(s.user) ? 'owner' : 'member',
+      island: island ? islandView(island, s.user, now) : null, waitlist: r.waitlist || null, devices,
+      notices: ctx.notices.list(s.user.id),
+      limits: {
+        renamesLeft: island ? renamesLeft(island, now) : 0,
+        devicesLeft: island ? Math.max(0, MAX_DEVICES - devices.length) : 0,
+      },
+    };
+  }
+
+  // ---- actions (shared by the API and the forms) ----
+  function checkedName(input) {
+    if (typeof input !== 'string') throw new MeError(422, 'name_invalid', 'bad island name', { reason: 'bad_chars' });
+    const c = checkName(input, { banned: ctx.names.banned });
+    if (!c.ok) throw new MeError(422, 'name_invalid', 'bad island name', { reason: c.reason });
+    return c;
+  }
+
+  // {name?, color?} (undefined = keep). Returns the island row after the change.
+  function updateIsland(s, req, input) {
+    if (input.name === undefined && input.color === undefined) {
+      throw new MeError(422, 'invalid', 'need {name?, color?}');
+    }
+    const c = input.name === undefined ? null : checkedName(input.name);
     if (input.color !== undefined && (typeof input.color !== 'string' || !ISLAND_COLORS.includes(input.color))) {
-      throw new HttpError(400, 'bad color');
+      throw new MeError(422, 'invalid', 'bad color');
     }
+    const now = deps.now();
+    let renamed = null;
     db.tx(() => {
-      if (name && name.name !== island.name) {
-        const r = db.renameIsland({ id: island.id, name: name.name, nameKey: name.key,
-          day: Math.floor(deps.now() / DAY_MS), maxPerDay: RENAMES_PER_DAY });
-        if (r === 'taken') throw new HttpError(409, 'name taken');
-        if (r === 'limit') throw new HttpError(429, 'too many renames today');
+      const island = islandOf(s);
+      if (c && c.name !== island.name) {
+        const sameKey = c.key === island.name_key;
+        if (renamesLeft(island, now) === 0) {
+          const retryAt = (day(now) + 1) * DAY_MS;
+          throw new MeError(429, 'rate_limited', 'too many renames today', { retryAt },
+            { 'Retry-After': String(Math.max(1, Math.ceil((retryAt - now) / 1000))) });
+        }
+        if (!sameKey && db.isHeld(c.key, now, s.user.subHash)) throw new MeError(409, 'name_held', 'name held');
+        const r = db.renameIsland({ id: island.id, name: c.name, nameKey: c.key, day: day(now),
+          maxPerDay: RENAMES_PER_DAY });
+        if (r === 'taken') throw new MeError(409, 'name_taken', 'name taken');
+        if (r === 'limit') throw new MeError(429, 'rate_limited', 'too many renames today'); // checked above
+        if (!sameKey) db.holdName(island.name_key, now + NAME_HOLD_MS, s.user.subHash);
+        db.addAudit({ at: now, actorId: s.user.id, action: 'island_renamed', target: 'island:' + island.id,
+          ip: helpers.clientIp(req), detail: JSON.stringify({ from: island.name, to: c.name }) });
+        renamed = c.name;
       }
       if (input.color !== undefined) db.setIslandColor(island.id, input.color);
-      db.addAudit({ at: deps.now(), actorId: s.user.id, action: 'island_updated', target: 'island:' + island.id,
-        ip: helpers.clientIp(req) });
     });
-    const updated = db.getIsland(island.id);
-    live.setName(updated.id, updated.name);
+    const updated = islandOf(s);
+    if (renamed) live.setName(updated.id, updated.name);
     return updated;
   }
 
-  // Owner-scoped: someone else's device id changes nothing. S19: effective at once (members' hooks).
+  // names/check: the format, then the same clash rules as a rename by this user.
+  function checkFree(s, input) {
+    if (typeof input !== 'string') return { ok: false, reason: 'bad_chars' };
+    const c = checkName(input, { banned: ctx.names.banned });
+    if (!c.ok) return { ok: false, reason: c.reason };
+    const own = db.getIslandByUser(s.user.id);
+    if (own && own.name_key === c.key) return { ok: true };
+    if (db.nameInUse(c.key)) return { ok: false, reason: 'taken' };
+    if (db.isHeld(c.key, deps.now(), s.user.subHash)) return { ok: false, reason: 'held' };
+    return { ok: true };
+  }
+
+  function setPrivate(s, req, on) {
+    if (typeof on !== 'boolean') throw new MeError(422, 'invalid', 'need {on: true | false}');
+    const now = deps.now();
+    const island = db.tx(() => {
+      const isl = islandOf(s);
+      if ((isl.private_at != null) !== on) {
+        db.setPrivate(isl.id, on ? now : null);
+        db.addAudit({ at: now, actorId: s.user.id, action: 'island_private', target: 'island:' + isl.id,
+          ip: helpers.clientIp(req), detail: on ? 'on' : 'off' });
+      }
+      return isl;
+    });
+    live.setPrivate(island.id, on);
+  }
+
+  function renameDevice(s, id, name) {
+    const island = db.getIslandByUser(s.user.id);
+    if (!island || !DEVICE_ID_RE.test(id)) throw new MeError(404, 'not_found', 'no such device');
+    const c = typeof name === 'string' ? checkDeviceName(name) : { ok: false, reason: 'bad_chars' };
+    if (!c.ok) throw new MeError(422, 'name_invalid', 'bad device name', { reason: c.reason });
+    if (!db.renameDevice(id, island.id, c.name)) throw new MeError(404, 'not_found', 'no such device');
+  }
+
+  // Owner-scoped: another island's device (or a revoked one) is 404. S19: effective at once (members' hooks).
   function revokeDevice(s, req, id) {
     const island = db.getIslandByUser(s.user.id);
-    return !!island && members.revokeDevice(id, island.id, { actorId: s.user.id, ip: helpers.clientIp(req) });
+    if (!island || !DEVICE_ID_RE.test(id) ||
+        !members.revokeDevice(id, island.id, { actorId: s.user.id, ip: helpers.clientIp(req) })) {
+      throw new MeError(404, 'not_found', 'no such device');
+    }
   }
-  const devicesOf = (userId) => {
-    const island = db.getIslandByUser(userId);
-    return island ? db.listDevices(island.id) : [];
-  };
+
+  function readNotices(s, ids) {
+    if (!Array.isArray(ids) || ids.length > 100) throw new MeError(422, 'invalid', 'need {ids: [number]}');
+    ctx.notices.read(s.user.id, ids);
+  }
+
+  function deleteAccount(s, req, confirm) {
+    const island = db.getIslandByUser(s.user.id);
+    const want = island ? island.name_key : 'delete';
+    if (typeof confirm !== 'string' || nameKey(confirm) !== want) {
+      throw new MeError(422, 'confirm_mismatch', 'type the island name to confirm');
+    }
+    // A banned user cannot delete the account (spec B3); ctx.removeAccount also hands back a domain hub's Google token.
+    if (!ctx.removeAccount(s.user.id, { why: 'self', ip: helpers.clientIp(req) })) {
+      throw new MeError(403, 'forbidden', 'this account cannot be deleted now');
+    }
+  }
+
+  // ---- JSON API ----
+  list.push({
+    method: 'GET', path: '/api/v1/me',
+    handler: apiRoute((req, res) => {
+      const st = state(session(req));
+      if (!st) throw new MeError(401, 'unauthenticated', 'not signed in');
+      sendJson(res, 200, st);
+    }),
+  });
+
+  list.push({
+    method: 'PATCH', path: '/api/v1/me/island',
+    handler: apiRoute(async (req, res) => {
+      const s = session(req);
+      csrfOrFail(req, s, '');
+      const body = await jsonBody(req);
+      const i = updateIsland(s, req, { name: body.name, color: body.color });
+      sendJson(res, 200, { island: islandView(i, s.user, deps.now()) });
+    }),
+  });
+
+  list.push({
+    method: 'POST', path: '/api/v1/names/check', ownLimit: true,
+    handler: apiRoute(async (req, res) => {
+      const s = session(req);
+      csrfOrFail(req, s, '');
+      if (!ctx.limiters.nameCheck.take('u:' + s.user.id, deps.now())) {
+        throw new MeError(429, 'rate_limited', 'too many checks', {}, { 'Retry-After': '1' });
+      }
+      const body = await jsonBody(req);
+      sendJson(res, 200, checkFree(s, body.name));
+    }),
+  });
+
+  const noContent = (res) => send(res, 204, '', NO_STORE);
+  const jsonAction = (method, path, fn) => list.push({
+    method, path,
+    handler: apiRoute(async (req, res, rc) => {
+      const s = session(req);
+      csrfOrFail(req, s, '');
+      const body = await jsonBody(req);
+      fn(s, req, body, rc.match);
+      noContent(res);
+    }),
+  });
+  jsonAction('POST', '/api/v1/me/private', (s, req, b) => setPrivate(s, req, b.on));
+  jsonAction('PATCH', /^\/api\/v1\/me\/devices\/([^/]{1,64})$/, (s, req, b, m) => renameDevice(s, m[1], b.name));
+  jsonAction('POST', /^\/api\/v1\/me\/devices\/([^/]{1,64})\/revoke$/, (s, req, b, m) => revokeDevice(s, req, m[1]));
+  jsonAction('POST', '/api/v1/me/notices/read', (s, req, b) => readNotices(s, b.ids));
+  list.push({
+    method: 'POST', path: '/api/v1/me/delete',
+    handler: apiRoute(async (req, res) => {
+      const s = session(req);
+      csrfOrFail(req, s, '');
+      const body = await jsonBody(req);
+      deleteAccount(s, req, body.confirm);
+      helpers.clearSessionCookie(res);
+      noContent(res);
+    }),
+  });
+
+  // ---- pages and forms ----
+  function renderMe(res, s, status = 200, error = null) {
+    const st = state(s);
+    if (!st) return redirect(res, '/auth/login');
+    html(res, status, mePage({ ...st, email: s.user.email, error, colors: ISLAND_COLORS, now: deps.now() }));
+  }
 
   list.push({
     method: 'GET', path: '/me',
     handler(req, res) {
-      const s = helpers.requireSession(req);
+      const s = pageSession(req);
+      if (!s) return redirect(res, '/auth/login');
+      renderMe(res, s);
+    },
+  });
+
+  // The old link (web/ until its rewrite) lands on the confirm step.
+  list.push({ method: 'GET', path: '/me/leave', handler(req, res) { redirect(res, '/me/delete'); } });
+
+  list.push({
+    method: 'GET', path: '/me/delete',
+    handler(req, res) {
+      const s = pageSession(req);
       if (!s) return redirect(res, '/auth/login');
       const island = db.getIslandByUser(s.user.id);
-      html(res, mePage({ csrf: s.session.csrf, user: s.user, island, devices: devicesOf(s.user.id), colors: ISLAND_COLORS,
-        now: deps.now() }));
+      html(res, 200, deletePage({ csrf: s.session.csrf, islandName: island ? island.name : null }));
     },
   });
 
-  list.push({
-    method: 'GET', path: '/api/me',
-    handler(req, res) {
-      const s = session(req);
-      const now = deps.now();
-      const island = db.getIslandByUser(s.user.id);
-      const devices = devicesOf(s.user.id).map((d) => ({
-        id: d.id, name: d.name, createdAt: d.created_at, lastUsedAt: d.last_used_at, isNew: isNewDevice(d, now),
-      }));
-      sendJson(res, 200, { island: island ? { id: island.id, name: island.name, color: island.color } : null, colors: ISLAND_COLORS, devices });
-    },
-  });
-
-  list.push({
-    method: 'POST', path: '/api/me/island',
+  // A form: session (401 page), CSRF field (403), then fn(s, req, form). A MeError shows /me with its message.
+  const formAction = (path, fn, after = (res) => redirect(res, '/me')) => list.push({
+    method: 'POST', path,
     async handler(req, res) {
       const s = session(req);
-      const body = await jsonBody(req);
-      csrfOrFail(req, s, '');
-      const i = updateIsland(s, req, { name: body.name, color: body.color });
-      sendJson(res, 200, { island: { id: i.id, name: i.name, color: i.color } });
+      const f = await formBody(req);
+      csrfOrFail(req, s, f.get('csrf') || '');
+      try { fn(s, req, f); } catch (e) {
+        if (!(e instanceof MeError) || e.status === 403) throw e;
+        if (e.code === 'confirm_mismatch') {
+          const island = db.getIslandByUser(s.user.id);
+          return html(res, e.status, deletePage({ csrf: s.session.csrf, islandName: island ? island.name : null,
+            error: ME_TEXT.errors.confirm_mismatch }));
+        }
+        return renderMe(res, s, e.status, { code: e.code, reason: e.extra.reason, value: f.get('name') });
+      }
+      after(res);
     },
   });
-
-  list.push({
-    method: 'POST', path: '/me/island',
-    async handler(req, res) {
-      const s = session(req);
-      const form = await formBody(req);
-      csrfOrFail(req, s, form.get('csrf') || '');
-      updateIsland(s, req, { name: form.get('name') ?? undefined, color: form.get('color') ?? undefined });
-      redirect(res, '/me');
-    },
-  });
-
-  list.push({
-    method: 'POST', path: /^\/api\/me\/devices\/([0-9a-f]{16})\/revoke$/,
-    handler(req, res, rc) {
-      const s = session(req);
-      csrfOrFail(req, s, '');
-      if (!revokeDevice(s, req, rc.match[1])) throw new HttpError(404, 'not found');
-      sendJson(res, 200, { ok: true });
-    },
-  });
-
-  list.push({
-    method: 'POST', path: '/me/devices/revoke',
-    async handler(req, res) {
-      const s = session(req);
-      const form = await formBody(req);
-      csrfOrFail(req, s, form.get('csrf') || '');
-      const id = form.get('device_id') || '';
-      if (id.length > 64) throw new HttpError(400, 'bad request');
-      revokeDevice(s, req, id);
-      redirect(res, '/me');
-    },
-  });
-
-  list.push({
-    method: 'GET', path: '/me/leave',
-    handler(req, res) {
-      const s = helpers.requireSession(req);
-      if (!s) return redirect(res, '/auth/login');
-      html(res, leavePage({ csrf: s.session.csrf }));
-    },
-  });
-
-  list.push({
-    method: 'POST', path: '/me/leave',
-    async handler(req, res) {
-      const s = session(req);
-      const form = await formBody(req);
-      csrfOrFail(req, s, form.get('csrf') || '');
-      // A banned user cannot delete the account (spec B3): the answer is the same page, nothing is removed.
-      ctx.removeAccount(s.user.id, { why: 'self', ip: helpers.clientIp(req) });
-      helpers.clearSessionCookie(res);
-      send(res, 200, leftPage(), HTML);
-    },
+  const field = (f, k) => f.get(k) ?? undefined;
+  formAction('/me/island', (s, req, f) => updateIsland(s, req, { name: field(f, 'name'), color: field(f, 'color') }));
+  formAction('/me/private', (s, req, f) => setPrivate(s, req, f.get('on') === '1'));
+  formAction('/me/devices/rename', (s, req, f) => renameDevice(s, f.get('device_id') || '', f.get('name') ?? ''));
+  formAction('/me/devices/revoke', (s, req, f) => revokeDevice(s, req, f.get('device_id') || ''));
+  formAction('/me/notices/read', (s, req, f) => readNotices(s, String(f.get('ids') || '').split(',').filter(Boolean)
+    .slice(0, 100).map(Number)));
+  formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res) => {
+    helpers.clearSessionCookie(res);
+    send(res, 200, leftPage(), HTML);
   });
 
   list.push({
@@ -190,4 +380,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes };
+module.exports = { routes, RENAMES_PER_DAY, UNUSED_MS, REMOVAL_WARN_MS };
