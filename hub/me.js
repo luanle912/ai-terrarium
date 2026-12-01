@@ -345,7 +345,10 @@ function routes(ctx) {
           return html(res, e.status, deletePage({ csrf: s.session.csrf, islandName: island ? island.name : null,
             error: ME_TEXT.errors.confirm_mismatch }));
         }
-        return renderMe(res, s, e.status, { code: e.code, reason: e.extra.reason, value: f.get('name') });
+        // Only the island form's own value goes back into the island-name field; a device rename names its error.
+        const device = path === '/me/devices/rename';
+        return renderMe(res, s, e.status, { code: e.code, reason: e.extra.reason, device,
+          value: path === '/me/island' ? f.get('name') : null });
       }
       after(res);
     },

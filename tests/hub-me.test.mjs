@@ -325,6 +325,16 @@ test('the forms rename and revoke a device and rename the island, then go back t
     const page = await r.text();
     assert.ok(!page.includes('<b>'), 'the bad value is escaped');
     assert.ok(page.includes('&lt;b&gt;'));
+    // a refused device rename names the machine error and leaves the island field alone
+    const islandName = h.hub.db.getIsland(login.islandId).name;
+    r = await form(h, login, '/me/devices/rename', { device_id: a.deviceId, name: 'y'.repeat(33) });
+    assert.equal(r.status, 422);
+    const bad = await r.text();
+    assert.ok(bad.includes('Machine names have at most 32 characters.'));
+    assert.ok(!bad.includes('Names have at most 24 characters.'));
+    assert.match(bad, new RegExp(`name="name" value="${islandName}" maxlength="24"`));
+    assert.ok(!bad.includes('value="' + 'y'.repeat(33) + '" maxlength="24"'));
+    assert.equal(deviceRow(h, a.deviceId).name, 'May A');
     assert.equal((await form(h, login, '/me/devices/rename', { device_id: a.deviceId, name: 'Bàn làm việc' })).status, 302);
     assert.equal(deviceRow(h, a.deviceId).name, 'Bàn làm việc');
     assert.equal((await form(h, login, '/me/devices/revoke', { device_id: a.deviceId })).status, 302);
@@ -439,14 +449,13 @@ test('removalAt appears only in the last 7 days', async () => {
     const an = await devLogin(h.url, 'an@example.com', 'An');
     const a = await pairDevice(h.url, an, 'May A'); // a paired island follows the 60-day rule
     assert.equal((await sendAgents(h.url, a.token, pkt())).status, 200);
-    const bo = await devLogin(h.url, 'bo@example.com', 'Bo'); // never paired: the 14-day rule
+    await devLogin(h.url, 'bo@example.com', 'Bo'); // never paired: the 14-day rule
     assert.equal((await getMe(h, an)).island.removalAt, undefined);
     h.clock.advance(6 * DAY);
     assert.equal((await getMe(h, await devLogin(h.url, 'bo@example.com', 'Bo'))).island.removalAt, undefined);
     h.clock.advance(2 * DAY); // day 8: Bo's island goes on day 14
     const boMe = await getMe(h, await devLogin(h.url, 'bo@example.com', 'Bo'));
     assert.equal(boMe.island.removalAt, NOW + 14 * DAY);
-    assert.ok(bo);
     h.clock.t = NOW + 52 * DAY;
     assert.equal((await getMe(h, await devLogin(h.url, 'an@example.com', 'An'))).island.removalAt, undefined);
     h.clock.t = NOW + 54 * DAY;
