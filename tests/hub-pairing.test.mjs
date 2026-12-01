@@ -508,8 +508,16 @@ test('browsers get an error page, API callers keep plain text', async () => {
     const page = await fetch(h.url + '/nope', { headers: { accept: 'text/html,application/xhtml+xml' } });
     assert.equal(page.status, 404);
     assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+    const t = await page.text();
+    assert.match(t, /Not found/);
+    assert.ok(!/<script/i.test(t), 'an error page runs no script');
     const api = await fetch(h.url + '/api/nope', { headers: { accept: 'text/html' } });
     assert.equal(await api.text(), 'not found');
+    const plain = await fetch(h.url + '/nope');
+    assert.equal(plain.status, 404);
+    assert.match(plain.headers.get('content-type'), /text\/plain/);
+    assert.equal(await plain.text(), 'not found');
     const denied = await fetch(h.url + '/device/lookup', {
       method: 'POST', headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' }, body: 'user_code=x',
     });
