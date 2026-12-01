@@ -17,7 +17,8 @@
 //   POST  /api/v1/me/private {on}                     -> 204 (db + live; audit 'island_private' when it changes)
 //   PATCH /api/v1/me/devices/:id {name}               -> 204; 1..32 chars, island-name characters (names.js)
 //   POST  /api/v1/me/devices/:id/revoke               -> 204 through members.revokeDevice; not yours -> 404
-//   POST  /api/v1/me/notices/read {ids}               -> 204 (ids of other users change nothing)
+//   POST  /api/v1/me/notices/read {ids}               -> 204 (ids of other users change nothing); ids must be
+//                                                       positive integers, at most 100 (else 422 invalid)
 //   POST  /api/v1/me/delete {confirm}                 -> 204 + session cookie cleared. confirm = the island's name
 //                                                       (same name key; 'delete' when the user has no island), else
 //                                                       422 confirm_mismatch; banned -> 403. Through ctx.removeAccount.
@@ -232,7 +233,9 @@ function routes(ctx) {
   }
 
   function readNotices(s, ids) {
-    if (!Array.isArray(ids) || ids.length > 100) throw new MeError(422, 'invalid', 'need {ids: [number]}');
+    if (!Array.isArray(ids) || ids.length > 100 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) {
+      throw new MeError(422, 'invalid', 'need {ids: [positive integer]}');
+    }
     ctx.notices.read(s.user.id, ids);
   }
 

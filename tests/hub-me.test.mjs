@@ -442,6 +442,9 @@ test('a notice is stored, pushed on the open stream and listed until read', asyn
     assert.equal((await api(h, bo, '/api/v1/me/notices/read', { ids: [pushed.data.id] })).status, 204);
     assert.equal((await getMe(h, login)).notices.length, 1);
     assert.equal((await api(h, login, '/api/v1/me/notices/read', { ids: 'all' })).status, 422);
+    for (const ids of [['1'], [1.5], [-1], [null], [{}]]) {
+      assert.equal((await api(h, login, '/api/v1/me/notices/read', { ids })).status, 422, JSON.stringify(ids));
+    }
     const html = await (await fetch(h.url + '/me', { headers: { cookie: login.cookie } })).text();
     assert.ok(html.includes('May &lt;A&gt;') && !html.includes('May <A>'));
     assert.equal((await api(h, login, '/api/v1/me/notices/read', { ids: [pushed.data.id] })).status, 204);
