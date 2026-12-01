@@ -19,7 +19,9 @@
 // GĐ6 (FR-A1, A7, A11, A12; spec C2): users come from data.js with a sealed account secret (32 random bytes as hex,
 // seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
 // the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML page (403). A new account
-// takes from the `signup` limiter (5 a day per IP; 429 page). Every sign-in and GET /api/config run ctx.ensure.
+// is refused (429 page) once its IP made SIGNUPS_PER_DAY accounts in the last 24 h, counted in the database
+// (users.signup_ip, created_at), so neither time nor a restart refills it. Every sign-in and GET /api/config run
+// ctx.ensure.
 // Open hub (!config.workspaceCheck): no access_type / prompt at Google, no consent retry, no Google token kept;
 // sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
 // Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
@@ -35,6 +37,7 @@ const { noticePage, PAGE_CSP } = require('./pages.js');
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const RETURN_RE = /^\/i\/[a-z2-7]{16}$/;
 const DAY_MS = 24 * 3600 * 1000;
+const SIGNUPS_PER_DAY = 5; // FR-A11
 const SESSION_MAX_MS = 180 * DAY_MS; // FR-A7: a session never outlives 180 days from its sign-in
 
 // Text of the pages this file renders (Task 15 moves it to hub/strings.js in 7 languages).
@@ -247,8 +250,8 @@ function routes(ctx) {
     }
     let user = db.getUserBySub(who.sub);
     if (!user) {
-      // FR-A11: at most 5 new accounts a day per IP. Signing in to an existing account never counts.
-      if (!limiters.signup.take(ip, now)) {
+      // FR-A11: at most 5 new accounts per IP in any 24 h. Signing in to an existing account never counts.
+      if (db.signupsFromIp(ip, now - DAY_MS + 1) >= SIGNUPS_PER_DAY) {
         if (who.refreshToken) void revokeToken(who.refreshToken);
         return pageReply(res, 429, AUTH_TEXT.signupTitle, AUTH_TEXT.signup);
       }

@@ -672,6 +672,31 @@ test('the 6th new account from one IP in a day is refused; existing accounts sti
   await h.hub.close();
 });
 
+test('the sign-up limit is 5 in any 24 h, counted in the database, and survives a restart', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-auth-'));
+  const env = { ...PUBLIC, HUB_DB: path.join(dir, 'hub.sqlite') };
+  try {
+    let h = setup(env);
+    for (let n = 1; n <= 5; n++) {
+      h.clock.t = NOW + (n - 1) * 3600000; // one an hour: the last one at NOW + 4 h
+      assert.equal((await signIn(h, gmail(n))).cb.status, 302, 'account ' + n);
+    }
+    h.clock.t = NOW + 9 * 3600000; // a token bucket would have refilled by now
+    assert.equal((await signIn(h, gmail(6))).cb.status, 429, '5 h after the 5th');
+    await h.hub.close();
+    h = setup(env);
+    h.clock.t = NOW + 10 * 3600000;
+    assert.equal((await signIn(h, gmail(6))).cb.status, 429, 'after a restart');
+    h.clock.t = NOW + DAY; // the first one is 24 h old: one place is free again
+    assert.equal((await signIn(h, gmail(6))).cb.status, 302, 'a day after the first');
+    assert.equal((await signIn(h, gmail(7))).cb.status, 429, 'but only one');
+    await h.hub.close();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('tr_next accepts /i/<id> and nothing else (//evil, /i/../me, https://x)', async () => {
   const h = setup(PUBLIC);
   const id = 'abcdefghijklmn23';
