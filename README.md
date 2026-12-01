@@ -223,7 +223,8 @@ ones from your session history, and a box to type a name.
 To erase, pick the first swatch of a tool's Style row (**Grass ✕**, for walls **Erase ✕**), or hold **Alt** while
 dragging. **H** (or Space + drag, or the middle button) pans the view; **?** lists the
 shortcuts. Outside Build mode a building's front walls are drawn low so its rooms show. **Clear all** and a new size
-take the lakes and mountains away too; **Back to default** brings back the island as it shipped. The island holds still
+take the lakes and mountains away too; **Back to default** brings back the island as it shipped, with the snowmen in
+winter and the reindeer, big tree and church at Christmas, as Build opens on it then. The island holds still
 while you build, and a one-time note by the **Build** button points to it until Build mode is first opened (its ×
 closes it).
 

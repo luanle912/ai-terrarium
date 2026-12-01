@@ -38,7 +38,7 @@ import { EditPanelFrame } from './edit-panel-frame.js';
 import { EditUi } from './edit-ui.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
-import { BuildEvent } from './build-event.js';
+import { LayoutSeed } from './layout-seed.js';
 import { LayoutRules } from './layout-rules.js';
 import { LayoutReach } from './layout-reach.js';
 import { LayoutSync } from './layout-sync.js';
@@ -58,17 +58,11 @@ const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
 // The base Build opens on with no draft: the document shown; the untouched default while an event or its snowmen show
 // with the event's pieces (LayoutBuild.eventAdds) and its own snowmen as items on their tiles in their looks
 // (BuildEvent.snowmen, R6) and, at Christmas, its own reindeer as items on their homes (BuildEvent.reindeer, PO
-// 01/12/2026) joined. What a draft is compared with too (enterBuild: equal, it is no draft).
+// 01/12/2026) joined (web/layout-seed.js: Back to default gives the same). What a draft is compared with too
+// (enterBuild: equal, it is no draft).
 function baseOf(events = SceneLayout.events()) {
-  const base = SceneLayout.doc(),
-    built = SceneLayout.built();
-  if (SceneLayout.own() || !events.length) return base;
-  const adds = [
-    ...LayoutBuild.eventAdds(base.items, events, base.size),
-    ...(built ? BuildEvent.snowmen(built, events) : []),
-    ...(built ? BuildEvent.reindeer(built, events) : []),
-  ];
-  return adds.length ? { ...base, items: [...base.items, ...adds] } : base;
+  const base = SceneLayout.doc();
+  return SceneLayout.own() ? base : LayoutSeed.seed(base, events, SceneLayout.built());
 }
 // The rules' reach of a build, once per build (the check of the next edit compares with it; the ghost too).
 const reachOf = LayoutReach.cached;

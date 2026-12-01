@@ -44,11 +44,12 @@
 //                     a moved lake)
 //   setCritters(doc, { dogs, bears, birds })  doc: the animals, each held to Catalog.ANIMALS (birds a boolean); a
 //                     field left out stays; nothing changed: doc itself
-//   reset(doc, 'default' | 'blank')  today's island without the event's pieces | an empty one of doc's size
+//   reset(doc, 'default' | 'blank', { base })  today's island (base: as Build opens on it now, its season's and
+//                     event's pieces seeded, LayoutSeed.dflt; none: without them) | an empty one of doc's size
 //                     (LayoutDefault.blank: since GĐ4b no lake, mountain, falls, pavilion or fishing chair either, Q11;
 //                     it saves) with doc's animal switches (keptCritters); nextId never goes down
-//   restore(doc, prev)            the island before the last Done (prev { layout, savedAt }, GĐ5 Q12): prev.layout,
-//                     the default's (reset 'default') when null; nextId never goes down
+//   restore(doc, prev, { base })  the island before the last Done (prev { layout, savedAt }, GĐ5 Q12): prev.layout,
+//                     the default's (reset 'default', with base) when null; nextId never goes down
 //   resize(doc, 'm' | 's' | 'l')  an empty island of that size (as blank: nothing at all) with doc's animal switches
 //                     (keptCritters); the same size: 'size.same'
 //   keptCritters(doc, fresh)  the animals Clear all and a size change carry onto fresh: doc's dogs and birds, its
@@ -494,12 +495,14 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
   return { ...doc, critters };
 }
 
-// A third argument ({ events }) is taken and left: a user's default never holds an event's pieces (the plan's decision
-// for "back to default"). The default is made once, as JSON (make() takes ~10 ms): every reset parses its own copy.
+// base: the default Build opens on in the season and event now (web/layout-seed.js; GĐ5 final review I2: its snowmen,
+// reindeer, big tree and church kept, as a fresh Build open gives), taken as it is (a copy of the caller's); none: the
+// plain default, made once as JSON (make() takes ~10 ms), every reset parsing its own copy.
 let defaultJson = null;
-function reset(doc, kind) {
+function reset(doc, kind, { base = null } = {}) {
   let fresh;
-  if (kind === 'default') fresh = JSON.parse((defaultJson ??= JSON.stringify(LayoutDefault.make({ events: [] }))));
+  if (kind === 'default' && base) fresh = base;
+  else if (kind === 'default') fresh = JSON.parse((defaultJson ??= JSON.stringify(LayoutDefault.make({ events: [] }))));
   else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
   else refuse('reset.kind', `no reset ${kind}`);
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
@@ -519,9 +522,9 @@ function keptCritters(doc, fresh) {
 
 // The island before the last Done (GĐ5 Q12; prev { layout, savedAt } as GET /api/layout/prev answers, already brought
 // up and cleaned): its document, the default's for layout null (as reset 'default'); nextId never down.
-function restore(doc, prev) {
+function restore(doc, prev, { base = null } = {}) {
   if (!prev || prev.layout === undefined) refuse('reset.kind', 'no previous island');
-  if (prev.layout === null) return reset(doc, 'default');
+  if (prev.layout === null) return reset(doc, 'default', { base });
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
   return { ...prev.layout, nextId: Math.max(was, prev.layout.nextId || 1) };
 }

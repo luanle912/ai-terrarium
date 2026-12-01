@@ -45,7 +45,8 @@
 //                       sel, or on id alone (a lake's switches, patch { o }: GĐ4b Q10) (command); undo, redo;
 //                       esc (a drag dropped, else place left, else sel emptied; a question
 //                       closed); reset { how, size? } asks (confirm; how 'size' with another size: confirmSize);
-//                       confirmYes does it (default, blank: LayoutOps.reset, size: LayoutOps.resize, each a command;
+//                       confirmYes does it (default, blank: LayoutOps.reset, the default as a fresh Build open gives
+//                       it in the events now, LayoutSeed.dflt; size: LayoutOps.resize, each a command;
 //                       cancel: back to the base, the history gone, closed 'cancel'); confirmNo; view { patch };
 //                       prevLoaded { prev } (GET /api/layout/prev's answer); reset { how: 'prev' } asks only when
 //                       there is one; its confirmYes is LayoutOps.restore, one command taken whatever the rules say
@@ -77,6 +78,7 @@ import { LayoutRules } from './layout-rules.js';
 import { EditCommit } from './edit-commit.js';
 import { EditTools } from './edit-tools.js';
 import { EditPathSel } from './edit-path-sel.js';
+import { LayoutSeed } from './layout-seed.js';
 
 const { commit, firstReject, CAP } = EditCommit;
 
@@ -475,7 +477,7 @@ const ASKS = new Set(['default', 'blank', 'cancel']);
 const restoreYes = s => ({
   ...commit(
     { ...s, tool: 'select', placing: null },
-    doc => LayoutOps.restore(doc, s.prev),
+    doc => LayoutOps.restore(doc, s.prev, { base: s.prev.layout === null ? LayoutSeed.dflt(s.events) : null }),
     () => [],
     false,
     true,
@@ -498,7 +500,7 @@ function confirmYes(s) {
     return {
       ...commit(
         { ...s, tool: 'select', placing: null },
-        doc => LayoutOps.reset(doc, how),
+        doc => LayoutOps.reset(doc, how, { base: how === 'default' ? LayoutSeed.dflt(s.events) : null }),
         () => [],
       ),
       confirm: null,

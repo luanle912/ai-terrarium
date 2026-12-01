@@ -619,6 +619,30 @@ async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   out.baseSnowmen = men(o.edit.base.items)
   out.draftSnowmen = men(o.edit.draft.items)
   out.rejects = (o.edit.issues || []).filter(q => q.cls === 'reject').map(q => q.code)
+  // GĐ5 final review I2: Clear all, then Back to default (and Restore previous with no island before): the base a fresh
+  // Build open gives now, its seeded pieces kept, and Done saves them
+  if (leave === 'reset') {
+    const { LayoutEqual } = loadWeb('layout-equal')
+    const same = () => LayoutEqual.equal({ ...o.edit.draft, nextId: 0 }, { ...o.edit.base, nextId: 0 })
+    const yes = how => (o.buildDo({ type: 'reset', how }), o.buildDo({ type: 'confirmYes' }))
+    yes('blank')
+    out.cleared = men(o.edit.draft.items).length + deer(o.edit.draft.items).length
+    yes('default')
+    out.resetSame = same()
+    out.resetSnowmen = men(o.edit.draft.items)
+    out.resetDeer = deer(o.edit.draft.items)
+    out.resetPieces = o.edit.draft.items.filter(it => /big-tree|church/.test(it.d)).map(it => it.d).sort()
+    yes('blank')
+    o.buildDo({ type: 'prevLoaded', prev: { layout: null, savedAt: null } })
+    yes('prev')
+    out.restoreSame = same()
+    out.resetRejects = o.edit.issues.filter(q => q.cls !== 'warn').map(q => q.code)
+    await o.leaveBuild('done')
+    out.savedSnowmen = srv.layout ? men(srv.layout.items) : []
+    out.savedDeer = srv.layout ? deer(srv.layout.items) : []
+    clock.restore()
+    return out
+  }
   if (leave === 'reload') {
     for (let i = 0; i < 20 && (o.buildSaving || !srv.draft); i++) await new Promise(r => setTimeout(r, 0))
     out.draftSaved = !!srv.draft
@@ -1335,6 +1359,23 @@ if (isMainThread) {
       assert.equal(E.reopened, false, 'not opened again')
       assert.equal(E.draftAfter, null, 'dropped')
     })
+  // GĐ5 final review I2: Back to default and Restore previous with no island before give the base a fresh Build open
+  // gives in the season and event now: snowmen in winter; reindeer, the big tree and the church at Christmas
+  for (const [at, men, deer, pieces] of [
+    ['2026-01-20T12:00:00', 3, 0, []],
+    ['2026-12-20T12:00:00', 3, 3, ['block.church', 'event.big-tree']],
+    ['2026-07-20T12:00:00', 0, 0, []],
+  ])
+    test(`${at.slice(5, 10)}: Back to default and Restore previous (none before) give the base Build opens on`,
+      async () => {
+        const E = await inWorker({ event: { at, leave: 'reset' } })
+        assert.equal(E.cleared, 0, 'Clear all took them')
+        assert.equal(E.resetSame, true, 'Back to default: the base')
+        assert.deepEqual([E.resetSnowmen.length, E.resetDeer.length, E.resetPieces], [men, deer, pieces])
+        assert.equal(E.restoreSame, true, 'Restore previous with none: the same base')
+        assert.deepEqual(E.resetRejects, [], 'nothing to fix')
+        assert.deepEqual([E.savedSnowmen.length, E.savedDeer.length], [men, deer], 'saved by Done')
+      })
   test('12-20, Cancel: nothing saved, the default shown again with the game\'s own snowmen', async () => {
     const E = await inWorker({ event: { leave: 'cancel' } })
     assert.equal(E.baseSnowmen.length, 3)
