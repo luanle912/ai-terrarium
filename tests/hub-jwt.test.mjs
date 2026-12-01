@@ -195,7 +195,7 @@ test('googleLogin signs in through a real hub with the fake Google', async () =>
     const me = await googleLogin(hub.url, google, 'ann@example.com', { name: 'Ann' });
     assert.match(me.cookie, /^tr_sess=/);
     assert.ok(me.csrf);
-    assert.equal(hub.hub.db.getUserBySub('g:ann@example.com').name, 'Ann');
+    assert.equal(hub.hub.db.getUserBySub('g:ann@example.com').email, 'ann@example.com'); // GĐ6 keeps no Google name
     assert.equal(google.calls[0].params.client_id, 'test-client');
     assert.match(google.calls[0].params.code_verifier, /./);
     assert.equal(google.jwksFetches, 1);

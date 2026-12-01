@@ -23,7 +23,7 @@ function sameToken(header, token) {
 }
 
 function routes(ctx) {
-  const { config, db, deps, world, helpers } = ctx;
+  const { config, db, deps, live, helpers } = ctx;
   const startedAt = deps.now();
   const uptime = () => Math.max(0, Math.floor((deps.now() - startedAt) / 1000));
   const streamCount = () => (ctx.streams ? ctx.streams.count() : 0);
@@ -33,7 +33,7 @@ function routes(ctx) {
     method: 'GET', path: '/healthz',
     handler(req, res) {
       let dbOk = true;
-      try { db.islandCount(); } catch { dbOk = false; }
+      try { db.countIslands(); } catch { dbOk = false; }
       if (!dbOk) return helpers.sendJson(res, 503, { ok: false, db: 'error' });
       helpers.sendJson(res, 200, { ok: true, uptimeS: uptime(), db: 'ok', streams: streamCount(), version: VERSION });
     },
@@ -54,19 +54,15 @@ function routes(ctx) {
       };
       const one = (v) => [['', v]];
       const labelled = (key, obj) => Object.entries(obj).map(([k, v]) => [`{${key}="${k}"}`, v]);
-      let slotted = 0;
-      let onlineIslands = 0;
-      try { slotted = db.listSlottedIslands().length; } catch { /* /healthz reports a broken database */ }
-      try { onlineIslands = world.islands().filter((i) => i.online).length; } catch { /* ignore */ }
+      const ls = live.stats(); // visible islands only, from RAM
       metric('terrarium_uptime_seconds', 'gauge', 'Seconds since the hub started.', one(uptime()));
-      metric('terrarium_streams', 'gauge', 'Open world streams.', one(streamCount()));
-      metric('terrarium_islands_slotted', 'gauge', 'Islands that hold a slot.', one(slotted));
-      metric('terrarium_islands_online', 'gauge', 'Islands with a machine heard from lately.', one(onlineIslands));
-      metric('terrarium_publish_total', 'counter', 'Publish requests by result.', labelled('result', st.publish));
-      metric('terrarium_stream_refused_total', 'counter', 'World streams refused by a cap.', labelled('reason', st.streamRefused));
+      metric('terrarium_streams', 'gauge', 'Open viewer streams.', one(streamCount()));
+      metric('terrarium_islands', 'gauge', 'Islands that are not hidden.', one(ls.islands));
+      metric('terrarium_islands_online', 'gauge', 'Islands with a machine heard from lately.', one(ls.online));
+      metric('terrarium_agents', 'gauge', 'Agents shown on all islands.', one(ls.agents));
+      metric('terrarium_ingest_total', 'counter', 'Machine packets by result.', labelled('result', st.ingest));
+      metric('terrarium_stream_refused_total', 'counter', 'Viewer streams refused by a cap.', labelled('reason', st.streamRefused));
       metric('terrarium_http_429_total', 'counter', 'Responses with status 429.', one(st.http429));
-      metric('terrarium_world_broadcasts_total', 'counter', 'World broadcasts sent to all viewers.', one(st.worldBroadcasts));
-      metric('terrarium_frames_written_total', 'counter', 'Stream frames written to viewers.', one(st.framesWritten));
       helpers.send(res, 200, lines.join('\n') + '\n', { 'Content-Type': 'text/plain; version=0.0.4; charset=utf-8', ...NO_STORE });
     },
   });

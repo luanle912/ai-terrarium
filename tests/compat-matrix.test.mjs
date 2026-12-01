@@ -19,6 +19,8 @@ const OLD_REF = '21e9bd8';
 const SALT = 'ab'.repeat(32);
 
 let oldRoot = null, skip = false;
+// The hub speaks only /api/v1/agents since GĐ6 Task 8; this file is deleted in Task 8b.
+const HUB_V1 = 'the hub dropped /api/publish (GĐ6 Task 8); this file is deleted in Task 8b';
 try {
   execFileSync('git', ['cat-file', '-e', OLD_REF + '^{commit}'], { cwd: ROOT, stdio: 'ignore' });
   oldRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'compat-old-'));
@@ -75,7 +77,7 @@ async function device(hub, who) {
 
 const oldPub = () => old('lib/publisher.js');
 
-test('old publisher -> new hub: every publish is 200, publisher is sending, island online; two old publishers on one device are fine', { skip }, async () => {
+test('old publisher -> new hub: every publish is 200, publisher is sending, island online; two old publishers on one device are fine', { skip: skip || HUB_V1 }, async () => {
   const hub = await startNewHub({ now: Date.now });
   const d = await device(hub);
   try {
@@ -103,7 +105,7 @@ test('new publisher -> old hub: every publish is 204 (legacy ack), sending, no 4
   } finally { d.cleanup(); await hub.close(); }
 });
 
-test('new publisher -> new hub: two publishers on one device, the later one sends, the earlier stands by; the standby takes over after the sender stops', { skip }, async () => {
+test('new publisher -> new hub: two publishers on one device, the later one sends, the earlier stands by; the standby takes over after the sender stops', { skip: skip || HUB_V1 }, async () => {
   const hub = await startNewHub(); // controllable hub clock
   const d = await device(hub);
   try {

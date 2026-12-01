@@ -7,7 +7,6 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { openData, SCHEMA_VERSION } = require('../hub/data.js');
-const { openDb } = require('../hub/db.js');
 const { DatabaseSync } = require('node:sqlite');
 
 const DAY = 86400000;
@@ -52,7 +51,13 @@ test('reopening a version 10 file keeps its rows', () => {
 
 test('a phase 1-3 database is refused with a message that names HUB_DB', () => {
   const file = path.join(tmp(), 'hub.sqlite');
-  openDb(file).close();
+  // The phase 3 shape (the store before GĐ6, now deleted), made by hand: a few of its tables and user_version 3.
+  const raw = new DatabaseSync(file);
+  raw.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, google_sub TEXT UNIQUE NOT NULL, email TEXT, name TEXT);
+            CREATE TABLE islands(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, slot INTEGER);
+            CREATE TABLE audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL);
+            PRAGMA user_version = 3;`);
+  raw.close();
   assert.throws(() => openData(file), /old hub database.*HUB_DB/);
 });
 

@@ -1,7 +1,7 @@
 'use strict';
 // The hub's SQLite store (node:sqlite), GĐ6 schema (spec B2). Every SQLite access in the hub goes through this file.
-// The schema is made fresh at SCHEMA_VERSION (PRAGMA user_version): there is no migration from the phase 1-3 file
-// of hub/db.js, and openData refuses such a file (and any file newer than this hub) instead of touching it.
+// The schema is made fresh at SCHEMA_VERSION (PRAGMA user_version): there is no migration from the
+// phase 1-3 hub's file, and openData refuses such a file (and any file newer than this hub) instead of touching it.
 // Secrets (session tokens, device tokens, device codes) are stored as SHA-256 hashes by the CALLER, and
 // account_secret_enc / refresh_enc are sealed by the caller (AAD 'acct:' + google_sub for the account secret);
 // this layer only stores what it is given. Agent state is never written here.

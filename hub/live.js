@@ -7,12 +7,13 @@
 //   publish(islandId, deviceId, packet, {instance}) -> {accepted: true} | {accepted: false, reason: 'stale_seq', seq}
 //     | {accepted: false, reason: 'other_instance'} | {accepted: false, reason: 'no_island'}
 //     packet is already rebuilt by packet.js. One publishing instance holds each device (`instance || 'legacy'`);
-//     another takes over only with seq 0 or once the holder has been silent OFFLINE_MS (as hub/world.js did).
+//     another takes over only with seq 0 or once the holder has been silent OFFLINE_MS (as the phase 1-3 hub did).
 //   dropDevice(deviceId), dropDevices(ids)
 //   row(id) -> [id, name, online 0|1, busy] | null (hidden or unknown), rows() -> visible rows sorted by name
 //   frame(id) -> JSON string of the island frame {id, rev, state, agents[{key, parent, state, toolKind, zone}]},
 //     the same string object until the island changes; hidden or unknown -> state 'unavailable'
-//   has(id) (known island, hidden included), stats() -> {islands, online, agents} (visible only), tick()
+//   has(id) (known island, hidden included), isPrivate(id) -> bool (ingest replies with it),
+//   stats() -> {islands, online, agents} (visible only), tick()
 // Merge: agents of the online devices, first-connected device first, duplicate keys dropped, cut at MAX_AGENTS;
 // a parent left outside the merged set becomes null. Zones: each island maps at most MAX_ROOMS rooms to letters;
 // a new room takes the smallest free letter, else the letter of the unused room seen longest ago, else null.
@@ -231,6 +232,7 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
       return isl ? isl.frameStr : unavailable(id);
     },
     has(id) { return islands.has(id); },
+    isPrivate(id) { return islands.get(id)?.private === true; },
     stats() {
       let n = 0;
       let online = 0;

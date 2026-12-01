@@ -3,8 +3,11 @@
 //        opts: {env: {...extra env}, now: () => ms (default: controllable clock), deps: {...extra createHub deps}}
 //        temp sqlite file, random free port, HUB_DEV_LOGIN on http://127.0.0.1:<port>, domains example.com,
 //        owner boss@example.com, random HUB_SECRET_KEY. clock = {t, advance(ms)} drives deps.now unless opts.now is given.
-//   devLogin(url, email, name?)  -> {cookie, csrf}   (cookie = "tr_sess=...", ready for the Cookie header)
-//   pairDevice(url, login, name?) -> {token, device_id, island_id, user_code}  (start -> approve form -> token)
+//   devLogin(url, email, name?)  -> {cookie, csrf, islandId}   (cookie = "tr_sess=...", ready for the Cookie header)
+//   getJson(url, path, login?)   -> parsed JSON of a 200 GET (throws otherwise)
+//   pairDevice(url, login, name?) -> {token, viewToken, deviceId, islandId, islandName, accountSecret, userCode}
+//   sendAgents(url, token, packet, headers?) -> {status, headers, body}   POST /api/v1/agents
+//   openStream(url, cookie, {watch?, headers?}) -> {status, events, until(pred, ms?), text(), done, close()}
 //   makeGoogle({now})            -> fake Google: fetch (JWKS, token, revoke), sign(claims, {kid?, key?}), rotate(),
 //        claims (for the next code exchange), onToken(params) -> {status, body} (overwritable), calls, jwksFetches
 //   startDevHub({google})        also plugs google.fetch in and sets GOOGLE_CLIENT_ID=test-client / _SECRET=test-secret
@@ -62,7 +65,14 @@ export async function devLogin(url, email, name) {
   const sess = r.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => /^(__Host-)?tr_sess=/.test(c));
   const cookie = sess;
   const cfg = await (await fetch(`${url}/api/config`, { headers: { cookie } })).json();
-  return { cookie, csrf: cfg.csrf };
+  return { cookie, csrf: cfg.csrf, islandId: cfg.me.islandId };
+}
+
+// GET a JSON path with the login's cookie; throws on a non-200.
+export async function getJson(url, p, login) {
+  const r = await fetch(url + p, { headers: login ? { cookie: login.cookie } : {} });
+  if (r.status !== 200) throw new Error(`GET ${p}: ${r.status}`);
+  return r.json();
 }
 
 export const postJson = (url, p, body, headers = {}) =>
@@ -81,7 +91,80 @@ export async function pairDevice(url, login, name = 'Laptop') {
   if (ap.status !== 200) throw new Error('approve failed: ' + ap.status);
   const t = await postJson(url, '/api/device/token', { device_code: start.device_code });
   if (t.status !== 200) throw new Error('token failed: ' + t.status);
-  return { ...(await t.json()), user_code: start.user_code };
+  return { ...(await t.json()), userCode: start.user_code };
+}
+
+// POST /api/v1/agents with a device token -> {status, headers, body (parsed JSON or null)}.
+export async function sendAgents(url, token, packet, headers = {}) {
+  const r = await fetch(url + '/api/v1/agents', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers },
+    body: typeof packet === 'string' ? packet : JSON.stringify(packet),
+  });
+  const text = await r.text();
+  let body = null;
+  try { body = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: r.status, headers: r.headers, body };
+}
+
+// One viewer stream (GET /api/v1/stream). Resolves once the response headers are in.
+//   {status, headers, events: [{event, data}], text(), until(pred, ms?) -> event, done (Promise<text>), close()}
+// A refused stream (status != 200) has its body read into `body` and no events.
+export async function openStream(url, cookie, { watch, headers = {} } = {}) {
+  const ac = new AbortController();
+  const q = watch ? '?watch=' + encodeURIComponent(watch) : '';
+  const r = await fetch(url + '/api/v1/stream' + q, { headers: { ...(cookie ? { cookie } : {}), ...headers }, signal: ac.signal });
+  const s = { status: r.status, headers: r.headers, events: [], close: () => ac.abort() };
+  if (r.status !== 200) {
+    s.body = await r.text();
+    s.done = Promise.resolve('');
+    s.text = () => '';
+    s.until = () => Promise.reject(new Error('stream refused: ' + r.status));
+    return s;
+  }
+  let text = '';
+  let buf = '';
+  const waiters = new Set();
+  const parse = (block) => {
+    let event = 'message';
+    const data = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event: ')) event = line.slice(7);
+      else if (line.startsWith('data: ')) data.push(line.slice(6));
+    }
+    if (!data.length) return;
+    let d = data.join('\n');
+    try { d = JSON.parse(d); } catch { /* keep text */ }
+    const e = { event, data: d };
+    s.events.push(e);
+    for (const w of [...waiters]) if (w.pred(e)) { waiters.delete(w); w.resolve(e); }
+  };
+  s.done = (async () => {
+    const dec = new TextDecoder();
+    try {
+      for await (const c of r.body) {
+        const t = dec.decode(c, { stream: true });
+        text += t;
+        buf += t;
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) { parse(buf.slice(0, i)); buf = buf.slice(i + 2); }
+      }
+    } catch { /* aborted or reset: the stream ended */ }
+    for (const w of waiters) w.reject(new Error('stream ended'));
+    waiters.clear();
+    return text;
+  })();
+  s.text = () => text;
+  s.until = (pred, ms = 3000) => {
+    const hit = s.events.find(pred);
+    if (hit) return Promise.resolve(hit);
+    return new Promise((resolve, reject) => {
+      const w = { pred, resolve, reject };
+      waiters.add(w);
+      setTimeout(() => { if (waiters.delete(w)) reject(new Error('timed out waiting for an event')); }, ms).unref?.();
+    });
+  };
+  return s;
 }
 
 // ---- fake Google (JWKS + token + revoke endpoints, RS256 signing) ----

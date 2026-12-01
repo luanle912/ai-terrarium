@@ -1,6 +1,6 @@
 'use strict';
 // Membership rules in one place (spec B3, FR-A5): an island per user or a place on the waitlist, removing an island,
-// removing an account, revoking a device, bans and the "deleted" rejoin wait. Replaces accounts.js (Task 8).
+// removing an account, revoking a device, bans and the "deleted" rejoin wait.
 // Every rule runs in one db.tx; the hooks run only after the outermost transaction commits (db.afterCommit), so a
 // rolled-back change never closes a stream.
 //

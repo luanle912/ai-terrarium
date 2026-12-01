@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevHub, devLogin, pairDevice, postJson } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, sendAgents } from './hub-helpers.mjs';
 
 const TOKEN = 'm'.repeat(40);
-const pkt = (extra = {}) => ({ v: 1, seq: 1, sessions: [], ...extra });
+const pkt = (extra = {}) => ({ v: 1, seq: 1, agents: [], ...extra });
 const bearer = (token) => ({ authorization: 'Bearer ' + token });
 const metrics = async (h) => (await fetch(h.url + '/metrics', { headers: bearer(TOKEN) })).text();
 const sample = (text, name) => {
@@ -39,7 +39,7 @@ test('HEAD on the stream is 405 and opens no stream', async () => {
   const h = await startDevHub();
   try {
     const login = await devLogin(h.url, 'an@example.com', 'An');
-    const r = await fetch(h.url + '/api/world/stream', { method: 'HEAD', headers: { cookie: login.cookie } });
+    const r = await fetch(h.url + '/api/v1/stream', { method: 'HEAD', headers: { cookie: login.cookie } });
     assert.equal(r.status, 405);
     assert.equal(r.headers.get('allow'), 'GET');
     assert.equal(h.hub.ctx.streams.count(), 0);
@@ -84,46 +84,47 @@ test('/metrics is 404 without HUB_METRICS_TOKEN, 401 with a wrong token, 200 wit
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get('content-type'), 'text/plain; version=0.0.4; charset=utf-8');
     const text = await ok.text();
-    for (const n of ['terrarium_uptime_seconds', 'terrarium_streams', 'terrarium_islands_slotted', 'terrarium_islands_online',
-      'terrarium_http_429_total', 'terrarium_world_broadcasts_total', 'terrarium_frames_written_total']) assert.ok(sample(text, n) >= 0, n);
-    assert.equal(sample(text, 'terrarium_publish_total{result="rate_limited"}'), 0);
+    for (const n of ['terrarium_uptime_seconds', 'terrarium_streams', 'terrarium_islands', 'terrarium_islands_online',
+      'terrarium_agents', 'terrarium_http_429_total']) assert.ok(sample(text, n) >= 0, n);
+    assert.equal(sample(text, 'terrarium_ingest_total{result="rate_limited"}'), 0);
     assert.equal(sample(text, 'terrarium_stream_refused_total{reason="user_cap"}'), 0);
     assert.ok(!text.includes(TOKEN));
   } finally { await g.close(); }
 });
 
-test('metrics count accepted and refused publishes, refused streams and 429s', async () => {
-  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN }, deps: { streamLimits: { perUser: 1, total: 300 } } });
+test('metrics count accepted and refused packets, refused streams and 429s', async () => {
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN }, deps: { streamLimits: { perUser: 1 } } });
   try {
     const login = await devLogin(h.url, 'an@example.com', 'An');
     const dev = await pairDevice(h.url, login, 'Laptop');
-    await postJson(h.url, '/api/publish', pkt({ seq: 5 }), bearer(dev.token));
-    await postJson(h.url, '/api/publish', pkt({ seq: 2 }), bearer(dev.token)); // stale
-    await postJson(h.url, '/api/publish', { nope: 1 }, bearer(dev.token)); // bad packet
-    await postJson(h.url, '/api/publish', pkt(), bearer('0'.repeat(40))); // unauthorized
-    const big = await postJson(h.url, '/api/publish', pkt({ pad: 'x'.repeat(20000) }), bearer(dev.token));
-    assert.equal(big.status, 413);
+    await sendAgents(h.url, dev.token, pkt({ seq: 5 }));
+    await sendAgents(h.url, dev.token, pkt({ seq: 2 })); // stale
+    await sendAgents(h.url, dev.token, { nope: 1 }); // invalid
+    await sendAgents(h.url, '0'.repeat(40), pkt()); // unauthorized
+    assert.equal((await sendAgents(h.url, dev.token, pkt({ pad: 'x'.repeat(20000) }))).status, 413);
     let limited = 0;
-    for (let i = 0; i < 12; i++) if ((await postJson(h.url, '/api/publish', pkt({ seq: 6 + i }), bearer(dev.token))).status === 429) limited++;
+    for (let i = 0; i < 12; i++) if ((await sendAgents(h.url, dev.token, pkt({ seq: 6 + i }))).status === 429) limited++;
     assert.ok(limited > 0);
 
     const ac = new AbortController();
-    const s1 = await fetch(h.url + '/api/world/stream', { headers: { cookie: login.cookie }, signal: ac.signal });
+    const s1 = await fetch(h.url + '/api/v1/stream', { headers: { cookie: login.cookie }, signal: ac.signal });
     assert.equal(s1.status, 200);
-    assert.equal((await fetch(h.url + '/api/world/stream', { headers: { cookie: login.cookie } })).status, 429);
+    assert.equal((await fetch(h.url + '/api/v1/stream', { headers: { cookie: login.cookie } })).status, 429);
 
     const t = await metrics(h);
-    assert.ok(sample(t, 'terrarium_publish_total{result="accepted"}') >= 1);
-    assert.equal(sample(t, 'terrarium_publish_total{result="stale_seq"}'), 1);
-    assert.equal(sample(t, 'terrarium_publish_total{result="bad_packet"}'), 1);
-    assert.equal(sample(t, 'terrarium_publish_total{result="unauthorized"}'), 1);
-    assert.equal(sample(t, 'terrarium_publish_total{result="too_large"}'), 1);
-    assert.equal(sample(t, 'terrarium_publish_total{result="rate_limited"}'), limited);
+    assert.ok(sample(t, 'terrarium_ingest_total{result="accepted"}') >= 1);
+    assert.equal(sample(t, 'terrarium_ingest_total{result="stale_seq"}'), 1);
+    assert.equal(sample(t, 'terrarium_ingest_total{result="invalid"}'), 1);
+    assert.equal(sample(t, 'terrarium_ingest_total{result="unauthorized"}'), 1);
+    assert.equal(sample(t, 'terrarium_ingest_total{result="too_large"}'), 1);
+    assert.equal(sample(t, 'terrarium_ingest_total{result="rate_limited"}'), limited);
     assert.equal(sample(t, 'terrarium_stream_refused_total{reason="user_cap"}'), 1);
     assert.equal(sample(t, 'terrarium_stream_refused_total{reason="hub_cap"}'), 0);
     assert.equal(sample(t, 'terrarium_http_429_total'), limited + 1);
     assert.equal(sample(t, 'terrarium_streams'), 1);
-    assert.equal(sample(t, 'terrarium_islands_slotted'), 1);
+    assert.equal(sample(t, 'terrarium_islands'), 1);
+    assert.equal(sample(t, 'terrarium_islands_online'), 1);
+    assert.ok(!t.includes(dev.token) && !t.includes(login.islandId), 'no token or id in metrics');
     ac.abort();
   } finally { await h.close(); }
 });

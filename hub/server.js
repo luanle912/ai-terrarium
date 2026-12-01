@@ -1,28 +1,224 @@
 'use strict';
 // Hub entry point. `node hub/server.js` reads env, builds the hub and listens.
 //
-// EXTENSION POINT (Tasks 5-7): each feature lives in its own module exporting `routes(ctx)` that returns an
-// array of {method, path (string | RegExp), handler(req, res, rc)}. Add the module to ROUTE_MODULES below;
-// createHub builds one shared ctx and concatenates all arrays into one router. Tests may also pass
-// `deps.routeModules` (array of such functions) which are appended after the built-in ones.
-//   ctx = { stats, config, db, deps: {fetch, now, log, random}, limiters, world, helpers, jwks, accounts, googleCheck }
-// Handlers may be async; throwing/rejecting with an error that has `.status` replies with that status.
+// createHub(config, deps) -> {server, db, live, streams, ctx, close()}. Every feature module exports `routes(ctx)`
+// returning [{method, path (string | RegExp), handler(req, res, rc), ownLimit?, head?}]; ROUTE_MODULES (plus
+// `deps.routeModules` from tests) are concatenated into one router. Handlers may be async; an HttpError's status is
+// the reply's.
+//   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
+//          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts), googleCheck, closers}
+// Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland, onUserGone ->
+// streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
+// (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
+// island; it returns null when the user is gone. ctx.touch = {user(id), island(id), device(id),
+// session(tokenHash, expiresAt)} keeps last-used times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each
+// row at most once per TOUCH_GAP_MS; close() writes what is left.
+// Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
+// pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
+// (ingest.js, pairing.js) never read cookies.
+// deps (tests): now, log, random, fetch, setInterval/clearInterval (the hub's own timers), streamTimers
+// {setInterval, clearInterval} (streams.js's), streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
+// touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules.
 
 const http = require('node:http');
+const path = require('node:path');
 const { loadConfig } = require('./config.js');
-const { openDb } = require('./db.js');
-const { createRouter, clientIp, readBody, send, sendJson, parseCookies, HttpError } = require('./http.js');
+const { openData } = require('./data.js');
+const { createRouter, clientIp, readBody, send, sendJson, sendApiError, parseCookies, HttpError, SECURITY_HEADERS } =
+  require('./http.js');
 const { createLimiter } = require('./limits.js');
-const { createWorld } = require('./world.js');
+const { createLive } = require('./live.js');
+const { createStreams } = require('./streams.js');
+const { createMembers } = require('./members.js');
+const { loadPool } = require('./names.js');
 const { createJwks } = require('./jwt.js');
-const { createAccounts } = require('./accounts.js');
 const { createGoogleCheck } = require('./google-check.js');
+const { createTokenCache } = require('./ingest.js');
+const { open } = require('./secret.js');
 const { sha256hex } = require('./auth.js');
-const { errorPage, PAGE_CSP } = require('./pages.js');
-
-const ROUTE_MODULES = [require('./auth.js').routes, require('./pairing.js').routes, require('./publish.js').routes, require('./me.js').routes, require('./health.js').routes];
+const { createOfficePage } = require('./csp.js');
+const { errorPage, welcomePage, PAGE_CSP } = require('./pages.js');
+const webAssets = require('../lib/web-assets.js');
 
 const HOUR = 3600 * 1000;
+const TICK_MS = 5000;
+const TOUCH_FLUSH_MS = 60_000;
+const TOUCH_GAP_MS = 10 * 60_000;
+const WATCH_BODY = 4096;
+const ISLAND_ID_RE = /^[a-z2-7]{16}$/;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const HTML_PAGE = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
+const SSE_HEADERS = {
+  'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform',
+  Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
+};
+const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'));
+const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.html'));
+
+// Token buckets (spec C8; rate = tokens a second). Keys are chosen by the route that uses them.
+const LIMITS = {
+  deviceStart: { rate: 10 / 3600, burst: 10 }, // key: IP
+  deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
+  ingestDevice: { rate: 4, burst: 8 }, // key: device id
+  ingestAccount: { rate: 8, burst: 16 }, // key: island id (one island per account)
+  login: { rate: 30 / 3600, burst: 30 }, // key: IP
+  signup: { rate: 5 / 86400, burst: 5 }, // key: IP (used by Task 9's sign-up)
+  watch: { rate: 2, burst: 4 }, // key: session token hash
+  general: { rate: 2, burst: 120 }, // key: user or IP; every route without ownLimit (120 a minute)
+};
+
+// Last-used times in RAM, written in batches (spec B3).
+function createTouch(db, now, gapMs = TOUCH_GAP_MS) {
+  const kinds = ['user', 'island', 'device', 'session'];
+  const pending = Object.fromEntries(kinds.map((k) => [k, new Map()])); // id -> at | {at, expiresAt}
+  const written = Object.fromEntries(kinds.map((k) => [k, new Map()])); // id -> when this process last wrote it
+  function take(kind, all, t) {
+    const out = [];
+    for (const [id, v] of pending[kind]) {
+      const last = written[kind].get(id);
+      if (!all && last !== undefined && t - last < gapMs) continue;
+      out.push([id, v]);
+      pending[kind].delete(id);
+      written[kind].set(id, t);
+    }
+    for (const [id, at] of written[kind]) if (t - at >= gapMs) written[kind].delete(id);
+    return out;
+  }
+  function flush(all = false) {
+    const t = now();
+    const [u, i, d, s] = kinds.map((k) => take(k, all, t));
+    if (!u.length && !i.length && !d.length && !s.length) return;
+    db.tx(() => {
+      if (u.length) db.touchUsers(u.map(([id, at]) => ({ id, at })));
+      if (i.length) db.touchIslands(i.map(([id, at]) => ({ id, at })));
+      if (d.length) db.touchDevices(d.map(([id, at]) => ({ id, at })));
+      if (s.length) {
+        db.touchSessions(s.map(([tokenHash, v]) => ({ tokenHash, lastSeenAt: v.at, expiresAt: v.expiresAt })));
+      }
+    });
+  }
+  return {
+    user: (id) => pending.user.set(id, now()),
+    island: (id) => pending.island.set(id, now()),
+    device: (id) => pending.device.set(id, now()),
+    session: (tokenHash, expiresAt) => pending.session.set(tokenHash, { at: now(), expiresAt }),
+    flush,
+  };
+}
+
+// The viewer stream, the watch switch and the pages.
+function viewerRoutes(ctx) {
+  const { deps, limiters, helpers, streams, live } = ctx;
+  const stats = (ctx.stats.streamRefused = { hub_cap: 0, user_cap: 0, ip_cap: 0, device_cap: 0 });
+  const unauth = (res) => sendApiError(res, 401, 'unauthenticated', 'not signed in');
+  // A browser route: a bearer token is refused outright, cookie or not.
+  const browserSession = (req) => (req.headers.authorization ? null : helpers.requireSession(req));
+  const sendPage = (res, page) => {
+    let p;
+    try { p = page.get(); } catch { throw new HttpError(500, 'page missing'); }
+    send(res, 200, p.body, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': p.csp, ...NO_STORE });
+  };
+  const list = [];
+
+  list.push({
+    method: 'GET', path: '/api/v1/stream', head: false,
+    handler(req, res, rc) {
+      const s = browserSession(req);
+      if (!s) return unauth(res);
+      const has = ctx.ensure(s.user);
+      if (!has) return unauth(res);
+      const w = rc.query.get('watch');
+      const watch = w && ISLAND_ID_RE.test(w) ? w : null;
+      const who = {
+        userId: s.user.id, tokenHash: s.session.token_hash, ip: helpers.clientIp(req),
+        islandId: has.island ? has.island.id : null, role: helpers.isOwner(s.user) ? 'owner' : 'member',
+        waitlist: has.waitlist || null,
+      };
+      // Headers are queued, not sent: a refusal below takes them back before answering 429.
+      for (const [k, v] of Object.entries({ ...SECURITY_HEADERS, ...SSE_HEADERS })) res.setHeader(k, v);
+      const r = streams.open(res, who, watch);
+      if (!r.ok) {
+        stats[r.reason] = (stats[r.reason] || 0) + 1;
+        for (const k of Object.keys(SSE_HEADERS)) res.removeHeader(k);
+        return sendApiError(res, 429, 'stream_cap', 'too many open tabs', { 'Retry-After': '30' });
+      }
+      req.setTimeout(0); // a stream lives for hours: no socket idle timeout
+    },
+  });
+
+  list.push({
+    method: 'POST', path: '/api/v1/watch', ownLimit: true,
+    async handler(req, res) {
+      const s = browserSession(req);
+      if (!s) return unauth(res);
+      if (!limiters.watch.take(s.session.token_hash, deps.now())) {
+        return sendApiError(res, 429, 'rate_limited', 'too many switches', { 'Retry-After': '1' });
+      }
+      const raw = await readBody(req, WATCH_BODY);
+      if (!helpers.requireCsrf(req, s.session)) return sendApiError(res, 403, 'forbidden', 'forbidden');
+      let body;
+      try { body = JSON.parse(raw.toString('utf8')); } catch { body = null; }
+      const sid = body && typeof body.sid === 'string' && body.sid.length <= 64 ? body.sid : null;
+      const island = body ? body.island : undefined;
+      if (!sid || (island !== null && (typeof island !== 'string' || !ISLAND_ID_RE.test(island)))) {
+        return sendApiError(res, 400, 'invalid', 'need {sid, island: <id> | null}');
+      }
+      // A hidden island answers as one that does not exist (spec C4).
+      if (island !== null && live.row(island) === null) return sendApiError(res, 404, 'not_found', 'no such island');
+      const r = streams.watch(sid, s.session.token_hash, island);
+      if (r === 'ok') return send(res, 204, '', NO_STORE);
+      if (r === 'not_yours') return sendApiError(res, 403, 'forbidden', 'not your stream');
+      return sendApiError(res, 404, 'not_found', 'no such stream or island');
+    },
+  });
+
+  list.push({
+    method: 'GET', path: '/',
+    handler(req, res) {
+      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(), HTML_PAGE);
+      sendPage(res, officePage);
+    },
+  });
+
+  // One island, same page. Signed out: remember where to come back to, then sign in.
+  list.push({
+    method: 'GET', path: /^\/i\/([a-z2-7]{16})$/,
+    handler(req, res, rc) {
+      if (!helpers.requireSession(req)) {
+        return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie(rc.path) });
+      }
+      sendPage(res, officePage);
+    },
+  });
+
+  // The assets wiki: same gate and CSP as the office page, a different shell.
+  list.push({
+    method: 'GET', path: '/assets',
+    handler(req, res) {
+      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(), HTML_PAGE);
+      sendPage(res, assetsPage);
+    },
+  });
+
+  // The page's scripts and stylesheet (public, the same for everyone). Not under the general limiter: one page load
+  // fetches about 30 of them.
+  list.push({
+    method: 'GET', path: webAssets.ASSET_RE, ownLimit: true,
+    handler(req, res, rc) {
+      const a = webAssets.readAsset(rc.path);
+      if (!a) throw new HttpError(404, 'not found');
+      const r = webAssets.respond(a, req.headers);
+      send(res, r.status, r.body, r.headers);
+    },
+  });
+
+  return list;
+}
+
+const ROUTE_MODULES = [
+  require('./auth.js').routes, require('./pairing.js').routes, require('./ingest.js').routes, viewerRoutes,
+  require('./me.js').routes, require('./health.js').routes,
+];
 
 function createHub(config, deps = {}) {
   const d = {
@@ -31,38 +227,86 @@ function createHub(config, deps = {}) {
     log: deps.log || ((line) => console.log(line)),
     random: deps.random || Math.random,
   };
-  const db = openDb(config.dbPath);
-  // In-memory world: island snapshots never touch disk or logs. publish.js listens through ctx.onWorldChange.
-  const ctx = { config, db, deps: d, streamLimits: { perUser: 5, total: 300, ...(deps.streamLimits || {}) }, limiters: null, world: null, closers: [], onWorldChange: null, helpers: null, stats: { http429: 0 } };
-  const world = createWorld({ now: d.now, onChange: (e) => { if (ctx.onWorldChange) ctx.onWorldChange(e); } });
-  // Token buckets per spec S14 (rate is tokens/second). Keys are chosen by the route that uses them.
-  const limiters = {
-    deviceStart: createLimiter({ rate: 10 / 3600, burst: 10 }), // key: IP
-    deviceToken: createLimiter({ rate: 1 / 5, burst: 1 }), // key: device_code hash
-    publish: createLimiter({ rate: 4, burst: 8 }), // key: device id
-    login: createLimiter({ rate: 30 / 3600, burst: 30 }), // key: IP
-    general: createLimiter({ rate: 2, burst: 120 }), // key: IP; every route without ownLimit (120 a minute)
-  };
+  const db = openData(config.dbPath);
+  const ctx = { config, db, deps: d, stats: { http429: 0 }, closers: [], helpers: null };
+  try {
+    const pool = loadPool(__dirname); // the word lists are a draft pending the PO's approval
+    db.seedPool(pool.names);
+    ctx.names = pool;
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+
+  const limiters = {};
+  for (const [name, o] of Object.entries(LIMITS)) limiters[name] = createLimiter({ ...o, ...((deps.limits || {})[name] || {}) });
   ctx.limiters = limiters;
+  ctx.ingestHubMax = deps.ingestHubMax;
   ctx.jwks = createJwks({ fetch: d.fetch, now: d.now });
-  ctx.world = world;
-  ctx.pingMs = deps.pingMs; // undefined = PING_MS (25 s); tests pass a short one
-  ctx.wakeMs = deps.wakeMs; // undefined = check once at the end of the waking window; tests pass a short re-check
   ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy), HttpError };
 
-  ctx.accounts = createAccounts(ctx);
+  const live = createLive({ now: d.now, onChange: (e) => { if (ctx.streams) ctx.streams.onLive(e); } });
+  live.load(db.listIslands().map((i) => ({ id: i.id, name: i.name, hidden: i.hidden_at != null, private: i.private_at != null, rev: 0 })));
+  const unref = (t) => { if (t && typeof t.unref === 'function') t.unref(); return t; };
+  const st = deps.streamTimers || {};
+  const streams = createStreams({
+    live, now: d.now, random: d.random, pingMs: deps.pingMs,
+    limits: { total: config.streamsTotal, ...(deps.streamLimits || {}) },
+    // Every ping re-checks each stream's session: one prepared lookup. A ban or account removal deletes sessions.
+    check: (who) => {
+      const s = db.getSession(who.tokenHash);
+      return !!s && s.user_id === who.userId && s.expires_at > d.now();
+    },
+    setInterval: (fn, ms) => unref((st.setInterval || setInterval)(fn, ms)),
+    clearInterval: st.clearInterval || clearInterval,
+  });
+  ctx.live = live;
+  ctx.streams = streams;
+  ctx.touch = createTouch(db, d.now);
+  ctx.onIslandGone = (id) => live.removeIsland(id);
+  ctx.onUserGone = (userId) => streams.endUser(userId);
+  ctx.onDevicesGone = (ids) => {
+    ids.forEach((id) => streams.endDevice(id));
+    live.dropDevices(ids);
+    ids.forEach((id) => ctx.tokens.forgetDevice(id));
+  };
+  ctx.members = createMembers(ctx);
+  ctx.tokens = createTokenCache({ db, members: ctx.members, now: d.now });
+
+  // members.ensure plus live state for a new island. null: the user went away under this request.
+  ctx.ensure = (user) => {
+    let r;
+    try { r = ctx.members.ensure(user, { now: d.now() }); } catch (e) {
+      if (!db.getUserById(user.id)) return null; // a foreign-key failure: the account was just removed
+      throw e;
+    }
+    if (r.island && !live.has(r.island.id)) live.addIsland({ id: r.island.id, name: r.island.name, rev: 0 });
+    return r;
+  };
+  // A ban (members.ban) plus what it leaves to the caller: hide the island in live state, drop the Google token.
+  ctx.banUser = (userId, reason, opts = {}) => {
+    const island = db.getIslandByUser(userId);
+    const user = db.getUserById(userId);
+    if (!ctx.members.ban(userId, reason, opts)) return false;
+    if (island) live.setHidden(island.id, true);
+    if (user && user.refresh_enc) {
+      let token = null;
+      try { token = open(config.secretKey, user.refresh_enc, 'user:' + userId); } catch { /* unreadable */ }
+      if (token && ctx.helpers.revokeGoogleToken) void ctx.helpers.revokeGoogleToken(token);
+    }
+    db.setRefresh(userId, null);
+    return true;
+  };
+
   ctx.googleCheck = createGoogleCheck(ctx);
 
   // Routes with their own limiter (ownLimit) are exempt; every other route shares the general bucket, keyed by
-  // the signed-in user (`u:<id>`, from a valid session cookie or Bearer device token) or else by IP, so people
-  // behind one NAT do not share 120 a minute. ctx.helpers.requireSession is memoised per request (see below), so
-  // handlers that call it (me, pairing, publish) cost no second DB read; auth.js's own /api/config and /auth/logout
-  // call its local copy and read the session once more.
+  // the signed-in user (`u:<id>`, from a valid session cookie or Bearer device token) or else by IP.
   function generalKey(req) {
     const m = /^Bearer (\S{1,200})$/.exec(String(req.headers.authorization || ''));
     if (m) {
-      const device = db.getDeviceByTokenHash(sha256hex(m[1]));
-      if (device && device.revoked_at == null) return 'u:' + device.user_id;
+      const e = ctx.tokens.device(sha256hex(m[1]));
+      if (e) return 'i:' + e.row.island_id;
     } else if (req.headers.cookie) {
       const s = ctx.helpers.requireSession(req);
       if (s) return 'u:' + s.user.id;
@@ -80,50 +324,69 @@ function createHub(config, deps = {}) {
   });
   const routes = [...ROUTE_MODULES, ...(deps.routeModules || [])].flatMap((m) => m(ctx)).map(limitGeneral);
   // auth.js installs requireSession while the routes are built; memoise it per request so the limiter key and
-  // the handler share one lookup. A request is short-lived, so the WeakMap entry dies with it.
+  // the handler share one lookup.
   const lookup = ctx.helpers.requireSession;
   const seen = new WeakMap();
   ctx.helpers.requireSession = (req) => {
     if (!seen.has(req)) seen.set(req, lookup(req));
     return seen.get(req);
   };
+  ctx.helpers.onSessionEnd(({ tokenHash }) => streams.endSession(tokenHash));
+
   const htmlError = (status, message) => ({
     body: errorPage(status, message),
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'Cache-Control': 'no-store' },
   });
-  const server = http.createServer(createRouter(routes, { log: d.log, now: d.now, hsts: config.secure, htmlError, onStatus: (st) => { if (st === 429) ctx.stats.http429++; } }));
+  const router = createRouter(routes, {
+    log: d.log, now: d.now, hsts: config.secure, htmlError, onStatus: (s) => { if (s === 429) ctx.stats.http429++; },
+  });
+  const server = http.createServer(
+    deps.connectionsCheckingInterval ? { connectionsCheckingInterval: deps.connectionsCheckingInterval } : {}, router);
+  server.keepAliveTimeout = deps.keepAliveTimeout ?? 120_000;
+  server.headersTimeout = deps.headersTimeout ?? 20_000;
+  server.requestTimeout = deps.requestTimeout ?? 30_000;
 
   const setTimer = deps.setInterval || setInterval; // injectable so tests can check unref/clear
   const clearTimer = deps.clearInterval || clearInterval;
-  const sweep = setTimer(() => { try { db.cleanup(d.now()); } catch { d.log('cleanup failed'); } }, HOUR);
-  sweep.unref();
-  // B12: hourly Google check; failures are logged without detail.
-  const googleTimer = setTimer(() => { ctx.googleCheck.runOnce().catch(() => d.log('google check failed')); }, HOUR);
-  googleTimer.unref();
+  const timers = [];
+  const every = (fn, ms, what) => {
+    const t = setTimer(() => { try { fn(); } catch { d.log(what + ' failed'); } }, ms);
+    t.unref();
+    timers.push(t);
+  };
+  every(() => live.tick(), TICK_MS, 'live tick');
+  every(() => ctx.touch.flush(), deps.touchMs || TOUCH_FLUSH_MS, 'touch flush');
+  every(() => db.purgeSessions(d.now()), HOUR, 'cleanup');
+  // B12: hourly Google check, only where the hub is limited to a Workspace domain. Failures are logged without detail.
+  if (config.workspaceCheck) {
+    every(() => { ctx.googleCheck.runOnce().catch(() => d.log('google check failed')); }, HOUR, 'google check');
+  }
 
   let closed = false;
   async function close() {
     if (closed) return;
     closed = true;
-    clearTimer(sweep);
-    clearTimer(googleTimer);
+    timers.forEach((t) => clearTimer(t));
     ctx.googleCheck.stop();
+    try { streams.closeAll(); } catch { /* ignore */ }
     for (const fn of ctx.closers) { try { fn(); } catch { /* ignore */ } }
     await new Promise((resolve) => {
       if (!server.listening) return resolve();
       server.close(() => resolve());
       server.closeAllConnections();
     });
+    try { ctx.touch.flush(true); } catch { d.log('touch flush failed'); }
     db.close();
   }
-  return { server, db, world, ctx, close };
+  return { server, db, live, streams, ctx, close };
 }
 
 function main() {
   let config;
   try { config = loadConfig(process.env); } catch (e) { console.error(e.message); process.exit(1); }
   process.on('unhandledRejection', (e) => console.error('unhandled rejection ' + ((e && e.name) || 'Error')));
-  const hub = createHub(config);
+  let hub;
+  try { hub = createHub(config); } catch (e) { console.error(e.message); process.exit(1); }
   hub.server.on('error', (e) => { console.error('hub failed to listen: ' + e.code); process.exit(1); });
   hub.server.listen(config.port, config.host, () => console.log(`hub listening on ${config.host}:${hub.server.address().port} (${config.origin})`));
   const stop = () => hub.close().then(() => process.exit(0));

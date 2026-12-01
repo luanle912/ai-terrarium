@@ -8,7 +8,7 @@ import http from 'node:http';
 
 const require = createRequire(import.meta.url);
 const { loadConfig } = require('../hub/config.js');
-const { openDb } = require('../hub/db.js');
+const { openData } = require('../hub/data.js');
 const { HttpError, clientIp, parseCookies, readBody, send } = require('../hub/http.js');
 const { createLimiter } = require('../hub/limits.js');
 const { createHub } = require('../hub/server.js');
@@ -72,7 +72,7 @@ test('allowed domains are lowercased and exact', () => {
 test('db file is 0600 and parent dir is created', () => {
   const dir = tmp();
   const p = path.join(dir, 'nested', 'hub.sqlite');
-  const db = openDb(p);
+  const db = openData(p);
   assert.equal(fs.statSync(p).mode & 0o777, 0o600);
   const fk = db.raw.prepare('PRAGMA foreign_keys').get();
   assert.equal(Object.values(fk)[0], 1);
@@ -81,48 +81,22 @@ test('db file is 0600 and parent dir is created', () => {
   db.close();
 });
 
-test('db helpers round-trip', () => {
-  const db = openDb(path.join(tmp(), 'h.sqlite'));
-  const u = db.upsertUser({ googleSub: 's1', email: 'a@example.com', name: 'A', now: 1000 });
-  const u2 = db.upsertUser({ googleSub: 's1', email: 'a2@example.com', name: 'A2', now: 2000 });
-  assert.equal(u2.id, u.id);
-  assert.equal(u2.email, 'a2@example.com');
-  assert.equal(u2.last_login_at, 2000);
-  assert.equal(db.getUserBySub('s1').id, u.id);
-
-  db.createSession({ tokenHash: 'th', userId: u.id, csrf: 'c', now: 1, expiresAt: 100 });
-  assert.equal(db.getSession('th').csrf, 'c');
-  db.deleteSession('th');
-  assert.equal(db.getSession('th'), undefined);
-
-  db.createLoginState({ state: 'st', nonce: 'n', verifier: 'v', now: 5 });
-  assert.equal(db.takeLoginState('st').nonce, 'n');
-  assert.equal(db.takeLoginState('st'), undefined);
-
-  db.createDeviceCode({ codeHash: 'ch', userCode: 'ABCD-EFGH', name: 'mac', now: 1, expiresAt: 50, ip: '1.1.1.1' });
-  assert.equal(db.getDeviceCodeByUserCode('ABCD-EFGH').code_hash, 'ch');
-  assert.equal(db.approveDeviceCode('ch', u.id, 10), true);
-  assert.equal(db.getDeviceCodeByHash('ch').approved_user_id, u.id);
-
-  db.createDevice({ id: 'd1', userId: u.id, name: 'mac', tokenHash: 'dth', now: 3 });
-  assert.equal(db.getDeviceByTokenHash('dth').id, 'd1');
-  assert.equal(db.listDevices(u.id).length, 1);
-  assert.equal(db.revokeDevice('d1', u.id, 9), true);
-  assert.equal(db.getDeviceByTokenHash('dth').revoked_at, 9);
-
-  db.upsertIsland({ id: 'i1', userId: u.id, name: 'Isle', color: '#fff', now: 4 });
-  db.upsertIsland({ id: 'i1', userId: u.id, name: 'Isle2', color: '#000', now: 5 });
-  assert.equal(db.getIslandByUser(u.id).name, 'Isle2');
-  db.deleteIslandByUser(u.id);
-  assert.equal(db.getIslandByUser(u.id), undefined);
-
-  db.createLoginState({ state: 'old', nonce: 'n', verifier: 'v', now: 0 });
-  db.createSession({ tokenHash: 'x', userId: u.id, csrf: 'c', now: 0, expiresAt: 10 });
-  db.cleanup(10 * 60 * 1000 + 100);
-  assert.equal(db.takeLoginState('old'), undefined);
-  assert.equal(db.getSession('x'), undefined);
-  assert.equal(db.getDeviceCodeByHash('ch'), undefined);
-  db.close();
+test('HUB_MAX_ISLANDS and the other GĐ6 numbers have defaults and are checked', () => {
+  const c = loadConfig(OK);
+  assert.equal(c.maxIslands, 1000);
+  assert.equal(c.streamsTotal, 5000);
+  assert.equal(c.sessionDays, 30);
+  assert.equal(c.deviceIdleDays, 60);
+  assert.equal(c.islandIdleDays, 60);
+  assert.equal(c.minConnector, null);
+  assert.equal(c.workspaceCheck, true);
+  assert.equal(loadConfig({ ...OK, HUB_ALLOWED_DOMAINS: '*' }).workspaceCheck, false);
+  assert.equal(loadConfig({ ...OK, HUB_ALLOWED_DOMAINS: '*,example.com' }).workspaceCheck, true);
+  assert.equal(loadConfig({ ...OK, HUB_MAX_ISLANDS: '25', HUB_MIN_CONNECTOR: '1.2.0' }).maxIslands, 25);
+  assert.equal(loadConfig({ ...OK, HUB_MIN_CONNECTOR: '1.2.0' }).minConnector, '1.2.0');
+  for (const v of ['0', '100001', '2.5', 'many']) assert.throws(() => loadConfig({ ...OK, HUB_MAX_ISLANDS: v }), /HUB_MAX_ISLANDS/, v);
+  assert.throws(() => loadConfig({ ...OK, HUB_MIN_CONNECTOR: 'v1' }), /HUB_MIN_CONNECTOR/);
+  assert.throws(() => loadConfig({ ...OK, HUB_SESSION_DAYS: '0', HUB_STREAMS_TOTAL: 'x' }), (e) => /HUB_SESSION_DAYS/.test(e.message) && /HUB_STREAMS_TOTAL/.test(e.message));
 });
 
 test('limiter allows burst then refills', () => {
@@ -269,10 +243,15 @@ test('body over the limit is 413 without reading it all', async () => {
   }, { routeModules: [mod] });
 });
 
-test('createHub exposes db and world and closes cleanly', async () => {
+test('createHub exposes db, live and streams and closes cleanly', async () => {
   await withHub(async ({ hub }) => {
-    assert.equal(typeof hub.db.upsertUser, 'function');
-    assert.equal(typeof hub.world.publish, "function");
+    assert.equal(typeof hub.db.createUser, 'function');
+    assert.equal(typeof hub.live.publish, 'function');
+    assert.equal(typeof hub.streams.open, 'function');
+    for (const k of ['members', 'live', 'streams', 'tokens', 'touch']) assert.ok(hub.ctx[k], k);
+    assert.equal(hub.server.keepAliveTimeout, 120_000);
+    assert.equal(hub.server.headersTimeout, 20_000);
+    assert.equal(hub.server.requestTimeout, 30_000);
   });
 });
 

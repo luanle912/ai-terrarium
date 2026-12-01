@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { startDevHub, devLogin, pairDevice } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, sendAgents } from './hub-helpers.mjs';
 import { allModuleGraphs } from './web.mjs';
 
 const require = createRequire(import.meta.url);
@@ -122,11 +122,8 @@ test('other routes are limited to 120 a minute per ip', async () => {
     assert.equal(last.status, 429);
     assert.ok(n <= 121 && n > 80, `limited after ${n}`);
     assert.equal(last.headers.get('retry-after'), '30');
-    // publish keeps its own limit and is not hit by the general one
-    const r = await fetch(h.url + '/api/publish', {
-      method: 'POST', headers: { authorization: 'Bearer ' + paired.token, 'content-type': 'application/json' },
-      body: JSON.stringify({ v: 1, seq: 1, sessions: [] }),
-    });
+    // the machine's packets keep their own limit and are not hit by the general one
+    const r = await sendAgents(h.url, paired.token, { v: 1, seq: 1, agents: [] });
     assert.equal(r.status, 200);
   } finally { await h.close(); }
 });
@@ -161,7 +158,7 @@ test('the general limit is per user when signed in, per ip otherwise', async () 
 
 async function openRaw(url, cookie) {
   const ac = new AbortController();
-  const r = await fetch(url + '/api/world/stream', { headers: { cookie }, signal: ac.signal });
+  const r = await fetch(url + '/api/v1/stream', { headers: { cookie }, signal: ac.signal });
   return { status: r.status, close: () => ac.abort(), r };
 }
 const settle = () => new Promise((res) => setTimeout(res, 150));
@@ -174,7 +171,8 @@ test('a sixth stream of one user is 429', async () => {
     for (let i = 0; i < 5; i++) { const s = await openRaw(h.url, login.cookie); assert.equal(s.status, 200); open.push(s); }
     const sixth = await openRaw(h.url, login.cookie);
     assert.equal(sixth.status, 429);
-    assert.equal(sixth.r.headers.get('retry-after'), '10');
+    assert.equal(sixth.r.headers.get('retry-after'), '30');
+    assert.equal((await sixth.r.json()).error.code, 'stream_cap');
     assert.equal(sixth.r.headers.get('content-type').startsWith('text/event-stream'), false);
     // another user is unaffected
     const other = await devLogin(h.url, 'b@example.com');
@@ -204,15 +202,16 @@ test('streams ended by the session end free their slot', async () => {
   } finally { await h.close(); }
 });
 
-test('the hub-wide stream cap is 503', async () => {
+test('the hub-wide stream cap is 429 stream_cap with Retry-After: 30', async () => {
   const h = await startDevHub({ deps: { streamLimits: { perUser: 5, total: 3 } } });
   try {
     const open = [];
     for (const e of ['a', 'b', 'c']) { const l = await devLogin(h.url, `${e}@example.com`); const s = await openRaw(h.url, l.cookie); assert.equal(s.status, 200); open.push(s); }
     const d = await devLogin(h.url, 'd@example.com');
     const full = await openRaw(h.url, d.cookie);
-    assert.equal(full.status, 503);
+    assert.equal(full.status, 429);
     assert.equal(full.r.headers.get('retry-after'), '30');
+    assert.deepEqual((await full.r.json()).error.code, 'stream_cap');
     open[0].close();
     await settle();
     assert.equal((await openRaw(h.url, d.cookie)).status, 200);

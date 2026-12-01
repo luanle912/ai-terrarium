@@ -2,6 +2,8 @@
 const net = require('node:net');
 // HTTP helpers for the hub: body reader with a hard limit (S15), cookie parser, response sender with
 // baseline security headers, client IP (S16), router + one-line request log (S17).
+// The router marks every /api/ and /auth/ response Cache-Control: no-store, and errors under /api/v1/ are JSON
+// {error: {code, message}} (spec C1); sendApiError(res, status, code, message, headers?) sends one from a handler.
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -82,6 +84,14 @@ function clientIp(req, mode) {
   return (req.socket && req.socket.remoteAddress) || 'unknown';
 }
 
+const CODES = { 400: 'invalid', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 405: 'method_not_allowed',
+  409: 'conflict', 413: 'too_large', 422: 'invalid', 429: 'rate_limited', 503: 'overloaded' };
+const errorCode = (status) => CODES[status] || (status >= 500 ? 'internal' : 'invalid');
+
+// Spec C1 error body: {error: {code, message}}.
+const sendApiError = (res, status, code, message, headers = {}) =>
+  sendJson(res, status, { error: { code, message } }, headers);
+
 // routes: [{method, path: string | RegExp, handler(req, res, rc), head?}]; rc = {url, path, query, match}.
 // HEAD with no route of its own uses the GET route of the same path (Node drops the body), unless that route has
 // head: false (405, Allow: GET). No match -> 404. A handler error with .status maps to that status, anything else is a bare 500
@@ -94,6 +104,9 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
     let pathname = '/';
     let url = null;
     try { url = new URL(req.url, 'http://hub.invalid'); pathname = url.pathname; } catch { /* keep '/' */ }
+    // Spec C1: nothing under /api or /auth is cached, errors included (a handler may still set its own value).
+    const api = pathname.startsWith('/api/');
+    if ((api || pathname.startsWith('/auth/')) && typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-store');
     res.on('finish', () => {
       if (onStatus) { try { onStatus(res.statusCode); } catch { /* ignore */ } }
       // S17: time, method, path WITHOUT query, status, duration. Never body/headers/cookies.
@@ -101,6 +114,10 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
       if (req._tooLarge) req.destroy();
     });
     const sendError = (status, message, headers = {}) => {
+      // The v1 API answers {error: {code, message}} (spec C1); older paths keep plain text.
+      if (pathname.startsWith('/api/v1/')) {
+        return sendJson(res, status, { error: { code: errorCode(status), message: String(message || '') } }, headers);
+      }
       if (htmlError && !pathname.startsWith('/api/') && /\btext\/html\b/i.test(String(req.headers.accept || ''))) {
         const p = htmlError(status, message);
         return send(res, status, p.body, { ...p.headers, ...headers });
@@ -140,4 +157,4 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
   };
 }
 
-module.exports = { readBody, parseCookies, send, sendJson, clientIp, createRouter, HttpError, SECURITY_HEADERS };
+module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, createRouter, HttpError, SECURITY_HEADERS };

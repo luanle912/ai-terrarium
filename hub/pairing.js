@@ -3,11 +3,16 @@
 //   POST /api/device/start, POST /api/device/token  JSON, unauthenticated, never read cookies (S11)
 //   GET /device, POST /device                       browser form (session + CSRF)
 // Only SHA-256 hashes of device_code and device tokens are stored (S9). Nothing secret is logged.
+// GĐ6 (Task 8, minimal; Task 10 moves these to /api/v1 and finishes them): approving needs an island (ctx.ensure; a
+// waitlisted user is refused), the device belongs to the island, and the token answer is
+// {token: 'trd_…', viewToken: 'trv_…', deviceId, islandId, islandName, accountSecret} once. start takes optional
+// {os, connector}. revoke-self goes through members.revokeDevice.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson } = require('./http.js');
 const { sha256hex } = require('./auth.js');
-const { escapeHtml, devicePage, ISLAND_COLORS, PAGE_CSP } = require('./pages.js');
+const { open } = require('./secret.js');
+const { devicePage, PAGE_CSP } = require('./pages.js');
 
 const ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 const CODE_TTL_MS = 600 * 1000;
@@ -15,7 +20,9 @@ const INTERVAL_S = 5;
 const BODY_LIMIT = 4096; // S15
 const MAX_WRONG = 5;
 const WRONG_WINDOW_MS = 10 * 60 * 1000;
-const HUB_FULL_MSG = 'Hub đã đủ 8 đảo, nhờ owner xoá bớt.';
+const WAITLIST_MSG = 'Bạn đang trong danh sách chờ: khi có chỗ, đảo của bạn sẽ được tạo và bạn ghép máy được.';
+const OS_LIST = ['macos', 'windows', 'linux'];
+const VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const HTML = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
 
@@ -30,8 +37,6 @@ function normalizeUserCode(s) {
   const t = String(s || '').toUpperCase().replace(/[\s-]/g, '');
   return t.length === 8 ? t.slice(0, 4) + '-' + t.slice(4) : t;
 }
-
-const colorFor = (userId) => ISLAND_COLORS[crypto.createHash('sha256').update(String(userId)).digest().readUInt32BE(0) % ISLAND_COLORS.length];
 
 function cleanName(v) {
   const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
@@ -68,22 +73,10 @@ function routes(ctx) {
 
   function html(res, status, body) { send(res, status, body, HTML); }
 
-  function ensureIsland(user, now) {
-    const existing = db.getIslandByUser(user.id);
-    if (existing) return existing;
-    const base = (user.name && String(user.name).trim()) || String(user.email || '').split('@')[0] || 'Ai đó';
-    const r = db.claimIsland({ id: crypto.randomBytes(8).toString('hex'), userId: user.id, name: ('Đảo ' + base).slice(0, 60), color: colorFor(user.id), now });
-    return r.full ? null : r.island;
-  }
-
-  // The hub is full and this user has no island. On approve the code is refused for good (not a wrong code, so no
-  // recordWrong); a lookup only warns, so the same code still works once an owner frees a slot.
-  function warnFull(res, s) { return html(res, 400, devicePage({ csrf: s.session.csrf, error: HUB_FULL_MSG })); }
-  function refuseFull(res, s, row, req) {
-    db.denyDeviceCode(row.code_hash, 'hub_full');
-    ctx.accounts.audit('pair_refused_full', { actorId: s.user.id, target: 'user:' + s.user.id, ip: helpers.clientIp(req) });
-    return warnFull(res, s);
-  }
+  const audit = (action, actorId, target, req) =>
+    db.addAudit({ at: deps.now(), actorId, action, target, ip: helpers.clientIp(req) });
+  // A waitlisted user has no island to pair into. Not a wrong code: the same code works once a place is granted.
+  const waitlisted = (res, s) => html(res, 400, devicePage({ csrf: s.session.csrf, error: WAITLIST_MSG }));
 
   const list = [];
 
@@ -94,12 +87,15 @@ function routes(ctx) {
       if (!limiters.deviceStart.take(helpers.clientIp(req), now)) throw new HttpError(429, 'too many requests');
       const body = await jsonBody(req);
       const name = cleanName(body.name);
+      const os = OS_LIST.includes(body.os) ? body.os : 'other';
+      const connectorVer = typeof body.connector === 'string' && VERSION_RE.test(body.connector) ? body.connector : '';
       const deviceCode = crypto.randomBytes(32).toString('base64url');
       let userCode = null;
       for (let i = 0; i < 8 && !userCode; i++) {
         const c = newUserCode();
         try {
-          db.createDeviceCode({ codeHash: sha256hex(deviceCode), userCode: c, name, now, expiresAt: now + CODE_TTL_MS, ip: helpers.clientIp(req) });
+          db.createDeviceCode({ codeHash: sha256hex(deviceCode), userCode: c, name, os, connectorVer, now,
+            expiresAt: now + CODE_TTL_MS, ip: helpers.clientIp(req) });
           userCode = c;
         } catch (e) { if (!/UNIQUE|constraint/i.test(String(e && e.message))) throw e; }
       }
@@ -120,18 +116,24 @@ function routes(ctx) {
       if (row.expires_at <= now) { db.deleteDeviceCode(hash); return json(res, 410, { error: 'expired_token' }); }
       if (!limiters.deviceToken.take(hash, now)) return json(res, 429, { error: 'slow_down' });
       db.touchDeviceCodePoll(hash, now);
-      if (row.denied) { db.deleteDeviceCode(hash); return json(res, 403, { error: row.deny_reason === 'hub_full' ? 'hub_full' : 'access_denied' }); }
+      if (row.denied) { db.deleteDeviceCode(hash); return json(res, 403, { error: 'access_denied' }); }
       if (row.approved_user_id == null) return json(res, 428, { error: 'authorization_pending' });
       // Claim the row first: of two concurrent polls only one deletes it and gets the token.
       if (!db.deleteDeviceCode(hash)) return json(res, 410, { error: 'expired_token' });
       const user = db.getUserById(row.approved_user_id);
       const island = user && db.getIslandByUser(user.id);
-      if (!user || user.banned_at != null || !island) return json(res, 403, { error: 'access_denied' });
+      if (!user || !island || ctx.members.blocked(user.google_sub)) return json(res, 403, { error: 'access_denied' });
+      let accountSecret;
+      try { accountSecret = open(config.secretKey, Buffer.from(user.account_secret_enc).toString('utf8'), 'acct:' + user.google_sub); } catch {
+        throw new HttpError(500, 'account secret unreadable');
+      }
       const token = 'trd_' + crypto.randomBytes(32).toString('base64url');
+      const viewToken = 'trv_' + crypto.randomBytes(32).toString('base64url');
       const id = crypto.randomBytes(8).toString('hex');
-      db.createDevice({ id, userId: user.id, name: row.name, tokenHash: sha256hex(token), now });
-      ctx.accounts.audit('device_paired', { actorId: user.id, target: 'device:' + id, ip: helpers.clientIp(req) });
-      json(res, 200, { token, device_id: id, island_id: island.id });
+      db.createDevice({ id, islandId: island.id, name: row.name, os: row.os, connectorVer: row.connector_ver,
+        tokenHash: sha256hex(token), viewTokenHash: sha256hex(viewToken), now });
+      audit('device_paired', user.id, 'device:' + id, req);
+      json(res, 200, { token, viewToken, deviceId: id, islandId: island.id, islandName: island.name, accountSecret });
     },
   });
 
@@ -141,10 +143,8 @@ function routes(ctx) {
     handler(req, res) {
       const m = /^Bearer (\S{1,200})$/.exec(String(req.headers.authorization || ''));
       const device = m && db.getDeviceByTokenHash(sha256hex(m[1]));
-      if (!device || device.revoked_at != null) throw new HttpError(401, 'unauthorized');
-      db.revokeDevice(device.id, device.user_id, deps.now());
-      ctx.world.removeDevice(device.id);
-      ctx.accounts.audit('device_revoked', { actorId: null, target: 'device:' + device.id + ' user:' + device.user_id, ip: helpers.clientIp(req) });
+      if (!device) throw new HttpError(401, 'unauthorized');
+      ctx.members.revokeDevice(device.id, device.island_id, { ip: helpers.clientIp(req) }); // hooks end its streams
       send(res, 204, '');
     },
   });
@@ -192,13 +192,11 @@ function routes(ctx) {
         return html(res, 400, devicePage({ csrf, error: 'Mã không đúng hoặc đã hết hạn.' }));
       }
       const device = { name: row.name, userCode: row.user_code, requestedAt: row.created_at };
-      if (action !== 'deny' && !db.getIslandByUser(s.user.id) && db.islandCount() >= db.MAX_ISLANDS) {
-        return action === 'lookup' ? warnFull(res, s) : refuseFull(res, s, row, req);
-      }
-      if (action === 'lookup') return html(res, 200, devicePage({ csrf, device }));
       if (action === 'deny') { db.denyDeviceCode(row.code_hash); return html(res, 200, devicePage({ csrf, done: 'denied' })); }
-      // C2: the island appears with the first approved device; losing the race for the last slot is a refusal
-      if (!ensureIsland(s.user, now)) return refuseFull(res, s, row, req);
+      const has = ctx.ensure(s.user);
+      if (!has) throw new HttpError(401, 'not signed in');
+      if (!has.island) return waitlisted(res, s);
+      if (action === 'lookup') return html(res, 200, devicePage({ csrf, device }));
       if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) {
         recordWrong(key, now);
         return html(res, 400, devicePage({ csrf, error: 'Mã không đúng hoặc đã hết hạn.' }));
@@ -210,4 +208,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, HUB_FULL_MSG, newUserCode, normalizeUserCode };
+module.exports = { routes, WAITLIST_MSG, newUserCode, normalizeUserCode };

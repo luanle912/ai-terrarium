@@ -214,10 +214,11 @@ test('callback refuses a token with a bad signature', async () => {
 test('banned user gets no session', async () => {
   const h = setup();
   await signIn(h);
-  h.hub.db.setUserBanned(h.hub.db.getUserBySub('s1').id, NOW);
+  h.hub.ctx.banUser(h.hub.db.getUserBySub('s1').id, 'abuse');
+  assert.equal(h.hub.db.raw.prepare('SELECT count(*) c FROM sessions').get().c, 0, 'a ban ends every session');
   const { cb } = await signIn(h);
   assert.equal(cb.status, 403);
-  assert.equal(h.hub.db.raw.prepare('SELECT count(*) c FROM sessions').get().c, 1);
+  assert.equal(h.hub.db.raw.prepare('SELECT count(*) c FROM sessions').get().c, 0);
   await h.hub.close();
 });
 
@@ -229,10 +230,12 @@ test('api config needs a session and returns csrf', async () => {
   assert.equal(r.status, 200);
   const j = JSON.parse(r.text);
   assert.equal(j.mode, 'world');
-  assert.deepEqual(j.me, { id: 1, name: 'Ann', email: 'a@example.com', islandId: null, role: 'member' });
+  assert.equal(j.v, 1);
+  const island = h.hub.db.getIslandByUser(h.hub.db.getUserBySub('s1').id);
+  assert.deepEqual(j.me, { islandId: island.id, role: 'member', waitlist: null });
   assert.ok(j.csrf.length >= 40);
-  h.hub.db.upsertIsland({ id: 'isl1', userId: 1, name: 'x', color: '#fff', now: NOW });
-  assert.equal(JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie })).text).me.islandId, 'isl1');
+  assert.ok(!r.text.includes('a@example.com'), 'no email in the page config');
+  assert.equal(r.headers['Cache-Control'], 'no-store');
   await h.hub.close();
 });
 
@@ -251,12 +254,10 @@ test('session expires after 7 days and listeners hear about it', async () => {
 
 test('banning a user ends the session', async () => {
   const h = setup();
-  const ended = [];
-  h.hub.ctx.helpers.onSessionEnd((e) => ended.push(e.reason));
   const { cookie } = await signIn(h);
-  h.hub.db.setUserBanned(1, NOW);
+  assert.equal((await call(h.hub, 'GET', '/api/config', { cookie })).status, 200);
+  h.hub.ctx.banUser(1, 'abuse');
   assert.equal((await call(h.hub, 'GET', '/api/config', { cookie })).status, 401);
-  assert.deepEqual(ended, ['banned']);
   await h.hub.close();
 });
 
@@ -312,7 +313,8 @@ test('dev login: off by default, on for localhost, still domain checked, no Secu
   const c = cookiesOf(ok)[0];
   assert.match(c, /^tr_sess=/); assert.doesNotMatch(c, /Secure/); assert.match(c, /HttpOnly/);
   const me = JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie: pair(c) })).text);
-  assert.equal(me.me.email, 'dev@example.com');
+  assert.match(me.me.islandId, /^[a-z2-7]{16}$/);
+  assert.equal(h.hub.db.getUserBySub('dev:dev@example.com').email, 'dev@example.com');
   for (const e of ['a@gmail.com', 'a@sub.example.com', 'a@example.com.evil.com', '']) {
     assert.equal((await call(h.hub, 'GET', '/auth/dev?email=' + e)).status, 403, e);
   }
@@ -413,13 +415,13 @@ test('a refused login of a banned user costs no consent round trip', async () =>
   noRefresh(h);
   await signIn(h, {}, { path: '/auth/login?consent=1' });
   const u = h.hub.db.getUserBySub('s1');
-  h.hub.db.banUser(u.id, 'abuse', NOW);
+  h.hub.ctx.banUser(u.id, 'abuse');
   const { cb, cookie } = await signIn(h);
   assert.equal(cb.status, 403);
   assert.equal(cookie, null);
   // a google_revoked ban still takes the consent route (the user can be re-admitted)
-  h.hub.db.liftBan(u.id);
-  h.hub.db.banUser(u.id, 'google_revoked', NOW);
+  h.hub.ctx.members.unban(h.hub.ctx.members.subHash('s1'));
+  h.hub.ctx.banUser(u.id, 'google_revoked');
   assert.equal((await signIn(h)).cb.headers.Location, '/auth/login?consent=1');
   await h.hub.close();
 });
@@ -462,14 +464,16 @@ test('a google_revoked ban is lifted by a fresh login', async () => {
   const h = setup();
   await signIn(h);
   const u = h.hub.db.getUserBySub('s1');
-  h.hub.db.banUser(u.id, 'google_revoked', NOW);
+  const island = h.hub.db.getIslandByUser(u.id);
+  h.hub.ctx.banUser(u.id, 'google_revoked');
+  assert.equal(h.hub.live.row(island.id), null, 'hidden while banned');
   const { cb, cookie } = await signIn(h);
   assert.equal(cb.status, 302);
   assert.ok(cookie);
-  const after = h.hub.db.getUserBySub('s1');
-  assert.equal(after.banned_at, null);
-  assert.equal(after.ban_reason, null);
-  assert.ok(h.hub.db.listAudit().some((a) => a.action === 'ban_lifted' && a.target === String(u.id)));
+  assert.equal(h.hub.ctx.members.blocked('s1'), null);
+  assert.equal(h.hub.db.getIsland(island.id).hidden_at, null, 'the island the ban hid is shown again');
+  assert.ok(h.hub.live.row(island.id));
+  assert.ok(h.hub.db.listAudit().some((a) => a.action === 'user_unbanned'));
   await h.hub.close();
 });
 
@@ -477,11 +481,11 @@ test('a ban without reason stays', async () => {
   const h = setup();
   await signIn(h);
   const u = h.hub.db.getUserBySub('s1');
-  h.hub.db.banUser(u.id, null, NOW);
+  h.hub.ctx.banUser(u.id, null);
   const { cb } = await signIn(h);
   assert.equal(cb.status, 403);
-  assert.notEqual(h.hub.db.getUserBySub('s1').banned_at, null);
-  assert.ok(!h.hub.db.listAudit().some((a) => a.action === 'ban_lifted'));
+  assert.equal(h.hub.ctx.members.blocked('s1').kind, 'banned');
+  assert.ok(!h.hub.db.listAudit().some((a) => a.action === 'user_unbanned'));
   await h.hub.close();
 });
 
@@ -489,8 +493,8 @@ test('a refused login for a banned user revokes the refresh token Google just gr
   const h = setup();
   await signIn(h);
   const u = h.hub.db.getUserBySub('s1');
-  h.hub.db.banUser(u.id, 'abuse', NOW);
-  h.hub.db.setRefreshToken(u.id, null);
+  h.hub.ctx.banUser(u.id, 'abuse');
+  assert.equal(h.hub.db.getUserBySub('s1').refresh_enc, null, 'a ban drops the stored token');
   h.google.calls.length = 0;
   const { cb, cookie } = await signIn(h);
   assert.equal(cb.status, 403);

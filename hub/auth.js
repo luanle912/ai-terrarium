@@ -11,11 +11,21 @@
 //   endSessionsForUser(userId, reason?) -> number      (call after banning a user)
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
 //   isOwner(user) -> boolean                           (owner = email in config.ownerEmails; read on every call)
-// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS.
+// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, RETURN_RE.
+// GĐ6 (Task 8, minimal; Task 9 finishes sign-in): users come from data.js with a sealed account secret
+// (32 random bytes as hex, seal(key, hex, 'acct:' + sub), stored as a BLOB); bans and the post-delete wait are
+// members.blocked(sub); every sign-in and GET /api/config run ctx.ensure (an island or a waitlist place).
+// A domain-restricted hub (config.workspaceCheck) keeps the Google refresh token and its 7 d / 24 h sessions; an open
+// hub keeps no Google token and its sessions last HUB_SESSION_DAYS. A signed-out GET /i/<id> leaves the return path in
+// the tr_next cookie (RETURN_RE only); sign-in lands there.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');
 const { seal } = require('./secret.js');
+
+const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
+const RETURN_RE = /^\/i\/[a-z2-7]{16}$/;
+const DAY_MS = 24 * 3600 * 1000;
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -67,6 +77,8 @@ function routes(ctx) {
   const consentName = config.secure ? '__Host-tr_consent' : 'tr_consent';
   // Holds a pairing code across the Google round trip so sign-in lands back on its approval page.
   const pairName = config.secure ? '__Host-tr_pair' : 'tr_pair';
+  // Where sign-in lands after a signed-out GET /i/<id> (RETURN_RE only).
+  const nextName = config.secure ? '__Host-tr_next' : 'tr_next';
   // One-shot tickets for the internal consent hop: the callback hands one out with its redirect to
   // /auth/login?consent=1, and that request spends it instead of taking from the login limiter. Memory only.
   const consentTickets = new Map(); // sha256hex(ticket) -> expires at (ms)
@@ -107,6 +119,7 @@ function routes(ctx) {
     return tokens.length;
   }
 
+  // A ban deletes the user's sessions (members.ban), so a banned user has no session to find here.
   function requireSession(req) {
     const token = parseCookies(req.headers.cookie)[sessName];
     if (!token) return null;
@@ -116,13 +129,14 @@ function routes(ctx) {
     if (session.expires_at <= deps.now()) { endSession(tokenHash, session.user_id, 'expired'); return null; }
     const user = db.getUserById(session.user_id);
     if (!user) { endSession(tokenHash, session.user_id, 'gone'); return null; }
-    if (user.banned_at != null) { endSessionsForUser(user.id, 'banned'); return null; }
     // No refresh token (dropped on key rotation or leave) means Google can no longer be asked: B12 caps such a
-    // session at a day, whatever its stored expiry says.
-    if (!user.refresh_enc && deps.now() - session.created_at > NO_REFRESH_TTL_MS) {
+    // session at a day, whatever its stored expiry says. Only a domain-restricted hub asks Google at all.
+    if (config.workspaceCheck && !user.refresh_enc && deps.now() - session.created_at > NO_REFRESH_TTL_MS) {
       endSession(tokenHash, user.id, 'login_required');
       return null;
     }
+    ctx.touch.user(user.id);
+    ctx.touch.session(tokenHash, session.expires_at);
     return { user, session };
   }
 
@@ -137,6 +151,8 @@ function routes(ctx) {
   ctx.helpers.requireSession = requireSession;
   ctx.helpers.requireCsrf = requireCsrf;
   ctx.helpers.clearSessionCookie = clearSessionCookie;
+  // Queues the return-path cookie of a signed-out GET /i/<id> (anything not matching RETURN_RE is never set).
+  ctx.helpers.nextCookie = (p) => cookie(nextName, RETURN_RE.test(p) ? encodeURIComponent(p) : '', RETURN_RE.test(p) ? LOGIN_TTL_MS / 1000 : 0);
   ctx.helpers.pairCookie = (code) => cookie(pairName, PAIR_CODE_RE.test(code) ? code : '', PAIR_CODE_RE.test(code) ? LOGIN_TTL_MS / 1000 : 0);
   ctx.helpers.onSessionEnd = onSessionEnd;
   ctx.helpers.endSessionsForUser = endSessionsForUser;
@@ -144,24 +160,61 @@ function routes(ctx) {
   const isOwner = (user) => config.ownerEmails.includes(String(user && user.email).toLowerCase());
   ctx.helpers.isOwner = isOwner;
 
-  // Creates/updates the user, refuses banned ones, starts a session and redirects home.
-  // who.refreshToken (optional) is sealed into the user's row. A fresh login also ends this browser's old session.
+  // Best effort POST to Google's revoke endpoint (10 s timeout); never rejects.
+  async function revokeToken(token) {
+    try {
+      const r = await deps.fetch(GOOGLE_REVOKE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }).toString(),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (r && r.body && typeof r.body.cancel === 'function') await r.body.cancel().catch(() => {});
+    } catch { /* Google being unreachable must not change the answer */ }
+  }
+  ctx.helpers.revokeGoogleToken = revokeToken;
+
+  // A ban set because Google revoked access is lifted by a successful Google sign-in; any other ban stays.
+  const bannedFor = (sub) => {
+    const mark = db.getMark(ctx.members.subHash(sub));
+    return mark && mark.kind === 'banned' ? (mark.reason ?? '') : null;
+  };
+  const textReply = (res, status, text) => send(res, status, text, { 'Content-Type': 'text/plain; charset=utf-8', ...noStore });
+
+  // Finds or creates the user, refuses banned ones and those inside the rejoin wait, starts a session, runs ensure
+  // and redirects (pairing code > tr_next > '/'). who.refreshToken (optional, domain-restricted hubs only) is sealed
+  // into the user's row. A fresh login also ends this browser's old session.
   function finishLogin(req, res, who) {
     const now = deps.now();
-    let user = db.upsertUser({ googleSub: who.sub, email: who.email, name: who.name, now });
-    if (user.banned_at != null) {
-      // A ban set because Google revoked access is undone by a successful Google sign-in; any other ban stays.
-      if (user.ban_reason !== 'google_revoked') {
+    const ip = ctx.helpers.clientIp(req);
+    const blocked = ctx.members.blocked(who.sub, now);
+    if (blocked && blocked.kind === 'deleted') return textReply(res, 403, 'This account was deleted recently; sign up again later.');
+    if (blocked && blocked.kind === 'banned') {
+      if (bannedFor(who.sub) !== 'google_revoked') {
         // Google just granted a refresh token for a blocked account: hand it back instead of dropping it silently.
-        if (who.refreshToken) void ctx.accounts.revokeToken(who.refreshToken).catch(() => {}); // not awaited, never rejects
-        return send(res, 403, 'This account has been blocked.', { 'Content-Type': 'text/plain; charset=utf-8', ...noStore });
+        if (who.refreshToken) void revokeToken(who.refreshToken); // not awaited, never rejects
+        return textReply(res, 403, 'This account has been blocked.');
       }
-      db.liftBan(user.id);
-      db.addAudit({ at: now, actorId: user.id, action: 'ban_lifted', target: String(user.id), ip: ctx.helpers.clientIp(req) });
+      ctx.members.unban(ctx.members.subHash(who.sub), { ip });
+      const u = db.getUserBySub(who.sub);
+      const isl = u && db.getIslandByUser(u.id);
+      if (isl && isl.hidden_reason === 'banned') {
+        db.setHidden(isl.id, null);
+        ctx.live.setHidden(isl.id, false);
+      }
     }
-    if (who.refreshToken) db.setRefreshToken(user.id, seal(config.secretKey, who.refreshToken, 'user:' + user.id));
-    db.markChecked(user.id, now);
-    user = db.getUserById(user.id);
+    let user = db.getUserBySub(who.sub);
+    if (!user) {
+      const secretHex = crypto.randomBytes(32).toString('hex');
+      const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
+      user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip, now });
+    }
+    if (config.workspaceCheck) {
+      if (who.refreshToken) db.setRefresh(user.id, seal(config.secretKey, who.refreshToken, 'user:' + user.id));
+      db.markChecked(user.id, now);
+      user = db.getUserById(user.id);
+    }
+    ctx.ensure(user);
 
     const oldToken = parseCookies(req.headers.cookie)[sessName];
     if (oldToken) {
@@ -170,14 +223,17 @@ function routes(ctx) {
       if (old) endSession(oldHash, old.user_id, 'relogin');
     }
 
-    const ttl = user.refresh_enc ? SESSION_TTL_MS : NO_REFRESH_TTL_MS;
+    const ttl = !config.workspaceCheck ? config.sessionDays * DAY_MS : user.refresh_enc ? SESSION_TTL_MS : NO_REFRESH_TTL_MS;
     const token = rand();
     db.createSession({ tokenHash: sha256hex(token), userId: user.id, csrf: rand(), now, expiresAt: now + ttl });
-    const pending = parseCookies(req.headers.cookie)[pairName];
-    const back = PAIR_CODE_RE.test(pending || '') ? '/device?code=' + pending : '/';
+    const jar = parseCookies(req.headers.cookie);
+    const pending = jar[pairName];
+    const next = jar[nextName];
+    const back = PAIR_CODE_RE.test(pending || '') ? '/device?code=' + pending : RETURN_RE.test(next || '') ? next : '/';
     send(res, 302, '', {
       Location: back, ...noStore,
-      'Set-Cookie': [cookie(sessName, token, ttl / 1000), cookie(loginName, '', 0), cookie(pairName, '', 0)],
+      'Set-Cookie': [cookie(sessName, token, ttl / 1000), cookie(loginName, '', 0), cookie(pairName, '', 0),
+        cookie(nextName, '', 0)],
     });
   }
 
@@ -202,6 +258,8 @@ function routes(ctx) {
         access_type: 'offline', // asks Google for a refresh token
         prompt: consent ? 'consent' : 'select_account',
       });
+      // An open hub keeps no Google token: no offline access, no consent retry (Task 9 tightens the rest).
+      if (!config.workspaceCheck) { q.delete('access_type'); q.set('prompt', 'select_account'); }
       // hd=* would hide personal Gmail accounts from Google's account chooser.
       if (!config.allowedDomains.includes('*')) q.set('hd', config.allowedDomains[0]);
       send(res, 302, '', {
@@ -246,13 +304,16 @@ function routes(ctx) {
       }
       const r = checkClaims(claims, { clientId: config.googleClientId, domains: config.allowedDomains, nonce: row.nonce, now: deps.now() });
       if (!r.ok) throw new HttpError(403, 'this account is not allowed to sign in');
+      // An open hub keeps no Google token, so it never asks for one again either.
+      if (!config.workspaceCheck) refreshToken = null;
       if (typeof refreshToken === 'string' && refreshToken) r.refreshToken = refreshToken;
-      else {
+      else if (config.workspaceCheck) {
         // Google only sends a refresh token on first consent. A user who has none stored gets exactly one retry
         // with prompt=consent (row.consent marks that retry); after that they get a 24 h session.
         const known = db.getUserBySub(r.sub);
-        // A known user who is banned for a reason other than google_revoked is refused anyway: no consent round trip.
-        const refused = known && known.banned_at != null && known.ban_reason !== 'google_revoked';
+        // A user who is banned for a reason other than google_revoked is refused anyway: no consent round trip.
+        const ban = bannedFor(r.sub);
+        const refused = ban !== null && ban !== 'google_revoked';
         if (!(known && known.refresh_enc) && !refused && row.consent === 0) {
           const ticket = issueConsentTicket(deps.now());
           const cookies = [cookie(loginName, '', 0)];
@@ -281,16 +342,19 @@ function routes(ctx) {
     },
   });
 
+  // The page starts here, so this runs ensure: someone just granted a place, or whose island was removed, has an
+  // island on this page load. Browser route: a bearer token is refused.
   list.push({
     method: 'GET', path: '/api/config',
     handler(req, res) {
+      if (req.headers.authorization) throw new HttpError(401, 'not signed in');
       const s = requireSession(req);
       if (!s) throw new HttpError(401, 'not signed in');
-      const island = db.getIslandByUser(s.user.id);
+      const r = ctx.ensure(s.user);
+      if (!r) throw new HttpError(401, 'not signed in'); // the account went away under this request
       sendJson(res, 200, {
-        mode: 'world',
-        me: { id: s.user.id, name: s.user.name, email: s.user.email, islandId: island ? island.id : null, role: isOwner(s.user) ? 'owner' : 'member' },
-        csrf: s.session.csrf,
+        mode: 'world', v: 1, csrf: s.session.csrf,
+        me: { islandId: r.island ? r.island.id : null, role: isOwner(s.user) ? 'owner' : 'member', waitlist: r.waitlist || null },
       });
     },
   });
@@ -318,4 +382,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS };
+module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, RETURN_RE };
