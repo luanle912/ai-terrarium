@@ -17,6 +17,7 @@
 //     a hung piece     placed (placing.at) or dragged (drag.hung, drag.at): its shadow on the wall over the edge (the
 //                      band def.mount, its length a door's 1 or its longest side), green or red, and the edge lit
 //     the edge         tool 'wall' with no drag: the edge under the pointer (state.edge) lit
+//     a path run       tool 'select': the run selected (state.pathSel, R9 Task 4) outlined in the selection's colour
 //   EditOverlayShell.PALETTE, MARK, ZONE_TINTS, STATS (zones: plans laid out)
 // Walls (and so what hangs on them) stand on their edge's floor, the higher cell beside it (web/shell-paint.js, GĐ3
 // Task 14b): a hung piece's shadow too; what lies on the floor (cells, edges) is at the cell's own level (raised:
@@ -326,6 +327,19 @@ function hungShadow(ctx, d, at, ok, raised, shell) {
   litEdge(ctx, at, raised);
 }
 
+// The path run the Select tool selected (state.pathSel, R9 Task 4): its outline in the selection's colour. Its edges
+// were worked out once at the click (EditPick.pathRun: x, y, along x?), so a draw allocates nothing.
+function drawPathSel(ctx, r, raised) {
+  const e = r.edges;
+  ctx.beginPath();
+  for (let i = 0; i < e.length; i += 3) edgePath(ctx, raised, e[i], e[i + 1], e[i + 2] === 1);
+  ctx.setLineDash(SOLID);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = PALETTE.selected;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+
 const hungPlacing = st =>
   st.tool === 'place' && st.placing && typeof st.placing.at === 'string' && !st.placing.to ? st.placing : null;
 
@@ -340,6 +354,7 @@ function draw(ctx, st, raised) {
   const p = hungPlacing(st);
   if (p) hungShadow(ctx, p.d, p.at, p.ok !== false, raised, st.built.shell);
   if (st.tool === 'wall' && !g && st.edge) litEdge(ctx, st.edge, raised);
+  if (st.pathSel && st.tool === 'select') drawPathSel(ctx, st.pathSel, raised);
 }
 
-export const EditOverlayShell = { draw, zonesOf, PALETTE, MARK, ZONE_TINTS, STATS };
+export const EditOverlayShell = { draw, drawPathSel, zonesOf, PALETTE, MARK, ZONE_TINTS, STATS };

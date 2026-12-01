@@ -12,6 +12,7 @@
 //                     SceneLayout.preview and the rules, so what is painted and checked is the carried document),
 //                     answering { built, issues, doc } with the carried doc; one that answers no doc (a test's fake) is
 //                     carried here. Built once either way
+//   EditCommit.snap(s)  the history's snapshot: { draft, sel }, with pathSel while a path run is selected
 //   EditCommit.carried(doc, before, built) -> { doc, built }  that carry (below)
 //   EditCommit.firstReject(issues, group)  the first issue of class reject, an overlap with the group being moved left
 //                     out (it moves too); null for none
@@ -51,13 +52,16 @@ function commit(s, op, selAfter = () => s.sel, carry = false, force = false) {
     bad = r.issues.find(q => q.cls === 'reject' && !had.has(q.code + '|' + q.id));
   if (bad && !force) return { ...s, drag: null, status: { code: bad.code, issue: bad } };
   const past = s.past.length >= CAP ? s.past.slice(s.past.length - CAP + 1) : s.past.slice();
-  past.push({ draft: s.draft, sel: s.sel });
+  past.push(snap(s));
   return {
     ...s,
     ...{ draft: doc, built: r.built, issues: r.issues, past, future: [], sel: selAfter(out), drag: null },
     ...{ dirty: true, status: null },
   };
 }
+
+// The history's snapshot of a state: { draft, sel }, and pathSel while a path run is selected (R9 Task 4)
+const snap = s => (s.pathSel ? { draft: s.draft, sel: s.sel, pathSel: s.pathSel } : { draft: s.draft, sel: s.sel });
 
 // The zones' projects carried over an edit (LayoutOps.carryZones, before: the build before it, built: the edit's):
 // { doc, built }, built a copy with its zones and zoneIssues set again by the carried seeds (BuildZones.reseed: no
@@ -70,4 +74,4 @@ function carried(doc, before, built) {
   return { doc: next, built: { ...built, zones: z.zones, zoneIssues: z.issues } };
 }
 
-export const EditCommit = { commit, carried, firstReject, CAP };
+export const EditCommit = { commit, carried, firstReject, snap, CAP };

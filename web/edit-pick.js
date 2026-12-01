@@ -51,6 +51,12 @@
 //   slots(built)       the build's slots, worked out once per Built: [{ host, slot, ax, ay, px, py, by }]: ax, ay the
 //                     piece's art origin (cells; web/layout-slots.js), px, py its foot in scene px (on the host's
 //                     surface.z), by the piece holding it (id) or null
+//   pathCells(doc)     Map cell key (x * 65536 + y) -> style of the document's path tiles (k 'tiles'), made once per
+//                     paths array (every edit of them replaces it); pathRun(doc, x, y) { path, st, edges } | null: the
+//                     run of the path cell x, y (R9 Task 4): its 4-connected cells of one style, path [[x, y]] in (y,
+//                     x) order, edges its outline once (an Int32Array of x, y, a: a 1 the edge from (x, y) along +x,
+//                     0 along +y); null where no tile lies. flood(at, k, seen, out) the run from key k into seen
+//                     (and out, an array of keys, when given): its size
 import { Catalog } from './catalog.js';
 import { LayoutSlots } from './layout-slots.js';
 import { SceneryStamp } from './scenery-stamp.js';
@@ -567,7 +573,61 @@ function pickSlot(built, view, sx, sy, d, self = null) {
   return best;
 }
 
+// ---- the paths' runs (R9 Task 4): 4-connected cells of one style
+const PCELLS = new WeakMap(),
+  NO_CELLS = new Map(),
+  KEY = 65536,
+  N4 = [1, 0, -1, 0, 0, 1, 0, -1];
+function pathCells(doc) {
+  const list = doc.paths;
+  if (!list || !list.length) return NO_CELLS;
+  let at = PCELLS.get(list);
+  if (at) return at;
+  at = new Map();
+  for (const p of list) if (p.k === 'tiles') for (let i = 0; i < p.n; i++) at.set((p.x + i) * KEY + p.y, p.st);
+  PCELLS.set(list, at);
+  return at;
+}
+function flood(at, k, seen, out = null) {
+  const st = at.get(k),
+    todo = [k];
+  let n = 0;
+  seen.add(k);
+  while (todo.length) {
+    const c = todo.pop(),
+      x = Math.floor(c / KEY),
+      y = c % KEY;
+    n++;
+    if (out) out.push(c);
+    for (let i = 0; i < 8; i += 2) {
+      const qx = x + N4[i],
+        qy = y + N4[i + 1],
+        q = qx * KEY + qy;
+      if (qx >= 0 && qy >= 0 && !seen.has(q) && at.get(q) === st) (seen.add(q), todo.push(q));
+    }
+  }
+  return n;
+}
+function pathRun(doc, x, y) {
+  const at = pathCells(doc),
+    k = x * KEY + y;
+  if (x < 0 || y < 0 || !at.has(k)) return null;
+  const seen = new Set(),
+    keys = [];
+  flood(at, k, seen, keys);
+  keys.sort((a, b) => a % KEY - (b % KEY) || a - b);
+  const path = keys.map(c => [Math.floor(c / KEY), c % KEY]),
+    e = [];
+  for (const [cx, cy] of path) {
+    if (!seen.has(cx * KEY + cy - 1)) e.push(cx, cy, 1);
+    if (!seen.has(cx * KEY + cy + 1)) e.push(cx, cy + 1, 1);
+    if (!seen.has((cx - 1) * KEY + cy)) e.push(cx, cy, 0);
+    if (!seen.has((cx + 1) * KEY + cy)) e.push(cx + 1, cy, 0);
+  }
+  return { path, st: at.get(k), edges: Int32Array.from(e) };
+}
+
 export const EditPick = {
   ...{ tileToScreen, screenToTile, screenToEdge, screenToWallEdge, raisedOf, pickItem, pickAny, box, pickSlot, slots },
-  ...{ FLOOR, EDGE_NEAR },
+  ...{ pathCells, pathRun, flood, FLOOR, EDGE_NEAR },
 };

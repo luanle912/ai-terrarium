@@ -8,9 +8,9 @@
 //           a locked piece under the pointer, else the tool's caption, EditShellUi.caption; the rest "…" and the whole
 //           in its tooltip), then what scrolls: an open page (web/edit-pages.js: View, Island, the issues' list), else
 //           Select many (on a touch screen, or while on), the tool's options (EditShellUi.options) and what the tool
-//           works with: the selection's item panel (web/edit-props.js); Floor or Zone: the building or zone panel
-//           (web/edit-shell-panels.js); Select with a building pinned: its panel over the inventory; else the
-//           inventory (web/edit-inventory.js)
+//           works with: the selection's item panel (web/edit-props.js), a path run's (web/edit-path-panel.js); Floor
+//           or Zone: the building or zone panel (web/edit-shell-panels.js); Select with a building pinned: its panel
+//           over the inventory; else the inventory (web/edit-inventory.js)
 //   foot    (data-panel="foot", one row, at most two lines) the draft's state (data-draft: ✓ saved, saving, not saved
 //           yet, failed), then the status (role="status": a refusal in red, a fix to make in gold, what went with a
 //           piece deleted) in the counters' place while there is one, else the counters (data-count: all items, and
@@ -28,6 +28,7 @@ import { LayoutRules } from './layout-rules.js';
 import { EditText } from './edit-text.js';
 import { EditInventory } from './edit-inventory.js';
 import { EditProps } from './edit-props.js';
+import { EditPathPanel } from './edit-path-panel.js';
 import { EditShellUi } from './edit-shell-ui.js';
 import { EditShellPanels } from './edit-shell-panels.js';
 import { EditRail } from './edit-rail.js';
@@ -220,6 +221,8 @@ function head(host, s, busy, blocked, open, ui) {
 const INLINE = { display: 'flex', flexDirection: 'column', gap: 4 };
 function work(host, s) {
   if (s.sel.length) return EditProps.panel(host);
+  // (a path run selected with Select, R9 Task 4)
+  if (s.pathSel) return EditPathPanel.panel(host);
   if (s.tool === 'floor' || s.tool === 'zone')
     return (
       EditShellPanels.panel(host, INLINE) ||
@@ -231,7 +234,7 @@ function work(host, s) {
   return EditInventory.panel(host);
 }
 // whether the middle is the inventory (no page, nothing selected, no building or zone panel in its place)
-const onInventory = (s, pg) => !pg && !s.sel.length && s.tool !== 'floor' && s.tool !== 'zone';
+const onInventory = (s, pg) => !pg && !s.sel.length && !s.pathSel && s.tool !== 'floor' && s.tool !== 'zone';
 const PAGE_TITLE = { view: () => tr('build.part.view'), island: () => tr('build.part.island') };
 function hint(host, s, pg, open) {
   let el, text;

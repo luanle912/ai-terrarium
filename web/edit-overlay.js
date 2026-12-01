@@ -431,7 +431,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     ...[st.built, st.sel, st.tool === 'place' ? st.placing : null, st.drag, st.issues, st.view.grid],
     ...[st.hover && st.hover.id, st.hover && st.hover.lock, v],
     // the shell's tools (edit-overlay-shell.js): the tool (the zones' tint), the zone asked about, the edge lit
-    ...[st.tool, st.zonePick, st.edge],
+    ...[st.tool, st.zonePick, st.edge, st.pathSel],
     // the keyboard's cell cursor, hidden by the mouse
     st.kcur,
     st.kcurOff,

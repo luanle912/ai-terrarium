@@ -199,7 +199,8 @@ const LAYOUT_MODULES = ['layout-schema', 'layout-migrate', 'layout-default', 'la
   'layout-build', 'build-land', 'build-grid', 'build-spots', 'build-places', 'build-order', 'build-order-blocks',
   'build-order-nodes', 'build-stand', 'layout-ops', 'layout-rules', 'layout-reach', 'edit-state', 'edit-pick',
   'layout-slots', 'layout-ops-shell', 'layout-op-base', 'layout-runs', 'layout-rules-shell', 'build-event',
-  'edit-commit', 'edit-tools', 'edit-overlay-shell', 'layout-land', 'layout-shrink', 'edit-keys']
+  'edit-commit', 'edit-tools', 'edit-overlay-shell', 'layout-land', 'layout-shrink', 'edit-keys',
+  'edit-path-sel']
 const importsOf = name => [...readWeb(name).matchAll(/^import (?:[^'"]* from )?'\.\/([^']+)\.js';$/gm)].map(m => m[1])
 function reach(name, seen = new Set()) {
   if (seen.has(name)) return seen
@@ -215,7 +216,7 @@ test('the layout modules are pure, and the page only imports them, from main.js'
   }
   const importers = allModuleGraphs().filter(n => importsOf(n).some(m => LAYOUT_MODULES.includes(m)))
   assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(), ['edit-inventory', 'edit-overlay', 'edit-panel-frame', 'main', 'office-build',
-    'office-build-input', 'scene-layout'])
+    'office-build-input', 'scene-layout', 'edit-shell-ui'].sort())
   assert.match(readWeb('main'), /^import '\.\/layout-default\.js';$/m, 'a bare import, no binding')
 })
 

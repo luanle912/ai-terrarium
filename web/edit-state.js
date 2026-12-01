@@ -57,6 +57,8 @@
 //   kcur { tile }       the keyboard's cell cursor (web/edit-keys.js, GĐ5 Task 10 fix round 1): state.kcur, drawn
 //                       by the overlay while the Select tool has nothing selected; no command; shown (kcurOff false)
 //   kcurOff             the mouse over the island (GĐ5 Task 11): the cursor hidden (kcurOff true), its cell kept
+//   pathStyle { st }    the selected path run (state.pathSel, R9 Task 4) painted st: web/edit-path-sel.js, which
+//                       also takes delete and esc while a run is selected, and selects one on a Select click
 //   cancelDrag          the drag dropped (a second finger down: the pinch takes over, web/office-touch.js): no
 //                       command, nothing in past
 // view.multi (Select many, GĐ4a Q10: the panel's button on a touch screen) is Shift held for down and up, but for a
@@ -73,6 +75,7 @@ import { LayoutOps } from './layout-ops.js';
 import { LayoutRules } from './layout-rules.js';
 import { EditCommit } from './edit-commit.js';
 import { EditTools } from './edit-tools.js';
+import { EditPathSel } from './edit-path-sel.js';
 
 const { commit, firstReject, CAP } = EditCommit;
 
@@ -262,8 +265,9 @@ function travel(s, from, to) {
   return {
     ...s,
     [from]: s[from].slice(0, -1),
-    [to]: [...s[to], { draft: s.draft, sel: s.sel }],
+    [to]: [...s[to], EditCommit.snap(s)],
     ...{ draft: snap.draft, sel: snap.sel, built: r.built, issues: r.issues, drag: null, status: null },
+    pathSel: snap.pathSel || null,
     dirty: snap.draft !== s.base,
   };
 }
@@ -537,7 +541,9 @@ function pinned(s, a, out) {
   else if (pin && out.built !== s.built && !floorAt(out.built, pin)) pin = null;
   return pin === (out.pin ?? null) ? out : { ...out, pin };
 }
-function reduce(s, a) {
+// (the Select tool's path run, R9 Task 4: web/edit-path-sel.js, asked first and last)
+const reduce = (s, a) => EditPathSel.reduce(s, a) || EditPathSel.after(s, a, reduceOwn(s, a));
+function reduceOwn(s, a) {
   if (a.type === 'pin') {
     const pin = s.tool === 'select' ? pinOf(s.built, a.tile) : null;
     return pin === s.pin || (pin && s.pin && sameTile(pin, s.pin)) ? s : { ...s, pin };

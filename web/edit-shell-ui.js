@@ -22,6 +22,7 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { Catalog } from './catalog.js';
+import { EditPick } from './edit-pick.js';
 
 const TOOL_NAME = {
   pan: () => tr('build.tool.pan'),
@@ -96,7 +97,8 @@ const PATH_NAME = {
 // the path tiles' own colours (web/build-art.js PATH_COLORS), for the swatch
 const GRASS_SWATCH = '#6aa84f';
 const PATH_SWATCH = { stone: '#b9b2a3', gravel: '#c9bfa6', wood: '#a8734a' };
-const wallName = st => nameOf(WALL_NAME, st);
+const wallName = st => nameOf(WALL_NAME, st),
+  pathName = st => nameOf(PATH_NAME, st);
 const nameOf = (table, k) => (table[k] ? table[k]() : k);
 
 const ROW = { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' };
@@ -281,30 +283,11 @@ function pathStats(doc) {
   if (!list || !list.length) return { runs: 0, cells: 0 };
   let r = RUNS.get(list);
   if (r) return r;
-  const at = new Map();
-  for (const p of list) if (p.k === 'tiles') for (let i = 0; i < p.n; i++) at.set((p.x + i) * 65536 + p.y, p.st);
-  const seen = new Set();
+  // (the cells and the flood are EditPick's, the Select tool's run too: R9 Task 4)
+  const at = EditPick.pathCells(doc),
+    seen = new Set();
   let runs = 0;
-  for (const [k, st] of at) {
-    if (seen.has(k)) continue;
-    runs++;
-    seen.add(k);
-    const todo = [k];
-    while (todo.length) {
-      const c = todo.pop(),
-        x = Math.floor(c / 65536),
-        y = c % 65536;
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const q = (x + dx) * 65536 + y + dy;
-        if (x + dx >= 0 && y + dy >= 0 && !seen.has(q) && at.get(q) === st) (seen.add(q), todo.push(q));
-      }
-    }
-  }
+  for (const k of at.keys()) if (!seen.has(k)) (runs++, EditPick.flood(at, k, seen));
   RUNS.set(list, (r = { runs, cells: at.size }));
   return r;
 }
@@ -355,4 +338,7 @@ function options(host) {
   return el;
 }
 
-export const EditShellUi = { caption, options, chip, pathStats, TOOLS, TOOL_NAME, TOOL_KEY, TOOL_ICON };
+export const EditShellUi = {
+  ...{ caption, options, chip, pathStats, pathName, PATH_SWATCH },
+  ...{ TOOLS, TOOL_NAME, TOOL_KEY, TOOL_ICON },
+};
