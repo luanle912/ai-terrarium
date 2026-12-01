@@ -91,11 +91,12 @@ function loadConfig(env = process.env) {
   const metricsToken = rawMetrics || null;
   if (metricsToken && metricsToken.length < 32) need('HUB_METRICS_TOKEN', 'must be at least 32 characters (e.g. openssl rand -hex 32)');
 
-  // Whole numbers in [min, max]; unset or '' keeps the default.
+  // Whole numbers in [min, max], written as plain digits; unset or '' keeps the default.
   const int = (name, def, min, max) => {
     const raw = env[name];
     if (raw === undefined || String(raw).trim() === '') return def;
-    const n = Number(String(raw).trim());
+    const txt = String(raw).trim();
+    const n = /^\d+$/.test(txt) ? Number(txt) : NaN; // plain digits only: no 1e3, 0x10 or +5
     if (!Number.isInteger(n) || n < min || n > max) { need(name, `must be a whole number ${min}-${max}`); return def; }
     return n;
   };

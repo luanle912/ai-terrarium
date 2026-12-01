@@ -94,7 +94,7 @@ test('HUB_MAX_ISLANDS and the other GĐ6 numbers have defaults and are checked',
   assert.equal(loadConfig({ ...OK, HUB_ALLOWED_DOMAINS: '*,example.com' }).workspaceCheck, true);
   assert.equal(loadConfig({ ...OK, HUB_MAX_ISLANDS: '25', HUB_MIN_CONNECTOR: '1.2.0' }).maxIslands, 25);
   assert.equal(loadConfig({ ...OK, HUB_MIN_CONNECTOR: '1.2.0' }).minConnector, '1.2.0');
-  for (const v of ['0', '100001', '2.5', 'many']) assert.throws(() => loadConfig({ ...OK, HUB_MAX_ISLANDS: v }), /HUB_MAX_ISLANDS/, v);
+  for (const v of ['0', '100001', '2.5', 'many', '1e3', '0x10', '+5', '-1', '5 0']) assert.throws(() => loadConfig({ ...OK, HUB_MAX_ISLANDS: v }), /HUB_MAX_ISLANDS/, v);
   assert.throws(() => loadConfig({ ...OK, HUB_MIN_CONNECTOR: 'v1' }), /HUB_MIN_CONNECTOR/);
   assert.throws(() => loadConfig({ ...OK, HUB_SESSION_DAYS: '0', HUB_STREAMS_TOTAL: 'x' }), (e) => /HUB_SESSION_DAYS/.test(e.message) && /HUB_STREAMS_TOTAL/.test(e.message));
 });
