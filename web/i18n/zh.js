@@ -1322,6 +1322,7 @@ export default {
 "rules.fit.shadow.hides":"在山后面被山挡住了：请移走{what}",
 "rules.fit.shadow.landing":"山会挡住大家上岛的登岛处：请换个地方放",
 "rules.fit.dock":"这里是大家上岛的码头：请让这一格空着",
+"rules.fit.behind":"紧挨在狗屋后面，屋顶会挡住杆子，只露出顶部：请往旁边挪一格",
 "rules.lake.spill":"湖水在这里流进大海：在湖边放一道瀑布",
 "rules.lake.spill.east":"湖水在东边流进大海：在那边放一道瀑布，再按 R（翻转）让它向右流",
 "rules.lake.spill.full":"湖水在这里流进大海，但岛上的瀑布已达上限：把湖移到岛内，或删掉另一道瀑布",

@@ -1322,6 +1322,7 @@ export default {
 "rules.fit.shadow.hides":"Sau núi, chỗ núi che khuất: hãy dời {what}",
 "rules.fit.shadow.landing":"Núi sẽ che mất chỗ lên đảo, nơi mọi người tới đảo: đặt núi chỗ khác",
 "rules.fit.dock":"Đây là bến thuyền, nơi mọi người lên đảo: để trống ô này",
+"rules.fit.behind":"Ngay sau chuồng chó, mái chuồng sẽ che mất thân cột, chỉ còn lộ phần đầu: đặt lệch sang một ô",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
 "rules.lake.spill.east":"Hồ tràn ra biển ở phía đông: đặt một thác nước ở mép đó, rồi bấm R (Lật) để thác đổ sang phải",
 "rules.lake.spill.full":"Hồ tràn ra biển ở đây, mà đảo đã đủ số thác nước được phép: dời hồ vào trong đảo, hoặc xoá một thác nước khác",

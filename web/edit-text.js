@@ -97,6 +97,8 @@ const RULE_TEXT = {
   'chair.water': () => tr('rules.chair.water'),
   // the boat dock kept clear (web/layout-rules-dock.js)
   'fit.dock': () => tr('rules.fit.dock'),
+  // a post straight behind a kennel (web/layout-rules-hide.js)
+  'fit.behind': () => tr('rules.fit.behind'),
 };
 // LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
 const OP_TEXT = {

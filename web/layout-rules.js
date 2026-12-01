@@ -68,6 +68,7 @@
 //   the scenery's (web/layout-rules-scenery.js): scenery.clear, fit.shadow, pavilion.stones, pavilion.one (reject);
 //                lake.spill, falls.shore, chair.water (pending)
 //   fit.dock     (reject) the boat dock kept clear (web/layout-rules-dock.js)
+//   fit.behind   (reject) a lamp or a zone sign straight behind a kennel, its post hidden (web/layout-rules-hide.js)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
 //                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
 //                door.step, door.out (warn)
@@ -93,6 +94,7 @@ import { LayoutSlots } from './layout-slots.js';
 import { LayoutRulesShell } from './layout-rules-shell.js';
 import { LayoutRulesScenery } from './layout-rules-scenery.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
+import { LayoutRulesHide } from './layout-rules-hide.js';
 import { IslandScenery } from './island-scenery.js';
 import { BuildEvent } from './build-event.js';
 
@@ -128,6 +130,7 @@ const RULES = Object.freeze({
   ...LayoutRulesShell.RULES,
   ...LayoutRulesScenery.RULES,
   ...LayoutRulesDock.RULES,
+  ...LayoutRulesHide.RULES,
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -522,6 +525,7 @@ function check(doc, built, { before = null } = {}) {
     ),
   );
   for (const p of built.items) LayoutRulesDock.check(built, p.it, p.def, out);
+  LayoutRulesHide.check(built, out);
   // the hidden event pieces: said hidden (every event's piece is movable, Catalog.problems: no fixed cell to check)
   for (const hd of built.hidden) {
     if (Catalog.get(hd.d))
@@ -666,6 +670,7 @@ function fits(built, cand) {
   );
   LayoutRulesShell.item(built, it, def, issue, out, id);
   LayoutRulesDock.check(built, it, def, out);
+  LayoutRulesHide.fits(built, it, def, out);
   // a piece, new or moved (with what rides it, cand.rides, off its old cells), that would leave its own seat, or a
   // seat, a door or the restroom, out of reach: what check() says after the click, said by the ghost (G9; one flood,
   // the ghost asks once per hovered cell)
