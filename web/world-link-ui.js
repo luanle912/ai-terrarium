@@ -126,7 +126,7 @@ Object.assign(ClaudeOffice.prototype, {
       const r = WorldLogic.islandStep(this.streamOf(w), d);
       if (r.act === 'ignore') return;
       this.setStream(w, r.state);
-      if (r.act === 'leave') return this.leaveIsland(w, true);
+      if (r.act === 'leave') return this.leaveIsland(w);
       w.islandState = d.state;
       let sc = w.scenes.get(d.id);
       if (!sc) {

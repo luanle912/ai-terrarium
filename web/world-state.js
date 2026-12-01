@@ -295,10 +295,11 @@ Object.assign(ClaudeOffice.prototype, {
   postWatch(w) {
     clearTimeout(w.watchTimer);
     if (!w.sid || !w.es || w.dead) return;
-    const id = w.watching,
+    const body = WorldLogic.watchBody(this.streamOf(w)),
+      id = body.island,
       seq = ++w.watchSeq;
     w.openedWatch = id;
-    this.sendJson('POST', '/api/v1/watch', { sid: w.sid, island: id }).then(({ status }) => {
+    this.sendJson('POST', '/api/v1/watch', body).then(({ status }) => {
       if (this.world !== w || w.dead || seq !== w.watchSeq) return;
       const a = WorldLogic.watchAnswer(status);
       if (a === 'ok') return;
@@ -306,14 +307,14 @@ Object.assign(ClaudeOffice.prototype, {
         w.watchTimer = setTimeout(() => {
           if (this.world === w && seq === w.watchSeq) this.postWatch(w);
         }, 1000);
-      else if (a === 'list' && id != null) this.leaveIsland(w, false);
+      else if (a === 'list' && id != null) this.leaveIsland(w);
       else this.openWorldStream(w);
     });
   },
   // The island watched is not available (hidden, removed, or never there): back to the list with one line saying so.
-  leaveIsland(w, gone) {
+  leaveIsland(w) {
     this.setStream(w, { ...this.streamOf(w), watching: null });
-    if (!gone) this.postWatch(w);
+    this.postWatch(w); // island null: back on the list, and the hub sends a fresh `world` (WorldLogic.watchBody)
     for (const sc of w.scenes.values()) releaseCanvas(sc);
     w.scenes.clear();
     w.islandState = null;
@@ -453,16 +454,15 @@ Object.assign(ClaudeOffice.prototype, {
       this.forceUpdate();
     });
   },
-  // My island: the one /api/v1/me (or hello, or the page's config) names, only while the hub lists it.
+  // My island: the one /api/v1/me (or hello, or the page's config) names, listed or not (rows are not kept current
+  // while watching, and a hidden island is never listed).
   myIslandId() {
-    const w = this.world,
-      m = w.mine,
-      id = m && m.island ? m.island.id : w.me.islandId;
-    return id && w.rows.has(id) ? id : null;
+    const w = this.world;
+    return WorldLogic.myIslandOf(w.me, w.mine);
   },
   myIsland() {
     const id = this.myIslandId();
-    return id ? this.world.rows.get(id) : null;
+    return (id && this.world.rows.get(id)) || null;
   },
   // Moves between "Toàn cảnh" ('all'), one island ('one', focus = its id) and "Của tôi" ('mine') through the cloud
   // transition: worldFrame swaps the view (applyView) once the clouds cover it. A second request while the clouds
@@ -489,7 +489,7 @@ Object.assign(ClaudeOffice.prototype, {
   // watches the island landed on (or the list).
   applyView(to) {
     const w = this.world,
-      { view, focus } = WorldLogic.landingView(to, id => w.rows.has(id));
+      { view, focus } = WorldLogic.landingView(to, id => WorldLogic.islandPresent(w, id));
     const old = w.shown && w.scenes.get(w.shown);
     if (old) releaseCanvas(old);
     w.view = view;

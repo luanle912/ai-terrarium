@@ -163,3 +163,32 @@ test('the page only calls the hub\'s v1 routes, by absolute path', () => {
     assert.doesNotMatch(src, /['`]api\//, f + ': a relative api URL breaks at /i/<id>')
   }
 })
+
+test('leaving an unavailable island asks the hub for the list (watch null), so a fresh world comes', () => {
+  const s = { ...start(), sid: 's-1', watching: A }
+  const r = W.islandStep(s, { id: A, rev: 3, state: 'unavailable', agents: [] })
+  assert.equal(r.act, 'leave')
+  assert.deepEqual(W.watchBody(r.state), { sid: 's-1', island: null })
+  assert.deepEqual(W.watchBody(s), { sid: 's-1', island: A })
+  assert.equal(W.watchBody(start()), null, 'no sid yet: hello sends it')
+  // the page posts on every leave, not only when the hub refused the watch
+  const src = readFileSync(new URL('../web/world-state.js', import.meta.url), 'utf8')
+  const leave = /\n  leaveIsland\(w\) \{\n([\s\S]*?)\n  \},/.exec(src)
+  assert.ok(leave, 'leaveIsland(w) is there')
+  assert.match(leave[1], /^    this\.postWatch\(w\);/m)
+  assert.doesNotMatch(leave[1], /if \([^)]*\) this\.postWatch/)
+})
+
+test('the watched island counts as present without a list row; my island needs no row', () => {
+  const s = { ...world([B, 'Beta', 1, 0]), watching: A }
+  assert.equal(W.islandPresent(s, A), true, 'watched, not listed (hidden to others, or ?watch= stream)')
+  assert.equal(W.islandPresent(s, B), true)
+  assert.equal(W.islandPresent(s, C), false)
+  assert.equal(W.islandPresent({ ...s, watching: null }, null), false)
+  assert.deepEqual(W.landingView({ view: 'one', focus: A }, id => W.islandPresent(s, id)), { view: 'one', focus: A })
+  assert.equal(W.myIslandOf({ islandId: A }, null), A)
+  assert.equal(W.myIslandOf({ islandId: A }, { island: { id: C } }), C, '/api/v1/me wins')
+  assert.equal(W.myIslandOf({ islandId: A }, { island: null }), A)
+  assert.equal(W.myIslandOf({ islandId: 'nope' }, null), null)
+  assert.equal(W.myIslandOf({}, undefined), null)
+})
