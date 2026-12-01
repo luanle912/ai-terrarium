@@ -69,7 +69,7 @@
 //                hung on a wall a part stands against is not counted: what is left warns as a safety net
 //   the scenery's (web/layout-rules-scenery.js): scenery.clear, fit.shadow, pavilion.stones, pavilion.one (reject);
 //                lake.spill, falls.shore, chair.water (pending)
-//   fit.dock     (reject) the boat dock kept clear (web/layout-rules-dock.js)
+//   fit.dock     (reject: a ghost, a stroke; warn.dock in check) the boat dock kept clear (web/layout-rules-dock.js)
 //   fit.behind   (reject: a ghost; warn.behind in check) a lamp or zone sign right behind a kennel (layout-rules-hide)
 //   warn.treeCells  fit.overlap in check() on the big tree's cells before its presents, a ghost's refused (r.-tree)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
@@ -520,7 +520,7 @@ function check(doc, built, { before = null } = {}) {
       out,
     ),
   );
-  for (const p of built.items) LayoutRulesDock.check(built, p.it, p.def, out);
+  for (const p of built.items) LayoutRulesDock.check(built, p.it, p.def, out, true);
   LayoutRulesHide.check(built, out);
   // the hidden event pieces: said hidden (every event's piece is movable, Catalog.problems: no fixed cell to check)
   for (const hd of built.hidden) {

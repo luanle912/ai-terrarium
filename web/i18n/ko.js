@@ -1328,6 +1328,7 @@ export default {
 "rules.fit.behind":"개집 바로 뒤에서는 지붕에 기둥이 가려 머리만 보여요: 한 칸 옆에 두세요",
 "rules.warn.behind":"개집에 기둥이 가려 머리만 보여요: 다른 칸으로 옮기세요",
 "rules.warn.treeCells":"크리스마스트리의 칸에 물건이 있어요. 이제 트리가 그 칸을 모두 차지해요: 다른 칸으로 옮기세요",
+"rules.warn.dock":"사람들이 섬에 오르는 선착장에 물건이 있어요: 이 칸에서 옮겨 주세요",
 "rules.warn.hiddenEdge":"벽이 계절로 숨겨진 물건을 가로질러요: 벽을 옮기거나, 물건이 보일 때 옮겨 주세요",
 "rules.warn.shownGround":"이 계절 물건은 숨겨진 동안 바닥이 없어졌어요: 바닥을 다시 깔거나 옮겨 주세요",
 "rules.warn.shownEdge":"이 계절 물건이 숨겨진 동안 벽이 그어졌어요: 벽이나 물건을 옮겨 주세요",

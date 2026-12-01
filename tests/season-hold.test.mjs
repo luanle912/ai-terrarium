@@ -1,4 +1,5 @@
-// GĐ5 final review (2026-12-01): a piece hidden out of its season holds its box (I1).
+// GĐ5 final review (2026-12-01): a piece hidden out of its season holds its box (I1), the dock's rule on a saved
+// document is a warning (M1).
 // I1: out of season the stroke's preview and the commit refuse a wall through a hidden piece's box and a floor erased
 // under a floor piece (fit.hidden; the commit by the warnings an edit may not bring, EditCommit.HOLD). A document saved
 // so before is a warning on the page with the event on (warn.shownGround, warn.shownEdge) and on the server with none
@@ -20,6 +21,7 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { EditState } = loadWeb('edit-state')
 const { EditCommit } = loadWeb('edit-commit')
 const { EditText } = loadWeb('edit-text')
+const { BuildLand } = loadWeb('build-land')
 const { I18n } = loadWeb('i18n')
 const { createLayoutStore } = createRequire(import.meta.url)('../lib/layout-store.js')
 
@@ -127,6 +129,23 @@ for (const [name, op, page, server] of [
       const put = await store.put(doc, 0, { tab: 'A' })
       assert.equal(put.ok, true, 'Done saves it: ' + JSON.stringify(put))
     })
+
+test('M1: a saved piece on the dock is a warning (Done on, the store takes it); an edit bringing one is refused', async () => {
+  const b = LayoutDefault.blank('s'),
+    [x, y] = BuildLand.LANDING.s
+  const doc = { ...b, items: [...b.items, { id: 'i900', d: 'pot', x, y }], nextId: 901 }
+  const issues = check(doc, [])
+  assert.deepEqual(open(issues), [])
+  assert.deepEqual(codes(issues, 'i900'), ['warn warn.dock'])
+  const store = await createLayoutStore(fs.mkdtempSync(path.join(os.tmpdir(), 'terr-dock-')))
+  assert.equal((await store.put(doc, 0, { tab: 'A' })).ok, true)
+  // the ghost refuses it; an edit that brings one (a path's tile laid by any way) is refused at the commit
+  assert.ok(LayoutRules.fits(build(b, []), { d: 'pot', x, y }).some(q => q.code === 'fit.dock'))
+  const s = stateOn(b, [])
+  const r = EditCommit.commit(s, d => LayoutOps.paintPath(d, [x, y, x + 1, y + 1], { st: 'stone' }))
+  assert.equal(r.draft, s.draft)
+  assert.equal(r.status.code, 'warn.dock')
+})
 
 test('out of season, a lake, a mountain or its shadow over the hidden big tree: the ghost refused (fit.hidden)', () => {
   let doc = LayoutOps.reset(LayoutDefault.make(), 'blank')

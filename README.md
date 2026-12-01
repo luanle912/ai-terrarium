@@ -206,8 +206,9 @@ the other wall as before.
 **Restore previous**: the **🏝 Island** page's **Restore previous** puts back the island as it was before the last
 **Done** (it asks first, can be undone, and is real only once you press **Done**); with no earlier version it is off.
 
-**The boat dock** is a cell of the west shore kept clear for arrivals: no piece, floor, path or wall goes there (a
-saved island with a piece on it still loads, and the piece is named so you can move it). Build mode shows it as a
+**The boat dock** is a cell of the west shore kept clear for arrivals: no piece, floor or path goes there (a wall or
+a door may run along its edges; a saved island with a piece on it still loads and saves, its cell marked so you can
+move the piece). Build mode shows it as a
 dashed cell labelled **Dock** on the Places tab and while a piece is near it.
 
 **Christmas pieces**: during the event the **Event** tab also holds the **reindeer** (up to three, each grazing round

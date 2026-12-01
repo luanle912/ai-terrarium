@@ -34,6 +34,8 @@ const DOCK = { xs: [7, 9], s: [2, 9], m: [-5, 12], l: [-7, 7] }
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 const K = (x, y) => x + ',' + y
 const docks = list => list.filter(q => q.code === 'fit.dock')
+// check() says it of a whole document as a warning (GĐ5 final review M1: warn-not-reject, as warn.behind)
+const warned = list => list.filter(q => q.code === 'warn.dock' && q.cls === 'warn')
 // the documents the phase's islands are made of
 const NAMED = [
   ['make()', () => LayoutDefault.make(), {}],
@@ -135,13 +137,15 @@ test('fitsShell mount: the stairs or a wall cabinet standing on the dock: fit.do
   }
 })
 
-test('check(): a floor, a path tile on the dock refused; a trail, a flower, walls round it pass', () => {
+test('check(): a floor, a path tile on the dock warned (warn.dock); a trail, a flower, walls round it pass', () => {
   for (const z of ['xs', 's', 'm', 'l']) {
     const base = LayoutDefault.blank(z),
       [x, y] = DOCK[z],
       run = (extra, name) => {
         const doc = { ...base, ...extra }
-        return docks(LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }))).map(q => [q.id, q.cells, name])
+        const all = LayoutRules.check(doc, LayoutBuild.build(doc, { own: true }))
+        assert.deepEqual(docks(all), [], 'no reject')
+        return warned(all).map(q => [q.id, q.cells, name])
       }
     const floor = run({ floors: [{ y, x, n: 3, st: 'tile', lv: 0 }] }, 'floor')
     assert.deepEqual(floor, [[null, [[x, y]], 'floor']], z)
@@ -156,20 +160,23 @@ test('check(): a floor, a path tile on the dock refused; a trail, a flower, wall
   }
 })
 
-test('a document saved with a piece on the dock loads: clean, built, check() names the piece (args.with)', () => {
+test('a document saved with a piece on the dock loads: clean, built, check() warns, naming the piece (args.with)',
+  () => {
   const tree = (doc, [x, y]) => ({ ...doc, items: [...doc.items, { id: 'tree.dock', d: 'tree', x, y }] })
   // town('l') as Task 4 saved it holds nothing on the dock itself (desk.45 and its row's floor stop at x -6): a tree
   // is put there by hand, as on blank('m')
   const t4 = LayoutMigrate.up(json('town-l-task4.json')).doc
   const plain = LayoutSchema.clean(t4)
   assert.ok(plain.ok)
-  assert.deepEqual(docks(LayoutRules.check(plain.doc, LayoutBuild.build(plain.doc, { own: true }))), [])
+  assert.deepEqual(warned(LayoutRules.check(plain.doc, LayoutBuild.build(plain.doc, { own: true }))), [])
   for (const [name, saved, z] of [['blank(m)', LayoutDefault.blank('m'), 'm'], ['town-l-task4', t4, 'l']]) {
     const c = LayoutSchema.clean(tree(saved, DOCK[z]))
     assert.ok(c.ok, name + ' ' + JSON.stringify(c.errors))
     let B
     assert.doesNotThrow(() => (B = LayoutBuild.build(c.doc, { own: true })), name)
-    const q = docks(LayoutRules.check(c.doc, B))
+    const all = LayoutRules.check(c.doc, B),
+      q = warned(all)
+    assert.deepEqual(docks(all), [], name + ': no fit.dock')
     assert.equal(q.length, 1, name)
     assert.equal(q[0].id, 'tree.dock', name)
     assert.deepEqual(q[0].args.with, ['tree.dock'], name)

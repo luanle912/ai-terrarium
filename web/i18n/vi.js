@@ -1328,6 +1328,7 @@ export default {
 "rules.fit.behind":"Ngay sau chuồng chó, mái chuồng sẽ che mất thân cột, chỉ còn lộ phần đầu: đặt lệch sang một ô",
 "rules.warn.behind":"Cột đèn bị chuồng che, chỉ thấy đầu đèn: dời nó sang ô khác",
 "rules.warn.treeCells":"Có món đang nằm trên ô của cây thông Noel, giờ cây chiếm trọn các ô đó: dời nó sang ô khác",
+"rules.warn.dock":"Có món đang nằm trên bến thuyền, nơi mọi người lên đảo: dời nó ra khỏi ô này",
 "rules.warn.hiddenEdge":"Có tường cắt qua một món đang ẩn chờ mùa: dời tường, hoặc dời món đó khi nó hiện",
 "rules.warn.shownGround":"Món theo mùa này mất sàn khi nó đang ẩn: lát sàn lại, hoặc dời nó",
 "rules.warn.shownEdge":"Có tường được vẽ cắt qua món theo mùa này khi nó đang ẩn: dời tường, hoặc dời món",

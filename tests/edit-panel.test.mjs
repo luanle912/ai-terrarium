@@ -480,10 +480,12 @@ test('Restore previous: off while unknown, off with a note when none; the box sa
   assert.match(texts(one(EditUi.dialog(host), 'data-line', 'ask')).join(''), /\(saved \?\)/)
 })
 
-test('Restore previous: a previous island the rules now refuse (a pot on the dock) is taken; Done off, listed', () => {
+// GĐ5 final review M1: the dock is warn-not-reject for a saved document (warn.dock, as warn.behind): the island
+// before the last Done with a pot on the dock is taken, its pot marked, and Done stays on
+test('Restore previous: a previous island with a pot on the dock is taken; a warning, Done on', () => {
   const { BuildLand } = loadWeb('build-land')
   const host = hostOf()
-  // saved before GĐ5 moved the dock (Q2): loaded as it is, fit.dock names the piece (Review Focus 5)
+  // saved before GĐ5 moved the dock (Q2): loaded as it is, warn.dock names the piece (Review Focus 5)
   const b = LayoutDefault.blank('s'), [x, y] = BuildLand.LANDING.s
   const old = { ...b, items: [...b.items, { id: 'i900', d: 'pot', x, y }], nextId: 901 }
   host.buildDo({ type: 'prevLoaded', prev: { layout: old, savedAt: 1 } })
@@ -492,16 +494,11 @@ test('Restore previous: a previous island the rules now refuse (a pot on the doc
   assert.equal(host.edit.status, null, 'taken, not refused')
   assert.deepEqual({ ...host.edit.draft, nextId: 0 }, { ...old, nextId: 0 })
   const open = host.edit.issues.filter(q => q.cls === 'pending' || q.cls === 'reject')
-  assert.deepEqual(open.map(q => q.code), ['fit.dock'])
+  assert.deepEqual(open.map(q => q.code), [])
+  const warned = host.edit.issues.filter(q => q.code === 'warn.dock')
+  assert.deepEqual(warned.map(q => [q.cls, q.id, q.cells]), [['warn', 'i900', [[x, y]]]])
   const p = EditPanel.panel(host)
-  assert.equal(one(one(p, 'data-panel', 'head'), 'data-action', 'done').props.disabled, true)
-  // (R9: "1 to fix" in the foot opens the list in the middle)
-  click(one(one(p, 'data-panel', 'foot'), 'data-action', 'issues'))
-  const listed = nodes(one(EditPanel.panel(host), 'data-page', 'issues'),
-    q => typeof q.onClick === 'function' && q['data-action'] !== 'page-back')
-  assert.equal(listed.length, 1, 'listed, a button that selects the piece')
-  listed[0].props.onClick()
-  assert.deepEqual(host.edit.sel, ['i900'])
+  assert.equal(one(one(p, 'data-panel', 'head'), 'data-action', 'done').props.disabled, false)
 })
 
 test('Restore previous is at least 36 px on any touch screen ((any-pointer: coarse)) and fits in es and ja', () => {

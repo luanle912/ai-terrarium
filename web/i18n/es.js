@@ -1328,6 +1328,7 @@ export default {
 "rules.fit.behind":"Justo detrás de una caseta, el tejado taparía su poste y solo se vería la cabeza: ponlo una casilla al lado",
 "rules.warn.behind":"La caseta tapa el poste de la farola y solo se ve la cabeza: muévela a otra casilla",
 "rules.warn.treeCells":"Hay una pieza en las casillas del árbol de Navidad, que ahora las ocupa todas: muévela a otra casilla",
+"rules.warn.dock":"Hay algo sobre el muelle, donde la gente llega a la isla: muévelo de esta casilla",
 "rules.warn.hiddenEdge":"Una pared cruza un objeto oculto por temporada: mueve la pared, o el objeto cuando aparezca",
 "rules.warn.shownGround":"Este objeto de temporada perdió su suelo mientras estaba oculto: vuelve a poner el suelo o muévelo",
 "rules.warn.shownEdge":"Se dibujó una pared a través de este objeto de temporada mientras estaba oculto: mueve la pared o el objeto",

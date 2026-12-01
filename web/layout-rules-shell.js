@@ -458,8 +458,8 @@ function check(built, issue, out, doc = null) {
     for (const [id, at] of bare) out.push(issue('warn.hiddenBare', id, at));
   }
   // the boat dock: no floor, no path's tile on it (web/layout-rules-dock.js)
-  LayoutRulesDock.runs(built, L.shell.floors, out);
-  LayoutRulesDock.runs(built, sh.paths, out);
+  LayoutRulesDock.runs(built, L.shell.floors, out, true);
+  LayoutRulesDock.runs(built, sh.paths, out, true);
   for (const wl of L.shell.walls || []) offIsland(c, g, wl.e, wl.n, issue, out);
   LayoutRulesSeason.walls(built, L.shell.walls, issue, out);
   // each item's own; the bands pair by pair (the later one in the build's order at fault)

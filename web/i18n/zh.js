@@ -1328,6 +1328,7 @@ export default {
 "rules.fit.behind":"紧挨在狗屋后面，屋顶会挡住杆子，只露出顶部：请往旁边挪一格",
 "rules.warn.behind":"狗屋挡住了杆子，只露出顶部：请把它移到别的格子",
 "rules.warn.treeCells":"有物品放在圣诞树的格子上，圣诞树现在占满这些格子：请把它移到别的格子",
+"rules.warn.dock":"有东西放在码头上，那是人们上岛的地方：把它从这一格移开",
 "rules.warn.hiddenEdge":"一面墙穿过了一件按季节隐藏的物件：移动墙，或在物件出现时移动它",
 "rules.warn.shownGround":"这件季节物件在隐藏期间失去了地板：把地板铺回去，或移动它",
 "rules.warn.shownEdge":"这件季节物件隐藏期间有墙穿过它：移动墙或物件",

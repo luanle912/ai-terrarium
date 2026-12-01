@@ -102,6 +102,8 @@ const RULE_TEXT = {
   'warn.behind': () => tr('rules.warn.behind'),
   // a piece on the big tree's cells before its presents, saved before it took them (web/layout-rules-tree.js)
   'warn.treeCells': () => tr('rules.warn.treeCells'),
+  // a document saved before the dock was kept clear (web/layout-rules-dock.js)
+  'warn.dock': () => tr('rules.warn.dock'),
   // a piece of a season: a wall across its box while hidden, its floor or box broken while it was (layout-rules-season)
   'warn.hiddenEdge': () => tr('rules.warn.hiddenEdge'),
   'warn.shownGround': () => tr('rules.warn.shownGround'),

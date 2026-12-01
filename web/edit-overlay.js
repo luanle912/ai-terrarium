@@ -32,7 +32,7 @@
 //                  fishing chair, GĐ4b Q8, picked by EditPick): their cells, dashed (violet)
 //   the dock       the boat dock (built.landing, GĐ5 Q2), kept clear: its cell dashed, its name over it, only when it
 //                  helps (PO 01/12; in the cached key): the panel's inventory on the places (draw's places, the
-//                  page's EditPanelFrame.places), a ghost's cell within DOCK_NEAR (3) of it, a fit.dock listed
+//                  page's EditPanelFrame.places), a ghost's cell within DOCK_NEAR (3) of it, a dockIssue listed
 //   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
 //                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
@@ -99,6 +99,7 @@ const lin = c => ((c /= 255) <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.0
 const luminance = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const cursorInk = lum => (lum > 0.18 ? INK_DARK : INK_LIGHT);
 
+const dockIssue = q => q.code === 'fit.dock' || q.code === 'warn.dock'; // (warn: a document saved so)
 // One cell's diamond, its top corner the point (x, y) of the projection, z px up.
 function diamond(ctx, OX, OY, x, y, z) {
   const px = OX + (x - y) * TW,
@@ -444,7 +445,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   // the inventory on the places, a fit.dock listed, a ghost's cell near it (ghostOf keeps the ghost: once per cell)
   function dockOn(st) {
     const d = st.built.landing;
-    if (!d || pl || st.issues.some(q => q.code === 'fit.dock')) return !!d;
+    if (!d || pl || st.issues.some(dockIssue)) return !!d;
     const c = (v && ghostOf(st, v)?.cells) || NO_CELLS;
     for (let i = 0; i < c.length; i += 2) if (near(d, c[i], c[i + 1])) return true;
     return false;

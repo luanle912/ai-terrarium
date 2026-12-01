@@ -1328,6 +1328,7 @@ export default {
 "rules.fit.behind":"Right behind a kennel its post would be hidden by the roof, with only its head showing: place it one cell aside",
 "rules.warn.behind":"The kennel hides the lamp's post, only its head shows: move it to another cell",
 "rules.warn.treeCells":"A piece stands on the Christmas tree's cells, which the tree now takes whole: move it to another cell",
+"rules.warn.dock":"Something stands on the boat dock, where people come onto the island: move it off this cell",
 "rules.warn.hiddenEdge":"A wall crosses a piece hidden for its season: move the wall, or the piece when it shows",
 "rules.warn.shownGround":"This seasonal piece lost its floor while it was hidden: lay the floor back, or move it",
 "rules.warn.shownEdge":"A wall was drawn through this seasonal piece while it was hidden: move the wall, or the piece",

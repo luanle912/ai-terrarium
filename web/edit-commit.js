@@ -4,7 +4,7 @@
 //                     selAfter(result) the selection after it (sel kept unless given). A command pushes { draft, sel }
 //                     onto past (the last CAP kept), empties future, calls rebuild once, dirty true. One whose result
 //                     the rules reject (an issue of class reject that the draft before did not have, or a warning
-//                     an edit may not bring: HOLD, a hidden piece's box, GĐ5 final review) is not taken:
+//                     an edit may not bring: HOLD, a hidden piece's box, the dock, GĐ5 final review) is not taken:
 //                     draft, built and history stay, status says why; an OpError is status too. One that changes
 //                     nothing is no command. force: taken whatever the rules say (Restore previous: a document of the
 //                     user's, as a loaded one is; what the rules find is listed and keeps Done off). carry: a shell
@@ -20,10 +20,11 @@
 import { LayoutOps } from './layout-ops.js';
 import { BuildZones } from './build-zones.js';
 import { LayoutRulesSeason } from './layout-rules-season.js';
+import { LayoutRulesDock } from './layout-rules-dock.js';
 
 const CAP = 200;
 // the warnings of a document loaded so (warn-not-reject: Done and the server take it) that an edit may not bring
-const HOLD = LayoutRulesSeason.HOLD;
+const HOLD = new Set([...LayoutRulesSeason.HOLD, ...LayoutRulesDock.HOLD]);
 const barred = q => q.cls === 'reject' || HOLD.has(q.code);
 
 function firstReject(issues, group) {
