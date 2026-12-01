@@ -202,10 +202,12 @@ test('a hidden island has no row, an unavailable frame, and emits gone', () => {
   assert.deepEqual(events, [{ type: 'gone', id: ID }, { type: 'island', id: ID }]);
   assert.deepEqual(live.stats(), { islands: 1, online: 0, agents: 0 });
   assert.equal(live.has(ID), true);
-  // publishing to a hidden island is accepted and emits nothing
+  // publishing to a hidden island is accepted; it emits only island (for the owner's frame), never a row
   events.length = 0;
   assert.deepEqual(live.publish(ID, 'dev_1', pk([ag(1), ag(2)], 2), {}), { accepted: true });
-  assert.deepEqual(events, []);
+  assert.deepEqual(events, [{ type: 'island', id: ID }]);
+  assert.equal(frameOf(live).state, 'unavailable');
+  events.length = 0;
   // un-hiding emits row and island again
   live.setHidden(ID, false);
   assert.deepEqual(events, [{ type: 'row', id: ID }, { type: 'island', id: ID }]);
@@ -352,7 +354,9 @@ test('an island loaded at start is waking for 90 s, then offline', () => {
   clock.t += 1;
   live.tick();
   assert.equal(frameOf(live).state, 'offline');
-  assert.deepEqual(events, [{ type: 'island', id: ID }]); // the row (offline, 0 busy) did not change
+  // the row (offline, 0 busy) did not change; the hidden island's owner frame went from waking to offline too
+  assert.deepEqual(events, [{ type: 'island', id: ID }, { type: 'island', id: 'isl_h' }]);
+  assert.equal(JSON.parse(live.ownerFrame('isl_h')).state, 'offline');
   assert.equal(frameOf(live, 'isl_w').state, 'online');
   // an island added later is never waking
   live.addIsland({ id: 'isl_new', name: 'new-cove', rev: 0 });
@@ -410,4 +414,27 @@ test('an onChange listener that throws does not break live', () => {
   live.addIsland({ id: ID, name: 'quiet-bay', rev: 0 });
   assert.deepEqual(live.publish(ID, 'dev_1', pk([ag(1)]), {}), { accepted: true });
   assert.deepEqual(keys(live), [k(1)]);
+});
+
+test('ownerFrame is the real frame of a hidden island; frame() stays unavailable for everyone else', () => {
+  const { live, events } = mk();
+  live.publish(ID, 'dev_1', pk([ag(1)]), {});
+  const visible = live.frame(ID);
+  assert.ok(Object.is(live.ownerFrame(ID), visible)); // visible: one string for owner and others
+  events.length = 0;
+  live.setHidden(ID, true);
+  assert.equal(frameOf(live).state, 'unavailable');
+  assert.ok(Object.is(live.ownerFrame(ID), visible)); // hiding changes nothing for the owner
+  assert.deepEqual(events, [{ type: 'gone', id: ID }, { type: 'island', id: ID }]);
+  const hiddenPub = live.frame(ID);
+  live.publish(ID, 'dev_1', pk([ag(1), ag(2)], 2), {});
+  assert.ok(Object.is(live.frame(ID), hiddenPub)); // others' string object does not move
+  const own = JSON.parse(live.ownerFrame(ID));
+  assert.equal(own.state, 'online');
+  assert.deepEqual(own.agents.map((a) => a.key), [k(1), k(2)]);
+  live.setHidden(ID, false);
+  assert.ok(Object.is(live.frame(ID), live.ownerFrame(ID)));
+  assert.deepEqual(JSON.parse(live.ownerFrame('nope')), { id: 'nope', rev: 0, state: 'unavailable', agents: [] });
+  live.removeIsland(ID);
+  assert.equal(JSON.parse(live.ownerFrame(ID)).state, 'unavailable');
 });

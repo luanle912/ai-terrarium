@@ -169,8 +169,11 @@ function viewerRoutes(ctx) {
       if (!sid || (island !== null && (typeof island !== 'string' || !ISLAND_ID_RE.test(island)))) {
         return sendApiError(res, 400, 'invalid', 'need {sid, island: <id> | null}');
       }
-      // A hidden island answers as one that does not exist (spec C4).
-      if (island !== null && live.row(island) === null) return sendApiError(res, 404, 'not_found', 'no such island');
+      // A hidden island answers as one that does not exist (spec C4), except to its owner, who still opens it.
+      if (island !== null && live.row(island) === null &&
+          !(live.has(island) && ctx.db.getIslandByUser(s.user.id)?.id === island)) {
+        return sendApiError(res, 404, 'not_found', 'no such island');
+      }
       const r = streams.watch(sid, s.session.token_hash, island);
       if (r === 'ok') return send(res, 204, '', NO_STORE);
       if (r === 'not_yours') return sendApiError(res, 403, 'forbidden', 'not your stream');

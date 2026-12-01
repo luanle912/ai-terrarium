@@ -485,3 +485,61 @@ test('no frame contains the word viewers', () => {
     for (const c of r.chunks) assert.equal(/viewers/i.test(c), false);
   }
 });
+
+test('the owner keeps watching a hidden island; everyone else gets unavailable once and goes back to the list', () => {
+  const { streams, live, clock } = mk();
+  const o = fakeRes();
+  const ow = who({ islandId: 'i1' });
+  streams.open(o, ow, 'i1');
+  const b = fakeRes();
+  const c = fakeRes();
+  streams.open(b, who(), 'i1');
+  streams.open(c, who(), 'i1');
+  o.take();
+  b.chunks = [];
+  c.chunks = [];
+  live.setHidden('i1', true);
+  assert.deepEqual(o.take(), []); // nothing changed for the owner
+  assert.deepEqual(b.events().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.ok(Object.is(b.chunks[0], c.chunks[0])); // same string object to every non-owner
+  b.chunks = [];
+  live.setRev('i1', 5);
+  clock.advance(1000);
+  const oe = o.take();
+  assert.deepEqual(oe.map((e) => [e.name, e.data.state, e.data.rev]), [['island', 'offline', 5]]);
+  assert.deepEqual(b.names(), []); // b is off the island
+  // a new owner stream and the owner's view-only stream get the real frame; a stranger gets unavailable
+  const o2 = fakeRes();
+  streams.open(o2, { ...who(), userId: ow.userId, islandId: 'i1' }, 'i1');
+  assert.deepEqual(o2.events().filter((e) => e.name === 'island').map((e) => [e.data.state, e.data.rev]),
+    [['offline', 5]]);
+  const v = fakeRes();
+  streams.open(v, who({ own: 'i1', deviceId: 'dev9' }), null);
+  assert.deepEqual(v.events().map((e) => [e.name, e.data.state]), [['island', 'offline']]);
+  const d = fakeRes();
+  streams.open(d, who(), 'i1');
+  assert.deepEqual(d.events().filter((e) => e.name === 'island').map((e) => e.data.state), ['unavailable']);
+  d.take();
+  live.setRev('i1', 6);
+  clock.advance(1000);
+  assert.deepEqual(d.names(), []); // a stranger is never subscribed
+  // the island is removed: the owner gets unavailable and goes back to the list; the view-only stream stays
+  o.take();
+  v.take();
+  live.removeIsland('i1');
+  assert.deepEqual(o.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.deepEqual(v.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.equal(streams.stats().watched, 1); // only the view-only stream is still attached
+});
+
+test('the owner can switch to a hidden island with watch()', () => {
+  const { streams, live } = mk();
+  live.setHidden('i2', true);
+  const o = fakeRes();
+  const w = who({ islandId: 'i2' });
+  const r = streams.open(o, w, null);
+  o.take();
+  assert.equal(streams.watch(r.sid, w.tokenHash, 'i2'), 'ok');
+  assert.deepEqual(o.take().map((e) => [e.name, e.data.state]), [['island', 'offline']]);
+  assert.equal(streams.stats().watched, 1);
+});

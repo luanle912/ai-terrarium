@@ -12,12 +12,14 @@
 //   row(id) -> [id, name, online 0|1, busy] | null (hidden or unknown), rows() -> visible rows sorted by name
 //   frame(id) -> JSON string of the island frame {id, rev, state, agents[{key, parent, state, toolKind, zone}]},
 //     the same string object until the island changes; hidden or unknown -> state 'unavailable'
+//   ownerFrame(id) -> the frame the island's owner sees: as frame() but a hidden island keeps its real frame (the owner
+//     still opens it); the same object as frame() while visible; unknown -> 'unavailable'
 //   has(id) (known island, hidden included), isPrivate(id) -> bool (ingest replies with it),
 //   stats() -> {islands, online, agents} (visible only), tick()
 // Merge: agents of the online devices, first-connected device first, duplicate keys dropped, cut at MAX_AGENTS;
 // a parent left outside the merged set becomes null. Zones: each island maps at most MAX_ROOMS rooms to letters;
 // a new room takes the smallest free letter, else the letter of the unused room seen longest ago, else null.
-// Events fire only when the row or frame string really changed. No timers here: the server calls tick().
+// Events fire only when the row or a frame string (frame or ownerFrame) really changed. No timers here: the server calls tick().
 
 const { viewerState, MAX_AGENTS } = require('./packet.js');
 
@@ -30,7 +32,7 @@ const unavailable = (id) => JSON.stringify({ id, rev: 0, state: 'unavailable', a
 
 function createLive({ now = Date.now, onChange = () => {} } = {}) {
   // id -> {id, name, hidden, private, rev, loadedAt, devices: Map(deviceId -> dev), rooms: Map(room -> {letter, seen}),
-  //        view: {online, busy, count}, rowStr, frameStr}
+  //        view: {online, busy, count}, rowStr, frameStr, ownStr}
   const islands = new Map();
   const deviceIsland = new Map(); // deviceId -> island id
   const emit = (e) => {
@@ -98,8 +100,8 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     }));
   }
 
+  // The state as the owner sees it (hidden does not count; frame() replaces a hidden island's whole frame).
   function stateOf(isl, online) {
-    if (isl.hidden) return 'unavailable';
     if (isl.private) return 'private';
     if (online) return 'online';
     if (isl.loadedAt !== null && isl.devices.size === 0 && now() - isl.loadedAt <= OFFLINE_MS) return 'waking';
@@ -116,21 +118,23 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     const state = stateOf(isl, online);
     if (state !== 'waking') isl.loadedAt = null; // waking never comes back once over
     const rowStr = isl.hidden ? null : JSON.stringify([isl.id, isl.name, online ? 1 : 0, busy]);
-    const frameStr = isl.hidden
-      ? unavailable(isl.id)
-      : JSON.stringify({ id: isl.id, rev: isl.rev, state, agents: state === 'online' ? agents : [] });
+    const ownStr = JSON.stringify({ id: isl.id, rev: isl.rev, state, agents: state === 'online' ? agents : [] });
+    const ownChanged = ownStr !== isl.ownStr;
+    if (ownChanged) isl.ownStr = ownStr; // otherwise keep the cached string object
+    const frameStr = isl.hidden ? unavailable(isl.id) : isl.ownStr;
     const rowChanged = rowStr !== isl.rowStr;
     const frameChanged = frameStr !== isl.frameStr;
     isl.rowStr = rowStr;
-    if (frameChanged) isl.frameStr = frameStr; // otherwise keep the cached string object
+    if (frameChanged) isl.frameStr = frameStr; // visible: the very object ownerFrame() returns
     if (rowChanged) emit({ type: rowStr === null ? 'gone' : 'row', id: isl.id });
-    if (frameChanged) emit({ type: 'island', id: isl.id });
+    if (frameChanged || ownChanged) emit({ type: 'island', id: isl.id });
   }
 
   function create({ id, name, hidden = false, private: priv = false, rev = 0 }, loadedAt) {
     const isl = {
       id, name, hidden: !!hidden, private: !!priv, rev: Number.isSafeInteger(rev) ? rev : 0, loadedAt,
       devices: new Map(), rooms: new Map(), view: { online: false, busy: 0, count: 0 }, rowStr: null, frameStr: null,
+      ownStr: null,
     };
     islands.set(id, isl);
     return isl;
@@ -230,6 +234,10 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     frame(id) {
       const isl = islands.get(id);
       return isl ? isl.frameStr : unavailable(id);
+    },
+    ownerFrame(id) {
+      const isl = islands.get(id);
+      return isl ? isl.ownStr : unavailable(id);
     },
     has(id) { return islands.has(id); },
     isPrivate(id) { return islands.get(id)?.private === true; },

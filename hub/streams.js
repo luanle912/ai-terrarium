@@ -11,6 +11,8 @@
 //     A normal stream gets `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}, then `world` {islands} on
 //     the list, or the `island` frame of `watch`. Watching a hidden island sends its 'unavailable' frame and leaves the
 //     stream on the list; an unknown one does the same (open never fails for it).
+//     Owner path: a stream whose who.islandId (normal) or who.own (view-only) is the island gets live.ownerFrame, so
+//     the owner of a hidden island keeps watching its real frame; everyone else gets live.frame ('unavailable').
 //   watch(sid, tokenHash, islandId | null) -> 'ok' | 'not_yours' (another session's sid, or a view-only stream)
 //     | 'not_found' (unknown sid, or live.has(islandId) false). null goes back to the list and sends `world`.
 //   onLive(event)     wire to live's onChange ({type: 'row'|'gone'|'island', id})
@@ -23,8 +25,8 @@
 // state at send time (a row -> up, hidden or removed -> rm). `island` frames go at most once per ISLAND_EVERY_MS per
 // island: the first at once, later ones folded into one trailing send of the newest frame. Every frame is built once
 // and the same string is written to every stream that gets it; `world` is rebuilt lazily after a change.
-// A 'gone' island sends its 'unavailable' frame to its watchers and puts them back on the list (view-only streams stay
-// attached to their island). Rights: every ping calls check(who) per stream (false or a throw closes it); a stream
+// A 'gone' island sends its 'unavailable' frame to its non-owner watchers and puts them back on the list; a removed
+// island does that to every watcher (view-only streams stay attached to their island). Rights: every ping calls check(who) per stream (false or a throw closes it); a stream
 // with more than MAX_BUFFERED bytes unsent is closed at its next write. No frame carries a viewer count.
 // Timers only through the injected setInterval / clearInterval (a one-shot clears itself), so tests drive a fake clock.
 
@@ -55,7 +57,8 @@ function createStreams({
   const perDevice = new Map();
   const changed = new Set(); // row ids changed in this patch window
   const lastSent = new Map(); // islandId -> ms of the last island send (valve)
-  const lastData = new Map(); // islandId -> frame data every watcher currently holds (skip an unchanged send)
+  const lastData = new Map(); // islandId -> frame data every non-owner watcher holds (skip an unchanged send)
+  const lastOwn = new Map(); // islandId -> frame data every owner watcher holds
   const pending = new Map(); // islandId -> one-shot timer of the trailing send
   let worldText = null;
   let closed = false;
@@ -73,6 +76,7 @@ function createStreams({
     }, ms);
     return t;
   };
+  const ownerOf = (s, id) => (s.viewOnly ? s.who.own === id : s.who.islandId != null && s.who.islandId === id);
   const worldFrame = () => (worldText ??= frame('world', JSON.stringify({ islands: live.rows() })));
 
   function write(s, text) {
@@ -100,6 +104,7 @@ function createStreams({
     if (set.size === 0) {
       watchers.delete(id);
       lastData.delete(id);
+      lastOwn.delete(id);
       lastSent.delete(id);
       const t = pending.get(id);
       if (t !== undefined) clearIv(t);
@@ -110,13 +115,15 @@ function createStreams({
   // Subscribes s to id and sends it the current frame, alone.
   function attach(s, id) {
     if (!streams.has(s.sid)) return false; // closed meanwhile: never left in watchers
-    const data = live.frame(id);
-    if (!s.viewOnly && live.row(id) === null) return write(s, frame('island', data)); // hidden: stays on the list
+    const owner = ownerOf(s, id) && live.has(id);
+    const data = owner ? live.ownerFrame(id) : live.frame(id);
+    if (!s.viewOnly && !owner && live.row(id) === null) return write(s, frame('island', data)); // stays on the list
     s.watching = id;
     let set = watchers.get(id);
     if (!set) watchers.set(id, (set = new Set()));
     set.add(s);
-    if (lastData.get(id) !== data) lastData.delete(id); // watchers disagree: the next send must go out
+    const last = owner ? lastOwn : lastData;
+    if (last.get(id) !== data) last.delete(id); // watchers disagree: the next send must go out
     write(s, frame('island', data));
   }
 
@@ -138,11 +145,20 @@ function createStreams({
     const set = watchers.get(id);
     if (!set) return;
     const data = live.frame(id);
-    if (lastData.get(id) === data) return;
-    lastData.set(id, data);
+    const own = live.ownerFrame(id);
+    const sendPub = lastData.get(id) !== data;
+    const sendOwn = lastOwn.get(id) !== own;
+    if (!sendPub && !sendOwn) return;
     lastSent.set(id, now());
-    const text = frame('island', data);
-    for (const s of [...set]) write(s, text);
+    // One string per audience; while the island is visible both are the same object.
+    const text = sendPub ? frame('island', data) : null;
+    const ownText = !sendOwn ? null : own === data && text !== null ? text : frame('island', own);
+    if (sendPub) lastData.set(id, data);
+    if (sendOwn) lastOwn.set(id, own);
+    for (const s of [...set]) {
+      const t = ownerOf(s, id) ? ownText : text;
+      if (t !== null) write(s, t);
+    }
   }
 
   function queueIsland(id) {
@@ -161,14 +177,17 @@ function createStreams({
   function gone(id) {
     const set = watchers.get(id);
     if (!set) return;
+    const known = live.has(id); // hidden (the owner keeps watching) or removed (nobody does)
     const data = live.frame(id);
     const text = frame('island', data);
     for (const s of [...set]) {
+      if (known && ownerOf(s, id)) continue; // an 'island' event follows with any change of the owner frame
       if (!s.viewOnly) unwatch(s);
       write(s, text);
     }
     if (watchers.has(id)) {
       lastData.set(id, data);
+      if (!known) lastOwn.set(id, data);
       lastSent.set(id, now());
     }
   }
