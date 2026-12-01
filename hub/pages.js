@@ -159,7 +159,7 @@ function devicePage(lang, { csrf, error, device, done, limit } = {}) {
   if (done) {
     return layout(lang, t(lang, 'device.deniedTitle'), `<section class="card hero">${ICON.cross()}` +
       `<h1>${T('device.deniedTitle')}</h1><p class="muted">${T('device.denied')}</p>` +
-      `<a class="btn ghost wide" href="/">${T('device.toWorld')}</a></section>`);
+      `<a class="btn ghost wide" href="/me">${T('device.toMe')}</a></section>`);
   }
   if (limit) {
     return layout(lang, t(lang, 'device.limitTitle'), `<section class="card hero">${ICON.lock()}` +

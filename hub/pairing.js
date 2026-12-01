@@ -171,16 +171,21 @@ function routes(ctx) {
       const denied = () => sendJson(res, 403, { error: 'access_denied' });
       if (row.denied) { db.deleteDeviceCode(hash); countries.delete(hash); return denied(); }
       if (row.approved_user_id == null) return sendJson(res, 428, { error: 'authorization_pending' });
-      // Claim the row first: of two concurrent polls only one deletes it and gets the token.
-      if (!db.deleteDeviceCode(hash)) return gone();
-      countries.delete(hash);
       const user = db.getUserById(row.approved_user_id);
       const island = user && db.getIslandByUser(user.id);
-      if (!user || !island || ctx.members.blocked(user.google_sub)) return denied();
+      if (!user || !island || ctx.members.blocked(user.google_sub)) {
+        db.deleteDeviceCode(hash);
+        countries.delete(hash);
+        return denied();
+      }
+      // Opened before the code is spent: an unreadable secret (a wrong HUB_SECRET_KEY) is a 500 the machine can retry.
       let accountSecret;
       try {
         accountSecret = open(config.secretKey, Buffer.from(user.account_secret_enc).toString('utf8'), 'acct:' + user.google_sub);
       } catch { throw new HttpError(500, 'account secret unreadable'); }
+      // Claim the row: of two concurrent polls only one deletes it and gets the token.
+      if (!db.deleteDeviceCode(hash)) return gone();
+      countries.delete(hash);
       const token = 'trd_' + crypto.randomBytes(32).toString('base64url');
       const viewToken = 'trv_' + crypto.randomBytes(32).toString('base64url');
       const id = crypto.randomBytes(8).toString('hex');
@@ -269,9 +274,10 @@ function routes(ctx) {
       return html(res, 400, page({ error: locked(key, now) ? 'locked' : 'wrongCode' }));
     }
     if (action === 'deny') {
+      const own = db.getIslandByUser(s.user.id);
       db.tx(() => {
         db.denyDeviceCode(row.code_hash);
-        audit('device_denied', s.user.id, null, req, row.os);
+        audit('device_denied', s.user.id, own ? 'island:' + own.id : null, req, row.os);
       });
       return html(res, 200, page({ done: 'denied' }));
     }
@@ -293,10 +299,8 @@ function routes(ctx) {
       audit('device_approved', s.user.id, 'island:' + has.island.id, req, row.os);
       return true;
     });
-    if (!ok) {
-      recordWrong(key, now);
-      return html(res, 400, page({ error: 'wrongCode' }));
-    }
+    // Lost the race (approved or denied a moment ago, maybe in another tab): no longer valid, but not a wrong guess.
+    if (!ok) return html(res, 400, page({ error: 'wrongCode' }));
     ctx.notify(s.user.id, 'device_added', { name: device.name });
     html(res, 200, page({ done: 'approved', device }));
   }
