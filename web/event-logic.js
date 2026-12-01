@@ -58,14 +58,14 @@ function adopt({ server, local, localAt = 0, wallpaper = false }) {
 }
 
 // The big tree stands indoors, in the middle of the crossing of the office's two corridors: its foot at TREE_AT (in
-// tiles), on the two cells TREE_CELLS, which nobody may walk over while it stands there (block). The corridor
-// between the desk zones is three tiles wide so people pass on either side. Outdoors the island's own trees turn
-// into plain firs.
+// tiles), its item's anchor at TREE_ANCHOR. It blocks nobody's way (PO 01/12/2026): people walk through and behind
+// it, though nobody stops on its trunk (BuildEvent.trunkOff). Outdoors the island's own trees turn into plain firs.
 const TREE_AT = [9.5, 7],
-  TREE_CELLS = ['9,6', '9,7'];
+  TREE_ANCHOR = Object.freeze([9, 6]);
 // A big tree's foot, where its art stands, at its item `it` ({ x, y, f }): the middle of its trunk's column, [0.5, 1]
 // from its anchor (x and y swapped flipped); treeTrunk(it) that column's cells, as keys. Its mask takes its whole 2 x 2
-// since PO 01/12/2026, its art stays where it was (web/office-draw-xmas.js), the runner off the trunk only.
+// since PO 01/12/2026, its art stays where it was (web/office-draw-xmas.js), the runner off the trunk only, and
+// nobody stands on the trunk (people only walk through it).
 const TREE_FOOT = [0.5, 1];
 function treeFoot(it) {
   const [fx, fy] = it.f ? [TREE_FOOT[1], TREE_FOOT[0]] : TREE_FOOT;
@@ -77,10 +77,6 @@ function treeTrunk(it) {
   for (let y = Math.ceil(fy - 1); y <= Math.floor(fy); y++)
     for (let x = Math.ceil(fx - 1); x <= Math.floor(fx); x++) out.push(x + ',' + y);
   return out;
-}
-// Takes the tree's cells out of (on) or puts them back into (off) the set of cells people may not walk over.
-function block(set, on) {
-  for (const k of TREE_CELLS) on ? set.add(k) : set.delete(k);
 }
 // While the event is on the season is winter, whatever the date or the season chosen in Settings: snow on the lawn,
 // frozen lakes, snowmen.
@@ -143,10 +139,9 @@ export const EventLogic = {
   saveChoice,
   adopt,
   TREE_AT,
-  TREE_CELLS,
+  TREE_ANCHOR,
   treeFoot,
   treeTrunk,
-  block,
   season,
   weather,
   lightString,

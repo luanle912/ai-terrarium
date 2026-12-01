@@ -105,21 +105,21 @@ function fakeHost() {
 test('paused + look change → critter world level/extras follow in the same call', () => {
   const h = fakeHost()
   assert.ok(h.critters.some(c => c.kind === 'santa') && h.critters.some(c => c.kind === 'reindeer'))
-  assert.ok(BLOCK.has('9,6'), 'the big tree blocks its cells while the event is on')
+  assert.ok(!BLOCK.has('9,6'), 'the big tree blocks nobody while the event is on (PO 01/12/2026)')
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
   assert.equal(h.critterWorld.look, NONE)
   assert.deepEqual(h.critters, [], 'no reindeer, elves or Santa left')
   assert.equal(h.critterWorld.placed + h.critterWorld.landed, 0, 'no pile of presents left')
-  assert.equal(BLOCK.has('9,6'), false, 'the tree cells are walkable again')
+  assert.equal(BLOCK.has('9,6'), false, 'the tree cells walkable as before')
   assert.ok(h.meltUntil > Date.now(), 'the event snow starts melting')
   // and back on, still paused
   h.moment = momentOf('on')
   h.look = XMAS
   ClaudeOffice.prototype.onLook.call(h, NONE, XMAS)
   assert.ok(h.critters.some(c => c.kind === 'santa'))
-  assert.ok(BLOCK.has('9,6'))
+  assert.ok(!BLOCK.has('9,6'))
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE) // leave BLOCK as the other tests expect
@@ -151,16 +151,23 @@ test('onLook: someone whose path runs through cells the event now blocks finds a
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
-  const walker = { id: 'w', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 6.5 }
-  walker.path = [[8.5, 6.5], [9.5, 6.5], [10.5, 6.5]]
+  // over the cathedral's ground (EventLandmark.WALK_OFF): blocked while the event is on
+  const { EventLandmark } = loadWeb('event-landmark'),
+    [cx, cy] = [...EventLandmark.WALK_OFF][0].split(',').map(Number)
+  const walker = { id: 'w', status: 'working', leaving: false, goalKey: 'seat', x: cx - 0.5, y: cy + 0.5 }
+  walker.path = [[cx - 0.5, cy + 0.5], [cx + 0.5, cy + 0.5], [cx + 1.5, cy + 0.5]]
   const clear = { id: 'c', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 5.5 }
   clear.path = [[8.5, 5.5], [9.5, 5.5]]
-  h.agents = [walker, clear]
+  // through the big tree's trunk: it blocks nobody (PO 01/12/2026), the way is kept
+  const tree = { id: 't', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 6.5 }
+  tree.path = [[8.5, 6.5], [9.5, 6.5], [10.5, 6.5]]
+  h.agents = [walker, clear, tree]
   h.moment = momentOf('on')
   h.look = XMAS
   ClaudeOffice.prototype.onLook.call(h, NONE, XMAS)
   assert.equal(walker.goalKey, null)
   assert.equal(clear.goalKey, 'seat')
+  assert.equal(tree.goalKey, 'seat')
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)

@@ -13,7 +13,6 @@ const S = loadWeb('office-scene')
 const { EventCritters: E } = loadWeb('event-critters')
 const { DogLogic } = loadWeb('dog-logic')
 const { DogSprites } = loadWeb('dog-sprites')
-const { EventLogic } = loadWeb('event-logic')
 const A = loadWeb('island-art-cathedral')
 const Y = loadWeb('island-art-cathedral-yard')
 const { SeasonIsland } = loadWeb('season-island')
@@ -470,7 +469,6 @@ test('the page reserves the lawn when the moment\'s event comes or goes, and sen
     assert.deepEqual(snapshot(), was, 'the lawn is back when the event ends')
   } finally {
     L.reserve(S.EVENT_LAND, false)
-    EventLogic.block(S.BLOCK, false)
   }
   // the world view's islands work the event out with the same method, each with its own dogs
   assert.match(readWeb('island-scene'), /SCENE_METHODS = \[[^\]]*'eventNow'/)

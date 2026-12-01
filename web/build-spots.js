@@ -164,7 +164,7 @@ function clear(sp, it, hosts) {
   return { ...sp, tile: [tx, ty], pt: [tx + 0.5, ty + 0.5] };
 }
 
-// parts: { blocks, island, eventIdle, stand } of this build. What the build itself lays out gives its spots once,
+// parts: { blocks, island, eventIdle, stand, off } of this build. What the build itself lays out gives its spots once,
 // whatever the items say: the smoking corner's and the restroom's are their logic's (BuildSpots.blocks: the first
 // block of its kind, or the land's place standing in), each lake's its bathing spots (ISLAND.lakes, keyed by its
 // item), the event's EventIdle's. Every other item gives its definition's spots; an extra block or an event's piece
@@ -173,9 +173,10 @@ function clear(sp, it, hosts) {
 // no item, the land's place standing in, after the items, then a lake with no item), then the late spots (the
 // arcades', the sofas': catalog-item.js late, GĐ5 Task 6, once LayoutDefault.FREE_SPOTS) by their late number, each in
 // document order, only those on a cell stand(x, y) lets a person stand on (none dropped without stand), the event's
-// last. (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people hold a spot by its key,
+// last; none on a cell of `off` (keys, null for none: the big tree's trunk, walked through only, PO 01/12/2026).
+// (Phase 1 kept today's order by a table, RANK; GĐ2 Task 5 let it go once: people hold a spot by its key,
 // a.spotKey, so the numbers moving moves nobody.) A spot's key: its item's id, '#' and its number in the definition.
-function spots(items, { blocks: B, island, eventIdle, stand = null }) {
+function spots(items, { blocks: B, island, eventIdle, stand = null, off = null }) {
   const num = numbers(items),
     all = [],
     late = [],
@@ -225,7 +226,8 @@ function spots(items, { blocks: B, island, eventIdle, stand = null }) {
   late.sort((a, b) => a.late - b.late || a.at - b.at);
   for (const l of late) if (!stand || stand(l.s.tile[0], l.s.tile[1])) all.push({ key: l.key, s: l.s });
   keyed('event', eventIdle.spots);
-  return { spots: all.map(({ key, s }) => ({ key, ...s })), idle: all.map(e => e.s) };
+  const kept = off ? all.filter(({ s }) => !off.has(s.tile[0] + ',' + s.tile[1])) : all;
+  return { spots: kept.map(({ key, s }) => ({ key, ...s })), idle: kept.map(e => e.s) };
 }
 
 // PropUse's table: the first 16 desks by their order, then each device's props in document order, then the desks past

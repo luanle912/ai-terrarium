@@ -25,13 +25,15 @@ const eventNow = (h, event) => {
   h.moment = { event }
   return ClaudeOffice.prototype.eventNow.call(h)
 }
+// (the big tree's trunk: walked through either way since PO 01/12/2026, the cathedral's ground alone reserved)
+const TRUNK = EventLogic.treeTrunk({ x: EventLogic.TREE_ANCHOR[0], y: EventLogic.TREE_ANCHOR[1] })
 const isReserved = () =>
-  EventLogic.TREE_CELLS.every(k => S.BLOCK.has(k)) &&
+  TRUNK.every(k => !S.BLOCK.has(k)) &&
   [...EventLandmark.WALK_OFF].every(k => !S.LAWN_WALK.has(k)) &&
   [...EventLandmark.ROAM_OFF].every(k => !S.DOG_ROAM.has(k) && !S.DOG_ROAM_WINTER.has(k)) &&
   S.DOG_PLACES.roamList.every(c => !EventLandmark.ROAM_OFF.has(key(...c)))
 const isFree = () =>
-  EventLogic.TREE_CELLS.every(k => !S.BLOCK.has(k)) &&
+  TRUNK.every(k => !S.BLOCK.has(k)) &&
   [...EventLandmark.WALK_OFF].some(k => S.LAWN_WALK.has(k)) &&
   [...EventLandmark.ROAM_OFF].some(k => S.DOG_ROAM.has(k))
 
@@ -46,7 +48,7 @@ test('event on, a shuffled layout adopted, still reserved; event off, given back
   eventNow(h, XMAS)
   assert.notEqual(S.currentScene(), before, 'a new build is adopted')
   assert.ok(isReserved(), 'on')
-  assert.ok(!EventLogic.TREE_CELLS.some(k => block.has(k)) && EventLandmark.WALK_OFF.has([...walk].find(k => EventLandmark.WALK_OFF.has(k))),
+  assert.ok(!TRUNK.some(k => block.has(k)) && EventLandmark.WALK_OFF.has([...walk].find(k => EventLandmark.WALK_OFF.has(k))),
     'the old scene\'s sets are untouched')
   // another layout while the event is on: desks moved and added, the way in a tile down, a tree on the east lawn
   const shuffled = structuredClone(SceneLayout.doc())

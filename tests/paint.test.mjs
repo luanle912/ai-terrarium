@@ -196,7 +196,7 @@ test('the pantry\'s plain checker is the tiles it always was; the red one is red
 
 test('the runner keeps off the big tree\'s cells', () => {
   const { RUNNER } = loadWeb('office-draw-festive')
-  for (const k of EventLogic.TREE_CELLS) {
+  for (const k of EventLogic.treeTrunk({ x: EventLogic.TREE_ANCHOR[0], y: EventLogic.TREE_ANCHOR[1] })) {
     const [cx, cy] = k.split(',').map(Number)
     for (const [x0, y0, x1, y1] of RUNNER)
       assert.ok(x1 <= cx || x0 >= cx + 1 || y1 <= cy || y0 >= cy + 1, `${[x0, y0, x1, y1]} under ${k}`)

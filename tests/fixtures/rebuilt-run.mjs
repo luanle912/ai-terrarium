@@ -111,8 +111,8 @@ const CASES = {
     adopt(o, doc => doc.items.push({ id: 'pot.t', d: 'pot', x: c[0], y: c[1] }))
     return { who: a.id, cell: c }
   },
-  // standers while the event comes and goes (its build, with the big tree's cells taken, adopted without
-  // layoutAdopted); one put on a cell the tree takes. The document is the user's own (GĐ2 Task 7: the game places no
+  // standers while the event comes and goes (its build, nobody's place on the big tree's trunk, adopted without
+  // layoutAdopted); one put on a cell of its trunk. The document is the user's own (GĐ2 Task 7: the game places no
   // event piece in it), so it holds the big tree itself, hidden while the event is off.
   xmas(o) {
     const { LayoutDefault } = loadWeb('layout-default')
@@ -122,12 +122,13 @@ const CASES = {
     })
     for (const a of o.agents) busy(a)
     const { EventLogic } = loadWeb('event-logic'), stand = S().currentScene().stand
-    const T = stand.map(p => p.tile.join(',')).find(k => EventLogic.TREE_CELLS.includes(k)), a = owners(o)[0]
+    const TRUNK = EventLogic.treeTrunk({ x: EventLogic.TREE_ANCHOR[0], y: EventLogic.TREE_ANCHOR[1] })
+    const T = stand.map(p => p.tile.join(',')).find(k => TRUNK.includes(k)), a = owners(o)[0]
     const [x, y] = T.split(',').map(Number)
     Object.assign(a, { standAt: T, x: x + 0.5, y: y + 0.5, path: [], moving: false, goalKey: 'stand:' + T,
       status: 'working' })
     const snap = name => {
-      const L = S(), tree = new Set(EventLogic.TREE_CELLS)
+      const L = S(), tree = new Set(TRUNK)
       out[name] = { event: !!o.eventNow(), places: L.currentScene().stand.length,
         who: o.agents.filter(b => !b.leaving).map(b => {
           const cell = Math.floor(b.x) + ',' + Math.floor(b.y)

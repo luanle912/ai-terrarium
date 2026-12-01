@@ -178,8 +178,10 @@ test('the grid: one byte of flags a cell over the island\'s box', () => {
 // ---- the event is an input of the build (spec 5.3; Review Focus 3) ----
 const XMAS = { events: ['christmas'] }
 const offList = list => list.every(c => !EventLandmark.ROAM_OFF.has(key(...c)))
+// (the big tree reserves no cell since PO 01/12/2026: people walk through it, its trunk too)
+const TRUNK = ['9,6', '9,7']
 function reserved(L, what) {
-  for (const k of EventLogic.TREE_CELLS) assert.ok(L.BLOCK.has(k), `${what}: the big tree's cell ${k} is blocked`)
+  for (const k of TRUNK) assert.ok(!L.BLOCK.has(k), `${what}: the big tree's cell ${k} is walked`)
   for (const k of EventLandmark.WALK_OFF) assert.ok(!L.LAWN_WALK.has(k), `${what}: ${k} is off the lawn`)
   for (const k of EventLandmark.ROAM_OFF) {
     assert.ok(!L.DOG_ROAM.has(k), `${what}: ${k} is off the dogs' lawn`)
@@ -188,19 +190,17 @@ function reserved(L, what) {
   assert.ok(offList(L.DOG_PLACES.roamList) && offList(L.DOG_PLACES_WINTER.roamList), what + ': the lists too')
 }
 function released(L, what) {
-  for (const k of EventLogic.TREE_CELLS) assert.ok(!L.BLOCK.has(k), `${what}: ${k} is free`)
+  for (const k of TRUNK) assert.ok(!L.BLOCK.has(k), `${what}: ${k} is free`)
   assert.ok([...EventLandmark.WALK_OFF].some(k => L.LAWN_WALK.has(k)), what + ': the site is lawn again')
   assert.ok([...EventLandmark.ROAM_OFF].some(k => L.DOG_ROAM.has(k)), what + ': and the dogs\' again')
 }
 
 test('with the event on, the build is today\'s scene with the event\'s cells taken in place, in the same order', () => {
   const today = buildLegacy()
-  EventLogic.block(today.BLOCK, true)
   EventLandmark.reserve(today.EVENT_LAND, true)
   const L = LayoutBuild.build(D, XMAS).legacy
   for (const k of DATA) assert.deepStrictEqual(snapshotValue(L[k]), snapshotValue(today[k]), k)
   reserved(L, 'default')
-  assert.deepEqual([...L.BLOCK].slice(-2), EventLogic.TREE_CELLS, 'the tree\'s cells last, as block() adds them')
 })
 
 test('with the event on, the sets stay one: the landmark\'s lawn is the scene\'s', () => {

@@ -438,8 +438,8 @@ mixin(
 );
 
 // The catalogue's painter (web/item-paint.js): the big tree as xmasTree draws it (its still sprite, then its lights),
-// with inst.gifts presents (else the look's), its anchor cell (TREE_CELLS[0]) moved to the origin.
-const TREE_ANCHOR = EventLogic.TREE_CELLS[0].split(',').map(Number);
+// with inst.gifts presents (else the look's), its anchor cell (EventLogic.TREE_ANCHOR) moved to the origin.
+const TREE_ANCHOR = EventLogic.TREE_ANCHOR;
 ItemPaint.register('event.big-tree', (K, inst, t, st) =>
   K.scene(TREE_ANCHOR[0], TREE_ANCHOR[1], 0, () => K.host.xmasTree(K.G, inst.gifts ?? st.look.build('gifts'), DX, DY)),
 );

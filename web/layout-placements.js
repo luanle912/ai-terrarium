@@ -113,8 +113,7 @@ function of(F, { events = false } = {}) {
   BLOCKERS.forEach(([x, y, why]) => put('blocker', x, y, 'BLOCK', { why }));
 
   if (events) {
-    const tree = EventLogic.TREE_CELLS.map(k => k.split(',').map(Number));
-    put('event.big-tree', ...tree[0], 'EventLogic.TREE_CELLS', { event: 'christmas' });
+    put('event.big-tree', ...EventLogic.TREE_ANCHOR, 'EventLogic.TREE_ANCHOR', { event: 'christmas' });
     put('block.church', EventLandmark.SITE.x, EventLandmark.SITE.y, 'EventLandmark.SITE', { event: 'christmas' });
   }
   return out;

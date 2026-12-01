@@ -14,7 +14,6 @@ const SkyLogic = loadSkyLogic()
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutDefault } = loadWeb('layout-default')
 const { SceneLayout } = loadWeb('scene-layout')
-const { EventLogic } = loadWeb('event-logic')
 const { EventLandmark } = loadWeb('event-landmark')
 const { Catalog } = loadWeb('catalog')
 
@@ -35,6 +34,8 @@ const sets = L =>
   )
 const userDoc = (events = []) => structuredClone(LayoutDefault.make({ events }))
 // a route across the tree's cells (corridor crossing) and one across the cathedral's foot (back lawn)
+// the default's big tree's trunk (EventLogic.treeTrunk at TREE_ANCHOR): walked through since PO 01/12/2026
+const TRUNK = ['9,6', '9,7']
 const TREE_WAY = [[8, 6], [11, 6]],
   SITE_WAY = [[18, -9], [23, -9]]
 
@@ -54,12 +55,12 @@ test('layout null, Christmas on: as today, the big tree and the cathedral stand 
   const L = built.legacy
   assert.deepEqual(built.items.filter(isEvent).map(p => p.def.id).sort(), ['block.church', 'event.big-tree'])
   assert.deepEqual(built.hidden, [])
-  for (const k of EventLogic.TREE_CELLS) assert.ok(L.BLOCK.has(k), k)
+  for (const k of TRUNK) assert.ok(!L.BLOCK.has(k), k + ': the tree blocks nobody')
   for (const k of EventLandmark.WALK_OFF) assert.ok(!L.LAWN_WALK.has(k), k)
   for (const k of EventLandmark.ROAM_OFF) assert.ok(!L.DOG_ROAM.has(k), k)
   assert.ok(L.EVENT_IDLE.spots.some(s => s.act === 'gift'), 'the spot by the tree')
   assert.ok(SceneLayout.stands(built, 'event.big-tree') && SceneLayout.stands(built, 'block.church'))
-  assert.deepEqual([...SceneLayout.eventCells(built)].sort(), [...EventLogic.TREE_CELLS, ...SITE_CELLS].sort())
+  assert.deepEqual([...SceneLayout.eventCells(built)].sort(), [...SITE_CELLS].sort())
   // the very build the default always had
   assert.deepEqual(sets(L), sets(LayoutBuild.build(LayoutDefault.make(), { events: XMAS }).legacy))
   SceneLayout.sceneFor(L, [])
@@ -71,7 +72,7 @@ test("a user's own layout with no event item, Christmas on: no big tree, no cath
   assert.deepEqual(on.items.filter(isEvent), [])
   assert.deepEqual(on.hidden, [])
   assert.deepEqual(sets(on.legacy), sets(off.legacy), 'the same cells walked, blocked and roamed')
-  for (const k of EventLogic.TREE_CELLS) assert.ok(!on.legacy.BLOCK.has(k), k)
+  for (const k of TRUNK) assert.ok(!on.legacy.BLOCK.has(k), k)
   for (const k of EventLandmark.WALK_OFF) assert.ok(on.legacy.LAWN_WALK.has(k), k)
   assert.ok(route(on, ...TREE_WAY).includes('9,6'), 'people walk where the tree would be')
   assert.ok(route(on, ...SITE_WAY).some(k => EventLandmark.WALK_OFF.has(k)), 'and over the cathedral\'s ground')
@@ -107,18 +108,18 @@ test("a user's own layout holding the event's items: hidden and walked over whil
   const churchOnly = userDoc()
   churchOnly.items.push(church)
   assert.deepEqual(sets(off.legacy), sets(LayoutBuild.build(churchOnly, { own: true }).legacy), 'as with no tree')
-  // on: built, its mask blocked like any item's
+  // on: built, blocking nobody (PO 01/12/2026: people walk through it)
   assert.deepEqual(on.hidden, [])
   assert.deepEqual(on.items.filter(isEvent).map(p => p.it.id), [tree.id, church.id])
-  for (const k of BOX) assert.ok(on.legacy.BLOCK.has(k), k)
+  for (const k of BOX) assert.ok(!on.legacy.BLOCK.has(k), k)
   for (const k of EventLandmark.WALK_OFF) assert.ok(!on.legacy.LAWN_WALK.has(k) && !on.legacy.DOG_ROAM.has(k), k)
   const a = route(on, ...TREE_WAY),
     b = route(on, ...SITE_WAY)
-  assert.ok(a.length && !a.some(k => BOX.includes(k)), a.join(' '))
+  assert.ok(a.length && a.includes('9,6'), a.join(' '))
   assert.ok(b.length && !b.some(k => EventLandmark.WALK_OFF.has(k)), b.join(' '))
   assert.ok(SceneLayout.stands(on, 'event.big-tree') && SceneLayout.stands(on, 'block.church'))
-  // (the cells the event's coming or going changes: the tree's; the church's stay taken all year)
-  assert.deepEqual([...SceneLayout.eventCells(on)].sort(), [...BOX].sort())
+  // (the cells the event's coming or going changes: none, the tree blocks nobody; the church's stay taken all year)
+  assert.deepEqual([...SceneLayout.eventCells(on)], [])
   assert.equal(SceneLayout.stands(off, 'event.big-tree'), false)
   assert.equal(SceneLayout.stands(off, 'block.church'), true)
   // the spots are the same either way (the event toggles without layoutAdopted): the tree's spot kept, last
@@ -138,9 +139,13 @@ test("a user's big tree stands on its own cells, not the default's", () => {
   let x = 12
   while (blocked.has(x + ',6') || blocked.has(x + ',7')) x++
   tree.x = x
-  const on = LayoutBuild.build(doc, { events: XMAS, own: true }).legacy
-  assert.ok(on.BLOCK.has(x + ',6') && on.BLOCK.has(x + ',7'))
-  for (const k of EventLogic.TREE_CELLS) assert.ok(!on.BLOCK.has(k), k)
+  const B = LayoutBuild.build(doc, { events: XMAS, own: true }),
+    on = B.legacy
+  // (it blocks nobody: its gift spot on its own presents' cell, nobody's place on its own trunk)
+  assert.deepEqual(on.EVENT_IDLE.spots.find(s => s.act === 'gift').tile, [x + 1, 7])
+  assert.ok(!B.places.stand.some(p => p.tile[0] === x && (p.tile[1] === 6 || p.tile[1] === 7)))
+  assert.ok(B.places.stand.some(p => p.tile.join(',') === '9,6'), 'the default\'s trunk a place again')
+  for (const k of TRUNK) assert.ok(!on.BLOCK.has(k), k)
   for (const k of EventLandmark.WALK_OFF) assert.ok(on.LAWN_WALK.has(k), `${k}: no cathedral, nothing reserved`)
 })
 
@@ -151,7 +156,7 @@ test('the page: a document of the server\'s is the user\'s own and keeps being o
   const next = SceneLayout.sceneFor(built.legacy, XMAS)
   assert.ok(next && next.own, 'built again as the user\'s own')
   assert.equal(next.items.filter(isEvent).length, 0)
-  for (const k of EventLogic.TREE_CELLS) assert.ok(!next.BLOCK.has(k), k)
+  for (const k of TRUNK) assert.ok(!next.BLOCK.has(k), k)
   const back = SceneLayout.sceneFor(next, [])
   assert.ok(back.own)
   // a debug document handed in through use() is not the server's: today's event
@@ -195,8 +200,8 @@ test("the default's event pieces are left out only for one of their own definiti
 
 // B13: the bfs assertions of tests/event-landmark.test.mjs pass with or without reserve() (it rewrites LAWN_WALK, the
 // scene's grid people path over does not follow). Here over builds: the route crosses the reserved cells with the
-// event off and goes round them with it on.
-test("B13: in the default, routes cross the tree's and the cathedral's cells with the event off, never with it on",
+// event off and goes round them with it on. The big tree reserves none since PO 01/12/2026: crossed either way.
+test("B13: in the default, routes cross the cathedral's cells with the event off, never with it on; the tree's both",
   () => {
     const off = LayoutBuild.build(LayoutDefault.make()),
       on = LayoutBuild.build(LayoutDefault.make(), { events: XMAS })
@@ -204,8 +209,8 @@ test("B13: in the default, routes cross the tree's and the cathedral's cells wit
       t1 = route(on, ...TREE_WAY),
       s0 = route(off, ...SITE_WAY),
       s1 = route(on, ...SITE_WAY)
-    assert.ok(t0.some(k => EventLogic.TREE_CELLS.includes(k)), `off, through the tree's cells: ${t0.join(' ')}`)
-    assert.ok(t1.length && !t1.some(k => EventLogic.TREE_CELLS.includes(k)), `on, round them: ${t1.join(' ')}`)
+    assert.ok(t0.some(k => TRUNK.includes(k)), `off, through the tree's cells: ${t0.join(' ')}`)
+    assert.ok(t1.some(k => TRUNK.includes(k)), `on, through them too: ${t1.join(' ')}`)
     assert.ok(s0.some(k => EventLandmark.WALK_OFF.has(k)), `off, through the site: ${s0.join(' ')}`)
     assert.ok(s1.length && !s1.some(k => EventLandmark.WALK_OFF.has(k)), `on, round it: ${s1.join(' ')}`)
     // and from the door to every event spot, never across the reserved cells
@@ -213,6 +218,6 @@ test("B13: in the default, routes cross the tree's and the cathedral's cells wit
       const way = route(on, on.legacy.DOOR.tile, s.tile)
       assert.ok(way.length > 0, s.act)
       for (const k of way)
-        assert.ok(!EventLandmark.WALK_OFF.has(k) && !EventLogic.TREE_CELLS.includes(k), `${s.act}: ${k}`)
+        assert.ok(!EventLandmark.WALK_OFF.has(k), `${s.act}: ${k}`)
     }
   })

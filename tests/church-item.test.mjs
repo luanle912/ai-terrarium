@@ -221,18 +221,17 @@ if (isMainThread) {
     const gift = B => B.spots.find(s => s.act === 'gift')
     const doc = LayoutDefault.make({ events: ['christmas'] }),
       was = gift(LayoutBuild.build(doc, { events: ['christmas'], own: true }))
-    // (the user's own tree's spot: out of its box, in front of its presents, since it takes 4 cells, PO 01/12/2026)
     assert.deepEqual([was.tile, was.pt], [
-      [11, 7],
-      [11.3, 7.4],
+      [10, 7],
+      [10.3, 7.4],
     ])
     doc.items = doc.items.map(it => (it.d === 'event.big-tree' ? { ...it, x: it.x + 3 } : it))
     for (const events of [['christmas'], []]) {
       const B = LayoutBuild.build(doc, { events, own: true }),
         g = gift(B)
       assert.deepEqual([g.tile, g.pt], [
-        [14, 7],
-        [14.3, 7.4],
+        [13, 7],
+        [13.3, 7.4],
       ], `${events}: hidden or standing, the spot is the tree's`)
     }
     // none without a tree in the user's own; the default's own

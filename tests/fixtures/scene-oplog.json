@@ -1,5 +1,5 @@
 {
- "commit": "4938e79168d962544156cb64d8b7024ebaa6dc5b",
+ "commit": "7986461d8db4e9e7d965a2b1f507b9278732b72b",
  "scenes": {
   "07-20T12h-0": {
    "at": "2026-07-20T12:00:00",
@@ -150,8 +150,8 @@
    "agents": 16,
    "seed": 1,
    "sleigh": false,
-   "hash": "ae9bd7c128d31895db5baa34bbab6853418665e2816cd0a0f6343ae94fad0dc6",
-   "count": 42883,
+   "hash": "e809e735d696da5291dc1cc963c03eff414a5c8f58ed7b3f5af0376e8ffaa937",
+   "count": 42887,
    "sky": {
     "back": "228b748d91d3b096d745da11af44a207dd21d4d291c7b11dd0247d59c5e0977a",
     "front": "80dc1730c481359e8884ddaa7af75b7b3ad04473ae0a9e8b907405857513295d"

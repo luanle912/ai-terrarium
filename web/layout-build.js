@@ -33,8 +33,7 @@
 //           origin of DOOR's building (0 in none), DOORS (not enumerable) its doors
 //   holiday Set of 'x,y': the trees standing as the holiday's tree (the tree items flagged holiday); legacy.holiday too
 //   items   [{ it, def, light }]: the document's items with their catalogue definitions, in document order, and the
-//           index of the device light each lights (props.light, -1 for none), and for the default's big tree its
-//           drawing parts as before (cover, BuildEvent.cover); byId by item id
+//           index of the device light each lights (props.light, -1 for none); byId by item id
 //   zones   the zones the walls close off (web/build-zones.js Zone[]): the work zones (a desk's seat in them) first,
 //           in legacy ZONES' order, then the rest; each with its project from the document's zones
 //   zoneAt(x, y)  the zone a cell is in: a zone's index, -1 off the floor
@@ -163,15 +162,6 @@ function doorOf(doors, way) {
 // read at the cell its way in had before (BOX_AT), so what W and H rule (the dogs' lawn, who is outdoors) stays put.
 // (the extra-small island, R5, had no way in before: one cell in from its dock)
 const BOX_AT = Object.freeze({ xs: [8, 9], s: [5, 7], m: [-1, 7], l: [-4, 7] });
-// Whether a person may stand on cell c, come to it from its neighbour `from` across no wall (a door lets them by).
-function standBy(grid, shell, c, from) {
-  const i = grid.idx(c[0], c[1]);
-  if (i < 0 || !(grid.flags[i] & BuildGrid.PERSON)) return false;
-  const j = c[1] === from[1] ? grid.idx(Math.max(c[0], from[0]), c[1]) : grid.idx(c[0], Math.max(c[1], from[1])),
-    e = j < 0 ? 0 : c[1] === from[1] ? shell.edgeW[j] : shell.edgeN[j],
-    E = BuildShell.E;
-  return !(e & (E.WALL | E.LOW | E.PLANTER)) || (e & E.DOOR) !== 0;
-}
 function boxOf(shell, grid, [x, y]) {
   const i = grid.idx(x, y),
     b = i >= 0 ? shell.bld[i] : -1;
@@ -243,9 +233,7 @@ function place(layout, on, issues, own, hidden) {
     // a place the build cannot work out (no x, y and no host's slot) is left out, never a NaN
     if (!it.at && !(Number.isInteger(it.x) && Number.isInteger(it.y)))
       issues.push({ code: 'top.place', id: it.id, why: 'no x, y and no slot of a host (on + slot) to stand in' });
-    // (the default's big tree drawn as before its mask took the 2 x 2: BuildEvent.cover, the PO's call)
-    else if (Catalog.shownIn(def, on))
-      out.push(!own && def.id === BuildEvent.TREE ? { it, def, cover: BuildEvent.cover(it) } : { it, def });
+    else if (Catalog.shownIn(def, on)) out.push({ it, def });
     else hidden.push({ id: it.id, d: it.d, cells: it.at ? [] : cellsOf(it, def, c => c !== '.'), ...placeOf(it) });
   }
   return out;
@@ -340,15 +328,16 @@ function build(layout, { events, own = false, prev = null } = {}) {
   const DESKS = desks.map(({ it }) =>
     it.f ? { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id), f: 1 } : { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) },
   );
-  // The event's pieces in the default take the big tree's cells indoors and the church's ground by name (their items
-  // are not the document's): nobody walks over them. A user's own document takes what its items' masks take (solid,
-  // above). Wherever a church stands the dogs and critters keep off its roamOff (below).
+  // The event's pieces in the default take the church's ground by name (their items are not the document's): nobody
+  // walks over it. A user's own document takes what its items' masks take (solid, above). The big tree blocks nobody
+  // on any island (block 'none', PO 01/12/2026): its trunk is walked through, though nobody's goal (trunk, below).
+  // Wherever a church stands the dogs and critters keep off its roamOff (below).
   const ev = BuildEvent.lawn(items, own),
-    tree = ev.tree;
+    trunk = BuildEvent.trunkOff(items);
   const LAWN_WALK_ALL = BuildGrid.walk(grid, {
     floors: layout.floors,
     island: ISLAND,
-    solid: [...solid, ...tree],
+    solid,
     blocks: { smoke: SMOKE, wc: WC, houses: DOG_HOUSES },
   });
   // The animals' places, the event's idle spots and the fates' lawn: last, from that lawn.
@@ -358,17 +347,16 @@ function build(layout, { events, own = false, prev = null } = {}) {
   // while it continues it, as the default's, GĐ3 Task 11; the dogs keep out of the strip behind every tall wall, shade)
   const backX1 = !WC.none && WC.x0 === W && WC.y0 === 0 ? WC.x1 : W,
     shade = BuildWallShade.of(SHELL, blocks, WALL_REACH);
-  // (the spot beside the big tree: where its item stands, none without one; on a cell a person may stand on, come to
-  // from the tree's cell across no wall: PO 01/12/2026)
+  // (the spot beside the big tree: where its item stands, on its presents' cell; none without one)
   // (the reindeer's homes on the user's own island: its reindeer items standing, PO 01/12/2026; the default: none)
-  const gift = BuildEvent.gift(items, hidden, own, layout, (c, from) => standBy(grid, SHELL, c, from)),
+  const gift = BuildEvent.gift(items, hidden, own, layout),
     deer = own ? items.filter(p => p.def.id === BuildEvent.REINDEER && !p.it.hide).map(({ it }) => [it.x, it.y]) : null,
     s = { W, H, TH, ISLAND, STAIRS, blocks, den, shade, gift, boxes: SHELL.buildings.map(b => b.box), own, deer },
     places = BuildPlaces.make({ ...s, lawn: LAWN_WALK_ALL });
   const { DOG_ROAM, DOG_PLACES, DOG_ROAM_WINTER, DOG_PLACES_WINTER } = places;
   const LAWN_WALK = BuildGrid.keep(grid, ISLAND, { bears: places.BEARS, off: ev.walk });
   const blocked = f => (f & (BuildGrid.FLOOR | BuildGrid.PERSON)) === BuildGrid.FLOOR;
-  const BLOCK = grid.keys([...desks.flatMap(p => solidOf(p)), ...todayOrder(W), ...solid, ...tree], blocked);
+  const BLOCK = grid.keys([...desks.flatMap(p => solidOf(p)), ...todayOrder(W), ...solid], blocked);
   // a zone's name written where nothing stands over it (US-39)
   BuildZones.relabel(Z.zones, Z.cellZone, grid, (x, y) => BLOCK.has(x + ',' + y));
   // The lawn the Christmas landmark stands on (web/event-landmark.js): the very collections people and dogs path over.
@@ -394,10 +382,14 @@ function build(layout, { events, own = false, prev = null } = {}) {
       const i = grid.idx(x, y);
       return i >= 0 && (grid.flags[i] & BuildGrid.PERSON) !== 0;
     },
+    // (no spot on the big tree's trunk, walked through only: PO 01/12/2026)
+    off: trunk.length ? new Set(trunk) : null,
   });
   const props = BuildSpots.props(items, blocks.extra);
   // where people with no desk stand to work (web/build-stand.js)
-  const standParts = { seats, spots: idle, door: DOOR, stairs: STAIRS, off: WC ? WC.floor : [], doors: SHELL.doors },
+  // (nobody works on the restroom's floor, nor on the big tree's trunk: PO 01/12/2026)
+  const off = trunk.length ? [...(WC ? WC.floor : []), ...trunk] : WC ? WC.floor : [],
+    standParts = { seats, spots: idle, door: DOOR, stairs: STAIRS, off, doors: SHELL.doors },
     stand = BuildStand.make(grid, standParts);
   for (const p of items) p.light = props.light(p.it.id);
   const draw = BuildOrder.make({

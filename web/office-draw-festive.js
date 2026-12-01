@@ -46,9 +46,9 @@ function layRunner() {
   // own island, which has no big tree then: none, GĐ5 FW1 L3; its trunk's column only: the runner still goes under
   // its presents, which its mask takes too since PO 01/12/2026)
   const tp = SceneLayout.treeOf(currentScene()),
-    [ax, ay] = EventLogic.TREE_CELLS[0].split(',').map(Number);
+    [x, y] = EventLogic.TREE_ANCHOR;
   TREE = new Set(
-    tp ? EventLogic.treeTrunk(tp.it) : SceneLayout.ownOf(currentScene()) ? [] : EventLogic.treeTrunk({ x: ax, y: ay }),
+    tp ? EventLogic.treeTrunk(tp.it) : SceneLayout.ownOf(currentScene()) ? [] : EventLogic.treeTrunk({ x, y }),
   );
   RUNNER = [];
   const b = SceneLayout.paintOf(currentScene());

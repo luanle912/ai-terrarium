@@ -34,7 +34,7 @@
 //   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
 //                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
 //                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden);
-//                flat on no flat (the big tree's gift spot is not kept: it moves aside, BuildEvent.gift). Two of the
+//                flat on no flat (the big tree's gift spot lies in its own box, which nothing else takes). Two of the
 //                default's own items exactly where the default places them (same id, d, x, y, f and nudge as in
 //                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass while both stand
 //                on one building's floor with no wall on an edge between them (C12, LayoutRulesShell.pairOk); moved,

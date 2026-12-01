@@ -208,7 +208,8 @@ function spotProblems(d, at) {
     // in the footprint or the one-cell ring round it (a counter's user stands in front of it)
     if (!s.late && !(x >= -1 && x <= w && y >= -1 && y <= h))
       out.push(`${at}: spot ${s.act} tile is beyond the size's ring`);
-    else if (d.mask?.[y]?.[x] === '#' && !s.host)
+    // (a piece that blocks nobody, block 'none', is walked over: a spot may lie on its cells, the big tree's gift)
+    else if (d.mask?.[y]?.[x] === '#' && d.block !== 'none' && !s.host)
       out.push(`${at}: spot ${s.act} is on a solid cell without host: true`);
   }
   return out;

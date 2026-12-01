@@ -15,8 +15,8 @@
 //   flip       'none' unless today's code already draws the thing both ways round ('kit'), or it is drawn flipped as
 //              its mirror image ('mirror', GĐ5 Q15: the same painter in scale(-1, 1) round its art origin's screen
 //              column, which is x and y swapped round the anchor; only a piece whose painter draws no letters)
-//   parts      for layer 'block': [x, y, w, h] rectangles from the art's origin (anchor + nudge), for the drawing
-//              order (spec 4.2)
+//   parts      for layer 'block' (and the big tree: its trunk's column): [x, y, w, h] rectangles from the art's origin
+//              (anchor + nudge), for the drawing order (spec 4.2)
 //   entrances  for layer 'block': the cells relative to the anchor that people come in by
 //   max        how many of it one island may hold (the product's per-item cap, besides its limit group's and the
 //              total: LayoutRules limit.item); every placeable definition sets it (Catalog.problems), the internal

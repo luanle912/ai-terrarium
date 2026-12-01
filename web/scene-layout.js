@@ -39,8 +39,9 @@
 //   SceneLayout.ownOf(scene)      whether `scene` is the user's own (a copy of one too: its base's). Once per scene
 //   SceneLayout.treeOf(scene)     the big tree's item standing in `scene` ({ it, def }), null with none. Once per scene
 //   SceneLayout.eventCells(scene) the cells the event's pieces take in `scene` (a Set; once per scene): by name in
-//                                 the default and in a scene from elsewhere, the standing event items' masks in a
-//                                 user's own (the big tree's: the church is no event's, it stands all year)
+//                                 the default and in a scene from elsewhere (the church's walkOff), the standing event
+//                                 items' masks that block (block 'mask') in a user's own (the church is no event's, it
+//                                 stands all year; the big tree blocks nobody, PO 01/12/2026)
 //   SceneLayout.events()          the events the scene is built with now (with the season a `when` asks for, below)
 //   SceneLayout.occasions(event, season)  what a scene is built with for the moment's event key (or null) and its
 //                                 shown season: the event, then the season when some definition's `when` names it
@@ -88,7 +89,6 @@ import { BuildStand } from './build-stand.js';
 import { BuildZones } from './build-zones.js';
 import { Catalog } from './catalog.js';
 import { SceneWire } from './scene-wire.js';
-import { EventLogic } from './event-logic.js';
 import { EventLandmark } from './event-landmark.js';
 import { SceneHooks } from './scene-hooks.js';
 import { BuildEvent } from './build-event.js';
@@ -152,12 +152,13 @@ function foreignShell(L, B) {
   }));
   return BuildShell.make({ layout: { floors, walls }, items: [...stairs, door], grid, wc: L.WC });
 }
+// (nobody works on the big tree's trunk, walked through only: PO 01/12/2026)
 const standParts = L => ({
   seats: L.DESKS.map(d => ({ tile: [d.gx, d.gy + 1] })),
   spots: L.IDLE_SPOTS,
   door: L.DOOR,
   stairs: L.STAIRS,
-  off: L.WC.floor,
+  off: [...L.WC.floor, ...BuildEvent.trunkOff(itemsOf(L) || [])],
   // (every door's two cells, FW3 B4)
   doors: SceneLayout.shellOf(L).doors,
 });
@@ -204,10 +205,8 @@ let defaultsOf = null,
 function copyWith(base, on) {
   if (!on.length) return base;
   const copy = SceneWire.decode(SceneWire.encode(base));
-  if (on.includes('christmas')) {
-    EventLogic.block(copy.BLOCK, true);
-    EventLandmark.take(copy.EVENT_LAND);
-  }
+  // (the big tree blocks nobody: PO 01/12/2026)
+  if (on.includes('christmas')) EventLandmark.take(copy.EVENT_LAND);
   made.set(copy, { base, ev: keyOf(on) });
   return copy;
 }
@@ -220,7 +219,7 @@ function withEvents(items, ev, size) {
     items.map(p => p.it),
     ev.split(','),
     size,
-  ).map(it => ({ it, def: Catalog.get(it.d), ...(it.d === BuildEvent.TREE ? { cover: BuildEvent.cover(it) } : {}) }));
+  ).map(it => ({ it, def: Catalog.get(it.d) }));
   return [...items, ...added.filter(p => p.def)];
 }
 // The items a scene stands for: its build's; for a scene from elsewhere what it kept (its base's for a copy, with the
@@ -239,7 +238,8 @@ function ownOf(L) {
 }
 // The event's pieces in a scene: { has: the definitions standing (null: as today, for a scene from elsewhere), cells,
 // church: its site, tree: the big tree's item }, once per scene.
-const TODAY_CELLS = [...EventLogic.TREE_CELLS, ...EventLandmark.WALK_OFF];
+// (the big tree's none: it blocks nobody, PO 01/12/2026)
+const TODAY_CELLS = [...EventLandmark.WALK_OFF];
 function piecesOf(L) {
   if (!pieces.has(L)) {
     const o = made.get(L),
@@ -260,11 +260,13 @@ function piecesOf(L) {
       has,
       cells: own
         ? new Set(
-            events.flatMap(({ it, def }) =>
-              Catalog.footprint(def, it.f)
-                .cells.filter(c => c[2] === '#')
-                .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
-            ),
+            events
+              .filter(({ def }) => def.block === 'mask')
+              .flatMap(({ it, def }) =>
+                Catalog.footprint(def, it.f)
+                  .cells.filter(c => c[2] === '#')
+                  .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
+              ),
           )
         : new Set(TODAY_CELLS),
       // (any but the user's own: SITE as today while the build left none out, the frame and the bake asking whether its

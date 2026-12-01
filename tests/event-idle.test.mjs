@@ -60,7 +60,7 @@ test('the layout: two snowball spots facing each other, a snowman spot, a rink o
     const k = Math.floor(x) + ',' + Math.floor(y)
     assert.ok(PL.roam.has(k) || PL.water.has(k), `${k} on the way on is neither lawn nor lake`)
   }
-  assert.ok(!EventLogic.TREE_CELLS.includes(L.spots[4].tile.join(',')))
+  assert.ok(!EventLogic.treeTrunk({ x: 9, y: 6 }).includes(L.spots[4].tile.join(',')))
   assert.ok(!S.BLOCK.has(L.spots[4].tile.join(',')))
 })
 
@@ -148,11 +148,9 @@ test('the page: the event spots come last in IDLE_SPOTS, the others keep their p
   assert.equal(S.actLabel('skate', XMAS), S.ACT_TXT.skate)
 })
 
-test('everyone can walk to every event spot from the door, round the big tree too', () => {
+test('everyone can walk to every event spot from the door, through the big tree too', () => {
   const { bfs } = loadWeb('office-util')
-  EventLogic.block(S.BLOCK, true)
   for (const s of S.EVENT_IDLE.spots) assert.ok(bfs(S.DOOR.tile, s.tile).length > 0, s.act)
-  EventLogic.block(S.BLOCK, false)
 })
 
 test('a skater starts where they stepped on, goes round, and steps back off only when they are on the lake', () => {
