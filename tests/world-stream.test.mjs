@@ -149,6 +149,9 @@ test('watchAnswer: 204 ok, 404 back to the list, 429 retry, anything else reopen
   assert.equal(W.watchAnswer(404), 'list')
   assert.equal(W.watchAnswer(429), 'retry')
   for (const s of [0, 400, 403, 500, 502]) assert.equal(W.watchAnswer(s), 'reopen', String(s))
+  // a sid the hub forgot (its stream was cut) is not a missing island: reopen on the same island
+  assert.equal(W.watchAnswer(404, 'no_stream'), 'reopen')
+  assert.equal(W.watchAnswer(404, 'not_found'), 'list')
 })
 
 test('the island colours are the hub\'s', () => {

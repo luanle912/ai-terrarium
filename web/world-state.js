@@ -274,8 +274,8 @@ Object.assign(ClaudeOffice.prototype, {
       }
     this.postWatch(w);
   },
-  // POST /api/v1/watch {sid, island} for what w.watching is now (WorldLogic.watchAnswer): 404 back to the list, 429
-  // once more after a second, anything else reopens the stream with ?watch=.
+  // POST /api/v1/watch {sid, island} for what w.watching is now (WorldLogic.watchAnswer): 404 back to the list (but a
+  // forgotten sid, no_stream, reopens), 429 once more after a second, anything else reopens the stream with ?watch=.
   postWatch(w) {
     clearTimeout(w.watchTimer);
     if (!w.sid || !w.es || w.dead) return;
@@ -283,9 +283,9 @@ Object.assign(ClaudeOffice.prototype, {
       id = body.island,
       seq = ++w.watchSeq;
     w.openedWatch = id;
-    this.sendJson('POST', '/api/v1/watch', body).then(({ status }) => {
+    this.sendJson('POST', '/api/v1/watch', body).then(({ status, data }) => {
       if (this.world !== w || w.dead || seq !== w.watchSeq) return;
-      const a = WorldLogic.watchAnswer(status);
+      const a = WorldLogic.watchAnswer(status, data && data.error && data.error.code);
       if (a === 'ok') return;
       if (a === 'retry')
         w.watchTimer = setTimeout(() => {

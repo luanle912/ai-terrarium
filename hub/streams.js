@@ -14,7 +14,7 @@
 //     Owner path: a stream whose who.islandId (normal) or who.own (view-only) is the island gets live.ownerFrame, so
 //     the owner of a hidden island keeps watching its real frame; everyone else gets live.frame ('unavailable').
 //   watch(sid, tokenHash, islandId | null) -> 'ok' | 'not_yours' (another session's sid, or a view-only stream)
-//     | 'not_found' (unknown sid, or live.has(islandId) false). null goes back to the list and sends `world`.
+//     | 'no_stream' (unknown sid: closed, or cut by the buffer valve) | 'not_found' (live.has(islandId) false). null goes back to the list and sends `world`.
 //   onLive(event)     wire to live's onChange ({type: 'row'|'gone'|'island', id})
 //   endUser(userId), endSession(tokenHash), endDevice(deviceId)   close those streams now
 //   notice(userId, payload)   a `notice` to that user's normal streams
@@ -271,7 +271,7 @@ function createStreams({
     },
     watch(sid, tokenHash, islandId) {
       const s = streams.get(sid);
-      if (!s) return 'not_found';
+      if (!s) return 'no_stream';
       if (s.who.tokenHash !== tokenHash || s.viewOnly) return 'not_yours';
       if (islandId === null || islandId === undefined) {
         unwatch(s);

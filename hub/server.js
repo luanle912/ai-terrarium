@@ -21,7 +21,8 @@
 // The same three hooks call ctx.backupSoon(): <dir of HUB_DB>/backup-now, at most once a minute (backup-trigger.js).
 // ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
 // best-effort revoke of the user's Google refresh token (never blocks the removal).
-// Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
+// Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null} (404
+// no_stream for a sid it no longer knows, not_found for a missing or hidden island), and the
 // pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
 // (ingest.js, pairing.js) never read cookies.
 // deps (tests): now, log, random, fetch, setInterval/clearInterval and setTimeout/clearTimeout (the hub's own timers),
@@ -193,7 +194,9 @@ function viewerRoutes(ctx) {
       const r = streams.watch(sid, s.session.token_hash, island);
       if (r === 'ok') return send(res, 204, '', NO_STORE);
       if (r === 'not_yours') return sendApiError(res, 403, 'forbidden', 'not your stream');
-      return sendApiError(res, 404, 'not_found', 'no such stream or island');
+      // A sid the hub no longer knows (the stream was cut) is not a missing island: the page reopens its stream.
+      if (r === 'no_stream') return sendApiError(res, 404, 'no_stream', 'no such stream');
+      return sendApiError(res, 404, 'not_found', 'no such island');
     },
   });
 

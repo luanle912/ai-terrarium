@@ -119,9 +119,11 @@ export const WorldLink = (() => {
     const tooMany = code === 'stream_cap';
     return { kind: 'busy', retryS: retryS > 0 ? retryS : tooMany ? STREAM_CAP_S : 1, tooMany };
   }
-  // POST /api/v1/watch: 204 'ok'; 404 (no such island, or a sid the hub forgot) back to the list; 429 'retry' after its
-  // Retry-After; anything else (403 another session's sid, no answer, 5xx) reopens the stream with ?watch=.
-  const watchAnswer = status => (status === 204 ? 'ok' : status === 404 ? 'list' : status === 429 ? 'retry' : 'reopen');
+  // POST /api/v1/watch: 204 'ok'; 404 no such island back to the list, but 404 no_stream (a sid the hub forgot: its
+  // stream was cut) reopens; 429 'retry' after its Retry-After; anything else (403 another session's sid, no answer,
+  // 5xx) reopens the stream with ?watch=.
+  const watchAnswer = (status, code) =>
+    status === 204 ? 'ok' : status === 404 && code !== 'no_stream' ? 'list' : status === 429 ? 'retry' : 'reopen';
 
   // The watch request for the stream state now: {sid, island: watching | null}, or null without a sid. Leaving an
   // island (also after its 'unavailable' frame) always sends it with island null: the hub answers with a fresh `world`,

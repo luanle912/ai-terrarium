@@ -111,3 +111,20 @@ test('unban lifts the mark and shows the island again in one transaction', async
     assert.equal(db.getIsland(a.islandId).hidden_at, null);
   } finally { await h.close(); }
 });
+
+test('POST /api/v1/watch tells a forgotten stream (no_stream) from a missing island (not_found)', async () => {
+  const h = await startDevHub();
+  try {
+    const a = await devLogin(h.url, 'an@example.com');
+    const post = (body) => fetch(h.url + '/api/v1/watch', {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', cookie: a.cookie, origin: h.url, 'x-csrf-token': a.csrf },
+    });
+    const r = await post({ sid: 'forgotten-sid', island: a.islandId });
+    assert.equal(r.status, 404);
+    assert.equal((await r.json()).error.code, 'no_stream');
+    const m = await post({ sid: 'forgotten-sid', island: 'zzzzzzzzzzzzzzzz' });
+    assert.equal(m.status, 404);
+    assert.equal((await m.json()).error.code, 'not_found');
+  } finally { await h.close(); }
+});

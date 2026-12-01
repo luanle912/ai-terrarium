@@ -233,7 +233,7 @@ test('watch null returns the stream to the list and sends world', () => {
   assert.equal(streams.watch(sid, w.tokenHash, 'i2'), 'ok');
   assert.deepEqual(b.take().map((e) => [e.name, e.data.id]), [['island', 'i2']]);
   assert.equal(streams.watch(sid, w.tokenHash, 'nope'), 'not_found');
-  assert.equal(streams.watch('no-such-sid', w.tokenHash, 'i1'), 'not_found');
+  assert.equal(streams.watch('no-such-sid', w.tokenHash, 'i1'), 'no_stream');
 });
 
 test('watch with another session’s sid is refused', () => {
