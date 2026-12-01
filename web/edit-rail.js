@@ -158,7 +158,7 @@ function fitsTwo(name, px = NAME_PX, size = NAME_SIZE) {
   const put = (w, gap) => {
     const need = at ? at + gap + w : w;
     if (need <= px + 1e-9) at = need;
-    else (lines++, (at = w));
+    else lines++, (at = w);
   };
   for (const word of name.split(/\s+/).filter(Boolean)) {
     // (a CJK word breaks between any two of its letters)

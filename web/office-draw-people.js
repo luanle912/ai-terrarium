@@ -639,7 +639,7 @@ mixin(
       if (!d) return;
       // (on its desk's own floor: the office's P moved down to a lower one, floorLift, GĐ5 FW1 M5)
       const dz = FLOOR_Z - floorLift(d.gx, d.gy);
-      if (dz) (ctx.save(), ctx.translate(0, dz));
+      if (dz) ctx.save(), ctx.translate(0, dz);
       const x = d.gx,
         y = d.gy;
       poly(

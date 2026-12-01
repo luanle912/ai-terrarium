@@ -287,7 +287,7 @@ function pathStats(doc) {
   const at = EditPick.pathCells(doc),
     seen = new Set();
   let runs = 0;
-  for (const k of at.keys()) if (!seen.has(k)) (runs++, EditPick.flood(at, k, seen));
+  for (const k of at.keys()) if (!seen.has(k)) runs++, EditPick.flood(at, k, seen);
   RUNS.set(list, (r = { runs, cells: at.size }));
   return r;
 }

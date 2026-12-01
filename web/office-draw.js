@@ -59,7 +59,9 @@ function imageKey(built) {
       stairs = built.shell.stairs.map(s => `${s.side}${s.x},${s.y},${s.len}`).join('|');
     k = `${built.rev.art}|${built.rev.shell}|${blockOf(built).W},${blockOf(built).H}|${d}|${paint}|${work}|${faces}`;
     // (which buildings are open to the sky, lit at night as the lawn: the walls decide it, GĐ5 FW2 B10)
-    k += `|${stairs}|${openOf(built.shell, built.grid).map(o => (o ? 1 : 0)).join('')}`;
+    k += `|${stairs}|${openOf(built.shell, built.grid)
+      .map(o => (o ? 1 : 0))
+      .join('')}`;
     KEYS.set(built, k);
   }
   return k;

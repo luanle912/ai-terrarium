@@ -63,8 +63,7 @@ mixin(
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
                 if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving)
-                  if (k.pg === pg && k.fd === (this.buildFind || ''))
-                  if (k.ps === (s.pathSel || null)) return;
+                  if (k.pg === pg && k.fd === (this.buildFind || '')) if (k.ps === (s.pathSel || null)) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       // (the panel's page, R9: web/edit-rail.js)
       K.pg = pg;

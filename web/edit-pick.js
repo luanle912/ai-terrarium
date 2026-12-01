@@ -604,7 +604,7 @@ function flood(at, k, seen, out = null) {
         qy = y + N4[i + 1],
         q = qx * KEY + qy;
       // (no cell below 0: the island's cells never are, and a key x * KEY + y is one cell's only for 0 <= y < KEY)
-      if (qx >= 0 && qy >= 0 && !seen.has(q) && at.get(q) === st) (seen.add(q), todo.push(q));
+      if (qx >= 0 && qy >= 0 && !seen.has(q) && at.get(q) === st) seen.add(q), todo.push(q);
     }
   }
   return n;
@@ -616,7 +616,7 @@ function pathRun(doc, x, y) {
   const seen = new Set(),
     keys = [];
   flood(at, k, seen, keys);
-  keys.sort((a, b) => a % KEY - (b % KEY) || a - b);
+  keys.sort((a, b) => (a % KEY) - (b % KEY) || a - b);
   const path = keys.map(c => [Math.floor(c / KEY), c % KEY]),
     e = [];
   for (const [cx, cy] of path) {

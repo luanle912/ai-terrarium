@@ -144,7 +144,7 @@ mixin(
         bd = Infinity;
       for (const c of DOG_PLACES_WINTER.roamList) {
         const dd = Math.hypot(c[0] - x, c[1] - y);
-        if (dd < bd) ((bd = dd), (best = c));
+        if (dd < bd) (bd = dd), (best = c);
       }
       const p = best ? DogLogic.path(DOG_ROAM, [x, y], best) : [];
       if (!p.length) return;
