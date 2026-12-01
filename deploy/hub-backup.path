@@ -1,0 +1,12 @@
+# Early backup (spec B3, D5): the hub writes /var/lib/terrarium/backup-now (the directory of HUB_DB) right after an
+# account removal, an island removal, a device revoke or a ban, at most once a minute. hub-backup.service removes the
+# file before it copies anything, so a change made during a run leaves a new file and one more run follows.
+[Unit]
+Description=Terrarium hub backup on request
+
+[Path]
+PathExists=/var/lib/terrarium/backup-now
+Unit=hub-backup.service
+
+[Install]
+WantedBy=paths.target

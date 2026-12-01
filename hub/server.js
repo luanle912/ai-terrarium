@@ -17,13 +17,15 @@
 // session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined} keeps last-used
 // times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each row at most once per TOUCH_GAP_MS; close()
 // writes what is left. reaper.runOnce runs every HOUR (deps.setInterval) and is stopped in close().
+// The same three hooks call ctx.backupSoon(): <dir of HUB_DB>/backup-now, at most once a minute (backup-trigger.js).
 // ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
 // best-effort revoke of the user's Google refresh token (never blocks the removal).
 // Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
 // pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
 // (ingest.js, pairing.js) never read cookies.
 // deps (tests): now, log, random, fetch, setInterval/clearInterval (the hub's own timers), streamTimers
-// {setInterval, clearInterval} (streams.js's), streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
+// {setInterval, clearInterval} (streams.js's), backupTimers {setTimeout, clearTimeout} (backup-trigger.js's),
+// streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
 // touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules.
 
 const http = require('node:http');
@@ -39,6 +41,7 @@ const { createMembers } = require('./members.js');
 const { loadPool } = require('./names.js');
 const { createNotices } = require('./notices.js');
 const { createReaper } = require('./reaper.js');
+const { createBackupTrigger, backupFlagPath } = require('./backup-trigger.js');
 const { createJwks } = require('./jwt.js');
 const { createGoogleCheck } = require('./google-check.js');
 const { createTokenCache } = require('./ingest.js');
@@ -280,16 +283,30 @@ function createHub(config, deps = {}) {
   ctx.live = live;
   ctx.streams = streams;
   ctx.touch = createTouch(db, d.now);
+  // Every removal, revoke and ban (the three hooks below) also asks for an early backup (backup-trigger.js, at most
+  // once a minute).
+  const bt = deps.backupTimers || {};
+  const backupSoon = createBackupTrigger({
+    file: backupFlagPath(config.dbPath), now: d.now, log: d.log,
+    setTimeout: bt.setTimeout || setTimeout, clearTimeout: bt.clearTimeout || clearTimeout,
+  });
+  ctx.closers.push(() => backupSoon.stop());
+  ctx.backupSoon = () => backupSoon.kick();
   // An island that goes frees a place: the reaper's grant step runs in this tick (coalesced), not an hour later.
   ctx.onIslandGone = (id) => {
     live.removeIsland(id);
     if (ctx.reaper) ctx.reaper.grantSoon();
+    ctx.backupSoon();
   };
-  ctx.onUserGone = (userId) => streams.endUser(userId);
+  ctx.onUserGone = (userId) => {
+    streams.endUser(userId);
+    ctx.backupSoon();
+  };
   ctx.onDevicesGone = (ids) => {
     ids.forEach((id) => streams.endDevice(id));
     live.dropDevices(ids);
     ids.forEach((id) => ctx.tokens.forgetDevice(id));
+    ctx.backupSoon();
   };
   ctx.members = createMembers(ctx);
   // Owner notices (device_added, …): stored, then pushed on the user's open streams.

@@ -1,0 +1,62 @@
+# One backup of the hub database (spec D2, D5): tools/hub-backup.mjs copies it with node:sqlite backup() and checks
+# the copy (PRAGMA integrity_check), then zstd compresses it, age encrypts it to the public key in AGE_RECIPIENT
+# (the private key never lives on this server) and rclone uploads it to R2 with a write-only key. The bucket's
+# lifecycle rules delete hourly/ after 3 days and daily/ after 30 days; this server can neither read nor delete a
+# backup. Started by hub-backup.timer (hourly) and hub-backup.path (right after a removal, revoke or ban).
+#
+# /etc/terrarium/backup.env (root, 0600), kept apart from hub.env so this unit never sees the hub's secrets:
+#   AGE_RECIPIENT=age1...                      the public half of the operator's age key pair
+#   RCLONE_DEST=r2:terrarium-backups           remote:bucket
+#   RCLONE_CONFIG_R2_TYPE=s3
+#   RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+#   RCLONE_CONFIG_R2_ACCESS_KEY_ID=...         an R2 token with Object Write on this bucket only
+#   RCLONE_CONFIG_R2_SECRET_ACCESS_KEY=...
+#   RCLONE_CONFIG_R2_ENDPOINT=https://<account id>.r2.cloudflarestorage.com
+#   BACKUP_PING_URL=https://...                optional: called after each good run ("the backup is alive", D6)
+# /var/lib/terrarium/backup-ok is touched only after both uploads; set HUB_BACKUP_MARK=/var/lib/terrarium/backup-ok in
+# hub.env so /metrics reports terrarium_backup_age_seconds.
+[Unit]
+Description=Terrarium hub backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=terrarium
+Group=terrarium
+WorkingDirectory=/opt/terrarium/current
+EnvironmentFile=/etc/terrarium/backup.env
+Environment=HOME=/var/cache/terrarium-backup
+StateDirectory=terrarium
+CacheDirectory=terrarium-backup
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+ExecStartPre=/bin/rm -f /var/lib/terrarium/backup-now
+ExecStart=/bin/sh -eu -c '\
+  work=$$(mktemp -d /tmp/hub-backup.XXXXXX); \
+  trap "rm -r -f -- $$work" EXIT; \
+  f=$$(/opt/node/bin/node tools/hub-backup.mjs --db /var/lib/terrarium/hub.sqlite --out "$$work"); \
+  name=$$(basename "$$f"); \
+  zstd -q -T0 -19 --rm "$$f" -o "$$f.zst"; \
+  age -r "$$AGE_RECIPIENT" -o "$$f.zst.age" "$$f.zst"; \
+  rclone copyto --no-check-dest --s3-no-check-bucket "$$f.zst.age" "$$RCLONE_DEST/hourly/$$name.zst.age"; \
+  rclone copyto --no-check-dest --s3-no-check-bucket "$$f.zst.age" \
+    "$$RCLONE_DEST/daily/hub-$$(date -u +%%Y%%m%%d).sqlite.zst.age"; \
+  touch /var/lib/terrarium/backup-ok; \
+  if [ -n "$${BACKUP_PING_URL:-}" ]; then curl -fsS -m 10 -o /dev/null "$$BACKUP_PING_URL"; fi'
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
