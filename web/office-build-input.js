@@ -40,9 +40,10 @@ const MOVE = { type: 'move', tile: null, id: null, lock: null, slot: null, edge:
 const KCUR_OFF = Object.freeze({ type: 'kcurOff' });
 // The shell tools' keys: F floor, L path (lối), T wall (tường: W pans, as A, S, D), Z zone (Ctrl/Cmd+Z undoes)
 const TOOL_KEYS = Object.freeze({ h: 'pan', f: 'floor', l: 'path', t: 'wall', z: 'zone' });
-// what Space clicks while it has the focus (a checkbox or a radio too: its own toggle)
+// what Space clicks while it has the focus (a checkbox, a radio or the head menu's summary too: its own toggle)
 const CONTROL =
-  'button, a[href], [role="button"], [role="dialog"], [role="toolbar"], input[type="checkbox"], input[type="radio"]';
+  'button, summary, a[href], [role="button"], [role="dialog"], [role="toolbar"], ' +
+  'input[type="checkbox"], input[type="radio"]';
 // the arrows and WASD that pan (the camera's way: the island moves the other way), made once
 const PAN = Object.freeze({
   ArrowLeft: [1, 0],

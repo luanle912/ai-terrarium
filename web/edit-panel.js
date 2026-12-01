@@ -46,7 +46,7 @@ const WIDTH = 384,
   GAP = 10;
 
 const NOT_TEXT = /^(checkbox|radio|button|submit|reset|color|file|image)$/i,
-  NO_FOCUS = 'button, [role="button"], input[type="checkbox"], input[type="radio"], label';
+  NO_FOCUS = 'button, summary, [role="button"], input[type="checkbox"], input[type="radio"], label';
 function textEntry(t) {
   if (!t) return false;
   const tag = t.tagName || '';

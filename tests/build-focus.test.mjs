@@ -82,6 +82,19 @@ test('US-47: Space on a focused checkbox is its click (not a pan); on the island
   assert.equal(o.buildSpace, true)
 })
 
+// R9 T1 review I1: the head's ⋮ menu is a <details>; Enter and Space on its <summary> open it (its own toggle), never
+// the island's keyboard cursor or a pan, so A− and A+ in it are reached by the keyboard with the Select tool on
+test('R9: Enter and Space on a focused <summary> are its own toggle, not the island\'s', () => {
+  for (const [k, code] of [['Enter', 'Enter'], [' ', 'Space']]) {
+    const o = host(), sum = el('SUMMARY')
+    sum.closest = sel => (/(^|, )summary(,|$)/.test(sel) ? sum : null)
+    const e = key(o, k, sum, { code })
+    assert.equal(e.prevented, false, k)
+    assert.ok(!o.buildSpace, 'no pan held')
+    assert.ok(!o.done.some(a => /kcur|arrow/i.test(a.type)), `${k}: no keyboard cursor`)
+  }
+})
+
 // the panel and a dialog: a mouse press on a button or a checkbox is kept from taking focus
 const nodes = (n, pred, out = []) => {
   if (!n || typeof n !== 'object') return out
