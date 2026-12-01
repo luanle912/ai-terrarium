@@ -2,14 +2,14 @@
 // the scene canvas's size and transform, so the camera's pan and zoom (the wrapper's CSS transform) move it with the
 // scene. It is drawn only when the builder's state or the view changes (one requestAnimationFrame for any number of
 // changes), never from the frame loop; out of build mode it is hidden, its bitmap dropped: no canvas call at all.
-//   EditOverlay.create(wrap, { raf, caf }) -> { canvas, draw(state, view), hide(), destroy() }
+//   EditOverlay.create(wrap, { raf, caf }) -> { canvas, draw(state, view, places), hide(), destroy() }
 //     wrap   the scene's wrapper element (the canvas is appended to it); raf/caf the frame scheduler (the window's)
 //     draw(state, view)  state an EditState state; view { rk, host, t, day }: rk the scene canvas's px per scene px
 //            (the office's k), host the office (its theme, look, env: what the ghost's painters read; none: no
 //            ghost), t the clock the ghost is painted at, day the island bake's light step (0..10: the grid's
 //            colour). Called again with the same state and view: nothing. The page hands a new view only when rk,
 //            the host, its look or its light changes (web/office-build.js buildView, so a ghost up repaints in the
-//            new light): the camera's pan and zoom are the wrapper's, not the overlay's
+//            new light): the camera's pan and zoom are the wrapper's, not the overlay's; places: below (the dock)
 //     hide()  out of build mode: the pending draw dropped, the canvas hidden and emptied
 // What it draws, bottom to top:
 //   the grid       a line round every island cell (on the floor's top where raised), when state.view.grid: baked
@@ -30,8 +30,9 @@
 //                  (made once per Built), so it can be seen, clicked and deleted
 //   built.hidden   an event's pieces kept while their event is off, and the hidden items (hide: the default's
 //                  fishing chair, GĐ4b Q8, picked by EditPick): their cells, dashed (violet)
-//   the dock       the boat dock (built.landing, GĐ5 Q2), kept clear: its cell dashed and its name over it (out of
-//                  the builder nothing is drawn there but an arrival)
+//   the dock       the boat dock (built.landing, GĐ5 Q2), kept clear: its cell dashed, its name over it, only when it
+//                  helps (PO 01/12; in the cached key): the panel's inventory on the places (draw's places, the
+//                  page's EditPanelFrame.places), a ghost's cell within DOCK_NEAR (3) of it, a fit.dock listed
 //   the slots      while a counter-top piece is placed or dragged, a small yellow diamond on each free slot
 //                  (EditPick.slots, once per Built) of every host; its ghost stands in the slot under the pointer
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
@@ -85,8 +86,10 @@ const C = EditOverlayShell.PALETTE,
   SLOT = C.slot,
   HIDDEN = C.hidden,
   DOCK = C.dock,
+  DOCK_NEAR = 3, // (how near the dock a ghost's cell shows its marker, cells either way)
   DASH = [3, 2],
   SOLID = [];
+const near = (d, x, y) => Math.abs(x - d[0]) <= DOCK_NEAR && Math.abs(y - d[1]) <= DOCK_NEAR;
 // The keyboard cursor's ink (GĐ5 FW4 B14): dark on a light cell, light on a dark one, by the cell's relative luminance
 // (WCAG, 0..1; unknown: the light one, as before). The two meet at 0.18, where each is 4:1 against the cell.
 const KM = 3, // (the cursor canvas's margin round its cell, scene px: the 2 px line's half and the round-off)
@@ -205,7 +208,8 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     shown = null,
     grid = null,
     ghost = null,
-    kc = null;
+    kc = null,
+    pl = false;
 
   // The keyboard's cell cursor on a canvas of its own, one cell big (B14): pulsed by CSS (styles.css .build-kcur, the
   // compositor's: no frame of ours), drawn only when it moves or its cell's ink changes; made at its first showing.
@@ -435,7 +439,16 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     // the keyboard's cell cursor, hidden by the mouse
     st.kcur,
     st.kcurOff,
+    dockOn(st), // (the dock's marker: last, render reads it there)
   ];
+  // the inventory on the places, a fit.dock listed, a ghost's cell near it (ghostOf keeps the ghost: once per cell)
+  function dockOn(st) {
+    const d = st.built.landing;
+    if (!d || pl || st.issues.some(q => q.code === 'fit.dock')) return !!d;
+    const c = (v && ghostOf(st, v)?.cells) || NO_CELLS;
+    for (let i = 0; i < c.length; i += 2) if (near(d, c[i], c[i + 1])) return true;
+    return false;
+  }
 
   function render() {
     pend = 0;
@@ -545,7 +558,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       ctx.stroke();
     }
     // the boat dock: its cell dashed, its name just over it
-    const dk = built.landing;
+    const dk = parts[parts.length - 1] ? built.landing : null;
     if (dk) {
       ctx.beginPath();
       diamond(ctx, OX, OY, dk[0], dk[1], 0);
@@ -624,10 +637,11 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     }
   }
 
-  function draw(state, view) {
-    if (state === s && view === v) return;
+  function draw(state, view, places = false) {
+    if (state === s && view === v && !!places === pl) return;
     s = state;
     v = view;
+    pl = !!places;
     if (!pend) pend = raf(render) || 1;
   }
   function hide() {
@@ -682,4 +696,4 @@ function wcSame(r, WC) {
   return true;
 }
 
-export const EditOverlay = { create, gridMark, gridSame, cursorInk, luminance, GREEN, RED };
+export const EditOverlay = { create, gridMark, gridSame, cursorInk, luminance, GREEN, RED, DOCK_NEAR };

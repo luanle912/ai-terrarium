@@ -222,8 +222,9 @@ test('the bare evals show blank(s) and blank(l)', async () => {
   }
 })
 
-// The builder's overlay marks the dock: its cell dashed, its name over it (web/edit-overlay.js)
-test('in the builder the dock is a dashed cell with its name', () => {
+// The builder's overlay marks the dock: its cell dashed, its name over it (web/edit-overlay.js); since PO 01/12 only
+// when it helps (here: the inventory on the places, draw's places; the rest is tests/edit-overlay.test.mjs's)
+test('in the builder the dock is a dashed cell with its name, with the places shown; else none', () => {
   loadI18n('en')
   const { EditOverlay } = loadWeb('edit-overlay')
   const { EditState } = loadWeb('edit-state')
@@ -250,6 +251,10 @@ test('in the builder the dock is a dashed cell with its name', () => {
       s = { ...s0, view: { ...s0.view, grid: false } }
     said.length = 0
     ov.draw(s, { rk: 2, t: 0 })
+    f(0)
+    assert.ok(!said.some(c => c[0] === 'fillText' && c[1] === I18n.tr('build.dock')), z + ' no places: no dock')
+    said.length = 0
+    ov.draw(s, { rk: 2, t: 0 }, true)
     f(0)
     const { OX, OY } = s.built.frame,
       [x, y] = DOCK[z],

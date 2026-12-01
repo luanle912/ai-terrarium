@@ -34,6 +34,7 @@ import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
 import { EditOverlay } from './edit-overlay.js';
 import { EditPanel } from './edit-panel.js';
+import { EditPanelFrame } from './edit-panel-frame.js';
 import { EditUi } from './edit-ui.js';
 import { LayoutEqual } from './layout-equal.js';
 import { LayoutBuild } from './layout-build.js';
@@ -289,7 +290,7 @@ mixin(
       if (was && s.draft !== was.draft) this.buildQueue();
       // a piece selected on the island while the panel is folded: the panel opens again (R9, spec §4.6)
       EditPanel.selected(this, was, s);
-      if (this.overlay) this.overlay.draw(s, this.buildView());
+      if (this.overlay) this.overlay.draw(s, this.buildView(), EditPanelFrame.places(this));
       this.buildCursor();
       this.buildUi();
     }

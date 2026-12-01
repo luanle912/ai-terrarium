@@ -16,6 +16,8 @@
 //           piece deleted) in the counters' place while there is one, else the counters (data-count: all items, and
 //           while the middle is the inventory the limits its tab's pieces count toward), and "N to fix"
 //           (data-action="issues", red when one is refused, else orange) opening the issues' page
+//   EditPanelFrame.places(host)  whether the panel shows the inventory on the places (open, not folded, no page, the
+//           middle the inventory, EditInventory.onPlaces): the dock's marker shows then (web/edit-overlay.js)
 //   EditPanelFrame.line(host)  [text, colour, kind]: the panel's line (kind 'alert', 'hint', 'pending' or 'draft');
 //           EditPanel.status is its first two
 // React elements through h(); every string through tr(). Nothing here runs per frame or per pointer move.
@@ -266,6 +268,11 @@ function work(host, s) {
 }
 // whether the middle is the inventory (no page, nothing selected, no building or zone panel in its place)
 const onInventory = (s, pg) => !pg && !s.sel.length && !s.pathSel && s.tool !== 'floor' && s.tool !== 'zone';
+function places(host) {
+  const s = host.edit;
+  if (!host.building || !s || host.buildPanelMin || !onInventory(s, EditRail.page(host))) return false;
+  return EditInventory.onPlaces(host);
+}
 const PAGE_TITLE = { view: () => tr('build.part.view'), island: () => tr('build.part.island') };
 function hint(host, s, pg, open) {
   let el, text;
@@ -469,4 +476,4 @@ function foot(host, s, open, pg) {
   );
 }
 
-export const EditPanelFrame = { head, middle, foot, line, headFits, openOf, shutMenu };
+export const EditPanelFrame = { head, middle, foot, line, headFits, openOf, shutMenu, places };

@@ -27,6 +27,8 @@
 //                     marks (đ is d) or width (NFKD: half-width kana, full-width Latin, T2 review 4); text empty:
 //                     null. While the box holds text the column's first entry is "Results" (selected, with the count)
 //                     and the cells are those.
+//   EditInventory.onPlaces(host)  whether it shows the places: its Places tab (block) is the one open, or the search's
+//                     results hold a place (PO 01/12: the dock's marker, web/edit-overlay.js, shows then)
 //   It lies in the builder's panel (web/edit-panel.js, R9 Task 2), the column beside three cells to a row.
 // The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
@@ -463,4 +465,17 @@ function panel(host) {
   return el;
 }
 
-export const EditInventory = { groups, grid, panel, search, find, norm, eventNew, GROUPS, BUILD, CELL_W, COLS };
+// (the tab as panel() resolves it: one the document no longer has falls back to the first)
+function onPlaces(host) {
+  const s = host.edit;
+  if (!s) return false;
+  const gs = groups({ doc: s.draft, events: s.events }),
+    results = find(gs, queryOf(host));
+  if (results) return results.some(c => c.group === 'block');
+  return (gs.some(g => g.id === host.buildTab) ? host.buildTab : gs[0] && gs[0].id) === 'block';
+}
+
+export const EditInventory = {
+  ...{ groups, grid, panel, search, find, norm, eventNew, onPlaces },
+  ...{ GROUPS, BUILD, CELL_W, COLS },
+};

@@ -10,6 +10,7 @@
 //                       panel asked whether it shows something new (buildUi: the sessions waiting, for the zone panel);
 //                       the status line (a refusal in red, a fix in gold) cleared STATUS_MS after it came (spec §4.1)
 import { LayoutSync } from './layout-sync.js';
+import { EditPanelFrame } from './edit-panel-frame.js';
 import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice, mixin } from './office.js';
 
@@ -88,7 +89,7 @@ mixin(
     buildTick() {
       if (!this.building) return;
       const v = this.buildView();
-      if (this.overlay) this.overlay.draw(this.edit, v);
+      if (this.overlay) this.overlay.draw(this.edit, v, EditPanelFrame.places(this));
       if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
         this.buildSaveDraft();
       // (the status kept with when it came: a new one starts its own seconds)

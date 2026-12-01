@@ -302,6 +302,43 @@ function run({ heavy: isHeavy, blank = false, shell = false, town: isTown = fals
       given = { ...zone, built: { ...B, zones } }
     out.sliver = { n: slivers.length, x0: slivers.map(z => z.x0) }
     out.sliver.named = texts(pic(given)).filter(c => /P-SL/.test(c)).length
+    out.dock = dockChecks(s, dockName)
+    // PO 01/12: the dock's marker only when it helps; each picture: [made, the dock named]
+    function dockChecks(s0, name) {
+      const ov2 = EditOverlay.create(wrap, { raf, caf }),
+        dk = s0.built.landing,
+        shot = (st, places = false) => {
+          said = []
+          ov2.draw(st, view, places)
+          flush()
+          const got = said
+          said = null
+          return [pictures(got), got.filter(c => c.startsWith(name)).length]
+        },
+        r = {}
+      const sel = EditState.reduce(s0, { type: 'tool', tool: 'select' })
+      r.select = shot(sel)
+      r.places = shot(sel, true)
+      r.office = shot(sel, false)
+      r.again = shot(sel, false)
+      // a tree placed: its ghost 3 cells from the dock, then 4
+      let pl = EditState.reduce(sel, { type: 'pick', d: 'tree' })
+      pl = EditState.reduce(pl, { type: 'move', tile: T(dk[0] + 3, dk[1] - 3), id: null })
+      r.near = shot(pl)
+      pl = EditState.reduce(pl, { type: 'move', tile: T(dk[0] + 4, dk[1]), id: null })
+      r.far = shot(pl)
+      // a tree of the island's dragged next to the dock, then on it (refused there: fit.dock, the marker shows)
+      const tree = s0.built.items.find(q => q.def.id === 'tree' && !q.it.hide)
+      let dr = EditState.reduce(sel, { type: 'down', tile: T(tree.it.x, tree.it.y), id: tree.it.id })
+      dr = EditState.reduce(dr, { type: 'move', tile: T(dk[0] + 2, dk[1] + 1), id: tree.it.id })
+      r.drag = shot(dr)
+      r.dragFar = shot(EditState.reduce(dr, { type: 'move', tile: T(dk[0] + 9, dk[1]), id: tree.it.id }))
+      // a fit.dock listed
+      const q = { code: 'fit.dock', cls: 'reject', id: tree.it.id, key: 'rules.fit.dock', cells: [dk] }
+      r.listed = shot({ ...sel, issues: [...sel.issues, q] })
+      ov2.destroy()
+      return r
+    }
     // then hidden with the zone tool's picture up: 60 frames of the scene, no call
     ov.draw({ ...zone }, view)
     ov.hide()
@@ -410,13 +447,34 @@ if (isMainThread) {
     assert.equal(r.zones.fills, r.zones.zones)
     assert.deepEqual(r.zones.names, r.zones.named.map(p => p.toUpperCase()))
     assert.equal(r.zones.named.length, 3, 'town(): three projects')
-    assert.equal(r.zones.dock, 1, 'the dock named once')
+    // (PO 01/12: the zone tool alone shows no dock's marker; tests below, 'the dock's marker')
+    assert.equal(r.zones.dock, 0, 'no dock with the zone tool')
     assert.equal(r.zones.plans, 1, 'the zones laid out once for two pictures of one Built')
     // hidden: no call over 60 frames of the scene
     assert.deepEqual(r.hiddenSize, [0, 0, 'none'])
     assert.equal(r.hiddenCalls, 0, 'hidden: no call over 60 frames of the scene')
     assert.ok(r.again > 0, 'drawn again once shown')
     assert.deepEqual(r.bad, [], 'no filter, shadow or getImageData')
+  })
+  // PO 01/12: the boat dock's marker (dashed, named) only when it helps: the inventory on the places (draw's places),
+  // a ghost placed or dragged within 3 cells of it, a fit.dock listed; hidden with the Select tool on the Office tab
+  // (places false). Its showing is in the overlay's key: the same state with places switched is drawn again, the same
+  // places is not
+  test('the dock\'s marker: the places, a ghost near it, a fit.dock listed; none with Select on Office', async () => {
+    for (const opts of [{ shell: true }, { town: true, shell: true }]) {
+      const d = (await inWorker(opts)).dock,
+        on = [1, 1],
+        off = [1, 0]
+      assert.deepEqual(d.select, off, 'Select, the Office tab: no dock')
+      assert.deepEqual(d.places, on, '(1) the Places tab or a place found: the dock')
+      assert.deepEqual(d.office, off, 'back on Office: drawn again, no dock')
+      assert.deepEqual(d.again, [0, 0], 'the same again: no picture')
+      assert.deepEqual(d.near, on, '(2) a ghost placed 3 cells from it')
+      assert.deepEqual(d.far, off, 'and 4 cells: none')
+      assert.deepEqual(d.drag, on, '(2) a piece dragged next to it')
+      assert.deepEqual(d.dragFar, off, 'dragged away: none')
+      assert.deepEqual(d.listed, on, '(3) a fit.dock listed')
+    }
   })
   test('the default: a sliver never named (carry 2); a fixed item slate, dashed; one colour, one meaning', async () => {
     const r = await inWorker({ shell: true })

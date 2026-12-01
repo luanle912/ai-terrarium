@@ -16,6 +16,7 @@
 //                     (EditPanel.measure), the stage laid out again when it changed. Never per frame
 import { EditShellPanels } from './edit-shell-panels.js';
 import { EditPanel } from './edit-panel.js';
+import { EditPanelFrame } from './edit-panel-frame.js';
 import { EditOverlay } from './edit-overlay.js';
 import { ClaudeOffice, mixin } from './office.js';
 
@@ -48,6 +49,8 @@ mixin(
         ask = this.buildAsk || null,
         note = this.buildNote || null,
         list = this.buildIssues || null;
+      // the dock's marker follows the inventory's tab, its search, a page or the panel folded (nothing when the same)
+      if (this.overlay && s && this.building) this.overlay.draw(s, this.buildView(), EditPanelFrame.places(this));
       if (!force && k && s && k.on === this.building && k.b === busy && k.a === ask && k.n === note && k.l === list)
         if (k.s === s.status && k.d === s.dirty && k.p === s.past.length && k.f === s.future.length)
           if (k.c === s.confirm && k.i === s.issues && k.sel === s.sel && k.v === s.view && k.t === s.tool)
