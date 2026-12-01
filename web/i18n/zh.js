@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"拖动种花（Alt：擦除）",
 "build.toolHint.wall":"沿格子边拖动建墙（Alt：擦除）",
 "build.erase":"擦除",
+"build.back":"← 物品库",
+"build.path.onIsland":"岛上：{n} 段路 · {m} 格",
 "build.eraseHint.floor":"拖动把地板变回草地",
 "build.eraseHint.path":"拖动把小路变回草地",
 "build.eraseHint.cover":"拖动把花变回草地",

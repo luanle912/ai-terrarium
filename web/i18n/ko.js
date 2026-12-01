@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"끌어서 꽃 심기 (Alt: 지우기)",
 "build.toolHint.wall":"칸 가장자리를 따라 끌어 벽 쌓기 (Alt: 지우기)",
 "build.erase":"지우기",
+"build.back":"← 보관함",
+"build.path.onIsland":"섬에: 길 {n}개 · {m}칸",
 "build.eraseHint.floor":"끌어서 바닥을 잔디로 되돌리기",
 "build.eraseHint.path":"끌어서 길을 잔디로 되돌리기",
 "build.eraseHint.cover":"끌어서 꽃을 잔디로 되돌리기",

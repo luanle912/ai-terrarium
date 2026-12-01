@@ -331,7 +331,7 @@ test('a conflict at Done: one dialog, two buttons, keep mine / take the new one'
   assert.deepEqual(host.asked, ['keep', 'theirs'])
 })
 
-test('Erase in the panel: a button for floor, path, flowers and wall only; Grass is Erase on; the caption says so', () => {
+test('Erase in the panel: a swatch for floor, path, flowers and wall only; Grass is Erase on; the caption says so', () => {
   const host = hostOf()
   const erasers = () => nodes(EditShellUi.options(host) || {}, p => p['data-action'] === 'erase')
   // (R9: the tools are the rail's, web/edit-rail.js; the caption the middle's hint line)
@@ -401,7 +401,8 @@ test('the tool buttons and their options: floor 6 styles and colours, wall 3 kin
   click(one(EditShellUi.options(host), 'data-wall-style', 'brick'))
   assert.deepEqual([host.edit.brush.wall.k, host.edit.brush.wall.st], ['low', 'brick'])
   click(one(EditRail.rail(host), 'data-tool', 'path'))
-  assert.equal(nodes(EditShellUi.options(host), p => p['data-path-style']).length, 3)
+  // (Grass is Erase's swatch, R9 Task 3: the three are the rest)
+  assert.equal(nodes(EditShellUi.options(host), p => p['data-path-style'] && p['data-path-style'] !== 'grass').length, 3)
   // (R9: Hide walls on the View page)
   EditPanel.openPage(host, 'view')
   click(one(EditPanel.panel(host), 'data-action', 'hide-walls'))

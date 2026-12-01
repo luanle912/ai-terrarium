@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"ลากเพื่อปลูกดอกไม้ (Alt: ลบ)",
 "build.toolHint.wall":"ลากตามขอบช่องเพื่อสร้างผนัง (Alt: ลบ)",
 "build.erase":"ลบ",
+"build.back":"← คลังของ",
+"build.path.onIsland":"บนเกาะ: ทางเดิน {n} ช่วง · {m} ช่อง",
 "build.eraseHint.floor":"ลากเพื่อคืนพื้นเป็นหญ้า",
 "build.eraseHint.path":"ลากเพื่อคืนทางเดินเป็นหญ้า",
 "build.eraseHint.cover":"ลากเพื่อคืนดอกไม้เป็นหญ้า",

@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"ドラッグで花を植える（Alt：消す）",
 "build.toolHint.wall":"マスの縁に沿ってドラッグで壁（Alt：消す）",
 "build.erase":"消す",
+"build.back":"← アイテム",
+"build.path.onIsland":"島に: 道 {n} 本 · {m} マス",
 "build.eraseHint.floor":"ドラッグで床を芝生に戻す",
 "build.eraseHint.path":"ドラッグで小道を芝生に戻す",
 "build.eraseHint.cover":"ドラッグで花を芝生に戻す",

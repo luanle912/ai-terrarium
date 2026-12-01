@@ -20,6 +20,8 @@
 //   EditProps.animalsPanel(host)  the animals' part alone (the builder's panel, web/edit-panel.js, folds it), the same
 //                     element while the draft's animals and the language stay
 //   EditProps.axisName(d, i, n) / colourName(d, i, j)  what axis i of d's colours paints, what its colour j is called
+// With an item or several selected, the panel's top is "← Inventory" (data-action="back": the selection off and the
+// inventory shown; Esc does the same; R9 Task 3), Delete and Duplicate at its foot.
 // Both panels lie in the builder's panel (web/edit-panel.js), in its flow.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
@@ -398,7 +400,7 @@ function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = 
   if (!s) return null;
   const shell = EditShellPanels.panel(host, PANEL);
   if (shell) return shell;
-  const lang = tr('build.props') + tr('build.critters'),
+  const lang = tr('build.props') + tr('build.critters') + tr('build.back'),
     c = host.propsEl;
   if (c && c.sel === s.sel && c.draft === s.draft && c.look === host.look && c.lang === lang) return c.el;
   const m = model(s),
@@ -407,7 +409,19 @@ function panel(host, { thumb = (def, s, c) => EditThumb.of(host, def, s, c) } = 
   const el = h(
     'div',
     { role: 'region', 'aria-label': name, 'data-section': none ? 'animals' : 'item', style: PANEL },
-    h('div', { style: { fontSize: 10, color: '#ffd166' } }, name),
+    none
+      ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, name)
+      : h(
+          'button',
+          {
+            className: 'btn',
+            'data-action': 'back',
+            title: tr('build.back') + ' (Esc)',
+            onClick: () => host.buildDo({ type: 'select', ids: [] }),
+            style: { alignSelf: 'flex-start', padding: '3px 8px', fontSize: 11 },
+          },
+          tr('build.back'),
+        ),
     ...(none ? animalsBody(host, animals(s)) : body(host, m, thumb)),
   );
   host.propsEl = { sel: s.sel, draft: s.draft, look: host.look, lang, el };

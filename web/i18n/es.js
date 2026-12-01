@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"arrastra para plantar flores (Alt: borrar)",
 "build.toolHint.wall":"arrastra por los bordes de las casillas para una pared (Alt: borrar)",
 "build.erase":"Borrar",
+"build.back":"← Inventario",
+"build.path.onIsland":"En la isla: {n} tramos de camino · {m} casillas",
 "build.eraseHint.floor":"arrastra para devolver el suelo al césped",
 "build.eraseHint.path":"arrastra para devolver el camino al césped",
 "build.eraseHint.cover":"arrastra para devolver las flores al césped",

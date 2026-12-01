@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"kéo để trồng hoa (Alt: xoá)",
 "build.toolHint.wall":"kéo dọc mép ô để xây tường (Alt: xoá)",
 "build.erase":"Xoá",
+"build.back":"← Kho đồ",
+"build.path.onIsland":"Trên đảo: {n} đoạn đường · {m} ô",
 "build.eraseHint.floor":"kéo để trả sàn về cỏ",
 "build.eraseHint.path":"kéo để trả lối đi về cỏ",
 "build.eraseHint.cover":"kéo để trả hoa về cỏ",

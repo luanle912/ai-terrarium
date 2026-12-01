@@ -1289,6 +1289,8 @@ export default {
 "build.toolHint.cover":"drag to plant flowers (Alt: erase)",
 "build.toolHint.wall":"drag along cell edges to build a wall (Alt: erase)",
 "build.erase":"Erase",
+"build.back":"← Inventory",
+"build.path.onIsland":"On the island: {n} paths · {m} cells",
 "build.eraseHint.floor":"drag to turn floor back into grass",
 "build.eraseHint.path":"drag to turn the path back into grass",
 "build.eraseHint.cover":"drag to turn flowers back into grass",
