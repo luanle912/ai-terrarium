@@ -7,10 +7,10 @@
 //     who = {userId, tokenHash, ip, islandId, role, waitlist, deviceId?, own?}. A stream with `own` is view-only: it
 //     watches that island for good and gets only `island` frames of it, `ping` and, at shutdown, `restarting`.
 //     View-only streams do not count toward perUser; they count toward perIp and total; at most
-//     VIEW_ONLY_PER_DEVICE per deviceId (the next one is refused with 'device_cap').
+//     VIEW_ONLY_PER_DEVICE per deviceId (the next one, or one without a deviceId, is refused with 'device_cap').
 //     A normal stream gets `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}, then `world` {islands} on
-//     the list, or the `island` frame of `watch`. Watching a hidden island sends its 'unavailable' frame and leaves the
-//     stream on the list; an unknown one does the same (open never fails for it).
+//     the list, or the `island` frame of `watch`. Watching a hidden island sends its 'unavailable' frame then `world`
+//     and leaves the stream on the list; an unknown one does the same (open never fails for it).
 //     Owner path: a stream whose who.islandId (normal) or who.own (view-only) is the island gets live.ownerFrame, so
 //     the owner of a hidden island keeps watching its real frame; everyone else gets live.frame ('unavailable').
 //   watch(sid, tokenHash, islandId | null) -> 'ok' | 'not_yours' (another session's sid, or a view-only stream)
@@ -26,9 +26,10 @@
 // state at send time (a row -> up, hidden or removed -> rm). `island` frames go at most once per ISLAND_EVERY_MS per
 // island: the first at once, later ones folded into one trailing send of the newest frame. Every frame is built once
 // and the same string is written to every stream that gets it; `world` is rebuilt lazily after a change.
-// A 'gone' island sends its 'unavailable' frame to its non-owner watchers and puts them back on the list; a removed
-// island does that to every watcher (view-only streams stay attached to their island). Rights: every ping calls check(who) per stream (false or a throw closes it); a stream
-// with more than MAX_BUFFERED bytes unsent is closed at its next write. No frame carries a viewer count.
+// A 'gone' island sends its 'unavailable' frame to its non-owner watchers and puts them back on the list (a `world`
+// follows); a removed island does that to every watcher (view-only streams stay attached to their island).
+// Rights: every ping calls check(who) per stream (false or a throw closes it); a stream with more than MAX_BUFFERED
+// bytes unsent is closed at its next write. No frame carries a viewer count.
 // Timers only through the injected setInterval / clearInterval (a one-shot clears itself), so tests drive a fake clock.
 
 const crypto = require('node:crypto');
@@ -118,7 +119,10 @@ function createStreams({
     if (!streams.has(s.sid)) return false; // closed meanwhile: never left in watchers
     const owner = ownerOf(s, id) && live.has(id);
     const data = owner ? live.ownerFrame(id) : live.frame(id);
-    if (!s.viewOnly && !owner && live.row(id) === null) return write(s, frame('island', data)); // stays on the list
+    if (!s.viewOnly && !owner && live.row(id) === null) {
+      // Stays on the list, and gets the list with it: the page needs no second request for it.
+      return write(s, frame('island', data)) && write(s, worldFrame());
+    }
     s.watching = id;
     let set = watchers.get(id);
     if (!set) watchers.set(id, (set = new Set()));
@@ -183,8 +187,12 @@ function createStreams({
     const text = frame('island', data);
     for (const s of [...set]) {
       if (known && ownerOf(s, id)) continue; // an 'island' event follows with any change of the owner frame
-      if (!s.viewOnly) unwatch(s);
-      write(s, text);
+      if (s.viewOnly) {
+        write(s, text);
+        continue;
+      }
+      unwatch(s); // back on the list: 'unavailable', then the list as it is now (without this island)
+      if (write(s, text)) write(s, worldFrame());
     }
     if (watchers.has(id)) {
       lastData.set(id, data);
@@ -236,7 +244,8 @@ function createStreams({
       const viewOnly = who.own !== undefined && who.own !== null;
       if (closed || streams.size >= lim.total) return { ok: false, reason: 'hub_cap' };
       if (viewOnly) {
-        if (who.deviceId != null && (perDevice.get(who.deviceId) || 0) >= VIEW_ONLY_PER_DEVICE) {
+        // Counted per device: one without a device id could not be, so it is refused.
+        if (who.deviceId == null || (perDevice.get(who.deviceId) || 0) >= VIEW_ONLY_PER_DEVICE) {
           return { ok: false, reason: 'device_cap' };
         }
       } else if ((perUser.get(who.userId) || 0) >= lim.perUser) return { ok: false, reason: 'user_cap' };

@@ -256,7 +256,9 @@ test('a gone island sends unavailable to its watchers and rm to the list', () =>
   b.take();
   live.setHidden('i1', true);
   const eb = b.take();
-  assert.deepEqual(eb.map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.deepEqual(eb.map((e) => e.name), ['island', 'world'], 'unavailable, then a fresh list');
+  assert.equal(eb[0].data.state, 'unavailable');
+  assert.ok(!eb[1].data.islands.some((r) => r[0] === 'i1'), 'the fresh list no longer has it');
   live.setRev('i1', 9);
   live.setHidden('i1', false);
   clock.advance(PATCH_EVERY_MS);
@@ -272,7 +274,7 @@ test('a gone island sends unavailable to its watchers and rm to the list', () =>
   c.take();
   a.take();
   live.removeIsland('i2');
-  assert.deepEqual(c.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.deepEqual(c.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable'], ['world', undefined]]);
   clock.advance(PATCH_EVERY_MS);
   const [q] = a.take();
   assert.deepEqual(q.data, { up: [], rm: ['i2'] });
@@ -500,7 +502,7 @@ test('the owner keeps watching a hidden island; everyone else gets unavailable o
   c.chunks = [];
   live.setHidden('i1', true);
   assert.deepEqual(o.take(), []); // nothing changed for the owner
-  assert.deepEqual(b.events().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.deepEqual(b.events().map((e) => [e.name, e.data.state]), [['island', 'unavailable'], ['world', undefined]]);
   assert.ok(Object.is(b.chunks[0], c.chunks[0])); // same string object to every non-owner
   b.chunks = [];
   live.setRev('i1', 5);
@@ -519,6 +521,7 @@ test('the owner keeps watching a hidden island; everyone else gets unavailable o
   const d = fakeRes();
   streams.open(d, who(), 'i1');
   assert.deepEqual(d.events().filter((e) => e.name === 'island').map((e) => e.data.state), ['unavailable']);
+  assert.deepEqual(d.names(), ['hello', 'island', 'world'], 'left on the list, with the list');
   d.take();
   live.setRev('i1', 6);
   clock.advance(1000);
@@ -527,8 +530,8 @@ test('the owner keeps watching a hidden island; everyone else gets unavailable o
   o.take();
   v.take();
   live.removeIsland('i1');
-  assert.deepEqual(o.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
-  assert.deepEqual(v.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']]);
+  assert.deepEqual(o.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable'], ['world', undefined]]);
+  assert.deepEqual(v.take().map((e) => [e.name, e.data.state]), [['island', 'unavailable']], 'view-only: no list');
   assert.equal(streams.stats().watched, 1); // only the view-only stream is still attached
 });
 
@@ -560,4 +563,11 @@ test('kinds() counts streams on the list, watching an island and view-only', () 
   assert.deepEqual(streams.kinds(), { list: 1, island: 2, view: 1 });
   v.emit('close');
   assert.deepEqual(streams.kinds(), { list: 1, island: 2, view: 0 });
+});
+
+test('a view-only stream without a device id is refused (it could not be counted per device)', () => {
+  const { streams } = mk();
+  const r = streams.open(fakeRes(), who({ own: 'i1' }), null);
+  assert.deepEqual(r, { ok: false, reason: 'device_cap' });
+  assert.equal(streams.count(), 0);
 });
