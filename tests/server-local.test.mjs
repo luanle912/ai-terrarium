@@ -344,6 +344,30 @@ test('Sec-Fetch-Site: cross-site is refused even with a valid cookie', async () 
   } finally { await close(w.server); }
 });
 
+test('an Origin other than http://localhost:<port> is refused even with a valid cookie', async () => {
+  const w = await authWorld();
+  try {
+    const Cookie = await w.cookie();
+    for (const o of ['https://evil.example', `http://127.0.0.1:${w.port}`, 'http://localhost:1', 'null'])
+      assert.equal((await w.at('/snapshot', { Cookie, Origin: o })).status, 403, o);
+    assert.equal((await w.at('/snapshot', { Cookie, Origin: `http://localhost:${w.port}` })).status, 200);
+    assert.equal((await w.at('/snapshot', { Cookie })).status, 200, 'no Origin: unaffected');
+  } finally { await close(w.server); }
+  const named = await authWorld({ allowedHosts: ['my-mac.local:1'] });
+  try {
+    const at = (Origin) => request(named.port, { path: '/snapshot', headers: { Host: `localhost:${named.port}`, Origin, 'X-Terrarium-Secret': named.auth.secret() } });
+    assert.equal((await at('http://my-mac.local:1')).status, 403, 'an ALLOWED_HOSTS name on another port');
+  } finally { await close(named.server); }
+  const onPort = http.createServer();
+  const p = await listen(onPort);
+  const auth = createLocalAuth({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'terr-gate-')) });
+  onPort.on('request', createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, port: p, allowedHosts: [`My-Mac.local:${p}`], auth }));
+  try {
+    const r = await request(p, { path: '/snapshot', headers: { Host: `localhost:${p}`, Origin: `http://my-mac.local:${p}`, 'X-Terrarium-Secret': auth.secret() } });
+    assert.equal(r.status, 200, 'an ALLOWED_HOSTS name with this port');
+  } finally { await close(onPort); }
+});
+
 test('GET / without credentials is a 401 page that names the open command, not a redirect', async () => {
   const w = await authWorld();
   try {

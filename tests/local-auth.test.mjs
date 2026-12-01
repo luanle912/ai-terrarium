@@ -11,7 +11,7 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { createLocalAuth, readSecret, SESSION_MS, TICKET_MS } = require('../lib/local-auth.js')
+const { createLocalAuth, readSecret, SESSION_MS, TICKET_MS, MAX_SESSIONS } = require('../lib/local-auth.js')
 const { runCommand } = require('../lib/terrarium-config.js')
 const { localCookie, openLocal } = await import('../tools/local-open.mjs')
 const { createHandler } = require('../server.js')
@@ -127,6 +127,53 @@ test('local-secret is created with mode 0600, kept across starts, and a broken o
   const b = createLocalAuth({ dir })
   assert.notEqual(b.secret(), a.secret())
   assert.equal(readSecret(dir), b.secret())
+})
+
+test('a server that takes over the port knows the web sessions made since it started, and keeps them on save', () => {
+  const dir = tmpDir()
+  const waiting = createLocalAuth({ dir })            // started with an older Claude session, waiting for the port
+  const holder = createLocalAuth({ dir })             // holds the port now
+  const token = tokenOf(openWith(holder, '/open?t=' + holder.openTicket()))
+  const cookie = req({ cookie: 'tr_local=' + token })
+  assert.equal(waiting.check(cookie), true, 'the cookie is looked up in the file')
+  const mine = tokenOf(openWith(waiting, '/open?t=' + waiting.openTicket()))   // the taker-over saves
+  const after = createLocalAuth({ dir })
+  assert.equal(after.check(cookie), true, 'the save merged the file in: the holder\'s session is still there')
+  assert.equal(after.check(req({ cookie: 'tr_local=' + mine })), true)
+  assert.equal(after.check(req({ cookie: 'tr_local=' + 'f'.repeat(64) })), false)
+})
+
+test('two servers starting together end up with one install secret', () => {
+  const dir = path.join(tmpDir(), 'cfg')
+  const theirs = 'ab'.repeat(32)
+  let first = true
+  // the other server writes its secret between this one's read (none yet) and its own create
+  const random = (n) => {
+    if (first) { first = false; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'local-secret'), theirs, { mode: 0o600 }) }
+    return crypto.randomBytes(n)
+  }
+  const auth = createLocalAuth({ dir, random })
+  assert.equal(auth.secret(), theirs, 'the exclusive create lost, so the existing secret is used')
+  assert.equal(readSecret(dir), theirs)
+  assert.equal(fs.statSync(path.join(dir, 'local-secret')).mode & 0o777, 0o600)
+})
+
+test('past the session cap the least recently used session goes, not the oldest made', () => {
+  const dir = tmpDir()
+  let t = 1000
+  const auth = createLocalAuth({ dir, now: () => t })
+  const browser = tokenOf(openWith(auth, '/open?t=' + auth.openTicket()))   // made first
+  const others = []
+  for (let i = 0; i < MAX_SESSIONS - 1; i++) { t += 1000; others.push(tokenOf(openWith(auth, '/open?t=' + auth.openTicket()))) }
+  t += 1000
+  assert.equal(auth.check(req({ cookie: 'tr_local=' + browser })), true, 'the browser is in use')
+  t += 1000
+  openWith(auth, '/open', { 'x-terrarium-secret': auth.secret() })            // one more (a wallpaper window)
+  const fresh = createLocalAuth({ dir, now: () => t })
+  assert.equal(fresh.check(req({ cookie: 'tr_local=' + browser })), true, 'the oldest made but recently used stays')
+  assert.equal(fresh.check(req({ cookie: 'tr_local=' + others[0] })), false, 'the least recently used went')
+  assert.equal(fresh.check(req({ cookie: 'tr_local=' + others[1] })), true)
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'web-sessions.json'), 'utf8')).sessions).length, MAX_SESSIONS)
 })
 
 // ---- the real server.js: temp HOME, free port, killed by its own PID ----

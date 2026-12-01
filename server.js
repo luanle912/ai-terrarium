@@ -119,8 +119,8 @@ function hostAllowed(host, port, extra = []) {
 
 // SEC-12 (lib/local-auth.js), in this order: the control port answers only to localhost (a cookie is bound to the host
 // name, and 127.0.0.1 is kept for a view-only port), /open and /web/* need no credentials, a request another site
-// started (Sec-Fetch-Site other than same-origin / none) is refused, and everything else needs the install secret or
-// a web session. True when it has answered.
+// started (Sec-Fetch-Site other than same-origin / none, or another Origin) is refused, and everything else needs the
+// install secret or a web session. True when it has answered.
 const OPEN_HINT = 'node server.js open';
 function localGate(auth, req, res, route, port, allowedHosts) {
   const host = String(req.headers.host || '').toLowerCase();
@@ -129,8 +129,12 @@ function localGate(auth, req, res, route, port, allowedHosts) {
   }
   if (route === '/open') return auth.handleOpen(req, res);
   if (route.startsWith('/web/')) return false;
-  const site = req.headers['sec-fetch-site'];
-  if (site && site !== 'same-origin' && site !== 'none') { res.writeHead(403); res.end('Forbidden'); return true; }
+  // (design A2.4) an Origin, when sent, must be this page's: http://localhost:<port> or an ALLOWED_HOSTS name on it
+  const site = req.headers['sec-fetch-site'], origin = req.headers.origin;
+  const ownOrigins = ['localhost:' + port, ...allowedHosts.map(e => String(e).toLowerCase()).filter(e => e.endsWith(':' + port))].map(h => 'http://' + h);
+  if ((site && site !== 'same-origin' && site !== 'none') || (origin !== undefined && !ownOrigins.includes(String(origin).toLowerCase()))) {
+    res.writeHead(403); res.end('Forbidden'); return true;
+  }
   if (auth.check(req)) return false;
   if ((route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
