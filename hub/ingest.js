@@ -2,21 +2,25 @@
 // What a machine sends (spec C5): POST /api/v1/agents and the device-token cache.
 //   routes(ctx) -> [POST /api/v1/agents]   ownLimit. Bearer trd_… only: cookies are never read here (SEC-11).
 //     Order: Authorization -> SHA-256 -> ctx.tokens.device -> missing or revoked: 401 -> account banned: 401 ->
-//     limits (device, account, whole hub): 429 + Retry-After -> body <= 16 KB (413) -> packet.cleanPacket
-//     (400 {error: {code: 'invalid', message}}) -> live.publish -> touches (device, island), the island's first packet
-//     marks it paired -> 200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the
-//     island's agents are hidden (it may beat faster so they come back soon after private is turned off).
+//     domain-restricted hub, owner without a Google refresh token and last sign-in more than 24 h ago:
+//     403 {error: {code: 'login_required', message}} -> limits (device, account, whole hub): 429 + Retry-After ->
+//     body <= 16 KB (413) -> packet.cleanPacket (400 {error: {code: 'invalid', message}}) -> live.publish ->
+//     touches (device, island), the island's first packet marks it paired ->
+//     200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the island's agents are
+//     hidden (it may beat faster so they come back soon after private is turned off).
 //     Optional header X-Terrarium-Instance (16 hex) names the sending process; anything else is 'legacy'.
-//   createTokenCache({db, members, now, ttlMs?, max?}) -> ctx.tokens = {device(hash) -> entry | null,
-//     forgetDevice(id)}. entry = {row, banned, vendors}: the device row of getDeviceByTokenHash (revoked rows never
-//     come back from it) and whether its owner is banned, kept TOKEN_TTL_MS. A miss is cached too, so a flood of
-//     made-up tokens costs one query each per minute at most; the cache holds at most `max` hashes (oldest out
-//     first). forgetDevice drops a device at once (revoke, island removal, ban).
+//   createTokenCache({db, members, now, workspaceCheck?, ttlMs?, max?}) -> ctx.tokens = {device(hash) -> entry | null,
+//     forgetDevice(id)}. entry = {row, banned, vendors, loginBy}: the device row of getDeviceByTokenHash (revoked rows
+//     never come back from it), whether its owner is banned, and loginBy (ms; null = never): with workspaceCheck and
+//     no refresh token, the owner's last sign-in (users.checked_at) + NO_REFRESH_TTL_MS. Kept TOKEN_TTL_MS; a sign-in
+//     drops the user's devices from the cache (auth.js), so the 24 h check stays a RAM lookup. A miss is cached too,
+//     so a flood of made-up tokens costs one query each per minute at most; the cache holds at most `max` hashes
+//     (oldest out first). forgetDevice drops a device at once (revoke, island removal, ban).
 //   Hub-wide cap: at most ctx.ingestHubMax packets (default HUB_MAX_PER_S) per one-second window, the rest 429 +
 //   Retry-After: 2 (NFR-R3). Agent state is never logged or stored.
 
 const { sendJson, sendApiError } = require('./http.js');
-const { sha256hex } = require('./auth.js');
+const { sha256hex, NO_REFRESH_TTL_MS, AUTH_TEXT } = require('./auth.js');
 const { cleanPacket } = require('./packet.js');
 
 const BODY_LIMIT = 16 * 1024;
@@ -26,7 +30,7 @@ const HUB_MAX_PER_S = 1500;
 const INSTANCE_RE = /^[0-9a-f]{16}$/;
 const BEARER_RE = /^Bearer (\S{1,200})$/;
 
-function createTokenCache({ db, members, now, ttlMs = TOKEN_TTL_MS, max = TOKEN_CACHE_MAX }) {
+function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TOKEN_TTL_MS, max = TOKEN_CACHE_MAX }) {
   const byHash = new Map(); // hash -> {entry | null, at}
   const byId = new Map(); // device id -> hash
   function lookup(hash) {
@@ -35,7 +39,8 @@ function createTokenCache({ db, members, now, ttlMs = TOKEN_TTL_MS, max = TOKEN_
     const island = db.getIsland(row.island_id);
     const user = island && db.getUserById(island.user_id);
     if (!user) return null;
-    return { row, banned: members.blocked(user.google_sub)?.kind === 'banned', vendors: row.vendors };
+    const loginBy = workspaceCheck && !user.refresh_enc ? (user.checked_at ?? 0) + NO_REFRESH_TTL_MS : null;
+    return { row, banned: members.blocked(user.google_sub)?.kind === 'banned', vendors: row.vendors, loginBy };
   }
   return {
     device(hash) {
@@ -92,6 +97,10 @@ function routes(ctx) {
     }
     const device = entry.row;
     const t = deps.now();
+    // Google cannot re-check a user without a refresh token, so their devices stop 24 h after the last sign-in.
+    if (entry.loginBy !== null && t > entry.loginBy) {
+      return refuse(res, 403, 'login_required', AUTH_TEXT.loginRequired);
+    }
     if (!limiters.ingestDevice.take(device.id, t)) return limited(res, 1);
     if (!limiters.ingestAccount.take(device.island_id, t)) return limited(res, 1);
     if (!hubTake(t)) return limited(res, 2);

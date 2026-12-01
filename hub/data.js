@@ -30,7 +30,8 @@
 //             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
 //             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool
 //   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
-//             touchUsers([{id, at}]), deleteUser(id) -> bool, signupsFromIp(ip, sinceMs) -> number,
+//             touchUsers([{id, at}]), setEmail(id, email), deleteUser(id) -> bool,
+//             signupsFromIp(ip, sinceMs) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
 //             markCheckFailed(userId, now) -> {failSince}, setCheckWarned(userId, now),
 //             usersDueForCheck(now, staleMs) -> user[]
@@ -354,6 +355,7 @@ function openData(dbPath) {
         for (const { id, at } of rows) run('UPDATE users SET last_seen_at=MAX(last_seen_at, ?) WHERE id=?', at, id);
       });
     },
+    setEmail: (id, email) => run('UPDATE users SET email=? WHERE id=?', email, id).changes > 0,
     // Sessions, notices, waitlist row and island (with its devices, layouts, reports) go with it by ON DELETE CASCADE.
     deleteUser: (id) => run('DELETE FROM users WHERE id=?', id).changes > 0,
     signupsFromIp: (ip, sinceMs) =>

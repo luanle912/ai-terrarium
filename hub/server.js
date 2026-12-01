@@ -11,8 +11,10 @@
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
 // (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
 // island; it returns null when the user is gone. ctx.touch = {user(id), island(id), device(id),
-// session(tokenHash, expiresAt)} keeps last-used times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each
-// row at most once per TOUCH_GAP_MS; close() writes what is left.
+// session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined} keeps last-used
+// times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each row at most once per TOUCH_GAP_MS; close()
+// writes what is left. ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
+// best-effort revoke of the user's Google refresh token (never blocks the removal).
 // Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
 // pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
 // (ingest.js, pairing.js) never read cookies.
@@ -102,6 +104,7 @@ function createTouch(db, now, gapMs = TOUCH_GAP_MS) {
     island: (id) => pending.island.set(id, now()),
     device: (id) => pending.device.set(id, now()),
     session: (tokenHash, expiresAt) => pending.session.set(tokenHash, { at: now(), expiresAt }),
+    sessionExpiry: (tokenHash) => pending.session.get(tokenHash)?.expiresAt,
     flush,
   };
 }
@@ -255,7 +258,7 @@ function createHub(config, deps = {}) {
     // Every ping re-checks each stream's session: one prepared lookup. A ban or account removal deletes sessions.
     check: (who) => {
       const s = db.getSession(who.tokenHash);
-      return !!s && s.user_id === who.userId && s.expires_at > d.now();
+      return !!s && s.user_id === who.userId && ctx.helpers.sessionExpiry(s) > d.now();
     },
     setInterval: (fn, ms) => unref((st.setInterval || setInterval)(fn, ms)),
     clearInterval: st.clearInterval || clearInterval,
@@ -271,7 +274,7 @@ function createHub(config, deps = {}) {
     ids.forEach((id) => ctx.tokens.forgetDevice(id));
   };
   ctx.members = createMembers(ctx);
-  ctx.tokens = createTokenCache({ db, members: ctx.members, now: d.now });
+  ctx.tokens = createTokenCache({ db, members: ctx.members, now: d.now, workspaceCheck: config.workspaceCheck });
 
   // members.ensure plus live state for a new island. null: the user went away under this request.
   ctx.ensure = (user) => {
@@ -295,6 +298,18 @@ function createHub(config, deps = {}) {
       if (token && ctx.helpers.revokeGoogleToken) void ctx.helpers.revokeGoogleToken(token);
     }
     db.setRefresh(userId, null);
+    return true;
+  };
+
+  // Leaving (or any account removal): a domain-restricted hub hands the Google refresh token back, best effort.
+  ctx.removeAccount = (userId, opts) => {
+    const user = db.getUserById(userId);
+    if (!ctx.members.removeAccount(userId, opts)) return false;
+    if (config.workspaceCheck && user && user.refresh_enc) {
+      let token = null;
+      try { token = open(config.secretKey, user.refresh_enc, 'user:' + userId); } catch { /* unreadable */ }
+      if (token && ctx.helpers.revokeGoogleToken) void ctx.helpers.revokeGoogleToken(token);
+    }
     return true;
   };
 
@@ -356,7 +371,8 @@ function createHub(config, deps = {}) {
   };
   every(() => live.tick(), TICK_MS, 'live tick');
   every(() => ctx.touch.flush(), deps.touchMs || TOUCH_FLUSH_MS, 'touch flush');
-  every(() => db.purgeSessions(d.now()), HOUR, 'cleanup');
+  // Write pending session uses first, so a session used since its last write is not purged on a stale expiry.
+  every(() => { ctx.touch.flush(); db.purgeSessions(d.now()); }, HOUR, 'cleanup');
   // B12: hourly Google check, only where the hub is limited to a Workspace domain. Failures are logged without detail.
   if (config.workspaceCheck) {
     every(() => { ctx.googleCheck.runOnce().catch(() => d.log('google check failed')); }, HOUR, 'google check');

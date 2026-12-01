@@ -212,6 +212,13 @@ function leftPage() {
     `<a class="btn ok wide" href="/auth/login">Đăng nhập lại</a></section>`);
 }
 
+// A plain message page (sign-in refusals: blocked, rejoin wait, sign-up limit). title/text are escaped here.
+function noticePage(title, text) {
+  return layout(title, `<section class="card hero">${ICON.lock()}<h1>${escapeHtml(title)}</h1>` +
+    `<p class="muted">${escapeHtml(text)}</p><div class="row" style="justify-content:center">` +
+    `<a class="btn ghost" href="/">AI Terrarium</a></div></section>`);
+}
+
 // Friendly page for errors a browser lands on. API callers keep the plain-text body.
 const ERROR_TEXT = {
   'this account is not allowed to sign in': 'Tài khoản này không được phép đăng nhập vào hub.',
@@ -233,4 +240,7 @@ function errorPage(status, message) {
     `<p class="muted">${escapeHtml(text)}</p><div class="row" style="justify-content:center">${login}<a class="btn ghost" href="/">Về thế giới</a></div></section>`);
 }
 
-module.exports = { escapeHtml, devicePage, mePage, leavePage, leftPage, welcomePage, errorPage, ISLAND_COLORS, PAGE_CSP, NEW_DEVICE_MS, isNewDevice };
+module.exports = {
+  escapeHtml, devicePage, mePage, leavePage, leftPage, welcomePage, errorPage, noticePage, ISLAND_COLORS, PAGE_CSP,
+  NEW_DEVICE_MS, isNewDevice,
+};

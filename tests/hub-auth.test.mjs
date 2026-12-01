@@ -8,7 +8,7 @@ const { loadConfig } = require('../hub/config.js');
 const { createHub } = require('../hub/server.js');
 const { checkClaims, sha256hex } = require('../hub/auth.js');
 const { open } = require('../hub/secret.js');
-import { makeGoogle } from './hub-helpers.mjs';
+import { makeGoogle, startDevHub, devLogin, pairDevice, sendAgents, openStream, googleLogin } from './hub-helpers.mjs';
 
 const NOW = 1_800_000_000_000;
 const CID = 'test-client'; // the audience makeGoogle() puts in its default claims
@@ -58,15 +58,17 @@ test('checkClaims with domains ["*"] accepts any verified Google account', () =>
 });
 
 // ---- hub harness ----
-function setup(env = {}, fetchImpl) {
+function setup(env = {}, fetchImpl, deps = {}) {
   const clock = { t: NOW };
   const logs = [];
   const google = makeGoogle({ now: () => clock.t });
-  const hub = createHub(loadConfig({ ...BASE, ...env }), { now: () => clock.t, log: (l) => logs.push(l), fetch: fetchImpl || google.fetch });
+  const hub = createHub(loadConfig({ ...BASE, ...env }), {
+    now: () => clock.t, log: (l) => logs.push(l), fetch: fetchImpl || google.fetch, ...deps,
+  });
   return { hub, clock, logs, google };
 }
-const call = (hub, method, url, headers = {}) => new Promise((resolve, reject) => {
-  const r = { method, url, headers, socket: { remoteAddress: '1.2.3.4' } };
+const call = (hub, method, url, headers = {}, ip = '1.2.3.4') => new Promise((resolve, reject) => {
+  const r = { method, url, headers, socket: { remoteAddress: ip } };
   const req = Object.assign(new (require('node:stream').Readable)({ read() { this.push(null); } }), r);
   const chunks = [];
   const res = new (require('node:stream').Writable)({ write(c, e, cb) { chunks.push(c); cb(); } });
@@ -89,9 +91,10 @@ async function startLogin(h, p = '/auth/login', headers = {}) {
 // opts.cookie = an existing session cookie sent along (as a browser that is already signed in would).
 async function signIn(h, claims = {}, opts = {}) {
   const l = await startLogin(h, opts.path);
-  h.google.claims = good({ nonce: l.nonce, ...claims });
+  const t = Math.floor(h.clock.t / 1000);
+  h.google.claims = good({ nonce: l.nonce, iat: t - 10, exp: t + 3600, ...claims });
   const jar = [opts.cookie, l.cookie].filter(Boolean).join('; ');
-  const cb = await call(h.hub, 'GET', `/auth/callback?code=c&state=${l.state}`, { cookie: jar });
+  const cb = await call(h.hub, 'GET', `/auth/callback?code=c&state=${l.state}`, { cookie: jar }, opts.ip);
   const sess = cookiesOf(cb).map(pair).find((c) => c.startsWith('__Host-tr_sess=') && !c.endsWith('='));
   return { l, cb, cookie: sess || null };
 }
@@ -522,4 +525,329 @@ test('api config role follows env', async () => {
   assert.equal(h.hub.ctx.helpers.isOwner({ email: 'ANN@example.com' }), true);
   assert.equal(h.hub.ctx.helpers.isOwner({ email: null }), false);
   await h.hub.close();
+});
+
+// ---- Task 9: public sign-in, sliding sessions, blocks, sign-up limit, return path, account secret ----
+const DAY = 86400000;
+const PUBLIC = { HUB_ALLOWED_DOMAINS: '*' };
+const gmail = (n = 1) => ({ sub: 'p' + n, email: `p${n}@gmail.com`, hd: undefined });
+const hourTimers = () => {
+  const made = [];
+  return { made, deps: { setInterval: (fn, ms) => { const t = setInterval(fn, ms); made.push(ms); return t; } } };
+};
+const usersCount = (h) => h.hub.db.raw.prepare('SELECT COUNT(*) n FROM users').get().n;
+
+test('a public hub asks Google for no offline access and stores no refresh token', async () => {
+  const t = hourTimers();
+  const h = setup(PUBLIC, undefined, t.deps);
+  assert.equal(h.hub.ctx.config.workspaceCheck, false);
+  for (const p of ['/auth/login', '/auth/login?consent=1']) {
+    const { loc } = await startLogin(h, p);
+    assert.equal(loc.searchParams.has('access_type'), false, p);
+    assert.equal(loc.searchParams.has('prompt'), false, p);
+    assert.equal(loc.searchParams.has('hd'), false, p);
+  }
+  // Google may still hand back a refresh token: it is never kept, and no consent round trip is asked for.
+  const { cb, cookie } = await signIn(h, gmail(1));
+  assert.equal(cb.headers.Location, '/');
+  const u = h.hub.db.getUserBySub('p1');
+  assert.equal(u.refresh_enc, null);
+  assert.equal(u.checked_at, null);
+  const row = sessionRow(h, cookie);
+  assert.equal(row.expires_at - row.created_at, 30 * DAY, 'HUB_SESSION_DAYS default');
+  const sess = cookiesOf(cb).find((c) => c.startsWith('__Host-tr_sess='));
+  assert.match(sess, new RegExp(`Max-Age=${180 * 86400}`), 'the cookie lives as long as the cap');
+  noRefresh(h);
+  assert.equal((await signIn(h, gmail(2))).cb.headers.Location, '/', 'no prompt=consent retry');
+  // No Google check timer, and the check itself does nothing here even with a token planted in the row.
+  assert.equal(t.made.filter((ms) => ms === 3600000).length, 1, 'only the hourly cleanup');
+  h.hub.db.setRefresh(u.id, 'junk');
+  h.google.calls.length = 0;
+  assert.deepEqual(await h.hub.ctx.googleCheck.runOnce(), { checked: 0, banned: 0, failed: 0 });
+  assert.equal(h.google.calls.length, 0);
+  await h.hub.close();
+  const h2 = setup({ ...PUBLIC, HUB_SESSION_DAYS: '10' });
+  const s2 = await signIn(h2, gmail(1));
+  const r2 = sessionRow(h2, s2.cookie);
+  assert.equal(r2.expires_at - r2.created_at, 10 * DAY);
+  await h2.hub.close();
+});
+
+test('a domain-restricted hub still asks for offline access and runs the check', async () => {
+  const t = hourTimers();
+  const h = setup({}, undefined, t.deps);
+  assert.equal(h.hub.ctx.config.workspaceCheck, true);
+  const { loc } = await startLogin(h);
+  assert.equal(loc.searchParams.get('access_type'), 'offline');
+  assert.equal(loc.searchParams.get('prompt'), 'select_account');
+  const { cookie } = await signIn(h);
+  const u = h.hub.db.getUserBySub('s1');
+  assert.ok(u.refresh_enc);
+  assert.equal(sessionRow(h, cookie).expires_at - NOW, 7 * DAY);
+  assert.equal(t.made.filter((ms) => ms === 3600000).length, 2, 'cleanup and the Google check');
+  h.clock.t += 25 * 3600 * 1000;
+  h.google.calls.length = 0;
+  assert.equal((await h.hub.ctx.googleCheck.runOnce()).checked, 1);
+  assert.ok(h.google.calls.some((c) => c.params && c.params.grant_type === 'refresh_token'));
+  await h.hub.close();
+});
+
+test('a session unused for 30 days is gone; used daily it lasts until day 180, not longer', async () => {
+  const h = setup(PUBLIC);
+  const idle = await signIn(h, gmail(1));
+  const daily = await signIn(h, gmail(2));
+  const cfg = (c) => call(h.hub, 'GET', '/api/config', { cookie: c });
+  h.clock.t = NOW + 30 * DAY - 1;
+  assert.equal((await cfg(idle.cookie)).status, 200, 'one ms before 30 idle days');
+  h.clock.t = NOW + 60 * DAY - 2;
+  assert.equal((await cfg(idle.cookie)).status, 200, 'the use above slid it 30 days on');
+  h.clock.t = NOW + 90 * DAY - 2;
+  assert.equal((await cfg(idle.cookie)).status, 401, 'unused for 30 days');
+  assert.equal(sessionRow(h, idle.cookie), undefined);
+  for (let day = 1; day < 180; day++) {
+    h.clock.t = NOW + day * DAY;
+    assert.equal((await cfg(daily.cookie)).status, 200, 'day ' + day);
+    if (day % 40 === 0) h.hub.ctx.touch.flush(true); // the DB path, not only the RAM one
+  }
+  h.hub.ctx.touch.flush(true);
+  const row = sessionRow(h, daily.cookie);
+  assert.equal(row.expires_at, NOW + 180 * DAY, 'the cap, not last use + 30 days');
+  h.clock.t = NOW + 180 * DAY;
+  assert.equal((await cfg(daily.cookie)).status, 401, 'day 180');
+  await h.hub.close();
+});
+
+test('a banned account is refused at the callback and loses its live session on the next request', async () => {
+  const h = setup(PUBLIC);
+  const { cookie } = await signIn(h, gmail(1));
+  // A mark alone (the sessions are still there): the next request ends the session.
+  h.hub.db.setMark(h.hub.ctx.members.subHash('p1'), 'banned', { reason: 'abuse', at: NOW });
+  assert.ok(sessionRow(h, cookie));
+  const r = await call(h.hub, 'GET', '/api/config', { cookie });
+  assert.equal(r.status, 401);
+  assert.equal(sessionRow(h, cookie), undefined, 'session deleted');
+  const again = await signIn(h, gmail(1));
+  assert.equal(again.cb.status, 403);
+  assert.equal(again.cookie, null);
+  assert.match(again.cb.headers['Content-Type'], /^text\/html/);
+  assert.match(again.cb.text, /blocked/i);
+  assert.equal(again.cb.headers['Cache-Control'], 'no-store');
+  await h.hub.close();
+});
+
+test('an account deleted yesterday cannot sign up again; after 7 days it can', async () => {
+  const h = setup(PUBLIC);
+  await signIn(h, gmail(1));
+  const id = h.hub.db.getUserBySub('p1').id;
+  assert.equal(h.hub.ctx.members.removeAccount(id, { why: 'self' }), true);
+  h.clock.t = NOW + DAY;
+  const r = await signIn(h, gmail(1));
+  assert.equal(r.cb.status, 403);
+  assert.equal(r.cookie, null);
+  assert.match(r.cb.headers['Content-Type'], /^text\/html/);
+  assert.match(r.cb.text, /sign up again after/i);
+  assert.ok(r.cb.text.includes(new Date(NOW + 7 * DAY).toISOString().slice(0, 10)), 'shows the date');
+  assert.equal(h.hub.db.getUserBySub('p1'), undefined);
+  h.clock.t = NOW + 7 * DAY;
+  const ok = await signIn(h, gmail(1));
+  assert.equal(ok.cb.status, 302);
+  assert.ok(ok.cookie);
+  assert.notEqual(h.hub.db.getUserBySub('p1').id, id, 'a new account');
+  await h.hub.close();
+});
+
+test('the 6th new account from one IP in a day is refused; existing accounts still sign in', async () => {
+  const h = setup(PUBLIC);
+  for (let n = 1; n <= 5; n++) assert.equal((await signIn(h, gmail(n))).cb.status, 302, 'account ' + n);
+  const sixth = await signIn(h, gmail(6));
+  assert.equal(sixth.cb.status, 429);
+  assert.equal(sixth.cookie, null);
+  assert.match(sixth.cb.headers['Content-Type'], /^text\/html/);
+  assert.match(sixth.cb.text, /tomorrow/i);
+  assert.equal(usersCount(h), 5);
+  assert.equal((await signIn(h, gmail(1))).cb.status, 302, 'an existing account is not a sign-up');
+  assert.equal((await signIn(h, gmail(6), { ip: '5.6.7.8' })).cb.status, 302, 'another IP');
+  h.clock.t = NOW + DAY;
+  assert.equal((await signIn(h, gmail(7))).cb.status, 302, 'the next day');
+  await h.hub.close();
+});
+
+test('tr_next accepts /i/<id> and nothing else (//evil, /i/../me, https://x)', async () => {
+  const h = setup(PUBLIC);
+  const id = 'abcdefghijklmn23';
+  const out = await call(h.hub, 'GET', '/i/' + id);
+  assert.equal(out.status, 302);
+  const next = cookiesOf(out).map(pair).find((c) => c.startsWith('__Host-tr_next='));
+  assert.ok(next && !next.endsWith('='));
+  const ok = await signIn(h, gmail(1), { cookie: next });
+  assert.equal(ok.cb.headers.Location, '/i/' + id);
+  assert.ok(cookiesOf(ok.cb).some((c) => /^__Host-tr_next=;/.test(c) && /Max-Age=0/.test(c)), 'spent');
+  const bad = ['//evil.example', '/i/../me', 'https://x.example', '/i/ABCDEFGHIJKLMN23', '/i/' + id + '/x', '/me',
+    '/i/' + id + '?a=1', '\\\\evil.example', '/i/abcdefghijklmn2'];
+  for (const v of bad) {
+    assert.match(h.hub.ctx.helpers.nextCookie(v), /^__Host-tr_next=; .*Max-Age=0/, 'never set: ' + v);
+    const r = await signIn(h, gmail(1), { cookie: '__Host-tr_next=' + encodeURIComponent(v) });
+    assert.equal(r.cb.headers.Location, '/', v);
+  }
+  await h.hub.close();
+});
+
+const fastStreams = { streamTimers: { setInterval: (fn, ms) => setInterval(fn, Math.max(1, ms / 50)), clearInterval } };
+
+test('logout closes that session’s streams within one ping', async () => {
+  const h = await startDevHub({ env: PUBLIC, deps: { ...fastStreams, pingMs: 25_000 } });
+  try {
+    const a = await devLogin(h.url, 'an@example.com');
+    const b = await devLogin(h.url, 'bo@example.com');
+    const sa1 = await openStream(h.url, a.cookie);
+    const sa2 = await openStream(h.url, a.cookie);
+    const sb = await openStream(h.url, b.cookie);
+    await Promise.all([sa1, sa2, sb].map((s) => s.until((e) => e.event === 'world')));
+    const out = await fetch(h.url + '/auth/logout', {
+      method: 'POST', headers: { cookie: a.cookie, origin: h.url, 'x-csrf-token': a.csrf },
+    });
+    assert.equal(out.status, 200);
+    const t0 = Date.now();
+    await Promise.all([sa1.done, sa2.done]);
+    assert.ok(Date.now() - t0 < 500, 'within one ping (500 ms here)');
+    await sb.until((e) => e.event === 'ping');
+    assert.ok(!sb.events.some((e) => e.event === 'restarting'), 'another session keeps its stream');
+    // A session deleted behind the hub's back (no end event) is caught by the next ping.
+    const sb2Done = sb.done;
+    h.hub.db.deleteSession(sha256hex(b.cookie.split('=')[1]));
+    await sb2Done;
+    sb.close();
+  } finally { await h.close(); }
+});
+
+test('the account secret is sealed, differs per user and opens with the sub as AAD', async () => {
+  const h = setup(PUBLIC);
+  await signIn(h, gmail(1));
+  await signIn(h, gmail(2));
+  const key = h.hub.ctx.config.secretKey;
+  const enc = (sub) => Buffer.from(h.hub.db.getUserBySub(sub).account_secret_enc).toString('utf8');
+  const a = open(key, enc('p1'), 'acct:p1');
+  const b = open(key, enc('p2'), 'acct:p2');
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.match(b, /^[0-9a-f]{64}$/);
+  assert.notEqual(a, b);
+  assert.ok(!enc('p1').includes(a), 'not stored in clear');
+  assert.throws(() => open(key, enc('p1'), 'acct:p2'));
+  assert.throws(() => open(key, enc('p1'), 'user:' + h.hub.db.getUserBySub('p1').id));
+  // A returning user keeps the same secret.
+  await signIn(h, gmail(1));
+  assert.equal(open(key, enc('p1'), 'acct:p1'), a);
+  await h.hub.close();
+});
+
+test('requireSession adds user.subHash', async () => {
+  const h = setup(PUBLIC);
+  const { cookie } = await signIn(h, gmail(1));
+  const s = h.hub.ctx.helpers.requireSession({ headers: { cookie } });
+  assert.equal(s.user.subHash, h.hub.ctx.members.subHash('p1'));
+  await h.hub.close();
+});
+
+test('a returning user’s email is updated at each login and ownership follows it', async () => {
+  const h = setup(PUBLIC);
+  const role = async (c) => JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie: c })).text).me.role;
+  const a = await signIn(h, { sub: 'p1', email: 'old@gmail.com', hd: undefined });
+  assert.equal(await role(a.cookie), 'member');
+  const b = await signIn(h, { sub: 'p1', email: 'Boss@Example.com', hd: undefined });
+  assert.equal(h.hub.db.getUserBySub('p1').email, 'boss@example.com');
+  assert.equal(await role(b.cookie), 'owner');
+  await h.hub.close();
+});
+
+test('leaving a domain-restricted hub revokes the Google refresh token, best effort', async () => {
+  const h = setup();
+  await signIn(h);
+  const u = h.hub.db.getUserBySub('s1');
+  h.google.calls.length = 0;
+  assert.equal(h.hub.ctx.removeAccount(u.id, { why: 'self' }), true);
+  await new Promise((r) => setImmediate(r));
+  const revokes = h.google.calls.filter((c) => c.url === 'https://oauth2.googleapis.com/revoke');
+  assert.equal(revokes.length, 1);
+  assert.match(revokes[0].params.token, /^rt-/);
+  // Google down: the account still goes.
+  await signIn(h, { sub: 's2', email: 'b@example.com' });
+  h.hub.ctx.deps.fetch = async () => { throw new Error('offline'); };
+  assert.equal(h.hub.ctx.removeAccount(h.hub.db.getUserBySub('s2').id, { why: 'self' }), true);
+  assert.equal(h.hub.db.getUserBySub('s2'), undefined);
+  await h.hub.close();
+});
+
+test('POST /me/leave goes through the revoking removal', async () => {
+  const h = setup();
+  const { cookie } = await signIn(h);
+  const csrf = JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie })).text).csrf;
+  h.google.calls.length = 0;
+  const req = { method: 'POST', url: '/me/leave', headers: {
+    cookie, origin: 'https://terrarium.example.com', 'content-type': 'application/x-www-form-urlencoded' },
+  socket: { remoteAddress: '1.2.3.4' } };
+  const { Readable, Writable } = require('node:stream');
+  const r = await new Promise((resolve) => {
+    const body = Buffer.from('csrf=' + encodeURIComponent(csrf));
+    const rq = Object.assign(new Readable({ read() { this.push(body); this.push(null); } }), req);
+    const res = new Writable({ write(c, e, cb) { cb(); } });
+    res.headersSent = false;
+    res.setHeader = () => {};
+    res.writeHead = (s) => { res.statusCode = s; res.headersSent = true; };
+    const done = res.end.bind(res);
+    res.end = () => done();
+    res.on('finish', () => resolve(res.statusCode));
+    h.hub.server.emit('request', rq, res);
+  });
+  assert.equal(r, 200);
+  await new Promise((x) => setImmediate(x));
+  assert.equal(h.hub.db.getUserBySub('s1'), undefined);
+  assert.equal(h.google.calls.filter((c) => c.url === 'https://oauth2.googleapis.com/revoke').length, 1);
+  await h.hub.close();
+});
+
+// ---- the domain-restricted hub's 24 h rule for devices of users without a refresh token ----
+test('device of a user without refresh token gets 403 login_required after 24 h', async () => {
+  const h = await startDevHub();
+  try {
+    assert.equal(h.config.workspaceCheck, true);
+    const pkt = { v: 1, seq: 0, agents: [] };
+    const login = await devLogin(h.url, 'an@example.com', 'An');
+    const dev = await pairDevice(h.url, login, 'Laptop');
+    assert.equal((await sendAgents(h.url, dev.token, pkt)).status, 200);
+    h.clock.advance(24 * 3600 * 1000);
+    assert.equal((await sendAgents(h.url, dev.token, pkt)).status, 200, 'exactly 24 h is still fine');
+    h.clock.advance(1);
+    const late = await sendAgents(h.url, dev.token, pkt);
+    assert.equal(late.status, 403);
+    assert.equal(late.body.error.code, 'login_required');
+    assert.equal(typeof late.body.error.message, 'string');
+    // a fresh login brings it back at once
+    await devLogin(h.url, 'an@example.com', 'An');
+    assert.equal((await sendAgents(h.url, dev.token, pkt)).status, 200);
+    // a revoked device is still a plain 401, even when stale
+    h.clock.advance(25 * 3600 * 1000);
+    h.hub.ctx.members.revokeDevice(dev.deviceId, dev.islandId);
+    assert.equal((await sendAgents(h.url, dev.token, pkt)).status, 401);
+  } finally { await h.close(); }
+});
+
+test('a user with a refresh token never gets login_required', async () => {
+  const google = makeGoogle({ now: () => NOW });
+  const h = await startDevHub({ google });
+  try {
+    const login = await googleLogin(h.url, google, 'an@example.com', { name: 'An' });
+    const dev = await pairDevice(h.url, login, 'Laptop');
+    h.clock.advance(30 * DAY);
+    assert.equal((await sendAgents(h.url, dev.token, { v: 1, seq: 0, agents: [] })).status, 200);
+  } finally { await h.close(); }
+});
+
+test('a public hub never asks a device to sign in again', async () => {
+  const h = await startDevHub({ env: PUBLIC });
+  try {
+    const login = await devLogin(h.url, 'an@gmail.com', 'An');
+    const dev = await pairDevice(h.url, login, 'Laptop');
+    h.clock.advance(50 * DAY);
+    assert.equal((await sendAgents(h.url, dev.token, { v: 1, seq: 0, agents: [] })).status, 200);
+  } finally { await h.close(); }
 });

@@ -3,7 +3,8 @@
 // access within 24 h. Each user with a refresh token whose last check is older than 24 h gets one refresh-token
 // grant; the answer decides ban / ok / "could not tell". Nothing from Google's replies is ever logged.
 //   createGoogleCheck(ctx) -> {runOnce() -> Promise<{checked, banned, failed}>, stop()}
-// Runs only on a domain-restricted hub (config.workspaceCheck; the server starts its timer only then). Banned users
+// Runs only on a domain-restricted hub (config.workspaceCheck: the server starts its timer only then, and runOnce on
+// an open hub does nothing). Banned users
 // are skipped here (bans live in sub_marks, which usersDueForCheck cannot see); a ban goes through ctx.banUser.
 
 const { open } = require('./secret.js');
@@ -79,7 +80,7 @@ function createGoogleCheck(ctx) {
 
   async function run() {
     const tally = { checked: 0, banned: 0, failed: 0 };
-    if (!config.googleClientId) return tally;
+    if (!config.googleClientId || !config.workspaceCheck) return tally; // an open hub keeps no Google token
     for (const user of db.usersDueForCheck(deps.now(), STALE_MS)) {
       if (stopped) break; // the hub is closing: do not touch a closed DB
       if (ctx.members.blocked(user.google_sub)?.kind === 'banned') continue;

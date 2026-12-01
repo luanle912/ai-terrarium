@@ -5,7 +5,7 @@
 //   POST /api/me/island, POST /api/me/devices/:id/revoke                    JSON, CSRF header + Origin
 //   POST /api/owner/islands/:id/remove                                      owners only; never an owner's island
 // GĐ6 (Task 8, minimal; Task 11 replaces these with /api/v1/me): islands, devices and removals go through data.js and
-// members.js. A rename is checked by names.checkName (3 a day); "leave" is members.removeAccount(why 'self').
+// members.js. A rename is checked by names.checkName (3 a day); "leave" is ctx.removeAccount(why 'self').
 
 const { HttpError, send, sendJson } = require('./http.js');
 const { mePage, leavePage, leftPage, ISLAND_COLORS, PAGE_CSP, isNewDevice } = require('./pages.js');
@@ -166,7 +166,7 @@ function routes(ctx) {
       const form = await formBody(req);
       csrfOrFail(req, s, form.get('csrf') || '');
       // A banned user cannot delete the account (spec B3): the answer is the same page, nothing is removed.
-      members.removeAccount(s.user.id, { why: 'self', ip: helpers.clientIp(req) });
+      ctx.removeAccount(s.user.id, { why: 'self', ip: helpers.clientIp(req) });
       helpers.clearSessionCookie(res);
       send(res, 200, leftPage(), HTML);
     },

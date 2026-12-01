@@ -5,27 +5,48 @@
 // are checked by `checkClaims`.
 //
 // Per-hub helpers live on ctx.helpers (installed by routes(ctx)):
-//   requireSession(req) -> {user, session} | null
+//   requireSession(req) -> {user, session} | null   user.subHash = members.subHash(user.google_sub). Checks the
+//       expiry against ctx.touch's RAM value first, then the row; a banned account's session is deleted (null).
+//       Every valid call slides the session (ctx.touch.session) and touches the user.
 //   requireCsrf(req, session, formField?) -> boolean   (formField = the submitted `csrf` form value)
 //   onSessionEnd(listener) -> unsubscribe fn; listener({userId, tokenHash, reason}) on logout/expiry/ban
 //   endSessionsForUser(userId, reason?) -> number      (call after banning a user)
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
 //   isOwner(user) -> boolean                           (owner = email in config.ownerEmails; read on every call)
-// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, RETURN_RE.
-// GĐ6 (Task 8, minimal; Task 9 finishes sign-in): users come from data.js with a sealed account secret
-// (32 random bytes as hex, seal(key, hex, 'acct:' + sub), stored as a BLOB); bans and the post-delete wait are
-// members.blocked(sub); every sign-in and GET /api/config run ctx.ensure (an island or a waitlist place).
-// A domain-restricted hub (config.workspaceCheck) keeps the Google refresh token and its 7 d / 24 h sessions; an open
-// hub keeps no Google token and its sessions last HUB_SESSION_DAYS. A signed-out GET /i/<id> leaves the return path in
-// the tr_next cookie (RETURN_RE only); sign-in lands there.
+//   sessionExpiry(row) -> ms                           the row's expiry or ctx.touch's newer RAM value
+//   nextCookie(path), pairCookie(code), revokeGoogleToken(token) -> Promise (never rejects)
+// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT.
+// GĐ6 (FR-A1, A7, A11, A12; spec C2): users come from data.js with a sealed account secret (32 random bytes as hex,
+// seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
+// the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML page (403). A new account
+// takes from the `signup` limiter (5 a day per IP; 429 page). Every sign-in and GET /api/config run ctx.ensure.
+// Open hub (!config.workspaceCheck): no access_type / prompt at Google, no consent retry, no Google token kept;
+// sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
+// Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
+// fixed 7 d / 24 h sessions stay; a user without a refresh token gets 24 h sessions, and ingest refuses their devices
+// 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id> leaves the return path in the tr_next
+// cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its streams.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');
 const { seal } = require('./secret.js');
+const { noticePage, PAGE_CSP } = require('./pages.js');
 
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const RETURN_RE = /^\/i\/[a-z2-7]{16}$/;
 const DAY_MS = 24 * 3600 * 1000;
+const SESSION_MAX_MS = 180 * DAY_MS; // FR-A7: a session never outlives 180 days from its sign-in
+
+// Text of the pages this file renders (Task 15 moves it to hub/strings.js in 7 languages).
+const AUTH_TEXT = {
+  bannedTitle: 'Account blocked',
+  banned: 'This account has been blocked on this hub.',
+  deletedTitle: 'Account recently deleted',
+  deleted: (date) => `This account was deleted. You can sign up again after ${date}.`,
+  signupTitle: 'Too many new accounts',
+  signup: 'Too many new accounts were made from this network today. Try again tomorrow.',
+  loginRequired: 'sign in to the hub again to keep this device sending',
+};
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -119,25 +140,40 @@ function routes(ctx) {
     return tokens.length;
   }
 
-  // A ban deletes the user's sessions (members.ban), so a banned user has no session to find here.
+  // The stored expiry may lag a use still waiting in ctx.touch (written in batches): the RAM value wins when later.
+  function sessionExpiry(row) {
+    const ram = ctx.touch.sessionExpiry(row.token_hash);
+    return ram !== undefined && ram > row.expires_at ? ram : row.expires_at;
+  }
+
+  // members.ban deletes the user's sessions; a ban mark set any other way ends the session on its next request.
   function requireSession(req) {
     const token = parseCookies(req.headers.cookie)[sessName];
     if (!token) return null;
     const tokenHash = sha256hex(token);
     const session = db.getSession(tokenHash);
     if (!session) return null;
-    if (session.expires_at <= deps.now()) { endSession(tokenHash, session.user_id, 'expired'); return null; }
+    const now = deps.now();
+    if (sessionExpiry(session) <= now) { endSession(tokenHash, session.user_id, 'expired'); return null; }
     const user = db.getUserById(session.user_id);
     if (!user) { endSession(tokenHash, session.user_id, 'gone'); return null; }
+    if (ctx.members.blocked(user.google_sub, now)?.kind === 'banned') {
+      endSession(tokenHash, user.id, 'banned');
+      return null;
+    }
     // No refresh token (dropped on key rotation or leave) means Google can no longer be asked: B12 caps such a
     // session at a day, whatever its stored expiry says. Only a domain-restricted hub asks Google at all.
     if (config.workspaceCheck && !user.refresh_enc && deps.now() - session.created_at > NO_REFRESH_TTL_MS) {
       endSession(tokenHash, user.id, 'login_required');
       return null;
     }
+    // Open hub: slide. Domain-restricted hub: the expiry set at sign-in stands (Google re-checks bound it).
+    const expiresAt = config.workspaceCheck ? session.expires_at
+      : Math.min(now + config.sessionDays * DAY_MS, session.created_at + SESSION_MAX_MS);
     ctx.touch.user(user.id);
-    ctx.touch.session(tokenHash, session.expires_at);
-    return { user, session };
+    ctx.touch.session(tokenHash, expiresAt);
+    user.subHash = ctx.members.subHash(user.google_sub);
+    return { user, session: { ...session, expires_at: expiresAt } };
   }
 
   function requireCsrf(req, session, formField) {
@@ -149,6 +185,7 @@ function routes(ctx) {
   // Queues a Set-Cookie that ends this browser's session cookie; call before send() (writeHead merges it).
   const clearSessionCookie = (res) => res.setHeader('Set-Cookie', cookie(sessName, '', 0));
   ctx.helpers.requireSession = requireSession;
+  ctx.helpers.sessionExpiry = sessionExpiry;
   ctx.helpers.requireCsrf = requireCsrf;
   ctx.helpers.clearSessionCookie = clearSessionCookie;
   // Queues the return-path cookie of a signed-out GET /i/<id> (anything not matching RETURN_RE is never set).
@@ -179,7 +216,9 @@ function routes(ctx) {
     const mark = db.getMark(ctx.members.subHash(sub));
     return mark && mark.kind === 'banned' ? (mark.reason ?? '') : null;
   };
-  const textReply = (res, status, text) => send(res, status, text, { 'Content-Type': 'text/plain; charset=utf-8', ...noStore });
+  const pageReply = (res, status, title, text) => send(res, status, noticePage(title, text), {
+    'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...noStore,
+  });
 
   // Finds or creates the user, refuses banned ones and those inside the rejoin wait, starts a session, runs ensure
   // and redirects (pairing code > tr_next > '/'). who.refreshToken (optional, domain-restricted hubs only) is sealed
@@ -188,12 +227,15 @@ function routes(ctx) {
     const now = deps.now();
     const ip = ctx.helpers.clientIp(req);
     const blocked = ctx.members.blocked(who.sub, now);
-    if (blocked && blocked.kind === 'deleted') return textReply(res, 403, 'This account was deleted recently; sign up again later.');
+    if (blocked && blocked.kind === 'deleted') {
+      const date = new Date(blocked.until).toISOString().slice(0, 10);
+      return pageReply(res, 403, AUTH_TEXT.deletedTitle, AUTH_TEXT.deleted(date));
+    }
     if (blocked && blocked.kind === 'banned') {
       if (bannedFor(who.sub) !== 'google_revoked') {
         // Google just granted a refresh token for a blocked account: hand it back instead of dropping it silently.
         if (who.refreshToken) void revokeToken(who.refreshToken); // not awaited, never rejects
-        return textReply(res, 403, 'This account has been blocked.');
+        return pageReply(res, 403, AUTH_TEXT.bannedTitle, AUTH_TEXT.banned);
       }
       ctx.members.unban(ctx.members.subHash(who.sub), { ip });
       const u = db.getUserBySub(who.sub);
@@ -205,14 +247,25 @@ function routes(ctx) {
     }
     let user = db.getUserBySub(who.sub);
     if (!user) {
+      // FR-A11: at most 5 new accounts a day per IP. Signing in to an existing account never counts.
+      if (!limiters.signup.take(ip, now)) {
+        if (who.refreshToken) void revokeToken(who.refreshToken);
+        return pageReply(res, 429, AUTH_TEXT.signupTitle, AUTH_TEXT.signup);
+      }
       const secretHex = crypto.randomBytes(32).toString('hex');
       const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
       user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip, now });
+    } else if (user.email !== who.email) {
+      db.setEmail(user.id, who.email); // isOwner reads the stored email
+      user = db.getUserById(user.id);
     }
     if (config.workspaceCheck) {
       if (who.refreshToken) db.setRefresh(user.id, seal(config.secretKey, who.refreshToken, 'user:' + user.id));
-      db.markChecked(user.id, now);
+      db.markChecked(user.id, now); // also the sign-in time ingest's 24 h rule counts from
       user = db.getUserById(user.id);
+      // Cached device entries carry the old sign-in time: drop them so a device refused for it sends again at once.
+      const isl = db.getIslandByUser(user.id);
+      if (isl) for (const d of db.listDevices(isl.id)) ctx.tokens.forgetDevice(d.id);
     }
     ctx.ensure(user);
 
@@ -223,7 +276,10 @@ function routes(ctx) {
       if (old) endSession(oldHash, old.user_id, 'relogin');
     }
 
-    const ttl = !config.workspaceCheck ? config.sessionDays * DAY_MS : user.refresh_enc ? SESSION_TTL_MS : NO_REFRESH_TTL_MS;
+    const ttl = !config.workspaceCheck ? Math.min(config.sessionDays * DAY_MS, SESSION_MAX_MS)
+      : user.refresh_enc ? SESSION_TTL_MS : NO_REFRESH_TTL_MS;
+    // An open hub's session slides, so its cookie lives as long as the cap; the row's expiry is what counts.
+    const cookieTtl = config.workspaceCheck ? ttl : SESSION_MAX_MS;
     const token = rand();
     db.createSession({ tokenHash: sha256hex(token), userId: user.id, csrf: rand(), now, expiresAt: now + ttl });
     const jar = parseCookies(req.headers.cookie);
@@ -232,7 +288,7 @@ function routes(ctx) {
     const back = PAIR_CODE_RE.test(pending || '') ? '/device?code=' + pending : RETURN_RE.test(next || '') ? next : '/';
     send(res, 302, '', {
       Location: back, ...noStore,
-      'Set-Cookie': [cookie(sessName, token, ttl / 1000), cookie(loginName, '', 0), cookie(pairName, '', 0),
+      'Set-Cookie': [cookie(sessName, token, cookieTtl / 1000), cookie(loginName, '', 0), cookie(pairName, '', 0),
         cookie(nextName, '', 0)],
     });
   }
@@ -258,8 +314,8 @@ function routes(ctx) {
         access_type: 'offline', // asks Google for a refresh token
         prompt: consent ? 'consent' : 'select_account',
       });
-      // An open hub keeps no Google token: no offline access, no consent retry (Task 9 tightens the rest).
-      if (!config.workspaceCheck) { q.delete('access_type'); q.set('prompt', 'select_account'); }
+      // An open hub keeps no Google token (SEC-14): no offline access, no prompt, no consent retry.
+      if (!config.workspaceCheck) { q.delete('access_type'); q.delete('prompt'); }
       // hd=* would hide personal Gmail accounts from Google's account chooser.
       if (!config.allowedDomains.includes('*')) q.set('hd', config.allowedDomains[0]);
       send(res, 302, '', {
@@ -335,7 +391,7 @@ function routes(ctx) {
       let field = '';
       if (isForm) field = new URLSearchParams((await readBody(req, 4096)).toString('utf8')).get('csrf') || '';
       if (!requireCsrf(req, s.session, field)) throw new HttpError(403, 'forbidden');
-      endSession(s.session.token_hash, s.user.id, 'logout');
+      endSession(s.session.token_hash, s.user.id, 'logout'); // the hub's listener closes this session's streams
       const clear = cookie(sessName, '', 0);
       if (isForm) return send(res, 302, '', { Location: '/auth/login', ...noStore, 'Set-Cookie': clear });
       sendJson(res, 200, { ok: true }, { 'Set-Cookie': clear });
@@ -382,4 +438,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, RETURN_RE };
+module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT };
