@@ -3,7 +3,7 @@
 # failed and the totals. Always under a fresh HOME (the suite must never touch ~/.claude-terrarium).
 #
 #   tools/test.sh                 the fast suite: every test but the timing ones (names with "N ms", "fast",
-#                                 "timing", "median of", "lowest of", "cold"); what a change is checked with
+#                                 "timing", "budget", "median of", "lowest of", "cold"); what a change is checked with
 #   tools/test.sh perf            only the timing tests, one file at a time (they flake when run beside others)
 #   tools/test.sh all             everything, as before (the gate before a merge)
 #   tools/test.sh [mode] FILE...  the same on those files only (a change's own tests)
@@ -15,7 +15,7 @@ mode=fast
 case "${1:-}" in fast | perf | all) mode=$1; shift ;; esac
 files=("$@")
 [ ${#files[@]} -eq 0 ] && files=(tests/*.test.mjs)
-TIMING='([0-9.]+ ?ms\b|\bfast\b|timing|median of|lowest of|\bcold\b)'
+TIMING='([0-9.]+ ?ms\b|\bfast\b|timing|budget|median of|lowest of|\bcold\b)'
 args=(--test --test-reporter=tap)
 case $mode in
   fast) args+=("--test-skip-pattern=$TIMING") ;;
