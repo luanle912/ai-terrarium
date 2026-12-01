@@ -1,21 +1,22 @@
 'use strict';
 // What a machine sends (spec C5): POST /api/v1/agents and the device-token cache.
 //   routes(ctx) -> [POST /api/v1/agents]   ownLimit. Bearer trd_… only: cookies are never read here (SEC-11).
-//     Order: Authorization -> SHA-256 -> ctx.tokens.device -> missing or revoked: 401 -> account banned: 401 ->
+//     Order: limiters.ingestIp (key: client IP, 429 before any token lookup; spec C8 two keys) -> Authorization ->
+//     SHA-256 -> ctx.tokens.device -> missing or revoked: 401 -> account banned: 401 ->
 //     domain-restricted hub, owner without a Google refresh token and last sign-in more than 24 h ago:
 //     403 {error: {code: 'login_required', message}} -> limits (device, account, whole hub): 429 + Retry-After ->
-//     body <= 16 KB (413) -> packet.cleanPacket (400 {error: {code: 'invalid', message}}) -> live.publish ->
-//     touches (device, island), the island's first packet marks it paired ->
+//     body <= 16 KB (413) -> the token again (revoked during the upload: 401) -> packet.cleanPacket
+//     (400 {error: {code: 'invalid', message}}) -> live.publish -> touches (device, island), the island's first packet marks it paired ->
 //     200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the island's agents are
 //     hidden (it may beat faster so they come back soon after private is turned off).
 //     Optional header X-Terrarium-Instance (16 hex) names the sending process; anything else is 'legacy'.
-//   createTokenCache({db, members, now, workspaceCheck?, ttlMs?, max?}) -> ctx.tokens = {device(hash) -> entry | null,
-//     forgetDevice(id)}. entry = {row, banned, vendors, loginBy}: the device row of getDeviceByTokenHash (revoked rows
+//   createTokenCache({db, members, now, workspaceCheck?, ttlMs?, max?, missMax?}) -> ctx.tokens =
+//     {device(hash) -> entry | null, forgetDevice(id), size()}. entry = {row, banned, vendors, loginBy}: the device row of getDeviceByTokenHash (revoked rows
 //     never come back from it), whether its owner is banned, and loginBy (ms; null = never): with workspaceCheck and
 //     no refresh token, the owner's last sign-in (users.checked_at) + NO_REFRESH_TTL_MS. Kept TOKEN_TTL_MS; a sign-in
 //     drops the user's devices from the cache (auth.js), so the 24 h check stays a RAM lookup. A miss is cached too,
-//     so a flood of made-up tokens costs one query each per minute at most; the cache holds at most `max` hashes
-//     (oldest out first). forgetDevice drops a device at once (revoke, island removal, ban).
+//     in its own map of at most missMax hashes, so made-up tokens never push a real device out; the device map holds
+//     at most `max` hashes (oldest out first). forgetDevice drops a device at once (revoke, island removal, ban).
 //   Hub-wide cap: at most ctx.ingestHubMax packets (default HUB_MAX_PER_S) per one-second window, the rest 429 +
 //   Retry-After: 2 (NFR-R3). Agent state is never logged or stored.
 
@@ -26,12 +27,15 @@ const { cleanPacket } = require('./packet.js');
 const BODY_LIMIT = 16 * 1024;
 const TOKEN_TTL_MS = 60_000;
 const TOKEN_CACHE_MAX = 20_000;
+const MISS_CACHE_MAX = 1000;
 const HUB_MAX_PER_S = 1500;
 const INSTANCE_RE = /^[0-9a-f]{16}$/;
 const BEARER_RE = /^Bearer (\S{1,200})$/;
 
-function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TOKEN_TTL_MS, max = TOKEN_CACHE_MAX }) {
-  const byHash = new Map(); // hash -> {entry | null, at}
+function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TOKEN_TTL_MS, max = TOKEN_CACHE_MAX,
+  missMax = MISS_CACHE_MAX }) {
+  const byHash = new Map(); // hash -> {entry, at}: real devices only
+  const misses = new Map(); // hash -> at: made-up or revoked tokens, kept apart so they never push a device out
   const byId = new Map(); // device id -> hash
   function lookup(hash) {
     const row = db.getDeviceByTokenHash(hash);
@@ -42,20 +46,30 @@ function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TO
     const loginBy = workspaceCheck && !user.refresh_enc ? (user.checked_at ?? 0) + NO_REFRESH_TTL_MS : null;
     return { row, banned: members.blocked(user.google_sub)?.kind === 'banned', vendors: row.vendors, loginBy };
   }
+  const put = (map, k, v, cap, onOut) => {
+    while (map.size >= cap) {
+      const [oldest, old] = map.entries().next().value;
+      map.delete(oldest);
+      if (onOut) onOut(old);
+    }
+    map.set(k, v);
+  };
   return {
     device(hash) {
       const t = now();
       const hit = byHash.get(hash);
       if (hit && t - hit.at < ttlMs) return hit.entry;
       if (hit) byHash.delete(hash);
+      const miss = misses.get(hash);
+      if (miss !== undefined && t - miss < ttlMs) return null;
+      if (miss !== undefined) misses.delete(hash);
       const entry = lookup(hash);
-      while (byHash.size >= max) {
-        const [oldest, v] = byHash.entries().next().value;
-        byHash.delete(oldest);
-        if (v.entry) byId.delete(v.entry.row.id);
+      if (!entry) {
+        put(misses, hash, t, missMax);
+        return null;
       }
-      byHash.set(hash, { entry, at: t });
-      if (entry) byId.set(entry.row.id, hash);
+      put(byHash, hash, { entry, at: t }, max, (old) => byId.delete(old.entry.row.id));
+      byId.set(entry.row.id, hash);
       return entry;
     },
     forgetDevice(id) {
@@ -64,7 +78,7 @@ function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TO
       byId.delete(id);
       byHash.delete(hash);
     },
-    size: () => byHash.size,
+    size: () => byHash.size + misses.size,
   };
 }
 
@@ -83,18 +97,22 @@ function routes(ctx) {
   const paired = new Set(); // islands already marked paired by this process
 
   const refuse = (res, status, code, message, headers) => sendApiError(res, status, code, message, headers);
+  const unauthorized = (res) => {
+    stats.unauthorized++;
+    return refuse(res, 401, 'unauthenticated', 'unknown or revoked device token', { 'WWW-Authenticate': 'Bearer' });
+  };
   const limited = (res, retryS) => {
     stats.rate_limited++;
     return refuse(res, 429, 'rate_limited', 'too many packets', { 'Retry-After': String(retryS) });
   };
 
   async function agents(req, res) {
+    // Spec C8: the IP key comes first, so a flood of made-up tokens is cut off before any token lookup.
+    if (!limiters.ingestIp.take(helpers.clientIp(req), deps.now())) return limited(res, 1);
     const m = BEARER_RE.exec(String(req.headers.authorization || ''));
-    const entry = m ? ctx.tokens.device(sha256hex(m[1])) : null;
-    if (!entry || entry.row.revoked_at != null || entry.banned) {
-      stats.unauthorized++;
-      return refuse(res, 401, 'unauthenticated', 'unknown or revoked device token', { 'WWW-Authenticate': 'Bearer' });
-    }
+    const hash = m ? sha256hex(m[1]) : null;
+    const entry = hash ? ctx.tokens.device(hash) : null;
+    if (!entry || entry.row.revoked_at != null || entry.banned) return unauthorized(res);
     const device = entry.row;
     const t = deps.now();
     // Google cannot re-check a user without a refresh token, so their devices stop 24 h after the last sign-in.
@@ -109,6 +127,9 @@ function routes(ctx) {
       if (e && e.status === 413) stats.too_large++;
       throw e;
     }
+    // A revoke (or ban) while the body was uploading: forgetDevice dropped the cache entry, so this is a fresh lookup.
+    const again = ctx.tokens.device(hash);
+    if (!again || again.row.revoked_at != null || again.banned) return unauthorized(res);
     let body;
     try { body = JSON.parse(raw.toString('utf8')); } catch { body = undefined; }
     const r = body === undefined ? { ok: false, error: 'body is not JSON' } : cleanPacket(body);
@@ -120,11 +141,8 @@ function routes(ctx) {
     const islandId = device.island_id;
     if (!live.has(islandId)) {
       const isl = db.getIsland(islandId);
-      if (!isl) {
-        stats.unauthorized++;
-        return refuse(res, 401, 'unauthenticated', 'unknown or revoked device token');
-      }
-      live.addIsland({ id: isl.id, name: isl.name, rev: 0 });
+      if (!isl) return unauthorized(res);
+      live.addIsland({ id: isl.id, name: isl.name, rev: 0, hidden: isl.hidden_at != null, private: isl.private_at != null });
     }
     const h = req.headers['x-terrarium-instance'];
     const instance = typeof h === 'string' && INSTANCE_RE.test(h) ? h : null;

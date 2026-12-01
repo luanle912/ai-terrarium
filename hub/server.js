@@ -71,6 +71,7 @@ const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.ht
 const LIMITS = {
   deviceStart: { rate: 10 / 3600, burst: 10 }, // key: IP
   deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
+  ingestIp: { rate: 50, burst: 100 }, // key: IP, taken before the token lookup (many machines share a NAT)
   ingestDevice: { rate: 4, burst: 8 }, // key: device id
   ingestAccount: { rate: 8, burst: 16 }, // key: island id (one island per account)
   login: { rate: 30 / 3600, burst: 30 }, // key: IP
@@ -321,7 +322,10 @@ function createHub(config, deps = {}) {
       if (!db.getUserById(user.id)) return null; // a foreign-key failure: the account was just removed
       throw e;
     }
-    if (r.island && !live.has(r.island.id)) live.addIsland({ id: r.island.id, name: r.island.name, rev: 0 });
+    if (r.island && !live.has(r.island.id)) {
+      const i = r.island;
+      live.addIsland({ id: i.id, name: i.name, rev: 0, hidden: i.hidden_at != null, private: i.private_at != null });
+    }
     return r;
   };
   // A ban (members.ban) plus what it leaves to the caller: hide the island in live state, drop the Google token.
@@ -368,13 +372,14 @@ function createHub(config, deps = {}) {
   ctx.reaper = createReaper(ctx);
 
   // Routes with their own limiter (ownLimit) are exempt; every other route shares the general bucket, keyed by
-  // the signed-in user (`u:<id>`, from a valid session cookie or Bearer device token) or else by IP.
+  // the signed-in user (`u:<id>`, from a valid session cookie), the island of a Bearer trd_ device token, or else by
+  // IP. Any other bearer goes by IP without a lookup.
   function generalKey(req) {
-    const m = /^Bearer (\S{1,200})$/.exec(String(req.headers.authorization || ''));
+    const m = /^Bearer (trd_\S{1,196})$/.exec(String(req.headers.authorization || ''));
     if (m) {
       const e = ctx.tokens.device(sha256hex(m[1]));
       if (e) return 'i:' + e.row.island_id;
-    } else if (req.headers.cookie) {
+    } else if (req.headers.cookie && !req.headers.authorization) {
       const s = ctx.helpers.requireSession(req);
       if (s) return 'u:' + s.user.id;
     }

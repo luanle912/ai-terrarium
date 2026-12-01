@@ -2,7 +2,7 @@
 // Live island state, in RAM only (spec A3.1): islands -> devices -> agents. Never written to disk, logs or audit.
 //   createLive({now, onChange}) -> live; onChange gets {type:'row', id} | {type:'island', id} | {type:'gone', id}
 //   load(rows[{id, name, hidden, private, rev}])   at start; those islands are 'waking' for OFFLINE_MS
-//   addIsland({id, name, rev}), removeIsland(id), setName(id, name), setHidden(id, bool), setPrivate(id, bool),
+//   addIsland({id, name, rev, hidden?, private?}) (flags only for a new one), removeIsland(id), setName(id, name), setHidden(id, bool), setPrivate(id, bool),
 //   setRev(id, rev)
 //   publish(islandId, deviceId, packet, {instance}) -> {accepted: true} | {accepted: false, reason: 'stale_seq', seq}
 //     | {accepted: false, reason: 'other_instance'} | {accepted: false, reason: 'no_island'}
@@ -162,10 +162,10 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
       const t = now();
       for (const r of rows) refresh(create(r, t));
     },
-    addIsland({ id, name, rev = 0 }) {
+    addIsland({ id, name, rev = 0, hidden = false, private: priv = false }) {
       const isl = islands.get(id);
       if (isl) return set(id, (x) => { x.name = name; x.rev = rev; });
-      refresh(create({ id, name, rev }, null));
+      refresh(create({ id, name, rev, hidden, private: priv }, null));
     },
     removeIsland(id) {
       const isl = islands.get(id);
