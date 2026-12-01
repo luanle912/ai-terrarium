@@ -435,4 +435,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT };
+module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT, LOGIN_TTL_MS };

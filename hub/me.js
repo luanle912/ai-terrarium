@@ -37,11 +37,11 @@ const { mePage, deletePage, leftPage, PAGE_CSP, ME_TEXT } = require('./pages.js'
 const { checkName, checkDeviceName, nameKey } = require('./names.js');
 const { NAME_HOLD_MS, ISLAND_COLORS } = require('./members.js');
 const { MAX_DEVICES } = require('./pairing.js');
+// The reaper's own numbers, so the date shown here is the date it removes on (and warns 7 days before).
+const { UNUSED_MS, WARN_MS: REMOVAL_WARN_MS } = require('./reaper.js');
 
 const RENAMES_PER_DAY = 3;
 const DAY_MS = 86400000;
-const UNUSED_MS = 14 * DAY_MS;
-const REMOVAL_WARN_MS = 7 * DAY_MS;
 const DEVICE_ID_RE = /^[0-9a-f]{16}$/;
 const BODY_LIMIT = 16 * 1024; // spec C1
 const NO_STORE = { 'Cache-Control': 'no-store' };

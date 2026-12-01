@@ -8,14 +8,16 @@
 //   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
 //          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts),
 //          unbanUser(googleSub, opts) -> bool, googleCheck, closers,
-//          notices (notices.js), notify(userId, kind, data) = notices.add}
-// Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland, onUserGone ->
+//          notices (notices.js), notify(userId, kind, data) = notices.add, reaper (reaper.js)}
+// Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland + reaper.grantSoon (a
+// freed place goes to the oldest waiter in the same tick), onUserGone ->
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
 // (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
 // island; it returns null when the user is gone. ctx.touch = {user(id), island(id), device(id),
 // session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined} keeps last-used
 // times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each row at most once per TOUCH_GAP_MS; close()
-// writes what is left. ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
+// writes what is left. reaper.runOnce runs every HOUR (deps.setInterval) and is stopped in close().
+// ctx.removeAccount(userId, opts) is members.removeAccount plus, on a domain-restricted hub, a
 // best-effort revoke of the user's Google refresh token (never blocks the removal).
 // Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null}, and the
 // pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
@@ -36,6 +38,7 @@ const { createStreams } = require('./streams.js');
 const { createMembers } = require('./members.js');
 const { loadPool } = require('./names.js');
 const { createNotices } = require('./notices.js');
+const { createReaper } = require('./reaper.js');
 const { createJwks } = require('./jwt.js');
 const { createGoogleCheck } = require('./google-check.js');
 const { createTokenCache } = require('./ingest.js');
@@ -274,7 +277,11 @@ function createHub(config, deps = {}) {
   ctx.live = live;
   ctx.streams = streams;
   ctx.touch = createTouch(db, d.now);
-  ctx.onIslandGone = (id) => live.removeIsland(id);
+  // An island that goes frees a place: the reaper's grant step runs in this tick (coalesced), not an hour later.
+  ctx.onIslandGone = (id) => {
+    live.removeIsland(id);
+    if (ctx.reaper) ctx.reaper.grantSoon();
+  };
   ctx.onUserGone = (userId) => streams.endUser(userId);
   ctx.onDevicesGone = (ids) => {
     ids.forEach((id) => streams.endDevice(id));
@@ -338,6 +345,7 @@ function createHub(config, deps = {}) {
   };
 
   ctx.googleCheck = createGoogleCheck(ctx);
+  ctx.reaper = createReaper(ctx);
 
   // Routes with their own limiter (ownLimit) are exempt; every other route shares the general bucket, keyed by
   // the signed-in user (`u:<id>`, from a valid session cookie or Bearer device token) or else by IP.
@@ -395,8 +403,9 @@ function createHub(config, deps = {}) {
   };
   every(() => live.tick(), TICK_MS, 'live tick');
   every(() => ctx.touch.flush(), deps.touchMs || TOUCH_FLUSH_MS, 'touch flush');
-  // Write pending session uses first, so a session used since its last write is not purged on a stale expiry.
-  every(() => { ctx.touch.flush(); db.purgeSessions(d.now()); }, HOUR, 'cleanup');
+  // The one hourly cleanup path: the reaper writes pending touches first, then removes, warns, grants, expires and
+  // purges (sessions included).
+  every(() => ctx.reaper.runOnce(d.now()), HOUR, 'reaper');
   // B12: hourly Google check, only where the hub is limited to a Workspace domain. Failures are logged without detail.
   if (config.workspaceCheck) {
     every(() => { ctx.googleCheck.runOnce().catch(() => d.log('google check failed')); }, HOUR, 'google check');
@@ -408,6 +417,7 @@ function createHub(config, deps = {}) {
     closed = true;
     timers.forEach((t) => clearTimer(t));
     ctx.googleCheck.stop();
+    ctx.reaper.stop();
     try { streams.closeAll(); } catch { /* ignore */ }
     for (const fn of ctx.closers) { try { fn(); } catch { /* ignore */ } }
     await new Promise((resolve) => {

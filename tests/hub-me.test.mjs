@@ -46,7 +46,8 @@ test('me runs ensure: a waitlisted user with a grant gets an island on the next 
     assert.equal(me.role, 'member');
     assert.equal(h.hub.ctx.removeAccount(userIdOf(h, an.islandId), { why: 'idle' }), true);
     assert.equal((await meRes(h, an)).status, 401, 'a removed user is signed out, not a 500');
-    assert.equal(h.hub.db.grantOldest(1, h.clock.t).length, 1);
+    // The freed place already went to bo (the reaper's grant step runs right after an island goes).
+    assert.equal(h.hub.db.grantOldest(1, h.clock.t).length, 0);
     me = await getMe(h, bo);
     assert.ok(me.island && /^[a-z2-7]{16}$/.test(me.island.id));
     assert.equal(me.waitlist, null);

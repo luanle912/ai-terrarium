@@ -17,6 +17,8 @@
 //             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
 //             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
+//             removalSoon({now, idleMs, unusedMs, warnMs, limit}) -> [{id, userId, removalAt}] (not yet warned),
+//             retireRemovalNotices({now, idleMs, unusedMs, warnMs}) -> number,
 //             findIslands(q, {after, limit}), setIslandName({id, name, nameKey}) -> 'ok' | 'taken' | 'gone' (an
 //             admin rename: the owner's daily count is not touched),
 //             adminIslands({q, before, limit}) -> [island + owner_email, devices] newest id first (id < before)
@@ -24,17 +26,17 @@
 //             getDeviceByTokenHash(h), getDeviceByViewTokenHash(h), listDevices(islandId), countDevices(islandId)
 //             (these four skip revoked devices), renameDevice(id, islandId, name) -> bool, setVendors(id, csv),
 //             touchDevices([{id, at}]), revokeDevice(id, islandId, now) -> bool,
-//             expireDevices({now, idleMs, limit}) -> id[], purgeRevoked(now, keepMs) -> number
+//             staleDevices({now, idleMs, limit}) -> [{id, islandId}], purgeRevoked(now, keepMs) -> number
 //   codes:    createDeviceCode({codeHash, userCode, name, os, connectorVer, now, expiresAt, ip}),
 //             getDeviceCodeByHash(h), getDeviceCodeByUserCode(c), approveDeviceCode(h, userId, now) -> bool,
 //             denyDeviceCode(h) -> bool, touchDeviceCodePoll(h, now) -> bool, deleteDeviceCode(h) -> bool,
-//             deleteDeviceCodesForUser(userId) -> number (codes that user approved)
+//             deleteDeviceCodesForUser(userId) -> number (codes that user approved), purgeDeviceCodes(now) -> number
 //   waitlist: joinWaitlist(userId, now), waitPosition(userId) -> number (0 = granted) | null, ungrantedWaiters(),
 //             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
 //             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool
 //   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
 //             touchUsers([{id, at}]), setEmail(id, email), deleteUser(id) -> bool,
-//             signupsFromIp(ip, sinceMs) -> number,
+//             signupsFromIp(ip, sinceMs) -> number, clearSignupIps(before) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
 //             adminUsers({q, before, limit}) -> [user + island_id, island_name, island_hidden_at, waiting] by id desc,
 //             markCheckFailed(userId, now) -> {failSince}, setCheckWarned(userId, now),
@@ -45,7 +47,8 @@
 //             touchSessions([{tokenHash, lastSeenAt, expiresAt}]), deleteSession(tokenHash) -> bool,
 //             deleteSessionsForUser(userId) -> number, sessionTokensForUser(userId) -> string[],
 //             deleteAllSessions() -> number, purgeSessions(now) -> number
-//   login:    createLoginState({state, nonce, verifier, consent, now}), takeLoginState(state) -> row | undefined
+//   login:    createLoginState({state, nonce, verifier, consent, now}), takeLoginState(state) -> row | undefined,
+//             purgeLoginStates(before) -> number
 //   names:    seedPool(names) -> number added (a name whose key is already there is skipped), poolSize() -> number,
 //             pickFreeName(random = Math.random) -> {name, nameKey} | null (a pool name whose key is in neither
 //             islands nor name_holds, picked uniformly with random() in [0, 1)),
@@ -54,7 +57,8 @@
 //             purgeHolds(now) -> number
 //   notices:  addNotice(userId, kind, data, now) -> id | null (null: no such user; data is stored as JSON),
 //             listNotices(userId, {limit = 20}) -> unread [{id, kind, data, at}] newest first,
-//             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing)
+//             readNotices(userId, ids, now) -> number marked read (another user's ids change nothing),
+//             purgeNotices(before) -> number (read notices read before `before`)
 //   reports:  addReport({islandId, reporterId, reason, note, day, now}) -> 'ok' | 'dup' (one per island, reporter and
 //             UTC day), reportsBy(reporterId, day) -> number, listReports({open, before, limit}) -> [report +
 //             island_name] newest first, resolveReport(id, adminId, now) -> bool (open ones only),
@@ -62,7 +66,7 @@
 //   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
 //   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
-//             purgeAudit(now, {rowMs, ipMs})
+//             purgeAudit(now, {rowMs, ipMs}) -> {rows, ips}
 //   close()
 
 const fs = require('node:fs');
@@ -350,6 +354,13 @@ function openData(dbPath) {
   const clampLimit = (n) => Math.max(1, Math.min(200, Math.trunc(Number(n)) || 50));
   const likeOf = (s) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%'; // LIKE wildcards in s match themselves
   const UNUSED_LAYOUT = 'NOT EXISTS (SELECT 1 FROM layouts l WHERE l.island_id=i.id AND l.doc IS NOT NULL)';
+  // When the reaper removes an island (the mirror of idleIslands: removed once this is < now). Params: idleMs,
+  // unusedMs, idleMs.
+  const REMOVAL_AT = `CASE WHEN i.paired_once=0 AND ${UNUSED_LAYOUT}
+      THEN MIN(MAX(i.last_active_at, u.last_seen_at) + ?, MAX(i.created_at, u.last_seen_at) + ?)
+      ELSE MAX(i.last_active_at, u.last_seen_at) + ? END`;
+  const REMOVALS = `SELECT i.id, i.user_id AS userId, ${REMOVAL_AT} AS removalAt
+                       FROM islands i JOIN users u ON u.id=i.user_id`;
 
   const db = {
     raw,
@@ -375,6 +386,9 @@ function openData(dbPath) {
     deleteUser: (id) => run('DELETE FROM users WHERE id=?', id).changes > 0,
     signupsFromIp: (ip, sinceMs) =>
       get('SELECT COUNT(*) AS n FROM users WHERE signup_ip=? AND created_at >= ?', ip, sinceMs).n,
+    // The sign-up IP is kept only as long as the per-IP sign-up limit and abuse checks need it.
+    clearSignupIps: (before) =>
+      run('UPDATE users SET signup_ip=NULL WHERE signup_ip IS NOT NULL AND created_at < ?', before).changes,
     // Admin search: email contains q (case-insensitive, wildcards literal) or id equals q; paged by id.
     findUsers(text, { after = 0, limit = 50 } = {}) {
       const s = String(text ?? '').trim();
@@ -458,6 +472,8 @@ function openData(dbPath) {
       if (row) run('DELETE FROM login_states WHERE state=?', state);
       return row;
     },
+    // Abandoned sign-ins: rows made before `before`.
+    purgeLoginStates: (before) => run('DELETE FROM login_states WHERE created_at < ?', before).changes,
 
     // names (spec B3). pickFreeName ignores a hold's date: purgeHolds runs first (the reaper) to free old holds.
     seedPool(names) {
@@ -562,6 +578,24 @@ function openData(dbPath) {
           ORDER BY i.last_active_at, i.id LIMIT ?`,
         idleAt, idleAt, idleAt, idleAt, unusedAt, unusedAt, Math.max(1, limit | 0)).map((r) => ({ ...r }));
     },
+    // Reaper warning (FR-A10): islands removed by idleIslands at or before now + warnMs whose owner has no unread
+    // 'removal_soon' notice; soonest first.
+    removalSoon({ now, idleMs, unusedMs, warnMs, limit = 200 }) {
+      return all(
+        `SELECT r.id, r.userId, r.removalAt FROM (${REMOVALS}) r
+          WHERE r.removalAt <= ? AND NOT EXISTS (SELECT 1 FROM notices n
+                  WHERE n.user_id=r.userId AND n.kind='removal_soon' AND n.read_at IS NULL)
+          ORDER BY r.removalAt, r.id LIMIT ?`,
+        idleMs, unusedMs, idleMs, now + warnMs, Math.max(1, limit | 0)).map((r) => ({ ...r }));
+    },
+    // Marks read every unread 'removal_soon' notice whose owner's island is no longer due within warnMs (a visit or a
+    // send reset the clock) or is gone, so the next approach warns afresh. -> number marked
+    retireRemovalNotices({ now, idleMs, unusedMs, warnMs }) {
+      return run(
+        `UPDATE notices SET read_at=? WHERE kind='removal_soon' AND read_at IS NULL
+            AND user_id NOT IN (SELECT r.userId FROM (${REMOVALS}) r WHERE r.removalAt <= ?)`,
+        now, idleMs, unusedMs, idleMs, now + warnMs).changes;
+    },
     // Admin search: name contains q (compared by name key, wildcards literal) or id equals q; paged by id.
     findIslands(text, { after = '', limit = 50 } = {}) {
       const s = String(text ?? '').trim();
@@ -612,16 +646,12 @@ function openData(dbPath) {
     revokeDevice: (id, islandId, now) => run(
       'UPDATE devices SET revoked_at=? WHERE id=? AND island_id=? AND revoked_at IS NULL', now, id, islandId)
       .changes > 0,
-    // Reaper (FR-C13): revokes devices whose COALESCE(last_used_at, created_at) is older than idleMs; returns ids.
-    expireDevices({ now, idleMs, limit = 200 }) {
-      return tx(() => {
-        const ids = all(`SELECT id FROM devices WHERE revoked_at IS NULL AND COALESCE(last_used_at, created_at) < ?
-                         ORDER BY COALESCE(last_used_at, created_at), id LIMIT ?`, now - idleMs, Math.max(1, limit | 0))
-          .map((r) => r.id);
-        for (const id of ids) run('UPDATE devices SET revoked_at=? WHERE id=?', now, id);
-        return ids;
-      });
-    },
+    // Reaper (FR-C13): live devices whose COALESCE(last_used_at, created_at) is older than idleMs, oldest first. Only
+    // lists them: the reaper revokes each through members.revokeDevice (audit + hooks).
+    staleDevices: ({ now, idleMs, limit = 200 }) => all(
+      `SELECT id, island_id AS islandId FROM devices WHERE revoked_at IS NULL AND COALESCE(last_used_at, created_at) < ?
+        ORDER BY COALESCE(last_used_at, created_at), id LIMIT ?`, now - idleMs, Math.max(1, limit | 0))
+      .map((r) => ({ ...r })),
     purgeRevoked: (now, keepMs) =>
       run('DELETE FROM devices WHERE revoked_at IS NOT NULL AND revoked_at < ?', now - keepMs).changes,
 
@@ -643,6 +673,7 @@ function openData(dbPath) {
     deleteDeviceCode: (codeHash) => run('DELETE FROM device_codes WHERE code_hash=?', codeHash).changes > 0,
     // Codes this user approved and the machine has not collected yet.
     deleteDeviceCodesForUser: (userId) => run('DELETE FROM device_codes WHERE approved_user_id=?', userId).changes,
+    purgeDeviceCodes: (now) => run('DELETE FROM device_codes WHERE expires_at <= ?', now).changes,
 
     // waitlist (spec B3, FR-A5). A grant counts while granted_at > now - ttlMs.
     joinWaitlist(userId, now) {
@@ -699,6 +730,8 @@ function openData(dbPath) {
         return { id: r.id, kind: r.kind, data, at: r.created_at };
       });
     },
+    // Read notices whose read_at is before `before` (unread ones stay whatever their age).
+    purgeNotices: (before) => run('DELETE FROM notices WHERE read_at IS NOT NULL AND read_at < ?', before).changes,
     readNotices(userId, ids, now) {
       return tx(() => {
         let n = 0;
@@ -743,10 +776,10 @@ function openData(dbPath) {
       'SELECT * FROM audit WHERE id < ? ORDER BY id DESC LIMIT ?',
       before ?? Number.MAX_SAFE_INTEGER, Math.max(1, Math.min(1000, limit | 0 || 100))),
     purgeAudit(now, { rowMs, ipMs }) {
-      tx(() => {
-        run('DELETE FROM audit WHERE at < ?', now - rowMs);
-        run('UPDATE audit SET ip=NULL WHERE ip IS NOT NULL AND at < ?', now - ipMs);
-      });
+      return tx(() => ({
+        rows: run('DELETE FROM audit WHERE at < ?', now - rowMs).changes,
+        ips: run('UPDATE audit SET ip=NULL WHERE ip IS NOT NULL AND at < ?', now - ipMs).changes,
+      }));
     },
 
     close() { try { raw.close(); } catch { /* already closed */ } },

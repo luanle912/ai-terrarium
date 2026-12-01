@@ -405,23 +405,20 @@ test('idleIslands returns idle after 60 days and never-used after 14, and nothin
   assert.equal(db.idleIslands({ now: T0 + 61 * DAY, idleMs: 60 * DAY, unusedMs: 14 * DAY, limit: 1 }).length, 1);
 });
 
-test('expireDevices uses created_at for a device that never sent', () => {
+test('staleDevices uses created_at for a device that never sent', () => {
   const { m, user, db } = setup();
   const i = m.ensure(user(), { now: T0 }).island;
   const silent = addDevice(db, i.id, T0);
   const used = addDevice(db, i.id, T0);
-  const young = addDevice(db, i.id, T0 + 30 * DAY);
+  addDevice(db, i.id, T0 + 30 * DAY);
   db.touchDevices([{ id: used, at: T0 + 30 * DAY }]);
-  assert.deepEqual(db.expireDevices({ now: T0 + 60 * DAY, idleMs: 60 * DAY, limit: 200 }), []);
-  assert.deepEqual(db.expireDevices({ now: T0 + 60 * DAY + 1, idleMs: 60 * DAY, limit: 200 }), [silent]);
-  assert.deepEqual(db.listDevices(i.id).map((d) => d.id).sort(), [used, young].sort());
-  assert.equal(db.countDevices(i.id), 2);
-  assert.equal(db.getDeviceByTokenHash('t' + silent), undefined); // a revoked token no longer opens anything
-  assert.deepEqual(db.expireDevices({ now: T0 + 60 * DAY + 2, idleMs: 60 * DAY, limit: 200 }), []);
-  // revoked rows are purged after the keep time
-  assert.equal(db.purgeRevoked(T0 + 90 * DAY + 1, 30 * DAY), 0);
-  assert.equal(db.purgeRevoked(T0 + 90 * DAY + 2, 30 * DAY), 1);
-  assert.equal(count(db, 'devices'), 2);
+  assert.deepEqual(db.staleDevices({ now: T0 + 60 * DAY, idleMs: 60 * DAY, limit: 200 }), []);
+  assert.deepEqual(db.staleDevices({ now: T0 + 60 * DAY + 1, idleMs: 60 * DAY, limit: 200 }),
+    [{ id: silent, islandId: i.id }]);
+  assert.equal(db.countDevices(i.id), 3, 'it only lists them');
+  db.revokeDevice(silent, i.id, T0 + 60 * DAY + 1);
+  assert.deepEqual(db.staleDevices({ now: T0 + 60 * DAY + 2, idleMs: 60 * DAY, limit: 200 }), []);
+  db.close();
 });
 
 test('revokeDevice calls onDevicesGone and writes one audit row; a device of another island is refused', () => {
