@@ -10,7 +10,7 @@
 //       has an island -> it; a valid grant -> new island; islands + active grants < maxIslands and nobody waiting
 //       without a grant -> new island; otherwise the end of the waitlist (an expired, untaken grant goes back
 //       to the end). New island: 16-char base32 id from deps.random, a pool name (another one on a clash, at most
-//       5 tries), else "Island " + the id's last 6 characters.
+//       5 tries), else "Island " + the id's last 6 characters (another id when that spells a banned word).
 //   removeIsland(islandId, {why, actorId, ip, keepSlotForOwner}) -> boolean   holds the name NAME_HOLD_MS for the
 //       owner (subHash), deletes the island (devices, layouts, drafts, reports go with it) and the owner's approved
 //       device codes, audits 'island_removed'; hooks onIslandGone(id), onDevicesGone(ids of its live devices).
@@ -30,7 +30,7 @@
 // Constants: GRANT_TTL_MS (14 d), NAME_HOLD_MS (7 d), REJOIN_WAIT_MS (7 d), ISLAND_COLORS (8, as pages.js).
 
 const crypto = require('node:crypto');
-const { nameKey } = require('./names.js');
+const { nameKey, checkName } = require('./names.js');
 
 const DAY = 86400000;
 const GRANT_TTL_MS = 14 * DAY;
@@ -70,6 +70,8 @@ function createMembers(ctx) {
       const id = newId();
       const pick = i < NAME_TRIES ? db.pickFreeName(deps.random) : null;
       const name = pick ? pick.name : 'Island ' + id.slice(-6);
+      // A random id can spell a banned word: the fallback obeys the same rules as an owner's own name.
+      if (!pick && !checkName(name, { banned: (ctx.names && ctx.names.banned) || [] }).ok) continue;
       try {
         const island = db.createIsland({ id, userId: user.id, name, nameKey: pick ? pick.nameKey : nameKey(name),
           color: ISLAND_COLORS[user.id % ISLAND_COLORS.length], now: at });
@@ -80,7 +82,7 @@ function createMembers(ctx) {
         last = e;
       }
     }
-    throw last;
+    throw last || new Error('no island name');
   }
 
   function ensure(user, { now } = {}) {

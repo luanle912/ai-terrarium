@@ -107,6 +107,14 @@ test('loadPool skips blank lines and # comments', () => {
     names: ['Calm Meadow', 'Calm River', 'Bright Meadow', 'Bright River'], banned: ['admin'] });
 });
 
+test('loadPool drops a pool name that holds a banned word', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-pool-'));
+  fs.writeFileSync(path.join(dir, 'names-adj.txt'), 'Bad\nCalm\n');
+  fs.writeFileSync(path.join(dir, 'names-noun.txt'), 'Mint\nRiver\n');
+  fs.writeFileSync(path.join(dir, 'names-banned.txt'), 'admin\n');
+  assert.deepEqual(loadPool(dir).names, ['Bad River', 'Calm Mint', 'Calm River'], '"Bad Mint" hides "admin"');
+});
+
 test('seedPool skips names already there and poolSize counts them', () => {
   const db = fresh();
   assert.equal(db.poolSize(), 0);

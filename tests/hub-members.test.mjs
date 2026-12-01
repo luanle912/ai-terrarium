@@ -194,6 +194,16 @@ test('an empty pool names the island after its id', () => {
   assert.equal(i.name_key, nameKey(i.name));
 });
 
+test('a fallback name that spells a banned word takes another id', () => {
+  const f = setup({ pool: [] });
+  const first = f.m.ensure(f.user(), { now: T0 }).island;
+  const s = setup({ pool: [] });
+  s.ctx.names = { banned: [first.id.slice(-6)] };
+  const i = s.m.ensure(s.user(), { now: T0 }).island;
+  assert.notEqual(i.id, first.id, 'the same random sequence, but that id is skipped');
+  assert.equal(i.name, 'Island ' + i.id.slice(-6));
+});
+
 test('an id clash picks another id', () => {
   const s = setup();
   const a = s.m.ensure(s.user(), { now: T0 }).island;

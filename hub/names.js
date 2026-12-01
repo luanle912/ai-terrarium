@@ -19,7 +19,8 @@
 //                               reason: 'too_short' | 'too_long' | 'bad_chars'.
 //   loadPool(dir = __dirname) -> {names, banned}
 //                               names: every "<Adjective> <Noun>" of names-adj.txt x names-noun.txt (adjective-major
-//                               order); banned: names-banned.txt, each line put through nameKey and stripped of
+//                               order), minus any that checkName refuses (a banned word across the two words);
+//                               banned: names-banned.txt, each line put through nameKey and stripped of
 //                               spaces/'-'/'.'/'_'. In all three files a blank line or a line starting with '#' is
 //                               skipped.
 
@@ -90,9 +91,10 @@ function readList(file) {
 function loadPool(dir = __dirname) {
   const adjectives = readList(path.join(dir, 'names-adj.txt'));
   const nouns = readList(path.join(dir, 'names-noun.txt'));
-  const names = [];
-  for (const a of adjectives) for (const n of nouns) names.push(`${a} ${n}`);
   const banned = readList(path.join(dir, 'names-banned.txt')).map((w) => squash(nameKey(w))).filter(Boolean);
+  const names = [];
+  // A default name obeys the rules an owner's own name does: one that spells a banned word is left out.
+  for (const a of adjectives) for (const n of nouns) if (checkName(`${a} ${n}`, { banned }).ok) names.push(`${a} ${n}`);
   return { names, banned };
 }
 
