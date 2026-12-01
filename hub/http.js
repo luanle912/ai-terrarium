@@ -95,7 +95,7 @@ const sendApiError = (res, status, code, message, headers = {}) =>
 // routes: [{method, path: string | RegExp, handler(req, res, rc), head?}]; rc = {url, path, query, match}.
 // HEAD with no route of its own uses the GET route of the same path (Node drops the body), unless that route has
 // head: false (405, Allow: GET). No match -> 404. A handler error with .status maps to that status, anything else is a bare 500
-// (details are never sent to the client or logged). htmlError(status, message) -> {body, headers} renders a page
+// (details are never sent to the client or logged). htmlError(status, message, req) -> {body, headers} renders a page
 // for browsers that navigate into an error (Accept: text/html, outside /api/); everyone else keeps plain text.
 function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, htmlError = null, onStatus = null } = {}) {
   return function handle(req, res) {
@@ -119,7 +119,7 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
         return sendJson(res, status, { error: { code: errorCode(status), message: String(message || '') } }, headers);
       }
       if (htmlError && !pathname.startsWith('/api/') && /\btext\/html\b/i.test(String(req.headers.accept || ''))) {
-        const p = htmlError(status, message);
+        const p = htmlError(status, message, req);
         return send(res, status, p.body, { ...p.headers, ...headers });
       }
       send(res, status, message, { 'Content-Type': 'text/plain; charset=utf-8', ...headers });

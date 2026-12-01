@@ -8,7 +8,8 @@ import {
 const require = createRequire(import.meta.url);
 const { newUserCode, normalizeUserCode, defaultDeviceName, MAX_DEVICES } = require('../hub/pairing.js');
 const { sha256hex } = require('../hub/auth.js');
-const { escapeHtml, DEVICE_TEXT } = require('../hub/pages.js');
+const { escapeHtml } = require('../hub/pages.js');
+const { t: tr } = require('../hub/strings.js');
 
 const start = async (h, body = { name: 'Laptop', os: 'macos', connector: '1.2.3' }, headers) =>
   (await postJson(h.url, '/api/v1/device/start', body, headers)).json();
@@ -123,7 +124,7 @@ test('the approval page shows the name, OS, origin and age of the request', asyn
     assert.ok(t.includes('1.4.0'));
     assert.ok(t.includes('VN'));
     assert.ok(t.includes('3 minutes ago'), 'age of the request');
-    assert.ok(t.includes(escapeHtml(DEVICE_TEXT.warn)));
+    assert.ok(t.includes(escapeHtml(tr('en', 'device.warn'))));
     assert.ok(t.includes('action="/device/approve"') && t.includes('action="/device/deny"'));
     assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
     // without a country the IP is shown
@@ -208,7 +209,7 @@ test('a 6th device is refused; after revoking one it is accepted', async () => {
       const r = await postDeviceForm(h.url, login, { user_code: s.user_code, action });
       assert.equal(r.status, 409, action);
       const t = await r.text();
-      assert.ok(t.includes(DEVICE_TEXT.limitTitle), action);
+      assert.ok(t.includes(tr('en', 'device.limitTitle')), action);
       assert.ok(t.includes('href="/me"'), action);
     }
     assert.equal(h.hub.db.getDeviceCodeByHash(sha256hex(s.device_code)).approved_user_id, null);
@@ -246,7 +247,7 @@ test('5 wrong codes lock code entry for that account for an hour', async () => {
       assert.equal((await postDeviceForm(h.url, other, { user_code: s.user_code, action })).status, 429, action);
     }
     const page = await fetch(h.url + '/device', { headers: { cookie: login.cookie } });
-    assert.ok((await page.text()).includes(DEVICE_TEXT.locked), 'the form says why');
+    assert.ok((await page.text()).includes(tr('en', 'device.error.locked')), 'the form says why');
     assert.equal((await postDeviceForm(h.url, bob, { user_code: s.user_code, action: 'lookup' })).status, 200, 'not bob');
     h.clock.advance(59 * 60_000);
     const s2 = await start(h);
@@ -278,7 +279,7 @@ test('a waitlisted user cannot approve a device', async () => {
     for (const action of ['lookup', 'approve']) {
       const r = await postDeviceForm(h.url, login, { user_code: s.user_code, action });
       assert.equal(r.status, 400, action);
-      assert.ok((await r.text()).includes(DEVICE_TEXT.waitlist), action);
+      assert.ok((await r.text()).includes(tr('en', 'device.error.waitlist')), action);
     }
     assert.ok(!h.hub.db.getDeviceCodeByUserCode(s.user_code).denied, 'not burnt');
     assert.equal(h.hub.db.getDeviceCodeByUserCode(s.user_code).approved_user_id, null);
@@ -513,7 +514,12 @@ test('browsers get an error page, API callers keep plain text', async () => {
       method: 'POST', headers: { accept: 'text/html', 'content-type': 'application/x-www-form-urlencoded' }, body: 'user_code=x',
     });
     assert.equal(denied.status, 401);
-    assert.match(await denied.text(), /Đăng nhập lại/);
+    assert.match(await denied.text(), /Sign in again/);
+    const vi = await fetch(h.url + '/device/lookup', {
+      method: 'POST', body: 'user_code=x',
+      headers: { accept: 'text/html', 'accept-language': 'vi', 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    assert.match(await vi.text(), /Đăng nhập lại/);
   } finally { await h.close(); }
 });
 

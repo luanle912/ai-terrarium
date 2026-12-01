@@ -33,7 +33,8 @@
 // UNUSED_MS), shown only when it is at most REMOVAL_WARN_MS away. This visit itself resets the clock (FR-A10).
 
 const { HttpError, send, sendJson } = require('./http.js');
-const { mePage, deletePage, leftPage, PAGE_CSP, ME_TEXT } = require('./pages.js');
+const { mePage, deletePage, leftPage, PAGE_CSP } = require('./pages.js');
+const { langOf } = require('./strings.js');
 const { checkName, checkDeviceName, nameKey } = require('./names.js');
 const { NAME_HOLD_MS, ISLAND_COLORS } = require('./members.js');
 const { MAX_DEVICES } = require('./pairing.js');
@@ -304,10 +305,10 @@ function routes(ctx) {
   });
 
   // ---- pages and forms ----
-  function renderMe(res, s, status = 200, error = null) {
+  function renderMe(req, res, s, status = 200, error = null) {
     const st = state(s);
     if (!st) return redirect(res, '/auth/login');
-    html(res, status, mePage({ ...st, email: s.user.email, error, colors: ISLAND_COLORS, now: deps.now() }));
+    html(res, status, mePage(langOf(req), { ...st, email: s.user.email, error, colors: ISLAND_COLORS, now: deps.now() }));
   }
 
   list.push({
@@ -315,7 +316,7 @@ function routes(ctx) {
     handler(req, res) {
       const s = pageSession(req);
       if (!s) return redirect(res, '/auth/login');
-      renderMe(res, s);
+      renderMe(req, res, s);
     },
   });
 
@@ -328,7 +329,7 @@ function routes(ctx) {
       const s = pageSession(req);
       if (!s) return redirect(res, '/auth/login');
       const island = db.getIslandByUser(s.user.id);
-      html(res, 200, deletePage({ csrf: s.session.csrf, islandName: island ? island.name : null }));
+      html(res, 200, deletePage(langOf(req), { csrf: s.session.csrf, islandName: island ? island.name : null }));
     },
   });
 
@@ -343,15 +344,17 @@ function routes(ctx) {
         if (!(e instanceof MeError) || e.status === 403) throw e;
         if (e.code === 'confirm_mismatch') {
           const island = db.getIslandByUser(s.user.id);
-          return html(res, e.status, deletePage({ csrf: s.session.csrf, islandName: island ? island.name : null,
-            error: ME_TEXT.errors.confirm_mismatch }));
+          return html(res, e.status, deletePage(langOf(req), { csrf: s.session.csrf,
+            islandName: island ? island.name : null, mismatch: true }));
         }
         // Only the island form's own value goes back into the island-name field; a device rename names its error.
         const device = path === '/me/devices/rename';
-        return renderMe(res, s, e.status, { code: e.code, reason: e.extra.reason, device,
+        // not_found: the island itself may be gone (no island), not only the machine.
+        const noIsland = e.code === 'not_found' && !db.getIslandByUser(s.user.id);
+        return renderMe(req, res, s, e.status, { code: e.code, reason: e.extra.reason, device, noIsland,
           value: path === '/me/island' ? f.get('name') : null });
       }
-      after(res);
+      after(res, req);
     },
   });
   const field = (f, k) => f.get(k) ?? undefined;
@@ -361,9 +364,9 @@ function routes(ctx) {
   formAction('/me/devices/revoke', (s, req, f) => revokeDevice(s, req, f.get('device_id') || ''));
   formAction('/me/notices/read', (s, req, f) => readNotices(s, String(f.get('ids') || '').split(',').filter(Boolean)
     .slice(0, 100).map(Number)));
-  formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res) => {
+  formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res, req) => {
     helpers.clearSessionCookie(res);
-    send(res, 200, leftPage(), HTML);
+    send(res, 200, leftPage(langOf(req)), HTML);
   });
 
   list.push({

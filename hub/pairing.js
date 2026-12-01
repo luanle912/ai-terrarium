@@ -28,7 +28,8 @@ const crypto = require('node:crypto');
 const { HttpError, send, sendJson, sendApiError } = require('./http.js');
 const { sha256hex } = require('./auth.js');
 const { open } = require('./secret.js');
-const { devicePage, DEVICE_TEXT, PAGE_CSP } = require('./pages.js');
+const { devicePage, PAGE_CSP } = require('./pages.js');
+const { langOf } = require('./strings.js');
 
 const ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 const CODE_TTL_MS = 600 * 1000;
@@ -241,8 +242,8 @@ function routes(ctx) {
     handler(req, res) {
       const s = browserSession(req);
       if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
-      const error = locked(s.user.id, deps.now()) ? DEVICE_TEXT.locked : undefined;
-      html(res, 200, devicePage({ csrf: s.session.csrf, error }));
+      const error = locked(s.user.id, deps.now()) ? 'locked' : undefined;
+      html(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error }));
     },
   });
 
@@ -255,33 +256,34 @@ function routes(ctx) {
     const now = deps.now();
     const key = s.user.id;
     const csrf = s.session.csrf;
-    if (locked(key, now)) return html(res, 429, devicePage({ csrf, error: DEVICE_TEXT.locked }));
+    const page = (opts) => devicePage(langOf(req), { csrf, ...opts });
+    if (locked(key, now)) return html(res, 429, page({ error: 'locked' }));
     const code = normalizeUserCode(form.get('user_code'));
     const row = CODE_RE.test(code) ? db.getDeviceCodeByUserCode(code) : undefined;
     if (!row || row.expires_at <= now || row.denied || row.approved_user_id != null) {
       recordWrong(key, now);
-      return html(res, 400, devicePage({ csrf, error: locked(key, now) ? DEVICE_TEXT.locked : DEVICE_TEXT.wrongCode }));
+      return html(res, 400, page({ error: locked(key, now) ? 'locked' : 'wrongCode' }));
     }
     if (action === 'deny') {
       db.tx(() => {
         db.denyDeviceCode(row.code_hash);
         audit('device_denied', s.user.id, null, req, row.os);
       });
-      return html(res, 200, devicePage({ csrf, done: 'denied' }));
+      return html(res, 200, page({ done: 'denied' }));
     }
     // A waitlisted user has no island to pair into. Not a wrong code: the same code works once a place is granted.
     const has = ctx.ensure(s.user);
     if (!has) throw new HttpError(401, 'not signed in');
-    if (!has.island) return html(res, 400, devicePage({ csrf, error: DEVICE_TEXT.waitlist }));
+    if (!has.island) return html(res, 400, page({ error: 'waitlist' }));
     const n = db.countDevices(has.island.id);
-    if (n >= MAX_DEVICES) return html(res, 409, devicePage({ csrf, limit: MAX_DEVICES }));
+    if (n >= MAX_DEVICES) return html(res, 409, page({ limit: MAX_DEVICES }));
     const c = countries.get(row.code_hash);
     const device = {
-      name: row.name || defaultDeviceName(row.os, n + 1), os: OS_LABEL[row.os] || OS_LABEL.other,
+      name: row.name || defaultDeviceName(row.os, n + 1), os: OS_LABEL[row.os] ? row.os : 'other',
       connectorVer: row.connector_ver, from: (c && c.country) || row.ip, userCode: row.user_code,
       ageMin: Math.max(0, Math.floor((now - row.created_at) / 60000)),
     };
-    if (action === 'lookup') return html(res, 200, devicePage({ csrf, device }));
+    if (action === 'lookup') return html(res, 200, page({ device }));
     const ok = db.tx(() => {
       if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) return false;
       audit('device_approved', s.user.id, 'island:' + has.island.id, req, row.os);
@@ -289,10 +291,10 @@ function routes(ctx) {
     });
     if (!ok) {
       recordWrong(key, now);
-      return html(res, 400, devicePage({ csrf, error: DEVICE_TEXT.wrongCode }));
+      return html(res, 400, page({ error: 'wrongCode' }));
     }
     ctx.notify(s.user.id, 'device_added', { name: device.name });
-    html(res, 200, devicePage({ csrf, done: 'approved', device }));
+    html(res, 200, page({ done: 'approved', device }));
   }
   for (const action of ['lookup', 'approve', 'deny']) {
     list.push({ method: 'POST', path: '/device/' + action, handler: (req, res) => deviceForm(action, req, res) });

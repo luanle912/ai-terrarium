@@ -46,6 +46,7 @@ const { open } = require('./secret.js');
 const { sha256hex } = require('./auth.js');
 const { createOfficePage } = require('./csp.js');
 const { errorPage, welcomePage, PAGE_CSP } = require('./pages.js');
+const { langOf } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
 
 const HOUR = 3600 * 1000;
@@ -188,7 +189,7 @@ function viewerRoutes(ctx) {
   list.push({
     method: 'GET', path: '/',
     handler(req, res) {
-      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(), HTML_PAGE);
+      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(langOf(req)), HTML_PAGE);
       sendPage(res, officePage);
     },
   });
@@ -208,7 +209,7 @@ function viewerRoutes(ctx) {
   list.push({
     method: 'GET', path: '/assets',
     handler(req, res) {
-      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(), HTML_PAGE);
+      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(langOf(req)), HTML_PAGE);
       sendPage(res, assetsPage);
     },
   });
@@ -381,8 +382,8 @@ function createHub(config, deps = {}) {
   };
   ctx.helpers.onSessionEnd(({ tokenHash }) => streams.endSession(tokenHash));
 
-  const htmlError = (status, message) => ({
-    body: errorPage(status, message),
+  const htmlError = (status, message, req) => ({
+    body: errorPage(langOf(req), status, message),
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'Cache-Control': 'no-store' },
   });
   const router = createRouter(routes, {

@@ -33,7 +33,8 @@
 // report_resolved.
 
 const { HttpError, send, sendJson } = require('./http.js');
-const { adminPage, noticePage, ADMIN_TEXT, PAGE_CSP } = require('./pages.js');
+const { adminPage, noticePage, PAGE_CSP } = require('./pages.js');
+const { langOf, t } = require('./strings.js');
 const { NAME_HOLD_MS } = require('./members.js');
 
 const MAX_LIMIT = 200;
@@ -272,13 +273,13 @@ function routes(ctx) {
 
   // ---- page and forms ----
   const html = (res, status, body) => send(res, status, body, HTML);
-  function renderPage(res, s, q, status = 200, error = null) {
+  function renderPage(req, res, s, q, status = 200, error = null) {
     const search = q.get('q') || '';
     const iq = new URLSearchParams({ q: search, before: q.get('islands') || '' });
     const uq = new URLSearchParams({ q: search, before: q.get('users') || '' });
     const islands = lists.islands(iq, PAGE_ROWS);
     const users = lists.users(uq, PAGE_ROWS);
-    html(res, status, adminPage({
+    html(res, status, adminPage(langOf(req), {
       csrf: s.session.csrf, q: search, islands, users, error,
       reports: lists.reports(new URLSearchParams({ open: '1' }), PAGE_ROWS),
       audit: lists.audit(new URLSearchParams(), AUDIT_ROWS),
@@ -291,8 +292,11 @@ function routes(ctx) {
     handler(req, res, rc) {
       const s = req.headers.authorization ? null : helpers.requireSession(req);
       if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
-      if (!helpers.isOwner(s.user)) return html(res, 403, noticePage(ADMIN_TEXT.forbiddenTitle, ADMIN_TEXT.forbidden));
-      renderPage(res, s, rc.query);
+      if (!helpers.isOwner(s.user)) {
+        const lang = langOf(req);
+        return html(res, 403, noticePage(lang, t(lang, 'admin.forbiddenTitle'), t(lang, 'admin.forbidden')));
+      }
+      renderPage(req, res, s, rc.query);
     },
   });
 
@@ -318,7 +322,7 @@ function routes(ctx) {
         fn(actor(req, s), f);
       } catch (e) {
         if (!(e instanceof AdminError) || e.status === 401 || (e.status === 403 && e.code === 'forbidden')) throw e;
-        return renderPage(res, s, new URLSearchParams(), e.status, { code: e.code });
+        return renderPage(req, res, s, new URLSearchParams(), e.status, { code: e.code });
       }
       send(res, 302, '', { Location: '/admin', ...NO_STORE });
     },

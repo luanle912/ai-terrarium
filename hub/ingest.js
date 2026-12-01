@@ -20,7 +20,7 @@
 //   Retry-After: 2 (NFR-R3). Agent state is never logged or stored.
 
 const { sendJson, sendApiError } = require('./http.js');
-const { sha256hex, NO_REFRESH_TTL_MS, AUTH_TEXT } = require('./auth.js');
+const { sha256hex, NO_REFRESH_TTL_MS, LOGIN_REQUIRED } = require('./auth.js');
 const { cleanPacket } = require('./packet.js');
 
 const BODY_LIMIT = 16 * 1024;
@@ -99,7 +99,7 @@ function routes(ctx) {
     const t = deps.now();
     // Google cannot re-check a user without a refresh token, so their devices stop 24 h after the last sign-in.
     if (entry.loginBy !== null && t > entry.loginBy) {
-      return refuse(res, 403, 'login_required', AUTH_TEXT.loginRequired);
+      return refuse(res, 403, 'login_required', LOGIN_REQUIRED);
     }
     if (!limiters.ingestDevice.take(device.id, t)) return limited(res, 1);
     if (!limiters.ingestAccount.take(device.island_id, t)) return limited(res, 1);

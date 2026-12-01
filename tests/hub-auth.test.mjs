@@ -8,6 +8,7 @@ const { loadConfig } = require('../hub/config.js');
 const { createHub } = require('../hub/server.js');
 const { checkClaims, sha256hex } = require('../hub/auth.js');
 const { open } = require('../hub/secret.js');
+const { formatDate } = require('../hub/strings.js');
 import { makeGoogle, startDevHub, devLogin, pairDevice, sendAgents, openStream, googleLogin } from './hub-helpers.mjs';
 
 const NOW = 1_800_000_000_000;
@@ -646,7 +647,7 @@ test('an account deleted yesterday cannot sign up again; after 7 days it can', a
   assert.equal(r.cookie, null);
   assert.match(r.cb.headers['Content-Type'], /^text\/html/);
   assert.match(r.cb.text, /sign up again after/i);
-  assert.ok(r.cb.text.includes(new Date(NOW + 7 * DAY).toISOString().slice(0, 10)), 'shows the date');
+  assert.ok(r.cb.text.includes(formatDate('en', NOW + 7 * DAY)), 'shows the date');
   assert.equal(h.hub.db.getUserBySub('p1'), undefined);
   h.clock.t = NOW + 7 * DAY;
   const ok = await signIn(h, gmail(1));

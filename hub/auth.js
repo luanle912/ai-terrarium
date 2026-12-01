@@ -15,7 +15,7 @@
 //   isOwner(user) -> boolean                           (owner = email in config.ownerEmails; read on every call)
 //   sessionExpiry(row) -> ms                           the row's expiry or ctx.touch's newer RAM value
 //   nextCookie(path), pairCookie(code), revokeGoogleToken(token) -> Promise (never rejects)
-// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT.
+// Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, LOGIN_REQUIRED.
 // GĐ6 (FR-A1, A7, A11, A12; spec C2): users come from data.js with a sealed account secret (32 random bytes as hex,
 // seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
 // the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML page (403). A new account
@@ -33,6 +33,7 @@ const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');
 const { seal } = require('./secret.js');
 const { noticePage, PAGE_CSP } = require('./pages.js');
+const { langOf, t, formatDate } = require('./strings.js');
 
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const RETURN_RE = /^\/i\/[a-z2-7]{16}$/;
@@ -40,16 +41,9 @@ const DAY_MS = 24 * 3600 * 1000;
 const SIGNUPS_PER_DAY = 5; // FR-A11
 const SESSION_MAX_MS = 180 * DAY_MS; // FR-A7: a session never outlives 180 days from its sign-in
 
-// Text of the pages this file renders (Task 15 moves it to hub/strings.js in 7 languages).
-const AUTH_TEXT = {
-  bannedTitle: 'Account blocked',
-  banned: 'This account has been blocked on this hub.',
-  deletedTitle: 'Account recently deleted',
-  deleted: (date) => `This account was deleted. You can sign up again after ${date}.`,
-  signupTitle: 'Too many new accounts',
-  signup: 'Too many new accounts were made from this network today. Try again tomorrow.',
-  loginRequired: 'sign in to the hub again to keep this device sending',
-};
+// The API message a machine gets when its owner must sign in again (machine-facing, English; the pages' text is in
+// strings.js).
+const LOGIN_REQUIRED = 'sign in to the hub again to keep this device sending';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -219,7 +213,8 @@ function routes(ctx) {
     const mark = db.getMark(ctx.members.subHash(sub));
     return mark && mark.kind === 'banned' ? (mark.reason ?? '') : null;
   };
-  const pageReply = (res, status, title, text) => send(res, status, noticePage(title, text), {
+  // A refusal page in the browser's language.
+  const pageReply = (req, res, status, title, text) => send(res, status, noticePage(langOf(req), title, text), {
     'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...noStore,
   });
 
@@ -231,14 +226,16 @@ function routes(ctx) {
     const ip = ctx.helpers.clientIp(req);
     const blocked = ctx.members.blocked(who.sub, now);
     if (blocked && blocked.kind === 'deleted') {
-      const date = new Date(blocked.until).toISOString().slice(0, 10);
-      return pageReply(res, 403, AUTH_TEXT.deletedTitle, AUTH_TEXT.deleted(date));
+      const lang = langOf(req);
+      return pageReply(req, res, 403, t(lang, 'auth.deletedTitle'),
+        t(lang, 'auth.deleted', { date: formatDate(lang, blocked.until) }));
     }
     if (blocked && blocked.kind === 'banned') {
       if (bannedFor(who.sub) !== 'google_revoked') {
         // Google just granted a refresh token for a blocked account: hand it back instead of dropping it silently.
         if (who.refreshToken) void revokeToken(who.refreshToken); // not awaited, never rejects
-        return pageReply(res, 403, AUTH_TEXT.bannedTitle, AUTH_TEXT.banned);
+        const lang = langOf(req);
+        return pageReply(req, res, 403, t(lang, 'auth.bannedTitle'), t(lang, 'auth.banned'));
       }
       ctx.unbanUser(who.sub, { ip }); // also shows the island the ban had hidden
     }
@@ -247,7 +244,8 @@ function routes(ctx) {
       // FR-A11: at most 5 new accounts per IP in any 24 h. Signing in to an existing account never counts.
       if (db.signupsFromIp(ip, now - DAY_MS + 1) >= SIGNUPS_PER_DAY) {
         if (who.refreshToken) void revokeToken(who.refreshToken);
-        return pageReply(res, 429, AUTH_TEXT.signupTitle, AUTH_TEXT.signup);
+        const lang = langOf(req);
+        return pageReply(req, res, 429, t(lang, 'auth.signupTitle'), t(lang, 'auth.signup'));
       }
       const secretHex = crypto.randomBytes(32).toString('hex');
       const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
@@ -435,4 +433,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, AUTH_TEXT, LOGIN_TTL_MS };
+module.exports = { routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, LOGIN_REQUIRED, LOGIN_TTL_MS };
