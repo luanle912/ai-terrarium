@@ -35,7 +35,7 @@ const sets = L =>
   )
 const userDoc = (events = []) => structuredClone(LayoutDefault.make({ events }))
 // a route across the tree's cells (corridor crossing) and one across the cathedral's foot (back lawn)
-const TREE_WAY = [[8, 6], [10, 6]],
+const TREE_WAY = [[8, 6], [11, 6]],
   SITE_WAY = [[18, -9], [23, -9]]
 
 test('"back to default" holds no event item; the Christmas default holds the two the game places', () => {
@@ -96,8 +96,10 @@ test("a user's own layout holding the event's items: hidden and walked over whil
     off.hidden.map(h => [h.id, h.d]),
     [[tree.id, 'event.big-tree']],
   )
-  assert.deepEqual(off.hidden[0].cells, EventLogic.TREE_CELLS)
-  for (const k of EventLogic.TREE_CELLS) assert.ok(!off.legacy.BLOCK.has(k), k)
+  // (the user's own tree: its whole 2 x 2 since PO 01/12/2026, the default's trunk cells and the two in front)
+  const BOX = ['9,6', '10,6', '9,7', '10,7']
+  assert.deepEqual(off.hidden[0].cells, BOX)
+  for (const k of BOX) assert.ok(!off.legacy.BLOCK.has(k), k)
   for (const k of EventLandmark.WALK_OFF) assert.ok(!off.legacy.LAWN_WALK.has(k), k)
   for (const k of EventLandmark.ROAM_OFF) assert.ok(!off.legacy.DOG_ROAM.has(k), k)
   assert.ok(route(off, ...TREE_WAY).includes('9,6'))
@@ -108,15 +110,15 @@ test("a user's own layout holding the event's items: hidden and walked over whil
   // on: built, its mask blocked like any item's
   assert.deepEqual(on.hidden, [])
   assert.deepEqual(on.items.filter(isEvent).map(p => p.it.id), [tree.id, church.id])
-  for (const k of EventLogic.TREE_CELLS) assert.ok(on.legacy.BLOCK.has(k), k)
+  for (const k of BOX) assert.ok(on.legacy.BLOCK.has(k), k)
   for (const k of EventLandmark.WALK_OFF) assert.ok(!on.legacy.LAWN_WALK.has(k) && !on.legacy.DOG_ROAM.has(k), k)
   const a = route(on, ...TREE_WAY),
     b = route(on, ...SITE_WAY)
-  assert.ok(a.length && !a.some(k => EventLogic.TREE_CELLS.includes(k)), a.join(' '))
+  assert.ok(a.length && !a.some(k => BOX.includes(k)), a.join(' '))
   assert.ok(b.length && !b.some(k => EventLandmark.WALK_OFF.has(k)), b.join(' '))
   assert.ok(SceneLayout.stands(on, 'event.big-tree') && SceneLayout.stands(on, 'block.church'))
   // (the cells the event's coming or going changes: the tree's; the church's stay taken all year)
-  assert.deepEqual([...SceneLayout.eventCells(on)].sort(), [...EventLogic.TREE_CELLS].sort())
+  assert.deepEqual([...SceneLayout.eventCells(on)].sort(), [...BOX].sort())
   assert.equal(SceneLayout.stands(off, 'event.big-tree'), false)
   assert.equal(SceneLayout.stands(off, 'block.church'), true)
   // the spots are the same either way (the event toggles without layoutAdopted): the tree's spot kept, last

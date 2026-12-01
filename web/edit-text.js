@@ -100,6 +100,8 @@ const RULE_TEXT = {
   // a post straight behind a kennel (web/layout-rules-hide.js)
   'fit.behind': () => tr('rules.fit.behind'),
   'warn.behind': () => tr('rules.warn.behind'),
+  // a piece on the big tree's cells before its presents, saved before it took them (web/layout-rules-tree.js)
+  'warn.treeCells': () => tr('rules.warn.treeCells'),
 };
 // LayoutOps' refusals, by OpError code (no args: the op says only which rule it broke)
 const OP_TEXT = {

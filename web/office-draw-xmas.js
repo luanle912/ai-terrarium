@@ -1,7 +1,6 @@
 // The Christmas event on what is drawn every frame: the bulbs and the star of the big tree and, after dark, their
 // glow. The still pieces are baked (web/island-art-xmas.js). A bulb is one rectangle; a glow is a small sprite made
 // once per colour and stamped, never a gradient made in the frame.
-import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { inBand } from './decor-kit.js';
 import { BIG_TREE_BULBS, BIG_TREE_EXT, BIG_TREE_TOP, drawBigTree } from './island-art-xmas.js';
@@ -307,18 +306,11 @@ Paint.overlay('desk', 'xmas-desk', (host, G, desk, i) => deskDecor(G.ctx, i, DES
 export const treeNight = (c, dfB) => night(c, 1 - (1 - dfB / 10) * 0.45);
 // The big tree stands indoors, the default's in the middle of the crossing of the two corridors (EventLogic.TREE_AT);
 // movable since GĐ3 Task 12, it stands where its item does (SceneLayout.treeOf): its foot in the middle of its trunk's
-// cells ('#'). TREE is the frame's name for its node (web/office-draw-walk.js), whichever cell it stands on.
+// column (EventLogic.treeFoot: its mask takes the whole 2 x 2 since PO 01/12/2026, its art stays where it was). TREE is
+// the frame's name for its node (web/office-draw-walk.js), whichever cell it stands on.
 const TREE = EventLogic.TREE_AT,
   [TL, TU, TR, TD] = BIG_TREE_EXT;
-function footOf(p) {
-  if (!p) return TREE;
-  let x = 0,
-    y = 0,
-    n = 0;
-  for (const [dx, dy, c] of Catalog.footprint(p.def, p.it.f).cells)
-    if (c === '#') (x += dx + 0.5), (y += dy + 0.5), n++;
-  return [p.it.x + x / n, p.it.y + y / n];
-}
+const footOf = p => (p ? EventLogic.treeFoot(p.it) : TREE);
 // TREE_HERE: the scene shows the big tree (a user's own layout only when it holds one: SceneLayout.stands); TZ its
 // depth among the sprites; DX, DY the default's foot (TREE), where the catalogue's painter draws it
 let TX, TY, TZ, DX, DY, TREE_HERE;

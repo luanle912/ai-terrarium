@@ -16,6 +16,7 @@ globalThis.React ??= { createElement: () => null, Component: class {} }
 globalThis.document ??= { documentElement: {}, addEventListener() {}, createElement: () => ({ getContext: () => ({}) }) }
 
 const { Catalog } = loadWeb('catalog')
+const { BuildEvent } = loadWeb('build-event')
 const FILES = ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']
 for (const f of FILES) loadWeb('catalog-' + f)
 const { PantryItems } = loadWeb('pantry-items')
@@ -190,7 +191,13 @@ const same = (a, b) => {
 }
 
 test('every idle spot is a definition\'s spot where it stands today, or a free spot with a reason', () => {
-  const offered = ALL.flatMap(p => (def(p.id).spots || []).map(s => ({ s: placed(s, p), p })))
+  // (the default's big tree keeps its gift spot on its presents' cell, BuildEvent.DEFAULT_GIFT: the definition's own,
+  // out of its box since it takes all 4 cells, PO 01/12/2026, is the user's island's)
+  const spotsOf = p =>
+    p.id === 'event.big-tree'
+      ? def(p.id).spots.map(s => (s.act === 'gift' ? { ...s, ...BuildEvent.DEFAULT_GIFT } : s))
+      : def(p.id).spots || []
+  const offered = ALL.flatMap(p => spotsOf(p).map(s => ({ s: placed(s, p), p })))
   const unexplained = []
   F.IDLE_SPOTS.forEach((spot, i) => {
     const want = roundSpot(spot)

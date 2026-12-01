@@ -33,12 +33,12 @@
 //                whose rules say off-path (the snowman) on no path's cell either (a trail's or a tile run's)
 //   fit.overlap  a cell '#' on no '#' or 's' of another stand, block or low item (a cell 's' on no '#'); no '#' on a
 //                block's way in (def.entrances, the restroom's walk, the smoking corner's entry), a door's cells
-//                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden),
-//                the event piece's own spot (the gift beside the big tree); flat on no flat. Two of the default's own
-//                items exactly where the default places them (same id, d, x, y, f and nudge as in
+//                (both sides of its edge), a cell of an event's piece kept while its event is off (built.hidden);
+//                flat on no flat (the big tree's gift spot is not kept: it moves aside, BuildEvent.gift). Two of the
+//                default's own items exactly where the default places them (same id, d, x, y, f and nudge as in
 //                LayoutDefault.make(): today's pantry has eight such pairs overlap, off the grid) pass while both stand
 //                on one building's floor with no wall on an edge between them (C12, LayoutRulesShell.pairOk); moved,
-//                or cut by a wall, either is checked. fits() also checks the ghost's own ways in and spots against
+//                or cut by a wall, either is checked. fits() also checks the ghost's own ways in against
 //                what stands (check() finds the same on the item standing there). A piece drawn as parts
 //                (Catalog.parts: a mask with '.' cells and no parts of its own) takes its holes ('.' cells inside its
 //                box) as well: people walk them, nothing else stands there (its art, drawn whole at its first part,
@@ -69,6 +69,7 @@
 //                lake.spill, falls.shore, chair.water (pending)
 //   fit.dock     (reject) the boat dock kept clear (web/layout-rules-dock.js)
 //   fit.behind   (reject: a ghost; warn.behind in check) a lamp or zone sign right behind a kennel (layout-rules-hide)
+//   warn.treeCells  fit.overlap in check() on the big tree's cells before its presents, a ghost's refused (r.-tree)
 //   the shell's (web/layout-rules-shell.js): floor.margin, surface.land, wall.island, fit.mount, stairs.side,
 //                stairs.edge, block.attach (reject); building.stairs, building.levels, door.need (pending); zone.seed,
 //                door.step, door.out (warn)
@@ -95,6 +96,7 @@ import { LayoutRulesShell } from './layout-rules-shell.js';
 import { LayoutRulesScenery } from './layout-rules-scenery.js';
 import { LayoutRulesDock } from './layout-rules-dock.js';
 import { LayoutRulesHide } from './layout-rules-hide.js';
+import { LayoutRulesTree } from './layout-rules-tree.js';
 import { IslandScenery } from './island-scenery.js';
 import { BuildEvent } from './build-event.js';
 
@@ -131,6 +133,7 @@ const RULES = Object.freeze({
   ...LayoutRulesScenery.RULES,
   ...LayoutRulesDock.RULES,
   ...LayoutRulesHide.RULES,
+  ...LayoutRulesTree.RULES,
 });
 // The caps on the document's lists besides the items, so that a document the rules take always builds fast (spec 9:
 // the heavy Built in 70 ms): a 256 KB file could otherwise hold ~2,000 wall runs (a build of ~375 ms). What costs is
@@ -248,7 +251,6 @@ function makeCtx(built) {
       const [ax, ay] = it.f ? [ey, ex] : [ex, ey];
       keep(it.x + ax, it.y + ay, it.id);
     }
-    if (def.event) eventSpots(def, it, keep);
   });
   const wc = built.items.find(p => p.def.id === 'block.restroom'),
     smoke = built.items.find(p => p.def.id === 'block.smoking');
@@ -266,12 +268,7 @@ function makeCtx(built) {
       side === 'n' ? keep(+x, +y - 1, null) : keep(+x - 1, +y, null);
       if (i >= 0) doorCell.set(i, (doorCell.get(i) || 0) + (side === 'n' ? 1 : 256));
     }
-  for (const hd of built.hidden) {
-    for (const k of hd.cells) keepKey(keep, k, hd.id);
-    const def = Catalog.get(hd.d),
-      fx = Number.isInteger(hd.x) ? hd : fixedOf(hd.d);
-    if (def && fx) eventSpots(def, { id: hd.id, x: fx.x, y: fx.y, f: fx.f || 0 }, keep);
-  }
+  for (const hd of built.hidden) for (const k of hd.cells) keepKey(keep, k, hd.id);
   const slots = slotsOf(built);
   const mine = builtDocItems(built),
     per = new Map();
@@ -295,14 +292,6 @@ function mark(g, arr, k, v) {
 function keepKey(keep, k, owner) {
   const c = k.indexOf(',');
   keep(+k.slice(0, c), +k.slice(c + 1), owner);
-}
-// An event piece's own spots (the presents at the big tree's foot): kept clear like a way in. A hidden piece's spots
-// are kept where it is (built.hidden's x, y), else at its event's fixed place.
-function eventSpots(def, it, keep) {
-  for (const s of def.spots) {
-    const [sx, sy] = it.f ? [s.tile[1], s.tile[0]] : s.tile;
-    keep(it.x + sx, it.y + sy, it.id);
-  }
 }
 // The items a build stands for as the document's: what stands and what is hidden, without the event's pieces the
 // build adds itself to the default (not the document's: LayoutBuild eventAdds, BuildEvent.PIECES).
@@ -408,7 +397,11 @@ function place(built, c, it, def, before, other, out, ghost = false) {
   // (a spot in the ghost's own hole is met by both)
   if (ghost)
     for (const q of keptHit(c, it, def)) if (!hit.cells.some(r => r[0] === q[0] && r[1] === q[1])) hit.cells.push(q);
-  if (hit.cells.length) out.push(issue('fit.overlap', id, hit.cells, { with: hit.with }));
+  // (on the big tree's cells before its presents a document saved so only warns: web/layout-rules-tree.js)
+  const soft = ghost ? null : LayoutRulesTree.soft(built, hit.cells),
+    hard = soft ? hit.cells.filter(q => !soft.includes(q)) : hit.cells;
+  if (hard.length) out.push(issue('fit.overlap', id, hard, { with: hit.with }));
+  if (soft) out.push(issue('warn.treeCells', id, soft, { with: hit.with }));
 }
 const at = (it, [dx, dy]) => [it.x + dx, it.y + dy];
 function groundOk(want, k, shore) {
@@ -438,7 +431,7 @@ function asDefault(it) {
   if (!DEFAULTS) DEFAULTS = new Set(LayoutDefault.make().items.map(sig));
   return it.id != null && DEFAULTS.has(sig(it));
 }
-// A ghost's own kept cells (its ways in, an event piece's spots) on something solid standing there.
+// A ghost's own kept cells (its ways in) on something solid standing there.
 function keptHit(c, it, def) {
   const cells = [],
     add = (x, y) => {
@@ -446,8 +439,6 @@ function keptHit(c, it, def) {
       if (i >= 0 && (c.occ.get(i) || []).some(e => e.ch === '#' && e.p.it.id !== it.id)) cells.push([x, y]);
     };
   for (const [ex, ey] of def.entrances || []) it.f ? add(it.x + ey, it.y + ex) : add(it.x + ex, it.y + ey);
-  if (def.event)
-    for (const s of def.spots) it.f ? add(it.x + s.tile[1], it.y + s.tile[0]) : add(it.x + s.tile[0], it.y + s.tile[1]);
   return cells;
 }
 const PAIR = { it: null, def: null }; // (the record pairOk is handed: one, so a pair asks allocate nothing)

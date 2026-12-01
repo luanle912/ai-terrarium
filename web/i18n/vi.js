@@ -1327,6 +1327,7 @@ export default {
 "rules.fit.dock":"Đây là bến thuyền, nơi mọi người lên đảo: để trống ô này",
 "rules.fit.behind":"Ngay sau chuồng chó, mái chuồng sẽ che mất thân cột, chỉ còn lộ phần đầu: đặt lệch sang một ô",
 "rules.warn.behind":"Cột đèn bị chuồng che, chỉ thấy đầu đèn: dời nó sang ô khác",
+"rules.warn.treeCells":"Có món đang nằm trên ô của cây thông Noel, giờ cây chiếm trọn các ô đó: dời nó sang ô khác",
 "rules.lake.spill":"Hồ tràn ra biển ở đây: đặt một thác nước ở mép hồ",
 "rules.lake.spill.east":"Hồ tràn ra biển ở phía đông: đặt một thác nước ở mép đó, rồi bấm R (Lật) để thác đổ sang phải",
 "rules.lake.spill.full":"Hồ tràn ra biển ở đây, mà đảo đã đủ số thác nước được phép: dời hồ vào trong đảo, hoặc xoá một thác nước khác",

@@ -124,8 +124,10 @@ const TOPS = ['pantry.espresso', 'pantry.grinder', 'pantry.microwave', 'pantry.s
 // search over every place LayoutRules.fits takes on that floor (their 3 x 2 boxes apart and off every other item's,
 // every seat, door, the restroom and the spots still reached), the set that leaves the rest of INDOOR the most room.
 // Since GĐ3 Task 4 the partition's two holes are walked and kept free (holes: 'front'), so the build draws it whole.
+// (PO 01/12/2026: the big tree takes all 4 cells of its 2 x 2, closing the corridors' crossing; the one at (8, 2) moved
+// to (8, 4), the only cell left that keeps the office's two halves joined, so the exit door stays reached.)
 const PARTITIONS = [
-  [8, 2],
+  [8, 4],
   [5, 6],
   [13, 6],
   [16, 6],

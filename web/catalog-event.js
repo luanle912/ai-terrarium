@@ -6,24 +6,25 @@ import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 
 export const EVENT_DEFS = [
-  // the big tree indoors, the default's at the crossing of the corridors: its foot between its two cells
-  // (EventLogic.TREE_AT, TREE_CELLS), nobody walks over them while it stands; the presents lie at its foot, where
-  // people come to look (its '.' cells, in front of its trunk's cells either way round: holes 'front', walkable as
-  // before; its 'gift' spot, web/build-event.js). Movable since GĐ3 Task 12: it stands, and is drawn, where its item
-  // does; the default's is placed by the build while Christmas is on (LayoutDefault.eventItems)
+  // the big tree indoors, the default's at the crossing of the corridors (EventLogic.TREE_AT, TREE_CELLS): it takes
+  // all four cells of its 2 x 2 (PO 01/12/2026: they were its trunk's column and, walkable, the presents' in front of
+  // it), nobody walks over them while it stands; its art stands as before, its foot in the middle of the trunk's
+  // column (BuildEvent.foot). People come to look at the presents from the cell in front of them, out of its box (its
+  // 'gift' spot, the nearest free cell beside the tree when that one is taken: BuildEvent.gift). Movable since GĐ3
+  // Task 12: it stands, and is drawn, where its item does; the default's is placed by the build while Christmas is on
+  // (LayoutDefault.eventItems)
   item({
     id: 'event.big-tree',
     max: 1,
     movable: true,
     group: 'event',
     size: [2, 2],
-    mask: ['#.', '#.'],
-    holes: 'front',
+    mask: ['##', '##'],
     ground: 'floor',
     height: 80,
     limit: 'plant',
     event: 'christmas',
-    spots: [{ act: 'gift', tile: [1, 1], pt: [1.3, 1.4], front: false, event: true }],
+    spots: [{ act: 'gift', tile: [2, 1], pt: [2.3, 1.4], front: false, event: true }],
     asset: 'plants.big-tree',
   }),
   // the snowman (R6, PO 2026-11-25): winter's snowman as a piece the user places on the lawn, one cell that nobody

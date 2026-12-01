@@ -1,14 +1,13 @@
 // The office's floors as the look has them, and what the Christmas event lays on its windows, shelf, pot plants
 // and clock (docs/specs/2026-11-18-asset-labels-design.md §6), registered through Paint (web/paint.js):
 //   floor.corridor  'plain' (nothing over the tiles) or 'runner': a red carpet with gold edges down both corridors,
-//                   kept off the big tree's cells (EventLogic.TREE_CELLS)
+//                   kept off the big tree's trunk (EventLogic.treeTrunk)
 //   floor.pantry    the kitchen side's tile at (x, y) for a daylight factor: 'checker' or 'checker-red'
 //   window          frost in the glass's corners, a star hung in the middle (on every one of WINDOWS, a back wall's or
 //                   a left-hand wall's)
 //   shelf           a short garland along the shelf's top (SHELF), plant.pot red baubles and a bow (POTS), clock a
 //                   sprig of holly over it (CLOCK)
 // Rectangles and polygons only, every place worked out once; a frame without the event pushes nothing.
-import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { CLOCK, POTS, SHELF, WINDOWS } from './office-instances.js';
 import { litStar, treeNight } from './office-draw-xmas.js';
@@ -44,16 +43,12 @@ export let RUNNER;
 const HALF = 0.38;
 function layRunner() {
   // (the big tree's trunk cells where its item stands, GĐ3 Task 12; the default's where none does, but on the user's
-  // own island, which has no big tree then: none, GĐ5 FW1 L3)
-  const tp = SceneLayout.treeOf(currentScene());
+  // own island, which has no big tree then: none, GĐ5 FW1 L3; its trunk's column only: the runner still goes under
+  // its presents, which its mask takes too since PO 01/12/2026)
+  const tp = SceneLayout.treeOf(currentScene()),
+    [ax, ay] = EventLogic.TREE_CELLS[0].split(',').map(Number);
   TREE = new Set(
-    tp
-      ? Catalog.footprint(tp.def, tp.it.f)
-          .cells.filter(c => c[2] === '#')
-          .map(([dx, dy]) => tp.it.x + dx + ',' + (tp.it.y + dy))
-      : SceneLayout.ownOf(currentScene())
-        ? []
-        : EventLogic.TREE_CELLS,
+    tp ? EventLogic.treeTrunk(tp.it) : SceneLayout.ownOf(currentScene()) ? [] : EventLogic.treeTrunk({ x: ax, y: ay }),
   );
   RUNNER = [];
   const b = SceneLayout.paintOf(currentScene());

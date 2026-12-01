@@ -63,6 +63,21 @@ function adopt({ server, local, localAt = 0, wallpaper = false }) {
 // into plain firs.
 const TREE_AT = [9.5, 7],
   TREE_CELLS = ['9,6', '9,7'];
+// A big tree's foot, where its art stands, at its item `it` ({ x, y, f }): the middle of its trunk's column, [0.5, 1]
+// from its anchor (x and y swapped flipped); treeTrunk(it) that column's cells, as keys. Its mask takes its whole 2 x 2
+// since PO 01/12/2026, its art stays where it was (web/office-draw-xmas.js), the runner off the trunk only.
+const TREE_FOOT = [0.5, 1];
+function treeFoot(it) {
+  const [fx, fy] = it.f ? [TREE_FOOT[1], TREE_FOOT[0]] : TREE_FOOT;
+  return [it.x + fx, it.y + fy];
+}
+function treeTrunk(it) {
+  const [fx, fy] = treeFoot(it),
+    out = [];
+  for (let y = Math.ceil(fy - 1); y <= Math.floor(fy); y++)
+    for (let x = Math.ceil(fx - 1); x <= Math.floor(fx); x++) out.push(x + ',' + y);
+  return out;
+}
 // Takes the tree's cells out of (on) or puts them back into (off) the set of cells people may not walk over.
 function block(set, on) {
   for (const k of TREE_CELLS) on ? set.add(k) : set.delete(k);
@@ -129,6 +144,8 @@ export const EventLogic = {
   adopt,
   TREE_AT,
   TREE_CELLS,
+  treeFoot,
+  treeTrunk,
   block,
   season,
   weather,

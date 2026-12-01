@@ -105,8 +105,9 @@ function itemNodes(p, z, r) {
       const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
       return part(k, [it.x + a, it.y + b, it.x + a + w, it.y + b + h], z, r + k / 100);
     });
-  // a mask with '.' cells: a part per rectangle of its cover (flip applied)
-  const cover = Catalog.parts(def, it.f);
+  // a mask with '.' cells: a part per rectangle of its cover (flip applied); p.cover the item's own (the default's big
+  // tree, drawn as before its mask took the 2 x 2: BuildEvent.cover)
+  const cover = p.cover || Catalog.parts(def, it.f);
   if (cover) {
     const sib = cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
     for (const n of sib) n.sib = sib;

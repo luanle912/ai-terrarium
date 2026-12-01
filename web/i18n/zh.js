@@ -1327,6 +1327,7 @@ export default {
 "rules.fit.dock":"这里是大家上岛的码头：请让这一格空着",
 "rules.fit.behind":"紧挨在狗屋后面，屋顶会挡住杆子，只露出顶部：请往旁边挪一格",
 "rules.warn.behind":"狗屋挡住了杆子，只露出顶部：请把它移到别的格子",
+"rules.warn.treeCells":"有物品放在圣诞树的格子上，圣诞树现在占满这些格子：请把它移到别的格子",
 "rules.lake.spill":"湖水在这里流进大海：在湖边放一道瀑布",
 "rules.lake.spill.east":"湖水在东边流进大海：在那边放一道瀑布，再按 R（翻转）让它向右流",
 "rules.lake.spill.full":"湖水在这里流进大海，但岛上的瀑布已达上限：把湖移到岛内，或删掉另一道瀑布",

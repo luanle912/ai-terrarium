@@ -220,7 +220,7 @@ function withEvents(items, ev, size) {
     items.map(p => p.it),
     ev.split(','),
     size,
-  ).map(it => ({ it, def: Catalog.get(it.d) }));
+  ).map(it => ({ it, def: Catalog.get(it.d), ...(it.d === BuildEvent.TREE ? { cover: BuildEvent.cover(it) } : {}) }));
   return [...items, ...added.filter(p => p.def)];
 }
 // The items a scene stands for: its build's; for a scene from elsewhere what it kept (its base's for a copy, with the

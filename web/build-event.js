@@ -19,13 +19,25 @@
 //   BuildEvent.blocked(layout, it, def)  whether the piece at `it` has no room in `layout`: a cell of its box on a
 //                       floor (one off the floor, for a piece of the floor's), a wall's edge on its box or inside it, a
 //                       cell of a run of path tiles, or a cell of another item's box (one on an edge aside)
-//   BuildEvent.gift(items, hidden, own, layout)  EventIdle's spot beside the big tree: its definition's 'gift' spot at
-//                       the tree's item (standing, or kept hidden, so the spots stay the same whichever way the event
-//                       turns; with none, in a medium default the default's own while it has room), else null
-//                       (C10: no longer EventLogic.TREE_AT)
-//   BuildEvent.lawn(items, own)  { tree, walk, church }: in a default the big tree's cells and the church's walkOff,
-//                       which the build takes off the lawn by name; church the church's item standing (any document),
-//                       whose roamOff the dogs keep off (C9)
+//   BuildEvent.gift(items, hidden, own, layout, free)  EventIdle's spot beside the big tree: its definition's 'gift'
+//                       spot at the tree's item (standing, or kept hidden, so the spots stay the same whichever way
+//                       the event turns; with none, in a medium default the default's own while it has room), else
+//                       null (C10: no longer EventLogic.TREE_AT). The spot's cell lies out of the tree's box, in front
+//                       of the presents (PO 01/12/2026); free(cell, from), when given, says whether a person may stand
+//                       on that cell, come to it from the tree's cell `from`: when not, the nearest free cell beside
+//                       the tree (one of the 4-neighbours of its box) takes the spot, the person standing in it as in
+//                       the spot's own; none free, null. The default's tree (not own) keeps its spot as before, on its
+//                       presents' cell ([1, 1], pt [1.3, 1.4]): its look is the PO's call
+//   BuildEvent.foot(it)  [x, y] the big tree's foot, where its art stands: the middle of its trunk's column (its
+//                       mask took the whole 2 x 2, PO 01/12/2026; the art stays where it was)
+//   BuildEvent.trunk(it) the cells of its trunk's column, as keys (the runner keeps off them: office-draw-festive.js)
+//   BuildEvent.TREE     the big tree's definition id; DEFAULT_GIFT the default's tree's gift spot ({ tile, pt })
+//   BuildEvent.cover(it) the default's tree's drawing parts (relative rectangles, BuildOrder): its trunk's column, the
+//                       presents' cells its walked holes, as before PO 01/12/2026
+//   BuildEvent.lawn(items, own)  { tree, walk, church }: in a default the big tree's trunk cells (EventLogic.
+//                       TREE_CELLS for the default's: the two in front stay walked, as before PO 01/12/2026) and the
+//                       church's walkOff, which the build takes off the lawn by name; church the church's item
+//                       standing (any document), whose roamOff the dogs keep off (C9)
 //   BuildEvent.snowmen(built, on)  the untouched default's own snowmen (SeasonIsland.snowmanTiles, on the box of its
 //                       build `built`) as snowman items on the same tiles in the same looks, while they show with `on`
 //                       (winter or an event: the item's `when`), else []: what the default's Build base takes so they
@@ -39,6 +51,7 @@ import { LayoutDefault } from './layout-default.js';
 import { EventLandmark } from './event-landmark.js';
 import { SeasonIsland } from './season-island.js';
 import { EventCritters } from './event-critters.js';
+import { EventLogic } from './event-logic.js';
 
 const TREE = 'event.big-tree',
   CHURCH = 'block.church',
@@ -106,7 +119,9 @@ function fit(layout, adds, issues) {
   });
 }
 
-function gift(items, hidden, own, layout) {
+// (flip swaps x and y)
+const flip = (it, [a, b]) => (it.f ? [b, a] : [a, b]);
+function gift(items, hidden, own, layout, free = null) {
   const def = Catalog.get(TREE),
     p = items.find(q => q.def.id === TREE);
   let it = p ? p.it : hidden.find(h => h.d === TREE);
@@ -114,16 +129,37 @@ function gift(items, hidden, own, layout) {
     const d = LayoutDefault.eventItems(def.event).find(e => e.d === TREE);
     it = d && !blocked(layout, d, def) ? d : null;
   }
-  const s = it && Number.isInteger(it.x) && def.spots.find(q => q.act === 'gift');
+  const s = it && Number.isInteger(it.x) && (own ? def.spots.find(q => q.act === 'gift') : DEFAULT_GIFT);
   if (!s) return null;
-  return {
-    act: 'gift',
-    tile: [it.x + s.tile[0], it.y + s.tile[1]],
-    pt: [it.x + s.pt[0], it.y + s.pt[1]],
-    front: false,
-    event: true,
-  };
+  if (!own) free = null;
+  const [tx, ty] = flip(it, s.tile),
+    [px, py] = flip(it, s.pt),
+    c = free ? beside(it, def, [it.x + tx, it.y + ty], free) : [it.x + tx, it.y + ty];
+  if (!c) return null;
+  return { act: 'gift', tile: c, pt: [c[0] + px - tx, c[1] + py - ty], front: false, event: true };
 }
+// The cell `want` (beside the tree's box) when free, else the free 4-neighbour of the box nearest it (ties: the one
+// further in front, x + y, then x), else null.
+function beside(it, def, want, free) {
+  const [x0, y0, x1, y1] = boxOf(it, def),
+    out = [];
+  const add = (x, y, fx, fy) => out.push({ c: [x, y], from: [fx, fy] });
+  for (let x = x0; x < x1; x++) add(x, y0 - 1, x, y0), add(x, y1, x, y1 - 1);
+  for (let y = y0; y < y1; y++) add(x0 - 1, y, x0, y), add(x1, y, x1 - 1, y);
+  const d = ({ c }) => (c[0] - want[0]) ** 2 + (c[1] - want[1]) ** 2;
+  out.sort((a, b) => d(a) - d(b) || b.c[0] + b.c[1] - (a.c[0] + a.c[1]) || b.c[0] - a.c[0]);
+  const hit = out.find(o => free(o.c, o.from));
+  return hit ? hit.c : null;
+}
+// The default's tree (a document not the user's own) as before its mask took the 2 x 2: its trunk's cells reserved
+// by name (lawn, EventLogic.TREE_CELLS), the two in front walked, drawn as the trunk's part with the presents' cells
+// its holes (cover), the gift spot on its presents' cell. Its look is the PO's call (PO 01/12/2026: the user's own
+// island's tree takes the 4 cells; the default's crossing would close its corridor).
+const DEFAULT_GIFT = Object.freeze({ tile: [1, 1], pt: [1.3, 1.4] });
+const cover = it => (it.f ? [[0, 0, 2, 1]] : [[0, 0, 1, 2]]);
+// The tree's foot and its trunk's column (web/event-logic.js).
+const foot = it => EventLogic.treeFoot(it),
+  trunk = it => EventLogic.treeTrunk(it);
 
 function lawn(items, own) {
   const tree = [];
@@ -131,8 +167,7 @@ function lawn(items, own) {
   for (const { it, def } of items)
     if (def.id === CHURCH) church = church || it;
     else if (!own && def.id === TREE)
-      for (const [dx, dy, c] of Catalog.footprint(def, it.f).cells)
-        if (c === '#') tree.push(it.x + dx + ',' + (it.y + dy));
+      tree.push(...trunk(it));
   return { tree, walk: !own && church ? EventLandmark.walkOff(church) : [], church };
 }
 
@@ -157,4 +192,7 @@ function reindeer(built, on) {
   return EventCritters.homes({ ...pl, deer: null }).map(([x, y]) => ({ id: `reindeer.${x}.${y}`, d: REINDEER, x, y }));
 }
 
-export const BuildEvent = { PIECES, REINDEER, adds, fit, blocked, gift, lawn, snowmen, reindeer };
+export const BuildEvent = {
+  ...{ PIECES, REINDEER, TREE, DEFAULT_GIFT, adds, fit, blocked, gift, foot, trunk, cover },
+  ...{ lawn, snowmen, reindeer },
+};
