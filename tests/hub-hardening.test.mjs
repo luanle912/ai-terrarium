@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import { startDevHub, devLogin, pairDevice, sendAgents } from './hub-helpers.mjs';
 import { allModuleGraphs } from './web.mjs';
@@ -14,7 +15,7 @@ const OFFICE = path.join(import.meta.dirname, '..', 'claude-office.html');
 const html = fs.readFileSync(OFFICE, 'utf8');
 const sha = (s) => "'sha256-" + crypto.createHash('sha256').update(s).digest('base64') + "'";
 
-test('the page runs only its own web/ files and the pinned CDN scripts', async () => {
+test('the office CSP has no external script host and requires trusted types', async () => {
   const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)];
   assert.equal(inline.length, 0, 'the page code lives in web/, not inline');
   const h = await startDevHub();
@@ -24,8 +25,10 @@ test('the page runs only its own web/ files and the pinned CDN scripts', async (
     assert.equal(r.status, 200);
     const csp = r.headers.get('content-security-policy');
     const scriptSrc = /script-src ([^;]*)/.exec(csp)[1];
-    assert.deepEqual(scriptSrc.split(' '), ["'self'", 'https://cdnjs.cloudflare.com']);
+    assert.deepEqual(scriptSrc.split(' '), ["'self'"]);
     assert.ok(!scriptSrc.includes('unsafe-inline'));
+    assert.ok(!csp.includes('cdnjs'));
+    assert.ok(csp.includes("require-trusted-types-for 'script'") && csp.includes('trusted-types default'));
     assert.ok(csp.includes("default-src 'none'") && csp.includes("frame-ancestors 'none'") && csp.includes("base-uri 'none'") && csp.includes("form-action 'self'"));
     assert.ok(csp.includes("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"));
   } finally { await h.close(); }
@@ -83,12 +86,50 @@ test('csp follows the file after an edit', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('react tags carry integrity and crossorigin', () => {
-  const tags = html.match(/<script[^>]*src="https:\/\/cdnjs\.cloudflare\.com[^>]*>/g) || [];
-  assert.equal(tags.length, 2);
-  for (const t of tags) {
-    assert.match(t, /integrity="sha384-[A-Za-z0-9+/=]{64}"/);
-    assert.match(t, /crossorigin="anonymous"/);
+// React 18.3.1 UMD, once loaded from cdnjs with these SRI values, now served from web/vendor/ (Task 15).
+const REACT_SRI = {
+  'react.js': 'sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z',
+  'react-dom.js': 'sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1',
+};
+
+test('the vendored React files match the SRI hashes previously used', () => {
+  for (const [file, sri] of Object.entries(REACT_SRI)) {
+    const body = fs.readFileSync(path.join(import.meta.dirname, '..', 'web', 'vendor', file));
+    assert.equal('sha384-' + crypto.createHash('sha384').update(body).digest('base64'), sri, file);
+  }
+  for (const page of ['claude-office.html', 'claude-assets.html']) {
+    const text = fs.readFileSync(path.join(import.meta.dirname, '..', page), 'utf8');
+    assert.ok(!/https?:\/\/[^"]*\.js/.test(text), `${page} loads no script from elsewhere`);
+    const tags = text.match(/<script src="web\/vendor\/[^>]*>/g) || [];
+    assert.deepEqual(tags.map((t) => /vendor\/([a-z-]+\.js)/.exec(t)[1]), ['react.js', 'react-dom.js'], page);
+    for (const t of tags) assert.ok(t.includes(`integrity="${REACT_SRI[/vendor\/([a-z-]+\.js)/.exec(t)[1]]}"`), t);
+  }
+});
+
+test('GET /web/vendor/react.js and react-dom.js are 200 through the hub and the local server', async () => {
+  const h = await startDevHub();
+  const { createHandler } = require('../server.js');
+  const local = http.createServer();
+  await new Promise((r) => local.listen(0, '127.0.0.1', r));
+  const lport = local.address().port;
+  local.on('request', createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, port: lport,
+    allowedHosts: [], allowedOrigin: '' }));
+  try {
+    for (const f of Object.keys(REACT_SRI)) {
+      const a = await fetch(h.url + '/web/vendor/' + f);
+      assert.equal(a.status, 200, 'hub ' + f);
+      assert.match(a.headers.get('content-type'), /^text\/javascript/);
+      const body = Buffer.from(await a.arrayBuffer());
+      assert.equal('sha384-' + crypto.createHash('sha384').update(body).digest('base64'), REACT_SRI[f]);
+      const b = await new Promise((resolve, reject) => {
+        http.get({ host: '127.0.0.1', port: lport, path: '/web/vendor/' + f, headers: { host: `localhost:${lport}` } },
+          (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+      });
+      assert.equal(b, 200, 'local ' + f);
+    }
+  } finally {
+    await h.close();
+    await new Promise((r) => { local.close(r); local.closeAllConnections?.(); });
   }
 });
 
@@ -238,6 +279,32 @@ test('/assets needs a session like /, and signed in gets the shell under the off
     assert.equal(await q.text(), body);
     assert.equal((await fetch(h.url + '/assets/', { headers: { cookie: login.cookie } })).status, 404);
     const scriptSrc = /script-src ([^;]*)/.exec(r.headers.get('content-security-policy'))[1];
-    assert.deepEqual(scriptSrc.split(' '), ["'self'", 'https://cdnjs.cloudflare.com']);
+    assert.deepEqual(scriptSrc.split(' '), ["'self'"]);
   } finally { await h.close(); }
+});
+
+test('web/trusted.js runs before every other module and no hub text can reach an HTML sink in web/', async () => {
+  const WEB = path.join(import.meta.dirname, '..', 'web');
+  for (const entry of ['main.js', 'assets-main.js']) {
+    const first = /^import [^\n]*$/m.exec(fs.readFileSync(path.join(WEB, entry), 'utf8'))[0];
+    assert.equal(first, "import './trusted.js';", entry);
+  }
+  const sinks = /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|srcdoc|createContextualFragment)\b|document\.write/;
+  const hits = fs.readdirSync(WEB).filter((f) => f.endsWith('.js') && f !== 'trusted.js')
+    .flatMap((f) => fs.readFileSync(path.join(WEB, f), 'utf8').split('\n').map((l, i) => [`${f}:${i + 1}`, l]))
+    .filter(([, l]) => sinks.test(l.replace(/\/\/.*$/, '')));
+  assert.deepEqual(hits.map(([at]) => at), [], 'hub text goes through textContent / React text, never HTML');
+  // The policy: created once, named default; HTML only from the page's own static list, never script or script URLs.
+  const made = [];
+  globalThis.trustedTypes = { createPolicy: (name, rules) => { made.push([name, rules]); return rules; } };
+  try {
+    await import(path.join(WEB, 'trusted.js') + '?t=' + Date.now());
+  } finally { delete globalThis.trustedTypes; }
+  assert.deepEqual(made.map(([n]) => n), ['default']);
+  const rules = made[0][1];
+  assert.equal(rules.createHTML(''), '');
+  assert.equal(rules.createHTML('<img src=x onerror=alert(1)>'), null);
+  assert.equal(rules.createHTML('island <b>name</b>'), null);
+  assert.equal(rules.createScript('alert(1)'), null);
+  assert.equal(rules.createScriptURL('https://evil.example/x.js'), null);
 });

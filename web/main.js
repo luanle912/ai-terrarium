@@ -1,5 +1,6 @@
 // Entry point. Imports every module in the order the page used to load them, so start-up side effects (the
 // mixins that complete ClaudeOffice, IslandScene borrowing its methods) happen in the same order, then mounts.
+import './trusted.js';
 import './i18n.js';
 import './season-tree.js';
 import './season-logic.js';

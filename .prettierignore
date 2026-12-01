@@ -1,3 +1,5 @@
 # Only the page code in web/ is formatted (npx prettier@3.3.3 --write web). The translation tables are data,
 # one key per line already.
 web/i18n/
+# React 18.3.1 as published (checked against its SRI hash in tests/hub-hardening.test.mjs): never reformatted.
+web/vendor/

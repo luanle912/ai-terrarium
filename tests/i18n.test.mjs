@@ -95,7 +95,8 @@ test('no Vietnamese text is hard-coded in the page outside the translation table
 test('the two pages reach every web/ module between them, with one translation table per language', () => {
   const names = allModuleGraphs()
   const files = []
-  const walk = (dir, pre) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) walk(dir + '/' + e.name, pre + e.name + '/'); else if (e.name.endsWith('.js')) files.push(pre + e.name.slice(0, -3)) } }
+  // web/vendor/ holds React, loaded by plain <script> tags before the modules, not imported.
+  const walk = (dir, pre) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { if (e.isDirectory()) { if (pre + e.name !== 'vendor') walk(dir + '/' + e.name, pre + e.name + '/') } else if (e.name.endsWith('.js')) files.push(pre + e.name.slice(0, -3)) } }
   walk(new URL('../web', import.meta.url).pathname, '')
   assert.deepEqual([...names].sort(), files.sort(), 'no module left unreachable, none missing')
   assert.deepEqual(names.filter(n => n.startsWith('i18n/')).map(n => n.slice(5)).sort(), [...LANGS].sort(), 'one table per language')

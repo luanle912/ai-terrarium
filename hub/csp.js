@@ -1,6 +1,8 @@
 'use strict';
-// CSP for claude-office.html (spec S13). The page's own scripts are files under /web/ ('self'); any inline <script>
-// left in the page is hashed at serve time, so the policy never needs 'unsafe-inline' for scripts.
+// CSP for claude-office.html (spec S13). Every script is a file the hub serves itself under /web/ ('self'), React
+// included (web/vendor/); any inline <script> left in the page is hashed at serve time, so the policy never needs
+// 'unsafe-inline' for scripts. Trusted Types are required: the only policy allowed is `default` (web/trusted.js),
+// so no string reaches innerHTML or another script sink unless that policy lets it through.
 
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -20,7 +22,7 @@ function inlineScriptHashes(html) {
 function officeCsp(hashes) {
   return [
     "default-src 'none'",
-    `script-src ${["'self'", ...hashes, 'https://cdnjs.cloudflare.com'].join(' ')}`,
+    `script-src ${["'self'", ...hashes].join(' ')}`,
     // Inline <style> and style="" attributes are used by the page; the Google Fonts stylesheet is external.
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     'font-src https://fonts.gstatic.com',
@@ -29,6 +31,8 @@ function officeCsp(hashes) {
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",
+    "require-trusted-types-for 'script'",
+    'trusted-types default',
   ].join('; ');
 }
 
