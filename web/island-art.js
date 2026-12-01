@@ -63,12 +63,14 @@ export function painter(ctx, P) {
 // ---- pixel layers ----
 // The water and the pavilion are painted pixel by pixel at the scene's own size (one logical
 // px is one pixel) on a canvas of their own, then stamped up to the bake's scale unsmoothed: they keep hard pixel
-// edges and pixels as big as the rest of the scene's at every zoom.
+// edges and pixels as big as the rest of the scene's at every zoom. Kept on the CPU (willReadFrequently): outlinePx
+// reads its pixels back, and from a GPU canvas that read waits for all the page's drawing so far (GĐ5 Task 15, D17:
+// about 55 ms of a zoom's catch-up frame on town('l'), the same pixels).
 export function pixelLayer(w, h) {
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.ceil(w));
   cv.height = Math.max(1, Math.ceil(h));
-  const g = cv.getContext('2d'),
+  const g = cv.getContext('2d', { willReadFrequently: true }),
     img = g.createImageData(cv.width, cv.height),
     d = img.data,
     W = cv.width;
