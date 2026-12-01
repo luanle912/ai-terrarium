@@ -27,7 +27,10 @@
   __office.setState({ dataSource: 'sim', agentCount: 32 });
   await new Promise(r => setTimeout(r, 4000));
   // three sub-agents, each beside a seated parent (no desk is free: GĐ5 Q6, they stand by their parent's)
-  const o = __office, dads = o.agents.filter(a => !a.parent && !a.gone && !a.leaving && a.desk >= 0).slice(0, 3);
+  // (golden.mjs runs this script for its document alone, its __office a stand-in with no agents)
+  const o = __office;
+  if (!o.agents) return 'crowd layout shown';
+  const dads = o.agents.filter(a => !a.parent && !a.gone && !a.leaving && a.desk >= 0).slice(0, 3);
   for (const a of dads) o.spawnSub(a);
   await new Promise(r => setTimeout(r, 3000));
   const live = o.agents.filter(a => !a.gone);
