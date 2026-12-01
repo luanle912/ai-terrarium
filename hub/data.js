@@ -9,6 +9,26 @@
 // API: openData(dbPath) -> db, SCHEMA_VERSION.
 //   db.tx(fn)                         fn() inside BEGIN IMMEDIATE ... COMMIT (ROLLBACK on throw), returns fn's value;
 //                                     a nested tx is a SAVEPOINT. fn must be synchronous.
+//   db.afterCommit(fn)                fn() once the OUTERMOST tx commits (now, outside a tx); dropped when the level
+//                                     that queued it rolls back. All run; the first throw is rethrown afterwards.
+//   islands:  createIsland({id, userId, name, nameKey, color, now}) -> island (throws code 'name_taken' |
+//             'id_taken' | 'has_island'), getIsland(id), getIslandByUser(userId), listIslands(), countIslands(),
+//             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit', setIslandColor(id, c),
+//             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
+//             deleteIsland(id) -> bool, idleIslands({now, idleMs, unusedMs, limit}) -> [{id, userId, why}],
+//             findIslands(q, {after, limit})
+//   devices:  createDevice({id, islandId, name, os, connectorVer, tokenHash, viewTokenHash, now}) -> device,
+//             getDeviceByTokenHash(h), getDeviceByViewTokenHash(h), listDevices(islandId), countDevices(islandId)
+//             (these four skip revoked devices), renameDevice(id, islandId, name) -> bool, setVendors(id, csv),
+//             touchDevices([{id, at}]), revokeDevice(id, islandId, now) -> bool,
+//             expireDevices({now, idleMs, limit}) -> id[], purgeRevoked(now, keepMs) -> number
+//   codes:    createDeviceCode({codeHash, userCode, name, os, connectorVer, now, expiresAt, ip}),
+//             getDeviceCodeByHash(h), getDeviceCodeByUserCode(c), approveDeviceCode(h, userId, now) -> bool,
+//             denyDeviceCode(h) -> bool, touchDeviceCodePoll(h, now) -> bool, deleteDeviceCode(h) -> bool,
+//             deleteDeviceCodesForUser(userId) -> number (codes that user approved)
+//   waitlist: joinWaitlist(userId, now), waitPosition(userId) -> number (0 = granted) | null, ungrantedWaiters(),
+//             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
+//             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool
 //   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
 //             touchUsers([{id, at}]), deleteUser(id) -> bool, signupsFromIp(ip, sinceMs) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
@@ -265,28 +285,60 @@ function openData(dbPath) {
   const all = (sql, ...p) => q(sql).all(...p);
 
   let depth = 0; // open tx levels; level > 1 is a SAVEPOINT
+  const pending = []; // afterCommit callbacks, one array per open level
   function tx(fn) {
     const sp = depth > 0 ? `tx_${depth}` : null;
     raw.exec(sp ? `SAVEPOINT ${sp}` : 'BEGIN IMMEDIATE');
     depth++;
+    pending.push([]);
+    let value;
     try {
-      const value = fn();
+      value = fn();
       if (value && typeof value.then === 'function') throw new Error('db.tx callback must be synchronous');
       raw.exec(sp ? `RELEASE ${sp}` : 'COMMIT');
-      return value;
     } catch (e) {
       try {
         if (sp) { raw.exec(`ROLLBACK TO ${sp}`); raw.exec(`RELEASE ${sp}`); } else raw.exec('ROLLBACK');
       } catch { /* nothing to roll back */ }
+      pending.pop(); // a rolled-back level's callbacks never run
       throw e;
     } finally {
       depth--;
     }
+    const mine = pending.pop();
+    if (sp) pending[pending.length - 1].push(...mine); // they wait for the outer level
+    else runCallbacks(mine);
+    return value;
   }
+  // Every callback runs; the first error (if any) is thrown afterwards. The data is committed by then.
+  function runCallbacks(fns) {
+    let first = null;
+    for (const f of fns) {
+      try { f(); } catch (e) { first ??= e; }
+    }
+    if (first) throw first;
+  }
+  function afterCommit(fn) {
+    if (depth === 0) runCallbacks([fn]);
+    else pending[pending.length - 1].push(fn);
+  }
+
+  // A UNIQUE / PRIMARY KEY failure on islands -> an Error with a code the caller can act on.
+  function islandClash(e) {
+    const m = String(e && e.message);
+    const code = /islands\.name_key/.test(m) ? 'name_taken' : /islands\.user_id/.test(m) ? 'has_island'
+      : /islands\.id/.test(m) ? 'id_taken' : null;
+    if (!code) return e;
+    const err = new Error(code);
+    err.code = code;
+    return err;
+  }
+  const UNUSED_LAYOUT = 'NOT EXISTS (SELECT 1 FROM layouts l WHERE l.island_id=i.id AND l.doc IS NOT NULL)';
 
   const db = {
     raw,
     tx,
+    afterCommit,
 
     // users
     createUser({ googleSub, email, accountSecretEnc, ip = null, now }) {
@@ -411,6 +463,177 @@ function openData(dbPath) {
       return !(exceptHolder != null && h.holder === exceptHolder);
     },
     purgeHolds: (now) => run('DELETE FROM name_holds WHERE until <= ?', now).changes,
+
+    // islands (one per user: islands.user_id is UNIQUE; name_key UNIQUE catches a racing rename or create)
+    createIsland({ id, userId, name, nameKey: key, color, now }) {
+      try {
+        run(`INSERT INTO islands(id, user_id, name, name_key, color, created_at, last_active_at)
+             VALUES(?,?,?,?,?,?,?)`, id, userId, name, key, color, now, now);
+      } catch (e) { throw islandClash(e); }
+      return get('SELECT * FROM islands WHERE id=?', id);
+    },
+    getIsland: (id) => get('SELECT * FROM islands WHERE id=?', id),
+    getIslandByUser: (userId) => get('SELECT * FROM islands WHERE user_id=?', userId),
+    listIslands: () => all('SELECT * FROM islands ORDER BY created_at, id'),
+    countIslands: () => get('SELECT COUNT(*) AS n FROM islands').n,
+    // day: the UTC day number of now. The caller checks format, banned words and name_holds first, and holds the
+    // old name afterwards. A refused rename ('taken' | 'limit') changes nothing and does not count.
+    renameIsland({ id, name, nameKey: key, day, maxPerDay }) {
+      return tx(() => {
+        const row = get('SELECT rename_day, rename_count FROM islands WHERE id=?', id);
+        if (!row) return 'taken';
+        const used = row.rename_day === day ? row.rename_count : 0;
+        if (used >= maxPerDay) return 'limit';
+        try {
+          run('UPDATE islands SET name=?, name_key=?, rename_day=?, rename_count=? WHERE id=?',
+            name, key, day, used + 1, id);
+        } catch (e) {
+          if (islandClash(e).code === 'name_taken') return 'taken';
+          throw e;
+        }
+        return 'ok';
+      });
+    },
+    setIslandColor: (id, color) => run('UPDATE islands SET color=? WHERE id=?', color, id).changes > 0,
+    // at = null shows the island again (and clears the reason).
+    setHidden: (id, at, reason = null) =>
+      run('UPDATE islands SET hidden_at=?, hidden_reason=? WHERE id=?', at, at == null ? null : reason, id).changes > 0,
+    setPrivate: (id, at) => run('UPDATE islands SET private_at=? WHERE id=?', at, id).changes > 0,
+    markPaired: (id) => run('UPDATE islands SET paired_once=1 WHERE id=?', id).changes > 0,
+    // Batched last_active_at writes (B3); never moves a time backwards.
+    touchIslands(rows) {
+      tx(() => {
+        for (const { id, at } of rows) {
+          run('UPDATE islands SET last_active_at=MAX(last_active_at, ?) WHERE id=?', at, id);
+        }
+      });
+    },
+    // Devices, layouts, drafts and reports go with it (ON DELETE CASCADE). Only members.removeIsland calls this.
+    deleteIsland: (id) => run('DELETE FROM islands WHERE id=?', id).changes > 0,
+    // Reaper (A3.4): 'idle' = no machine sent and the owner made no signed-in call for idleMs; 'unused' = never
+    // paired, layout still the default, island older than unusedMs and the owner not seen for unusedMs.
+    // 'idle' wins when both apply. Oldest activity first.
+    idleIslands({ now, idleMs, unusedMs, limit = 200 }) {
+      const idleAt = now - idleMs;
+      const unusedAt = now - unusedMs;
+      return all(
+        `SELECT i.id, i.user_id AS userId,
+                CASE WHEN i.last_active_at < ? AND u.last_seen_at < ? THEN 'idle' ELSE 'unused' END AS why
+           FROM islands i JOIN users u ON u.id=i.user_id
+          WHERE (i.last_active_at < ? AND u.last_seen_at < ?)
+             OR (i.paired_once=0 AND ${UNUSED_LAYOUT} AND u.last_seen_at < ? AND i.created_at < ?)
+          ORDER BY i.last_active_at, i.id LIMIT ?`,
+        idleAt, idleAt, idleAt, idleAt, unusedAt, unusedAt, Math.max(1, limit | 0)).map((r) => ({ ...r }));
+    },
+    // Admin search: name contains q (compared by name key, wildcards literal) or id equals q; paged by id.
+    findIslands(text, { after = '', limit = 50 } = {}) {
+      const s = String(text ?? '').trim();
+      const like = '%' + nameKey(s).replace(/[\\%_]/g, '\\$&') + '%';
+      const n = Math.max(1, Math.min(200, limit | 0 || 50));
+      return all(`SELECT * FROM islands WHERE id > ? AND (name_key LIKE ? ESCAPE '\\' OR id = ?) ORDER BY id LIMIT ?`,
+        after, like, s, n);
+    },
+
+    // devices (token_hash / view_token_hash = SHA-256 of the tokens). The lookups and lists skip revoked devices;
+    // a revoked row stays until purgeRevoked.
+    createDevice({ id, islandId, name, os, connectorVer, tokenHash, viewTokenHash = null, now }) {
+      run(`INSERT INTO devices(id, island_id, name, os, connector_ver, token_hash, view_token_hash, created_at)
+           VALUES(?,?,?,?,?,?,?,?)`, id, islandId, name, os, connectorVer, tokenHash, viewTokenHash, now);
+      return get('SELECT * FROM devices WHERE id=?', id);
+    },
+    getDeviceByTokenHash: (h) => get('SELECT * FROM devices WHERE token_hash=? AND revoked_at IS NULL', h),
+    getDeviceByViewTokenHash: (h) => get('SELECT * FROM devices WHERE view_token_hash=? AND revoked_at IS NULL', h),
+    listDevices: (islandId) =>
+      all('SELECT * FROM devices WHERE island_id=? AND revoked_at IS NULL ORDER BY created_at, id', islandId),
+    countDevices: (islandId) =>
+      get('SELECT COUNT(*) AS n FROM devices WHERE island_id=? AND revoked_at IS NULL', islandId).n,
+    renameDevice: (id, islandId, name) =>
+      run('UPDATE devices SET name=? WHERE id=? AND island_id=? AND revoked_at IS NULL', name, id, islandId)
+        .changes > 0,
+    setVendors: (id, csv) => run('UPDATE devices SET vendors=? WHERE id=?', csv, id).changes > 0,
+    // Batched last_used_at writes (B3); never moves a time backwards.
+    touchDevices(rows) {
+      tx(() => {
+        for (const { id, at } of rows) {
+          run('UPDATE devices SET last_used_at=MAX(COALESCE(last_used_at, 0), ?) WHERE id=?', at, id);
+        }
+      });
+    },
+    // Scoped to the island so nobody revokes another island's device; true only when it newly revoked one.
+    // Callers go through members.revokeDevice (audit + hooks).
+    revokeDevice: (id, islandId, now) => run(
+      'UPDATE devices SET revoked_at=? WHERE id=? AND island_id=? AND revoked_at IS NULL', now, id, islandId)
+      .changes > 0,
+    // Reaper (FR-C13): revokes devices whose COALESCE(last_used_at, created_at) is older than idleMs; returns ids.
+    expireDevices({ now, idleMs, limit = 200 }) {
+      return tx(() => {
+        const ids = all(`SELECT id FROM devices WHERE revoked_at IS NULL AND COALESCE(last_used_at, created_at) < ?
+                         ORDER BY COALESCE(last_used_at, created_at), id LIMIT ?`, now - idleMs, Math.max(1, limit | 0))
+          .map((r) => r.id);
+        for (const id of ids) run('UPDATE devices SET revoked_at=? WHERE id=?', now, id);
+        return ids;
+      });
+    },
+    purgeRevoked: (now, keepMs) =>
+      run('DELETE FROM devices WHERE revoked_at IS NOT NULL AND revoked_at < ?', now - keepMs).changes,
+
+    // device_codes (code_hash = SHA-256 of the device_code; user_code is the short code typed by hand)
+    createDeviceCode({ codeHash, userCode, name, os, connectorVer, now, expiresAt, ip = null }) {
+      run(`INSERT INTO device_codes(code_hash, user_code, name, os, connector_ver, ip, created_at, expires_at)
+           VALUES(?,?,?,?,?,?,?,?)`, codeHash, userCode, name, os, connectorVer, ip, now, expiresAt);
+    },
+    getDeviceCodeByHash: (codeHash) => get('SELECT * FROM device_codes WHERE code_hash=?', codeHash),
+    getDeviceCodeByUserCode: (userCode) => get('SELECT * FROM device_codes WHERE user_code=?', userCode),
+    // Succeeds at most once, and never for a denied or expired code.
+    approveDeviceCode: (codeHash, userId, now) => run(
+      `UPDATE device_codes SET approved_user_id=?
+        WHERE code_hash=? AND denied=0 AND approved_user_id IS NULL AND expires_at > ?`, userId, codeHash, now)
+      .changes > 0,
+    denyDeviceCode: (codeHash) => run('UPDATE device_codes SET denied=1 WHERE code_hash=?', codeHash).changes > 0,
+    touchDeviceCodePoll: (codeHash, now) =>
+      run('UPDATE device_codes SET last_poll_at=? WHERE code_hash=?', now, codeHash).changes > 0,
+    deleteDeviceCode: (codeHash) => run('DELETE FROM device_codes WHERE code_hash=?', codeHash).changes > 0,
+    // Codes this user approved and the machine has not collected yet.
+    deleteDeviceCodesForUser: (userId) => run('DELETE FROM device_codes WHERE approved_user_id=?', userId).changes,
+
+    // waitlist (spec B3, FR-A5). A grant counts while granted_at > now - ttlMs.
+    joinWaitlist(userId, now) {
+      run('INSERT INTO waitlist(user_id, joined_at) VALUES(?,?) ON CONFLICT(user_id) DO NOTHING', userId, now);
+    },
+    // 1-based place among the waiters without a grant (oldest first); 0 = granted, not yet taken; null = not waiting.
+    waitPosition(userId) {
+      const row = get('SELECT joined_at, granted_at FROM waitlist WHERE user_id=?', userId);
+      if (!row) return null;
+      if (row.granted_at != null) return 0;
+      return get(`SELECT COUNT(*) AS n FROM waitlist WHERE granted_at IS NULL
+                    AND (joined_at < ? OR (joined_at = ? AND user_id <= ?))`, row.joined_at, row.joined_at, userId).n;
+    },
+    ungrantedWaiters: () => get('SELECT COUNT(*) AS n FROM waitlist WHERE granted_at IS NULL').n,
+    activeGrants: (now, ttlMs) =>
+      get('SELECT COUNT(*) AS n FROM waitlist WHERE granted_at IS NOT NULL AND granted_at > ?', now - ttlMs).n,
+    grantOldest(n, now) {
+      if (!(n > 0)) return [];
+      return tx(() => {
+        const ids = all(`SELECT user_id FROM waitlist WHERE granted_at IS NULL ORDER BY joined_at, user_id LIMIT ?`,
+          Math.floor(n)).map((r) => r.user_id);
+        for (const id of ids) run('UPDATE waitlist SET granted_at=? WHERE user_id=?', now, id);
+        return ids;
+      });
+    },
+    // One-shot: removes the user's row when the grant is still valid.
+    takeGrant: (userId, now, ttlMs) => run(
+      'DELETE FROM waitlist WHERE user_id=? AND granted_at IS NOT NULL AND granted_at > ?', userId, now - ttlMs)
+      .changes > 0,
+    // Grants older than ttlMs: the rows go (the user leaves the waitlist); returns their user ids.
+    expireGrants(now, ttlMs) {
+      return tx(() => {
+        const ids = all(`SELECT user_id FROM waitlist WHERE granted_at IS NOT NULL AND granted_at <= ?
+                         ORDER BY user_id`, now - ttlMs).map((r) => r.user_id);
+        for (const id of ids) run('DELETE FROM waitlist WHERE user_id=?', id);
+        return ids;
+      });
+    },
+    leaveWaitlist: (userId) => run('DELETE FROM waitlist WHERE user_id=?', userId).changes > 0,
 
     // audit (append-only; ip cleared after ipMs, rows deleted after rowMs)
     addAudit({ at, actorId = null, action, target = null, ip = null, detail = null }) {
