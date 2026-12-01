@@ -5,11 +5,13 @@
 // re-inserts its key, so the head is always the least recently used key. When
 // full, a new key first drops buckets that have refilled (nothing is lost by
 // forgetting them), looking only at the oldest SWEEP entries so a flood of new
-// keys stays O(1) each; if still full the head (LRU) goes. Never clear().
+// keys stays O(1) each; if still full the head (LRU) goes. Never clear(). maxKeys must be a whole number >= 1.
 
 const SWEEP = 32;
 
 function createLimiter({ rate, burst, maxKeys = 50000 }) {
+  // makeRoom could never make room without space for one key: refuse such a limiter outright.
+  if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) throw new RangeError('maxKeys must be a whole number >= 1');
   const buckets = new Map();
   const refilled = (v, now) => v.tokens + Math.max(0, now - v.at) / 1000 * rate >= burst;
   function makeRoom(now) {

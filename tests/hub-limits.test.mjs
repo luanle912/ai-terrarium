@@ -46,10 +46,17 @@ test('the least recently used key is the one dropped', () => {
 
 test('keys that have refilled go before the least recently used', () => {
   const l = createLimiter({ rate: 1, burst: 1, maxKeys: 3 });
-  l.take('a', 0); // drained at 0
-  l.take('b', 1000); l.take('c', 1000); // a is oldest
-  l.take('f', 1000); // full: a refilled by 1000 (1 token/s), goes first; b and c stay
+  l.take('a', 900); // the LRU key, drained at 900: by 1000 it holds 0.1 token, not refilled
+  l.take('b', 0); // newer in the map, but drained at 0: refilled by 1000
+  l.take('c', 1000);
+  l.take('f', 1000); // full: b (refilled) goes, not a (the LRU, still drained)
   assert.equal(l.size(), 3);
-  assert.equal(l.take('b', 1000), false);
+  assert.equal(l.take('a', 1000), false, 'the drained LRU key is kept');
   assert.equal(l.take('c', 1000), false);
+});
+
+test('a limiter without room for one key is refused at creation', () => {
+  for (const maxKeys of [0, -1, NaN, 0.5, Infinity]) {
+    assert.throws(() => createLimiter({ rate: 1, burst: 1, maxKeys }), /maxKeys/, String(maxKeys));
+  }
 });
