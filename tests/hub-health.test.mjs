@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevHub, devLogin, pairDevice, sendAgents } from './hub-helpers.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { startDevHub, devLogin, pairDevice, sendAgents, openStream } from './hub-helpers.mjs';
 
 const TOKEN = 'm'.repeat(40);
 const pkt = (extra = {}) => ({ v: 1, seq: 1, agents: [], ...extra });
@@ -84,8 +87,10 @@ test('/metrics is 404 without HUB_METRICS_TOKEN, 401 with a wrong token, 200 wit
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get('content-type'), 'text/plain; version=0.0.4; charset=utf-8');
     const text = await ok.text();
-    for (const n of ['terrarium_uptime_seconds', 'terrarium_streams', 'terrarium_islands', 'terrarium_islands_online',
-      'terrarium_agents', 'terrarium_http_429_total']) assert.ok(sample(text, n) >= 0, n);
+    for (const n of ['terrarium_uptime_seconds', 'terrarium_streams{kind="list"}', 'terrarium_islands',
+      'terrarium_islands_online', 'terrarium_agents', 'terrarium_http_responses_total{class="429"}']) {
+      assert.ok(sample(text, n) >= 0, n);
+    }
     assert.equal(sample(text, 'terrarium_ingest_total{result="rate_limited"}'), 0);
     assert.equal(sample(text, 'terrarium_stream_refused_total{reason="user_cap"}'), 0);
     assert.ok(!text.includes(TOKEN));
@@ -120,11 +125,82 @@ test('metrics count accepted and refused packets, refused streams and 429s', asy
     assert.equal(sample(t, 'terrarium_ingest_total{result="rate_limited"}'), limited);
     assert.equal(sample(t, 'terrarium_stream_refused_total{reason="user_cap"}'), 1);
     assert.equal(sample(t, 'terrarium_stream_refused_total{reason="hub_cap"}'), 0);
-    assert.equal(sample(t, 'terrarium_http_429_total'), limited + 1);
-    assert.equal(sample(t, 'terrarium_streams'), 1);
+    assert.equal(sample(t, 'terrarium_http_responses_total{class="429"}'), limited + 1);
+    assert.equal(sample(t, 'terrarium_streams{kind="list"}'), 1);
     assert.equal(sample(t, 'terrarium_islands'), 1);
     assert.equal(sample(t, 'terrarium_islands_online'), 1);
     assert.ok(!t.includes(dev.token) && !t.includes(login.islandId), 'no token or id in metrics');
     ac.abort();
   } finally { await h.close(); }
+});
+
+test('/metrics has every metric of the new model with its labels, and nothing slotted', async () => {
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN } });
+  try {
+    const t = await metrics(h);
+    const names = ['terrarium_islands', 'terrarium_islands_online', 'terrarium_waitlist', 'terrarium_agents',
+      'terrarium_streams{kind="list"}', 'terrarium_streams{kind="island"}', 'terrarium_streams{kind="view"}',
+      'terrarium_ingest_total{result="accepted"}', 'terrarium_http_responses_total{class="2xx"}',
+      'terrarium_http_responses_total{class="3xx"}', 'terrarium_http_responses_total{class="4xx"}',
+      'terrarium_http_responses_total{class="5xx"}', 'terrarium_http_responses_total{class="429"}',
+      'terrarium_event_loop_lag_ms{q="p50"}', 'terrarium_event_loop_lag_ms{q="p99"}', 'terrarium_rss_bytes',
+      'terrarium_open_fds', 'terrarium_view_stream_refused_total{reason="device_cap"}'];
+    for (const n of names) assert.ok(sample(t, n) >= 0, n);
+    assert.ok(sample(t, 'terrarium_rss_bytes') > 1e6);
+    assert.ok(sample(t, 'terrarium_open_fds') > 3);
+    assert.ok(sample(t, 'terrarium_event_loop_lag_ms{q="p99"}') >= sample(t, 'terrarium_event_loop_lag_ms{q="p50"}'));
+    assert.match(t, /# TYPE terrarium_http_responses_total counter/);
+    assert.match(t, /# TYPE terrarium_event_loop_lag_ms gauge/);
+    assert.ok(!/slotted/.test(t), 'no slotted metric');
+    assert.ok(!t.includes('terrarium_backup_age_seconds'), 'absent without HUB_BACKUP_MARK');
+    assert.ok(!/^terrarium_streams /m.test(t), 'streams only by kind');
+  } finally { await h.close(); }
+});
+
+test('stream kinds, waitlist and response classes move with what happens', async () => {
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN, HUB_MAX_ISLANDS: '1' } });
+  try {
+    const before = await metrics(h);
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const dev = await pairDevice(h.url, an, 'Laptop');
+    await devLogin(h.url, 'bo@example.com', 'Bo'); // no place left: waits
+    const onList = await openStream(h.url, an.cookie);
+    const onIsland = await openStream(h.url, an.cookie, { watch: an.islandId });
+    const view = await openStream(h.url, null, { path: '/api/v1/view/stream', headers: bearer(dev.viewToken) });
+    const view2 = await openStream(h.url, null, { path: '/api/v1/view/stream', headers: bearer(dev.viewToken) });
+    const view3 = await openStream(h.url, null, { path: '/api/v1/view/stream', headers: bearer(dev.viewToken) });
+    assert.equal(view3.status, 429);
+    assert.equal((await fetch(h.url + '/nope')).status, 404);
+    const t = await metrics(h);
+    assert.equal(sample(t, 'terrarium_waitlist'), 1);
+    assert.equal(sample(t, 'terrarium_islands'), 1);
+    assert.equal(sample(t, 'terrarium_streams{kind="list"}'), 1);
+    assert.equal(sample(t, 'terrarium_streams{kind="island"}'), 1);
+    assert.equal(sample(t, 'terrarium_streams{kind="view"}'), 2);
+    assert.equal(sample(t, 'terrarium_view_stream_refused_total{reason="device_cap"}'), 1);
+    const cls = (x, c) => sample(x, `terrarium_http_responses_total{class="${c}"}`);
+    assert.ok(cls(t, '2xx') >= cls(before, '2xx') + 5, '2xx counted');
+    assert.ok(cls(t, '3xx') >= cls(before, '3xx') + 2, 'dev login redirects counted');
+    assert.equal(cls(t, '4xx'), cls(before, '4xx') + 1, 'the 404 (429 is its own class)');
+    assert.equal(cls(t, '429'), cls(before, '429') + 1);
+    assert.equal(cls(t, '5xx'), 0);
+    for (const s of [onList, onIsland, view, view2]) s.close();
+  } finally { await h.close(); }
+});
+
+test('terrarium_backup_age_seconds is the age of the HUB_BACKUP_MARK file, absent while it is missing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-mark-'));
+  const mark = path.join(dir, 'last-backup');
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN, HUB_BACKUP_MARK: mark } });
+  try {
+    assert.ok(!(await metrics(h)).includes('terrarium_backup_age_seconds'), 'absent: no file yet');
+    fs.writeFileSync(mark, '');
+    const at = (Date.now() - 120_000) / 1000;
+    fs.utimesSync(mark, at, at);
+    const age = sample(await metrics(h), 'terrarium_backup_age_seconds');
+    assert.ok(age >= 120 && age < 130, String(age));
+  } finally {
+    await h.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

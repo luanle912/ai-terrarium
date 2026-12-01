@@ -243,7 +243,8 @@ function createHub(config, deps = {}) {
     random: deps.random || Math.random,
   };
   const db = openData(config.dbPath);
-  const ctx = { config, db, deps: d, stats: { http429: 0 }, closers: [], helpers: null };
+  const byClass = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0, 429: 0 }; // 429 is its own class, never also 4xx
+  const ctx = { config, db, deps: d, stats: { http: byClass }, closers: [], helpers: null };
   try {
     const pool = loadPool(__dirname); // the word lists are a draft pending the PO's approval
     db.seedPool(pool.names);
@@ -387,7 +388,10 @@ function createHub(config, deps = {}) {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'Cache-Control': 'no-store' },
   });
   const router = createRouter(routes, {
-    log: d.log, now: d.now, hsts: config.secure, htmlError, onStatus: (s) => { if (s === 429) ctx.stats.http429++; },
+    log: d.log, now: d.now, hsts: config.secure, htmlError, onStatus: (s) => {
+      const c = s === 429 ? '429' : `${Math.floor(s / 100)}xx`;
+      if (c in byClass) byClass[c]++;
+    },
   });
   const server = http.createServer(
     deps.connectionsCheckingInterval ? { connectionsCheckingInterval: deps.connectionsCheckingInterval } : {}, router);

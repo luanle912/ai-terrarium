@@ -5,6 +5,8 @@
 // HUB_SESSION_DAYS -> sessionDays (30), HUB_DEVICE_IDLE_DAYS -> deviceIdleDays (60), HUB_ISLAND_IDLE_DAYS ->
 // islandIdleDays (60), HUB_MIN_CONNECTOR (optional x.y.z) -> minConnector. workspaceCheck is true unless
 // HUB_ALLOWED_DOMAINS is exactly '*' (a domain-restricted hub keeps the Google re-check).
+// HUB_BACKUP_MARK (optional path) -> backupMark: the file the backup script touches after each good run; /metrics
+// reports its age (health.js).
 
 const list = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -114,6 +116,7 @@ function loadConfig(env = process.env) {
     port, host: env.HUB_HOST || '127.0.0.1', dbPath: env.HUB_DB || './data/hub.sqlite',
     trustProxy, devLogin, metricsToken,
     maxIslands, streamsTotal, sessionDays, deviceIdleDays, islandIdleDays, minConnector,
+    backupMark: String(env.HUB_BACKUP_MARK || '').trim() || null,
     workspaceCheck: !(allowedDomains.length === 1 && allowedDomains[0] === '*'),
   };
 }

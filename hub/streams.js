@@ -19,6 +19,7 @@
 //   endUser(userId), endSession(tokenHash), endDevice(deviceId)   close those streams now
 //   notice(userId, payload)   a `notice` to that user's normal streams
 //   count() -> open streams; stats() -> {streams, watched: islands with at least one watcher}
+//   kinds() -> {list, island, view}: normal streams on the list, normal streams watching an island, view-only streams
 //   closeAll() -> `restarting` with `retry:` RESTART_MIN_MS..+RESTART_SPREAD_MS, ends all
 // Valves: list changes are collected and sent as one `world.patch` {up: rows, rm: ids} every PATCH_EVERY_MS, only to
 // streams on the list; more than PATCH_MAX_ROWS ids in one window send `world` instead. Each id resolves to its final
@@ -299,6 +300,11 @@ function createStreams({
     },
     stats() {
       return { streams: streams.size, watched: watchers.size };
+    },
+    kinds() {
+      const k = { list: 0, island: 0, view: 0 };
+      for (const s of streams.values()) k[s.viewOnly ? 'view' : s.watching === null ? 'list' : 'island']++;
+      return k;
     },
     closeAll() {
       closed = true;

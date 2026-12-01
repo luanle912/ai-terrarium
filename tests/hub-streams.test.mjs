@@ -543,3 +543,21 @@ test('the owner can switch to a hidden island with watch()', () => {
   assert.deepEqual(o.take().map((e) => [e.name, e.data.state]), [['island', 'offline']]);
   assert.equal(streams.stats().watched, 1);
 });
+
+test('kinds() counts streams on the list, watching an island and view-only', () => {
+  const { streams, live } = mk();
+  assert.deepEqual(streams.kinds(), { list: 0, island: 0, view: 0 });
+  const a = who();
+  const ra = streams.open(fakeRes(), a, null);
+  streams.open(fakeRes(), who(), 'i1');
+  streams.open(fakeRes(), who(), 'i2');
+  const v = fakeRes();
+  streams.open(v, who({ own: 'i0', deviceId: 'd1' }), null);
+  assert.deepEqual(streams.kinds(), { list: 1, island: 2, view: 1 });
+  assert.equal(streams.watch(ra.sid, a.tokenHash, 'i0'), 'ok');
+  assert.deepEqual(streams.kinds(), { list: 0, island: 3, view: 1 });
+  live.removeIsland('i1'); // its watcher goes back to the list
+  assert.deepEqual(streams.kinds(), { list: 1, island: 2, view: 1 });
+  v.emit('close');
+  assert.deepEqual(streams.kinds(), { list: 1, island: 2, view: 0 });
+});

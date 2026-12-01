@@ -1187,3 +1187,47 @@ tools/golden-check.sh "$G" base-m bare-s=bare-s bare-l=bare-l town-l=town-l terr
 
 `crowd` is new: crowd-eval.js's document (blank('m') and its four desks) with the scenes' own 0 and 16 agents (golden
 takes only the document); at 16 the twelve with no desk stand in groups by the boat dock.
+
+## Hub load test (GĐ6a Task 19, 2026-12-02)
+
+`tools/hub-load.mjs` loads a **dev** hub (spec D8): it signs in N people with `/auth/dev`, pairs one machine each,
+then sends packets and holds viewer streams, reads `/metrics` every 10 s and prints PASS/FAIL against the thresholds
+(hub event-loop p99 < 100 ms, viewer latency p99 < 2000 ms, no stream cut, hub RSS < 400 MB; exit 1 on FAIL). See
+the header of the file for the model. Each simulated person sends its own `CF-Connecting-IP` (10.x.y.1), so the hub
+runs with `HUB_TRUST_PROXY=cloudflare` and every per-IP cap (sign-ups, pairing, 20 streams) applies per person as
+behind Cloudflare: **no limit is overridden in the hub**. The default `HUB_MAX_ISLANDS` (1000) and
+`HUB_STREAMS_TOTAL` (5000) are enough for the run below.
+
+```bash
+S=$(mktemp -d); PORT=<a free port, never 4317>; TOKEN=$(openssl rand -hex 24)
+env -i PATH="$PATH" HOME=$S/home HUB_PUBLIC_URL=http://127.0.0.1:$PORT HUB_PORT=$PORT HUB_DEV_LOGIN=1 \
+  HUB_TRUST_PROXY=cloudflare HUB_ALLOWED_DOMAINS=example.com HUB_OWNER_EMAILS=boss@example.com \
+  HUB_SECRET_KEY=$(openssl rand -base64 32) HUB_DB=$S/hub.sqlite HUB_METRICS_TOKEN=$TOKEN \
+  node hub/server.js > $S/hub.log 2>&1 &
+HUB=$!
+node tools/hub-load.mjs --url http://127.0.0.1:$PORT --islands 1000 --viewers 2500 --busy 0.3 --seconds 120 --token $TOKEN
+kill $HUB
+```
+
+Model: 300 busy islands send a changed packet every 500 ms (the connector's top rate), 700 idle ones the same two idle
+agents every 30 s (its heartbeat): ~624 POST/s, the top of D8's 400–600. 500 streams stay on the list, 2000 watch the
+300 busy islands (the worst case). Latency = send of a packet → the `island` frame that carries it, read off a marker
+agent key; the island valve (one frame a second per island, the newest folded into a trailing send) sets the ~500 ms.
+`terrarium_event_loop_lag_ms` comes from `monitorEventLoopDelay` at 10 ms resolution, so an idle hub reads ~10–12 ms.
+
+Run on the work machine (Apple Silicon, 10 cores, 24 GB; Node 24.22.1), hub and load tool on loopback, **no tunnel**
+(spec D8 asks for one more run through the tunnel before going public). Load averages: before 2.18 6.49 10.56, after
+2.00 5.06 9.44 (other sessions were running).
+
+| | Result | Threshold |
+|---|---|---|
+| Setup (1000 sign-ins + pairings) | 1.9 s | |
+| Packets | 74 907 sent (624/s), 74 902 accepted, 0 × 429, 0 failed | |
+| Streams | 2500 open (500 list, 2000 island), 0 refused, 0 cut, 0 `restarting` | no cut |
+| Viewer latency send → frame | p50 472 ms, p99 501 ms, max 537 ms (238 905 samples) | p99 < 2000 ms |
+| Hub event-loop p99 (10 s windows) | worst 23.7 ms (first window, streams still settling), then 12.7–16.2 ms; p50 ~10.5 ms | < 100 ms |
+| Hub RSS | 156 MB at 10 s, 229 MB at the end (ps: 253 MB, 45% of one core) | < 400 MB |
+| Hub open fds | ~2600 | |
+| Load tool's own event-loop p99 | 12.7 ms (4 workers) | |
+
+All four thresholds PASS.
