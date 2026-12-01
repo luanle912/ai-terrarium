@@ -98,7 +98,6 @@ const KM = 3, // (the cursor canvas's margin round its cell, scene px: the 2 px 
 const lin = c => ((c /= 255) <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const luminance = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const cursorInk = lum => (lum > 0.18 ? INK_DARK : INK_LIGHT);
-
 const dockIssue = q => q.code === 'fit.dock' || q.code === 'warn.dock'; // (warn: a document saved so)
 // One cell's diamond, its top corner the point (x, y) of the projection, z px up.
 function diamond(ctx, OX, OY, x, y, z) {

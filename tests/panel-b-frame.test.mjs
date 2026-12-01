@@ -240,9 +240,10 @@ test('the foot: the draft, the total, "N to fix" when Done is blocked; a click l
   host.buildUiKey = {}
   assert.match(texts(one(region(host, 'foot'), 'data-draft', 'failed')).join(''), /Not saved/)
   host.buildNote = null
-  // a pot on the dock (a previous island taken): one to fix
+  // a pot in the sea off the dock (a previous island taken): one to fix (a pot on the dock is a warning since the
+  // GĐ5 final review, M1)
   const b = LayoutDefault.blank('s'), [x, y] = BuildLand.LANDING.s
-  const old = { ...b, items: [...b.items, { id: 'i900', d: 'pot', x, y }], nextId: 901 }
+  const old = { ...b, items: [...b.items, { id: 'i900', d: 'pot', x: x - 1, y }], nextId: 901 }
   host.buildDo({ type: 'prevLoaded', prev: { layout: old, savedAt: 1 } })
   host.buildDo({ type: 'reset', how: 'prev' })
   host.buildDo({ type: 'confirmYes' })
