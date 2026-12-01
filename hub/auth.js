@@ -14,7 +14,7 @@
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
 //   isOwner(user) -> boolean                           (owner = email in config.ownerEmails; read on every call)
 //   sessionExpiry(row) -> ms                           the row's expiry or ctx.touch's newer RAM value
-//   nextCookie(path), pairCookie(code), revokeGoogleToken(token) -> Promise (never rejects)
+//   nextCookie(path), revokeGoogleToken(token) -> Promise (never rejects)
 // Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, LOGIN_REQUIRED.
 // GĐ6 (FR-A1, A7, A11, A12; spec C2): users come from data.js with a sealed account secret (32 random bytes as hex,
 // seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
@@ -26,8 +26,8 @@
 // sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
 // Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
 // fixed 7 d / 24 h sessions stay; a user without a refresh token gets 24 h sessions, and ingest refuses their devices
-// 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id> leaves the return path in the tr_next
-// cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its streams.
+// 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id> or /device leaves the return path in the
+// tr_next cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its streams.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');
@@ -36,7 +36,7 @@ const { noticePage, PAGE_CSP } = require('./pages.js');
 const { langOf, t, formatDate } = require('./strings.js');
 
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
-const RETURN_RE = /^\/i\/[a-z2-7]{16}$/;
+const RETURN_RE = /^\/(?:i\/[a-z2-7]{16}|device)$/;
 const DAY_MS = 24 * 3600 * 1000;
 const SIGNUPS_PER_DAY = 5; // FR-A11
 const SESSION_MAX_MS = 180 * DAY_MS; // FR-A7: a session never outlives 180 days from its sign-in
@@ -52,7 +52,6 @@ const SESSION_TTL_MS = 7 * 24 * 3600 * 1000; // user has a refresh token: Google
 const NO_REFRESH_TTL_MS = 24 * 3600 * 1000; // no refresh token: cannot be re-checked, so a day at most
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 const IAT_SKEW_S = 300;
-const PAIR_CODE_RE = /^[A-Z]{4}-[A-Z]{4}$/;
 
 const sha256hex = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = () => crypto.randomBytes(32).toString('base64url');
@@ -93,9 +92,7 @@ function routes(ctx) {
   const sessName = config.secure ? '__Host-tr_sess' : 'tr_sess';
   const loginName = config.secure ? '__Host-tr_login' : 'tr_login';
   const consentName = config.secure ? '__Host-tr_consent' : 'tr_consent';
-  // Holds a pairing code across the Google round trip so sign-in lands back on its approval page.
-  const pairName = config.secure ? '__Host-tr_pair' : 'tr_pair';
-  // Where sign-in lands after a signed-out GET /i/<id> (RETURN_RE only).
+  // Where sign-in lands after a signed-out GET /i/<id> or /device (RETURN_RE only; never a query string).
   const nextName = config.secure ? '__Host-tr_next' : 'tr_next';
   // One-shot tickets for the internal consent hop: the callback hands one out with its redirect to
   // /auth/login?consent=1, and that request spends it instead of taking from the login limiter. Memory only.
@@ -185,9 +182,9 @@ function routes(ctx) {
   ctx.helpers.sessionExpiry = sessionExpiry;
   ctx.helpers.requireCsrf = requireCsrf;
   ctx.helpers.clearSessionCookie = clearSessionCookie;
-  // Queues the return-path cookie of a signed-out GET /i/<id> (anything not matching RETURN_RE is never set).
+  // Queues the return-path cookie of a signed-out GET /i/<id> or /device (anything not matching RETURN_RE is never
+  // set).
   ctx.helpers.nextCookie = (p) => cookie(nextName, RETURN_RE.test(p) ? encodeURIComponent(p) : '', RETURN_RE.test(p) ? LOGIN_TTL_MS / 1000 : 0);
-  ctx.helpers.pairCookie = (code) => cookie(pairName, PAIR_CODE_RE.test(code) ? code : '', PAIR_CODE_RE.test(code) ? LOGIN_TTL_MS / 1000 : 0);
   ctx.helpers.onSessionEnd = onSessionEnd;
   ctx.helpers.endSessionsForUser = endSessionsForUser;
   // No role column: ownership follows env. config.ownerEmails is read each time, never copied.
@@ -219,7 +216,7 @@ function routes(ctx) {
   });
 
   // Finds or creates the user, refuses banned ones and those inside the rejoin wait, starts a session, runs ensure
-  // and redirects (pairing code > tr_next > '/'). who.refreshToken (optional, domain-restricted hubs only) is sealed
+  // and redirects (tr_next > '/'). who.refreshToken (optional, domain-restricted hubs only) is sealed
   // into the user's row. A fresh login also ends this browser's old session.
   function finishLogin(req, res, who) {
     const now = deps.now();
@@ -278,13 +275,11 @@ function routes(ctx) {
     const token = rand();
     db.createSession({ tokenHash: sha256hex(token), userId: user.id, csrf: rand(), now, expiresAt: now + ttl });
     const jar = parseCookies(req.headers.cookie);
-    const pending = jar[pairName];
     const next = jar[nextName];
-    const back = PAIR_CODE_RE.test(pending || '') ? '/device?code=' + pending : RETURN_RE.test(next || '') ? next : '/';
+    const back = RETURN_RE.test(next || '') ? next : '/';
     send(res, 302, '', {
       Location: back, ...noStore,
-      'Set-Cookie': [cookie(sessName, token, cookieTtl / 1000), cookie(loginName, '', 0), cookie(pairName, '', 0),
-        cookie(nextName, '', 0)],
+      'Set-Cookie': [cookie(sessName, token, cookieTtl / 1000), cookie(loginName, '', 0), cookie(nextName, '', 0)],
     });
   }
 

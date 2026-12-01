@@ -718,6 +718,28 @@ test('tr_next accepts /i/<id> and nothing else (//evil, /i/../me, https://x)', a
   await h.hub.close();
 });
 
+test('a signed-out GET /device comes back to /device after sign-in, never with a query', async () => {
+  const h = setup(PUBLIC);
+  for (const p of ['/device', '/device?code=ABCD-EFGH']) {
+    const out = await call(h.hub, 'GET', p);
+    assert.equal(out.status, 302);
+    assert.equal(out.headers.Location, '/auth/login');
+    const next = cookiesOf(out).map(pair).find((c) => c.startsWith('__Host-tr_next='));
+    assert.equal(next, '__Host-tr_next=' + encodeURIComponent('/device'), p);
+    assert.ok(!cookiesOf(out).some((c) => /tr_pair/.test(c)));
+    const ok = await signIn(h, gmail(1), { cookie: next });
+    assert.equal(ok.cb.headers.Location, '/device');
+  }
+  for (const v of ['/device?code=ABCD-EFGH', '/devicex', '/device/', '//device', '/device/approve']) {
+    assert.match(h.hub.ctx.helpers.nextCookie(v), /^__Host-tr_next=; .*Max-Age=0/, 'never set: ' + v);
+    const r = await signIn(h, gmail(1), { cookie: '__Host-tr_next=' + encodeURIComponent(v) });
+    assert.equal(r.cb.headers.Location, '/', v);
+  }
+  const old = await signIn(h, gmail(1), { cookie: '__Host-tr_pair=ABCD-EFGH' });
+  assert.equal(old.cb.headers.Location, '/', 'the old pairing cookie is not read');
+  await h.hub.close();
+});
+
 const fastStreams = { streamTimers: { setInterval: (fn, ms) => setInterval(fn, Math.max(1, ms / 50)), clearInterval } };
 
 test('logout closes that session’s streams within one ping', async () => {

@@ -11,7 +11,8 @@
 //     POST /api/v1/device/revoke                 -> 204   through members.revokeDevice (audit + hooks)
 //     GET  /api/v1/device/me -> {deviceId, islandId, islandName, minConnector?}   changes nothing (no touch, no audit)
 //   Browser routes (session; never take Authorization: Bearer -> 401):
-//     GET  /device                     the code form; never reads the query string (no prefilled code)
+//     GET  /device                     the code form; never reads the query string (no prefilled code). Signed out:
+//          302 /auth/login with tr_next=/device, so sign-in comes back here
 //     POST /device/lookup, /device/approve, /device/deny   form + Origin + CSRF; approve/deny audit
 //          'device_approved' / 'device_denied' and approve calls ctx.notify(userId, 'device_added', {name}).
 // Rules: a user without an island (waitlisted) cannot look up or approve; an island with MAX_DEVICES unrevoked
@@ -241,7 +242,10 @@ function routes(ctx) {
     method: 'GET', path: '/device',
     handler(req, res) {
       const s = browserSession(req);
-      if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
+      // Signed out: sign in, then back to this form (the path only: a code never rides along, SEC-11).
+      if (!s) {
+        return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie('/device') });
+      }
       const error = locked(s.user.id, deps.now()) ? 'locked' : undefined;
       html(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error }));
     },
