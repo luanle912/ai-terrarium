@@ -233,6 +233,20 @@ test('touchUsers, findUsers and the Google re-check queries', () => {
   db.close();
 });
 
+test('setCheckWarned is kept while the check fails and cleared by markChecked', () => {
+  const db = fresh();
+  const u = mkUser(db);
+  assert.equal(db.getUserById(u.id).check_warned_at, null);
+  db.markCheckFailed(u.id, 100);
+  assert.equal(db.setCheckWarned(u.id, 200), true);
+  db.markCheckFailed(u.id, 300);
+  assert.equal(db.getUserById(u.id).check_warned_at, 200);
+  db.markChecked(u.id, 400);
+  assert.equal(db.getUserById(u.id).check_warned_at, null);
+  assert.equal(db.setCheckWarned(999, 1), false);
+  db.close();
+});
+
 test('login states are one-shot', () => {
   const db = fresh();
   db.createLoginState({ state: 's', nonce: 'n', verifier: 'v', now: 1 });

@@ -12,7 +12,8 @@
 //   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
 //             touchUsers([{id, at}]), deleteUser(id) -> bool, signupsFromIp(ip, sinceMs) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
-//             markCheckFailed(userId, now) -> {failSince}, usersDueForCheck(now, staleMs) -> user[]
+//             markCheckFailed(userId, now) -> {failSince}, setCheckWarned(userId, now),
+//             usersDueForCheck(now, staleMs) -> user[]
 //   marks:    setMark(subHash, kind, {reason, at, until}), getMark(subHash) -> mark | undefined,
 //             clearMark(subHash, kind) -> bool, purgeMarks(now) -> number
 //   sessions: createSession({tokenHash, userId, csrf, now, expiresAt}), getSession(tokenHash),
@@ -30,9 +31,10 @@ const { DatabaseSync } = require('node:sqlite');
 
 const SCHEMA_VERSION = 10;
 
-// Spec B2, with the plan's changes: users has refresh_enc / checked_at / check_fail_since (domain-restricted hubs),
-// account_secret_enc's AAD is 'acct:' || google_sub, layouts and layout_drafts exist from the start (GĐ6b),
-// name_holds has holder, and login_states keeps consent (the prompt=consent retry of a domain-restricted hub).
+// Spec B2, with the plan's changes: users has refresh_enc / checked_at / check_fail_since / check_warned_at
+// (domain-restricted hubs), account_secret_enc's AAD is 'acct:' || google_sub, layouts and layout_drafts exist
+// from the start (GĐ6b), name_holds has holder, and login_states keeps consent (the prompt=consent retry of a
+// domain-restricted hub).
 const SCHEMA = `
 -- Admin role is NOT stored here: it comes from HUB_OWNER_EMAILS on each request.
 CREATE TABLE users (
@@ -45,7 +47,8 @@ CREATE TABLE users (
   last_seen_at       INTEGER NOT NULL,          -- last signed-in call to the hub (written in batches)
   refresh_enc        TEXT,                      -- domain-restricted hub only: sealed Google refresh token
   checked_at         INTEGER,
-  check_fail_since   INTEGER
+  check_fail_since   INTEGER,
+  check_warned_at    INTEGER                    -- domain check failing: admins warned once (cleared on success)
 ) STRICT;
 
 -- Marks by Google account, kept after the users row is gone. Key = HMAC(HUB_SECRET_KEY, google_sub).
@@ -307,12 +310,14 @@ function openData(dbPath) {
     },
     setRefresh: (userId, enc) => run('UPDATE users SET refresh_enc=? WHERE id=?', enc, userId).changes > 0,
     markChecked: (userId, now) =>
-      run('UPDATE users SET checked_at=?, check_fail_since=NULL WHERE id=?', now, userId).changes > 0,
+      run('UPDATE users SET checked_at=?, check_fail_since=NULL, check_warned_at=NULL WHERE id=?', now, userId)
+        .changes > 0,
     // Keeps the first failure time while failures continue; returns it.
     markCheckFailed(userId, now) {
       run('UPDATE users SET check_fail_since=COALESCE(check_fail_since, ?) WHERE id=?', now, userId);
       return { failSince: get('SELECT check_fail_since FROM users WHERE id=?', userId)?.check_fail_since };
     },
+    setCheckWarned: (userId, now) => run('UPDATE users SET check_warned_at=? WHERE id=?', now, userId).changes > 0,
     // Users with a refresh token, last checked before now-staleMs (or never), who still have an unrevoked device
     // or an unexpired session. Bans live in sub_marks (keyed by HMAC), so the caller skips banned users.
     usersDueForCheck: (now, staleMs) => all(
