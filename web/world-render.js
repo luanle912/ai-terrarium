@@ -140,6 +140,7 @@ Object.assign(ClaudeOffice.prototype, {
       guide: !!isl && isl.paired === false && !w.guideClosed,
       origin: location.origin,
       hidden: !!w.trans,
+      band: this.linkBandOn(),
     });
   },
   // ---- world page ----

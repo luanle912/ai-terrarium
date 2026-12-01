@@ -264,14 +264,19 @@ Object.assign(ClaudeOffice.prototype, {
   // A strip across the top of the stage: while the link is lost, yellow while reconnecting, red with a countdown and
   // "Thử lại ngay" while the hub does not answer; one line while the hub refuses for too many tabs (it is tried again
   // after Retry-After, never sooner); else the last notice, with a close button. Refused has its panel instead.
+  // Whether that strip shows now (the list leaves it room: world-list.js `band`).
+  linkBandOn() {
+    const w = this.world,
+      p = w.link.phase;
+    return !w.dead && (p === 'reconnecting' || p === 'down' || (p === 'busy' && w.tooMany) || !!noticeText(w.notice));
+  },
   worldLinkBand() {
     const w = this.world,
       p = w.link.phase;
-    if (w.dead) return null;
+    if (!this.linkBandOn()) return null;
     const lost = p === 'reconnecting' || p === 'down',
       many = p === 'busy' && w.tooMany,
       note = !lost && !many && w.notice ? noticeText(w.notice) : null;
-    if (!lost && !many && !note) return null;
     const down = p === 'down',
       col = down ? '#e5484d' : note ? '#4a90d9' : '#f5a524',
       text = many

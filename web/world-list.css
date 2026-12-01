@@ -15,6 +15,15 @@
   font-size: 12px;
   transition: opacity 0.25s;
 }
+/* a strip across the top of the stage (a notice, the lost link): start below it (two lines on a phone) */
+.wl.has-band {
+  padding-top: 44px;
+}
+@media (max-width: 480px) {
+  .wl.has-band {
+    padding-top: 60px;
+  }
+}
 .wl.is-hidden {
   opacity: 0;
   pointer-events: none;

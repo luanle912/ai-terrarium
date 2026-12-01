@@ -117,7 +117,8 @@ export const WorldList = (() => {
 
   // p = {rows: Map | array, st: {q, onlineOnly, scrollTop, viewH}, cb: {set(patch), open(id), openMine(), closeGuide(),
   // scroller?(el)}, mine: my island's id | null, waitlist: {position} | null, guide: show the guide, origin: the hub's
-  // origin (for the join command), hidden: fade out (a transition runs)}.
+  // origin (for the join command), hidden: fade out (a transition runs), band: a strip shows across the top (a notice
+  // or the lost link): the list starts below it, so it never covers the guide's title and close button}.
   function render(p) {
     const st = p.st,
       cb = p.cb,
@@ -136,7 +137,7 @@ export const WorldList = (() => {
         );
     return h(
       'div',
-      { className: 'wl' + (p.hidden ? ' is-hidden' : '') },
+      { className: 'wl' + (p.hidden ? ' is-hidden' : '') + (p.band ? ' has-band' : '') },
       pos != null &&
         h('div', { key: 'wait', role: 'status', className: 'wl-wait' }, tr('world.list.waitlist', { n: pos })),
       p.guide && guideView(p),

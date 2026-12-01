@@ -198,3 +198,11 @@ test('GET /i/<id> serves the page with every asset under /web/, so a deep link l
     await h.close()
   }
 })
+
+test('while a strip (notice or lost link) shows at the top, the list leaves it room', () => {
+  const { render } = harness(rowsOf(3))
+  assert.equal(render({ guide: true }).props.className, 'wl')
+  assert.equal(render({ guide: true, band: true }).props.className, 'wl has-band')
+  assert.equal(render({ band: true, hidden: true }).props.className, 'wl is-hidden has-band')
+  assert.match(readWeb('world-render'), /band: this\.linkBandOn\(\)/)
+})
