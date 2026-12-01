@@ -215,3 +215,21 @@ test('repoId reads only .git, its gitdir pointer and .git/config', () => {
   const allowed = new Set([path.join(wt, '.git'), path.join(main, '.git', 'config')])
   for (const p of opened) assert.ok(allowed.has(p), 'read ' + p)
 })
+
+test('a sub-agent\'s key hashes vendor|parentId|id (spec A2.3); its parent link still finds the parent', () => {
+  const view = createPublicView(DEV, ACCT)
+  const p = view(snap([
+    mk({ id: 'root-a' }), mk({ id: 'root-b' }),
+    mk({ id: 'sub', parentId: 'root-a' }), mk({ id: 'sub', parentId: 'root-b' }), // same agent id, two sessions
+    mk({ id: 'deep', parentId: 'sub' }),
+  ]))
+  const keys = p.agents.map((a) => a.key)
+  assert.equal(keys[0], hmac16(DEV, 'claude|root-a'))
+  assert.equal(keys[2], hmac16(DEV, 'claude|root-a|sub'))
+  assert.equal(keys[3], hmac16(DEV, 'claude|root-b|sub'))
+  assert.notEqual(keys[2], keys[3], 'one agent id under two sessions is two agents')
+  assert.equal(p.agents[2].parent, keys[0])
+  assert.equal(p.agents[3].parent, keys[1])
+  assert.equal(p.agents[4].key, hmac16(DEV, 'claude|sub|deep'))
+  assert.equal(p.agents[4].parent, keys[2], 'a sub-agent of a sub-agent points at the first copy of its parent')
+})

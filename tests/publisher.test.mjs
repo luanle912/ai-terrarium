@@ -546,7 +546,7 @@ test("200 {accepted:false, reason:'other_instance'} stands by and retries after 
   const r = rig(dir, () => owner ? ack({ accepted: true }) : ack({ accepted: false, reason: 'other_instance' }), { v: snap(1) });
   await r.step();
   assert.equal(r.pub.state().state, 'standby');
-  assert.ok(r.logs.some((l) => /another Claude Office on this machine/.test(l)));
+  assert.ok(r.logs.some((l) => /another terrarium server on this machine/.test(l)));
   const seq0 = r.calls[0].body.seq;
   await r.run(29500);
   assert.equal(r.calls.length, 1, 'nothing sent before 30 s');

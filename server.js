@@ -2,7 +2,7 @@
 // Claude Office — local server. Đọc transcript ~/.claude/projects/**/*.jsonl và stream trạng thái session qua SSE.
 // Chạy: node claude-office-server.js   (Node 18+, không cần cài package)
 // Env: PORT (4317), CLAUDE_DIR (~/.claude/projects), ACTIVE_MIN (120), PERM_SEC (8)
-const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
 const ROOT = process.env.CLAUDE_DIR || path.join(os.homedir(), '.claude', 'projects');
 const PKG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, '.claude-plugin', 'plugin.json'), 'utf8')); } catch { return {}; } })();
 const VERSION = PKG.version || 'dev';
@@ -325,7 +325,7 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
 }
 
 async function main() {
-  // Subcommands (status/share/private/leave/join) run before listening; null means "serve as usual".
+  // Subcommands (status/private/leave/join; a retired one says so) run before listening; null means "serve as usual".
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
   const joinCmd = async hub => {
     try { await pub.join(hub, { dir: cfgLib.configDir() }); return 0; }
