@@ -52,6 +52,7 @@ for (const id of ['scenery.lake.s', 'scenery.mountain.s'])
 for (const id of ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar'])
   NOT_PLACED_TODAY[id] = 'new in GĐ5 FW5 (R4): the pieces the inventory offers whose art sits on their cells'
 NOT_PLACED_TODAY['event.snowman'] = 'new in GĐ5 R6: the snowman the user places; the default keeps the game\'s own'
+NOT_PLACED_TODAY['event.reindeer'] = 'new (PO 01/12/2026): a reindeer home the user places; the default keeps its own'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>

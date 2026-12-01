@@ -610,7 +610,12 @@ async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   const block = { W: before.legacy.W, H: before.legacy.H, own: false }
   out.autoBefore = Sky.snowmenOf(before.island, block).map(m => [m.x, m.y, m.look % 3])
   const men = items => items.filter(it => it.d === 'event.snowman').map(it => [it.x, it.y, (it.c && it.c[0]) || 0])
+  // (PO 01/12/2026: the reindeer items, and the homes of the reindeer about)
+  const deer = items => items.filter(it => it.d === 'event.reindeer').map(it => [it.x, it.y])
+  const about = () => (o.critters || []).filter(c => c.kind === 'reindeer').map(c => c.home)
+  out.deerBefore = about()
   await o.enterBuild()
+  out.baseDeer = deer(o.edit.base.items)
   out.baseSnowmen = men(o.edit.base.items)
   out.draftSnowmen = men(o.edit.draft.items)
   out.rejects = (o.edit.issues || []).filter(q => q.cls === 'reject').map(q => q.code)
@@ -635,6 +640,9 @@ async function runEvent({ at = '2026-12-20T12:00:00', leave = 'done' } = {}) {
   out.dirtyFree = o.edit.draft === o.edit.base
   await o.leaveBuild(leave)
   out.savedSnowmen = srv.layout ? men(srv.layout.items) : []
+  out.savedDeer = srv.layout ? deer(srv.layout.items) : []
+  for (let i = 0; i < 3; i++) { clock.tick(50); o.frame((ts += 50)) }
+  out.deerAfter = about()
   out.saved = srv.layout ? srv.layout.items.filter(it => ds.has(it.d) && /event|church/.test(it.d)).map(it => it.d) : []
   out.own = SceneLayout.own()
   out.standingAfter = (scene.currentScene().items || []).filter(piece).map(p => p.def.id).sort()
@@ -1267,8 +1275,8 @@ if (isMainThread) {
       assert.deepEqual(E.inDraft, ['event.big-tree', 'block.church'])
       assert.ok(E.standing.includes('event.big-tree') && E.standing.includes('block.church'), E.standing.join())
       assert.equal(E.dirtyFree, true, 'nothing to throw away: Cancel asks nothing')
-      assert.deepEqual(E.saved.sort(), ['block.church', 'event.big-tree', 'event.snowman', 'event.snowman',
-        'event.snowman'])
+      assert.deepEqual(E.saved.sort(), ['block.church', 'event.big-tree', 'event.reindeer', 'event.reindeer',
+        'event.reindeer', 'event.snowman', 'event.snowman', 'event.snowman'])
       assert.equal(E.own, true)
       assert.ok(E.standingAfter.includes('event.big-tree') && E.standingAfter.includes('block.church'))
     })
@@ -1286,12 +1294,25 @@ if (isMainThread) {
       assert.deepEqual(E.shownAfter, TODAY, 'the user\'s own island shows the same three, as its items')
       assert.equal(E.autoAfter, 0, 'and none laid by the game')
     })
+  // PO 01/12/2026: the default's own reindeer join the Build base as reindeer items on their homes at Christmas
+  test('12-20, the untouched default: its three reindeer join the base on their homes, and stay after Done',
+    async () => {
+      const E = await inWorker({ event: true })
+      const TODAY = [[8, -16], [40, 0], [2, 21]]
+      assert.deepEqual(E.deerBefore, TODAY, "the game's own three before Build")
+      assert.deepEqual(E.baseDeer, TODAY, 'in the base, on their homes')
+      assert.deepEqual(E.rejects, [], 'nothing refused')
+      assert.deepEqual(E.savedDeer, TODAY, 'saved by Done')
+      assert.equal(E.own, true)
+      assert.deepEqual(E.deerAfter, TODAY, 'the user\'s own island: the same three, by its items')
+    })
   test('07-20 (summer, no event), the untouched default: no snowman joins the base', async () => {
     const E = await inWorker({ event: { at: '2026-07-20T12:00:00' } })
     assert.deepEqual(E.events, [])
     assert.deepEqual(E.autoBefore.length, 3, '(the default has its tiles; they are not shown in summer)')
     assert.deepEqual(E.baseSnowmen, [])
     assert.deepEqual(E.savedSnowmen, [])
+    assert.deepEqual([E.deerBefore, E.baseDeer, E.savedDeer], [[], [], []], 'no reindeer, none seeded')
   })
   // R6 fix round 2 (M4): winter with no event (01-20): the snowmen alone join, no event's piece
   test('01-20 (winter, no event), the untouched default: its three snowmen alone join the base', async () => {

@@ -65,9 +65,10 @@ function afterLoad() {
   // (movable from GĐ4b Task 5) pours in the island's life on a lake's lip at the sea, never on the lawn, one on the
   // default (its max): tests/move-test.test.mjs draws it moved, tests/falls-item.test.mjs places, moves and deletes it;
   // the small lake and mountain (GĐ4b Task 7) lie in the bake as the large ones (a lake's group, one lake, the
-  // default's): tests/move-test.test.mjs draws them moved, tests/scenery-small.test.mjs places them
+  // default's): tests/move-test.test.mjs draws them moved, tests/scenery-small.test.mjs places them; the reindeer item
+  // (PO 01/12/2026) draws nothing of its own on the island, its reindeer grazing round it does: tests/reindeer-item
   const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree', 'scenery.lake.l', 'scenery.mountain.l',
-    'scenery.lake.s', 'scenery.mountain.s', 'scenery.falls']
+    'scenery.lake.s', 'scenery.mountain.s', 'scenery.falls', 'event.reindeer']
   defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
   // free lawn: walkable cells, taken a footprint and the ring round it at a time
   const free = new Set(B0.legacy.LAWN_WALK)

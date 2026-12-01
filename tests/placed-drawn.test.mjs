@@ -43,7 +43,11 @@ const sweep = size => async () => {
     assert.ok(placed.every(p => p.doc.size === size), size)
     assert.deepEqual(ps.filter(p => p.skip).map(p => p.d + ': ' + p.skip), [], at + ': each placed somewhere')
     assert.ok(placed.length >= 59, at + ': ' + placed.length)
-    assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], at + ': placed but not drawn')
+    // (the reindeer item draws as its reindeer, a critter: drawCritter's calls are a mover's, left out here;
+    // tests/reindeer-item.test.mjs has its reindeer about it, PO 01/12/2026)
+    const drawnBy = d => d === 'event.reindeer'
+    assert.deepEqual(placed.filter((p, i) => !(added[i] > 0) && !drawnBy(p.d)).map(p => p.d), [],
+      at + ': placed but not drawn')
     for (const d of ['igloo', 'stairs']) assert.ok(placed.some(p => p.d === d), at + ': ' + d)
     // (GĐ4b Task 11 D10: every scenery definition among them, placed and drawn, on each size)
     for (const d of SCENERY) assert.ok(placed.some(p => p.d === d), `${size} ${at}: ${d} not placed`)
