@@ -29,7 +29,8 @@
 //                     becomes an opening (its run cut in three: before, [at, n 1, open 'door'], after) and the door
 //                     item d ('door.*') hangs in it
 //   moveMount(doc, id, at)  the hung piece or door id onto edge at, u back to 0 (spec §2): a door leaves its opening a
-//                     plain wall (joined to its neighbours of the same k, st, c) and opens the new one, in one edit
+//                     plain wall (joined to its neighbours of the same k, st, c) and opens the new one, in one edit;
+//                     dropped back on its own edge: doc itself, its u kept (the default's EXIT at -0.5, GĐ5 final M2)
 //   shutDoors(doc, ats)     the walls with the openings on edges ats made plain walls again (removeItems of a door)
 //   setZone(doc, [x, y], project | null, zones)  the zone's project (zones: built.zones; the cell's work zone, else
 //                     zone.cell): every seed in that zone dropped, then (project) { cell, project } added. With no
@@ -323,7 +324,7 @@ function moveMount(doc, id, at) {
   if (!it.at) refuse('value', `${id} hangs on no edge`);
   const def = hungDef(it.d, isDoor(it.d));
   edgeOf(at);
-  if (at === it.at && !it.u) return doc;
+  if (at === it.at) return doc;
   const { u, ...rest } = it,
     next = { ...rest, at },
     m = LayoutRuns.edges(doc.walls),

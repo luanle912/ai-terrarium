@@ -1,5 +1,6 @@
 // GĐ5 final review (2026-12-01): a piece hidden out of its season holds its box (I1), the dock's rule on a saved
-// document is a warning (M1).
+// document is a warning (M1), the EXIT dropped back on its own edge keeps its u (M2), the inventory's places question
+// is kept per (draft, events, text, tab) (M5).
 // I1: out of season the stroke's preview and the commit refuse a wall through a hidden piece's box and a floor erased
 // under a floor piece (fit.hidden; the commit by the warnings an edit may not bring, EditCommit.HOLD). A document saved
 // so before is a warning on the page with the event on (warn.shownGround, warn.shownEdge) and on the server with none
@@ -21,6 +22,7 @@ const { LayoutDefault } = loadWeb('layout-default')
 const { EditState } = loadWeb('edit-state')
 const { EditCommit } = loadWeb('edit-commit')
 const { EditText } = loadWeb('edit-text')
+const { EditInventory } = loadWeb('edit-inventory')
 const { BuildLand } = loadWeb('build-land')
 const { I18n } = loadWeb('i18n')
 const { createLayoutStore } = createRequire(import.meta.url)('../lib/layout-store.js')
@@ -145,6 +147,35 @@ test('M1: a saved piece on the dock is a warning (Done on, the store takes it); 
   const r = EditCommit.commit(s, d => LayoutOps.paintPath(d, [x, y, x + 1, y + 1], { st: 'stone' }))
   assert.equal(r.draft, s.draft)
   assert.equal(r.status.code, 'warn.dock')
+})
+
+test('M2: the EXIT door dropped back on its own edge keeps its u: no change, no command', () => {
+  const doc = LayoutDefault.make(),
+    exit = doc.items.find(it => it.d === 'door.exit')
+  assert.equal(exit.u, -0.5)
+  assert.equal(LayoutOps.moveMount(doc, exit.id, exit.at), doc)
+})
+
+test('M5: the inventory\'s places question is kept per draft, events, text and tab', () => {
+  const s = stateOn(LayoutDefault.make(), [])
+  const host = { edit: s, buildTab: 'block', buildFind: '', buildFindIme: false }
+  const { CatalogNames } = loadWeb('catalog-names'),
+    name = CatalogNames.name
+  let n = 0
+  CatalogNames.name = d => (n++, name(d))
+  try {
+    assert.equal(EditInventory.onPlaces(host), true)
+    host.buildFind = 'xyz'
+    assert.equal(EditInventory.onPlaces(host), false)
+    const after = n
+    for (let i = 0; i < 50; i++) EditInventory.onPlaces(host)
+    assert.equal(n, after, 'asked again: nothing searched')
+    host.buildFind = ''
+    host.buildTab = 'office'
+    assert.equal(EditInventory.onPlaces(host), false, 'another tab')
+  } finally {
+    CatalogNames.name = name
+  }
 })
 
 test('out of season, a lake, a mountain or its shadow over the hidden big tree: the ghost refused (fit.hidden)', () => {

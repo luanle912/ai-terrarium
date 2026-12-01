@@ -465,14 +465,24 @@ function panel(host) {
   return el;
 }
 
-// (the tab as panel() resolves it: one the document no longer has falls back to the first)
+// (the tab as panel() resolves it: one the document no longer has falls back to the first). Kept per (draft, events,
+// text searched, tab, language: the names searched are its): every buildUi and the 250 ms tick ask (GĐ5 final M5).
+let placed = { doc: null, events: null, q: null, tab: null, lang: null, out: false };
 function onPlaces(host) {
   const s = host.edit;
   if (!s) return false;
+  const q = queryOf(host),
+    tab = host.buildTab,
+    lang = tr('build.inventory'),
+    m = placed;
+  if (m.doc === s.draft && m.events === s.events && m.q === q && m.tab === tab && m.lang === lang) return m.out;
   const gs = groups({ doc: s.draft, events: s.events }),
-    results = find(gs, queryOf(host));
-  if (results) return results.some(c => c.group === 'block');
-  return (gs.some(g => g.id === host.buildTab) ? host.buildTab : gs[0] && gs[0].id) === 'block';
+    results = find(gs, q),
+    out = results
+      ? results.some(c => c.group === 'block')
+      : (gs.some(g => g.id === tab) ? tab : gs[0] && gs[0].id) === 'block';
+  placed = { doc: s.draft, events: s.events, q, tab, lang, out };
+  return out;
 }
 
 export const EditInventory = {
