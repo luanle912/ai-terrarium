@@ -562,8 +562,29 @@ export function town(size = 'm') {
 // EVALS: each file's name, its document and how it shows it; town-l-fit-eval.js shows town('l') with the camera at
 // zoom 1 (the whole island), town-l-eval.js at the page's own (the home zoom from GĐ4a Task 6).
 const FIT = '__office.setCam({ z: 1, tx: 0, ty: 0 });';
+// arrive-eval.js (GĐ5 Task 15): town('m') with two arrival scenes of each of the six ways in playing all the time, the
+// twelve the page plays at most (ARRIVE_MAX, web/office-arrive.js): every 100 ms (a timer of its own, not the frame's)
+// a way in with fewer than two scenes playing gets one more, someone not arriving made to arrive that way again
+const ARRIVE_KEEP = `const o = __office, ways = ['walk', 'boat', 'parachute', 'balloon', 'beam', 'bird'];
+  const keep = () => {
+    o.arriveLive();
+    const n = {};
+    for (const e of o.arrivals || []) n[e.r.kind] = (n[e.r.kind] || 0) + 1;
+    const free = o.agents.filter(a => !a.parent && !a.gone && !a.leaving && !a.arrive);
+    for (const k of ways)
+      for (let i = n[k] || 0; i < 2 && free.length; i++) {
+        const a = free.shift(), was = o.state.arriveChoice;
+        o.state.arriveChoice = k;
+        o.arriveStart(a);
+        o.state.arriveChoice = was;
+      }
+  };
+  keep();
+  setInterval(keep, 100);
+  await new Promise(r => setTimeout(r, 1000));`;
 export const EVALS = Object.freeze({
   town: { size: 'm' },
+  arrive: { size: 'm', after: ARRIVE_KEEP },
   'town-s': { size: 's', call: "town('s')" },
   'town-l': { size: 'l', call: "town('l')", agents: 48 },
   'town-l-fit': { size: 'l', call: "town('l')", agents: 48, after: FIT },
