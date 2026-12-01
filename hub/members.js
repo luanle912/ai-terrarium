@@ -22,8 +22,8 @@
 //   revokeDevice(deviceId, islandId, {actorId, ip}) -> boolean   the one path that revokes a device: audits
 //       'device_revoked', hook onDevicesGone([id]). Another island's device or an already revoked one -> false.
 //   ban(userId, reason, {actorId, ip}) -> boolean   'banned' mark by subHash (outlives the account), every device
-//       revoked through revokeDevice, island hidden (reason 'banned' unless already hidden), sessions and approved
-//       device codes deleted; audits 'user_banned'; hook onUserGone. The caller updates live state (hidden).
+//       revoked through revokeDevice, island hidden (reason 'banned' unless already hidden), sessions, approved
+//       device codes and the waitlist row deleted; audits 'user_banned'; hook onUserGone. The caller updates live state (hidden).
 //   unban(subHash, {actorId, ip}) -> boolean   lifts the mark; audits 'user_unbanned'. The island stays hidden.
 //   blocked(googleSub, now) -> {kind: 'banned', until: null} | {kind: 'deleted', until} | null
 //   subHash(googleSub) -> hex HMAC-SHA256(config.secretKey, 'sub:' + googleSub)
@@ -166,6 +166,7 @@ function createMembers(ctx) {
       }
       db.deleteSessionsForUser(userId);
       db.deleteDeviceCodesForUser(userId);
+      db.leaveWaitlist(userId); // a waiting banned user would only burn a grant they can never take
       db.addAudit({ at, actorId, action: 'user_banned', target: 'user:' + userId, ip, detail: reason ?? null });
       hook('onUserGone', userId);
       return true;

@@ -351,13 +351,16 @@ function createHub(config, deps = {}) {
   // Lifts a ban (members.unban) and shows the island again when the ban had hidden it (reason 'banned'); an island an
   // admin hid for its own reason stays hidden. Used by the admin route and by a Google sign-in after 'google_revoked'.
   ctx.unbanUser = (googleSub, opts = {}) => {
-    if (!ctx.members.unban(ctx.members.subHash(googleSub), opts)) return false;
-    const u = db.getUserBySub(googleSub);
-    const isl = u && db.getIslandByUser(u.id);
-    if (isl && isl.hidden_reason === 'banned') {
-      db.setHidden(isl.id, null);
-      live.setHidden(isl.id, false);
-    }
+    // The mark and the island's 'banned' hide go together, in one transaction; live follows after the commit.
+    const shown = db.tx(() => {
+      if (!ctx.members.unban(ctx.members.subHash(googleSub), opts)) return false;
+      const u = db.getUserBySub(googleSub);
+      const isl = u && db.getIslandByUser(u.id);
+      if (isl && isl.hidden_reason === 'banned') db.setHidden(isl.id, null);
+      return { id: isl && isl.hidden_reason === 'banned' ? isl.id : null };
+    });
+    if (!shown) return false;
+    if (shown.id) live.setHidden(shown.id, false);
     return true;
   };
 

@@ -79,3 +79,35 @@ test('losing the approval race is not counted as a wrong code', async () => {
       'not locked out');
   } finally { await h.close(); }
 });
+
+test('a ban takes the user off the waitlist, so no grant is spent on them', async () => {
+  const h = await startDevHub({ env: { HUB_MAX_ISLANDS: '1' } });
+  try {
+    await devLogin(h.url, 'an@example.com');
+    const b = await devLogin(h.url, 'binh@example.com');
+    assert.equal(b.islandId, null);
+    const { db } = h.hub.ctx;
+    const bobId = db.getUserBySub('dev:binh@example.com').id;
+    assert.notEqual(db.waitPosition(bobId), null);
+    assert.equal(h.hub.ctx.banUser(bobId, 'spam'), true);
+    assert.equal(db.waitPosition(bobId), null, 'off the waitlist');
+  } finally { await h.close(); }
+});
+
+test('unban lifts the mark and shows the island again in one transaction', async () => {
+  const h = await startDevHub();
+  try {
+    const a = await devLogin(h.url, 'an@example.com');
+    const { db, members } = h.hub.ctx;
+    const user = db.getUserById(db.getIsland(a.islandId).user_id);
+    h.hub.ctx.banUser(user.id, 'spam');
+    const setHidden = db.setHidden;
+    db.setHidden = () => { throw new Error('disk full'); };
+    assert.throws(() => h.hub.ctx.unbanUser(user.google_sub));
+    db.setHidden = setHidden;
+    assert.equal(members.blocked(user.google_sub)?.kind, 'banned', 'the failed unban left the ban in place');
+    assert.equal(h.hub.ctx.unbanUser(user.google_sub), true);
+    assert.equal(members.blocked(user.google_sub), null);
+    assert.equal(db.getIsland(a.islandId).hidden_at, null);
+  } finally { await h.close(); }
+});
