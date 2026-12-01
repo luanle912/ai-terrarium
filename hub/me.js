@@ -4,7 +4,9 @@
 //   GET   /api/v1/me                      runs ctx.ensure -> {csrf, role, island: {id, name, color, rev, hidden,
 //                                         hiddenReason, private, paired (a machine has sent at least once),
 //                                         removalAt?} | null, waitlist: {position} | null, devices: [{id, name, os,
-//                                         connectorVer, createdAt, lastUsedAt}], notices: [{id, kind, data, at}],
+//                                         connectorVer, createdAt, lastUsedAt, isNew (paired within NEW_DEVICE_MS),
+//                                         send: 'sending' | 'private' | 'offline' (live)}], notices: [{id, kind, data,
+//                                         at}],
 //                                         limits: {renamesLeft, devicesLeft}}. Never another user's data, never an
 //                                         email.
 //   PATCH /api/v1/me/island {name?, color?}           -> {island}; 422 name_invalid (+reason) | invalid, 409
@@ -43,6 +45,7 @@ const { UNUSED_MS, WARN_MS: REMOVAL_WARN_MS } = require('./reaper.js');
 
 const RENAMES_PER_DAY = 3;
 const DAY_MS = 86400000;
+const NEW_DEVICE_MS = DAY_MS; // a machine paired this recently is "new" (the page offers to revoke it)
 const DEVICE_ID_RE = /^[0-9a-f]{16}$/;
 const BODY_LIMIT = 16 * 1024; // spec C1
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -122,9 +125,11 @@ function routes(ctx) {
     const r = ctx.ensure(s.user);
     if (!r) return null;
     const island = r.island ? db.getIsland(r.island.id) || r.island : null;
+    const priv = !!island && island.private_at != null;
     const devices = island ? db.listDevices(island.id).map((d) => ({
       id: d.id, name: d.name, os: d.os, connectorVer: d.connector_ver, createdAt: d.created_at,
-      lastUsedAt: d.last_used_at,
+      lastUsedAt: d.last_used_at, isNew: now - d.created_at < NEW_DEVICE_MS,
+      send: !live.deviceOnline(d.id) ? 'offline' : priv ? 'private' : 'sending',
     })) : [];
     return {
       csrf: s.session.csrf, role: helpers.isOwner(s.user) ? 'owner' : 'member',
@@ -372,4 +377,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes, RENAMES_PER_DAY, UNUSED_MS, REMOVAL_WARN_MS };
+module.exports = { routes, RENAMES_PER_DAY, UNUSED_MS, REMOVAL_WARN_MS, NEW_DEVICE_MS };

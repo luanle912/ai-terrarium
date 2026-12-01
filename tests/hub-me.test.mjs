@@ -68,7 +68,8 @@ test('me lists the island, its devices and limits; a bearer token gets 401', asy
     assert.equal((await api(h, login, `/api/v1/me/devices/${b.deviceId}/revoke`, {})).status, 204);
     const me = await getMe(h, login);
     assert.equal(me.island.id, a.islandId);
-    assert.deepEqual(Object.keys(me.devices[0]).sort(), ['connectorVer', 'createdAt', 'id', 'lastUsedAt', 'name', 'os']);
+    assert.deepEqual(Object.keys(me.devices[0]).sort(), ['connectorVer', 'createdAt', 'id', 'isNew', 'lastUsedAt',
+      'name', 'os', 'send']);
     assert.deepEqual(me.devices.map((d) => d.id), [a.deviceId]);
     assert.equal(me.devices[0].os, 'macos');
     assert.equal(me.devices[0].connectorVer, '1.0.0');

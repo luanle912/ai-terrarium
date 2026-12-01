@@ -15,6 +15,7 @@
 //   ownerFrame(id) -> the frame the island's owner sees: as frame() but a hidden island keeps its real frame (the owner
 //     still opens it); the same object as frame() while visible; unknown -> 'unavailable'
 //   has(id) (known island, hidden included), isPrivate(id) -> bool (ingest replies with it),
+//   deviceOnline(deviceId) -> bool (it sent within OFFLINE_MS; /api/v1/me's device list),
 //   stats() -> {islands, online, agents} (visible only), tick()
 // Merge: agents of the online devices, first-connected device first, duplicate keys dropped, cut at MAX_AGENTS;
 // a parent left outside the merged set becomes null. Zones: each island maps at most MAX_ROOMS rooms to letters;
@@ -242,6 +243,10 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     },
     has(id) { return islands.has(id); },
     isPrivate(id) { return islands.get(id)?.private === true; },
+    deviceOnline(deviceId) {
+      const d = islands.get(deviceIsland.get(deviceId))?.devices.get(deviceId);
+      return !!d && isOnline(d);
+    },
     stats() {
       let n = 0;
       let online = 0;
