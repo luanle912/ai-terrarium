@@ -36,10 +36,10 @@ Mục tiêu bây giờ: ít bước thừa hơn, đưa code lên repo sớm hơn
   - Không bao giờ chạy cùng lúc với suite.
 - **Cổng cuối đợt** do người điều phối chạy một lần: `tools/test.sh all`, `tools/test.sh perf`, golden 6 đảo, đo hiệu năng.
 
-## 4. Đưa code lên sớm (cần PO đồng ý một lần)
+## 4. Push và phát hành: PO quyết
 
-- Push nhánh sau mỗi đợt đã duyệt, để có bản sao và để CI chạy. Mở một PR nháp từ đầu giai đoạn.
-- Mỗi đợt xong thì có một bản phát hành nhỏ: tăng version và ghi CHANGELOG. Không dồn tới cuối giai đoạn.
+- Không tự push theo đợt. Xong mỗi tính năng (đã qua cổng), agent báo kết quả và hỏi PO có push không. PO quyết push
+  và phát hành.
 
 ## 5. Báo cáo
 
