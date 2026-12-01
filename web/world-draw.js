@@ -8,14 +8,14 @@ import { SceneLayout } from './scene-layout.js';
 import { ClaudeOffice } from './office.js';
 import { LINK_DIM, ME_EVERY_MS, ONE_BOTTOM, ONE_TOP, PANEL_COL } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
-  // How old what an island shows is (WorldLogic.freshness, on the hub's clock) and the alpha to draw it with: a waking
-  // or offline island (the hub restarted, its machine not heard yet; or it stopped sending) looks offline.
+  // How old what an island shows is (WorldLogic.freshness, on the hub's clock) and the alpha to draw it with. The
+  // island watched goes by its own frame (WorldLogic.lookAlpha): offline or waking (the hub restarted, its machine not
+  // heard yet) looks offline, anything else is lit, whatever the list row says (rows are frozen while watching).
   islandLook(meta) {
     const w = this.world,
-      f = WorldLogic.freshness(meta.lastAt, w.hubNow, w.recvAt, performance.now(), meta.online);
-    // the island frame's own state: a machine not sending (offline) or not heard since the hub restarted (waking)
-    const off = meta.waking === true || w.islandState === 'offline' || w.islandState === 'waking';
-    return { f, alpha: off ? WorldLogic.OFFLINE_ALPHA : f.alpha };
+      f = WorldLogic.freshness(meta.lastAt, w.hubNow, w.recvAt, performance.now(), meta.online),
+      st = meta.id === w.watching ? w.islandState : null;
+    return { f, alpha: WorldLogic.lookAlpha(f.alpha, st, WorldLogic.OFFLINE_ALPHA) };
   },
   // One island alone, as wide as the local page draws it (no camera), in the room the controls leave
   // (WorldLogic.oneArea): between the back control and the collapsed sheet on a phone, beside an open panel on a

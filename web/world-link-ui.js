@@ -6,7 +6,7 @@ import { WorldLogic } from './world-logic.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
-import { ONE_TOP, PROBE_MS, SMALL_BTN, probeConfig, releaseCanvas, retryAfterS } from './world-ui.js';
+import { ONE_TOP, PROBE_MS, SMALL_BTN, clip, probeConfig, releaseCanvas, retryAfterS, when } from './world-ui.js';
 
 const parse = e => {
   try {
@@ -51,9 +51,13 @@ const noticeText = n => {
     case 'device_added':
       return tr('world.notice.device_added', { name });
     case 'removal_soon':
-      return tr('world.notice.removal_soon');
+      return Number.isFinite(d.removalAt)
+        ? tr('world.notice.removal_soon.at', { time: when(d.removalAt) })
+        : tr('world.notice.removal_soon');
     case 'island_hidden':
-      return tr('world.notice.island_hidden');
+      return typeof d.reason === 'string' && d.reason
+        ? tr('world.notice.island_hidden.reason', { reason: clip(d.reason, 120) })
+        : tr('world.notice.island_hidden');
     case 'island_unhidden':
       return tr('world.notice.island_unhidden');
     case 'island_renamed':
@@ -143,6 +147,24 @@ Object.assign(ClaudeOffice.prototype, {
       this.loadMe();
       this.forceUpdate();
     });
+  },
+  // A notice stored while this tab was away (GET /api/v1/me, unread): the newest one not closed here shows on the
+  // stage when no other notice does.
+  showStoredNotice(w) {
+    if (w.notice || !w.mine) return;
+    const n = WorldLogic.storedNotice(w.mine.notices, w.noticeClosed, x => !!noticeText(x));
+    if (n) w.notice = n;
+  },
+  // Closing a notice marks it read on the hub (POST /api/v1/me/notices/read), then the next stored one shows.
+  closeNotice(w) {
+    const n = w.notice;
+    w.notice = null;
+    if (n && Number.isSafeInteger(n.id)) {
+      w.noticeClosed.add(n.id);
+      this.sendJson('POST', '/api/v1/me/notices/read', { ids: [n.id] });
+    }
+    this.showStoredNotice(w);
+    this.forceUpdate();
   },
   // Every timer and the stream of a world being replaced.
   stopWorld(w) {
@@ -293,11 +315,7 @@ Object.assign(ClaudeOffice.prototype, {
       h('span', { style: { width: 8, height: 8, background: col, display: 'inline-block', flex: 'none' } }),
       h('span', null, text),
       down && btn(tr('world.link.retryNow'), () => this.relink({ type: 'online' })),
-      note &&
-        btn(tr('world.panel.close'), () => {
-          w.notice = null;
-          this.forceUpdate();
-        }),
+      note && btn(tr('world.panel.close'), () => this.closeNotice(w)),
     );
   },
 });

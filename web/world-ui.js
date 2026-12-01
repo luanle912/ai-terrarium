@@ -16,8 +16,9 @@ export const KIND_LABEL = new Map([
   ['shell', tr('world.kind.shell')],
   ['edit', tr('world.kind.edit')],
   ['read', tr('world.kind.read')],
+  ['search', tr('world.kind.search')],
   ['web', tr('world.kind.web')],
-  ['agent', tr('world.kind.agent')],
+  ['subagent', tr('world.kind.agent')],
   ['mcp', tr('world.kind.mcp')],
   ['other', tr('world.kind.other')],
   ['none', '—'],
@@ -317,7 +318,39 @@ export const SEND_LABEL = new Map([
   ['offline', [tr('world.send.offline'), '#e5484d']],
   ['revoked', [tr('world.send.revoked'), '#8b8fa3']],
 ]);
-export const NAME_ERR = tr('world.nameErr');
+// A refused island save (WorldLogic.saveError) in words; tooManyAt says when the hub lets the next rename through.
+export const saveErrText = e => {
+  switch (e.code) {
+    case 'too_short':
+      return tr('world.nameErr.too_short');
+    case 'too_long':
+      return tr('world.nameErr.too_long');
+    case 'bad_chars':
+      return tr('world.nameErr.bad_chars');
+    case 'banned_word':
+      return tr('world.nameErr.banned_word');
+    case 'name':
+      return tr('world.nameErr');
+    case 'taken':
+      return tr('world.save.taken');
+    case 'held':
+      return tr('world.save.held');
+    case 'tooManyAt':
+      return tr('world.save.tooManyAt', { time: when(e.retryAt) });
+    case 'tooMany':
+      return tr('world.save.tooMany');
+    case 'noIsland':
+      return tr('world.save.noIsland');
+  }
+  return tr('world.save.failed');
+};
+// The island's status line: online (private counts: its machines send), waiting for its machine, offline.
+export const statusText = st =>
+  st === 'online'
+    ? tr('world.island.online')
+    : st === 'waking'
+      ? tr('world.island.waking')
+      : tr('world.island.offline');
 export const LINK = { color: '#9fd3ff' };
 export const isJson = r => /^application\/json\b/i.test(r.headers.get('content-type') || '');
 // Retry-After (seconds or an HTTP date) in whole seconds, 0..RETRY_CAP_S; 0 when absent or unreadable.

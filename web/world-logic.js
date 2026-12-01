@@ -8,6 +8,7 @@
 import { WorldLink } from './world-link.js';
 import { WorldPill } from './world-pill.js';
 import { WorldFresh } from './world-fresh.js';
+import { WorldMine } from './world-mine.js';
 
 export const WorldLogic = (() => {
   const PHONE_MAX_W = 520,
@@ -248,5 +249,6 @@ export const WorldLogic = (() => {
     ...WorldLink,
     ...WorldPill,
     ...WorldFresh,
+    ...WorldMine,
   };
 })();

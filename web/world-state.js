@@ -6,16 +6,7 @@ import { WorldLogic } from './world-logic.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
 import { SettingsSync } from './settings-sync.js';
-import {
-  DEVICE_KEY,
-  HEX_ID,
-  ME_PROBE_MS,
-  NAME_ERR,
-  REMOVE_WAIT_MS,
-  isJson,
-  okColor,
-  releaseCanvas,
-} from './world-ui.js';
+import { DEVICE_KEY, HEX_ID, ME_PROBE_MS, REMOVE_WAIT_MS, isJson, okColor, releaseCanvas, when } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
   startWorld(cfg) {
     if (this.building) this.buildStop(); // (canBuild waits for the boot, so never expected)
@@ -35,6 +26,7 @@ Object.assign(ClaudeOffice.prototype, {
       islands: [],
       scenes: new Map(),
       notice: null,
+      noticeClosed: new Set(), // ids of stored notices closed in this tab (marked read on the hub)
       tooMany: false,
       conn: 'connecting',
       view,
@@ -336,6 +328,7 @@ Object.assign(ClaudeOffice.prototype, {
           notices: Array.isArray(d.notices) ? d.notices.filter(n => n && typeof n.kind === 'string') : [],
         };
         w.meErr = false;
+        this.showStoredNotice(w);
         if (!w.draft || !w.draft.dirty || !island)
           w.draft = island ? { name: String(island.name || ''), color: island.color, dirty: false } : null;
         // Pairing, a grant or a removal since the page loaded moves "my island".
@@ -381,20 +374,10 @@ Object.assign(ClaudeOffice.prototype, {
       if (i) {
         if (same) w.draft = { name: String(i.name || ''), color: i.color, dirty: false };
         w.saveMsg = { ok: true, text: tr('world.save.ok') };
-      } else
-        w.saveMsg = {
-          ok: false,
-          text:
-            status === 422
-              ? NAME_ERR
-              : status === 409
-                ? tr('world.save.taken')
-                : status === 429
-                  ? tr('world.save.tooMany')
-                  : status === 404
-                    ? tr('world.save.noIsland')
-                    : tr('world.save.failed'),
-        };
+      } else {
+        // The hub's own reason (too short, banned word, held...) and, for the daily limit, when to try again.
+        w.saveMsg = { ok: false, text: saveErrText(WorldLogic.saveError(status, data)) };
+      }
       this.loadMe();
     });
   },

@@ -4,6 +4,7 @@ import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ST } from './office-util.js';
 import { ClaudeOffice } from './office.js';
+import { WorldLogic } from './world-logic.js';
 import {
   ERR,
   GOLD,
@@ -18,6 +19,7 @@ import {
   clip,
   confirmRow,
   field,
+  statusText,
   swatch,
   tally,
   when,
@@ -131,17 +133,19 @@ Object.assign(ClaudeOffice.prototype, {
     }
     if (w.view !== 'one' || w.dead) return null;
     if (w.focus !== this.myIslandId() && meta) {
-      // Hub rows carry no colour and no private flag: the island frame's state says private and offline.
+      // Hub rows carry no colour and no private flag, and are not kept current while watching: the island frame's
+      // state says private, online, offline or waking ("waiting for its machine", after a hub restart).
       const tl = tally(sc),
         priv = w.islandState === 'private',
-        on = w.islandState ? w.islandState === 'online' : meta.online,
+        status = WorldLogic.islandStatus(meta, w.watching === meta.id ? w.islandState : null),
+        statusLine = statusText(status),
         bar = {
           label: tr('world.sheet.islandAria', { name: meta.name || '' }),
           icon: swatch(GOLD),
           title: meta.name || tr('world.island.fallbackName'),
           extra: close,
           sub:
-            (on ? tr('world.island.online') : tr('world.island.offline')) +
+            statusLine +
             ' · ' +
             (priv ? tr('world.label.private') : tr('world.label.busy', { n: sc ? tl.busy : meta.busy })),
         };
@@ -168,7 +172,7 @@ Object.assign(ClaudeOffice.prototype, {
         h(
           'div',
           { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
-          field(tr('world.field.status'), on ? tr('world.island.online') : tr('world.island.offline')),
+          field(tr('world.field.status'), statusLine),
           field(tr('world.field.sessions'), String(sc ? sc.raw.size : 0)),
         ),
         priv
@@ -251,14 +255,21 @@ Object.assign(ClaudeOffice.prototype, {
     // This computer ("Máy này", from the hub link's #this-device) leads the list.
     const devs = w.mine ? [...w.mine.devices].sort((a, b) => (b.id === w.thisDevice) - (a.id === w.thisDevice)) : [],
       colors = w.mine ? w.mine.colors : [],
-      d = w.draft,
-      sending = mine && mine.online !== false;
+      d = w.draft;
+    // My machines: the island frame first (my island hidden by an admin has no row; rows are frozen while watching).
+    const send = WorldLogic.mineSend(mine, w.watching === w.focus ? w.islandState : null, isl ? isl.paired : undefined),
+      sendText =
+        send === 'sending'
+          ? tr('world.mine.sending')
+          : send === 'waking'
+            ? tr('world.island.waking')
+            : tr('world.mine.disconnected');
     const asking = (x, where) => {
       const c = w.confirm;
       return c && c.kind === 'revoke' && c.id === x.id && c.where === where ? c : null;
     };
     const phone = !!(this.phoneMq && this.phoneMq.matches),
-      fresh = devs.filter(x => x.isNew && x.send !== 'revoked');
+      fresh = devs.filter(x => x.isNew === true);
     // On a phone several "Máy mới" notices fold into one "N máy mới" line (open while one of them is being revoked).
     const fold = phone && fresh.length > 1 && !w.newOpen && !fresh.some(x => asking(x, 'new'));
     const askRevoke = (x, where) =>
@@ -292,20 +303,38 @@ Object.assign(ClaudeOffice.prototype, {
       w.saveMsg = null;
       this.forceUpdate();
     };
-    const mt = mine && tally(w.scenes.get(mine.id));
+    const mt = tally(w.scenes.get(w.focus));
     return this.worldSheet(
       {
         label: tr('world.view.mine'),
         icon: swatch(isl ? isl.color : GOLD),
         title: (mine ? mine.name : isl && isl.name) || tr('world.mine.fallbackName'),
-        sub: !mine
-          ? tr('world.sheet.noDevice')
-          : (sending ? tr('world.mine.sending') : tr('world.mine.disconnected')) +
-            ' · ' +
-            (isl && isl.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
+        sub:
+          send === 'none'
+            ? tr('world.sheet.noDevice')
+            : sendText +
+              ' · ' +
+              (isl && isl.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
       },
       [
-        // A device paired in the last 7 days: say so, in case it was not this person.
+        // The hub's warnings for my island: when it will be removed (unused), and that an admin hid it (and why).
+        isl &&
+          Number.isFinite(isl.removalAt) &&
+          h(
+            'span',
+            { key: 'removal', role: 'alert', style: ERR },
+            tr('world.mine.removalAt', { time: when(isl.removalAt) }),
+          ),
+        isl &&
+          isl.hidden &&
+          h(
+            'span',
+            { key: 'hidden', style: { ...ERR, overflowWrap: 'anywhere' } },
+            typeof isl.hiddenReason === 'string' && isl.hiddenReason
+              ? tr('world.mine.hiddenReason', { reason: clip(isl.hiddenReason, 120) })
+              : tr('world.mine.hidden'),
+          ),
+        // A device paired in the last day (the hub's isNew): say so, in case it was not this person.
         fold
           ? h(
               'div',
@@ -456,7 +485,7 @@ Object.assign(ClaudeOffice.prototype, {
                     revoked = x.send === 'revoked',
                     c = asking(x, 'list'),
                     here = x.id === w.thisDevice,
-                    sent = Number.isFinite(x.lastAt) ? x.lastAt : x.lastUsedAt;
+                    sent = x.lastUsedAt;
                   return h(
                     'div',
                     { key: x.id, style: { display: 'flex', flexDirection: 'column', gap: 6 } },
@@ -496,17 +525,15 @@ Object.assign(ClaudeOffice.prototype, {
               : h('span', { style: { color: 'var(--muted)' } }, tr('world.mine.devices.empty')),
           w.meErr && h('span', { role: 'alert', style: ERR }, tr('world.mine.devicesError')),
         ),
-        !mine && h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
-        mine &&
+        send === 'none' &&
+          h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
+        send !== 'none' &&
           h(
             'div',
             { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
             field(tr('world.mine.field.private'), isl && isl.private ? tr('world.mine.yes') : tr('world.mine.no')),
-            field(
-              tr('world.mine.field.sendStatus'),
-              sending ? tr('world.mine.sending') : tr('world.mine.disconnected'),
-            ),
-            field(tr('world.field.sessions'), String((w.scenes.get(mine.id) || { raw: new Map() }).raw.size)),
+            field(tr('world.mine.field.sendStatus'), sendText),
+            field(tr('world.field.sessions'), String((w.scenes.get(w.focus) || { raw: new Map() }).raw.size)),
           ),
         h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.filteredNote')),
         fullLink,
