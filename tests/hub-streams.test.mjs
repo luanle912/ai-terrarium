@@ -393,6 +393,30 @@ test('a stream with more than 256 KB buffered is closed on the next write', () =
   assert.equal(c.ended, true);
 });
 
+test('a stream that dies while opening is refused and never left watching', () => {
+  const { streams, live } = mk();
+  const a = fakeRes();
+  a.destroyed = true;
+  assert.deepEqual(streams.open(a, who(), 'i0'), { ok: false, reason: 'closed' });
+  const b = fakeRes();
+  b.write = () => {
+    throw new Error('EPIPE');
+  };
+  assert.deepEqual(streams.open(b, who({ own: 'i0', deviceId: 'dv' }), null), { ok: false, reason: 'closed' });
+  const c = fakeRes();
+  let n = 0;
+  c.write = (x) => {
+    if (++n === 2) throw new Error('EPIPE'); // the hello write fails
+    c.chunks.push(x);
+  };
+  assert.deepEqual(streams.open(c, who(), 'i0'), { ok: false, reason: 'closed' });
+  assert.equal(streams.count(), 0);
+  assert.deepEqual(streams.stats(), { streams: 0, watched: 0 });
+  a.write = b.write = c.write = () => assert.fail('a dead stream was written');
+  live.setRev('i0', 1);
+  live.setRev('i0', 2);
+});
+
 test('a write that throws removes the stream', () => {
   const { streams, live } = mk();
   const a = fakeRes();

@@ -1,7 +1,9 @@
 'use strict';
 // Viewer streams (spec A3.2): one SSE stream per browser tab, either on the island list or watching one island.
 //   createStreams({live, now, random, limits, pingMs, check, setInterval, clearInterval}) -> streams
-//   open(res, who, watch) -> {ok: true, sid} | {ok: false, reason: 'user_cap' | 'device_cap' | 'ip_cap' | 'hub_cap'}
+//   open(res, who, watch) -> {ok: true, sid}
+//     | {ok: false, reason: 'user_cap' | 'device_cap' | 'ip_cap' | 'hub_cap' | 'closed'}
+//     'closed': res was already destroyed/ended or a first write failed; the stream is in no set and holds no slot.
 //     who = {userId, tokenHash, ip, islandId, role, waitlist, deviceId?, own?}. A stream with `own` is view-only: it
 //     watches that island for good and gets only `island` frames of it, `ping` and, at shutdown, `restarting`.
 //     View-only streams do not count toward perUser; they count toward perIp and total; at most
@@ -14,7 +16,8 @@
 //   onLive(event)     wire to live's onChange ({type: 'row'|'gone'|'island', id})
 //   endUser(userId), endSession(tokenHash), endDevice(deviceId)   close those streams now
 //   notice(userId, payload)   a `notice` to that user's normal streams
-//   count() -> open streams; closeAll() -> `restarting` with `retry:` RESTART_MIN_MS..+RESTART_SPREAD_MS, ends all
+//   count() -> open streams; stats() -> {streams, watched: islands with at least one watcher}
+//   closeAll() -> `restarting` with `retry:` RESTART_MIN_MS..+RESTART_SPREAD_MS, ends all
 // Valves: list changes are collected and sent as one `world.patch` {up: rows, rm: ids} every PATCH_EVERY_MS, only to
 // streams on the list; more than PATCH_MAX_ROWS ids in one window send `world` instead. Each id resolves to its final
 // state at send time (a row -> up, hidden or removed -> rm). `island` frames go at most once per ISLAND_EVERY_MS per
@@ -106,6 +109,7 @@ function createStreams({
 
   // Subscribes s to id and sends it the current frame, alone.
   function attach(s, id) {
+    if (!streams.has(s.sid)) return false; // closed meanwhile: never left in watchers
     const data = live.frame(id);
     if (!s.viewOnly && live.row(id) === null) return write(s, frame('island', data)); // hidden: stays on the list
     s.watching = id;
@@ -224,16 +228,17 @@ function createStreams({
       else bump(perUser, who.userId, 1);
       bump(perIp, who.ip, 1);
       if (typeof res.on === 'function') res.on('close', () => close(s));
-      write(s, `retry: ${RETRY_MS}\n\n`);
+      const dead = { ok: false, reason: 'closed' };
+      if (!write(s, `retry: ${RETRY_MS}\n\n`)) return dead;
       if (viewOnly) {
         attach(s, who.own);
-        return { ok: true, sid };
+        return streams.has(sid) ? { ok: true, sid } : dead;
       }
       const you = { islandId: who.islandId ?? null, role: who.role, waitlist: who.waitlist };
-      write(s, frame('hello', JSON.stringify({ sid, now: now(), retryMs: RETRY_MS, you })));
+      if (!write(s, frame('hello', JSON.stringify({ sid, now: now(), retryMs: RETRY_MS, you })))) return dead;
       if (watch === undefined || watch === null) write(s, worldFrame());
       else attach(s, watch);
-      return { ok: true, sid };
+      return streams.has(sid) ? { ok: true, sid } : dead;
     },
     watch(sid, tokenHash, islandId) {
       const s = streams.get(sid);
@@ -272,6 +277,9 @@ function createStreams({
     },
     count() {
       return streams.size;
+    },
+    stats() {
+      return { streams: streams.size, watched: watchers.size };
     },
     closeAll() {
       closed = true;
