@@ -9,15 +9,7 @@ import { ClaudeOffice } from './office.js';
 import { GOLD, MUTED, TITLE } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
   // ---- the two views and the address bar ----
-  // The views are 'list' and 'one'. world-state.js still starts a world on, and sends Esc and a lost island back to,
-  // its old name for the overview ('all'); WorldLogic.landingView lands those on the list, and this takes the start
-  // there.
-  worldViewFix(w) {
-    if (w.view !== 'one' && w.view !== 'list') {
-      w.view = 'list';
-      w.focus = null;
-    }
-  },
+  // The views are 'list' and 'one' (WorldLogic.landingView).
   viewingMine() {
     const w = this.world;
     return !!w && w.view === 'one' && w.focus != null && w.focus === this.myIslandId();
@@ -47,8 +39,15 @@ Object.assign(ClaudeOffice.prototype, {
     const w = this.world,
       id = this.myIslandId();
     if (!w || !id) return;
-    if (!w.rows.has(id) && w.view === 'list') this.setWatch(id);
     this.openIsland(id);
+    this.watchUnlisted(id);
+  },
+  // My own island hidden from others has no row: once the clouds to it are accepted, watch it now, so the swap finds
+  // it present (WorldLogic.islandPresent).
+  watchUnlisted(id) {
+    const w = this.world,
+      t = w && w.trans;
+    if (t && !t.swapped && t.to.view === 'one' && t.to.focus === id && !w.rows.has(id)) this.setWatch(id);
   },
   // "← Danh sách" or Esc: back to the list; the history entry the island was opened with is gone back over.
   backToList() {
@@ -61,7 +60,6 @@ Object.assign(ClaudeOffice.prototype, {
   },
   // Right after a view swap: the address bar says where the page landed (an island gone or Esc lands on the list).
   landed(w) {
-    this.worldViewFix(w);
     if (w.view === 'one') this.urlTo(w.focus, true, history.state);
     else if (WorldList.islandPath(location.pathname)) {
       if (history.state && history.state.fromList) history.back();
@@ -90,7 +88,6 @@ Object.assign(ClaudeOffice.prototype, {
   followUrl() {
     const w = this.world;
     if (!w || w.dead || w.trans) return;
-    this.worldViewFix(w);
     const want = WorldList.islandPath(location.pathname),
       mine = this.myIslandId();
     if (!want) {
@@ -98,8 +95,8 @@ Object.assign(ClaudeOffice.prototype, {
     } else if (w.view !== 'one' || w.focus !== want) {
       if (!w.metaSeen && want !== mine) return; // the list is not in yet
       if (w.rows.has(want) || want === mine) {
-        if (!w.rows.has(want) && w.view === 'list') this.setWatch(want);
         this.navigate({ view: 'one', focus: want });
+        this.watchUnlisted(want);
       } else {
         w.notice = { kind: 'unavailable' };
         this.urlTo(null, true);
@@ -152,11 +149,6 @@ Object.assign(ClaudeOffice.prototype, {
       mine = this.myIsland(),
       myId = this.myIslandId(),
       online = w.islands.filter(i => i.online).length;
-    this.worldViewFix(w);
-    if (!this.onWorldPop) {
-      this.onWorldPop = () => this.world && !this.world.dead && this.followUrl();
-      window.addEventListener('popstate', this.onWorldPop);
-    }
     const pad = {
       paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
       paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',

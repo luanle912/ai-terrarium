@@ -263,7 +263,8 @@ Object.assign(ClaudeOffice.prototype, {
         { type: 'button', className: 'btn', style: { ...SMALL_BTN, pointerEvents: 'auto', borderColor: col }, onClick },
         label,
       );
-    // Below the "← Toàn cảnh" plaque when it is shown, so a two-line strip on a phone is never covered by it.
+    // On one island, below the "← Danh sách" plaque (a two-line strip on a phone is never covered by it); on the list,
+    // at the top of the stage.
     return h(
       'div',
       {
@@ -271,7 +272,7 @@ Object.assign(ClaudeOffice.prototype, {
         style: {
           position: 'absolute',
           zIndex: 9,
-          top: w.view !== 'all' ? ONE_TOP : 0,
+          top: w.view === 'one' ? ONE_TOP : 0,
           left: 0,
           right: 0,
           display: 'flex',

@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"还没有设备在发送",
 "world.sheet.collapse":"收起",
 "world.sheet.expand":"展开",
-"world.back.aria":"返回全景 (Esc)",
+"world.back.aria":"返回岛屿列表 (Esc)",
 "world.panel.close":"关闭",
 "world.settings.label":"设置",
 "world.settings.title":"设置：速度、天气",

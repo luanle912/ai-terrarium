@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"Ningún equipo envía todavía",
 "world.sheet.collapse":"Contraer",
 "world.sheet.expand":"Expandir",
-"world.back.aria":"Volver a la vista general (Esc)",
+"world.back.aria":"Volver a la lista de islas (Esc)",
 "world.panel.close":"Cerrar",
 "world.settings.label":"Ajustes",
 "world.settings.title":"Ajustes: velocidad, clima",

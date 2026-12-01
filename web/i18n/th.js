@@ -804,7 +804,7 @@ export default {
 "world.sheet.noDevice":"ยังไม่มีเครื่องส่งข้อมูล",
 "world.sheet.collapse":"ย่อ",
 "world.sheet.expand":"ขยาย",
-"world.back.aria":"กลับสู่ภาพรวม (Esc)",
+"world.back.aria":"กลับไปที่รายชื่อเกาะ (Esc)",
 "world.panel.close":"ปิด",
 "world.view.mine":"ของฉัน",
 "world.settings.label":"ตั้งค่า",

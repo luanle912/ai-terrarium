@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"まだ送信中のマシンはありません",
 "world.sheet.collapse":"折りたたむ",
 "world.sheet.expand":"展開",
-"world.back.aria":"全体に戻る (Esc)",
+"world.back.aria":"島の一覧に戻る (Esc)",
 "world.panel.close":"閉じる",
 "world.settings.label":"設定",
 "world.settings.title":"設定：速度、天気",

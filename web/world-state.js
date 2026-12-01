@@ -1,5 +1,6 @@
 // World mode state: the hub's list of islands and the island watched (stream protocol v1: state rows, watching, sid),
-// my island and devices (/api/v1/me), removals, navigation between the list and one island.
+// my island and devices (/api/v1/me), removals, navigation between the list ('list') and one island ('one'). The
+// address bar follows (world-render.js: openIsland, backToList, landed, followUrl on popstate).
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
 import { ClaudeOffice } from './office.js';
@@ -8,12 +9,9 @@ import { SettingsSync } from './settings-sync.js';
 import {
   DEVICE_KEY,
   HEX_ID,
-  ME_EVERY_MS,
-  ME_JITTER,
   ME_PROBE_MS,
   NAME_ERR,
   REMOVE_WAIT_MS,
-  VIEW_KEY,
   isJson,
   okColor,
   releaseCanvas,
@@ -21,11 +19,9 @@ import {
 Object.assign(ClaudeOffice.prototype, {
   startWorld(cfg) {
     if (this.building) this.buildStop(); // (canBuild waits for the boot, so never expected)
-    let view = 'all';
-    try {
-      const v = this.storage && this.storage.getItem(VIEW_KEY);
-      if (v === 'mine' || v === 'all') view = v;
-    } catch (_) {}
+    // Always on the list first; a page opened at /i/<id> opens that island once the first list is in (world-draw.js
+    // worldFrame, openPending).
+    const view = 'list';
     if (this.world) this.stopWorld(this.world); // the hub now serves another account: start afresh
     this.world = {
       me: cfg.me,
@@ -33,7 +29,7 @@ Object.assign(ClaudeOffice.prototype, {
       // The stream state (WorldLogic.streamState): rows by id, the island watched, the stream's sid. islands is the
       // rows as an array, for the views; scenes holds only the watched island's IslandScene.
       ...WorldLogic.streamState(),
-      watching: view === 'mine' && WorldLogic.isIslandId(cfg.me.islandId) ? cfg.me.islandId : null,
+      watching: null,
       openedWatch: null,
       watchSeq: 0,
       islands: [],
@@ -46,7 +42,6 @@ Object.assign(ClaudeOffice.prototype, {
       hover: null,
       sw: 0,
       sh: 0,
-      sky: null,
       dead: false,
       link: WorldLogic.linkStart(),
       linkTimer: null,
@@ -84,9 +79,6 @@ Object.assign(ClaudeOffice.prototype, {
     this.setWorldScroller = el => {
       this.worldScroller = el;
     };
-    this.setWorldSpacer = el => {
-      this.worldSpacer = el;
-    };
     if (!this.onWorldHover) this.onWorldHover = e => this.worldHover(e);
     const w = this.world;
     this.openWorldStream(w);
@@ -98,17 +90,12 @@ Object.assign(ClaudeOffice.prototype, {
       if (!WorldLogic.streamStale({ pingSeen: w.pingSeen, lastEventAt: w.lastEventAt, now: performance.now() })) return;
       this.relink({ type: 'error', stale: true });
     }, 5000);
-    // "Của tôi" polls only while the tab is visible, and refreshes once when it becomes visible again.
-    const tick = () => {
-      if (this.world !== w) return;
-      if (w.view === 'mine' && !w.dead && document.visibilityState === 'visible') this.loadMe();
-      w.meTimer = setTimeout(tick, ME_EVERY_MS * (1 - ME_JITTER + Math.random() * 2 * ME_JITTER));
-    };
-    w.meTimer = setTimeout(tick, ME_EVERY_MS * (1 - ME_JITTER + Math.random() * 2 * ME_JITTER));
+    // My island's panel polls /api/v1/me from the frame loop (world-draw.js worldFrame) while the tab is visible, and
+    // refreshes once when it becomes visible again.
     if (!this.onWorldVisible) {
       this.onWorldVisible = () => {
         const x = this.world;
-        if (x && !x.dead && x.view === 'mine' && document.visibilityState === 'visible') this.loadMe();
+        if (x && !x.dead && this.viewingMine() && document.visibilityState === 'visible') this.loadMe();
         if (x && !x.dead && document.visibilityState === 'visible') {
           this.meProbe([], false);
           this.relink({ type: 'visible' });
@@ -135,8 +122,12 @@ Object.assign(ClaudeOffice.prototype, {
       if (this.phoneMq.addEventListener) this.phoneMq.addEventListener('change', re);
       else if (this.phoneMq.addListener) this.phoneMq.addListener(re);
     }
-    if (view === 'mine') this.loadMe();
-    // Esc: closes an open confirm first, else goes back to "Toàn cảnh"; never while typing or with settings open.
+    // Back and forward between the list and the islands opened from it.
+    if (!this.onWorldPop) {
+      this.onWorldPop = () => this.world && !this.world.dead && this.followUrl();
+      window.addEventListener('popstate', this.onWorldPop);
+    }
+    // Esc: closes an open confirm first, else goes back to the list; never while typing or with settings open.
     if (!this.onWorldKey) {
       this.onWorldKey = e => {
         const x = this.world;
@@ -159,7 +150,7 @@ Object.assign(ClaudeOffice.prototype, {
           clearTimeout(x.confirm.timer);
           x.confirm = null;
           this.forceUpdate();
-        } else if (act === 'back') this.navigate({ view: 'all' });
+        } else if (act === 'back') this.backToList();
       };
       window.addEventListener('keydown', this.onWorldKey);
     }
@@ -217,9 +208,10 @@ Object.assign(ClaudeOffice.prototype, {
     if (this.state.selIsland != null && !has(this.state.selIsland)) this.setState({ sel: null, selIsland: null });
     // The island on screen left the list (removed, or hidden): back to the list. Only while on the list are rows kept
     // current (a watching stream gets no `world.patch`), and a gone watched island says so itself ('unavailable').
-    // While clouds already run, navigate is refused: applyView lands on "Toàn cảnh" by itself.
+    // While clouds already run, navigate is refused: applyView lands on the list by itself (and landed() then sets the
+    // address bar).
     if (w.watching == null && WorldLogic.viewGone(w.view, w.view === 'one' ? w.focus : w.shown, has))
-      this.navigate({ view: 'all' });
+      this.navigate({ view: 'list' });
   },
   // The stream state as WorldLogic's steps take it, and putting a step's result back.
   streamOf(w) {
@@ -241,14 +233,14 @@ Object.assign(ClaudeOffice.prototype, {
       !w.metaSeen,
     );
     this.dropGone();
-    // My island's name or sending state changed (a rename from /me, a machine going offline...): the "Của tôi" panel
+    // My island's name or sending state changed (a rename from /me, a machine going offline...): my island's panel
     // asks /api/v1/me again rather than wait for the next poll.
     const m = this.myIsland(),
       sig = m ? JSON.stringify([m.name, m.online]) : '';
     const changed = w.metaSeen && sig !== w.mineSig;
     w.mineSig = sig;
     w.metaSeen = true;
-    if (changed && w.view === 'mine' && document.visibilityState === 'visible') this.loadMe();
+    if (changed && this.viewingMine() && document.visibilityState === 'visible') this.loadMe();
     this.forceUpdate();
   },
   // `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}: who I am now, and the hub's clock.
@@ -268,7 +260,7 @@ Object.assign(ClaudeOffice.prototype, {
         role: you.role === 'owner' ? 'owner' : 'member',
         waitlist: you.waitlist && typeof you.waitlist === 'object' ? you.waitlist : null,
       };
-      if (moved && w.view === 'mine') this.loadMe();
+      if (moved) this.loadMe();
     }
     // The island to watch changed while this stream was opening: tell the hub now that there is a sid.
     if (w.sid && w.watching !== w.openedWatch) this.postWatch(w);
@@ -319,7 +311,7 @@ Object.assign(ClaudeOffice.prototype, {
     w.scenes.clear();
     w.islandState = null;
     w.notice = { kind: 'unavailable' };
-    this.navigate({ view: 'all' });
+    this.navigate({ view: 'list' });
     this.forceUpdate();
   },
   // ---- "Của tôi": my island, its colours and machines from GET /api/v1/me ----
@@ -464,7 +456,7 @@ Object.assign(ClaudeOffice.prototype, {
     const id = this.myIslandId();
     return (id && this.world.rows.get(id)) || null;
   },
-  // Moves between "Toàn cảnh" ('all'), one island ('one', focus = its id) and "Của tôi" ('mine') through the cloud
+  // Moves between the list ('list') and one island ('one', focus = its id) through the cloud
   // transition: worldFrame swaps the view (applyView) once the clouds cover it. A second request while the clouds
   // run is dropped, not queued.
   navigate(to) {
@@ -485,7 +477,7 @@ Object.assign(ClaudeOffice.prototype, {
     const el = this.worldScroller;
     if (el && el.style.cursor !== 'default') el.style.cursor = 'default';
   },
-  // Called once per transition, behind full cover. An island removed meanwhile lands on "Toàn cảnh". The stream then
+  // Called once per transition, behind full cover. An island removed meanwhile lands on the list. The stream then
   // watches the island landed on (or the list).
   applyView(to) {
     const w = this.world,
@@ -494,18 +486,13 @@ Object.assign(ClaudeOffice.prototype, {
     if (old) releaseCanvas(old);
     w.view = view;
     w.focus = focus;
-    this.setWatch(view === 'one' ? focus : view === 'mine' ? w.me.islandId : null);
+    this.setWatch(view === 'one' ? focus : null);
     w.hover = null;
     w.shown = null;
     w.oneR = null;
     w.sheetOpen = null;
-    if (view !== 'one')
-      try {
-        this.storage && this.storage.setItem(VIEW_KEY, view);
-      } catch (_) {}
     if (w.confirm) clearTimeout(w.confirm.timer);
     w.confirm = null;
     this.setState({ sel: null, selIsland: focus });
-    if (view === 'mine' && !w.dead) this.loadMe();
   },
 });

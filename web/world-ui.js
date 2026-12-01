@@ -9,10 +9,7 @@ import { SeasonLogic } from './season-logic.js';
 import { h } from './office-scene.js';
 import { Paint } from './paint.js';
 import { Labels } from './labels.js';
-// (world-state.js remembers the last view here; the page now always opens on the list, so the old key, which could
-// hold 'mine', is not read.)
-export const VIEW_KEY = 'ai-terrarium.worldView',
-  DEVICE_KEY = 'ai-terrarium.thisDevice';
+export const DEVICE_KEY = 'ai-terrarium.thisDevice';
 export const ME_PROBE_MS = 10000,
   LINK_DIM = 0.55;
 export const KIND_LABEL = new Map([

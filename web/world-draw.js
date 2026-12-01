@@ -77,7 +77,6 @@ Object.assign(ClaudeOffice.prototype, {
     const st = this.stageEl;
     w.sw = st ? st.clientWidth : 0;
     w.sh = st ? st.clientHeight : 0;
-    this.worldViewFix(w);
     // The list builds the rows its scroller shows: follow its height (a resize, the phone turning).
     const ls = this.listEl;
     if (w.view === 'list' && ls && ls.clientHeight !== w.list.viewH) {

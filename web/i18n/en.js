@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"No machine sending yet",
 "world.sheet.collapse":"Collapse",
 "world.sheet.expand":"Expand",
-"world.back.aria":"Back to Overview (Esc)",
+"world.back.aria":"Back to the island list (Esc)",
 "world.panel.close":"Close",
 "world.settings.label":"Settings",
 "world.settings.title":"Settings: speed, weather",

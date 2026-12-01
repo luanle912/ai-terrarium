@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"아직 전송 중인 기기가 없어요",
 "world.sheet.collapse":"접기",
 "world.sheet.expand":"펼치기",
-"world.back.aria":"전체 보기로 돌아가기 (Esc)",
+"world.back.aria":"섬 목록으로 돌아가기 (Esc)",
 "world.panel.close":"닫기",
 "world.settings.label":"설정",
 "world.settings.title":"설정: 속도, 날씨",

@@ -805,7 +805,7 @@ export default {
 "world.sheet.noDevice":"Chưa máy nào gửi",
 "world.sheet.collapse":"Thu gọn",
 "world.sheet.expand":"Mở rộng",
-"world.back.aria":"Về Toàn cảnh (Esc)",
+"world.back.aria":"Về danh sách đảo (Esc)",
 "world.panel.close":"Đóng",
 "world.settings.label":"Cài đặt",
 "world.settings.title":"Cài đặt: tốc độ, thời tiết",

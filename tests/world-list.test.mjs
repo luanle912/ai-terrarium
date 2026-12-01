@@ -97,7 +97,8 @@ test('typing in the search filters at once; the online switch keeps only online 
   const el = render()
   const body = nodes(el, n => n.props['data-list-body'])[0]
   assert.equal(body.props.style.height, [...rowsOf(1000).values()].filter(r => r.online).length * 44)
-  assert.ok(listRows(el).every(r => /\bonline\b/i.test(r.props['aria-label'] || '') || true))
+  assert.ok(listRows(el).length > 0)
+  assert.ok(listRows(el).every(r => nodes(r, n => n.props.className === 'wl-dot is-on').length === 1), 'only online rows')
   st.q = 'no such island'
   assert.match(texts(render()), /No island matches/)
 })
