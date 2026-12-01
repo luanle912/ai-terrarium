@@ -61,7 +61,7 @@ Open your browser → **http://localhost:4317** — that's it.
 | 🌦️ | **Weather** | Clear, cloudy, rain, storm, snow and fog — random every 20–40 min, or synced to the real weather of a city you choose via Open-Meteo. Rain runs down the windows, storms darken the office with lightning, snow whitens the lawn and the peaks, and a rainbow follows the rain |
 | 🎄 | **Seasonal events** | Vietnamese holidays and seasons get their own event tree on the lawn — Tết mai blossoms, Christmas tree with blinking lights, Halloween pumpkins, cherry blossoms in spring, and more |
 | ❄️ | **Winter and Christmas** | Winter snow lies with depth: drifts, icicles off the island's edge, snow on every roof and three different snowmen (on an island you built, the snowmen are the ones you place). From 1 to 26 December everything switches at once, from the first day: a big Christmas tree with presents (more each week) stands at the crossing of the office's corridors, the island's trees turn into snowy firs and the bushes into holly, it snows, a wreath hangs on every door, strings of lights glow on every outer wall, the kennels and the pavilion after dark, every desk gets a decoration, a red runner runs down the corridors, the pantry floor turns red and white, the windows frost over with a star in each, and the bookshelf, the pot plants and the clock are dressed too. On the back lawn stands a scale model of Saigon's Notre-Dame Cathedral, red brick with two spired towers, the white statue of Our Lady before it: dressed with a wreath, garlands, a crib, strings of lights and a star over the gable, with warm windows after dark. Everyone dresses for it too: five outfits and elf sub-agents, a scarf in the department's colour on each, and the dogs in antlers, a scarf and a sweater. Reindeer graze on the lawn, elves carry presents to a pile by the front stairs, penguins slide on the frozen lake, and all winter a polar bear and her cub live round an igloo beside the mountain, where nobody else goes near. All through the event Santa sits on his sack and his sleigh crosses the sky every few minutes, parachuting presents down. People on a break throw snowballs, roll a snowman, skate on the lake or sip hot cocoa, and some leave by sleigh, gift-wrapped, or down a chimney. |
-| 🐕 | **Office dogs** | A corgi, a husky and a dalmatian roam the lawn: they stroll, drink at the lake, chase each other, greet people who come outside and sleep together under a tree at night |
+| 🐕 | **Office dogs** | A corgi, a husky and a dalmatian roam the lawn: they stroll, drink at the lake, chase each other, greet people who come outside and sleep together under a tree at night; dogs with a kennel and dogs without one are one pack, and no dog stands hidden behind a building's wall |
 
 ### Sessions & Agents
 
@@ -75,7 +75,10 @@ Open your browser → **http://localhost:4317** — that's it.
 | ⚡ | **Real-time** | Sessions appear and disappear as you open and close Claude Code |
 | 🔍 | **Session status** | See who's working, thinking, waiting for permission, talking, or idle — monitors show the current activity (code editor, terminal, reading, thinking) |
 | 🏢 | **Departments** | Sessions are grouped by working directory into up to four department zones with labelled floors |
-| 🤖 | **Sub-agents** | Child agents appear as smaller desks next to their parent |
+| 🛬 | **Arrivals** | A new session comes onto the island in one of six ways: up a cloud stair or off a cloud boat at the **boat dock** on the west shore, or by parachute, balloon, teleport beam or a big bird onto open lawn. ⚙ Settings → **Arriving** picks one, or **Random** (the default: by the weather and the hour, never the same way twice in a row; no parachute, balloon or bird in rain, wind or at night). Reduced motion skips the scene; at most twelve play at once. A way in that cannot lead to the person's desk falls back to the dock, and a dock nobody can leave to the building's door |
+| 🚪 | **Leaving** | Someone whose session ends walks to the door nearest to where they stand (not a door between two rooms of one building) and leaves from that door; with no door they can reach, from the boat dock |
+| 🧍 | **Standing groups** | Someone with no desk stands and works in a group of four, two or one, holding an open laptop whose screen shows their status (blinking on an error): a sub-agent joins its parent's group, then people of the same project stand together |
+| 🤖 | **Sub-agents** | A child agent sits at the free desk nearest its parent's in the same zone, or stands beside its parent when there is none |
 | 💤 | **Vacant desks** | Unclaimed desks look greyed out; empty departments show an EMPTY label |
 
 ### Pantry & Outdoors
@@ -187,8 +190,33 @@ a new size starts bare (no lake or mountain either), and it can be undone until 
 than the screen: drag the view to any shore, use the arrow keys or WASD, and the view slides by itself while you drag
 a piece near its edge.
 
-**Touch screens**: tap to place or pick, drag to move a piece or draw floors and walls, two fingers to pan and zoom;
-the panel's **Select many** and **Duplicate** stand in for Shift and Ctrl+D.
+**Touch screens**: tap to place or pick, drag to move a piece or draw floors and walls, two fingers to pan and zoom
+(on an iPad the page itself no longer zooms); the panel's **Select many** and **Duplicate** stand in for Shift and
+Ctrl+D, and its buttons are finger-sized on any touch screen.
+
+**Keyboard**: while a piece is being placed, or pieces are selected, the **arrow keys** move it a cell along the
+island's grid and **Enter** places it (or puts the moved selection down, one step you can undo); **Esc** backs out.
+With nothing placed or selected the arrows move a cell cursor, and **WASD** always moves the view.
+
+**Flip**: **R** turns a piece the other way. Desks, bookshelves, rugs, desk lamps, kitchen pieces, benches and the
+fishing chair flip as a mirror image (the people at them too); a waterfall flipped pours east, a fishing chair turns to
+face the water the other way. Trees, bushes, rocks and garden lamps keep their one look; what hangs on a wall turns to
+the other wall as before.
+
+**Restore previous**: the **🏝 Island** page's **Restore previous** puts back the island as it was before the last
+**Done** (it asks first, can be undone, and is real only once you press **Done**); with no earlier version it is off.
+
+**The boat dock** is a cell of the west shore kept clear for arrivals: no piece, floor, path or wall goes there (a
+saved island with a piece on it still loads, and the piece is named so you can move it). Build mode shows it as a
+dashed cell labelled **Dock** on the Places tab and while a piece is near it.
+
+**Christmas pieces**: during the event the **Event** tab also holds the **reindeer** (up to three, each grazing round
+its spot) and the big tree, which takes its four cells for placing but blocks nobody's way. Out of season they stay
+hidden where you put them, keeping their cells. The default island's igloo shows only in winter until you move or
+change it; then it stays all year.
+
+**Zones** can be given a project with no session open: the Zone panel lists the open projects first, then the recent
+ones from your session history, and a box to type a name.
 
 To erase, pick the first swatch of a tool's Style row (**Grass ✕**, for walls **Erase ✕**), or hold **Alt** while
 dragging. **H** (or Space + drag, or the middle button) pans the view; **?** lists the

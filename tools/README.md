@@ -1097,3 +1097,93 @@ the picture). Every later GĐ5 gate compares against the D0 column.
 bit; golden-gd4b-final-bare-s / -bare-l (`--eval @tools/fixtures/bare-s-eval.js` / `bare-l-eval.js`), -town-l,
 -terrain-s, -terrain-l with `--tolerance 2/255,0.1` 12/12 each. None recorded again. The op-log of the default
 (tests/scene-oplog.test.mjs) and tests/fixtures/scene-default.json unchanged.
+
+### The perf gate at the end of phase 5 (GĐ5 Task 15, 2026-12-01)
+
+Measured as in the phase 4b gate: one headless Chrome with its GPU, three servers on their own ports with a throwaway
+HOME (`CLAUDE_DIR` inside it, `TERRARIUM_HUB=http://127.0.0.1:9`, `TERRARIUM_CLAUDE` pointing at nothing), all stopped
+by PID: the start of phase 4b (94558c6, `git archive`), the start of phase 5 (1644ae1, D0's head) and HEAD (1712363
+plus this task's commits). Three rounds, each scene on the three in turn; each side runs its own commit's eval where it
+has one (an older schema refuses the newer documents: the hung pieces' `u`, the EXIT door's), HEAD's otherwise. Each
+cell the median of three, ms p50 / p95 and page canvas calls p50. 1-minute load 3.6–6.8 most of the run (another
+Chrome, not ours, used about one core throughout), one spike to 54 in round 2 (terrain and bare scenes; two runs of
+terrain('l') zoom 1 at Dec 21:00 failed in it and are left out: n = 2 there). The phase 4b start has no terrain: its
+terrain and bare columns draw what that code makes of the documents and are not comparable.
+
+| Scene | Moment | GĐ4b start | GĐ5 start | HEAD | HEAD vs GĐ5 start |
+|---|---|---|---|---|---|
+| default | 20 Jul 12:00 | 3.4 / 3.7, 15,252 | 3.4 / 3.7, 15,281 | 3.3 / 3.7, 15,250 | -3 %, calls -0.2 % |
+| default | 20 Dec 12:00 | 3.7 / 4.0, 16,309 | 3.6 / 4.0, 16,307 | 3.6 / 4.0, 16,341 | +0 %, calls +0.2 % |
+| default | 20 Dec 21:00 | 3.8 / 4.3, 16,675 | 3.8 / 4.2, 16,647 | 3.7 / 4.2, 16,679 | -3 %, calls +0.2 % |
+| heavy | 20 Jul 12:00 | 7.3 / 8.0, 27,258 | 7.3 / 8.0, 27,229 | 7.0 / 7.6, 27,483 | -4 %, calls +0.9 % |
+| heavy | 20 Dec 21:00 | 7.7 / 8.5, 28,932 | 7.7 / 8.4, 28,941 | 7.4 / 8.2, 29,153 | -4 %, calls +0.7 % |
+| town | 20 Jul 12:00 | 5.8 / 6.5, 22,354 | 5.8 / 6.5, 22,358 | 5.7 / 6.4, 22,358 | -2 %, calls +0.0 % |
+| town | 20 Dec 21:00 | 6.6 / 7.4, 25,280 | 6.5 / 7.1, 25,489 | 6.4 / 7.1, 25,445 | -2 %, calls -0.2 % |
+| town-s | 20 Jul 12:00 | 3.4 / 3.8, 9,971 | 3.4 / 3.8, 9,931 | 3.3 / 3.6, 9,989 | -3 %, calls +0.6 % |
+| town-s | 20 Dec 21:00 | 3.7 / 4.1, 11,122 | 3.7 / 4.1, 11,148 | 3.6 / 4.0, 11,131 | -3 %, calls -0.2 % |
+| town-l | 20 Jul 12:00 | 4.4 / 6.8, 10,236 | 4.3 / 5.3, 10,481 | 4.5 / 5.5, 10,624 | +5 %, calls +1.4 % |
+| town-l | 20 Dec 21:00 | 5.4 / 7.1, 13,688 | 5.8 / 7.0, 14,293 | 5.9 / 7.1, 14,365 | +2 %, calls +0.5 % |
+| town-l-fit | 20 Jul 12:00 | 3.9 / 6.3, 10,246 | 3.9 / 5.0, 10,550 | 3.9 / 5.0, 10,641 | +0 %, calls +0.9 % |
+| town-l-fit | 20 Dec 21:00 | 5.0 / 6.8, 13,706 | 5.2 / 6.5, 14,367 | 5.1 / 6.2, 14,466 | -2 %, calls +0.7 % |
+| terrain-l | 20 Jul 12:00 | 10.9 / 13.2, 10,587 | 3.4 / 3.8, 8,642 | 3.3 / 3.9, 8,794 | -3 %, calls +1.8 % |
+| terrain-l | 20 Dec 21:00 | 11.5 / 13.7, 12,029 | 3.7 / 4.4, 9,873 | 3.7 / 4.3, 9,994 | +0 %, calls +1.2 % |
+| terrain-l-fit | 20 Jul 12:00 | 7.8 / 11.8, 10,588 | 3.2 / 3.8, 8,707 | 3.2 / 3.8, 8,728 | +0 %, calls +0.2 % |
+| terrain-l-fit | 20 Dec 21:00 | 8.6 / 13.7, 12,073 | 3.5 / 4.2, 9,869 | 3.5 / 4.2, 9,980 | +0 %, calls +1.1 % |
+| terrain-s | 20 Jul 12:00 | 4.5 / 6.8, 9,689 | 3.1 / 3.5, 9,009 | 3.0 / 3.3, 9,015 | -3 %, calls +0.1 % |
+| terrain-s | 20 Dec 21:00 | 4.9 / 7.3, 10,838 | 3.3 / 4.3, 10,005 | 3.3 / 4.2, 10,035 | +0 %, calls +0.3 % |
+| bare-s | 20 Jul 12:00 | 0.7 / 3.0, 1,050 | 0.8 / 3.1, 786 | 1.5 / 2.9, 948 | +88 %, calls +20.6 % |
+| bare-s | 20 Dec 21:00 | 1.5 / 3.4, 1,383 | 1.6 / 3.2, 1,310 | 1.7 / 3.1, 1,414 | +6 %, calls +7.9 % |
+| bare-l | 20 Jul 12:00 | 1.4 / 3.0, 999 | 1.6 / 3.0, 737 | 1.5 / 2.9, 889 | -6 %, calls +20.6 % |
+| bare-l | 20 Dec 21:00 | 1.7 / 3.4, 1,362 | 1.6 / 3.4, 1,265 | 1.6 / 3.3, 1,380 | +0 %, calls +9.1 % |
+| crowd | 20 Jul 12:00 | — | — | 2.1 / 3.1, 2,105 |  |
+| crowd | 20 Dec 21:00 | — | — | 2.1 / 3.3, 2,710 |  |
+| arrive | 20 Jul 12:00 | — | — | 5.8 / 6.4, 22,587 |  |
+| arrive | 20 Dec 21:00 | — | — | 6.5 / 7.2, 25,700 |  |
+
+**The gates.** The default (16 agents, three moments): p50 −3 % to 0 %, calls −0.2 % to +0.2 % (the walkers' spread):
+passed. heavy(), town(), town('s'), town('l') (home zoom and zoom 1), terrain('l') (both), terrain('s'): every p50
+within −4 % .. +5 % of the phase 5 start: passed. `crowd-eval` (32 agents, 3 sub-agents, 28 standing, 4 desks on
+blank('m')): p50 2.1 ms, p95 3.1 / 3.3 ms, 2,105 / 2,710 calls (gate 9 ms, 12 ms, 45,000): passed. `arrive-eval`
+(twelve arrival scenes, two of each way, kept playing on town('m')): p95 6.4 / 7.2 ms (gate 12); its calls over town()'s
+at HEAD +229 (Jul) / +255 (Dec 21:00), under 12 × 160 = 1,920: passed. The bare islands (not gated): their p50 sits
+near 0.7 or near 1.6 ms run by run on every side alike (round 1 all 0.7, rounds 2–3 mostly 1.6), so bare-s at Jul
+12:00 reads +88 % by median of three while each round's three sides match; their calls are +8–21 % over the phase 5
+start: the 16 people with no desk stand in groups with lit laptops and arrive by scenes now (Q1, Q5).
+
+**M5 again (D17)**, a wheel zoom then still: four ticks in or out (home ↔ one step), six zooms, and fourteen to the
+top and back twice; the worst frame from the first tick to 1.5 s after the last. On HEAD before this task, town('l')
+zooming back out took 100–108 ms (Jul) and 94–108 (Dec), back from the top 125 / 135–139; the phase 5 start the
+same (102 / 145) under today's load. A profile of the frame that catches the zoom up showed the island's props bake
+(renderProps) at 67 ms, 56 of it one `getImageData`: outlinePx reading the pavilion's pixel layer back from a GPU
+canvas waits for all the page's drawing. The pixel layers are now CPU canvases (`willReadFrequently`, the same
+pixels): town('l') worst 51 ms (Jul) / 71 (Dec), from the top 53 / 58; terrain('l') 31 / 46, from the top 33 / 34.
+Under 100 ms, so the images are not spread over frames (a K_PER_FRAME limit on DrawSprite's k redraws was tried and
+measured: no gain once the readback was gone, so it was not kept). The island's bake in those frames: 9–23 ms.
+The cathedral's glow (tests/draw-cull.test.mjs (f), 425 documents): 30 px past its box against PAD 32, as at GĐ4b,
+not past PAD − 2: the box stays.
+
+**In node** (`tools/test.sh perf`, one file at a time, after the full suite; 244/244): `BuildExits.make` on
+terrain('l') ≤ 2 ms, `BuildWallShade.of` on the large terrain ≤ 1 ms, `bfs` on the default, heavy(), the raised L,
+town('l') and terrain('l') ≤ 1.5 ms: passed. `build(terrain('l'))` cold 51.4 ms (gate 110), with prev 9.0 ms (20);
+`check` terrain s / l 0.58 / 0.88 ms (2). `BuildStand.groups` (no test of its own times it; a median of nine batches
+of twenty here): 0.04 ms on terrain('l')'s 106 places (gate 1). The allocation traps of Tasks 3, 5, 7, 12 and 14 (the
+twelve arrival scenes, exitFor, 32 standing, the mixed dog pack by day and asleep, the bears fading, the flipped
+pieces on town('l'), frame-alloc (a)) all 0. In `tools/test.sh all` (everything at once, under load) 12 timing tests
+missed and passed alone in the perf run, and one store test (two backups in one millisecond) failed once and passed
+3/3 alone.
+
+**Golden.** `tools/golden-check.sh`, no tolerance, on HEAD with this task's commits: the medium island and the five
+other bases against the references approved last (`~/.cache/ai-terrarium-golden/gd5-r10`, 1712363: base-m, bare-s,
+bare-l, terrain-s, terrain-l, town-l) 12/12 each, bit for bit (so the pixel layers' move to the CPU changed no pixel).
+**The references the next phase starts from** are at `~/.cache/ai-terrarium-golden/gd5-final/` (outside the repo,
+which golden refuses), recorded on that code and checked again at once, 12/12 each:
+
+```bash
+G=~/.cache/ai-terrarium-golden/gd5-final
+tools/golden-check.sh "$G" base-m bare-s=bare-s bare-l=bare-l town-l=town-l terrain-s=terrain-s terrain-l=terrain-l \
+  crowd=crowd
+# recorded with: node tools/golden.mjs --record "$G/<name>" [--eval @tools/fixtures/<fixture>-eval.js]
+```
+
+`crowd` is new: crowd-eval.js's document (blank('m') and its four desks) with the scenes' own 0 and 16 agents (golden
+takes only the document); at 16 the twelve with no desk stand in groups by the boat dock.

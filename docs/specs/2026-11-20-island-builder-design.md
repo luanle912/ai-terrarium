@@ -399,6 +399,13 @@ rồi 500 lộ trình có hạt giống so nguyên vẹn. Không đổi sang hea
   gấu, thú nhận vùng mới.
 - **Session tới và đi trong lúc đang xây.** Snapshot vẫn về; thay đổi được xếp hàng và áp sau Xong hoặc Huỷ.
 
+> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q1–Q7, Q19): sáu kiểu xuất hiện (`walk`, `boat` ở bến; `parachute`, `balloon`, `beam`,
+> `bird` ở ô cỏ trống), Settings `random` hoặc một kiểu, tối đa 12 cảnh, `calm` thì không cảnh (Q1, Q3); bến thuyền là ô
+> bờ cố định theo cỡ, thay `LANDING`, luật `fit.dock` (Q2); rời đảo bằng cửa gần nhất từ chỗ đang đứng (`BuildExits`),
+> không cửa thì bến (Q4); người không bàn đứng theo nhóm 4 / 2 / 1 (`BuildStand.groups`), cầm laptop màu trạng thái
+> (Q5); agent con ngồi bàn trống gần cha nhất trong cùng khu, không có thì đứng cạnh cha (Q6); hub không đổi (Q7);
+> `start` loang theo bước đi được (Q19).
+
 ## 7. Editor
 
 ### 7.1 Trạng thái (`web/edit-state.js`, reducer thuần)
@@ -594,6 +601,12 @@ của mọi giai đoạn từ GĐ2.
 > `1 / 2 / 2`, đình và ghế câu bằng trần hồ, mỗi hồ một đình (Q3). Tài liệu `s`/`l` của GĐ4a không nâng cấp: món ở
 > nguyên chỗ, nay là món thường; món nằm trên bóng núi mới phải dời (`fit.shadow` nêu tên từng món) (Q12).
 
+> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q8–Q11, Q16, Q17): chó có chuồng và không chuồng là **một bầy** trong một `DogLogic.step`
+> (Q8); đổi số gấu hay dời lều thì gấu mờ đi và hiện dần, không nhảy (Q9); mỗi hồ một pha cho vịt, cá, bèo (Q10); vùng
+> che của tường lấy từ vỏ nhà (`BuildWallShade.of`), thay `wallReach`, `backX1` (Q11); thác lật đổ qua mặt `+x`, ghế
+> câu lật quay ra `+y`, hồ chỉ giáp biển ở `+x` là dang dở có cách sửa (Q16); lều tuyết mặc định chỉ hiện mùa đông tới
+> lần sửa đầu (`wn: 1`, Q17).
+
 ## 12. Những điểm lệch so với yêu cầu, cần PO biết
 
 Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào thì sửa dòng đó.
@@ -623,6 +636,11 @@ Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào th
     Q3.
 16. **Toà người dùng lát mặc định phẳng;** tường, cửa, đồ treo đứng đúng cao độ toà của chúng (lỗi lơ lửng 8 px của
     Task 7 đã sửa ở Task 14b).
+
+> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q12–Q15, Q18): dòng 12 giữ nguyên (hub vẽ như cũ, Q7); khôi phục bản trước là một lệnh
+> undo được, chỉ thật khi Xong (Q12); bàn phím: mũi tên dời bóng hay lựa chọn một ô, Enter đặt, WASD luôn kéo camera
+> (Q13); chạm: đích ≥ 36 px theo `(any-pointer: coarse)`, iPad không phóng cả trang (Q14); lật gương cho món không vẽ
+> chữ (Q15); nợ cấp phát mỗi khung trả hết mà không đổi một lệnh vẽ (Q18).
 
 ## 13. Rủi ro lớn nhất
 
