@@ -299,10 +299,9 @@ export const field = (label, val, key) =>
     h('span', { style: MUTED }, label),
     h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, val),
   );
-// "Của tôi" refreshes every 30 s ±20 % while the tab is visible: the hub's general limit is 120 a minute per
-// user (per IP when signed out), shared with everything else the page asks.
+// "Của tôi" refreshes every 30 s while the tab is visible: the hub's general limit is 120 a minute per user (per IP
+// when signed out), shared with everything else the page asks.
 export const ME_EVERY_MS = 30000,
-  ME_JITTER = 0.2,
   REMOVE_WAIT_MS = 5000,
   PROBE_MS = 8000,
   RETRY_CAP_S = 60,

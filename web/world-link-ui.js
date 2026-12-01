@@ -171,7 +171,6 @@ Object.assign(ClaudeOffice.prototype, {
     w.dead = true;
     w.es && w.es.close();
     w.es = null;
-    clearTimeout(w.meTimer);
     clearInterval(w.watch);
     clearTimeout(w.probeTimer);
     clearTimeout(w.linkTimer);
@@ -253,7 +252,6 @@ Object.assign(ClaudeOffice.prototype, {
     w.scenes.clear();
     w.rows = new Map();
     w.islands = [];
-    w.hover = null;
     if (w.confirm) clearTimeout(w.confirm.timer);
     w.confirm = null;
     this.setState({ sel: null, selIsland: null });

@@ -221,7 +221,6 @@ Object.assign(ClaudeOffice.prototype, {
       el = this.worldScroller;
     if (!el || w.dead || w.trans) return; // no hover while the clouds run
     const hand = e.type !== 'pointerleave' && w.view === 'one' && !!this.oneHit(...this.worldPt(e));
-    w.hover = null;
     const cur = hand ? 'pointer' : 'default';
     if (el.style.cursor !== cur) el.style.cursor = cur;
   },

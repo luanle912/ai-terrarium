@@ -31,7 +31,6 @@ Object.assign(ClaudeOffice.prototype, {
       conn: 'connecting',
       view,
       focus: null,
-      hover: null,
       sw: 0,
       sh: 0,
       dead: false,
@@ -456,7 +455,6 @@ Object.assign(ClaudeOffice.prototype, {
     if (!t) return;
     w.trans = t;
     w.transReduced = reduced;
-    w.hover = null;
     const el = this.worldScroller;
     if (el && el.style.cursor !== 'default') el.style.cursor = 'default';
   },
@@ -470,7 +468,6 @@ Object.assign(ClaudeOffice.prototype, {
     w.view = view;
     w.focus = focus;
     this.setWatch(view === 'one' ? focus : null);
-    w.hover = null;
     w.shown = null;
     w.oneR = null;
     w.sheetOpen = null;
