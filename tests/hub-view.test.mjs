@@ -48,7 +48,7 @@ test('the view token reads /api/v1/view/* and is refused everywhere else', async
     assert.equal(s.status, 200);
     const lay = await get(h, '/api/v1/view/layout', bearer(dev.viewToken));
     assert.equal(lay.status, 200);
-    assert.match(lay.headers.get('cache-control'), /no-store/);
+    assert.equal(lay.headers.get('cache-control'), 'private, no-cache'); // as an island's layout (GĐ6b)
     assert.deepEqual(await lay.json(), { rev: 0, layout: null });
     for (const [m, p] of [['GET', '/api/v1/stream'], ['GET', '/api/v1/me'], ['POST', '/api/v1/agents'], ['GET', '/api/config'],
       ['POST', '/api/v1/watch'], ['GET', '/api/v1/me/devices']]) {

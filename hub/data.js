@@ -13,7 +13,7 @@
 //                                     that queued it rolls back. All run; the first throw is rethrown afterwards.
 //   islands:  createIsland({id, userId, name, nameKey, color, now}) -> island (throws code 'name_taken' |
 //             'id_taken' | 'has_island'), getIsland(id), getIslandByUser(userId), nameInUse(nameKey) -> bool,
-//             listIslands(), countIslands(),
+//             listIslands() (each row with its layout's rev, 0 when none), countIslands(),
 //             renameIsland({id, name, nameKey, day, maxPerDay}) -> 'ok' | 'taken' | 'limit' | 'missing',
 //             setIslandColor(id, c),
 //             setHidden(id, at | null, reason), setPrivate(id, at | null), markPaired(id), touchIslands([{id, at}]),
@@ -536,7 +536,9 @@ function openData(dbPath) {
     getIsland: (id) => get('SELECT * FROM islands WHERE id=?', id),
     getIslandByUser: (userId) => get('SELECT * FROM islands WHERE user_id=?', userId),
     nameInUse: (key) => !!get('SELECT 1 AS x FROM islands WHERE name_key=?', key),
-    listIslands: () => all('SELECT * FROM islands ORDER BY created_at, id'),
+    // every island with its layout's rev (0 without a saved layout), for live.load at start
+    listIslands: () => all(`SELECT i.*, COALESCE(l.rev, 0) AS rev FROM islands i
+      LEFT JOIN layouts l ON l.island_id = i.id ORDER BY i.created_at, i.id`),
     countIslands: () => get('SELECT COUNT(*) AS n FROM islands').n,
     // day: the UTC day number of now. The caller checks format, banned words and name_holds first, and holds the
     // old name afterwards. A refused rename ('taken' | 'limit') changes nothing and does not count.

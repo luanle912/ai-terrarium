@@ -8,7 +8,8 @@
 //   ctx = {config, db, deps: {fetch, now, log, random}, stats, limiters, helpers, jwks, names: {names, banned},
 //          members, live, streams, tokens, touch, ensure(user), banUser(userId, reason, opts),
 //          unbanUser(googleSub, opts) -> bool, googleCheck, closers,
-//          notices (notices.js), notify(userId, kind, data) = notices.add, reaper (reaper.js)}
+//          notices (notices.js), notify(userId, kind, data) = notices.add, reaper (reaper.js),
+//          layoutsReady (Promise of the layout store, layouts.js), layouts (that store, once loaded)}
 // Wiring: live.onChange -> streams.onLive; members' hooks: onIslandGone -> live.removeIsland + reaper.grantSoon (a
 // freed place goes to the oldest waiter in the same tick), onUserGone ->
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
@@ -28,7 +29,8 @@
 // deps (tests): now, log, random, fetch, setInterval/clearInterval and setTimeout/clearTimeout (the hub's own timers),
 // streamTimers {setInterval, clearInterval} (streams.js's), backupTimers {setTimeout, clearTimeout}
 // (backup-trigger.js's), streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
-// touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules.
+// touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules,
+// layoutDeps ({migrate, clean, schema}), layoutCheck (doc -> Promise<Issue[]>).
 
 const http = require('node:http');
 const path = require('node:path');
@@ -38,6 +40,7 @@ const { createRouter, clientIp, readBody, send, sendJson, sendApiError, parseCoo
   require('./http.js');
 const { createLimiter } = require('./limits.js');
 const { createLive } = require('./live.js');
+const { createLayouts, loadLayoutDeps } = require('./layouts.js');
 const { createStreams } = require('./streams.js');
 const { createMembers } = require('./members.js');
 const { loadPool } = require('./names.js');
@@ -245,8 +248,8 @@ function viewerRoutes(ctx) {
 
 const ROUTE_MODULES = [
   require('./auth.js').routes, require('./pairing.js').routes, require('./ingest.js').routes, viewerRoutes,
-  require('./me.js').routes, require('./health.js').routes, require('./reports.js').routes,
-  require('./admin.js').routes, require('./view.js').routes,
+  require('./layouts.js').routes, require('./me.js').routes, require('./health.js').routes,
+  require('./reports.js').routes, require('./admin.js').routes, require('./view.js').routes,
 ];
 
 function createHub(config, deps = {}) {
@@ -276,7 +279,9 @@ function createHub(config, deps = {}) {
   ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy), HttpError };
 
   const live = createLive({ now: d.now, onChange: (e) => { if (ctx.streams) ctx.streams.onLive(e); } });
-  live.load(db.listIslands().map((i) => ({ id: i.id, name: i.name, hidden: i.hidden_at != null, private: i.private_at != null, rev: 0 })));
+  live.load(db.listIslands().map((i) => ({
+    id: i.id, name: i.name, hidden: i.hidden_at != null, private: i.private_at != null, rev: i.rev,
+  })));
   const unref = (t) => { if (t && typeof t.unref === 'function') t.unref(); return t; };
   const st = deps.streamTimers || {};
   const streams = createStreams({
@@ -319,6 +324,11 @@ function createHub(config, deps = {}) {
     ids.forEach((id) => ctx.tokens.forgetDevice(id));
     ctx.backupSoon();
   };
+  // The layout store (layouts.js): its web/ modules are ES modules, loaded once with import(); the layout routes
+  // await ctx.layoutsReady. deps.layoutDeps / deps.layoutCheck (tests) replace the modules / the checker.
+  ctx.layoutsReady = Promise.resolve(deps.layoutDeps || loadLayoutDeps())
+    .then((ld) => (ctx.layouts = createLayouts(ctx, { ...ld, check: deps.layoutCheck })));
+  ctx.layoutsReady.catch(() => d.log('layouts failed to load'));
   ctx.members = createMembers(ctx);
   // Owner notices (device_added, …): stored, then pushed on the user's open streams.
   ctx.notices = createNotices(ctx);
@@ -474,6 +484,8 @@ function createHub(config, deps = {}) {
       server.close(() => resolve());
       server.closeAllConnections();
     });
+    // refuses the checks still waiting and closes the shared checker (its worker) before the database
+    await ctx.layoutsReady.then((l) => l.close(), () => {});
     try { ctx.touch.flush(true); } catch { d.log('touch flush failed'); }
     db.close();
   }

@@ -5,13 +5,15 @@
 //     stream (head: false): an SSE stream of the device's island only: `island` frames and `ping` (streams.js,
 //       view-only: no hello, no world). The owner of a hidden island still gets its real frame. At most 2 per device
 //       and a hub-wide total; a refused one is 429 stream_cap + Retry-After: 30, like the browser stream.
-//     layout: {rev: 0, layout: null} in step 6a (the real layout comes in 6b).
+//     layout: the token's own island's {rev, layout} (layouts.js read), with the same ETag and Cache-Control as
+//       GET /api/v1/islands/:id/layout (layouts.js sendLayout); no other island.
 //   ctx.viewAlive(who) -> bool   the per-ping rights check of a view-only stream (server.js hands it to streams): the
 //     device still exists and is not revoked, its owner is not banned, the island still exists. A revoke also closes
 //     the stream at once (onDevicesGone -> streams.endDevice); this check is the backstop.
 
-const { sendJson, sendApiError, SECURITY_HEADERS } = require('./http.js');
+const { sendApiError, SECURITY_HEADERS } = require('./http.js');
 const { sha256hex } = require('./auth.js');
+const { sendLayout } = require('./layouts.js');
 
 const BEARER_RE = /^Bearer (trv_\S{1,196})$/;
 const SSE_HEADERS = {
@@ -67,9 +69,10 @@ function routes(ctx) {
     },
     {
       method: 'GET', path: '/api/v1/view/layout',
-      handler(req, res) {
-        if (!deviceOf(req)) return unauth(res);
-        sendJson(res, 200, { rev: 0, layout: null });
+      async handler(req, res) {
+        const d = deviceOf(req);
+        if (!d) return unauth(res);
+        sendLayout(req, res, (await ctx.layoutsReady).read(d.row.island_id));
       },
     },
   ];

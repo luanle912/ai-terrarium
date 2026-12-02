@@ -9,6 +9,8 @@
 //     terrarium_waitlist (waiters without a grant), terrarium_streams{kind="list|island|view"} (streams.kinds()),
 //     terrarium_ingest_total{result}, terrarium_stream_refused_total{reason} (browser streams),
 //     terrarium_view_stream_refused_total{reason} (view-only streams, view.js),
+//     terrarium_layout_queue (layout checks waiting or running), terrarium_layout_saves_total{result="ok|conflict|
+//     invalid|limited|overloaded|error"} (PUT /api/v1/me/layout, layouts.js),
 //     terrarium_http_responses_total{class="2xx|3xx|4xx|5xx|429"} (429 is its own class, not also in 4xx; 1xx is not
 //     counted), terrarium_event_loop_lag_ms{q="p50|p99"}, terrarium_rss_bytes, terrarium_open_fds,
 //     terrarium_backup_age_seconds.
@@ -105,6 +107,10 @@ function routes(ctx) {
       metric('terrarium_stream_refused_total', 'counter', 'Viewer streams refused by a cap.', labelled('reason', st.streamRefused));
       metric('terrarium_view_stream_refused_total', 'counter', 'View-only streams refused by a cap.',
         labelled('reason', st.viewRefused || {}));
+      const lq = ctx.layouts ? ctx.layouts.stats() : { queue: 0, checking: 0 };
+      metric('terrarium_layout_queue', 'gauge', 'Layout checks waiting or running.', one(lq.queue + lq.checking));
+      metric('terrarium_layout_saves_total', 'counter', 'Layout saves (Done) by result.',
+        labelled('result', st.layoutSaves || {}));
       metric('terrarium_http_responses_total', 'counter', 'HTTP responses by status class (429 apart from 4xx).',
         CLASSES.map((c) => [`{class="${c}"}`, st.http[c]]));
       metric('terrarium_event_loop_lag_ms', 'gauge', 'Event-loop delay over the last 10 s window.',

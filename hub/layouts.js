@@ -40,10 +40,29 @@
 //     await close()   refuses the checks still waiting (500) and closes the checker it made
 // Checks run one at a time, in order: a stuck document times out alone (the checker's 5 s) and fails only its save.
 // The lock's freshness is the hub's clock (deps.now) against the draft's `at`: now - at < LOCK_MS.
+//
+//   routes(ctx) -> the layout routes (spec C4). ctx.layoutsReady: the Promise of this store (server.js makes it once
+//   loadLayoutDeps has loaded); every handler awaits it. Browser routes: `Authorization` -> 401, then the session
+//   (401); writes: Origin + CSRF (403) before the body is read. The island written is always the session's own (no
+//   route takes an island id to write); none (waitlisted) -> 404 no_island.
+//     GET    /api/v1/islands/:id/layout      read(id) through sendLayout. Unknown -> 404; hidden -> 404 except to its
+//                                            owner and an admin (helpers.isOwner)
+//     GET    /api/v1/me/layout               mine(); GET /api/v1/me/layout/prev: prev() (null: none)
+//     PUT    /api/v1/me/layout               {baseRev, tab, layout | null} -> save()      ownLimit (save's own limits)
+//     PUT    /api/v1/me/layout/draft         {baseRev, tab, layout, take?} -> saveDraft()  ownLimit (the draft bucket)
+//     POST   /api/v1/me/layout/draft/touch   {tab} -> touch()            under the general limit (120 a minute)
+//     DELETE /api/v1/me/layout/draft         {tab} or ?tab= -> drop()
+//   The writes answer the store's {status, body, headers?} as they are (the local server's shapes, not the hub's
+//   {error}); a body that is not a JSON object is 400 {ok: false}; one over LAYOUT_BODY is 413 before it is parsed.
+//   ctx.stats.layoutSaves {result: count}: every PUT /api/v1/me/layout by SAVE_RESULT of its status (/metrics).
+//   sendLayout(req, res, {rev, layout})  ETag "<rev>", Cache-Control: private, no-cache (never no-store or
+//                     immutable: the browser asks again each time, so nothing is read from its cache after a sign-out,
+//                     a hide or a removal); If-None-Match that matches -> 304, no body. view.js uses it too.
 
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { createLimiter } = require('./limits.js');
+const { send, sendJson, sendApiError } = require('./http.js');
 const { bannedIn } = require('./names.js');
 
 const LOCK_MS = 60_000;
@@ -55,6 +74,9 @@ const TAB_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HOUR = 3_600_000;
 const SWEEP_AT = 4096; // the hourly map is swept whole when it grows past this many accounts
 const BLOCK_MS = 60_000; // an account whose check failed in the worker (timeout, crash) waits this long
+const LAYOUT_BODY = 262144 + 1024; // spec C1: LayoutSchema.MAX_BYTES and room for {baseRev, tab, take}
+const SAVE_RESULT = { 200: 'ok', 400: 'invalid', 409: 'conflict', 422: 'invalid', 429: 'limited', 503: 'overloaded' };
+const SAVE_RESULTS = ['ok', 'conflict', 'invalid', 'limited', 'overloaded', 'error'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const goodTab = (t) => typeof t === 'string' && TAB_RE.test(t);
@@ -328,6 +350,101 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
   };
 }
 
+// ---- routes ----
+
+// An If-None-Match header that names this ETag (weak or strong) or is `*`.
+function etagMatches(header, etag) {
+  if (!header) return false;
+  return String(header).split(',').some((t) => {
+    const v = t.trim();
+    return v === '*' || v.replace(/^W\//, '') === etag;
+  });
+}
+
+function sendLayout(req, res, { rev, layout }) {
+  const headers = { ETag: `"${rev}"`, 'Cache-Control': 'private, no-cache' };
+  if (etagMatches(req.headers['if-none-match'], headers.ETag)) return send(res, 304, null, headers);
+  sendJson(res, 200, { rev, layout }, headers);
+}
+
+function routes(ctx) {
+  const { db, helpers } = ctx;
+  const saves = (ctx.stats.layoutSaves = Object.fromEntries(SAVE_RESULTS.map((k) => [k, 0])));
+  const store = () => ctx.layoutsReady;
+  const fail = (res, status, code, message) => sendApiError(res, status, code, message);
+  const reply = (res, r) => sendJson(res, r.status, r.body, r.headers || {});
+  // Browser routes only: a bearer token is refused outright, cookie or not.
+  const session = (req) => (req.headers.authorization ? null : helpers.requireSession(req));
+  const list = [];
+
+  list.push({
+    method: 'GET', path: /^\/api\/v1\/islands\/([a-z2-7]{16})\/layout$/,
+    async handler(req, res, rc) {
+      const s = session(req);
+      if (!s) return fail(res, 401, 'unauthenticated', 'not signed in');
+      const id = rc.match[1];
+      const island = db.getIsland(id);
+      // a hidden island answers as one that does not exist (spec C4), except to its owner and an admin
+      if (!island || (island.hidden_at != null && island.user_id !== s.user.id && !helpers.isOwner(s.user))) {
+        return fail(res, 404, 'not_found', 'no such island');
+      }
+      sendLayout(req, res, (await store()).read(id));
+    },
+  });
+
+  // The session's own island for the /me routes: {s, island} or null once a refusal is sent.
+  function own(req, res, write) {
+    const s = session(req);
+    const no = !s ? [401, 'unauthenticated', 'not signed in']
+      : write && !helpers.requireCsrf(req, s.session) ? [403, 'forbidden', 'forbidden'] : null;
+    const island = no ? null : db.getIslandByUser(s.user.id);
+    if (no || !island) {
+      fail(res, ...(no || [404, 'no_island', 'no island yet']));
+      return null;
+    }
+    return { s, island };
+  }
+
+  const reads = [['/api/v1/me/layout', (l, id) => l.mine(id)], ['/api/v1/me/layout/prev', (l, id) => l.prev(id)]];
+  for (const [p, read] of reads) {
+    list.push({
+      method: 'GET', path: p,
+      async handler(req, res) {
+        const o = own(req, res, false);
+        if (!o) return;
+        sendJson(res, 200, read(await store(), o.island.id));
+      },
+    });
+  }
+
+  // A write: session, CSRF, own island, then the body (at most LAYOUT_BODY, refused before it is parsed).
+  const write = (method, p, act, { ownLimit = false, count = null } = {}) => ({
+    method, path: p, ownLimit,
+    async handler(req, res, rc) {
+      const o = own(req, res, true);
+      if (!o) return;
+      const raw = await helpers.readBody(req, LAYOUT_BODY);
+      let b;
+      try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { b = null; }
+      const r = isObj(b) ? await act(await store(), o, b, rc) : bad();
+      if (count) count(r);
+      reply(res, r);
+    },
+  });
+  list.push(write('PUT', '/api/v1/me/layout', (l, { s, island }, b) =>
+    l.save(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout }),
+  { ownLimit: true, count: (r) => { saves[SAVE_RESULT[r.status] || 'error']++; } }));
+  list.push(write('PUT', '/api/v1/me/layout/draft', (l, { s, island }, b) =>
+    l.saveDraft(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout, take: b.take === true }),
+  { ownLimit: true }));
+  list.push(write('POST', '/api/v1/me/layout/draft/touch', (l, { island }, b) => l.touch(island.id, b.tab)));
+  // the tab from the body (the local server's way) or from ?tab= (spec C4)
+  list.push(write('DELETE', '/api/v1/me/layout/draft', (l, { island }, b, rc) =>
+    l.drop(island.id, b.tab !== undefined ? b.tab : rc.query.get('tab'))));
+  return list;
+}
+
 module.exports = {
+  routes, sendLayout, LAYOUT_BODY,
   createLayouts, loadLayoutDeps, LOCK_MS, QUEUE_MAX, BLOCK_MS, SAVES_PER_HOUR, DRAFT_BURST, DRAFT_PER_SEC, TAB_RE,
 };
