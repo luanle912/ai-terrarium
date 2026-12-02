@@ -47,6 +47,36 @@ function scan() {
     try { readAppended(f, st, stat.size, l => { try { ingest(st, JSON.parse(l), wasIncremental); } catch {} }); } catch {}
   }
   recent.end();
+  scanCodex(now);
+}
+// Codex agents from rollout files (lib/codex-rollout.js) until Codex has approved our hooks; only when its sessions
+// folder exists, and only files touched within ACTIVE_MS. Events go to the same table as hook events, which win.
+const codexFiles = new Map();
+function scanCodex(now) {
+  const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  if (!fs.existsSync(dir)) { codexFiles.clear(); return; }
+  const { rolloutEvents, ROLLOUT_RE } = require('./lib/codex-rollout.js');
+  const seen = new Set();
+  const tail = (d, depth) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth < 3) tail(f, depth + 1); continue; }
+      if (!ROLLOUT_RE.test(e.name)) continue;
+      let stat; try { stat = fs.statSync(f); } catch { continue; }
+      if (now - stat.mtimeMs > ACTIVE_MS) continue;
+      seen.add(f);
+      let st = codexFiles.get(f);
+      if (!st) { st = { offset: 0, restBuf: null }; codexFiles.set(f, st); }
+      if (stat.size < st.offset) { st.offset = 0; st.restBuf = null; }
+      if (stat.size === st.offset) continue;
+      const MAX_TAIL = 64 * 1024 * 1024;
+      if (st.offset === 0 && stat.size > MAX_TAIL) st.offset = stat.size - MAX_TAIL;
+      try { readAppended(f, st, stat.size, l => { try { for (const ev of rolloutEvents(JSON.parse(l), f)) hookTableRaw.apply(ev); } catch {} }); } catch {}
+    }
+  };
+  tail(dir, 0);
+  for (const f of codexFiles.keys()) if (!seen.has(f)) codexFiles.delete(f);
 }
 
 // Feeds each whole line appended to f between st.offset and size to onLine, reading `chunk` bytes at a time through

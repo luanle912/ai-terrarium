@@ -113,3 +113,9 @@ Common keys: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timesta
 - Tool names (`run_shell_command`, `write_file`, `replace`, `read_file`, `read_many_files`, `search_file_content`,
   `glob`, `web_fetch`, `google_web_search`) come from the docs and are unverified. Re-capture once a working Gemini CLI
   is available.
+
+## Codex rollout files
+
+Line types of `~/.codex/sessions/**/rollout-*.jsonl` (Codex 0.135.0) are listed in
+`tests/fixtures/transcripts/codex/README.md`. They tell tool start, tool end and end of turn apart, so
+`lib/codex-rollout.js` can show Codex agents before hooks are approved.
