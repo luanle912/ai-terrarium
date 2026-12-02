@@ -151,15 +151,18 @@ const motionPhases = {
 const state = { lastRainAt: -Infinity },
   RAINBOW_ARGS = { fx: null, df: 1, lastRainAt: -Infinity, now: 0 };
 // Where things are, in scene px, worked out once per island and scene (PG is the island projection: one function that
-// reads the scene's OX, OY, which a new scene may move, so the scene adopt() last took is part of the key).
-// TODO(Hub phase): one scene per island here (hit.of): islands drawn each with its own Built (SceneLayout.withBuilt)
-// in turn would work this out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
+// reads the scene's OX, OY, which a new scene may move, so the scene adopt() last took is part of the key). Kept by
+// island, then by scene (both WeakMaps): the hub's islands, drawn each with its own Built (SceneLayout.withBuilt) in
+// turn, find theirs again, and a Built no longer referenced takes its own with it.
 const GEO = new WeakMap();
 const VINES = 18;
+// (the scene before the first adopt: a key of its own)
+const NO_SCENE = {};
 // (the check alone in its own function: the layout's closures would otherwise make a context on every call)
 function geometry(island, PG) {
-  const hit = GEO.get(island);
-  if (hit && hit.PG === PG && hit.of === SceneHooks.scene()) return hit;
+  const by = GEO.get(island),
+    hit = by && by.get(SceneHooks.scene() || NO_SCENE);
+  if (hit && hit.PG === PG) return hit;
   return layOut(island, PG);
 }
 function layOut(island, PG) {
@@ -217,7 +220,9 @@ function layOut(island, PG) {
   // birds cross the sky over the back lawn, above the office roof
   const { minX, maxX, minY, maxY } = island.bounds;
   g.sky = { x0: o[0] + (minX - maxY) * TW - 40, x1: o[0] + (maxX - minY) * TW + 40, y: o[1] + (minX + minY) * TH };
-  GEO.set(island, g);
+  let by = GEO.get(island);
+  if (!by) GEO.set(island, (by = new WeakMap()));
+  by.set(of || NO_SCENE, g);
   return g;
 }
 

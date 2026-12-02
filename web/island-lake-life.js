@@ -40,23 +40,29 @@ const DUCKS = 3,
 const WEED_OPEN = 0.32,
   WEED_BANK = 0.12;
 
-// The lake's life laid out once per island and scene (the scene adopt() last took, web/scene-hooks.js).
-// TODO(Hub phase): one scene per island here (d.of): islands drawn each with its own Built (SceneLayout.withBuilt) in
-// turn would lay it out again on every swap; key it by scene too (as memoScene, web/scene-hooks.js).
+// The lake's life laid out once per island and scene (the scene adopt() last took, web/scene-hooks.js): kept by
+// island, then by scene (both WeakMaps), so the hub's islands, drawn each with its own Built (SceneLayout.withBuilt)
+// in turn, find theirs again (the ducks' swim distance with it), and a Built no longer referenced takes its own
+// with it.
 const DATA = new WeakMap();
+// (the scene before the first adopt: a key of its own)
+const NO_SCENE = {};
 const ON = Object.freeze({ ducks: true, fish: true, weed: true, lotus: true });
 // Every lake of the island's list (ISLAND.lakes) laid out on its own, the outs of all of them in one list each (ducks,
 // fish, weed: the first lake's first), so the frame walks one list per kind.
 function setup(island) {
-  let d = DATA.get(island);
-  if (d && d.of === SceneHooks.scene()) return d;
-  d = { of: SceneHooks.scene(), ducks: [], swim: { s: 0, t: null }, fish: [], weed: [] };
+  const of = SceneHooks.scene() || NO_SCENE;
+  let by = DATA.get(island),
+    d = by && by.get(of);
+  if (d) return d;
+  d = { ducks: [], swim: { s: 0, t: null }, fish: [], weed: [] };
   const lakes = IslandScenery.of(island).lakes;
   for (let k = 0; k < lakes.length; k++) layLake(lakes[k], d, k);
   d.duckOut = d.ducks.map(k => k.out);
   d.fishOut = d.fish.map(p => p.out);
   d.weedOut = d.weed.map(w => w.out);
-  DATA.set(island, d);
+  if (!by) DATA.set(island, (by = new WeakMap()));
+  by.set(of, d);
   return d;
 }
 // One lake's ducks, fish and duckweed, pushed onto d's lists; those its options switch off (Lake.o, GĐ4b Q10) left

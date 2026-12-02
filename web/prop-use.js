@@ -38,13 +38,27 @@ const namesOf = s => s && (s.propNames || (s.props && s.props.names) || (s.legac
 const desksOf = s => (s && (s.DESKS || (s.legacy && s.legacy.DESKS) || s.desks)) || [];
 // For a scene drawn before its first step: nothing lit (made again only when the arrays' length changes).
 let DARK = new Float32Array(NAMES.length);
-// TODO(Hub phase): one table, the current scene's, made again on every adopt: islands drawn each with its own Built
-// (SceneLayout.withBuilt) in turn would rebuild it on every swap; keep one per scene then.
+// Each scene's table and DARK, kept by scene (a WeakMap): the hub's islands, drawn each with its own Built
+// (SceneLayout.withBuilt) in turn, find theirs again on every swap, and a Built no longer referenced takes its own
+// with it.
+const KEPT = new WeakMap();
 function follow() {
-  const s = SceneHooks.scene();
+  const s = SceneHooks.scene(),
+    k = s && KEPT.get(s);
+  if (k) {
+    if (k.T !== T) {
+      T = k.T;
+      PropUse.NAMES = T.names;
+      PropUse.ID = T.ID;
+      PropUse.N = T.n;
+    }
+    PropUse.DARK = DARK = k.dark;
+    return;
+  }
   use(namesOf(s));
   const n = size(desksOf(s).length);
   if (DARK.length !== n) PropUse.DARK = DARK = new Float32Array(n);
+  if (s) KEPT.set(s, { T, dark: DARK });
 }
 // Seconds to light up fully, and to go fully dark (a little slower, so it eases off).
 const UP = 0.3,
