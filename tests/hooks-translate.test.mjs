@@ -13,7 +13,7 @@ const fixture = (vendor, name, patch = {}) =>
   ({ ...JSON.parse(fs.readFileSync(path.join(dir, vendor, name + '.json'), 'utf8')), ...patch })
 // payload -> hook line -> HookEvent, the whole chain
 const run = (vendor, name, patch) => translate(pick(vendor, fixture(vendor, name, patch)))
-const shape = (e) => e && { kind: e.kind, wait: e.wait }
+const shape = (e) => e && { kind: e.kind, waitReason: e.waitReason }
 
 test('the event tables list every event of the plan', () => {
   assert.equal(Object.keys(EVENTS.claude).length, 11)
@@ -33,7 +33,7 @@ for (const v of ['claude', 'codex']) {
     assert.equal(run(v, 'SessionEnd').kind, 'end')
   })
   test(`${v} PermissionRequest waits for permission`, () => {
-    assert.deepEqual(shape(run(v, 'PermissionRequest')), { kind: 'wait', wait: 'permission' })
+    assert.deepEqual(shape(run(v, 'PermissionRequest')), { kind: 'wait', waitReason: 'permission' })
   })
 }
 
@@ -46,11 +46,11 @@ test('Claude StopFailure is an error', () => {
 })
 
 test('Claude Notification maps by its type', () => {
-  assert.deepEqual(shape(run('claude', 'Notification')), { kind: 'wait', wait: 'permission' })
+  assert.deepEqual(shape(run('claude', 'Notification')), { kind: 'wait', waitReason: 'permission' })
   const n = (t) => shape(run('claude', 'Notification', { notification_type: t }))
-  assert.deepEqual(n('elicitation_dialog'), { kind: 'wait', wait: 'question' })
-  assert.deepEqual(n('agent_needs_input'), { kind: 'wait', wait: 'question' })
-  assert.deepEqual(n('idle_prompt'), { kind: 'idle', wait: undefined })
+  assert.deepEqual(n('elicitation_dialog'), { kind: 'wait', waitReason: 'question' })
+  assert.deepEqual(n('agent_needs_input'), { kind: 'wait', waitReason: 'question' })
+  assert.deepEqual(n('idle_prompt'), { kind: 'idle', waitReason: undefined })
   assert.equal(n('something_else'), null)
 })
 
@@ -74,8 +74,11 @@ test('an event with aid set and kind tool_start belongs to the sub-agent', () =>
   assert.equal(e.kind, 'tool_start')
   assert.equal(e.aid, 'a1b2')
   assert.equal(e.parent, e.sid)
-  assert.equal(run('claude', 'PreToolUse').aid, undefined)
-  assert.equal(run('claude', 'PreToolUse').parent, undefined)
+  const top = run('claude', 'PreToolUse')
+  assert.equal(top.aid, null)
+  assert.equal(top.parent, null)
+  assert.equal(translate({ v: 1, vendor: 'claude', ev: 'Stop', sid: 's', ts: 1 }).cwd, null)
+  assert.equal('atype' in top, false)
 })
 
 test('unknown ev returns null; unknown tool becomes Other; mcp__x__y becomes mcp__hook', () => {
@@ -87,9 +90,10 @@ test('unknown ev returns null; unknown tool becomes Other; mcp__x__y becomes mcp
 })
 
 test('the raw tool name never appears in the HookEvent', () => {
-  for (const raw of ['Frobnicate', 'mcp__secret_server__do', 'Write', 'exec_command']) {
-    const e = run(raw === 'exec_command' ? 'codex' : 'claude', 'PreToolUse', { tool_name: raw })
-    assert.ok(!JSON.stringify(e).includes(raw === 'Write' ? 'Write' : raw), raw)
+  for (const [vendor, raw] of [['claude', 'Frobnicate'], ['claude', 'mcp__secret_server__do'], ['claude', 'MultiEdit'], ['codex', 'exec_command']]) {
+    const e = run(vendor, 'PreToolUse', { tool_name: raw })
+    assert.ok(TOOL_NAMES.has(e.tool), raw)
+    assert.ok(!JSON.stringify(e).includes(raw), raw)
   }
 })
 
