@@ -169,8 +169,10 @@ export const SCENE_METHODS = [
 ];
 // Every island of one build bakes the same ground for a given resolution, light, snow and season, so one bake per k and
 // build serves them all: keyed k + ':' + the build's rev.all (SceneLayout.revOf), so a build adopted again (the same
-// rev.all) is not baked again.
+// rev.all) is not baked again. At most SCENE_ISLAND_MAX bakes: a new one past that lets the oldest go (Map order), so
+// opening island after island never drops the one shown (GĐ6b Task 7).
 export const SCENE_ISLAND_CACHE = new Map();
+export const SCENE_ISLAND_MAX = 6;
 // Dog sprites depend only on breed, frame and light, so all islands share one cache.
 export const SCENE_DOG_SPRITES = new Map();
 export class IslandScene {
@@ -194,6 +196,7 @@ export class IslandScene {
     this.noUsage = true; // hubs carry no 5H / 7D usage, so the wall bars are left off
     this.dogWorld = { ...DOG_PLACES, agents: [], hour: 12, snow: 0, calm: false, now: 0, rand: Math.random };
     this.dogs = DogLogic.create(this.dogWorld);
+    this.dogsOn = currentScene(); // the scene whose places dogWorld holds (layoutBuilt)
     this.dogSprites = SCENE_DOG_SPRITES;
     this.built = null;
     // an island of the world view: people come in by the door, as before GĐ5 (Q7: web/office-arrive.js arriveStyle)
@@ -249,7 +252,8 @@ export class IslandScene {
   }
   set islandCache(v) {
     const key = this.bakeKey();
-    if (SCENE_ISLAND_CACHE.size >= 6 && !SCENE_ISLAND_CACHE.has(key)) SCENE_ISLAND_CACHE.clear();
+    if (SCENE_ISLAND_CACHE.size >= SCENE_ISLAND_MAX && !SCENE_ISLAND_CACHE.has(key))
+      SCENE_ISLAND_CACHE.delete(SCENE_ISLAND_CACHE.keys().next().value);
     SCENE_ISLAND_CACHE.set(key, v);
   }
   renderK() {
@@ -265,7 +269,8 @@ export class IslandScene {
   // An island with a Built of its own (its owner's layout: host.worldLayouts, web/world-layouts.js, asked before each
   // frame and draw) steps and draws with it (withBuilt); none (the default, or not loaded yet) with the scene the page
   // adopted, which the hub pins to the default (web/world-draw.js hubPin). The viewer's event and season are watched
-  // here by their keys (strings: nothing allocated a frame), and a change has the Builts built again.
+  // here by their keys (strings: nothing allocated a frame), and a change has the Builts built again. The dogs' places
+  // (dogWorld) are the Built's from the moment it changes (dogPlaces), not the scene the island was made on.
   layoutBuilt() {
     const wl = this.host.worldLayouts,
       m = this.host.moment;
@@ -279,6 +284,16 @@ export class IslandScene {
       }
     }
     this.built = wl.builtFor(this.id);
+    const L = this.built ? this.built.legacy : currentScene();
+    if (L !== this.dogsOn) this.dogPlaces(L);
+  }
+  // The dogs' world takes scene L's places (its DOG_PLACES: lawn, walks, kennels, den); dogs not yet stepped (no
+  // scene's places seen: seePlaces, web/office-draw-bears.js) are made again on them, so they start on this island's
+  // own lawn rather than walking over from the default's. Once a Built change, never per frame.
+  dogPlaces(L) {
+    this.dogsOn = L;
+    Object.assign(this.dogWorld, L.DOG_PLACES);
+    if (this.placesOf === undefined) this.dogs = DogLogic.create(this.dogWorld);
   }
   frame(dt) {
     this.layoutBuilt();

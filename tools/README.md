@@ -72,6 +72,8 @@ node tools/golden.mjs --record /tmp/golden-town-l --eval @tools/fixtures/town-l-
 node tools/golden.mjs --check /tmp/golden-town-l --eval @tools/fixtures/town-l-eval.js
 ```
 
+The hub's islands have their own tool, `golden-hub.mjs` (GĐ6b Task 7; see "Hub golden images" at the end).
+
 `--ruled <file.json>` (since phase 2): picture changes ruled acceptable, `{ size: [w, h], rules: [{ scene: '*' |
 name, image: name or [names], rect: [x0, y0, x1, y1], why, maxPx? }] }`, each rect in the scene's own px (`size`,
 LW × LH) and scaled to the image checked. The differing pixels inside a rect are left out of the tolerance count,
@@ -1245,3 +1247,74 @@ to a rollback journal, runs `PRAGMA integrity_check` on it and prints its path, 
 usage or no database (never creates one). `--mark` touches a file after a good copy (`HUB_BACKUP_MARK`, the
 `terrarium_backup_age_seconds` of `/metrics`). Compression, encryption and upload are in `deploy/hub-backup.service`;
 tests: `tests/hub-backup.test.mjs` (no zstd, age or rclone needed).
+
+## Hub golden images and frame time (GĐ6b Task 7)
+
+`tools/golden-hub.mjs` takes the hub's pictures as `golden.mjs` takes the page's: one island on the hub's 'one'
+view, with the layout of a perf-frame eval script (`--eval @tools/fixtures/*-eval.js`, read as `golden.mjs` reads
+it) saved as its owner's on the hub, or none (the default island). It starts its own dev hub (`node hub/server.js`,
+`HUB_DEV_LOGIN=1`, a free port on 127.0.0.1, a temp database, HOME and TMPDIR: never port 4317 or
+`~/.claude-terrarium`) and its own headless Chrome, and stops both by PID. On the hub the owner signs in
+(`/auth/dev`), saves the layout (`PUT /api/v1/me/layout`, session + CSRF), pairs a machine and sends one packet with
+the scene's agents; a viewer signs in and opens `/i/<island>`, which fetches the island's layout and builds it
+(web/world-layouts.js). The page's own office runs (it opens the island, follows the hub) but draws no island until
+the tool does, so the modules' running phases are a fresh page's. Then a fresh IslandScene of that island is stepped
+as tests/scene-oplog.mjs steps a scene (frozen clock, `Math.random` seeded, 300 steps of 50 ms) for each of the 12
+scenes, and gives `scene` (its canvas at k = 2, the island's own frame), `island` (its bake), `props/<x>,<y>` and
+`view` (the hub's world canvas on the 'one' view, the island at the screen's k, at most its frame's kMax). Two runs
+are equal image for image.
+
+```bash
+G=~/.cache/ai-terrarium-golden/gd6b-hub
+node tools/golden-hub.mjs --record $G/hub-default
+node tools/golden-hub.mjs --record $G/hub-heavy --eval @tools/fixtures/heavy-eval.js
+node tools/golden-hub.mjs --record $G/hub-town --eval @tools/fixtures/town-l-eval.js
+node tools/golden-hub.mjs --check $G/hub-heavy --eval @tools/fixtures/heavy-eval.js   # equal / differ, as golden.mjs
+# the hub's default island against the page's (a base golden.mjs recorded: no `hub` in its hashes.json)
+node tools/golden-hub.mjs --check <copy of gd5-final/base-m> --tolerance 2/255,0.1
+```
+
+`hub-heavy` is `heavy()` (the medium island: the fixture has no large one), `hub-town` is `town('l')`, the large
+island, which shows the island's own frame (1232 × 1038, kMax ≈ 3.59; the view at k 1.87 on the 1512 × 982 stage
+where the medium one takes 2.08). About 2 min a run.
+
+Against a base of the page (`--check` on a `golden.mjs` directory) the island's bake and its props are compared:
+the layout alone decides them. The scene canvas is compared and its count printed, never failed: the hub's islands
+draw no usage board (IslandScene.noUsage), their people come from the packet, and the dogs, ducks and critters roll
+their own dice (an IslandScene does not draw `Math.random` in a ClaudeOffice's order). Record into a copy: `--check`
+writes `diff/` into the directory it checks.
+
+**hub-default against gd5-final/base-m** (`--tolerance 2/255,0.1`, the Xây Đảo spec §4.5 tolerance: at most 2/255
+on at most 0.1 % of pixels): 12/12 scenes, every bake and prop sprite (65–73 a scene) bit-identical. The scene
+canvas, 0 agents: 0.46–0.73 % differ, of it the usage board (the wall the page draws it on, 15,563–19,264 px) and,
+outside it, 0.078 % (20 Jul / 20 Oct 12:00, the dogs and ducks), 0 (20 Jul 21:00) and 0.24–0.26 % (December, its
+critters); 16 agents 3.5–4.1 % (other people). Each hub base checks 12/12 equal against itself.
+
+`--serve <agents> [--eval @file.js]` sets up the same hub and island (the machine sending its packet every 10 s),
+with Chrome on the GPU as the perf procedure's, prints the perf-frame command (its Chrome port and `/i/<island>`) and
+runs until stopped. perf-frame measures `ClaudeOffice.frame`, which on the hub is the world's frame (the island's
+step and draw, web/world-draw.js drawOne).
+
+```bash
+node tools/golden-hub.mjs --serve 32 --eval @tools/fixtures/heavy-eval.js &
+node tools/perf-frame.mjs --port <its Chrome port> --url http://127.0.0.1:<its port>/i/<island> \
+  --at 2026-12-20T21:00:00
+```
+
+Frame on the hub's 'one' view, 32 agents from the packet, 1512 × 982 at 2×, three runs (load 2.0–3.7, on 2dd98b8 +
+this task):
+
+| Island | Scene | ms p50 / p95 | calls p50 |
+| --- | --- | --- | --- |
+| hub-heavy (heavy(), 403 items) | 20 Dec 21:00 | 8.3 / 9.3, 8.3 / 9.0, 8.2 / 9.1 | 29,000 |
+| hub-heavy | 20 Jul 12:00 | 7.7 / 8.8, 7.7 / 8.3, 7.6 / 8.5 | 27,420 |
+| default (two runs) | 20 Dec 21:00 | 3.8 / 4.4, 3.7 / 4.2 | 17,350 |
+| default | 20 Jul 12:00 | 3.5 / 4.0, 3.5 / 3.9 | 15,960 |
+| town('l') (two runs) | 20 Dec 21:00 | 4.5 / 5.4, 4.5 / 5.3 | 14,140 |
+| town('l') | 20 Jul 12:00 | 3.9 / 4.7, 3.8 / 4.4 | 10,430 |
+
+hub-heavy is inside the island builder's heavy budget (p50 ≤ 9 ms, p95 ≤ 12 ms). The island's Built is adopted and
+given back twice a frame (its step and its draw: SceneLayout.withBuilt, four adopts), about 0.1 ms a swap on heavy().
+In software (Chrome with `--disable-gpu`, as the pictures are taken) the same frame takes ~22–24 ms, nearly all of it
+canvas fills: measure on the GPU.
+

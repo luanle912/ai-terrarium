@@ -5,6 +5,7 @@ import { WorldList } from './world-list.js';
 import { SkyRender } from './sky-render.js';
 import { FH, LH, LW, adopt, currentScene } from './office-scene.js';
 import { SceneLayout } from './scene-layout.js';
+import { LayoutFrame } from './layout-frame.js';
 import { ClaudeOffice } from './office.js';
 import { LINK_DIM, ME_EVERY_MS, ONE_BOTTOM, ONE_TOP, PANEL_COL } from './world-ui.js';
 Object.assign(ClaudeOffice.prototype, {
@@ -20,7 +21,8 @@ Object.assign(ClaudeOffice.prototype, {
   // One island alone, as wide as the local page draws it (no camera), in the room the controls leave
   // (WorldLogic.oneArea): between the back control and the collapsed sheet on a phone, beside an open panel on a
   // wide stage when that keeps it large.
-  oneIslandRect(sw, sh) {
+  // The frame (lw, fh, lh) is the island's own (its Built's, web/layout-frame.js), the page's by default.
+  oneIslandRect(sw, sh, lw = LW, fh = FH, lh = LH) {
     const phone = this.phoneStage(sw);
     const a = WorldLogic.oneArea(sw, sh, {
       phone,
@@ -28,10 +30,10 @@ Object.assign(ClaudeOffice.prototype, {
       panelW: PANEL_COL,
       top: ONE_TOP,
       bottom: ONE_BOTTOM,
-      lw: LW,
-      fh: FH,
+      lw,
+      fh,
     });
-    return WorldLogic.fitOne(a, LW, FH, LH);
+    return WorldLogic.fitOne(a, lw, fh, lh);
   },
   phoneStage(sw) {
     return sw > 0 && sw <= WorldLogic.PHONE_MAX_W;
@@ -164,8 +166,14 @@ Object.assign(ClaudeOffice.prototype, {
     // (my own island hidden from others has no row: drawn as online)
     const meta = w.rows.get(id) || { id, online: true };
     const dpr = window.devicePixelRatio || 1,
-      target = this.oneIslandRect(sw, sh),
       simDt = Math.min(1, (now - (sc.simAt || now)) / 1000) || dt;
+    sc.simAt = now;
+    sc.frame(Math.min(0.05, simDt)); // (first: it looks up the island's Built, whose frame sizes what follows)
+    // The island's own frame (its Built's; the default the page is pinned to, the medium one, without) and its largest
+    // render scale (LayoutFrame.kMax: 4 on the medium island, less on a larger one), as ClaudeOffice#renderK.
+    const f = sc.built ? sc.built.frame : null,
+      target = f ? this.oneIslandRect(sw, sh, f.LW, f.FH, f.LH) : this.oneIslandRect(sw, sh),
+      kMax = LayoutFrame.kMax(f || LayoutFrame.M);
     // The island glides to its new place when the panel opens or closes (the bake keeps the target's resolution).
     const o = w.oneR,
       ease = o && !(this.env && this.env.reduced) ? 1 - Math.exp(-dt * 14) : 1;
@@ -179,11 +187,7 @@ Object.assign(ClaudeOffice.prototype, {
         }
       : target);
     if (Math.abs(r.x - target.x) + Math.abs(r.y - target.y) + Math.abs(r.w - target.w) < 0.5) w.oneR = target;
-    sc.simAt = now;
-    sc.frame(Math.min(0.05, simDt));
-    // (4: the medium frame's kMax, every hub island being the default today; once hub islands carry Builts of their own
-    // sizes, LayoutFrame.kMax(frame) of each, as ClaudeOffice#renderK)
-    sc.lodK = Math.min(4, Math.max(0.5, (target.w * dpr) / LW));
+    sc.lodK = Math.min(kMax, Math.max(0.5, (target.w * dpr) / (f ? f.LW : LW)));
     sc.lod = 'full';
     sc.state.sel = this.state.selIsland === sc.id ? this.state.sel : null;
     sc.draw(t);
@@ -209,7 +213,8 @@ Object.assign(ClaudeOffice.prototype, {
     const w = this.world,
       sc = w.view === 'one' && w.focus && w.scenes.get(w.focus);
     if (!sc || sc.k == null) return null;
-    const r = w.oneR || this.oneIslandRect(w.sw, w.sh);
+    const f = sc.built && sc.built.frame,
+      r = w.oneR || (f ? this.oneIslandRect(w.sw, w.sh, f.LW, f.FH, f.LH) : this.oneIslandRect(w.sw, w.sh));
     return sc.hit({
       currentTarget: { getBoundingClientRect: () => ({ left: r.x, top: r.y, width: r.w, height: r.h }) },
       clientX: px,

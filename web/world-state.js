@@ -65,7 +65,7 @@ Object.assign(ClaudeOffice.prototype, {
     if (this.worldLayouts) this.worldLayouts.clear();
     this.worldLayouts = createWorldLayouts({
       fetch: (url, init) => fetch(url, init),
-      vet: SceneLayout.vet,
+      vet: SceneLayout.vetIsland,
       build: (doc, o) => SceneLayout.island(doc, o.events),
       events: () => {
         const m = this.moment;

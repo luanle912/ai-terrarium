@@ -75,6 +75,10 @@
 //                                 while it is shown an event coming or going builds nothing (sceneFor: null)
 //   SceneLayout.island(d, on)    an island's owner's layout on the hub, built as its own with events `on` and known
 //                                 here as preview() makes it known, never taken (web/world-layouts.js)
+//   SceneLayout.vetIsland(d)     vet() for an island's layout as the hub keeps it: its zone seeds carry no project
+//                                 name (LayoutSchema.strip, zoneProjects false), and a seed gives its work zone only
+//                                 a project (web/build-zones.js), so those are left out first; the document handed in
+//                                 is not changed (GĐ6b Task 7)
 //   SceneLayout.MAX_BYTES         the largest document the server takes (LayoutSchema.MAX_BYTES)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
@@ -398,6 +402,11 @@ export const SceneLayout = {
     const m = LayoutMigrate.up(next),
       c = m.error ? null : LayoutSchema.clean(m.doc);
     return c && c.ok ? c.doc : null;
+  },
+  vetIsland(next) {
+    const z = next && typeof next === 'object' && Array.isArray(next.zones) ? next.zones : null;
+    const bare = e => e && typeof e === 'object' && !Array.isArray(e) && !('project' in e);
+    return SceneLayout.vet(z && z.some(bare) ? { ...next, zones: z.filter(e => !bare(e)) } : next);
   },
   gridOf(scene) {
     const L = scene.legacy || scene,
