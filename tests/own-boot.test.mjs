@@ -231,3 +231,33 @@ test('after a frame arrives the layout URL is still /api/v1/me/layout', async ()
 function LayoutSync() {
   return loadWeb('layout-sync').LayoutSync
 }
+
+// B (the final review): on the hub's /build a slow or failed /api/config never falls back to the local page
+test('on /build a slow /api/config is waited for, and a failed one asked again, never the local page', async () => {
+  const r = rig()
+  const real = globalThis.setTimeout, timers = []
+  globalThis.setTimeout = (fn, ms) => (timers.push({ fn, ms }), timers.length)
+  let answer = null, fails = 1
+  globalThis.fetch = async (url) => {
+    r.asked.push({ url: String(url), m: 'GET' })
+    if (fails > 0) { fails--; throw new Error('network') }
+    await new Promise(ok => { answer = ok })
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => r.cfg }
+  }
+  try {
+    const o = office()
+    o.pollPreview = () => assert.fail('the local page started')
+    o.boot()
+    for (let i = 0; i < 4; i++) await new Promise(ok => real(ok, 0))
+    assert.ok(!timers.some(t => t.ms === 3000), 'no 3 s fall-back')
+    const again = timers.find(t => t.ms === 1000)
+    assert.ok(again, 'the failed ask is asked again')
+    again.fn()
+    for (let i = 0; i < 4; i++) await new Promise(ok => real(ok, 0))
+    assert.equal(r.asked.filter(a => a.url.startsWith('/api/config?page=build')).length, 2)
+    assert.equal(o.ownMode, undefined, 'still waiting')
+    answer()
+    for (let i = 0; i < 6; i++) await new Promise(ok => real(ok, 0))
+    assert.equal(o.ownMode, true)
+  } finally { globalThis.setTimeout = real }
+})

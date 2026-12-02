@@ -32,28 +32,34 @@ Object.assign(ClaudeOffice.prototype, {
       this.startSource();
       this.pollPreview();
     };
-    const timer = setTimeout(local, 3000);
     const build = location.pathname === '/build' ? '?page=build' : '';
+    // (only the hub serves /build: a slow answer there is waited for, never taken as the local page's 3 s; a failed
+    // ask is asked again, 1, 2, 4 ... at most 30 s apart)
+    const timer = build ? null : setTimeout(local, 3000);
     const ask = { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } };
-    fetch('/api/config' + build, ask)
-      .then(r =>
-        r.status === 200 && /^application\/json\b/i.test(r.headers.get('content-type') || '') ? r.json() : null,
-      )
-      .then(cfg => {
-        if (done) return;
-        clearTimeout(timer);
-        if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
-          done = true;
-          this.startWorld(cfg);
-        } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
-          done = true;
-          this.startOwn(cfg);
-        } else local();
-      })
-      .catch(() => {
-        clearTimeout(timer);
-        local();
-      });
+    let tries = 0;
+    const go = () =>
+      fetch('/api/config' + build, ask)
+        .then(r =>
+          r.status === 200 && /^application\/json\b/i.test(r.headers.get('content-type') || '') ? r.json() : null,
+        )
+        .then(cfg => {
+          if (done) return;
+          clearTimeout(timer);
+          if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
+            done = true;
+            this.startWorld(cfg);
+          } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
+            done = true;
+            this.startOwn(cfg);
+          } else local();
+        })
+        .catch(() => {
+          if (build && !done) return void setTimeout(go, Math.min(30000, 1000 * 2 ** tries++));
+          clearTimeout(timer);
+          local();
+        });
+    go();
   },
   // Local page: the "Thế giới" chip follows the publisher (/api/publisher) every 5 s; hidden while it is off. The
   // whole answer is kept in state.preview for the "Máy này" row. When the local server stops answering (two failed
