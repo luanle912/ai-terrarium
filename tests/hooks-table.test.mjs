@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
-const { createHookTable, mergeSessions, startHookListener, DONE_MS, ERROR_MS, STALE_MS, MAX_AGENTS } = require('../lib/hooks/table.js')
+const { createHookTable, mergeSessions, startHookListener, DONE_MS, ERROR_MS, STALE_MS, MAX_AGENTS, TOMB_MS } = require('../lib/hooks/table.js')
 
 let t = 1_000_000
 const mk = () => { t = 1_000_000; return createHookTable({ now: () => t }) }
@@ -161,4 +161,30 @@ test('the listener retries when the socket is busy and stops cleanly', async () 
   assert.equal(calls, 2); assert.match(logs[0], /in use/)
   onLine(ev('start')); assert.equal(table.size(), 1)
   await h.stop(); assert.equal(closed, 1)
+})
+
+test('tool_end and idle arriving 1 s after end create no row', () => {
+  const table = mk(); table.apply(ev('start')); table.apply(ev('end'))
+  t += 1000
+  table.apply(ev('tool_end')); table.apply(ev('idle')); table.apply(ev('tool_start', { tool: 'Bash' }))
+  assert.equal(table.size(), 0)
+})
+
+test('a late event for a child removed with its parent makes no row', () => {
+  const table = mk(); table.apply(ev('start')); table.apply(ev('sub_start', { aid: 'a1', parent: 's1' }))
+  table.apply(ev('end')); t += 1000
+  table.apply(ev('tool_end', { aid: 'a1', parent: 's1' }))
+  assert.equal(table.size(), 0)
+})
+
+test('prompt after end creates a fresh agent with no old state', () => {
+  const table = mk(); table.apply(ev('tool_start', { tool: 'Bash' })); table.apply(ev('end'))
+  t += 1000; table.apply(ev('prompt'))
+  assert.equal(one(table).status, 'thinking'); assert.equal(one(table).tool, '')
+})
+
+test('after the tombstone expires an unknown id creates an agent again', () => {
+  const table = mk(); table.apply(ev('start')); table.apply(ev('end'))
+  t += TOMB_MS + 1; table.apply(ev('tool_end'))
+  assert.equal(table.size(), 1)
 })
