@@ -68,6 +68,18 @@
 //             (resolved reports older than keepMs)
 //   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
 //   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
+//             getLayout(islandId) -> {rev, doc, savedAt} | null (null: rev 0, the default; doc null: back to the default),
+//             getPrevLayout(islandId) -> {rev, doc, savedAt} | null (the version the last save replaced; savedAt is when
+//             it was replaced, the table keeps no older time),
+//             putLayout({islandId, baseRev, doc, now, tab, lockMs}) -> {ok: true, rev} | {ok: false, rev} (another save
+//             landed first) | {ok: false, rev, held: {tab, at}} (only when tab and lockMs are given: another tab's draft
+//             is fresher than lockMs; nothing is written). A win keeps the old current as prev, rev = baseRev + 1,
+//             and drops the island's draft. doc null saves "back to the default" (rev still counts up).
+//             getDraft(islandId) -> {baseRev, doc, tab, at} | null,
+//             putDraft({islandId, baseRev, doc, tab, now, take, lockMs}) -> {ok: true, at} | {held: {tab, at}} (another
+//             tab's draft is fresher than lockMs and take is false) | {stale: true, rev} (baseRev is not the rev),
+//             touchDraft(islandId, tab, now) -> bool (the holder's draft only), dropDraft(islandId, tab) -> 'ok' | 'held'
+//             | 'none'. Freshness is now - at < lockMs.
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
 //             purgeAudit(now, {rowMs, ipMs}) -> {rows, ips}
 //   close()
@@ -775,6 +787,63 @@ function openData(dbPath) {
       const r = get('SELECT rev, doc IS NOT NULL AS built FROM layouts WHERE island_id=?', islandId);
       return r ? { rev: r.rev, built: !!r.built } : { rev: 0, built: false };
     },
+
+    // layouts (compare-and-set on rev; one draft per island, held by one tab)
+    getLayout(islandId) {
+      const r = get('SELECT rev, doc, saved_at FROM layouts WHERE island_id=?', islandId);
+      return r ? { rev: r.rev, doc: r.doc, savedAt: r.saved_at } : null;
+    },
+    getPrevLayout(islandId) {
+      const r = get('SELECT prev_rev, prev_doc, saved_at FROM layouts WHERE island_id=? AND prev_rev IS NOT NULL',
+        islandId);
+      return r ? { rev: r.prev_rev, doc: r.prev_doc, savedAt: r.saved_at } : null;
+    },
+    putLayout({ islandId, baseRev, doc, now, tab = null, lockMs = 0 }) {
+      return tx(() => {
+        const cur = get('SELECT rev, doc FROM layouts WHERE island_id=?', islandId);
+        const rev = cur ? cur.rev : 0;
+        if (rev !== baseRev) return { ok: false, rev };
+        if (tab != null && lockMs > 0) {
+          const d = get('SELECT tab, at FROM layout_drafts WHERE island_id=?', islandId);
+          if (d && d.tab !== tab && now - d.at < lockMs) return { ok: false, rev, held: { tab: d.tab, at: d.at } };
+        }
+        if (cur) {
+          run('UPDATE layouts SET rev=?, doc=?, prev_rev=?, prev_doc=?, saved_at=? WHERE island_id=?',
+            rev + 1, doc, cur.rev, cur.doc, now, islandId);
+        } else {
+          run('INSERT INTO layouts(island_id, rev, doc, prev_rev, prev_doc, saved_at) VALUES(?,?,?,NULL,NULL,?)',
+            islandId, rev + 1, doc, now);
+        }
+        run('DELETE FROM layout_drafts WHERE island_id=?', islandId);
+        return { ok: true, rev: rev + 1 };
+      });
+    },
+    getDraft(islandId) {
+      const r = get('SELECT base_rev, doc, tab, at FROM layout_drafts WHERE island_id=?', islandId);
+      return r ? { baseRev: r.base_rev, doc: r.doc, tab: r.tab, at: r.at } : null;
+    },
+    putDraft({ islandId, baseRev, doc, tab, now, take = false, lockMs }) {
+      return tx(() => {
+        const l = get('SELECT rev FROM layouts WHERE island_id=?', islandId);
+        const rev = l ? l.rev : 0;
+        if (baseRev !== rev) return { stale: true, rev };
+        const d = get('SELECT tab, at FROM layout_drafts WHERE island_id=?', islandId);
+        if (d && d.tab !== tab && !take && now - d.at < lockMs) return { held: { tab: d.tab, at: d.at } };
+        run(`INSERT INTO layout_drafts(island_id, base_rev, doc, tab, at) VALUES(?,?,?,?,?)
+             ON CONFLICT(island_id) DO UPDATE SET base_rev=excluded.base_rev, doc=excluded.doc, tab=excluded.tab,
+             at=excluded.at`, islandId, baseRev, doc, tab, now);
+        return { ok: true, at: now };
+      });
+    },
+    touchDraft: (islandId, tab, now) =>
+      run('UPDATE layout_drafts SET at=? WHERE island_id=? AND tab=?', now, islandId, tab).changes > 0,
+    dropDraft: (islandId, tab) => tx(() => {
+      const d = get('SELECT tab FROM layout_drafts WHERE island_id=?', islandId);
+      if (!d) return 'none';
+      if (d.tab !== tab) return 'held';
+      run('DELETE FROM layout_drafts WHERE island_id=?', islandId);
+      return 'ok';
+    }),
 
     // audit (append-only; ip cleared after ipMs, rows deleted after rowMs)
     addAudit({ at, actorId = null, action, target = null, ip = null, detail = null }) {
