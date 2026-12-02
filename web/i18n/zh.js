@@ -732,6 +732,7 @@ export default {
 "world.join.pending":"请在刚打开的中心页面上批准。代码：{code}",
 "world.join.revoked":"本机已在中心被移除。",
 "world.join.joined":"已加入。其他人只能在你的岛屿上看到智能体的状态（无名称、无文件夹）。",
+"world.join.hooksHint":"在终端运行 `terrarium hooks install`，即可同时看到其他厂商的智能体。",
 "world.join.open":"打开世界",
 "world.join.leave":"退出世界",
 "world.join.leaveConfirm":"再点一次即退出",

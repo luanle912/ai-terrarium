@@ -732,6 +732,7 @@ export default {
 "world.join.pending":"開いたハブのページで承認してください。コード: {code}",
 "world.join.revoked":"このマシンはハブで削除されました。",
 "world.join.joined":"参加中です。他の人にはエージェントの状態だけが島に見えます（名前やフォルダは出ません）。",
+"world.join.hooksHint":"他社のエージェントも表示するには、ターミナルで `terrarium hooks install` を実行してください。",
 "world.join.open":"ワールドを開く",
 "world.join.leave":"ワールドから退出",
 "world.join.leaveConfirm":"もう一度押すと退出します",

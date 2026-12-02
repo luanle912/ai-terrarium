@@ -732,6 +732,7 @@ export default {
 "world.join.pending":"Duyệt trên trang hub vừa mở. Mã: {code}",
 "world.join.revoked":"Máy này đã bị thu hồi trên hub.",
 "world.join.joined":"Đã tham gia. Người khác chỉ thấy trạng thái các agent trên đảo của bạn (không tên, không thư mục).",
+"world.join.hooksHint":"Chạy `terrarium hooks install` trong terminal để thấy cả agent của các hãng khác.",
 "world.join.open":"Mở thế giới",
 "world.join.leave":"Thoát thế giới",
 "world.join.leaveConfirm":"Bấm lần nữa để thoát",

@@ -17,6 +17,14 @@ const oldCfg = () => ({ hub: 'https://hub.example', token: TOKEN, deviceId: 'd1'
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'terrarium-cfg-')), '.claude-terrarium')
 const mode = (p) => fs.statSync(p).mode & 0o777
 const run = async (dir, argv, extra = {}) => { const lines = []; const code = await runCommand(argv, { dir, log: (m) => lines.push(String(m)), ...extra }); return { code, out: lines.join('\n') } }
+// fetch for POST /api/v1/device/revoke answering `status` (or failing to connect); calls: [url, authorization]
+const revokeFetch = (status, calls = [], seen = () => {}) => async (url, o) => {
+  calls.push([url, o.headers.authorization]); seen()
+  if (status === 'down') throw new TypeError('fetch failed')
+  return { status }
+}
+// leave is disconnect (lib/mode.js): the hub's fields go, deviceSecret stays, mode is local
+const leftCfg = () => ({ deviceSecret: 'cd'.repeat(32), mode: 'local' })
 
 test('configDir defaults under home and honours an override', () => {
   assert.equal(configDir('/h'), path.join('/h', '.claude-terrarium'))
@@ -88,30 +96,33 @@ test('commands on a missing config fail clearly without creating one', async () 
   assert.equal(fs.existsSync(dir), false)
 })
 
-test('leave removes the file', async () => {
+test('leave keeps the file in local mode with only deviceSecret', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  assert.equal((await run(dir, ['leave'])).code, 0)
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false)
+  assert.equal((await run(dir, ['leave'], { fetch: revokeFetch(204) })).code, 0)
+  assert.deepEqual(readConfig(dir), leftCfg())
+  assert.equal(configState(readConfig(dir)), 'local')
 })
 
-test('status never prints the full token', async () => {
+test('status prints no part of the token', async () => {
   const dir = tmp(); writeConfig(dir, base())
   const { code, out } = await run(dir, ['status'])
-  assert.equal(code, 0); assert.ok(!out.includes(TOKEN)); assert.ok(out.includes('…' + TOKEN.slice(-4)))
+  assert.equal(code, 0); assert.ok(!out.includes(TOKEN)); assert.ok(!out.includes(TOKEN.slice(-4)))
+  assert.match(out, /Mode: hub/)
   assert.match(out, /island: Sunny Fox/)
   for (const secret of ['ab'.repeat(32), 'cd'.repeat(32), 'trv_view']) assert.ok(!out.includes(secret))
   assert.ok(!out.includes(TOKEN.slice(0, 12)))
   assert.equal((await run(tmp(), ['status'])).code, 0)
 })
 
-test('join validates the hub url and delegates', async () => {
+test('join validates the hub url before anything else', async () => {
   const dir = tmp(); const calls = []
-  const join = async (...a) => { calls.push(a); return 0 }
-  assert.equal((await run(dir, ['join', 'http://evil.com'], { join })).code, 1)
+  const fetch = async (...a) => { calls.push(a); throw new Error('no') }
+  const r = await run(dir, ['join', 'http://evil.com', '--yes'], { fetch })
+  assert.equal(r.code, 1); assert.match(r.out, /https:\/\//)
   assert.equal(calls.length, 0)
-  assert.equal((await run(dir, ['join', 'https://hub.example', '--name', 'Kiet'], { join })).code, 0)
-  assert.deepEqual(calls, [['https://hub.example']], 'no device name is passed on (SEC-19)')
-  const r = await run(dir, ['join', 'https://hub.example']); assert.equal(r.code, 1)
+  assert.equal(fs.existsSync(dir), false)
+  assert.equal((await run(dir, ['join', 'https://hub.example', '--name', 'Kiet'], { fetch })).code, 2, 'no device name option (SEC-19)')
+  assert.equal((await run(dir, ['join'], { fetch })).code, 2)
 })
 
 test('unknown argv returns null', async () => {
@@ -130,42 +141,43 @@ test('status strips control characters from what it prints', async () => {
 
 test('leave revokes on the hub first', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  const calls = []
-  const r = await run(dir, ['leave'], { revokeSelf: async (hub, token) => { calls.push([hub, token, fs.existsSync(path.join(dir, 'config.json'))]); return 'ok' } })
+  const calls = [], tokenStillThere = []
+  const r = await run(dir, ['leave'], { fetch: revokeFetch(204, calls, () => tokenStillThere.push(readConfig(dir).token === TOKEN)) })
   assert.equal(r.code, 0)
-  assert.deepEqual(calls, [['https://hub.example', TOKEN, true]])
+  assert.deepEqual(calls, [['https://hub.example/api/v1/device/revoke', 'Bearer ' + TOKEN]])
+  assert.deepEqual(tokenStillThere, [true])
   assert.match(r.out, /Revoked this device on the hub\./)
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false)
+  assert.deepEqual(readConfig(dir), leftCfg())
   // already revoked: nothing to call
   writeConfig(dir, { ...base(), revoked: true })
-  let n = 0
-  await run(dir, ['leave'], { revokeSelf: async () => { n++; return 'ok' } })
-  assert.equal(n, 0)
+  const n = []
+  await run(dir, ['leave'], { fetch: revokeFetch(204, n) })
+  assert.equal(n.length, 0)
 })
 
 test('leave on a config the publisher already marked revoked says so without calling the hub', async () => {
   const dir = tmp(); writeConfig(dir, { ...base(), revoked: true })
-  let calls = 0
-  const r = await run(dir, ['leave'], { revokeSelf: async () => { calls++; return 'ok' } })
+  const calls = []
+  const r = await run(dir, ['leave'], { fetch: revokeFetch(204, calls) })
   assert.equal(r.code, 0)
-  assert.equal(calls, 0)
+  assert.equal(calls.length, 0)
   assert.match(r.out, /This device was already removed on the hub\./)
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false)
+  assert.deepEqual(readConfig(dir), leftCfg())
 })
 
 test('leave says so when the hub no longer knows this device (401)', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  const r = await run(dir, ['leave'], { revokeSelf: async () => 'gone' })
+  const r = await run(dir, ['leave'], { fetch: revokeFetch(401) })
   assert.equal(r.code, 0)
   assert.match(r.out, /This device was already removed on the hub\./)
   assert.doesNotMatch(r.out, /Could not reach/)
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false)
+  assert.deepEqual(readConfig(dir), leftCfg())
 })
 
-test('leave still removes the file when the hub is unreachable', async () => {
+test('leave still clears the hub fields when the hub is unreachable', async () => {
   const dir = tmp(); writeConfig(dir, base())
-  const r = await run(dir, ['leave'], { revokeSelf: async () => 'failed' })
+  const r = await run(dir, ['leave'], { fetch: revokeFetch('down') })
   assert.equal(r.code, 0)
-  assert.match(r.out, /Could not reach the hub; revoke this device at https:\/\/hub\.example\/me\./)
-  assert.equal(fs.existsSync(path.join(dir, 'config.json')), false)
+  assert.match(r.out, /Could not reach the hub\. Revoke this machine at https:\/\/hub\.example\/me/)
+  assert.deepEqual(readConfig(dir), leftCfg())
 })

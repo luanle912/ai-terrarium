@@ -732,6 +732,7 @@ export default {
 "world.join.pending":"방금 열린 허브 페이지에서 승인하세요. 코드: {code}",
 "world.join.revoked":"이 기기는 허브에서 제거되었습니다.",
 "world.join.joined":"참여 중입니다. 다른 사람에게는 섬에서 에이전트 상태만 보입니다(이름·폴더 없음).",
+"world.join.hooksHint":"다른 회사의 에이전트도 보려면 터미널에서 `terrarium hooks install`을 실행하세요.",
 "world.join.open":"월드 열기",
 "world.join.leave":"월드 나가기",
 "world.join.leaveConfirm":"한 번 더 누르면 나갑니다",

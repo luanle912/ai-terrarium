@@ -732,6 +732,7 @@ export default {
 "world.join.pending":"Approve on the hub page that just opened. Code: {code}",
 "world.join.revoked":"This machine was removed on the hub.",
 "world.join.joined":"Joined. Others see only your agents' states on your island (no names, no folders).",
+"world.join.hooksHint":"Run `terrarium hooks install` in a terminal to see other vendors' agents too.",
 "world.join.open":"Open world",
 "world.join.leave":"Leave world",
 "world.join.leaveConfirm":"Click again to leave",

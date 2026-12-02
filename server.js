@@ -10,7 +10,7 @@ const PORT = +process.env.PORT || 4317;
 const ACTIVE_MS = (+process.env.ACTIVE_MIN || 120) * 60e3;
 const PERM_MS = (+process.env.PERM_SEC || 8) * 1e3;
 const MAX_CLIENTS = 20;
-const DEFAULT_HUB = 'https://terrarium.openlabs.click';
+const { DEFAULT_HUB } = require('./lib/terrarium-config.js');
 const files = new Map();
 // Transcript parsing and the status decision live in lib/status.js (pure functions, tested with fixture transcripts).
 const { TRANSCRIPT_RE, newState, ingest, readRegistryDir, liveFromRegistry, defaultAlive, buildSessions, quotaHits } = require('./lib/status.js');
@@ -232,6 +232,23 @@ function makeJoinFlow({ join, leave, readCfg, openBrowser, hub, now = Date.now }
   };
 }
 
+// The page's Join (makeJoinFlow's `join`): `terrarium connect` (lib/mode.js) with no question in a terminal (the page
+// asked) and no hooks install (the page says to run `terrarium hooks install`), background job included. Resolves when
+// connected; rejects with the failing step's own message (the page maps 'denied', 'expired', 'hub is full').
+// getDeps() -> lib/mode.js deps; the page's openBrowser goes in.
+function makeWebConnect(getDeps) {
+  return async (hub, o = {}) => {
+    let why = null;
+    const deps = { ...getDeps() };
+    if (o.openBrowser) deps.openBrowser = o.openBrowser;
+    const code = await require('./lib/mode.js').connect(deps, { hub, yes: true, noHooks: true, onStart: o.onStart, shouldStop: o.shouldStop, onFail: m => { why = m; } });
+    if (code) throw new Error(why || 'connect failed');
+  };
+}
+// lib/mode.js deps of this process (the real HOME, config dir and this package as the app to install).
+// launchd: Task 3 wires lib/launchd.js here (until then connect and disconnect skip the background job steps).
+const modeDeps = () => ({ log: () => {}, launchd: null });
+
 // The routes that write the layout (lib/layout-store.js), their tab ids and the largest body they read.
 const LAYOUT_WRITES = { 'PUT /api/layout': 'put', 'PUT /api/layout/draft': 'draft', 'DELETE /api/layout/draft': 'drop' };
 const { TAB_RE: LAYOUT_TAB_RE, MAX_BODY: MAX_LAYOUT_BODY } = require('./lib/layout-store.js');
@@ -390,19 +407,15 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
 }
 const hubSnapshot = () => snapshot({ hooks: false });
 
-// The command line: a subcommand (status/private/leave/join, hooks …, doctor, open, wallpaper, statusline; a retired one
-// says so) runs and resolves to its exit code; no subcommand starts the server and resolves to null. bin/terrarium.js
-// and `node server.js` both come through here.
+// The command line: a subcommand (status/private, connect/join, disconnect/leave, uninstall, hooks …, doctor, open,
+// wallpaper, statusline; a retired one says so) runs and resolves to its exit code; no subcommand starts the server and
+// resolves to null. bin/terrarium.js and `node server.js` both come through here.
 async function cli(argv) {
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
-  const joinCmd = async hub => {
-    try { await pub.join(hub, { dir: cfgLib.configDir() }); return 0; }
-    catch (e) { console.log('join: ' + e.message); return 1; }
-  };
   // wallpaper [install|build]: build (and install) the macOS wallpaper app in wallpaper/ (lib/wallpaper.js).
   if (argv[0] === 'wallpaper') return require('./lib/wallpaper.js').run(argv.slice(1));
   if (argv[0] === 'statusline') return require('./lib/statusline.js').main(argv.slice(1), cfgLib.configDir());
-  const code = await cfgLib.runCommand(argv, { join: joinCmd, revokeSelf: pub.revokeSelf, setPrivate: pub.setPrivate });
+  const code = await cfgLib.runCommand(argv, { setPrivate: pub.setPrivate, launchd: modeDeps().launchd });
   if (typeof code === 'number') return code;
   await serve(cfgLib, pub);
   return null;
@@ -413,8 +426,8 @@ async function serve(cfgLib, pub) {
   let publisher = null;
   const publisherState = () => (publisher ? publisher.state() : { state: 'off' });
   const joinFlow = makeJoinFlow({
-    join: pub.join, readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
-    leave: log => cfgLib.runCommand(['leave'], { log, revokeSelf: pub.revokeSelf }),
+    join: makeWebConnect(modeDeps), readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
+    leave: log => cfgLib.runCommand(['leave'], { ...modeDeps(), log }),
     hub: process.env.TERRARIUM_HUB || DEFAULT_HUB,
   });
   // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
@@ -431,7 +444,7 @@ async function serve(cfgLib, pub) {
     });
 }
 
-module.exports = { cli, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { cli, makeWebConnect, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) {
   cli(process.argv.slice(2)).then(code => { if (typeof code === 'number') process.exit(code); });

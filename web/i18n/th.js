@@ -731,6 +731,7 @@ export default {
 "world.join.pending":"อนุมัติในหน้า hub ที่เพิ่งเปิด รหัส: {code}",
 "world.join.revoked":"เครื่องนี้ถูกเพิกถอนบน hub แล้ว",
 "world.join.joined":"เข้าร่วมแล้ว คนอื่นเห็นเพียงสถานะของเอเจนต์บนเกาะของคุณ (ไม่มีชื่อ ไม่มีโฟลเดอร์)",
+"world.join.hooksHint":"รัน `terrarium hooks install` ในเทอร์มินัลเพื่อดูเอเจนต์ของผู้ให้บริการอื่นด้วย",
 "world.join.open":"เปิดโลก",
 "world.join.leave":"ออกจากโลก",
 "world.join.leaveConfirm":"กดอีกครั้งเพื่อออก",

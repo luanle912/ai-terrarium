@@ -324,6 +324,9 @@ Object.assign(ClaudeOffice.prototype, {
       h('div', { style: { color: '#ffffff', fontWeight: 600 } }, tr('world.join.heading')),
       h('div', { style: { color: 'var(--muted)', lineHeight: 1.45 } }, line),
       joined && this.machineRow(),
+      // the page's Join installs no hooks (lib/mode.js): other vendors' agents need them, from a terminal
+      joined &&
+        h('div', { style: { color: 'var(--muted)', fontSize: 11, lineHeight: 1.45 } }, tr('world.join.hooksHint')),
       j.phase === 'error' &&
         j.error &&
         h(
