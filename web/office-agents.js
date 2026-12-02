@@ -63,8 +63,17 @@ mixin(
         try {
           const es = new EventSource(url);
           this.es = es;
-          es.onopen = () => this.setState({ live: 'ok' });
-          es.onerror = () => this.setState({ live: 'error' });
+          es.onopen = () => this.setState({ live: 'ok', authNeeded: false });
+          es.onerror = () => {
+            this.setState({ live: 'error' });
+            // Closed for good (the server answered, but not with a stream: no retry follows): asked once with a plain
+            // GET whether this page has no web session (401, SEC-12); then it shows how to open the page again.
+            if (es.readyState === 2 && this.es === es)
+              fetch(new URL('/snapshot', new URL(url, location.href)).href, { cache: 'no-store' }).then(
+                r => r.status === 401 && this.es === es && this.setState({ authNeeded: true }),
+                () => {},
+              );
+          };
           es.onmessage = e => {
             try {
               const snap = JSON.parse(e.data);

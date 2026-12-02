@@ -273,7 +273,7 @@ fresh`, và không chạm vào file đó.
 Những thứ đã bỏ: bầu trời 8 đảo và chỗ cố định, mức chia sẻ và danh sách project, "Xem như người khác", lệnh `share`,
 cờ `--name` của `join`, `/api/publish`, `/api/me*` (thay bằng `/api/v1/me`).
 
-## 13. Server local: host và CORS
+## 13. Server local: host và quyền truy cập
 
 Server local (cổng `4317`) chỉ tin các tên loopback trên đúng cổng của nó, để chống DNS rebinding. Nếu có người mở trang
 local qua tunnel hoặc qua LAN, thêm tên đó vào `ALLOWED_HOSTS`, cách nhau bằng dấu phẩy:
@@ -282,7 +282,17 @@ local qua tunnel hoặc qua LAN, thêm tên đó vào `ALLOWED_HOSTS`, cách nha
 ALLOWED_HOSTS=my-mac.local:4317 node server.js
 ```
 
-CORS của server local mặc định không cho origin nào khác đọc. Muốn cho một trang cụ thể gọi tới, đặt
-`ALLOWED_ORIGIN=https://origin-cua-trang`.
+Mọi request tới server local, kể cả đọc, phải có quyền (SEC-12): CLI và app hình nền gửi **bí mật lần cài**
+(`~/.claude-terrarium/local-secret`, quyền 0600, tạo khi server chạy lần đầu); trình duyệt dùng cookie phiên web. Mở
+trang bằng lệnh:
+
+```bash
+node server.js open
+```
+
+Lệnh in và mở một link `http://localhost:4317/open?t=…` dùng một lần, hạn 60 giây; server đổi link đó lấy cookie
+phiên web (hạn 30 ngày, không bao giờ chứa bí mật lần cài). Trang chỉ mở được qua `localhost`: `127.0.0.1:4317` và
+`[::1]:4317` trả 403. Server không trả lời trang của origin khác (không còn `ALLOWED_ORIGIN`, trang không còn đọc
+`?server=`).
 
 Các biến khác của server local: `PORT` (mặc định `4317`), `CLAUDE_DIR` (mặc định `~/.claude/projects`), `TERRARIUM_HUB`.

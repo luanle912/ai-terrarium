@@ -10,7 +10,9 @@ Small scripts for checking the page by hand. They drive a Chrome you start yours
 - `perf-frame.mjs`: JS time and canvas calls of one frame, the island's bakes, share of GC, at a given date and time.
 - `shot.mjs`: a screenshot of the page at a given date and time.
 
-Both take `--at 2026-12-20T21:00:00` (the page's clock is shifted), `--url` (default `http://localhost:4317/`) and
+Both take `--at 2026-12-20T21:00:00` (the page's clock is shifted), `--url` (default `http://localhost:4317/`),
+`--home` (the HOME the server runs with, default yours: its install secret buys the page's web-session cookie at
+`/open`, tools/local-open.mjs; a server from before that is opened as it is) and
 `--eval "js"` or `--eval @file.js`: a script run in the page (awaited) first, e.g.
 `__office.setState({ dataSource: 'sim', agentCount: 16 })` to switch to simulated agents (`window.__office` is the
 page).
@@ -273,8 +275,8 @@ mkdir -p "$T/home/.claude" "$T/chrome"
   --remote-debugging-port=9333 about:blank & echo $! > "$T/chrome.pid"
 # alternate, base first, 3 rounds; the same --at every time
 for i in 1 2 3; do
-  node tools/perf-frame.mjs --url http://localhost:4411/ --port 9333 --at 2026-12-20T21:00:00   # base
-  node tools/perf-frame.mjs --url http://localhost:4412/ --port 9333 --at 2026-12-20T21:00:00   # branch
+  node tools/perf-frame.mjs --url http://localhost:4411/ --home "$T/home" --port 9333 --at 2026-12-20T21:00:00   # base
+  node tools/perf-frame.mjs --url http://localhost:4412/ --home "$T/home" --port 9333 --at 2026-12-20T21:00:00   # branch
 done
 # stop by PID only, then drop the second checkout
 kill $(cat "$T/base.pid") $(cat "$T/branch.pid") $(cat "$T/chrome.pid")
@@ -367,7 +369,7 @@ async function it returns) that calls `__office.useLayout(doc)` and `__office.se
 agentCount: 32 })`, then waits 4 s. **`useLayout` exists only with `?debug`, so load the page with it:**
 
 ```sh
-node tools/perf-frame.mjs --url "http://localhost:<port>/?debug" --port <chrome port> --at 2026-12-20T21:00:00 \
+node tools/perf-frame.mjs --url "http://localhost:<port>/?debug" --home <the server's HOME> --port <chrome port> --at 2026-12-20T21:00:00 \
   --eval @tools/fixtures/heavy-eval.js
 ```
 
@@ -1349,3 +1351,20 @@ given back twice a frame (its step and its draw: SceneLayout.withBuilt, four ado
 In software (Chrome with `--disable-gpu`, as the pictures are taken) the same frame takes ~22–24 ms, nearly all of it
 canvas fills: measure on the GPU.
 
+## Hook latency
+
+The agent hook (`hook/terrarium-hook.js`) must not slow an agent down (target: median under 50 ms). Measured
+2026-12-02 on a Mac, Node 24.22.1: one fixture payload piped to the hook, 20 runs per case with `spawnSync`, median
+wall time of the whole process (start to exit), `TERRARIUM_DIR` a temp folder. "Listening" means a small node server
+on `run/hook.sock` that reads and drops what it gets (started and killed by PID); "no socket" means nothing listening
+(the case when the terrarium is off).
+
+| Tool (event) | no socket | socket listening |
+|---|---|---|
+| Claude Code (PreToolUse) | 28.0 ms | 27.5 ms |
+| Codex (PreToolUse) | 29.5 ms | 27.4 ms |
+| Gemini CLI (BeforeTool) | 28.7 ms | 27.4 ms |
+| `node -e 0` (bare start, for scale) | 23.9 ms | |
+
+An earlier run, Claude 34.0 ms (no socket) and Gemini 25.6 ms, agrees within the noise of a laptop. Nearly all of it
+is Node starting up. OpenCode has no per-event process: its plugin runs inside OpenCode, so there is nothing to time.

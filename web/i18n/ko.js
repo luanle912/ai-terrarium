@@ -598,7 +598,7 @@ export default {
 "server.needed.title":"Claude Office를 쓰려면 로컬 서버가 필요해요",
 "server.needed.body":"이 페이지는 Claude Code 세션을 시각화해요. 연결하려면 내 컴퓨터에서 다음을 실행하세요:",
 "server.needed.streams":"서버가 ~/.claude/projects를 읽고 세션 상태를 SSE로 {endpoint}에 스트리밍해요",
-"server.needed.tip":"팁: 엔드포인트를 바꾸려면 이 URL에 ?server=host:port를 붙이세요",
+"server.locked":"이 페이지에는 새 링크가 필요합니다. 터미널에서 {cmd} 를 실행하고 출력된 링크를 여세요.",
 "detail.field.model":"모델",
 "detail.field.role":"역할",
 "detail.log.allowed":"허용함 · {msg}",

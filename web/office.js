@@ -52,17 +52,10 @@ function dayNow(host, date) {
 export class ClaudeOffice extends React.Component {
   constructor(props) {
     super(props);
-    const params = new URLSearchParams(location.search);
     // ?wallpaper=1: only the scene, edge to edge, for the LiveWallpaper app (wallpaper/; office-render.js).
     this.wallpaper = WallpaperLogic.fromSearch(location.search);
-    // Over https the page never reads ?server=: a crafted link must not point a hosted page at another host.
-    const secure = location.protocol === 'https:';
-    const srv = params.get('server') || location.host || 'localhost:4317';
-    const ep = secure
-      ? location.origin + '/events'
-      : srv.includes('/events')
-        ? srv
-        : (srv.startsWith('http') ? srv : 'http://' + srv) + '/events';
+    // The stream of the server that served this page, never another one (SEC-12: no ?server=, its cookie is ours).
+    const ep = location.origin + '/events';
     // Reading localStorage itself can throw (blocked site data), so the storage handle is fetched defensively too.
     try {
       this.storage = window.localStorage;

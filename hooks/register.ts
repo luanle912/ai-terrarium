@@ -17,7 +17,7 @@ export const register: Register = (on) => {
           argv: ['node', serverPath],
           env: { PORT: '4317' },
         })
-        $.ui.toast('Claude Office server started on :4317')
+        $.ui.toast(`Claude Office server started on :4317\nrun \`node ${serverPath} open\` to view`)
         $.ui.status('Office :4317')
         for await (const { stream, text } of server) {
           if (stream === 'stderr' && text.trim()) {

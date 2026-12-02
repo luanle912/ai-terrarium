@@ -1,0 +1,10 @@
+{
+  "session_id": "thr_123",
+  "transcript_path": "/home/u/.codex/rollout.jsonl",
+  "cwd": "/home/u/proj",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-5-codex",
+  "turn_id": "turn_456",
+  "prompt": "Read notes.txt, then write out.txt.",
+  "permission_mode": "default"
+}

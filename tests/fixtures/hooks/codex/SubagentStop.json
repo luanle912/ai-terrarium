@@ -1,0 +1,14 @@
+{
+  "session_id": "thr_123",
+  "transcript_path": "/home/u/.codex/rollout.jsonl",
+  "cwd": "/home/u/proj",
+  "hook_event_name": "SubagentStop",
+  "model": "gpt-5-codex",
+  "turn_id": "turn_456",
+  "agent_id": "agent_abc",
+  "agent_type": "default",
+  "agent_transcript_path": "/home/u/.codex/sub.jsonl",
+  "stop_hook_active": false,
+  "last_assistant_message": "OK",
+  "permission_mode": "default"
+}

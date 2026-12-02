@@ -10,7 +10,6 @@ const PORT = +process.env.PORT || 4317;
 const ACTIVE_MS = (+process.env.ACTIVE_MIN || 120) * 60e3;
 const PERM_MS = (+process.env.PERM_SEC || 8) * 1e3;
 const MAX_CLIENTS = 20;
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '';
 const DEFAULT_HUB = 'https://terrarium.openlabs.click';
 const files = new Map();
 // Transcript parsing and the status decision live in lib/status.js (pure functions, tested with fixture transcripts).
@@ -48,6 +47,36 @@ function scan() {
     try { readAppended(f, st, stat.size, l => { try { ingest(st, JSON.parse(l), wasIncremental); } catch {} }); } catch {}
   }
   recent.end();
+  scanCodex(now);
+}
+// Codex agents from rollout files (lib/codex-rollout.js) until Codex has approved our hooks; only when its sessions
+// folder exists, and only files touched within ACTIVE_MS. Events go to the same table as hook events, which win.
+const codexFiles = new Map();
+function scanCodex(now) {
+  const dir = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  if (!fs.existsSync(dir)) { codexFiles.clear(); return; }
+  const { rolloutEvents, ROLLOUT_RE } = require('./lib/codex-rollout.js');
+  const seen = new Set();
+  const tail = (d, depth) => {
+    let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth < 3) tail(f, depth + 1); continue; }
+      if (!ROLLOUT_RE.test(e.name)) continue;
+      let stat; try { stat = fs.statSync(f); } catch { continue; }
+      if (now - stat.mtimeMs > ACTIVE_MS) continue;
+      seen.add(f);
+      let st = codexFiles.get(f);
+      if (!st) { st = { offset: 0, restBuf: null }; codexFiles.set(f, st); }
+      if (stat.size < st.offset) { st.offset = 0; st.restBuf = null; }
+      if (stat.size === st.offset) continue;
+      const MAX_TAIL = 64 * 1024 * 1024;
+      if (st.offset === 0 && stat.size > MAX_TAIL) st.offset = stat.size - MAX_TAIL;
+      try { readAppended(f, st, stat.size, l => { try { for (const ev of rolloutEvents(JSON.parse(l), f)) hookTableRaw.apply(ev); } catch {} }); } catch {}
+    }
+  };
+  tail(dir, 0);
+  for (const f of codexFiles.keys()) if (!seen.has(f)) codexFiles.delete(f);
 }
 
 // Feeds each whole line appended to f between st.offset and size to onLine, reading `chunk` bytes at a time through
@@ -97,12 +126,19 @@ let layoutNow = null;
 const layoutStore = require('./lib/layout-store.js').retryingLoader(() => require('./lib/layout-store.js')
   .createLayoutStore(require('./lib/terrarium-config.js').configDir()).then(s => (layoutNow = s)));
 
-function snapshot() {
+// agents seen through hooks (lib/hooks/): fed by the hook socket once this process holds the port
+const hookLib = require('./lib/hooks/table.js'), hookTableRaw = hookLib.createHookTable();
+const hookTable = { raw: hookTableRaw, merge: (claude, now) => hookLib.mergeSessions(claude, hookTableRaw.sessions(now), hookTableRaw.hints(now)) };
+
+// hooks: false gives Claude sessions only, with no hook agents or hints: what the hub publisher and its preview get
+// until GĐ6a decides what a joined machine sends about other agents.
+function snapshot({ hooks = true } = {}) {
   const now = Date.now();
   const u = currentUsage(now);
+  const claude = buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS });
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
+  return { at: now, sessions: hooks ? hookTable.merge(claude, now) : claude, usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');
@@ -117,8 +153,32 @@ function hostAllowed(host, port, extra = []) {
   const h = String(host).toLowerCase();
   return ['localhost', '127.0.0.1', '[::1]'].some(n => h === n + ':' + port) || extra.some(e => String(e).toLowerCase() === h);
 }
-// CORS: echo only the one configured origin; everything else gets no CORS header at all.
-function corsOrigin(origin, allowedOrigin) { return origin && allowedOrigin && origin === allowedOrigin ? origin : null; }
+
+// SEC-12 (lib/local-auth.js), in this order: the control port answers only to localhost (a cookie is bound to the host
+// name, and 127.0.0.1 is kept for a view-only port), /open and /web/* need no credentials, a request another site
+// started (Sec-Fetch-Site other than same-origin / none, or another Origin) is refused, and everything else needs the
+// install secret or a web session. True when it has answered.
+const OPEN_HINT = 'node server.js open';
+function localGate(auth, req, res, route, port, allowedHosts) {
+  const host = String(req.headers.host || '').toLowerCase();
+  if ((host === '127.0.0.1:' + port || host === '[::1]:' + port) && !allowedHosts.some(e => String(e).toLowerCase() === host)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(`Forbidden: use http://localhost:${port}\n`); return true;
+  }
+  if (route === '/open') return auth.handleOpen(req, res);
+  if (route.startsWith('/web/')) return false;
+  // (design A2.4) an Origin, when sent, must be this page's: http://localhost:<port> or an ALLOWED_HOSTS name on it
+  const site = req.headers['sec-fetch-site'], origin = req.headers.origin;
+  const ownOrigins = ['localhost:' + port, ...allowedHosts.map(e => String(e).toLowerCase()).filter(e => e.endsWith(':' + port))].map(h => 'http://' + h);
+  if ((site && site !== 'same-origin' && site !== 'none') || (origin !== undefined && !ownOrigins.includes(String(origin).toLowerCase()))) {
+    res.writeHead(403); res.end('Forbidden'); return true;
+  }
+  if (auth.check(req)) return false;
+  if ((route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(`<!doctype html><meta charset="utf-8"><title>Terrarium</title><p>This page needs a fresh link. In a terminal, run <code>${OPEN_HINT}</code> (in the terrarium folder) and open the link it prints.</p>\n`);
+  } else { res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('{"error":"unauthorized"}'); }
+  return true;
+}
 
 // Only this page may start pairing: its Origin must be our own, and the custom header forces a CORS preflight that a
 // foreign site never gets past (we answer no OPTIONS), so a drive-by page cannot pair this machine to its own hub.
@@ -195,10 +255,17 @@ function readBody(req, max) {
   });
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, allowedOrigin = ALLOWED_ORIGIN, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, auth = null } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
+    // auth: lib/local-auth.js createLocalAuth (main() always passes one); null only in tests of the routes below
+    if (auth && localGate(auth, req, res, route, port, allowedHosts)) return;
+    // `node server.js open` asks for a one-time link with the install secret (a web session cannot mint one)
+    if (auth && route === '/api/open-ticket' && req.method === 'POST') {
+      if (!auth.hasSecret(req)) { res.writeHead(403); res.end('Forbidden'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ticket: auth.openTicket() })); return;
+    }
     if ((route === '/api/join' || route === '/api/leave') && req.method === 'POST' && joinFlow) {
       const action = route === '/api/join' ? 'join' : 'leave';
       if (!joinRequestAllowed(req, port, allowedHosts, action)) { res.writeHead(403); res.end('Forbidden'); return; }
@@ -277,8 +344,6 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); res.end('Method Not Allowed'); return; }
-    const co = corsOrigin(req.headers.origin, allowedOrigin);
-    if (co) { res.setHeader('Access-Control-Allow-Origin', co); res.setHeader('Vary', 'Origin'); }
     if (route === '/api/join' && joinFlow) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(joinFlow.status())); }
     else if (route === '/events') {
       if (clients.size >= MAX_CLIENTS) { res.writeHead(429); res.end('Too many connections'); return; }
@@ -323,9 +388,10 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
     attempt();
   });
 }
+const hubSnapshot = () => snapshot({ hooks: false });
 
 async function main() {
-  // Subcommands (status/private/leave/join; a retired one says so) run before listening; null means "serve as usual".
+  // Subcommands (status/private/leave/join, hooks …, doctor, open; a retired one says so) run before listening; null means "serve as usual".
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
   const joinCmd = async hub => {
     try { await pub.join(hub, { dir: cfgLib.configDir() }); return 0; }
@@ -347,14 +413,17 @@ async function main() {
   // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
   await layoutStore().catch(e => console.log('layout: ' + e.message));
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
-  listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines })), PORT, '127.0.0.1')
+  // SEC-12: the install secret (made here on first start) and the web sessions; every request needs one of them
+  const auth = require('./lib/local-auth.js').createLocalAuth({ dir: cfgLib.configDir() });
+  listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth })), PORT, '127.0.0.1')
     .then(() => {
-      console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT})`);
+      console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
-      publisher = pub.startPublisher({ getSnapshot: snapshot, dir: cfgLib.configDir(), log: buf.log });
+      publisher = pub.startPublisher({ getSnapshot: hubSnapshot, dir: cfgLib.configDir(), log: buf.log });
+      hookLib.startHookListener({ dir: cfgLib.configDir(), table: hookTableRaw, translate: require('./lib/hooks/translate.js').translate, listen: require('./lib/hooks/ipc.js').listen, log: buf.log });
     });
 }
 
-module.exports = { readAppended, hostAllowed, corsOrigin, createHandler, listenWithRetry, snapshot, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();

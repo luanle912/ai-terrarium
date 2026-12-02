@@ -6,6 +6,8 @@ final class WallpaperWindow: NSWindow {
     let targetScreen: NSScreen
     let webView: WKWebView
     var isLoaded = false
+    /// Đang nạp GET /open để lấy cookie (WallpaperController.open), chưa phải trang hình nền.
+    var isOpening = false
 
     init(screen: NSScreen) {
         targetScreen = screen

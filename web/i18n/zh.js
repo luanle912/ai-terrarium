@@ -598,7 +598,7 @@ export default {
 "server.needed.title":"Claude Office 需要本地服务器",
 "server.needed.body":"此页面用于可视化你的 Claude Code 会话。如需连接，请在你的电脑上运行：",
 "server.needed.streams":"服务器读取 ~/.claude/projects，并通过 SSE 将会话状态推送到 {endpoint}",
-"server.needed.tip":"提示：在此 URL 后添加 ?server=host:port 即可更改端点",
+"server.locked":"此页面需要新的链接：在终端运行 {cmd}，然后打开它输出的链接。",
 "detail.field.model":"模型",
 "detail.field.role":"角色",
 "detail.log.allowed":"已允许 · {msg}",
