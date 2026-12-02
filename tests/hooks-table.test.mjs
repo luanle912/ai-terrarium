@@ -188,3 +188,16 @@ test('after the tombstone expires an unknown id creates an agent again', () => {
   t += TOMB_MS + 1; table.apply(ev('tool_end'))
   assert.equal(table.size(), 1)
 })
+
+test('a sub-agent at work keeps its silent parent from being swept', () => {
+  const table = mk()
+  table.apply(ev('tool_start', { tool: 'Task' }))
+  for (let i = 0; i < 4; i++) {
+    t += STALE_MS / 2
+    table.apply(ev('tool_start', { aid: 'c1', tool: 'Bash' }))
+  }
+  assert.ok(one(table), 'the parent is still there after twice the stale time')
+  assert.equal(one(table, 'codex:s1/c1').status, 'working')
+  t += STALE_MS + 1
+  assert.equal(table.sessions(t).length, 0, 'both go once everything is silent')
+})

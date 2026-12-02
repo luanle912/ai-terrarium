@@ -467,6 +467,31 @@ test('snapshot() lists Codex agents after Claude ones and keeps every old key', 
   assert.deepEqual([s.status, s.tool, s.project, s.vendor, s.model, s.tokens], ['working', 'Bash', 'hookproj', 'codex', null, 0]);
 });
 
+test('hook agents reach /snapshot but not the hub publisher or its preview', async () => {
+  const { snapshot, hubSnapshot, hookTable, makePublicPreview } = require('../server.js');
+  hookTable.apply({ vendor: 'codex', sid: 'hubx', aid: null, parent: null, cwd: '/w/hubproj', ts: Date.now(), kind: 'tool_start', tool: 'Bash' });
+  const server = http.createServer();
+  const port = await listen(server);
+  server.on('request', createHandler({ snapshot, scan: () => {}, port, allowedHosts: [] }));
+  try {
+    const r = await request(port, { path: '/snapshot', headers: { Host: 'localhost:' + port } });
+    assert.equal(r.status, 200, r.body);
+    assert.ok(JSON.parse(r.body).sessions.some(s => s.id === 'codex:hubx'), '/snapshot has it');
+  } finally { await close(server); }
+  assert.ok(snapshot().sessions.some(s => s.id === 'codex:hubx'), 'the local page has it');
+  const hub = hubSnapshot();
+  assert.ok(hub.sessions.every(s => !s.vendor), 'the hub gets Claude sessions only');
+  assert.deepEqual(Object.keys(hub), Object.keys(snapshot()), 'every other key is the same');
+  // main() hands hubSnapshot to both startPublisher and makePublicPreview
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /startPublisher\(\{ getSnapshot: hubSnapshot,/);
+  assert.match(src, /makePublicPreview\(\{[^\n]*getSnapshot: hubSnapshot,/);
+  const seen = [];
+  const preview = makePublicPreview({ publisher: null, getSnapshot: () => { const s = hubSnapshot(); seen.push(s); return s; }, salt: 'a'.repeat(64) });
+  preview();
+  assert.ok(seen[0].sessions.every(s => !s.vendor));
+});
+
 test('a server still waiting for the port does not hold the hook socket', async () => {
   const { spawn } = require('node:child_process');
   const busy = http.createServer();

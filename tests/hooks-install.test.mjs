@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const {
-  binDir, installBin, hookCommand, isOurs, planJson, applyPlan, restore, BACKUP_EXT, STATE_EXT,
+  binDir, installBin, hookCommand, commandNode, stableNodePath, isOurs, planJson, applyPlan, restore, BACKUP_EXT, STATE_EXT,
 } = require('../lib/hooks/install.js')
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'thi-'))
@@ -281,4 +281,87 @@ test('installBin refuses a bin path that is a symlink', () => {
   fs.symlinkSync(elsewhere, path.join(dir, 'bin'))
   assert.throws(() => installBin(dir, { repoRoot, execPath: '/n' }), /symlink|directory/)
   assert.deepEqual(fs.readdirSync(elsewhere), [])
+})
+
+// ---- a node path that survives a Homebrew upgrade ----
+const CELLAR = '/opt/homebrew/Cellar/node@24/24.22.1/bin/node'
+const fakeReal = (links) => (p) => {
+  if (!Object.hasOwn(links, p)) { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e }
+  return links[p]
+}
+
+test('stableNodePath takes the node on PATH when it resolves to the running node', () => {
+  const realpath = fakeReal({ [CELLAR]: CELLAR, '/opt/homebrew/bin/node': CELLAR, '/usr/bin/node': '/usr/bin/node' })
+  const got = stableNodePath({ execPath: CELLAR, envPath: ['relative/bin', '/usr/bin', '/opt/homebrew/bin'].join(path.delimiter), realpath })
+  assert.equal(got, '/opt/homebrew/bin/node')
+})
+
+test('stableNodePath skips relative PATH entries even when they would match', () => {
+  const realpath = fakeReal({ [CELLAR]: CELLAR, 'bin/node': CELLAR })
+  assert.equal(stableNodePath({ execPath: CELLAR, envPath: 'bin', realpath }), CELLAR)
+})
+
+test('stableNodePath swaps a Cellar path for the opt link when PATH has none', () => {
+  const realpath = fakeReal({ [CELLAR]: CELLAR, '/opt/homebrew/opt/node@24/bin/node': CELLAR })
+  assert.equal(stableNodePath({ execPath: CELLAR, envPath: '/usr/bin', realpath }), '/opt/homebrew/opt/node@24/bin/node')
+  const intel = '/usr/local/Cellar/node/22.1.0/bin/node'
+  const r2 = fakeReal({ [intel]: intel, '/usr/local/opt/node/bin/node': intel })
+  assert.equal(stableNodePath({ execPath: intel, envPath: '', realpath: r2 }), '/usr/local/opt/node/bin/node')
+})
+
+test('stableNodePath keeps execPath when no candidate is the same node', () => {
+  const realpath = fakeReal({ [CELLAR]: CELLAR, '/usr/bin/node': '/usr/bin/node', '/opt/homebrew/opt/node@24/bin/node': '/elsewhere' })
+  assert.equal(stableNodePath({ execPath: CELLAR, envPath: '/usr/bin', realpath }), CELLAR)
+  assert.equal(stableNodePath({ execPath: '/gone/node', envPath: '/usr/bin', realpath }), '/gone/node')
+})
+
+test('stableNodePath skips a candidate hookCommand would refuse', () => {
+  const realpath = fakeReal({ [CELLAR]: CELLAR, '/a$b/node': CELLAR, '/opt/homebrew/opt/node@24/bin/node': CELLAR })
+  const got = stableNodePath({ execPath: CELLAR, envPath: '/a$b', realpath })
+  assert.equal(got, '/opt/homebrew/opt/node@24/bin/node')
+  assert.doesNotThrow(() => hookCommand({ node: got, hook: '/h/bin/terrarium-hook.js', vendor: 'codex' }))
+})
+
+test('a hook command written with the old Cellar path is still ours, and commandNode reads its node', () => {
+  const old = hookCommand({ node: CELLAR, hook: '/h/.claude-terrarium/bin/terrarium-hook.js', vendor: 'codex' })
+  assert.equal(isOurs(old), true)
+  assert.equal(commandNode(old), CELLAR)
+  assert.equal(commandNode('echo hi'), null)
+})
+
+// ---- the user's bytes survive exactly ----
+test('a config file that is not valid UTF-8 is refused and left byte for byte', () => {
+  const file = path.join(tmp(), 'settings.json')
+  const bytes = Buffer.concat([Buffer.from('{ "name": "caf'), Buffer.from([0xe9, 0xff]), Buffer.from('" }\n')])
+  fs.writeFileSync(file, bytes)
+  const plan = planJson(file, addOurs)
+  assert.match(plan.refuse, /not valid UTF-8/)
+  assert.throws(() => applyPlan(plan), /refused/)
+  assert.ok(fs.readFileSync(file).equals(bytes))
+  assert.equal(fs.existsSync(file + BACKUP_EXT), false)
+})
+
+test('restore puts the backup back as raw bytes', () => {
+  const file = path.join(tmp(), 'settings.json')
+  const original = '{ "name": "caf\u00e9 \ud83c\udf3f" }'
+  fs.writeFileSync(file, original)
+  applyPlan(planJson(file, addOurs))
+  assert.ok(fs.readFileSync(file + BACKUP_EXT).equals(Buffer.from(original, 'utf8')))
+  assert.equal(restore(file, removeOurs), 'restored')
+  assert.ok(fs.readFileSync(file).equals(Buffer.from(original, 'utf8')))
+})
+
+test('uninstall with the config file gone keeps the backup, the only original', () => {
+  const file = path.join(tmp(), 'settings.json')
+  fs.writeFileSync(file, '{ "model": "x" }')
+  applyPlan(planJson(file, addOurs))
+  fs.unlinkSync(file)
+  assert.equal(restore(file, removeOurs), 'kept-backup')
+  assert.equal(read(file + BACKUP_EXT), '{ "model": "x" }')
+  assert.equal(fs.existsSync(file + STATE_EXT), false)
+  // a later install creates a fresh file; uninstalling that never deletes the older backup
+  applyPlan(planJson(file, addOurs))
+  assert.equal(restore(file, removeOurs), 'restored')
+  assert.equal(fs.existsSync(file), false)
+  assert.equal(read(file + BACKUP_EXT), '{ "model": "x" }')
 })

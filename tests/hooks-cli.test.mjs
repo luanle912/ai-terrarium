@@ -232,3 +232,43 @@ test('no command reads a credentials file', () => {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /\.credentials\.json|auth\.json|oauth_creds|security find-/, f)
   }
 })
+
+test('an entry left by a deleted Cellar node reads out of date and a reinstall replaces it', async () => {
+  const w = world()
+  const gone = path.join(w.root, 'Cellar', 'node', '1.0.0', 'bin', 'node')
+  let r = await run(w, ['hooks', 'install', '--yes', '--vendor', 'claude'], { execPath: gone })
+  assert.equal(r.code, 0, r.out)
+  r = await run(w, ['hooks', 'status'])
+  assert.match(r.out, /Claude Code: installed but out of date/, r.out)
+  r = await run(w, ['doctor'])
+  assert.match(r.out, /^problem Claude Code: .*node path is gone/m, r.out)
+  r = await run(w, ['hooks', 'install', '--yes', '--vendor', 'claude'])
+  assert.equal(r.code, 0, r.out)
+  const cmds = ours(w.settings).map((h) => h.command)
+  assert.equal(cmds.length, VENDORS.claude.events.length)
+  assert.ok(cmds.every((c) => c.startsWith('"' + process.execPath + '" ')), 'every old entry was replaced')
+  r = await run(w, ['hooks', 'status'])
+  assert.match(r.out, /Claude Code: installed \(/, r.out)
+  r = await run(w, ['hooks', 'uninstall', '--vendor', 'claude'])
+  assert.equal(fs.existsSync(w.settings), false, 'the file we created is gone again')
+})
+
+test('uninstall with the config file gone keeps the backup and says where it is', async () => {
+  const w = world()
+  fs.writeFileSync(w.settings, ORIGINAL)
+  await run(w, ['hooks', 'install', '--yes', '--vendor', 'claude'])
+  fs.unlinkSync(w.settings)
+  const r = await run(w, ['hooks', 'uninstall', '--vendor', 'claude'])
+  assert.equal(r.code, 0, r.out)
+  assert.ok(r.out.includes('kept your original at ' + w.settings + '.terrarium.bak'), r.out)
+  assert.equal(fs.readFileSync(w.settings + '.terrarium.bak', 'utf8'), ORIGINAL)
+})
+
+test('the command line uses a stable node path rather than the raw execPath', async () => {
+  const { stableNodePath } = require('../lib/hooks/install.js')
+  const w = world()
+  const lines = []
+  await runCommand(['hooks', 'install', '--yes', '--vendor', 'claude'], { home: w.home, dir: w.dir, env: {}, repoRoot: w.repo,
+    isTTY: false, stdin: new PassThrough(), log: (m) => lines.push(String(m)) })
+  assert.ok(ours(w.settings).every((h) => h.command.startsWith('"' + stableNodePath() + '" ')), lines.join('\n'))
+})

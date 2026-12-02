@@ -130,12 +130,15 @@ const layoutStore = require('./lib/layout-store.js').retryingLoader(() => requir
 const hookLib = require('./lib/hooks/table.js'), hookTableRaw = hookLib.createHookTable();
 const hookTable = { raw: hookTableRaw, merge: (claude, now) => hookLib.mergeSessions(claude, hookTableRaw.sessions(now), hookTableRaw.hints(now)) };
 
-function snapshot() {
+// hooks: false gives Claude sessions only, with no hook agents or hints: what the hub publisher and its preview get
+// until GĐ6a decides what a joined machine sends about other agents.
+function snapshot({ hooks = true } = {}) {
   const now = Date.now();
   const u = currentUsage(now);
+  const claude = buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS });
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: hookTable.merge(buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), now), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
+  return { at: now, sessions: hooks ? hookTable.merge(claude, now) : claude, usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');
@@ -382,6 +385,7 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
     attempt();
   });
 }
+const hubSnapshot = () => snapshot({ hooks: false });
 
 // Preview of what the hub would see. Before joining (or while the publisher has no view) it is a Kín view built with a
 // RAM-only salt; once the publisher has its own view, that one is used.
@@ -414,7 +418,7 @@ async function main() {
   setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
   let publisher = null;
   // The salt only lives in RAM: it is used for the preview before joining, never written to disk.
-  const publicPreview = makePublicPreview({ publisher: { state: () => publisher ? publisher.state() : { state: 'off' }, view: () => publisher ? publisher.view() : null }, getSnapshot: snapshot, salt: crypto.randomBytes(32).toString('hex') });
+  const publicPreview = makePublicPreview({ publisher: { state: () => publisher ? publisher.state() : { state: 'off' }, view: () => publisher ? publisher.view() : null }, getSnapshot: hubSnapshot, salt: crypto.randomBytes(32).toString('hex') });
   const joinFlow = makeJoinFlow({
     join: pub.join, readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
     leave: log => cfgLib.runCommand(['leave'], { log, revokeSelf: pub.revokeSelf }),
@@ -429,11 +433,11 @@ async function main() {
     .then(() => {
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
-      publisher = pub.startPublisher({ getSnapshot: snapshot, dir: cfgLib.configDir(), log: buf.log });
+      publisher = pub.startPublisher({ getSnapshot: hubSnapshot, dir: cfgLib.configDir(), log: buf.log });
       hookLib.startHookListener({ dir: cfgLib.configDir(), table: hookTableRaw, translate: require('./lib/hooks/translate.js').translate, listen: require('./lib/hooks/ipc.js').listen, log: buf.log });
     });
 }
 
-module.exports = { hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
+module.exports = { hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();
