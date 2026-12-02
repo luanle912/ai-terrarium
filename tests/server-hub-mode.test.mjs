@@ -2,7 +2,7 @@
 // a fake hub that records the packets, and the hook socket fed by hand. In hub mode the control port shows a pointer
 // to the island on the hub, refuses the layout routes (409) and never opens the local layout; every vendor's agents go
 // to the hub; switching the config back to local brings the local page back without a restart.
-import { test, before, after } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -75,7 +75,10 @@ const until = async (fn, ms, what) => {
   }
 }
 
-before(async () => {
+// Lazy: a run that filters every test out (the perf mode) must start no child and no server.
+let started = null
+const setup = () => (started ??= start())
+async function start() {
   home = shortTmp('thm-')
   dir = path.join(home, '.claude-terrarium')
   hub = await fakeHub()
@@ -87,15 +90,17 @@ before(async () => {
   child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { out += d })
   await until(() => /Claude Office → http:\/\/localhost:\d+/.test(out), 15000, 'listening line')
   secret = fs.readFileSync(path.join(dir, 'local-secret'), 'utf8').trim()
-})
+}
 
 after(async () => {
+  if (started) await started.catch(() => {})
   if (child) { const exited = new Promise((r) => child.once('exit', r)); child.kill(); await exited }
   if (hub) await new Promise((r) => { hub.srv.close(() => r()); hub.srv.closeAllConnections?.() })
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 })
+  if (home) fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 })
 })
 
 test('in hub mode the control port serves the pointer page and refuses layout routes with 409', async () => {
+  await setup()
   const page = await get('/')
   assert.equal(page.status, 200)
   assert.match(page.body, /<script type="module" src="\/web\/hub-pointer\.js"><\/script>/)
@@ -121,6 +126,7 @@ test('in hub mode the control port serves the pointer page and refuses layout ro
 })
 
 test('a Codex hook line becomes an agent in the packet sent to the hub', async () => {
+  await setup()
   const sock = path.join(dir, 'run', 'hook.sock')
   await until(() => fs.existsSync(sock), 5000, 'hook socket')
   await new Promise((resolve, reject) => {
@@ -137,6 +143,7 @@ test('a Codex hook line becomes an agent in the packet sent to the hub', async (
 })
 
 test('status and doctor print no token, secret or account secret', async () => {
+  await setup()
   const lines = []
   const log = (l) => lines.push(String(l))
   const launchd = { state: async () => 'loaded' }
@@ -172,6 +179,7 @@ test('status and doctor print no token, secret or account secret', async () => {
 })
 
 test('switching the config to local mode brings the local page back within 3 s without a restart', async () => {
+  await setup()
   const pid = child.pid
   writeConfig(dir, { ...readConfig(dir), mode: 'local' })
   const t0 = Date.now()
@@ -185,6 +193,7 @@ test('switching the config to local mode brings the local page back within 3 s w
 })
 
 test("the pointer page puts a link holding $' or $& in as it is (no replacement patterns)", async () => {
+  await setup()
   const { createHandler } = require('../server.js')
   const link = "https://hub.example/a$'b$&c$`d/i/" + ISLAND
   const srv = http.createServer(createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, port: 0, allowedHosts: [], mode: () => ({ mode: 'hub', link }) }))
