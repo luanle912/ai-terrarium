@@ -1253,6 +1253,22 @@ HUB_METRICS_TOKEN=$TOKEN node tools/hub-load.mjs --url http://127.0.0.1:$PORT --
   --busy 0.3 --seconds 120 --layouts 200 --saves-per-min 20
 ```
 
+Result (2026-12-02, same machine, fresh dev hub on loopback, Node 24):
+
+| | Result | Threshold |
+|---|---|---|
+| Setup saves (200) | 200 × 200, p50 129 ms, p99 284 ms, max 301 ms | every one saved |
+| Saves during the run (20/min) | 43 × 200, p50 33 ms, p99 43 ms; 0 × 409/429/4xx/5xx | no 5xx, none unanswered |
+| Packets | 81 284 sent (625/s), 81 281 accepted, 0 × 429, 0 failed | |
+| Streams | 2500 open, 0 refused, 0 cut, 0 silent, 0 `restarting` | no cut |
+| Viewer latency send → frame | p50 479 ms, p99 501 ms, max 559 ms | p99 < 2000 ms |
+| Hub event-loop p99 | worst 21.5 ms (first window), then 11.6–12.3 ms | < 100 ms |
+| Hub RSS | 297 MB at 10 s, worst 306 MB, 281 MB at the end (228 MB without `--layouts`) | < 400 MB |
+
+All six checks PASS. The first run failed RSS (416 MB at 10 s, worst 467 MB): the checker worker's young generation,
+left to V8, grew past 120 MB under the 200 setup checks (worker heap 150 MB). `lib/layout-check.js` now caps it
+(`maxYoungGenerationSizeMb` 16, `YOUNG_MB`): the worker heap stays ~41 MB, a check takes the same ~15 ms.
+
 ## Hub backup (GĐ6a Task 20)
 
 `node tools/hub-backup.mjs --db <hub.sqlite> --out <dir> [--mark <file>]` copies the hub database with

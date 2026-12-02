@@ -354,7 +354,7 @@ test('readBody: an upload cut off before its end rejects; a whole one resolves; 
 
 // Whole-branch review of phase 2: the checker's worker runs with a heap of its own, held to HEAP_MB (64 MB), beside
 // the 5 s timeout: a document that would blow up memory stops the worker, never the server.
-test('the checker starts its worker with resourceLimits { maxOldGenerationSizeMb: 64 }, timeout 5 s kept', async () => {
+test('the checker starts its worker with resourceLimits { old 64 MB, young 16 MB }, timeout 5 s kept', async () => {
   const wt = require('node:worker_threads'), Real = wt.Worker, made = []
   wt.Worker = class extends Real {
     constructor(file, opts) {
@@ -369,6 +369,7 @@ test('the checker starts its worker with resourceLimits { maxOldGenerationSizeMb
   try {
     const fresh = require('../lib/layout-check.js')
     assert.equal(fresh.HEAP_MB, 64)
+    assert.equal(fresh.YOUNG_MB, 16)
     c = fresh.createChecker()
     assert.deepEqual(await c.check(D), JSON.parse(JSON.stringify(
       LayoutRules.check(D, LayoutBuild.build(D, { events: [], own: true }), { before: null }))))
@@ -378,7 +379,41 @@ test('the checker starts its worker with resourceLimits { maxOldGenerationSizeMb
     require.cache[id] = cached
   }
   assert.equal(made.length, 1)
-  assert.deepEqual(made[0].opts.resourceLimits, { maxOldGenerationSizeMb: 64 })
+  assert.deepEqual(made[0].opts.resourceLimits, { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 })
   assert.equal(made[0].limits.maxOldGenerationSizeMb, 64, 'as the worker reports it')
+  assert.equal(made[0].limits.maxYoungGenerationSizeMb, 16, 'as the worker reports it')
   assert.match(fs.readFileSync(id, 'utf8'), /timeoutMs = 5000/, 'the 5 s timeout stays')
+})
+
+// GĐ6b gate (hub RSS < 400 MB): left to V8, the worker's young generation grew past 120 MB under the hub-load run's 200
+// setup saves (its heap 150 MB, the hub +175 MB RSS). Held to YOUNG_MB, the worker's whole heap stays small after a
+// burst of the gate's own documents, and every check still answers what the page's rules say.
+test('a burst of 90 real-size checks leaves the checker worker heap under 64 MB (young generation held)', async () => {
+  const wt = require('node:worker_threads'), Real = wt.Worker, made = []
+  wt.Worker = class extends Real {
+    constructor(file, opts) {
+      super(file, opts)
+      made.push(this)
+    }
+  }
+  const id = require.resolve('../lib/layout-check.js')
+  const cached = require.cache[id]
+  delete require.cache[id]
+  let c
+  try {
+    c = require('../lib/layout-check.js').createChecker()
+    const docs = [heavy(), town('m'), town('l')].map(d => LayoutSchema.strip(LayoutSchema.clean(d).doc,
+      { zoneProjects: false }))
+    const want = docs.map(d => JSON.parse(JSON.stringify(
+      LayoutRules.check(d, LayoutBuild.build(d, { events: [], own: true }), { before: null }))))
+    const got = await Promise.all(Array.from({ length: 90 }, (_, i) => c.check(docs[i % 3])))
+    got.forEach((issues, i) => assert.deepEqual(issues, want[i % 3]))
+    assert.equal(made.length, 1, 'one worker for the whole burst')
+    const h = await made[0].getHeapStatistics()
+    assert.ok(h.total_heap_size < 64 * 1048576, `worker heap ${(h.total_heap_size / 1048576).toFixed(0)} MB`)
+  } finally {
+    wt.Worker = Real
+    if (c) await c.close()
+    require.cache[id] = cached
+  }
 })
