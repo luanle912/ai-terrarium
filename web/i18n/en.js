@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"A door is in the way: move or remove it first",
 "ops.door.wall":"A door goes only into a wall (not a low wall or a planter)",
 "ops.mount.wall":"Hangs only on a wall, not over a door",
-"ops.rect":"Drag out at least one whole cell"
+"ops.rect":"Drag out at least one whole cell",
+"hubmode.title":"Your island is on the hub",
+"hubmode.open":"Open your island",
+"hubmode.back":"To draw the island on this machine again, run terrarium disconnect."
 };

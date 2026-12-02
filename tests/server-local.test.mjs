@@ -468,7 +468,7 @@ test('snapshot() lists Codex agents after Claude ones and keeps every old key', 
   assert.deepEqual([s.status, s.tool, s.project, s.vendor, s.model, s.tokens], ['working', 'Bash', 'hookproj', 'codex', null, 0]);
 });
 
-test('hook agents reach /snapshot but not the hub publisher', async () => {
+test('hook agents reach /snapshot and the hub publisher (GĐ6c: every vendor goes to the hub)', async () => {
   const { snapshot, hubSnapshot, hookTable } = require('../server.js');
   hookTable.apply({ vendor: 'codex', sid: 'hubx', aid: null, parent: null, cwd: '/w/hubproj', ts: Date.now(), kind: 'tool_start', tool: 'Bash' });
   const server = http.createServer();
@@ -481,8 +481,8 @@ test('hook agents reach /snapshot but not the hub publisher', async () => {
   } finally { await close(server); }
   assert.ok(snapshot().sessions.some(s => s.id === 'codex:hubx'), 'the local page has it');
   const hub = hubSnapshot();
-  assert.ok(hub.sessions.every(s => !s.vendor), 'the hub gets Claude sessions only');
-  assert.deepEqual(Object.keys(hub), Object.keys(snapshot()), 'every other key is the same');
+  assert.ok(hub.sessions.some(s => s.id === 'codex:hubx' && s.vendor === 'codex'), 'the hub publisher gets hook agents too');
+  assert.deepEqual(Object.keys(hub).sort(), ['at', 'sessions'], 'and nothing but the agents');
   // main() hands hubSnapshot to startPublisher
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'server.js'), 'utf8');
   assert.match(src, /startPublisher\(\{ getSnapshot: hubSnapshot,/);

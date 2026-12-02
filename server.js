@@ -130,18 +130,49 @@ const layoutStore = require('./lib/layout-store.js').retryingLoader(() => requir
 const hookLib = require('./lib/hooks/table.js'), hookTableRaw = hookLib.createHookTable();
 const hookTable = { raw: hookTableRaw, merge: (claude, now) => hookLib.mergeSessions(claude, hookTableRaw.sessions(now), hookTableRaw.hints(now)) };
 
-// hooks: false gives Claude sessions only, with no hook agents or hints: what the hub publisher and its preview get
-// until GĐ6a decides what a joined machine sends about other agents.
-function snapshot({ hooks = true } = {}) {
+// Every vendor's agents: Claude sessions from transcripts (hints applied), then the agents seen through hooks.
+function allSessions(now) {
+  return hookTable.merge(buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), now);
+}
+function snapshot() {
   const now = Date.now();
   const u = currentUsage(now);
-  const claude = buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS });
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: hooks ? hookTable.merge(claude, now) : claude, usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
+  return { at: now, sessions: allSessions(now), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
+}
+// What the hub publisher reads (GĐ6c): every vendor's agents and nothing else; lib/public-view.js keeps only the v1
+// fields of each (no name, project, model or vendor label beyond the packet's `vendors` list).
+const hubSnapshot = () => { const now = Date.now(); return { at: now, sessions: allSessions(now) }; };
+
+// The machine's mode (lib/mode.js modeOf: 'hub' or 'local'), read from config.json at start and again at most every
+// 2 s, so `terrarium connect` / `disconnect` switch a running server without a restart. Also the island's link on the
+// hub for the pointer page: <hub>/i/<islandId>, or the hub itself when the id is not one the hub makes.
+function createModeWatch({ dir, now = Date.now, everyMs = 2000 } = {}) {
+  let at = -Infinity, cur = { mode: 'local', link: null };
+  const { readConfig, validHubUrl } = require('./lib/terrarium-config.js'), { modeOf } = require('./lib/mode.js');
+  const read = () => {
+    const c = readConfig(dir);
+    const mode = modeOf(c);
+    let link = null;
+    if (mode === 'hub' && c && validHubUrl(c.hub)) {
+      const h = c.hub.replace(/\/+$/, '');
+      link = typeof c.islandId === 'string' && /^[a-z2-7]{16}$/.test(c.islandId) ? h + '/i/' + c.islandId : h;
+    }
+    return { mode, link };
+  };
+  return () => {
+    const t = now();
+    if (t - at >= everyMs) { at = t; try { cur = read(); } catch {} }
+    return cur;
+  };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');
+// Hub mode's page on the control port (GĐ6c): a pointer to the island on the hub; its text comes from web/i18n via
+// web/hub-pointer.js. {{island}} is replaced by the island's link, HTML-escaped.
+const HUB_HTML_FILE = path.join(__dirname, 'claude-hub.html');
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ASSETS_FILE = path.join(__dirname, 'claude-assets.html');
 const webAssets = require('./lib/web-assets.js');
 const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || '').split(',').map(h => h.trim()).filter(Boolean);
@@ -280,7 +311,7 @@ function readBody(req, max) {
   });
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, auth = null } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, auth = null, mode = () => ({ mode: 'local', link: null }), hubHtmlFile = HUB_HTML_FILE } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
@@ -290,6 +321,21 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
     if (auth && route === '/api/open-ticket' && req.method === 'POST') {
       if (!auth.hasSecret(req)) { res.writeHead(403); res.end('Forbidden'); return; }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ ticket: auth.openTicket() })); return;
+    }
+    // Hub mode (GĐ6c): the island lives on the hub. The layout routes are refused and the local layout is not opened.
+    const m = mode();
+    if (m.mode === 'hub' && (route === '/api/layout' || route.startsWith('/api/layout/'))) {
+      res.writeHead(409, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end('{"error":"hub_mode"}'); return;
+    }
+    if (route === '/api/mode' && (req.method === 'GET' || req.method === 'HEAD')) {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ mode: m.mode })); return;
+    }
+    if (m.mode === 'hub' && (route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
+      try {
+        const html = fs.readFileSync(hubHtmlFile, 'utf8').replace('{{island}}', escHtml(m.link || '#'));
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html);
+      } catch { res.writeHead(404); res.end('claude-hub.html not found'); }
+      return;
     }
     if ((route === '/api/join' || route === '/api/leave') && req.method === 'POST' && joinFlow) {
       const action = route === '/api/join' ? 'join' : 'leave';
@@ -413,7 +459,6 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
     attempt();
   });
 }
-const hubSnapshot = () => snapshot({ hooks: false });
 
 // The command line: a subcommand (status/private, connect/join, disconnect/leave, uninstall, hooks …, doctor, open,
 // wallpaper, statusline; a retired one says so) runs and resolves to its exit code; no subcommand starts the server and
@@ -438,12 +483,17 @@ async function serve(cfgLib, pub) {
     leave: log => cfgLib.runCommand(['leave'], { ...webModeDeps(), log }),
     hub: process.env.TERRARIUM_HUB || DEFAULT_HUB,
   });
-  // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
-  await layoutStore().catch(e => console.log('layout: ' + e.message));
+  // hub mode: the local layout is neither read nor written; local mode reads it before the first page can ask for it
+  // (a broken file is set aside then: lib/layout-store.js), and again when the machine comes back to local mode.
+  const mode = createModeWatch({ dir: cfgLib.configDir() });
+  const loadLayout = () => layoutStore().catch(e => console.log('layout: ' + e.message));
+  if (mode().mode === 'local') await loadLayout();
+  let lastMode = mode().mode;
+  setInterval(() => { const now = mode().mode; if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); } }, 2000).unref();
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
   // SEC-12: the install secret (made here on first start) and the web sessions; every request needs one of them
   const auth = require('./lib/local-auth.js').createLocalAuth({ dir: cfgLib.configDir() });
-  listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth })), PORT, '127.0.0.1')
+  listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth, mode })), PORT, '127.0.0.1')
     .then(() => {
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
@@ -452,7 +502,7 @@ async function serve(cfgLib, pub) {
     });
 }
 
-module.exports = { cli, makeWebConnect, modeDeps, webModeDeps, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { cli, makeWebConnect, modeDeps, webModeDeps, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, createModeWatch, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) {
   cli(process.argv.slice(2)).then(code => { if (typeof code === 'number') process.exit(code); });

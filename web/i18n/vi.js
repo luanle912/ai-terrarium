@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"Có cửa chắn: dời hoặc xoá cửa trước",
 "ops.door.wall":"Cửa chỉ lắp vào tường (không vào tường thấp hay bồn cây)",
 "ops.mount.wall":"Chỉ treo trên tường, không đè lên cửa",
-"ops.rect":"Kéo ra ít nhất một ô trọn"
+"ops.rect":"Kéo ra ít nhất một ô trọn",
+"hubmode.title":"Đảo của bạn ở trên hub",
+"hubmode.open":"Mở đảo của bạn",
+"hubmode.back":"Muốn vẽ đảo trên máy này lại, chạy terrarium disconnect."
 };

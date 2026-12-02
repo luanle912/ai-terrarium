@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"Hay una puerta en medio: muévela o quítala antes",
 "ops.door.wall":"Una puerta solo va en una pared (no en una baja ni en una jardinera)",
 "ops.mount.wall":"Solo se cuelga en una pared, no sobre una puerta",
-"ops.rect":"Arrastra al menos una casilla entera"
+"ops.rect":"Arrastra al menos una casilla entera",
+"hubmode.title":"Tu isla está en el hub",
+"hubmode.open":"Abrir tu isla",
+"hubmode.back":"Para volver a dibujar la isla en esta máquina, ejecuta terrarium disconnect."
 };

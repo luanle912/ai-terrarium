@@ -22,14 +22,14 @@ function mkCfg(dir, over = {}) {
     islandName: 'Sunny Fox', accountSecret: ACCT, deviceSecret: DEV, ...over });
 }
 // Fake clock + manual timer: run(ms) advances time in 500 ms steps, flushing the pending tick each step.
-function rig(dir, handler, snapshotRef) {
+function rig(dir, handler, snapshotRef, { random = 0.5 } = {}) {
   const clock = { t: 1_000_000 };
   const calls = [], logs = [];
   let pending = null;
-  const fetch = async (url, opts) => { calls.push({ t: clock.t, url, opts, body: JSON.parse(opts.body) }); return handler(calls.length, calls[calls.length - 1]); };
+  const fetch = async (url, opts) => { calls.push({ t: clock.t, url, opts, body: opts.body === undefined ? null : JSON.parse(opts.body) }); return handler(calls.length, calls[calls.length - 1]); };
   const pub = startPublisher({
     getSnapshot: () => snapshotRef.v, dir, fetch, log: (l) => logs.push(l), now: () => clock.t,
-    setTimer: (fn) => { pending = fn; return 1; }, clearTimer: () => { pending = null; }, random: () => 0.5,
+    setTimer: (fn) => { pending = fn; return 1; }, clearTimer: () => { pending = null; }, random: () => random,
   });
   const step = async () => { const fn = pending; pending = null; if (fn) await fn(); };
   const run = async (ms) => { for (let e = 0; e < ms; e += 500) { clock.t += 500; await step(); } };
@@ -178,7 +178,7 @@ test('no config means off and nothing is sent', async () => {
   const r = rig(tmp(), ok, { v: snap(1) });
   await r.run(3000);
   assert.equal(r.calls.length, 0);
-  assert.deepEqual({ ...r.pub.state(), instance: null }, { state: 'off', private: false, hub: null, island: null, deviceId: null, instance: null, lastOkAt: null, lastAttemptAt: null, lastErr: null, failures: 0, nextRetryAt: null });
+  assert.deepEqual({ ...r.pub.state(), instance: null }, { state: 'off', private: false, hub: null, island: null, deviceId: null, instance: null, lastOkAt: null, lastAttemptAt: null, lastErr: null, failures: 0, nextRetryAt: null, minConnector: null });
   r.pub.stop();
 });
 
@@ -990,4 +990,113 @@ test('SEC-2: unknown, URL-like or command-like fields in a hub reply change noth
   assert.deepEqual(evil, plain);
   assert.equal(evil.config, true, 'config.json is byte-identical');
   assert.ok(evil.calls.every((c) => c.url === 'http://127.0.0.1:9/api/v1/agents'));
+});
+
+// ---- GĐ6c Task 4: hub mode ----
+const { runCommand } = require('../lib/terrarium-config.js');
+const { createHookTable, mergeSessions } = require('../lib/hooks/table.js');
+
+test('401 stops sending; the next attempt is 10 minutes later; status says unauthorized', async () => {
+  const dir = tmp(); mkCfg(dir);
+  let me = 401;
+  const r = rig(dir, (n, c) => (c.url.endsWith('/api/v1/device/me') ? status(me, { islandName: 'Sunny Fox' }) : (n === 1 ? status(401) : ok())), { v: snap(1) });
+  await r.step();
+  assert.equal(r.pub.state().state, 'revoked');
+  assert.equal(readConfig(dir).revoked, true);
+  await r.run(599000);
+  assert.equal(r.calls.length, 1, 'no retry loop after a 401');
+  await r.run(1500);
+  assert.equal(r.calls.length, 2, 'one check 10 minutes later');
+  assert.equal(r.calls[1].url, 'http://127.0.0.1:9/api/v1/device/me');
+  assert.equal(r.calls[1].opts.method, 'GET');
+  assert.equal(r.calls[1].opts.headers.authorization, 'Bearer trd_secrettoken1234');
+  assert.equal(r.calls[1].t - r.calls[0].t >= 600000, true);
+  assert.equal(r.pub.state().state, 'revoked');
+  // the CLI: unauthorized, and what to run
+  const logs = [];
+  await runCommand(['status'], { dir, log: (l) => logs.push(String(l)), env: {}, port: 1 });
+  const out = logs.join('\n');
+  assert.match(out, /unauthorized/);
+  assert.match(out, /Run: terrarium connect/);
+  assert.ok(!out.includes('secrettoken') && !out.includes(ACCT.slice(0, 8)) && !out.includes(DEV.slice(0, 8)), out);
+  // still 401: another 10 minutes; then 200: sending again, and the config no longer says revoked
+  await r.run(599000);
+  assert.equal(r.calls.length, 2);
+  me = 200;
+  await r.run(1500);
+  assert.equal(r.calls.length >= 3, true);
+  await r.run(3000);
+  assert.equal(readConfig(dir).revoked, undefined);
+  assert.equal(r.pub.state().state, 'sending');
+  assert.equal(r.calls.at(-1).url, 'http://127.0.0.1:9/api/v1/agents');
+  r.pub.stop();
+});
+
+test('an hour of network errors sends at most one request per 15 s and logs at most one line a minute', async () => {
+  const dir = tmp(); mkCfg(dir);
+  const r = rig(dir, () => { throw refused(); }, { v: snap(1) }, { random: 0 });
+  await r.step();
+  await r.run(3600 * 1000);
+  const t0 = r.calls[0].t;
+  const late = r.calls.filter((c) => c.t - t0 >= 60000);
+  for (let i = 1; i < late.length; i++) assert.ok(late[i].t - late[i - 1].t >= 15000, `gap ${i}: ${late[i].t - late[i - 1].t} ms`);
+  assert.ok(r.calls.length <= 3600 / 15 + 5, `${r.calls.length} requests`);
+  assert.ok(r.logs.length <= 62, `${r.logs.length} log lines`);
+  r.pub.stop();
+});
+
+test('idle for 5 minutes the server makes one request per 30 s and no disk writes besides the log', async () => {
+  const dir = tmp(); mkCfg(dir);
+  const r = rig(dir, ok, { v: snap(2) });
+  await r.step();
+  const writes = [];
+  const names = ['writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'renameSync', 'rename', 'mkdirSync', 'rmSync', 'unlinkSync', 'chmodSync', 'copyFileSync', 'openSync', 'createWriteStream'];
+  const saved = names.map((k) => [k, fs[k]]);
+  for (const k of names) fs[k] = function (...a) { writes.push(k + ' ' + String(a[0])); return saved.find((x) => x[0] === k)[1].apply(this, a); };
+  const before = fs.readdirSync(dir).map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]);
+  try { await r.run(300000); } finally { for (const [k, f] of saved) fs[k] = f; }
+  assert.equal(r.calls.length, 11, 'the first send and one heartbeat each 30 s');
+  for (let i = 1; i < r.calls.length; i++) assert.equal(r.calls[i].t - r.calls[i - 1].t, 30000);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(fs.readdirSync(dir).map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]), before);
+  r.pub.stop();
+});
+
+test('agents of two vendors with the same native session id get different keys', async () => {
+  const dir = tmp(); mkCfg(dir);
+  const table = createHookTable();
+  for (const vendor of ['codex', 'gemini']) {
+    table.apply({ vendor, sid: 'same', aid: null, cwd: '/w/p', ts: Date.now(), kind: 'tool_start', tool: 'Bash' });
+    table.apply({ vendor, sid: 'same', aid: 'kid', cwd: '/w/p', ts: Date.now(), kind: 'tool_start', tool: 'Read' });
+  }
+  // a Claude transcript session and a raw session of another vendor that both use the bare id 'same', each with a child
+  const raw = [
+    { id: 'same', parentId: null, cwd: '/w/p', status: 'working', tool: 'Bash', updatedAt: 1 },
+    { id: 'same', parentId: null, vendor: 'opencode', cwd: '/w/p', status: 'thinking', updatedAt: 1 },
+    { id: 'kid', parentId: 'same', cwd: '/w/p', status: 'working', tool: 'Read', updatedAt: 1 },
+    { id: 'kid', parentId: 'same', vendor: 'opencode', cwd: '/w/p', status: 'working', tool: 'Read', updatedAt: 1 },
+  ];
+  const sessions = mergeSessions(raw, table.sessions(), new Map());
+  const r = rig(dir, ok, { v: { sessions } });
+  await r.step();
+  const body = r.calls[0].body;
+  assert.equal(body.agents.length, 8);
+  assert.equal(new Set(body.agents.map((a) => a.key)).size, 8, 'eight distinct keys');
+  assert.deepEqual([...body.vendors].sort(), ['claude', 'codex', 'gemini', 'opencode']);
+  // each child points at the parent of its own vendor
+  const roots = body.agents.filter((a) => !a.parent).map((a) => a.key);
+  const kids = body.agents.filter((a) => a.parent);
+  assert.equal(roots.length, 4);
+  assert.equal(kids.length, 4);
+  assert.equal(new Set(kids.map((k) => k.parent)).size, 4, 'no two children share a parent');
+  for (const k of kids) assert.ok(roots.includes(k.parent));
+  r.pub.stop();
+});
+
+test('state() reports the minConnector the hub last sent', async () => {
+  const dir = tmp(); mkCfg(dir);
+  const r = rig(dir, () => ok({ minConnector: '99.0.0' }), { v: snap(1) });
+  await r.step();
+  assert.equal(r.pub.state().minConnector, '99.0.0');
+  r.pub.stop();
 });

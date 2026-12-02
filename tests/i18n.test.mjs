@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import fs, { readFileSync } from 'node:fs'
 
 import { loadI18n } from './load-i18n.mjs'
-import { PAGE, ASSETS_PAGE, readWeb, loadWeb, allModuleGraphs } from './web.mjs'
+import { PAGE, ASSETS_PAGE, HUB_PAGE, readWeb, loadWeb, allModuleGraphs } from './web.mjs'
 
 // The page's own code: the shell plus every web/ script except the translation tables and the lookup itself.
 const SOURCES = [['claude-office.html', readFileSync(PAGE, 'utf8')], ['claude-assets.html', readFileSync(ASSETS_PAGE, 'utf8')],
+  ['claude-hub.html', readFileSync(HUB_PAGE, 'utf8')],
   ...allModuleGraphs().filter(n => n !== 'i18n' && !n.startsWith('i18n/')).map(n => [`web/${n}.js`, readWeb(n)])]
 const I18n = loadI18n('vi')
 const { I18N_STRINGS: STRINGS, tr } = loadWeb('i18n')

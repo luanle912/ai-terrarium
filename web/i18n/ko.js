@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"문이 있어요: 먼저 문을 옮기거나 지우세요",
 "ops.door.wall":"문은 벽에만 달 수 있어요 (낮은 벽·화단 제외)",
 "ops.mount.wall":"벽에만 걸 수 있고 문 위는 안 돼요",
-"ops.rect":"적어도 한 칸 이상 드래그하세요"
+"ops.rect":"적어도 한 칸 이상 드래그하세요",
+"hubmode.title":"내 섬은 허브에 있어요",
+"hubmode.open":"내 섬 열기",
+"hubmode.back":"이 기기에서 섬을 다시 그리려면 terrarium disconnect 를 실행하세요."
 };

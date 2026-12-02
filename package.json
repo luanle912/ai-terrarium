@@ -17,6 +17,7 @@
     "server.js",
     "claude-office.html",
     "claude-assets.html",
+    "claude-hub.html",
     ".claude-plugin/plugin.json",
     "LICENSE",
     "README.md"

@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"ドアがあります。先にドアを動かすか消してください",
 "ops.door.wall":"ドアは壁にだけ付けられます（低い壁やプランターは不可）",
 "ops.mount.wall":"壁にだけ掛けられます（ドアの上は不可）",
-"ops.rect":"少なくとも1マス分ドラッグしてください"
+"ops.rect":"少なくとも1マス分ドラッグしてください",
+"hubmode.title":"あなたの島はハブにあります",
+"hubmode.open":"島を開く",
+"hubmode.back":"このマシンで島を表示し直すには terrarium disconnect を実行してください。"
 };

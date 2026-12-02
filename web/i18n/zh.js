@@ -1386,5 +1386,8 @@ export default {
 "ops.edge.door":"有门挡着：先移动或删除门",
 "ops.door.wall":"门只能装在墙上（矮墙和花槽不行）",
 "ops.mount.wall":"只能挂在墙上，不能挂在门上",
-"ops.rect":"至少拖出一整格"
+"ops.rect":"至少拖出一整格",
+"hubmode.title":"你的岛在 hub 上",
+"hubmode.open":"打开你的岛",
+"hubmode.back":"要在这台机器上重新显示岛，请运行 terrarium disconnect。"
 };
