@@ -1,4 +1,9 @@
 import type { Register } from 'claude-code'
+import { homedir } from 'node:os'
+
+// `terrarium connect` installs a LaunchAgent that keeps the server running (lib/launchd.js): with its plist present the
+// plugin leaves the server to it and spawns nothing (one server per machine).
+const LAUNCH_AGENT = 'Library/LaunchAgents/click.openlabs.terrarium.plist'
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
@@ -8,6 +13,10 @@ export const register: Register = (on) => {
     const exists = await $.fs.exists(serverPath)
     if (!exists) {
       $.ui.toast(`claude-office: server.js not found at ${serverPath}`)
+      return started
+    }
+    if (await $.fs.exists(`${homedir()}/${LAUNCH_AGENT}`)) {
+      $.ui.log('claude-office: the terrarium LaunchAgent runs the server', { to: 'debug' })
       return started
     }
 

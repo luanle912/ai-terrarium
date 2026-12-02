@@ -245,9 +245,17 @@ function makeWebConnect(getDeps) {
     if (code) throw new Error(why || 'connect failed');
   };
 }
-// lib/mode.js deps of this process (the real HOME, config dir and this package as the app to install).
-// launchd: Task 3 wires lib/launchd.js here (until then connect and disconnect skip the background job steps).
-const modeDeps = () => ({ log: () => {}, launchd: null });
+// lib/mode.js deps of this process (the real HOME, config dir and this package as the app to install). The CLI's
+// connect / disconnect / uninstall run the LaunchAgent (lib/launchd.js) in full: bootout, then bootstrap.
+const modeDeps = () => ({ log: () => {}, launchd: require('./lib/launchd.js') });
+// The page's Join and Leave run inside this server, which may itself be the LaunchAgent's job: they never boot a
+// loaded job out (it would kill this process before it answers). Join bootstraps the job only when none is loaded (the
+// new process then waits for the port: listenWithRetry); Leave only deletes the plist, so this process carries on in
+// local mode and the job leaves launchd at logout.
+function webModeDeps() {
+  const L = require('./lib/launchd.js');
+  return { ...modeDeps(), launchd: { ...L, install: o => L.install({ ...o, keepLoaded: true }), remove: o => L.remove({ ...o, keepLoaded: true }) } };
+}
 
 // The routes that write the layout (lib/layout-store.js), their tab ids and the largest body they read.
 const LAYOUT_WRITES = { 'PUT /api/layout': 'put', 'PUT /api/layout/draft': 'draft', 'DELETE /api/layout/draft': 'drop' };
@@ -426,8 +434,8 @@ async function serve(cfgLib, pub) {
   let publisher = null;
   const publisherState = () => (publisher ? publisher.state() : { state: 'off' });
   const joinFlow = makeJoinFlow({
-    join: makeWebConnect(modeDeps), readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
-    leave: log => cfgLib.runCommand(['leave'], { ...modeDeps(), log }),
+    join: makeWebConnect(webModeDeps), readCfg: () => cfgLib.readConfig(cfgLib.configDir()), openBrowser: pub.makeOpenBrowser(),
+    leave: log => cfgLib.runCommand(['leave'], { ...webModeDeps(), log }),
     hub: process.env.TERRARIUM_HUB || DEFAULT_HUB,
   });
   // the layout is read before the first page can ask for it (a broken file is set aside then: lib/layout-store.js)
@@ -444,7 +452,7 @@ async function serve(cfgLib, pub) {
     });
 }
 
-module.exports = { cli, makeWebConnect, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { cli, makeWebConnect, modeDeps, webModeDeps, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) {
   cli(process.argv.slice(2)).then(code => { if (typeof code === 'number') process.exit(code); });

@@ -3,7 +3,8 @@ import Foundation
 /// Giữ server terrarium (`node server.js`) chạy cùng app: mở app là đủ, không cần terminal hay Claude Code.
 /// Cứ 10 giây hỏi thử URL; không ai trả lời thì tự chạy server của repo đã cài app (đường dẫn ghi trong Info.plist
 /// lúc build). Server do app chạy mà chết thì bật lại, giãn dần tới 60 giây. Đã có server khác (plugin, chạy tay) thì
-/// để yên. Thoát app chỉ tắt server do app chạy.
+/// để yên. Thoát app chỉ tắt server do app chạy. Có LaunchAgent của `terrarium connect` (plist bên dưới) thì app không
+/// tự bật server, chỉ dò: launchd giữ server chạy.
 @MainActor
 final class ServerSupervisor {
     enum State { case off, starting, owned, external, missingNode, failing }
@@ -24,6 +25,10 @@ final class ServerSupervisor {
     private let checkInterval: TimeInterval = 10
     private let logFile = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/LiveWallpaper-server.log")
+    /// lib/launchd.js: `~/Library/LaunchAgents/click.openlabs.terrarium.plist`.
+    private let launchAgent = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/LaunchAgents/click.openlabs.terrarium.plist")
+    private var launchAgentInstalled: Bool { FileManager.default.fileExists(atPath: launchAgent.path) }
 
     init(url: URL) {
         self.url = url
@@ -70,6 +75,8 @@ final class ServerSupervisor {
             guard let self else { return }
             self.probing = false
             if up { self.state = .external; return }
+            // launchd bật (và bật lại) server; app chỉ đợi lượt dò sau.
+            if self.launchAgentInstalled { self.state = .starting; return }
             self.launch()
         }
     }
