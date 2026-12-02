@@ -99,6 +99,15 @@ test('touchDraft refreshes only the holder; dropDraft by a non-holder is held an
   assert.equal(db.getDraft(id), null);
 });
 
+test('dropDraft with now and lockMs drops another tab draft only once its lock is stale', () => {
+  const db = fresh(); const id = mkIsland(db);
+  db.putDraft({ islandId: id, baseRev: 0, doc: 'D', tab: 't1', now: 100, take: false, lockMs: 5000 });
+  assert.equal(db.dropDraft(id, 't2', { now: 5099, lockMs: 5000 }), 'held');
+  assert.ok(db.getDraft(id));
+  assert.equal(db.dropDraft(id, 't2', { now: 5100, lockMs: 5000 }), 'ok');
+  assert.equal(db.getDraft(id), null);
+});
+
 test('deleting the island removes layout and draft', () => {
   const db = fresh(); const id = mkIsland(db);
   db.putLayout({ islandId: id, baseRev: 0, doc: 'A', now: 10 });

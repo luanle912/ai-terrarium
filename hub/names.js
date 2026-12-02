@@ -13,6 +13,9 @@
 //                               all 7 hub languages and still refuses "zalgo" stacks.
 //                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
 //                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
+//   bannedIn(text, banned) -> bool  a banned key (see loadPool) found anywhere in the text's key with spaces, '-', '.'
+//                               and '_' removed: what checkName refuses as 'banned_word', for any free text (a layout's
+//                               sign words: hub/layouts.js).
 //   checkDeviceName(s) -> {ok: true, name} | {ok: false, reason}   a machine's name as its owner sets it: the
 //                               island-name rules (same characters, NFC, spaces collapsed) but 1..32 code points and no
 //                               banned-word check (only the owner sees it).
@@ -62,6 +65,12 @@ function goodChars(name) {
   return true;
 }
 
+function bannedIn(text, banned = []) {
+  const flat = squash(nameKey(text));
+  for (const word of banned) if (word && flat.includes(word)) return true;
+  return false;
+}
+
 function checkName(s, { banned = [] } = {}) {
   const name = String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
   const len = [...name].length;
@@ -69,8 +78,7 @@ function checkName(s, { banned = [] } = {}) {
   if (len > MAX_LEN) return { ok: false, reason: 'too_long' };
   if (!goodChars(name)) return { ok: false, reason: 'bad_chars' };
   const key = nameKey(name);
-  const flat = squash(key);
-  for (const word of banned) if (word && flat.includes(word)) return { ok: false, reason: 'banned_word' };
+  if (bannedIn(name, banned)) return { ok: false, reason: 'banned_word' };
   return { ok: true, name, key };
 }
 
@@ -98,4 +106,4 @@ function loadPool(dir = __dirname) {
   return { names, banned };
 }
 
-module.exports = { nameKey, checkName, checkDeviceName, loadPool, MIN_LEN, MAX_LEN, DEVICE_MAX_LEN };
+module.exports = { nameKey, checkName, bannedIn, checkDeviceName, loadPool, MIN_LEN, MAX_LEN, DEVICE_MAX_LEN };

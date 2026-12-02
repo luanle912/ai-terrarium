@@ -78,8 +78,10 @@
 //             getDraft(islandId) -> {baseRev, doc, tab, at} | null,
 //             putDraft({islandId, baseRev, doc, tab, now, take, lockMs}) -> {ok: true, at} | {held: {tab, at}} (another
 //             tab's draft is fresher than lockMs and take is false) | {stale: true, rev} (baseRev is not the rev),
-//             touchDraft(islandId, tab, now) -> bool (the holder's draft only), dropDraft(islandId, tab) -> 'ok' | 'held'
-//             | 'none'. Freshness is now - at < lockMs.
+//             touchDraft(islandId, tab, now) -> bool (the holder's draft only),
+//             dropDraft(islandId, tab, {now, lockMs}?) -> 'ok' | 'held' | 'none' (given now and lockMs, another
+//             tab's draft no fresher than lockMs is dropped too).
+//             Freshness is now - at < lockMs.
 //   audit:    addAudit({at, actorId, action, target, ip, detail}), listAudit({before, limit}) -> row[],
 //             purgeAudit(now, {rowMs, ipMs}) -> {rows, ips}
 //   close()
@@ -837,10 +839,10 @@ function openData(dbPath) {
     },
     touchDraft: (islandId, tab, now) =>
       run('UPDATE layout_drafts SET at=? WHERE island_id=? AND tab=?', now, islandId, tab).changes > 0,
-    dropDraft: (islandId, tab) => tx(() => {
-      const d = get('SELECT tab FROM layout_drafts WHERE island_id=?', islandId);
+    dropDraft: (islandId, tab, { now, lockMs } = {}) => tx(() => {
+      const d = get('SELECT tab, at FROM layout_drafts WHERE island_id=?', islandId);
       if (!d) return 'none';
-      if (d.tab !== tab) return 'held';
+      if (d.tab !== tab && !(lockMs > 0 && now - d.at >= lockMs)) return 'held';
       run('DELETE FROM layout_drafts WHERE island_id=?', islandId);
       return 'ok';
     }),
