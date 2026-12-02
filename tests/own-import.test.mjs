@@ -274,3 +274,30 @@ test('every new line has its words in all 7 languages, and the note shows them',
     assert.ok(texts(el).includes(tr(key, args ? { kb: '256' } : undefined)), key)
   }
 })
+
+// I1 (the final review): the import's bare zones ({cell}, no project) are what the hub's own store takes at Done
+test('an imported zoned local file is saved by the hub store: draft and Done both 200', async () => {
+  const { createRequire } = await import('node:module')
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path')
+  const require = createRequire(import.meta.url)
+  const { openData } = require('../hub/data.js')
+  const { createLayouts } = require('../hub/layouts.js')
+  const db = openData(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'own-import-')), 'hub.sqlite'))
+  const u = db.createUser({ googleSub: 'imp', email: 'imp@example.com', accountSecretEnc: new Uint8Array([1]),
+    ip: '10.0.0.1', now: 1000 })
+  const id = db.createIsland({ id: 'islimp', userId: u.id, name: 'Imp', nameKey: 'imp', color: '#fff', now: 1000 }).id
+  const store = createLayouts({ db, live: { setRev() {} }, deps: { now: Date.now }, names: { banned: [] } },
+    { check: async () => [], migrate: loadWeb('layout-migrate').LayoutMigrate, schema: LayoutSchema })
+  const { o } = await building()
+  assert.equal(await o.buildImport(fileOf(JSON.stringify(localDoc(o.edit.base))), env), true)
+  const doc = o.edit.draft
+  assert.deepEqual(doc.zones, [{ cell: [3, 4] }])
+  o.buildStop()
+  const d = await store.saveDraft(id, u.id, { tab: 'tabA', baseRev: 0, layout: doc })
+  assert.equal(d.status, 200, JSON.stringify(d.body).slice(0, 200))
+  const r = await store.save(id, u.id, { tab: 'tabA', baseRev: 0, layout: doc })
+  assert.deepEqual(r.body, { ok: true, rev: 1 })
+  assert.deepEqual(JSON.parse(db.getLayout(id).doc).zones, [{ cell: [3, 4] }])
+  await store.close()
+  db.close()
+})

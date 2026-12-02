@@ -1,12 +1,14 @@
 // The layout document (docs/specs/2026-11-20-island-builder-design.md §2): what the user built, the one thing saved.
 // Pure: no DOM, no canvas, so the page, the server and later the hub load the same check. The catalogue (pure data)
 // only for one thing: which definitions flip (GĐ5 Task 12).
-//   clean(doc)  { ok: true, doc } (a copy) | { ok: false, errors: ['items[3].x: ...'] }: types, ranges, unique ids,
-//               the size, and that openings and doors match (below); never geometry (overlaps, ground, limits) and
-//               never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does not know are kept,
-//               at the top and in an entry, so an older page passes a newer document through unharmed. An item's f
-//               on a definition that does not flip (flip 'none': a hand-edited document's) is dropped from the copy,
-//               never refused (GĐ5 Task 12; an unknown d keeps it)
+//   clean(doc, { maxErrors })  { ok: true, doc } (a copy) | { ok: false, errors: ['items[3].x: ...'] }: types,
+//               ranges, unique ids, the size, and that openings and doors match (below); never geometry (overlaps,
+//               ground, limits) and never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does
+//               not know are kept, at the top and in an entry, so an older page passes a newer document through
+//               unharmed. An item's f on a definition that does not flip (flip 'none': a hand-edited document's) is
+//               dropped from the copy, never refused (GĐ5 Task 12; an unknown d keeps it). maxErrors (default: all):
+//               the check stops at that many errors (the hub's, hub/layouts.js: a refusal stays small and quick
+//               however broken the document)
 //   VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX
 //   clipProject(name)  name cut to PROJECT_MAX characters, never through a surrogate pair (clean still refuses a longer
 //               one: the page cuts what it writes, web/layout-ops-shell.js, and what it loads, web/layout-migrate.js)
@@ -100,10 +102,14 @@ const isStr = v => typeof v === 'string' && v !== '';
 const inRange = v => Math.abs(v) <= CELL;
 const edgeXY = e => e.split(',').slice(0, 2).map(Number);
 
-// One checker per document; err(path, why) collects.
-function checker() {
+// One checker per document; err(path, why) collects, and throws FULL once maxErrors are in.
+const FULL = Symbol('full');
+function checker(maxErrors = Infinity) {
   const errors = [];
-  const err = (path, why) => errors.push(`${path}: ${why}`);
+  const err = (path, why) => {
+    errors.push(`${path}: ${why}`);
+    if (errors.length >= maxErrors) throw FULL;
+  };
   const want = (ok, path, why) => ok || err(path, why);
   const opt = (o, k, test, path, why) => k in o && want(test(o[k]), `${path}.${k}`, why);
   const list = (doc, key, each, required = false) => {
@@ -293,15 +299,19 @@ function doors(c, doc) {
 
 const bytes = s => new TextEncoder().encode(s).length;
 
-function clean(doc) {
+function clean(doc, { maxErrors = Infinity } = {}) {
   if (!isObj(doc)) return { ok: false, errors: ['doc: is not an object'] };
   const text = JSON.stringify(doc);
   const n = bytes(text);
   if (n > MAX_BYTES) return { ok: false, errors: [`doc: ${n} bytes, over MAX_BYTES (${MAX_BYTES})`] };
-  const c = checker();
-  top(c, doc);
-  unique(c, doc);
-  doors(c, doc);
+  const c = checker(maxErrors);
+  try {
+    top(c, doc);
+    unique(c, doc);
+    doors(c, doc);
+  } catch (e) {
+    if (e !== FULL) throw e;
+  }
   // a path written as '.nextId' at the top reads 'nextId'
   const errors = c.errors.map(e => e.replace(/^\./, ''));
   if (errors.length) return { ok: false, errors };

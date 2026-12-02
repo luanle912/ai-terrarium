@@ -442,3 +442,114 @@ test('save and saveDraft answer 500 when preparing the document throws, never a 
   assert.deepEqual(await draft(s), { status: 500, body: { ok: false, status: 500 } })
   assert.equal((await save(s, { layout: null })).status, 200, 'no block: the worker never ran')
 })
+
+// ---- the fix wave (GĐ6b final review): C1, M3, I1 ----
+
+// 7,083 door runs of 128 edges each, under MAX_BYTES: clean alone once took 311 ms and wrote 920,790 errors (53 MB)
+const wallsDoc = () => {
+  const w = { e: '0,0,n', n: 128, open: 'door' }
+  const n = Math.floor(255000 / (JSON.stringify(w).length + 1))
+  return { v: 1, size: 'm', items: [], walls: Array.from({ length: n }, () => ({ ...w })) }
+}
+
+test('C1: a document of thousands of walls is refused with one small issue before the checker', async () => {
+  const s = setup()
+  const r = await save(s, { layout: wallsDoc() })
+  assert.equal(r.status, 422)
+  assert.equal(r.body.issues.length, 1)
+  assert.match(r.body.issues[0], /^walls: \d+ entries, over \d+/)
+  assert.ok(JSON.stringify(r.body).length < 200)
+  assert.equal(s.calls.check, 0)
+  const d = await draft(s, { layout: wallsDoc() })
+  assert.equal(d.status, 422)
+  assert.equal(d.body.issues.length, 1)
+})
+
+test('C1: the refusal of the walls document takes under 20 ms', async () => {
+  const s = setup()
+  const doc = wallsDoc()
+  await draft(s, { layout: { ...D, junk: 1 } }) // (warm)
+  const t = performance.now()
+  const r = await draft(s, { layout: doc })
+  assert.equal(r.status, 422)
+  assert.ok(performance.now() - t < 20, `${(performance.now() - t).toFixed(1)} ms`)
+})
+
+test('C1: door runs under the list cap but with too many edges are refused with one issue', async () => {
+  const s = setup()
+  const walls = Array.from({ length: 100 }, (_, i) => ({ e: `0,${i - 50},n`, n: 128, open: 'door', k: 'wall' }))
+  const r = await save(s, { layout: { ...D, walls } })
+  assert.equal(r.status, 422)
+  assert.deepEqual(r.body.issues.length, 1)
+  assert.match(r.body.issues[0], /^walls: \d+ edges, over \d+/)
+})
+
+test('C1: a document under the caps but full of errors answers at most 20 issues', async () => {
+  const s = setup()
+  const items = Array.from({ length: 3000 }, () => ({ x: 'a', y: 'a', u: 'a', f: 'a', on: 'a', slot: 'a' }))
+  const r = await save(s, { layout: { ...D, items } })
+  assert.equal(r.status, 422)
+  assert.equal(r.body.issues.length, 20)
+  assert.ok(JSON.stringify(r.body).length < 4096)
+})
+
+test("C1: the rules' issues in a 422 are cut to 20, and a 200's warnings too", async () => {
+  let cls = 'reject'
+  const s = setup({ check: async () => Array.from({ length: 500 }, (_, i) =>
+    ({ code: 'fit.overlap', cls, id: 'i' + i, key: 'rules.fit.overlap' })) })
+  const r = await save(s)
+  assert.equal(r.status, 422)
+  assert.equal(r.body.issues.length, 20)
+  cls = 'warn'
+  const ok = await save(s)
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.issues.length, 20)
+})
+
+test('M3: a sign word over 64 characters and an id string over 64 are refused with one issue', async () => {
+  const s = setup()
+  const long = 'A'.repeat(65)
+  const words = D.items.map(it => (it.d === 'floor.word' ? { ...it, o: { ...it.o, text: long } } : it))
+  const w = await save(s, { layout: { ...D, items: words } })
+  assert.equal(w.status, 422)
+  assert.deepEqual(w.body.issues.length, 1)
+  assert.match(w.body.issues[0], /o\.text: over 64 characters/)
+  for (const bad of [{ ...D.items[0], id: long }, { ...D.items[0], d: long }, { ...D.items[0], on: [long] }]) {
+    const r = await save(s, { layout: { ...D, items: [bad, ...D.items.slice(1)] } })
+    assert.equal(r.status, 422)
+    assert.equal(r.body.issues.length, 1)
+    assert.match(r.body.issues[0], /over 64 characters/)
+  }
+  const st = await save(s, { layout: { ...D, floors: [{ ...D.floors[0], st: long }, ...D.floors.slice(1)] } })
+  assert.match(st.body.issues[0], /^floors\[0\]\.st: over 64 characters/)
+  assert.equal(s.calls.check, 0)
+  // the default's own strings pass
+  assert.equal((await save(s)).status, 200)
+})
+
+test('I1: a layout the hub stored with zones saves again as it is read back (Done, then Done again)', async () => {
+  const s = setup()
+  const a = await save(s, { layout: { ...D, zones: [{ cell: [3, 4], project: 'p' }] } })
+  assert.equal(a.status, 200)
+  const back = s.layouts.mine(s.id).layout
+  assert.deepEqual(back.zones, [{ cell: [3, 4] }])
+  const b = await save(s, { baseRev: 1, layout: back })
+  assert.deepEqual(b, { status: 200, body: { ok: true, rev: 2 } })
+  assert.equal((await draft(s, { baseRev: 2, layout: back })).status, 200)
+  assert.deepEqual(s.layouts.read(s.id).layout.zones, [{ cell: [3, 4] }])
+  // a bare zone's cell is still checked
+  const bad = await save(s, { baseRev: 2, layout: { ...back, zones: [{ cell: [999, 4] }] } })
+  assert.equal(bad.status, 422)
+  assert.match(bad.body.issues[0], /^zones\[0\]\.cell/)
+})
+
+test('I1: a stored document of an older version with bare zones is still served, not the default', async () => {
+  const migrate = { up: d => (d.v === 0 ? { doc: { ...d, v: 1 }, from: 0 } : LayoutMigrate.up(d)) }
+  const s = setup({ migrate })
+  s.db.putLayout({ islandId: s.id, baseRev: 0, doc: JSON.stringify({ ...D, v: 0, zones: [{ cell: [1, 2] }] }),
+    now: s.clock.t, tab: 'tabA', lockMs: LOCK_MS })
+  const r = s.layouts.read(s.id)
+  assert.equal(r.rev, 1)
+  assert.ok(r.layout, 'not served as the default')
+  assert.deepEqual(r.layout.zones, [{ cell: [1, 2] }])
+})

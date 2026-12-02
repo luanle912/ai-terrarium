@@ -250,3 +250,12 @@ test('f on a piece that does not flip is dropped, the document kept; on one that
   assert.deepEqual(r.doc.items.map(it => [it.id, it.f]), [['t', undefined], ['k', 1], ['s', 1], ['u', 1]])
   assert.equal('f' in r.doc.items[0], false)
 })
+
+test('clean with maxErrors stops at that many errors; without, it lists them all', () => {
+  const doc = { v: 1, size: 'm', items: Array.from({ length: 50 }, () => ({})) }
+  const all = LayoutSchema.clean(doc)
+  assert.equal(all.errors.length, 150)
+  const some = LayoutSchema.clean(doc, { maxErrors: 20 })
+  assert.equal(some.ok, false)
+  assert.deepEqual(some.errors, all.errors.slice(0, 20))
+})

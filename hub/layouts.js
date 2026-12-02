@@ -19,13 +19,19 @@
 //       503 {ok: false, status} Retry-After     QUEUE_MAX checks queued (not counted against the hourly limit)
 //       409 {ok: false, status, rev}            baseRev is not the revision (also after the check: another save landed)
 //       409 {ok: false, status, rev, editor, at}  another tab holds a fresh draft (also re-checked when writing)
-//       422 {ok: false, status, issues}         over MAX_BYTES, LayoutMigrate's error (a newer v included),
+//       422 {ok: false, status, issues}         over MAX_BYTES; over a cap (LIST_MAX entries in a list, EDGES_MAX
+//                                               wall edges, a name, id or sign word over STR_MAX: one issue, before
+//                                               clean); LayoutMigrate's error (a newer v included);
 //                                               LayoutSchema.clean's errors (strings); a banned word in a sign text
-//                                               (Issue text.banned); the rules' reject and pending issues
+//                                               (Issue text.banned); the rules' reject and pending issues. At most
+//                                               ISSUES_MAX issues, always
 //       500 {ok: false, status}                 the checker failed or timed out, or the write failed
 //       200 {ok: true, rev, issues?}            saved (issues: the rules' warnings); live.setRev(islandId, rev)
 //     layout null saves "back to the default" and skips the checks. What is stored is the document after
-//     LayoutMigrate.up, clean and strip({zoneProjects: false}): no unknown key, no project name.
+//     LayoutMigrate.up, clean and strip({zoneProjects: false}): no unknown key, no project name. Zones stay as
+//     [{cell}]: a bare zone (one read back from the hub, or imported: web/own-boot.js OwnImport) is taken, its cell
+//     checked by clean under a stand-in name that strip drops again (bareZonesNamed), so a layout read from the hub
+//     always saves again; viewers leave bare zones out (web/scene-layout.js vetIsland).
 //     await saveDraft(islandId, userId, {baseRev, tab, layout, take}) -> {status, body, headers?}
 //       400 | 429 (blocked as save; a draft of the account already in the checker; DRAFT_BURST, DRAFT_PER_SEC a
 //       second, per account) | 503 | 409 {ok: false, status, stale: true, rev}
@@ -75,10 +81,60 @@ const HOUR = 3_600_000;
 const SWEEP_AT = 4096; // the hourly map is swept whole when it grows past this many accounts
 const BLOCK_MS = 60_000; // an account whose check failed in the worker (timeout, crash) waits this long
 const LAYOUT_BODY = 262144 + 1024; // spec C1: LayoutSchema.MAX_BYTES and room for {baseRev, tab, take}
+// Spec C1: what one document may hold, checked before LayoutSchema.clean runs on the event loop (a 256 KB document of
+// 7,083 door runs once took clean 311 ms and a 53 MB refusal). Each cap is many times the heaviest real layout
+// (tools/fixtures heavy-layout.js: 403 items, 57 cover, 28 floors, 26 walls; town-layout.js 'l': 385 items, 46 floors,
+// 36 walls, 35 paths, 4 zones); over one -> 422 with that one issue.
+const LIST_MAX = { floors: 2000, paths: 2000, cover: 8000, walls: 2000, items: 4000, zones: 1000 };
+const EDGES_MAX = 8192; // all the walls' edges (the sum of their n, each at most a run): clean walks each door edge
+const STR_MAX = 64; // spec C1: a sign word (floor.word o.text) and each name or id string (st, k, d, id, on[], at, e)
+const ISSUES_MAX = 20; // a 422 lists at most this many issues (clean stops there; the rules' are cut)
 const SAVE_RESULT = { 200: 'ok', 400: 'invalid', 409: 'conflict', 422: 'invalid', 429: 'limited', 503: 'overloaded' };
 const SAVE_RESULTS = ['ok', 'conflict', 'invalid', 'limited', 'overloaded', 'error'];
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const NAMES = ['st', 'k', 'd', 'id', 'at', 'e'];
+
+// The caps above, before any other check: the first one broken as an issue (a string), else null. Cheap: one pass
+// over the lists, nothing built.
+function overCaps(doc) {
+  if (!isObj(doc)) return null;
+  for (const [key, max] of Object.entries(LIST_MAX)) {
+    if (Array.isArray(doc[key]) && doc[key].length > max) return `${key}: ${doc[key].length} entries, over ${max}`;
+  }
+  let edges = 0;
+  for (const w of Array.isArray(doc.walls) ? doc.walls : []) {
+    if (isObj(w) && Number.isInteger(w.n) && w.n > 0) edges += w.n;
+  }
+  if (edges > EDGES_MAX) return `walls: ${edges} edges, over ${EDGES_MAX}`;
+  const long = (v) => typeof v === 'string' && v.length > STR_MAX;
+  for (const key of ['floors', 'paths', 'cover', 'walls', 'items']) {
+    const list = Array.isArray(doc[key]) ? doc[key] : [];
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!isObj(e)) continue;
+      const p = `${key}[${i}]`;
+      for (const k of NAMES) if (long(e[k])) return `${p}.${k}: over ${STR_MAX} characters`;
+      if (Array.isArray(e.on)) {
+        if (e.on.length > STR_MAX) return `${p}.on: over ${STR_MAX} ids`;
+        const j = e.on.findIndex(long);
+        if (j >= 0) return `${p}.on[${j}]: over ${STR_MAX} characters`;
+      }
+      if (isObj(e.o) && long(e.o.text)) return `${p}.o.text: over ${STR_MAX} characters`;
+    }
+  }
+  return null;
+}
+// Spec A3.3 / I1: the hub keeps zones as [{cell}] (strip, zoneProjects false), so a document read back from it, or a
+// local file imported (web/own-boot.js OwnImport), has bare zones. clean wants a project on each, so a bare zone gets
+// a stand-in for the check: its cell is still checked, and strip drops the name again. The input is not changed.
+const STAND_IN = '-';
+function bareZonesNamed(doc) {
+  const z = isObj(doc) && Array.isArray(doc.zones) ? doc.zones : null;
+  const bare = (e) => isObj(e) && !('project' in e);
+  if (!z || !z.some(bare)) return doc;
+  return { ...doc, zones: z.map((e) => (bare(e) ? { ...e, project: STAND_IN } : e)) };
+}
 const goodTab = (t) => typeof t === 'string' && TAB_RE.test(t);
 const goodRev = (r) => Number.isInteger(r) && r >= 0;
 
@@ -173,7 +229,7 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
     const m = migrate.up(doc);
     if (m.error) return null;
     if (m.from >= schema.VERSION && !m.shrunk) return m.doc;
-    const c = cleanDoc(m.doc);
+    const c = cleanDoc(bareZonesNamed(m.doc), { maxErrors: 1 });
     return c.ok ? schema.strip(c.doc, { zoneProjects: false }) : null;
   }
 
@@ -193,8 +249,8 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
     }
     if (closed) return refuse(500);
     const no = issues.filter((i) => i.cls === 'reject' || (done && i.cls === 'pending'));
-    if (no.length) return refuse(422, { issues: no });
-    return { text: JSON.stringify(doc), warns: issues.filter((i) => i.cls === 'warn') };
+    if (no.length) return refuse(422, { issues: no.slice(0, ISSUES_MAX) });
+    return { text: JSON.stringify(doc), warns: issues.filter((i) => i.cls === 'warn').slice(0, ISSUES_MAX) };
   }
   // vet's synchronous part: {doc} or a refusal.
   function prepare(layout, done) {
@@ -202,10 +258,14 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
     if (bytes > schema.MAX_BYTES) {
       return refuse(422, { issues: [`doc: ${bytes} bytes, over MAX_BYTES (${schema.MAX_BYTES})`] });
     }
+    const over = overCaps(layout);
+    if (over) return refuse(422, { issues: [over] });
     const m = migrate.up(layout);
     if (m.error) return refuse(422, { issues: [String(m.error)] });
-    const c = cleanDoc(m.doc);
-    if (!c.ok) return refuse(422, { issues: c.errors });
+    const after = m.doc === layout ? null : overCaps(m.doc);
+    if (after) return refuse(422, { issues: [after] });
+    const c = cleanDoc(bareZonesNamed(m.doc), { maxErrors: ISSUES_MAX });
+    if (!c.ok) return refuse(422, { issues: c.errors.slice(0, ISSUES_MAX) });
     const doc = schema.strip(c.doc, { zoneProjects: false });
     if (done && schema.texts(doc).some((t) => bannedIn(t, banned))) {
       const word = (doc.items || []).find((it) => isObj(it) && it.d === 'floor.word' && isObj(it.o) &&
