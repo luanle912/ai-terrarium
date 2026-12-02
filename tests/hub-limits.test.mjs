@@ -60,3 +60,16 @@ test('a limiter without room for one key is refused at creation', () => {
     assert.throws(() => createLimiter({ rate: 1, burst: 1, maxKeys }), /maxKeys/, String(maxKeys));
   }
 });
+
+test('peek says whether take would pass, and takes nothing', () => {
+  const l = createLimiter({ rate: 1, burst: 2 });
+  assert.equal(l.peek('a', 0), true);
+  assert.equal(l.size(), 0, 'nothing stored');
+  l.take('a', 0); l.take('a', 0);
+  assert.equal(l.peek('a', 0), false);
+  assert.equal(l.peek('a', 999), false);
+  assert.equal(l.peek('a', 1000), true);
+  assert.equal(l.peek('a', 1000), true, 'still: peek took nothing');
+  assert.equal(l.take('a', 1000), true);
+  assert.equal(l.take('a', 1000), false);
+});

@@ -252,3 +252,129 @@ test('after a hub restart the island frame still carries the saved rev', async (
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- the fix wave (GĐ6b final review): I2, M1, T4 ----
+
+// A write whose body never finishes: its answer, or 'timeout' when the hub waits for the rest of the body.
+async function unfinished(h, login, method, p, { ip, wait = 1500 } = {}) {
+  const http = await import('node:http');
+  const u = new URL(h.url + p);
+  return new Promise((resolve) => {
+    const headers = { ...writeHeaders(h, login), 'content-length': '200000',
+      ...(ip ? { 'cf-connecting-ip': ip } : {}) };
+    const at = { host: u.hostname, port: u.port, path: u.pathname + u.search, method, headers };
+    const req = http.request(at, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => {
+        clearTimeout(t);
+        req.destroy();
+        resolve({ status: res.statusCode, headers: res.headers, text });
+      });
+    });
+    req.on('error', () => {});
+    req.write('{"baseRev":0,"tab":"tabA","layout":');
+    const t = setTimeout(() => { req.destroy(); resolve('timeout'); }, wait);
+  });
+}
+// A checker that answers when told; once opened, every check answers at once.
+function gated() {
+  const waits = [];
+  let opened = false;
+  return {
+    waits,
+    check: () => (opened ? Promise.resolve([]) : new Promise((ok) => waits.push(ok))),
+    open() { opened = true; waits.splice(0).forEach((ok) => ok([])); },
+  };
+}
+
+test('I2: a limited account’s next save or draft is 429 with Retry-After before its body is read', async () => {
+  const g = gated();
+  const h = await startDevHub({ deps: { layoutCheck: g.check } });
+  try {
+    const an = await devLogin(h.url, 'an@example.com');
+    const first = done(h, an); // pending in the checker: the account's next save is refused
+    for (let i = 0; i < 100 && !g.waits.length; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(g.waits.length, 1);
+    const r = await unfinished(h, an, 'PUT', '/api/v1/me/layout');
+    assert.notEqual(r, 'timeout', 'answered without the rest of the body');
+    assert.equal(r.status, 429);
+    assert.deepEqual(JSON.parse(r.text), { ok: false, status: 429 });
+    assert.ok(Number(r.headers['retry-after']) >= 1);
+    // a draft of the account already in the checker: the next draft too
+    // (its check waits behind the save's in the queue, one at a time; the draft is pending meanwhile)
+    const d1 = call(h, an, 'PUT', '/api/v1/me/layout/draft', { baseRev: 0, tab: 'tabA', layout: D });
+    for (let i = 0; i < 100 && h.hub.ctx.layouts.stats().queue < 1; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.hub.ctx.layouts.stats().queue, 1);
+    const d2 = await unfinished(h, an, 'PUT', '/api/v1/me/layout/draft');
+    assert.notEqual(d2, 'timeout');
+    assert.equal(d2.status, 429);
+    g.open();
+    assert.equal((await first).status, 200);
+    await (await d1).text();
+    // a free account's unfinished body is still waited for (the admission refuses nothing it should not)
+    const bo = await devLogin(h.url, 'bo@example.com');
+    assert.equal(await unfinished(h, bo, 'PUT', '/api/v1/me/layout', { wait: 300 }), 'timeout');
+  } finally { g.open(); await h.close(); }
+});
+
+test('I2: the layout writes have a per-IP bucket, refused before the body is read', async () => {
+  const h = await startDevHub({ env: { HUB_TRUST_PROXY: 'cloudflare' },
+    deps: { limits: { layoutIp: { rate: 0.001, burst: 2 } } } });
+  try {
+    const ip = '10.9.9.9';
+    const people = [];
+    for (const e of ['a1', 'a2', 'a3']) people.push(await devLogin(h.url, e + '@example.com'));
+    const put = (login, p) =>
+      call(h, login, 'PUT', p, { baseRev: 0, tab: 'tabA', layout: D }, { 'cf-connecting-ip': ip });
+    assert.equal((await put(people[0], '/api/v1/me/layout')).status, 200);
+    assert.equal((await put(people[1], '/api/v1/me/layout/draft')).status, 200);
+    // three accounts, one IP: the third write is over the IP's bucket, whoever sends it
+    const r = await unfinished(h, people[2], 'PUT', '/api/v1/me/layout', { ip });
+    assert.notEqual(r, 'timeout');
+    assert.equal(r.status, 429);
+    assert.deepEqual(JSON.parse(r.text), { ok: false, status: 429 });
+    assert.ok(Number(r.headers['retry-after']) >= 1);
+    // another IP is not limited
+    assert.equal((await call(h, people[2], 'PUT', '/api/v1/me/layout', { baseRev: 0, tab: 'tabA', layout: D },
+      { 'cf-connecting-ip': '10.9.9.10' })).status, 200);
+  } finally { await h.close(); }
+});
+
+test('M1: a touch or drop body over 16 KB is 413', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com');
+    const big = JSON.stringify({ tab: 'tabA', pad: 'x'.repeat(17000) });
+    for (const [m, p] of [['POST', '/api/v1/me/layout/draft/touch'], ['DELETE', '/api/v1/me/layout/draft']]) {
+      const r = await fetch(h.url + p, { method: m, headers: writeHeaders(h, an), body: big });
+      assert.equal(r.status, 413, p);
+    }
+    const ok = await call(h, an, 'DELETE', '/api/v1/me/layout/draft', { tab: 'tabA', pad: 'x'.repeat(1000) });
+    assert.equal(ok.status, 200);
+  } finally { await h.close(); }
+});
+
+test('T4: a layout GET whose If-None-Match is the rev answers 304 without reading the document', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com');
+    const bo = await devLogin(h.url, 'bo@example.com');
+    assert.equal((await done(h, an)).status, 200);
+    const db = h.hub.db;
+    const real = db.getLayout;
+    let reads = 0;
+    db.getLayout = (...a) => { reads++; return real.apply(db, a); };
+    try {
+      const r = await layoutOf(h, an.islandId, bo, { 'if-none-match': '"1"' });
+      assert.equal(r.status, 304);
+      assert.equal(r.headers.get('etag'), '"1"');
+      assert.equal(reads, 0, 'not read');
+      const full = await layoutOf(h, an.islandId, bo, { 'if-none-match': '"0"' });
+      assert.equal(full.status, 200);
+      assert.equal((await full.json()).rev, 1);
+      assert.equal(reads, 1);
+    } finally { db.getLayout = real; }
+  } finally { await h.close(); }
+});

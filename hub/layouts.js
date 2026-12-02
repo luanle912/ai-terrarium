@@ -42,6 +42,8 @@
 //                     (another tab's draft) | 409 {ok: false, status, stale: true, rev} (no draft) | 400
 //     drop(islandId, tab)   200 {ok: true} (dropped, none, or another tab's stale lock) | 409 {ok: false, status,
 //                     editor, at} (another tab's, fresh) | 400
+//     admit(userId, 'save' | 'draft')  the refusal save / saveDraft would give the account before reading anything
+//                     (blocked, the hourly saves, one pending, the draft bucket peeked, the queue full), else null
 //     stats()         {queue, checking}   checks waiting, and the one in the checker (0 | 1)
 //     await close()   refuses the checks still waiting (500) and closes the checker it made
 // Checks run one at a time, in order: a stuck document times out alone (the checker's 5 s) and fails only its save.
@@ -58,10 +60,15 @@
 //     PUT    /api/v1/me/layout/draft         {baseRev, tab, layout, take?} -> saveDraft()  ownLimit (the draft bucket)
 //     POST   /api/v1/me/layout/draft/touch   {tab} -> touch()            under the general limit (120 a minute)
 //     DELETE /api/v1/me/layout/draft         {tab} or ?tab= -> drop()
+//   The two PUTs, before their body is read (spec C8, every limit by account and IP): the IP's bucket
+//   (ctx.limiters.layoutIp, server.js LIMITS) and admit(userId, 'save' | 'draft') -> 429 {ok: false, status}
+//   Retry-After (or 503 for a full queue); the socket is closed after that answer, its body unread.
 //   The writes answer the store's {status, body, headers?} as they are (the local server's shapes, not the hub's
-//   {error}); a body that is not a JSON object is 400 {ok: false}; one over LAYOUT_BODY is 413 before it is parsed.
+//   {error}); a body that is not a JSON object is 400 {ok: false}; one over LAYOUT_BODY (the PUTs) or SMALL_BODY
+//   (touch, drop: 16 KB, spec C1) is 413 before it is parsed.
 //   ctx.stats.layoutSaves {result: count}: every PUT /api/v1/me/layout by SAVE_RESULT of its status (/metrics).
-//   sendLayout(req, res, {rev, layout})  ETag "<rev>", Cache-Control: private, no-cache (never no-store or
+//   sendLayout(req, res, {rev, layout})  layout may be a function -> {rev, layout}, read only when not a 304.
+//                     ETag "<rev>", Cache-Control: private, no-cache (never no-store or
 //                     immutable: the browser asks again each time, so nothing is read from its cache after a sign-out,
 //                     a hide or a removal); If-None-Match that matches -> 304, no body. view.js uses it too.
 
@@ -81,6 +88,7 @@ const HOUR = 3_600_000;
 const SWEEP_AT = 4096; // the hourly map is swept whole when it grows past this many accounts
 const BLOCK_MS = 60_000; // an account whose check failed in the worker (timeout, crash) waits this long
 const LAYOUT_BODY = 262144 + 1024; // spec C1: LayoutSchema.MAX_BYTES and room for {baseRev, tab, take}
+const SMALL_BODY = 16384; // spec C1: every other JSON body (touch, drop: {tab})
 // Spec C1: what one document may hold, checked before LayoutSchema.clean runs on the event loop (a 256 KB document of
 // 7,083 door runs once took clean 311 ms and a 53 MB refusal). Each cap is many times the heaviest real layout
 // (tools/fixtures heavy-layout.js: 403 items, 57 cover, 28 floors, 26 walls; town-layout.js 'l': 385 items, 46 floors,
@@ -400,6 +408,23 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       return answer(200, { ok: true });
     },
 
+    // What save ('save') or saveDraft ('draft') would refuse for the account before anything is read (spec C8: the
+    // route asks before it reads the body): the same 429 / 503 answer, else null. Takes nothing.
+    admit(userId, kind) {
+      const now = deps.now();
+      const ban = blockedFor(userId, now);
+      if (ban) return refuse(429, {}, wait(ban / 1000));
+      if (kind === 'save') {
+        const last = recent(userId, now);
+        if (last && last.length >= SAVES_PER_HOUR) return refuse(429, {}, wait((last[0] + HOUR - now) / 1000));
+        if (pending.has(userId)) return refuse(429, {}, wait(1));
+      } else {
+        if (draftPending.has(userId)) return refuse(429, {}, wait(1));
+        if (!draftLimit.peek(userId, now)) return refuse(429, {}, wait(1 / DRAFT_PER_SEC));
+      }
+      return inflight() >= QUEUE_MAX ? refuse(503, {}, wait(1)) : null;
+    },
+
     stats: () => ({ queue: jobs.length, checking: running }),
 
     async close() {
@@ -421,10 +446,13 @@ function etagMatches(header, etag) {
   });
 }
 
+// layout: the document, or a function that reads it ({rev, layout}), called only when the answer is not a 304 (the
+// revision is known first: db.layoutInfo, so a 304 never reads or parses the document).
 function sendLayout(req, res, { rev, layout }) {
   const headers = { ETag: `"${rev}"`, 'Cache-Control': 'private, no-cache' };
   if (etagMatches(req.headers['if-none-match'], headers.ETag)) return send(res, 304, null, headers);
-  sendJson(res, 200, { rev, layout }, headers);
+  const body = typeof layout === 'function' ? layout() : { rev, layout };
+  sendJson(res, 200, body, { ...headers, ETag: `"${body.rev}"` });
 }
 
 function routes(ctx) {
@@ -448,7 +476,8 @@ function routes(ctx) {
       if (!island || (island.hidden_at != null && island.user_id !== s.user.id && !helpers.isOwner(s.user))) {
         return fail(res, 404, 'not_found', 'no such island');
       }
-      sendLayout(req, res, (await store()).read(id));
+      const l = await store();
+      sendLayout(req, res, { rev: db.layoutInfo(id).rev, layout: () => l.read(id) });
     },
   });
 
@@ -477,26 +506,38 @@ function routes(ctx) {
     });
   }
 
-  // A write: session, CSRF, own island, then the body (at most LAYOUT_BODY, refused before it is parsed).
-  const write = (method, p, act, { ownLimit = false, count = null } = {}) => ({
-    method, path: p, ownLimit,
+  // A write: session, CSRF, own island; for a save or a draft (admit) the IP's bucket and the account's limits
+  // (store.admit), refused before the body is read (spec C8; the socket is closed after the answer, its body unread);
+  // then the body (at most `max`, refused before it is parsed).
+  const write = (method, p, act, { admit = null, max = SMALL_BODY, count = null } = {}) => ({
+    method, path: p, ownLimit: !!admit,
     async handler(req, res, rc) {
       const o = own(req, res, true);
       if (!o) return;
-      const raw = await helpers.readBody(req, LAYOUT_BODY);
+      const l = await store();
+      if (admit) {
+        const no = !ctx.limiters.layoutIp.take(helpers.clientIp(req), ctx.deps.now())
+          ? refuse(429, {}, wait(1)) : l.admit(o.s.user.id, admit);
+        if (no) {
+          req._tooLarge = true;
+          if (count) count(no);
+          return reply(res, no);
+        }
+      }
+      const raw = await helpers.readBody(req, max);
       let b;
       try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { b = null; }
-      const r = isObj(b) ? await act(await store(), o, b, rc) : bad();
+      const r = isObj(b) ? await act(l, o, b, rc) : bad();
       if (count) count(r);
       reply(res, r);
     },
   });
   list.push(write('PUT', '/api/v1/me/layout', (l, { s, island }, b) =>
     l.save(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout }),
-  { ownLimit: true, count: (r) => { saves[SAVE_RESULT[r.status] || 'error']++; } }));
+  { admit: 'save', max: LAYOUT_BODY, count: (r) => { saves[SAVE_RESULT[r.status] || 'error']++; } }));
   list.push(write('PUT', '/api/v1/me/layout/draft', (l, { s, island }, b) =>
     l.saveDraft(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout, take: b.take === true }),
-  { ownLimit: true }));
+  { admit: 'draft', max: LAYOUT_BODY }));
   list.push(write('POST', '/api/v1/me/layout/draft/touch', (l, { island }, b) => l.touch(island.id, b.tab)));
   // the tab from the body (the local server's way) or from ?tab= (spec C4)
   list.push(write('DELETE', '/api/v1/me/layout/draft', (l, { island }, b, rc) =>

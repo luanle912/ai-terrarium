@@ -1,6 +1,7 @@
 'use strict';
 // Token-bucket rate limiter. rate = tokens per second, burst = bucket size.
 // take(key, now = Date.now()) returns true when the request may proceed.
+// peek(key, now = Date.now()) returns whether take would: nothing is taken, stored or moved.
 // Memory is bounded by maxKeys. The Map keeps insertion order and every take()
 // re-inserts its key, so the head is always the least recently used key. When
 // full, a new key first drops buckets that have refilled (nothing is lost by
@@ -35,6 +36,10 @@ function createLimiter({ rate, burst, maxKeys = 50000 }) {
       b.at = now;
       if (b.tokens >= 1) { b.tokens -= 1; return true; }
       return false;
+    },
+    peek(key, now = Date.now()) {
+      const b = buckets.get(key);
+      return !b || Math.min(burst, b.tokens + Math.max(0, now - b.at) / 1000 * rate) >= 1;
     },
     size: () => buckets.size,
   };

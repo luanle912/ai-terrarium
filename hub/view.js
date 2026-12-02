@@ -72,7 +72,8 @@ function routes(ctx) {
       async handler(req, res) {
         const d = deviceOf(req);
         if (!d) return unauth(res);
-        sendLayout(req, res, (await ctx.layoutsReady).read(d.row.island_id));
+        const l = await ctx.layoutsReady, id = d.row.island_id;
+        sendLayout(req, res, { rev: db.layoutInfo(id).rev, layout: () => l.read(id) });
       },
     },
   ];

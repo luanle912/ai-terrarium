@@ -83,6 +83,7 @@ const LIMITS = {
   login: { rate: 60 / 3600, burst: 60 }, // key: IP
   watch: { rate: 2, burst: 4 }, // key: session token hash
   nameCheck: { rate: 2, burst: 4 }, // key: user id (spec C8: 2 a second)
+  layoutIp: { rate: 5, burst: 20 }, // key: IP; PUT /api/v1/me/layout and /draft, before the body is read (C8)
   general: { rate: 2, burst: 120 }, // key: user or IP; every route without ownLimit (120 a minute)
 };
 
