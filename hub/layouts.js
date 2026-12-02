@@ -14,7 +14,8 @@
 //     prev(islandId)  {layout, savedAt} | null   the document the last Done replaced
 //     await save(islandId, userId, {baseRev, tab, layout}) -> {status, body, headers?}, in this order:
 //       400 {ok: false}                         tab not TAB_RE, baseRev not a whole number >= 0, layout not object/null
-//       429 {ok: false, status} Retry-After     SAVES_PER_HOUR saves in the last hour, or a save of the account pending
+//       429 {ok: false, status} Retry-After     the account blocked (BLOCK_MS after its check failed in the worker),
+//                                               SAVES_PER_HOUR saves in the last hour, or a save of the account pending
 //       503 {ok: false, status} Retry-After     QUEUE_MAX checks queued (not counted against the hourly limit)
 //       409 {ok: false, status, rev}            baseRev is not the revision (also after the check: another save landed)
 //       409 {ok: false, status, rev, editor, at}  another tab holds a fresh draft (also re-checked when writing)
@@ -26,7 +27,8 @@
 //     layout null saves "back to the default" and skips the checks. What is stored is the document after
 //     LayoutMigrate.up, clean and strip({zoneProjects: false}): no unknown key, no project name.
 //     await saveDraft(islandId, userId, {baseRev, tab, layout, take}) -> {status, body, headers?}
-//       400 | 429 (DRAFT_BURST, DRAFT_PER_SEC a second, per account) | 503 | 409 {ok: false, status, stale: true, rev}
+//       400 | 429 (blocked as save; a draft of the account already in the checker; DRAFT_BURST, DRAFT_PER_SEC a
+//       second, per account) | 503 | 409 {ok: false, status, stale: true, rev}
 //       (baseRev is not the revision, or a Done or a drop came while the rules ran) | 409 {ok: false, status, editor,
 //       at} (another tab's fresh lock and no take) | 422 (as save, pending issues and sign words allowed in a draft;
 //       the tab's own lock is held again) | 500 | 200 {ok: true, at}
@@ -52,6 +54,7 @@ const DRAFT_PER_SEC = 2;
 const TAB_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HOUR = 3_600_000;
 const SWEEP_AT = 4096; // the hourly map is swept whole when it grows past this many accounts
+const BLOCK_MS = 60_000; // an account whose check failed in the worker (timeout, crash) waits this long
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const goodTab = (t) => typeof t === 'string' && TAB_RE.test(t);
@@ -101,6 +104,19 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
   // ---- limits ----
   const saves = new Map(); // userId -> the times of its saves in the last hour, oldest first
   const pending = new Set(); // accounts with a save in the checker
+  const draftPending = new Set(); // accounts with a draft in the checker
+  const blocked = new Map(); // userId -> until when: its last check failed in the worker
+  function blockedFor(userId, now) {
+    const until = blocked.get(userId);
+    if (until === undefined) return 0;
+    if (now < until) return until - now;
+    blocked.delete(userId);
+    return 0;
+  }
+  function block(userId, now) {
+    if (blocked.size >= SWEEP_AT) for (const [k, t] of blocked) if (now >= t) blocked.delete(k);
+    blocked.set(userId, now + BLOCK_MS);
+  }
   const draftLimit = createLimiter({ rate: DRAFT_PER_SEC, burst: DRAFT_BURST });
   function recent(userId, now) {
     const a = saves.get(userId);
@@ -141,7 +157,25 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
 
   // A document as the page sends it, made what the hub stores: size, migrate, clean, strip, sign words (Done only),
   // then the rules in the checker. {text, warns} or a refusal ({status, body}).
-  async function vet(layout, { live: done }) {
+  async function vet(layout, { live: done, userId }) {
+    let doc;
+    try {
+      const r = prepare(layout, done);
+      if (r.status) return r;
+      doc = r.doc;
+    } catch { return refuse(500); }
+    let issues;
+    try { issues = await checked(doc); } catch {
+      if (!closed) block(userId, deps.now());
+      return refuse(500);
+    }
+    if (closed) return refuse(500);
+    const no = issues.filter((i) => i.cls === 'reject' || (done && i.cls === 'pending'));
+    if (no.length) return refuse(422, { issues: no });
+    return { text: JSON.stringify(doc), warns: issues.filter((i) => i.cls === 'warn') };
+  }
+  // vet's synchronous part: {doc} or a refusal.
+  function prepare(layout, done) {
     const bytes = Buffer.byteLength(JSON.stringify(layout));
     if (bytes > schema.MAX_BYTES) {
       return refuse(422, { issues: [`doc: ${bytes} bytes, over MAX_BYTES (${schema.MAX_BYTES})`] });
@@ -157,13 +191,12 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       return refuse(422, { issues: [{ code: 'text.banned', cls: 'reject', id: word ? word.id : null,
         key: 'rules.text.banned' }] });
     }
-    let issues;
-    try { issues = await checked(doc); } catch { return refuse(500); }
-    if (closed) return refuse(500);
-    const no = issues.filter((i) => i.cls === 'reject' || (done && i.cls === 'pending'));
-    if (no.length) return refuse(422, { issues: no });
-    return { text: JSON.stringify(doc), warns: issues.filter((i) => i.cls === 'warn') };
+    return { doc };
   }
+  // save and saveDraft always answer {status, body}: anything that throws is a 500
+  const safe = (fn) => async (...args) => {
+    try { return await fn(...args); } catch { return refuse(500); }
+  };
 
   function read(islandId) {
     const r = db.getLayout(islandId);
@@ -190,9 +223,11 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       return p.doc != null && !layout ? null : { layout, savedAt: p.savedAt };
     },
 
-    async save(islandId, userId, { baseRev, tab, layout } = {}) {
+    save: safe(async (islandId, userId, { baseRev, tab, layout } = {}) => {
       if (!goodTab(tab) || !goodRev(baseRev) || !(layout === null || isObj(layout))) return bad();
       const now = deps.now();
+      const ban = blockedFor(userId, now);
+      if (ban) return refuse(429, {}, wait(ban / 1000));
       const last = recent(userId, now);
       if (last && last.length >= SAVES_PER_HOUR) return refuse(429, {}, wait((last[0] + HOUR - now) / 1000));
       if (pending.has(userId)) return refuse(429, {}, wait(1));
@@ -206,7 +241,7 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       let v = { text: null, warns: [] };
       if (layout !== null) {
         pending.add(userId);
-        try { v = await vet(layout, { live: true }); } finally { pending.delete(userId); }
+        try { v = await vet(layout, { live: true, userId }); } finally { pending.delete(userId); }
         if (v.status) return v;
       }
       let r;
@@ -218,11 +253,15 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       bump(islandId);
       live.setRev(islandId, r.rev);
       return answer(200, v.warns.length ? { ok: true, rev: r.rev, issues: v.warns } : { ok: true, rev: r.rev });
-    },
+    }),
 
-    async saveDraft(islandId, userId, { baseRev, tab, layout, take = false } = {}) {
+    saveDraft: safe(async (islandId, userId, { baseRev, tab, layout, take = false } = {}) => {
       if (!goodTab(tab) || !goodRev(baseRev) || !isObj(layout)) return bad();
       const now = deps.now();
+      const ban = blockedFor(userId, now);
+      if (ban) return refuse(429, {}, wait(ban / 1000));
+      // one draft of an account in the checker at a time: one account cannot fill the shared queue
+      if (draftPending.has(userId)) return refuse(429, {}, wait(1));
       if (!draftLimit.take(userId, now)) return refuse(429, {}, wait(1 / DRAFT_PER_SEC));
       if (inflight() >= QUEUE_MAX) return refuse(503, {}, wait(1));
       const began = gen(islandId);
@@ -234,7 +273,9 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       if (no) return no;
       const held = heldBy(islandId, tab, now);
       if (held && !take) return refuse(409, held);
-      const v = await vet(layout, { live: false });
+      let v;
+      draftPending.add(userId);
+      try { v = await vet(layout, { live: false, userId }); } finally { draftPending.delete(userId); }
       if (v.status) {
         // the tab is still building: a refused draft still holds its own lock, its draft as it last landed
         if (v.status === 422 && !stale()) {
@@ -255,7 +296,7 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       if (r.stale) return refuse(409, { stale: true, rev: r.rev });
       if (r.held) return refuse(409, { editor: r.held.tab, at: r.held.at });
       return answer(200, { ok: true, at: r.at });
-    },
+    }),
 
     touch(islandId, tab) {
       if (!goodTab(tab)) return bad();
@@ -288,5 +329,5 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
 }
 
 module.exports = {
-  createLayouts, loadLayoutDeps, LOCK_MS, QUEUE_MAX, SAVES_PER_HOUR, DRAFT_BURST, DRAFT_PER_SEC, TAB_RE,
+  createLayouts, loadLayoutDeps, LOCK_MS, QUEUE_MAX, BLOCK_MS, SAVES_PER_HOUR, DRAFT_BURST, DRAFT_PER_SEC, TAB_RE,
 };

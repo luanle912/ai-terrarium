@@ -11,7 +11,7 @@ import { loadWeb } from './web.mjs'
 
 const require = createRequire(import.meta.url)
 const { openData } = require('../hub/data.js')
-const { createLayouts, LOCK_MS, QUEUE_MAX, SAVES_PER_HOUR } = require('../hub/layouts.js')
+const { createLayouts, LOCK_MS, QUEUE_MAX, SAVES_PER_HOUR, BLOCK_MS } = require('../hub/layouts.js')
 const { bannedIn } = require('../hub/names.js')
 const { createLayoutStore } = require('../lib/layout-store.js')
 const { LayoutSchema } = loadWeb('layout-schema')
@@ -128,6 +128,13 @@ test('a checker timeout is 500 and the next save still works', async () => {
   assert.equal(r1.status, 500)
   assert.deepEqual(r1.body, { ok: false, status: 500 })
   fail = false
+  // the account whose check failed in the worker waits BLOCK_MS (saves and drafts); others do not
+  const blocked = await save(s)
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.headers['Retry-After'], String(BLOCK_MS / 1000))
+  assert.equal((await draft(s)).status, 429)
+  assert.equal((await s.layouts.saveDraft(s.id, 'other', { tab: 'tabB', baseRev: 0, layout: D })).status, 200)
+  s.clock.t += BLOCK_MS // past the block, and past the other account's draft lock (BLOCK_MS >= LOCK_MS)
   const r2 = await save(s)
   assert.equal(r2.status, 200)
   assert.equal(r2.body.rev, 1)
@@ -359,6 +366,7 @@ test('the response bodies have the same keys as lib/layout-store.js for each out
   fail = true
   await both('put 500', () => local.put(D, 2, { tab: 'a' }), () => save(s, { tab: 'a', baseRev: 2 }))
   fail = false
+  s.clock.t += BLOCK_MS // the account's block after a failed check
   await both('draft ok', () => local.putDraft(D, { tab: 'b', baseRev: 2 }), () => draft(s, { tab: 'b', baseRev: 2 }))
   await both('put held', () => local.put(D, 2, { tab: 'a' }), () => save(s, { tab: 'a', baseRev: 2 }))
   await both('draft held', () => local.putDraft(D, { tab: 'a', baseRev: 2 }), () => draft(s, { tab: 'a', baseRev: 2 }))
@@ -395,4 +403,42 @@ test('production deps: loadLayoutDeps and the hub-wide checker save the default 
     assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 300))
     assert.deepEqual(real.read(s.id).layout, LayoutSchema.strip(D, { zoneProjects: false }))
   } finally { await real.close() }
+})
+
+test('one account cannot fill the check queue with drafts: one draft check per account, so others still save',
+  async () => {
+    const g = gate()
+    const s = setup({ check: g.check })
+    const first = draft(s, { tab: 'x' }, 'X')
+    await until(() => g.waits.length === 1)
+    // X keeps sending drafts at the full bucket rate while its first check hangs
+    for (let i = 0; i < 40; i++) {
+      s.clock.t += 1000 / 2
+      const r = await draft(s, { tab: 'x' }, 'X')
+      assert.equal(r.status, 429, 'draft ' + (i + 2))
+      assert.equal(r.headers['Retry-After'], '1')
+    }
+    assert.deepEqual(s.layouts.stats(), { queue: 0, checking: 1 })
+    const y = s.layouts.save(s.id, 'Y', { tab: 'y', baseRev: 0, layout: D })
+    await tick()
+    assert.deepEqual(s.layouts.stats(), { queue: 1, checking: 1 }, 'Y is queued, not refused')
+    // X's check times out in the worker: X is blocked for BLOCK_MS, Y's save goes on
+    g.waits[0].fail(new Error('layout check timed out'))
+    assert.equal((await first).status, 500)
+    await until(() => g.waits.length === 2)
+    g.waits[1].ok([])
+    assert.equal((await y).status, 200)
+    const xd = await draft(s, { tab: 'x', baseRev: 1 }, 'X')
+    assert.equal(xd.status, 429)
+    assert.ok(+xd.headers['Retry-After'] > 1)
+    assert.equal((await s.layouts.save(s.id, 'X', { tab: 'x', baseRev: 1, layout: null })).status, 429)
+    s.clock.t += BLOCK_MS
+    assert.equal((await s.layouts.save(s.id, 'X', { tab: 'x', baseRev: 1, layout: null })).status, 200)
+  })
+
+test('save and saveDraft answer 500 when preparing the document throws, never a rejected promise', async () => {
+  const s = setup({ migrate: { up() { throw new Error('boom') } } })
+  assert.deepEqual(await save(s), { status: 500, body: { ok: false, status: 500 } })
+  assert.deepEqual(await draft(s), { status: 500, body: { ok: false, status: 500 } })
+  assert.equal((await save(s, { layout: null })).status, 200, 'no block: the worker never ran')
 })
