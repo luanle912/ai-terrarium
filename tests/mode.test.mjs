@@ -290,6 +290,24 @@ test('uninstall restores every agent config file and leaves config.json and the 
   assert.deepEqual(d2.launchd.calls.map((c) => c[0]), ['remove'])
 })
 
+test('uninstall keeps bin and says which agent still holds hooks when one file cannot be cleaned', async () => {
+  const w = world({ codex: true })
+  const d = deps(w)
+  assert.equal(await connect(d, { hub: HUB, yes: true }), 0, out(d))
+  assert.ok(ours(w.settings).length > 0 && ours(w.codexFile).length > 0)
+  const broken = fs.readFileSync(w.settings, 'utf8') + '\n// a comment: no longer valid JSON\n'
+  fs.writeFileSync(w.settings, broken)
+  const d2 = deps(w)
+  assert.equal(await uninstall(d2), 1, out(d2))
+  assert.ok(fs.existsSync(path.join(w.dir, 'bin', 'terrarium-hook.js')), 'the hook program stays for the agent still pointing at it')
+  assert.equal(fs.readFileSync(w.settings, 'utf8'), broken, 'the file it could not read is left alone')
+  assert.equal(fs.existsSync(w.codexFile), false, 'the other agents are cleaned')
+  assert.equal(fs.existsSync(path.join(w.dir, 'app')), false)
+  assert.match(out(d2), /Claude Code still holds terrarium hooks/)
+  assert.match(out(d2), /run terrarium uninstall again/)
+  assert.doesNotMatch(out(d2), /Removed the app, the hook program/)
+})
+
 test('no secret appears in anything connect, disconnect or status prints', async () => {
   const w = world({ codex: true })
   const lines = []
