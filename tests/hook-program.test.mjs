@@ -190,3 +190,17 @@ test('a line the hook writes is accepted by the ipc listener', async () => {
     assert.ok(seen[0].ev && seen[0].sid);
   } finally { await srv.close(); }
 });
+
+test('a closed stdout pipe stays silent and exits 0', async () => {
+  const dir = tmp();
+  const p = { session_id: 's1', hook_event_name: 'BeforeTool', cwd: '/x', tool_name: 'read_file' };
+  const r = await new Promise((resolve) => {
+    const c = spawn(process.execPath, [HOOK, 'gemini'], { env: { PATH: process.env.PATH, TERRARIUM_DIR: dir } });
+    let stderr = '';
+    c.stderr.on('data', (d) => { stderr += d; });
+    c.on('close', (code) => resolve({ code, stderr }));
+    c.stdout.destroy();
+    setTimeout(() => c.stdin.end(JSON.stringify(p)), 300);
+  });
+  assert.deepEqual([r.code, r.stderr], [0, '']);
+});

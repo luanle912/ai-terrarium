@@ -55,11 +55,15 @@ function send(text, sockPath) {
 function main() {
   process.exitCode = 0
   const vendor = process.argv[2]
-  if (vendor === 'gemini') process.stdout.write('{}')
+  process.stdout.on('error', () => {})
+  process.stderr.on('error', () => {})
   const chunks = []
   process.stdin.on('data', (d) => chunks.push(d))
   process.stdin.on('error', () => {})
   process.stdin.on('end', () => {
+    try {
+      if (vendor === 'gemini') process.stdout.write('{}')
+    } catch (e) { /* silent by design */ }
     try {
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'))
       const line = pick(vendor, payload)
