@@ -32,6 +32,11 @@ const NOTE_TEXT = {
   'build.tooBig': a => tr('build.tooBig', { kb: String((a && a.kb) ?? '') }),
   'build.conflict': () => tr('build.conflict'),
   'build.taken': () => tr('build.taken'),
+  // the hub's refusals (GĐ6b Task 10, web/office-build-draft.js buildFail)
+  'build.signedOut': () => tr('build.signedOut'),
+  'build.tooFast': a => tr('build.tooFast', { n: String((a && a.n) ?? 1) }),
+  'build.hubBusy': () => tr('build.hubBusy'),
+  'build.banned': () => tr('build.banned'),
   'layout.notice.reset-bad': () => tr('layout.notice.resetBad'),
   'layout.notice.reset-newer': () => tr('layout.notice.resetNewer'),
   'layout.notice.migrated': () => tr('layout.notice.migrated'),

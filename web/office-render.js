@@ -291,6 +291,7 @@ mixin(
         !wp &&
           isLive &&
           ls === 'error' &&
+          !this.ownMode && // (own mode's stream is the hub's: no local server to start, web/own-boot.js)
           h(
             'div',
             {

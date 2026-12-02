@@ -14,7 +14,8 @@
 //                     placed on put back first), the draft gone (the server drops it); conflict: the draft kept, its
 //                     base the server's revision now, and asked (buildAsk 'conflict', C16): keep mine (Done again,
 //                     over that revision) or take theirs (buildTheirs: the draft dropped, the server's opened); taken:
-//                     another tab holds the lock (buildAsk 'takeDone'); issues: listed (buildIssues); tooBig: said.
+//                     another tab holds the lock (buildAsk 'takeDone'); issues: listed (buildIssues); tooBig: said;
+//                     the hub's refusals (401, 429, 503, a banned sign word: buildFail) said, the draft kept.
 //                     cancel: asked first when anything changed (EditState's confirm 'cancel'); the draft dropped, the
 //                     scene shown before building adopted again (the very same object, unless the server's document
 //                     changed meanwhile: then that one, the people settled on it).
@@ -310,7 +311,13 @@ mixin(
       const gen = this.buildGen;
       let r = null;
       try {
-        if (take) await LayoutSync.saveDraft(this, s.draft, s.baseRev, { take: true });
+        // the lock taken first; refused (signed out, the hub's limits): said, and Done goes no further
+        const t = take ? await LayoutSync.saveDraft(this, s.draft, s.baseRev, { take: true }) : null;
+        if (t && t.ok === false && t.status) {
+          this.buildBusy = null;
+          if (gen === this.buildGen && this.building && !this.buildFail(t)) this.buildSay('build.saveFailed');
+          return this.buildUi(true);
+        }
         // the people were placed on the scene shown before building: it is put back (in the same task as the new one
         // is adopted) so that layoutAdopted measures what moved from there
         const settle = () => {
@@ -329,7 +336,9 @@ mixin(
         this.edit = { ...this.edit, base: SceneLayout.doc(), baseRev: r.conflict };
         this.buildAsk = { kind: 'conflict', rev: r.conflict };
       } else if (r && r.taken) this.buildAsk = { kind: 'takeDone', at: r.taken.at };
-      else if (r && r.issues) this.buildIssues = r.issues;
+      else if (this.buildFail(r)) {
+        // (signed out, the hub's limits, a banned sign word: its own line; the builder and the draft stay)
+      } else if (r && r.issues) this.buildIssues = r.issues;
       else if (r && r.tooBig) this.buildSay('build.tooBig', { kb: Math.ceil(r.tooBig.bytes / 1024) });
       else this.buildSay('build.saveFailed');
       this.buildUi(true);

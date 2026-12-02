@@ -70,8 +70,8 @@ test('ownSessions maps every state and toolKind and never throws on an unknown o
     mcp: 'mcp__hub', other: null }
   let i = 0
   for (const [kind, tool] of Object.entries(kinds)) {
-    const [s] = ownSessions([{ key: K(++i), parent: null, state: 'working', toolKind: kind, zone: 'A' }])
-    assert.deepEqual(s, { id: K(i), parentId: null, status: 'working', tool, project: 'Zone A', name: '', cwd: '',
+    const [s] = ownSessions([{ key: K(++i), parent: null, state: 'working', toolKind: kind, zone: 'A' }], z => 'Z ' + z)
+    assert.deepEqual(s, { id: K(i), parentId: null, status: 'working', tool, project: 'Z A', name: '', cwd: '',
       model: '', tokens: 0 })
   }
   for (const st of ['working', 'thinking', 'talking', 'permission', 'waiting', 'idle', 'done', 'error'])

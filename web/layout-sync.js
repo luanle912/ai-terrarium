@@ -38,6 +38,7 @@
 //   LayoutSync.remember(host, rev, layout)  FW3 review 4: keeps a document another GET adopted (Build's) as the last
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server);
 //                                        url is taken only with the default transport (a page's own keeps its url)
+//                                        (host.layoutSync.pulling: the last pull begun, a Promise that never rejects)
 //   LayoutSync.pullFull(host)            the GET's whole answer { rev, layout, draft? } for the builder, nothing
 //                                        adopted; rejects as the page's own pull fails
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
@@ -259,7 +260,7 @@ function receive(host, snap, url) {
   // (a transport the page gave keeps its own url: the snapshots' server is not where its layout lives)
   if (!s.custom) s.url = url;
   s.want = snap.layoutRev;
-  if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) pull(host, s.url);
+  if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) s.pulling = pull(host, s.url);
 }
 
 function start(host, opts = {}) {

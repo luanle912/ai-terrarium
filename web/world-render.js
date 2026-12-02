@@ -14,6 +14,34 @@ Object.assign(ClaudeOffice.prototype, {
     const w = this.world;
     return !!w && w.view === 'one' && w.focus != null && w.focus === this.myIslandId();
   },
+  // My own island opened, on a screen wide enough for the builder (narrowMq, as the builder's own Build button,
+  // web/edit-ui.js): "Build", to the owner's page with the builder open (/build#build, web/own-boot.js). Else null.
+  worldBuildButton() {
+    const w = this.world;
+    if (!w || w.dead || !this.viewingMine() || (this.narrowMq && this.narrowMq.matches)) return null;
+    return h(
+      'a',
+      {
+        key: 'build-own',
+        className: 'btn',
+        href: '/build#build',
+        'data-action': 'build-own',
+        title: tr('build.title'),
+        style: {
+          position: 'absolute',
+          bottom: 12,
+          right: 12,
+          zIndex: 4,
+          height: 36,
+          padding: '0 12px',
+          display: 'flex',
+          alignItems: 'center',
+          textDecoration: 'none',
+        },
+      },
+      '⚒ ' + tr('build.button'),
+    );
+  },
   // Sets the address bar to the list (id null) or one island, adding a history entry or replacing the current one.
   urlTo(id, replace, state) {
     const path = id ? '/i/' + id : '/';
@@ -317,6 +345,7 @@ Object.assign(ClaudeOffice.prototype, {
         }),
         w.view === 'list' && !w.dead && this.worldList(),
         back,
+        this.worldBuildButton(),
         // the island's own layout on its first load: the default shows meanwhile, with this line (web/world-layouts.js)
         w.view === 'one' &&
           !w.dead &&

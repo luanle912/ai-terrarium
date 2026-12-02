@@ -240,7 +240,10 @@ mixin(
       const wc = this.worldChip ? this.worldChip() : null;
       if (fit) {
         const key =
-            (seasonInfo ? seasonInfo.label : '') + '|' + (wc ? 'w' : '') + summary.map(c => '|' + c.label).join(''),
+            (seasonInfo ? seasonInfo.label : '') +
+            '|' +
+            (wc ? (this.own && this.own.signedOut ? 'wo' : 'w') : '') + // (own mode's signed-out line: web/own-boot.js)
+            summary.map(c => '|' + c.label).join(''),
           digits = summary.reduce((n, c) => n + String(c.n).length, 0);
         if (!this.hdrFit || this.hdrFit.key !== key || this.hdrDigits !== digits) this.hdrMeasureDue = true;
         this.hdrKey = key;
