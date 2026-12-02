@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agents from Codex, OpenCode and Gemini CLI on the local page** — A small hook program tells the local server what these tools are doing, so their agents show up beside Claude Code's with the right state (Claude Code gets exact states too). Codex agents also show from its rollout files before hooks are approved. New commands: `node server.js hooks install | uninstall | status` (shows what it will change, keeps a backup, `uninstall` puts the files back), `doctor` (checks the setup) and `open` (a one-time link for the browser). The hook reads only the event name, session id, tool name and folder, never prompts or tool arguments; only Claude Code was checked against a real run, the others follow their documentation. A server not linked to a hub makes no connection outside the machine, and a test checks it
 - **People arrive in six ways, at a boat dock** — A new session no longer steps out of a door: it comes up a cloud stair or off a cloud boat at the boat dock on the west shore, or drops in by parachute, balloon, teleport beam or a big bird onto open lawn. **⚙ Settings → Arriving** picks one way, or **Random** (by the weather and the hour, never the same way twice in a row). Reduced motion skips the scenes; at most twelve play at once. The dock is a cell of the shore kept clear: Build mode refuses a piece, floor or path there (a wall may run along its edges; an island saved with something on it still loads and saves, its cell marked) and shows it as a dashed **Dock** cell while it matters. Islands in the world view keep today's door.
 - **Leaving by the nearest door** — Someone whose session ends walks to the door nearest to where they stand and leaves from it, not from the office's EXIT door; with no door in reach, from the boat dock.
 - **Standing to work, in groups** — Someone with no desk stands with an open laptop that shows their status, in a group of four, two or one: a sub-agent with its parent, then people of the same project together. A sub-agent now sits at the free desk nearest its parent's in the same zone, or stands beside its parent.
@@ -29,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The local page and every API on the machine need opening once per browser** — The server keeps an install secret (`~/.claude-terrarium/local-secret`); run `node server.js open` for a one-time link that gives the browser a 30-day session. The CLI and the wallpaper app send the secret themselves; a page open before the update shows a hint.
 - **One dog pack** — Dogs with a kennel and dogs without one play, greet and rest together; no dog stands hidden behind the wall of a building you built. Changing the number of polar bears or moving their igloo fades them out and in instead of making them jump, and each lake's ducks, fish and duckweed move on their own rhythm.
 - **The default island's igloo** shows only in winter until you move or change it; then it stays all year.
 

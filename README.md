@@ -291,7 +291,8 @@ After a `git pull`, restart `node server.js` so it serves the new page.
 ## 🤝 Agents from other tools
 
 Claude Code sessions show up on their own (the server reads their transcripts). The terrarium hook is the way in for
-other tools; for now it knows **Claude Code, Codex, OpenCode and Gemini CLI**. Install it into their settings:
+other tools: **Codex, OpenCode and Gemini CLI** agents then show up on the local page too, and Claude Code gets
+faster, exact states. Install it into their settings:
 
 ```bash
 node server.js hooks install      # shows what it will change, then asks; --yes to skip the question, --vendor codex for one tool
@@ -300,11 +301,42 @@ node server.js hooks uninstall    # takes our entries out again (a file we creat
 node server.js doctor             # checks the hook setup and the local server
 ```
 
-Gemini CLI support follows its hook format as documented (not yet tried against a live Gemini). Google replaced Gemini CLI with
-Antigravity CLI for many users in 2026; **Antigravity CLI hooks are unverified and not supported**.
-
 Each edited file keeps a backup next to it. Until this checkout ships the hook program itself, `hooks install` says so
 and writes nothing.
+
+### Which tool shows what
+
+| | Claude Code | Codex | Gemini CLI | OpenCode |
+|---|---|---|---|---|
+| Shown without the hook | yes (transcripts) | yes, from `~/.codex/sessions` rollout files, until hooks are approved in Codex `/hooks` | no | no |
+| Starts, thinking, using a tool, done | yes | yes | yes | yes |
+| Waiting for you (permission) | yes (also notifications) | permission requests | permission notification | yes |
+| Error | yes | no | no | yes |
+| Sub-agents | yes | yes | no | not checked |
+| Session ends | yes; an interrupt is caught from the transcript | yes, but it can come late: 90 s of silence also ends it | yes | yes |
+| Checked against | a real run (Claude Code 2.1.333, 2026-12-02) | docs only: Codex was not signed in here | docs only | plugin types only (`@opencode-ai/plugin` 1.19.6), not captured |
+
+Plainly: only **Claude Code** was verified against a real run. The Codex, Gemini CLI and OpenCode parts were built
+from their documentation (and OpenCode from its plugin type definitions), then tested with fixtures; payloads from a
+real run may differ (details in `tests/fixtures/hooks/README.md`). Codex hooks run only after you approve them in
+Codex `/hooks`. Gemini CLI no longer runs for free-tier accounts since 2026-06-18, so it could not be tried;
+**Antigravity CLI hooks are unverified and not supported**.
+
+### What the hook reads
+
+The hook reads only the **event name, the session id, the sub-agent id and type, the tool name, the notification type
+and the working directory**. It never reads your prompts, the arguments or output of a tool, or the tools' login
+files. Data flows one way, from the tool to the terrarium; the hook prints nothing back and the terrarium never
+writes to the tool. In local mode nothing leaves your machine: the hook talks to a private socket in
+`~/.claude-terrarium/run/` (a folder only you can open), and a server not linked to a hub makes no connection outside
+this machine (`tests/local-no-network.test.mjs`).
+
+### The local secret
+
+The local page and every API on this machine need to know you: the server makes an install secret on first start
+(`~/.claude-terrarium/local-secret`, only you can read it). Open the page with `node server.js open` **once per
+browser**: it prints a one-time link (good for 60 seconds) that gives that browser a 30-day session. A page that was
+open before an update shows a hint to do the same.
 
 ---
 

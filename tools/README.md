@@ -1189,3 +1189,21 @@ tools/golden-check.sh "$G" base-m bare-s=bare-s bare-l=bare-l town-l=town-l terr
 
 `crowd` is new: crowd-eval.js's document (blank('m') and its four desks) with the scenes' own 0 and 16 agents (golden
 takes only the document); at 16 the twelve with no desk stand in groups by the boat dock.
+
+## Hook latency
+
+The agent hook (`hook/terrarium-hook.js`) must not slow an agent down (target: median under 50 ms). Measured
+2026-12-02 on a Mac, Node 24.22.1: one fixture payload piped to the hook, 20 runs per case with `spawnSync`, median
+wall time of the whole process (start to exit), `TERRARIUM_DIR` a temp folder. "Listening" means a small node server
+on `run/hook.sock` that reads and drops what it gets (started and killed by PID); "no socket" means nothing listening
+(the case when the terrarium is off).
+
+| Tool (event) | no socket | socket listening |
+|---|---|---|
+| Claude Code (PreToolUse) | 28.0 ms | 27.5 ms |
+| Codex (PreToolUse) | 29.5 ms | 27.4 ms |
+| Gemini CLI (BeforeTool) | 28.7 ms | 27.4 ms |
+| `node -e 0` (bare start, for scale) | 23.9 ms | |
+
+An earlier run, Claude 34.0 ms (no socket) and Gemini 25.6 ms, agrees within the noise of a laptop. Nearly all of it
+is Node starting up. OpenCode has no per-event process: its plugin runs inside OpenCode, so there is nothing to time.
