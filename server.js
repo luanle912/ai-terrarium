@@ -332,7 +332,7 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
     }
     if (m.mode === 'hub' && (route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
       try {
-        const html = fs.readFileSync(hubHtmlFile, 'utf8').replace('{{island}}', escHtml(m.link || '#'));
+        const html = fs.readFileSync(hubHtmlFile, 'utf8').replace('{{island}}', () => escHtml(m.link || '#'));  // a function: no $& / $' patterns
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(html);
       } catch { res.writeHead(404); res.end('claude-hub.html not found'); }
       return;

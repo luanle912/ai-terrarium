@@ -181,3 +181,32 @@ test('leave still clears the hub fields when the hub is unreachable', async () =
   assert.match(r.out, /Could not reach the hub\. Revoke this machine at https:\/\/hub\.example\/me/)
   assert.deepEqual(readConfig(dir), leftCfg())
 })
+
+// GĐ6c Task 4 fix round 1: status maps the running publisher's state() (stub /api/publisher on a free port).
+test('status says slow_down while a 429 wait is ahead, whatever the state, and backoff for network errors', async () => {
+  const http = require('node:http')
+  const dir = tmp(); writeConfig(dir, base())
+  fs.writeFileSync(path.join(dir, 'local-secret'), 'ef'.repeat(32), { mode: 0o600 })
+  let pub = null
+  const srv = http.createServer((req, res) => {
+    if (req.headers['x-terrarium-secret'] !== 'ef'.repeat(32)) { res.writeHead(401); return res.end() }
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(req.url === '/api/publisher' ? pub : { sessions: [] }))
+  })
+  const port = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)))
+  const word = async (p) => {
+    pub = p
+    const logs = []
+    await runCommand(['status'], { dir, env: {}, port, log: (l) => logs.push(String(l)) })
+    return (logs.find((l) => l.startsWith('send: ')) || '').slice(6)
+  }
+  const soon = Date.now() + 10000, past = Date.now() - 10000
+  try {
+    assert.equal(await word({ state: 'sending', lastOkAt: 1, lastErr: { code: 'rate_limited', at: 1 }, nextRetryAt: soon }), 'slow_down')
+    assert.equal(await word({ state: 'offline', lastOkAt: 1, lastErr: { code: 'rate_limited', at: 1 }, nextRetryAt: soon }), 'slow_down')
+    assert.equal(await word({ state: 'sending', lastOkAt: 1, lastErr: { code: 'rate_limited', at: 1 }, nextRetryAt: null }), 'sending', 'an old 429 after a success')
+    assert.equal(await word({ state: 'sending', lastOkAt: 1, lastErr: { code: 'rate_limited', at: 1 }, nextRetryAt: past }), 'sending', 'a wait already over')
+    assert.equal(await word({ state: 'offline', lastOkAt: 1, lastErr: { code: 'network:ECONNREFUSED', at: 1 }, nextRetryAt: soon }), 'backoff')
+    assert.equal(await word({ state: 'revoked', lastOkAt: 1, lastErr: { code: 'unauthorized', at: 1 }, nextRetryAt: null }), 'unauthorized')
+  } finally { await new Promise((r) => srv.close(r)) }
+})

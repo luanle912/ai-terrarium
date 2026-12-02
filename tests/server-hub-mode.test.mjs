@@ -183,3 +183,18 @@ test('switching the config to local mode brings the local page back within 3 s w
   assert.equal(layout.status, 200)
   assert.deepEqual(JSON.parse((await get('/api/mode')).body), { mode: 'local' })
 })
+
+test("the pointer page puts a link holding $' or $& in as it is (no replacement patterns)", async () => {
+  const { createHandler } = require('../server.js')
+  const link = "https://hub.example/a$'b$&c$`d/i/" + ISLAND
+  const srv = http.createServer(createHandler({ snapshot: () => ({ sessions: [] }), scan: () => {}, port: 0, allowedHosts: [], mode: () => ({ mode: 'hub', link }) }))
+  const p = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)))
+  try {
+    const body = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: p, path: '/', headers: { host: 'localhost:0' } }, (res) => {
+        let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d }); res.on('end', () => resolve(b))
+      }).on('error', reject)
+    })
+    assert.ok(body.includes('href="https://hub.example/a$&#39;b$&amp;c$`d/i/' + ISLAND + '"'), body)
+  } finally { await new Promise((r) => srv.close(r)) }
+})
