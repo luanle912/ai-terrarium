@@ -21,7 +21,8 @@ const localReply = req =>
     .catch(() => ({ fail: LOCAL_ERR }));
 Object.assign(ClaudeOffice.prototype, {
   // Decide the mode once, before any data source opens: world only on a 200 JSON answer saying so (the local
-  // server answers 404, a file:// page cannot fetch). ?server= is never read in world mode (B9).
+  // server answers 404, a file:// page cannot fetch). ?server= is never read in world mode (B9). On the hub's /build
+  // the page asks ?page=build, and own mode (web/own-boot.js) comes only on an answer saying so.
   boot() {
     let done = false;
     const local = () => {
@@ -32,7 +33,9 @@ Object.assign(ClaudeOffice.prototype, {
       this.pollPreview();
     };
     const timer = setTimeout(local, 3000);
-    fetch('/api/config', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } })
+    const build = location.pathname === '/build' ? '?page=build' : '';
+    const ask = { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } };
+    fetch('/api/config' + build, ask)
       .then(r =>
         r.status === 200 && /^application\/json\b/i.test(r.headers.get('content-type') || '') ? r.json() : null,
       )
@@ -42,6 +45,9 @@ Object.assign(ClaudeOffice.prototype, {
         if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
           done = true;
           this.startWorld(cfg);
+        } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
+          done = true;
+          this.startOwn(cfg);
         } else local();
       })
       .catch(() => {
@@ -159,6 +165,7 @@ Object.assign(ClaudeOffice.prototype, {
   },
   // Header: status only. The actions live in the settings panel (worldJoinSection).
   worldChip() {
+    if (this.ownMode) return this.ownBack(); // (the owner's page on the hub: its way back to the island)
     const c = this.state.worldChip,
       j = this.state.join;
     const dot = col =>
@@ -209,6 +216,7 @@ Object.assign(ClaudeOffice.prototype, {
     return tr('world.join.errFailed', { msg: String(e || '') });
   },
   worldJoinSection() {
+    if (this.ownMode) return null; // (the owner's page on the hub has no local server to join with)
     const c = this.state.worldChip,
       j = this.state.join || {};
     if (!c && !this.state.joinable && !this.state.join) return null;

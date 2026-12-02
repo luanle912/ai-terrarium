@@ -23,11 +23,14 @@
 //                     write to the user's own (it is followed until the server's revision changes).
 //                     cache (FW3 M6): the page's localStorage, where the last document given (each GET's answer,
 //                     each Done) is kept as { rev, layout } under 'terrarium.layout.last' (every access in try/catch)
-//                     transport (GĐ6b): { url, headers: () => object, touch, readOnly } where every request goes (the
-//                     hub's owner page: /api/v1/me/layout with its X-CSRF-Token, headers() asked per request); none:
-//                     the local server's, { url: '/api/layout', headers: () => ({ 'X-Terrarium': 'layout' }), touch:
-//                     false }, every request as before. readOnly: no write is sent ({ ok: false, status: 405 }) and
-//                     the builder does not open; touch: the builder holds its lock with touchDraft
+//                     transport (GĐ6b): { url, headers: () => object, touch, readOnly, island } where every request
+//                     goes (the hub's owner page: /api/v1/me/layout with its X-CSRF-Token, headers() asked per
+//                     request); none: the local server's, { url: '/api/layout', headers: () => ({ 'X-Terrarium':
+//                     'layout' }), touch: false }, every request as before. readOnly: no write is sent ({ ok:
+//                     false, status: 405 }) and the builder does not open; touch: the builder holds its lock with
+//                     touchDraft; island: the documents are an island's as the hub keeps them (no zone project),
+//                     each read (pull, pullFull, its draft, pullPrev, the cache) brought up through
+//                     SceneLayout.vetIsland, not vet (GĐ6b Task 9)
 //   LayoutSync.boot(host)  FW3 M6, once the page has started: the cached document adopted at once (a cached default:
 //                     shown already); with none, host.layoutSync.held until the first answer, a snapshot with no
 //                     layoutRev, a failed GET or HOLD_MS (400 ms), then host.layoutReleased() once. The first answer
@@ -78,6 +81,8 @@ const RETRY_MS = 30_000;
 // page holds (only the sky, nobody seated) for the first answer before the default is drawn.
 const CACHE_KEY = 'terrarium.layout.last',
   HOLD_MS = 400;
+// How a document from elsewhere is checked: an island's as the hub keeps it (transport island), else the local one's.
+const vetOf = s => (s.island ? SceneLayout.vetIsland : SceneLayout.vet);
 // (a write that fails drops the document kept before: a reload then holds rather than build a stale one, review 7)
 function cachePut(s, rev, layout) {
   if (!s.cache) return;
@@ -107,7 +112,7 @@ function cacheGet(s) {
     const j = JSON.parse(v);
     if (j && typeof j === 'object' && !Array.isArray(j) && 'layout' in j) {
       if (j.layout === null) return { rev: j.rev, layout: null };
-      if (j.layout && typeof j.layout === 'object' && !Array.isArray(j.layout) && SceneLayout.vet(j.layout))
+      if (j.layout && typeof j.layout === 'object' && !Array.isArray(j.layout) && vetOf(s)(j.layout))
         return { rev: j.rev, layout: j.layout };
     }
   } catch (e) {}
@@ -188,7 +193,12 @@ async function getLayout(s, url) {
   if (!r || !r.ok) throw new Error('layout not read');
   const j = await r.json();
   if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
-  return j;
+  if (!s.island) return j;
+  // (the hub's: its zones carry no project; one it cannot bring up is left as it came, for take() to say why)
+  const up = d => (d && typeof d === 'object' && SceneLayout.vetIsland(d)) || d,
+    out = { ...j, layout: up(j.layout) };
+  if (j.draft && typeof j.draft === 'object') out.draft = { ...j.draft, layout: up(j.draft.layout) };
+  return out;
 }
 // The whole answer for the builder (web/office-build.js buildGet): the document and the draft, nothing adopted.
 const pullFull = host => getLayout(host.layoutSync, host.layoutSync.url);
@@ -272,6 +282,7 @@ function start(host, opts = {}) {
     headers: t ? t.headers : LOCAL_HEADERS,
     touch: !!(t && t.touch),
     readOnly: !!(t && t.readOnly),
+    island: !!(t && t.island),
   });
   if (debug) host.useLayout = doc => use(host, doc);
   if (channel) guardTab(host, channel);
@@ -408,7 +419,7 @@ async function pullPrev(host) {
   if (!j || typeof j !== 'object' || Array.isArray(j) || !('layout' in j)) return null;
   const savedAt = Number.isFinite(j.savedAt) ? j.savedAt : null;
   if (j.layout === null) return { layout: null, savedAt };
-  const doc = SceneLayout.vet(j.layout);
+  const doc = vetOf(s)(j.layout);
   return doc ? { layout: doc, savedAt } : null;
 }
 

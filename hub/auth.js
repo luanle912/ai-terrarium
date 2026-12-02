@@ -26,9 +26,9 @@
 // sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
 // Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
 // fixed 7 d / 24 h sessions stay; a user without a refresh token gets 24 h sessions, and ingest refuses their devices
-// 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id> or /device leaves the return path in the
-// tr_next cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and its
-// streams.
+// 24 h after the last sign-in (users.checked_at). A signed-out GET /i/<id>, /device or /build leaves the return path
+// in the tr_next cookie (RETURN_RE only); sign-in lands there, anything else lands on '/'. Logout ends the session and
+// its streams.
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, parseCookies, readBody } = require('./http.js');
@@ -37,7 +37,7 @@ const { noticePage, PAGE_CSP } = require('./pages.js');
 const { langOf, t, formatDate } = require('./strings.js');
 
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
-const RETURN_RE = /^\/(?:i\/[a-z2-7]{16}|device)$/;
+const RETURN_RE = /^\/(?:i\/[a-z2-7]{16}|device|build)$/;
 const DAY_MS = 24 * 3600 * 1000;
 const SIGNUPS_PER_DAY = 5; // FR-A11
 const SESSION_MAX_MS = 180 * DAY_MS; // FR-A7: a session never outlives 180 days from its sign-in
@@ -93,7 +93,7 @@ function routes(ctx) {
   const sessName = config.secure ? '__Host-tr_sess' : 'tr_sess';
   const loginName = config.secure ? '__Host-tr_login' : 'tr_login';
   const consentName = config.secure ? '__Host-tr_consent' : 'tr_consent';
-  // Where sign-in lands after a signed-out GET /i/<id> or /device (RETURN_RE only; never a query string).
+  // Where sign-in lands after a signed-out GET /i/<id>, /device or /build (RETURN_RE only; never a query string).
   const nextName = config.secure ? '__Host-tr_next' : 'tr_next';
   // One-shot tickets for the internal consent hop: the callback hands one out with its redirect to
   // /auth/login?consent=1, and that request spends it instead of taking from the login limiter. Memory only.
@@ -393,15 +393,20 @@ function routes(ctx) {
   // island on this page load. Browser route: a bearer token is refused.
   list.push({
     method: 'GET', path: '/api/config',
-    handler(req, res) {
+    handler(req, res, rc) {
       if (req.headers.authorization) throw new HttpError(401, 'not signed in');
       const s = requireSession(req);
       if (!s) throw new HttpError(401, 'not signed in');
       const r = ctx.ensure(s.user);
       if (!r) throw new HttpError(401, 'not signed in'); // the account went away under this request
+      const role = isOwner(s.user) ? 'owner' : 'member';
+      // The owner's page (/build, GĐ6b): own mode only with an island of one's own; anyone else gets world mode.
+      if (rc.query.get('page') === 'build' && r.island) {
+        return sendJson(res, 200, { mode: 'own', v: 1, csrf: s.session.csrf, me: { islandId: r.island.id, role } });
+      }
       sendJson(res, 200, {
         mode: 'world', v: 1, csrf: s.session.csrf,
-        me: { islandId: r.island ? r.island.id : null, role: isOwner(s.user) ? 'owner' : 'member', waitlist: r.waitlist || null },
+        me: { islandId: r.island ? r.island.id : null, role, waitlist: r.waitlist || null },
       });
     },
   });

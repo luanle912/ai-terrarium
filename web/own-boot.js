@@ -1,0 +1,183 @@
+// The owner's page on the hub (GĐ6b own mode, GET /build): the local page's own scene and builder, with its layout
+// read and written through the hub (/api/v1/me/layout, X-CSRF-Token) and its people from the hub's stream of the
+// owner's island (GET /api/v1/stream?watch=<id>, its `island` frames). web/world-local.js boot() asks
+// /api/config?page=build on /build and hands an answer {mode: 'own', csrf, me: {islandId}} to startOwn.
+//   startOwn(host, cfg, env)  host.localBoot and host.ownMode set (the builder may open: web/office-build.js
+//                     canBuild), startWorld never called; LayoutSync started again with the hub's transport
+//                     ({url: OWN_LAYOUT, headers: X-CSRF-Token, touch: true, island: true}: an island's layout is
+//                     vetted as the hub keeps it, SceneLayout.vetIsland); no layout cache (the hub's origin keeps
+//                     none); the stream opened (host.ownSource). env (tests): {EventSource, setTimeout, rand}.
+//   ownSessions(agents) -> Session[]   the frame's agents as the local server's sessions: id key, parentId parent,
+//                     status state (an unknown one: idle), tool the usual name for its toolKind (TOOL_OF; unknown:
+//                     null), project 'Zone ' + zone ('' with none: one zone's agents share a department and sit
+//                     together, web/office-zones.js freeDeskFor), name, cwd and model empty, tokens 0. Pure.
+//   host.ownSource()  (web/office-agents.js startSource in own mode while live) the people dropped, the stream opened
+//   host.ownBack()    the header's "Back to my island" link to /i/<islandId> (web/world-local.js worldChip)
+// What the local page's fromServer (web/office.js) does with a snapshot that own mode leaves out: it reads
+// pageSettings (the weather, event, season and arrival choices shared by the local server's pages, and the
+// /api/settings url they are posted back to): here the choices are the browser's storage, followed across tabs as
+// the hub's world page does (SettingsSync.follow; SettingsSync.share sends nothing in own mode); it hands
+// LayoutSync.receive the snapshot's server url (/api/layout): here the transport's url stays. syncLive is fed as
+// startSource's onmessage feeds it (web/office-agents.js: while the first layout is held back the newest frame waits
+// in heldSnap), but a frame carries no usage, usagePlan, version or recentProjects: no usage board (noUsage), no
+// server version, and the Zone tool and its recent projects are not offered (web/edit-rail.js tools). The local
+// page's hub link (the World chip, join/leave, the machine's log: web/world-local.js, web/world-machine.js) is not
+// shown and /api/publisher is never polled.
+// A lost stream keeps the scene (dimmed by live 'error' as the local page's) and reconnects after the hub page's
+// steps (WorldLogic.reconnectDelay: 1, 2, 4, 8, 16, then 30 s, ±20 %), counted again from the first after an open.
+import { tr } from './i18n.js';
+import { adopt, h } from './office-scene.js';
+import { ClaudeOffice } from './office.js';
+import { LayoutSync } from './layout-sync.js';
+import { SettingsSync } from './settings-sync.js';
+import { WorldLogic } from './world-logic.js';
+
+export const OWN_LAYOUT = '/api/v1/me/layout';
+const ISLAND_ID = /^[a-z2-7]{16}$/;
+const TOOL_OF = {
+  shell: 'Bash',
+  edit: 'Edit',
+  read: 'Read',
+  search: 'Grep',
+  web: 'WebFetch',
+  subagent: 'Task',
+  mcp: 'mcp__hub',
+  other: null,
+};
+const STATES = new Set(['working', 'thinking', 'talking', 'waiting', 'permission', 'error', 'idle', 'done']);
+const str = v => (typeof v === 'string' ? v : '');
+
+export function ownSessions(agents) {
+  const out = [];
+  if (!Array.isArray(agents)) return out;
+  for (const a of agents) {
+    if (!a || typeof a !== 'object' || typeof a.key !== 'string' || !a.key) continue;
+    const zone = str(a.zone);
+    out.push({
+      id: a.key,
+      parentId: typeof a.parent === 'string' && a.parent ? a.parent : null,
+      status: STATES.has(a.state) ? a.state : 'idle',
+      tool: Object.prototype.hasOwnProperty.call(TOOL_OF, a.toolKind) ? TOOL_OF[a.toolKind] : null,
+      project: zone ? 'Zone ' + zone : '',
+      name: '',
+      cwd: '',
+      model: '',
+      tokens: 0,
+    });
+  }
+  return out;
+}
+
+export function startOwn(host, cfg, env = {}) {
+  const me = cfg && cfg.me,
+    id = me && ISLAND_ID.test(me.islandId) ? me.islandId : null;
+  host.localBoot = true;
+  host.ownMode = true;
+  host.noUsage = true;
+  host.own = {
+    id,
+    csrf: str(cfg && cfg.csrf),
+    attempt: 0,
+    timer: null,
+    env: {
+      EventSource: env.EventSource || globalThis.EventSource,
+      setTimeout: env.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
+      rand: env.rand || Math.random,
+    },
+  };
+  // The mount started LayoutSync for the local server (web/office.js); started again with the hub's transport, its
+  // first-layout hold and its tab channel let go first.
+  const was = host.layoutSync;
+  if (was) {
+    clearTimeout(was.holdTimer);
+    was.held = false;
+    if (was.channel && was.channel.close) was.channel.close();
+  }
+  const transport = { url: OWN_LAYOUT, headers: () => ({ 'X-CSRF-Token': host.own.csrf }), touch: true, island: true };
+  LayoutSync.start(host, { ...(host.syncOpts || { adopt }), cache: null, transport });
+  // the page's choices are its storage: a change made in another tab is followed (as world-state.js startWorld)
+  if (!host.onWorldStorage && typeof window !== 'undefined' && window.addEventListener) {
+    host.onWorldStorage = e => host.ownMode && SettingsSync.follow(host, e.key);
+    window.addEventListener('storage', host.onWorldStorage);
+  }
+  host.ownSource();
+}
+
+Object.assign(ClaudeOffice.prototype, {
+  startOwn(cfg) {
+    startOwn(this, cfg);
+  },
+  ownSource() {
+    const o = this.own;
+    clearTimeout(o.timer);
+    o.timer = null;
+    o.attempt = 0;
+    this.es && this.es.close();
+    this.es = null;
+    this.agents = [];
+    this.goneSids = new Map();
+    this.depts = new Map();
+    this.firstSnap = true;
+    this.setState({ live: 'connecting', sel: null });
+    this.ownOpen();
+  },
+  ownOpen() {
+    const o = this.own,
+      Source = o.env.EventSource;
+    if (!o.id || !Source) return void this.setState({ live: 'error' });
+    let es;
+    try {
+      es = new Source('/api/v1/stream?watch=' + o.id);
+    } catch (e) {
+      return void this.ownLost();
+    }
+    this.es = es;
+    es.onopen = () => {
+      if (this.es !== es) return;
+      o.attempt = 0;
+      this.setState({ live: 'ok' });
+    };
+    // the page reconnects by itself, so the browser's own retry is cut short (as web/world-link-ui.js)
+    es.onerror = () => this.es === es && this.ownLost();
+    es.addEventListener('island', e => {
+      if (this.es !== es) return;
+      let d = null;
+      try {
+        d = JSON.parse(e.data);
+      } catch (err) {}
+      this.ownFrame(d);
+    });
+  },
+  ownLost() {
+    const o = this.own;
+    if (this.es) this.es.close();
+    this.es = null;
+    this.setState({ live: 'error' });
+    clearTimeout(o.timer);
+    o.timer = o.env.setTimeout(
+      () => {
+        o.timer = null;
+        if (this.ownMode && this.isLive && !this.es) this.ownOpen();
+      },
+      WorldLogic.reconnectDelay(o.attempt++, o.env.rand()),
+    );
+  },
+  // One frame of the owner's island: its layout's revision (fetched when new, LayoutSync), then its people.
+  ownFrame(d) {
+    if (!d || typeof d !== 'object' || d.id !== this.own.id) return;
+    if (typeof d.rev === 'number') LayoutSync.receive(this, { layoutRev: d.rev });
+    const snap = { sessions: ownSessions(d.agents) };
+    if (this.layoutSync && this.layoutSync.held) return void (this.heldSnap = snap);
+    this.syncLive(snap);
+    this.state.live !== 'ok' && this.setState({ live: 'ok' });
+  },
+  ownBack() {
+    const id = this.own && this.own.id;
+    if (!id) return null;
+    return h(
+      'a',
+      { className: 'chip', href: '/i/' + id, 'data-action': 'own-back', style: { textDecoration: 'none' } },
+      tr('world.own.back'),
+    );
+  },
+});

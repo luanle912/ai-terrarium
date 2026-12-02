@@ -37,10 +37,11 @@ function touch(s, storage, now) {
 // Sends this page's choice (host: { sync, storage, wallpaper, world, state: { weatherMode, city }, eventChoice,
 // seasonChoice, settingsUrl, adoptSettings }); `touch` when it was just changed here. The server answers with the
 // value it keeps, which the page adopts: a newer one from another page wins in Simulation too. Resolves to that value,
-// or null. The wallpaper never chose anything, and the world (the hub's page) cannot reach the local server.
+// or null. The wallpaper never chose anything, and the world (the hub's page, its owner's /build: ownMode) cannot
+// reach the local server.
 async function share(host, { touch: changed = false, fetch: f, now = Date.now() } = {}) {
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
-  if (host.wallpaper || host.world || typeof f !== 'function') return null;
+  if (host.wallpaper || host.world || host.ownMode || typeof f !== 'function') return null;
   const s = host.sync,
     st = host.state;
   if (changed) touch(s, host.storage, now);
@@ -81,6 +82,7 @@ async function share(host, { touch: changed = false, fetch: f, now = Date.now() 
 const seeds = (host, ps) =>
   !host.wallpaper &&
   !host.world &&
+  !host.ownMode &&
   !host.sync.inFlight &&
   ((!ps.season && (host.seasonChoice || 'auto') !== 'auto') ||
     (!ps.event && (host.eventChoice || 'auto') !== 'auto') ||

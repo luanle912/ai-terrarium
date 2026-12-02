@@ -24,8 +24,8 @@
 // best-effort revoke of the user's Google refresh token (never blocks the removal).
 // Viewer routes live here too: GET /api/v1/stream (?watch=<id>), POST /api/v1/watch {sid, island | null} (404
 // no_stream for a sid it no longer knows, not_found for a missing or hidden island), and the
-// pages GET /, GET /i/:id, GET /assets, GET /web/*. Browser routes never take `Authorization`; machine routes
-// (ingest.js, pairing.js) never read cookies.
+// pages GET /, GET /i/:id, GET /build (the owner's page), GET /assets, GET /web/*. Browser routes never take
+// `Authorization`; machine routes (ingest.js, pairing.js) never read cookies.
 // deps (tests): now, log, random, fetch, setInterval/clearInterval and setTimeout/clearTimeout (the hub's own timers),
 // streamTimers {setInterval, clearInterval} (streams.js's), backupTimers {setTimeout, clearTimeout}
 // (backup-trigger.js's), streamLimits, pingMs, limits {name: {rate, burst}}, ingestHubMax,
@@ -218,6 +218,21 @@ function viewerRoutes(ctx) {
       if (!helpers.requireSession(req)) {
         return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie(rc.path) });
       }
+      sendPage(res, officePage);
+    },
+  });
+
+  // The owner's page (GĐ6b own mode): the same page, its layout and people from the hub. Signed out: sign in and come
+  // back; no island of one's own (waitlisted): the world's page.
+  list.push({
+    method: 'GET', path: '/build',
+    handler(req, res, rc) {
+      const s = helpers.requireSession(req);
+      if (!s) {
+        return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie(rc.path) });
+      }
+      const has = ctx.ensure(s.user);
+      if (!has || !has.island) return send(res, 302, '', { Location: '/', ...NO_STORE });
       sendPage(res, officePage);
     },
   });

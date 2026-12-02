@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"이 컴퓨터의 다른 인스턴스가 전송 중",
 "world.chip.title":"이 컴퓨터가 섬을 월드로 전송하고 있는지 여부",
 "world.chip.label":"월드: {status}",
+"world.own.back":"내 섬으로 돌아가기",
 "world.chip.pending":"월드: 승인 대기 · {code}",
 "world.chip.pendingTitle":"방금 열린 허브 페이지에서 승인하세요",
 "world.chip.openTitle":"허브에서 월드 열기",

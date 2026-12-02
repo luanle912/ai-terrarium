@@ -281,3 +281,47 @@ test('pairing returns a view token and the account secret; both hashes are store
     assert.ok(bytes.includes(sha(dev.token)));
   } finally { await h.close(); }
 });
+
+// GĐ6b Task 9: the owner's page (/build) and its config.
+test('/build signed out goes to login; with no island it goes to /', async () => {
+  const h = await startDevHub({ env: { HUB_MAX_ISLANDS: '1' } });
+  try {
+    const out = await fetch(h.url + '/build', { redirect: 'manual' });
+    assert.equal(out.status, 302);
+    assert.equal(out.headers.get('location'), '/auth/login');
+    assert.match(out.headers.get('cache-control') || '', /no-store/);
+    assert.match(out.headers.getSetCookie().join(';'), /tr_next=%2Fbuild/, 'sign-in comes back to /build');
+    const a = await devLogin(h.url, 'an@example.com', 'An');
+    assert.match(a.islandId, /^[a-z2-7]{16}$/);
+    const page = await fetch(h.url + '/build', { headers: { cookie: a.cookie }, redirect: 'manual' });
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    assert.match(page.headers.get('content-security-policy') || '', /require-trusted-types-for/);
+    assert.match(await page.text(), /web\/main\.js/);
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    assert.equal(bo.islandId, null);
+    const none = await fetch(h.url + '/build', { headers: { cookie: bo.cookie }, redirect: 'manual' });
+    assert.equal(none.status, 302);
+    assert.equal(none.headers.get('location'), '/');
+  } finally { await h.close(); }
+});
+
+test('/api/config?page=build answers mode own only to a signed-in user with an island', async () => {
+  const h = await startDevHub({ env: { HUB_MAX_ISLANDS: '1' } });
+  try {
+    const out = await fetch(h.url + '/api/config?page=build');
+    assert.equal(out.status, 401);
+    const a = await devLogin(h.url, 'an@example.com', 'An');
+    const r = await fetch(h.url + '/api/config?page=build', { headers: { cookie: a.cookie } });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await r.json(), { mode: 'own', v: 1, csrf: a.csrf, me: { islandId: a.islandId, role: 'member' } });
+    // the usual page still gets world mode
+    assert.equal((await getJson(h.url, '/api/config', a)).mode, 'world');
+    assert.equal((await getJson(h.url, '/api/config?page=other', a)).mode, 'world');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    const w = await getJson(h.url, '/api/config?page=build', bo);
+    assert.equal(w.mode, 'world');
+    assert.equal(w.me.islandId, null);
+  } finally { await h.close(); }
+});

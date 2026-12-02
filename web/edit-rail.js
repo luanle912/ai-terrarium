@@ -119,6 +119,7 @@ function openPage(host, p) {
   host.buildUi(true);
 }
 function pick(host, t) {
+  if (!tools(host).includes(t)) return;
   const had = !!host.buildPage;
   host.buildPage = null;
   if (OPTIONED.has(t)) unfold(host);
@@ -210,9 +211,11 @@ function railBtn(icon, name, keys, on, onClick, data, named) {
   );
 }
 // (in the rail a page open takes the ring from the tool; the folded strip shows no page)
+// The tools offered: all but Zone on the owner's page on the hub (host.ownMode), whose zones carry no project.
+const tools = host => (host && host.ownMode ? TOOLS.filter(t => t !== 'zone') : TOOLS);
 function toolBtns(host, named, paged) {
   const s = host.edit;
-  return TOOLS.map(t => {
+  return tools(host).map(t => {
     const on = !paged && (s.tool === t || (t === 'select' && s.tool === 'place'));
     return h(
       'span',
@@ -307,6 +310,6 @@ function strip(host, busy, blocked) {
 }
 
 export const EditRail = {
-  ...{ rail, strip, page, openPage, pick, key, restore, fold, unfold, selected, fitsTwo, railW },
+  ...{ rail, strip, page, openPage, pick, key, tools, restore, fold, unfold, selected, fitsTwo, railW },
   ...{ isCoarse, anyCoarse, KEYS, PAGES, NAME_PX },
 };

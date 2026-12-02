@@ -50,6 +50,7 @@ mixin(
   ClaudeOffice,
   class {
     startSource() {
+      if (this.ownMode && this.isLive) return void this.ownSource(); // (the hub's stream: web/own-boot.js)
       this.es && this.es.close();
       this.es = null;
       this.agents = [];

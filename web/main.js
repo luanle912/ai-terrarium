@@ -65,6 +65,7 @@ import './island-scene.js';
 import './world-ui.js';
 import './world-list.js';
 import './world-local.js';
+import './own-boot.js';
 import './world-machine.js';
 import './world-state.js';
 import './world-link-ui.js';

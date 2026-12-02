@@ -716,6 +716,7 @@ export default {
 "world.chip.standby":"อีกอินสแตนซ์บนเครื่องนี้กำลังส่ง",
 "world.chip.title":"สถานะการส่งเกาะของเครื่องนี้ขึ้นสู่โลก",
 "world.chip.label":"โลก: {status}",
+"world.own.back":"กลับไปที่เกาะของฉัน",
 "world.chip.pending":"โลก: รออนุมัติ · {code}",
 "world.chip.pendingTitle":"อนุมัติในหน้า hub ที่เพิ่งเปิด",
 "world.chip.openTitle":"เปิดโลกบน hub",

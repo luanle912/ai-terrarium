@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"bản khác trên máy này đang gửi",
 "world.chip.title":"Trạng thái gửi đảo của máy này lên thế giới",
 "world.chip.label":"Thế giới: {status}",
+"world.own.back":"Về đảo của tôi",
 "world.chip.pending":"Thế giới: chờ duyệt · {code}",
 "world.chip.pendingTitle":"Duyệt trên trang hub vừa mở",
 "world.chip.openTitle":"Mở thế giới trên hub",

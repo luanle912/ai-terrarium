@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"another copy on this machine is sending",
 "world.chip.title":"Whether this machine is sending its island to the world",
 "world.chip.label":"World: {status}",
+"world.own.back":"Back to my island",
 "world.chip.pending":"World: awaiting approval · {code}",
 "world.chip.pendingTitle":"Approve on the hub page that just opened",
 "world.chip.openTitle":"Open the world on the hub",

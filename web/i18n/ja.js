@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"このマシンの別のインスタンスが送信中",
 "world.chip.title":"このマシンが島をワールドに送信しているかどうか",
 "world.chip.label":"ワールド：{status}",
+"world.own.back":"自分の島に戻る",
 "world.chip.pending":"ワールド: 承認待ち · {code}",
 "world.chip.pendingTitle":"開いたハブのページで承認してください",
 "world.chip.openTitle":"ハブでワールドを開く",

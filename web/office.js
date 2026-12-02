@@ -391,6 +391,7 @@ export class ClaudeOffice extends React.Component {
       onNotice = n => this.buildSay && this.buildSay('layout.notice.' + n);
     // (FW3 M6, cache: the last document, built at once on a reload; none: the sky alone until the first answer)
     const sync = { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel };
+    this.syncOpts = sync; // (own mode starts it again with the hub's transport: web/own-boot.js)
     LayoutSync.start(this, { ...sync, cache: this.storage });
     LayoutSync.boot(this);
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
@@ -433,6 +434,7 @@ export class ClaudeOffice extends React.Component {
     clearTimeout(this.layoutSync && this.layoutSync.holdTimer); // (FW3 M6: the first layout's wait)
     cancelAnimationFrame(this.raf);
     this.es && this.es.close();
+    clearTimeout(this.own && this.own.timer); // (own mode's planned reconnect: web/own-boot.js)
     clearInterval(this.previewTimer);
     clearTimeout(this.joinTimer);
     clearTimeout(this.armTimer);

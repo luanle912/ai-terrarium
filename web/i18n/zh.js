@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"本机上的另一个实例正在发送",
 "world.chip.title":"本机是否正在向世界发送岛屿状态",
 "world.chip.label":"世界：{status}",
+"world.own.back":"返回我的岛",
 "world.chip.pending":"世界：等待批准 · {code}",
 "world.chip.pendingTitle":"请在刚打开的中心页面上批准",
 "world.chip.openTitle":"在中心打开世界",

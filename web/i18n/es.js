@@ -717,6 +717,7 @@ export default {
 "world.chip.standby":"otra copia en este equipo está enviando",
 "world.chip.title":"Indica si este equipo está enviando su isla al mundo",
 "world.chip.label":"Mundo: {status}",
+"world.own.back":"Volver a mi isla",
 "world.chip.pending":"Mundo: esperando aprobación · {code}",
 "world.chip.pendingTitle":"Aprueba en la página del hub que se acaba de abrir",
 "world.chip.openTitle":"Abrir el mundo en el hub",
