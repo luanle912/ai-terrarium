@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = f => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
 const PKG = readJson('package.json');
+const require_ = createRequire(import.meta.url);
 
 // A scratch HOME for every child process: nothing here may touch ~/.claude-terrarium, the npm config or port 4317.
 function tempEnv() {
@@ -66,6 +67,7 @@ test('npm pack --dry-run --json lists only the whitelisted paths and no test, to
 });
 
 // Module specifiers a source file loads: require('x'), import ... from 'x', import 'x', import('x'), export ... from 'x'.
+// Only string literals: it does not see require(variable), createRequire(...)(x) or any other computed specifier.
 function specifiers(src) {
   const out = [];
   const re = /\brequire\(\s*(['"`])([^'"`]+)\1\s*\)|\bimport\s*\(\s*(['"`])([^'"`]+)\3\s*\)|\b(?:import|export)\b[^'"`;()]*?\bfrom\s*(['"`])([^'"`]+)\5|\bimport\s*(['"`])([^'"`]+)\7/g;
@@ -132,6 +134,15 @@ test('node server.js <cmd> still works exactly as before', () => {
 test('server.js exports cli: a number for a subcommand, without serving', async () => {
   const { cli } = require_('../server.js');
   assert.equal(typeof cli, 'function');
-  assert.equal(await cli(['share']), 1);   // prints the "removed" line, binds nothing
+  // in-process: cli() reads the config dir from os.homedir(), so HOME points at a scratch dir for the call
+  const { home } = tempEnv();
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home; process.env.USERPROFILE = home;
+  try {
+    assert.equal(os.homedir(), home);
+    assert.equal(await cli(['share']), 1);   // prints the "removed" line, binds nothing
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });
-const require_ = createRequire(import.meta.url);
