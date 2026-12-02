@@ -96,12 +96,16 @@ let layoutNow = null;
 const layoutStore = require('./lib/layout-store.js').retryingLoader(() => require('./lib/layout-store.js')
   .createLayoutStore(require('./lib/terrarium-config.js').configDir()).then(s => (layoutNow = s)));
 
+// agents seen through hooks (lib/hooks/): fed by the hook socket once this process holds the port
+const hookLib = require('./lib/hooks/table.js'), hookTableRaw = hookLib.createHookTable();
+const hookTable = { raw: hookTableRaw, merge: (claude, now) => hookLib.mergeSessions(claude, hookTableRaw.sessions(now), hookTableRaw.hints(now)) };
+
 function snapshot() {
   const now = Date.now();
   const u = currentUsage(now);
   // usagePlan: true once a claude.ai plan is known, false with no plan limits (API key), null when unknown; the page
   // shows the board only for true.
-  return { at: now, sessions: buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
+  return { at: now, sessions: hookTable.merge(buildSessions(files.values(), liveSessions(), { now, permMs: PERM_MS, activeMs: ACTIVE_MS }), now), usage: u.windows, usagePlan: u.plan, usageSource: u.source, pageSettings: pageSettings().get(), layoutRev: layoutNow ? layoutNow.rev() : 0, recentProjects: recent.list(), version: VERSION };
 }
 
 const HTML_FILE = path.join(__dirname, 'claude-office.html');
@@ -396,9 +400,10 @@ async function main() {
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
       publisher = pub.startPublisher({ getSnapshot: snapshot, dir: cfgLib.configDir(), log: buf.log });
+      hookLib.startHookListener({ dir: cfgLib.configDir(), table: hookTableRaw, translate: require('./lib/hooks/translate.js').translate, listen: require('./lib/hooks/ipc.js').listen, log: buf.log });
     });
 }
 
-module.exports = { readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
+module.exports = { hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, scan, makePublicPreview, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) main();

@@ -453,3 +453,28 @@ test('the page already open before the upgrade gets 401 on /events and shows the
     assert.match(tr('server.locked', { cmd: 'node server.js open' }), /node server\.js open/);
   } finally { Object.assign(globalThis, saved); }
 });
+
+// ---- agents seen through hooks join the snapshot ----
+test('snapshot() lists Codex agents after Claude ones and keeps every old key', () => {
+  const { snapshot, hookTable } = require('../server.js');
+  hookTable.apply({ vendor: 'codex', sid: 'snapx', aid: null, parent: null, cwd: '/w/hookproj', ts: Date.now(), kind: 'tool_start', tool: 'Bash' });
+  const snap = snapshot();
+  for (const k of ['at', 'sessions', 'usage', 'usagePlan', 'usageSource', 'pageSettings', 'layoutRev', 'recentProjects', 'version']) assert.ok(k in snap, k);
+  const i = snap.sessions.findIndex(s => s.id === 'codex:snapx');
+  assert.ok(i >= 0);
+  assert.ok(snap.sessions.slice(0, i).every(s => !s.vendor), 'Claude sessions come first');
+  const s = snap.sessions[i];
+  assert.deepEqual([s.status, s.tool, s.project, s.vendor, s.model, s.tokens], ['working', 'Bash', 'hookproj', 'codex', null, 0]);
+});
+
+test('a server still waiting for the port does not hold the hook socket', async () => {
+  const { spawn } = require('node:child_process');
+  const busy = http.createServer();
+  const port = await listen(busy);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'th-'));
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'server.js')], { env: { ...process.env, HOME: home, PORT: String(port) }, stdio: 'ignore' });
+  try {
+    await new Promise(r => setTimeout(r, 1200));
+    assert.equal(fs.existsSync(path.join(home, '.claude-terrarium', 'run', 'hook.sock')), false);
+  } finally { child.kill(); await close(busy); fs.rmSync(home, { recursive: true, force: true }); }
+});
