@@ -390,18 +390,25 @@ function listenWithRetry(server, port, host, { retryMs = 10000, log = console.lo
 }
 const hubSnapshot = () => snapshot({ hooks: false });
 
-async function main() {
-  // Subcommands (status/private/leave/join, hooks …, doctor, open; a retired one says so) run before listening; null means "serve as usual".
+// The command line: a subcommand (status/private/leave/join, hooks …, doctor, open, wallpaper, statusline; a retired one
+// says so) runs and resolves to its exit code; no subcommand starts the server and resolves to null. bin/terrarium.js
+// and `node server.js` both come through here.
+async function cli(argv) {
   const cfgLib = require('./lib/terrarium-config.js'), pub = require('./lib/publisher.js');
   const joinCmd = async hub => {
     try { await pub.join(hub, { dir: cfgLib.configDir() }); return 0; }
     catch (e) { console.log('join: ' + e.message); return 1; }
   };
   // wallpaper [install|build]: build (and install) the macOS wallpaper app in wallpaper/ (lib/wallpaper.js).
-  if (process.argv[2] === 'wallpaper') process.exit(require('./lib/wallpaper.js').run(process.argv.slice(3)));
-  if (process.argv[2] === 'statusline') process.exit(require('./lib/statusline.js').main(process.argv.slice(3), cfgLib.configDir()));
-  const code = await cfgLib.runCommand(process.argv.slice(2), { join: joinCmd, revokeSelf: pub.revokeSelf, setPrivate: pub.setPrivate });
-  if (typeof code === 'number') process.exit(code);
+  if (argv[0] === 'wallpaper') return require('./lib/wallpaper.js').run(argv.slice(1));
+  if (argv[0] === 'statusline') return require('./lib/statusline.js').main(argv.slice(1), cfgLib.configDir());
+  const code = await cfgLib.runCommand(argv, { join: joinCmd, revokeSelf: pub.revokeSelf, setPrivate: pub.setPrivate });
+  if (typeof code === 'number') return code;
+  await serve(cfgLib, pub);
+  return null;
+}
+
+async function serve(cfgLib, pub) {
   setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
   let publisher = null;
   const publisherState = () => (publisher ? publisher.state() : { state: 'off' });
@@ -424,6 +431,8 @@ async function main() {
     });
 }
 
-module.exports = { hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { cli, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
-if (require.main === module) main();
+if (require.main === module) {
+  cli(process.argv.slice(2)).then(code => { if (typeof code === 'number') process.exit(code); });
+}
