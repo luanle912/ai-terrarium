@@ -6,6 +6,8 @@ import { WorldLogic } from './world-logic.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
 import { SettingsSync } from './settings-sync.js';
+import { SceneLayout } from './scene-layout.js';
+import { createWorldLayouts } from './world-layouts.js';
 import {
   DEVICE_KEY,
   HEX_ID,
@@ -58,6 +60,21 @@ Object.assign(ClaudeOffice.prototype, {
     };
     this.setState({ sel: null, selIsland: null, live: 'off' });
     this.hubPin(true);
+    // The islands' own layouts (web/world-layouts.js), each built as its owner's with the viewer's events and known
+    // to SceneLayout (its grid and draw order) without being taken as the page's (SceneLayout.island).
+    if (this.worldLayouts) this.worldLayouts.clear();
+    this.worldLayouts = createWorldLayouts({
+      fetch: (url, init) => fetch(url, init),
+      vet: SceneLayout.vet,
+      build: (doc, o) => SceneLayout.island(doc, o.events),
+      events: () => {
+        const m = this.moment;
+        return SceneLayout.occasions(m && m.event ? m.event.key : null, m ? m.season : null);
+      },
+      later: (fn, ms) => setTimeout(fn, ms),
+      cancel: t => clearTimeout(t),
+    });
+    this.worldLayouts.onReady(() => this.world && this.forceUpdate());
     // The pointer handlers bound at mount drive the local camera; the world has none of it (no drag, no zoom).
     // Hover and clicks go to a scroller over the canvases, which on a phone also scrolls the sky.
     const st = this.stageEl;

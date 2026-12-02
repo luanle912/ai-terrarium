@@ -801,6 +801,7 @@ export default {
 "world.notice.island_renamed":"Un administrador ha cambiado el nombre de tu isla a {name}.",
 "world.notice.island_deleted":"Un administrador ha eliminado tu isla; ya tienes una nueva.",
 "world.notice.island_granted":"Se ha abierto un sitio: tu isla está lista.",
+"world.island.loading":"Cargando isla…",
 "world.conn.ok":"Conectado",
 "world.conn.error":"Desconectado, reintentando",
 "world.conn.ended":"Sesión finalizada",

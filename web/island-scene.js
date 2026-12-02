@@ -262,13 +262,31 @@ export class IslandScene {
     this.raw = new Map(sessions.map(s => [s.id, s]));
     this.syncLive({ sessions });
   }
-  // An island with a Built of its own (this.built: the "Hub" phase, later) steps and draws with it (withBuilt); none
-  // (every island today) with the scene the page adopted, which the hub pins to the default (web/world-draw.js hubPin).
+  // An island with a Built of its own (its owner's layout: host.worldLayouts, web/world-layouts.js, asked before each
+  // frame and draw) steps and draws with it (withBuilt); none (the default, or not loaded yet) with the scene the page
+  // adopted, which the hub pins to the default (web/world-draw.js hubPin). The viewer's event and season are watched
+  // here by their keys (strings: nothing allocated a frame), and a change has the Builts built again.
+  layoutBuilt() {
+    const wl = this.host.worldLayouts,
+      m = this.host.moment;
+    if (!wl) return;
+    if (m) {
+      const ek = m.event ? m.event.key : null;
+      if (ek !== this.layoutEv || m.season !== this.layoutSeason) {
+        this.layoutEv = ek;
+        this.layoutSeason = m.season;
+        wl.eventsChanged();
+      }
+    }
+    this.built = wl.builtFor(this.id);
+  }
   frame(dt) {
+    this.layoutBuilt();
     if (this.built) SceneLayout.withBuilt(this.built, () => this.step(dt));
     else this.step(dt);
   }
   draw(t) {
+    if (this.host.worldLayouts) this.built = this.host.worldLayouts.builtFor(this.id);
     if (this.built) SceneLayout.withBuilt(this.built, () => this.drawScene(t));
     else this.drawScene(t);
   }

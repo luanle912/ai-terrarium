@@ -801,6 +801,7 @@ export default {
 "world.notice.island_renamed":"관리자가 내 섬 이름을 {name}(으)로 바꿨습니다.",
 "world.notice.island_deleted":"관리자가 내 섬을 삭제했습니다. 새 섬이 준비되어 있습니다.",
 "world.notice.island_granted":"자리가 났습니다. 내 섬이 준비되었습니다.",
+"world.island.loading":"섬을 불러오는 중…",
 "world.conn.ok":"연결됨",
 "world.conn.error":"연결 끊김, 재시도 중",
 "world.conn.ended":"세션 종료",

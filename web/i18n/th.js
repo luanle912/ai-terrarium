@@ -774,6 +774,7 @@ export default {
 "world.notice.island_renamed":"ผู้ดูแลได้เปลี่ยนชื่อเกาะของคุณเป็น {name}",
 "world.notice.island_deleted":"ผู้ดูแลได้ลบเกาะของคุณ คุณได้เกาะใหม่แล้ว",
 "world.notice.island_granted":"มีที่ว่างแล้ว: เกาะของคุณพร้อมแล้ว",
+"world.island.loading":"กำลังโหลดเกาะ…",
 "world.conn.ok":"เชื่อมต่อแล้ว",
 "world.conn.error":"ขาดการเชื่อมต่อ กำลังลองใหม่",
 "world.conn.ended":"เซสชันสิ้นสุดแล้ว",

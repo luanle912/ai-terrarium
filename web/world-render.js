@@ -317,6 +317,28 @@ Object.assign(ClaudeOffice.prototype, {
         }),
         w.view === 'list' && !w.dead && this.worldList(),
         back,
+        // the island's own layout on its first load: the default shows meanwhile, with this line (web/world-layouts.js)
+        w.view === 'one' &&
+          !w.dead &&
+          this.worldLayouts &&
+          this.worldLayouts.state(w.focus) === 'loading' &&
+          h(
+            'div',
+            {
+              key: 'layout-loading',
+              className: 'chip',
+              role: 'status',
+              style: {
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                transform: 'translate(-50%, -50%)',
+                zIndex: 4,
+                pointerEvents: 'none',
+              },
+            },
+            h('span', null, tr('world.island.loading')),
+          ),
         this.worldLinkBand(),
         this.worldPanel(mine),
         showSettings && this.worldSettings(),

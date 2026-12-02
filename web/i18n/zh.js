@@ -801,6 +801,7 @@ export default {
 "world.notice.island_renamed":"管理员将你的岛改名为 {name}。",
 "world.notice.island_deleted":"管理员移除了你的岛；你已经有了一座新岛。",
 "world.notice.island_granted":"有空位了：你的岛已准备好。",
+"world.island.loading":"正在加载岛屿…",
 "world.conn.ok":"已连接",
 "world.conn.error":"连接断开，正在重试",
 "world.conn.ended":"会话已结束",

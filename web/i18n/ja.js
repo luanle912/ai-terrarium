@@ -801,6 +801,7 @@ export default {
 "world.notice.island_renamed":"管理者があなたの島の名前を {name} に変更しました。",
 "world.notice.island_deleted":"管理者があなたの島を削除しました。新しい島が用意されています。",
 "world.notice.island_granted":"空きが出ました。あなたの島の準備ができました。",
+"world.island.loading":"島を読み込み中…",
 "world.conn.ok":"接続済み",
 "world.conn.error":"切断、再試行中",
 "world.conn.ended":"セッション終了",

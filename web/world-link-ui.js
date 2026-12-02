@@ -138,6 +138,8 @@ Object.assign(ClaudeOffice.prototype, {
         w.scenes.set(d.id, sc);
       }
       sc.sync(WorldLogic.clientAgents(d.agents));
+      // the frame's rev is the island's layout's: fetched and built when new (web/world-layouts.js)
+      if (this.worldLayouts) this.worldLayouts.want(d.id, d.rev);
       this.forceUpdate();
     });
     // A notice for me ({id, kind, data, at}): one line on the stage; my account may have changed with it.

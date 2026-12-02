@@ -801,6 +801,7 @@ export default {
 "world.notice.island_renamed":"Quản trị viên đã đổi tên đảo của bạn thành {name}.",
 "world.notice.island_deleted":"Quản trị viên đã gỡ đảo cũ của bạn; bạn đã có một đảo mới.",
 "world.notice.island_granted":"Đã có chỗ: đảo của bạn đã sẵn sàng.",
+"world.island.loading":"Đang tải đảo…",
 "world.conn.ok":"Đã kết nối",
 "world.conn.error":"Mất kết nối, đang thử lại",
 "world.conn.ended":"Phiên đã hết",

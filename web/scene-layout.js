@@ -73,6 +73,8 @@
 //   SceneLayout.preview(b, doc)   the builder's draft (web/office-build.js): b, a build of doc (own) it made, known
 //                                 here (its grid and draw order are its own) but never taken as doc() or built();
 //                                 while it is shown an event coming or going builds nothing (sceneFor: null)
+//   SceneLayout.island(d, on)    an island's owner's layout on the hub, built as its own with events `on` and known
+//                                 here as preview() makes it known, never taken (web/world-layouts.js)
 //   SceneLayout.MAX_BYTES         the largest document the server takes (LayoutSchema.MAX_BYTES)
 //   SceneLayout.drawOf(scene)     its draw order (web/build-order.js, a Built's `draw`, over gridOf(scene)'s cells): a
 //                                 build's own for a scene built here (or the one a copy was made from), else made once
@@ -362,6 +364,9 @@ export const SceneLayout = {
       });
     return b;
   },
+  // An island's owner's layout on the hub (web/world-layouts.js): built as its own with `events`, known here as a
+  // preview is (its grid and draw order; an event coming or going builds nothing), never taken as doc() or built()
+  island: (d, on) => SceneLayout.preview(LayoutBuild.build(d, { events: on, own: true }), d),
   MAX_BYTES: LayoutSchema.MAX_BYTES,
   stands(scene, d) {
     const has = piecesOf(scene.legacy || scene).has;
