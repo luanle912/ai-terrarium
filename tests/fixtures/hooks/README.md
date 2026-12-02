@@ -21,3 +21,37 @@ Claude Code `~/.claude/settings.json` and Codex `~/.codex/hooks.json` use the sa
   hooks; `SessionEnd` always runs synchronously. `Interrupt` may run in the background too (1 s default timeout,
   3 s max), but we keep it synchronous as planned. Non-managed hooks must be trusted in `/hooks` before they run,
   and trust is tied to the hook's hash, so a changed command (new node path) needs approving again.
+
+## Payload fixtures
+
+One file per event, named `<hook_event_name>.json`: exactly what the agent writes to the hook's stdin, with long
+strings, real paths and ids replaced by fake values of the same type (key names and structure unchanged).
+
+| Agent | Version | Date | How |
+|---|---|---|---|
+| Claude Code | 2.1.333 | 2026-12-02 | captured from a real session with `tools/hook-capture.mjs` |
+| Codex | 0.139.0 | 2026-12-02 | built from docs 2026-12-02, not captured. Re-capture with `tools/hook-capture.mjs` once Codex is signed in |
+
+### Real key names
+
+| Meaning | Claude Code | Codex |
+|---|---|---|
+| event name | `hook_event_name` | `hook_event_name` |
+| session id | `session_id` | `session_id` |
+| subagent id | `agent_id` | `agent_id` |
+| agent type | `agent_type` | `agent_type` |
+| tool name | `tool_name` | `tool_name` |
+| notification type | `notification_type` | none (no Notification event) |
+| directory | `cwd` | `cwd` |
+
+### Facts later tasks need
+
+- Claude `Notification` has `notification_type` (seen: `"permission_prompt"`) and `message`.
+- Claude subagent tool events (PreToolUse and friends run by a subagent) carry `agent_id` and `agent_type`;
+  `SubagentStart` and `SubagentStop` carry them too.
+- Claude's tool name for starting a subagent is `"Agent"`, not `"Task"`.
+- Claude payloads also carry `prompt_id`, `scratchpad_dir`, `effort` (an object, `{ "level": ... }`) and
+  `permission_mode` (not on every event).
+- Codex subagent hooks use the PARENT `session_id`; the subagent is told apart by `agent_id`.
+- Codex has no `Notification` event. `PermissionRequest` has no `tool_use_id`. `SessionEnd` has only `reason`.
+- Codex fixtures use only the keys the docs list; values are plausible fakes.

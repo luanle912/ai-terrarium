@@ -1,0 +1,9 @@
+{
+  "session_id": "thr_123",
+  "transcript_path": "/home/u/.codex/rollout.jsonl",
+  "cwd": "/home/u/proj",
+  "hook_event_name": "SessionStart",
+  "model": "gpt-5-codex",
+  "source": "startup",
+  "permission_mode": "default"
+}

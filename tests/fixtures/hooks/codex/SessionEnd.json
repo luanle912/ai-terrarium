@@ -1,0 +1,7 @@
+{
+  "session_id": "thr_123",
+  "transcript_path": "/home/u/.codex/rollout.jsonl",
+  "cwd": "/home/u/proj",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}
