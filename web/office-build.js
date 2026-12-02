@@ -148,16 +148,12 @@ mixin(
     // localBoot: the page knows it is the local page, not the world's (web/world-local.js boot), so no startWorld can
     // come while building
     canBuild() {
-      return !this.wallpaper && !!this.localBoot && !this.world && !this.hubPinned && !!this.layoutSync;
+      const s = this.layoutSync;
+      return !this.wallpaper && !!this.localBoot && !this.world && !this.hubPinned && !!s && !s.readOnly;
     }
-    // The server's layout answer (GET, as LayoutSync's own).
-    async buildGet() {
-      const s = this.layoutSync,
-        r = await s.fetch(s.url, { headers: { 'X-Terrarium': 'layout' }, cache: 'no-store' });
-      if (!r || !r.ok) throw new Error('layout not read');
-      const j = await r.json();
-      if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
-      return j;
+    // The server's layout answer (GET, as LayoutSync's own, through its transport).
+    buildGet() {
+      return LayoutSync.pullFull(this);
     }
     async enterBuild({ take = false, resume = false } = {}) {
       if (!this.canBuild() || this.building || this.buildOpening) return false;

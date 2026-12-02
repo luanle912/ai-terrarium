@@ -7,7 +7,8 @@
 // server's was used.
 // A document the page cannot use (newer, broken, or whose build throws) is never shown and never stops the page: the
 // default island stands in, and the console says why once for that revision.
-//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage, onDraft, onNotice, channel })  host.layoutSync: what
+//   LayoutSync.start(host, { adopt, fetch, warn, debug, storage, onDraft, onNotice, channel, transport })
+//                     host.layoutSync: what
 //                     was seen and asked; storage the tab's sessionStorage (tests); onDraft(draft) is handed the draft
 //                     a GET /api/layout answers with (the builder opens again its own on a reload); onNotice(notice)
 //                     the GET's notice ('reset-bad' | 'reset-newer' | 'migrated'), once per page each; channel a
@@ -22,19 +23,27 @@
 //                     write to the user's own (it is followed until the server's revision changes).
 //                     cache (FW3 M6): the page's localStorage, where the last document given (each GET's answer,
 //                     each Done) is kept as { rev, layout } under 'terrarium.layout.last' (every access in try/catch)
+//                     transport (GĐ6b): { url, headers: () => object, touch, readOnly } where every request goes (the
+//                     hub's owner page: /api/v1/me/layout with its X-CSRF-Token, headers() asked per request); none:
+//                     the local server's, { url: '/api/layout', headers: () => ({ 'X-Terrarium': 'layout' }), touch:
+//                     false }, every request as before. readOnly: no write is sent ({ ok: false, status: 405 }) and
+//                     the builder does not open; touch: the builder holds its lock with touchDraft
 //   LayoutSync.boot(host)  FW3 M6, once the page has started: the cached document adopted at once (a cached default:
 //                     shown already); with none, host.layoutSync.held until the first answer, a snapshot with no
 //                     layoutRev, a failed GET or HOLD_MS (400 ms), then host.layoutReleased() once. The first answer
 //                     equal to the cached document builds nothing and seats nobody again. Returns whether it holds
 //   LayoutSync.remember(host, rev, layout)  FW3 review 4: keeps a document another GET adopted (Build's) as the last
-//   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server)
+//   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server);
+//                                        url is taken only with the default transport (a page's own keeps its url)
+//   LayoutSync.pullFull(host)            the GET's whole answer { rev, layout, draft? } for the builder, nothing
+//                                        adopted; rejects as the page's own pull fails
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
 //                                        threw: the island stays as it was, and the console says why once). While
 //                                        the hub pins its islands to the default (host.hubPinned, web/world-draw.js
 //                                        hubPin), or the builder shows its draft (host.building, web/office-build.js),
 //                                        the build is taken (SceneLayout.built()) but not adopted: leaving adopts it
 // The editor's writes (lib/layout-store.js, server.js), to the server the snapshots come from (the url receive() was
-// last given; /api/layout before any), each with this tab's id (LayoutSync.tab):
+// last given; /api/layout before any; a transport's url), each with this tab's id (LayoutSync.tab):
 //   LayoutSync.save(host, doc, baseRev, { settle })  Done: PUT /api/layout -> { ok: true, rev } (doc is shown at once
 //                     and rev is taken as seen, so the snapshot's layoutRev fetches nothing; settle() is called just
 //                     before, in the same task: the builder puts back the scene its people were placed on) |
@@ -44,6 +53,9 @@
 //                     at } } (another tab's lock, under 60 s old, and no take) | { stale: rev } (written by nobody:
 //                     the document is at revision rev now, or a Done or a drop came first) | { issues }
 //   LayoutSync.dropDraft(host)  DELETE /api/layout/draft -> { ok: true } | { taken: { editor, at } }
+//   LayoutSync.touchDraft(host)  POST <url>/draft/touch: the lock held again -> as saveDraft's answers
+//   Each answers 401, 429 and 503 (the hub) as { ok: false, status, retryAfter? }; with a readOnly transport each
+//   sends nothing: { ok: false, status: 405 }.
 //   Each rejects when the server cannot be reached or answers otherwise (400, 413, 500). A body over the server's
 //   limit (SceneLayout.MAX_BYTES, the document and its wrapper, in UTF-8) is never sent: { tooBig: { bytes, max } }.
 //   LayoutSync.pullPrev(host)  GET /api/layout/prev (GĐ5 Q12): the island before the last Done, { layout, savedAt }
@@ -170,6 +182,17 @@ function see(s, rev) {
   s.seen = rev;
 }
 
+// One GET of the layout answer at url ({ rev, layout, draft?, notice? }); rejects on anything else.
+async function getLayout(s, url) {
+  const r = await s.fetch(url, { headers: s.headers(), cache: 'no-store' });
+  if (!r || !r.ok) throw new Error('layout not read');
+  const j = await r.json();
+  if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
+  return j;
+}
+// The whole answer for the builder (web/office-build.js buildGet): the document and the draft, nothing adopted.
+const pullFull = host => getLayout(host.layoutSync, host.layoutSync.url);
+
 async function pull(host, url) {
   const s = host.layoutSync;
   s.busy = true;
@@ -177,10 +200,7 @@ async function pull(host, url) {
     let asked;
     do {
       asked = s.want;
-      const r = await s.fetch(url, { headers: { 'X-Terrarium': 'layout' }, cache: 'no-store' });
-      if (!r || !r.ok) throw new Error('layout not read');
-      const j = await r.json();
-      if (!j || typeof j.rev !== 'number' || !('layout' in j)) throw new Error('not a layout answer');
+      const j = await getLayout(s, url);
       // an answer older than what this tab has seen (a pull in flight while Done's PUT went through): never shown
       // over it, and that revision not asked again (receive), so a server whose revision went back is not asked on
       // every snapshot
@@ -226,9 +246,10 @@ function receive(host, snap, url) {
   if (!s || !snap) return;
   // (an older server: no layout to wait for, FW3 M6)
   if (typeof snap.layoutRev !== 'number') return void release(host);
-  s.url = url;
+  // (a transport the page gave keeps its own url: the snapshots' server is not where its layout lives)
+  if (!s.custom) s.url = url;
   s.want = snap.layoutRev;
-  if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) pull(host, url);
+  if (s.want !== s.seen && s.want !== s.below && !s.busy && s.now() >= s.retryAt) pull(host, s.url);
 }
 
 function start(host, opts = {}) {
@@ -238,14 +259,25 @@ function start(host, opts = {}) {
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
   host.layoutSync = { seen: null, want: null, below: null, busy: false, warned: null, retryAt: 0, tab: null };
   Object.assign(host.layoutSync, { answered: false, fresh: false });
-  Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), url: '/api/layout', storage });
+  Object.assign(host.layoutSync, { adopt, fetch: f, warn, now: () => Date.now(), storage });
   Object.assign(host.layoutSync, { onDraft, onNotice, ready: Promise.resolve() });
   // (FW3 M6: the last document's store, the page's localStorage; none: nothing kept, no hold)
   Object.assign(host.layoutSync, { cache: opts.cache || null, cached: null, held: false, holdTimer: null });
   host.layoutSync.holdMs = Math.min(HOLD_MS, opts.holdMs || HOLD_MS);
+  // (GĐ6b: where the requests go and with which headers; none given: the local server's, as before)
+  const t = opts.transport || null;
+  Object.assign(host.layoutSync, {
+    custom: !!t,
+    url: t ? t.url : '/api/layout',
+    headers: t ? t.headers : LOCAL_HEADERS,
+    touch: !!(t && t.touch),
+    readOnly: !!(t && t.readOnly),
+  });
   if (debug) host.useLayout = doc => use(host, doc);
   if (channel) guardTab(host, channel);
 }
+
+const LOCAL_HEADERS = () => ({ 'X-Terrarium': 'layout' });
 
 const TAB_KEY = 'terrarium.tab';
 const TAB_RE = /^[A-Za-z0-9-]{1,64}$/;
@@ -299,27 +331,39 @@ const tabReady = host => host.layoutSync.ready;
 // The body's size in UTF-8 bytes (what the server counts).
 const bytesOf = text => (typeof TextEncoder === 'function' ? new TextEncoder().encode(text).length : text.length * 3);
 
-// One write: { status, body } of the server's answer for 200, 409 and 422; anything else throws.
-// A body over the limit is not sent: { status: 413, body: { bytes, max } }.
+// One write: { status, body } of the server's answer for 200, 409 and 422; anything else throws, but 401 (signed
+// out), 429 and 503 (the hub's limits), answered as { ok: false, status, retryAfter? } (retryAfter: the Retry-After
+// header's whole seconds), so the editor says why and keeps its draft. A body over the limit is not sent:
+// { status: 413, body: { bytes, max } }. A readOnly transport sends nothing: { ok: false, status: 405 }.
+const HELD = [401, 429, 503];
 async function send(host, method, path, body) {
-  const s = host.layoutSync,
-    text = JSON.stringify({ ...body, tab: tab(host) }),
+  const s = host.layoutSync;
+  if (s.readOnly) return { ok: false, status: 405 };
+  const text = JSON.stringify({ ...body, tab: tab(host) }),
     bytes = text.length > SceneLayout.MAX_BYTES / 3 ? bytesOf(text) : text.length;
   if (bytes > SceneLayout.MAX_BYTES) return { status: 413, body: { bytes, max: SceneLayout.MAX_BYTES } };
   const r = await s.fetch(s.url + path, {
     method,
-    headers: { 'X-Terrarium': 'layout', 'Content-Type': 'application/json' },
+    headers: { ...s.headers(), 'Content-Type': 'application/json' },
     body: text,
     cache: 'no-store',
   });
+  if (r && HELD.includes(r.status)) return held(r);
   if (!r || ![200, 409, 422].includes(r.status)) throw new Error(`layout ${method} ${path}: ${r ? r.status : 'none'}`);
   return { status: r.status, body: await r.json() };
+}
+function held(r) {
+  const out = { ok: false, status: r.status },
+    v = r.headers && typeof r.headers.get === 'function' ? r.headers.get('Retry-After') : null;
+  if (v != null && /^\d+$/.test(String(v).trim())) out.retryAfter = Number(String(v).trim());
+  return out;
 }
 const takenOr = (r, other) => (r.body.editor ? { taken: { editor: r.body.editor, at: r.body.at } } : other);
 
 const tooBig = r => ({ tooBig: { bytes: r.body.bytes, max: r.body.max } });
 async function save(host, doc, baseRev, { settle = null } = {}) {
   const r = await send(host, 'PUT', '', { baseRev, layout: doc });
+  if (r.ok === false) return r;
   if (r.status === 413) return tooBig(r);
   if (r.status === 409) return takenOr(r, { conflict: r.body.rev });
   if (r.status === 422) return { issues: r.body.issues };
@@ -332,6 +376,7 @@ async function save(host, doc, baseRev, { settle = null } = {}) {
 }
 async function saveDraft(host, doc, baseRev, { take = false } = {}) {
   const r = await send(host, 'PUT', '/draft', { baseRev, layout: doc, take });
+  if (r.ok === false) return r;
   if (r.status === 413) return tooBig(r);
   if (r.status === 409) return r.body.stale ? { stale: r.body.rev } : takenOr(r, null);
   if (r.status === 422) return { issues: r.body.issues };
@@ -339,14 +384,25 @@ async function saveDraft(host, doc, baseRev, { take = false } = {}) {
 }
 async function dropDraft(host) {
   const r = await send(host, 'DELETE', '/draft', {});
+  if (r.ok === false) return r;
   if (r.status === 409) return takenOr(r, null);
   if (r.status === 422) throw new Error('layout DELETE: 422');
   return { ok: true };
 }
 
+// The lock held again without the draft (a transport with touch: the hub's POST <url>/draft/touch), answered as
+// saveDraft's: { ok: true, at } | { taken } | { stale: rev } (no draft of this tab's there: the next save sends it)
+async function touchDraft(host) {
+  const r = await send(host, 'POST', '/draft/touch', {});
+  if (r.ok === false) return r;
+  if (r.status === 409) return r.body.stale ? { stale: r.body.rev } : takenOr(r, null);
+  if (r.status === 422) throw new Error('layout touch: 422');
+  return { ok: true, at: r.body.at };
+}
+
 async function pullPrev(host) {
   const s = host.layoutSync,
-    r = await s.fetch(s.url + '/prev', { headers: { 'X-Terrarium': 'layout' }, cache: 'no-store' });
+    r = await s.fetch(s.url + '/prev', { headers: s.headers(), cache: 'no-store' });
   if (!r || !r.ok) throw new Error('layout prev not read');
   const j = await r.json();
   if (!j || typeof j !== 'object' || Array.isArray(j) || !('layout' in j)) return null;
@@ -366,7 +422,9 @@ export const LayoutSync = {
   save,
   saveDraft,
   dropDraft,
+  touchDraft,
   pullPrev,
+  pullFull,
   tab,
   tabReady,
   HELLO_MS,

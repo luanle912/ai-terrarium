@@ -5,7 +5,9 @@
 // stays, over the revision now). One refused as stale over the same revision (a put or a drop raced it) is tried
 // again later each time, 1.5 s, 3 s, 6 s ... at most BACK_MAX_MS (C18), back to DRAFT_MS once one lands.
 //   buildQueue(ms)      the draft is behind the edits: a save ms (DRAFT_MS) from now; buildDraftWait the wait asked
-//   buildSaveDraft(take)  a save now (one at a time; another asked meanwhile runs after it)
+//   buildSaveDraft(take, hold)  a save now (one at a time; another asked meanwhile runs after it). hold: the lock's
+//                       beat; with a transport that touches (the hub's) and nothing to save, the lock alone is held
+//                       (LayoutSync.touchDraft), not the whole draft sent again
 //   buildTick()         every VIEW_MS (web/office-build-input.js buildListen): the overlay's view, the lock held, the
 //                       panel asked whether it shows something new (buildUi: the sessions waiting, for the zone panel);
 //                       the status line (a refusal in red, a fix in gold) cleared STATUS_MS after it came (spec §4.1)
@@ -33,23 +35,26 @@ mixin(
     }
     // A draft save: none while Done is under way; one at a time, its promise kept (buildSavingP) so that Done and
     // Cancel wait for it before they write (a draft must never land after them).
-    buildSaveDraft(take = false) {
+    buildSaveDraft(take = false, hold = false) {
       clearTimeout(this.buildDraftT);
       if (!this.building || this.buildBusy) return Promise.resolve();
       if (this.buildSavingP) {
         this.buildAgain = true;
         return this.buildSavingP;
       }
-      return (this.buildSavingP = this.buildSaveOnce(take));
+      return (this.buildSavingP = this.buildSaveOnce(take, hold));
     }
-    async buildSaveOnce(take) {
+    async buildSaveOnce(take, hold = false) {
       const gen = this.buildGen,
         doc = this.edit.draft,
-        sent = this.edit.baseRev;
+        sent = this.edit.baseRev,
+        touch = hold && !take && this.layoutSync.touch && !this.buildDraftPending;
       this.buildSaving = true;
       let r = null;
       try {
-        r = await LayoutSync.saveDraft(this, doc, this.edit.baseRev, { take });
+        r = touch
+          ? await LayoutSync.touchDraft(this)
+          : await LayoutSync.saveDraft(this, doc, this.edit.baseRev, { take });
       } catch (e) {
         r = null;
       }
@@ -91,7 +96,7 @@ mixin(
       const v = this.buildView();
       if (this.overlay) this.overlay.draw(this.edit, v, EditPanelFrame.places(this));
       if (!this.buildSaving && !this.buildBusy && Date.now() - (this.buildSavedAt || 0) >= HOLD_MS)
-        this.buildSaveDraft();
+        this.buildSaveDraft(false, true);
       // (the status kept with when it came: a new one starts its own seconds)
       const st = this.edit.status,
         at = this.buildStatusAt;
