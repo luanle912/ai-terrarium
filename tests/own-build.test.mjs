@@ -248,7 +248,8 @@ test('every new line has its words in all 7 languages, and the note shows them',
   for (const l of Object.keys(I18N_STRINGS)) for (const k of keys) assert.ok(I18N_STRINGS[l][k], l + ' ' + k)
   assert.match(I18N_STRINGS.en['build.tooFast'], /\{n\}/)
   assert.match(I18N_STRINGS.en['world.own.zone'], /\{zone\}/)
-  for (const [key, args] of [['build.signedOut'], ['build.tooFast', { n: 3 }], ['build.hubBusy'], ['build.banned']]) {
+  for (const [key, args] of [['build.signedOut'], ['build.tooFast', { n: 3 }], ['build.hubBusy'], ['build.banned'],
+    ['build.tooFastSoon']]) {
     const el = EditUi.note({ building: true, buildNote: { key, args: args || null, at: Date.now() }, buildSay() {} })
     assert.ok(texts(el).includes(tr(key, args ? { n: '3' } : undefined)), key)
   }

@@ -35,6 +35,7 @@ const NOTE_TEXT = {
   // the hub's refusals (GĐ6b Task 10, web/office-build-draft.js buildFail)
   'build.signedOut': () => tr('build.signedOut'),
   'build.tooFast': a => tr('build.tooFast', { n: String((a && a.n) ?? 1) }),
+  'build.tooFastSoon': () => tr('build.tooFastSoon'),
   'build.hubBusy': () => tr('build.hubBusy'),
   'build.banned': () => tr('build.banned'),
   // a layout file imported (GĐ6b Task 11, web/own-boot.js buildImport)
