@@ -198,3 +198,8 @@ test("the pointer page puts a link holding $' or $& in as it is (no replacement 
     assert.ok(body.includes('href="https://hub.example/a$&#39;b$&amp;c$`d/i/' + ISLAND + '"'), body)
   } finally { await new Promise((r) => srv.close(r)) }
 })
+
+test('the pointer page asks /api/mode every second (on top of the server’s 2 s cache)', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'web', 'hub-pointer.js'), 'utf8')
+  assert.match(src, /fetch\('\/api\/mode'[\s\S]*?\}, 1000\);/)
+})

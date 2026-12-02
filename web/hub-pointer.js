@@ -1,6 +1,7 @@
 // Hub mode's page on the control port (claude-hub.html, served by server.js while config.json says mode 'hub'): the
 // island lives on the hub, so this page only points there. The scene is not loaded. Once the machine is back in local
-// mode (terrarium disconnect) the server serves the island page again; this page notices within 3 s and reloads.
+// mode (terrarium disconnect) the server serves the island page again; this page asks every 1 s (the server caches
+// the mode for 2 s) and reloads.
 import { tr } from './i18n.js';
 
 const set = (id, text) => {
@@ -19,4 +20,4 @@ setInterval(() => {
       if (j && j.mode === 'local') location.reload();
     })
     .catch(() => {});
-}, 3000);
+}, 1000);

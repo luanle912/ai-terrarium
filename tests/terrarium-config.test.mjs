@@ -210,3 +210,19 @@ test('status says slow_down while a 429 wait is ahead, whatever the state, and b
     assert.equal(await word({ state: 'revoked', lastOkAt: 1, lastErr: { code: 'unauthorized', at: 1 }, nextRetryAt: null }), 'unauthorized')
   } finally { await new Promise((r) => srv.close(r)) }
 })
+
+test('status tells a server that refuses the install secret (401) apart from no server at all', async () => {
+  const http = require('node:http')
+  const dir = tmp(); writeConfig(dir, base())
+  fs.writeFileSync(path.join(dir, 'local-secret'), 'ef'.repeat(32), { mode: 0o600 })
+  const srv = http.createServer((req, res) => { res.writeHead(401); res.end() })   // another install's secret
+  const port = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)))
+  const lines = async () => { const l = []; await runCommand(['status'], { dir, env: {}, port, log: (m) => l.push(String(m)) }); return l }
+  try {
+    const l = await lines()
+    assert.ok(l.includes(`server: port ${port} refused the request (the install secret does not match; run terrarium open?)`), l.join('\n'))
+    assert.ok(!l.some((x) => /not answering/.test(x)))
+  } finally { await new Promise((r) => srv.close(r)) }
+  const l = await lines()   // the port is free now
+  assert.ok(l.includes(`server: not answering on port ${port} (not running?)`), l.join('\n'))
+})

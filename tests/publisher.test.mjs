@@ -1035,13 +1035,22 @@ test('401 stops sending; the next attempt is 10 minutes later; status says unaut
 test('an hour of network errors sends at most one request per 15 s and logs at most one line a minute', async () => {
   const dir = tmp(); mkCfg(dir);
   const r = rig(dir, () => { throw refused(); }, { v: snap(1) }, { random: 0 });
+  const logAt = [];   // the clock at each log line
+  const push = r.logs.push.bind(r.logs);
+  r.logs.push = (...l) => { for (const _ of l) logAt.push(r.clock.t); return push(...l); };
   await r.step();
   await r.run(3600 * 1000);
   const t0 = r.calls[0].t;
   const late = r.calls.filter((c) => c.t - t0 >= 60000);
   for (let i = 1; i < late.length; i++) assert.ok(late[i].t - late[i - 1].t >= 15000, `gap ${i}: ${late[i].t - late[i - 1].t} ms`);
   assert.ok(r.calls.length <= 3600 / 15 + 5, `${r.calls.length} requests`);
-  assert.ok(r.logs.length <= 62, `${r.logs.length} log lines`);
+  // per minute, not per hour: of the error lines (the start's 'connecting to hub' aside), no two inside any minute
+  const errAt = logAt.filter((_, i) => !/connecting to hub/.test(r.logs[i]));
+  assert.ok(errAt.length >= 59, `${errAt.length} error lines`);
+  const perMinute = {};
+  for (const t of errAt) perMinute[Math.floor(t / 60000)] = (perMinute[Math.floor(t / 60000)] || 0) + 1;
+  assert.ok(Object.values(perMinute).every((n) => n <= 1), JSON.stringify(perMinute));
+  for (let i = 1; i < errAt.length; i++) assert.ok(errAt[i] - errAt[i - 1] >= 60000, `log gap ${i}: ${errAt[i] - errAt[i - 1]} ms`);
   r.pub.stop();
 });
 
