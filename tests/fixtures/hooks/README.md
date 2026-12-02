@@ -55,3 +55,10 @@ strings, real paths and ids replaced by fake values of the same type (key names 
 - Codex subagent hooks use the PARENT `session_id`; the subagent is told apart by `agent_id`.
 - Codex has no `Notification` event. `PermissionRequest` has no `tool_use_id`. `SessionEnd` has only `reason`.
 - Codex fixtures use only the keys the docs list; values are plausible fakes.
+
+### Codex tool names are unverified
+
+The Codex fixtures use `"Bash"` and `"apply_patch"` in `tool_name` because the docs say so; no real Codex capture
+exists yet. `lib/hooks/translate.js` therefore accepts `Bash` plus the planned names (`shell`, `local_shell`,
+`exec_command`, `apply_patch`, `read_file`, `view_image`, `web_search`). Recheck the table against a real capture
+once Codex is signed in.
