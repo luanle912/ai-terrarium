@@ -313,4 +313,93 @@ function clean(doc) {
   return { ok: true, doc: out };
 }
 
-export const LayoutSchema = { clean, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX, clipProject };
+// What clean checks and LayoutBuild understands, key by key (strip builds from this table; texts reads its strings).
+//   top        v, size, floors, paths, cover, walls, items, critters, zones, nextId
+//   floors     y, x, n, st, lv, c
+//   paths      id, k always; k 'tiles': y, x, n, st; k 'trail': pts; any other k: nothing more
+//   cover      x, y, k
+//   walls      e, n, k, st, c, open
+//   items      id, d, x, y, at, u, f, c, s, a, on, slot, nudge, hide, wn, holiday, and o:
+//                o of a lake (scenery.lake.*): ducks, fish, weed, lotus (booleans)
+//                o of floor.aisle: n, mid (numbers); o of floor.word: text (string), dx, dy (numbers)
+//                o of any other item: dropped (clean refuses it)
+//   critters   dogs, bears, birds
+//   zones      cell, project
+// Free strings (what a person types; texts lists them): zones[].project and floor.word's o.text. st, k, d, ids, e, at
+// are style, kind, definition or place names, however open clean leaves them: they are not text a person wrote.
+const KEYS = Object.freeze({
+  top: ['v', 'size', 'floors', 'paths', 'cover', 'walls', 'items', 'critters', 'zones', 'nextId'],
+  floors: ['y', 'x', 'n', 'st', 'lv', 'c'],
+  tiles: ['id', 'k', 'y', 'x', 'n', 'st'],
+  trail: ['id', 'k', 'pts'],
+  path: ['id', 'k'],
+  cover: ['x', 'y', 'k'],
+  walls: ['e', 'n', 'k', 'st', 'c', 'open'],
+  items: ['id', 'd', 'x', 'y', 'at', 'u', 'f', 'c', 's', 'a', 'on', 'slot', 'nudge', 'hide', 'wn', 'holiday'],
+  critters: ['dogs', 'bears', 'birds'],
+});
+const FLOOR_O = Object.freeze({
+  'floor.aisle': { n: isNum, mid: isNum },
+  'floor.word': { text: v => typeof v === 'string', dx: isNum, dy: isNum },
+});
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const copy = v => JSON.parse(JSON.stringify(v));
+// A new object of the keys of `from` that are in `keys` (in from's order), their values copied.
+const pick = (from, keys) => {
+  const out = {};
+  for (const k of Object.keys(from)) if (keys.includes(k)) out[k] = copy(from[k]);
+  return out;
+};
+function optionsOf(d, o) {
+  if (!isObj(o)) return undefined;
+  if (typeof d === 'string' && LAKE.test(d)) return pick(o, LAKE_O);
+  const rule = FLOOR_O[d];
+  if (!rule) return undefined;
+  const out = {};
+  for (const k of Object.keys(o)) if (own(rule, k) && rule[k](o[k])) out[k] = o[k];
+  return out;
+}
+function pathOf(e) {
+  return pick(e, KEYS[e.k === 'tiles' ? 'tiles' : e.k === 'trail' ? 'trail' : 'path']);
+}
+function itemOf(e) {
+  const out = pick(e, KEYS.items);
+  const o = own(e, 'o') ? optionsOf(e.d, e.o) : undefined;
+  if (o) out.o = o;
+  return out;
+}
+
+// strip(doc, { zoneProjects = true })  a new document of the known keys only (the table above), at the top and in each
+// entry of each list: what the hub stores, so no unknown key (a newer page's, a hand-made one's) is kept there.
+// zoneProjects false leaves each zone its cell alone (a project name never goes to the hub). For a doc clean passed;
+// the input is not changed.
+function strip(doc, { zoneProjects = true } = {}) {
+  const out = {};
+  for (const k of Object.keys(doc)) {
+    if (!KEYS.top.includes(k)) continue;
+    const v = doc[k];
+    const each = f => (Array.isArray(v) ? v.map(e => (isObj(e) ? f(e) : copy(e))) : copy(v));
+    if (k === 'floors') out[k] = each(e => pick(e, KEYS.floors));
+    else if (k === 'paths') out[k] = each(pathOf);
+    else if (k === 'cover') out[k] = each(e => pick(e, KEYS.cover));
+    else if (k === 'walls') out[k] = each(e => pick(e, KEYS.walls));
+    else if (k === 'items') out[k] = each(itemOf);
+    else if (k === 'zones') out[k] = each(e => pick(e, zoneProjects ? ['cell', 'project'] : ['cell']));
+    else if (k === 'critters') out[k] = isObj(v) ? pick(v, KEYS.critters) : copy(v);
+    else out[k] = copy(v);
+  }
+  return out;
+}
+
+// texts(doc)  every free string of the document (the Free strings line above): the zones' project names and the floor
+// words' texts, in the document's order.
+function texts(doc) {
+  const out = [];
+  for (const z of Array.isArray(doc.zones) ? doc.zones : [])
+    if (isObj(z) && typeof z.project === 'string') out.push(z.project);
+  for (const it of Array.isArray(doc.items) ? doc.items : [])
+    if (isObj(it) && it.d === 'floor.word' && isObj(it.o) && typeof it.o.text === 'string') out.push(it.o.text);
+  return out;
+}
+
+export const LayoutSchema = { clean, strip, texts, VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX, clipProject };
