@@ -53,7 +53,8 @@ export const TerrariumPlugin = async (input) => {
     try {
       const own = str(sessionID, 'sid')
       if (!own) return
-      const parent = children.get(own)
+      let parent = children.get(own)
+      for (let i = 0; parent && children.has(parent) && i < 8; i++) parent = children.get(parent) // top-most ancestor
       const line = { v: IPC_VERSION, vendor: 'opencode', ev: str(ev, 'ev') }
       if (parent) { line.sid = str(parent, 'sid'); line.aid = own; line.parent = line.sid } else line.sid = own
       const tool = str(extra.tool, 'tool')
@@ -78,6 +79,7 @@ export const TerrariumPlugin = async (input) => {
         learn(p.info) // may tell us a session is a child; nothing is sent
         break
       case 'session.deleted':
+        learn(p.info)
         if (p.info) emit('session.deleted', p.info.id, { cwd: p.info.directory })
         if (p.info && typeof p.info.id === 'string') children.delete(p.info.id)
         break

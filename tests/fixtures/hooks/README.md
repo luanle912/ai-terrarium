@@ -119,3 +119,7 @@ Common keys: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timesta
 Line types of `~/.codex/sessions/**/rollout-*.jsonl` (Codex 0.135.0) are listed in
 `tests/fixtures/transcripts/codex/README.md`. They tell tool start, tool end and end of turn apart, so
 `lib/codex-rollout.js` can show Codex agents before hooks are approved.
+- Lifecycle rule: an OpenCode task child session is not deleted when it finishes, so for a line with `aid` set
+  (child session) `session.idle` translates to `sub_end`; a top-level `session.idle` stays `idle`. A child that
+  runs again comes back through its next `chat.message` (prompt) or, once the table's 30 s tombstone has passed,
+  any other event. Nested children are attached to the top-most ancestor (sid = root, aid = the nested child).

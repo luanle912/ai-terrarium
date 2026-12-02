@@ -101,7 +101,7 @@ test('a child session shows as a sub-agent of its parent and its events carry th
     await hooks.event({ event: { type: 'session.deleted', properties: { info: child.properties.info } } })
     await settle(4)
     const out = lines.map(translate)
-    assert.deepEqual(out.map((e) => e.kind), ['sub_start', 'tool_start', 'idle', 'sub_end'])
+    assert.deepEqual(out.map((e) => e.kind), ['sub_start', 'tool_start', 'sub_end', 'sub_end'])
     for (const e of out) assert.deepEqual([e.sid, e.aid, e.parent], [parentId, childId, parentId])
     assert.equal(out[1].tool, 'Task')
   })
@@ -226,4 +226,39 @@ test('install without --vendor picks OpenCode only when its config dir exists', 
   fs.rmSync(path.join(w2.home, '.config'), { recursive: true })
   await run(w2, ['hooks', 'install', '--yes'])
   assert.equal(fs.existsSync(w2.file), false)
+})
+
+test('an idle child session ends its sub-agent but a top-level idle stays idle', () => {
+  const line = (extra) => ({ v: 1, vendor: 'opencode', ev: 'session.idle', sid: 'p', ts: 1, ...extra })
+  assert.equal(translate(line({ aid: 'c', parent: 'p' })).kind, 'sub_end')
+  assert.equal(translate(line({})).kind, 'idle')
+})
+
+test('a child that ended on idle reappears after the tombstone when it works again', () => {
+  const { createHookTable } = require('../lib/hooks/table.js')
+  let t = 1_000_000
+  const table = createHookTable({ now: () => t })
+  const line = (ev, extra) => translate({ v: 1, vendor: 'opencode', ev, sid: 'p', aid: 'c', parent: 'p', ts: t, ...extra })
+  table.apply(translate({ v: 1, vendor: 'opencode', ev: 'session.created', sid: 'p', ts: t }))
+  table.apply(line('session.created'))
+  assert.equal(table.sessions().length, 2)
+  table.apply(line('session.idle'))
+  assert.equal(table.sessions().length, 1)
+  t += 5_000
+  table.apply(line('tool.execute.before', { tool: 'bash' }))
+  assert.equal(table.sessions().length, 1, 'a late tool event does not bring it back inside the tombstone')
+  t += 31_000
+  table.apply(line('tool.execute.before', { tool: 'bash' }))
+  assert.deepEqual(table.sessions().map((s) => s.id).sort(), ['opencode:p', 'opencode:p/c'])
+})
+
+test('a nested child hangs off the top-most session and a deleted child is still seen as a child', async () => {
+  await withServer(async ({ hooks, lines, settle }) => {
+    const info = (id, parentID) => ({ id, directory: '/x', ...(parentID ? { parentID } : {}) })
+    await hooks.event({ event: { type: 'session.created', properties: { info: info('c1', 'root') } } })
+    await hooks.event({ event: { type: 'session.created', properties: { info: info('g1', 'c1') } } })
+    await hooks.event({ event: { type: 'session.deleted', properties: { info: info('late', 'root') } } })
+    await settle(3)
+    assert.deepEqual(lines.map((l) => [l.sid, l.aid]), [['root', 'c1'], ['root', 'g1'], ['root', 'late']])
+  })
 })
