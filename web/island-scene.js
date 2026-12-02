@@ -262,9 +262,28 @@ export class IslandScene {
   // an island of the world view keeps no camera of its own (the host's moves the whole view); followFrame never reaches
   // this (no wrapper), it is here for the borrowed methods' sake
   camHome() {}
+  // The island's sessions: seated in the scene the island is drawn in (its Built's desks, when it has one: the
+  // sessions are kept, so a Built that comes or goes later seats them again, takeBuilt).
   sync(sessions) {
     this.raw = new Map(sessions.map(s => [s.id, s]));
-    this.syncLive({ sessions });
+    this.sessions = sessions;
+    if (this.host.worldLayouts) this.takeBuilt(this.host.worldLayouts.builtFor(this.id));
+    if (this.built) SceneLayout.withBuilt(this.built, () => this.syncLive({ sessions }));
+    else this.syncLive({ sessions });
+  }
+  // A Built (or null: the default) for this island; a change seats its people afresh on the new scene's desks (as
+  // on a first frame: firstSnap), the selection dropped when it was one of them. Never per frame: only on a change.
+  takeBuilt(b) {
+    if (b === this.built) return;
+    this.built = b;
+    if (!this.sessions || !this.agents.length) return;
+    this.agents = [];
+    this.goneSids = new Map();
+    this.firstSnap = true;
+    const h_ = this.host;
+    if (h_.state.selIsland === this.id && h_.state.sel != null) h_.setState({ sel: null });
+    if (b) SceneLayout.withBuilt(b, () => this.syncLive({ sessions: this.sessions }));
+    else this.syncLive({ sessions: this.sessions });
   }
   // An island with a Built of its own (its owner's layout: host.worldLayouts, web/world-layouts.js, asked before each
   // frame and draw) steps and draws with it (withBuilt); none (the default, or not loaded yet) with the scene the page
@@ -283,7 +302,7 @@ export class IslandScene {
         wl.eventsChanged();
       }
     }
-    this.built = wl.builtFor(this.id);
+    this.takeBuilt(wl.builtFor(this.id));
     const L = this.built ? this.built.legacy : currentScene();
     if (L !== this.dogsOn) this.dogPlaces(L);
   }
@@ -301,7 +320,7 @@ export class IslandScene {
     else this.step(dt);
   }
   draw(t) {
-    if (this.host.worldLayouts) this.built = this.host.worldLayouts.builtFor(this.id);
+    if (this.host.worldLayouts) this.takeBuilt(this.host.worldLayouts.builtFor(this.id));
     if (this.built) SceneLayout.withBuilt(this.built, () => this.drawScene(t));
     else this.drawScene(t);
   }

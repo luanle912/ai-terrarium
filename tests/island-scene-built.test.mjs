@@ -163,3 +163,48 @@ test('a layout as the hub keeps it (zones without their project names) is taken 
   // the page's own: as before
   assert.equal(SceneLayout.vet(doc), null)
 })
+
+// ---- the fix wave (GĐ6b final review): I-1, I-2 ----
+const seatOf = d => [d.gx + 1, d.gy + 1.45] // (office-agents.js: a seated person at desk d, deskX / deskY 1, 1.45)
+const seatedAt = (sc, DESKS) => {
+  const a = sc.agents.filter(x => x.seated)
+  assert.ok(a.length === SESSIONS.length, 'everyone seated')
+  for (const x of a) assert.deepEqual([x.x, x.y], seatOf(DESKS[x.desk]), x.sid + ' at desk ' + x.desk)
+}
+
+test("I-1: people synced before the island's Built sit at its desks once it comes, and at the default's after", () => {
+  const sc = new IslandScene(host, 'seats')
+  host.world.scenes.set('seats', sc)
+  sc.sync(SESSIONS) // the first frame: the Built not loaded yet
+  seatedAt(sc, scene.DESKS)
+  const b = SceneLayout.island(town('l'), [])
+  builts.set('seats', b)
+  openOne('seats', 1600, 1200, true)
+  seatedAt(sc, b.legacy.DESKS)
+  // a frame of the island while its Built is known: synced in its scene too
+  sc.sync(SESSIONS)
+  seatedAt(sc, b.legacy.DESKS)
+  builts.delete('seats')
+  openOne('seats', 1600, 1200, true)
+  seatedAt(sc, scene.DESKS)
+})
+
+test('I-2: a click on a person of a large island of its own hits that person', () => {
+  const b = SceneLayout.island(town('l'), [])
+  builts.set('click', b)
+  const { sc } = openOne('click')
+  sc.sync(SESSIONS)
+  openOne('click', 1600, 1200, true)
+  const w = host.world,
+    r = w.oneR
+  w.view = 'one'
+  assert.ok(sc.agents.length && sc.k != null)
+  for (const a of sc.agents) {
+    const [sx, sy, LW, LH] = SceneLayout.withBuilt(b, () => [...scene.P(a.x, a.y, 11.5), scene.LW, scene.LH])
+    const px = r.x + (sx / LW) * r.w,
+      py = r.y + ((sy - 10) / LH) * r.h
+    const got = host.oneHit(px, py)
+    assert.equal(got && got.sid, a.sid, a.sid)
+  }
+  w.view = undefined
+})

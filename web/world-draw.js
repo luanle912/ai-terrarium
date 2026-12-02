@@ -215,11 +215,13 @@ Object.assign(ClaudeOffice.prototype, {
     if (!sc || sc.k == null) return null;
     const f = sc.built && sc.built.frame,
       r = w.oneR || (f ? this.oneIslandRect(w.sw, w.sh, f.LW, f.FH, f.LH) : this.oneIslandRect(w.sw, w.sh));
-    return sc.hit({
+    const ev = {
       currentTarget: { getBoundingClientRect: () => ({ left: r.x, top: r.y, width: r.w, height: r.h }) },
       clientX: px,
       clientY: py,
-    });
+    };
+    // (hit reads the scene's size and projection: an island of its own, its Built's, not the pinned default's)
+    return sc.built ? SceneLayout.withBuilt(sc.built, () => sc.hit(ev)) : sc.hit(ev);
   },
   worldHover(e) {
     const w = this.world,
