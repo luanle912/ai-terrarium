@@ -22,8 +22,8 @@ const userHooks = () => ({
   },
 })
 
-test('the two vendors describe their config files, events and sync-only events', () => {
-  assert.deepEqual(Object.keys(VENDORS), ['claude', 'codex'])
+test('the vendors describe their config files, events and sync-only events', () => {
+  assert.deepEqual(Object.keys(VENDORS), ['claude', 'codex', 'opencode'])
   const { claude, codex } = VENDORS
   assert.equal(claude.id, 'claude')
   assert.equal(codex.id, 'codex')
@@ -52,7 +52,7 @@ test('detect is true only when the vendor config directory exists', () => {
   assert.equal(VENDORS.claude.detect(home), false)
 })
 
-for (const v of Object.values(VENDORS)) {
+for (const v of Object.values(VENDORS).filter((x) => x.kind !== 'file')) {
   test(`${v.id}: add puts one entry per event and keeps every existing user hook untouched`, () => {
     const before = userHooks()
     const after = v.add(clone(before), cmd(v.id))

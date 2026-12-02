@@ -62,3 +62,28 @@ The Codex fixtures use `"Bash"` and `"apply_patch"` in `tool_name` because the d
 exists yet. `lib/hooks/translate.js` therefore accepts `Bash` plus the planned names (`shell`, `local_shell`,
 `exec_command`, `apply_patch`, `read_file`, `view_image`, `web_search`). Recheck the table against a real capture
 once Codex is signed in.
+
+## OpenCode (plugin, not a command hook)
+
+OpenCode has no hook config. It auto-loads `.js`/`.ts` files from `~/.config/opencode/plugins/`
+(https://opencode.ai/docs/plugins/; the docs' plugin-API page was a 404 on 2026-12-02), so `lib/hooks/vendors.js`
+installs one file (`kind: 'file'`): a copy of `hook/opencode-plugin.js`, marked by its first line
+`// terrarium-opencode-plugin v1`. Uninstall deletes it only while that mark is there.
+
+Version: OpenCode 1.19.6, read from the npm type definitions (`@opencode-ai/plugin` and `@opencode-ai/sdk` 1.19.6).
+Fixtures in `opencode/` are **built from those types, not captured** (OpenCode is not installed here); each is the
+object the plugin receives: the `event` argument for session/permission/question events, the first argument for
+the `chat.message` and `tool.execute.*` hooks. Re-capture once OpenCode is installed.
+
+- API: V1. `Plugin = (input) => Promise<Hooks>` with `event: ({ event })`, `"chat.message"`,
+  `"tool.execute.before"` and `"tool.execute.after"`. (`@opencode-ai/plugin/v2/*` is a separate Effect-based API we
+  do not use.) Plugins are ES modules (package `"type": "module"`), so the file is ESM, imports only `node:` core
+  and exports one named function (`TerrariumPlugin`), because the loader calls every exported function.
+- Events we use: `session.created` (`properties.info` is a Session; a child has `info.parentID`),
+  `session.deleted` (`properties.info`), `session.idle` and `session.error` (`properties.sessionID`; `sessionID` is
+  optional on error). Permission: `permission.updated` in the v1 SDK types, `permission.asked` in v2 types; the
+  plugin handles both. v2 also has `question.asked`. Tool hook input: `{ tool, sessionID, callID }` (after: plus
+  `args`). Hook input has no cwd; the plugin uses `input.directory` from the plugin context, or `info.directory`.
+- Not used: the `permission.ask` hook, because its `output.status` could change behaviour; we never write to `output`.
+- Tool names: the types do not list built-in tool names. `translate.js` assumes `bash, edit, write, multiedit, patch,
+  apply_patch, read, grep, glob, list, webfetch, websearch, codesearch, task` from OpenCode's own tool list; unverified.
