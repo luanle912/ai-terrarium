@@ -6,7 +6,9 @@
 //                                 "size-l", the one in use off and bold, its cap under each), the animals
 //                                 (EditProps.animalsPanel), then Restore previous (GĐ5 Q12: the island before the
 //                                 last Done, off while unknown, with a note when there is none), Back to default and
-//                                 Clear all, each asked first (EditUi.dialog)
+//                                 Clear all, each asked first (EditUi.dialog); on the hub's /build (own mode) only,
+//                                 Import layout from file (data-action "import-layout", a hidden <input type="file"
+//                                 accept="application/json"> it opens: web/own-boot.js buildImport)
 //   EditPages.issues(host, open)  (data-page="issues") what keeps Done off, each a button that selects the item it
 //                                 names (a mountain's shadow over pieces, fit.shadow: those pieces), "← Back" first
 //   EditPages.btn(label, onClick, o)  the panel's button (soft: off by aria-disabled, the focus kept on it: FW4 fix N1)
@@ -148,6 +150,31 @@ function restoreRow(host, s, busy) {
       : null,
   );
 }
+// Import layout from file (GĐ6b Task 11, own mode only): the button opens the file input kept hidden beside it; the
+// file chosen goes to buildImport (web/own-boot.js), the input emptied so the same file can be chosen again.
+function importRow(host, busy) {
+  let input = null;
+  const pick = e => {
+    const el = e && e.target,
+      f = el && el.files && el.files[0];
+    if (el) el.value = '';
+    if (f) host.buildImport(f);
+  };
+  return h(
+    'div',
+    { style: ROW },
+    btn(tr('build.import.button'), () => input && input.click(), { off: busy, act: 'import-layout' }),
+    h('input', {
+      type: 'file',
+      accept: 'application/json',
+      tabIndex: -1,
+      'aria-hidden': true,
+      style: { display: 'none' },
+      ref: el => (input = el),
+      onChange: pick,
+    }),
+  );
+}
 function island(host, busy) {
   const s = host.edit;
   return h(
@@ -172,6 +199,7 @@ function island(host, busy) {
           act: 'clear',
         }),
       ),
+      host.ownMode ? importRow(host, busy) : null,
     ),
   );
 }

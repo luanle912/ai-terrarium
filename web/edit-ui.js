@@ -37,6 +37,13 @@ const NOTE_TEXT = {
   'build.tooFast': a => tr('build.tooFast', { n: String((a && a.n) ?? 1) }),
   'build.hubBusy': () => tr('build.hubBusy'),
   'build.banned': () => tr('build.banned'),
+  // a layout file imported (GĐ6b Task 11, web/own-boot.js buildImport)
+  'build.import.done': () => tr('build.import.done'),
+  'build.import.tooBig': a => tr('build.import.tooBig', { kb: String((a && a.kb) ?? '') }),
+  'build.import.notJson': () => tr('build.import.notJson'),
+  'build.import.invalid': () => tr('build.import.invalid'),
+  'build.import.default': () => tr('build.import.default'),
+  'build.import.readFailed': () => tr('build.import.readFailed'),
   'layout.notice.reset-bad': () => tr('layout.notice.resetBad'),
   'layout.notice.reset-newer': () => tr('layout.notice.resetNewer'),
   'layout.notice.migrated': () => tr('layout.notice.migrated'),

@@ -28,6 +28,10 @@
 //   in this.pendingSnap), applied on leaving. People are drawn at 35% (fadePeople).
 //   buildResume(draft)  the draft GET /api/layout answered with (LayoutSync's onDraft): this tab's own, Build mode is
 //                     entered again (a reload goes on where it was)
+//   buildLoad(doc)     a document from elsewhere (vetted: an imported file, web/own-boot.js buildImport) made the
+//                     draft as Restore previous does (LayoutOps.restore, one command taken whatever the rules say,
+//                     undone by Undo; nextId never down), unsaved: Done as usual. false (nothing done) when not
+//                     building, busy, or the command was refused
 //   buildStop()        leaves at once with nothing saved or dropped (the page unmounts)
 // Cost: entering builds the document once (none when the scene shown is the user's own document's build) and bakes
 // the overlay's grid once; a pointer move is two picks and a reduce (no build); an edit builds once and adopts it.
@@ -43,6 +47,7 @@ import { LayoutSeed } from './layout-seed.js';
 import { LayoutRules } from './layout-rules.js';
 import { LayoutReach } from './layout-reach.js';
 import { LayoutSync } from './layout-sync.js';
+import { LayoutOps } from './layout-ops.js';
 import { SceneLayout } from './scene-layout.js';
 import { adopt, currentScene } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
@@ -384,6 +389,15 @@ mixin(
       if (this.canvas) this.canvas.style.cursor = '';
       if (how === 'taken') this.buildNote = { key: 'build.taken', args: null, at: Date.now() };
       if (!quiet) this.buildUi(true);
+    }
+    buildLoad(doc) {
+      const s = this.edit;
+      if (!this.building || this.buildBusy || !s) return false;
+      const run = d => LayoutOps.restore(d, { layout: doc }),
+        next = EditCommit.commit({ ...s, tool: 'select', placing: null, confirm: null }, run, () => [], false, true);
+      if (next.draft === s.draft && next.status) return false;
+      this.buildSet(next);
+      return true;
     }
     buildStop() {
       if (this.building) this.buildEnd('stop', { quiet: true });

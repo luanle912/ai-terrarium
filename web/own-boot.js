@@ -35,6 +35,17 @@
 // server version, and the Zone tool and its recent projects are not offered (web/edit-rail.js tools). The local
 // page's hub link (the World chip, join/leave, the machine's log: web/world-local.js, web/world-machine.js) is not
 // shown and /api/publisher is never polled.
+// Import layout from file (GĐ6b Task 11; the builder's island page offers it in own mode, web/edit-pages.js):
+//   host.buildImport(file, env)  -> Promise<boolean>  while building in own mode: the file (one the browser handed in)
+//                     read as text (env.FileReader, by default the browser's), then OwnImport.read; a document: the
+//                     builder's draft (buildLoad, one step of its history, unsaved: Done as usual, the draft autosave
+//                     as usual), said 'build.import.done'; else its one line said (buildSay), the builder unchanged.
+//                     A file over LayoutSchema.MAX_BYTES is never read
+//   OwnImport.read(text) -> { doc } | { key, args? }  pure: over MAX_BYTES (UTF-8): 'build.import.tooBig'; not JSON:
+//                     'build.import.notJson'; the local server's file form {rev, savedAt, layout} unwrapped (layout
+//                     null, the default island: 'build.import.default'); SceneLayout.vet (a local file's zones name
+//                     their projects), else vetIsland (a file whose zones name none), refused: 'build.import.invalid';
+//                     then LayoutSchema.strip with zoneProjects false (no project name or unknown key reaches the hub)
 // A lost stream keeps the scene (dimmed by live 'error' as the local page's) and reconnects after the hub page's
 // steps (WorldLogic.reconnectDelay: 1, 2, 4, 8, 16, then 30 s, ±20 %), counted again from the first after an open.
 import { tr } from './i18n.js';
@@ -43,6 +54,8 @@ import { ClaudeOffice } from './office.js';
 import { LayoutSync } from './layout-sync.js';
 import { SettingsSync } from './settings-sync.js';
 import { WorldLogic } from './world-logic.js';
+import { LayoutSchema } from './layout-schema.js';
+import { SceneLayout } from './scene-layout.js';
 
 export const OWN_LAYOUT = '/api/v1/me/layout';
 const ISLAND_ID = /^[a-z2-7]{16}$/;
@@ -144,7 +157,63 @@ function askOwn(id) {
     .catch(() => ({ kind: 'down' }));
 }
 
+const MAX = LayoutSchema.MAX_BYTES,
+  TOO_BIG = { key: 'build.import.tooBig', args: { kb: Math.floor(MAX / 1024) } };
+const isDoc = v => !!v && typeof v === 'object' && !Array.isArray(v);
+function readImport(text) {
+  if (typeof text !== 'string') return { key: 'build.import.invalid' };
+  if (text.length > MAX || new TextEncoder().encode(text).length > MAX) return TOO_BIG;
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch (e) {
+    return { key: 'build.import.notJson' };
+  }
+  // (the local server's layout file, lib/layout-store.js: {rev, savedAt, layout}; layout null is the default island)
+  if (isDoc(j) && 'layout' in j && ('rev' in j || 'savedAt' in j)) {
+    if (j.layout === null) return { key: 'build.import.default' };
+    j = j.layout;
+  }
+  const doc = isDoc(j) ? SceneLayout.vet(j) || SceneLayout.vetIsland(j) : null;
+  return doc ? { doc: LayoutSchema.strip(doc, { zoneProjects: false }) } : { key: 'build.import.invalid' };
+}
+export const OwnImport = { read: readImport };
+// the file's text, or null when it could not be read
+function readText(file, Reader) {
+  return new Promise(done => {
+    try {
+      const r = new Reader();
+      r.onload = () => done(typeof r.result === 'string' ? r.result : null);
+      r.onerror = () => done(null);
+      r.readAsText(file);
+    } catch (e) {
+      done(null);
+    }
+  });
+}
+
 Object.assign(ClaudeOffice.prototype, {
+  buildImport(file, env = {}) {
+    const on = () => !!this.ownMode && !!this.building,
+      gen = this.buildGen;
+    if (!on() || !file) return Promise.resolve(false);
+    const say = (key, args = null) => {
+      if (on() && gen === this.buildGen) this.buildSay(key, args);
+      return false;
+    };
+    if (typeof file.size === 'number' && file.size > MAX) return Promise.resolve(say(TOO_BIG.key, TOO_BIG.args));
+    const Reader = env.FileReader || globalThis.FileReader;
+    if (!Reader) return Promise.resolve(say('build.import.readFailed'));
+    return readText(file, Reader).then(text => {
+      if (!on() || gen !== this.buildGen) return false;
+      if (text === null) return say('build.import.readFailed');
+      const got = readImport(text);
+      if (!got.doc) return say(got.key, got.args);
+      if (!this.buildLoad(got.doc)) return say('build.import.invalid');
+      this.buildSay('build.import.done');
+      return true;
+    });
+  },
   startOwn(cfg) {
     startOwn(this, cfg);
   },
