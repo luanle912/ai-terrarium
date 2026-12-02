@@ -303,7 +303,7 @@ function dialog(host) {
   if (ask)
     return box(
       [
-        h('span', null, ask.kind === 'takeDone' ? tr('build.lock.takeDone') : tr('build.lock.take')),
+        h('span', null, ask.kind === 'take' ? tr('build.lock.take') : tr('build.lock.takeDone')),
         row(
           btn(tr('build.lock.no'), () => host.buildAnswer(false), { act: 'lock-no' }),
           btn(tr('build.lock.yes'), () => host.buildAnswer(true), { accent: true, act: 'lock-yes' }),

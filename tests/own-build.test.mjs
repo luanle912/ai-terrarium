@@ -209,8 +209,10 @@ test('without #build own mode does not open the builder', async () => {
 const STATUS = [
   [401, {}, 'build.signedOut', null],
   [429, { 'retry-after': '61' }, 'build.tooFast', { n: 2 }],
-  [429, { 'retry-after': '5' }, 'build.tooFast', { n: 1 }],
-  [429, {}, 'build.tooFast', { n: 1 }],
+  [429, { 'retry-after': '60' }, 'build.tooFast', { n: 1 }],
+  // (under a minute, or no Retry-After: "in a moment", never "1 min")
+  [429, { 'retry-after': '5' }, 'build.tooFastSoon', null],
+  [429, {}, 'build.tooFastSoon', null],
   [503, {}, 'build.hubBusy', null],
 ]
 for (const [status, hdr, key, args] of STATUS) {
@@ -242,7 +244,7 @@ test('Done refused 422 for a banned sign word: its own line, the builder open', 
 
 test('every new line has its words in all 7 languages, and the note shows them', () => {
   const keys = ['build.signedOut', 'build.tooFast', 'build.hubBusy', 'build.banned', 'world.own.signedOut',
-    'world.own.signIn', 'world.own.zone']
+    'world.own.signIn', 'world.own.zone', 'build.tooFastSoon', 'source.live.hub']
   for (const l of Object.keys(I18N_STRINGS)) for (const k of keys) assert.ok(I18N_STRINGS[l][k], l + ' ' + k)
   assert.match(I18N_STRINGS.en['build.tooFast'], /\{n\}/)
   assert.match(I18N_STRINGS.en['world.own.zone'], /\{zone\}/)
@@ -349,6 +351,75 @@ test('a 401 while building asks the page again: signed out, the header says so; 
   assert.equal(o.own.signedOut, true)
   assert.equal(o.building, true)
   o.buildStop()
+})
+
+// I-3 (the final review): edits made while signed out are never lost to the sign-in tab's lock
+test('back from signed out, a draft the sign-in tab took asks to take over and keep mine; yes saves it', async () => {
+  const { o, srv, res, asked } = await building()
+  // signed out: the next autosave is 401, the page asks and is told so
+  srv.config = () => res(401, null)
+  srv.draftPut = r => r(401, null)
+  o.edit = { ...o.edit, draft: { ...o.edit.draft, nextId: (o.edit.draft.nextId || 0) + 1 } }
+  const mine = o.edit.draft
+  await o.buildSaveDraft()
+  await settle()
+  assert.equal(o.own.signedOut, true)
+  // signed in again in another tab, which holds the lock now: the recovery's save is refused as taken
+  srv.config = null
+  srv.draftPut = (r, body) => (body.take ? (srv.draft = body, r(200, { ok: true, at: Date.now() }))
+    : r(409, { ok: false, status: 409, editor: 'other-tab', at: Date.now() }))
+  await o.ownCheck()
+  await o.buildSavingP
+  await settle()
+  assert.equal(o.building, true, 'the builder stays open')
+  assert.equal(o.edit.draft, mine, 'my edits are kept')
+  assert.equal(o.buildAsk && o.buildAsk.kind, 'takeDraft')
+  // yes: the draft saved with take
+  o.buildAnswer(true)
+  await o.buildSavingP
+  await settle()
+  const last = asked.filter(a => a.url === OWN_LAYOUT + '/draft' && a.m === 'PUT').at(-1)
+  assert.equal(last.body.take, true)
+  assert.deepEqual(srv.draft.layout, mine)
+  assert.equal(o.building, true)
+  o.buildStop()
+})
+
+test('back from signed out, "not now" to taking over leaves the builder to the other tab', async () => {
+  const { o, srv, res } = await building()
+  srv.config = () => res(401, null)
+  srv.draftPut = r => r(401, null)
+  await o.buildSaveDraft()
+  await settle()
+  srv.config = null
+  srv.draftPut = r => r(409, { ok: false, status: 409, editor: 'other-tab', at: Date.now() })
+  await o.ownCheck()
+  await o.buildSavingP
+  await settle()
+  assert.equal(o.buildAsk && o.buildAsk.kind, 'takeDraft')
+  o.buildAnswer(false)
+  assert.equal(o.building, false)
+  assert.equal(noteOf(o), 'build.taken')
+})
+
+test('a draft taken by another tab while never signed out still closes the builder (as before)', async () => {
+  const { o, srv } = await building()
+  srv.draftPut = r => r(409, { ok: false, status: 409, editor: 'other-tab', at: Date.now() })
+  await o.buildSaveDraft()
+  await settle()
+  assert.equal(o.building, false)
+  assert.equal(noteOf(o), 'build.taken')
+})
+
+test("T10: own mode's live source chip names the hub, never ~/.claude", async () => {
+  const { o, streams } = await booted()
+  streams[0].onopen()
+  streams[0].emit('island', frame(0))
+  await settle()
+  assert.equal(o.state.live, 'ok')
+  const t = texts(o.render())
+  assert.ok(t.includes(tr('source.live.hub')), 'the hub label')
+  assert.ok(!t.includes('~/.claude'), 'no ~/.claude')
 })
 
 // ---- the zone label ----

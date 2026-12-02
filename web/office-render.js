@@ -185,7 +185,9 @@ mixin(
         : null;
       const srcLabel = isLive
         ? ls === 'ok'
-          ? 'LIVE · ~/.claude'
+          ? this.ownMode
+            ? tr('source.live.hub') // (the owner's page on the hub: its people come from the hub, not ~/.claude)
+            : 'LIVE · ~/.claude'
           : ls === 'error'
             ? tr('source.live.lost')
             : tr('source.live.connecting')

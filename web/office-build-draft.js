@@ -16,6 +16,9 @@
 //                       (401) in own mode, the page asks again whether it is (web/own-boot.js ownCheck). Whether it
 //                       was one. Never closes the builder nor drops the draft. A draft refused 429 says nothing:
 //                       saved again after its Retry-After (else the backoff the draft has, buildBack)
+//   A draft refused as taken closes the builder (build.taken), except after a 401 with nothing saved since
+//   (buildUnsaved: edits made while signed out, the lock taken meanwhile by the tab that signed in): then asked,
+//   take over and keep mine (buildAsk 'takeDraft'; yes: saved with take; no: the builder left, build.taken)
 import { LayoutSync } from './layout-sync.js';
 import { EditPanelFrame } from './edit-panel-frame.js';
 import { SceneLayout } from './scene-layout.js';
@@ -30,14 +33,17 @@ const STATUS_OFF = Object.freeze({ type: 'statusOff' });
 function failNote(r) {
   if (!r) return null;
   if (r.status === 401) return ['build.signedOut', null];
-  // (in whole minutes, at least one)
-  if (r.status === 429) return ['build.tooFast', { n: Math.max(1, Math.ceil((r.retryAfter || 0) / 60)) }];
+  // (in whole minutes, at least one; under a minute (a draft's second, a pending check): "in a moment")
+  if (r.status === 429)
+    return r.retryAfter >= 60
+      ? ['build.tooFast', { n: Math.ceil(r.retryAfter / 60) }]
+      : ['build.tooFastSoon', null];
   if (r.status === 503) return ['build.hubBusy', null];
   if (Array.isArray(r.issues) && r.issues.some(q => q && q.code === 'text.banned')) return ['build.banned', null];
   return null;
 }
 // the notes a draft that lands clears
-const CLEARED = /^build\.(saveFailed|tooBig|draftRefused|signedOut|tooFast|hubBusy|banned)$/;
+const CLEARED = /^build\.(saveFailed|tooBig|draftRefused|signedOut|tooFast|tooFastSoon|hubBusy|banned)$/;
 
 mixin(
   ClaudeOffice,
@@ -94,10 +100,17 @@ mixin(
         }
       } else if (r && r.ok) {
         this.buildBack = DRAFT_MS;
+        this.buildUnsaved = false;
         if (this.buildNote && CLEARED.test(this.buildNote.key)) this.buildSay(null);
         if (this.edit.draft === doc) this.buildDraftPending = false;
         this.buildDo({ type: 'saved', draft: doc });
-      } else if (r && r.taken) return this.buildEnd('taken');
+      } else if (r && r.taken) {
+        // edits made while signed out (never saved: buildUnsaved) are not given up to the tab that took the lock
+        // meanwhile (the sign-in tab): asked first, take over and keep mine (buildAsk 'takeDraft', web/office-build.js)
+        if (!this.buildUnsaved) return this.buildEnd('taken');
+        this.buildAsk = { kind: 'takeDraft', at: r.taken.at };
+        this.buildUi(true);
+      }
       else if (r && r.status === 429) {
         // the hub's limit: again after its Retry-After, quietly
         const wait = r.retryAfter > 0 ? r.retryAfter * 1000 : this.buildBack || DRAFT_MS;
@@ -117,7 +130,10 @@ mixin(
       const n = failNote(r);
       if (!n) return false;
       this.buildSay(n[0], n[1]);
-      if (r.status === 401 && this.ownMode && this.ownCheck) this.ownCheck();
+      if (r.status === 401 && this.ownMode && this.ownCheck) {
+        this.buildUnsaved = true;
+        this.ownCheck();
+      }
       return true;
     }
     // Every VIEW_MS: the overlay's view (a zoom settled, the light changed); the lock held when nothing was saved

@@ -416,7 +416,10 @@ mixin(
       const ask = this.buildAsk;
       this.buildAsk = null;
       this.buildUi(true);
-      if (!yes || !ask) return;
+      if (!ask) return;
+      // (edits kept from a signed-out spell: no gives the builder up to the tab holding the lock)
+      if (ask.kind === 'takeDraft') return void (yes ? this.buildSaveDraft(true) : this.buildEnd('taken'));
+      if (!yes) return;
       if (ask.kind === 'take') this.enterBuild({ take: true });
       else if (ask.kind === 'takeDone') this.buildDone({ take: true });
       else if (ask.kind === 'conflict') return yes === 'theirs' ? this.buildTheirs() : this.buildDone();
