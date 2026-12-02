@@ -313,7 +313,7 @@ and writes nothing.
 | Waiting for you (permission) | yes (also notifications) | permission requests | permission notification | yes |
 | Error | yes | no | no | yes |
 | Sub-agents | yes | yes | no | not checked |
-| Session ends | yes; an interrupt is caught from the transcript | yes, but it can come late: 90 s of silence also ends it | yes | yes |
+| Session ends | yes; an interrupt is caught from the transcript | yes, but it can come late; a row with no events for 15 minutes is dropped | yes | yes |
 | Checked against | a real run (Claude Code 2.1.333, 2026-12-02) | docs only: Codex was not signed in here | docs only | plugin types only (`@opencode-ai/plugin` 1.19.6), not captured |
 
 Plainly: only **Claude Code** was verified against a real run. The Codex, Gemini CLI and OpenCode parts were built
@@ -326,7 +326,7 @@ Codex `/hooks`. Gemini CLI no longer runs for free-tier accounts since 2026-06-1
 
 The hook reads only the **event name, the session id, the sub-agent id and type, the tool name, the notification type
 and the working directory**. It never reads your prompts, the arguments or output of a tool, or the tools' login
-files. Data flows one way, from the tool to the terrarium; the hook prints nothing back and the terrarium never
+files. Data flows one way, from the tool to the terrarium; the hook prints nothing back (except `{}` for Gemini CLI, which wants it) and the terrarium never
 writes to the tool. In local mode nothing leaves your machine: the hook talks to a private socket in
 `~/.claude-terrarium/run/` (a folder only you can open), and a server not linked to a hub makes no connection outside
 this machine (`tests/local-no-network.test.mjs`).
