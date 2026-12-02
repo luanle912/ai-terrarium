@@ -378,3 +378,29 @@ test('T4: a layout GET whose If-None-Match is the rev answers 304 without readin
     } finally { db.getLayout = real; }
   } finally { await h.close(); }
 });
+
+test('T4: a hub whose layout store fails to load exits non-zero', async () => {
+  const { spawn } = await import('node:child_process');
+  const crypto = await import('node:crypto');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-layouts-fail-'));
+  // a preload that points the layout modules' import at a file that does not exist
+  const pre = path.join(dir, 'break-layouts.cjs');
+  fs.writeFileSync(pre, `const url = require('node:url'); const real = url.pathToFileURL;
+url.pathToFileURL = (p) => (/layout-schema\\.js$/.test(String(p)) ? real(p + '.missing') : real(p));\n`);
+  const env = {
+    PATH: process.env.PATH, HOME: dir, HUB_PUBLIC_URL: 'http://127.0.0.1:1', HUB_PORT: '0', HUB_DEV_LOGIN: '1',
+    HUB_ALLOWED_DOMAINS: 'example.com', HUB_OWNER_EMAILS: 'boss@example.com',
+    HUB_SECRET_KEY: crypto.randomBytes(32).toString('base64'), HUB_DB: path.join(dir, 'hub.sqlite'),
+  };
+  const server = new URL('../hub/server.js', import.meta.url).pathname;
+  const child = spawn(process.execPath, ['-r', pre, server], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let err = '';
+  child.stderr.on('data', (c) => { err += c; });
+  const code = await new Promise((resolve) => {
+    const t = setTimeout(() => { child.kill(); resolve('still running'); }, 10_000);
+    child.on('exit', (c) => { clearTimeout(t); resolve(c); });
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(code, 1, err);
+  assert.match(err, /layout store failed to load/);
+});

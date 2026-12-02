@@ -515,6 +515,12 @@ function main() {
   let hub;
   try { hub = createHub(config); } catch (e) { console.error(e.message); process.exit(1); }
   hub.server.on('error', (e) => { console.error('hub failed to listen: ' + e.code); process.exit(1); });
+  // a hub that cannot load its layout store (web/ modules missing or broken) would answer every layout route with a
+  // hang or a 500: it stops instead, non-zero, so its supervisor sees it (and restarts it, or someone looks)
+  hub.ctx.layoutsReady.catch(() => {
+    console.error('hub: the layout store failed to load');
+    hub.close().catch(() => {}).finally(() => process.exit(1));
+  });
   hub.server.listen(config.port, config.host, () => console.log(`hub listening on ${config.host}:${hub.server.address().port} (${config.origin})`));
   const stop = () => hub.close().then(() => process.exit(0));
   process.on('SIGINT', stop);
