@@ -397,3 +397,120 @@ test('the page’s join runs connect without the question and without hooks, and
   const d2 = deps(w2, { hub: fakeHub({ down: true }) })
   await assert.rejects(makeWebConnect(() => d2)(HUB, { openBrowser: () => true }), (e) => !/^Pairing/.test(e.message) && e.message.length > 0)
 })
+
+test('connect stops, config as it was, when device/me cannot be asked (network error, timeout, 5xx); 401/403 pairs again', async () => {
+  const timeoutHub = () => {
+    const h = fakeHub()
+    const inner = h.fetch
+    h.fetch = async (url, o) => {
+      if (new URL(url).pathname === '/api/v1/device/me') { h.calls.push({ method: 'GET', path: '/api/v1/device/me' }); throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }) }
+      return inner(url, o)
+    }
+    return h
+  }
+  for (const hub of [fakeHub({ me: 500 }), fakeHub({ me: 503 }), fakeHub({ down: true }), timeoutHub()]) {
+    const w = world()
+    writeConfig(w.dir, paired({ mode: 'hub', viewPort: 51234 }))
+    const before = readConfig(w.dir)
+    const d = deps(w, { hub })
+    assert.equal(await connect(d, { yes: true, noHooks: true }), 1, out(d))
+    assert.match(out(d), /Could not reach the hub; run terrarium connect again/)
+    assert.deepEqual(readConfig(w.dir), before, 'the config is kept as it was')
+    assert.deepEqual(hub.paths(), ['GET /api/v1/device/me'], 'no new pairing')
+    assert.equal(d.launchd.calls.length, 0)
+  }
+  const w = world()
+  writeConfig(w.dir, paired({ mode: 'hub' }))
+  const d = deps(w, { hub: fakeHub({ me: 403, tokens: [TOKEN2] }) })
+  assert.equal(await connect(d, { yes: true, noHooks: true }), 0, out(d))
+  assert.equal(readConfig(w.dir).token, TOKEN2)
+})
+
+test('a Leave landing after pairing (old-token revoke, or step 4 awaiting a port) stops connect: no hub mode, no job', async () => {
+  const leave = (w) => writeConfig(w.dir, { mode: 'local', deviceSecret: DEVICE })
+  // while join awaits the revoke of the old token
+  {
+    const w = world()
+    writeConfig(w.dir, paired({ mode: 'hub' }))
+    let stop = false
+    const hub = fakeHub({ me: 401, tokens: [TOKEN2] })
+    const inner = hub.fetch
+    hub.fetch = async (url, o) => {
+      const r = await inner(url, o)
+      if (new URL(url).pathname === '/api/v1/device/revoke') { stop = true; leave(w) }
+      return r
+    }
+    const d = deps(w, { hub })
+    assert.equal(await connect(d, { yes: true, noHooks: true, shouldStop: () => stop }), 1, out(d))
+    assert.deepEqual(readConfig(w.dir), { mode: 'local', deviceSecret: DEVICE })
+    assert.equal(d.launchd.calls.length, 0)
+  }
+  // while step 4 awaits freePort
+  {
+    const w = world()
+    let stop = false
+    const d = deps(w)
+    d.freePort = async () => { stop = true; leave(w); return 51235 }
+    assert.equal(await connect(d, { hub: HUB, yes: true, noHooks: true, shouldStop: () => stop }), 1, out(d))
+    assert.deepEqual(readConfig(w.dir), { mode: 'local', deviceSecret: DEVICE })
+    assert.equal(d.launchd.calls.length, 0)
+  }
+})
+
+test('a new pairing writes viewPort, layoutExported and app together with the token', async () => {
+  const w = world()
+  const app = { dir: path.join(w.dir, 'app'), version: '1.0.0', node: process.execPath }
+  writeConfig(w.dir, paired({ mode: 'hub', viewPort: 51236, layoutExported: 'ab'.repeat(32), app }))
+  const d = deps(w, { hub: fakeHub({ me: 401, tokens: [TOKEN2] }) })
+  // the process dies right after join wrote config.json (before step 4)
+  d.log = (m) => { if (/Connected to island/.test(String(m))) throw new Error('crash'); d.lines.push(String(m)) }
+  assert.equal(await connect(d, { yes: true, noHooks: true }), 1)
+  const cfg = readConfig(w.dir)
+  assert.equal(cfg.token, TOKEN2)
+  assert.equal(cfg.viewPort, 51236)
+  assert.equal(cfg.layoutExported, 'ab'.repeat(32))
+  assert.deepEqual(cfg.app, app)
+})
+
+test('disconnect with a token and no valid hub says the token was removed here and where to check', async () => {
+  for (const [hub, where] of [['ftp://old.example/', 'at ftp://old.example/me'], [undefined, "on your hub's /me page"]]) {
+    const w = world()
+    writeConfig(w.dir, paired({ mode: 'hub', hub }))
+    const d = deps(w)
+    assert.equal(await disconnect(d, {}), 0)
+    assert.ok(out(d).includes(`Removed the machine token on this machine only; check that this device is gone ${where}`), out(d))
+    assert.equal(d.hub.calls.length, 0)
+    assert.ok(!('token' in readConfig(w.dir)))
+  }
+})
+
+test('connect waits a few seconds for the started server to answer before printing status; not with --no-start', async () => {
+  const w = world()
+  const d = deps(w)
+  let t = 0, probes = 0
+  const slept = []
+  d.now = () => t
+  d.sleep = async (ms) => { slept.push(ms); t += ms }
+  d.probe = async () => ++probes >= 3
+  assert.equal(await connect(d, { hub: HUB, yes: true, noHooks: true }), 0, out(d))
+  assert.equal(probes, 3)
+  assert.deepEqual(slept.filter((ms) => ms === 500).length, 2)
+  // never answers: gives up after ~5 s
+  const w2 = world()
+  const d2 = deps(w2)
+  let t2 = 0, n2 = 0
+  d2.now = () => t2
+  d2.sleep = async (ms) => { t2 += ms }
+  d2.probe = async () => { n2++; return false }
+  assert.equal(await connect(d2, { hub: HUB, yes: true, noHooks: true }), 0)
+  assert.ok(n2 >= 10 && n2 <= 11, String(n2))
+  assert.ok(t2 <= 5000 + 1000 /* join's own poll sleep */, String(t2))
+  assert.match(out(d2), /server: not answering/)
+  // --no-start: no wait
+  const w3 = world()
+  const d3 = deps(w3)
+  let n3 = 0
+  d3.probe = async () => { n3++; return true }
+  assert.equal(await connect(d3, { hub: HUB, yes: true, noHooks: true, noStart: true }), 0)
+  assert.equal(n3, 0)
+})
