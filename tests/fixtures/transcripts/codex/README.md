@@ -13,7 +13,8 @@ Line kinds seen in the real files (`type` / `payload.type`), and what we make of
 | Line | Used as |
 |---|---|
 | `session_meta` | start (carries `cwd`; the session id is in the file name) |
-| `event_msg/task_started`, `turn_context` | not used (`turn_context` repeats `cwd`) |
+| `turn_context` | start (repeats `cwd` every turn, so the project survives a missed `session_meta`) |
+| `event_msg/task_started` | not used |
 | `event_msg/user_message` | prompt |
 | `response_item/function_call` (`name`, optional `namespace` `mcp__*`), `response_item/custom_tool_call` | tool_start |
 | `response_item/function_call_output`, `custom_tool_call_output`, `event_msg/mcp_tool_call_end` | tool_end |

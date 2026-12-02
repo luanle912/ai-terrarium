@@ -476,5 +476,8 @@ test('a server still waiting for the port does not hold the hook socket', async 
   try {
     await new Promise(r => setTimeout(r, 1200));
     assert.equal(fs.existsSync(path.join(home, '.claude-terrarium', 'run', 'hook.sock')), false);
-  } finally { child.kill(); await close(busy); fs.rmSync(home, { recursive: true, force: true }); }
+  } finally {
+    const exited = new Promise(r => child.once('exit', r));
+    child.kill(); await exited; await close(busy); fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  }
 });

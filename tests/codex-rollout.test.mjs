@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const { rolloutEvents, ROLLOUT_RE } = require('../lib/codex-rollout.js')
 const { createHookTable } = require('../lib/hooks/table.js')
-const { readAppended, scan, hookTable } = require('../server.js')
+const { readAppended } = require('../server.js')
 
 const DIR = new URL('./fixtures/transcripts/codex/', import.meta.url).pathname
 const SID = '00000000-0000-4000-8000-000000000001'
@@ -24,13 +24,13 @@ test('the rollout name pattern matches Codex file names only', () => {
 test('a session with tool calls becomes start, prompt, tool starts and ends, then idle', () => {
   const evs = eventsOf(FILE)
   assert.deepEqual(evs.map((e) => e.kind + (e.tool ? ':' + e.tool : '')), [
-    'start', 'prompt', 'tool_start:Bash', 'tool_end', 'tool_start:Edit', 'tool_end',
+    'start', 'start', 'prompt', 'tool_start:Bash', 'tool_end', 'tool_start:Edit', 'tool_end',
     'tool_start:mcp__hook', 'tool_end', 'tool_start:Other', 'tool_end', 'idle'])
   for (const e of evs) {
     assert.equal(e.vendor, 'codex'); assert.equal(e.sid, SID); assert.equal(e.aid, null); assert.equal(e.parent, null)
     assert.equal(e.source, 'transcript'); assert.equal(typeof e.ts, 'number')
   }
-  assert.equal(evs[0].cwd, '/fake/work/proj') // only the first line carries it; the table keeps it
+  assert.equal(evs[0].cwd, '/fake/work/proj'); assert.equal(evs[1].cwd, '/fake/work/proj') // session_meta and turn_context
 })
 
 test('an interrupted turn ends as idle', () => {
@@ -94,23 +94,36 @@ test('a file over the cap is read from its tail only (readAppended with an offse
   assert.equal(JSON.parse(got[1]).payload.type, 'task_complete')
 })
 
-test('scan reads Codex rollouts from $CODEX_HOME/sessions and skips old files', () => {
+test('scan reads Codex rollouts from $CODEX_HOME/sessions and skips old files (child process, temp home)', () => {
+  const { execFileSync } = require('node:child_process')
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'))
-  const day = path.join(home, 'sessions', '2026', '01', '01')
-  fs.mkdirSync(day, { recursive: true })
-  const name = (n) => `rollout-2026-01-01T00-00-00-00000000-0000-4000-8000-00000000000${n}.jsonl`
-  const now = new Date().toISOString()
-  const fresh = lines(FILE).map((l) => ({ ...l, timestamp: now }))
-  fs.writeFileSync(path.join(day, name(1)), fresh.map((l) => JSON.stringify(l)).join('\n') + '\n')
-  fs.writeFileSync(path.join(day, name(2)), fresh.map((l) => JSON.stringify(l)).join('\n') + '\n')
-  const old = new Date(Date.now() - 24 * 3_600_000)
-  fs.utimesSync(path.join(day, name(2)), old, old)
-  const prev = process.env.CODEX_HOME
-  process.env.CODEX_HOME = home
   try {
-    scan()
-    const ids = hookTable.sessions().map((s) => s.id)
-    assert.ok(ids.includes('codex:00000000-0000-4000-8000-000000000001'))
-    assert.ok(!ids.includes('codex:00000000-0000-4000-8000-000000000002'))
-  } finally { if (prev === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prev }
+    const day = path.join(home, '.codex', 'sessions', '2026', '01', '01')
+    fs.mkdirSync(day, { recursive: true })
+    fs.mkdirSync(path.join(home, 'claude-projects'))
+    const name = (n) => `rollout-2026-01-01T00-00-00-00000000-0000-4000-8000-00000000000${n}.jsonl`
+    const now = new Date().toISOString()
+    const body = lines(FILE).map((l) => JSON.stringify({ ...l, timestamp: now })).join('\n') + '\n'
+    fs.writeFileSync(path.join(day, name(1)), body)
+    fs.writeFileSync(path.join(day, name(2)), body)
+    const old = new Date(Date.now() - 24 * 3_600_000)
+    fs.utimesSync(path.join(day, name(2)), old, old)
+    // a later turn of a session whose session_meta is long gone still knows its project
+    const out = execFileSync(process.execPath, ['-e', `
+      const s = require(${JSON.stringify(path.join(import.meta.dirname, '..', 'server.js'))})
+      s.scan(); console.log(JSON.stringify(s.hookTable.sessions().map(x => [x.id, x.project])))`],
+    { env: { ...process.env, HOME: home, CLAUDE_DIR: path.join(home, 'claude-projects'), CODEX_HOME: '' }, encoding: 'utf8' })
+    const rows = JSON.parse(out.trim().split('\n').pop())
+    assert.deepEqual(rows, [['codex:00000000-0000-4000-8000-000000000001', 'proj']])
+  } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 }) }
+})
+
+test('a turn_context line gives the agent its project when session_meta is old', () => {
+  let t = 10_000_000
+  const table = createHookTable({ now: () => t })
+  const f = FILE
+  const ctx = lines(f).find((l) => l.type === 'turn_context')
+  const meta = { ...lines(f)[0], timestamp: new Date(t - 3_600_000).toISOString() }
+  for (const l of [meta, { ...ctx, timestamp: new Date(t - 1000).toISOString() }]) for (const e of rolloutEvents(l, f)) table.apply(e)
+  assert.equal(table.sessions(t)[0].project, 'proj')
 })
