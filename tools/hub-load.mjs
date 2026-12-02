@@ -3,7 +3,7 @@
 //
 //   node tools/hub-load.mjs --url http://127.0.0.1:<port> [--islands 1000] [--viewers 2500] [--busy 0.3]
 //        [--seconds 120] [--token <HUB_METRICS_TOKEN>] [--workers 4] [--busy-ms 500] [--idle-ms 30000]
-//        [--list-share 0.2]
+//        [--list-share 0.2] [--layouts 0] [--saves-per-min 0]
 //
 // The hub must run with HUB_DEV_LOGIN=1 (accounts come from /auth/dev) and HUB_TRUST_PROXY=cloudflare: every simulated
 // person gets its own CF-Connecting-IP (10.x.y.z), so the per-IP caps (5 sign-ups a day, 10 pairings an hour, 20
@@ -24,6 +24,15 @@
 // 100 ms, viewer latency p99 < 2000 ms, no stream cut or silent, hub RSS < 400 MB. Without /metrics data (no token,
 // a wrong one, every read failed, a metric missing) the lag and RSS checks FAIL. Exit code 1 on FAIL.
 // The token can come from HUB_METRICS_TOKEN instead of --token (keeps it out of the process list).
+// Layouts (GĐ6b's gate): --layouts N gives the first N islands a real-size layout of their own at setup (PUT
+// /api/v1/me/layout as its owner, CSRF and Origin as the page sends them; the documents take turns: the heavy layout
+// at every limit, tools/fixtures/heavy-layout.js, 403 items; town('m') and town('l'), tools/fixtures/town-layout.js);
+// --saves-per-min M has the main thread send M Done saves a minute during the run, spread evenly over those N islands
+// in turn, each its island's document with one small change (nextId moved on) over its current revision, so every
+// save runs the whole path: limits, size, migrate, clean, the rules in the checker, the write and the island frame.
+// Printed: the setup saves' and the run's save latencies (p50/p99/max, ms) and their 2xx/409/429/4xx/5xx counts. With
+// --layouts > 0 two more checks: every setup layout saved, and no save answered 5xx (a 503 for a full check queue
+// counts). The hub's event-loop p99 < 100 ms still decides the run with the saves going on.
 // Use a fresh hub (empty HUB_DB) for each run: a rerun pairs a second machine per island, and the first machine's last
 // packet (with its old marker) stays merged in for 90 s, so island streams look silent.
 
@@ -41,7 +50,7 @@ const pct = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, M
 function args(argv) {
   const o = {
     url: '', islands: 1000, viewers: 2500, busy: 0.3, seconds: 120, token: process.env.HUB_METRICS_TOKEN || '',
-    workers: 4, 'busy-ms': 500, 'idle-ms': 30000, 'list-share': 0.2,
+    workers: 4, 'busy-ms': 500, 'idle-ms': 30000, 'list-share': 0.2, layouts: 0, 'saves-per-min': 0,
   };
   for (let i = 2; i < argv.length; i += 2) {
     const k = argv[i].replace(/^--/, '');
@@ -49,6 +58,8 @@ function args(argv) {
     o[k] = typeof o[k] === 'number' ? Number(argv[i + 1]) : argv[i + 1];
   }
   if (!o.url) throw new Error('--url is required');
+  if (o.layouts > o.islands) throw new Error('--layouts cannot be more than --islands');
+  if (o['saves-per-min'] > 0 && !(o.layouts > 0)) throw new Error('--saves-per-min needs --layouts');
   o.url = o.url.replace(/\/+$/, '');
   return o;
 }
@@ -79,7 +90,54 @@ async function setupOne(url, i) {
     method: 'POST', headers: json, body: JSON.stringify({ device_code: start.device_code }),
   });
   if (t.status !== 200) throw new Error(`device token ${i}: ${t.status}`);
-  return { cookie, ip: ipOf(i), islandId: cfg.me.islandId, token: (await t.json()).token };
+  return { cookie, csrf: cfg.csrf, ip: ipOf(i), islandId: cfg.me.islandId, token: (await t.json()).token };
+}
+
+// ---------- layouts: real-size documents saved as their owners save them ----------
+
+async function layoutDocs() {
+  const { heavy } = await import('./fixtures/heavy-layout.js');
+  const { town } = await import('./fixtures/town-layout.js');
+  return [heavy(), town('m'), town('l')];
+}
+
+function saveStats() {
+  return { lat: [], ok: 0, conflict: 0, limited: 0, other4xx: 0, fail5xx: 0, failed: 0 };
+}
+
+// One Done: PUT /api/v1/me/layout as island p's owner, over its current revision (p.rev, moved on by the answer).
+async function saveLayout(url, p, doc, st) {
+  const t = performance.now();
+  try {
+    const r = await fetch(url + '/api/v1/me/layout', {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json', cookie: p.cookie, origin: url, 'x-csrf-token': p.csrf,
+        'cf-connecting-ip': p.ip,
+      },
+      body: JSON.stringify({ baseRev: p.rev, tab: 'load-tab', layout: doc }),
+    });
+    const b = await r.json().catch(() => null);
+    st.lat.push(performance.now() - t);
+    if (b && Number.isInteger(b.rev)) p.rev = b.rev;
+    if (r.status === 200) st.ok++;
+    else if (r.status === 409) st.conflict++;
+    else if (r.status === 429) st.limited++;
+    else if (r.status >= 500) st.fail5xx++;
+    else st.other4xx++;
+    return r.status;
+  } catch {
+    st.failed++;
+    return 0;
+  }
+}
+
+function saveLine(name, st) {
+  const lat = st.lat.slice().sort((a, b) => a - b);
+  const f = (v) => (Number.isFinite(v) ? v.toFixed(0) : '-');
+  return `${name}: ${lat.length} sent, latency p50 ${f(pct(lat, 50))} ms, p99 ${f(pct(lat, 99))} ms, max ` +
+    `${f(lat.at(-1))} ms; 200 ${st.ok}, 409 ${st.conflict}, 429 ${st.limited}, other 4xx ${st.other4xx}, ` +
+    `5xx ${st.fail5xx}, no answer ${st.failed}`;
 }
 
 async function pool(n, width, fn) {
@@ -116,6 +174,13 @@ async function main() {
   console.log(`setup: ${o.islands} islands, ${o.viewers} viewers, ${Math.round(o.busy * 100)}% busy, ${o.seconds} s`);
   const people = await pool(o.islands, 32, (i) => setupOne(o.url, i));
   console.log(`setup done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const docs = o.layouts > 0 ? await layoutDocs() : [];
+  const owners = people.slice(0, o.layouts).map((p, i) => ({ ...p, rev: 0, doc: docs[i % docs.length], seq: 0 }));
+  const setupSaves = saveStats();
+  if (owners.length) {
+    await pool(owners.length, 8, (i) => saveLayout(o.url, owners[i], owners[i].doc, setupSaves));
+    console.log(saveLine(`layouts at setup (${owners.length})`, setupSaves));
+  }
   const nBusy = Math.round(o.islands * o.busy);
   const listEvery = o['list-share'] > 0 ? Math.round(1 / o['list-share']) : Infinity;
   const islands = people.map((p, i) => ({ token: p.token, ip: p.ip, busy: i < nBusy }));
@@ -144,6 +209,17 @@ async function main() {
 
   const samples = [];
   const start = Date.now();
+  // the Done saves of the run: one every 60 / M s, the owners in turn
+  const runSaves = saveStats();
+  let saveTimer = null;
+  if (owners.length && o['saves-per-min'] > 0) {
+    let next = 0;
+    saveTimer = setInterval(() => {
+      const p = owners[next++ % owners.length];
+      p.seq++;
+      saveLayout(o.url, p, { ...p.doc, nextId: (p.doc.nextId || 0) + p.seq }, runSaves);
+    }, 60_000 / o['saves-per-min']);
+  }
   await new Promise((resolve) => {
     const tick = setInterval(async () => {
       const s = Math.round((Date.now() - start) / 1000);
@@ -161,6 +237,7 @@ async function main() {
       if (Date.now() - start >= o.seconds * 1000) { clearInterval(tick); resolve(); }
     }, 10_000);
   });
+  clearInterval(saveTimer);
   workers.forEach((wk) => wk.postMessage('stop'));
   const res = await Promise.all(results);
   await Promise.all(workers.map((wk) => wk.terminate()));
@@ -182,6 +259,7 @@ async function main() {
     `${sum('limited')} answered 429, ${sum('failed')} failed`);
   console.log(`streams: ${sum('open')} open at start, ${refusedAtOpen} refused (429), ${cuts} cut during the run, ` +
     `${silent} silent at the end, ${sum('restarting')} restarting events`);
+  if (owners.length) console.log(saveLine(`layout saves during the run (${o['saves-per-min']}/min)`, runSaves));
   console.log(`hub: event-loop p99 worst ${lagMax} ms, RSS worst ${(rssMax / 1048576).toFixed(0)} MB; ` +
     `load tool event-loop p99 worst ${toolLag.toFixed(1)} ms`);
   const checks = [
@@ -190,6 +268,11 @@ async function main() {
     ['no stream cut or silent', cuts === LIMITS.cuts && silent === 0 && refusedAtOpen === 0],
     ['hub RSS < 400 MB', Number.isFinite(rssMax) && rssMax < LIMITS.rssBytes, !Number.isFinite(rssMax)],
   ];
+  if (owners.length) {
+    checks.push(['every setup layout saved', setupSaves.ok === owners.length]);
+    checks.push(['no layout save answered 5xx or not at all',
+      setupSaves.fail5xx + setupSaves.failed + runSaves.fail5xx + runSaves.failed === 0]);
+  }
   for (const [name, ok, noData] of checks) console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${noData ? ' (no data)' : ''}`);
   process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;
 }

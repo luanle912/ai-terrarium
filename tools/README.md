@@ -1238,6 +1238,21 @@ Run on the work machine (Apple Silicon, 10 cores, 24 GB; Node 24.22.1), hub and 
 All four thresholds PASS. (Recorded before the tool gained its silent-stream check and per-person IP on packets;
 neither changes what the hub does with this load: ingest is keyed by device, not IP.)
 
+**Layouts on the hub (GĐ6b).** `--layouts N` gives the first N islands a real-size layout of their own at setup (a
+Done, `PUT /api/v1/me/layout` as the owner with CSRF and Origin; the documents take turns: the heavy layout at every
+limit, `tools/fixtures/heavy-layout.js`, and `town('m')`, `town('l')`, `tools/fixtures/town-layout.js`).
+`--saves-per-min M` (needs `--layouts`) sends M Done saves a minute during the run, the N islands in turn, each its
+document with one small change (`nextId` moved on) over the island's current revision, so each save takes the whole
+path (limits, size, migrate, clean, the rules in the checker worker, the write, the island frame). The tool prints the
+setup's and the run's save latencies (p50/p99/max) with their 200/409/429/other 4xx/5xx counts, and adds two checks:
+every setup layout saved, and no save answered 5xx (a 503 for a full check queue counts) or not at all. The hub's
+event-loop p99 < 100 ms still decides the run with the saves going on. The gate run:
+
+```bash
+HUB_METRICS_TOKEN=$TOKEN node tools/hub-load.mjs --url http://127.0.0.1:$PORT --islands 1000 --viewers 2500 \
+  --busy 0.3 --seconds 120 --layouts 200 --saves-per-min 20
+```
+
 ## Hub backup (GĐ6a Task 20)
 
 `node tools/hub-backup.mjs --db <hub.sqlite> --out <dir> [--mark <file>]` copies the hub database with
