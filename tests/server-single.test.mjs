@@ -90,6 +90,37 @@ test('a second server waits, holds no hook socket, and takes over within 10 s of
   }
 })
 
+test('a server waiting for the port stays idle: no layout read, no scan interval, until it holds the port', { timeout: 60000 }, async () => {
+  const home = shortTmp('tsw-')
+  const dir = path.join(home, '.claude-terrarium')
+  fs.mkdirSync(path.join(home, '.claude', 'projects'), { recursive: true })
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  // a broken local layout, saved long ago: the server that loads it sets it aside (lib/layout-store.js)
+  const file = path.join(dir, 'island-layout.json')
+  fs.writeFileSync(file, '{ broken', { mode: 0o600 })
+  const old = new Date(Date.now() - 60000); fs.utimesSync(file, old, old)
+  const port = await freePort()
+  const holder = net.createServer().listen(port, '127.0.0.1')
+  await new Promise((r) => holder.once('listening', r))
+  const b = server(home, port)
+  try {
+    await b.wait(BUSY, 15000)
+    await new Promise((r) => setTimeout(r, 2500))
+    assert.doesNotMatch(b.out(), UP)
+    assert.ok(fs.existsSync(file), 'the waiting server did not read the layout')
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /\.bad-/.test(n)), [])
+  } finally {
+    b.child.kill('SIGKILL'); await b.exited
+    await new Promise((r) => holder.close(r))
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+  // and the order in serve(): the 1 s scan interval sits inside listenWithRetry(...).then
+  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8')
+  const body = src.slice(src.indexOf('async function serve('), src.indexOf('module.exports = { cli'))
+  assert.ok(body.indexOf('scan();') > body.indexOf('listenWithRetry('), 'scan starts once the port is held')
+  assert.ok(body.indexOf('loadLayout();') > body.indexOf('listenWithRetry('), 'the layout loads once the port is held')
+})
+
 test('no pid file is written anywhere', () => {
   // the code that runs the server and the job: nothing writes a pid file (process.pid only names temp files)
   for (const f of ['server.js', 'lib/launchd.js', 'lib/mode.js', 'lib/hooks/ipc.js', 'lib/hooks/table.js', 'hooks/register.ts',

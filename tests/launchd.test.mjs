@@ -92,7 +92,7 @@ test('install boots out an old job before bootstrapping, and tolerates "not load
   await assert.rejects(L.install({ home, node: NODE, script: '/x/app/server.js', run: bad.run, uid: UID }), /bootout.*Operation not permitted/)
   assert.deepEqual(bad.subs(), ['bootout'])
   const bs = fakeRun({ bootout: NOT_LOADED_3, bootstrap: { code: 5, stderr: 'Bootstrap failed: 5: Input/output error' } })
-  await assert.rejects(L.install({ home, node: NODE, script: '/x/app/server.js', run: bs.run, uid: UID }), /bootstrap.*Input\/output error/)
+  await assert.rejects(L.install({ home, node: NODE, script: '/x/app/server.js', run: bs.run, uid: UID, sleep: async () => {} }), /bootstrap.*Input\/output error/)
   // node and script must be absolute (launchd has no PATH or working directory to resolve them)
   await assert.rejects(L.install({ home, node: 'node', script: '/x/server.js', run: fakeRun().run, uid: UID }), /absolute/)
   await assert.rejects(L.install({ home, node: NODE, script: 'server.js', run: fakeRun().run, uid: UID }), /absolute/)
@@ -117,7 +117,7 @@ test('remove deletes the plist and boots the job out', async () => {
 
 test('state: no plist, loaded, or not loaded (launchctl print)', async () => {
   const home = tmpHome()
-  const f = fakeRun()
+  const f = fakeRun({ print: NOT_LOADED_113 })
   assert.equal(await L.state({ home, run: f.run, uid: UID }), 'no_plist')
   await L.install({ home, node: NODE, script: '/x/app/server.js', run: f.run, uid: UID })
   const on = fakeRun({ print: { code: 0, stdout: 'gui/501/click.openlabs.terrarium = {…}' } })
@@ -154,14 +154,17 @@ test('launchctl is only ever reached through run()', async () => {
 test('keepLoaded: the job this server may be running in is never booted out', async () => {
   const home = tmpHome()
   // install: a loaded job keeps running (same paths), only the plist is (re)written
+  // (launchd sets XPC_SERVICE_NAME to the job's label: this process is the job)
   const on = fakeRun({ print: { code: 0 } })
-  await L.install({ home, node: NODE, script: '/x/app/server.js', run: on.run, uid: UID, keepLoaded: true })
-  assert.deepEqual(on.subs(), ['print'])
+  await L.install({ home, node: NODE, script: '/x/app/server.js', run: on.run, uid: UID, keepLoaded: true, env: { XPC_SERVICE_NAME: L.LABEL } })
+  assert.deepEqual(on.subs(), [])
   assert.ok(fs.existsSync(plistFile(home)))
-  // install: nothing loaded, so it is bootstrapped as usual
-  const off = fakeRun({ print: NOT_LOADED_113, bootout: NOT_LOADED_113 })
-  await L.install({ home, node: NODE, script: '/x/app/server.js', run: off.run, uid: UID, keepLoaded: true })
-  assert.deepEqual(off.subs(), ['print', 'bootout', 'bootstrap'])
+  // install from a process that is not the job: a loaded job (maybe stale: node moved) is replaced as usual
+  for (const env of [{}, { XPC_SERVICE_NAME: '0' }, { XPC_SERVICE_NAME: 'application.com.apple.Terminal.1' }]) {
+    const off = fakeRun({ print: { code: 0 } })
+    await L.install({ home, node: NODE, script: '/x/app/server.js', run: off.run, uid: UID, keepLoaded: true, env })
+    assert.deepEqual(off.subs(), ['bootout', 'bootstrap'])
+  }
   // remove: the plist only
   const rm = fakeRun()
   await L.remove({ home, run: rm.run, uid: UID, keepLoaded: true })
@@ -174,10 +177,47 @@ test('the server wires launchd: the CLI boots the job out, the web Join and Leav
   const web = webModeDeps().launchd
   const home = tmpHome()
   const on = fakeRun({ print: { code: 0 } })
-  await web.install({ home, node: NODE, script: '/x/app/server.js', run: on.run, uid: UID })
-  assert.deepEqual(on.subs(), ['print'], 'web Join: the loaded job (maybe this very process) is kept')
+  await web.install({ home, node: NODE, script: '/x/app/server.js', run: on.run, uid: UID, env: { XPC_SERVICE_NAME: L.LABEL } })
+  assert.deepEqual(on.subs(), [], 'web Join inside the job: the job (this very process) is kept')
+  const other = fakeRun({ print: { code: 0 } })
+  await web.install({ home, node: NODE, script: '/x/app/server.js', run: other.run, uid: UID, env: {} })
+  assert.deepEqual(other.subs(), ['bootout', 'bootstrap'], 'web Join from another server: the job is replaced')
   const rm = fakeRun()
   await web.remove({ home, run: rm.run, uid: UID })
   assert.deepEqual(rm.calls, [], 'web Leave: no bootout; the request is answered by a process that keeps running')
   assert.equal(fs.existsSync(plistFile(home)), false, 'web Leave: the plist is gone, so the job ends at logout')
+})
+
+test('bootstrap busy right after bootout (5, 37) is tried twice more; a final failure deletes the plist', async () => {
+  // busy once, then fine
+  for (const code of [5, 37]) {
+    const home = tmpHome()
+    let n = 0
+    const slept = []
+    const f = fakeRun({ bootout: NOT_LOADED_3, bootstrap: () => (++n === 1 ? { code, stderr: `Bootstrap failed: ${code}` } : { code: 0 }) })
+    await L.install({ home, node: NODE, script: '/x/app/server.js', run: f.run, uid: UID, sleep: async (ms) => { slept.push(ms) } })
+    assert.deepEqual(f.subs(), ['bootout', 'bootstrap', 'bootstrap'])
+    assert.deepEqual(slept, [500])
+    assert.ok(fs.existsSync(plistFile(home)))
+  }
+  // busy every time: three tries, then the plist goes and the error says so
+  const home = tmpHome()
+  const slept = []
+  const f = fakeRun({ bootstrap: { code: 37, stderr: 'Bootstrap failed: 37: Operation already in progress' } })
+  await assert.rejects(L.install({ home, node: NODE, script: '/x/app/server.js', run: f.run, uid: UID, sleep: async (ms) => { slept.push(ms) } }),
+    /bootstrap failed: .*Operation already in progress; the background job was not installed/)
+  assert.deepEqual(f.subs(), ['bootout', 'bootstrap', 'bootstrap', 'bootstrap'])
+  assert.deepEqual(slept, [500, 500])
+  assert.equal(fs.existsSync(plistFile(home)), false)
+  // another failure is not retried
+  const g = fakeRun({ bootstrap: { code: 1, stderr: 'nope' } })
+  await assert.rejects(L.install({ home, node: NODE, script: '/x/app/server.js', run: g.run, uid: UID, sleep: async () => { throw new Error('no wait') } }), /nope/)
+  assert.deepEqual(g.subs(), ['bootout', 'bootstrap'])
+  assert.equal(fs.existsSync(plistFile(home)), false)
+})
+
+test('state is loaded when launchctl knows the job even with the plist gone (after a web Leave)', async () => {
+  const home = tmpHome()
+  assert.equal(await L.state({ home, run: fakeRun({ print: { code: 0 } }).run, uid: UID }), 'loaded')
+  assert.equal(await L.state({ home, run: fakeRun({ print: NOT_LOADED_113 }).run, uid: UID }), 'no_plist')
 })

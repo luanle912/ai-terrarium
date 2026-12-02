@@ -279,10 +279,11 @@ function makeWebConnect(getDeps) {
 // lib/mode.js deps of this process (the real HOME, config dir and this package as the app to install). The CLI's
 // connect / disconnect / uninstall run the LaunchAgent (lib/launchd.js) in full: bootout, then bootstrap.
 const modeDeps = () => ({ log: () => {}, launchd: require('./lib/launchd.js') });
-// The page's Join and Leave run inside this server, which may itself be the LaunchAgent's job: they never boot a
-// loaded job out (it would kill this process before it answers). Join bootstraps the job only when none is loaded (the
-// new process then waits for the port: listenWithRetry); Leave only deletes the plist, so this process carries on in
-// local mode and the job leaves launchd at logout.
+// The page's Join and Leave run inside this server, which may itself be the LaunchAgent's job: they never boot that
+// job out (it would kill this process before it answers). Join inside the job (XPC_SERVICE_NAME is its label) only
+// rewrites the plist; from any other server it replaces the job (the new process then waits for the port:
+// listenWithRetry); Leave only deletes the plist, so this process carries on in local mode and the job leaves launchd
+// at logout.
 function webModeDeps() {
   const L = require('./lib/launchd.js');
   return { ...modeDeps(), launchd: { ...L, install: o => L.install({ ...o, keepLoaded: true }), remove: o => L.remove({ ...o, keepLoaded: true }) } };
@@ -474,8 +475,9 @@ async function cli(argv) {
   return null;
 }
 
+// A server still waiting for the port (another one holds it: listenWithRetry) stays idle (NFR-P5): the 1 s scan, the
+// layout and the mode watch start only once this process holds the port.
 async function serve(cfgLib, pub) {
-  setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
   let publisher = null;
   const publisherState = () => (publisher ? publisher.state() : { state: 'off' });
   const joinFlow = makeJoinFlow({
@@ -483,18 +485,20 @@ async function serve(cfgLib, pub) {
     leave: log => cfgLib.runCommand(['leave'], { ...webModeDeps(), log }),
     hub: process.env.TERRARIUM_HUB || DEFAULT_HUB,
   });
-  // hub mode: the local layout is neither read nor written; local mode reads it before the first page can ask for it
-  // (a broken file is set aside then: lib/layout-store.js), and again when the machine comes back to local mode.
+  // hub mode: the local layout is neither read nor written; local mode starts reading it as soon as the port is held
+  // (a page asking for it meanwhile awaits the same load: layoutStore is one shared promise; a broken file is set aside
+  // then: lib/layout-store.js), and again when the machine comes back to local mode.
   const mode = createModeWatch({ dir: cfgLib.configDir() });
   const loadLayout = () => layoutStore().catch(e => console.log('layout: ' + e.message));
-  if (mode().mode === 'local') await loadLayout();
-  let lastMode = mode().mode;
-  setInterval(() => { const now = mode().mode; if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); } }, 2000).unref();
   const buf = require('./lib/logbuf.js').createLogBuffer();   // one ring buffer for the whole process, served at /api/log
   // SEC-12: the install secret (made here on first start) and the web sessions; every request needs one of them
   const auth = require('./lib/local-auth.js').createLocalAuth({ dir: cfgLib.configDir() });
   listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth, mode })), PORT, '127.0.0.1')
     .then(() => {
+      if (mode().mode === 'local') loadLayout();
+      let lastMode = mode().mode;
+      setInterval(() => { const now = mode().mode; if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); } }, 2000).unref();
+      setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
       publisher = pub.startPublisher({ getSnapshot: hubSnapshot, dir: cfgLib.configDir(), log: buf.log });

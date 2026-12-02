@@ -21,6 +21,10 @@ final class ServerSupervisor {
     private var failures = 0
     private var nextStartAt = Date.distantPast
     private var probing = false
+    /// Số lượt dò liền nhau không ai trả lời trong khi có plist LaunchAgent.
+    private var launchAgentMisses = 0
+    /// 6 lượt × 10 s = 1 phút launchd vẫn chưa đưa server lên: báo `.failing` (app vẫn không tự bật server).
+    private let launchAgentMaxMisses = 6
 
     private let checkInterval: TimeInterval = 10
     private let logFile = FileManager.default.homeDirectoryForCurrentUser
@@ -74,9 +78,14 @@ final class ServerSupervisor {
         probe { [weak self] up in
             guard let self else { return }
             self.probing = false
-            if up { self.state = .external; return }
-            // launchd bật (và bật lại) server; app chỉ đợi lượt dò sau.
-            if self.launchAgentInstalled { self.state = .starting; return }
+            if up { self.launchAgentMisses = 0; self.state = .external; return }
+            // launchd bật (và bật lại) server; app chỉ đợi lượt dò sau. Quá lâu không ai trả lời thì báo lỗi.
+            if self.launchAgentInstalled {
+                self.launchAgentMisses += 1
+                self.state = self.launchAgentMisses >= self.launchAgentMaxMisses ? .failing : .starting
+                return
+            }
+            self.launchAgentMisses = 0
             self.launch()
         }
     }
