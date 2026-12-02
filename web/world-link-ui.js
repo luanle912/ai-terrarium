@@ -180,6 +180,8 @@ Object.assign(ClaudeOffice.prototype, {
     clearTimeout(w.watchTimer);
     this.legendListen(false);
     this.hubPin(false);
+    // (the islands' layouts and their retries go with the world: a new one fetches its own)
+    if (this.worldLayouts) this.worldLayouts.clear();
   },
   // One step of the link to the hub (WorldLogic.linkStep), then what it asks for: close the stream that failed, one
   // planned connect (w.linkTimer), ask /api/config why (probe), reload, or wipe a scene kept too long. A probe saying

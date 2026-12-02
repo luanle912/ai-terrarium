@@ -280,7 +280,8 @@ function start(host, opts = {}) {
   Object.assign(host.layoutSync, {
     custom: !!t,
     url: t ? t.url : '/api/layout',
-    headers: t ? t.headers : LOCAL_HEADERS,
+    // (a transport without headers sends none of its own: every request still asks headers())
+    headers: t ? (typeof t.headers === 'function' ? t.headers : () => ({})) : LOCAL_HEADERS,
     touch: !!(t && t.touch),
     readOnly: !!(t && t.readOnly),
     island: !!(t && t.island),

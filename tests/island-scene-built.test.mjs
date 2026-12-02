@@ -208,3 +208,17 @@ test('I-2: a click on a person of a large island of its own hits that person', (
   }
   w.view = undefined
 })
+
+test('T6: a world being replaced (stopWorld) clears its islands’ layouts and their retries', () => {
+  let cleared = 0
+  const keep = host.worldLayouts
+  host.worldLayouts = { ...keep, clear: () => cleared++ }
+  try {
+    loadWeb('world-link-ui')
+    host.stopWorld({ es: null })
+    assert.equal(cleared, 1)
+  } finally {
+    host.worldLayouts = keep
+    host.hubPin(true)
+  }
+})

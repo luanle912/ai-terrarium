@@ -203,3 +203,15 @@ test('a readOnly transport sends no write and canBuild is false', async () => {
   assert.equal(canBuild(host.layoutSync), false)
   assert.equal(canBuild(rig().layoutSync), true)
 })
+
+// T8 (the final review): a transport that gives no headers function sends none of its own, and never throws
+test('a custom transport without headers sends no header of its own', async () => {
+  const host = rig({ transport: { url: HUB } })
+  await LayoutSync.pullFull(host)
+  await LayoutSync.saveDraft(host, null, 2, {})
+  assert.deepEqual(host.asked, [
+    req(HUB, { headers: {}, cache: 'no-store' }),
+    req(HUB + '/draft', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: '{"baseRev":2,"layout":null,"take":false,"tab":"tab-1"}', cache: 'no-store' }),
+  ])
+})
