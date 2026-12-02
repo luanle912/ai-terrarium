@@ -210,7 +210,7 @@ test('doctor never writes to the socket', async () => {
 
 test('bad syntax exits 2', async () => {
   const w = world()
-  for (const argv of [['hooks'], ['hooks', 'nope'], ['hooks', 'install', '--vendor'], ['hooks', 'install', '--vendor', 'gemini'],
+  for (const argv of [['hooks'], ['hooks', 'nope'], ['hooks', 'install', '--vendor'], ['hooks', 'install', '--vendor', 'nope'],
     ['hooks', 'install', '--force'], ['hooks', 'status', '--yes'], ['hooks', 'uninstall', '--yes'], ['doctor', 'x']]) {
     const r = await run(w, argv)
     assert.equal(r.code, 2, argv.join(' ') + ' -> ' + r.out)

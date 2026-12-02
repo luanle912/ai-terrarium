@@ -31,6 +31,7 @@ strings, real paths and ids replaced by fake values of the same type (key names 
 |---|---|---|---|
 | Claude Code | 2.1.333 | 2026-12-02 | captured from a real session with `tools/hook-capture.mjs` |
 | Codex | 0.139.0 | 2026-12-02 | built from docs 2026-12-02, not captured. Re-capture with `tools/hook-capture.mjs` once Codex is signed in |
+| Gemini CLI | 0.40.1 | 2026-12-02 | built from geminicli.com docs 2026-12-02, not captured (see below) |
 
 ### Real key names
 
@@ -87,3 +88,28 @@ the `chat.message` and `tool.execute.*` hooks. Re-capture once OpenCode is insta
 - Not used: the `permission.ask` hook, because its `output.status` could change behaviour; we never write to `output`.
 - Tool names: the types do not list built-in tool names. `translate.js` assumes `bash, edit, write, multiedit, patch,
   apply_patch, read, grep, glob, list, webfetch, websearch, codesearch, task` from OpenCode's own tool list; unverified.
+
+## Gemini CLI and Antigravity
+
+Gemini CLI 0.40.1 cannot run on the capture machine: `gemini -p` fails with `IneligibleTierError` ("no longer
+supported for Gemini Code Assist for individuals ... migrate to Antigravity"). Gemini's docs say the CLI was replaced
+by Antigravity CLI for unpaid and Google One users on 2026-06-18 (Google's blog says Pro and Ultra subscribers too;
+enterprise and Code Assist Standard keep Gemini CLI). Antigravity CLI is not installed here; Google's blog says it
+keeps "Hooks" but without 1:1 parity and gives no config path. **Ruling: only the Gemini CLI hook format is supported**
+(`VENDORS.gemini`, `~/.gemini/settings.json`). **Antigravity CLI hooks are unverified**; we never read Antigravity's
+files.
+
+Fixtures in `gemini/` are **built from https://geminicli.com/docs/hooks/ and /docs/hooks/reference/, not captured**.
+Common keys: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `timestamp` (ISO 8601). Per event:
+`BeforeTool` `tool_name`, `tool_input`; `AfterTool` adds `tool_response {llmContent, returnDisplay}`; `BeforeAgent`
+`prompt`; `AfterAgent` `prompt`, `prompt_response`, `stop_hook_active`; `SessionStart` `source`; `SessionEnd`
+`reason`; `Notification` `notification_type` (`"ToolPermission"`), `message`, `details`.
+
+- Config: `{"hooks": {"BeforeTool": [{"matcher": "*", "hooks": [{"name": "terrarium", "type": "command",
+  "command": "...", "timeout": 5000}]}]}}`. `timeout` is in milliseconds, there is no `async` field, and a lifecycle
+  matcher is an exact string (`"*"` or `""` match all). Project-level hooks are fingerprinted, so a changed command
+  needs trusting again; we only write the user file.
+- On exit 0, Gemini parses stdout as JSON, so the hook prints exactly `{}`.
+- Tool names (`run_shell_command`, `write_file`, `replace`, `read_file`, `read_many_files`, `search_file_content`,
+  `glob`, `web_fetch`, `google_web_search`) come from the docs and are unverified. Re-capture once a working Gemini CLI
+  is available.

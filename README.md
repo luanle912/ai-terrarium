@@ -291,7 +291,7 @@ After a `git pull`, restart `node server.js` so it serves the new page.
 ## 🤝 Agents from other tools
 
 Claude Code sessions show up on their own (the server reads their transcripts). The terrarium hook is the way in for
-other tools; for now it knows **Claude Code and Codex**. Install it into their settings:
+other tools; for now it knows **Claude Code, Codex, OpenCode and Gemini CLI**. Install it into their settings:
 
 ```bash
 node server.js hooks install      # shows what it will change, then asks; --yes to skip the question, --vendor codex for one tool
@@ -299,6 +299,9 @@ node server.js hooks status       # what is installed where
 node server.js hooks uninstall    # takes our entries out again (a file we created is deleted)
 node server.js doctor             # checks the hook setup and the local server
 ```
+
+Gemini CLI support follows its hook format as documented (not yet tried against a live Gemini). Google replaced Gemini CLI with
+Antigravity CLI for many users in 2026; **Antigravity CLI hooks are unverified and not supported**.
 
 Each edited file keeps a backup next to it. Until this checkout ships the hook program itself, `hooks install` says so
 and writes nothing.

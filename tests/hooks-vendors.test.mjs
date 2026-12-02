@@ -12,7 +12,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'thv-'))
 const clone = (o) => JSON.parse(JSON.stringify(o))
 const cmd = (vendor, node = '/abs/node') =>
   hookCommand({ node, hook: '/home/u/.claude-terrarium/bin/terrarium-hook.js', vendor })
-const TOOL_EVENTS = { claude: ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'], codex: ['PreToolUse', 'PostToolUse'] }
+const TOOL_EVENTS = { claude: ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'], codex: ['PreToolUse', 'PostToolUse'], gemini: [] }
 const ours = (obj, ev) => (obj.hooks[ev] || []).flatMap((g) => g.hooks).filter((h) => isOurs(h.command))
 const userHooks = () => ({
   hooks: {
@@ -23,7 +23,7 @@ const userHooks = () => ({
 })
 
 test('the vendors describe their config files, events and sync-only events', () => {
-  assert.deepEqual(Object.keys(VENDORS), ['claude', 'codex', 'opencode'])
+  assert.deepEqual(Object.keys(VENDORS), ['claude', 'codex', 'gemini', 'opencode'])
   const { claude, codex } = VENDORS
   assert.equal(claude.id, 'claude')
   assert.equal(codex.id, 'codex')
@@ -60,8 +60,10 @@ for (const v of Object.values(VENDORS).filter((x) => x.kind !== 'file')) {
     for (const [ev, list] of Object.entries(before.hooks)) {
       assert.deepEqual(after.hooks[ev].slice(0, list.length), list, ev + ' keeps the user groups first, as they were')
     }
-    assert.deepEqual(v.add({}, cmd(v.id)).hooks.PreToolUse,
-      [{ matcher: '*', hooks: [{ type: 'command', command: cmd(v.id), async: true }] }])
+    if (v.id !== 'gemini') {
+      assert.deepEqual(v.add({}, cmd(v.id)).hooks.PreToolUse,
+        [{ matcher: '*', hooks: [{ type: 'command', command: cmd(v.id), async: true }] }])
+    }
   })
 
   test(`${v.id}: add twice leaves exactly one of our entries per event`, () => {
@@ -71,6 +73,7 @@ for (const v of Object.values(VENDORS).filter((x) => x.kind !== 'file')) {
   })
 
   test(`${v.id}: add after the node path changed replaces our entry instead of adding a second`, () => {
+    if (v.id === 'gemini') return // these two use Stop; tests/hooks-gemini.test.mjs covers the same for Gemini
     const old = v.add(userHooks(), cmd(v.id, '/old/node'))
     old.hooks.Stop.push({ hooks: [{ type: 'command', command: 'added later by the user' }] })
     const now = v.add(clone(old), cmd(v.id, '/new/node'))
@@ -85,6 +88,7 @@ for (const v of Object.values(VENDORS).filter((x) => x.kind !== 'file')) {
   })
 
   test(`${v.id}: remove deletes only entries where isOurs(command), and drops arrays and keys it emptied`, () => {
+    if (v.id === 'gemini') return // these two use Stop; tests/hooks-gemini.test.mjs covers the same for Gemini
     const mixed = v.add(userHooks(), cmd(v.id))
     // a user hook sharing a group with ours keeps its group
     mixed.hooks.Stop[1].hooks.unshift({ type: 'command', command: 'mine too' })
@@ -108,7 +112,8 @@ for (const v of Object.values(VENDORS).filter((x) => x.kind !== 'file')) {
       assert.equal(h.command, cmd(v.id))
       if (v.syncOnly.includes(ev)) assert.equal('async' in h, false, ev)
       else assert.equal(h.async, true, ev)
-      if (TOOL_EVENTS[v.id].includes(ev)) assert.equal(group.matcher, '*', ev)
+      if (v.id === 'gemini') assert.equal(group.matcher, '*', ev)
+      else if (TOOL_EVENTS[v.id].includes(ev)) assert.equal(group.matcher, '*', ev)
       else assert.equal('matcher' in group, false, ev)
     }
     assert.equal('async' in obj.hooks.SessionEnd[0].hooks[0], false)
