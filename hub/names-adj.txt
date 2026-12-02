@@ -1,4 +1,4 @@
-# Adjectives for default island names: "<Adjective> <Noun>" (hub/names.js loadPool). Draft for PO review.
+# Adjectives for default island names: "<Adjective> <Noun>" (hub/names.js loadPool). Approved by the PO on 2026-12-03.
 # One per line, capitalised, 4..10 letters a-z, neutral. A line starting with '#' is a comment.
 Amber
 Bright

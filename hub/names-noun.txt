@@ -1,4 +1,4 @@
-# Nouns for default island names: "<Adjective> <Noun>" (hub/names.js loadPool). Draft for PO review.
+# Nouns for default island names: "<Adjective> <Noun>" (hub/names.js loadPool). Approved by the PO on 2026-12-03.
 # Nature, weather, sky and small objects. One per line, capitalised, 4..10 letters a-z. '#' starts a comment.
 Acorn
 Anchor

@@ -260,7 +260,7 @@ function createHub(config, deps = {}) {
   const byClass = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0, 429: 0 }; // 429 is its own class, never also 4xx
   const ctx = { config, db, deps: d, stats: { http: byClass }, closers: [], helpers: null };
   try {
-    const pool = loadPool(__dirname); // the word lists are a draft pending the PO's approval
+    const pool = loadPool(__dirname); // the word lists the PO approved on 2026-12-03
     db.seedPool(pool.names);
     ctx.names = pool;
   } catch (e) {

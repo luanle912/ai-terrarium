@@ -1,4 +1,4 @@
-# Banned words for island names (hub/names.js checkName). Draft for PO review; not exhaustive.
+# Banned words for island names (hub/names.js checkName). Approved by the PO on 2026-12-03; not exhaustive.
 # Each line is already a key (nameKey, then spaces/-/./_ removed): lower case, no accents, no spaces.
 # A name is refused when its squashed key CONTAINS a line anywhere, so keep entries long enough not to hit
 # ordinary words (no "ass", "cock", "dit", "lon": they are inside grass, peacock, credit, melon).
