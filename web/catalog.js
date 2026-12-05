@@ -143,9 +143,14 @@ const cellsOf = d => {
   return out;
 };
 
-// Normalize a rotation argument: integer 0..3, or legacy boolean flip (true -> r=3 for rot=4, else r=1).
+const LEGACY_F = Object.freeze({ f: 1 });
+// Normalize a rotation argument: integer 0..3, or legacy boolean flip (true -> for rot=4 the turn a legacy f: 1
+// reads as, Rot.of: 3, or 1 for a face0 'nw' or 'se'; else r=1).
 const rotArg = (d, rotOrFlip) => {
-  if (rotOrFlip === true) return d?.rot === 4 || (d?.rot === undefined && d?.flip === 'mirror') ? 3 : 1;
+  if (rotOrFlip === true)
+    return d?.rot === 4 || (d?.rot === undefined && d?.flip === 'mirror')
+      ? Rot.of(LEGACY_F, { rot: 4, face0: d?.face0 })
+      : 1;
   return Number.isInteger(rotOrFlip) ? ((rotOrFlip % 4) + 4) % 4 : 0;
 };
 

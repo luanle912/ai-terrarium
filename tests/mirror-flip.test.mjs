@@ -118,9 +118,10 @@ const TURN = {
 const FACE = { sw: [0, 1], se: [1, 0], nw: [-1, 0], ne: [0, -1] }
 // whether a piece whose front is face0 at r 0 faces the viewer (SW or SE) at r
 const toViewer = (r, face0) => TURN.vec(r, FACE[face0]).reduce((a, b) => a + b) > 0
-// spec §2: a legacy f 1 is read as a turn: rot 2 -> 1; rot 4 -> 3 (SW -> SE, the old mirror's facing); a piece whose
-// front is SE at r 0 (the fishing chair, the kennel) -> 1, SE -> SW (Q16: a flipped fishing chair faces +y)
-const LEGACY = def => (def.rot === 2 ? 1 : def.face0 === 'se' ? 1 : 3)
+// spec §2: a legacy f 1 is read as a turn: rot 2 -> 1; rot 4 -> the turn facing the old mirror's facing (x and y
+// swapped: controller ruling C4): face0 SW -> 3 (SE), NW -> 1 (NE: the armchair, the cafe table), SE -> 1 (SW: the
+// fishing chair, the kennel; Q16: a flipped fishing chair faces +y), NE -> 3 (NW)
+const LEGACY = def => (def.rot === 2 ? 1 : { sw: 3, nw: 1, se: 1, ne: 3 }[def.face0 || 'sw'])
 // an item's turn as the layout writes it (nothing at 0), or 'f': a legacy f 1
 const turn = v => (v === 'f' ? { f: 1 } : v ? { r: v } : {})
 const near = v => Math.round(v * 1e6) / 1e6

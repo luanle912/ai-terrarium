@@ -1,9 +1,13 @@
 // Where a point or cell of a 2x2 desk is across all 4 rotations (r = 0..3, face0 = 'sw').
 // Pure: numbers only, zero allocation on scalar accessors (deskX, deskY, deskCellX, deskCellY).
+import { Rot } from './rot.js';
+// (a legacy flip read as Rot.of reads a desk's f: 1, spec §2: its turn facing the old mirror's, 3)
+const DESK = Object.freeze({ rot: 4, face0: 'sw' }),
+  LEGACY_F = Object.freeze({ f: 1 });
 export const deskRot = d => {
   if (!d) return 0;
   if (Number.isInteger(d.r)) return ((d.r % 4) + 4) % 4;
-  return d.f ? 3 : 0;
+  return d.f ? Rot.of(LEGACY_F, DESK) : 0;
 };
 export const deskX = (d, a, b) => {
   const r = deskRot(d);

@@ -52,6 +52,23 @@ test('Rot.of prefers valid it.r and falls back to legacy it.f === 1', () => {
   assert.equal(Rot.of(null, D4), 0)
 })
 
+// Controller ruling C4 (spec §2 "matching old mirror facing"): a legacy f: 1 of a rot 4 piece is the turn whose
+// facing is the mirror of its face0, the old mirror swapping x and y (sw <-> se, nw <-> ne).
+test('Rot.of: a legacy f: 1 of a rot 4 piece faces the mirror of its face0, one test per face0', () => {
+  const MIRROR = { sw: 'se', se: 'sw', nw: 'ne', ne: 'nw' }
+  for (const [face0, want] of [['sw', 3], ['nw', 1], ['se', 1], ['ne', 3]]) {
+    const def = { ...D4, face0 }, r = Rot.of({ f: 1 }, def)
+    assert.equal(r, want, face0)
+    assert.equal(Rot.facing(r, face0), MIRROR[face0], face0 + ': faces its mirror')
+    // (an r written wins; rot 2 and rot 1 as before, whatever their face0)
+    assert.equal(Rot.of({ r: 2, f: 1 }, def), 2, face0)
+    assert.equal(Rot.of({ f: 1 }, { ...D2, face0 }), 1, face0)
+    assert.equal(Rot.of({ f: 1 }, { ...D1, face0 }), 0, face0)
+  }
+  // a rot 4 piece with no face0 reads as 'sw'
+  assert.equal(Rot.of({ f: 1 }, { ...D4, face0: null }), 3)
+})
+
 test('Rot.next steps CW (+1) and CCW (-1) modulo def.rot', () => {
   assert.equal(Rot.next(0, D4, 1), 1)
   assert.equal(Rot.next(1, D4, 1), 2)

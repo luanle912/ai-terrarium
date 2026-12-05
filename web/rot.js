@@ -33,14 +33,22 @@ function clamp(r, def) {
   return m === 2 ? k & 1 : k;
 }
 
+// The old mirror flip swapped x and y: the facing it gave a piece whose front was face0 (sw <-> se, nw <-> ne).
+const MIRROR = Object.freeze({ sw: 'se', se: 'sw', nw: 'ne', ne: 'nw' });
+
 // Effective rotation 0..3 of a layout item `it` (with its catalogue `def`):
-// prefers a valid integer `it.r`; falls back to legacy `it.f === 1` (`rot=4 -> 3`, `rot=2 -> 1`, `rot=1 -> 0`).
+// prefers a valid integer `it.r`; falls back to legacy `it.f === 1` (spec §2, ruling C4): rot=4 -> the turn whose
+// facing is the old mirror's, MIRROR[face0] (sw -> 3, nw -> 1, se -> 1, ne -> 3; no face0 reads as sw), rot=2 -> 1,
+// rot=1 -> 0.
 function of(it, def) {
   if (!it) return 0;
   if (Number.isInteger(it.r) && it.r >= 0 && it.r <= 3) return clamp(it.r, def);
   if (it.f === 1) {
     const m = modes(def);
-    if (m === 4) return def?.face0 === 'se' ? 1 : 3;
+    if (m === 4) {
+      const f0 = MIRROR[def?.face0] ? def.face0 : 'sw';
+      return (DIRS.indexOf(MIRROR[f0]) - DIRS.indexOf(f0) + 4) % 4;
+    }
     if (m === 2) return 1;
   }
   return 0;
