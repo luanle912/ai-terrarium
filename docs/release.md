@@ -29,7 +29,7 @@ Các bước thiết lập một lần trên npmjs.com (do chủ sở hữu scop
 4. **Duyệt phát hành bằng 2FA:**
    Mỗi bản phát hành cần người bảo trì duyệt (qua bước 2FA nếu npm yêu cầu hoặc qua Required reviewers của GitHub Environment có bật 2FA cho tài khoản GitHub). Không để một lần đẩy tag vô tình đi thẳng ra bản chính thức mà chưa có đồng ý của PO.
 
-> Khi phát hành một gói công khai (`--access public`) từ kho GitHub công khai bằng OIDC trusted publishing với Node `>= 22.14.0` và npm `>= 11.5.1`, lệnh `npm publish --access public` tự động tạo và đính kèm chứng thực nguồn gốc (**SLSA provenance attestations**) mà không cần cấu hình khoá ký riêng.
+> Khi phát hành một gói công khai (`--access public`) từ kho GitHub công khai bằng OIDC trusted publishing với Node `>= 22.14.0` và npm `>= 11.5.1`, lệnh `npm publish --access public` tự động tạo và đính kèm chứng thực nguồn gốc (**SLSA provenance attestations**) mà không cần cấu hình khoá ký riêng. Lưu ý: `package.json#repository.url` phải khớp chính xác (phân biệt chữ hoa/thường) với URL kho GitHub (hiện là `git+https://github.com/luanle912/ai-terrarium.git`), nếu thiếu hoặc lệch npm sẽ từ chối xác minh provenance với lỗi HTTP 422.
 
 ## 3. Danh sách kiểm trước và khi phát hành
 

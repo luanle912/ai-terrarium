@@ -38,11 +38,15 @@ test('package.json has no dependencies and no install-time scripts', () => {
     assert.ok(!PKG[k] || Object.keys(PKG[k]).length === 0, k);
 });
 
-test('package.json fields: scoped name, MIT, node >= 18, one bin', () => {
+test('package.json fields: scoped name, MIT, node >= 18, one bin, repository for provenance', () => {
   assert.match(PKG.name, /^@[a-z0-9-]+\/[a-z0-9-]+$/);
   assert.equal(PKG.license, 'MIT');
   assert.equal(PKG.engines.node, '>=18');
   assert.deepEqual(PKG.bin, { terrarium: 'bin/terrarium.js' });
+  assert.deepEqual(PKG.repository, {
+    type: 'git',
+    url: 'git+https://github.com/luanle912/ai-terrarium.git',
+  });
   assert.ok(fs.existsSync(path.join(ROOT, 'bin/terrarium.js')));
   assert.ok(PKG.files.includes('wallpaper/Resources'), 'wallpaper/build.sh copies Resources/Info.plist');
 });
