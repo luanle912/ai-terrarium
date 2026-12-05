@@ -44,6 +44,8 @@ export const item = o => ({
   height: 0,
   surface: null,
   flip: 'none',
+  rot: 1,
+  face0: null,
   colors: [],
   limit: 'total',
   spots: [],

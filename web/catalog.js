@@ -60,6 +60,8 @@ const GROUNDS = Object.freeze(['floor', 'grass', 'both', 'water', 'shore']);
 const LAYERS = Object.freeze(['stand', 'low', 'flat', 'top', 'mount', 'ceiling', 'block', 'scenery']);
 const GROUPS = Object.freeze(['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal']);
 const FLIPS = Object.freeze(['kit', 'mirror', 'none']);
+const ROTS = Object.freeze([1, 2, 4]);
+const FACES = Object.freeze(['sw', 'nw', 'ne', 'se']);
 const FLOOR_STYLES = Object.freeze(['wood-light', 'wood-dark', 'tile', 'carpet-grey', 'carpet-blue', 'concrete']);
 const WALL_STYLES = Object.freeze(['white', 'brick', 'wood', 'glass']);
 const WALL_KINDS = Object.freeze(['wall', 'low', 'planter']);
@@ -109,6 +111,14 @@ function shownIn(d, on) {
 }
 // The seasons some definition's `when` names: those the shown season is carried into a build for.
 const seasonsAsked = () => new Set(defs.flatMap(d => (d.when || []).filter(k => SEASONS.includes(k))));
+function rotOf(d) {
+  const def = typeof d === 'string' ? byId.get(d) : d;
+  if (!def) return 1;
+  if (def.layer === 'mount' && !def.onCells) return 1;
+  if (def.rot === 1 || def.rot === 2 || def.rot === 4) return def.rot;
+  return def.flip === 'none' ? 1 : 2;
+}
+const canRotate = d => rotOf(d) > 1;
 function maxOf(d, size = 'm') {
   const def = typeof d === 'string' ? byId.get(d) : d;
   if (!def || !Number.isInteger(def.max)) return Infinity;
@@ -263,6 +273,9 @@ function defProblems(d) {
   if (!Object.hasOwn(LIMITS, d.limit)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
   if (d.seats?.length && d.limit !== 'desk') out.push(`${at}: seats belong to limit desk only`);
   if (!FLIPS.includes(d.flip)) out.push(`${at}: flip ${d.flip} is not kit, mirror or none`);
+  if (d.rot !== undefined && !ROTS.includes(d.rot)) out.push(`${at}: rot ${d.rot} is not 1, 2 or 4`);
+  if (d.face0 !== undefined && d.face0 !== null && !FACES.includes(d.face0))
+    out.push(`${at}: face0 ${d.face0} is not sw, nw, ne, se or null`);
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
@@ -316,6 +329,10 @@ export const Catalog = {
   seasonsAsked,
   SEASONS,
   maxOf,
+  rotOf,
+  canRotate,
+  ROTS,
+  FACES,
   registerCover,
   COVER,
   LIMITS,

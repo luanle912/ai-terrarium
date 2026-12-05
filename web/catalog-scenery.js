@@ -15,6 +15,8 @@ export const SCENERY_DEFS = [
   // the lake: 's' are the two cells of the inner bank where people bathe (ISLAND.pond.spots)
   scenery({
     id: 'scenery.lake.l',
+    rot: 1,
+    face0: null,
     max: 3,
     maxBy: { xs: 1, s: 2, l: 4 },
     movable: true,
@@ -45,6 +47,8 @@ export const SCENERY_DEFS = [
   // cells at its north tip
   scenery({
     id: 'scenery.lake.s',
+    rot: 1,
+    face0: null,
     max: 3,
     maxBy: { xs: 1, s: 2, l: 4 },
     movable: true,
@@ -60,6 +64,8 @@ export const SCENERY_DEFS = [
   // the mountain: its two peaks and the pool under its falls (the pool's four cells are part of the mask)
   scenery({
     id: 'scenery.mountain.l',
+    rot: 1,
+    face0: null,
     max: 2,
     maxBy: { xs: 1, s: 1, l: 2 },
     movable: true,
@@ -87,6 +93,8 @@ export const SCENERY_DEFS = [
   // the small mountain (Q9): one peak 64 px tall, the rock behind it out to its 7 x 7 box; no falls, no pool
   scenery({
     id: 'scenery.mountain.s',
+    rot: 1,
+    face0: null,
     max: 2,
     maxBy: { xs: 1, s: 1, l: 2 },
     movable: true,
@@ -100,6 +108,8 @@ export const SCENERY_DEFS = [
   // (falls.shore, lake.spill: web/layout-rules-scenery.js)
   scenery({
     id: 'scenery.falls',
+    rot: 2,
+    face0: null,
     flip: 'mirror',
     max: 2,
     maxBy: { xs: 1, s: 1, l: 2 },

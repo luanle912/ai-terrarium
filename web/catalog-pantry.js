@@ -30,6 +30,8 @@ export const PANTRY_DEFS = [
   // ---- the kitchen wall: with the blocker at x 26, the counter's seven blocked cells along row 0 ----
   // The counter's base pieces are blocks: their parts give the drawing order their real extent (spec 4.2).
   def('fridge', {
+    rot: 4,
+    face0: 'sw',
     max: 3,
     layer: 'block',
     parts: [[0, 0, 0.82, 0.76]],
@@ -40,6 +42,8 @@ export const PANTRY_DEFS = [
   // its top at z 14 (the rz of the counter pieces in PantryItems.LAYOUT): two slots, where today's espresso machine
   // and grinder stand on the first cabinet (from its art's origin)
   def('cabinet', {
+    rot: 4,
+    face0: 'sw',
     max: 8,
     size: [2, 1],
     mask: ['##'],
@@ -55,6 +59,8 @@ export const PANTRY_DEFS = [
     },
   }),
   def('drinkfridge', {
+    rot: 4,
+    face0: 'sw',
     max: 3,
     layer: 'block',
     parts: [[0, 0, 1, 0.8]],
@@ -64,6 +70,8 @@ export const PANTRY_DEFS = [
   }),
   // on the counter top (z 14): they take no floor of their own
   def('espresso', {
+    rot: 4,
+    face0: 'sw',
     max: 3,
     layer: 'top',
     ...free,
@@ -72,6 +80,8 @@ export const PANTRY_DEFS = [
     props: ['espresso'],
   }),
   def('grinder', {
+    rot: 4,
+    face0: 'sw',
     max: 3,
     layer: 'top',
     ...free,
@@ -80,6 +90,8 @@ export const PANTRY_DEFS = [
     props: ['grinder'],
   }),
   def('sink', {
+    rot: 4,
+    face0: 'sw',
     max: 2,
     size: [2, 1],
     mask: ['##'],
@@ -91,6 +103,8 @@ export const PANTRY_DEFS = [
   }),
   // two hosts: it straddles the second cabinet and the drinks cooler
   def('microwave', {
+    rot: 4,
+    face0: 'sw',
     max: 3,
     layer: 'top',
     ...free,
@@ -99,6 +113,8 @@ export const PANTRY_DEFS = [
     props: ['microwave'],
   }),
   def('wallcab', {
+    rot: 2,
+    face0: null,
     max: 4,
     size: [2, 1],
     mask: ['##'],
@@ -109,6 +125,8 @@ export const PANTRY_DEFS = [
     onCells: true,
   }),
   def('neon', {
+    rot: 2,
+    face0: null,
     max: 2,
     size: [3, 1],
     mask: ['###'],
@@ -124,6 +142,8 @@ export const PANTRY_DEFS = [
   // its top: the white slab 13..15 px up over 3.5 x 0.95 tiles (pantry-kitchen.js I.island); nothing stands on it
   // today, so two slots a third of the way in from each end
   def('island', {
+    rot: 4,
+    face0: 'sw',
     max: 2,
     size: [4, 2],
     mask: ['####', '####'],
@@ -147,15 +167,26 @@ export const PANTRY_DEFS = [
     })),
     props: ['island'],
   }),
-  def('stool', { max: 16, ...free, height: 10 }),
+  def('stool', { rot: 1, face0: null, flip: 'none', max: 16, ...free, height: 10 }),
   // the pendant lamp: after dark its shade (z 32) casts a cone of light about 32 px wide down to the counter
-  def('pendant', { max: 8, layer: 'ceiling', ...free, height: 40, light: { z: 32, r: 16 } }),
+  def('pendant', {
+    rot: 1,
+    face0: null,
+    flip: 'none',
+    max: 8,
+    layer: 'ceiling',
+    ...free,
+    height: 40,
+    light: { z: 32, r: 16 },
+  }),
 
   // ---- the lounge: the sofa's back row blocks today, nothing else here does ----
   // the sofa's velvet (pantry-lounge.js I.sofa), today's first
   // The lounge's spots (GĐ5 Task 6: today's hand-placed numbers, once LayoutDefault.FREE_SPOTS, now the sofa's):
   // standing about on the rug, stretching beside the sofa, by the game corner's pot plant. Late (catalog-item.js).
   def('sofa', {
+    rot: 4,
+    face0: 'sw',
     max: 6,
     size: [3, 1],
     mask: ['###'],
@@ -168,17 +199,35 @@ export const PANTRY_DEFS = [
       { act: 'phone', tile: [0, 8], pt: [1.4, 7.65], front: true, late: LOUNGE },
     ],
   }),
-  def('coffeetable', { max: 4, size: [2, 1], mask: ['##'], ...free, height: 8 }),
-  def('armchair', { max: 6, ...free, height: 16 }),
+  def('coffeetable', { rot: 2, face0: null, max: 4, size: [2, 1], mask: ['##'], ...free, height: 8 }),
+  def('armchair', { rot: 4, face0: 'nw', max: 6, ...free, height: 16 }),
   // the floor lamp: after dark its shade (z 34) glows and a 48 px pool of light lies round its foot
-  def('floorlamp', { max: 4, ...free, height: 34, light: { z: 34, r: 24 } }),
-  def('rug', { max: 2, size: [5, 4], mask: ['#####', '#####', '#####', '#####'], layer: 'flat', ...free }),
+  def('floorlamp', {
+    rot: 1,
+    face0: null,
+    flip: 'none',
+    max: 4,
+    ...free,
+    height: 34,
+    light: { z: 34, r: 24 },
+  }),
+  def('rug', {
+    rot: 2,
+    face0: null,
+    max: 2,
+    size: [5, 4],
+    mask: ['#####', '#####', '#####', '#####'],
+    layer: 'flat',
+    ...free,
+  }),
 
   // ---- the booth and the game corner ----
-  def('booth', { max: 6, size: [1, 4], mask: ['#', '#', '#', '#'], ...free, height: 18 }),
+  def('booth', { rot: 4, face0: 'se', max: 6, size: [1, 4], mask: ['#', '#', '#', '#'], ...free, height: 18 }),
   // their lights are numbered per piece in LAYOUT order (cafe0.., arcade0..: BuildSpots.props), so a spot's prop
   // takes the piece's number. A cafe table's guest sits at its far end, inside the footprint.
   def('cafetable', {
+    rot: 4,
+    face0: 'nw',
     max: 8,
     size: [2, 1],
     mask: ['##'],
@@ -190,6 +239,8 @@ export const PANTRY_DEFS = [
   // the player in front of the cabinet, tuned by hand per piece today (+.3 and +.2 past each cabinet: pts, by the
   // piece's number in document order); late, the game corner's before the lounge's (GĐ5 Task 6)
   def('arcade', {
+    rot: 4,
+    face0: 'sw',
     max: 4,
     ...free,
     height: 34,
@@ -211,6 +262,8 @@ export const PANTRY_DEFS = [
   }),
   // one player at each end, on the row in front of the table
   def('foosball', {
+    rot: 4,
+    face0: 'sw',
     max: 2,
     size: [2, 1],
     mask: ['##'],
@@ -224,8 +277,17 @@ export const PANTRY_DEFS = [
   }),
 
   // ---- plants ----
-  def('planter', { max: 8, size: [1, 3], mask: ['#', '#', '#'], ...free, height: 28, limit: 'plant' }),
-  def('potplant', { max: 12, ...free, height: 20, limit: 'plant' }),
+  def('planter', {
+    rot: 2,
+    face0: null,
+    max: 8,
+    size: [1, 3],
+    mask: ['#', '#', '#'],
+    ...free,
+    height: 28,
+    limit: 'plant',
+  }),
+  def('potplant', { rot: 1, face0: null, flip: 'none', max: 12, ...free, height: 20, limit: 'plant' }),
 
   // ---- the furniture kit's pantry pieces the live game never draws (assets-cat-office.js), and the new tables ----
   // (movable since GĐ2 Task 6: drawn by their painters, web/office-draw-paint.js; move-kinds.mjs kind kit)
@@ -234,6 +296,8 @@ export const PANTRY_DEFS = [
     // (13.5 px, decor-furniture.js F.coffee) is free past the machine, two slots there
     {
       id: 'coffee-bar',
+      rot: 4,
+      face0: 'sw',
       max: 2,
       size: [2, 1],
       mask: ['##'],
@@ -247,10 +311,10 @@ export const PANTRY_DEFS = [
       },
       asset: 'office.coffee',
     },
-    { id: 'fridge', max: 3, height: 42, asset: 'office.fridge' },
-    { id: 'cooler', max: 3, height: 36, asset: 'office.cooler' },
+    { id: 'fridge', rot: 4, face0: 'sw', max: 3, height: 42, asset: 'office.fridge' },
+    { id: 'cooler', rot: 4, face0: 'sw', max: 3, height: 36, asset: 'office.cooler' },
     // (its front says SNACK: never a mirror image, Q15)
-    { id: 'vending', max: 2, height: 46, flip: 'none', asset: 'office.vending' },
+    { id: 'vending', rot: 4, face0: 'sw', max: 2, height: 46, flip: 'none', asset: 'office.vending' },
     // the island bar the inventory offers (GĐ5 FW5 B16): the kitchen island's art (I.island, 3.5 x 0.95 tiles) on one
     // row of four cells, a quarter cell in from each end (its painter, pantry-items.js), its seats on the row in
     // front. The old one's art lay on the back row of its 4 x 2, half a cell up-left of the middle; it stays for the
@@ -258,6 +322,8 @@ export const PANTRY_DEFS = [
     // kit's pieces are (the scene's pantry loop draws PantryItems' own pieces only).
     {
       id: 'island-bar',
+      rot: 4,
+      face0: 'sw',
       max: 2,
       size: [4, 1],
       mask: ['####'],
@@ -285,6 +351,9 @@ export const PANTRY_DEFS = [
     // the round pantry table and its four stools: two things stand on its top, round its middle
     {
       id: 'table.pantry',
+      rot: 1,
+      face0: null,
+      flip: 'none',
       max: 4,
       size: [2, 2],
       mask: ['##', '##'],
@@ -298,9 +367,11 @@ export const PANTRY_DEFS = [
       },
       asset: 'office.table',
     },
-    // a dining table for four: 2 x 1 tiles, a chair at each end of both long sides, two places to eat at in front
+    // a dining table for four: 2 x 1 tiles, a chair at each end of both long sides, four places to eat at (both sides)
     {
       id: 'table.dining',
+      rot: 2,
+      face0: null,
       max: 4,
       size: [2, 1],
       mask: ['##'],
@@ -315,6 +386,8 @@ export const PANTRY_DEFS = [
       spots: [
         { act: 'meal', tile: [0, 1], pt: [0.5, 1.15], front: false },
         { act: 'meal', tile: [1, 1], pt: [1.5, 1.15], front: false },
+        { act: 'meal', tile: [0, -1], pt: [0.5, -0.15], front: true },
+        { act: 'meal', tile: [1, -1], pt: [1.5, -0.15], front: true },
       ],
       asset: 'pantry.dining-table',
     },
