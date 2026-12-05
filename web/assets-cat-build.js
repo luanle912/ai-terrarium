@@ -70,6 +70,11 @@ const TEAMS = DEPT_PAL.slice(0, 4).map((c, i) => ({
   label: () => tr('assets.team', { n: i + 1 }),
   swatch: c,
 }));
+// the picked team's colour (the first team's when none is picked)
+const teamColour = pick => {
+  const i = TEAMS.findIndex(v => v.id === pick.colour);
+  return DEPT_PAL[i < 0 ? 0 : i];
+};
 
 // ---- drawing ----
 // The options handed to the art, filled in place before each draw.
@@ -239,13 +244,9 @@ const BUILD = [
     source: [{ file: FURN, fn: 'zoneSign' }],
     axes: [axis('colour', () => tr('assets.axis.colour'), TEAMS)],
     uses: ['light'],
-    draw(ctx, view) {
-      const i = Math.max(
-        0,
-        TEAMS.findIndex(v => v.id === view.pick.colour),
-      );
-      zoneSign(AssetsStage.stage(ctx, view).kit, view.env.df, 'ZONE', DEPT_PAL[i]);
-    },
+    draw: (ctx, view) => zoneSign(AssetsStage.stage(ctx, view).kit, view.env.df, 'ZONE', teamColour(view.pick)),
+    // turned (web/assets-ui-paint.js), its painter takes the word and the colour from its inst
+    inst: pick => ({ text: 'ZONE', color: teamColour(pick) }),
   }),
   base('pantry.dining-table', () => tr('assets.item.pantry.dining-table'), {
     def: 'table.dining',

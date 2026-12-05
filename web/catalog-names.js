@@ -1,8 +1,8 @@
 // The names the catalogue's definitions show in the UI (the /assets page now, the inventory later): what an item is
-// called, what its ground, flip rule, limit group and agent acts are called. One literal tr() key each, so the
+// called, what its ground, limit group and agent acts are called. One literal tr() key each, so the
 // translation tables stay checked against the code. Pure: no canvas, no React.
 //   name(id)       the item's name ('catalog.<id>', its definition's `name`); the key itself when unknown
-//   ground(g) / flip(f) / limit(k) / act(a)    the name of a Catalog.GROUNDS / FLIPS / LIMITS key or a spot's act
+//   ground(g) / limit(k) / act(a)    the name of a Catalog.GROUNDS / LIMITS key or a spot's act
 import { tr } from './i18n.js';
 
 const NAME = {
@@ -92,11 +92,6 @@ const GROUND = {
   water: () => tr('catalog.ground.water'),
   shore: () => tr('catalog.ground.shore'),
 };
-const FLIP = {
-  kit: () => tr('catalog.flip.kit'),
-  mirror: () => tr('catalog.flip.mirror'),
-  none: () => tr('catalog.flip.none'),
-};
 const LIMIT = {
   total: () => tr('catalog.limit.total'),
   desk: () => tr('catalog.limit.desk'),
@@ -135,12 +130,10 @@ const of = (table, key) => (table[key] ? table[key]() : key);
 export const CatalogNames = {
   NAME,
   GROUND,
-  FLIP,
   LIMIT,
   ACT,
   name: id => of(NAME, id),
   ground: g => of(GROUND, g),
-  flip: f => of(FLIP, f),
   limit: k => of(LIMIT, k),
   act: a => of(ACT, a),
 };

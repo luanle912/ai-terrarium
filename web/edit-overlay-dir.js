@@ -10,6 +10,7 @@
 //                     ghost's on the cell under the pointer (a counter-top piece's on its host's top)
 //   EditOverlayDir.feet(def, r) -> [[dx, dy, ch]]  def's footprint cells turned r (Catalog.footprint), kept per
 //                     definition and r: the overlay's ghost and hidden cells
+//   EditOverlayDir.OUT, HEAD, WING   the arrow's measures in cells (the /assets diagram draws the same arrow)
 // Cost: a few path calls per arrow; nothing allocated per draw (module scratch, Rot's frozen vectors).
 import { Catalog } from './catalog.js';
 import { Rot } from './rot.js';
@@ -138,4 +139,4 @@ function feet(def, r) {
   return a[k] || (a[k] = Catalog.footprint(def, k).cells);
 }
 
-export const EditOverlayDir = { kind, draw, feet };
+export const EditOverlayDir = { kind, draw, feet, OUT, HEAD, WING };

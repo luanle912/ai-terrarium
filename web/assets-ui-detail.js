@@ -1,13 +1,16 @@
-// The detail drawer of the /assets page (a bottom sheet on phones): one item large, with its own zoom; its axes and
-// the scene controls it reacts to as rows of buttons; the grid of all its variants (a click shows that one); and what
-// is known about it: when and where it shows up, its size, the colours it is drawn in and the code that draws it.
+// The detail drawer of the /assets page (a bottom sheet on phones): one item large, with its own zoom and, for an item
+// with a catalogue definition, the angle it is shown at (0°/90°/180°/270° as it turns: the preview and the placement
+// diagram turn together; this view's own choice, 0° on opening); its axes and the scene controls it reacts to as rows
+// of buttons; the grid of all its variants (a click shows that one); and what is known about it: when and where it
+// shows up, its size, the colours it is drawn in and the code that draws it.
 import { tr } from './i18n.js';
+import { Catalog } from './catalog.js';
 import { SeasonTree } from './season-tree.js';
 import { AssetsLogic } from './assets-logic.js';
 import { AssetsRegistry } from './assets-registry.js';
 import { AssetsStage } from './assets-stage.js';
 import { AssetsPaint } from './assets-ui-paint.js';
-import { Placement } from './assets-ui-place.js';
+import { Placement, Turn } from './assets-ui-place.js';
 import {
   Choice,
   CONTROL_LABEL,
@@ -90,9 +93,13 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
     pick = useMemo(() => L.fixPick(e, s.pick), [e, pickKey]),
     [zoomMode, setZoomMode] = useState('fit'),
     [copied, setCopied] = useState(false),
+    [turn, setTurn] = useState(0),
     ref = useRef(null);
   const env = AssetsStage.envOf(L.sceneOf(e, controls));
-  const info = useMemo(() => AssetsPaint.inspect(e, { env, pick }), [e, env, pick]);
+  // the angle shown: the one picked, while the item turns to it (back to 0° for the next item)
+  const def = e.def ? Catalog.get(e.def) : null,
+    r = L.turns(def).includes(turn) ? turn : 0;
+  const info = useMemo(() => AssetsPaint.inspect(e, { env, pick, r }), [e, env, pick, r]);
   const cells = useMemo(() => L.combos(e, controls), [e, controls]);
   const varying = useMemo(() => {
     const keys = new Set();
@@ -110,6 +117,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
   };
   useEffect(() => {
     setZoomMode('fit');
+    setTurn(0);
     if (ref.current) ref.current.focus({ preventScroll: true });
   }, [e.id]);
   // a zoom larger than the stage opens on the middle of the item
@@ -121,7 +129,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
         el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
         el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
       });
-  }, [zoomMode, e.id]);
+  }, [zoomMode, e.id, r]);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
@@ -209,6 +217,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
           inset: 14,
           fps: 30,
           className: 'as-big',
+          turn: r,
         }),
       ),
       h(
@@ -222,6 +231,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
         }),
       ),
     ),
+    def && h(Row, { label: tr('assets.detail.turn') }, h(Turn, { def, value: r, onChange: setTurn })),
     e.axes.length > 0 && h('div', { className: 'as-sec' }, tr('assets.detail.variant')),
     e.axes.map(a =>
       h(
@@ -280,7 +290,7 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
           );
         }),
       ),
-    h(Placement, { e }),
+    h(Placement, { e, r }),
     h('div', { className: 'as-sec' }, tr('assets.detail.info')),
     h(
       'dl',

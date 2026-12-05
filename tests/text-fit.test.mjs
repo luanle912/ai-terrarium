@@ -84,9 +84,9 @@ test('every placeable item has a name in all seven languages that fits a 72 px i
   assert.deepEqual(bad, [])
 })
 
-test('the catalogue names cover every ground, flip rule, limit group and spot act', () => {
+test('the catalogue names cover every ground, limit group and spot act', () => {
   const acts = new Set(Catalog.all().flatMap(d => d.spots.map(s => s.act)))
-  for (const [table, keys] of [['ground', Catalog.GROUNDS], ['flip', Catalog.FLIPS], ['limit', Object.keys(Catalog.LIMITS)], ['act', [...acts]]])
+  for (const [table, keys] of [['ground', Catalog.GROUNDS], ['limit', Object.keys(Catalog.LIMITS)], ['act', [...acts]]])
     for (const k of keys) assert.ok(CatalogNames[table.toUpperCase()][k], `${table} ${k} has a name`)
   for (const d of Catalog.all().filter(Catalog.placeable)) assert.ok(CatalogNames.NAME[d.id], d.id + ' has a name')
 })

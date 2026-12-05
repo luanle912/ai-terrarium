@@ -215,10 +215,11 @@ test('the layout modules are pure, and the page only imports them, from main.js'
     for (const n of all) assert.doesNotMatch(readWeb(n), /\bReact\.|^\s*document\./m, `${name} reaches ${n}`)
   }
   const importers = allModuleGraphs().filter(n => importsOf(n).some(m => LAYOUT_MODULES.includes(m)))
-  // (own-boot: a layout file imported on the hub is stripped with LayoutSchema.strip, GĐ6b Task 11)
+  // (own-boot: a layout file imported on the hub is stripped with LayoutSchema.strip, GĐ6b Task 11; assets-ui-paint:
+  // /assets turns a sample item through LayoutOps.turnOf, as the builder writes a turn, 4-dir rotation Task 10)
   assert.deepEqual(importers.filter(n => !LAYOUT_MODULES.includes(n)).sort(),
-    ['edit-inventory', 'edit-overlay', 'edit-overlay-dir', 'edit-panel-frame', 'main', 'office-build', 'office-build-input', 'scene-layout',
-      'edit-shell-ui', 'own-boot'].sort())
+    ['assets-ui-paint', 'edit-inventory', 'edit-overlay', 'edit-overlay-dir', 'edit-panel-frame', 'main', 'office-build',
+      'office-build-input', 'scene-layout', 'edit-shell-ui', 'own-boot'].sort())
   assert.match(readWeb('main'), /^import '\.\/layout-default\.js';$/m, 'a bare import, no binding')
 })
 

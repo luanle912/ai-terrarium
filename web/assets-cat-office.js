@@ -37,6 +37,11 @@ const TEAMS = DEPT_PAL.map((c, i) => ({
   label: () => tr('assets.team', { n: i + 1 }),
   swatch: c,
 }));
+// the picked team's colour (the first team's when none is picked)
+const teamColour = pick => {
+  const i = TEAMS.findIndex(v => v.id === pick.colour);
+  return DEPT_PAL[i < 0 ? 0 : i];
+};
 const kitPiece = (key, file, more) => ({
   id: 'office.' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase()),
   cat: 'office',
@@ -102,10 +107,11 @@ const KIT = [
     catalogueOnly: true,
     axes: [axis('colour', () => tr('assets.axis.colour'), TEAMS)],
     draw(ctx, view, t) {
-      const i = TEAMS.findIndex(v => v.id === view.pick.colour);
-      PART_O.color = DEPT_PAL[i < 0 ? 0 : i];
+      PART_O.color = teamColour(view.pick);
       F.partition(kitOf(ctx, view), t, PART_O);
     },
+    // turned (web/assets-ui-paint.js), its painter takes the team's colour from its inst
+    inst: pick => ({ color: teamColour(pick) }),
   }),
   kitPiece('plants', FURN, {
     def: 'plants',

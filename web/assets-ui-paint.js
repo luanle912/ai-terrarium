@@ -3,8 +3,15 @@
 // shows changes, a moving one at most `fps` times a second (15 in the grid, 30 in the drawer) while motion
 // is on; nothing runs while the tab is hidden. A draw that throws marks its slot broken instead of stopping the
 // loop. The loop itself allocates nothing per frame.
+// A slot may show its entry turned (the drawer's angle selector, r 1..3): then its catalogue definition's own painter
+// draws it, as the office paints a placed piece turned r (web/office-draw-paint.js painted); at r 0 the entry's own
+// draw, as the page always drew it.
 import { AssetsLogic } from './assets-logic.js';
 import { AssetsStage } from './assets-stage.js';
+import { Catalog } from './catalog.js';
+import { ItemPaint } from './item-paint.js';
+import { LayoutOps } from './layout-ops.js';
+import { Rot } from './rot.js';
 
 // The clock a still page shows (motion off): a moment where the screens and lights are on.
 export const STILL_T = 1.25;
@@ -15,20 +22,53 @@ let motion = true,
   observer = null;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+// ---- the entry turned ----
+// What drawing entry e (with `pick`) turned r takes: its definition's painter, the inst it is handed and whether the
+// game draws it mirrored; null at 0, for an entry with no definition or painter, or one that does not turn (rot 1, a
+// hung piece). The inst is made as painted() makes it, of a sample item at (0, 0) whose turn LayoutOps.turnOf writes
+// (r, or f for a 2-way kit piece) and Rot.of reads back; a pantry piece in use is in use (inst.use), and an entry can
+// hand its painter what else its pick sets (e.inst(pick): the partition's and the zone sign's colour). Only the falls
+// is drawn mirrored turned (ItemPaint.mirrored, as in the game): every other piece turns through its painter.
+function turned(e, pick, r) {
+  const def = r && e.def ? Catalog.get(e.def) : null,
+    fn = def && ItemPaint.get(def.id);
+  if (!fn || !Rot.clamp(r, def)) return null;
+  const it = { x: 0, y: 0, ...LayoutOps.turnOf(def, Rot.clamp(r, def)) },
+    inst = { id: def.id, x: 0, y: 0, flip: !!it.f, r: Rot.of(it, def), nudge: [0, 0], use: 0, lit: 0 };
+  if (pick && pick.use === 'use') inst.use = 1;
+  if (e.inst) Object.assign(inst, e.inst(pick || {}));
+  return { fn, inst, mir: ItemPaint.mirrored(def, it) };
+}
+// Draws entry e for view ({ox, oy, env, pick, turn}): turn (from turned) null, its own draw; else the painter with the
+// stage as its kit (AssetsStage.stage: the painters' K) and the view's env as its scene.
+function drawEntry(e, ctx, view, t) {
+  const tu = view.turn;
+  if (!tu) return e.draw(ctx, view, t);
+  const K = AssetsStage.stage(ctx, view, t);
+  if (!tu.mir) return tu.fn(K, tu.inst, t, view.env);
+  ItemPaint.mirrorOn(ctx, K.ox);
+  try {
+    tu.fn(K, tu.inst, t, view.env);
+  } finally {
+    ctx.restore();
+  }
+}
+
 // ---- the frame an entry is drawn in ----
 // Measured, not declared: the box everything the entry draws covers (with the game's own code, on a counting canvas)
 // over a spread of its variants and two moments, so the frame holds every variant without jumping between them.
 // An entry that sweeps its axes (a person: poses as different as lying asleep and standing) is framed per pick, over
 // the scenes it reacts to, so each pose fills its card instead of sitting small in the union of them all. A scene
-// card declares its `frame` ({w, h} from (ox, oy)) instead.
+// card declares its `frame` ({w, h} from (ox, oy)) instead. Turned r (1..3) it is measured turned, a frame per angle
+// (a scene card's too: turned, its painter draws the piece alone, not the scene its frame clips).
 const FRAMES = new Map();
-function frameOf(e, pick) {
+function frameOf(e, pick, r = 0) {
   const own = e.sweep && pick ? AssetsLogic.fixPick(e, pick) : null,
-    key = own ? e.id + '|' + JSON.stringify(own) : e.id;
+    key = (own ? e.id + '|' + JSON.stringify(own) : e.id) + (r ? '|r' + r : '');
   let f = FRAMES.get(key);
   if (f) return f;
   // a scene card declares its frame (what it draws is clipped to it): nothing to measure
-  if (e.frame) {
+  if (e.frame && !r) {
     f = { x0: -PAD, y0: -PAD, w: e.frame.w + 2 * PAD, h: e.frame.h + 2 * PAD };
     FRAMES.set(key, f);
     return f;
@@ -37,13 +77,14 @@ function frameOf(e, pick) {
     cells = own ? AssetsLogic.combos({ ...e, axes: [], sweep: null }, AssetsLogic.DEFAULTS) : all,
     step = Math.max(1, Math.floor(cells.length / 12)),
     rec = AssetsStage.recordingCtx(),
-    view = { ox: 0, oy: 0, env: null, pick: null };
+    view = { ox: 0, oy: 0, env: null, pick: null, turn: null };
   for (let i = 0; i < cells.length; i += step)
     for (const t of [0.4, STILL_T, 2.6]) {
       view.env = AssetsStage.envOf(AssetsLogic.sceneOf(e, cells[i].controls));
       view.pick = own || AssetsLogic.fixPick(e, cells[i].pick);
+      view.turn = r ? turned(e, view.pick, r) : null;
       try {
-        e.draw(rec, view, t);
+        drawEntry(e, rec, view, t);
       } catch (err) {
         // the slot shows the error when it paints
       }
@@ -77,7 +118,7 @@ function pixelPalette(e, view, t, b, n = 8) {
   const g = c.getContext('2d', { willReadFrequently: true });
   if (!g) return [];
   try {
-    e.draw(g, { ...view, ox: view.ox - b.x0, oy: view.oy - b.y0 }, t);
+    drawEntry(e, g, { ...view, ox: view.ox - b.x0, oy: view.oy - b.y0 }, t);
   } catch (err) {
     return [];
   }
@@ -95,12 +136,13 @@ function pixelPalette(e, view, t, b, n = 8) {
     .map(x => x[0]);
 }
 
-// What one variant looks like on the counting canvas: its palette (most-drawn solid colours) and its size in px.
+// What one variant looks like on the counting canvas: its palette (most-drawn solid colours) and its size in px; turned
+// view.r when given.
 function inspect(e, view, t = STILL_T) {
   const rec = AssetsStage.recordingCtx(),
-    v = { ox: 0, oy: 0, env: view.env, pick: view.pick };
+    v = { ox: 0, oy: 0, env: view.env, pick: view.pick, turn: view.r ? turned(e, view.pick, view.r) : null };
   try {
-    e.draw(rec, v, t);
+    drawEntry(e, rec, v, t);
   } catch (err) {
     return { palette: [], size: null };
   }
@@ -125,7 +167,8 @@ function attach(canvas, opts = {}) {
     canvas,
     ctx: canvas.getContext('2d'),
     entry: null,
-    view: { ox: 0, oy: 0, env: null, pick: {} },
+    view: { ox: 0, oy: 0, env: null, pick: {}, turn: null },
+    r: 0,
     frame: null,
     k: 1,
     zoom: 0,
@@ -195,11 +238,11 @@ function size(slot, f, zoom) {
   return true;
 }
 // Shows entry e in the scene of `controls` (only the controls it uses reach it) with `pick`, at `zoom` css px per
-// pixel (a fraction shrinks it); the canvas gets the screen's own resolution so it stays sharp, and below ×1 it is
-// drawn at one device px per pixel or more and shrunk by css (pixelated), its aspect kept.
-function setSlot(slot, e, pick, controls, zoom) {
+// pixel (a fraction shrinks it), turned r (0..3); the canvas gets the screen's own resolution so it stays sharp, and
+// below ×1 it is drawn at one device px per pixel or more and shrunk by css (pixelated), its aspect kept.
+function setSlot(slot, e, pick, controls, zoom, r = 0) {
   const p = AssetsLogic.fixPick(e, pick),
-    f = frameOf(e, p),
+    f = frameOf(e, p, r),
     env = AssetsStage.envOf(AssetsLogic.sceneOf(e, controls));
   // the same variant in the same scene at the same size and resolution: nothing to paint again (a still card stays
   // as it is)
@@ -209,6 +252,7 @@ function setSlot(slot, e, pick, controls, zoom) {
     slot.zoom === zoom &&
     slot.k === kOf(zoom) &&
     slot.frame === f &&
+    slot.r === r &&
     samePick(slot.view.pick, p)
   )
     return false;
@@ -218,6 +262,8 @@ function setSlot(slot, e, pick, controls, zoom) {
   slot.view.oy = -f.y0;
   slot.view.env = env;
   slot.view.pick = p;
+  slot.view.turn = r ? turned(e, p, r) : null;
+  slot.r = r;
   slot.broken = null;
   slot.dirty = true;
   wake();
@@ -232,7 +278,7 @@ function paint(slot, t) {
   ctx.setTransform(slot.k, 0, 0, slot.k, 0, 0);
   ctx.imageSmoothingEnabled = false;
   try {
-    slot.entry.draw(ctx, slot.view, t);
+    drawEntry(slot.entry, ctx, slot.view, t);
   } catch (err) {
     slot.broken = err;
     if (typeof ctx.reset === 'function') ctx.reset();
@@ -290,4 +336,15 @@ if (typeof document !== 'undefined')
     }
   });
 
-export const AssetsPaint = { frameOf, fitZoom, inspect, attach, detach, setSlot, setMotion, STILL_T };
+export const AssetsPaint = {
+  turned,
+  drawEntry,
+  frameOf,
+  fitZoom,
+  inspect,
+  attach,
+  detach,
+  setSlot,
+  setMotion,
+  STILL_T,
+};
