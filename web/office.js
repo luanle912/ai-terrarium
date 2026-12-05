@@ -428,6 +428,7 @@ export class ClaudeOffice extends React.Component {
     cancelAnimationFrame(this.raf);
     this.es && this.es.close();
     clearTimeout(this.own && this.own.timer); // (own mode's planned reconnect: web/own-boot.js)
+    clearTimeout(this.view && this.view.timer); // (view mode's planned reconnect: web/view-boot.js)
     clearInterval(this.previewTimer);
     clearTimeout(this.joinTimer);
     clearTimeout(this.armTimer);

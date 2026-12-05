@@ -475,6 +475,56 @@ async function cli(argv) {
   return null;
 }
 
+// View-only loopback server (GĐ6c Task 5, spec A2.4): opens a second http.Server on 127.0.0.1:<viewPort>
+// while mode === 'hub' with a valid hub URL, viewToken and viewPort, and closes it when switching to local mode
+// or when the view port / hub / viewToken changes.
+function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
+  const { readConfig, validHubUrl } = require('./lib/terrarium-config.js');
+  const { modeOf } = require('./lib/mode.js');
+  const { createViewRelay } = require('./lib/view-relay.js');
+  let activeKey = null, failedKey = null, relay = null, srv = null;
+
+  function stop() {
+    activeKey = null;
+    if (relay) { try { relay.stop(); } catch {} relay = null; }
+    if (srv) {
+      const s = srv; srv = null;
+      try { s.close(); s.closeAllConnections?.(); } catch {}
+    }
+  }
+
+  function sync() {
+    let cfg = null;
+    try { cfg = readConfig(dir); } catch {}
+    const ok = cfg && modeOf(cfg) === 'hub' && validHubUrl(cfg.hub) &&
+      typeof cfg.viewToken === 'string' && cfg.viewToken &&
+      Number.isInteger(cfg.viewPort) && cfg.viewPort >= 1 && cfg.viewPort <= 65535 && cfg.viewPort !== controlPort;
+    if (!ok) { failedKey = null; stop(); return; }
+    const key = `${cfg.viewPort}|${cfg.hub}|${cfg.viewToken}`;
+    if (key === activeKey || key === failedKey) return;
+    stop();
+    failedKey = null;
+    const myRelay = createViewRelay({ config: () => readConfig(dir), log });
+    const mySrv = http.createServer(myRelay.handler);
+    relay = myRelay;
+    srv = mySrv;
+    activeKey = key;
+    const viewPort = cfg.viewPort;
+    mySrv.on('error', err => {
+      if (srv === mySrv) { failedKey = key; stop(); }
+      else { try { myRelay.stop(); } catch {} }
+      log(`terrarium: view-only port could not listen on 127.0.0.1:${viewPort} (${(err && err.code) || 'error'})`);
+    });
+    mySrv.listen(viewPort, '127.0.0.1', () => {
+      if (srv !== mySrv) { try { mySrv.close(); } catch {} return; }
+      myRelay.start();
+      log(`terrarium: view-only port listening on http://127.0.0.1:${viewPort}`);
+    });
+  }
+
+  return { sync, stop };
+}
+
 // A server still waiting for the port (another one holds it: listenWithRetry) stays idle (NFR-P5): the 1 s scan, the
 // layout and the mode watch start only once this process holds the port.
 async function serve(cfgLib, pub) {
@@ -495,9 +545,15 @@ async function serve(cfgLib, pub) {
   const auth = require('./lib/local-auth.js').createLocalAuth({ dir: cfgLib.configDir() });
   listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth, mode })), PORT, '127.0.0.1')
     .then(() => {
+      const viewPort = createViewPort({ dir: cfgLib.configDir(), controlPort: PORT, log: buf.log });
+      viewPort.sync();
       if (mode().mode === 'local') loadLayout();
       let lastMode = mode().mode;
-      setInterval(() => { const now = mode().mode; if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); } }, 2000).unref();
+      setInterval(() => {
+        const now = mode().mode;
+        if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); }
+        viewPort.sync();
+      }, 2000).unref();
       setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
@@ -506,7 +562,7 @@ async function serve(cfgLib, pub) {
     });
 }
 
-module.exports = { cli, makeWebConnect, modeDeps, webModeDeps, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, createModeWatch, scan, makeJoinFlow, joinRequestAllowed };
+module.exports = { cli, makeWebConnect, modeDeps, webModeDeps, hookTable: hookTableRaw, readAppended, hostAllowed, createHandler, listenWithRetry, snapshot, hubSnapshot, createModeWatch, createViewPort, scan, makeJoinFlow, joinRequestAllowed };
 module.exports.readBody = readBody; // tests/server-layout-put.test.mjs
 if (require.main === module) {
   cli(process.argv.slice(2)).then(code => { if (typeof code === 'number') process.exit(code); });

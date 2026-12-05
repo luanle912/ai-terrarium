@@ -52,6 +52,9 @@ Object.assign(ClaudeOffice.prototype, {
           } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
             done = true;
             this.startOwn(cfg);
+          } else if (cfg && cfg.mode === 'view') {
+            done = true;
+            this.startView(cfg);
           } else local();
         })
         .catch(() => {
@@ -172,6 +175,7 @@ Object.assign(ClaudeOffice.prototype, {
   // Header: status only. The actions live in the settings panel (worldJoinSection).
   worldChip() {
     if (this.ownMode) return this.ownBack(); // (the owner's page on the hub: its way back to the island)
+    if (this.viewMode) return this.viewChip();
     const c = this.state.worldChip,
       j = this.state.join;
     const dot = col =>
@@ -222,7 +226,7 @@ Object.assign(ClaudeOffice.prototype, {
     return tr('world.join.errFailed', { msg: String(e || '') });
   },
   worldJoinSection() {
-    if (this.ownMode) return null; // (the owner's page on the hub has no local server to join with)
+    if (this.ownMode || this.viewMode) return null; // (hub/view pages have no local server to join with)
     const c = this.state.worldChip,
       j = this.state.join || {};
     if (!c && !this.state.joinable && !this.state.join) return null;

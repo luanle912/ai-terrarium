@@ -185,8 +185,8 @@ mixin(
         : null;
       const srcLabel = isLive
         ? ls === 'ok'
-          ? this.ownMode
-            ? tr('source.live.hub') // (the owner's page on the hub: its people come from the hub, not ~/.claude)
+          ? this.ownMode || this.viewMode
+            ? tr('source.live.hub') // (the owner's page on the hub / view port: people come from the hub)
             : 'LIVE · ~/.claude'
           : ls === 'error'
             ? tr('source.live.lost')
@@ -293,7 +293,8 @@ mixin(
         !wp &&
           isLive &&
           ls === 'error' &&
-          !this.ownMode && // (own mode's stream is the hub's: no local server to start, web/own-boot.js)
+          !this.ownMode &&
+          !this.viewMode && // (hub/view stream: no local server to start)
           this.state.authNeeded &&
           h(
             'div',
@@ -312,6 +313,7 @@ mixin(
           isLive &&
           ls === 'error' &&
           !this.ownMode &&
+          !this.viewMode &&
           !this.state.authNeeded &&
           h(
             'div',

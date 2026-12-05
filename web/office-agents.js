@@ -51,6 +51,7 @@ mixin(
   class {
     startSource() {
       if (this.ownMode && this.isLive) return void this.ownSource(); // (the hub's stream: web/own-boot.js)
+      if (this.viewMode && this.isLive) return void this.viewSource(); // (the view port's stream: web/view-boot.js)
       this.es && this.es.close();
       this.es = null;
       this.agents = [];

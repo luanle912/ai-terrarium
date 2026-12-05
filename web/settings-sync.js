@@ -41,7 +41,7 @@ function touch(s, storage, now) {
 // reach the local server.
 async function share(host, { touch: changed = false, fetch: f, now = Date.now() } = {}) {
   if (!f && typeof fetch === 'function') f = (u, o) => fetch(u, o);
-  if (host.wallpaper || host.world || host.ownMode || typeof f !== 'function') return null;
+  if (host.wallpaper || host.world || host.ownMode || host.viewMode || typeof f !== 'function') return null;
   const s = host.sync,
     st = host.state;
   if (changed) touch(s, host.storage, now);
@@ -83,6 +83,7 @@ const seeds = (host, ps) =>
   !host.wallpaper &&
   !host.world &&
   !host.ownMode &&
+  !host.viewMode &&
   !host.sync.inFlight &&
   ((!ps.season && (host.seasonChoice || 'auto') !== 'auto') ||
     (!ps.event && (host.eventChoice || 'auto') !== 'auto') ||
