@@ -145,6 +145,24 @@ test('vending renders across all 4 directions (r=0..3): front+SNACK on r=0,3, cl
   assert.equal(rectCounts[2], 0, 'vending r=2 culls front SNACK text')
 })
 
+test('vending r=3: the SNACK label is drawn under a clip to the front face (no glyph past its edge)', () => {
+  const log = renderItem({ id: 'v', d: 'vending', x: 8, y: 8, r: 3 })
+  const ci = log.findIndex(e => e.op === 'clip')
+  assert.ok(ci > 0, 'a clip is applied before the label')
+  const pts = []
+  for (let i = ci - 1; i >= 0 && log[i].op !== 'beginPath'; i--) if (log[i].a.length === 2) pts.push(log[i].a)
+  const xs = pts.map(p => p[0]),
+    x0 = Math.min(...xs),
+    x1 = Math.max(...xs)
+  const ri = log.findIndex((e, i) => i > ci && e.op === 'restore')
+  const glyphs = log.slice(ci, ri).filter(e => e.op === 'fillRect')
+  assert.ok(glyphs.length > 15, 'SNACK glyphs are inside the clip scope')
+  // the unclipped label reaches past the face's right edge, so the clip must be what holds it in
+  assert.ok(Math.max(...glyphs.map(e => e.a[0] + e.a[2])) > x1, 'label overflows the face unclipped (clip needed)')
+  assert.equal(pts.length, 4, 'clip is the face quad')
+  assert.ok(x1 > x0)
+})
+
 test('floor.word supports r=0 (ALONG_X) and r=1 (ALONG_Y) with 0 mirror', () => {
   assert.equal(Catalog.get('floor.word').rot, 2)
   const log0 = renderItem({ id: 'fw0', d: 'floor.word', x: 6, y: 6, o: { text: 'LOUNGE', dx: 0, dy: 0 } })

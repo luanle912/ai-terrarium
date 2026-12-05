@@ -316,7 +316,17 @@ F.vending = (K, t, rot = 0) => {
     const [hx, hy] = P(0.12, 0.8, 45);
     text3(wallPen(ctx, hx, hy, 'back'), 'SNACK', 2, 0, '#9e1f24');
   } else if (rot === 3) {
+    // the word is wider than the face: clip it to the front face's outline (r=0 spills onto a same-coloured side)
+    ctx.save();
+    ctx.beginPath();
+    for (const [x, z] of [[0, 0], [0.9, 0], [0.9, 46], [0, 46]]) {
+      const [cx, cy] = P(x, 0.8, z);
+      ctx[x === 0 && z === 0 ? 'moveTo' : 'lineTo'](cx, cy);
+    }
+    ctx.closePath();
+    ctx.clip();
     R.text3('SNACK', 0.12, 0.8, 45, '#9e1f24', 'L');
+    ctx.restore();
   }
   // Closed back panel + cooling vents (visible on r=1 NW and r=2 NE; no-op on r=0,3)
   faceBack(0.08, 0.82, 0, 4, 42, '#8b2025');
