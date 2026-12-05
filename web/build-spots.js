@@ -113,9 +113,9 @@ function blocks(items, island, wall, issues, own = false, floors = []) {
 // A definition's spot (or seat) on its item: tile by the anchor, pt by the art's origin; its prop the piece's own
 // (propName: def, the piece's number n among its definition's); `host` is the definition's own note, left out.
 // A late spot's pts: its pt on the n-th piece (cycling), today's hand tuning (catalog-item.js); late and pts left out.
-// A flipped item's (it.f, its definition flips) tile and pt swap x and y round its anchor and art origin, as its
-// footprint does (Catalog.footprint); one drawn as its mirror image (flip 'mirror', GĐ5 Q15) says mir: true, so who
-// stands or sits there is drawn mirrored too (web/office-draw-walk.js walkActor).
+// A turned item's (Rot.of: its r, or a legacy f: 1 read as its turn) tile and pt turn round its anchor and art origin,
+// as its footprint does (Catalog.footprint). None says mir: no turned piece is drawn as its mirror image (spec §1,
+// §2), so who stands or sits there is drawn as they are; a legacy f: 1 piece's are its r turn's, exactly.
 function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
   const { host, late, pts, ...o } = s;
@@ -148,7 +148,6 @@ function placed(s, it, n, def = null) {
     out.fishDir = [dx, dy];
   }
   if (n >= 0 && s.prop && def) out.prop = propName(def, n, s.prop);
-  if (r && def && def.flip === 'mirror' && def.id !== 'fishing-chair' && it.f && !it.r) out.mir = true;
   return out;
 }
 // Each item's number among the items of its definition, in document order.
@@ -161,11 +160,10 @@ function seats(items) {
   const out = [];
   for (const { it, def } of items)
     def.seats.forEach((s, i) => {
-      const { tile, pt, mir } = placed(s, it, -1, def),
+      const { tile, pt } = placed(s, it, -1, def),
         r = Rot.of(it, def),
         rec = { key: it.id + '#' + i, item: it.id, tile, pt };
       if (r) rec.r = r;
-      if (mir) rec.mir = true;
       out.push(rec);
     });
   return out;

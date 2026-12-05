@@ -315,7 +315,7 @@ test('a turned desk (r 1, 2, 3; a legacy f 1 is r 3): its seat on its turned cel
   assert.equal(a.r, undefined)
   const ctx = document.createElement('canvas').getContext('2d')
   const owner = { seated: true, sleeping: false, status: 'working', tool: ['Edit', ''] }
-  const [X0, Y0] = S.P(d.x, d.y)
+  const [X0, Y0] = S.P(d.x, d.y), seat3 = seat(build(turned(D, 'desk.0', 3)))
   for (const v of [1, 2, 3, 'f']) {
     const r = v === 'f' ? 3 : v, F = turned(D, 'desk.0', v), s = seat(build(F)), at = v === 'f' ? 'f 1' : 'r ' + v
     if (v !== 'f') assert.equal(item(F, 'desk.0').r, v, at)
@@ -324,7 +324,9 @@ test('a turned desk (r 1, 2, 3; a legacy f 1 is r 3): its seat on its turned cel
     assert.deepEqual(s.tile, [d.x + cx, d.y + cy], at)
     assert.deepEqual(s.pt.map(near), [near(d.x + qx), near(d.y + qy)], at)
     assert.equal(s.r, r, at)
-    if (v !== 'f') assert.equal(s.mir, undefined, at + ': no mirror said')
+    // (no mirror said, a legacy f 1 seat no more than an r one: it is the r 3 seat, exactly, spec §2)
+    assert.equal(s.mir, undefined, at + ': no mirror said')
+    if (v === 'f') assert.deepEqual(s, seat3, at + ': the r 3 seat')
     assert.ok(Catalog.footprint(def, r).cells.some(([x, y, ch]) => ch === 's' && x === cx && y === cy), at)
     // the frame's own path (web/office-decor.js deskWorkstation): no mirror; the desk's own calls (F.desk at the desk's
     // origin) last when it faces NW or NE (r 1, 2: its sitter beyond it, facing the viewer), first when it faces SW or
@@ -384,8 +386,9 @@ test('a turned sofa (r 1, 2, 3; a legacy f 1 is r 3): its spots on its turned ce
       assert.deepEqual(o.pt.map(near), [near(s.x + px), near(s.y + py)], at + ' ' + q.key)
       assert.equal(o.front, toViewer(r, def.face0), at + ' ' + q.key)
       if (v === 3) at3.set(q.key, o)
-      if (v !== 'f') assert.equal(o.mir, undefined, at + ' ' + q.key)
-      else assert.deepEqual([o.tile, o.pt, o.front], [at3.get(q.key).tile, at3.get(q.key).pt, at3.get(q.key).front])
+      // (none said mirrored, a legacy f 1 spot no more than an r one: it is the r 3 spot, exactly, spec §2)
+      assert.equal(o.mir, undefined, at + ' ' + q.key)
+      if (v === 'f') assert.deepEqual(o, at3.get(q.key), at + ' ' + q.key + ': the r 3 spot')
     }
     assert.ok(n >= 1, at + ': a spot left')
   }
@@ -575,7 +578,7 @@ test('a turned fishing chair faces the water at each r (a legacy f 1 is r 1: it 
   }
   // the legacy f 1 chair is the r 1 chair: the same bank, the same spot
   assert.deepEqual(spots.get('f'), spots.get(1))
-  // walkActor's own mirror, kept for a spot said mir (build-spots.js: a legacy f 1 piece's, the fishing chair's never):
+  // walkActor's own mirror, kept for a goal said mir (build-spots.js says it of no spot, a legacy f 1 one included):
   // someone idle there, arrived, drawn in the mirror round their own column; walking, not mir, working: as before
   const a = { x: 4.5, y: 7.6, mir: true, actNow: 'phone', moving: false, status: 'idle' }
   LOG.length = 0
