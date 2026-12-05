@@ -120,7 +120,7 @@ mixin(
           z,
           f: () => {
             const [sx, sy] = P(ox, oy),
-              k = PI.kit(ctx, sx, sy - rz);
+              k = PI.kitAt(ctx, sx, sy - rz);
             if (!it.flat && !it.wall && name !== 'pendant' && rz === 0 && name !== 'planter') {
               const sk = r && def ? rotKit(k, def.size[0], def.size[1], def.rot === 2 ? 3 : r) : k;
               sk.shadow(0, 0, it.size[0], it.size[1], 0.22);

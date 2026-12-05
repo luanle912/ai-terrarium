@@ -31,7 +31,8 @@ export const FONT = {
   '5': '111100110001110',
   ':': '000010000010000',
 };
-export function kit(ctx, ox, oy) {
+// (movable: the kit gets at(x, y), which moves its origin in place: kitAt's one kit per canvas)
+export function kit(ctx, ox, oy, movable = false) {
   const P = (x, y, z = 0) => [ox + (x - y) * 16, oy + (x + y) * 8 - z];
   const rd = v => Math.round(v * 2) / 2;
   const poly = (pts, f) => {
@@ -121,7 +122,7 @@ export function kit(ctx, ox, oy) {
     ctx.restore();
   };
   const shadow = (x, y, w, h, a = 0.28) => al(a, () => top(x - 0.04, y - 0.04, w + 0.08, h + 0.08, 0.05, '#000000'));
-  return {
+  const K = {
     ctx,
     P,
     poly,
@@ -144,6 +145,24 @@ export function kit(ctx, ox, oy) {
     backX: false,
     backY: false,
   };
+  if (movable)
+    Object.defineProperty(K, 'at', {
+      value: (x, y) => {
+        ox = x;
+        oy = y;
+        return K;
+      },
+    });
+  return K;
+}
+// One kit per canvas, moved to each origin (as decor-kit.js kit()): a frame's pantry pieces each take it at their
+// own origin just before they draw, so no kit is made a frame and the rot-kit's wrapper of it (rot-kit.js rotKit,
+// cached by its kit) is made once (spec §5: zero per-frame allocations)
+const KITS = new WeakMap();
+export function kitAt(ctx, ox, oy) {
+  let K = KITS.get(ctx);
+  if (K === undefined) KITS.set(ctx, (K = kit(ctx, ox, oy, true)));
+  return K.at(ox, oy);
 }
 
 export const I = {};

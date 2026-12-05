@@ -1,6 +1,6 @@
 import './pantry-lounge.js';
 import './pantry-kitchen.js';
-import { I, kit } from './pantry-kit.js';
+import { I, kit, kitAt } from './pantry-kit.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
@@ -149,7 +149,7 @@ for (const name of ORDER)
       def = Catalog.get('pantry.' + name),
       r = ItemPaint.rotOf(inst, def),
       z = inst.z || 0,
-      k = z ? kit(K.ctx, K.ox, K.oy - z) : K.pantryKit;
+      k = z ? kitAt(K.ctx, K.ox, K.oy - z) : K.pantryKit;
     if (!it.flat && !it.wall && name !== 'pendant' && name !== 'planter' && !z) {
       const sk = r && def ? rotKit(k, def.size[0], def.size[1], def.rot === 2 ? 3 : r) : k;
       sk.shadow(0, 0, it.size[0], it.size[1], 0.22);
@@ -176,7 +176,7 @@ ItemPaint.register('island-bar', (K, inst, t, st) => {
   PAINT_O.c = (inst.c && inst.c[0]) || 0;
   PAINT_O.r = r;
   if (r) {
-    const k = z ? kit(ctx, K.ox, K.oy - z) : K.pantryKit;
+    const k = z ? kitAt(ctx, K.ox, K.oy - z) : K.pantryKit;
     if (!z) rotKit(k, 4, 1, r).shadow(0.25, 0, it.size[0], it.size[1], 0.22);
     PAINT_O.w = 4;
     PAINT_O.h = 1;
@@ -196,4 +196,4 @@ ItemPaint.register('island-bar', (K, inst, t, st) => {
     ctx.translate(-BAR_IN[0], -dy);
   }
 });
-export const PantryItems = { I, kit, PLANT, LAYOUT, ORDER, depths };
+export const PantryItems = { I, kit, kitAt, PLANT, LAYOUT, ORDER, depths };

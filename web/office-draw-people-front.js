@@ -90,11 +90,14 @@ function drawSeatIcon(R, skey, sx, sy, t) {
 
 // Front-facing seated agent pose for desks at r = 1 (facing SE +x) and r = 2 (facing SW +y).
 // Drawn BEFORE the desk and monitor back housing so the desk naturally occludes the waist and typing forearms.
+// (its R is one for every call, on the canvas the call sets: a frame makes no closure for it, spec §5)
+let RC = null;
+const R = (x, y, w, h, col) => {
+  RC.fillStyle = col;
+  RC.fillRect(Math.round(x), Math.round(y), w, h);
+};
 export function drawSeatedFront(ctx, a, t, P, theme, o = null) {
-  const R = (x, y, w, h, col) => {
-    ctx.fillStyle = col;
-    ctx.fillRect(Math.round(x), Math.round(y), w, h);
-  };
+  RC = ctx;
   const pt = P(a.x, a.y, 11.5);
   let sx = Math.round(pt[0]),
     sy = Math.round(pt[1]);

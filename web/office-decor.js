@@ -153,9 +153,14 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
       if (still) return DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, drawPersonFn);
       // (kit() is one kit per canvas, moved to each origin: each part takes it at its own origin just before it
       // draws, never one made earlier, as a later kit() or the sitter's painter moves it)
+      // (the chair kit taken without spreading its point: a desk facing away takes it twice, empty or not, and a
+      // spread makes its own list a call, spec §5)
       const [cx, cy] = chairOrigin(d, push, r),
         DK = () => kit(ctx, ...PF(d.gx, d.gy)),
-        CK = () => kit(ctx, ...PF(cx, cy));
+        CK = () => {
+          const p = PF(cx, cy);
+          return kit(ctx, p[0], p[1]);
+        };
       if (Rot.isBack(r, 'sw')) {
         F.backrest(CK(), t, fab, r);
         F.chairBase(CK(), t, fab, r);
