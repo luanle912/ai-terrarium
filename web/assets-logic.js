@@ -331,8 +331,8 @@ function tableCell(row, look) {
 
 // ---- the angles an item turns through (docs/specs/2026-12-05-asset-4dir-rotation-design.md §3) ----
 // The r (0..3, 90° clockwise each) the drawer's selector offers for definition def: all four for a rot 4 piece, 0 and
-// 1 for a rot 2 one, 0 alone for one that does not turn (rot 1, and a hung piece: it turns with its wall, Catalog.rotOf),
-// none for an entry with no definition.
+// 1 for a rot 2 one, 0 alone for one that does not turn (rot 1, and a hung piece: it turns with its wall,
+// Catalog.rotOf), none for an entry with no definition.
 const TURNS = [0, 1, 2, 3];
 const turns = def => (def ? TURNS.slice(0, Catalog.rotOf(def)) : []);
 // The axes (option rows) of entry e that change what it shows turned r: all of them at 0; turned, those its

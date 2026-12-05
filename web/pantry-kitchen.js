@@ -131,7 +131,8 @@ I.espresso = {
     cyl(0.45, 0.28, 15, 17.2, 0.06, '#e5484d', '#c0392b');
     fBack(0.1, 0.6, 0.02, 2.5, 12, '#2a2e3d');
     for (let z = 4; z <= 10; z += 2) fBack(0.16, 0.54, 0.02, z, z + 0.8, '#14161c');
-    // (the gauge, then the ledge, then its lights: r = 0 draws as before rotation; the ledge's fL is culled on r = 1, 2)
+    // (the gauge, then the ledge, then its lights: r = 0 draws as before rotation; the ledge's fL is culled on
+    // r = 1, 2)
     if (!K.backY) {
       const [gx, gy] = P(0.52, 0.52, 10.5);
       ell(gx, gy, 3, 3, '#e6e9ef');
