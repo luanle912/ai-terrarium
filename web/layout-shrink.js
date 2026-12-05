@@ -36,6 +36,7 @@ import { SceneryStamp } from './scenery-stamp.js';
 import { LayoutLand } from './layout-land.js';
 import { LayoutOpsShell } from './layout-ops-shell.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 // every catalogue, so Catalog.get knows each piece an old document may hold (as layout-build.js loads them)
 import './catalog-office.js';
 import './catalog-pantry.js';
@@ -186,7 +187,8 @@ function fix(doc) {
       return true;
     }
     if (!isInt(it.x) || !isInt(it.y)) return true;
-    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) {
+    // (the footprint it stands in: its r, or a legacy f: 1 read as its turn, Rot.of; spec §2)
+    for (const [dx, dy] of Catalog.footprint(def, Rot.of(it, def)).cells) {
       const x = it.x + dx,
         y = it.y + dy;
       if (def.ground === 'water' ? !land(x, y) : off(x, y)) return false;

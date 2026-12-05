@@ -94,6 +94,7 @@ import { BuildSpots } from './build-spots.js';
 import { BuildStand } from './build-stand.js';
 import { BuildZones } from './build-zones.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLandmark } from './event-landmark.js';
 import { SceneHooks } from './scene-hooks.js';
@@ -270,7 +271,7 @@ function piecesOf(L) {
             events
               .filter(({ def }) => def.block === 'mask')
               .flatMap(({ it, def }) =>
-                Catalog.footprint(def, it.f)
+                Catalog.footprint(def, Rot.of(it, def))
                   .cells.filter(c => c[2] === '#')
                   .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
               ),
