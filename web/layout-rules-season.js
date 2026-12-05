@@ -24,6 +24,7 @@
 // a floor erased under a floor piece (fit.hidden in the stroke; warn.hiddenBare in check()), an item on its cells
 // (fit.overlap). Not held: its cells' reach (a hidden piece's cells are walked over; reach.lost when it shows).
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 const RULES = Object.freeze({ 'warn.hiddenEdge': 'warn', 'warn.shownGround': 'warn', 'warn.shownEdge': 'warn' });
 const HOLD = new Set(['warn.hiddenBare', 'warn.hiddenEdge', 'warn.shownGround', 'warn.shownEdge']);
@@ -39,7 +40,7 @@ function edgesOf(built) {
   for (const hd of built.hidden || []) {
     const def = Catalog.get(hd.d);
     if (!def || hd.at || !Number.isInteger(hd.x) || !Number.isInteger(hd.y)) continue;
-    const { w, h } = Catalog.footprint(def, hd.f);
+    const { w, h } = Catalog.footprint(def, Rot.of(hd, def));
     for (let dy = 0; dy < h; dy++)
       for (let dx = 0; dx < w; dx++) {
         if (dx > 0) m.set(edgeNo(hd.x + dx, hd.y + dy, 1), hd.id);

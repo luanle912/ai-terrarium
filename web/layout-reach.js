@@ -37,6 +37,7 @@
 //                                       would stand): one flood, every new cell taken, every old one of ids free
 import { BuildGrid } from './build-grid.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { BuildSpots } from './build-spots.js';
 import { SceneryStamp } from './scenery-stamp.js';
 
@@ -194,8 +195,8 @@ const NO_CELLS = Object.freeze([]);
 // its box (an L's corner, blocked as the build does); a lake's water but its bathing cells; a mountain's rock, pool
 // and shadow but its walkable cells (web/build-grid.js walk).
 const SOLID = new Map();
-function solidOf(def, f) {
-  const k = def.id + (f ? '|1' : '|0');
+function solidOf(def, r) {
+  const k = def.id + '|' + r;
   let out = SOLID.get(k);
   if (out) return out;
   out = NO_CELLS;
@@ -204,14 +205,14 @@ function solidOf(def, f) {
     out = S.cells.filter(([a, b]) => !S.baths.some(([c, d]) => a === c && b === d)).map(q => [q[0], q[1]]);
   else if (S && S.kind === 'mountain') out = [...S.cells, ...S.pool, ...S.clear].map(q => [q[0], q[1]]);
   else if (def.block === 'mask' && def.layer !== 'scenery' && !OWN.has(def.id)) {
-    const { w, h, cells } = Catalog.footprint(def, f),
+    const { w, h, cells } = Catalog.footprint(def, r),
       inMask = new Uint8Array(w * h);
     out = [];
     for (const [dx, dy, ch] of cells) {
       inMask[dy * w + dx] = 1;
       if (ch === '#') out.push([dx, dy]);
     }
-    if (!def.parts && def.holes !== 'front' && Catalog.parts(def, f))
+    if (!def.parts && def.holes !== 'front' && Catalog.parts(def, r))
       for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) if (!inMask[dy * w + dx]) out.push([dx, dy]);
   }
   SOLID.set(k, out);
@@ -220,7 +221,7 @@ function solidOf(def, f) {
 const standing = it => !it.hide && !it.at && !it.on && Number.isInteger(it.x) && Number.isInteger(it.y);
 // Into a (over the grid) v more on each solid cell of `it`.
 function solidInto(g, a, it, def, v) {
-  for (const [dx, dy] of solidOf(def, !!it.f)) {
+  for (const [dx, dy] of solidOf(def, Rot.of(it, def))) {
     const i = g.idx(it.x + dx, it.y + dy);
     if (i >= 0) a[i] += v;
   }
@@ -251,7 +252,7 @@ function freed(built, ids) {
   for (const id of ids) {
     const p = built.byId.get(id);
     if (!p || !standing(p.it)) continue;
-    for (const [dx, dy] of solidOf(p.def, !!p.it.f)) {
+    for (const [dx, dy] of solidOf(p.def, Rot.of(p.it, p.def))) {
       const i = g.idx(p.it.x + dx, p.it.y + dy);
       if (i >= 0) own[i]++, at.push(i);
     }
@@ -268,7 +269,7 @@ function ghostMany(built, list, ids = null) {
   let block = null,
     seats = [];
   for (const { it, def } of list) {
-    if (solidOf(def, !!it.f).length) solidInto(g, (block ??= new Uint8Array(g.w * g.h)), it, def, 1);
+    if (solidOf(def, Rot.of(it, def)).length) solidInto(g, (block ??= new Uint8Array(g.w * g.h)), it, def, 1);
     if (def.seats && def.seats.length) seats = seats.concat(BuildSpots.seats([{ it, def }]));
   }
   if (!block && !seats.length) return [];

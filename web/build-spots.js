@@ -21,6 +21,7 @@
 // An item's spot or seat stands where its definition puts it (web/catalog-item.js): its tile moved by the anchor, its
 // pt by the anchor plus the nudge, rounded to 1e-9 so that today's written numbers come back exactly.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-blocks.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
@@ -82,12 +83,22 @@ function blocks(items, island, wall, issues, own = false, floors = []) {
     wc = at('block.restroom', 'east-back');
   const SMOKE = smoke ? SmokeLogic.layout(smoke) : NO_SMOKE,
     WC = wc ? RestroomLogic.layout(wc, wall, RestroomLogic.levelOf(wc, levelAt(floors))) : RestroomLogic.NONE;
-  // a kennel's x is the wall it stands against, y the middle of its cell; its dog comes and goes by the cell east of it
+  // a kennel's x is the wall it stands against, y the middle of its cell; its dog comes and goes by the door cell
   const DOG_HOUSES = items
     .filter(p => p.def.id === 'block.kennel')
-    .map(({ it }) => {
-      const y = it.y + 0.5;
-      return { x: it.x, y, door: [it.x + 1, it.y], front: [it.x + 1, y] };
+    .map(({ it, def }) => {
+      const r = Rot.of(it, def),
+        [dx, dy] = Rot.frontVec(r, 'se'),
+        y = it.y + 0.5;
+      if (!r) return { x: it.x, y, door: [it.x + 1, it.y], front: [it.x + 1, y] };
+      return {
+        x: it.x,
+        y,
+        r,
+        dir: [dx, dy],
+        door: [it.x + dx, it.y + dy],
+        front: [it.x + 0.5 + dx * 0.5, y + dy * 0.5],
+      };
     });
   // each kennel's item id, in DOG_HOUSES' order: a dog keeps its kennel by it across layouts (office-critters-sync.js)
   const kennelIds = items.filter(p => p.def.id === 'block.kennel').map(({ it }) => it.id);
@@ -109,16 +120,35 @@ function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
   const { host, late, pts, ...o } = s;
   const p = pts && n >= 0 ? pts[n % pts.length] : s.pt,
-    sw = !!it.f && !!def && def.flip !== 'none',
-    [tx, ty] = sw ? [s.tile[1], s.tile[0]] : s.tile,
-    [px, py] = sw ? [p[1], p[0]] : p;
+    r = def ? Rot.of(it, def) : 0;
+  let tx = s.tile[0],
+    ty = s.tile[1],
+    px = p[0],
+    py = p[1];
+  if (r && def) {
+    const [w, h] = def.size,
+      [rtX, rtY] = Rot.pt(w, h, r, s.tile[0] + 0.5, s.tile[1] + 0.5);
+    tx = fl(rtX);
+    ty = fl(rtY);
+    [px, py] = Rot.pt(w, h, r, p[0], p[1]);
+  }
   const out = {
     ...o,
     tile: [it.x + tx, it.y + ty],
     pt: [near(it.x + nx + px), near(it.y + ny + py)],
   };
+  if (r && def && typeof s.front === 'boolean' && def.id !== 'bench') {
+    const base = def.face0 || 'sw',
+      baseFront = !Rot.isBack(0, base),
+      actorFace0 = s.front === baseFront ? base : Rot.facing(2, base);
+    out.front = !Rot.isBack(r, actorFace0);
+  }
+  if (def && def.id === 'fishing-chair' && (!it.hide || r)) {
+    const [dx, dy] = Rot.frontVec(r, 'se');
+    out.fishDir = [dx, dy];
+  }
   if (n >= 0 && s.prop && def) out.prop = propName(def, n, s.prop);
-  if (sw && def.flip === 'mirror') out.mir = true;
+  if (r && def && def.flip === 'mirror' && def.id !== 'fishing-chair' && it.f && !it.r) out.mir = true;
   return out;
 }
 // Each item's number among the items of its definition, in document order.
@@ -131,24 +161,26 @@ function seats(items) {
   const out = [];
   for (const { it, def } of items)
     def.seats.forEach((s, i) => {
-      const { tile, pt, mir } = placed(s, it, -1, def);
-      out.push(
-        mir ? { key: it.id + '#' + i, item: it.id, tile, pt, mir } : { key: it.id + '#' + i, item: it.id, tile, pt },
-      );
+      const { tile, pt, mir } = placed(s, it, -1, def),
+        r = Rot.of(it, def),
+        rec = { key: it.id + '#' + i, item: it.id, tile, pt };
+      if (r) rec.r = r;
+      if (mir) rec.mir = true;
+      out.push(rec);
     });
   return out;
 }
 
 // A spot of a piece standing on hosts (it.on) whose stand point falls on a solid cell ('#') of a host: it stands on
-// the cell it walks to instead (its tile; when that is a host's too, the cell in front of the host, the row past its
-// footprint), in the cell's middle. The default's pieces stand in front of their counters: unchanged.
+// the cell it walks to instead (its tile; when that is a host's too, the cell in front of the host along its rotated
+// front vector), in the cell's middle. The default's pieces stand in front of their counters: unchanged.
 function clear(sp, it, hosts) {
   if (!hosts || !Array.isArray(it.on)) return sp;
   const solidAt = (x, y) => {
     for (const id of it.on) {
       const h = hosts.get(id);
       if (!h) continue;
-      for (const c of Catalog.footprint(h.def, h.it.f).cells)
+      for (const c of Catalog.footprint(h.def, Rot.of(h.it, h.def)).cells)
         if (c[2] === '#' && h.it.x + c[0] === x && h.it.y + c[1] === y) return h;
     }
     return null;
@@ -157,9 +189,15 @@ function clear(sp, it, hosts) {
   let [tx, ty] = sp.tile;
   const h = solidAt(tx, ty);
   if (h) {
-    const f = Catalog.footprint(h.def, h.it.f);
+    const hr = Rot.of(h.it, h.def),
+      f = Catalog.footprint(h.def, hr),
+      [dx, dy] = Rot.frontVec(hr, h.def.face0 || 'sw');
     tx = Math.max(h.it.x, Math.min(h.it.x + f.w - 1, tx));
-    ty = h.it.y + f.h;
+    ty = Math.max(h.it.y, Math.min(h.it.y + f.h - 1, ty));
+    if (dx > 0) tx = h.it.x + f.w;
+    else if (dx < 0) tx = h.it.x - 1;
+    if (dy > 0) ty = h.it.y + f.h;
+    else if (dy < 0) ty = h.it.y - 1;
   }
   return { ...sp, tile: [tx, ty], pt: [tx + 0.5, ty + 0.5] };
 }
@@ -192,10 +230,10 @@ function spots(items, { blocks: B, island, eventIdle, stand = null, off = null }
   const allLakes = IslandScenery.of(island).lakes,
     lakes = allLakes.slice(),
     baths = l => l.baths.map(s => ({ act: 'bath', tile: [s.x, s.y], pt: [s.x + 0.5, s.y + 0.5], front: true }));
-  // a fishing chair is a place to fish only while it faces a lake's water (its +x cell, +y flipped: GĐ4b Q8, GĐ5
-  // Q16, chair.water): no lake, no fishing
-  const wet = it => {
-    const k = it.f ? it.x + ',' + (it.y + 1) : it.x + 1 + ',' + it.y;
+  // a fishing chair is a place to fish only while it faces a lake's water (Rot.frontVec(r, 'se')): no lake, no fishing
+  const wet = (it, def) => {
+    const [dx, dy] = Rot.frontVec(Rot.of(it, def), 'se');
+    const k = it.x + dx + ',' + (it.y + dy);
     for (let i = 0; i < allLakes.length; i++) if (allLakes[i].cells.has(k)) return true;
     return false;
   };
@@ -206,7 +244,7 @@ function spots(items, { blocks: B, island, eventIdle, stand = null, off = null }
     if (def.id.startsWith('scenery.lake.')) {
       const at = lakes.findIndex(l => l.id === it.id);
       if (at >= 0) keyed(it.id, baths(lakes.splice(at, 1)[0]));
-    } else if (def.id === 'fishing-chair' && !wet(it)) {
+    } else if (def.id === 'fishing-chair' && !wet(it, def)) {
       return;
     } else if (built.has(def.id)) {
       done.add(def.id);

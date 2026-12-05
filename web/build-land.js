@@ -54,6 +54,8 @@ import { IslandLand } from './island-land.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { SCENERY_DEFS } from './catalog-scenery.js';
+import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 const F = Object.freeze;
 // Each size's island, drawn round an office of this many cells (none: the bare hexagon of its size).
@@ -134,8 +136,9 @@ function scenery(placed, land) {
       }
     }
   }
-  // a falls pours into the sea: its cell's +y side is no land (+x flipped, GĐ5 Q16)
-  const sea = it => !land.cells.has(it.f ? it.x + 1 + ',' + it.y : it.x + ',' + (it.y + 1)),
+  // a falls pours into the sea: its cell's +y side is no land (+x at r=1 / f=1)
+  const fallsDef = Catalog.get('scenery.falls'),
+    sea = it => !land.cells.has(Rot.of(it, fallsDef) === 1 ? it.x + 1 + ',' + it.y : it.x + ',' + (it.y + 1)),
     built = new Set(),
     taken = new Set();
   for (const { p, S } of lakeItems) {
@@ -144,8 +147,10 @@ function scenery(placed, land) {
       pav = pavs.find(q => !taken.has(q) && on(q.it)) || null,
       fl = fallItems.filter(q => on(q.it) && sea(q.it)),
       chair =
-        chairs.find(q => (q.it.f ? holds(S, q.it.x - x, q.it.y + 1 - y) : holds(S, q.it.x + 1 - x, q.it.y - y))) ||
-        null;
+        chairs.find(q => {
+          const [dx, dy] = Rot.frontVec(Rot.of(q.it, q.def), 'se');
+          return holds(S, q.it.x + dx - x, q.it.y + dy - y);
+        }) || null;
     if (pav) taken.add(pav);
     for (const q of fl) built.add(q);
     const lake = SceneryStamp.lakeAt(p, { pavilion: pav, falls: fl, chair });
@@ -156,9 +161,9 @@ function scenery(placed, land) {
   // (f: 1 a flipped one, pouring over its +x side: GĐ5 Q16)
   for (const q of fallItems)
     if (built.has(q)) {
-      const { id, x, y, s, f } = q.it,
+      const { id, x, y, s } = q.it,
         o = s ? { id, x, y, s } : { id, x, y };
-      if (f) o.f = 1;
+      if (Rot.of(q.it, q.def) === 1) o.f = 1;
       falls.push(o);
     }
   return { lakes, mountains, falls, pavilions, occluded };
@@ -187,7 +192,11 @@ function make(layout, placed, issues, own = false, base = null) {
   // (f: a flipped bench's or fishing chair's, GĐ5 Q15, Q16; only then)
   const cell = (d, fallback, none) => {
     const p = one(d);
-    if (p) return p.it.f ? { x: p.it.x, y: p.it.y, f: 1 } : { x: p.it.x, y: p.it.y };
+    if (p) {
+      const r = Rot.of(p.it, p.def);
+      if (!r) return { x: p.it.x, y: p.it.y };
+      return p.it.f ? { x: p.it.x, y: p.it.y, f: 1, r } : { x: p.it.x, y: p.it.y, r };
+    }
     if (none || !fallback) return null;
     issues.push({ code: 'rest.missing', id: null, why: `no ${d}: the land's own place stands in` });
     return { ...fallback };

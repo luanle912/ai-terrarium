@@ -8,6 +8,7 @@
 //   LayoutRulesTree.soft(built, cells)  of a fit.overlap's cells ([[x, y]...]) those on such a cell of a big tree
 //                   standing or kept hidden (its box less its trunk's column, EventLogic.treeTrunk), or null for none
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { EventLogic } from './event-logic.js';
 
 const RULES = Object.freeze({ 'warn.treeCells': 'warn' });
@@ -23,7 +24,7 @@ function cellsOf(built) {
     add = it => {
       if (!def || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) return;
       const trunk = new Set(EventLogic.treeTrunk(it));
-      for (const [dx, dy] of Catalog.footprint(def, it.f).cells) {
+      for (const [dx, dy] of Catalog.footprint(def, Rot.of(it, def)).cells) {
         const k = it.x + dx + ',' + (it.y + dy);
         if (!trunk.has(k)) s.add(k);
       }

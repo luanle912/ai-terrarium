@@ -50,6 +50,7 @@
 //           (a wall, a door and what hangs there stand on that floor: 8 px a level); allocates nothing
 // }
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { IslandLand } from './island-land.js';
 import { RestroomLogic } from './restroom-logic.js';
 
@@ -290,7 +291,7 @@ function make({ layout, items, grid, wc = null }) {
     stairZ = [];
   for (const { it, def } of items) {
     if (def.id !== 'stairs' || it.at) continue;
-    const south = !!it.f,
+    const south = Rot.of(it, def) === 1,
       len = Math.max(...def.size),
       top = [];
     for (let k = 0; k < len; k++) {

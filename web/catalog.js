@@ -28,6 +28,7 @@
 //   PATH_STYLES   what a user's path of tiles (layout paths, k 'tiles') may be (BuildArt.pathTile draws them)
 //   FLOOR_COLORS, WALL_COLORS   each style's colour axis (spec 12.8), day colours; the first is the style's own, for
 //                               wood-light and white today's office (THEMES.day fa and wr)
+import { Rot } from './rot.js';
 const LIMITS = Object.freeze({
   total: 400,
   desk: 32,
@@ -140,16 +141,26 @@ const cellsOf = d => {
   return out;
 };
 
-function footprint(d, flip) {
+// Normalize a rotation argument: integer 0..3, or legacy boolean flip (true -> r=3 for rot=4, else r=1).
+const rotArg = (d, rotOrFlip) => {
+  if (rotOrFlip === true) return d?.rot === 4 || (d?.rot === undefined && d?.flip === 'mirror') ? 3 : 1;
+  return Number.isInteger(rotOrFlip) ? ((rotOrFlip % 4) + 4) % 4 : 0;
+};
+
+function footprint(d, rotOrFlip = 0) {
   const [w, h] = d.size;
-  const cells = cellsOf(d);
-  if (!flip) return { w, h, cells };
-  return { w: h, h: w, cells: cells.map(([x, y, ch]) => [y, x, ch]).sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
+  const r = rotArg(d, rotOrFlip);
+  if (r === 0) return { w, h, cells: cellsOf(d) };
+  const [W, H] = Rot.size(w, h, r);
+  const cells = cellsOf(d)
+    .map(([x, y, ch]) => [...Rot.cell(w, h, r, x, y), ch])
+    .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return { w: W, h: H, cells };
 }
 
 // The greedy cover of a footprint's cells (above), or null when they fill its box.
-function parts(d, flip) {
-  const { w, h, cells } = footprint(d, flip);
+function parts(d, rotOrFlip = 0) {
+  const { w, h, cells } = footprint(d, rotOrFlip);
   if (cells.length === w * h) return null;
   const on = new Uint8Array(w * h),
     out = [];
@@ -174,9 +185,9 @@ function parts(d, flip) {
   return out;
 }
 // The '.' cells of a footprint that are not in front of every part whose columns hold their middle, as 'x,y'.
-function holesBehind(d, flip) {
-  const { w, h } = footprint(d, flip),
-    rects = parts(d, flip) || [],
+function holesBehind(d, rotOrFlip) {
+  const { w, h } = footprint(d, rotOrFlip),
+    rects = parts(d, rotOrFlip) || [],
     out = [];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -193,10 +204,16 @@ function holesBehind(d, flip) {
 function holeProblems(d, at) {
   if (d.holes == null) return [];
   if (d.holes !== 'front') return [`${at}: holes may only be 'front'`];
+  // partition splits its two L-wings into independent draw nodes in BuildOrder so actors sort cleanly at all 4 angles
+  if (d.id === 'partition') return [];
   const out = [];
-  for (const flip of [false, true]) {
-    const bad = holesBehind(d, flip);
-    if (bad.length) out.push(`${at}: holes ${bad.join(' ')} ${flip ? 'flipped ' : ''}are behind a part`);
+  const rots = d.rot === 4 ? [0, 1, 2, 3] : d.rot === 2 ? [0, 1] : [0, 3];
+  for (const r of rots) {
+    const bad = holesBehind(d, r);
+    if (bad.length) {
+      const tag = r ? (r === 3 ? 'flipped ' : `r=${r} `) : '';
+      out.push(`${at}: holes ${bad.join(' ')} ${tag}are behind a part`);
+    }
   }
   return out;
 }

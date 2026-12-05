@@ -73,6 +73,7 @@
 // Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
 // and 7). buildLegacy(edit) below is today's scene: the default document's build.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -146,7 +147,7 @@ const landKey = (size, items, art = false) =>
       const s = it.s ? it.s[0] + ',' + it.s[1] : '',
         a = it.a ? it.a[0] + ',' + it.a[1] : '',
         o = !it.o ? '' : art ? (it.o.lotus === false ? 'nolotus' : '') : JSON.stringify(it.o);
-      return `|${def.id}@${it.x},${it.y},${it.f || 0},${s},${a},${o},${it.hide ? 1 : 0}`;
+      return `|${def.id}@${it.x},${it.y},${Rot.of(it, def)},${s},${a},${o},${it.hide ? 1 : 0}`;
     })
     .join('');
 
@@ -175,12 +176,13 @@ const OWN = new Set(['block.restroom', 'block.smoking', 'block.kennel', 'igloo']
 // in a user's own document (own) an event's piece standing blocks its mask like any item. A mask drawn as parts of its
 // cover (Catalog.parts: no parts of its own) blocks its '.' cells too unless its definition says holes: 'front'.
 const cellsOf = (it, def, ok) =>
-  Catalog.footprint(def, it.f)
+  Catalog.footprint(def, Rot.of(it, def))
     .cells.filter(c => ok(c[2]))
     .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy));
 function holesOf({ it, def }) {
-  if (def.parts || def.holes === 'front' || !Catalog.parts(def, it.f)) return [];
-  const { w, h, cells } = Catalog.footprint(def, it.f),
+  const r = Rot.of(it, def);
+  if (def.parts || def.holes === 'front' || !Catalog.parts(def, r)) return [];
+  const { w, h, cells } = Catalog.footprint(def, r),
     taken = new Set(cells.map(([dx, dy]) => dx + ',' + dy)),
     out = [];
   for (let dy = 0; dy < h; dy++)
@@ -209,7 +211,7 @@ function todayOrder(W) {
 // never holds them, an event is an input of the build. An item of an event stands only while that event is on; one
 // the document holds while its event is off goes to `hidden`. So does one of a definition shown only at times (`when`,
 // the snowman: Catalog.shownIn) while none of them is on.
-const placeOf = ({ x, y, f }) => ({ x, y, f: f || 0 });
+const placeOf = ({ x, y, f, r }) => ({ x, y, f: f || 0, ...(r ? { r } : {}) });
 function place(layout, on, issues, own, hidden) {
   const out = [];
   let ids = null;
@@ -324,10 +326,14 @@ function build(layout, { events, own = false, prev = null } = {}) {
     for (const [x, y] of seatsOf.get(id)) if (Z.zoneAt(x, y) >= 0) return Z.zoneAt(x, y);
     return -1;
   };
-  // (f: a flipped desk, its chair on the +x side: web/desk-at.js; only then, so today's DESKS stay as they were)
-  const DESKS = desks.map(({ it }) =>
-    it.f ? { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id), f: 1 } : { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) },
-  );
+  // (f / r on rotated desks; omitted at r=0 so today's DESKS stay as they were)
+  const DESKS = desks.map(({ it, def }) => {
+    const r = Rot.of(it, def),
+      o = { gx: it.x, gy: it.y, zone: zoneOfDesk(it.id) };
+    if (it.f) o.f = 1;
+    if (r) o.r = r;
+    return o;
+  });
   // The event's pieces in the default take the church's ground by name (their items are not the document's): nobody
   // walks over it. A user's own document takes what its items' masks take (solid, above). The big tree blocks nobody
   // on any island (block 'none', PO 01/12/2026): its trunk is walked through, though nobody's goal (trunk, below).

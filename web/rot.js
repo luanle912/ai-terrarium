@@ -40,7 +40,7 @@ function of(it, def) {
   if (Number.isInteger(it.r) && it.r >= 0 && it.r <= 3) return clamp(it.r, def);
   if (it.f === 1) {
     const m = modes(def);
-    if (m === 4) return 3;
+    if (m === 4) return def?.face0 === 'se' ? 1 : 3;
     if (m === 2) return 1;
   }
   return 0;

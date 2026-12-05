@@ -496,6 +496,7 @@ mixin(
         a.stool = false;
         a.actNow = null;
         a.mir = false;
+        a.fishDir = null;
         a.wcIn = false;
         if (!g.keepWc) a.wcT = 0;
         this.pathTo(a, g);
@@ -545,6 +546,7 @@ mixin(
         if (g.key === 'fate') a.gone = a.fated = true;
         a.dirFront = g.spot ? g.spot.front : false;
         if (g.spot) a.actNow = g.spot.act;
+        a.fishDir = g.spot && g.spot.fishDir ? g.spot.fishDir : null;
         // (at a mirror-flipped piece's spot, or a flipped desk: drawn mirrored, GĐ5 Q15)
         a.mir = !!(g.mir || (g.spot && g.spot.mir));
       }

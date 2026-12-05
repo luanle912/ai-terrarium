@@ -23,6 +23,7 @@
 //   legacyZ(items) -> (p) => z the depth phase 1's frame pushes (null: none); order(nodes, pairTest) Kahn by (z, ins)
 //     ({ order, stuck }); the restroom and the smoking corner: a node per entry their loops push (build-order-blocks)
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { BuildGrid } from './build-grid.js';
 import { BuildShell } from './build-shell.js';
 import { BlockTiles, blockCells, legacyZ, rankOf, solidOf } from './build-order-blocks.js';
@@ -89,30 +90,44 @@ function order(nodes, pairTest = precedes) {
   const stuck = nodes.filter((_, i) => indeg[i] > 0).sort(before);
   return { order: out.concat(stuck), stuck: stuck.map(s => s.id) };
 }
+// The two L-shape wings of a 3x2 glass partition (['###', '..#']), rotated independently via Rot.rect so actors in
+// the 2 concave '.' cells sort between the back wing and front wing at all 4 angles.
+const PART_WINGS = [
+  [0, 0, 3, 1],
+  [2, 1, 1, 1],
+];
+
 // The nodes of what stands: an item, a node per part, or for the restroom and the smoking corner a node per entry
 // their loops push (with that entry's z). All parts count as tall.
 function itemNodes(p, z, r) {
   const { it, def } = p,
+    rot = Rot.of(it, def),
     o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },
-    part = (k, rect, pz, pr) =>
-      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect) });
+    part = (k, rect, pz, pr, extra = null) =>
+      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect), ...extra });
   // a tile's rectangle is kept inside the block's footprint (the pergola's beams and the east wall reach past it)
   const [w, h] = def.size,
     clip = ([a, b, c, d]) => [Math.max(a, it.x), Math.max(b, it.y), Math.min(c, it.x + w), Math.min(d, it.y + h)];
   if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100));
+  if (def.id === 'partition')
+    return PART_WINGS.map(([rx, ry, rw, rh], k) => {
+      const [a, b, pw, ph] = Rot.rect(w, h, rot, rx, ry, rw, rh),
+        rect = [it.x + a, it.y + b, it.x + a + pw, it.y + b + ph];
+      return part(k, rect, it.x + a + pw / 2 + it.y + b + ph / 2, r + k / 100, { wing: k });
+    });
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {
-      const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
-      return part(k, [it.x + a, it.y + b, it.x + a + w, it.y + b + h], z, r + k / 100);
+      const [a, b, rw, rh] = Rot.rect(w, h, rot, px, py, pw, ph);
+      return part(k, [it.x + a, it.y + b, it.x + a + rw, it.y + b + rh], z, r + k / 100);
     });
-  // a mask with '.' cells: a part per rectangle of its cover (flip applied)
-  const cover = Catalog.parts(def, it.f);
+  // a mask with '.' cells: a part per rectangle of its cover (rotation applied)
+  const cover = Catalog.parts(def, rot);
   if (cover) {
     const sib = cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
     for (const n of sib) n.sib = sib;
     return sib;
   }
-  const f = Catalog.footprint(def, it.f),
+  const f = Catalog.footprint(def, rot),
     rect = [it.x, it.y, it.x + f.w, it.y + f.h];
   return [node(it.id, 'item', rect, z, r, { ...o, solid: solidOf(p, rect) })];
 }
@@ -138,7 +153,7 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
     if (BlockTiles[def.id]) own.forEach(n => (n.blk = blocks.length)), blocks.push({ p, own });
     nodes.push(...own);
     byItem.set(it.id, own);
-    if (own.length > 1 && !def.parts && !BlockTiles[def.id]) covers.push(own);
+    if (own.length > 1 && own[0].sib) covers.push(own);
   });
   const W = wallNodes(shell, ins);
   nodes.push(...W.out);
@@ -160,9 +175,10 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
   // a mount rides the strip its edge is on; a top piece one of the nodes it stands on, chosen once they are ordered
   for (const { p, doc } of later) {
     const { it, def } = p,
-      f = Catalog.footprint(def, it.f);
-    // a piece hung on a wall lies along its edge (at 'x,y,side', else its anchor's n edge, w flipped)
-    const [ax, ay, side] = it.at ? it.at.split(',') : [it.x, it.y, it.f ? 'w' : 'n'],
+      rot = Rot.of(it, def),
+      f = Catalog.footprint(def, rot);
+    // a piece hung on a wall lies along its edge (at 'x,y,side', else its anchor's n edge, w on odd rotation)
+    const [ax, ay, side] = it.at ? it.at.split(',') : [it.x, it.y, rot & 1 ? 'w' : 'n'],
       len = side === 'n' ? f.w : f.h,
       rect = def.layer === 'mount' ? lineRect(+ax, +ay, side, len) : [it.x, it.y, it.x + f.w, it.y + f.h];
     const o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },

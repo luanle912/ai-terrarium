@@ -50,6 +50,7 @@
 // What these read off a build is worked out once per build (kept weakly); fits() under the mouse costs the item's own
 // cells and, for a mountain, its shadow's.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-scenery.js';
 import { LayoutFrame } from './layout-frame.js';
 import { SceneryStamp } from './scenery-stamp.js';
@@ -74,12 +75,12 @@ const N4 = [
   [0, -1],
 ];
 
-// a definition's footprint, made once
+// a definition's footprint, made once per rotation
 const FEET = new Map();
-function feet(def, f) {
-  const k = def.id + (f ? '|1' : '|0');
+function feet(def, r) {
+  const k = def.id + '|' + r;
   let v = FEET.get(k);
-  if (!v) FEET.set(k, (v = Catalog.footprint(def, f)));
+  if (!v) FEET.set(k, (v = Catalog.footprint(def, r)));
   return v;
 }
 const whole = it => Number.isInteger(it.x) && Number.isInteger(it.y);
@@ -142,7 +143,7 @@ function make(built, c) {
     if (it.hide || it.at || !whole(it)) return;
     const kind = kindOf(def);
     if (kind === 'lake' || kind === 'mountain') {
-      for (const [dx, dy] of feet(def, it.f).cells) {
+      for (const [dx, dy] of feet(def, Rot.of(it, def)).cells) {
         const i = at(it.x + dx, it.y + dy);
         if (i >= 0) push(mask, i, { n, id: it.id, kind, d: def.id });
       }
@@ -264,9 +265,9 @@ function check(built, c, it, def, out, ghost = false) {
   }
   if (kind === 'pavilion' && !it.hide) pavilion(c, s, it, out, ghost);
   else if (kind === 'chair') {
-    // (the cell it faces: +x, +y flipped, GĐ5 Q16)
-    const fx = it.f ? it.x : it.x + 1,
-      fy = it.f ? it.y + 1 : it.y,
+    const [dx, dy] = Rot.frontVec(Rot.of(it, def), 'se'),
+      fx = it.x + dx,
+      fy = it.y + dy,
       i = c.g.idx(fx, fy);
     if (i < 0 || s.lake[i] < 0) out.push(c.issue('chair.water', id, [[fx, fy]]));
   }
@@ -274,7 +275,7 @@ function check(built, c, it, def, out, ghost = false) {
   // check() finds it as the mountain's)
   if ((kind === null || (ghost && kind === 'chair')) && s.shadow.size) {
     const cells = [];
-    for (const [dx, dy] of feet(def, it.f).cells) {
+    for (const [dx, dy] of feet(def, Rot.of(it, def)).cells) {
       const i = c.g.idx(it.x + dx, it.y + dy);
       if (i >= 0 && hidden(s, i)) cells.push([it.x + dx, it.y + dy]);
     }
@@ -287,7 +288,7 @@ function check(built, c, it, def, out, ghost = false) {
 function big(built, c, s, it, def, kind, out, ghost) {
   const id = it.id ?? null,
     g = c.g,
-    fp = feet(def, it.f),
+    fp = feet(def, Rot.of(it, def)),
     clear = [],
     shade = [],
     held = [],
@@ -334,9 +335,9 @@ function big(built, c, s, it, def, kind, out, ghost) {
     if (ghost) margin(c, s, it, fp, out);
     spill(c, s, it, fp, out, ghost);
   } else {
-    // (a falls pours over its cell's +y side, its +x side flipped: GĐ5 Q16)
+    // (a falls pours over its cell's +y side, its +x side at r=1 / f=1)
     const i = g.idx(it.x, it.y),
-      j = it.f ? g.idx(it.x + 1, it.y) : g.idx(it.x, it.y + 1);
+      j = Rot.of(it, def) === 1 ? g.idx(it.x + 1, it.y) : g.idx(it.x, it.y + 1);
     if (i < 0 || s.lake[i] < 0 || (j >= 0 && s.land[j])) out.push(c.issue('falls.shore', id, [[it.x, it.y]]));
     if (held.length) out.push(c.issue('fit.hidden', id, held));
   }

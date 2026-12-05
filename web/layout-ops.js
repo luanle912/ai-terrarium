@@ -60,6 +60,7 @@
 // Moving, flipping, copying or restyling an item on an edge (at) is refused (value): it moves along the walls.
 // Ids are never reused within a document: nextId only grows, and a new id skips any id the document already holds.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -117,9 +118,15 @@ function colours(def, c) {
 }
 function flipOf(def, f) {
   if (f !== 0 && f !== 1) refuse('value', `f ${f} is not 0 or 1`);
-  if (f && def.flip === 'none') refuse('value', `${def.id} does not flip`);
+  if (f && !Catalog.canRotate(def) && def.flip === 'none') refuse('value', `${def.id} does not flip`);
   return f;
 }
+function rotOf(def, r) {
+  if (!Number.isInteger(r) || r < 0 || r > 3) refuse('value', `r ${r} is not 0, 1, 2 or 3`);
+  if (r && !Catalog.canRotate(def)) refuse('value', `${def.id} does not rotate`);
+  return Rot.clamp(r, def);
+}
+const isKit2 = def => def.flip === 'kit' && Catalog.rotOf(def) === 2;
 
 // A top piece dx, dy along with its host, keeping its place on it: the host (on[0]) drops its nudge, so the piece's
 // nudge loses the host's; whole cells of it go into x, y (each |nudge| < 1). No slot, no s. A piece in a slot
@@ -188,21 +195,24 @@ function slotIn(doc, ix, h, def, slot, self = null, also = null) {
   return slot;
 }
 // A new top piece d (definition def) in a slot of host on[0].
-function addTop(doc, def, { x, y, f, c, on, slot }) {
+function addTop(doc, def, { x, y, f, r, c, on, slot }) {
   if (x !== undefined || y !== undefined) refuse('top.host', `${def.id} stands in a slot, not on a cell`);
   if (!Array.isArray(on) || on.length !== 1) refuse('top.host', `${def.id} stands on one host`);
   const ix = index(doc),
     s = slotIn(doc, ix, on[0], hostOf(doc, ix, on[0]), slot);
   overMax(doc, [def.id]);
   const it = { id: null, d: def.id, on: [on[0]], slot: s };
-  if (flipOf(def, f)) it.f = 1;
+  if (r !== undefined) {
+    const nr = rotOf(def, r);
+    if (nr) it.r = nr;
+  } else if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
   const [id, nextId] = freshId(doc, takenIds(doc));
   it.id = id;
   return { doc: { ...doc, items: [...doc.items, it], nextId }, id };
 }
 
-function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
+function addItem(doc, { d, x, y, f = 0, r, c, on, slot, at, u } = {}) {
   const def = placeDef(d);
   if (def.layer === 'mount' && LayoutOpsShell.isHung(def)) {
     if (at === undefined) refuse('value', `${d} hangs on an edge: at`);
@@ -210,13 +220,16 @@ function addItem(doc, { d, x, y, f = 0, c, on, slot, at, u } = {}) {
   }
   if (at !== undefined || u !== undefined) refuse('value', `${d} stands on a cell, not on an edge`);
   const it = { id: null, d };
-  if (def.layer === 'top') return addTop(doc, def, { x, y, f, c, on, slot });
+  if (def.layer === 'top') return addTop(doc, def, { x, y, f, r, c, on, slot });
   if (on !== undefined || slot !== undefined) refuse('top.host', `${d} is not a top piece`);
   if (!Number.isInteger(x) || !Number.isInteger(y)) refuse('value', `${x},${y} is not a cell`);
   if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
   overMax(doc, [d]);
   Object.assign(it, { x, y });
-  if (flipOf(def, f)) it.f = 1;
+  if (r !== undefined) {
+    const nr = rotOf(def, r);
+    if (nr) it.r = nr;
+  } else if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
   // a lake's shape tile where it is put (what lakeAt reads without one: the same picture), so its life stays its own
   // when it moves and LayoutShrink.seed never takes it for a GĐ4a lake (the GĐ4b fix wave, M4)
@@ -260,9 +273,12 @@ function riders(doc, id) {
     if (it.id === id || !whole(it)) continue;
     if (it.d === 'pavilion' || it.d === 'scenery.falls') {
       if (wet(lake, S, it.x, it.y)) out.push(it.id);
-    } else if (it.d === 'fishing-chair' && (it.f ? wet(lake, S, it.x, it.y + 1) : wet(lake, S, it.x + 1, it.y))) {
-      const near = N4.some(([a, b]) => others.some(([o, T]) => wet(o, T, it.x + a, it.y + b)));
-      if (!near) out.push(it.id);
+    } else if (it.d === 'fishing-chair') {
+      const [dx, dy] = Rot.frontVec(Rot.of(it, Catalog.get('fishing-chair')), 'se');
+      if (wet(lake, S, it.x + dx, it.y + dy)) {
+        const near = N4.some(([a, b]) => others.some(([o, T]) => wet(o, T, it.x + a, it.y + b)));
+        if (!near) out.push(it.id);
+      }
     }
   }
   return out;
@@ -314,19 +330,22 @@ function moveOn(doc, id, on, slot) {
   return { ...doc, items };
 }
 
-// (GĐ5 Q15: the first flip drops nudge, as the first move does; the pieces on a flipped host's top go with it: one
-// in a slot stands where the flipped host's slot goes (LayoutSlots.at swaps it), one of the default's (x, y + nudge)
-// goes into the slot nearest it, free, so it does too; each of them flips with its host where it flips)
-function flipItems(doc, ids) {
+// Rotate items by `step` (default +1 CW, -1 CCW) modulo def.rot. Drops nudge on first rotation, keeps `on` top
+// pieces attached to their host's rotated slots (converting legacy x,y+nudge into on+slot) and rotates rotatable
+// top pieces by `+step` too. Writes `r` (omitted when 0) and deletes legacy `f` on non-kit items; 2-dir kit items
+// (stairs, floor.aisle, scenery.falls, etc.) keep `f: 1` for backward compatibility.
+function rotateItems(doc, ids, step = 1) {
+  if (!Number.isInteger(step) || step === 0) refuse('value', `step ${step} is not a non-zero integer`);
   const ix = index(doc),
-    flip = new Set();
-  for (const id of ids) if (editDef(itemOf(doc, ix, id)).flip !== 'none') flip.add(id);
-  if (!flip.size) return doc;
-  const hosts = new Set(flip),
+    rot = new Set();
+  for (const id of ids) if (Catalog.canRotate(editDef(itemOf(doc, ix, id)))) rot.add(id);
+  if (!rot.size) return doc;
+  const hosts = new Set(rot),
     slot = new Map();
   for (const it of doc.items) {
     if (!Array.isArray(it.on) || !hosts.has(it.on[0])) continue;
-    if ((Catalog.get(it.d)?.flip ?? 'none') !== 'none') flip.add(it.id);
+    const td = Catalog.get(it.d);
+    if (td && Catalog.canRotate(td)) rot.add(it.id);
     if (Number.isInteger(it.slot) || !Number.isInteger(it.x)) continue;
     const h = doc.items[ix.get(it.on[0])],
       hd = Catalog.get(h.d),
@@ -342,19 +361,23 @@ function flipItems(doc, ids) {
   }
   const items = doc.items.map(it => {
     const to = slot.get(it.id),
-      turn = flip.has(it.id);
+      turn = rot.has(it.id);
     if (!turn && !to) return it;
-    const { f, nudge, ...rest } = it,
-      now = turn ? !f : !!f;
-    let out = now ? { ...rest, f: 1 } : rest;
+    const def = Catalog.get(it.d),
+      curR = Rot.of(it, def),
+      nr = turn ? Rot.next(curR, def, step) : curR,
+      { f, r, nudge, ...rest } = it;
+    let out = rest;
+    if (nr) out = isKit2(def) ? { ...rest, f: 1 } : { ...rest, r: nr };
     if (to) {
-      const { x, y, s, ...r } = out;
-      out = { ...r, on: [to.on], slot: to.slot };
+      const { x, y, s, ...clean } = out;
+      out = { ...clean, on: [to.on], slot: to.slot };
     }
     return out;
   });
   return { ...doc, items };
 }
+const flipItems = (doc, ids) => rotateItems(doc, ids, 1);
 
 function removeItems(doc, ids) {
   const ix = index(doc),
@@ -399,7 +422,15 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
     const [id, n] = freshId(doc, taken, next);
     next = n;
     copyOf.set(it.id, id);
-    out.push({ id, d: it.d, on: [h], slot: s, ...(it.f ? { f: 1 } : {}), ...(it.c ? { c: it.c.slice() } : {}) });
+    out.push({
+      id,
+      d: it.d,
+      on: [h],
+      slot: s,
+      ...(it.f ? { f: 1 } : {}),
+      ...(it.r ? { r: it.r } : {}),
+      ...(it.c ? { c: it.c.slice() } : {}),
+    });
   }
   // the hosts first (in document order), so a top piece's copy can name its host's copy
   for (const pass of [false, true])
@@ -414,6 +445,7 @@ function duplicate(doc, ids, dx = 1, dy = 1) {
       if (pass) Object.assign(cp, at.nudge ? { nudge: at.nudge } : {}, { on: it.on.map(h => copyOf.get(h)) });
       if (pass && 'slot' in it) cp.slot = it.slot;
       if (it.f) cp.f = 1;
+      if (it.r) cp.r = it.r;
       if (it.c) cp.c = it.c.slice();
       if (!pass) cp.s = it.s ? it.s.slice() : [it.x, it.y];
       // (a lake's art offset with its shape tile: the copy draws as the source does)
@@ -445,7 +477,7 @@ function options(it, o) {
   for (const k of LAKE_O) if (o[k] === false) out[k] = false;
   return Object.keys(out).length ? out : null;
 }
-const SET_KEYS = ['f', 'c', 's', 'o'];
+const SET_KEYS = ['f', 'r', 'c', 's', 'o'];
 function setItem(doc, id, patch = {}) {
   const ix = index(doc),
     it = itemOf(doc, ix, id),
@@ -458,7 +490,15 @@ function setItem(doc, id, patch = {}) {
     if (o) next.o = o;
     else delete next.o;
   }
-  if (patch.f !== undefined) flipOf(def, patch.f) ? (next.f = 1) : delete next.f;
+  if (patch.r !== undefined) {
+    const nr = rotOf(def, patch.r);
+    delete next.f;
+    if (nr) next.r = nr;
+    else delete next.r;
+  } else if (patch.f !== undefined) {
+    delete next.r;
+    flipOf(def, patch.f) ? (next.f = 1) : delete next.f;
+  }
   if (patch.c === null) delete next.c;
   else if (patch.c !== undefined) next.c = colours(def, patch.c);
   if (patch.s === null) delete next.s;
@@ -540,7 +580,6 @@ function resize(doc, size) {
 }
 
 // prettier-ignore
-export const LayoutOps = { addItem, moveItems, moveOn, flipItems, removeItems, duplicate, setItem, setCritters, reset,
-  keptCritters,
-  resize, restore, riders,
+export const LayoutOps = { addItem, moveItems, moveOn, rotateItems, flipItems, removeItems, duplicate, setItem,
+  setCritters, reset, keptCritters, resize, restore, riders,
   ...LayoutOpsShell, OpError, CODES };

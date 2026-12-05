@@ -82,6 +82,7 @@
 // The check is worked out whole each time (O(cells + items) and one flood); what depends on the build alone is
 // worked out once per build and kept (by the build, weakly), so fits() under the mouse costs the item's own cells.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -155,24 +156,23 @@ const issue = (code, id, cells, args) => {
   return o;
 };
 
-// Footprints by definition and flip, made once.
+// Footprints by definition and rotation (0..3), made once.
 const FEET = new Map();
-function feet(def, f) {
-  const k = def.id + (f ? '|1' : '|0');
+function feet(def, r) {
+  const k = def.id + '|' + r;
   let v = FEET.get(k);
-  if (!v) FEET.set(k, (v = Catalog.footprint(def, f)));
+  if (!v) FEET.set(k, (v = Catalog.footprint(def, r)));
   return v;
 }
-// The cells a piece takes against others (fit.overlap): its footprint's, and for a piece drawn as parts its holes
-// too, as 'h' (made once).
+// Cells a piece takes against others (fit.overlap): its footprint's, and for a multi-part mask its holes ('h').
 const BODY = new Map();
-function body(def, f) {
-  const k = def.id + (f ? '|1' : '|0');
+function body(def, r) {
+  const k = def.id + '|' + r;
   let v = BODY.get(k);
   if (v) return v;
-  const fp = feet(def, f);
+  const fp = feet(def, r);
   v = fp.cells;
-  if (!def.parts && Catalog.parts(def, f)) {
+  if (!def.parts && Catalog.parts(def, r)) {
     const has = new Set(fp.cells.map(([dx, dy]) => dx * 64 + dy));
     v = fp.cells.slice();
     for (let dy = 0; dy < fp.h; dy++)
@@ -241,10 +241,11 @@ function makeCtx(built) {
   built.items.forEach((p, n) => {
     const { it, def } = p;
     if (it.at || it.hide || !Number.isInteger(it.x)) return;
-    const map = SOLID.has(def.layer) ? occ : def.layer === 'flat' ? flat : null;
+    const map = SOLID.has(def.layer) ? occ : def.layer === 'flat' ? flat : null,
+      rot = Rot.of(it, def);
     if (map) {
       const dflt = asDefault(it);
-      for (const [dx, dy, ch] of map === occ ? body(def, it.f) : feet(def, it.f).cells) {
+      for (const [dx, dy, ch] of map === occ ? body(def, rot) : feet(def, rot).cells) {
         const i = idx(it.x + dx, it.y + dy);
         if (i < 0) continue;
         if (!map.has(i)) map.set(i, []);
@@ -252,7 +253,7 @@ function makeCtx(built) {
       }
     }
     for (const [ex, ey] of def.entrances || []) {
-      const [ax, ay] = it.f ? [ey, ex] : [ex, ey];
+      const [ax, ay] = rot ? Rot.cell(def.size[0], def.size[1], rot, ex, ey) : [ex, ey];
       keep(it.x + ax, it.y + ay, it.id);
     }
   });
@@ -363,7 +364,8 @@ function place(built, c, it, def, before, other, out, ghost = false) {
   if (LayoutRulesScenery.check(built, c, it, def, out, ghost)) return;
   if (def.layer === 'mount' || it.at || it.hide) return;
   const { g, ground } = c,
-    fp = feet(def, it.f),
+    rot = Rot.of(it, def),
+    fp = feet(def, rot),
     cells = fp.cells;
   const off = [],
     wrong = [],
@@ -398,7 +400,7 @@ function place(built, c, it, def, before, other, out, ghost = false) {
     out.push(issue('fit.frame', id, [[it.x, it.y]]));
   const cut = edgeCuts(c, it, fp);
   if (cut.length) out.push(issue(LayoutRulesSeason.code(def, 'fit.edge', ghost), id, cut));
-  const hit = overlaps(built, c, it, def, body(def, it.f), before);
+  const hit = overlaps(built, c, it, def, body(def, rot), before);
   // (a spot in the ghost's own hole is met by both)
   if (ghost)
     for (const q of keptHit(c, it, def)) if (!hit.cells.some(r => r[0] === q[0] && r[1] === q[1])) hit.cells.push(q);
@@ -431,7 +433,7 @@ function edgeCuts(c, it, fp) {
 }
 // The default's own items where it places them, as signatures (made once): id, d, x, y, f, nudge.
 let DEFAULTS = null;
-const sig = it => JSON.stringify([it.id, it.d, it.x, it.y, it.f || 0, it.nudge || null]);
+const sig = it => JSON.stringify([it.id, it.d, it.x, it.y, it.f || 0, it.r || 0, it.nudge || null]);
 function asDefault(it) {
   if (!DEFAULTS) DEFAULTS = new Set(LayoutDefault.make().items.map(sig));
   return it.id != null && DEFAULTS.has(sig(it));
@@ -439,11 +441,15 @@ function asDefault(it) {
 // A ghost's own kept cells (its ways in) on something solid standing there.
 function keptHit(c, it, def) {
   const cells = [],
+    r = Rot.of(it, def),
     add = (x, y) => {
       const i = c.g.idx(x, y);
       if (i >= 0 && (c.occ.get(i) || []).some(e => e.ch === '#' && e.p.it.id !== it.id)) cells.push([x, y]);
     };
-  for (const [ex, ey] of def.entrances || []) it.f ? add(it.x + ey, it.y + ex) : add(it.x + ex, it.y + ey);
+  for (const [ex, ey] of def.entrances || []) {
+    const [ax, ay] = r ? Rot.cell(def.size[0], def.size[1], r, ex, ey) : [ex, ey];
+    add(it.x + ax, it.y + ay);
+  }
   return cells;
 }
 const PAIR = { it: null, def: null }; // (the record pairOk is handed: one, so a pair asks allocate nothing)
@@ -473,7 +479,7 @@ function overlaps(built, c, it, def, cells, before) {
     // a cell kept for no item (owner null: a door's, a block's with no item) or for another item; a flight's cell
     // under a door it meets (its top edge the door's: GĐ5 FW2 B2) is the way through it
     if (solid && ch === '#' && c.kept.has(i) && (c.kept.get(i) === null || c.kept.get(i) !== it.id))
-      if (!(stairs && c.kept.get(i) === null && c.through(i, !!it.f))) bad = true;
+      if (!(stairs && c.kept.get(i) === null && c.through(i, Rot.of(it, def) === 1))) bad = true;
     if (bad) out.cells.push([x, y]);
   }
   return out;

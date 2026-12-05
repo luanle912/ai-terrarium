@@ -74,6 +74,7 @@
 //           door.out       a door whose outer cell nobody stands on (water, the mountain, a big scenery piece, off the
 //                          island)
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { BuildShell } from './build-shell.js';
 import { BuildGrid } from './build-grid.js';
 import { IslandScenery } from './island-scenery.js';
@@ -172,7 +173,7 @@ function makeCtx(built) {
   }
   for (const { it, def } of built.items) {
     if (def.layer !== 'scenery' || !Number.isInteger(it.x)) continue;
-    for (const [dx, dy] of feet(def, it.f).cells) {
+    for (const [dx, dy] of feet(def, Rot.of(it, def)).cells) {
       const i = idx(it.x + dx, it.y + dy);
       if (i >= 0 && !bad[i]) bad[i] = 3;
     }
@@ -251,11 +252,13 @@ function bandOf(it, def, b = band()) {
     b.a1 = b.a0 + spanLen(def);
     b.door = isDoor(def);
   } else if (onCells(it, def)) {
-    const fp = feet(def, it.f),
+    const r = Rot.of(it, def),
+      w = (r & 1) !== 0,
+      fp = feet(def, r),
       nu = it.nudge;
-    b.line = it.f ? 2 * it.x + 1 : 2 * it.y;
-    b.a0 = it.f ? it.y + (nu ? nu[1] : 0) : it.x + (nu ? nu[0] : 0);
-    b.a1 = b.a0 + (it.f ? fp.h : fp.w);
+    b.line = w ? 2 * it.x + 1 : 2 * it.y;
+    b.a0 = w ? it.y + (nu ? nu[1] : 0) : it.x + (nu ? nu[0] : 0);
+    b.a1 = b.a0 + (w ? fp.h : fp.w);
     b.door = false;
   } else return null;
   b.z0 = def.mount[0];
@@ -266,12 +269,12 @@ function bandOf(it, def, b = band()) {
 // the ghost's band, reused (fitsShell allocates nothing)
 const GHOST = band();
 const longest = def => (def.size[0] > def.size[1] ? def.size[0] : def.size[1]);
-// a definition's footprints, unflipped and flipped, made once
+// a definition's footprints across r = 0..3, made once
 const FEET = new WeakMap();
-function feet(def, f) {
+function feet(def, r) {
   let v = FEET.get(def);
-  if (!v) FEET.set(def, (v = [Catalog.footprint(def, 0), Catalog.footprint(def, 1)]));
-  return v[f ? 1 : 0];
+  if (!v) FEET.set(def, (v = [0, 1, 2, 3].map(k => Catalog.footprint(def, k))));
+  return v[r & 3];
 }
 const crosses = (a, b) => a.a0 < b.a1 && b.a0 < a.a1 && a.z0 < b.z1 && b.z0 < a.z1;
 // The two kinds whose bands may cross (GĐ5 R8 fix round 1, the PO): the usage board stands against the glass ledges,
@@ -339,12 +342,14 @@ function item(built, it, def, issue, out, ghost) {
       }
     }
   } else if (onCells(it, def)) {
-    const cells = feet(def, it.f).cells;
+    const r = Rot.of(it, def),
+      w = (r & 1) !== 0,
+      cells = feet(def, r).cells;
     for (let j = 0; j < cells.length; j++) {
       const cx = it.x + cells[j][0],
         cy = it.y + cells[j][1];
       if (level(built, cx, cy) < 0) add(bad, 'face', cx, cy);
-      if (bits(built, cx, cy, !it.f) & DOOR) add(bad, 'door', cx, cy);
+      if (bits(built, cx, cy, !w) & DOOR) add(bad, 'door', cx, cy);
     }
   } else if (Number.isInteger(it.x) && Number.isInteger(it.y)) add(bad, 'wall', it.x, it.y);
   else return;
@@ -377,7 +382,7 @@ const FLAT = Object.freeze({ why: 'flat' });
 // A flight: each edge of its top (unflipped, east: 'x,y+k,w', flipped, south: 'x+k,y,n') between the inner cell a
 // (west, north of it) and the flight's cell b.
 function stairs(built, it, def, issue, out) {
-  const south = !!it.f,
+  const south = Rot.of(it, def) === 1,
     len = longest(def),
     id = it.id ?? null,
     bad = reset();
@@ -627,8 +632,8 @@ function bldOf(g, sh, p, fp, want) {
 function pairOk(built, a, b) {
   const g = built.grid,
     sh = built.shell,
-    fa = feet(a.def, a.it.f),
-    fb = feet(b.def, b.it.f);
+    fa = feet(a.def, Rot.of(a.it, a.def)),
+    fb = feet(b.def, Rot.of(b.it, b.def));
   const k = bldOf(g, sh, a.it, fa, -2);
   if (k < 0 || bldOf(g, sh, b.it, fb, k) < 0) return false;
   const ax = a.it.x,
