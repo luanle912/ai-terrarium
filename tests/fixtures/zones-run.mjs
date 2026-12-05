@@ -45,7 +45,11 @@ const CASES = {
         const a = o.addAgent({ deptKey: dk }), was = held(o, a)
         // the first route, worked out as the frame does (no time passing: nobody moves)
         o.updateAgent(a, 0)
-        const d = B.desks[o.deskIx(a)], seat = [d.gx, d.gy + 1], { bfs } = loadWeb('office-util')
+        // (the seat's cell, its chair row's first, turned with the desk: 4-dir rotation spec §1's Rot.cell, a legacy
+        // f: 1 being r = 3, §2: B's stem desks)
+        const d = B.desks[o.deskIx(a)], { bfs } = loadWeb('office-util'), { Rot } = loadWeb('rot'),
+          desk = loadWeb('catalog').Catalog.get('desk'),
+          cell = Rot.cell(desk.size[0], desk.size[1], Rot.of(d, desk), 0, 1), seat = [d.gx + cell[0], d.gy + cell[1]]
         return { ...was, bld: B.shell.bld[B.grid.idx(seat[0], seat[1])], goal: a.goalKey, route: a.path,
           // the route from the inner cell of the door they came in by, as the frame paths (its cells' middles)
           fromInner: bfs(o.entryFor(a).tile, seat).map(p => [p[0] + 0.5, p[1] + 0.5]) }
