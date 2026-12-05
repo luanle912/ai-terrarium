@@ -27,11 +27,15 @@ jobs:
           npm_ver="$(npm --version)"
           echo "npm version: ${npm_ver}"
           node -e '
-            const raw = (process.argv[1] || "").trim().split("-")[0];
-            const parts = raw.split(".").map(Number);
-            const [maj, min, pat] = parts;
-            const ok = parts.length >= 3 && parts.every(Number.isInteger) &&
-              (maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1))));
+            const ver = (process.argv[1] || "").trim();
+            const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(ver);
+            const maj = m ? Number(m[1]) : -1, min = m ? Number(m[2]) : -1, pat = m ? Number(m[3]) : -1;
+            const pre = m ? Boolean(m[4]) : true;
+            const ok = Boolean(m) && (
+              maj > 11 ||
+              (maj === 11 && min > 5) ||
+              (maj === 11 && min === 5 && (pat > 1 || (pat === 1 && !pre)))
+            );
             if (!ok) {
               console.error(`npm >= 11.5.1 is required for OIDC trusted publishing, got "${process.argv[1]}"`);
               process.exit(1);

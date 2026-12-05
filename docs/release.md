@@ -17,7 +17,7 @@ Quy trình phát hành trong `.github/workflows/publish.yml` xác thực với n
 Các bước thiết lập một lần trên npmjs.com (do chủ sở hữu scope / PO thực hiện):
 
 1. **Sở hữu scope và khởi tạo gói trên npmjs.com.**
-   npm yêu cầu gói (hoặc scope) đã tồn tại trên npmjs.com trước khi gắn cấu hình Trusted Publisher. Sau khi PO chốt tên `<pkg>` chính thức và cập nhật `package.json`, đảm bảo tài khoản/tổ chức nắm quyền sở hữu scope và gói đã được tạo trên npmjs.com.
+   npm yêu cầu gói (hoặc scope) đã tồn tại trên npmjs.com trước khi gắn cấu hình Trusted Publisher. Sau khi PO chốt tên `<pkg>` chính thức và cập nhật `package.json`, đảm bảo tài khoản/tổ chức nắm quyền sở hữu scope và gói đã được tạo trên npmjs.com. Với một gói có scope hoàn toàn mới, cần thực hiện một lần xuất bản khởi tạo ban đầu (**bootstrap publish**) để tạo gói trên npmjs.com trước khi gắn Trusted Publisher ở bước 2; ngay sau khi hoàn tất, phải thu hồi lập tức mọi token tạm đã dùng (nếu có) và bật **"Require two-factor authentication and disallow tokens"** ở bước 3.
 2. **Gắn Trusted Publisher trỏ tới repo và workflow này.**
    Mở trang gói trên npmjs.com → **Package Settings → Trusted Publishers → GitHub Actions**, điền chính xác:
    - **Organization or user (Owner):** `luanle912`

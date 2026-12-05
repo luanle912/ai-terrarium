@@ -156,6 +156,56 @@ test('server.js exports cli: a number for a subcommand, without serving', async 
 const PUBLISH_WORKFLOW = '.github/workflows/publish.yml';
 const RELEASE_DOC = 'docs/release.md';
 
+// Indentation-aware extractor for YAML `run:` script values, preserving blank lines inside block scalars.
+function extractYamlRunBlocks(yaml) {
+  const lines = yaml.split(/\r?\n/);
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^([ \t]*)run:\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const keyIndent = m[1].length;
+    const rest = m[2].trim();
+    if (/^[|>][+-]?(?:\s+#.*)?$/.test(rest)) {
+      const body = [];
+      let blockIndent = null;
+      while (i + 1 < lines.length) {
+        const next = lines[i + 1];
+        if (/^[ \t]*$/.test(next)) { body.push(''); i++; continue; }
+        const indent = /^[ \t]*/.exec(next)[0].length;
+        if (blockIndent === null) {
+          if (indent <= keyIndent) break;
+          blockIndent = indent;
+        } else if (indent < blockIndent) {
+          break;
+        }
+        body.push(next.slice(blockIndent));
+        i++;
+      }
+      blocks.push(body.join('\n'));
+    } else {
+      blocks.push(rest);
+    }
+  }
+  return blocks;
+}
+
+test('extractYamlRunBlocks preserves blank lines inside block scalars', () => {
+  const sample = [
+    'steps:',
+    '  - name: one',
+    '    run: |',
+    '      echo line1',
+    '',
+    '      echo ${{ github.ref_name }}',
+    '  - name: two',
+    '    run: echo inline',
+  ].join('\n');
+  const blocks = extractYamlRunBlocks(sample);
+  assert.equal(blocks.length, 2);
+  assert.match(blocks[0], /echo line1\n\necho \$\{\{ github\.ref_name \}\}/);
+  assert.equal(blocks[1], 'echo inline');
+});
+
 test('publish workflow uses OIDC trusted publishing without npm tokens', () => {
   const wfPath = path.join(ROOT, PUBLISH_WORKFLOW);
   assert.ok(fs.existsSync(wfPath), `${PUBLISH_WORKFLOW} is missing`);
@@ -177,6 +227,19 @@ test('publish workflow uses OIDC trusted publishing without npm tokens', () => {
   assert.match(wf, /^\s*node-version:\s*['"]?24['"]?\s*$/m);
   assert.match(wf, /npm\s+--version/);
   assert.match(wf, /11\.5\.1/);
+
+  // Execute the workflow's npm >= 11.5.1 version check script directly against boundary and prerelease versions.
+  const verBlock = extractYamlRunBlocks(wf).find(b => b.includes('npm --version'));
+  assert.ok(verBlock, 'missing npm --version run block');
+  const scriptMatch = /node -e '([\s\S]*?)' "\$\{npm_ver\}"/.exec(verBlock);
+  assert.ok(scriptMatch, 'missing node -e script for npm version check');
+  const check = (ver) => spawnSync(process.execPath, ['-e', scriptMatch[1], ver], { encoding: 'utf8' }).status === 0;
+  for (const bad of ['11.5.0', '11.5.1-rc.0', '11.5.1-0', '10.9.9', '']) {
+    assert.equal(check(bad), false, `npm ${bad} must be rejected as < 11.5.1`);
+  }
+  for (const good of ['11.5.1', '11.5.1+build.1', '11.5.2-rc.0', '11.5.2', '11.6.0-alpha.1', '12.0.0']) {
+    assert.equal(check(good), true, `npm ${good} must be accepted as >= 11.5.1`);
+  }
 });
 
 test('publish workflow verifies tag against package and plugin versions and runs tests before publish', () => {
@@ -186,8 +249,9 @@ test('publish workflow verifies tag against package and plugin versions and runs
 
   // Pass github.ref_name via env:, never interpolate it directly inside a run: block.
   assert.match(wf, /^\s*[A-Z_]+:\s*\$\{\{\s*github\.ref_name\s*\}\}\s*$/m);
-  for (const m of wf.matchAll(/^\s*run:\s*(?:\|\s*\n((?:[ \t]+.*\n?)*)|(.*)$)/gm)) {
-    const body = (m[1] ?? m[2] ?? '');
+  const runBlocks = extractYamlRunBlocks(wf);
+  assert.ok(runBlocks.length >= 4, 'expected all run: blocks to be extracted');
+  for (const body of runBlocks) {
     assert.doesNotMatch(body, /\$\{\{\s*github\.ref_name\s*\}\}/, 'github.ref_name must be passed via env, not interpolated in run:');
   }
 
@@ -211,6 +275,7 @@ test('docs/release.md documents trusted publishing, 2FA/disallow-tokens, provena
   const doc = fs.readFileSync(docPath, 'utf8');
 
   assert.match(doc, /trusted publish/i);
+  assert.match(doc, /bootstrap publish/i);
   assert.match(doc, /Require two-factor authentication and disallow tokens/);
   assert.match(doc, /npm audit signatures/);
   assert.match(doc, /dist\.attestations/);
