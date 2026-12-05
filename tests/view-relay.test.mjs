@@ -665,3 +665,125 @@ test('server.js opens the view-only port in hub mode and closes it when switchin
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 })
   }
 })
+
+test('createViewPort swaps relay in place when hub/viewToken changes on the same viewPort and caches config between syncs', async () => {
+  const { createViewPort } = require('../server.js')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvp-swap-'))
+  const logs = []
+  let hub1, hub2
+  const makeHub = (rev, wantToken) => http.createServer((req, res) => {
+    if (req.url === '/api/v1/view/layout') {
+      if (req.headers.authorization !== 'Bearer ' + wantToken) { res.writeHead(401); res.end(); return }
+      res.writeHead(200, { 'content-type': 'application/json', etag: `"${rev}"` })
+      res.end(JSON.stringify({ rev, layout: null }))
+      return
+    }
+    res.writeHead(404); res.end()
+  })
+  const wait = async (fn, ms = 3000) => {
+    const end = Date.now() + ms
+    for (;;) {
+      try { const v = await fn(); if (v) return v } catch {}
+      if (Date.now() > end) throw new Error('timeout:\n' + logs.join('\n'))
+      await new Promise((r) => setTimeout(r, 20))
+    }
+  }
+  const controlPort = await freePort()
+  const viewPort = await freePort()
+  const vp = createViewPort({ dir, controlPort, log: (m) => logs.push(String(m)) })
+  try {
+    hub1 = makeHub(11, 'trv_token_one')
+    hub2 = makeHub(22, 'trv_token_two')
+    const p1 = await new Promise((r) => hub1.listen(0, '127.0.0.1', () => r(hub1.address().port)))
+    const p2 = await new Promise((r) => hub2.listen(0, '127.0.0.1', () => r(hub2.address().port)))
+    const baseCfg = {
+      mode: 'hub',
+      hub: `http://127.0.0.1:${p1}`,
+      token: 'trd_' + 'a1'.repeat(20),
+      viewToken: 'trv_token_one',
+      deviceId: 'ab12cd34ef56ab12',
+      islandId: 'abcdefghijklmnop',
+      islandName: 'Alpha',
+      accountSecret: 'cd'.repeat(32),
+      deviceSecret: 'ab'.repeat(32),
+      viewPort,
+    }
+    writeConfig(dir, baseCfg)
+    vp.sync()
+    await wait(() => logs.some((l) => l.includes('listening on')))
+
+    const l1 = await reqRaw(viewPort, '/view/layout')
+    assert.equal(l1.status, 200)
+    assert.deepEqual(JSON.parse(l1.body), { rev: 11, layout: null })
+
+    // Config is cached by sync(): modifying config.json without calling sync() does not re-read disk per request
+    writeConfig(dir, { ...baseCfg, islandName: 'Beta' })
+    const cBefore = await reqRaw(viewPort, '/api/config')
+    assert.deepEqual(JSON.parse(cBefore.body), { mode: 'view', islandName: 'Alpha' })
+    vp.sync()
+    const cAfter = await reqRaw(viewPort, '/api/config')
+    assert.deepEqual(JSON.parse(cAfter.body), { mode: 'view', islandName: 'Beta' })
+
+    // Changing hub & viewToken on the same viewPort swaps the relay in place (no EADDRINUSE, zero port downtime)
+    writeConfig(dir, { ...baseCfg, hub: `http://127.0.0.1:${p2}`, viewToken: 'trv_token_two', islandName: 'Gamma' })
+    vp.sync()
+    const l2 = await reqRaw(viewPort, '/view/layout')
+    assert.equal(l2.status, 200)
+    assert.deepEqual(JSON.parse(l2.body), { rev: 22, layout: null })
+    assert.ok(!logs.some((l) => l.includes('EADDRINUSE')), logs.join('\n'))
+  } finally {
+    vp.stop()
+    if (hub1) await new Promise((r) => { hub1.close(() => r()); hub1.closeAllConnections?.() })
+    if (hub2) await new Promise((r) => { hub2.close(() => r()); hub2.closeAllConnections?.() })
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('createViewPort retries EADDRINUSE on the next sync() tick once the port is released', async () => {
+  const { createViewPort } = require('../server.js')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvp-eaddr-'))
+  const logs = []
+  const controlPort = await freePort()
+  const blocker = net.createServer()
+  const busyPort = await new Promise((resolve, reject) => {
+    blocker.on('error', reject)
+    blocker.listen(0, '127.0.0.1', () => resolve(blocker.address().port))
+  })
+  const vp = createViewPort({ dir, controlPort, log: (m) => logs.push(String(m)) })
+  const wait = async (fn, ms = 3000) => {
+    const end = Date.now() + ms
+    for (;;) {
+      if (fn()) return
+      if (Date.now() > end) throw new Error('timeout:\n' + logs.join('\n'))
+      await new Promise((r) => setTimeout(r, 20))
+    }
+  }
+  try {
+    writeConfig(dir, {
+      mode: 'hub',
+      hub: 'http://127.0.0.1:9',
+      token: 'trd_' + 'a1'.repeat(20),
+      viewToken: VIEW_TOKEN,
+      deviceId: 'ab12cd34ef56ab12',
+      islandId: 'abcdefghijklmnop',
+      islandName: 'Retry Island',
+      accountSecret: 'cd'.repeat(32),
+      deviceSecret: 'ab'.repeat(32),
+      viewPort: busyPort,
+    })
+    vp.sync()
+    await wait(() => logs.some((l) => l.includes('EADDRINUSE')))
+    await new Promise((r) => blocker.close(r))
+
+    // Next sync() tick must retry and succeed instead of staying permanently latched
+    vp.sync()
+    await wait(() => logs.some((l) => l.includes('listening on')))
+    const r = await reqRaw(busyPort, '/api/config')
+    assert.equal(r.status, 200)
+    assert.deepEqual(JSON.parse(r.body), { mode: 'view', islandName: 'Retry Island' })
+  } finally {
+    vp.stop()
+    try { await new Promise((r) => blocker.close(() => r())) } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -165,14 +165,22 @@ test('keepLoaded: the job this server may be running in is never booted out', as
     await L.install({ home, node: NODE, script: '/x/app/server.js', run: off.run, uid: UID, keepLoaded: true, env })
     assert.deepEqual(off.subs(), ['bootout', 'bootstrap'])
   }
-  // remove: the plist only
+  // remove inside the job: the plist only (never boot out this very process)
   const rm = fakeRun()
-  await L.remove({ home, run: rm.run, uid: UID, keepLoaded: true })
+  await L.remove({ home, run: rm.run, uid: UID, keepLoaded: true, env: { XPC_SERVICE_NAME: L.LABEL } })
   assert.deepEqual(rm.calls, [])
   assert.equal(fs.existsSync(plistFile(home)), false)
+  // remove from a process that is not the job: still runs bootout so no stale loaded job is left without a plist
+  for (const env of [{}, { XPC_SERVICE_NAME: '0' }, { XPC_SERVICE_NAME: 'application.com.apple.Terminal.1' }]) {
+    await L.install({ home, node: NODE, script: '/x/app/server.js', run: fakeRun().run, uid: UID })
+    const rmOther = fakeRun()
+    await L.remove({ home, run: rmOther.run, uid: UID, keepLoaded: true, env })
+    assert.deepEqual(rmOther.subs(), ['bootout'])
+    assert.equal(fs.existsSync(plistFile(home)), false)
+  }
 })
 
-test('the server wires launchd: the CLI boots the job out, the web Join and Leave never boot out a loaded job', async () => {
+test('the server wires launchd: the CLI boots the job out, the web Join and Leave only skip bootout inside the job', async () => {
   assert.equal(modeDeps().launchd, L, 'the CLI (connect, disconnect, uninstall) uses lib/launchd.js as is')
   const web = webModeDeps().launchd
   const home = tmpHome()
@@ -182,10 +190,15 @@ test('the server wires launchd: the CLI boots the job out, the web Join and Leav
   const other = fakeRun({ print: { code: 0 } })
   await web.install({ home, node: NODE, script: '/x/app/server.js', run: other.run, uid: UID, env: {} })
   assert.deepEqual(other.subs(), ['bootout', 'bootstrap'], 'web Join from another server: the job is replaced')
-  const rm = fakeRun()
-  await web.remove({ home, run: rm.run, uid: UID })
-  assert.deepEqual(rm.calls, [], 'web Leave: no bootout; the request is answered by a process that keeps running')
-  assert.equal(fs.existsSync(plistFile(home)), false, 'web Leave: the plist is gone, so the job ends at logout')
+  const rmSelf = fakeRun()
+  await web.remove({ home, run: rmSelf.run, uid: UID, env: { XPC_SERVICE_NAME: L.LABEL } })
+  assert.deepEqual(rmSelf.calls, [], 'web Leave inside the job: no bootout; the request is answered by a process that keeps running')
+  assert.equal(fs.existsSync(plistFile(home)), false, 'web Leave inside the job: the plist is gone, so the job ends at logout')
+  await L.install({ home, node: NODE, script: '/x/app/server.js', run: fakeRun().run, uid: UID })
+  const rmOther = fakeRun()
+  await web.remove({ home, run: rmOther.run, uid: UID, env: {} })
+  assert.deepEqual(rmOther.subs(), ['bootout'], 'web Leave from a non-job server: still boots out the stale job')
+  assert.equal(fs.existsSync(plistFile(home)), false)
 })
 
 test('bootstrap busy right after bootout (5, 37) is tried twice more; a final failure deletes the plist', async () => {

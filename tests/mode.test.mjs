@@ -505,7 +505,7 @@ test('connect waits a few seconds for the started server to answer before printi
   assert.equal(await connect(d2, { hub: HUB, yes: true, noHooks: true }), 0)
   assert.ok(n2 >= 10 && n2 <= 11, String(n2))
   assert.ok(t2 <= 5000 + 1000 /* join's own poll sleep */, String(t2))
-  assert.match(out(d2), /server: not answering/)
+  assert.match(out(d2), /server: no install secret yet/)
   // --no-start: no wait
   const w3 = world()
   const d3 = deps(w3)

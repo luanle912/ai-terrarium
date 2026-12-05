@@ -282,8 +282,8 @@ const modeDeps = () => ({ log: () => {}, launchd: require('./lib/launchd.js') })
 // The page's Join and Leave run inside this server, which may itself be the LaunchAgent's job: they never boot that
 // job out (it would kill this process before it answers). Join inside the job (XPC_SERVICE_NAME is its label) only
 // rewrites the plist; from any other server it replaces the job (the new process then waits for the port:
-// listenWithRetry); Leave only deletes the plist, so this process carries on in local mode and the job leaves launchd
-// at logout.
+// listenWithRetry); Leave inside the job only deletes the plist (the job leaves launchd at logout), and from any
+// other server boots it out so no stale loaded job is left without a plist.
 function webModeDeps() {
   const L = require('./lib/launchd.js');
   return { ...modeDeps(), launchd: { ...L, install: o => L.install({ ...o, keepLoaded: true }), remove: o => L.remove({ ...o, keepLoaded: true }) } };
@@ -484,18 +484,19 @@ let viewUrlSeq = 0;
 
 function writeViewUrl(dir, viewPort) {
   if (!dir || !Number.isInteger(viewPort) || viewPort < 1 || viewPort > 65535) return;
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const dirSt = fs.lstatSync(dir);
+  const base = path.resolve(dir);
+  fs.mkdirSync(base, { recursive: true, mode: 0o700 });
+  const dirSt = fs.lstatSync(base);
   if (!dirSt.isDirectory() || dirSt.isSymbolicLink()) return;
-  const file = path.join(dir, VIEW_URL_FILE);
-  if (path.dirname(file) !== dir) return;
+  const file = path.join(base, VIEW_URL_FILE);
+  if (path.dirname(file) !== base) return;
   try {
     const st = fs.lstatSync(file);
     if (st.isSymbolicLink() || st.isDirectory()) return;
   } catch (e) {
     if (e.code !== 'ENOENT') return;
   }
-  const tmp = path.join(dir, `.${VIEW_URL_FILE}.${process.pid}.${++viewUrlSeq}.tmp`);
+  const tmp = path.join(base, `.${VIEW_URL_FILE}.${process.pid}.${++viewUrlSeq}.tmp`);
   try {
     fs.writeFileSync(tmp, `http://127.0.0.1:${viewPort}/?wallpaper=1\n`, { flag: 'wx', mode: 0o600 });
     fs.chmodSync(tmp, 0o600);
@@ -508,8 +509,9 @@ function writeViewUrl(dir, viewPort) {
 
 function removeViewUrl(dir) {
   if (!dir) return;
-  const file = path.join(dir, VIEW_URL_FILE);
-  if (path.dirname(file) !== dir) return;
+  const base = path.resolve(dir);
+  const file = path.join(base, VIEW_URL_FILE);
+  if (path.dirname(file) !== base) return;
   try {
     const st = fs.lstatSync(file);
     if (st.isSymbolicLink() || st.isDirectory()) return;
@@ -523,10 +525,13 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
   const { readConfig, validHubUrl } = require('./lib/terrarium-config.js');
   const { modeOf } = require('./lib/mode.js');
   const { createViewRelay } = require('./lib/view-relay.js');
-  let activeKey = null, failedKey = null, relay = null, srv = null;
+  let activeKey = null, activePort = null, listening = false, failedKey = null, relay = null, srv = null, cachedCfg = null;
 
   function stop() {
     activeKey = null;
+    activePort = null;
+    listening = false;
+    cachedCfg = null;
     if (relay) { try { relay.stop(); } catch {} relay = null; }
     if (srv) {
       const s = srv; srv = null;
@@ -538,29 +543,54 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
   function sync() {
     let cfg = null;
     try { cfg = readConfig(dir); } catch {}
+    cachedCfg = cfg;
     const ok = cfg && modeOf(cfg) === 'hub' && validHubUrl(cfg.hub) &&
       typeof cfg.viewToken === 'string' && cfg.viewToken &&
       Number.isInteger(cfg.viewPort) && cfg.viewPort >= 1 && cfg.viewPort <= 65535 && cfg.viewPort !== controlPort;
     if (!ok) { failedKey = null; stop(); return; }
     const key = `${cfg.viewPort}|${cfg.hub}|${cfg.viewToken}`;
     if (key === activeKey || key === failedKey) return;
-    stop();
     failedKey = null;
-    const myRelay = createViewRelay({ config: () => readConfig(dir), log });
-    const mySrv = http.createServer(myRelay.handler);
+    // Hub or viewToken changed while viewPort stayed the same: swap the relay on the already-bound server
+    // (zero port downtime, no concurrent listen(viewPort) against an unclosed server).
+    if (srv && activePort === cfg.viewPort) {
+      const oldRelay = relay;
+      const nextRelay = createViewRelay({ config: () => cachedCfg, log });
+      relay = nextRelay;
+      activeKey = key;
+      if (oldRelay) { try { oldRelay.stop(); } catch {} }
+      if (listening) nextRelay.start();
+      return;
+    }
+    stop();
+    cachedCfg = cfg;
+    const myRelay = createViewRelay({ config: () => cachedCfg, log });
+    const mySrv = http.createServer((req, res) => {
+      if (relay) relay.handler(req, res);
+      else { res.writeHead(503); res.end(); }
+    });
     relay = myRelay;
     srv = mySrv;
     activeKey = key;
+    activePort = cfg.viewPort;
+    listening = false;
     const viewPort = cfg.viewPort;
     mySrv.on('error', err => {
-      if (srv === mySrv) { failedKey = key; stop(); }
-      else { try { myRelay.stop(); } catch {} }
-      log(`terrarium: view-only port could not listen on 127.0.0.1:${viewPort} (${(err && err.code) || 'error'})`);
+      const code = (err && err.code) || 'error';
+      if (srv === mySrv) {
+        // Latch only permanent listen errors (e.g. EACCES); EADDRINUSE is transient (daemon handoff) and retries next tick.
+        if (code !== 'EADDRINUSE') failedKey = key;
+        stop();
+      } else {
+        try { myRelay.stop(); } catch {}
+      }
+      log(`terrarium: view-only port could not listen on 127.0.0.1:${viewPort} (${code})`);
     });
     mySrv.listen(viewPort, '127.0.0.1', () => {
       if (srv !== mySrv) { try { mySrv.close(); } catch {} return; }
+      listening = true;
       try { writeViewUrl(dir, viewPort); } catch (e) { log(`terrarium: could not write view-url (${(e && e.code) || 'error'})`); }
-      myRelay.start();
+      if (relay) relay.start();
       log(`terrarium: view-only port listening on http://127.0.0.1:${viewPort}`);
     });
   }

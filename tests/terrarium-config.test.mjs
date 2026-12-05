@@ -226,3 +226,11 @@ test('status tells a server that refuses the install secret (401) apart from no 
   const l = await lines()   // the port is free now
   assert.ok(l.includes(`server: not answering on port ${port} (not running?)`), l.join('\n'))
 })
+
+test('status distinguishes a missing local-secret from a server not answering', async () => {
+  const dir = tmp(); writeConfig(dir, base())
+  const logs = []
+  await runCommand(['status'], { dir, env: {}, port: 1, log: (m) => logs.push(String(m)) })
+  assert.ok(logs.some((x) => /server: no install secret yet/.test(x)), logs.join('\n'))
+  assert.ok(!logs.some((x) => /not answering/.test(x)), logs.join('\n'))
+})

@@ -189,6 +189,25 @@ test('createViewPort writes <dir>/view-url (0600) in hub mode, updates on port c
   }
 });
 
+test('createViewPort writes and removes view-url when dir has a trailing slash', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-vurl-slash-'));
+  const viewUrlFile = path.join(dir, 'view-url');
+  const controlPort = await freePort();
+  const vp1 = await freePort();
+  const vp = createViewPort({ dir: dir + path.sep, controlPort, log: () => {} });
+  try {
+    writeConfig(dir, hubConfig(vp1));
+    vp.sync();
+    await waitFor(() => fs.existsSync(viewUrlFile));
+    assert.equal(fs.readFileSync(viewUrlFile, 'utf8'), `http://127.0.0.1:${vp1}/?wallpaper=1\n`);
+    vp.stop();
+    assert.equal(fs.existsSync(viewUrlFile), false, 'view-url deleted on stop() with trailing slash');
+  } finally {
+    vp.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('createViewPort removes view-url on listen error and never writes through a symlink', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-vurl-err-'));
   const viewUrlFile = path.join(dir, 'view-url');
