@@ -38,7 +38,7 @@ function pantryOf(list) {
         c: (it.c && it.c[0]) || 0,
         r: Rot.of(it, def),
         // (flipped: drawn as its mirror image round its art origin's column, GĐ5 Q15)
-        mir: ItemPaint.mirrored(def, it.f),
+        mir: ItemPaint.mirrored(def, it),
       };
     });
   const Z = PantryItems.depths(pieces.map(p => [p.name, p.rx, p.oy, p.rz]));

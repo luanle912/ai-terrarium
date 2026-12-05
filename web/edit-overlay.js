@@ -58,6 +58,7 @@ import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 import { EditOverlayShell } from './edit-overlay-shell.js';
 import { EditOverlayDir } from './edit-overlay-dir.js';
+import { LayoutOps } from './layout-ops.js';
 import { Rot } from './rot.js';
 import { painted } from './office-draw-paint.js';
 import { EditThumb } from './edit-thumb.js';
@@ -310,8 +311,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         list.push(sceneryGhost(def, at.to.x, at.to.y, v, shade));
         for (const q of feet(def, 0)) cells.push(at.to.x + q[0], at.to.y + q[1]);
       } else if (def) {
-        // (as EditState writes it down: a 2-way kit piece turned as f, as LayoutOps.rotateItems writes one)
-        const it = { id: '', d, x: at.to.x, y: at.to.y, c, ...(def.flip === 'kit' ? { f: r & 1 } : { r }) };
+        const it = { id: '', d, x: at.to.x, y: at.to.y, c, ...LayoutOps.turnOf(def, r) };
         if (at.at) {
           const x = Math.floor(at.at.ax),
             y = Math.floor(at.at.ay);

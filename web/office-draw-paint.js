@@ -133,7 +133,7 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   const o = new Painted(fn, inst, ox, oy);
   if (floor) o.lift = lift;
-  o.mir = ItemPaint.mirrored(def, it.f);
+  o.mir = ItemPaint.mirrored(def, it);
   if (o.mir) inst.mx = ox;
   return o;
 }

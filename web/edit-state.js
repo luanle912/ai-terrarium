@@ -35,7 +35,7 @@
 //                       into the slot under it (command), off every surface refused (status top.host); a box: sel =
 //                       the movable items anchored in it (Shift: added to sel)
 //   pick { d, c }       place d (r 0); rotate { step }: R (step 1, clockwise) or Shift+R (-1) turns the ghost
-//                       (Rot.next; put down with r, a 2-way kit piece with f as LayoutOps.rotateItems writes it) or
+//                       (Rot.next; put down with r, written as LayoutOps.turnOf has it, as rotateItems does) or
 //                       sel (command: rotateItems; a lone falls or fishing chair turned off its lake's edge is
 //                       refused, its RED code the status), none of them turns (Catalog.rotOf 1): status rotate.none,
 //                       nothing else; delete (command);
@@ -303,9 +303,8 @@ function down(s, { tile, id, shift: held, key = false, edge = null }) {
     const { d, r, c, at } = p;
     if (at)
       return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, on: [at.host], slot: at.slot, c, r }));
-    // (a 2-way kit piece turned: f, as LayoutOps.rotateItems writes it; any other: r, 0 omitted)
-    const turn = Catalog.get(d)?.flip === 'kit' ? { f: r & 1 } : { r };
-    return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, c, ...turn }));
+    // (written as LayoutOps.turnOf has it: r, 0 omitted; a 2-way kit piece f)
+    return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, c, r }));
   }
   if (id && shift) {
     const sel = s.sel.includes(id) ? s.sel.filter(q => q !== id) : [...s.sel, id];

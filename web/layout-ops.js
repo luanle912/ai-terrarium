@@ -28,6 +28,8 @@
 //   flipItems(doc, ids)           doc: f turned over where the definition flips (flip !== 'none'); else the same doc.
 //                     The first flip drops nudge (GĐ5 Q15). The pieces on a flipped host's top flip with it (where
 //                     their definition flips); one of the default's (x, y + nudge) goes into the free slot nearest it
+//   turnOf(def, r) -> {} | { f: 1 } | { r }  how a turn r (clamped) is written: nothing at 0, f 1 for a 2-way kit
+//                     piece, else r; addItem / addTop ({ r }), setItem ({ r }) and rotateItems all write it so
 //   removeItems(doc, ids)         doc: the items, every piece standing on one of them and what rides each lake among
 //                     them (riders); a door's opening becomes a plain wall again, joined to its neighbours of the
 //                     same k, st, c (LayoutOpsShell.shutDoors)
@@ -127,6 +129,9 @@ function rotOf(def, r) {
   return Rot.clamp(r, def);
 }
 const isKit2 = def => def.flip === 'kit' && Catalog.rotOf(def) === 2;
+// How a turn r (0..3, clamped) of def is written on an item: nothing at 0; a 2-way kit piece (the stairs, the aisle,
+// the floor's word: their painters read f) f: 1; any other r. The one rule of addItem, addTop, setItem, rotateItems.
+const turnOf = (def, r) => (!r ? {} : isKit2(def) ? { f: 1 } : { r });
 
 // A top piece dx, dy along with its host, keeping its place on it: the host (on[0]) drops its nudge, so the piece's
 // nudge loses the host's; whole cells of it go into x, y (each |nudge| < 1). No slot, no s. A piece in a slot
@@ -202,10 +207,8 @@ function addTop(doc, def, { x, y, f, r, c, on, slot }) {
     s = slotIn(doc, ix, on[0], hostOf(doc, ix, on[0]), slot);
   overMax(doc, [def.id]);
   const it = { id: null, d: def.id, on: [on[0]], slot: s };
-  if (r !== undefined) {
-    const nr = rotOf(def, r);
-    if (nr) it.r = nr;
-  } else if (flipOf(def, f)) it.f = 1;
+  if (r !== undefined) Object.assign(it, turnOf(def, rotOf(def, r)));
+  else if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
   const [id, nextId] = freshId(doc, takenIds(doc));
   it.id = id;
@@ -226,10 +229,8 @@ function addItem(doc, { d, x, y, f = 0, r, c, on, slot, at, u } = {}) {
   if (!cellOk(x) || !cellOk(y)) refuse('range', `${d} at ${x},${y}`);
   overMax(doc, [d]);
   Object.assign(it, { x, y });
-  if (r !== undefined) {
-    const nr = rotOf(def, r);
-    if (nr) it.r = nr;
-  } else if (flipOf(def, f)) it.f = 1;
+  if (r !== undefined) Object.assign(it, turnOf(def, rotOf(def, r)));
+  else if (flipOf(def, f)) it.f = 1;
   if (c !== undefined) it.c = colours(def, c);
   // a lake's shape tile where it is put (what lakeAt reads without one: the same picture), so its life stays its own
   // when it moves and LayoutShrink.seed never takes it for a GĐ4a lake (the GĐ4b fix wave, M4)
@@ -368,7 +369,7 @@ function rotateItems(doc, ids, step = 1) {
       nr = turn ? Rot.next(curR, def, step) : curR,
       { f, r, nudge, ...rest } = it;
     let out = rest;
-    if (nr) out = isKit2(def) ? { ...rest, f: 1 } : { ...rest, r: nr };
+    if (nr) out = { ...rest, ...turnOf(def, nr) };
     if (to) {
       const { x, y, s, ...clean } = out;
       out = { ...clean, on: [to.on], slot: to.slot };
@@ -493,8 +494,8 @@ function setItem(doc, id, patch = {}) {
   if (patch.r !== undefined) {
     const nr = rotOf(def, patch.r);
     delete next.f;
-    if (nr) next.r = nr;
-    else delete next.r;
+    delete next.r;
+    Object.assign(next, turnOf(def, nr));
   } else if (patch.f !== undefined) {
     delete next.r;
     flipOf(def, patch.f) ? (next.f = 1) : delete next.f;
@@ -580,6 +581,6 @@ function resize(doc, size) {
 }
 
 // prettier-ignore
-export const LayoutOps = { addItem, moveItems, moveOn, rotateItems, flipItems, removeItems, duplicate, setItem,
-  setCritters, reset, keptCritters, resize, restore, riders,
+export const LayoutOps = { addItem, moveItems, moveOn, rotateItems, flipItems, turnOf, removeItems, duplicate,
+  setItem, setCritters, reset, keptCritters, resize, restore, riders,
   ...LayoutOpsShell, OpError, CODES };

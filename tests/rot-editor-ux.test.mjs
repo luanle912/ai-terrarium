@@ -334,7 +334,7 @@ test('the overlay draws the arrows (web/edit-overlay-dir.js, reachable from web/
   assert.match(ov, /EditOverlayDir\.draw\(ctx, st, raised\)/)
   assert.match(readWeb('main'), /^import '\.\/edit-overlay-dir\.js';$/m)
   for (const f of ['edit-overlay', 'edit-overlay-dir', 'edit-state', 'edit-props', 'edit-keys', 'edit-thumb', 'edit-ui'])
-    assert.ok(readWeb(f).split('\n').length <= 701, f)
+    assert.ok(readWeb(f).split('\n').length <= 700, f)
 })
 
 test('drawing the arrows allocates nothing (300 draws sampled after 3000)', async () => {
@@ -376,4 +376,58 @@ test('drawing the arrows allocates nothing (300 draws sampled after 3000)', asyn
   // (an object made per draw is sampled N times or more, one per arrow; what the engine makes now and then, a page
   // for boxed numbers and the like, a few dozen at most, wherever it happens to run)
   assert.deepEqual([...by].filter(([, k]) => k >= N / 2), [])
+})
+
+// ---- fix round 1 ----
+// I1: a turned falls (r 1, or legacy f 1) is drawn as its mirror (pouring east), as its cells and the rules have it;
+// r 0 as before; a 4-way piece (painted turned by rot-kit since Task 8) is never mirrored
+test('a turned falls is drawn mirrored, its ghost too; r 0 not; a 4-way piece never', () => {
+  const { painted } = loadWeb('office-draw-paint')
+  const { ItemPaint } = loadWeb('item-paint')
+  const falls = Catalog.get('scenery.falls'), desk = Catalog.get('desk')
+  const it = more => ({ id: 'q', d: 'scenery.falls', x: 3, y: -6, ...more })
+  assert.equal(ItemPaint.mirrored(falls, it({ r: 1 })), true)
+  assert.equal(ItemPaint.mirrored(falls, it({ f: 1 })), true, 'legacy f behaves as r 1')
+  assert.equal(ItemPaint.mirrored(falls, it({})), false)
+  for (const r of [0, 1, 2, 3]) assert.equal(ItemPaint.mirrored(desk, { d: 'desk', x: 0, y: 0, r }), false, 'desk r ' + r)
+  const o = painted({ it: it({ r: 1 }), def: falls }, BUILT.byId)
+  assert.ok(o)
+  assert.equal(o.mir, true)
+  assert.equal(painted({ it: it({}), def: falls }, BUILT.byId).mir, false)
+  // the editor's ghost of a falls turned with R, and what it puts down
+  let s = run(start(), { type: 'pick', d: 'scenery.falls' }, CW, { type: 'move', tile: T(3, -6) })
+  assert.equal(s.placing.r, 1)
+  s = run(s, { type: 'down', tile: T(3, -6) })
+  const put = s.draft.items.at(-1)
+  assert.equal(Rot.of(put, falls), 1)
+  assert.equal(painted({ it: put, def: falls }, BUILT.byId).mir, true)
+})
+
+// I2: one rule for how a turn is written (LayoutOps.turnOf, on isKit2): addItem, addTop, setItem and rotateItems all
+// write it so; the editor passes r
+test('LayoutOps.turnOf: r 0 nothing, a 2-way kit piece f 1, any other r; addItem / setItem / rotateItems agree', () => {
+  const stairs = Catalog.get('stairs'), desk = Catalog.get('desk'), bench = Catalog.get('bench')
+  assert.deepEqual(LayoutOps.turnOf(stairs, 0), {})
+  assert.deepEqual(LayoutOps.turnOf(stairs, 1), { f: 1 })
+  assert.deepEqual(LayoutOps.turnOf(desk, 3), { r: 3 })
+  assert.deepEqual(LayoutOps.turnOf(bench, 1), { r: 1 })
+  const doc = { ...BASE, items: [] }
+  for (const [d, r] of [['stairs', 1], ['desk', 2], ['bench', 1], ['desk', 0]]) {
+    const def = Catalog.get(d),
+      { doc: a, id } = LayoutOps.addItem(doc, { d, x: 3, y: -6, r }),
+      added = item(a, id),
+      viaRot = item(LayoutOps.rotateItems(LayoutOps.addItem(doc, { d, x: 3, y: -6 }).doc, [id], r || 4), id),
+      viaSet = item(LayoutOps.setItem(LayoutOps.addItem(doc, { d, x: 3, y: -6 }).doc, id, { r }), id)
+    const pick = q => ({ f: q.f, r: q.r })
+    assert.deepEqual(pick(added), pick(viaRot), d + ' ' + r + ' addItem vs rotateItems')
+    assert.deepEqual(pick(viaSet), pick(added), d + ' ' + r + ' setItem vs addItem')
+    assert.equal(Rot.of(added, def), Rot.clamp(r, def), d + ' ' + r)
+  }
+  // a counter-top piece in its slot takes r too
+  const host = BASE.items.find(q => Catalog.get(q.d)?.surface)
+  const lamp = LayoutOps.addItem(BASE, { d: 'lamp.desk', on: [host.id], r: 2 })
+  assert.equal(item(lamp.doc, lamp.id).r, 2)
+  // the editor writes nothing of its own: it hands addItem r
+  assert.doesNotMatch(readWeb('edit-state'), /flip === 'kit'/)
+  assert.doesNotMatch(readWeb('edit-overlay'), /flip === 'kit'/)
 })
