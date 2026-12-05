@@ -155,20 +155,40 @@ test('Catalog has no reset; nothing but the tests calls resetCatalogForTest', as
 })
 
 // GD3 Task 4: a mask with '.' cells may declare holes: 'front' only when each '.' cell is in front of (behind(part,
-// cell)) every part of the mask's greedy cover whose screen columns hold the cell's middle, both ways round.
+// cell)) every part of the mask's greedy cover whose screen columns hold the cell's middle, either way round. 4-dir
+// rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1-§3): the ways round are the turns r the definition
+// takes (Rot.cell; r 0 alone for rot 1, 0 and 1 for rot 2, 0..3 for rot 4), no longer a swap of x and y, and the
+// partition, whose two wings BuildOrder draws apart (§4.5), is not held to it.
 test("problems: holes 'front' only where every hole is in front of the parts over it, either way round", () => {
-  assert.deepEqual(problemsOf(def('t.l', { size: [3, 2], mask: ['###', '..#'], holes: 'front' })), [])
-  assert.deepEqual(problemsOf(def('t.tree', { size: [2, 2], mask: ['#.', '#.'], holes: 'front' })), [])
-  // the hole (1, 0) behind the bottom row, and flipped the hole (0, 1) behind the right column: both reported
-  const back = problemsOf(def('t.back', { size: [3, 2], mask: ['#..', '###'], holes: 'front' }))
-  assert.ok(has(back, /t\.back: holes 1,0 are behind a part/), back.join('; '))
-  assert.ok(has(back, /t\.back: holes 0,1 flipped are behind a part/), back.join('; '))
+  const L = ['###', '..#'], TREE = ['#.', '#.'], BACK = ['#..', '###']
+  assert.deepEqual(problemsOf(def('t.l', { rot: 1, size: [3, 2], mask: L, holes: 'front' })), [])
+  assert.deepEqual(problemsOf(def('t.tree', { rot: 1, size: [2, 2], mask: TREE, holes: 'front' })), [])
+  // turned r = 1 the column is a row ('##' over '..'): its holes still in front
+  assert.deepEqual(problemsOf(def('t.tree', { rot: 2, size: [2, 2], mask: TREE, holes: 'front' })), [])
+  // turned r = 1 the L is '.#', '.#', '##': its holes 0,0 and 0,1 behind the column and the row
+  assert.deepEqual(problemsOf(def('t.l', { rot: 2, size: [3, 2], mask: L, holes: 'front' })),
+    ['t.l: holes 0,0 0,1 r=1 are behind a part'])
+  // the hole (1, 0) behind the bottom row; turned r = 1 ('##', '#.', '#.') and r = 2 (the L) in front, r = 3 ('.#',
+  // '.#', '##') the holes 0,0 and 0,1 behind: each turn reported on its own, and only the turns it takes
+  assert.deepEqual(problemsOf(def('t.back', { rot: 1, size: [3, 2], mask: BACK, holes: 'front' })),
+    ['t.back: holes 1,0 are behind a part'])
+  assert.deepEqual(problemsOf(def('t.back', { rot: 4, size: [3, 2], mask: BACK, holes: 'front' })),
+    ['t.back: holes 1,0 are behind a part', 't.back: holes 0,0 0,1 r=3 are behind a part'])
+  // a piece that does not turn is held to r = 0 alone (the column turned r = 3 would hide its holes)
+  assert.deepEqual(problemsOf(def('t.tree', { size: [2, 2], mask: TREE, holes: 'front' })), [])
+  // the partition turns all four ways, its holes behind a wing at r = 1 and 2: drawn as two wings, no problem
+  assert.deepEqual(problemsOf(def('partition', { rot: 4, size: [3, 2], mask: L, holes: 'front' })), [])
   assert.ok(has(problemsOf(def('t.dot', { size: [2, 2], mask: ['.#', '##'], holes: 'front' })), /t\.dot: holes/))
   assert.ok(has(problemsOf(def('t.what', { size: [2, 1], mask: ['#.'], holes: 'back' })), /t\.what: holes/))
   assert.deepEqual(problemsOf(def('t.none', { size: [2, 1], mask: ['#.'] })), [])
-  assert.deepEqual(Catalog.parts(def('t.l', { size: [3, 2], mask: ['###', '..#'] }), false),
-    [[0, 0, 3, 1], [2, 1, 3, 2]])
-  assert.deepEqual(Catalog.parts(def('t.l', { size: [3, 2], mask: ['###', '..#'] }), true), [[0, 0, 1, 2], [0, 2, 2, 3]])
+  // the cover at each turn (r applied), and a legacy flip (true) of a rot 4 piece is r = 3 (§2)
+  const l4 = def('t.l', { rot: 4, size: [3, 2], mask: L })
+  assert.deepEqual(Catalog.parts(l4, false), [[0, 0, 3, 1], [2, 1, 3, 2]])
+  assert.deepEqual(Catalog.parts(l4, 0), [[0, 0, 3, 1], [2, 1, 3, 2]])
+  assert.deepEqual(Catalog.parts(l4, 1), [[1, 0, 2, 2], [0, 2, 2, 3]])
+  assert.deepEqual(Catalog.parts(l4, 2), [[0, 0, 1, 1], [0, 1, 3, 2]])
+  assert.deepEqual(Catalog.parts(l4, 3), [[0, 0, 2, 1], [0, 1, 1, 3]])
+  assert.deepEqual(Catalog.parts(l4, true), Catalog.parts(l4, 3))
   assert.deepEqual(Catalog.parts(def('t.u', { size: [3, 3], mask: ['#.#', '#.#', '###'] }), false),
     [[0, 0, 1, 2], [2, 0, 3, 2], [0, 2, 3, 3]])
 })

@@ -5,13 +5,15 @@
 //   get(id) / all() / byGroup(group)
 //   problems({ drawsText })  every way the registered definitions break the rules, as strings ([] when sound);
 //                        drawsText(def), when given: a mirror-flipped definition whose painter draws letters is one
-//   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
-//   parts(def, flip)     null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
-//                        (relative, flip applied): each row's runs of cells, merged down while [x0, x1) stays the
+//   footprint(def, r)    { w, h, cells: [[dx, dy, '#' | 's']] }; turned r (0..3, Rot.cell; a legacy true flip:
+//                        rotArg), '.' cells are omitted
+//   parts(def, r)        null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
+//                        (relative, r applied): each row's runs of cells, merged down while [x0, x1) stays the
 //                        same, in order of their first row, then x. The draw order makes a node of each (a part).
 //                        A '.' cell inside the box is walkable only when the definition says holes: 'front': each such
 //                        cell in front of (behind(part, cell)) every part whose screen columns (x - y) hold the
-//                        cell's middle, either way round (problems() checks it); else the build blocks it. A mask
+//                        cell's middle, at every r it turns to (problems() checks it; not the partition, whose
+//                        two wings BuildOrder draws apart); else the build blocks it. A mask
 //                        with holes behind a part that still says 'front' is caught by problems() alone (the
 //                        catalog-coverage test runs it on every definition): nothing at build time checks it again
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
@@ -207,13 +209,10 @@ function holeProblems(d, at) {
   // partition splits its two L-wings into independent draw nodes in BuildOrder so actors sort cleanly at all 4 angles
   if (d.id === 'partition') return [];
   const out = [];
-  const rots = d.rot === 4 ? [0, 1, 2, 3] : d.rot === 2 ? [0, 1] : [0, 3];
-  for (const r of rots) {
+  // at every angle it turns to (rotOf: r 0 alone for a piece that does not turn, 0 and 1 for rot 2, 0..3 for rot 4)
+  for (let r = 0; r < rotOf(d); r++) {
     const bad = holesBehind(d, r);
-    if (bad.length) {
-      const tag = r ? (r === 3 ? 'flipped ' : `r=${r} `) : '';
-      out.push(`${at}: holes ${bad.join(' ')} ${tag}are behind a part`);
-    }
+    if (bad.length) out.push(`${at}: holes ${bad.join(' ')} ${r ? `r=${r} ` : ''}are behind a part`);
   }
   return out;
 }
