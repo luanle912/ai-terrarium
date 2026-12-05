@@ -56,9 +56,11 @@ test('npm pack --dry-run --json lists only the whitelisted paths and no test, to
   const allowed = [...PKG.files, 'package.json'];
   for (const f of files) {
     assert.ok(allowed.some(a => f === a || f.startsWith(a + '/')), `unexpected file in the package: ${f}`);
-    assert.ok(!/^(tests|tools|docs|hub|deploy|\.superpowers|\.claude)\//.test(f), f);
+    assert.ok(!/^(tests|tools|docs|hub|deploy|\.github|\.superpowers|\.claude)\//.test(f), f);
     assert.ok(!/(^|\/)\.build\//.test(f) && !/(^|\/)build\//.test(f), `build output packed: ${f}`);
   }
+  assert.ok(!files.includes('docs/release.md'), 'docs/release.md must not be packed');
+  assert.ok(!files.some(f => f.startsWith('.github/')), '.github/ must not be packed');
   for (const must of ['bin/terrarium.js', 'server.js', 'package.json', 'hook/terrarium-hook.js', 'wallpaper/build.sh',
     'wallpaper/Package.swift', 'wallpaper/Resources/Info.plist', '.claude-plugin/plugin.json', 'LICENSE', 'README.md'])
     assert.ok(files.includes(must), `missing from the package: ${must}`);
@@ -145,4 +147,72 @@ test('server.js exports cli: a number for a subcommand, without serving', async 
     for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+const PUBLISH_WORKFLOW = '.github/workflows/publish.yml';
+const RELEASE_DOC = 'docs/release.md';
+
+test('publish workflow uses OIDC trusted publishing without npm tokens', () => {
+  const wfPath = path.join(ROOT, PUBLISH_WORKFLOW);
+  assert.ok(fs.existsSync(wfPath), `${PUBLISH_WORKFLOW} is missing`);
+  const wf = fs.readFileSync(wfPath, 'utf8');
+
+  // No long-lived npm token env vars anywhere in the workflow (not even in comments).
+  assert.doesNotMatch(wf, /NPM_TOKEN/);
+  assert.doesNotMatch(wf, /NODE_AUTH_TOKEN/);
+  assert.doesNotMatch(wf, /_authToken/);
+  assert.doesNotMatch(wf, /\bregistry-url\s*:/);
+
+  // Least-privilege OIDC permissions.
+  assert.match(wf, /^\s*contents:\s*read\b/m);
+  assert.match(wf, /^\s*id-token:\s*write\b/m);
+
+  // Trigger on v* tags, run on GitHub-hosted runner with Node 24 and npm >= 11.5.1.
+  assert.match(wf, /^\s*tags:\s*\n(?:\s*-\s*['"]?v\*['"]?)/m);
+  assert.match(wf, /^\s*runs-on:\s*ubuntu-latest\b/m);
+  assert.match(wf, /^\s*node-version:\s*['"]?24['"]?\s*$/m);
+  assert.match(wf, /npm\s+--version/);
+  assert.match(wf, /11\.5\.1/);
+});
+
+test('publish workflow verifies tag against package and plugin versions and runs tests before publish', () => {
+  const wfPath = path.join(ROOT, PUBLISH_WORKFLOW);
+  assert.ok(fs.existsSync(wfPath), `${PUBLISH_WORKFLOW} is missing`);
+  const wf = fs.readFileSync(wfPath, 'utf8');
+
+  // Pass github.ref_name via env:, never interpolate it directly inside a run: block.
+  assert.match(wf, /^\s*[A-Z_]+:\s*\$\{\{\s*github\.ref_name\s*\}\}\s*$/m);
+  for (const m of wf.matchAll(/^\s*run:\s*(?:\|\s*\n((?:[ \t]+.*\n?)*)|(.*)$)/gm)) {
+    const body = (m[1] ?? m[2] ?? '');
+    assert.doesNotMatch(body, /\$\{\{\s*github\.ref_name\s*\}\}/, 'github.ref_name must be passed via env, not interpolated in run:');
+  }
+
+  // Required steps in strict order: checkout -> version check -> test suite -> npm publish --access public.
+  const checkoutIdx = wf.indexOf('actions/checkout@');
+  const pkgVerIdx = wf.indexOf('package.json');
+  const pluginVerIdx = wf.indexOf('.claude-plugin/plugin.json');
+  const testIdx = wf.indexOf('node --test "tests/*.test.mjs"');
+  const publishIdx = wf.indexOf('npm publish --access public');
+
+  assert.ok(checkoutIdx >= 0, 'missing actions/checkout step');
+  assert.ok(pkgVerIdx > checkoutIdx, 'missing package.json version check after checkout');
+  assert.ok(pluginVerIdx > checkoutIdx, 'missing .claude-plugin/plugin.json version check after checkout');
+  assert.ok(testIdx > pkgVerIdx && testIdx > pluginVerIdx, 'tests must run after tag/version verification');
+  assert.ok(publishIdx > testIdx, 'node --test "tests/*.test.mjs" must run before npm publish --access public');
+});
+
+test('docs/release.md documents trusted publishing, 2FA/disallow-tokens, provenance verification and pinned versions', () => {
+  const docPath = path.join(ROOT, RELEASE_DOC);
+  assert.ok(fs.existsSync(docPath), `${RELEASE_DOC} is missing`);
+  const doc = fs.readFileSync(docPath, 'utf8');
+
+  assert.match(doc, /trusted publish/i);
+  assert.match(doc, /Require two-factor authentication and disallow tokens/);
+  assert.match(doc, /npm audit signatures/);
+  assert.match(doc, /dist\.attestations/);
+  assert.match(doc, /@latest/);
+  assert.match(doc, /npx\s+<pkg>@<version>\s+connect/);
+  assert.match(doc, /https:\/\/docs\.npmjs\.com\/trusted-publishers/);
+  assert.match(doc, /https:\/\/docs\.npmjs\.com\/generating-provenance-statements/);
+  assert.match(doc, /https:\/\/docs\.github\.com\/en\/actions\/publishing-packages\/publishing-nodejs-packages/);
 });
