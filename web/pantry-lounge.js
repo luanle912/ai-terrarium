@@ -45,13 +45,12 @@ I.sofa = {
         fL(x + 0.04, x + 0.73, 0.86, 8.9, 9.5, shade(f, 28));
       }
     };
-    const armL = () => {
-      box(0, 0, 0.22, 0.9, 7, 13, shade(f, 4), fD, fDD);
-      top(0, 0, 0.22, 0.9, 13.01, shade(f, 16));
-    };
-    const armR = () => {
-      box(2.58, 0, 0.22, 0.9, 7, 13, shade(f, 4), fD, fDD);
-      top(2.58, 0, 0.22, 0.9, 13.01, shade(f, 16));
+    // (both arms' boxes, then both tops: r = 0 draws as before rotation; the arms never overlap on screen)
+    const arms = (a, b) => {
+      box(a, 0, 0.22, 0.9, 7, 13, shade(f, 4), fD, fDD);
+      box(b, 0, 0.22, 0.9, 7, 13, shade(f, 4), fD, fDD);
+      top(a, 0, 0.22, 0.9, 13.01, shade(f, 16));
+      top(b, 0, 0.22, 0.9, 13.01, shade(f, 16));
     };
     const pillows = () => {
       box(0.32, 0.22, 0.42, 0.12, 9.5, 16, '#d9a441', '#c08f33', '#a67a2a');
@@ -63,14 +62,14 @@ I.sofa = {
     if (K.backY) {
       cushions();
       pillows();
-      if (K.backX) (armR(), armL());
-      else (armL(), armR());
+      if (K.backX) arms(2.58, 0);
+      else arms(0, 2.58);
       backrest();
     } else {
       backrest();
       cushions();
-      if (K.backX) (armR(), armL());
-      else (armL(), armR());
+      if (K.backX) arms(2.58, 0);
+      else arms(0, 2.58);
       pillows();
     }
   },
