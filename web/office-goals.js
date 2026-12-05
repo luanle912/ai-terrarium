@@ -12,7 +12,8 @@ import { DESKS, IDLE_SPOTS } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { memoScene } from './scene-hooks.js';
 import { SceneKeys } from './office-rebuilt.js';
-import { deskPt, deskX, deskY } from './desk-at.js';
+import { deskCell, deskCellX, deskCellY, deskPt, deskRot, deskX, deskY } from './desk-at.js';
+import { Rot } from './rot.js';
 
 // The places beside a desk ([tile, pt] from its anchor, as today's numbers: web/desk-at.js swaps them for a flipped
 // one): a sub-agent's (further rows 1.2 along its front), a visitor's.
@@ -54,8 +55,11 @@ const VISIT_SPOTS = [
 ];
 // The current scene's goals at each desk (seat, sleep) and idle spot (idle, and wash after a stall), made once.
 const fixed = memoScene(() => ({
-  seat: DESKS.map(d => ({ key: 'seat', tile: deskPt(d, 0, 1), pt: deskPt(d, 1, 1.45), mir: !!d.f })),
-  sleep: DESKS.map(d => ({ key: 'sleep', tile: deskPt(d, 0, 1), pt: deskPt(d, 0.75, 0.62), mir: !!d.f })),
+  seat: DESKS.map(d => {
+    const r = deskRot(d);
+    return { key: 'seat', tile: deskCell(d, 0, 1), pt: deskPt(d, 1, 1.45), r, seatFront: Rot.isBack(r, 'sw') };
+  }),
+  sleep: DESKS.map(d => ({ key: 'sleep', tile: deskCell(d, 0, 1), pt: deskPt(d, 0.75, 0.62), r: deskRot(d) })),
   idle: IDLE_SPOTS.map((sp, i) => ({ key: 'idle' + i, tile: sp.tile, pt: sp.pt, stool: sp.stool || 0, spot: sp })),
   wash: IDLE_SPOTS.map((sp, i) =>
     sp.wash ? { key: 'wash' + i, tile: sp.wash.tile, pt: sp.wash.pt, spot: sp, keepWc: true } : null,
@@ -63,9 +67,9 @@ const fixed = memoScene(() => ({
 }));
 // A person's own goals, filled in as they change: waiting where they stand, beside a parent's desk, at a visit, on the
 // way out (by a door, or to a fate's spot)
-// (the desk it was worked out at kept as its numbers, gx, gy, f: no desk object of a scene since left held, review L3)
-const place = key => ({ key, tile: [0, 0], pt: [0, 0], by: null, slot: -1, gx: NaN, gy: NaN, f: -1 });
-const moved = (g, d) => g.gx !== d.gx || g.gy !== d.gy || g.f !== (d.f ? 1 : 0);
+// (the desk it was worked out at kept as its numbers, gx, gy, r: no desk object of a scene since left held, review L3)
+const place = key => ({ key, tile: [0, 0], pt: [0, 0], by: null, slot: -1, gx: NaN, gy: NaN, r: -1 });
+const moved = (g, d) => g.gx !== d.gx || g.gy !== d.gy || g.r !== deskRot(d);
 const goalsOf = a =>
   a.goals ||
   (a.goals = {
@@ -87,14 +91,13 @@ let TAKEN = new Uint8Array(64);
 // the place beside desk d at (u, v) as today's numbers, one row (1.2 along the desk's front, x beside a flipped one)
 // out per `row`, written into g
 function besideDesk(g, d, u, v, row) {
-  g.tile[0] = deskX(d, u[0], u[1]);
-  g.tile[1] = deskY(d, u[0], u[1]);
-  g.pt[0] = deskX(d, v[0], v[1]);
-  g.pt[1] = deskY(d, v[0], v[1]);
-  const k = d.f ? 0 : 1;
-  g.tile[k] += row * 1.2;
-  g.pt[k] += row * 1.2;
-  (g.gx = d.gx), (g.gy = d.gy), (g.f = d.f ? 1 : 0);
+  const r = deskRot(d),
+    [fx, fy] = Rot.frontVec(r, 'sw');
+  g.tile[0] = deskCellX(d, u[0], u[1]) + fx * row * 1.2;
+  g.tile[1] = deskCellY(d, u[0], u[1]) + fy * row * 1.2;
+  g.pt[0] = deskX(d, v[0], v[1]) + fx * row * 1.2;
+  g.pt[1] = deskY(d, v[0], v[1]) + fy * row * 1.2;
+  (g.gx = d.gx), (g.gy = d.gy), (g.r = r);
 }
 mixin(
   ClaudeOffice,

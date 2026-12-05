@@ -11,8 +11,32 @@ import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xm
 import { ICON, ST, shade, text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
-import { drawRod4 } from './office-draw-people-front.js';
+import { drawRod4, drawSeatedFront, drawSleeperRot } from './office-draw-people-front.js';
+import { deskRot, deskX, deskY } from './desk-at.js';
 import './office-draw-stand.js';
+// Reusable zero-alloc adapter letting drawSleeperRot draw through G (preserving G.th.stroke & exact r=0 pixels).
+let _sg = null,
+  _sx = 0,
+  _sy = 0;
+const SLEEP_K = {
+  P: (a, b, z = 0) => P(_sx + a, _sy + b, z),
+  box: (a, b, w, h, z0, z1, top, l, ri) => _sg.box(_sx + a, _sy + b, w, h, z0, z1, top, l, ri),
+  poly: (pts, fill, stroke) => _sg.poly(pts, fill, stroke),
+  faceL: (x0, x1, y, z0, z1, c) =>
+    _sg.poly(
+      [P(_sx + x0, _sy + y, z0), P(_sx + x1, _sy + y, z0), P(_sx + x1, _sy + y, z1), P(_sx + x0, _sy + y, z1)],
+      c,
+      null,
+    ),
+  faceR: (x, y0, y1, z0, z1, c) =>
+    _sg.poly(
+      [P(_sx + x, _sy + y0, z0), P(_sx + x, _sy + y1, z0), P(_sx + x, _sy + y1, z1), P(_sx + x, _sy + y0, z1)],
+      c,
+      null,
+    ),
+  faceBack() {},
+  faceLeft() {},
+};
 // Drawing people (at desks, walking, asleep, in the pond) and the office dogs.
 mixin(
   ClaudeOffice,
@@ -25,7 +49,8 @@ mixin(
         return [sx, sy - (a.stool === 2 ? 30 : 25) - hat];
       }
       if (a.sleeping) {
-        const [hx, hy] = a.mir ? P(a.x, a.y - 0.45, 4) : P(a.x - 0.45, a.y, 4); // (a flipped desk's: its mirror)
+        const d = this.deskOf(a),
+          [hx, hy] = d ? P(deskX(d, 0.3, 0.62), deskY(d, 0.3, 0.62), 4) : P(a.x - 0.45, a.y, 4);
         return [hx, hy + FLOOR_Z - floorLift(a.x, a.y)]; // (on its own floor's level: GĐ5 FW1 M5)
       }
       const [sx, sy] = PA(a.x, a.y);
@@ -124,6 +149,7 @@ mixin(
       }
       // standing at work, a laptop in hand (GĐ5 Q5: web/office-draw-stand.js)
       if (this.standsAtWork(a)) return this.drawStander(G, a, sx, sy);
+      if (a.seated && a.seatFront) return drawSeatedFront(G.ctx, a, t, P, G.th, o);
       return this.drawFigure(G, a, o, sx, sy); // (apart: its closures make a context a call, GĐ5 Q18)
     }
     drawFigure(G, a, o, sx, sy) {
@@ -598,66 +624,17 @@ mixin(
       }
     }
     drawSleeper(G, a) {
-      const { ctx, poly, box, rect, th, t } = G,
+      const { ctx, th, t } = G,
         o = outfitOf(a, G.look),
         d = this.deskOf(a);
       if (!d) return;
       // (on its desk's own floor: the office's P moved down to a lower one, floorLift, GĐ5 FW1 M5)
       const dz = FLOOR_Z - floorLift(d.gx, d.gy);
       if (dz) ctx.save(), ctx.translate(0, dz);
-      const x = d.gx,
-        y = d.gy;
-      poly(
-        [P(x + 0.08, y + 0.3, 0.5), P(x + 1.32, y + 0.3, 0.5), P(x + 1.32, y + 1.12, 0.5), P(x + 0.08, y + 1.12, 0.5)],
-        th.stroke ? '#ffffff' : '#d9c27a',
-      );
-      for (let k = 1; k < 8; k++)
-        poly(
-          [
-            P(x + 0.08, y + 0.3 + k * 0.1, 0.5),
-            P(x + 1.32, y + 0.3 + k * 0.1, 0.5),
-            P(x + 1.32, y + 0.31 + k * 0.1, 0.5),
-            P(x + 0.08, y + 0.31 + k * 0.1, 0.5),
-          ],
-          th.stroke ? '#dfe5ef' : '#b89f5a',
-          null,
-        );
-      poly(
-        [P(x + 0.08, y + 1.12, 0.5), P(x + 1.32, y + 1.12, 0.5), P(x + 1.32, y + 1.12, 0), P(x + 0.08, y + 1.12, 0)],
-        th.stroke ? '#c9d3e3' : '#a68b45',
-        null,
-      );
-      const br = Math.sin(t * 2.2 + a.id) * 0.4;
-      box(x + 0.14, y + 0.42, 0.26, 0.4, 0.5, 2.5, '#f6f4ee');
-      box(x + 0.2, y + 0.5, 0.2, 0.24, 2.5, 6, a.skin);
-      box(x + 0.18, y + 0.48, 0.12, 0.28, 2.5, 6.5, a.hair);
-      // long hair fans out over the pillow; a bun or a ponytail sits at the back of the head
-      const hs = LOOK(a).hairStyle;
-      if (hs === 'long' || hs === 'wavy' || hs === 'bob')
-        box(x + 0.09, y + 0.44, 0.11, hs === 'bob' ? 0.32 : 0.38, 0.5, hs === 'bob' ? 4 : 3, a.hair);
-      else if (hs === 'bun') box(x + 0.12, y + 0.56, 0.07, 0.12, 4, 6.5, a.hair);
-      else if (hs === 'ponytail') box(x + 0.08, y + 0.58, 0.11, 0.08, 0.5, 2.5, shade(a.hair, -26));
-      if (o) XMAS.hatSleep(box, o, x, y);
-      else if (a.parent) box(x + 0.18, y + 0.48, 0.08, 0.28, 6.5, 7, '#ffd166');
-      box(x + 0.4, y + 0.44, 0.34, 0.36, 0.5, 4.5 + br, shirtOf(a));
-      if (o) XMAS.sleep(box, o, x, y, br);
-      const top = shirtOf(a),
-        bl = shade(top, -50) === top ? '#5b8def' : ['#3e8ed0', '#e5484d', '#46a758', '#8e4ec6'][a.id % 4];
-      box(x + 0.6, y + 0.4, 0.62, 0.44, 0.5, 4 + br * 0.6, bl);
-      [0.75, 0.92, 1.09].forEach(k =>
-        poly(
-          [
-            P(x + k, y + 0.4, 4 + br * 0.6),
-            P(x + k + 0.05, y + 0.4, 4 + br * 0.6),
-            P(x + k + 0.05, y + 0.84, 4 + br * 0.6),
-            P(x + k, y + 0.84, 4 + br * 0.6),
-          ],
-          shade(bl, 40),
-          null,
-        ),
-      );
-      box(x + 1.2, y + 0.5, 0.08, 0.1, 0.5, 2, '#141414');
-      box(x + 1.2, y + 0.66, 0.08, 0.1, 0.5, 2, '#141414');
+      _sg = G;
+      _sx = d.gx;
+      _sy = d.gy;
+      drawSleeperRot(SLEEP_K, a, t, deskRot(d), th, o);
       if (dz) ctx.restore();
     }
   },

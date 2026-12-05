@@ -27,7 +27,8 @@ import './office-goals.js';
 import './office-zones.js';
 import './office-arrive.js';
 import { SceneKeys } from './office-rebuilt.js';
-import { deskX, deskY } from './desk-at.js';
+import { deskRot, deskX, deskY } from './desk-at.js';
+import { Rot } from './rot.js';
 // The lawn's cells (LAWN_WALK, 'x,y') as numbers, made again when the scene's set is another: whether a cell is lawn
 // asked every frame with no key string made (GĐ5 Q18)
 let lawnOf = null,
@@ -193,6 +194,7 @@ mixin(
         moving: false,
         dirFront: true,
         seated: at,
+        seatFront: at && Rot.isBack(deskRot(d), 'sw'),
         idleSpot: null,
         spotKey: null,
         idleT: 0,
@@ -428,7 +430,14 @@ mixin(
           if (this.firstSnap && a.subDesk) {
             // (of the first snapshot at a desk of its own: seated there at once, as anyone of it with a desk)
             const d = DESKS[a.desk];
-            Object.assign(a, { x: deskX(d, 1, 1.45), y: deskY(d, 1, 1.45), seated: true, moving: false, path: [] });
+            Object.assign(a, {
+              x: deskX(d, 1, 1.45),
+              y: deskY(d, 1, 1.45),
+              seated: true,
+              seatFront: Rot.isBack(deskRot(d), 'sw'),
+              moving: false,
+              path: [],
+            });
             a.goalKey = 'seat';
           } else if (this.firstSnap && par && DESKS[par.desk]) {
             const d = DESKS[par.desk];
@@ -481,6 +490,7 @@ mixin(
         const d = DESKS[a.desk];
         a.sleeping = false;
         a.seated = !!d;
+        a.seatFront = !!d && Rot.isBack(deskRot(d), 'sw');
         a.moving = false;
         a.path = [];
         a.goalKey = d ? 'seat' : null;
@@ -492,6 +502,7 @@ mixin(
         EventIdle.offRink(a, EVENT_IDLE, CRITTER_PLACES.water); // a skater steps off the ice first
         a.goalKey = g.key;
         a.seated = false;
+        a.seatFront = false;
         a.sleeping = false;
         a.stool = false;
         a.actNow = null;
@@ -539,7 +550,10 @@ mixin(
       }
       if (!a.path.length) {
         a.moving = false;
-        if (g.key === 'seat') a.seated = true;
+        if (g.key === 'seat') {
+          a.seated = true;
+          a.seatFront = !!g.seatFront;
+        }
         if (g.key === 'sleep') a.sleeping = true;
         if (g.stool) a.stool = g.stool;
         if (g.key === 'exit') a.gone = a.exited = true;

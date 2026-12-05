@@ -89,7 +89,7 @@ function drawSorted(fill) {
 }
 
 // Items whose painters handle rotation natively (rotKit / 4-dir geometry) and must never use canvas scale(-1, 1).
-const NATIVE_ROT = new Set(['fishing-chair', 'block.kennel', 'sign.zone', 'vending', 'floor.word']);
+const NATIVE_ROT = new Set(['desk', 'fishing-chair', 'block.kennel', 'sign.zone', 'vending', 'floor.word']);
 const mirrored = (def, f) => !!f && !!def && !NATIVE_ROT.has(def.id) && def.flip === 'mirror';
 const rotOf = (inst, def) => {
   if (!inst) return 0;

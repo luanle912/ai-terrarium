@@ -295,13 +295,7 @@ mixin(
         G.ctx.restore();
       } else if (a.kind === 'dog') this.drawDog(G, a.ref, t, dfB, snB);
       else if (a.kind === 'entry') a.ref.f();
-      else if (a.kind === 'sleeper') {
-        const d = a.ref.mir ? this.deskOf(a.ref) : null;
-        if (!(d && d.f)) return this.drawSleeper(G, a.ref);
-        ItemPaint.mirrorOn(G.ctx, OX + (d.gx - d.gy) * TW);
-        this.drawSleeper(G, a.ref);
-        G.ctx.restore();
-      } else if (a.kind === 'zzz') this.drawZzz(G, a.ref);
+      else if (a.kind === 'sleeper') this.drawSleeper(G, a.ref); else if (a.kind === 'zzz') this.drawZzz(G, a.ref);
       else this.walkStamp(a.ref.o);
     }
     // A sleeper's Z's rising off the head.

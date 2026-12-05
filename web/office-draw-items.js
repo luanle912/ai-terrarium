@@ -61,13 +61,14 @@ export const sceneItems = memoScene(() => {
   return {
     desks: list
       .filter(p => p.def.limit === 'desk')
-      .map(({ it, light }) =>
-        withLift(
-          it.f
-            ? { id: it.id, gx: it.x, gy: it.y, light, c: it.c, f: 1 }
+      .map(({ it, def, light }) => {
+        const r = Rot.of(it, def);
+        return withLift(
+          r
+            ? { id: it.id, gx: it.x, gy: it.y, light, c: it.c, r, ...(r === 3 ? { f: 1 } : {}) }
             : { id: it.id, gx: it.x, gy: it.y, light, c: it.c },
-        ),
-      ),
+        );
+      }),
     pots: at('pot').map(({ it }) => ({ x: it.x + 0.5, y: it.y + 0.5 })),
     pantry: pantryOf(list),
   };
