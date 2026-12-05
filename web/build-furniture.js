@@ -58,23 +58,21 @@ export function zoneSign(K, df, text = 'ZONE', color = '#3e8ed0', r = 0) {
     n = Math.min(12, text.length),
     // half the name's width in tiles (4 px a letter, 16 px a tile), and the board's ends round it
     half = (n * 4 - 1) / 32,
-    x0 = n <= 4 ? -0.06 : 0.4 - half,
-    label = n < text.length ? text.slice(0, 12) : text,
-    ink = mix(col, '#ffffff', 0.85);
+    x0 = n <= 4 ? -0.06 : 0.4 - half;
   box(0.46, 0.46, 0.08, 0.08, 0, 18, night('#8b93a7', df));
   if (r & 1) {
     faceR(0.5, x0, 1 - x0, 15, 28, shade(col, -55));
     faceR(0.5, x0 + 0.04, 0.96 - x0, 16, 27, shade(col, -16));
     if (!n) return;
     const [hx, hy] = P(0.5, n <= 4 ? 0.96 : 0.5 + half, 25);
-    text3(wallPen(ctx, hx, hy, 'left'), label, 1, 0, ink);
+    text3(wallPen(ctx, hx, hy, 'left'), n < text.length ? text.slice(0, 12) : text, 1, 0, mix(col, '#ffffff', 0.85));
     return;
   }
   faceL(x0, 1 - x0, 0.5, 15, 28, shade(col, -45));
   faceL(x0 + 0.04, 0.96 - x0, 0.5, 16, 27, col);
   if (!n) return;
   const [hx, hy] = P(n <= 4 ? 0.04 : 0.5 - half, 0.5, 25);
-  text3(wallPen(ctx, hx, hy, 'back'), label, 1, 0, ink);
+  text3(wallPen(ctx, hx, hy, 'back'), n < text.length ? text.slice(0, 12) : text, 1, 0, mix(col, '#ffffff', 0.85));
 }
 // the sign's colour: its project's department's (inst.dk, the office's depts), else its own
 const signColour = (K, inst) => {
