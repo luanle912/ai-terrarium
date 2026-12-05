@@ -104,3 +104,206 @@ test('127.0.0.1 and [::1] are refused on the control port, so the app rewrites t
   assert.match(app, /let url = LocalAccess\.localhostURL\(configured\)/);
   assert.match(app, /NSLog\(/, 'the rewrite is logged');
 });
+
+// ---- GĐ6c Task 6: wallpaper in hub mode (<dir>/view-url + Swift app contract) ----
+import net from 'node:net';
+const { createViewPort } = require('../server.js');
+const { writeConfig } = require('../lib/terrarium-config.js');
+const { disconnect } = require('../lib/mode.js');
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  });
+}
+
+async function waitFor(fn, ms = 3000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error('timed out waiting for condition');
+    await new Promise(r => setTimeout(r, 20));
+  }
+}
+
+function hubConfig(viewPort) {
+  return {
+    mode: 'hub',
+    hub: 'http://127.0.0.1:1',
+    token: 'trd_' + 'a1'.repeat(20),
+    viewToken: 'trv_' + 'b2'.repeat(20),
+    deviceId: 'ab12cd34ef56ab12',
+    islandId: 'abcdefghijklmnop',
+    islandName: 'Test Island',
+    accountSecret: 'cd'.repeat(32),
+    deviceSecret: 'ab'.repeat(32),
+    viewPort,
+  };
+}
+
+test('createViewPort writes <dir>/view-url (0600) in hub mode, updates on port change, and deletes in local mode / stop', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-vurl-'));
+  const viewUrlFile = path.join(dir, 'view-url');
+  const controlPort = await freePort();
+  const vp1 = await freePort();
+  const vp2 = await freePort();
+  const vp = createViewPort({ dir, controlPort, log: () => {} });
+  try {
+    // Stale view-url on startup in local mode is removed
+    fs.writeFileSync(viewUrlFile, 'http://127.0.0.1:9999/?wallpaper=1\n', { mode: 0o600 });
+    writeConfig(dir, { mode: 'local', deviceSecret: 'ab'.repeat(32) });
+    vp.sync();
+    assert.equal(fs.existsSync(viewUrlFile), false, 'stale view-url removed in local mode');
+
+    // Hub mode writes view-url atomically with mode 0600
+    writeConfig(dir, hubConfig(vp1));
+    vp.sync();
+    await waitFor(() => fs.existsSync(viewUrlFile));
+    assert.equal(fs.readFileSync(viewUrlFile, 'utf8'), `http://127.0.0.1:${vp1}/?wallpaper=1\n`);
+    assert.equal(fs.statSync(viewUrlFile).mode & 0o777, 0o600);
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n.endsWith('.tmp')), [], 'no temp files left behind');
+
+    // View port change updates view-url
+    writeConfig(dir, hubConfig(vp2));
+    vp.sync();
+    await waitFor(() => fs.existsSync(viewUrlFile) && fs.readFileSync(viewUrlFile, 'utf8').includes(`:${vp2}/`));
+    assert.equal(fs.readFileSync(viewUrlFile, 'utf8'), `http://127.0.0.1:${vp2}/?wallpaper=1\n`);
+
+    // Switching to local mode deletes view-url
+    writeConfig(dir, { mode: 'local', deviceSecret: 'ab'.repeat(32) });
+    vp.sync();
+    assert.equal(fs.existsSync(viewUrlFile), false, 'view-url deleted when switching to local mode');
+
+    // Back to hub mode, then stop() deletes view-url
+    writeConfig(dir, hubConfig(vp1));
+    vp.sync();
+    await waitFor(() => fs.existsSync(viewUrlFile));
+    vp.stop();
+    assert.equal(fs.existsSync(viewUrlFile), false, 'view-url deleted on stop()');
+  } finally {
+    vp.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('createViewPort removes view-url on listen error and never writes through a symlink', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-vurl-err-'));
+  const viewUrlFile = path.join(dir, 'view-url');
+  const outside = path.join(dir, 'outside.txt');
+  const controlPort = await freePort();
+  const blocker = net.createServer();
+  const busyPort = await new Promise((resolve, reject) => {
+    blocker.on('error', reject);
+    blocker.listen(0, '127.0.0.1', () => resolve(blocker.address().port));
+  });
+  const freeVp = await freePort();
+  const vp = createViewPort({ dir, controlPort, log: () => {} });
+  try {
+    // Listen error (EADDRINUSE) removes stale view-url and does not write one
+    fs.writeFileSync(viewUrlFile, 'http://127.0.0.1:9999/?wallpaper=1\n', { mode: 0o600 });
+    writeConfig(dir, hubConfig(busyPort));
+    vp.sync();
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal(fs.existsSync(viewUrlFile), false, 'view-url absent after listen error');
+
+    // Symlink at <dir>/view-url is never followed
+    fs.writeFileSync(outside, 'untouched', { mode: 0o600 });
+    fs.symlinkSync(outside, viewUrlFile);
+    writeConfig(dir, hubConfig(freeVp));
+    vp.sync();
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched', 'symlink target never overwritten');
+    vp.stop();
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched', 'symlink target never deleted');
+  } finally {
+    vp.stop();
+    await new Promise(r => blocker.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('disconnect removes stale <dir>/view-url even when the daemon is not running', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-disc-vurl-'));
+  const dir = path.join(home, '.claude-terrarium');
+  const viewUrlFile = path.join(dir, 'view-url');
+  try {
+    writeConfig(dir, hubConfig(49123));
+    fs.writeFileSync(viewUrlFile, 'http://127.0.0.1:49123/?wallpaper=1\n', { mode: 0o600 });
+    const code = await disconnect({
+      home,
+      dir,
+      log: () => {},
+      fetch: async () => ({ status: 200 }),
+      launchd: { remove: async () => {} },
+    });
+    assert.equal(code, 0);
+    assert.equal(fs.existsSync(viewUrlFile), false, 'disconnect deletes view-url');
+
+    // Calling disconnect again with no view-url ignores ENOENT cleanly
+    const code2 = await disconnect({ home, dir, log: () => {}, launchd: { remove: async () => {} } });
+    assert.equal(code2, 0);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('server.js registers SIGTERM and SIGINT cleanup for viewPort', () => {
+  const src = fs.readFileSync(path.join(wp.DIR, '..', 'server.js'), 'utf8');
+  const serveBody = src.slice(src.indexOf('async function serve('), src.indexOf('module.exports = { cli'));
+  assert.match(serveBody, /process\.once\(['"]SIGTERM['"]/);
+  assert.match(serveBody, /process\.once\(['"]SIGINT['"]/);
+  assert.match(serveBody, /viewPort\.stop\(\)/);
+});
+
+test('Swift app reads ~/.claude-terrarium/view-url with strict 127.0.0.1 validation and defaults precedence', () => {
+  const sup = swift('ServerSupervisor.swift');
+  const app = swift('AppDelegate.swift');
+  // view-url path and strict http://127.0.0.1:<port>/... validation (no user/password, no localhost/https/file/javascript)
+  assert.match(sup, /appendingPathComponent\("\.claude-terrarium\/view-url"\)/);
+  assert.match(sup, /static func viewURL\(\) -> URL\?/);
+  assert.match(sup, /parts\.scheme == "http"/);
+  assert.match(sup, /parts\.host == "127\.0\.0\.1"/);
+  assert.match(sup, /parts\.user == nil/);
+  assert.match(sup, /parts\.password == nil/);
+  assert.match(sup, /\(1\.\.\.65535\)\.contains\(port\)/);
+  // defaults url takes precedence over view-url; view-url is NOT rewritten to localhost
+  assert.match(app, /fixedURL/);
+  assert.match(app, /LocalAccess\.viewURL\(\)/);
+  assert.match(app, /if let fixedURL/);
+});
+
+test('Swift app polls view-url every 10 s, reloads WallpaperController on URL change, and never sends secret to view port', () => {
+  const sup = swift('ServerSupervisor.swift');
+  const wc = swift('WallpaperController.swift');
+  const app = swift('AppDelegate.swift');
+  // ServerSupervisor: 10 s timer runs whenever isLocal (not gated on script != nil), polls URL changes
+  assert.match(sup, /func start\(\)\s*\{\s*guard isLocal else \{ return \}/);
+  assert.match(sup, /var onURLChange:/);
+  assert.match(sup, /refreshTarget\(\)/);
+  // AppDelegate wires onURLChange -> controller.updateURL & refreshMenu
+  assert.match(app, /server\.onURLChange\s*=/);
+  assert.match(app, /controller\.updateURL\(/);
+  // WallpaperController: updateURL cancels retryTimer and calls open(window) when live
+  assert.match(wc, /func updateURL\(/);
+  assert.match(wc, /retryTimer\?\.invalidate\(\)/);
+  assert.match(wc, /requiresAuth/);
+  assert.match(wc, /guard requiresAuth, LocalAccess\.isControlLocal\(url\) else/);
+  // ServerSupervisor.probe only attaches X-Terrarium-Secret when sendSecret is true (control local URL)
+  assert.match(sup, /if sendSecret, let secret = LocalAccess\.secret\(\) \{ request\.setValue\(secret, forHTTPHeaderField: LocalAccess\.header\) \}/);
+  // AppDelegate.openInBrowser does not POST /api/open-ticket for view-only URLs
+  assert.match(app, /guard controller\.requiresAuth,/);
+});
+
+test('ServerSupervisor never spawns server.js in hub mode or with LaunchAgent and reports .failing after 6 misses', () => {
+  const sup = swift('ServerSupervisor.swift');
+  assert.match(sup, /appendingPathComponent\("\.claude-terrarium\/config\.json"\)/);
+  assert.match(sup, /static func isHubMode\(\) -> Bool/);
+  assert.match(sup, /mode == "hub"/);
+  assert.match(sup, /launchAgentInstalled/);
+  assert.match(sup, /LocalAccess\.isHubMode\(\)/);
+  assert.match(sup, /launchAgentMaxMisses = 6/);
+  assert.match(sup, /self\.state = self\.launchAgentMisses >= self\.launchAgentMaxMisses \? \.failing : \.starting/);
+});

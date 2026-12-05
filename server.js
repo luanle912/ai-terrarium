@@ -475,9 +475,50 @@ async function cli(argv) {
   return null;
 }
 
-// View-only loopback server (GĐ6c Task 5, spec A2.4): opens a second http.Server on 127.0.0.1:<viewPort>
-// while mode === 'hub' with a valid hub URL, viewToken and viewPort, and closes it when switching to local mode
-// or when the view port / hub / viewToken changes.
+// View-only loopback server (GĐ6c Task 5-6, spec A2.4): opens a second http.Server on 127.0.0.1:<viewPort>
+// while mode === 'hub' with a valid hub URL, viewToken and viewPort, writes <dir>/view-url (0600) while listening,
+// and closes it + removes <dir>/view-url when switching to local mode, on listen error, on stop, or when the view
+// port / hub / viewToken changes.
+const VIEW_URL_FILE = 'view-url';
+let viewUrlSeq = 0;
+
+function writeViewUrl(dir, viewPort) {
+  if (!dir || !Number.isInteger(viewPort) || viewPort < 1 || viewPort > 65535) return;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const dirSt = fs.lstatSync(dir);
+  if (!dirSt.isDirectory() || dirSt.isSymbolicLink()) return;
+  const file = path.join(dir, VIEW_URL_FILE);
+  if (path.dirname(file) !== dir) return;
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink() || st.isDirectory()) return;
+  } catch (e) {
+    if (e.code !== 'ENOENT') return;
+  }
+  const tmp = path.join(dir, `.${VIEW_URL_FILE}.${process.pid}.${++viewUrlSeq}.tmp`);
+  try {
+    fs.writeFileSync(tmp, `http://127.0.0.1:${viewPort}/?wallpaper=1\n`, { flag: 'wx', mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
+}
+
+function removeViewUrl(dir) {
+  if (!dir) return;
+  const file = path.join(dir, VIEW_URL_FILE);
+  if (path.dirname(file) !== dir) return;
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink() || st.isDirectory()) return;
+    fs.unlinkSync(file);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+}
+
 function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
   const { readConfig, validHubUrl } = require('./lib/terrarium-config.js');
   const { modeOf } = require('./lib/mode.js');
@@ -491,6 +532,7 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
       const s = srv; srv = null;
       try { s.close(); s.closeAllConnections?.(); } catch {}
     }
+    try { removeViewUrl(dir); } catch {}
   }
 
   function sync() {
@@ -517,6 +559,7 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
     });
     mySrv.listen(viewPort, '127.0.0.1', () => {
       if (srv !== mySrv) { try { mySrv.close(); } catch {} return; }
+      try { writeViewUrl(dir, viewPort); } catch (e) { log(`terrarium: could not write view-url (${(e && e.code) || 'error'})`); }
       myRelay.start();
       log(`terrarium: view-only port listening on http://127.0.0.1:${viewPort}`);
     });
@@ -546,6 +589,12 @@ async function serve(cfgLib, pub) {
   listenWithRetry(http.createServer(createHandler({ publisherState, joinFlow, logLines: buf.lines, auth, mode })), PORT, '127.0.0.1')
     .then(() => {
       const viewPort = createViewPort({ dir: cfgLib.configDir(), controlPort: PORT, log: buf.log });
+      const shutdown = () => {
+        try { viewPort.stop(); } catch {}
+        process.exit(0);
+      };
+      process.once('SIGTERM', shutdown);
+      process.once('SIGINT', shutdown);
       viewPort.sync();
       if (mode().mode === 'local') loadLayout();
       let lastMode = mode().mode;
