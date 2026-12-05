@@ -151,20 +151,22 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
         o = { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 },
         fab = c[1] || 0;
       if (still) return DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, drawPersonFn);
-      const K = kit(ctx, ...PF(d.gx, d.gy)),
-        [cx, cy] = chairOrigin(d, push, r),
-        CK = kit(ctx, ...PF(cx, cy));
+      // (kit() is one kit per canvas, moved to each origin: each part takes it at its own origin just before it
+      // draws, never one made earlier, as a later kit() or the sitter's painter moves it)
+      const [cx, cy] = chairOrigin(d, push, r),
+        DK = () => kit(ctx, ...PF(d.gx, d.gy)),
+        CK = () => kit(ctx, ...PF(cx, cy));
       if (Rot.isBack(r, 'sw')) {
-        F.backrest(CK, t, fab, r);
-        F.chairBase(CK, t, fab, r);
+        F.backrest(CK(), t, fab, r);
+        F.chairBase(CK(), t, fab, r);
         if (!empty) drawPersonFn();
-        F.desk(K, t, o, r);
+        F.desk(DK(), t, o, r);
       } else {
-        F.desk(K, t, o, r);
-        F.chair(CK, t, fab, r);
+        F.desk(DK(), t, o, r);
+        F.chair(CK(), t, fab, r);
         if (!empty) {
           drawPersonFn();
-          F.backrest(CK, t, fab, r);
+          F.backrest(CK(), t, fab, r);
         }
       }
     },

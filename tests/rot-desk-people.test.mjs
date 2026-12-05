@@ -258,6 +258,28 @@ test('deskWorkstation & DeskSprite: reversed Z-order at r=1,2 (sitter before des
   }
 })
 
+// kit(ctx, ...) is one kit per canvas moved to each origin: a chair kit taken before F.desk drew the desk at the chair's
+// origin (the default scene's desks all moved (-7, +13) px, the scene op-log broke). The desk's calls in the workstation
+// are F.desk's at the desk's own origin: first at r = 0, 3, last at r = 1, 2.
+test('deskWorkstation draws the desk at its own origin, not the chair kit taken for its chair, across r=0..3', () => {
+  S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
+  const owner = { seated: true, sleeping: false, status: 'working', tool: ['Edit', ''] },
+    o = { screen: 'code', noMug: false, lit: 1, wood: 0 },
+    // (a call, its numbers and, for a fill, its colour: a path's style is whatever the last part left)
+    calls = list => JSON.stringify(list.map(e => [e.op, e.a, /^fill/.test(e.op) ? e.fillStyle : '']))
+  for (const r of [0, 1, 2, 3]) {
+    const d = { gx: 6, gy: 6, c: [0, 0], ...(r ? { r } : {}) }
+    LOG.length = 0
+    OfficeDecor.F.desk(OfficeDecor.kit(mockCtx(), ...S.P(d.gx, d.gy)), 2.5, o, r)
+    const desk = calls(LOG)
+    const n = LOG.length
+    LOG.length = 0
+    OfficeDecor.deskWorkstation(mockCtx(), S.P, d, owner, 2.5, () => LOG.push({ op: 'PERSON', a: [] }), 1).forEach(e => e.f())
+    const got = calls(r === 1 || r === 2 ? LOG.slice(-n) : LOG.slice(0, n))
+    assert.equal(got, desk, `r=${r}: the workstation's desk is F.desk at (gx, gy)`)
+  }
+})
+
 test('web/office-draw-people.js and web/office-draw-people-front.js stay <= 700 lines', () => {
   const root = path.resolve(new URL('..', import.meta.url).pathname)
   for (const f of ['web/office-draw-people.js', 'web/office-draw-people-front.js']) {
