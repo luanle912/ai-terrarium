@@ -45,6 +45,7 @@ export function kit(ctx, ox, oy) {
   const top = (x, y, w, h, z, c) => poly([P(x, y, z), P(x + w, y, z), P(x + w, y + h, z), P(x, y + h, z)], c);
   const fL = (x0, x1, y, z0, z1, c) => poly([P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)], c);
   const fR = (x, y0, y1, z0, z1, c) => poly([P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)], c);
+  const noop = () => {};
   const box = (x, y, w, h, z0, z1, t, l, r) => {
     fL(x, x + w, y + h, z0, z1, l || shade(t, -22));
     fR(x + w, y, y + h, z0, z1, r || shade(t, -38));
@@ -120,7 +121,29 @@ export function kit(ctx, ox, oy) {
     ctx.restore();
   };
   const shadow = (x, y, w, h, a = 0.28) => al(a, () => top(x - 0.04, y - 0.04, w + 0.08, h + 0.08, 0.05, '#000000'));
-  return { ctx, P, poly, top, fL, fR, box, R, ell, cyl, al, fade, line, blob, wallText, shadow };
+  return {
+    ctx,
+    P,
+    poly,
+    top,
+    fL,
+    fR,
+    fBack: noop,
+    fLeft: noop,
+    box,
+    R,
+    ell,
+    cyl,
+    al,
+    fade,
+    line,
+    blob,
+    wallText,
+    shadow,
+    r: 0,
+    backX: false,
+    backY: false,
+  };
 }
 
 export const I = {};

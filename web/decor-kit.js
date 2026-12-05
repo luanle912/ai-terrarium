@@ -211,8 +211,16 @@ export function makeKit(ctx, ox = 0, oy = 0) {
     ctx.fillStyle = c;
     ctx.fillRect(Math.round(x), Math.round(y), w, h);
   };
+  const PG = (x, y, z = 0) => P(x, y, z - 8);
+  const top = (x, y, w, h, z, c) => quad(x, y, z, x + w, y, z, x + w, y + h, z, x, y + h, z, c);
   const faceL = (x0, x1, y, z0, z1, c) => quad(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1, c);
   const faceR = (x, y0, y1, z0, z1, c) => quad(x, y0, z0, x, y1, z0, x, y1, z1, x, y0, z1, c);
+  const noop = () => {};
+  const drawText3 = (str, x, y, z, col, face = 'L') => {
+    if (face !== 'L' && face !== 'R') return;
+    const p = face === 'R' ? P(x, y + textW(str) / 16, z) : P(x, y, z);
+    text3(wallPen(ctx, p[0], p[1], face === 'R' ? 'left' : 'back'), str, 0, 0, col);
+  };
   const line = (a, b, c, w = 1) => {
     ctx.strokeStyle = c;
     ctx.lineWidth = w;
@@ -251,7 +259,28 @@ export function makeKit(ctx, ox = 0, oy = 0) {
     fn();
     ctx.globalAlpha = prev;
   };
-  const K = { ctx, P, poly, box, rect, faceL, faceR, line, ell, cyl, blob, alpha };
+  const K = {
+    ctx,
+    P,
+    PG,
+    poly,
+    top,
+    box,
+    rect,
+    faceL,
+    faceR,
+    faceBack: noop,
+    faceLeft: noop,
+    text3: drawText3,
+    line,
+    ell,
+    cyl,
+    blob,
+    alpha,
+    r: 0,
+    backX: false,
+    backY: false,
+  };
   // (not one of the kit's own keys: a kit spread into another, web/decor-wall.js along, carries no `at`)
   Object.defineProperty(K, 'at', {
     value: (x, y) => {

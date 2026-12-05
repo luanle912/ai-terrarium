@@ -8,6 +8,7 @@ import './theme.js';
 import './moment.js';
 import './office-decor.js';
 import './pantry-items.js';
+import './rot-kit.js';
 import './island-grid.js';
 import './island-lake.js';
 import './island-land.js';
