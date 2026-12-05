@@ -212,3 +212,49 @@ test('the pointer page asks /api/mode every second (on top of the server’s 2 s
   const src = fs.readFileSync(path.join(ROOT, 'web', 'hub-pointer.js'), 'utf8')
   assert.match(src, /fetch\('\/api\/mode'[\s\S]*?\}, 1000\);/)
 })
+
+test('idle hub-mode daemon with 0 /events clients does not invoke claude usage probes or create terrarium-usage', async () => {
+  const idleHome = shortTmp('thm-idle-')
+  const idleDir = path.join(idleHome, '.claude-terrarium')
+  const idleTmp = path.join(idleHome, 'tmp')
+  const sentinelLog = path.join(idleHome, 'claude-invoked.log')
+  const fakeClaude = path.join(idleHome, 'claude')
+  fs.mkdirSync(idleTmp, { recursive: true })
+  fs.writeFileSync(fakeClaude, `#!/bin/sh\necho invoked >> '${sentinelLog}'\n`, { mode: 0o755 })
+  writeConfig(idleDir, {
+    mode: 'hub', hub: 'http://127.0.0.1:1', token: TOKEN, viewToken: VIEW, deviceId: 'ab12cd34ef56ab12',
+    islandId: ISLAND, islandName: 'Idle Hub', accountSecret: ACCT, deviceSecret: DEV, viewPort: 1,
+    app: { version: '2.6.0', node: process.execPath, dir: '/nowhere' },
+  })
+  const idlePort = await freePort()
+  let idleOut = ''
+  const env = {
+    ...process.env,
+    HOME: idleHome,
+    TMPDIR: idleTmp,
+    PORT: String(idlePort),
+    CLAUDE_DIR: path.join(idleHome, '.claude', 'projects'),
+    CODEX_HOME: path.join(idleHome, '.codex'),
+    TERRARIUM_HUB: 'http://127.0.0.1:1',
+    TERRARIUM_CLAUDE: fakeClaude,
+  }
+  const idleChild = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  idleChild.stdout.on('data', (d) => { idleOut += d })
+  idleChild.stderr.on('data', (d) => { idleOut += d })
+  try {
+    const end = Date.now() + 15000
+    while (!/Claude Office → http:\/\/localhost:\d+/.test(idleOut)) {
+      if (Date.now() > end) throw new Error('idle server did not listen:\n' + idleOut)
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    // Wait across 2+ ticks of the 1 s scan/broadcast interval with zero /events clients
+    await new Promise((r) => setTimeout(r, 2300))
+    assert.equal(fs.existsSync(sentinelLog), false, 'claude usage probe must not run while idle with 0 /events clients')
+    assert.equal(fs.existsSync(path.join(idleTmp, 'terrarium-usage')), false, 'terrarium-usage temp dir must not be created while idle')
+  } finally {
+    const exited = new Promise((r) => idleChild.once('exit', r))
+    idleChild.kill()
+    await exited
+    fs.rmSync(idleHome, { recursive: true, force: true, maxRetries: 5 })
+  }
+})

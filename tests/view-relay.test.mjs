@@ -759,7 +759,7 @@ test('createViewPort retries EADDRINUSE on the next sync() tick once the port is
     }
   }
   try {
-    writeConfig(dir, {
+    const hubCfg = {
       mode: 'hub',
       hub: 'http://127.0.0.1:9',
       token: 'trd_' + 'a1'.repeat(20),
@@ -770,9 +770,26 @@ test('createViewPort retries EADDRINUSE on the next sync() tick once the port is
       accountSecret: 'cd'.repeat(32),
       deviceSecret: 'ab'.repeat(32),
       viewPort: busyPort,
-    })
+    }
+    writeConfig(dir, hubCfg)
     vp.sync()
     await wait(() => logs.some((l) => l.includes('EADDRINUSE')))
+    // Repeated sync() ticks while the port stays busy must not flood the log
+    vp.sync()
+    await new Promise((r) => setTimeout(r, 50))
+    vp.sync()
+    await new Promise((r) => setTimeout(r, 50))
+    assert.equal(logs.filter((l) => l.includes('EADDRINUSE')).length, 1, 'repeated EADDRINUSE logged only once')
+
+    // Switching to local mode resets the error latch so a later EADDRINUSE logs once again
+    writeConfig(dir, { mode: 'local', deviceSecret: 'ab'.repeat(32) })
+    vp.sync()
+    writeConfig(dir, hubCfg)
+    vp.sync()
+    await wait(() => logs.filter((l) => l.includes('EADDRINUSE')).length === 2)
+    vp.sync()
+    await new Promise((r) => setTimeout(r, 50))
+    assert.equal(logs.filter((l) => l.includes('EADDRINUSE')).length, 2, 'deduplicated again after local-mode reset')
     await new Promise((r) => blocker.close(r))
 
     // Next sync() tick must retry and succeed instead of staying permanently latched
@@ -858,5 +875,67 @@ test('view-relay cancels unconsumed response bodies on 401, 429 and non-200 in s
     c.close()
   } finally {
     await str.close()
+  }
+})
+
+test('repeated HTTP 200 with immediate empty EOF backs off instead of spinning every 2 s', async () => {
+  const clock = makeFakeClock()
+  let attempt = 0
+  let healthyStream = null
+  const fetchMock = async () => {
+    attempt++
+    if (attempt <= 6) {
+      const sc = makeStreamController()
+      sc.end()
+      return new Response(sc.body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
+    healthyStream = makeStreamController()
+    return new Response(healthyStream.body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+  const { relay, port, close } = await startRelayServer({
+    fetch: fetchMock,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    setIv: clock.setIv,
+    clearIv: clock.clearIv,
+    random: () => 0.5,
+  })
+  try {
+    const c = await openSse(port)
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(attempt, 1)
+    assert.equal(relay.state(), 'backoff')
+
+    // Consecutive empty 200 EOFs must back off 2 -> 4 -> 8 -> 16 -> 32 -> 60 s
+    for (const ms of [2000, 4000, 8000, 16000, 32000, 60000]) {
+      const before = attempt
+      clock.advance(ms - 100)
+      await new Promise((r) => setTimeout(r, 10))
+      assert.equal(attempt, before, `empty 200 EOF should not retry before ${ms} ms`)
+      clock.advance(100)
+      await new Promise((r) => setTimeout(r, 20))
+      assert.equal(attempt, before + 1, `empty 200 EOF should retry at ${ms} ms`)
+    }
+
+    // Attempt 7 delivers a valid island frame -> resets failures to 0
+    assert.equal(relay.state(), 'connected')
+    healthyStream.push('event: island\ndata: {"id":"abcdefghijklmnop","rev":1,"state":"online","agents":[]}\n\n')
+    await c.until((e) => e.event === 'island')
+    healthyStream.end()
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(relay.state(), 'backoff')
+
+    // After a healthy stream drops, backoff restarts at 2 s (not 60 s)
+    clock.advance(1900)
+    await new Promise((r) => setTimeout(r, 10))
+    assert.equal(attempt, 7)
+    clock.advance(100)
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(attempt, 8)
+    c.close()
+  } finally {
+    if (healthyStream) healthyStream.end()
+    await close()
   }
 })

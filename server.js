@@ -525,7 +525,7 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
   const { readConfig, validHubUrl } = require('./lib/terrarium-config.js');
   const { modeOf } = require('./lib/mode.js');
   const { createViewRelay } = require('./lib/view-relay.js');
-  let activeKey = null, activePort = null, listening = false, failedKey = null, relay = null, srv = null, cachedCfg = null;
+  let activeKey = null, activePort = null, listening = false, failedKey = null, lastErrLog = null, relay = null, srv = null, cachedCfg = null;
 
   function stop() {
     activeKey = null;
@@ -547,7 +547,7 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
     const ok = cfg && modeOf(cfg) === 'hub' && validHubUrl(cfg.hub) &&
       typeof cfg.viewToken === 'string' && cfg.viewToken &&
       Number.isInteger(cfg.viewPort) && cfg.viewPort >= 1 && cfg.viewPort <= 65535 && cfg.viewPort !== controlPort;
-    if (!ok) { failedKey = null; stop(); return; }
+    if (!ok) { failedKey = null; lastErrLog = null; stop(); return; }
     const key = `${cfg.viewPort}|${cfg.hub}|${cfg.viewToken}`;
     if (key === activeKey || key === failedKey) return;
     failedKey = null;
@@ -584,18 +584,23 @@ function createViewPort({ dir, controlPort = PORT, log = () => {} } = {}) {
       } else {
         try { myRelay.stop(); } catch {}
       }
-      log(`terrarium: view-only port could not listen on 127.0.0.1:${viewPort} (${code})`);
+      const errKey = `${viewPort}|${code}`;
+      if (errKey !== lastErrLog) {
+        lastErrLog = errKey;
+        log(`terrarium: view-only port could not listen on 127.0.0.1:${viewPort} (${code})`);
+      }
     });
     mySrv.listen(viewPort, '127.0.0.1', () => {
       if (srv !== mySrv) { try { mySrv.close(); } catch {} return; }
       listening = true;
+      lastErrLog = null;
       try { writeViewUrl(dir, viewPort); } catch (e) { log(`terrarium: could not write view-url (${(e && e.code) || 'error'})`); }
       if (relay) relay.start();
       log(`terrarium: view-only port listening on http://127.0.0.1:${viewPort}`);
     });
   }
 
-  return { sync, stop };
+  return { sync, stop: () => { lastErrLog = null; stop(); } };
 }
 
 // A server still waiting for the port (another one holds it: listenWithRetry) stays idle (NFR-P5): the 1 s scan, the
@@ -633,7 +638,7 @@ async function serve(cfgLib, pub) {
         if (now !== lastMode) { lastMode = now; console.log('mode: ' + now); if (now === 'local') loadLayout(); }
         viewPort.sync();
       }, 2000).unref();
-      setInterval(() => { scan(); const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
+      setInterval(() => { scan(); if (!clients.size) return; const data = 'data: ' + JSON.stringify(snapshot()) + '\n\n'; for (const r of clients) r.write(data); }, 1000);
       console.log(`Claude Office → http://localhost:${PORT}  (UI + SSE, watching ${ROOT}); open the page with: ${OPEN_HINT}`);
       // Only the process that holds the port publishes.
       publisher = pub.startPublisher({ getSnapshot: hubSnapshot, dir: cfgLib.configDir(), log: buf.log });
