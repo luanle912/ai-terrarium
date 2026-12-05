@@ -480,10 +480,14 @@ In **hub mode**, only the following data leaves your machine:
 - AI agent login files, OAuth tokens, or keychain data (the connector never reads them)
 - Machine hostname, OS username, or hardware identifiers
 - Model names, raw tool names, or native session IDs
-- Secrets (`token`, `viewToken`, `deviceSecret`, `accountSecret`, `local-secret`) — kept only in
-  `~/.claude-terrarium/config.json` (`0600`) and `local-secret` (`0600`) inside a `0700` directory; never written to
-  logs, URLs, CLI output (not even a tail), or the browser
+- Machine-only secrets (`deviceSecret` in `~/.claude-terrarium/config.json` and `local-secret`, both `0600` inside a
+  `0700` directory)
 - Local island layout (`island-layout.json`) and 5H/7D usage figures
+
+Hub credentials (`token`, `viewToken`, and `accountSecret`) also live only in `~/.claude-terrarium/config.json` (`0600`
+inside a `0700` directory): `token` and `viewToken` are sent only to your hub in `Authorization: Bearer` headers (for
+status updates and the view-only stream/layout), and none of these secrets ever appear in packet bodies, URLs, logs,
+CLI output (not even a tail), or the browser.
 
 ### Limitation of the project alias (`room`)
 
@@ -498,7 +502,7 @@ Local mode or run `terrarium private on`.**
 ### Revoking a machine on the hub
 
 Open `<hub>/me` → **Devices** → click **Revoke** next to the machine. Within seconds (on the next send attempt), the
-hub answers `401`, the daemon stops sending packets and closes its view-only relay, and `terrarium status` reports
+hub answers `401`, the daemon stops sending packets and stops its view-only stream, and `terrarium status` reports
 `send: unauthorized`. Run `terrarium disconnect` on that Mac if you also want to stop the LaunchAgent and clear local
 hub config.
 
@@ -542,7 +546,7 @@ một dòng như `🏝 5H 23% · 7D 41%`.
 App `LiveWallpaper` (thư mục `wallpaper/`) đặt văn phòng làm hình nền máy Mac. Mỗi màn hình có một cửa sổ nằm ở tầng
 desktop (dưới icon, click xuyên qua). Ở chế độ local, app mở `http://localhost:4317/?wallpaper=1`; khi máy đang nối hub
 (`terrarium connect`), app tự đọc `~/.claude-terrarium/view-url` để mở cổng chỉ-xem nội bộ `http://127.0.0.1:<viewPort>/?wallpaper=1`
-(hiển thị chính đảo trên hub của bạn, không lộ `viewToken`) và tự chuyển qua lại giữa đảo hub và đảo local mỗi 10 giây.
+(hiển thị chính đảo trên hub của bạn, không lộ `viewToken`) và kiểm tra lại mỗi 10 giây để tự chuyển giữa đảo hub và đảo local khi đổi chế độ.
 Ở chế độ hình nền, trang chỉ còn bầu trời và hòn đảo, phủ kín màn hình: không header, không nút ⚙, không panel. Bong bóng tên nhân vật vẫn hiện.
 
 ### Cần có
@@ -616,7 +620,7 @@ Hình nền hệ thống giữ ảnh chụp cuối; đổi lại trong System Se
   `defaults write … node`.
 - **Hình nền vẫn có header / nút ⚙**: server đang chạy là bản cũ (chưa có `?wallpaper=1`). Tắt server cũ, chạy lại
   `node server.js wallpaper`.
-- **Màn hình khoá hiện ảnh cũ**: ảnh được chụp mỗi phút và lúc khoá; nếu macOS hiện màn hình khoá trước khi kịp áp ảnh
+- **Màn hình khoá hiện ảnh cũ**: ảnh được chụp mỗi 15 phút và lúc khoá; nếu macOS hiện màn hình khoá trước khi kịp áp ảnh
   lúc khoá, lần khoá sau sẽ đúng.
 
 ## 🔄 Update
