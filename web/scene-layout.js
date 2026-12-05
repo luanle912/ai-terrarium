@@ -144,7 +144,8 @@ function foreignShell(L, B) {
   const floors = Array.from({ length: L.H }, (_, y) => ({ y, x: 0, n: L.W, st: 'wood-light', lv: 1 })),
     stairs = L.STAIRS.map((s, i) => ({
       it: { id: 'stairs.' + i, x: s.x, y: s.y, f: s.side === 'south' ? 1 : 0 },
-      def: { id: 'stairs', size: [1, s.len] },
+      // (rot 2 as the catalogue's stairs: Rot.of reads the legacy f: 1 as r = 1, the south run BuildShell turns)
+      def: { id: 'stairs', rot: 2, size: [1, s.len] },
     })),
     [tx, ty] = L.DOOR.tile,
     px = Math.floor(L.DOOR.pt[0]),
