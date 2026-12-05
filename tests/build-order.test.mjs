@@ -539,15 +539,16 @@ const walkOn = (b, x, y) => {
 // 4-dir rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md): a turned partition's footprint is its mask
 // turned (§1, Rot.cell), a legacy f: 1 is r = 3 for a rot 4 piece (§2), and its two wings ('###' and the '#' under its
 // end) are independent render segments (§4.5): someone in a hole goes after each wing behind it and before each wing
-// in front of it (its columns meeting the cell's window), at all four angles.
+// in front of it (its columns meeting the cell's window), at all four angles. A wing's rectangle is what it paints: the
+// second's holds the corner cell too (its glass and the corner post reach into it).
 test('a partition on open floor: two parts, no order.inside, its holes walkable and drawn after its first part', () => {
   // [turn, its wings' rectangles, each hole with the wings it goes after and before]
   for (const [turn, parts, holes] of [
-    [{}, [[12, 10, 15, 11], [14, 11, 15, 12]], [[12, 11, [0], []], [13, 11, [0], [1]]]],
-    [{ f: 1 }, [[12, 10, 13, 13], [13, 10, 14, 11]], [[13, 11, [0, 1], []], [13, 12, [0], []]]],
-    [{ r: 1 }, [[13, 10, 14, 13], [12, 12, 13, 13]], [[12, 10, [], [0]], [12, 11, [], [0, 1]]]],
-    [{ r: 2 }, [[12, 11, 15, 12], [12, 10, 13, 11]], [[13, 10, [1], [0]], [14, 10, [], [0]]]],
-    [{ r: 3 }, [[12, 10, 13, 13], [13, 10, 14, 11]], [[13, 11, [0, 1], []], [13, 12, [0], []]]],
+    [{}, [[12, 10, 15, 11], [14, 10, 15, 12]], [[12, 11, [0], []], [13, 11, [0], [1]]]],
+    [{ f: 1 }, [[12, 10, 13, 13], [12, 10, 14, 11]], [[13, 11, [0, 1], []], [13, 12, [0], []]]],
+    [{ r: 1 }, [[13, 10, 14, 13], [12, 12, 14, 13]], [[12, 10, [], [0]], [12, 11, [], [0, 1]]]],
+    [{ r: 2 }, [[12, 11, 15, 12], [12, 10, 13, 12]], [[13, 10, [1], [0]], [14, 10, [], [0]]]],
+    [{ r: 3 }, [[12, 10, 13, 13], [12, 10, 14, 11]], [[13, 11, [0, 1], []], [13, 12, [0], []]]],
   ]) {
     const it = { id: 'p', d: 'partition', x: 12, y: 10, ...turn },
       at = JSON.stringify(turn),
@@ -568,6 +569,32 @@ test('a partition on open floor: two parts, no order.inside, its holes walkable 
     const fp = Catalog.footprint(Catalog.get('partition'), turn.r ?? (turn.f ? 3 : 0))
     for (const [dx, dy] of fp.cells) assert.ok(!walkOn(b, 12 + dx, 10 + dy), at)
     assert.equal(fp.cells.length + holes.length, fp.w * fp.h, at)
+  }
+})
+
+// Each wing's node holds what it paints (web/decor-back.js drawPartition): wing 0 the glass along x (0..2.4, y 0..0.1)
+// in the top row, wing 1 the glass along y (x 2.3..2.4, y 0.1..1.9) and the corner post at (2.28, -0.02), so the
+// column x 2..3 over both rows, the corner cell (2, 0) in both. A pot on any cell round the box goes after each wing
+// it stands in front of and before each it is behind, at all four angles: else a wing's glass or post paints over a
+// piece in front of it (the heavy layout's cafe table beside a partition's corner, at r = 0 a pixel change).
+test("a partition's wings hold what they paint: a pot round its box sorts by both, at all four angles", () => {
+  const PAINTS = [[0, 0, 3, 1], [2, 0, 1, 2]]
+  for (const r of [0, 1, 2, 3]) {
+    const [w, h] = Rot.size(3, 2, r)
+    for (let y = 9; y <= 10 + h; y++)
+      for (let x = 11; x <= 12 + w; x++) {
+        if (x >= 12 && x < 12 + w && y >= 10 && y < 10 + h) continue
+        const items = [{ id: 'p', d: 'partition', x: 12, y: 10, r }, { id: 'q', d: 'pot', x, y }],
+          b = LayoutBuild.build(openRoom(items), { own: true }),
+          pos = id => b.draw.pos.get(id),
+          pot = { x0: x, y0: y, x1: x + 1, y1: y + 1 }
+        PAINTS.forEach(([rx, ry, rw, rh], k) => {
+          const [a, c, pw, ph] = Rot.rect(3, 2, r, rx, ry, rw, rh),
+            e = { x0: 12 + a, y0: 10 + c, x1: 12 + a + pw, y1: 10 + c + ph }
+          if (BuildOrder.behind(e, pot)) assert.ok(pos('p#' + k) < pos('q'), `r ${r}: pot ${x},${y} after wing ${k}`)
+          if (BuildOrder.behind(pot, e)) assert.ok(pos('q') < pos('p#' + k), `r ${r}: pot ${x},${y} before wing ${k}`)
+        })
+      }
   }
 })
 
@@ -801,7 +828,7 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
 // partition's two wings are independent render segments, each drawn at its own node, so a pot forced into its hole
 // is drawn between them (after the wing behind it, before the wing in front) and nothing paints over a wing: no
 // order.parts; the rules alone refuse it (fit.overlap). A legacy f: 1 is r = 3 (§2), its wings x = 12, y 10..13 and
-// the cell (13, 10).
+// the row y = 10, x 12..14 (the cell (13, 10) and the corner it paints into).
 test('a partition goes as a whole; a pot forced into its hole is order.parts', () => {
   const wall = { e: '12,12,w', n: 2, k: 'wall', st: 'white' },
     turned = LayoutBuild.build({ ...openRoom([{ id: 'p', d: 'partition', x: 12, y: 10, f: 1 }]), walls: [wall] },
@@ -809,7 +836,7 @@ test('a partition goes as a whole; a pot forced into its hole is order.parts', (
     at = id => turned.draw.pos.get(id)
   // the wall along x = 12 from y 12 is behind the wing [12, 10, 13, 13]: before it, and that wing before the other
   assert.deepEqual(['p#0', 'p#1'].map(id => turned.draw.nodes[at(id)]).map(n => [n.x0, n.y0, n.x1, n.y1]),
-    [[12, 10, 13, 13], [13, 10, 14, 11]])
+    [[12, 10, 13, 13], [12, 10, 14, 11]])
   assert.ok(at('wall:12,12,w') < at('p#0') && at('p#0') < at('p#1'))
   assert.deepEqual(turned.draw.issues, [])
   const potDoc = openRoom([{ id: 'p', d: 'partition', x: 12, y: 10 }, { id: 'q', d: 'pot', x: 13, y: 11 }]),

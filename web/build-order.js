@@ -42,8 +42,9 @@ const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y
 // drawn a tile at a time (today's merge drew them by z alone)
 // and a piece hung on a wall comes after that wall (its strip) and after what stands against that wall in front of it,
 // its columns meeting the piece's, unless their rectangles say it goes first (the wall cabinet after the fridge
-// beside it, before the cabinets under it, as phase 1 drew them)
-const against = (a, m) =>
+// beside it, before the cabinets under it, as phase 1 drew them); a partition's wing by its cells (core), not by what
+// it paints past them
+const against = (n, m, a = n.core || n) =>
   m.wall !== undefined &&
   m.wall !== null &&
   (a.kind === 'item' || a.kind === 'part') &&
@@ -56,14 +57,17 @@ const against = (a, m) =>
 // any of its parts comes before all of them, and the piece before what any of its parts is behind (a wall along its
 // box's outer edge, behind a later part though not the first)
 const whole = (a, b) => a.sib !== b.sib && (a.sib || [a]).some(x => (b.sib || [b]).some(y => behind(x, y)));
+// (a partition's two wings, whose rectangles overlap at the corner: by their cells)
 const precedes = (a, b) =>
-  b.wall === a ||
-  against(a, b) ||
-  (a.wall !== b &&
-    !against(b, a) &&
-    (a.blk !== undefined && a.blk === b.blk
-      ? before(a, b) < 0
-      : behind(a, b) || (overlap(a, b) && before(a, b) < 0) || (a.sib !== b.sib && whole(a, b))));
+  a.core && b.core && a.ref === b.ref
+    ? behind(a.core, b.core)
+    : b.wall === a ||
+      against(a, b) ||
+      (a.wall !== b &&
+        !against(b, a) &&
+        (a.blk !== undefined && a.blk === b.blk
+          ? before(a, b) < 0
+          : behind(a, b) || (overlap(a, b) && before(a, b) < 0) || (a.sib !== b.sib && whole(a, b))));
 // Kahn over every pair (n², only at build time); what is left stuck is a cycle, drawn by (z, ins) after the rest.
 function order(nodes, pairTest = precedes) {
   const n = nodes.length,
@@ -91,10 +95,19 @@ function order(nodes, pairTest = precedes) {
   return { order: out.concat(stuck), stuck: stuck.map(s => s.id) };
 }
 // The two L-shape wings of a 3x2 glass partition (['###', '..#']), rotated independently via Rot.rect so actors in
-// the 2 concave '.' cells sort between the back wing and front wing at all 4 angles.
+// the 2 concave '.' cells sort between the back wing and front wing at all 4 angles: [its cells, what it paints]. A
+// wing's rectangle is what it paints (web/decor-back.js drawPartition): wing 1's glass runs y 0.1..1.9 and the corner
+// post stands in the top row, so the column x 2..3 over both rows, else what stands beside the corner is ordered by
+// wing 0 alone and wing 1 paints over it. The two overlap at the corner: their cells (core) order them.
 const PART_WINGS = [
-  [0, 0, 3, 1],
-  [2, 1, 1, 1],
+  [
+    [0, 0, 3, 1],
+    [0, 0, 3, 1],
+  ],
+  [
+    [2, 1, 1, 1],
+    [2, 0, 1, 2],
+  ],
 ];
 
 // The nodes of what stands: an item, a node per part, or for the restroom and the smoking corner a node per entry
@@ -110,10 +123,12 @@ function itemNodes(p, z, r) {
     clip = ([a, b, c, d]) => [Math.max(a, it.x), Math.max(b, it.y), Math.min(c, it.x + w), Math.min(d, it.y + h)];
   if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100));
   if (def.id === 'partition')
-    return PART_WINGS.map(([rx, ry, rw, rh], k) => {
-      const [a, b, pw, ph] = Rot.rect(w, h, rot, rx, ry, rw, rh),
-        rect = [it.x + a, it.y + b, it.x + a + pw, it.y + b + ph];
-      return Object.assign(part(k, rect, it.x + a + pw / 2 + it.y + b + ph / 2, r + k / 100), { wing: k });
+    return PART_WINGS.map((wing, k) => {
+      const [[a, b, cw, ch], [pa, pb, pw, ph]] = wing.map(([rx, ry, rw, rh]) => Rot.rect(w, h, rot, rx, ry, rw, rh)),
+        pz = it.x + a + cw / 2 + it.y + b + ch / 2,
+        core = part(k, [it.x + a, it.y + b, it.x + a + cw, it.y + b + ch], pz, r + k / 100),
+        rect = [it.x + pa, it.y + pb, it.x + pa + pw, it.y + pb + ph];
+      return Object.assign(part(k, rect, pz, r + k / 100), { wing: k, core });
     });
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {
