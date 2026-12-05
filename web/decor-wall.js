@@ -1,6 +1,8 @@
 // Wall pieces of the office: windows, clock, EXIT sign, posters, doors and the rug, registered into F.
 import { F, mix, mount, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
+import { rotKit } from './rot-kit.js';
 import { Light } from './light.js';
 import { OFFICE_PLACES } from './office-places.js';
 import { ART } from './mount-side.js';
@@ -291,9 +293,10 @@ ItemPaint.register('door.exit', (K, inst, t) => {
 ItemPaint.register('wall.decor', (K, inst, t) =>
   (inst.flip || inst.side === 'w' ? walldecorLeft : F.walldecor)(K.kit, t),
 );
-ItemPaint.register('rug', (K, inst, t) => F.rug(K.kit, t));
-F.rug = (K, t) => {
-  const { poly, P } = K;
+ItemPaint.register('rug', (K, inst, t) => F.rug(K.kit, t, ItemPaint.rotOf(inst, Catalog.get('rug'))));
+F.rug = (K, t, r = 0) => {
+  const R = rotKit(K, 3, 2, r & 1 ? 3 : 0),
+    { poly, P } = R;
   const W = 3,
     H = 2,
     s = 0.25,
@@ -309,6 +312,6 @@ F.rug = (K, t) => {
     }
   for (let k = 0; k < 12; k++) {
     const [fx, fy] = P(k * 0.25 + 0.12, H);
-    K.rect(fx, fy, 1, 2, '#f2ead9');
+    R.rect(fx, fy, 1, 2, '#f2ead9');
   }
 };

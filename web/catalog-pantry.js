@@ -388,8 +388,8 @@ export const PANTRY_DEFS = [
       spots: [
         { act: 'meal', tile: [0, 1], pt: [0.5, 1.15], front: false },
         { act: 'meal', tile: [1, 1], pt: [1.5, 1.15], front: false },
-        { act: 'meal', tile: [0, -1], pt: [0.5, -0.15], front: true },
-        { act: 'meal', tile: [1, -1], pt: [1.5, -0.15], front: true },
+        { act: 'meal', tile: [0, -1], pt: [0.5, -0.15], front: true, late: LOUNGE },
+        { act: 'meal', tile: [1, -1], pt: [1.5, -0.15], front: true, late: LOUNGE },
       ],
       asset: 'pantry.dining-table',
     },

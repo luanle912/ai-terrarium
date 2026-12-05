@@ -113,7 +113,7 @@ function itemNodes(p, z, r) {
     return PART_WINGS.map(([rx, ry, rw, rh], k) => {
       const [a, b, pw, ph] = Rot.rect(w, h, rot, rx, ry, rw, rh),
         rect = [it.x + a, it.y + b, it.x + a + pw, it.y + b + ph];
-      return part(k, rect, it.x + a + pw / 2 + it.y + b + ph / 2, r + k / 100, { wing: k });
+      return Object.assign(part(k, rect, it.x + a + pw / 2 + it.y + b + ph / 2, r + k / 100), { wing: k });
     });
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {

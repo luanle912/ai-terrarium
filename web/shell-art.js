@@ -225,10 +225,11 @@ const sideOf = inst => (inst.flip ? 'n' : 'w');
 ItemPaint.register('wall.ledges', (K, inst) => drawLedges(K.ctx, ledgesOf(K.PG, 0, 0, sideOf(inst))));
 ItemPaint.register('wall.books', (K, inst, t, st) => drawBooks(K.ctx, booksOf(K.PG, 0, 0, sideOf(inst)), K.G.th));
 ItemPaint.register('floor.aisle', (K, inst, t, st) => {
-  const o = inst.o || {};
+  const o = inst.o || {},
+    vert = !!(ItemPaint.rotOf(inst, Catalog.get('floor.aisle')) & 1);
   K.ctx.strokeStyle = aislePen(K.G.th, st.df);
   K.ctx.lineWidth = 1;
-  drawAisle(K.ctx, aisleOf(K.PG, 0, 0, inst.flip, o.n || 3, o.mid ?? 0.5));
+  drawAisle(K.ctx, aisleOf(K.PG, 0, 0, vert, o.n || 3, o.mid ?? 0.5));
 });
 ItemPaint.register('floor.word', (K, inst, t, st) => {
   const o = inst.o || {},

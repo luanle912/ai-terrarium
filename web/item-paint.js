@@ -88,9 +88,9 @@ function drawSorted(fill) {
   items.sort((p, q) => p.z - q.z).forEach(it => it.f());
 }
 
-// Items whose painters handle rotation natively (rotKit / 4-dir geometry) and must never use canvas scale(-1, 1).
-const NATIVE_ROT = new Set(['desk', 'fishing-chair', 'block.kennel', 'sign.zone', 'vending', 'floor.word']);
-const mirrored = (def, f) => !!f && !!def && !NATIVE_ROT.has(def.id) && def.flip === 'mirror';
+// All furniture, pantry, and outdoor items handle 2-dir/4-dir rotation natively via rotKit with fixed upper-left
+// lighting (zero ctx.scale(-1, 1)). Only scenery.falls keeps legacy canvas mirroring for its poured water sheet.
+const mirrored = (def, f) => !!f && !!def && def.id === 'scenery.falls';
 const rotOf = (inst, def) => {
   if (!inst) return 0;
   if (Number.isInteger(inst.r)) return Rot.clamp(inst.r, def);
