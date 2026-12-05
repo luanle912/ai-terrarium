@@ -260,7 +260,9 @@ test('clean with maxErrors stops at that many errors; without, it lists them all
   assert.deepEqual(some.errors, all.errors.slice(0, 20))
 })
 
-test('r: validates 0..3 integer, omits 0 and strips r on non-rotatable pieces', () => {
+// (a 2-way kit piece's turn written by the one rule, Catalog.turnOf: f 1, its painters' and an older page's reading)
+test('r: validates 0..3 integer, omits 0 and strips r on non-rotatable pieces; a 2-way kit piece\'s r written f 1',
+() => {
   for (const bad of [-1, 4, 1.5, '1', null, true]) hasPath(doc({ items: [item({ r: bad })] }), 'items[0].r')
   const r = LayoutSchema.clean(doc({
     items: [
@@ -276,16 +278,16 @@ test('r: validates 0..3 integer, omits 0 and strips r on non-rotatable pieces', 
     ],
   }))
   assert.equal(r.ok, true, JSON.stringify(r.errors))
-  assert.deepEqual(r.doc.items.map(it => [it.id, it.r]), [
-    ['d0', undefined],
-    ['d1', 1],
-    ['d2', 2],
-    ['d3', 3],
-    ['t', undefined],
-    ['c', undefined],
-    ['s', 1],
-    ['s0', undefined],
-    ['u', 2],
+  assert.deepEqual(r.doc.items.map(it => [it.id, it.r, it.f]), [
+    ['d0', undefined, undefined],
+    ['d1', 1, undefined],
+    ['d2', 2, undefined],
+    ['d3', 3, undefined],
+    ['t', undefined, undefined],
+    ['c', undefined, undefined],
+    ['s', undefined, 1],
+    ['s0', undefined, undefined],
+    ['u', 2, undefined],
   ])
   assert.equal('r' in r.doc.items[0], false)
   assert.equal('r' in r.doc.items[4], false)

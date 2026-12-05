@@ -23,6 +23,7 @@ import { facesOf } from './shell-paint-bake.js';
 import { openOf } from './shell-paint-floor.js';
 import { DrawCull } from './draw-cull.js';
 import { DrawSprite } from './draw-sprite.js';
+import { Rot } from './rot.js';
 import './office-draw-walk.js';
 import './office-draw-arrive.js';
 
@@ -37,9 +38,9 @@ const holidayTrees = holidayKeys;
 // What the island's image holds besides the light, the snow, the season and the look (once per Built): the land's
 // art (rev.art: the land as rev.land, but a lake's ducks, fish and duckweed, drawn every frame, left out), the floors,
 // paths and cover (rev.shell), the block it is laid round (the first building's box), the low decor on the lawn
-// (the rocks and mushrooms, which are items), the paint on the floor (floor.* items: the aisles,
-// the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks and
-// walls decide it), the raised faces as laid out (a wall at a face's start moves it) and the flights of stairs
+// (the rocks and mushrooms, which are items), the paint on the floor (floor.* items, each by its turn, Rot.of: the
+// aisles, the words), the work zones' cells (which cells are a corridor, darkened, and where the runner may lie: desks
+// and walls decide it), the raised faces as laid out (a wall at a face's start moves it) and the flights of stairs
 // (movable from GĐ3 Task 8) and which buildings are open to the sky (no wall round them, GĐ5 FW2 B10). Any other wall
 // or item moved bakes nothing again.
 const KEYS = new WeakMap();
@@ -49,7 +50,7 @@ function imageKey(built) {
     const d = built.legacy.ISLAND.decor.map(d => `${d.kind}${d.x},${d.y},${d.s ? d.s.join(',') : ''}`).join('|'),
       paint = built.items
         .filter(p => p.def.id.startsWith('floor.') && !p.it.hide)
-        .map(({ it }) => JSON.stringify([it.d, it.x, it.y, it.f, it.o]))
+        .map(({ it, def }) => JSON.stringify([it.d, it.x, it.y, Rot.of(it, def), it.o]))
         .join('|');
     const work = built.zones
         .filter(z => z.work)

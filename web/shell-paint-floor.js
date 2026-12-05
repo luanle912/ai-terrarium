@@ -115,9 +115,10 @@ export function floorPlan(built) {
   return {
     cells,
     zones: works.map((z, zi) => zoneOf(z, zi, Q)),
-    aisles: of('floor.aisle').map(({ it }) => {
+    // (turned as Rot.of reads it: a legacy or written f, or an r a document not from the editor holds, final review M1)
+    aisles: of('floor.aisle').map(({ it, def }) => {
       const o = it.o || {};
-      return aisleOf(Q, it.x, it.y, !!it.f, o.n ?? 1, o.mid ?? 0.5);
+      return aisleOf(Q, it.x, it.y, (Rot.of(it, def) & 1) !== 0, o.n ?? 1, o.mid ?? 0.5);
     }),
     words: of('floor.word').map(({ it, def }) => {
       const o = it.o || {},

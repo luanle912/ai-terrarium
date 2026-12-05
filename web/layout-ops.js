@@ -118,9 +118,10 @@ function colours(def, c) {
   if (!ok) refuse('value', `c ${JSON.stringify(c)} is not a colour of ${def.id}`);
   return c.slice();
 }
+// (f only where the definition flips: a flip 'none' piece's f is one clean drops, LayoutSchema)
 function flipOf(def, f) {
   if (f !== 0 && f !== 1) refuse('value', `f ${f} is not 0 or 1`);
-  if (f && !Catalog.canRotate(def) && def.flip === 'none') refuse('value', `${def.id} does not flip`);
+  if (f && def.flip === 'none') refuse('value', `${def.id} does not flip`);
   return f;
 }
 function rotOf(def, r) {
@@ -128,10 +129,10 @@ function rotOf(def, r) {
   if (r && !Catalog.canRotate(def)) refuse('value', `${def.id} does not rotate`);
   return Rot.clamp(r, def);
 }
-const isKit2 = def => def.flip === 'kit' && Catalog.rotOf(def) === 2;
 // How a turn r (0..3, clamped) of def is written on an item: nothing at 0; a 2-way kit piece (the stairs, the aisle,
-// the floor's word: their painters read f) f: 1; any other r. The one rule of addItem, addTop, setItem, rotateItems.
-const turnOf = (def, r) => (!r ? {} : isKit2(def) ? { f: 1 } : { r });
+// the floor's word: their painters read f) f: 1; any other r. The one rule of addItem, addTop, setItem, rotateItems
+// (Catalog.turnOf, where LayoutSchema reads it too).
+const turnOf = Catalog.turnOf;
 
 // A top piece dx, dy along with its host, keeping its place on it: the host (on[0]) drops its nudge, so the piece's
 // nudge loses the host's; whole cells of it go into x, y (each |nudge| < 1). No slot, no s. A piece in a slot

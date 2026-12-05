@@ -16,6 +16,9 @@
 //                        two wings BuildOrder draws apart); else the build blocks it. A mask
 //                        with holes behind a part that still says 'front' is caught by problems() alone (the
 //                        catalog-coverage test runs it on every definition): nothing at build time checks it again
+//   turnOf(def, r)       how a turn r (0..3, clamped) of def is written on an item: {} at 0, { f: 1 } for a 2-way kit
+//                        piece (the stairs, the aisle, the floor's word: their painters read f), else { r }. The one
+//                        write rule (LayoutOps.turnOf; LayoutSchema.clean and strip normalize a document by it)
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
 //   limitsOf(size)       the limits of an island size (SIZE_LIMITS xs, s, m = LIMITS, l); maxOf(def | id, size) takes
 //                        def.maxBy[size] when it has one
@@ -122,6 +125,8 @@ function rotOf(d) {
   return def.flip === 'none' ? 1 : 2;
 }
 const canRotate = d => rotOf(d) > 1;
+const isKit2 = def => def.flip === 'kit' && rotOf(def) === 2;
+const turnOf = (def, r) => (!r ? {} : isKit2(def) ? { f: 1 } : { r });
 function maxOf(d, size = 'm') {
   const def = typeof d === 'string' ? byId.get(d) : d;
   if (!def || !Number.isInteger(def.max)) return Infinity;
@@ -352,6 +357,7 @@ export const Catalog = {
   maxOf,
   rotOf,
   canRotate,
+  turnOf,
   ROTS,
   FACES,
   registerCover,
