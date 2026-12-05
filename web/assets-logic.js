@@ -335,6 +335,12 @@ function tableCell(row, look) {
 // none for an entry with no definition.
 const TURNS = [0, 1, 2, 3];
 const turns = def => (def ? TURNS.slice(0, Catalog.rotOf(def)) : []);
+// The axes (option rows) of entry e that change what it shows turned r: all of them at 0; turned, those its
+// `turnHides` ({ r: [axis id…] }) does not name (a desk's screen faces away at 90° and 180°).
+const axesAt = (e, r) => {
+  const hide = (r && e.turnHides && e.turnHides[r]) || null;
+  return hide ? e.axes.filter(a => !hide.includes(a.id)) : e.axes;
+};
 
 export const AssetsLogic = {
   SCENE,
@@ -363,4 +369,5 @@ export const AssetsLogic = {
   tableRows,
   tableCell,
   turns,
+  axesAt,
 };

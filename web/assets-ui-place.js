@@ -43,26 +43,20 @@ export function agentTiles(def, r = 0) {
 export const slotPoints = (def, r = 0) =>
   def.surface ? def.surface.slots.map(([x, y]) => (r ? Rot.pt(def.size[0], def.size[1], r, x, y) : [x, y])) : [];
 
-// The front arrow on the turned footprint, in tiles from the anchor, as web/edit-overlay-dir.js draws it on the
-// builder's floor: from the middle out past the front edge (tail, tip), each head its two wings and its point; a
-// double-headed axis (both) for a 2-way piece with no front; null for a piece with no way it faces.
-const { OUT, HEAD, WING } = EditOverlayDir;
+// The front arrow on the turned footprint, in tiles from the anchor: the builder's own arrow (EditOverlayDir.arrow,
+// the one geometry its overlay strokes) on the footprint's box: from the middle out past the front edge (tail, tip),
+// each head its two wings and its point; a double-headed axis (both) for a 2-way piece with no front; null for a piece
+// with no way it faces.
 export function arrowOf(def, r = 0) {
-  const k = EditOverlayDir.kind(def),
-    v = k === 'axis' ? Rot.frontVec(r, 'se') : k ? Rot.frontVec(r, def.face0) : null;
-  if (!v) return null;
   const [W, H] = Rot.size(def.size[0], def.size[1], r),
-    [vx, vy] = v,
-    both = k === 'axis',
-    reach = (vx ? W / 2 : H / 2) + OUT,
-    tip = [W / 2 + vx * reach, H / 2 + vy * reach],
-    tail = both ? [W / 2 - vx * reach, H / 2 - vy * reach] : [W / 2, H / 2];
-  const head = (t, s) => {
-    const bx = t[0] - s * vx * HEAD,
-      by = t[1] - s * vy * HEAD;
-    return [[bx - vy * WING, by + vx * WING], t, [bx + vy * WING, by - vx * WING]];
-  };
-  return { both, tip, tail, heads: both ? [head(tip, 1), head(tail, -1)] : [head(tip, 1)] };
+    g = new Float64Array(12),
+    n = EditOverlayDir.arrow(def, r, 0, 0, W, H, g);
+  if (!n) return null;
+  const tail = [g[0], g[1]],
+    tip = [g[2], g[3]],
+    heads = [[[g[4], g[5]], tip, [g[6], g[7]]]];
+  if (n === 2) heads.push([[g[8], g[9]], tail, [g[10], g[11]]]);
+  return { both: n === 2, tip, tail, heads };
 }
 
 // What the diagram shows turned r: the footprint's cells, the agent tiles, the top slots and the front arrow, with the

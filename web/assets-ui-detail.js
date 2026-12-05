@@ -98,7 +98,9 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
   const env = AssetsStage.envOf(L.sceneOf(e, controls));
   // the angle shown: the one picked, while the item turns to it (back to 0° for the next item)
   const def = e.def ? Catalog.get(e.def) : null,
-    r = L.turns(def).includes(turn) ? turn : 0;
+    r = L.turns(def).includes(turn) ? turn : 0,
+    // the option rows that show turned r (a row whose values all look alike there is left out)
+    axes = L.axesAt(e, r);
   const info = useMemo(() => AssetsPaint.inspect(e, { env, pick, r }), [e, env, pick, r]);
   const cells = useMemo(() => L.combos(e, controls), [e, controls]);
   const varying = useMemo(() => {
@@ -232,8 +234,8 @@ export function Detail({ e, s, set, controls, narrow, onClose, onStep, position 
       ),
     ),
     def && h(Row, { label: tr('assets.detail.turn') }, h(Turn, { def, value: r, onChange: setTurn })),
-    e.axes.length > 0 && h('div', { className: 'as-sec' }, tr('assets.detail.variant')),
-    e.axes.map(a =>
+    axes.length > 0 && h('div', { className: 'as-sec' }, tr('assets.detail.variant')),
+    axes.map(a =>
       h(
         Row,
         { key: a.id, label: a.label() },

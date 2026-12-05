@@ -34,7 +34,11 @@
 //                                        // is the theme pack, so an entry that draws what the look gives uses it
 //     palette: () => ['#…'],             // optional: colours to show when the draw only stamps sprites
 //     frame: { w: 160, h: 100 },         // optional, for a scene card clipped to a box from (ox, oy): its frame
-//     draw(ctx, view, t) {…},            // view = {ox, oy, env, pick}: draw the item standing at (ox, oy)
+//     turns: true,                       // optional, for a def that turns: draw() turns it itself by view.r (0..3);
+//                                        // otherwise turned it is its def's painter's (web/assets-ui-paint.js)
+//     inst: pick => ({ color }),         // optional: what else of its pick its painter reads, turned
+//     turnHides: { 2: ['dog'] },         // optional: the axes whose values all look alike turned r (rows left out)
+//     draw(ctx, view, t) {…},            // view = {ox, oy, env, pick, r}: draw the item standing at (ox, oy)
 //   }
 // The card is sized from `frame`, or else from what draw() actually paints (AssetsStage.recordingCtx bounds), so
 // (ox, oy) only has to be somewhere on the item. A throw shows a "can't draw" tile instead of the item. One example

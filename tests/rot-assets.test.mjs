@@ -120,27 +120,46 @@ test('the diagram at each angle: Catalog.footprint cells, the mask holes, agent 
   assert.notDeepEqual(Place.diagram(P, 1).cells, Place.diagram(P, 3).cells)
 })
 
-test('the diagram arrow agrees with the editor: Rot.frontVec(r, face0), an axis for a 2-way piece, none for rot 1', () => {
-  for (const id of [...ASYM, 'bench', 'rug', 'pot', 'clock', 'pantry.booth']) {
+test('the diagram arrow is the editor\'s own: EditOverlayDir.arrow, the points its overlay strokes', () => {
+  // the overlay's ghost of def turned r at cell (x, y): the moveTo / lineTo points it strokes, back in cells
+  const OX = 400, OY = 300
+  const stroked = (def, r, x, y) => {
+    const pts = []
+    const ctx = new Proxy({}, {
+      get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (sx, sy) => pts.push([k, sx, sy]) : () => {}),
+      set: () => true,
+    })
+    const st = { built: { frame: { OX, OY }, byId: new Map() }, sel: [], tool: 'place',
+      placing: { d: def.id, r, to: { x, y } } }
+    EditOverlayDir.draw(ctx, st, () => false)
+    // screen px -> cells: sx = OX + (cx - cy) * 16, sy = OY + (cx + cy) * 8
+    return pts.map(([k, sx, sy]) => {
+      const u = (sx - OX) / 16, v = (sy - OY) / 8
+      return [k, (u + v) / 2 - x, (v - u) / 2 - y]
+    })
+  }
+  for (const id of [...ASYM, 'bench', 'rug', 'pot', 'clock', 'pantry.booth', 'stairs']) {
     const def = Catalog.get(id)
     for (const r of L.turns(def)) {
-      const a = Place.diagram(def, r).arrow, kind = EditOverlayDir.kind(def)
+      const a = Place.diagram(def, r).arrow, kind = EditOverlayDir.kind(def), got = stroked(def, r, 5, 3)
       if (!kind) {
         assert.equal(a, null, `${id} r${r} has no arrow`)
+        assert.deepEqual(got, [], `${id} r${r} the overlay strokes none either`)
         continue
       }
-      const [W, H] = Rot.size(def.size[0], def.size[1], r),
-        v = kind === 'axis' ? Rot.frontVec(r, 'se') : Rot.frontVec(r, def.face0),
-        reach = (v[0] ? W / 2 : H / 2) + EditOverlayDir.OUT
+      // the shaft, then each head as wing, point, wing: the very points (cells) the overlay strokes
+      const want = [['moveTo', ...a.tail], ['lineTo', ...a.tip],
+        ...a.heads.flatMap(([w1, p, w2]) => [['moveTo', ...w1], ['lineTo', ...p], ['lineTo', ...w2]])]
+      assert.equal(got.length, want.length, `${id} r${r} as many strokes as the overlay`)
+      got.forEach((g, i) => {
+        assert.equal(g[0], want[i][0], `${id} r${r} stroke ${i}`)
+        nearPt(g.slice(1), want[i].slice(1), `${id} r${r} stroke ${i}`)
+      })
       assert.equal(a.both, kind === 'axis', `${id} r${r} double-headed for an axis`)
-      nearPt(a.tip, [W / 2 + v[0] * reach, H / 2 + v[1] * reach], `${id} r${r} tip past the front`)
-      nearPt(a.tail, kind === 'axis' ? [W / 2 - v[0] * reach, H / 2 - v[1] * reach] : [W / 2, H / 2], `${id} r${r} tail`)
-      assert.equal(a.heads.length, a.both ? 2 : 1)
-      // the head: its two wings HEAD back from the tip and WING to either side, as the overlay draws it
-      const [w1, tip, w2] = a.heads[0], bx = tip[0] - v[0] * EditOverlayDir.HEAD, by = tip[1] - v[1] * EditOverlayDir.HEAD
-      nearPt(tip, a.tip, `${id} r${r} head on the tip`)
-      nearPt(w1, [bx - v[1] * EditOverlayDir.WING, by + v[0] * EditOverlayDir.WING], `${id} r${r} wing`)
-      nearPt(w2, [bx + v[1] * EditOverlayDir.WING, by - v[0] * EditOverlayDir.WING], `${id} r${r} wing`)
+      // and it points the way the piece faces: Rot.frontVec(r, face0), an axis along its own x turned by r
+      const v = kind === 'axis' ? Rot.frontVec(r, 'se') : Rot.frontVec(r, def.face0),
+        dx = a.tip[0] - a.tail[0], dy = a.tip[1] - a.tail[1]
+      assert.ok(near(dx * v[1] - dy * v[0], 0) && dx * v[0] + dy * v[1] > 0, `${id} r${r} along its front`)
       const d = Place.diagram(def, r)
       for (const p of [a.tip, a.tail]) assert.ok(p[0] >= d.x0 && p[0] <= d.x1 + 1 && p[1] >= d.y0 && p[1] <= d.y1 + 1,
         `${id} r${r} the arrow is inside the diagram`)
@@ -150,6 +169,7 @@ test('the diagram arrow agrees with the editor: Rot.frontVec(r, face0), an axis 
   const fc = Catalog.get('fishing-chair'), ac = Catalog.get('pantry.armchair')
   assert.ok(Place.diagram(fc, 0).arrow.tip[0] > 1 && Place.diagram(fc, 1).arrow.tip[1] > 1)
   assert.ok(Place.diagram(ac, 0).arrow.tip[0] < 0)
+  assert.doesNotMatch(readWeb('assets-ui-place'), /HEAD|WING|OUT\b/, 'the diagram keeps no arrow geometry of its own')
 })
 
 test('the SVG draws the turned diagram: a diamond per cell where the tile projects, dots, slots and the arrow', () => {
@@ -210,42 +230,100 @@ test('the placement says how many directions a piece has, in place of the old fl
   assert.doesNotMatch(readWeb('assets-ui-place'), /assets\.place\.flip|N\.flip/)
 })
 
-test('the preview at 0° is the entry\'s own draw; at another angle the painter turned r, as the office paints it', () => {
-  const env = AssetsStage.envOf(L.DEFAULTS)
-  const draw = (e, pick, r, t = 1.25) => {
-    const ctx = AssetsStage.recordingCtx(), view = { ox: 120, oy: 120, env, pick, turn: AssetsPaint.turned(e, pick, r) }
-    AssetsPaint.drawEntry(e, ctx, view, t)
-    return ctx
-  }
-  const byDef = new Map(R.entries().filter(e => e.def).map(e => [e.def, e]))
-  for (const id of [...ASYM, 'pantry.sofa', 'scenery.falls', 'stairs', 'floor.word', 'pantry.neon']) {
-    const e = byDef.get(id), def = Catalog.get(id), pick = L.fixPick(e, {})
-    assert.equal(AssetsPaint.turned(e, pick, 0), null, `${id}: 0° keeps the entry's own draw`)
-    const own = AssetsStage.recordingCtx()
-    e.draw(own, { ox: 120, oy: 120, env, pick }, 1.25)
-    assert.equal(draw(e, pick, 0).signature(), own.signature(), `${id} at 0° draws as it did`)
-    for (const r of L.turns(def).slice(1)) {
-      const it = { x: 0, y: 0, ...LayoutOps.turnOf(def, r) }, tr = AssetsPaint.turned(e, pick, r)
-      assert.equal(tr.inst.r, Rot.of(it, def), `${id} r${r} the inst's r is read back from the turned item`)
-      assert.equal(tr.inst.flip, !!it.f, `${id} r${r} flip as the office's painted() sets it`)
-      assert.equal(tr.mir, ItemPaint.mirrored(def, it), `${id} r${r} mirrored only where the game mirrors (the falls)`)
-      // the painter itself, on the same stage
-      const ref = AssetsStage.recordingCtx(), K = AssetsStage.stage(ref, { ox: 120, oy: 120, env, pick }, 1.25)
-      if (!tr.mir) {
-        ItemPaint.get(id)(K, tr.inst, 1.25, env)
-        assert.equal(draw(e, pick, r).signature(), ref.signature(), `${id} r${r} is its painter's drawing`)
-      }
-      assert.notEqual(draw(e, pick, r).signature(), draw(e, pick, 0).signature(), `${id} r${r} looks turned`)
+// what one turnable entry looks like, drawn on a counting canvas by the page's own path (AssetsPaint.drawEntry)
+const ENV = AssetsStage.envOf(L.DEFAULTS)
+const sig = (e, pick, r, { env = ENV, t = 1.25, turn = AssetsPaint.turned(e, pick, r) } = {}) => {
+  const ctx = AssetsStage.recordingCtx()
+  AssetsPaint.drawEntry(e, ctx, { ox: 120, oy: 120, env, pick, r, turn }, t)
+  return ctx.signature()
+}
+const own = (e, pick, { env = ENV, t = 1.25 } = {}) => {
+  const ctx = AssetsStage.recordingCtx()
+  e.draw(ctx, { ox: 120, oy: 120, env, pick }, t)
+  return ctx.signature()
+}
+const TURNABLE = () => R.entries().filter(e => e.def && L.turns(Catalog.get(e.def)).length > 1)
+const ENVS = [ENV, AssetsStage.envOf({ ...L.DEFAULTS, light: 'night', snow: true, season: 'winter' })]
+
+test('guard: a turnable entry drawn by its painter is, at 0°, exactly its own draw, in every variant and scene', () => {
+  const painted = [], selfTurned = [], scenes = []
+  for (const e of TURNABLE()) {
+    if (e.frame) {
+      scenes.push(e.id)
+      continue
+    }
+    const forced = pick => AssetsPaint.pathOf(e, pick, 0)
+    if (!forced({})) {
+      assert.ok(e.turns, e.id + ' turns itself or has its painter draw it')
+      selfTurned.push(e.id)
+      continue
+    }
+    painted.push(e.id)
+    for (const c of L.combos(e, L.DEFAULTS)) {
+      const pick = L.fixPick(e, c.pick)
+      for (const env of ENVS)
+        assert.equal(sig(e, pick, 0, { env, turn: forced(pick) }), own(e, pick, { env }),
+          `${e.id} ${JSON.stringify(pick)} at 0° its painter draws what its own draw does`)
     }
   }
-  // what the entry's axes pick reaches the painter: a pantry piece in use, the partition's team colour
-  const sink = byDef.get('pantry.sink'), part = byDef.get('partition')
-  assert.equal(AssetsPaint.turned(sink, { use: 'use' }, 1).inst.use, 1)
-  assert.equal(AssetsPaint.turned(sink, { use: 'idle' }, 1).inst.use, 0)
-  assert.notEqual(draw(part, { colour: 'team-1' }, 1).signature(), draw(part, { colour: 'team-3' }, 1).signature())
+  // the painter's own pieces, the ones that turn themselves, and the scene cards that show the piece alone turned
+  assert.ok(painted.length >= 13, painted.join(' '))
+  assert.deepEqual(selfTurned.sort(), ['animals.kennel', 'build.aisle', 'build.word', 'office.desk', 'outdoor.bench',
+    ...TURNABLE().filter(e => e.cat === 'pantry' && e.turns).map(e => e.id)].sort())
+  assert.deepEqual(scenes.sort(), ['island.waterfall', 'office.shelf', 'outdoor.stairs'])
+})
+
+test('at 0° every turnable entry draws as it always did; at another angle it draws turned', () => {
+  for (const e of TURNABLE()) {
+    const def = Catalog.get(e.def), pick = L.fixPick(e, {})
+    assert.equal(AssetsPaint.turned(e, pick, 0), null, `${e.id}: 0° keeps the entry's own draw`)
+    assert.equal(sig(e, pick, 0), own(e, pick), `${e.id} at 0° draws as it did`)
+    for (const r of L.turns(def).slice(1)) {
+      assert.notEqual(sig(e, pick, r), sig(e, pick, 0), `${e.id} r${r} looks turned`)
+      const tr = AssetsPaint.turned(e, pick, r)
+      assert.equal(!!tr, !e.turns, `${e.id} r${r}: drawn by its painter unless it turns itself`)
+      if (!tr) continue
+      const it = { x: 0, y: 0, ...LayoutOps.turnOf(def, r) }
+      assert.equal(tr.inst.r, Rot.of(it, def), `${e.id} r${r} the inst's r is read back from the turned item`)
+      assert.equal(tr.inst.flip, !!it.f, `${e.id} r${r} flip as the office's painted() sets it`)
+      assert.equal(tr.mir, ItemPaint.mirrored(def, it), `${e.id} r${r} mirrored only where the game mirrors (the falls)`)
+    }
+  }
   // a hung piece, or a piece that does not turn, keeps its own draw at any angle asked for
+  const byDef = new Map(R.entries().filter(e => e.def).map(e => [e.def, e]))
   assert.equal(AssetsPaint.turned(byDef.get('clock'), {}, 1), null)
   assert.equal(AssetsPaint.turned(byDef.get('pot'), {}, 2), null)
+})
+
+test('every option row shown at an angle takes effect there; one that cannot is hidden at that angle', () => {
+  // how many of an axis's values look different from each other turned r (each over a few moments)
+  const kinds = (e, a, r) => new Set(a.values.map(v => {
+    const pick = L.fixPick(e, { [a.id]: v.id })
+    return [0.4, 1.25, 2.6].map(t => sig(e, pick, r, { t })).join()
+  })).size
+  const hidden = []
+  for (const e of TURNABLE()) {
+    const def = Catalog.get(e.def)
+    for (const a of e.axes) {
+      const full = kinds(e, a, 0)
+      assert.equal(full, a.values.length, `${e.id}: every ${a.id} value looks its own at 0°`)
+      for (const r of L.turns(def).slice(1)) {
+        const n = kinds(e, a, r)
+        if (L.axesAt(e, r).includes(a)) assert.equal(n, full, `${e.id} r${r}: every ${a.id} value still shows`)
+        else {
+          assert.ok(n < full, `${e.id} r${r}: its ${a.id} row is hidden only where some values cannot show`)
+          hidden.push(`${e.id} ${a.id} r${r}`)
+        }
+      }
+    }
+  }
+  // the dog asleep or awake inside, seen with the door turned away; the microwave's and the drinks cooler's lit
+  // fronts, turned away
+  assert.deepEqual(hidden.sort(), ['animals.kennel dog r2', 'animals.kennel dog r3', 'pantry.drinkfridge use r1',
+    'pantry.drinkfridge use r2', 'pantry.microwave use r1', 'pantry.microwave use r2'])
+  const desk = R.byId('office.desk')
+  assert.deepEqual(L.axesAt(desk, 0), desk.axes, 'at 0° every row shows')
+  assert.deepEqual(L.axesAt(R.byId('pantry.microwave'), 1), [], 'turned away, the microwave has no row')
 })
 
 test('the frame of a turned preview holds what the painter draws there; 0° keeps its frame', () => {
@@ -256,7 +334,7 @@ test('the frame of a turned preview holds what the painter draws there; 0° keep
     for (const r of L.turns(Catalog.get(e.def)).slice(1)) {
       const f = AssetsPaint.frameOf(e, {}, r), pick = L.fixPick(e, {}),
         ctx = AssetsStage.recordingCtx()
-      AssetsPaint.drawEntry(e, ctx, { ox: 0, oy: 0, env, pick, turn: AssetsPaint.turned(e, pick, r) }, AssetsPaint.STILL_T)
+      AssetsPaint.drawEntry(e, ctx, { ox: 0, oy: 0, env, pick, r, turn: AssetsPaint.turned(e, pick, r) }, AssetsPaint.STILL_T)
       const b = ctx.bounds()
       assert.ok(b.x0 >= f.x0 && b.y0 >= f.y0 && b.x1 <= f.x0 + f.w && b.y1 <= f.y0 + f.h, `${e.id} r${r} fits its frame`)
     }

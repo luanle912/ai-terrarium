@@ -3,9 +3,12 @@
 // shows changes, a moving one at most `fps` times a second (15 in the grid, 30 in the drawer) while motion
 // is on; nothing runs while the tab is hidden. A draw that throws marks its slot broken instead of stopping the
 // loop. The loop itself allocates nothing per frame.
-// A slot may show its entry turned (the drawer's angle selector, r 1..3): then its catalogue definition's own painter
-// draws it, as the office paints a placed piece turned r (web/office-draw-paint.js painted); at r 0 the entry's own
-// draw, as the page always drew it.
+// A slot may show its entry turned (the drawer's angle selector, view.r 1..3). An entry that turns itself (e.turns:
+// its draw reads view.r, so what it shows at 0° turns with it, options and all) draws itself; any other is drawn by
+// its catalogue definition's own painter, as the office paints a placed piece turned r (web/office-draw-paint.js
+// painted). tests/rot-assets.test.mjs holds each of those to its painter: at 0° the painter draws what the entry's
+// own draw does, in every variant. A scene card (e.frame: a cut of the office or the island) cannot turn the piece
+// inside its scene, so turned it shows the piece alone, its painter's, in a card of the scene's size (frameOf).
 import { AssetsLogic } from './assets-logic.js';
 import { AssetsStage } from './assets-stage.js';
 import { Catalog } from './catalog.js';
@@ -23,24 +26,28 @@ let motion = true,
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // ---- the entry turned ----
-// What drawing entry e (with `pick`) turned r takes: its definition's painter, the inst it is handed and whether the
-// game draws it mirrored; null at 0, for an entry with no definition or painter, or one that does not turn (rot 1, a
-// hung piece). The inst is made as painted() makes it, of a sample item at (0, 0) whose turn LayoutOps.turnOf writes
-// (r, or f for a 2-way kit piece) and Rot.of reads back; a pantry piece in use is in use (inst.use), and an entry can
-// hand its painter what else its pick sets (e.inst(pick): the partition's and the zone sign's colour). Only the falls
-// is drawn mirrored turned (ItemPaint.mirrored, as in the game): every other piece turns through its painter.
-function turned(e, pick, r) {
-  const def = r && e.def ? Catalog.get(e.def) : null,
-    fn = def && ItemPaint.get(def.id);
-  if (!fn || !Rot.clamp(r, def)) return null;
+// What its painter takes to draw entry e (with `pick`) turned r (0..3, 0 included): the painter, the inst it is handed
+// and whether the game draws it mirrored; null for an entry that turns itself (e.turns), has no definition or painter,
+// or whose definition does not turn (rot 1, a hung piece). The inst is made as painted() makes it, of a sample item at
+// (0, 0) whose turn LayoutOps.turnOf writes (r, or f for a 2-way kit piece) and Rot.of reads back; a piece in use is
+// in use (inst.use), and an entry hands its painter what else its pick sets (e.inst(pick): the partition's and the
+// zone sign's colour). Only the falls is drawn mirrored turned (ItemPaint.mirrored, as in the game).
+function pathOf(e, pick, r) {
+  const def = !e.turns && e.def ? Catalog.get(e.def) : null,
+    fn = def && Catalog.rotOf(def) > 1 && ItemPaint.get(def.id);
+  if (!fn) return null;
   const it = { x: 0, y: 0, ...LayoutOps.turnOf(def, Rot.clamp(r, def)) },
     inst = { id: def.id, x: 0, y: 0, flip: !!it.f, r: Rot.of(it, def), nudge: [0, 0], use: 0, lit: 0 };
   if (pick && pick.use === 'use') inst.use = 1;
   if (e.inst) Object.assign(inst, e.inst(pick || {}));
   return { fn, inst, mir: ItemPaint.mirrored(def, it) };
 }
-// Draws entry e for view ({ox, oy, env, pick, turn}): turn (from turned) null, its own draw; else the painter with the
-// stage as its kit (AssetsStage.stage: the painters' K) and the view's env as its scene.
+// The painter's path for drawing e turned r when its painter draws it there: null at 0 (the entry's own draw) and
+// for an entry that turns itself.
+const turned = (e, pick, r) => (r && e.def && Rot.clamp(r, Catalog.get(e.def)) ? pathOf(e, pick, r) : null);
+// Draws entry e for view ({ox, oy, env, pick, r, turn}): turn (from turned) null, its own draw (reading view.r when it
+// turns itself); else the painter with the stage as its kit (AssetsStage.stage: the painters' K) and the view's env as
+// its scene.
 function drawEntry(e, ctx, view, t) {
   const tu = view.turn;
   if (!tu) return e.draw(ctx, view, t);
@@ -77,12 +84,12 @@ function frameOf(e, pick, r = 0) {
     cells = own ? AssetsLogic.combos({ ...e, axes: [], sweep: null }, AssetsLogic.DEFAULTS) : all,
     step = Math.max(1, Math.floor(cells.length / 12)),
     rec = AssetsStage.recordingCtx(),
-    view = { ox: 0, oy: 0, env: null, pick: null, turn: null };
+    view = { ox: 0, oy: 0, env: null, pick: null, r, turn: null };
   for (let i = 0; i < cells.length; i += step)
     for (const t of [0.4, STILL_T, 2.6]) {
       view.env = AssetsStage.envOf(AssetsLogic.sceneOf(e, cells[i].controls));
       view.pick = own || AssetsLogic.fixPick(e, cells[i].pick);
-      view.turn = r ? turned(e, view.pick, r) : null;
+      view.turn = turned(e, view.pick, r);
       try {
         drawEntry(e, rec, view, t);
       } catch (err) {
@@ -93,6 +100,13 @@ function frameOf(e, pick, r = 0) {
   f = b
     ? { x0: b.x0 - PAD, y0: b.y0 - PAD, w: b.x1 - b.x0 + 2 * PAD, h: b.y1 - b.y0 + 2 * PAD }
     : { x0: -16, y0: -16, w: 32, h: 32 };
+  // a scene card turned: the piece alone, in the middle of a card as large as the scene's (larger only where the
+  // piece itself is: the falls' sheet is taller than the waterfall's cut), so the card keeps its size
+  if (e.frame) {
+    const w = Math.max(f.w, e.frame.w + 2 * PAD),
+      h = Math.max(f.h, e.frame.h + 2 * PAD);
+    f = { x0: Math.round(f.x0 + f.w / 2 - w / 2), y0: Math.round(f.y0 + f.h / 2 - h / 2), w, h };
+  }
   FRAMES.set(key, f);
   return f;
 }
@@ -140,7 +154,8 @@ function pixelPalette(e, view, t, b, n = 8) {
 // view.r when given.
 function inspect(e, view, t = STILL_T) {
   const rec = AssetsStage.recordingCtx(),
-    v = { ox: 0, oy: 0, env: view.env, pick: view.pick, turn: view.r ? turned(e, view.pick, view.r) : null };
+    r = view.r || 0,
+    v = { ox: 0, oy: 0, env: view.env, pick: view.pick, r, turn: turned(e, view.pick, r) };
   try {
     drawEntry(e, rec, v, t);
   } catch (err) {
@@ -167,8 +182,7 @@ function attach(canvas, opts = {}) {
     canvas,
     ctx: canvas.getContext('2d'),
     entry: null,
-    view: { ox: 0, oy: 0, env: null, pick: {}, turn: null },
-    r: 0,
+    view: { ox: 0, oy: 0, env: null, pick: {}, r: 0, turn: null },
     frame: null,
     k: 1,
     zoom: 0,
@@ -252,7 +266,7 @@ function setSlot(slot, e, pick, controls, zoom, r = 0) {
     slot.zoom === zoom &&
     slot.k === kOf(zoom) &&
     slot.frame === f &&
-    slot.r === r &&
+    slot.view.r === r &&
     samePick(slot.view.pick, p)
   )
     return false;
@@ -262,8 +276,8 @@ function setSlot(slot, e, pick, controls, zoom, r = 0) {
   slot.view.oy = -f.y0;
   slot.view.env = env;
   slot.view.pick = p;
-  slot.view.turn = r ? turned(e, p, r) : null;
-  slot.r = r;
+  slot.view.r = r;
+  slot.view.turn = turned(e, p, r);
   slot.broken = null;
   slot.dirty = true;
   wake();
@@ -337,6 +351,7 @@ if (typeof document !== 'undefined')
   });
 
 export const AssetsPaint = {
+  pathOf,
   turned,
   drawEntry,
   frameOf,

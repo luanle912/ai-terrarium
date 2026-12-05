@@ -10,7 +10,9 @@
 //                     ghost's on the cell under the pointer (a counter-top piece's on its host's top)
 //   EditOverlayDir.feet(def, r) -> [[dx, dy, ch]]  def's footprint cells turned r (Catalog.footprint), kept per
 //                     definition and r: the overlay's ghost and hidden cells
-//   EditOverlayDir.OUT, HEAD, WING   the arrow's measures in cells (the /assets diagram draws the same arrow)
+//   EditOverlayDir.arrow(def, r, x0, y0, x1, y1, out) -> 0 | 1 | 2   the arrow's points on a box (cells) into out (12
+//                     numbers): the one geometry of these arrows and the /assets diagram's (see arrow below)
+//   EditOverlayDir.OUT, HEAD, WING   the arrow's measures in cells
 // Cost: a few path calls per arrow; nothing allocated per draw (module scratch, Rot's frozen vectors).
 import { Catalog } from './catalog.js';
 import { Rot } from './rot.js';
@@ -31,60 +33,76 @@ const kind = def => {
   return m < 2 ? null : def.face0 ? 'arrow' : m === 2 ? 'axis' : null;
 };
 
-// The box being marked (cells: x0, y0, x1, y1), its floor (px), its front's vector (vx, vy), the frame's origin (OX,
-// OY): numbers in one typed array (set by aim() and draw(), read by path()), so a draw boxes none of them.
+// The box being marked (cells: x0, y0, x1, y1), its floor (px) and the frame's origin (OX, OY): numbers in one typed
+// array (set by draw(), read by path()), so a draw boxes none of them.
 const BX = new Float64Array(7),
-  A = new Float64Array(9),
+  A = new Float64Array(7),
   X0 = 0,
   Y0 = 1,
   X1 = 2,
   Y1 = 3,
   Z = 4,
-  VX = 5,
-  VY = 6,
-  OX = 7,
-  OY = 8;
-let both = false;
-function aim(def, r) {
+  OX = 5,
+  OY = 6,
+  // the arrow's points (arrow() writes them, path() strokes them)
+  G = new Float64Array(12);
+
+// The arrow of def turned r on the box (x0, y0)-(x1, y1) (cells), written into out (12 numbers, cells): the tail
+// (out[0], out[1]) and the tip (out[2], out[3]) of its line, from the middle out past the front edge along
+// Rot.frontVec(r, def.face0) (an axis: from end to end along Rot.frontVec(r, 'se')); the tip's head, its two wings
+// HEAD back from the tip and WING to either side (out[4..7]); an axis's head at its tail (out[8..11]). Returns 0 (no
+// arrow: kind null), 1 (an arrow) or 2 (a double-headed axis). The one geometry of the builder's arrows and the
+// /assets diagram's (web/assets-ui-place.js arrowOf); it allocates nothing.
+function arrow(def, r, x0, y0, x1, y1, out) {
   const k = kind(def);
-  if (!k) return false;
+  if (!k) return 0;
   const v = k === 'axis' ? Rot.frontVec(r, 'se') : Rot.frontVec(r, def.face0);
-  if (!v) return false;
-  A[VX] = v[0];
-  A[VY] = v[1];
-  both = k === 'axis';
-  return true;
+  if (!v) return 0;
+  const vx = v[0],
+    vy = v[1],
+    both = k === 'axis',
+    cx = (x0 + x1) / 2,
+    cy = (y0 + y1) / 2,
+    reach = (vx ? (x1 - x0) / 2 : (y1 - y0) / 2) + OUT;
+  out[2] = cx + vx * reach;
+  out[3] = cy + vy * reach;
+  out[0] = both ? cx - vx * reach : cx;
+  out[1] = both ? cy - vy * reach : cy;
+  wings(out, 4, out[2], out[3], vx, vy, 1);
+  if (both) wings(out, 8, out[0], out[1], vx, vy, -1);
+  return both ? 2 : 1;
 }
+// a head's two wings at the point (tx, ty), pointing along s * v, into out[i..i+3]
+function wings(out, i, tx, ty, vx, vy, s) {
+  const bx = tx - s * vx * HEAD,
+    by = ty - s * vy * HEAD;
+  out[i] = bx - vy * WING;
+  out[i + 1] = by + vx * WING;
+  out[i + 2] = bx + vy * WING;
+  out[i + 3] = by - vx * WING;
+}
+
 const X = (x, y) => A[OX] + (x - y) * TW,
   Y = (x, y) => A[OY] + (x + y) * TH - A[Z];
 function line(ctx, move, x, y) {
   if (move) ctx.moveTo(X(x, y), Y(x, y));
   else ctx.lineTo(X(x, y), Y(x, y));
 }
-// one head at the tip (tx, ty), pointing along s * v
-function head(ctx, tx, ty, s) {
-  const vx = A[VX],
-    vy = A[VY],
-    bx = tx - s * vx * HEAD,
-    by = ty - s * vy * HEAD;
-  line(ctx, true, bx - vy * WING, by + vx * WING);
+// one head: the wings at G[i..i+3] round the point (tx, ty)
+function head(ctx, i, tx, ty) {
+  line(ctx, true, G[i], G[i + 1]);
   line(ctx, false, tx, ty);
-  line(ctx, false, bx + vy * WING, by - vx * WING);
+  line(ctx, false, G[i + 2], G[i + 3]);
 }
-function path(ctx) {
-  const vx = A[VX],
-    vy = A[VY],
-    cx = (A[X0] + A[X1]) / 2,
-    cy = (A[Y0] + A[Y1]) / 2,
-    reach = (vx ? (A[X1] - A[X0]) / 2 : (A[Y1] - A[Y0]) / 2) + OUT,
-    tx = cx + vx * reach,
-    ty = cy + vy * reach,
-    ax = both ? cx - vx * reach : cx,
-    ay = both ? cy - vy * reach : cy;
-  line(ctx, true, ax, ay);
-  line(ctx, false, tx, ty);
-  head(ctx, tx, ty, 1);
-  if (both) head(ctx, ax, ay, -1);
+// the arrow of def turned r on the box in A, as arrow() lays it out; false when it has none
+function path(ctx, def, r) {
+  const n = arrow(def, r, A[X0], A[Y0], A[X1], A[Y1], G);
+  if (!n) return false;
+  line(ctx, true, G[0], G[1]);
+  line(ctx, false, G[2], G[3]);
+  head(ctx, 4, G[2], G[3]);
+  if (n === 2) head(ctx, 8, G[0], G[1]);
+  return true;
 }
 // the path stroked twice: a dark rim, then the light line on it (the overlay's line state kept)
 function ink(ctx) {
@@ -110,22 +128,20 @@ function draw(ctx, st, raised) {
   const p = st.tool === 'place' ? st.placing : null,
     def = p && p.to ? Catalog.get(p.d) : null,
     r = def ? Rot.clamp(p.r, def) : 0;
-  if (def && aim(def, r)) {
+  if (def && kind(def)) {
     const w = def.size[r & 1],
       h = def.size[1 - (r & 1)];
     if (p.at && EditPick.box(built, p.at.host, BX)) {
       (A[X0] = p.at.ax), (A[Y0] = p.at.ay), (A[Z] = BX[4] + BX[5]);
     } else (A[X0] = p.to.x), (A[Y0] = p.to.y), (A[Z] = raised(p.to.x, p.to.y) ? FLOOR : 0);
     (A[X1] = A[X0] + w), (A[Y1] = A[Y0] + h);
-    path(ctx);
-    any = true;
+    any = path(ctx, def, r) || any;
   }
   for (let i = 0; i < st.sel.length; i++) {
     const q = built.byId.get(st.sel[i]);
-    if (!q || !aim(q.def, Rot.of(q.it, q.def)) || !EditPick.box(built, q.it.id, BX)) continue;
+    if (!q || !kind(q.def) || !EditPick.box(built, q.it.id, BX)) continue;
     (A[X0] = BX[0]), (A[Y0] = BX[1]), (A[X1] = BX[2]), (A[Y1] = BX[3]), (A[Z] = BX[4]);
-    path(ctx);
-    any = true;
+    any = path(ctx, q.def, Rot.of(q.it, q.def)) || any;
   }
   if (any) ink(ctx);
 }
@@ -139,4 +155,4 @@ function feet(def, r) {
   return a[k] || (a[k] = Catalog.footprint(def, k).cells);
 }
 
-export const EditOverlayDir = { kind, draw, feet, OUT, HEAD, WING };
+export const EditOverlayDir = { kind, arrow, draw, feet, OUT, HEAD, WING };
