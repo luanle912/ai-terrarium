@@ -772,6 +772,34 @@ test('the angler\'s point by a flipped fishing chair is the swapped spot', () =>
   assert.deepEqual(b.spots.find(q => q.key === 'c#0').pt, BuildPlaces.fishPt(b.island.rest.fish))
 })
 
+// Final review M2: the rest corner reads a chair and a bench turned in the new editor (r, no f) by their turn: the
+// angler's point turned with the chair at every r (the table's, as the fishing spot's), the bench's dog's tie broken
+// along y when the bench lies along y (r 1, as a legacy f 1 one)
+test('the rest corner reads a turned chair and bench by r: the angler\'s point turned at r 0..3, the bench\'s dog ' +
+  'by its axis', () => {
+  const { BuildPlaces } = loadWeb('build-places')
+  const { DogLogic } = loadWeb('dog-logic')
+  for (const r of [0, 1, 2, 3]) {
+    const [px, py] = TURN.pt(1, 1, r, 0.6, 0.5)
+    assert.deepEqual(BuildPlaces.fishPt({ x: 3, y: 4, ...turn(r) }).map(near), [near(3 + px), near(4 + py)], 'r ' + r)
+    const d = LayoutDefault.blank('s')
+    d.items.push({ id: 'c', d: 'fishing-chair', x: 6, y: 6, ...turn(r) })
+    assert.deepEqual(BuildPlaces.fishPt(build(d).island.rest.fish).map(near), [near(6 + px), near(6 + py)], 'r ' + r)
+  }
+  const was = DogLogic.besideCell, seen = []
+  try {
+    DogLogic.besideCell = (...a) => (seen.push(a[4]), was(...a))
+    for (const v of [0, 1, 'f']) {
+      const d = LayoutDefault.blank('s')
+      d.items.push({ id: 'b', d: 'bench', x: 6, y: 6, ...turn(v) })
+      build(d)
+    }
+  } finally {
+    DogLogic.besideCell = was
+  }
+  assert.deepEqual(seen, [0, 1, 1])
+})
+
 // Round 2: a painter that throws leaves the canvas as it found it (try/finally, as Painted does): a turned desk's (its
 // sitter's mirror at r 3 included), a turned pantry piece's, and inside the one mirror left, the turned falls'
 test('a throwing painter inside a turned desk, a turned pantry piece or the turned falls\' mirror: the canvas restored',

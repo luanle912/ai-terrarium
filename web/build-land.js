@@ -189,7 +189,8 @@ function make(layout, placed, issues, own = false, base = null) {
   // tests/adopt-poison.test.mjs); a build with the same land (prev) takes the one before's
   const I = base || baseOf(layout.size, placed);
   const one = d => placed.find(p => p.def.id === d);
-  // (f: a flipped bench's or fishing chair's, GĐ5 Q15, Q16; only then)
+  // (r: a turned bench's or fishing chair's, Rot.of: what build-places reads, fishPt and the bench's dog; f kept beside
+  // it on a legacy f: 1 one, GĐ5 Q15, Q16)
   const cell = (d, fallback, none) => {
     const p = one(d);
     if (p) {
