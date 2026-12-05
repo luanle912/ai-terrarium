@@ -64,3 +64,42 @@ test('an r = 0 partition\'s two wings, wing 0 then wing 1 (BuildOrder\'s order),
   const wings = calls(F.partition, [{ color: COL, wing: 0 }, { color: COL, wing: 1 }], 0)
   assert.deepEqual(wings, calls(partition1ecf, [{ color: COL }]))
 })
+
+// At every angle the wing BuildOrder draws last owns the corner post (wing 1 at r = 0, 3; wing 0 at r = 1, 2, where
+// BuildOrder draws wing 1 first): the post is drawn once, over both wings' glass, and the whole painter (the
+// catalogue's) makes the calls of the two wings in BuildOrder's order. A post drawn twice thickens its anti-aliased
+// outline, as it did at r = 0 (spec §1, §4.5).
+const { LayoutBuild } = loadWeb('layout-build')
+const { doc } = await import('./fixtures/shell-shapes.mjs')
+const FLOORS = Array.from({ length: 14 }, (_, i) => ({ y: i, x: 0, n: 20, st: 'wood-light', lv: 0 }))
+const wingOrder = r => {
+  const items = [{ id: 'p', d: 'partition', x: 12, y: 10, r }],
+    pos = LayoutBuild.build(doc({ floors: FLOORS, walls: [], items }), { own: true }).draw.pos
+  return pos.get('p#0') < pos.get('p#1') ? [0, 1] : [1, 0]
+}
+// the corner post's middle (2.35, 0.05 of the 3 x 2 box) turned as rotKit turns a point, and the posts (21 high) of a
+// painting that stand on it
+const CORNER = [[2.35, 0.05], [1.95, 2.35], [0.65, 1.95], [0.05, 0.65]]
+const cornerPosts = (insts, r) => {
+  const K = makeKit(recCtx([]), 200, 100),
+    box = K.box,
+    [cx, cy] = CORNER[r]
+  let n = 0
+  K.box = (x, y, w, h, z0, z1, ...c) => {
+    if (z0 === 0 && z1 === 21 && x < cx && cx < x + w && y < cy && cy < y + h) n++
+    return box(x, y, w, h, z0, z1, ...c)
+  }
+  for (const o of insts) F.partition(K, 0, o, r)
+  return n
+}
+
+test('at every angle the two wings, in BuildOrder\'s order, draw the corner post once and make the whole one\'s calls',
+  () => {
+    assert.deepEqual([0, 1, 2, 3].map(wingOrder), [[0, 1], [1, 0], [1, 0], [0, 1]])
+    for (const r of [0, 1, 2, 3]) {
+      const wings = wingOrder(r).map(k => ({ color: COL, wing: k }))
+      assert.equal(cornerPosts(wings, r), 1, `r ${r}: the wings draw the corner post once`)
+      assert.equal(cornerPosts([{ color: COL }], r), 1, `r ${r}: the whole painter draws it once`)
+      assert.deepEqual(calls(F.partition, wings, r), calls(F.partition, [{ color: COL }], r), `r ${r}`)
+    }
+  })

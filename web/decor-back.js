@@ -236,17 +236,20 @@ export function drawPartition(K, t, o, r = 0) {
     });
     box(x, y, w, h, 19, 20.5, col);
   };
-  // the corner post: wing 1 draws it after its glass. At r = 0 BuildOrder draws wing 0 first, so wing 0 leaves it to
-  // wing 1 (a post drawn twice thickens its anti-aliased outline; spec §1: r = 0 paints as before).
+  // the corner post: the wing drawn last owns it, once, over both wings' glass (BuildOrder draws wing 1 first at
+  // r = 1, 2: backY; wing 0 first at r = 0, 3). A post drawn twice thickens its anti-aliased outline (spec §1: r = 0
+  // paints as before, wing 1's post).
+  const postBy = R.backY ? 0 : 1,
+    post = () => box(2.28, -0.02, 0.14, 0.14, 0, 21, '#8b93a7');
   const wing0 = () => {
     seg(0, 0, 2.4, 0.1, true);
     box(-0.04, -0.02, 0.14, 0.14, 0, 21, '#8b93a7');
     box(1.16, -0.02, 0.12, 0.14, 0, 21, '#8b93a7');
-    if (wing === 0 && r !== 0) box(2.28, -0.02, 0.14, 0.14, 0, 21, '#8b93a7');
+    if (postBy === 0) post();
   };
   const wing1 = () => {
     seg(2.3, 0.1, 0.1, 1.8, false);
-    if (wing !== 0) box(2.28, -0.02, 0.14, 0.14, 0, 21, '#8b93a7');
+    if (postBy === 1) post();
     box(2.28, 1.86, 0.14, 0.14, 0, 21, '#8b93a7');
   };
   if (wing === 0) return wing0();
