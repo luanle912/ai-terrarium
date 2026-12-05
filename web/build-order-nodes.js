@@ -9,13 +9,17 @@ export function node(id, kind, r, z, ins, o = {}) {
     over = o.over || 0,
     w = tall ? ACTOR : 0;
   const nd = { id, kind, x0, y0, x1, y1, z, tall, over, host: null, ref: o.ref || null, ins, kids: [], slot: 0 };
-  // sib: a piece drawn as parts, its parts (web/build-order.js), else null
+  // sib: a piece drawn as parts, its parts (web/build-order.js), else null; wing, core: a partition's wing, its number
+  // and its cells' node (web/build-order.js), else undefined and null: every node has them, so the pair test of the
+  // order reads nodes of one shape (a wing's own two fields made it a shape more, the order 3-4x slower after it)
   return Object.assign(nd, {
     c0: x0 - y1 - over - w,
     c1: x1 - y0 + over + w,
     doc: 0,
     solid: o.solid || [r],
     sib: null,
+    wing: undefined,
+    core: null,
   });
 }
 export const edgeKey = (x, y, side) => x + ',' + y + ',' + side;
