@@ -2,14 +2,14 @@
 // with the pan tool (GĐ3 Task 15b) the left button drags the camera instead (the hand; no box), as Space + drag or the
 // middle button do with any tool; the wheel zooms as ever; with a shell tool (web/edit-tools.js) the left button
 // strokes, Alt held at the press erasing. Keys (none while the focus is in a text entry, EditPanel.textEntry: a
-// checkbox is none): R flip, H pan, F/L/T/Z the floor, path, wall, zone tools (T, not W: W pans), Delete/Backspace
-// delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts, Esc (the
-// shortcuts shut, else EditState's esc), WASD pan; the arrows and Enter (GĐ5 Q13, web/edit-keys.js): while a piece
-// is placed or something is selected the arrows move the ghost (the selection) a cell and Enter places (drops the
-// move), the camera following the cell when it leaves the view; else the arrows pan. Enter on a control (a button:
-// the inventory's card, Done) is that control's click. An arrow that moves a piece with the focus on a control moves
-// the focus to the stage (tabIndex -1 while building, an outline when the keyboard put it there: web/styles.css), so
-// the next Enter is the island's, not that control's again. While the keyboard drags, the mouse's moves are not its.
+// checkbox is none): R rotate (Shift+R back), H pan, F/L/T/Z the floor, path, wall, zone tools (T, not W: W pans),
+// Delete/Backspace delete, Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z (or Ctrl+Y) redo, Ctrl/Cmd+D duplicate, ? the shortcuts,
+// Esc (the shortcuts shut, else EditState's esc), WASD pan; the arrows and Enter (GĐ5 Q13, web/edit-keys.js): while a
+// piece is placed or something is selected the arrows move the ghost (the selection) a cell and Enter places (drops the
+// move), the camera following the cell when it leaves the view; else the arrows pan. Enter on a control (a button: the
+// inventory's card, Done) is that control's click. An arrow that moves a piece with the focus on a control moves the
+// focus to the stage (tabIndex -1 while building, an outline when the keyboard put it there: web/styles.css), so the
+// next Enter is the island's, not that control's again. While the keyboard drags, the mouse's moves are not its.
 // The Select tool with nothing selected (fix round 1): the arrows move a cell cursor (drawn by the overlay), Enter
 // selects what a click at its cell picks (buildPickAt); a card picked by the keyboard shows its ghost (buildGhostMid).
 //   buildListen(on)     the stage's pointer events (its context menu prevented: a long press), the window's keys, the
@@ -318,7 +318,8 @@ mixin(
       else if (mod || e.altKey) return;
       // "/" the inventory's search box (R9 Task 2; only while it is on the page)
       else if (EditKeys.isFind(e)) return void (this.buildFindFocus() && e.preventDefault());
-      else if (lower === 'r') a = { type: 'flip' };
+      // R turns the ghost or the selection clockwise, Shift+R back (web/edit-keys.js rotate)
+      else if (lower === 'r') a = EditKeys.rotate(e);
       // the letters as the rail's buttons and digits: folded, a tool with options opens the panel (T1 review P4)
       else if (TOOL_KEYS[lower]) return void (e.preventDefault(), EditRail.pick(this, TOOL_KEYS[lower]));
       // 1–7 the rail's tools, 8 View, 9 Island (R9: web/edit-rail.js)

@@ -33,6 +33,8 @@
 //                     the browser has it) or for any other key
 //   EditKeys.isFind(e) -> boolean  "/" with no Ctrl, Cmd or Alt: the page puts the focus in the inventory's search
 //                     box (never while typing in a text field: the page's own guard comes first)
+//   EditKeys.rotate(e) -> { type: 'rotate', step } | null  R: step 1 (clockwise), Shift+R: step -1; with Ctrl, Cmd
+//                     or Alt, or another key: null (the ghost or the selection turned: EditState rotate)
 // Cost: per key press, a tile and an action or two (as a pointer move that changes the cell); nothing per frame.
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
@@ -154,5 +156,10 @@ function catStep(ids, id, e) {
   return i < 0 || j < 0 || j >= ids.length ? null : ids[j];
 }
 const isFind = e => !!e && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+// R turns clockwise, Shift+R counter-clockwise (EditState rotate); with Ctrl, Cmd or Alt it is not the builder's
+const CW = Object.freeze({ type: 'rotate', step: 1 }),
+  CCW = Object.freeze({ type: 'rotate', step: -1 });
+const rotate = e =>
+  !e || (e.key !== 'r' && e.key !== 'R') || e.ctrlKey || e.metaKey || e.altKey ? null : e.shiftKey ? CCW : CW;
 
-export const EditKeys = { step, modeOf, cursorOf, actions, catStep, isFind };
+export const EditKeys = { step, modeOf, cursorOf, actions, catStep, isFind, rotate };

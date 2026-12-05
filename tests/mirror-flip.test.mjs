@@ -226,11 +226,11 @@ test('the ghost of a piece being placed turns with R before it is put down, and 
   s = EditState.reduce(s, { type: 'pick', d: 'pantry.sofa' })
   s = EditState.reduce(s, { type: 'move', tile: { x: 30, y: 2, z: 0 } })
   assert.equal(typeof s.placing.ok, 'boolean')
-  s = EditState.reduce(s, { type: 'flip' })
-  assert.equal(s.placing.f, 1)
+  s = EditState.reduce(s, { type: 'rotate', step: 1 })
+  assert.equal(s.placing.r, 1)
   assert.equal(s.past.length, 0, 'nothing put down')
-  // the flipped footprint (1 x 3 along y) is held against the island by fits, as the ghost shows it
-  const want = LayoutRules.fits(s.built, { d: 'pantry.sofa', x: 30, y: 2, f: 1 })
+  // the turned footprint (1 x 3 along y) is held against the island by fits, as the ghost shows it
+  const want = LayoutRules.fits(s.built, { d: 'pantry.sofa', x: 30, y: 2, r: 1 })
   assert.equal(s.placing.ok, !want.some(q => q.cls === 'reject'))
   assert.deepEqual(s.placing.to, { x: 30, y: 2, z: 0 })
 })

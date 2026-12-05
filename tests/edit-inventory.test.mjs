@@ -162,10 +162,10 @@ const stateWith = d => {
   return { ...s, sel: [DEFAULT.items.find(it => it.d === d).id] }
 }
 
-test('the item panel: a tree cannot flip; a desk has colour swatches, the first today’s', () => {
+test('the item panel: a tree cannot rotate; a desk has colour swatches, the first today’s', () => {
   const tree = EditProps.model(stateWith('tree'))
   assert.equal(tree.kind, 'one')
-  assert.equal(tree.flip.off, true)
+  assert.equal(tree.rot.off, true)
   assert.equal(tree.colours.length, 0)
   assert.ok(tree.shapes.length >= 2, 'a tree has its shapes')
   const desk = EditProps.model(stateWith('desk'))

@@ -131,8 +131,8 @@ const OP_TEXT = {
   'mount.side': () => tr('rules.fit.mount.side'),
   rect: () => tr('ops.rect'),
   'zone.cell': () => tr('build.zone.noDesk'),
-  // the builder's own: R or Flip on a piece whose definition does not flip (G8)
-  'flip.none': () => tr('build.flip.none'),
+  // the builder's own: R, Shift+R or a Rotate button on pieces none of which turns (Catalog.rotOf 1; G8)
+  'rotate.none': () => tr('build.rotate.none'),
   // a lake's or a mountain's copy with no room beside it (GĐ4b fix wave B-04)
   'dup.room': () => tr('build.dup.room'),
 };

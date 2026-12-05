@@ -159,7 +159,7 @@ test('undo back to the base is clean; redo away from it is dirty', () => {
 
 test('delete with nothing selected is no command', () => {
   const rb = fake()
-  const s = run(start(rb), { type: 'delete' }, { type: 'flip' }, { type: 'dup' }, { type: 'prop', patch: { f: 1 } })
+  const s = run(start(rb), { type: 'delete' }, { type: 'rotate', step: 1 }, { type: 'dup' }, { type: 'prop', patch: { f: 1 } })
   assert.equal(s.draft, BASE)
   assert.equal(s.past.length, 0)
   assert.equal(rb.calls, 1)
@@ -185,10 +185,10 @@ test("reset('blank') changes the draft only on confirmYes; esc or confirmNo leav
   assert.deepEqual([s.past.length, s.future.length, s.dirty, s.closed], [0, 0, false, 'cancel'])
 })
 
-test('place: pick, ghost by fits, a drop adds and stays in place; R flips the ghost; esc goes back to select', () => {
+test('place: pick, ghost by fits, a drop adds and stays in place; R turns the ghost; esc goes back to select', () => {
   const rb = fake()
   let s = run(start(rb), { type: 'pick', d: 'pot' })
-  assert.deepEqual([s.tool, s.placing.d, s.placing.f], ['place', 'pot', 0])
+  assert.deepEqual([s.tool, s.placing.d, s.placing.r], ['place', 'pot', 0])
   s = run(s, { type: 'move', tile: T(1, 1) })
   assert.equal(s.placing.ok, false, 'on desk.0')
   s = run(s, { type: 'down', tile: T(1, 1) })
@@ -198,9 +198,9 @@ test('place: pick, ghost by fits, a drop adds and stays in place; R flips the gh
   assert.equal(s.draft.items.length, BASE.items.length + 1)
   assert.equal(s.tool, 'place')
   assert.equal(rb.calls, 2)
-  // R turns the ghost of what flips; a pot does not (no movable definition flips yet: Catalog's flip 'none')
-  s = run(s, { type: 'flip' })
-  assert.equal(s.placing.f, 0)
+  // R turns the ghost of what turns; a pot does not (rot 1: tests/rot-editor-ux.test.mjs has the rest)
+  s = run(s, { type: 'rotate', step: 1 })
+  assert.equal(s.placing.r, 0)
   s = run(s, { type: 'esc' })
   assert.deepEqual([s.tool, s.placing], ['select', null])
 })
