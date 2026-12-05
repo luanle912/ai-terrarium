@@ -259,3 +259,35 @@ test('clean with maxErrors stops at that many errors; without, it lists them all
   assert.equal(some.ok, false)
   assert.deepEqual(some.errors, all.errors.slice(0, 20))
 })
+
+test('r: validates 0..3 integer, omits 0 and strips r on non-rotatable pieces', () => {
+  for (const bad of [-1, 4, 1.5, '1', null, true]) hasPath(doc({ items: [item({ r: bad })] }), 'items[0].r')
+  const r = LayoutSchema.clean(doc({
+    items: [
+      item({ id: 'd0', r: 0 }),
+      item({ id: 'd1', r: 1 }),
+      item({ id: 'd2', r: 2 }),
+      item({ id: 'd3', r: 3 }),
+      { id: 't', d: 'tree', x: 1, y: 1, r: 2 },
+      { id: 'c', d: 'clock', at: '0,5,w', r: 1 },
+      { id: 's', d: 'stairs', x: 4, y: 4, r: 3 },
+      { id: 's0', d: 'stairs', x: 5, y: 4, r: 2 },
+      { id: 'u', d: 'no.such', x: 6, y: 6, r: 2 },
+    ],
+  }))
+  assert.equal(r.ok, true, JSON.stringify(r.errors))
+  assert.deepEqual(r.doc.items.map(it => [it.id, it.r]), [
+    ['d0', undefined],
+    ['d1', 1],
+    ['d2', 2],
+    ['d3', 3],
+    ['t', undefined],
+    ['c', undefined],
+    ['s', 1],
+    ['s0', undefined],
+    ['u', 2],
+  ])
+  assert.equal('r' in r.doc.items[0], false)
+  assert.equal('r' in r.doc.items[4], false)
+  assert.equal('r' in r.doc.items[5], false)
+})

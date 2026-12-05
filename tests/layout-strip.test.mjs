@@ -135,3 +135,24 @@ test('strip keeps the fields added after v1: size xs, item o, hide, wn, holiday,
   const want = [{ ducks: false, fish: true }, { text: 'HI', dx: 0.3, dy: 0.2 }]
   assert.deepEqual(LayoutSchema.strip(o).items.map(i => i.o), want)
 })
+
+test('strip preserves r for rotatable items and drops r=0 or non-rotatable r', () => {
+  const doc = {
+    v: 1, size: 'm',
+    items: [
+      { id: 'd0', d: 'desk', x: 1, y: 1, r: 0 },
+      { id: 'd2', d: 'desk', x: 4, y: 1, r: 2, junk: 1 },
+      { id: 'd3', d: 'desk', x: 7, y: 1, r: 3 },
+      { id: 's1', d: 'stairs', x: 10, y: 1, r: 1 },
+      { id: 't', d: 'tree', x: 12, y: 1, r: 2 },
+    ],
+  }
+  const s = LayoutSchema.strip(doc)
+  assert.deepEqual(s.items, [
+    { id: 'd0', d: 'desk', x: 1, y: 1 },
+    { id: 'd2', d: 'desk', x: 4, y: 1, r: 2 },
+    { id: 'd3', d: 'desk', x: 7, y: 1, r: 3 },
+    { id: 's1', d: 'stairs', x: 10, y: 1, r: 1 },
+    { id: 't', d: 'tree', x: 12, y: 1 },
+  ])
+})

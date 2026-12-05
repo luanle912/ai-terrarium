@@ -553,3 +553,23 @@ test('I1: a stored document of an older version with bare zones is still served,
   assert.ok(r.layout, 'not served as the default')
   assert.deepEqual(r.layout.zones, [{ cell: [1, 2] }])
 })
+
+test('Hub 6b round-trip preserves item rotation r and rejects invalid r', async () => {
+  const s = setup()
+  const rotated = {
+    ...D,
+    items: D.items.map(it => (it.id === 'desk.0' ? { ...it, r: 2 } : it.id === 'desk.1' ? { ...it, r: 3 } : it)),
+  }
+  const saved = await save(s, { layout: rotated })
+  assert.equal(saved.status, 200)
+  const back = s.layouts.read(s.id).layout
+  assert.equal(back.items.find(it => it.id === 'desk.0').r, 2)
+  assert.equal(back.items.find(it => it.id === 'desk.1').r, 3)
+
+  const bad = await save(s, {
+    baseRev: 1,
+    layout: { ...D, items: D.items.map(it => (it.id === 'desk.0' ? { ...it, r: 5 } : it)) },
+  })
+  assert.equal(bad.status, 422)
+  assert.match(String(bad.body.issues[0]), /\.r:/)
+})

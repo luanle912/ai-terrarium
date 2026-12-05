@@ -67,6 +67,7 @@
 //              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -197,6 +198,7 @@ function item(c, e, p) {
   const u0 = isStr(e.d) && e.d.startsWith('door.') ? -0.5 : 0;
   c.opt(e, 'u', v => isNum(v) && v >= u0 && v < 1, p, `is not in ${u0}..1`);
   c.opt(e, 'f', v => v === 0 || v === 1, p, 'is not 0 or 1');
+  c.opt(e, 'r', v => isInt(v) && v >= 0 && v <= 3, p, 'is not 0, 1, 2 or 3');
   c.opt(e, 'c', v => Array.isArray(v) && v.length <= 4 && v.every(n => isInt(n) && n >= 0), p, 'is not colour indices');
   c.opt(e, 's', pair(cellIn), p, `is not a cell [x, y] within ±${CELL}`);
   // a: a lake's art offset (GĐ4b Task 4: a GĐ4a small or large island's lake, LayoutShrink.seed)
@@ -316,8 +318,16 @@ function clean(doc, { maxErrors = Infinity } = {}) {
   const errors = c.errors.map(e => e.replace(/^\./, ''));
   if (errors.length) return { ok: false, errors };
   const out = JSON.parse(text);
-  // (f only where the definition flips: GĐ5 Task 12)
-  for (const it of out.items) if ('f' in it && Catalog.get(it.d)?.flip === 'none') delete it.f;
+  // (f only where the definition flips: GĐ5 Task 12; r normalized to def.rot and omitted when 0)
+  for (const it of out.items) {
+    const def = Catalog.get(it.d);
+    if ('f' in it && def?.flip === 'none') delete it.f;
+    if ('r' in it) {
+      const nr = Rot.clamp(it.r, def);
+      if (nr === 0) delete it.r;
+      else it.r = nr;
+    }
+  }
   // (wn only as the igloo's, true to 1: GĐ5 Task 13; a hand-edited document's stray one is dropped, never refused)
   for (const it of out.items) if ('wn' in it && !(it.d === 'igloo' && it.wn === 1)) delete it.wn;
   return { ok: true, doc: out };
@@ -345,7 +355,7 @@ const KEYS = Object.freeze({
   path: ['id', 'k'],
   cover: ['x', 'y', 'k'],
   walls: ['e', 'n', 'k', 'st', 'c', 'open'],
-  items: ['id', 'd', 'x', 'y', 'at', 'u', 'f', 'c', 's', 'a', 'on', 'slot', 'nudge', 'hide', 'wn', 'holiday'],
+  items: ['id', 'd', 'x', 'y', 'at', 'u', 'f', 'r', 'c', 's', 'a', 'on', 'slot', 'nudge', 'hide', 'wn', 'holiday'],
   critters: ['dogs', 'bears', 'birds'],
 });
 const FLOOR_O = Object.freeze({
@@ -374,6 +384,11 @@ function pathOf(e) {
 }
 function itemOf(e) {
   const out = pick(e, KEYS.items);
+  if ('r' in out) {
+    const nr = Rot.clamp(out.r, Catalog.get(e.d));
+    if (nr === 0) delete out.r;
+    else out.r = nr;
+  }
   const o = own(e, 'o') ? optionsOf(e.d, e.o) : undefined;
   if (o) out.o = o;
   return out;
