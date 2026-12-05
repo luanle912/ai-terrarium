@@ -114,6 +114,7 @@ final class ServerSupervisor {
             }
             self.launchAgentMisses = 0
             if self.script != nil { self.launch() }
+            else { self.state = .off }
         }
     }
 
@@ -255,8 +256,8 @@ enum LocalAccess {
 
     static func isLocal(_ url: URL) -> Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url.host ?? "") }
 
-    /// Cổng điều khiển local cần bí mật (`localhost`); cổng chỉ-xem (`127.0.0.1`) không cần bí mật.
-    static func isControlLocal(_ url: URL) -> Bool { url.host == "localhost" }
+    /// Cổng điều khiển local cần bí mật (`http://localhost`); cổng chỉ-xem (`127.0.0.1`) không cần bí mật.
+    static func isControlLocal(_ url: URL) -> Bool { url.scheme == "http" && url.host == "localhost" }
 
     /// 127.0.0.1 / [::1] → localhost, giữ cổng, đường dẫn và query.
     static func localhostURL(_ url: URL) -> URL {

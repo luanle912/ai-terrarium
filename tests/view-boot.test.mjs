@@ -253,3 +253,59 @@ test('startView can be called directly with custom env', () => {
   assert.equal(o.view.islandName, 'Direct')
   assert.deepEqual(opened, [VIEW_EVENTS])
 })
+
+test('a >64-char island name in repeated viewFrame events does not trigger redundant forceUpdate calls', async () => {
+  const { o, streams } = await booted({ islandName: 'Initial' })
+  let updates = 0
+  o.forceUpdate = () => { updates++ }
+  const longName = 'A'.repeat(80)
+  streams[0].onopen()
+  streams[0].emit('island', { id: 'abcdefghijklmnop', rev: 1, state: 'online', name: longName, agents: [] })
+  assert.equal(o.view.islandName, 'A'.repeat(64))
+  assert.equal(updates, 1)
+  streams[0].emit('island', { id: 'abcdefghijklmnop', rev: 1, state: 'online', name: longName, agents: [] })
+  streams[0].emit('island', { id: 'abcdefghijklmnop', rev: 1, state: 'online', name: longName, agents: [] })
+  assert.equal(updates, 1, 'same truncated name must not re-trigger forceUpdate')
+})
+
+test('a schema-corrupt layout from /view/layout does not crash, injects no script, and preserves agents', async () => {
+  const bare = loadWeb('layout-default').LayoutDefault.make()
+  bare.zones = [{ cell: [10, 10] }]
+  const { o, streams, srv } = await booted({ rev: 3, layout: bare })
+  streams[0].onopen()
+  streams[0].emit('island', {
+    id: 'abcdefghijklmnop', rev: 3, state: 'online',
+    agents: [
+      { key: K(1), parent: null, state: 'working', toolKind: 'edit', zone: 'A' },
+      { key: K(2), parent: K(1), state: 'thinking', toolKind: null, zone: 'A' },
+    ],
+  })
+  await settle()
+  assert.equal(o.agents.filter((a) => !a.leaving).length, 2)
+
+  // Now /view/layout serves a schema-corrupt layout object on rev 4
+  srv.rev = 4
+  srv.layout = { v: 1, floors: 'corrupt', extra: '<script>window.__evil=1</script>' }
+  streams[0].emit('island', {
+    id: 'abcdefghijklmnop', rev: 4, state: 'online',
+    agents: [
+      { key: K(1), parent: null, state: 'working', toolKind: 'edit', zone: 'A' },
+      { key: K(2), parent: K(1), state: 'thinking', toolKind: null, zone: 'A' },
+    ],
+  })
+  await settle(8)
+
+  assert.equal(o.agents.filter((a) => !a.leaving).length, 2, 'agents preserved after corrupt layout')
+  const tree = o.render()
+  let foundScript = false
+  let foundDangerous = false
+  walkTree(tree, (n) => {
+    if (n && typeof n === 'object') {
+      if (typeof n.type === 'string' && n.type.toLowerCase() === 'script') foundScript = true
+      if (n.props && n.props.dangerouslySetInnerHTML) foundDangerous = true
+    }
+  })
+  assert.equal(foundScript, false, 'no <script> element')
+  assert.equal(foundDangerous, false, 'no dangerouslySetInnerHTML')
+  assert.equal(globalThis.__evil, undefined)
+})

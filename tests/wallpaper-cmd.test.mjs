@@ -219,13 +219,14 @@ test('createViewPort removes view-url on listen error and never writes through a
     blocker.listen(0, '127.0.0.1', () => resolve(blocker.address().port));
   });
   const freeVp = await freePort();
-  const vp = createViewPort({ dir, controlPort, log: () => {} });
+  const logs = [];
+  const vp = createViewPort({ dir, controlPort, log: (m) => logs.push(String(m)) });
   try {
     // Listen error (EADDRINUSE) removes stale view-url and does not write one
     fs.writeFileSync(viewUrlFile, 'http://127.0.0.1:9999/?wallpaper=1\n', { mode: 0o600 });
     writeConfig(dir, hubConfig(busyPort));
     vp.sync();
-    await new Promise(r => setTimeout(r, 100));
+    await waitFor(() => logs.some(l => l.includes('could not listen')));
     assert.equal(fs.existsSync(viewUrlFile), false, 'view-url absent after listen error');
 
     // Symlink at <dir>/view-url is never followed
@@ -233,7 +234,7 @@ test('createViewPort removes view-url on listen error and never writes through a
     fs.symlinkSync(outside, viewUrlFile);
     writeConfig(dir, hubConfig(freeVp));
     vp.sync();
-    await new Promise(r => setTimeout(r, 100));
+    await waitFor(() => logs.some(l => l.includes('listening on')));
     assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched', 'symlink target never overwritten');
     vp.stop();
     assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched', 'symlink target never deleted');
@@ -244,10 +245,11 @@ test('createViewPort removes view-url on listen error and never writes through a
   }
 });
 
-test('disconnect removes stale <dir>/view-url even when the daemon is not running', async () => {
+test('disconnect removes stale <dir>/view-url even when the daemon is not running and does not follow a symlink', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'terr-disc-vurl-'));
   const dir = path.join(home, '.claude-terrarium');
   const viewUrlFile = path.join(dir, 'view-url');
+  const outside = path.join(home, 'outside.txt');
   try {
     writeConfig(dir, hubConfig(49123));
     fs.writeFileSync(viewUrlFile, 'http://127.0.0.1:49123/?wallpaper=1\n', { mode: 0o600 });
@@ -264,6 +266,14 @@ test('disconnect removes stale <dir>/view-url even when the daemon is not runnin
     // Calling disconnect again with no view-url ignores ENOENT cleanly
     const code2 = await disconnect({ home, dir, log: () => {}, launchd: { remove: async () => {} } });
     assert.equal(code2, 0);
+
+    // Symlinked view-url is not followed or unlinked unsafely
+    fs.writeFileSync(outside, 'untouched', { mode: 0o600 });
+    fs.symlinkSync(outside, viewUrlFile);
+    const code3 = await disconnect({ home, dir, log: () => {}, launchd: { remove: async () => {} } });
+    assert.equal(code3, 0);
+    assert.equal(fs.lstatSync(viewUrlFile).isSymbolicLink(), true, 'symlinked view-url is left alone');
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'untouched', 'symlink target untouched');
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
@@ -325,4 +335,8 @@ test('ServerSupervisor never spawns server.js in hub mode or with LaunchAgent an
   assert.match(sup, /LocalAccess\.isHubMode\(\)/);
   assert.match(sup, /launchAgentMaxMisses = 6/);
   assert.match(sup, /self\.state = self\.launchAgentMisses >= self\.launchAgentMaxMisses \? \.failing : \.starting/);
+  // When script == nil and a previously .external server stops answering, state is cleared (not left .external)
+  assert.match(sup, /if self\.script != nil \{ self\.launch\(\) \}\s*else \{ self\.state = \.off \}/);
+  // isControlLocal checks http scheme as well as localhost host
+  assert.match(sup, /static func isControlLocal\(_ url: URL\) -> Bool \{ url\.scheme == "http" && url\.host == "localhost" \}/);
 });

@@ -787,3 +787,76 @@ test('createViewPort retries EADDRINUSE on the next sync() tick once the port is
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('view-relay cancels unconsumed response bodies on 401, 429 and non-200 in stream and layout paths', async () => {
+  const makeTrackedRes = (status, headers = {}) => {
+    let cancelled = false
+    const body = new ReadableStream({
+      start(c) { c.enqueue(new TextEncoder().encode('err')) },
+      cancel() { cancelled = true },
+    })
+    const res = new Response(body, { status, headers })
+    return { res, isCancelled: () => cancelled }
+  }
+
+  // Layout path: 429, 500, 401
+  const layoutTracked = []
+  const layoutStatuses = [500, 429, 401]
+  let li = 0
+  const clock1 = makeFakeClock()
+  const lay = await startRelayServer({
+    fetch: async () => {
+      const st = layoutStatuses[li++]
+      const t = makeTrackedRes(st, st === 429 ? { 'retry-after': '1' } : {})
+      layoutTracked.push({ st, ...t })
+      return t.res
+    },
+    now: clock1.now,
+    setTimer: clock1.setTimer,
+    clearTimer: clock1.clearTimer,
+    setIv: clock1.setIv,
+    clearIv: clock1.clearIv,
+  })
+  try {
+    assert.equal((await reqRaw(lay.port, '/view/layout')).status, 503) // 500
+    assert.equal((await reqRaw(lay.port, '/view/layout')).status, 503) // 429
+    clock1.advance(2_000)
+    assert.equal((await reqRaw(lay.port, '/view/layout')).status, 503) // 401
+    await new Promise((r) => setTimeout(r, 20))
+    for (const t of layoutTracked) assert.equal(t.isCancelled(), true, `layout status ${t.st} body must be cancelled`)
+  } finally {
+    await lay.close()
+  }
+
+  // Stream path: 429, 500, 401
+  const streamTracked = []
+  const streamStatuses = [429, 500, 401]
+  let si = 0
+  const clock2 = makeFakeClock()
+  const str = await startRelayServer({
+    fetch: async () => {
+      const st = streamStatuses[si++]
+      const t = makeTrackedRes(st, st === 429 ? { 'retry-after': '1' } : {})
+      streamTracked.push({ st, ...t })
+      return t.res
+    },
+    now: clock2.now,
+    setTimer: clock2.setTimer,
+    clearTimer: clock2.clearTimer,
+    setIv: clock2.setIv,
+    clearIv: clock2.clearIv,
+    random: () => 0.5,
+  })
+  try {
+    const c = await openSse(str.port)
+    await new Promise((r) => setTimeout(r, 20)) // 429
+    clock2.advance(1_000)
+    await new Promise((r) => setTimeout(r, 20)) // 500
+    clock2.advance(2_000)
+    await new Promise((r) => setTimeout(r, 20)) // 401
+    for (const t of streamTracked) assert.equal(t.isCancelled(), true, `stream status ${t.st} body must be cancelled`)
+    c.close()
+  } finally {
+    await str.close()
+  }
+})

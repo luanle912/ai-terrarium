@@ -109,8 +109,9 @@ Object.assign(ClaudeOffice.prototype, {
   },
   viewFrame(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
-    if (typeof d.name === 'string' && d.name && this.view && d.name !== this.view.islandName) {
-      this.view.islandName = d.name.slice(0, 64);
+    const nextName = str(d.name).slice(0, 64);
+    if (nextName && this.view && nextName !== this.view.islandName) {
+      this.view.islandName = nextName;
       if (this.forceUpdate) this.forceUpdate();
     }
     if (typeof d.rev === 'number') LayoutSync.receive(this, { layoutRev: d.rev });
