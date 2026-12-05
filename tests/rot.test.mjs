@@ -201,3 +201,13 @@ test('Rot.facing, Rot.frontVec, Rot.isBack, Rot.backX, Rot.backY', () => {
   assert.deepEqual([0, 1, 2, 3].map(Rot.backX), [false, false, true, true])
   assert.deepEqual([0, 1, 2, 3].map(Rot.backY), [false, true, true, false])
 })
+
+// Rot.crosses (final review I1): whether turn r sends a look to the other side of the screen (sw, nw left; ne, se
+// right), the person-mirror rule of web/build-spots.js placed: never at r 0; always at r 2; at r 1 and 3 by the look
+test('Rot.crosses: a look sent across the screen by turn r (never at r 0, always at r 2)', () => {
+  assert.deepEqual([0, 1, 2, 3].map(r => Rot.crosses(r, 'ne')), [false, false, true, true])
+  assert.deepEqual([0, 1, 2, 3].map(r => Rot.crosses(r, 'se')), [false, true, true, false])
+  assert.deepEqual([0, 1, 2, 3].map(r => Rot.crosses(r, 'sw')), [false, false, true, true])
+  assert.deepEqual([0, 1, 2, 3].map(r => Rot.crosses(r, 'nw')), [false, true, true, false])
+  assert.equal(Rot.crosses(1, 'up'), false)
+})
