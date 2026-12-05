@@ -1,14 +1,44 @@
 # tools
 
-Small scripts for checking the page by hand. They drive a Chrome you start yourself:
+Scripts for testing, golden-image verification, frame profiling, hub operations and fixture maintenance.
+
+## Script index
+
+**Test suite**
+- `test.sh`: runs `node --test` under a fresh temp `HOME` (never touches `~/.claude-terrarium`), printing only failures and totals while writing the full TAP log to `$TERRARIUM_TEST_LOG` (default `${TMPDIR:-/tmp}/terrarium-test.log`).
+  - `tools/test.sh` or `tools/test.sh fast [FILE...]` — fast suite (skips timing tests).
+  - `tools/test.sh perf [FILE...]` — timing tests only, one at a time (`--test-concurrency=1`).
+  - `tools/test.sh all [FILE...]` — full suite.
+
+**Golden images**
+- `golden-check.sh`: runs `golden.mjs --check` across one or more recorded bases (`tools/golden-check.sh DIR NAME[=FIXTURE]...`) with a per-base timeout (`GOLDEN_LIMIT`, default 600 s) that cleans up child PIDs. Never run beside `tools/test.sh`.
+- `golden.mjs`: records and checks 12 local page scenes in pixels (helpers: `golden-keys.mjs`, `golden-png.mjs`).
+- `golden-hub.mjs`: records and checks hub island scenes (`--record`, `--check`) and serves a dev hub for frame timing (`--serve`).
+
+**Manual page checks & screenshots (Chrome CDP)**
+- `perf-frame.mjs`: JS time and canvas calls of one frame, the island's bakes, share of GC, at a given date and time.
+- `shot.mjs`: a screenshot of the page at a given date and time.
+- `cdp.mjs`, `local-open.mjs`: shared CDP connection and `/open` web-session cookie helpers used by `perf-frame.mjs`, `shot.mjs` and `golden.mjs`.
+- `crop.py`: tiles zoomed pixel close-ups from PNG screenshots (`python3 tools/crop.py out.png in.png:cx,cy ...`; requires Pillow).
+
+**Hub operations & verification**
+- `hub-load.mjs`: loads a dev hub with N islands, M viewers and optional layout saves (`--layouts`, `--saves-per-min`).
+- `hub-backup.mjs`: copies a live hub SQLite database via `node:sqlite` `backup()` and runs `PRAGMA integrity_check`.
+- `make-name-pool.mjs`: validates `hub/names-adj.txt`, `names-noun.txt` and `names-banned.txt` (lengths, duplicate keys, banned words).
+
+**Fixtures & development helpers**
+- `capture-scene.mjs`: rewrites `tests/fixtures/scene-default.json` from `web/office-scene.js` at HEAD (only when a layout change is intended).
+- `record-nav.mjs`: records the default island's navigation grid and 500 seeded routes to JSON (`tests/fixtures/nav-gd2.json`).
+- `hook-capture.mjs`: unshipped stdin collector that writes raw hook payloads to `$TERRARIUM_CAPTURE_DIR` (prints nothing, exits 0).
+
+## Manual Chrome scripts (`perf-frame.mjs`, `shot.mjs`)
+
+These drive a Chrome you start yourself:
 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --remote-debugging-port=9333 \
   --user-data-dir=/tmp/terrarium-chrome about:blank
 ```
-
-- `perf-frame.mjs`: JS time and canvas calls of one frame, the island's bakes, share of GC, at a given date and time.
-- `shot.mjs`: a screenshot of the page at a given date and time.
 
 Both take `--at 2026-12-20T21:00:00` (the page's clock is shifted), `--url` (default `http://localhost:4317/`),
 `--home` (the HOME the server runs with, default yours: its install secret buys the page's web-session cookie at

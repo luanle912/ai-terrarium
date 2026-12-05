@@ -5,6 +5,8 @@
   </p>
   <p align="center">
     <a href="#-quick-start">Quick Start</a> ·
+    <a href="#%EF%B8%8F-two-modes-local-and-hub">Two Modes</a> ·
+    <a href="#-privacy">Privacy</a> ·
     <a href="#-features">Features</a> ·
     <a href="#%EF%B8%8F-configuration">Configuration</a> ·
     <a href="https://github.com/luanle912/ai-terrarium/releases">Releases</a>
@@ -34,20 +36,27 @@ Each active **Claude Code session** becomes an animated character sitting at a d
 
 ## ⚡ Quick Start
 
-**One command** at the Claude Code prompt:
+**Local mode** — one command at the Claude Code prompt:
 
 ```
 /plugin install ai-terrarium --marketplace luanle912/ai-terrarium
 ```
 
-Open the page with a one-time link — that's it:
+Open the local page with a one-time link:
 
 ```bash
 node <plugin folder>/server.js open   # prints http://localhost:4317/open?t=… and opens it in your browser
 ```
 
-> The server starts automatically with every new Claude Code session; its toast shows the exact command. The link
-> works once, for 60 seconds, and keeps that browser signed in for 30 days. A page opened without it says how to get one.
+**Hub mode (macOS)** — connect this Mac to a shared hub with one command (always pin the exact version):
+
+```bash
+npx @ai-terrarium/cli@2.6.0 connect
+```
+
+> In local mode the server starts automatically with every new Claude Code session; its toast shows the exact command.
+> The `/open` link works once, for 60 seconds, and keeps that browser signed in for 30 days. See [Two Modes](#%EF%B8%8F-two-modes-local-and-hub)
+> and [Privacy](#-privacy) before connecting to a hub.
 
 ---
 
@@ -115,8 +124,8 @@ node <plugin folder>/server.js open   # prints http://localhost:4317/open?t=… 
 | 📱 | **Phone layout** | Responsive design that fits phone screens — compact header, scrollable status strip, smaller bubbles |
 | 💬 | **Speech bubbles** | Agents show what they're doing in speech bubbles above their heads |
 | 📊 | **Whiteboard** | A wall-mounted board showing real Claude API usage (5-hour and 7-day quotas) |
-| 🔒 | **Private** | Reads local transcripts only; nothing leaves your machine unless you turn on Real weather, which sends the city name to Open-Meteo |
-| 🖼️ | **Live wallpaper (macOS)** | The office as your desktop wallpaper, with the server started for you: `node server.js wallpaper` (see below) |
+| 🔒 | **Private** | In local mode nothing leaves your machine (except the city name to Open-Meteo if you turn on Real weather). In hub mode only a filtered status packet leaves — see [Privacy](#-privacy) |
+| 🖼️ | **Live wallpaper (macOS)** | The office as your desktop wallpaper in both local and hub modes: `terrarium wallpaper` / `node server.js wallpaper` (see below) |
 | 📚 | **Assets wiki** | Every item of the game drawn by its own code, with all its variants by season, light, snow and event: open `/assets` (or ⚙ Settings → Assets) |
 | 📦 | **Zero dependencies** | Pure Node.js — no `npm install`, no build step |
 
@@ -255,10 +264,12 @@ Still no build step and no dependencies: the browser runs the ES modules in `web
 
 | Path | What it is |
 |------|------------|
-| `server.js`, `lib/` | The local server (transcripts → SSE) and the publisher that sends your island to a hub |
+| `bin/terrarium.js` | The `terrarium` CLI entry point (routes subcommands through `server.js`) |
+| `server.js`, `lib/` | The local server (transcripts & hooks → SSE), LaunchAgent/mode manager, hub publisher and view-only relay |
+| `hook/` | The lightweight hook program (`terrarium-hook.js`) and OpenCode plugin (`opencode-plugin.js`) |
 | `hub/` | The optional multi-island hub |
-| `wallpaper/` | The macOS app that shows the office as your desktop wallpaper (Swift; `node server.js wallpaper`) |
-| `claude-office.html` | A short shell page that loads `web/main.js` |
+| `wallpaper/` | The macOS app that shows the office as your desktop wallpaper (Swift; `terrarium wallpaper`) |
+| `claude-office.html`, `claude-hub.html` | The local office page (`web/main.js`) and the hub-mode pointer page |
 | `web/main.js` | Entry point: imports every module in a fixed order, then mounts the page |
 | `web/*-logic.js` | DOM-free logic (sky, camera, dogs, people, restroom, bubbles, world layout); `tests/` imports each one |
 | `web/office.js`, `web/office-*.js` | The page component: `office.js` holds the class, each `office-*.js` adds its methods with `mixin(ClaudeOffice, class { ... })` (agents, drawing, header, panels, settings) |
@@ -295,14 +306,13 @@ other tools: **Codex, OpenCode and Gemini CLI** agents then show up on the local
 faster, exact states. Install it into their settings:
 
 ```bash
-node server.js hooks install      # shows what it will change, then asks; --yes to skip the question, --vendor codex for one tool
-node server.js hooks status       # what is installed where
-node server.js hooks uninstall    # takes our entries out again (a file we created is deleted)
-node server.js doctor             # checks the hook setup and the local server
+terrarium hooks install      # shows what it will change, then asks; --yes to skip, --vendor codex for one tool
+terrarium hooks status       # what is installed where
+terrarium hooks uninstall    # takes our entries out again (a file we created is deleted)
+terrarium doctor             # checks the hook setup, local server, and (in hub mode) app, LaunchAgent, hub and clock
 ```
 
-Each edited file keeps a backup next to it. Until this checkout ships the hook program itself, `hooks install` says so
-and writes nothing.
+Each edited file keeps a backup next to it. (You can also run these commands as `node server.js hooks …` or `node ~/.claude-terrarium/app/server.js …`.)
 
 ### Which tool shows what
 
@@ -364,42 +374,133 @@ Open the ⚙ panel in the bottom-right corner of the office:
 
 ---
 
-## 🏝️ Chia sẻ đảo
+## 🏝️ Two Modes: Local and Hub
 
-Ai có tài khoản Google cũng đưa được đảo của mình lên hub công khai, nơi tới 1000 đảo cùng sống. Chỉ một gói trạng thái
-đã lọc rời khỏi máy (trạng thái, loại tool, khoá agent và phòng đã băm): không nội dung, đường dẫn, tên project, vendor,
-model hay danh tính máy.
+`ai-terrarium` runs in one of two modes, stored in `~/.claude-terrarium/config.json`:
 
-**Tham gia:** mở ⚙ Cài đặt ở góc phải dưới trang `http://localhost:4317`, mục **Thế giới**, bấm **Tham gia thế giới**.
-Trang local hiện một mã (dạng `ABCD-EFGH`) và mở trang `/device` của hub: đăng nhập Google (lần đầu), **gõ mã** rồi bấm
-**Cho phép**. Mỗi tài khoản có một đảo với tên ngẫu nhiên (đổi được ở `/me`); hub đầy thì bạn vào danh sách chờ và được
-báo khi tới lượt. Vài giây sau đảo của bạn xuất hiện và chip "Thế giới" trên header chuyển xanh; bấm chip để mở thế
-giới. Muốn rút ra thì bấm **Thoát thế giới** trong cùng mục.
+| | **Local mode** (default) | **Hub mode** (`connect`) |
+|---|---|---|
+| **Where the island lives** | On this machine at `http://localhost:4317/` (opened with `terrarium open`) | On the hub at `<hub>/i/<islandId>` (`http://localhost:4317/` shows a pointer page linking to your island) |
+| **Build mode & layout** | Local **Build** button edits `~/.claude-terrarium/island-layout.json` | Hub editor at `<hub>/build`; local `island-layout.json` is neither read to draw nor written (first `connect` exports any custom local layout once to `~/Downloads/terrarium-layout.json`) |
+| **What leaves the machine** | Nothing (except the city name to Open-Meteo if Real weather is turned on) | Only the filtered v1 status packet (`POST <hub>/api/v1/agents`) for all detected/hooked vendors — see [Privacy](#-privacy) |
+| **Who can see it** | Only you on this machine | Signed-in members on the hub (or nobody while `terrarium private on` / private in `/me` is active) |
+| **Background process** | Started on demand by the Claude Code plugin, `node server.js`, or LiveWallpaper | One macOS LaunchAgent (`~/Library/LaunchAgents/click.openlabs.terrarium.plist`) runs `~/.claude-terrarium/app/server.js` (`RunAtLoad`, `KeepAlive`; logs in `~/Library/Logs/Terrarium/`) |
+| **Live wallpaper (macOS)** | Loads `http://localhost:4317/?wallpaper=1` using `local-secret` | Loads the loopback view-only relay `http://127.0.0.1:<viewPort>/?wallpaper=1` (from `~/.claude-terrarium/view-url`) showing your hub island; LaunchAgent owns the server |
+| **Usage board (5H/7D)** | Shown on the local office wall | Local only (never sent to the hub) |
 
-**Máy này đang gửi thế nào?** Dưới dòng "đã tham gia" trong mục **Thế giới** có ô **Máy này**: trạng thái (đang gửi,
-đang kết nối, riêng tư, mất kết nối, hub từ chối, máy khác đang gửi, chờ đăng nhập lại hub, bị thu hồi), "gửi lúc …"
-của lần gửi cuối, lỗi cuối và nút **Nhật ký** mở 50 dòng gần nhất của connector. Nếu server local không trả lời, chip
-"Thế giới" chuyển xám thay vì biến mất.
+### CLI commands
 
-**Trang của hub:** một **danh sách đảo** có ô tìm theo tên và công tắc "chỉ đảo online"; bấm một đảo để xem nó
-(`/i/<id>`, gửi được đường dẫn cho người khác). Đảo của bạn quản lý ở `/me`: đổi tên và màu, bật riêng tư, đặt tên và
-thu hồi từng máy (tối đa 5), đọc thông báo, xoá tài khoản. Thấy đảo có tên hay bảng chữ xấu thì bấm **Báo cáo**. Các
-trang của hub có đủ 7 ngôn ngữ, theo ngôn ngữ của trình duyệt.
-
-Vẫn dùng được từ terminal:
+Always **pin the exact package version** when running via `npx` (never `@latest`). `npx` is only used to install or
+update the stable copy in `~/.claude-terrarium/app/` — there is **no auto-update**; to update later, run `connect`
+again with the new pinned version.
 
 ```bash
-node server.js join https://terrarium.example.com      # Pair this machine: type the code it prints at <hub>/device
-node server.js private on|off                           # Hide or show your agents to others
-node server.js status                                   # Show the current hub connection and island
-node server.js leave                                    # Revoke this device on the hub and remove the local config
+# Connect this Mac to a hub (default: https://terrarium.openlabs.click; override with --hub or TERRARIUM_HUB)
+npx @ai-terrarium/cli@2.6.0 connect [--hub https://terrarium.example.com]
+# Optional flags: --yes  --no-hooks  --no-start  --vendor claude|codex|opencode|gemini
+
+# Check mode, hub, island, send state, active agents by vendor, hooks, LaunchAgent and app version
+terrarium status
+
+# Disconnect from the hub and return to local mode (alias: terrarium leave)
+terrarium disconnect [--remove-hooks]
 ```
 
-Một máy không dùng 60 ngày thì bị thu hồi; một đảo mà cả máy lẫn chủ cùng vắng 60 ngày thì bị gỡ cùng tài khoản (bạn
-được báo trước 7 ngày ở `/me`). Admin của hub ẩn, đổi tên, xoá đảo và khoá tài khoản ở trang `/admin`.
+> If `terrarium` is not on your `PATH`, run commands with `node ~/.claude-terrarium/app/server.js <cmd>` or `npx @ai-terrarium/cli@2.6.0 <cmd>`.
 
-Muốn dựng hub riêng (hub công khai hay chỉ cho tên miền công ty, admin, systemd, sao lưu, Cloudflare):
-[docs/hub-setup.md](docs/hub-setup.md). Đặt `TERRARIUM_HUB=<url>` để nút Tham gia trỏ về hub của bạn.
+What **`connect`** does, step by step:
+
+1. Confirms the hub URL (`https://`, or `http://localhost` for local testing).
+2. Copies the package into `~/.claude-terrarium/app/` (so the daemon and hooks do not depend on `npx`'s cache).
+3. Pairs the machine via `<hub>/device`: prints an 8-character code (e.g. `ABCD-EFGH`) and opens `<hub>/device`. Sign in
+   with Google (first time), **type the code** (never passed in the URL), and approve.
+4. Saves `mode: "hub"`, tokens, and a free loopback `viewPort` to `~/.claude-terrarium/config.json` (`0600`).
+5. Lists each agent config file it would edit and asks before installing hooks. Declining still connects — agents then
+   show from transcripts/rollouts only.
+6. If `~/.claude-terrarium/island-layout.json` has a custom layout, copies it once to `~/Downloads/terrarium-layout.json`
+   (never overwriting an existing file) so you can import it at `<hub>/build`.
+7. Installs and starts the macOS LaunchAgent (`click.openlabs.terrarium`), then prints `terrarium status`.
+
+Additional commands:
+
+```bash
+terrarium private on|off     # Hide or show your agents on the hub (heartbeats keep running so the machine stays online)
+terrarium doctor             # Check hooks, local server, ~/.claude-terrarium/app, LaunchAgent, <hub>/healthz and clock skew
+terrarium uninstall          # Disconnect, remove hooks from agents, and remove ~/.claude-terrarium/{app,bin,run} (keeps config.json and layouts)
+terrarium open               # Print and open a one-time link to http://localhost:4317 (local mode)
+terrarium join <hub-url>     # Alias for: terrarium connect --hub <hub-url>
+```
+
+You can also join or leave from the local page (**⚙ Settings → World**). On the hub, manage your island at `/me`
+(rename, recolour, toggle privacy, name/revoke up to 5 machines, read notices, delete your account), browse islands at
+`/` and `/i/<id>`, or build your island at `/build`. Inactive devices are revoked after 60 days, and islands with
+neither device nor owner activity for 60 days are removed with 7 days' notice at `/me`.
+
+To self-host a hub (public or company domain, admin, systemd, backups, Cloudflare): [docs/hub-setup.md](docs/hub-setup.md).
+
+---
+
+## 🔒 Privacy
+
+Data flows **one way only, machine → hub**. The hub never runs commands, downloads code, or changes config on your
+machine. The daemon only parses known fields from hub responses (`Retry-After` clamped to 300 s, hub layouts capped at
+256 KB, SSE frames capped at 64 KB).
+
+### What leaves your machine (hub mode only)
+
+In **local mode**, nothing leaves your machine (`tests/local-no-network.test.mjs`) unless you manually turn on Real
+weather (which sends only the city name to Open-Meteo).
+
+In **hub mode**, only the following data leaves your machine:
+
+- **During pairing (`POST /api/v1/device/start`):**
+  - `os` (`macos`, `windows`, `linux`, or `other`) and `connector` (version, e.g. `2.6.0`). No hostname or machine name
+    is sent; the hub assigns a default device name, which you can optionally rename yourself on `<hub>/me`.
+- **During status updates (`POST /api/v1/agents`, built strictly from an allowlist in `lib/public-view.js`):**
+  - **Headers:** `Authorization: Bearer trd_…`, `X-Terrarium-Instance` (random 16-hex ID per daemon start),
+    `X-Terrarium-Connector` (connector version).
+  - **Body (packet v1):**
+    | Field | Values / Format | Notes |
+    |---|---|---|
+    | `v` | `1` | Packet schema version |
+    | `seq` | integer `≥ 0` | Increments per daemon instance (`0` on start) |
+    | `vendors` | array of `claude`, `codex`, `opencode`, `gemini`, `antigravity` | Stored on your device record on the hub; never shown to viewers |
+    | `agents[].key` | 16 hex chars | `HMAC-SHA256(deviceSecret, vendor\|sessionId)` (or `vendor\|parentId\|agentId` for sub-agents); `deviceSecret` never leaves your machine |
+    | `agents[].parent` | 16 hex chars or `null` | Parent agent's `key` in the same packet |
+    | `agents[].state` | `starting`, `thinking`, `tool`, `talking`, `waiting_human`, `idle`, `done`, `error` | Current coarse activity state |
+    | `agents[].toolKind` | `read`, `edit`, `shell`, `search`, `web`, `mcp`, `subagent`, `other`, or `null` | Sent only when `state = "tool"` |
+    | `agents[].waitReason` | `permission`, `question`, `input`, or `null` | Sent only when `state = "waiting_human"` |
+    | `agents[].room` | 16 hex chars or `null` | `HMAC-SHA256(accountSecret, repoId)` where `repoId` is the normalized `origin` remote URL (or folder name if none) |
+    | `agents[].source` | `hook` or `transcript` *(optional in spec C5)* | Reserved for stats; currently omitted by `lib/public-view.js` |
+
+### What NEVER leaves your machine
+
+- Project names, repository names, folder names, or file paths
+- Prompts, chat transcripts, source code, tool arguments, tool outputs, or speech bubble text
+- AI agent login files, OAuth tokens, or keychain data (the connector never reads them)
+- Machine hostname, OS username, or hardware identifiers
+- Model names, raw tool names, or native session IDs
+- Secrets (`token`, `viewToken`, `deviceSecret`, `accountSecret`, `local-secret`) — kept only in
+  `~/.claude-terrarium/config.json` (`0600`) and `local-secret` (`0600`) inside a `0700` directory; never written to
+  logs, URLs, CLI output (not even a tail), or the browser
+- Local island layout (`island-layout.json`) and 5H/7D usage figures
+
+### Limitation of the project alias (`room`)
+
+To seat agents working on the same repository together across your machines, `room` is computed as
+`HMAC-SHA256(accountSecret, repoId)` where `repoId` is the normalized `git remote "origin"` URL (or the folder name if
+there is no `origin`). Because **the hub holds `accountSecret`** (so it can hand the same key to each machine on your
+account), **anyone who obtains the hub's database and encryption key could test well-known public repository URLs** (or
+common folder names) against `room` hashes to guess which public repo an agent is in. Viewers never see `room` or
+`accountSecret` — only opaque zone seating — **but if you want complete secrecy about which projects you work on, use
+Local mode or run `terrarium private on`.**
+
+### Revoking a machine on the hub
+
+Open `<hub>/me` → **Devices** → click **Revoke** next to the machine. Within seconds (on the next send attempt), the
+hub answers `401`, the daemon stops sending packets and closes its view-only relay, and `terrarium status` reports
+`send: unauthorized`. Run `terrarium disconnect` on that Mac if you also want to stop the LaunchAgent and clear local
+hub config.
 
 ---
 
@@ -439,8 +540,10 @@ một dòng như `🏝 5H 23% · 7D 41%`.
 ## 🖼️ Văn phòng làm hình nền (macOS)
 
 App `LiveWallpaper` (thư mục `wallpaper/`) đặt văn phòng làm hình nền máy Mac. Mỗi màn hình có một cửa sổ nằm ở tầng
-desktop (dưới icon, click xuyên qua) mở `http://localhost:4317/?wallpaper=1`. Ở chế độ này trang chỉ còn bầu trời và
-hòn đảo, phủ kín màn hình: không header, không nút ⚙, không panel. Bong bóng tên nhân vật vẫn hiện.
+desktop (dưới icon, click xuyên qua). Ở chế độ local, app mở `http://localhost:4317/?wallpaper=1`; khi máy đang nối hub
+(`terrarium connect`), app tự đọc `~/.claude-terrarium/view-url` để mở cổng chỉ-xem nội bộ `http://127.0.0.1:<viewPort>/?wallpaper=1`
+(hiển thị chính đảo trên hub của bạn, không lộ `viewToken`) và tự chuyển qua lại giữa đảo hub và đảo local mỗi 10 giây.
+Ở chế độ hình nền, trang chỉ còn bầu trời và hòn đảo, phủ kín màn hình: không header, không nút ⚙, không panel. Bong bóng tên nhân vật vẫn hiện.
 
 ### Cần có
 
@@ -466,12 +569,12 @@ menu bar, hoặc `node <đường dẫn repo>/server.js open` (in và mở một
 
 | Lúc | App làm gì |
 |---|---|
-| Cắm sạc | Chạy live, 15 khung/giây; mỗi phút chụp lại làm wallpaper hệ thống (để Mission Control, màn hình khoá thấy đúng cảnh) |
+| Cắm sạc | Chạy live, 15 khung/giây; mỗi 15 phút chụp lại làm wallpaper hệ thống (để Mission Control, màn hình khoá thấy đúng cảnh) |
 | Chạy pin hoặc Low Power Mode | Chụp khung cuối làm ảnh tĩnh, đóng trang: gần như không tốn gì |
 | Khoá màn hình | macOS không cho app nào vẽ lên màn hình khoá, nên app chụp khung đang hiện làm wallpaper (màn hình khoá hiện ảnh này) rồi tạm dừng; mở khoá là chạy live lại |
 | Hình nền bị cửa sổ khác che kín | WebKit tự dừng vẽ |
-| Chưa có server ở `localhost:4317` | Tự chạy `node server.js` của repo đã cài app; server chết thì bật lại (3 s, rồi giãn dần tới 60 s); thoát app thì tắt server đó |
-| Đã có server khác (plugin của một phiên Claude Code, hay chạy tay) | Dùng luôn, không chạy thêm |
+| Chưa có server ở `localhost:4317` (chế độ local) | Tự chạy `node server.js` của repo đã cài app; server chết thì bật lại (3 s, rồi giãn dần tới 60 s); thoát app thì tắt server đó |
+| Đã có LaunchAgent (`terrarium connect`) hoặc server khác | Dùng luôn, không tự bật server thứ hai (ở chế độ hub chỉ theo dõi cổng chỉ-xem; launchd quản lý tiến trình nền) |
 | Server chưa trả lời, hoặc chưa có file bí mật | Ẩn cửa sổ (wallpaper tĩnh lộ ra), 5 giây thử lại một lần |
 
 Menu bar: trạng thái hình nền và server, **Tải lại trang**, **Chụp làm wallpaper ngay**, **Mở trong trình duyệt**
@@ -518,8 +621,16 @@ Hình nền hệ thống giữ ảnh chụp cuối; đổi lại trong System Se
 
 ## 🔄 Update
 
+**Claude Code plugin:**
+
 ```
 claude plugin update ai-terrarium
+```
+
+**Hub connector (macOS)** — no auto-update; run `connect` again with the new pinned version:
+
+```bash
+npx @ai-terrarium/cli@<new-version> connect
 ```
 
 ---

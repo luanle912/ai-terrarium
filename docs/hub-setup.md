@@ -233,29 +233,61 @@ sqlite3 /var/lib/terrarium/hub.sqlite \
   "SELECT datetime(at/1000,'unixepoch') AS time, actor_id, action, target, ip FROM audit ORDER BY id DESC LIMIT 200;"
 ```
 
-## 11. Cách người dùng tham gia
+## 11. Người dùng nối máy
 
-Trên trang local `http://localhost:4317`, mở ⚙ Cài đặt, mục **Thế giới**, bấm **Tham gia thế giới**. Trang local hiện
-một mã 8 chữ (dạng `ABCD-EFGH`) và mở trang `/device` của hub; người dùng đăng nhập (nếu chưa), **gõ mã** rồi bấm
-**Cho phép**. Trang `/device` không bao giờ nhận mã qua đường dẫn. Gõ sai 5 lần trong một giờ thì ô nhập mã khoá một giờ.
-Nút này trỏ về hub mặc định; hub riêng thì đặt `TERRARIUM_HUB=https://terrarium.example.com` cho server local.
-
-Từ terminal, trong thư mục plugin (hoặc bản clone của repo):
+Trên máy Mac (Node ≥ 18), người dùng nối máy lên hub bằng một lệnh — **luôn ghim đúng phiên bản** (không dùng `@latest`):
 
 ```bash
-node server.js join https://terrarium.example.com   # Pair this machine: prints a code to type at <hub>/device
-node server.js private on                           # Hide your agents from others (the whole island)
-node server.js private off                          # Show them again
-node server.js status                               # Show the hub, island name and token (last 4 characters)
-node server.js leave                                # Revoke this device on the hub, then remove the local config
+npx @ai-terrarium/cli@2.6.0 connect --hub https://terrarium.example.com
 ```
 
-- Cấu hình nằm ở `~/.claude-terrarium/config.json` (quyền `0600`). Máy ghép bằng bản cũ cần `join` lại.
-- Máy chỉ gửi gói v1 đã lọc: trạng thái, loại tool, lý do chờ và phòng (băm), khoá agent đã băm. Không tên project,
-  đường dẫn, vendor, model hay danh tính máy nào rời khỏi máy.
-- Máy còn nhận một **token chỉ-xem** để trang local xem đảo của chính mình trên hub; nó không gửi được gì.
-- Trang của hub: **danh sách đảo** có ô tìm và công tắc "chỉ đảo online"; bấm một đảo để xem (`/i/<id>`). Đảo của mình
-  quản lý ở `/me`: đổi tên và màu, riêng tư, đặt tên và thu hồi từng máy, thông báo, xoá tài khoản (có bước xác nhận).
+Nếu nối vào hub mặc định (`https://terrarium.openlabs.click`) thì bỏ `--hub`. Cũng có thể nối từ trang local
+`http://localhost:4317` (⚙ Cài đặt → **Thế giới** → **Tham gia thế giới**; hub riêng thì đặt
+`TERRARIUM_HUB=https://terrarium.example.com`).
+
+Những gì `connect` thực hiện theo thứ tự:
+
+1. **Chép bản ổn định vào `~/.claude-terrarium/app/`:** tiến trình nền và hook chạy từ thư mục này, không phụ thuộc bộ
+   đệm `npx`. Connector không tự cập nhật — lên bản mới bằng cách chạy lại `connect` với phiên bản mới đã ghim.
+2. **Ghép máy (`/api/v1/device/*`):** CLI in mã 8 chữ (dạng `ABCD-EFGH`) và mở `<hub>/device`; người dùng đăng nhập
+   (nếu chưa), **gõ mã** rồi bấm **Cho phép**. Trang `/device` không bao giờ nhận mã qua URL; gõ sai 5 lần trong một giờ
+   thì ô nhập khoá 1 giờ. Token máy (`trd_…`), token chỉ-xem (`trv_…`) và các bí mật được lưu ở
+   `~/.claude-terrarium/config.json` (quyền `0600` trong thư mục `0700`).
+3. **Cài hook (có hỏi trước):** liệt kê từng file cấu hình sẽ sửa của các công cụ AI tìm thấy (Claude Code, Codex,
+   OpenCode, Gemini CLI) rồi hỏi đồng ý. Từ chối vẫn nối máy bình thường — agent khi đó lấy từ transcript/rollout.
+4. **Xuất layout local một lần (nếu có):** nếu `~/.claude-terrarium/island-layout.json` chứa bố cục đảo tuỳ chỉnh, CLI
+   chép một lần sang `~/Downloads/terrarium-layout.json` (không bao giờ ghi đè file sẵn có) để người dùng tự nhập tại
+   `<hub>/build`. Ở chế độ hub, file layout local không còn được đọc để vẽ hay ghi.
+5. **Cài LaunchAgent duy nhất (macOS):** tạo và nạp `~/Library/LaunchAgents/click.openlabs.terrarium.plist` (`RunAtLoad`,
+   `KeepAlive`, log tại `~/Library/Logs/Terrarium/`). Một tiến trình nền duy nhất chạy từ `~/.claude-terrarium/app/server.js`.
+6. **Cổng chỉ-xem cho hình nền:** tiến trình nền mở cổng chỉ-xem nội bộ `127.0.0.1:<viewPort>` và ghi URL vào
+   `~/.claude-terrarium/view-url` (quyền `0600`), chuyển tiếp luồng đảo của chính chủ từ hub bằng token chỉ-xem mà không
+   lộ token cho trình duyệt hay WebView. App hình nền `LiveWallpaper` tự đọc file này để hiển thị đảo hub. Trang
+   `http://localhost:4317/` chuyển sang trang dẫn đường trỏ tới `<hub>/i/<islandId>`.
+
+Kiểm tra, tạm ẩn, ngắt nối và gỡ bỏ (dùng `terrarium <lệnh>`, hoặc `node ~/.claude-terrarium/app/server.js <lệnh>` /
+`npx @ai-terrarium/cli@2.6.0 <lệnh>` nếu `terrarium` chưa có trong `PATH`):
+
+```bash
+terrarium status                     # Chế độ, hub, đảo, trạng thái gửi, số agent theo vendor, hook, LaunchAgent (không in token hay bí mật)
+terrarium doctor                     # Kiểm hook, server local, ~/.claude-terrarium/app, LaunchAgent, <hub>/healthz và lệch đồng hồ
+terrarium private on                 # Ẩn toàn bộ agent của đảo khỏi người xem (máy vẫn gửi nhịp tim để giữ online)
+terrarium private off                # Hiện lại agent của đảo
+terrarium disconnect                 # Dừng LaunchAgent, thu hồi token trên hub, xoá bí mật hub (giữ deviceSecret), về chế độ local (alias: leave; thêm --remove-hooks để gỡ hook)
+terrarium uninstall                  # Ngắt nối, gỡ hook và xoá ~/.claude-terrarium/{app,bin,run} (giữ config.json và file layout)
+```
+
+- **Thu hồi máy trên hub:** mở `<hub>/me` → mục **Thiết bị / Devices** → bấm **Thu hồi / Revoke** bên cạnh máy cần gỡ.
+  Trong vài giây (ở lần gửi kế tiếp), hub trả `401`, tiến trình nền ngừng gửi và đóng luồng chỉ-xem, `terrarium status`
+  báo `send: unauthorized`. Chạy thêm `terrarium disconnect` trên máy đó nếu muốn dừng LaunchAgent và dọn cấu hình local.
+- **Dữ liệu rời máy:** chỉ gói v1 đã lọc (`lib/public-view.js`: trạng thái, `toolKind`, `waitReason`, `key`/`parent`/`room`
+  đã băm HMAC và danh sách `vendors` cho bản ghi máy — người xem không thấy). Không tên project, đường dẫn, prompt, mã
+  nguồn, model hay tên máy nào rời khỏi máy. Lưu ý giới hạn của `room`: `room` băm bằng `accountSecret` do hub giữ (để
+  gom cùng repo giữa nhiều máy của một tài khoản), nên ai có được DB và khoá của hub có thể thử đoán URL repo công khai;
+  muốn bí mật tuyệt đối thì dùng chế độ local hoặc bật `terrarium private on`.
+- **Trang của hub:** **danh sách đảo** có ô tìm và công tắc "chỉ đảo online"; bấm một đảo để xem (`/i/<id>`), xây đảo ở
+  `/build`. Đảo của mình quản lý ở `/me`: đổi tên và màu, riêng tư, đặt tên và thu hồi từng máy (tối đa 5), thông báo,
+  xoá tài khoản (có bước xác nhận).
 
 ## 12. Nâng cấp từ hub cũ: bắt đầu bằng DB mới
 
@@ -267,7 +299,7 @@ fresh`, và không chạm vào file đó.
 2. Đặt `HUB_DB` tới một file mới (hoặc chuyển file cũ đi chỗ khác), cập nhật `hub.env` theo mục 2: thêm các biến mới
    nếu cần, và `HUB_ALLOWED_DOMAINS=*` nếu hub là hub công khai.
 3. Khởi động bản mới. Mọi người đăng nhập lại; mỗi tài khoản nhận một đảo mới với tên ngẫu nhiên.
-4. Mọi máy phải **ghép lại** (`node server.js join <hub>` hoặc nút **Tham gia thế giới**): token cũ không còn giá trị và
+4. Mọi máy phải **ghép lại** (`npx @ai-terrarium/cli@2.6.0 connect --hub <hub>` hoặc nút **Tham gia thế giới**): token cũ không còn giá trị và
    máy nói giao thức cũ (`/api/publish`) không được nhận.
 
 Những thứ đã bỏ: bầu trời 8 đảo và chỗ cố định, mức chia sẻ và danh sách project, "Xem như người khác", lệnh `share`,
@@ -292,7 +324,7 @@ node server.js open
 
 Lệnh in và mở một link `http://localhost:4317/open?t=…` dùng một lần, hạn 60 giây; server đổi link đó lấy cookie
 phiên web (hạn 30 ngày, không bao giờ chứa bí mật lần cài). Trang chỉ mở được qua `localhost`: `127.0.0.1:4317` và
-`[::1]:4317` trả 403. Server không trả lời trang của origin khác (không còn `ALLOWED_ORIGIN`, trang không còn đọc
-`?server=`).
+`[::1]:4317` trả 403 (`127.0.0.1:<viewPort>` chỉ dùng cho cổng chỉ-xem của chế độ hub, không đọc hay đặt cookie). Server
+không trả lời trang của origin khác (không còn `ALLOWED_ORIGIN`, trang không còn đọc `?server=`).
 
 Các biến khác của server local: `PORT` (mặc định `4317`), `CLAUDE_DIR` (mặc định `~/.claude/projects`), `TERRARIUM_HUB`.
