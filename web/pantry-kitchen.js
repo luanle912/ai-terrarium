@@ -1,6 +1,7 @@
 // Pantry kitchen pieces registered into I: fridge, cabinets, espresso machine, grinder, sink, microwave, drinks fridge,
 // wall cabinet, neon sign, island, stools and pendant lights.
 import { I, shade } from './pantry-kit.js';
+import { rotKit } from './rot-kit.js';
 I.fridge = {
   name: 'Tủ lạnh 2 cánh',
   group: 'Bếp',
@@ -314,9 +315,10 @@ I.wallcab = {
   wallZ: 52,
   note: 'Tủ gỗ treo cao',
   draw(k, t, o) {
-    const { box, fL, fR, top, R, P, al } = k,
+    const K = o && o.r ? rotKit(k, 2, 1, 3) : k,
+      { box, fL, al } = K,
       wd = '#8a5a3a';
-    if (o.night) al(0.35, () => fL(0, 2, 0.01, 22, 37.5, '#ffd166'));
+    if (o && o.night) al(0.35, () => fL(0, 2, 0.01, 22, 37.5, '#ffd166'));
     box(0, 0, 2, 0.42, 38, 50, wd, '#74501f', '#5c3e1a');
     for (let i = 0; i < 4; i++) {
       const x = i * 0.5;
@@ -336,10 +338,11 @@ I.neon = {
   wallZ: 58,
   note: 'Tấm nền đen bắt vít',
   draw(k, t, o) {
-    const { box, fL, top, R, P, al, wallText } = k,
+    const K = o && o.r ? rotKit(k, 3, 1, 3) : k,
+      { box, fL, R, P, al, wallText } = K,
       neon = '#ff5fa2',
       on = Math.floor(t * 1.3) % 11 !== 0;
-    if (on && o.night) al(0.2, () => fL(-0.2, 3.1, 0.0, 36, 56, neon));
+    if (on && o && o.night) al(0.2, () => fL(-0.2, 3.1, 0.0, 36, 56, neon));
     box(0.05, 0, 2.8, 0.05, 40, 52, '#1f2230', '#171922', '#14161c');
     [
       [0.1, 51],

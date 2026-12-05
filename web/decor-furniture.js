@@ -3,6 +3,8 @@
 import { SCREEN } from './office-decor.js';
 import { F, shade, text3, wallPen } from './decor-kit.js';
 import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
+import { rotKit } from './rot-kit.js';
 // The desk's wood and the chair's fabric by the desk's colour axes (catalog-office.js desk colors; the item's c): each
 // axis's first is today's. A wood: its top, its shade (legs, the near face), the far face and the grain lines; a
 // fabric: the seat and the backrest's slats.
@@ -339,9 +341,11 @@ F.cooler = (K, t) => {
   }
   box(0.6, 0.22, 0.08, 0.08, 7, 17, '#ffffff', '#e6e9ef', '#c9cfdc');
 };
-F.vending = (K, t) => {
-  const { box, faceL, P, rect, ctx, alpha } = K;
+F.vending = (K, t, rot = 0) => {
+  const R = rotKit(K, 1, 1, rot),
+    { box, faceL, faceBack, P, ctx, alpha } = R;
   box(0, 0, 0.9, 0.8, 0, 46, '#d8343a', '#c02a30', '#9e1f24');
+  // Front display (r=0 SW, r=3 SE); culled automatically on r=1,2
   faceL(0.06, 0.62, 0.8, 9, 41, '#14233b');
   const sn = [
     '#ffd166',
@@ -374,8 +378,17 @@ F.vending = (K, t) => {
   faceL(0.73, 0.78, 0.8, 22, 24, '#0b0d12');
   faceL(0.1, 0.58, 0.8, 2.5, 7, '#0b0d12');
   faceL(0.03, 0.87, 0.8, 41.5, 45.5, '#ffd166');
-  const [hx, hy] = P(0.12, 0.8, 45);
-  text3(wallPen(ctx, hx, hy, 'back'), 'SNACK', 2, 0, '#9e1f24');
+  if (rot === 0) {
+    const [hx, hy] = P(0.12, 0.8, 45);
+    text3(wallPen(ctx, hx, hy, 'back'), 'SNACK', 2, 0, '#9e1f24');
+  } else if (rot === 3) {
+    R.text3('SNACK', 0.12, 0.8, 45, '#9e1f24', 'L');
+  }
+  // Closed back panel + cooling vents (visible on r=1 NW and r=2 NE; no-op on r=0,3)
+  faceBack(0.08, 0.82, 0, 4, 42, '#8b2025');
+  for (let z = 26; z <= 36; z += 2.4) faceBack(0.16, 0.74, 0, z, z + 1.2, '#2d3142');
+  faceBack(0.16, 0.36, 0, 18, 22, '#c9cfdc');
+  for (let z = 6; z <= 13; z += 2.2) faceBack(0.16, 0.74, 0, z, z + 1.1, '#2d3142');
 };
 F.table = (K, t) => {
   const { cyl, P, rect, ell, box } = K;
@@ -516,7 +529,10 @@ const KIT = {
   'plant.grass': 'plantGrass',
   'plant.tree': 'plantTree',
 };
-for (const [id, key] of Object.entries(KIT)) ItemPaint.register(id, (K, inst, t) => F[key](K.kit, t));
+for (const [id, key] of Object.entries(KIT))
+  ItemPaint.register(id, (K, inst, t) =>
+    id === 'vending' ? F.vending(K.kit, t, ItemPaint.rotOf(inst, Catalog.get(id))) : F[key](K.kit, t),
+  );
 // The one-cell bookshelf (GĐ5 FW5 R4): the kit's bookshelf, 1.2 tiles along x, an eighth of a cell back along x (2 px
 // left, 1 up: whole px) so it overhangs its cell by at most 2 px at either end; the old two-cell one's art straddled
 // its cells. Flipped, its mirror image round the anchor's column (ItemPaint.mirror) lies on the same cell. Drawn with

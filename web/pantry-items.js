@@ -2,6 +2,7 @@ import './pantry-lounge.js';
 import './pantry-kitchen.js';
 import { I, kit } from './pantry-kit.js';
 import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
 import { Light } from './light.js';
 export function PLANT(k, x, y, t, kind, z = 10) {
   const { R, P, blob } = k;
@@ -140,7 +141,7 @@ function depths(layout) {
 }
 // The catalogue's painters (web/item-paint.js): each piece as the office's pantryItems draws it
 // (web/office-draw-furniture.js): one on a counter inst.z px up, one on the floor over its soft contact shadow.
-const PAINT_O = { night: false, use: 0, c: 0 };
+const PAINT_O = { night: false, use: 0, c: 0, r: 0 };
 for (const name of ORDER)
   ItemPaint.register('pantry.' + name, (K, inst, t, st) => {
     const it = I[name],
@@ -151,6 +152,7 @@ for (const name of ORDER)
     PAINT_O.night = Light.night(st.df);
     PAINT_O.use = inst.use || 0;
     PAINT_O.c = (inst.c && inst.c[0]) || 0;
+    PAINT_O.r = ItemPaint.rotOf(inst, Catalog.get('pantry.' + name));
     it.draw(k, t, PAINT_O);
   });
 // The island bar the inventory offers (island-bar, GĐ5 FW5 B16): the kitchen island's own drawing a quarter

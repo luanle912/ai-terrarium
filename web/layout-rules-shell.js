@@ -273,7 +273,15 @@ const longest = def => (def.size[0] > def.size[1] ? def.size[0] : def.size[1]);
 const FEET = new WeakMap();
 function feet(def, r) {
   let v = FEET.get(def);
-  if (!v) FEET.set(def, (v = [0, 1, 2, 3].map(k => Catalog.footprint(def, k))));
+  if (!v) {
+    v = [
+      Catalog.footprint(def, 0),
+      Catalog.footprint(def, 1),
+      Catalog.footprint(def, 2),
+      Catalog.footprint(def, 3),
+    ];
+    FEET.set(def, v);
+  }
   return v[r & 3];
 }
 const crosses = (a, b) => a.a0 < b.a1 && b.a0 < a.a1 && a.z0 < b.z1 && b.z0 < a.z1;

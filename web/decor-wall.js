@@ -246,6 +246,22 @@ export function windowLeft(K, t, o) {
   rect(px + 2, py - 4, 2, 2, '#3f9a5a');
   rect(px - 3, py - 5, 2, 2, '#3f9a5a');
 }
+// F.walldecor turned onto the left ('w') wall: poster (SHIP), clock and EXIT sign drawn left-to-right via 'left'
+// mount (no canvas mirroring). Anchors sit at each sub-piece's screen-leftmost y so wallPen draws up-right.
+export function walldecorLeft(K, t) {
+  const { P, ctx } = K;
+  let [X, Y] = P(0, DECOR[1], 54);
+  mount(ctx, g => exitDraw(g, t), 27, 11, X, Y, 'left', '#0b2a17');
+  const [gx, gy] = P(0, DECOR[1] - 13 / 16, 44);
+  ctx.globalAlpha = 0.12;
+  ctx.fillStyle = '#50fa7b';
+  ctx.fillRect(gx - 6, gy, 16, 10);
+  ctx.globalAlpha = 1;
+  [X, Y] = P(0, 2.0 + 15 / 16, 46);
+  mount(ctx, clockDraw, 15, 15, X, Y, 'left', '#1a1c24');
+  [X, Y] = P(0, DECOR[0] + 22 / 16, 50);
+  mount(ctx, posterDraw, 22, 28, X, Y, 'left', '#1a1c24');
+}
 // F.door turned onto the back wall: the leaf, the mat in front of it and the EXIT sign over it, x and y swapped.
 export function doorBack(K, t) {
   const { P, poly, ctx } = K;
@@ -272,7 +288,9 @@ ItemPaint.register('door.exit', (K, inst, t) => {
   const d = -OFFICE_PLACES.exitLeaf;
   return inst.flip ? doorBack(along(K.kit, d, 0), t) : F.door(along(K.kit, 0, d), t);
 });
-ItemPaint.register('wall.decor', (K, inst, t) => F.walldecor(K.kit, t));
+ItemPaint.register('wall.decor', (K, inst, t) =>
+  (inst.flip || inst.side === 'w' ? walldecorLeft : F.walldecor)(K.kit, t),
+);
 ItemPaint.register('rug', (K, inst, t) => F.rug(K.kit, t));
 F.rug = (K, t) => {
   const { poly, P } = K;

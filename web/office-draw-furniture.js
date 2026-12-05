@@ -14,7 +14,7 @@ import { ItemPaint } from './item-paint.js';
 const edgeLvOf = memoScene(() => SceneLayout.shellOf(currentScene()).edgeLv);
 // One options object reused for every piece (drawing is synchronous), so the pieces read o.night and o.use without an
 // object per piece per frame.
-const PO = { night: false, use: 0, c: 0 };
+const PO = { night: false, use: 0, c: 0, r: 0 };
 mixin(
   ClaudeOffice,
   class {
@@ -110,7 +110,7 @@ mixin(
       const isNight = Light.night(df),
         lit = this.propLit || PropUse.DARK;
       // the scene's pantry pieces (web/office-draw-items.js), each at its item's place, sorted by today's depth rule
-      for (const { id, name, it, ox, oy, rz, z, light, c, mir } of sceneItems().pantry) {
+      for (const { id, name, it, ox, oy, rz, z, light, c, r, mir } of sceneItems().pantry) {
         if (!it) continue;
         items.push({
           node: id,
@@ -128,6 +128,7 @@ mixin(
               PO.night = isNight;
               PO.use = light >= 0 ? lit[light] : 0;
               PO.c = c;
+              PO.r = r || 0;
               it.draw(k, t, PO);
             } finally {
               if (mir) ctx.restore();

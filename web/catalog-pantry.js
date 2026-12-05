@@ -115,6 +115,7 @@ export const PANTRY_DEFS = [
   def('wallcab', {
     rot: 2,
     face0: null,
+    flip: 'kit',
     max: 4,
     size: [2, 1],
     mask: ['##'],
@@ -127,6 +128,7 @@ export const PANTRY_DEFS = [
   def('neon', {
     rot: 2,
     face0: null,
+    flip: 'kit',
     max: 2,
     size: [3, 1],
     mask: ['###'],

@@ -90,6 +90,6 @@ export const BUILD_DEFS = [
   }),
   // the floor's paint: an aisle's dashed line, a word
   flat({ id: 'floor.aisle', rot: 2, face0: null, max: 8, asset: 'build.aisle' }),
-  flat({ id: 'floor.word', rot: 2, face0: null, max: 4, flip: 'none', asset: 'build.word' }),
+  flat({ id: 'floor.word', rot: 2, face0: null, max: 4, asset: 'build.word' }),
 ];
 Catalog.register(BUILD_DEFS);

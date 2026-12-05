@@ -231,6 +231,7 @@ export const OFFICE_DEFS = [
     mask: ['#####'],
     layer: 'mount',
     block: 'none',
+    flip: 'kit',
     height: 54,
     mount: [24, 54],
     asset: 'office.walldecor',
