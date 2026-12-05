@@ -3,7 +3,7 @@ import { WATER_Z } from './island-land.js';
 import { LOOK, PERSON } from './office-people.js';
 import { XMAS, lookUnder, shirtOf } from './office-people-xmas.js';
 import { shade } from './office-util.js';
-import { rotKit } from './rot-kit.js';
+import { litX, litY, rotKit } from './rot-kit.js';
 
 // 4-direction fishing rod, line, water ripple and bobber.
 // Reads `[dx, dy] = a.fishDir || [1, 0]` and projects hand, rod tip and bobber via `P(x, y, z)` so the line and
@@ -235,10 +235,12 @@ export function drawSleeperRot(K, a, t, r = 0, th = null, o = null) {
   if (r === 0) {
     poly([P(0.08, 1.12, 0.5), P(1.32, 1.12, 0.5), P(1.32, 1.12, 0), P(0.08, 1.12, 0)], edge, null);
   } else {
-    faceL(0.08, 1.32, 1.12, 0, 0.5, edge);
-    faceBack(0.08, 1.32, 0.3, 0, 0.5, edge);
-    faceR(1.32, 0.3, 1.12, 0, 0.5, shade(edge, -16));
-    faceLeft(0.08, 0.3, 1.12, 0, 0.5, shade(edge, -16));
+    // (its edges lit by the plane each lands on, SW the edge, SE a shade under: spec §1)
+    const edgeD = shade(edge, -16);
+    faceL(0.08, 1.32, 1.12, 0, 0.5, litY(rk, edge, edgeD));
+    faceBack(0.08, 1.32, 0.3, 0, 0.5, litY(rk, edge, edgeD));
+    faceR(1.32, 0.3, 1.12, 0, 0.5, litX(rk, edge, edgeD));
+    faceLeft(0.08, 0.3, 1.12, 0, 0.5, litX(rk, edge, edgeD));
   }
 
   const head = () => {

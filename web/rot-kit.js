@@ -182,6 +182,13 @@ export function makeRotKit(K) {
   return out;
 }
 
+// A face's colour by the plane it lands on (spec §1: the light is fixed, SW lit, SE shaded), for a painter that gives
+// a face its own colours (box() shades its own): a face along x (faceL, faceBack: a plane of fixed y) lands on SW at
+// an even r and on SE at an odd one; a face along y (faceR, faceLeft) the other way round. K: the kit the painter
+// draws with (rotKit's, or the plain kit at r = 0); sw, se: the face's colour on each plane. Picks, makes nothing.
+export const litY = (K, sw, se) => (K.r & 1 ? se : sw);
+export const litX = (K, sw, se) => (K.r & 1 ? sw : se);
+
 const WRAPPERS = new WeakMap();
 
 export function rotKit(K, W, H, r) {

@@ -227,6 +227,49 @@ test('a turned piece\'s painter, at every r it turns to and at a legacy f 1: no 
   assert.ok(litBy.size >= 20 && lit >= 200, `${lit} box faces lit as the spec says, on ${litBy.size} pieces`)
 })
 
+// The upright faces a painter colours itself, a pair it gives by plane (its colour for the SW plane, for the SE):
+// at every r each lands in the colour of the plane it lands on (spec §1: the light is fixed; the kit moves a face to
+// its turned plane, its colour is the painter's). A box's own faces (those whose top edge the next fills' top shares)
+// are the test above's. The sink's basin walls, the fridge's trim (up to 2 px tall: its back panel, one colour of its
+// own, is not of the pair), the cabinet's and the island's lip; the desk sleeper's mat edge
+// (office-draw-people-front.js).
+const SIDE_LIT = [['pantry.sink', '#8f9ab0', '#7d889e'], ['pantry.fridge', '#8f9ab0', '#7d889e', 2],
+  ['pantry.cabinet', '#fbf8f1', '#d6cfbf'], ['pantry.island', '#ffffff', '#dcd6c9'],
+  ['island-bar', '#ffffff', '#dcd6c9']]
+// (tall: an upright face's height on the screen, its longest upright edge)
+const tall = f => Math.max(...f.pts.map((p, i) => {
+  const q = f.pts[(i + 1) % f.pts.length]
+  return Math.abs(q[0] - p[0]) < 0.01 ? Math.abs(q[1] - p[1]) : 0
+}))
+function ownFaces(raw, sw, se, hMax = Infinity) {
+  const F = screenFills(raw), key = p => p.map(q => q.map(near).join()).join(';'),
+    shares = (a, t) => a.pts.filter(p => key(t.pts).split(';').includes(key([p]))).length >= 2
+  return F.filter((f, i) => (f.plane === 'SW' || f.plane === 'SE') && (f.c === sw || f.c === se) && tall(f) <= hMax &&
+    !F.slice(i + 1, i + 3).some(t => t.plane === 'top' && shares(f, t)))
+}
+test('a painter\'s own face colours, given by plane (the sink\'s basin, the fridge\'s trim, the cabinet\'s and the ' +
+  'island\'s lip, the sleeper\'s mat edge): each lands lit by the plane it lands on, at every r (spec §1)', () => {
+  const { drawSleeperRot } = loadWeb('office-draw-people-front')
+  const { OfficeDecor } = loadWeb('office-decor')
+  const edge = '#a68b45', a = { id: 4, skin: '#f2c9a0', hair: '#2d221c', shirt: '#46a758', sleeping: true }
+  const cases = [...SIDE_LIT.map(([d, sw, se, h]) => [d, sw, se, r => paintLog({ id: 'p', d, x: 6, y: 6, ...turn(r) },
+    new Map()).raw, h]), ['sleeper', edge, DecorKit.shade(edge, -16), r => {
+    LOG.length = 0
+    drawSleeperRot(OfficeDecor.kit(document.createElement('canvas').getContext('2d'), 400, 200), a, 1.2, r)
+    return LOG.slice()
+  }]]
+  for (const [d, sw, se, draw, h] of cases) {
+    const on = { SW: 0, SE: 0 }
+    for (const r of [0, 1, 2, 3])
+      for (const f of ownFaces(draw(r), sw, se, h)) {
+        on[f.plane]++
+        const its = f.c === sw ? 'SW' : 'SE'
+        assert.equal(f.c, f.plane === 'SW' ? sw : se, `${d} r ${r}: its ${its} colour on ${f.plane}`)
+      }
+    assert.ok(on.SW >= 1 && on.SE >= 1, `${d}: its own faces seen on both planes (${on.SW} SW, ${on.SE} SE)`)
+  }
+})
+
 test('the one mirror left: a turned falls (an odd r, a legacy f 1) is drawn as its mirror image round its art ' +
   'origin\'s column; at an even r as it stands; no other definition, at any turn, is mirrored', () => {
   const def = Catalog.get('scenery.falls'), a = paintLog({ id: 'p', d: 'scenery.falls', x: 6, y: 6 }), X0 = a.o.ox

@@ -1,7 +1,7 @@
 // Pantry kitchen pieces registered into I: fridge, cabinets, espresso machine, grinder, sink, microwave, drinks fridge,
 // wall cabinet, neon sign, island, stools and pendant lights.
 import { I, shade } from './pantry-kit.js';
-import { rotKit } from './rot-kit.js';
+import { litX, litY, rotKit } from './rot-kit.js';
 I.fridge = {
   name: 'Tủ lạnh 2 cánh',
   group: 'Bếp',
@@ -17,8 +17,9 @@ I.fridge = {
     for (let i = 0; i < 6; i++) fL(0.1 + i * 0.1, 0.16 + i * 0.1, 0.72, 0.4, 1.2, '#3a3f52');
     box(0, 0, 0.82, 0.76, 1.6, 44, '#e9edf3', '#d3d9e2', '#b6bfcc');
     for (let z = 4; z < 44; z += 6) al(0.35, () => fL(0, 0.82, 0.76, z, z + 1, '#ffffff'));
-    fL(0, 0.82, 0.76, 28.4, 29, '#8f9ab0');
-    fR(0.82, 0, 0.76, 28.4, 29, '#7d889e');
+    // (the trim, lit by the plane each side lands on: spec §1)
+    fL(0, 0.82, 0.76, 28.4, 29, litY(K, '#8f9ab0', '#7d889e'));
+    fR(0.82, 0, 0.76, 28.4, 29, litX(K, '#8f9ab0', '#7d889e'));
     if (!K.backY) {
       box(0.66, 0.76, 0.05, 0.04, 30.5, 40, '#c9d3e3', '#aab4c6', '#8f9ab0');
       box(0.66, 0.76, 0.05, 0.04, 12, 26, '#c9d3e3', '#aab4c6', '#8f9ab0');
@@ -90,8 +91,9 @@ I.cabinet = {
     fBack(0.04, 1.76, 0.02, 2.4, 12, '#6b4922');
     [0.6, 1.2].forEach(x => fBack(x - 0.01, x + 0.01, 0.02, 2.4, 12, '#4a3217'));
     box(-0.03, 0, 1.86, 0.82, 12.5, 14, '#efe9dc', '#d6cfbf', '#bfb7a6');
-    fL(-0.03, 1.83, 0.82, 13.4, 14, '#fbf8f1');
-    fBack(-0.03, 1.83, 0, 13.4, 14, '#d6cfbf');
+    // (the lip, lit by the plane each side lands on: spec §1)
+    fL(-0.03, 1.83, 0.82, 13.4, 14, litY(K, '#fbf8f1', '#d6cfbf'));
+    fBack(-0.03, 1.83, 0, 13.4, 14, litY(K, '#fbf8f1', '#d6cfbf'));
     [
       [0.3, 0.3],
       [1.2, 0.5],
@@ -217,10 +219,13 @@ I.sink = {
     const basin = () => {
       top(0.05, 0.08, 0.8, 0.46, 0.03, '#aab4c6');
       top(0.1, 0.13, 0.7, 0.36, 0.04, '#6b768c');
-      fL(0.1, 0.8, 0.13, -3, 0.04, '#8f9ab0');
-      fR(0.1, 0.13, 0.49, -3, 0.04, '#7d889e');
-      fBack(0.1, 0.8, 0.49, -3, 0.04, '#8f9ab0');
-      fLeft(0.8, 0.13, 0.49, -3, 0.04, '#7d889e');
+      // (its inner walls, lit by the plane each lands on: spec §1)
+      const wy = litY(K, '#8f9ab0', '#7d889e'),
+        wx = litX(K, '#8f9ab0', '#7d889e');
+      fL(0.1, 0.8, 0.13, -3, 0.04, wy);
+      fR(0.1, 0.13, 0.49, -3, 0.04, wx);
+      fBack(0.1, 0.8, 0.49, -3, 0.04, wy);
+      fLeft(0.8, 0.13, 0.49, -3, 0.04, wx);
       top(0.12, 0.15, 0.66, 0.32, -2.5, '#5d6578');
       const [dx, dy] = P(0.45, 0.31, -2.5);
       R(dx - 1, dy - 1, 2, 2, '#2d3142');
@@ -437,8 +442,9 @@ I.island = {
       fBack(ox + x, ox + x + 0.03, 0.1, 2.2, 12.4, '#41546a');
     }
     box(ox, 0, 3.5, 0.95, 13, 15, '#f6f4ee', '#dcd6c9', '#c4bdae');
-    fL(ox, ox + 3.5, 0.95, 14.4, 15, '#ffffff');
-    fBack(ox, ox + 3.5, 0, 14.4, 15, '#dcd6c9');
+    // (the lip, lit by the plane each side lands on: spec §1)
+    fL(ox, ox + 3.5, 0.95, 14.4, 15, litY(K, '#ffffff', '#dcd6c9'));
+    fBack(ox, ox + 3.5, 0, 14.4, 15, litY(K, '#ffffff', '#dcd6c9'));
     [
       [0.4, 0.2, 1.2, 0.6],
       [1.8, 0.7, 2.9, 0.3],
