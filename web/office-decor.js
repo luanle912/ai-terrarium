@@ -9,7 +9,7 @@ import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Rot } from './rot.js';
 import { DeskSprite } from './desk-sprite.js';
-import { deskRot } from './desk-at.js';
+import { SEAT, deskRot, deskX, deskY } from './desk-at.js';
 export function SCREEN(K, t, mode) {
   const f = (x0, x1, z0, z1, c) => K.faceL(x0, x1, 0.22, z0, z1, c);
   const bg =
@@ -125,12 +125,27 @@ const NO_C = [];
 // d.c: the desk item's colour indices (its wood, its chair's fabric; absent: today's). still: the frame draws its
 // still parts from images (the large island's, web/draw-sprite.js; the frame's desks only, never a thumbnail).
 // 4-dir rotation (r = 0..3): for r=0,3 (!Rot.isBack), draw desk -> chair -> sitter (back) -> backrest; for r=1,2
-// (Rot.isBack), draw backrest -> chairBase -> sitter (drawSeatedFront) -> desk + monitor back housing, zero mirror.
+// (Rot.isBack), draw backrest -> chairBase -> sitter (drawSeatedFront) -> desk + monitor back housing. The furniture is
+// never mirrored (spec §1). The sitter seen from behind types to the right (drawFigure: NE, the desk's r 0 look); at
+// r 3 they look NW, so they alone are drawn mirrored round their own column (sitterCol), as the old flipped desk drew
+// its sitter (a legacy f: 1 desk is r 3). The seated front pose (r 1, 2) types straight ahead with both hands: as
+// it is.
 function chairOrigin(d, push, r) {
   if (r === 1) return [d.gx + (1 - push[1]), d.gy + push[0]];
   if (r === 2) return [d.gx + (1 - push[0]), d.gy + (1 - push[1])];
   if (r === 3) return [d.gx + push[1], d.gy + (1 - push[0])];
   return [d.gx + push[0], d.gy + push[1]];
+}
+// The screen column the sitter at desk d is mirrored round (their seat's, rounded as drawPerson's), or NaN: none.
+// (worked out once per desk, projection and turn, kept on the desk: nothing made a frame)
+function sitterCol(d, PF, r) {
+  if (r !== 3) return NaN;
+  if (d.mxP !== PF || d.mxR !== r) {
+    d.mx = Math.round(PF(deskX(d, SEAT[0], SEAT[1]), deskY(d, SEAT[0], SEAT[1]))[0]);
+    d.mxP = PF;
+    d.mxR = r;
+  }
+  return d.mx;
 }
 function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false) {
   const seated = owner && owner.seated && !owner.sleeping;
@@ -150,7 +165,8 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
       const c = d.c || NO_C,
         o = { screen: scr, noMug: scr === 'term', lit, wood: c[0] || 0 },
         fab = c[1] || 0;
-      if (still) return DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, drawPersonFn);
+      const mx = empty ? NaN : sitterCol(d, PF, r);
+      if (still) return DeskSprite.draw(ctx, PF, d, t, o, empty, push, fab, drawPersonFn, mx);
       // (kit() is one kit per canvas, moved to each origin: each part takes it at its own origin just before it
       // draws, never one made earlier, as a later kit() or the sitter's painter moves it)
       // (the chair kit taken without spreading its point: a desk facing away takes it twice, empty or not, and a
@@ -164,13 +180,13 @@ function deskWorkstation(ctx, PF, d, owner, t, drawPersonFn, lit, still = false)
       if (Rot.isBack(r, 'sw')) {
         F.backrest(CK(), t, fab, r);
         F.chairBase(CK(), t, fab, r);
-        if (!empty) drawPersonFn();
+        if (!empty) DeskSprite.sitter(ctx, drawPersonFn, mx);
         F.desk(DK(), t, o, r);
       } else {
         F.desk(DK(), t, o, r);
         F.chair(CK(), t, fab, r);
         if (!empty) {
-          drawPersonFn();
+          DeskSprite.sitter(ctx, drawPersonFn, mx);
           F.backrest(CK(), t, fab, r);
         }
       }

@@ -124,6 +124,15 @@ function isBack(r, face0 = 'sw') {
   return dir === 'nw' || dir === 'ne';
 }
 
+// Whether turn r sends direction dir to the other side of the screen (sw and nw point left, ne and se right). A
+// person's pose art reaches to the right; one who looks dir at r = 0 is drawn mirrored round their own column at r
+// when this holds (web/build-spots.js placed: their arms then reach the side they look, as the old flip's did).
+const LEFT = Object.freeze({ sw: true, nw: true, ne: false, se: false });
+function crosses(r, dir = 'sw') {
+  const d = facing(r, dir);
+  return !!d && LEFT[d] !== LEFT[dir];
+}
+
 const backX = r => {
   const k = norm(r);
   return k === 2 || k === 3;
@@ -148,6 +157,7 @@ export const Rot = {
   facing,
   frontVec,
   isBack,
+  crosses,
   backX,
   backY,
 };

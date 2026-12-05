@@ -13,6 +13,7 @@ import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
 import { drawRod4, drawSeatedFront, drawSleeperRot } from './office-draw-people-front.js';
 import { deskRot, deskX, deskY } from './desk-at.js';
+import { ItemPaint } from './item-paint.js';
 import './office-draw-stand.js';
 // Reusable zero-alloc adapter letting drawSleeperRot draw through G (preserving G.th.stroke & exact r=0 pixels).
 let _sg = null,
@@ -130,9 +131,12 @@ mixin(
       } else L();
     }
 
-    // 4-direction fishing rod & bobber (web/office-draw-people-front.js).
+    // 4-direction fishing rod & bobber (web/office-draw-people-front.js), projected where it lands: an angler drawn
+    // mirrored round their own column (a.mir, walkActor) has it drawn back through the same mirror, as it stands.
     drawRod(G, a, sx, by, t) {
+      if (a.mir) ItemPaint.mirrorOn(G.ctx, Math.round(OX + (a.x - a.y) * TW));
       drawRod4(G.ctx, a, t, PG, !!(this.env && this.env.reduced));
+      if (a.mir) G.ctx.restore();
     }
 
     drawPerson(G, a) {

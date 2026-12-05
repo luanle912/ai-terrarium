@@ -131,7 +131,8 @@ mixin(
         if (g) return g;
       }
       if (!d) return this.standGoal(a);
-      // (a flipped desk's: its chair's column, mir: whoever sleeps there is drawn mirrored, web/desk-at.js)
+      // (a turned desk's, web/desk-at.js: its sitter is mirrored by the workstation at r 3, web/office-decor.js; its
+      // sleeper is drawn for its turn, drawSleeperRot)
       return (a.status === 'idle' ? fixed().sleep : fixed().seat)[a.desk];
     }
     // A sub-agent: beside its parent's desk; a standing parent: its sub-agent stands in its group.

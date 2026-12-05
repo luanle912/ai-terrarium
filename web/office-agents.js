@@ -561,7 +561,7 @@ mixin(
         a.dirFront = g.spot ? g.spot.front : false;
         if (g.spot) a.actNow = g.spot.act;
         a.fishDir = g.spot && g.spot.fishDir ? g.spot.fishDir : null;
-        // (at a mirror-flipped piece's spot, or a flipped desk: drawn mirrored, GĐ5 Q15)
+        // (at a turned piece's spot that says mir, web/build-spots.js placed: drawn mirrored round their own column)
         a.mir = !!(g.mir || (g.spot && g.spot.mir));
       }
     }

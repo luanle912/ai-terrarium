@@ -207,7 +207,8 @@ test('drawSeatedFront and drawSleeperRot render all poses/rotations with 0 scale
   assert.equal(new Set(sleepLogs).size, 4, 'drawSleeperRot produces 4 distinct orientations')
 })
 
-test('deskWorkstation & DeskSprite: reversed Z-order at r=1,2 (sitter before desk), 0 scale(-1, 1)', () => {
+test('deskWorkstation & DeskSprite: reversed Z-order at r=1,2 (sitter before desk), no scale(-1, 1) but the r=3 ' +
+  'sitter\'s own (tests/rot-people-mirror.test.mjs)', () => {
   S.adopt(LayoutBuild.build(LayoutDefault.make()).legacy)
   const owner = { seated: true, sleeping: false, status: 'working', tool: ['Edit', ''] }
 
@@ -225,10 +226,11 @@ test('deskWorkstation & DeskSprite: reversed Z-order at r=1,2 (sitter before des
       OfficeDecor.deskWorkstation(ctx, S.P, d, owner, 2.5, drawPerson, 1, still).forEach(e => e.f())
 
       assert.ok(personIdx > 0, `still=${still} r=${r}: sitter drawn after chair/desk setup`)
-      assert.equal(
-        LOG.some(e => e.op === 'scale' && e.a[0] === -1),
-        false,
-        `still=${still} r=${r}: 0 ctx.scale(-1, 1)`,
+      // (the furniture never; at r=3 the sitter alone, the scale right before them)
+      assert.deepEqual(
+        LOG.flatMap((e, i) => (e.op === 'scale' && e.a[0] === -1 ? [LOG[i + 2].op] : [])),
+        r === 3 ? ['PERSON'] : [],
+        `still=${still} r=${r}: ctx.scale(-1, 1) only round the r=3 sitter`,
       )
       const afterCount = LOG.length - 1 - personIdx
       if (r === 1 || r === 2) {

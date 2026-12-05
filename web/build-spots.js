@@ -114,8 +114,12 @@ function blocks(items, island, wall, issues, own = false, floors = []) {
 // (propName: def, the piece's number n among its definition's); `host` is the definition's own note, left out.
 // A late spot's pts: its pt on the n-th piece (cycling), today's hand tuning (catalog-item.js); late and pts left out.
 // A turned item's (Rot.of: its r, or a legacy f: 1 read as its turn) tile and pt turn round its anchor and art origin,
-// as its footprint does (Catalog.footprint). None says mir: no turned piece is drawn as its mirror image (spec §1,
-// §2), so who stands or sits there is drawn as they are; a legacy f: 1 piece's are its r turn's, exactly.
+// as its footprint does (Catalog.footprint); a legacy f: 1 piece's are its r turn's, exactly. The piece is never drawn
+// as its mirror image (spec §1), but the person at a spot may be (ruling C3 revised): their pose art reaches to the
+// right, so one whose look the turn sends to the other side of the screen (Rot.crosses: e.g. a fridge's, NE at r 0,
+// SW at r 2, NW at r 3) says mir, and is drawn mirrored round their own column (web/office-draw-walk.js walkActor),
+// as the old flip drew every person at a flipped piece. The bench (2-way) turns as its r 0 art transposed (x <-> y,
+// web/island-art.js: SE-facing at r 1), so its sitter's point is transposed too and they are mirrored, as before.
 function placed(s, it, n, def = null) {
   const [nx, ny] = it.nudge || [0, 0];
   const { host, late, pts, ...o } = s;
@@ -125,7 +129,10 @@ function placed(s, it, n, def = null) {
     ty = s.tile[1],
     px = p[0],
     py = p[1];
-  if (r && def) {
+  const bench = !!def && def.id === 'bench';
+  if (r && bench) {
+    [tx, ty, px, py] = [s.tile[1], s.tile[0], p[1], p[0]];
+  } else if (r && def) {
     const [w, h] = def.size,
       [rtX, rtY] = Rot.pt(w, h, r, s.tile[0] + 0.5, s.tile[1] + 0.5);
     tx = fl(rtX);
@@ -137,11 +144,14 @@ function placed(s, it, n, def = null) {
     tile: [it.x + tx, it.y + ty],
     pt: [near(it.x + nx + px), near(it.y + ny + py)],
   };
-  if (r && def && typeof s.front === 'boolean' && def.id !== 'bench') {
+  if (r && bench) out.mir = true;
+  else if (r && def && typeof s.front === 'boolean') {
+    // (the person's look at r 0: the piece's facing when they are seen as it is, else the way it faces from)
     const base = def.face0 || 'sw',
       baseFront = !Rot.isBack(0, base),
-      actorFace0 = s.front === baseFront ? base : Rot.facing(2, base);
-    out.front = !Rot.isBack(r, actorFace0);
+      look = s.front === baseFront ? base : Rot.facing(2, base);
+    out.front = !Rot.isBack(r, look);
+    if (Rot.crosses(r, look)) out.mir = true;
   }
   if (def && def.id === 'fishing-chair' && (!it.hide || r)) {
     const [dx, dy] = Rot.frontVec(r, 'se');

@@ -283,8 +283,8 @@ mixin(
       // the pavilion's lantern glows over its own sprite (web/island-life.js, when it draws one)
       if (p.lantern && env && IslandLife.drawLanternLight) IslandLife.drawLanternLight(ctx, ISLAND, PG, t, env, p.pav);
     }
-    // (someone idle at a mirror-flipped piece's spot, a.mir, is drawn mirrored round their own column; a sleeper at a
-    // flipped desk, with it, round the desk's: GĐ5 Q15, ItemPaint.mirror)
+    // (someone idle at a turned piece's spot that says mir, a.mir, web/build-spots.js placed, is drawn mirrored round
+    // their own column, so their arms reach the side they look; the piece never is, spec §1)
     walkActor(a) {
       const { G, t, dfB, snB } = this.walkState;
       if (a.kind === 'person') {

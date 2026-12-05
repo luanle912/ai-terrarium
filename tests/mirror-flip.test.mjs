@@ -4,7 +4,8 @@
 // spec §2), each painted by its own painter through the rot-kit with the light fixed (spec §1, §4.2: no
 // scale(-1, 1); the +y face, SW, at -22, the +x face, SE, at -38), their footprint, seats, spots and slots turned
 // by the spec's table (spec §1, written out below as TURN, so the expectations are the spec's, not Rot's). The one
-// mirror left is the falls' at an odd r (ItemPaint.mirrored): it pours over its cell's +x side.
+// mirror of a piece left is the falls' at an odd r (ItemPaint.mirrored): it pours over its cell's +x side. People are
+// not pieces (ruling C3 revised): one whose look a turn sends across the screen is mirrored round their own column.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Session } from 'node:inspector/promises'
@@ -118,6 +119,13 @@ const TURN = {
 const FACE = { sw: [0, 1], se: [1, 0], nw: [-1, 0], ne: [0, -1] }
 // whether a piece whose front is face0 at r 0 faces the viewer (SW or SE) at r
 const toViewer = (r, face0) => TURN.vec(r, FACE[face0]).reduce((a, b) => a + b) > 0
+// whether a person who looks along look0 at r 0 is drawn mirrored at r (ruling C3 revised): the turn sends their look
+// to the other side of the screen (a grid vector's screen x goes as vx - vy), so their arms, drawn reaching right,
+// reach the side they look
+const crossed = (r, look0) => {
+  const side = ([vx, vy]) => Math.sign(vx - vy)
+  return side(TURN.vec(r, FACE[look0])) !== side(FACE[look0])
+}
 // spec §2: a legacy f 1 is read as a turn: rot 2 -> 1; rot 4 -> the turn facing the old mirror's facing (x and y
 // swapped: controller ruling C4): face0 SW -> 3 (SE), NW -> 1 (NE: the armchair, the cafe table), SE -> 1 (SW: the
 // fishing chair, the kennel; Q16: a flipped fishing chair faces +y), NE -> 3 (NW)
@@ -312,7 +320,8 @@ const turned = (doc, id, v) => v === 'f'
 const { OfficeDecor } = loadWeb('office-decor')
 
 test('a turned desk (r 1, 2, 3; a legacy f 1 is r 3): its seat on its turned cell, its sitter beyond it or before ' +
-  'it as it faces (spec 4.3), no mirror, its screen\'s glow on its own turned top, inside its box', () => {
+  'it as it faces (spec 4.3), no mirror of the desk (its sitter alone mirrored round their own column at r 3), its ' +
+  'screen\'s glow on its own turned top, inside its box', () => {
   const D = LayoutDefault.make(), d = item(D, 'desk.0'), def = Catalog.get('desk')
   const seat = B => B.seats.find(s => s.item === 'desk.0')
   const a = seat(build(D)), [sx, sy] = def.seats[0].tile, [px, py] = def.seats[0].pt
@@ -333,15 +342,21 @@ test('a turned desk (r 1, 2, 3; a legacy f 1 is r 3): its seat on its turned cel
     assert.equal(s.mir, undefined, at + ': no mirror said')
     if (v === 'f') assert.deepEqual(s, seat3, at + ': the r 3 seat')
     assert.ok(Catalog.footprint(def, r).cells.some(([x, y, ch]) => ch === 's' && x === cx && y === cy), at)
-    // the frame's own path (web/office-decor.js deskWorkstation): no mirror; the desk's own calls (F.desk at the desk's
-    // origin) last when it faces NW or NE (r 1, 2: its sitter beyond it, facing the viewer), first when it faces SW or
-    // SE (its sitter before it, only the chair's backrest over them)
+    // the frame's own path (web/office-decor.js deskWorkstation): no mirror of the desk; the desk's own calls (F.desk
+    // at the desk's origin) last when it faces NW or NE (r 1, 2: its sitter beyond it, facing the viewer), first when
+    // it faces SW or SE (its sitter before it, only the chair's backrest over them). Its sitter, seen from behind
+    // typing to the right (NE at r 0), looks NW at r 3: they alone are drawn mirrored round their own seat's column.
     LOG.length = 0
     OfficeDecor.deskWorkstation(ctx, S.P, { gx: d.x, gy: d.y, ...turn(v) }, owner, 3,
       () => LOG.push({ op: 'person', a: [] }), 1).forEach(e => e.f())
     const raw = LOG.slice(), log = flat(raw), i = log.findIndex(e => e[0] === 'person')
     assert.ok(i > 0, at)
-    assert.deepEqual(log.filter(mirrors), [], at + ': no mirror')
+    const X = Math.round(S.P(s.pt[0], s.pt[1])[0])
+    if (r === 3)
+      assert.deepEqual(log.slice(i - 4, i + 2), [['save'], ['translate', X, 0], ['scale', -1, 1], ['translate', -X, 0],
+        ['person'], ['restore']], at + ': its sitter mirrored round their own column')
+    const rest = r === 3 ? [...log.slice(0, i - 4), ...log.slice(i + 2)] : log
+    assert.deepEqual(rest.filter(mirrors), [], at + ': no mirror of the desk')
     LOG.length = 0
     OfficeDecor.F.desk(OfficeDecor.kit(ctx, X0, Y0), 3, { screen: 'code', noMug: false, lit: 1, wood: 0 }, r)
     const desk = flat(LOG)
@@ -366,8 +381,9 @@ test('a turned desk (r 1, 2, 3; a legacy f 1 is r 3): its seat on its turned cel
   }
 })
 
-test('a turned sofa (r 1, 2, 3; a legacy f 1 is r 3): its spots on its turned cells, facing as it does, none said ' +
-  'mirrored; the default, unturned, as it was', () => {
+test('a turned sofa (r 1, 2, 3; a legacy f 1 is r 3): its spots on its turned cells, facing as it does, said ' +
+  'mirrored where the turn sends its sitters\' look (SW at r 0) to the screen\'s right (r 2, 3); the default, ' +
+  'unturned, as it was', () => {
   const D = LayoutDefault.make(), a = build(D), s = item(D, 'pantry.sofa'), def = Catalog.get('pantry.sofa')
   const of = B => B.spots.filter(q => q.key.startsWith('pantry.sofa#'))
   assert.ok(of(a).length >= 1)
@@ -391,8 +407,9 @@ test('a turned sofa (r 1, 2, 3; a legacy f 1 is r 3): its spots on its turned ce
       assert.deepEqual(o.pt.map(near), [near(s.x + px), near(s.y + py)], at + ' ' + q.key)
       assert.equal(o.front, toViewer(r, def.face0), at + ' ' + q.key)
       if (v === 3) at3.set(q.key, o)
-      // (none said mirrored, a legacy f 1 spot no more than an r one: it is the r 3 spot, exactly, spec §2)
-      assert.equal(o.mir, undefined, at + ' ' + q.key)
+      // (said mirrored as the turn sends the look across the screen, a legacy f 1 spot as the r 3 one: it is the r 3
+      // spot, exactly, spec §2; mirrored, as the old flip drew it)
+      assert.equal(o.mir, crossed(r, 'sw') || undefined, at + ' ' + q.key)
       if (v === 'f') assert.deepEqual(o, at3.get(q.key), at + ' ' + q.key + ': the r 3 spot')
     }
     assert.ok(n >= 1, at + ': a spot left')
@@ -542,7 +559,9 @@ test('a flipped falls on a lip whose +x side is the sea: no falls.shore, the lak
 })
 
 test('a turned fishing chair faces the water at each r (a legacy f 1 is r 1: it faces +y): a fishing spot there, ' +
-  'its rod along its front, said no mirror; none turned to face the land; its angler drawn unmirrored', () => {
+  'its rod along its front; none turned to face the land; its angler (looking SE at r 0) said mirrored and drawn so ' +
+  'where the turn sends their look to the screen\'s left (r 1, 2, f 1), their rod drawn where it lands all the same',
+() => {
   const d = LayoutDefault.blank('s')
   d.items.push({ id: 'k', d: 'scenery.lake.s', x: 3, y: 9 })
   const wet = build(d).island.lakes[0].cells, isWet = (x, y) => wet.has(x + ',' + y)
@@ -555,6 +574,25 @@ test('a turned fishing chair faces the water at each r (a legacy f 1 is r 1: it 
   loadWeb('office-draw-walk')
   const ctx = document.createElement('canvas').getContext('2d')
   const me = { walkState: { G: { ctx } }, drawPerson: () => LOG.push({ op: 'person', a: [] }) }
+  // the rod alone, through walkActor (its mirror, when said) and drawRod (its own mirror back): where its fills land
+  loadWeb('office-draw-people')
+  const rodMe = {
+    walkState: { G: { ctx } },
+    drawPerson(G, p) { ClaudeOffice.prototype.drawRod.call(this, G, p, 0, 0, 1) },
+  }
+  const rodAt = a => {
+    LOG.length = 0
+    ClaudeOffice.prototype.walkActor.call(rodMe, { kind: 'person', ref: a })
+    let m = [1, 0]
+    const kept = [], out = []
+    for (const e of LOG)
+      if (e.op === 'save') kept.push(m)
+      else if (e.op === 'restore') m = kept.pop()
+      else if (e.op === 'translate') m = [m[0], m[1] + m[0] * e.a[0]]
+      else if (e.op === 'scale') m = [m[0] * e.a[0], m[1]]
+      else if (e.op === 'fillRect') out.push([m[0] * e.a[0] + m[1] + (m[0] < 0 ? -e.a[2] : 0), e.a[1], e.a[2], e.a[3]])
+    return out
+  }
   const spots = new Map()
   for (const v of [0, 1, 2, 3, 'f']) {
     // its front (spec §1: face0 SE, turned r times), a bank cell before the lake's water there, land behind it
@@ -565,7 +603,7 @@ test('a turned fishing chair faces the water at each r (a legacy f 1 is r 1: it 
     const fish = build(chair(cx, cy, v)).spots.filter(q => q.key.startsWith('c#'))
     assert.equal(fish.length, 1, at)
     assert.equal(fish[0].act, 'fish', at)
-    assert.equal(fish[0].mir, undefined, at + ': no mirror said')
+    assert.equal(fish[0].mir, crossed(r, 'se') || undefined, at + ': mirrored as its look crosses the screen')
     assert.deepEqual(fish[0].fishDir, [vx, vy], at + ': its rod into the water')
     const [px, py] = TURN.pt(1, 1, r, 0.6, 0.5)
     assert.deepEqual(fish[0].pt.map(near), [near(cx + px), near(cy + py)], at)
@@ -574,17 +612,24 @@ test('a turned fishing chair faces the water at each r (a legacy f 1 is r 1: it 
     const back = chair(cx, cy, (r + 2) % 4)
     assert.ok(codes(back).includes('chair.water:c'), at + ' turned round')
     assert.equal(build(back).spots.filter(q => q.key.startsWith('c#')).length, 0, at + ' turned round')
-    // walkActor: its angler, idle at the spot, arrived, drawn as they are (no mirror round their column)
+    // walkActor: its angler, idle at the spot, arrived, drawn mirrored round their own column when said, so the hand
+    // holding the rod is on the water's side; the rod itself (projected, drawRod4) lands as it does unmirrored
     const a = { x: fish[0].pt[0], y: fish[0].pt[1], mir: !!fish[0].mir, actNow: 'fish', moving: false, status: 'idle',
       fishDir: fish[0].fishDir }
     LOG.length = 0
     ClaudeOffice.prototype.walkActor.call(me, { kind: 'person', ref: a })
-    assert.deepEqual(flat(LOG), [['person']], at)
+    const X = Math.round(S.OX + (a.x - a.y) * 16)
+    assert.deepEqual(flat(LOG), a.mir
+      ? [['save'], ['translate', X, 0], ['scale', -1, 1], ['translate', -X, 0], ['person'], ['restore']]
+      : [['person']], at)
+    const rod = rodAt(a)
+    assert.ok(rod.length > 10, at + ': a rod')
+    assert.deepEqual(rod, rodAt({ ...a, mir: false }), at + ': the rod where it lands')
   }
   // the legacy f 1 chair is the r 1 chair: the same bank, the same spot
   assert.deepEqual(spots.get('f'), spots.get(1))
-  // walkActor's own mirror, kept for a goal said mir (build-spots.js says it of no spot, a legacy f 1 one included):
-  // someone idle there, arrived, drawn in the mirror round their own column; walking, not mir, working: as before
+  // walkActor's own mirror, for a spot said mir (build-spots.js placed): someone idle there, arrived, drawn in the
+  // mirror round their own column; walking, not mir, working: as they are
   const a = { x: 4.5, y: 7.6, mir: true, actNow: 'phone', moving: false, status: 'idle' }
   LOG.length = 0
   ClaudeOffice.prototype.walkActor.call(me, { kind: 'person', ref: a })
@@ -727,8 +772,8 @@ test('the angler\'s point by a flipped fishing chair is the swapped spot', () =>
   assert.deepEqual(b.spots.find(q => q.key === 'c#0').pt, BuildPlaces.fishPt(b.island.rest.fish))
 })
 
-// Round 2: a painter that throws leaves the canvas as it found it (try/finally, as Painted does): a turned desk's, a
-// turned pantry piece's (no mirror round either now), and inside the one mirror left, the turned falls'
+// Round 2: a painter that throws leaves the canvas as it found it (try/finally, as Painted does): a turned desk's (its
+// sitter's mirror at r 3 included), a turned pantry piece's, and inside the one mirror left, the turned falls'
 test('a throwing painter inside a turned desk, a turned pantry piece or the turned falls\' mirror: the canvas restored',
 () => {
   const balance = () => LOG.filter(e => e.op === 'save').length - LOG.filter(e => e.op === 'restore').length
@@ -740,7 +785,8 @@ test('a throwing painter inside a turned desk, a turned pantry piece or the turn
       throw new Error('boom')
     }, 1).forEach(e => e.f()), /boom/)
     assert.equal(balance(), 0, 'the desk ' + v)
-    assert.deepEqual(flat(LOG).filter(mirrors), [], 'the desk ' + v)
+    // (none round the desk; at r 3 its sitter's own, round their column, restored all the same)
+    assert.deepEqual(flat(LOG).filter(mirrors), v === 3 || v === 'f' ? [['scale', -1, 1]] : [], 'the desk ' + v)
   }
   // the pantry: the frame's own entries of a turned sofa, its piece's draw throwing
   const { ClaudeOffice } = loadWeb('office')
