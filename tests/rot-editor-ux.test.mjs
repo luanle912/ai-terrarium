@@ -431,3 +431,39 @@ test('LayoutOps.turnOf: r 0 nothing, a 2-way kit piece f 1, any other r; addItem
   assert.doesNotMatch(readWeb('edit-state'), /flip === 'kit'/)
   assert.doesNotMatch(readWeb('edit-overlay'), /flip === 'kit'/)
 })
+
+// Final review M5: a lone fishing chair turned off its lake's edge is refused (its ghost there is red, GĐ5 Q16), but R
+// steps on, the same way, to the next turn whose result passes: a chair between two lakes (water at +x and -x) goes
+// r 0 -> 2 -> 0 with R, and 0 -> 2 with Shift+R; one with water on one side alone is refused, nothing changed.
+test('R on a lone fishing chair steps past a refused turn to the next that passes, the same way; refused only when ' +
+  'none does', () => {
+  const { LayoutRules } = loadWeb('layout-rules')
+  const real = doc => {
+    const built = LayoutBuild.build(doc, { own: true })
+    return { built, issues: LayoutRules.check(doc, built) }
+  }
+  const chairAt = (...lakes) => {
+    const d = LayoutDefault.blank('s')
+    lakes.forEach(([x, y], i) => d.items.push({ id: 'k' + i, d: 'scenery.lake.s', x, y }))
+    d.items.push({ id: 'c', d: 'fishing-chair', x: 9, y: 11 })
+    const s = EditState.init({ base: d, baseRev: 0, rebuild: real })
+    assert.equal(s.issues.some(q => q.id === 'c' && q.code === 'chair.water'), false, 'it faces water at r 0')
+    return { ...s, sel: ['c'] }
+  }
+  // (two lakes, a strip of land one cell wide between them: the chair's +x and -x cells water, its +y and -y not)
+  let s = chairAt([3, 9], [10, 9])
+  s = run(s, CW)
+  assert.equal(item(s.draft, 'c').r, 2, 'R: past r 1 (facing land) to r 2')
+  assert.equal(s.status?.code === 'chair.water', false)
+  s = run(s, CW)
+  assert.equal(item(s.draft, 'c').r, undefined, 'R again: past r 3 to r 0')
+  s = run(s, CCW)
+  assert.equal(item(s.draft, 'c').r, 2, 'Shift+R: past r 3 to r 2')
+  // one lake, at +x alone: every other turn faces land, refused, nothing changed
+  const one = chairAt([10, 9])
+  for (const a of [CW, CCW]) {
+    const t = run(one, a)
+    assert.equal(t.draft, one.draft, 'refused')
+    assert.equal(t.status.code, 'chair.water')
+  }
+})

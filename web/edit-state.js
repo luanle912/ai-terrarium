@@ -469,13 +469,22 @@ function rotate(s, step) {
   if (!s.draft.items.some(it => s.sel.includes(it.id) && Catalog.canRotate(it.d)))
     return s.status === NO_ROT ? s : { ...s, status: NO_ROT };
   const next = commit(s, doc => LayoutOps.rotateItems(doc, s.sel, step));
-  // (a lone falls or fishing chair turned off its lake's edge: refused, as its ghost there is red, GĐ5 Q16)
+  // (a lone falls or fishing chair turned off its lake's edge: refused, as its ghost there is red, GĐ5 Q16; R steps
+  // on, the same way, to the next turn whose result passes, so a chair with water on two opposite sides reaches the
+  // other with R alone; refused, the first turn's why, only when none does)
   if (next.draft === s.draft || s.sel.length !== 1) return next;
   const id = s.sel[0],
-    red = next.issues.find(
-      q => q.id === id && RED.has(q.code) && !s.issues.some(p => p.id === id && p.code === q.code),
-    );
-  return red ? { ...s, status: { code: red.code, issue: red } } : next;
+    redOf = n =>
+      n.issues.find(q => q.id === id && RED.has(q.code) && !s.issues.some(p => p.id === id && p.code === q.code)),
+    red = redOf(next);
+  if (!red) return next;
+  const it = s.draft.items.find(q => q.id === id),
+    n = it ? Catalog.rotOf(it.d) : 1;
+  for (let k = 2; k < n; k++) {
+    const on = commit(s, doc => LayoutOps.rotateItems(doc, s.sel, k * step));
+    if (!redOf(on)) return on;
+  }
+  return { ...s, status: { code: red.code, issue: red } };
 }
 
 // The questions reset asks (anything else is no question).
