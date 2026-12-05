@@ -60,8 +60,10 @@ function taker(doc, events) {
 }
 // the pending codes that still turn the ghost red (web/edit-state.js RED)
 const red = q => q.cls === 'reject' || q.code === 'falls.shore' || q.code === 'chair.water'
-// The first place the builder takes d on doc (null: none); fs the flips tried at each cell (GĐ5 Task 12: [1] puts it
-// down flipped, a top piece too).
+// The first place the builder takes d on doc (null: none); fs the ways tried at each cell: a flip f (0, 1), or an
+// item's turn as the builder writes it ({ r } or { f: 1 }: LayoutOps.turnOf, the 4-direction rotation's Task 11: [w]
+// puts it down so, a top piece too).
+const way = f => (typeof f === 'object' ? f : { f })
 function placeOn(doc, def, events, fs = [0, 1]) {
   const { LayoutOps } = loadWeb('layout-ops')
   const { LayoutRules } = loadWeb('layout-rules')
@@ -84,7 +86,7 @@ function placeOn(doc, def, events, fs = [0, 1]) {
     for (const p of built.items)
       if (p.def.surface)
         for (let slot = 0; slot < 8; slot++) {
-          const got = take(D => LayoutOps.addItem(D, { d, on: [p.it.id], slot, f: fs.length === 1 ? fs[0] : 0 }))
+          const got = take(D => LayoutOps.addItem(D, { d, on: [p.it.id], slot, ...way(fs.length === 1 ? fs[0] : 0) }))
           if (got) return got
         }
     return null
@@ -92,8 +94,8 @@ function placeOn(doc, def, events, fs = [0, 1]) {
   for (let y = 0; y < 44; y++)
     for (let x = 0; x < 44; x++)
       for (const f of fs) {
-        if (LayoutRules.fits(built, { d, x, y, f }).some(red)) continue
-        const got = take(D => LayoutOps.addItem(D, { d, x, y, f }))
+        if (LayoutRules.fits(built, { d, x, y, ...way(f) }).some(red)) continue
+        const got = take(D => LayoutOps.addItem(D, { d, x, y, ...way(f) }))
         if (got) return got
       }
   return null
@@ -520,25 +522,32 @@ if (!isMainThread && workerData?.tallSize) {
   parentPort.postMessage(out)
 }
 
-// GĐ5 Task 12 (Q15, Q16): each mirror-flipped definition the inventory offers, put down flipped (f 1) where the builder
-// takes it ([{ d, doc, base? } | { d, skip }], as placements): a falls on the lip of a small lake by the east shore
-// (pouring over its +x side), a fishing chair facing the size's lake on its +y side, every other where placeOn takes it
-export function flippedPlacements(at, doc = base()) {
+// GĐ5 Task 12 (Q15, Q16), upgraded by the 4-direction rotation (Task 11, spec §1-§3): each definition the inventory
+// offers that turns (Catalog.rotOf > r; on cells: a hung piece turns by its wall), put down at its turn r, written as
+// the builder writes it (LayoutOps.turnOf(def, r): { r }, or f 1 for a 2-way kit piece), where the builder takes it
+// ([{ d, r, doc, base? } | { d, r, skip }], as placements): a falls (r 1: pouring over its +x side) on the lip of a
+// small lake by the east shore, a fishing chair on a bank of the size's lake its front faces (spec §1: SE turned r
+// times), every other where placeOn takes it
+export function turnedPlacements(at, r, doc = base()) {
   const { EditInventory } = loadWeb('edit-inventory')
+  const { Catalog } = loadWeb('catalog')
+  const { LayoutOps } = loadWeb('layout-ops')
   const events = eventsAt(at)
   const out = []
   for (const g of EditInventory.groups({ doc, events }))
     for (const c of g.items) {
-      if (c.def.flip !== 'mirror') continue
-      if (c.off) { out.push({ d: c.def.id, skip: c.why.code }); continue }
-      const got = c.def.id === 'scenery.falls' ? eastFallsOn(doc, events)
-        : c.def.id === 'fishing-chair' ? southChairOn(doc, events) : placeOn(doc, c.def, events, [1])
-      out.push(got ? { d: c.def.id, ...(got.doc ? got : { doc: got }) } : { d: c.def.id, skip: 'nowhere' })
+      if (!(Catalog.rotOf(c.def) > r) || c.def.layer === 'mount') continue
+      if (c.off) { out.push({ d: c.def.id, r, skip: c.why.code }); continue }
+      const turn = LayoutOps.turnOf(c.def, r)
+      const got = c.def.id === 'scenery.falls' ? eastFallsOn(doc, events, turn)
+        : c.def.id === 'fishing-chair' ? chairOn(doc, events, r, turn) : placeOn(doc, c.def, events, [turn])
+      out.push(got ? { d: c.def.id, r, ...(got.doc ? got : { doc: got }) } : { d: c.def.id, r, skip: 'nowhere' })
     }
   return out
 }
-// a small lake at the east end of a row of the land, then a flipped falls on one of its cells whose +x side is the sea
-function eastFallsOn(doc, events) {
+// a small lake at the east end of a row of the land, then a falls turned so (turn: it pours over its +x side) on one of
+// its cells whose +x side is the sea
+function eastFallsOn(doc, events, turn) {
   const { LayoutOps } = loadWeb('layout-ops')
   const { LayoutRules } = loadWeb('layout-rules')
   const { SceneryStamp } = loadWeb('scenery-stamp')
@@ -556,28 +565,30 @@ function eastFallsOn(doc, events) {
       for (const [dx, dy] of S.cells) {
         const fx = x + dx, fy = y + dy
         if (land.has(fx + 1 + ',' + fy)) continue
-        if (LayoutRules.fits(t.built, { d: 'scenery.falls', x: fx, y: fy, f: 1 }).some(red)) continue
-        const got = t.take(D => LayoutOps.addItem(D, { d: 'scenery.falls', x: fx, y: fy, f: 1 }))
+        if (LayoutRules.fits(t.built, { d: 'scenery.falls', x: fx, y: fy, ...turn }).some(red)) continue
+        const got = t.take(D => LayoutOps.addItem(D, { d: 'scenery.falls', x: fx, y: fy, ...turn }))
         if (got) return { doc: got, base: lake }
       }
     }
   }
   return null
 }
-// the size's lake (as onLake), then a flipped fishing chair on the bank just behind one of its cells (facing it, +y)
-function southChairOn(doc, events) {
+// the size's lake put down, then a fishing chair turned r (turn) on a bank cell whose front (spec §1's table: +x at
+// r 0, then +y, -x, -y) is the lake's water
+const FRONT = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+function chairOn(doc, events, r, turn) {
   const { LayoutOps } = loadWeb('layout-ops')
   const { LayoutRules } = loadWeb('layout-rules')
   const { LayoutShrink } = loadWeb('layout-shrink')
   const at = (SEA[doc.size] || { lake: LayoutShrink.AT[doc.size]['scenery.lake.l'] }).lake
   const lake = taker(doc, events).take(D => LayoutOps.addItem(D, { d: 'scenery.lake.l', x: at[0], y: at[1] }))
   if (!lake) return null
-  const { built, take } = taker(lake, events), wet = built.island.lakes[0].cells
+  const { built, take } = taker(lake, events), wet = built.island.lakes[0].cells, [vx, vy] = FRONT[r]
   for (const k of wet) {
-    const [cx, cy] = k.split(',').map(Number), x = cx, y = cy - 1
+    const [cx, cy] = k.split(',').map(Number), x = cx - vx, y = cy - vy
     if (wet.has(x + ',' + y)) continue
-    if (LayoutRules.fits(built, { d: 'fishing-chair', x, y, f: 1 }).some(red)) continue
-    const got = take(D => LayoutOps.addItem(D, { d: 'fishing-chair', x, y, f: 1 }))
+    if (LayoutRules.fits(built, { d: 'fishing-chair', x, y, ...turn }).some(red)) continue
+    const got = take(D => LayoutOps.addItem(D, { d: 'fishing-chair', x, y, ...turn }))
     if (got) return { doc: got, base: lake }
   }
   return null

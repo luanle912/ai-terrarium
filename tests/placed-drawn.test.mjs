@@ -8,7 +8,7 @@ import './page-env.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
-import { MOMENTS, TALL, base, drawnAt, flippedPlacements, ghostsOn, placements, tallestOn, thumbsOn }
+import { MOMENTS, TALL, base, drawnAt, ghostsOn, placements, tallestOn, thumbsOn, turnedPlacements }
   from './placed-drawn.mjs'
 
 // (a card's painting calls counted only where they land inside it: a piece drawn off its card is an empty card; the
@@ -57,27 +57,50 @@ const sweep = size => async () => {
   }
 }
 test('every definition the inventory offers, placed, draws on 20/7 and on 20/12', sweep('m'))
-// GĐ5 Task 12 (Q15, Q16): every mirror-flipped definition, put down flipped (f 1: a falls pouring over its +x side, a
-// fishing chair facing +y), draws inside the frame on each size, in summer and in winter
-const flippedSweep = size => async () => {
+// GĐ5 Task 12 (Q15, Q16), upgraded by the 4-direction rotation (Task 11, spec §1-§3): every definition that turns,
+// put down at each of its turns (r 1, 2, 3 as far as it turns, written as the builder writes it: LayoutOps.turnOf;
+// a falls pouring over its +x side, a fishing chair facing the lake), draws inside the frame on each size, in summer
+// and in winter
+const TURNS = [1, 2, 3]
+// (at least so many put down at each turn: the 2-way and 4-way pieces at r 1, the 4-way at r 2 and 3)
+const LEAST = { 1: 34, 2: 25, 3: 25 }
+const turnedSweep = size => async () => {
   const doc = base(size)
   const { LayoutFrame } = loadWeb('layout-frame'), M = LayoutFrame.MARGIN
+  const { Catalog } = loadWeb('catalog')
+  const { LayoutOps } = loadWeb('layout-ops')
   const room = Math.min(M.left, M.top, M.right, M.bottom)
   const runs = await Promise.all(MOMENTS.map(async at => {
-    const ps = flippedPlacements(at, doc), placed = ps.filter(p => p.doc)
+    const ps = TURNS.flatMap(r => turnedPlacements(at, r, doc)), placed = ps.filter(p => p.doc)
     return { at, ps, placed, ...(await drawnAt(at, placed.map(p => p.doc), placed.map(p => p.base || null))) }
   }))
   for (const { at, ps, placed, added, over } of runs) {
-    assert.deepEqual(ps.filter(p => p.skip).map(p => p.d + ': ' + p.skip), [], `${size} ${at}: each put down flipped`)
-    assert.ok(placed.length >= 30, `${size} ${at}: ${placed.length}`)
-    for (const p of placed) assert.ok(p.doc.items.some(it => it.d === p.d && it.f === 1), `${size} ${p.d}: flipped`)
-    assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(p => p.d), [], `${size} ${at}: flipped, not drawn`)
-    assert.deepEqual(placed.map((p, i) => [p.d, over[i]]).filter(([, o]) => !(o <= room)), [],
-      `${size} ${at}: flipped, drawn past the frame`)
+    const name = p => `${p.d} r ${p.r}`
+    assert.deepEqual(ps.filter(p => p.skip).map(p => name(p) + ': ' + p.skip), [],
+      `${size} ${at}: each put down turned`)
+    for (const r of TURNS) {
+      const n = placed.filter(p => p.r === r).length
+      assert.ok(n >= LEAST[r], `${size} ${at} r ${r}: ${n}`)
+    }
+    for (const d of ['desk', 'pantry.sofa', 'fishing-chair', 'block.kennel', 'partition'])
+      for (const r of TURNS) assert.ok(placed.some(p => p.d === d && p.r === r), `${size} ${at}: ${d} r ${r}`)
+    for (const d of ['scenery.falls', 'bench', 'stairs', 'table.dining', 'rug'])
+      assert.ok(placed.some(p => p.d === d && p.r === 1), `${size} ${at}: ${d} r 1`)
+    // each stands turned as the builder writes it: r itself, or f 1 for a 2-way kit piece (the stairs, the aisle, the
+    // floor's word: their painters read f)
+    for (const p of placed) {
+      const def = Catalog.get(p.d), w = LayoutOps.turnOf(def, p.r)
+      assert.deepEqual(w, def.flip === 'kit' && def.rot === 2 ? { f: 1 } : { r: p.r }, `${size} ${name(p)}`)
+      assert.ok(p.doc.items.some(it => it.d === p.d && (w.f ? it.f === 1 && it.r === undefined : it.r === p.r)),
+        `${size} ${name(p)}: turned`)
+    }
+    assert.deepEqual(placed.filter((p, i) => !(added[i] > 0)).map(name), [], `${size} ${at}: turned, not drawn`)
+    assert.deepEqual(placed.map((p, i) => [name(p), over[i]]).filter(([, o]) => !(o <= room)), [],
+      `${size} ${at}: turned, drawn past the frame`)
   }
 }
-for (const size of ['s', 'm', 'l']) test(`every mirror-flipped definition, flipped, draws inside the frame (${size})`,
-  flippedSweep(size))
+for (const size of ['s', 'm', 'l'])
+  test(`every turnable definition, at each of its turns, draws inside the frame (${size})`, turnedSweep(size))
 test('on the small island too, inside its frame', sweep('s'))
 test('on the large island too, inside its frame', sweep('l'))
 
