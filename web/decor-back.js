@@ -1,7 +1,7 @@
 // 4-direction office furniture painters with fixed upper-left 3D lighting and clean back panels (imported by
 // web/decor-furniture.js so every web/*.js module stays well under 700 lines).
 import { shade } from './decor-kit.js';
-import { rotKit } from './rot-kit.js';
+import { litY, rotKit } from './rot-kit.js';
 
 export const BOOKS = [
   [
@@ -99,7 +99,8 @@ export function drawCoffee(K, t, r = 0) {
     faceL(x, x + 0.93, 0.8, 1.5, 11, '#8a6a4e');
     faceL(x + 0.76, x + 0.82, 0.8, 5, 8.5, '#e6d7bf');
   });
-  faceBack(0.06, 1.94, 0, 1.5, 11, '#563e2b');
+  // (its back, the counter's own side: lit by the plane it lands on, spec §1)
+  faceBack(0.06, 1.94, 0, 1.5, 11, litY(R, '#6b4e36', '#563e2b'));
   faceBack(0.99, 1.01, 0, 1.5, 11, '#3e2b1d');
   box(-0.03, -0.03, 2.06, 0.86, 12, 13.5, '#f2efe8', '#d6d1c6', '#bdb7aa');
   const espresso = () => {

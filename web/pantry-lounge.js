@@ -2,7 +2,7 @@
 // foosball and plants.
 import { PLANT } from './pantry-items.js';
 import { I, shade } from './pantry-kit.js';
-import { rotKit } from './rot-kit.js';
+import { litX, litY, rotKit } from './rot-kit.js';
 // The sofa's velvet by its colour axis (catalog-pantry.js pantry.sofa colors; o.c, the item's index): the velvet, its
 // shade and its deep shade; the first is today's teal.
 const VELVET = [
@@ -29,7 +29,8 @@ I.sofa = {
     box(0, 0, 2.8, 0.9, 2, 7, f, fD, fDD);
     const backrest = () => {
       box(0.08, 0, 2.64, 0.28, 7, 18, shade(f, 6), fD, fDD);
-      fBack(0.14, 2.66, 0, 8, 17, fDD);
+      // (its back, the backrest's own side: lit by the plane it lands on, spec §1)
+      fBack(0.14, 2.66, 0, 8, 17, litY(K, fD, fDD));
       [0.98, 1.82].forEach(x => fBack(x - 0.015, x + 0.015, 0, 8, 17, shade(fDD, -14)));
       if (!K.backY)
         for (const i of cols) {
@@ -156,7 +157,8 @@ I.armchair = {
     }
     const back = () => {
       box(0.62, 0.02, 0.23, 0.86, 7, 18, shade(f, 6), fD, fDD);
-      fR(0.85, 0.08, 0.82, 8, 17, fDD);
+      // (its back, the backrest's own side: lit by the plane it lands on, spec §1)
+      fR(0.85, 0.08, 0.82, 8, 17, litX(K, fD, fDD));
       fLeft(0.62, 0.08, 0.82, 10, 17, shade(f, 12));
     };
     const cushion = () => {
@@ -282,7 +284,8 @@ I.booth = {
         R(bx, by, 1, 1, '#7a5228');
       }
     [1.23, 2.46].forEach(y => fR(0.56, y - 0.02, y + 0.02, 0.5, 6.8, '#5c3e1a'));
-    fL(0.14, 0.58, 3.7, 0, 5, '#74501f');
+    // (the seat's end, its own side: lit by the plane it lands on, spec §1)
+    fL(0.14, 0.58, 3.7, 0, 5, litY(K, '#74501f', '#5c3e1a'));
   },
 };
 I.cafetable = {

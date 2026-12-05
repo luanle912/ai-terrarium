@@ -174,7 +174,8 @@ I.grinder = {
     const grind = () => {
       box(0.02, 0.08, 0.28, 0.28, 0, 7, '#5c3a22', '#4a2e1b', '#3a2214');
       fL(0.06, 0.26, 0.36, 2, 4, '#2d1c10');
-      fBack(0.06, 0.26, 0.08, 1.5, 5.5, '#3a2214');
+      // (its back, the body's own side: lit by the plane it lands on, spec §1)
+      fBack(0.06, 0.26, 0.08, 1.5, 5.5, litY(K, '#4a2e1b', '#3a2214'));
       if (!K.backY) {
         const [bx, by] = P(0.2, 0.36, 5);
         R(bx, by, 1, 1, u > 0.5 ? '#e5484d' : '#5a1a1d');

@@ -232,24 +232,29 @@ test('a turned piece\'s painter, at every r it turns to and at a legacy f 1: no 
 // at every r each lands in the colour of the plane it lands on (spec §1: the light is fixed; the kit moves a face to
 // its turned plane, its colour is the painter's). A box's own faces (those whose top edge the next fills' top shares)
 // are the test above's. The sink's basin walls, the fridge's trim (up to 2 px tall: its back panel, one colour of its
-// own, is not of the pair), the cabinet's and the island's lip; the desk sleeper's mat edge
-// (office-draw-people-front.js).
-const SIDE_LIT = [['pantry.sink', '#8f9ab0', '#7d889e'], ['pantry.fridge', '#8f9ab0', '#7d889e', 2],
+// own, is not of the pair), the cabinet's and the island's lip; a face that is its body's own side drawn again in
+// that body's box shade: the armchair's and the sofa's back, the booth's seat end (4 to 6 px tall: its rail strip
+// and its dividers, darker lines of their own, are not), the grinder's back, the coffee bar's back; the desk
+// sleeper's mat edge (office-draw-people-front.js). [h0, h1]: the faces' heights on the screen kept.
+const SIDE_LIT = [['pantry.sink', '#8f9ab0', '#7d889e'], ['pantry.fridge', '#8f9ab0', '#7d889e', [0, 2]],
   ['pantry.cabinet', '#fbf8f1', '#d6cfbf'], ['pantry.island', '#ffffff', '#dcd6c9'],
-  ['island-bar', '#ffffff', '#dcd6c9']]
+  ['island-bar', '#ffffff', '#dcd6c9'], ['pantry.armchair', '#b45f43', '#94503a'],
+  ['pantry.sofa', '#24706c', '#1c5956'], ['pantry.booth', '#74501f', '#5c3e1a', [4, 6]],
+  ['pantry.grinder', '#4a2e1b', '#3a2214'], ['coffee-bar', '#6b4e36', '#563e2b']]
 // (tall: an upright face's height on the screen, its longest upright edge)
 const tall = f => Math.max(...f.pts.map((p, i) => {
   const q = f.pts[(i + 1) % f.pts.length]
   return Math.abs(q[0] - p[0]) < 0.01 ? Math.abs(q[1] - p[1]) : 0
 }))
-function ownFaces(raw, sw, se, hMax = Infinity) {
+function ownFaces(raw, sw, se, [h0, h1] = [0, Infinity]) {
   const F = screenFills(raw), key = p => p.map(q => q.map(near).join()).join(';'),
     shares = (a, t) => a.pts.filter(p => key(t.pts).split(';').includes(key([p]))).length >= 2
-  return F.filter((f, i) => (f.plane === 'SW' || f.plane === 'SE') && (f.c === sw || f.c === se) && tall(f) <= hMax &&
+  return F.filter((f, i) => (f.plane === 'SW' || f.plane === 'SE') && (f.c === sw || f.c === se) &&
+    tall(f) >= h0 && tall(f) <= h1 &&
     !F.slice(i + 1, i + 3).some(t => t.plane === 'top' && shares(f, t)))
 }
-test('a painter\'s own face colours, given by plane (the sink\'s basin, the fridge\'s trim, the cabinet\'s and the ' +
-  'island\'s lip, the sleeper\'s mat edge): each lands lit by the plane it lands on, at every r (spec §1)', () => {
+test('a painter\'s own face colours, given by plane (a lit pair, or a body\'s own side drawn again in its box ' +
+  'shade): each lands lit by the plane it lands on, at every r (spec §1)', () => {
   const { drawSleeperRot } = loadWeb('office-draw-people-front')
   const { OfficeDecor } = loadWeb('office-decor')
   const edge = '#a68b45', a = { id: 4, skin: '#f2c9a0', hair: '#2d221c', shirt: '#46a758', sleeping: true }
