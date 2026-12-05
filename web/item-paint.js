@@ -45,6 +45,7 @@
 //     usage-board   w unflipped, n flipped
 //   `at` means only that edge key; a placement's anchor cell is called `cell` in the tests.
 //   st    the scene, shaped like the office's env (office.js envNow): df, season, fx, reduced, snow (the cover), look
+import { Rot } from './rot.js';
 const PAINTERS = new Map(); // id -> fn
 
 function register(id, fn) {
@@ -87,7 +88,14 @@ function drawSorted(fill) {
   items.sort((p, q) => p.z - q.z).forEach(it => it.f());
 }
 
-const mirrored = (def, f) => !!f && !!def && def.flip === 'mirror';
+// Items whose painters handle rotation natively (rotKit / 4-dir geometry) and must never use canvas scale(-1, 1).
+const NATIVE_ROT = new Set(['fishing-chair', 'block.kennel', 'sign.zone', 'vending', 'floor.word']);
+const mirrored = (def, f) => !!f && !!def && !NATIVE_ROT.has(def.id) && def.flip === 'mirror';
+const rotOf = (inst, def) => {
+  if (!inst) return 0;
+  if (Number.isInteger(inst.r)) return Rot.clamp(inst.r, def);
+  return inst.flip ? Rot.of({ f: 1 }, def) : 0;
+};
 function mirrorOn(ctx, X0) {
   ctx.save();
   ctx.translate(X0, 0);
@@ -103,4 +111,4 @@ function mirror(ctx, inst, paint) {
   }
 }
 
-export const ItemPaint = { register, get, missing, onTile, shape, drawSorted, mirrored, mirror, mirrorOn };
+export const ItemPaint = { register, get, missing, onTile, shape, drawSorted, mirrored, rotOf, mirror, mirrorOn };

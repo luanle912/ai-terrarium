@@ -144,7 +144,8 @@ mixin(
         if (h) (houses[d.id] = h), inn++, (own = own && d.house === d.id);
         // at or on the way into a kennel that is gone or moved: out, to start again
         const o = was.get(d);
-        if ((d.act === 'inside' || d.act === 'home') && (!h || !o || o.x !== h.x || o.y !== h.y)) {
+        const moved = !h || !o || o.x !== h.x || o.y !== h.y || (o.r || 0) !== (h.r || 0);
+        if ((d.act === 'inside' || d.act === 'home') && moved) {
           const c = h ? h.front : nearest(DOG_PLACES.roamList, d.x, d.y) || [d.x - 0.5, d.y - 0.5];
           still(d, w);
           [d.x, d.y] = h ? [c[0], c[1]] : [c[0] + 0.5, c[1] + 0.5];
