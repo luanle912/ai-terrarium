@@ -665,6 +665,7 @@ export default {
 "world.view.list":"岛屿列表",
 "world.header.account":"账户",
 "world.list.count":"{n} 座岛 · {online} 在线",
+"world.list.countOne":"{n} 座岛 · {online} 在线",
 "world.list.search":"按名称搜索岛屿",
 "world.list.onlineOnly":"仅显示在线",
 "world.list.busy":"{n} 忙碌",

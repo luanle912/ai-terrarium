@@ -665,6 +665,7 @@ export default {
 "world.view.list":"Island list",
 "world.header.account":"Account",
 "world.list.count":"{n} islands · {online} online",
+"world.list.countOne":"{n} island · {online} online",
 "world.list.search":"Search islands by name",
 "world.list.onlineOnly":"Online only",
 "world.list.busy":"{n} busy",

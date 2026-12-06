@@ -665,6 +665,7 @@ export default {
 "world.view.list":"島の一覧",
 "world.header.account":"アカウント",
 "world.list.count":"島 {n} · オンライン {online}",
+"world.list.countOne":"島 {n} · オンライン {online}",
 "world.list.search":"名前で島を検索",
 "world.list.onlineOnly":"オンラインのみ",
 "world.list.busy":"{n} 作業中",

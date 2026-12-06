@@ -665,6 +665,7 @@ export default {
 "world.view.list":"Lista de islas",
 "world.header.account":"Cuenta",
 "world.list.count":"{n} islas · {online} en línea",
+"world.list.countOne":"{n} isla · {online} en línea",
 "world.list.search":"Buscar islas por nombre",
 "world.list.onlineOnly":"Solo en línea",
 "world.list.busy":"{n} ocupados",

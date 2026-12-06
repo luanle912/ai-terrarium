@@ -665,6 +665,7 @@ export default {
 "world.view.list":"섬 목록",
 "world.header.account":"계정",
 "world.list.count":"섬 {n}개 · 온라인 {online}",
+"world.list.countOne":"섬 {n}개 · 온라인 {online}",
 "world.list.search":"이름으로 섬 검색",
 "world.list.onlineOnly":"온라인만",
 "world.list.busy":"{n} 작업 중",

@@ -664,6 +664,7 @@ export default {
 "world.view.list":"รายชื่อเกาะ",
 "world.header.account":"บัญชี",
 "world.list.count":"{n} เกาะ · ออนไลน์ {online}",
+"world.list.countOne":"{n} เกาะ · ออนไลน์ {online}",
 "world.list.search":"ค้นหาเกาะตามชื่อ",
 "world.list.onlineOnly":"เฉพาะที่ออนไลน์",
 "world.list.busy":"ทำงาน {n}",
