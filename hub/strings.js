@@ -25,6 +25,7 @@ const en = {
   'page.justNow': 'just now',
   'page.cancel': 'Cancel',
   'page.language': 'Language',
+  'page.loading': 'Loading AI Terrarium…',
   'welcome.title': 'Welcome',
   'welcome.heading': 'One sky, many islands',
   'welcome.text': 'Every machine running AI coding agents is a small island with a pixel office. Sign in to watch ' +
@@ -378,6 +379,7 @@ const vi = {
   'page.justNow': 'vừa xong',
   'page.cancel': 'Huỷ',
   'page.language': 'Ngôn ngữ',
+  'page.loading': 'Đang tải AI Terrarium…',
   'welcome.title': 'Chào mừng',
   'welcome.heading': 'Một bầu trời, nhiều hòn đảo',
   'welcome.text': 'Mỗi máy chạy agent AI lập trình là một hòn đảo nhỏ có văn phòng pixel. Đăng nhập để thấy đảo của mọi ' +
@@ -730,6 +732,7 @@ const ja = {
   'page.justNow': 'たった今',
   'page.cancel': 'キャンセル',
   'page.language': '言語',
+  'page.loading': 'AI Terrarium を読み込んでいます…',
   'welcome.title': 'ようこそ',
   'welcome.heading': 'ひとつの空に、たくさんの島',
   'welcome.text': 'AI コーディングエージェントを動かすマシンはそれぞれ、ピクセルのオフィスがある小さな島です。サインインすると、' +
@@ -1083,6 +1086,7 @@ const ko = {
   'page.justNow': '방금 전',
   'page.cancel': '취소',
   'page.language': '언어',
+  'page.loading': 'AI Terrarium 불러오는 중…',
   'welcome.title': '환영합니다',
   'welcome.heading': '하나의 하늘, 여러 개의 섬',
   'welcome.text': 'AI 코딩 에이전트를 실행하는 컴퓨터마다 픽셀 사무실이 있는 작은 섬이 됩니다. 로그인하면 모두의 섬이 ' +
@@ -1435,6 +1439,7 @@ const zh = {
   'page.justNow': '刚刚',
   'page.cancel': '取消',
   'page.language': '语言',
+  'page.loading': '正在加载 AI Terrarium…',
   'welcome.title': '欢迎',
   'welcome.heading': '同一片天空，许多座岛屿',
   'welcome.text': '每台运行 AI 编程智能体的电脑都是一座有像素办公室的小岛。登录后可以看到大家的岛屿正在工作。' +
@@ -1787,6 +1792,7 @@ const es = {
   'page.justNow': 'hace un momento',
   'page.cancel': 'Cancelar',
   'page.language': 'Idioma',
+  'page.loading': 'Cargando AI Terrarium…',
   'welcome.title': 'Bienvenida',
   'welcome.heading': 'Un cielo, muchas islas',
   'welcome.text': 'Cada equipo que ejecuta agentes de programación con IA es una pequeña isla con una oficina de píxeles. Inicia sesión ' +
@@ -2141,6 +2147,7 @@ const th = {
   'page.justNow': 'เมื่อสักครู่',
   'page.cancel': 'ยกเลิก',
   'page.language': 'ภาษา',
+  'page.loading': 'กำลังโหลด AI Terrarium…',
   'welcome.title': 'ยินดีต้อนรับ',
   'welcome.heading': 'ท้องฟ้าเดียว หลายเกาะ',
   'welcome.text': 'ทุกเครื่องที่รันเอเจนต์ AI เขียนโค้ดคือเกาะเล็ก ๆ ที่มีออฟฟิศพิกเซล ลงชื่อเข้าใช้เพื่อดูเกาะของทุกคน' +

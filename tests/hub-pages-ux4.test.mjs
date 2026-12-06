@@ -316,3 +316,44 @@ test('Q-13: the colour hint says the list dot shows the colour only while the is
     zh: '在线时', es: 'mientras tu isla está en línea', th: 'ขณะที่เกาะออนไลน์' };
   for (const lang of LANGS) assert.ok(t(lang, 'me.colorHint').includes(said[lang]), lang);
 });
+
+// H-14 (review I-1): the hub brands its own copy of claude-office.html on the server, so the tab and the boot line
+// say "AI Terrarium" from the first byte; the file itself (the local page) is not touched.
+const OFFICE_96C4D1D = '<title>Claude Office</title>\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+  '<link rel="stylesheet" href="/web/styles.css">\n<div id="root"><p class="boot">Loading the office… If it does not ' +
+  'appear, restart the server (<code>node server.js</code>) — it predates this version of the page.</p></div>\n' +
+  '<script type="module" src="/web/main.js"></script>\n';
+
+test('H-14: withHubBrand rewrites the title and the boot line of the office page, nothing else', () => {
+  const { withHubBrand } = require('../hub/csp.js');
+  const out = withHubBrand(OFFICE_96C4D1D, 'Đang tải <AI> Terrarium…');
+  assert.ok(out.startsWith('<title>AI Terrarium</title>\n'));
+  assert.ok(out.includes('<div id="root"><p class="boot">Đang tải &lt;AI&gt; Terrarium…</p></div>'));
+  assert.ok(!out.includes('Claude Office') && !out.includes('node server.js'));
+  assert.equal(out.replace(/<title>[^<]*<\/title>/, '').replace(/<p class="boot">[\s\S]*?<\/p>/, ''),
+    OFFICE_96C4D1D.replace(/<title>[^<]*<\/title>/, '').replace(/<p class="boot">[\s\S]*?<\/p>/, ''));
+});
+
+test('H-14: the hub serves the world page titled "AI Terrarium" with a loading line in the page language; CSP hashes match', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { inlineScriptHashes } = require('../hub/csp.js');
+  const file = fs.readFileSync(path.join(import.meta.dirname, '..', 'claude-office.html'), 'utf8');
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const [p, lang] of [['/', 'vi'], [`/i/${an.islandId}`, 'th'], ['/build', 'en']]) {
+      const r = await page(h, p, [an.cookie], { 'accept-language': lang });
+      assert.equal(r.status, 200, p);
+      const body = await r.text();
+      assert.ok(body.includes('<title>AI Terrarium</title>'), p);
+      assert.ok(body.includes(`<p class="boot">${escapeHtml(t(lang, 'page.loading'))}</p>`), `${p} ${lang}`);
+      assert.ok(!body.includes('Claude Office') && !body.includes('node server.js'), p);
+      const csp = r.headers.get('content-security-policy');
+      for (const hash of inlineScriptHashes(body)) assert.ok(csp.includes(hash), `${p}: ${hash}`);
+      assert.match(csp, /script-src 'self'/);
+    }
+    assert.equal(fs.readFileSync(path.join(import.meta.dirname, '..', 'claude-office.html'), 'utf8'), file, 'the file is untouched');
+  } finally { await h.close(); }
+  for (const lang of LANGS) assert.match(t(lang, 'page.loading'), /AI Terrarium/, lang);
+});

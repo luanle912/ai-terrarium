@@ -58,7 +58,7 @@ const { sha256hex } = require('./auth.js');
 const { createOfficePage } = require('./csp.js');
 const { errorPage, welcomePage, policyPage, PAGE_CSP } = require('./pages.js');
 const { createFlash } = require('./flash.js');
-const { langOf, LANGS, LANG_COOKIE } = require('./strings.js');
+const { langOf, t, LANGS, LANG_COOKIE } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
 
 const HOUR = 3600 * 1000;
@@ -80,7 +80,9 @@ const SSE_HEADERS = {
   Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
 };
 // The office pages link the hub's tab icon in the copy served here (csp.js withIcon); the files on disk link none.
-const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'), { icon: '/favicon.ico' });
+// The hub's copy says "AI Terrarium" and a loading line in the page's language (csp.js withHubBrand, QA H-14).
+const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'),
+  { icon: '/favicon.ico', boot: (lang) => t(LANGS.includes(lang) ? lang : 'en', 'page.loading') });
 // The tab icon of every page (QA H-19): the logo, read once.
 let FAVICON = null;
 try { FAVICON = fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')); } catch { /* no logo: 404 */ }
@@ -171,9 +173,9 @@ function viewerRoutes(ctx) {
   const unauth = (res) => sendApiError(res, 401, 'unauthenticated', 'not signed in');
   // A browser route: a bearer token is refused outright, cookie or not.
   const browserSession = (req) => (req.headers.authorization ? null : helpers.requireSession(req));
-  const sendPage = (res, page) => {
+  const sendPage = (res, page, req) => {
     let p;
-    try { p = page.get(); } catch { throw new HttpError(500, 'page missing'); }
+    try { p = page.get(langOf(req)); } catch { throw new HttpError(500, 'page missing'); }
     send(res, 200, p.body, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': p.csp, ...NO_STORE });
   };
   const list = [];
@@ -244,7 +246,7 @@ function viewerRoutes(ctx) {
         return send(res, 200, welcomePage(langOf(req), { flash, now: deps.now() }),
           flash ? { ...HTML_PAGE, 'Set-Cookie': helpers.flash.clear } : HTML_PAGE);
       }
-      sendPage(res, officePage);
+      sendPage(res, officePage, req);
     },
   });
 
@@ -255,7 +257,7 @@ function viewerRoutes(ctx) {
       if (!helpers.requireSession(req)) {
         return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie(rc.path) });
       }
-      sendPage(res, officePage);
+      sendPage(res, officePage, req);
     },
   });
 
@@ -270,7 +272,7 @@ function viewerRoutes(ctx) {
       }
       const has = ctx.ensure(s.user);
       if (!has || !has.island) return send(res, 302, '', { Location: '/', ...NO_STORE });
-      sendPage(res, officePage);
+      sendPage(res, officePage, req);
     },
   });
 
@@ -279,7 +281,7 @@ function viewerRoutes(ctx) {
     method: 'GET', path: '/assets',
     handler(req, res) {
       if (!helpers.requireSession(req)) return send(res, 200, welcomePage(langOf(req)), HTML_PAGE);
-      sendPage(res, assetsPage);
+      sendPage(res, assetsPage, req);
     },
   });
 
