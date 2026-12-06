@@ -118,6 +118,8 @@ export const WorldLogic = (() => {
     '#7b6cd9',
     '#d96ca8',
   ]);
+  // What each is called (hub/pages.js COLOR_NAMES, QA H-17): world.colour.<name>, the words of /me's me.colorName.*.
+  const ISLAND_COLOR_NAMES = Object.freeze(['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink']);
 
   // ---- stream protocol v1 ----
   const ISLAND_ID = /^[a-z2-7]{16}$/,
@@ -239,6 +241,7 @@ export const WorldLogic = (() => {
     meProbeStep,
     ISLAND_ASPECT,
     ISLAND_COLORS,
+    ISLAND_COLOR_NAMES,
     isIslandId,
     streamState,
     applyHello,

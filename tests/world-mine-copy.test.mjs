@@ -59,3 +59,27 @@ test('H-13: the sheet and its notices use relative times; the exact time is kept
   assert.equal(I18N_STRINGS.en['world.mine.lastSent'], 'last sent {time}')
   assert.equal(I18N_STRINGS.vi['world.mine.lastSent'], 'gửi lần cuối {time}')
 })
+
+test('H-17: the colour swatches are named as on /me, in all 7 languages, never read out as a hex code', () => {
+  const pages = readFileSync(new URL('../hub/pages.js', import.meta.url), 'utf8')
+  const hubNames = JSON.parse(/const COLOR_NAMES = (\[[^\]]*\])/.exec(pages)[1].replace(/'/g, '"'))
+  const hubColors = JSON.parse(/const ISLAND_COLORS = (\[[^\]]*\])/.exec(pages)[1].replace(/'/g, '"'))
+  assert.deepEqual([...W.ISLAND_COLORS], hubColors)
+  assert.deepEqual([...W.ISLAND_COLOR_NAMES], hubNames)
+  const { colourName } = loadWeb('world-ui')
+  for (const lang of LANGS) {
+    I18n.setLang(lang, { persist: false })
+    hubColors.forEach((c, i) => {
+      assert.equal(I18N_STRINGS[lang]['world.colour.' + hubNames[i]], HubStrings.t(lang, 'me.colorName.' + hubNames[i]),
+        `${lang} ${hubNames[i]}`)
+      assert.equal(colourName(c), HubStrings.t(lang, 'me.colorName.' + hubNames[i]), `${lang} ${c}`)
+      assert.equal(colourName(c.toUpperCase()), colourName(c))
+    })
+  }
+  I18n.setLang('en', { persist: false })
+  assert.equal(colourName('#123456'), 'Color #123456', 'a colour the hub never gave: its code, as before')
+  I18n.setLang('vi', { persist: false })
+  const panel = src('world-panel')
+  assert.match(panel, /title: colourName\(c\)/)
+  assert.match(panel, /'aria-label': colourName\(c\)/)
+})

@@ -17,6 +17,7 @@ import {
   SMALL_BTN,
   TITLE,
   clip,
+  colourName,
   confirmRow,
   dateText,
   field,
@@ -436,8 +437,8 @@ Object.assign(ClaudeOffice.prototype, {
                   h('button', {
                     key: c,
                     type: 'button',
-                    title: c,
-                    'aria-label': tr('world.mine.edit.colorAria', { color: c }),
+                    title: colourName(c),
+                    'aria-label': colourName(c),
                     'aria-pressed': d.color === c,
                     onClick: () => edit({ color: c }),
                     style: {

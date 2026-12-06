@@ -386,6 +386,22 @@ export const probeConfig = () =>
 // alone ("6 December 2026"), and the exact time for a hover title (with the month in words, never "06-12").
 export const relText = ms => WorldLogic.relTime(ms, Date.now(), I18n.locale, tr('world.time.justNow'));
 export const dateText = ms => WorldLogic.dayText(ms, I18n.locale);
+// A palette colour by its name, as /me says it (QA H-17: "Coral", not "#e76f51"); another colour by its code. In
+// WorldLogic.ISLAND_COLORS' order (ISLAND_COLOR_NAMES: coral … pink).
+const COLOUR_WORDS = [
+  () => tr('world.colour.coral'),
+  () => tr('world.colour.orange'),
+  () => tr('world.colour.yellow'),
+  () => tr('world.colour.green'),
+  () => tr('world.colour.teal'),
+  () => tr('world.colour.blue'),
+  () => tr('world.colour.violet'),
+  () => tr('world.colour.pink'),
+];
+export const colourName = c => {
+  const i = WorldLogic.ISLAND_COLORS.indexOf(String(c).toLowerCase());
+  return i >= 0 ? COLOUR_WORDS[i]() : tr('world.mine.edit.colorAria', { color: c });
+};
 export const when = ms =>
   Number.isFinite(ms) ? new Date(ms).toLocaleString(I18n.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 export const INPUT = {
