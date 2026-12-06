@@ -1,6 +1,11 @@
 # Island builder, phase 0: the painter audit
 
-Task 5 of `docs/plans/2026-11-20-island-builder-gd0-plan.md`. For every placeable catalogue definition (48; the
+> **Status (06/12/2026):** a snapshot of phase 0 (20/11), kept because `web/item-paint.js` and
+> `tests/item-paint.test.mjs` cite it. The contract still holds; the head of `web/item-paint.js` is its current form
+> (it adds the 4-direction rotation: `docs/history.md#rotation`). Rows on "scene-pinned" painters describe phase 0;
+> later phases handed those painters their rectangle (`docs/history.md#island-builder`).
+
+Task 5 of the phase 0 plan (`docs/history.md#gd0`). For every placeable catalogue definition (48; the
 internal `blocker` has none; Task 6 brought it to 64, see the last table): the function that draws it today, how it can be called for an arbitrary tile, and what it
 reads at its tile beside its own shape. Spec §3.3 (`hash(x, y)` and the shifted projection `P'`) is the question this
 answers. Checked by `tests/item-paint.test.mjs`.

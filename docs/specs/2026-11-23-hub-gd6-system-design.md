@@ -1,10 +1,16 @@
-# Hub GĐ6: thiết kế hệ thống (BẢN NHÁP)
+# Hub GĐ6: thiết kế hệ thống
 
 Ngày: 2026-11-23 · Người đặt hàng: anh PO · Người viết: Claude
 
-> **Trạng thái: bản nháp để review, CHƯA làm.** Yêu cầu và user story: `2026-11-23-hub-gd6-requirements.md` (mã
-> FR/NFR/SEC/US dẫn ở đây là của file đó). Bối cảnh, phương án đã loại và nghiên cứu: `2026-11-23-hub-gd6-
-> architecture-draft.md`. Khi hai file lệch nhau thì file này và file yêu cầu là bản mới hơn.
+> **Trạng thái (06/12/2026): đã làm 6-0, 6a, 6b, 6c và một phần 6d; chưa làm 6e, 6f (Windows, Linux).** Đây vẫn là
+> chuẩn mà code, `docs/hub-setup.md` và plan 6d, 6e/6f dẫn tới. Chỗ code đã đi khác: thư mục cấu hình là
+> `~/.claude-terrarium/` (không phải `~/.terrarium/`, A2.3); tên gói là `@ai-terrarium/cli` (A2.5); schema thật ở
+> `hub/data.js` (mục B); hub đang chạy tạm bằng Docker trên kham-server thay cho VPS + systemd của mục D
+> (`deploy/README.md`). Việc đã xong và quyết định: `docs/history.md`; việc còn mở: `docs/roadmap.md`.
+>
+> Yêu cầu và user story: `2026-11-23-hub-gd6-requirements.md` (mã FR/NFR/SEC/US dẫn ở đây là của file đó). Bản
+> nháp kiến trúc (bối cảnh, phương án đã loại, nghiên cứu) đã được thay bằng file này; đọc lại bằng
+> `git show ea0c990:docs/specs/2026-11-23-hub-gd6-architecture-draft.md`.
 
 Bốn phần: (A) kiến trúc, (B) database, (C) API, (D) hạ tầng. Cuối file: bảng đối chiếu yêu cầu bảo mật, các điểm còn
 mở.

@@ -1,10 +1,15 @@
-# Hub GĐ6: yêu cầu và user story (BẢN NHÁP)
+# Hub GĐ6: yêu cầu và user story
 
 Ngày: 2026-11-23 · Người đặt hàng: anh PO · Người viết: Claude
 
-> **Trạng thái: bản nháp để review, CHƯA làm.** Hub chỉ bắt đầu sau khi Xây Đảo tới bản final (hết GĐ5) và anh PO
-> đã review nhiều lần. Bối cảnh, nghiên cứu và lý do của từng quyết định: `2026-11-23-hub-gd6-architecture-draft.md`.
-> Thiết kế hệ thống đáp ứng các yêu cầu này: `2026-11-23-hub-gd6-system-design.md`.
+> **Trạng thái (06/12/2026): đã đáp ứng phần của 6-0, 6a, 6b, 6c và một phần 6d; FR-C9 trên Windows, Linux (6e, 6f)
+> và các yêu cầu vận hành của 6d (sao lưu ngoài máy, diễn tập khôi phục, giám sát, kiểm thử xâm nhập) còn mở:
+> `docs/roadmap.md`.** Mã FR/NFR/SEC/US ở đây được code, test và plan dẫn tới. PO đã chốt khác một chỗ: lệnh CLI chỉ
+> bằng tiếng Anh (02/12, ngoại lệ so với FR-L1).
+>
+> Bối cảnh, nghiên cứu và lý do: bản nháp kiến trúc, đã được thay bằng thiết kế hệ thống
+> (`git show ea0c990:docs/specs/2026-11-23-hub-gd6-architecture-draft.md`). Thiết kế hệ thống đáp ứng các yêu cầu
+> này: `2026-11-23-hub-gd6-system-design.md`.
 
 Mỗi yêu cầu có mã để thiết kế và test dẫn lại. Cột "Nguồn" ghi quyết định của anh PO (Q1–Q10, C1–C4, ngày 23/11) hoặc
 "đề xuất" khi là đề xuất của người viết mà anh PO chưa xác nhận từng chữ.

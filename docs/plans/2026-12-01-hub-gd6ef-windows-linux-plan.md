@@ -21,7 +21,8 @@ tiến trình nền, cách agent gọi lệnh hook, cách chạy nền, và quy�
 
 ## Global Constraints
 
-- Mọi ràng buộc chung của plan 6-0 và 6c vẫn áp dụng.
+- Mọi ràng buộc chung của plan 6-0 và 6c vẫn áp dụng (`docs/history.md`: "Luật chung còn hiệu lực", `#gd6-0`,
+  `#gd6c`).
 - Không đổi hành vi trên macOS: toàn bộ test của 6-0 và 6c phải xanh nguyên, và macOS phải đi qua
   `lib/platform/darwin.js` mà không đổi một byte đầu ra nào của hook hay plist.
 - Windows: không dùng named pipe (Node không đặt được quyền truy cập cho pipe và tên pipe liệt kê được). Kênh hook

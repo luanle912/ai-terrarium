@@ -1,9 +1,16 @@
 # Xây Đảo (island builder) — thiết kế kiến trúc
 
-Ngày 20/11/2026. Yêu cầu gốc: `2026-11-20-island-builder-requirements.md` (viết tắt R§n). Thiết kế này là kết
-quả của hai bản đề xuất độc lập (một bản ưu tiên chuyển đổi an toàn, một bản ưu tiên mô hình đích), mỗi bản được
-một reviewer khác phản biện một vòng và đối chiếu với code. Mọi số đo ghi "đo" lấy trên nhánh
-`claude/island-builder` @ 6f35ad9.
+> **Trạng thái (06/12/2026): đã làm xong GĐ0–GĐ5 và bảng Build B; vẫn là chuẩn mà chú thích trong code dẫn
+> tới.** Những chỗ code đã đi khác bản này: lật `f` của đồ nội thất được thay bằng xoay 4 hướng `r` (mục 2, 3.1, 7.4:
+> xem `docs/history.md#rotation`); có thêm cỡ đảo Rất nhỏ `xs` (vòng PO R5 của GĐ5); các khối "Đã quyết ở GĐ…" bên
+> dưới thắng phần chữ cũ quanh chúng. Yêu cầu gốc (R§n), lộ trình và các plan GĐ0–GĐ5 đã được gộp vào
+> `docs/history.md#island-builder`; bản đầy đủ đọc bằng `git show ea0c990:<đường dẫn>`. Số đo "đo" bên dưới là của
+> ngày viết.
+
+Ngày 20/11/2026. Yêu cầu gốc: `2026-11-20-island-builder-requirements.md` (viết tắt R§n; đã gộp vào
+`docs/history.md`). Thiết kế này là kết quả của hai bản đề xuất độc lập (một bản ưu tiên chuyển đổi an toàn, một bản
+ưu tiên mô hình đích), mỗi bản được một reviewer khác phản biện một vòng và đối chiếu với code. Mọi số đo ghi "đo" lấy
+trên nhánh `claude/island-builder` @ 6f35ad9.
 
 Số đo nền: đảo 1.965 ô (x −5..43, y −17..30); khung cảnh 1104×931 (OX 368, OY 202); 39 cây, 20 bụi, 13 đá, 16
 nấm, 57 hoa, 3 đèn; `BLOCK` 55, `EDGE` 158, `LAWN_WALK` 1.126, `IDLE_SPOTS` 40; `buildIsland` 17–19 ms, tải cả
@@ -399,7 +406,7 @@ rồi 500 lộ trình có hạt giống so nguyên vẹn. Không đổi sang hea
   gấu, thú nhận vùng mới.
 - **Session tới và đi trong lúc đang xây.** Snapshot vẫn về; thay đổi được xếp hàng và áp sau Xong hoặc Huỷ.
 
-> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q1–Q7, Q19): sáu kiểu xuất hiện (`walk`, `boat` ở bến; `parachute`, `balloon`, `beam`,
+> **Đã quyết ở GĐ5** (kế hoạch GĐ5, `docs/history.md#gd5`, Q1–Q7, Q19): sáu kiểu xuất hiện (`walk`, `boat` ở bến; `parachute`, `balloon`, `beam`,
 > `bird` ở ô cỏ trống), Settings `random` hoặc một kiểu, tối đa 12 cảnh, `calm` thì không cảnh (Q1, Q3); bến thuyền là ô
 > bờ cố định theo cỡ, thay `LANDING`, luật `fit.dock` (Q2); rời đảo bằng cửa gần nhất từ chỗ đang đứng (`BuildExits`),
 > không cửa thì bến (Q4); người không bàn đứng theo nhóm 4 / 2 / 1 (`BuildStand.groups`), cầm laptop màu trạng thái
@@ -586,7 +593,7 @@ của mọi giai đoạn từ GĐ2.
 - **Con vật:** `critters` là số lượng theo loài trong giới hạn. Chó không cần chuồng (ngủ ngoài trời). Gấu cần
   lều tuyết: lều là một món; chưa đặt lều thì công tắc gấu tắt và ghi lý do.
 
-> **Đã quyết ở GĐ4b** (kế hoạch `docs/plans/2026-11-24-island-builder-gd4b-plan.md`, Q1–Q13, Q18): **núi không thành vật
+> **Đã quyết ở GĐ4b** (kế hoạch GĐ4b, `docs/history.md#gd4b`, Q1–Q13, Q18): **núi không thành vật
 > đứng** như dòng "Núi" trên viết — nó là **con dấu trong ảnh nền** như hồ, kèm một **bóng** cố định (các ô sau đỉnh mà
 > hình núi phủ lên): trên bóng không món, sàn, lối, hoa, tường (`fit.shadow`), người, chó, thú không đi
 > (`ISLAND.occluded`), nên không gì nấp sau núi (Q1); bóng cũng không phủ bến (`fit.shadow`, `args.landing`). *(Đợt sửa
@@ -601,7 +608,7 @@ của mọi giai đoạn từ GĐ2.
 > `1 / 2 / 2`, đình và ghế câu bằng trần hồ, mỗi hồ một đình (Q3). Tài liệu `s`/`l` của GĐ4a không nâng cấp: món ở
 > nguyên chỗ, nay là món thường; món nằm trên bóng núi mới phải dời (`fit.shadow` nêu tên từng món) (Q12).
 
-> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q8–Q11, Q16, Q17): chó có chuồng và không chuồng là **một bầy** trong một `DogLogic.step`
+> **Đã quyết ở GĐ5** (kế hoạch GĐ5, `docs/history.md#gd5`, Q8–Q11, Q16, Q17): chó có chuồng và không chuồng là **một bầy** trong một `DogLogic.step`
 > (Q8); đổi số gấu hay dời lều thì gấu mờ đi và hiện dần, không nhảy (Q9); mỗi hồ một pha cho vịt, cá, bèo (Q10); vùng
 > che của tường lấy từ vỏ nhà (`BuildWallShade.of`), thay `wallReach`, `backX1` (Q11); thác lật đổ qua mặt `+x`, ghế
 > câu lật quay ra `+y`, hồ chỉ giáp biển ở `+x` là dang dở có cách sửa (Q16); lều tuyết mặc định chỉ hiện mùa đông tới
@@ -637,7 +644,7 @@ Mỗi dòng là một quyết định của thiết kế; PO gạt dòng nào th
 16. **Toà người dùng lát mặc định phẳng;** tường, cửa, đồ treo đứng đúng cao độ toà của chúng (lỗi lơ lửng 8 px của
     Task 7 đã sửa ở Task 14b).
 
-> **Đã quyết ở GĐ5** (kế hoạch `docs/plans/2026-11-24-island-builder-gd5-plan.md`, Q12–Q15, Q18): dòng 12 giữ nguyên (hub vẽ như cũ, Q7); khôi phục bản trước là một lệnh
+> **Đã quyết ở GĐ5** (kế hoạch GĐ5, `docs/history.md#gd5`, Q12–Q15, Q18): dòng 12 giữ nguyên (hub vẽ như cũ, Q7); khôi phục bản trước là một lệnh
 > undo được, chỉ thật khi Xong (Q12); bàn phím: mũi tên dời bóng hay lựa chọn một ô, Enter đặt, WASD luôn kéo camera
 > (Q13); chạm: đích ≥ 36 px theo `(any-pointer: coarse)`, iPad không phóng cả trang (Q14); lật gương cho món không vẽ
 > chữ (Q15); nợ cấp phát mỗi khung trả hết mà không đổi một lệnh vẽ (Q18).
