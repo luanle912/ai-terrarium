@@ -326,7 +326,7 @@ Object.assign(ClaudeOffice.prototype, {
       // (#build: once, after the first pull has answered)
       this.own.wantBuild = false;
       const s = this.layoutSync;
-      Promise.resolve(s && s.pulling).then(() => this.ownMode && this.enterBuild());
+      Promise.resolve(s && s.pulling).then(got => this.ownMode && this.enterBuild({ got }));
     }
     const snap = { sessions: ownSessions(d.agents) };
     if (this.layoutSync && this.layoutSync.held) return void (this.heldSnap = snap);

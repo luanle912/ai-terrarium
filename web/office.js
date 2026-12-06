@@ -380,7 +380,7 @@ export class ClaudeOffice extends React.Component {
     // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
     // (a draft of this tab's, after a reload: the builder opens again, web/office-build.js; a duplicated tab gets an id
     // of its own: the channel)
-    const onDraft = d => this.buildResume(d),
+    const onDraft = (d, j) => this.buildResume(d, j),
       onNotice = n => this.buildSay && this.buildSay('layout.notice.' + n);
     // (FW3 M6, cache: the last document, built at once on a reload; none: the sky alone until the first answer)
     const sync = { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel };

@@ -38,7 +38,8 @@
 //   LayoutSync.remember(host, rev, layout)  FW3 review 4: keeps a document another GET adopted (Build's) as the last
 //   LayoutSync.receive(host, snap, url)  a snapshot: fetch url when its layoutRev is new (none: an older server);
 //                                        url is taken only with the default transport (a page's own keeps its url)
-//                                        (host.layoutSync.pulling: the last pull begun, a Promise that never rejects)
+//                                        (host.layoutSync.pulling: the last pull begun, a Promise that never rejects;
+//                                        it resolves to the answer it took, or null: the builder opens on it, P-13)
 //   LayoutSync.pullFull(host)            the GET's whole answer { rev, layout, draft? } for the builder, nothing
 //                                        adopted; rejects as the page's own pull fails
 //   LayoutSync.use(host, doc, rev)       shows doc (null: the default) and returns its build (null when adopting it
@@ -207,6 +208,7 @@ const pullFull = host => getLayout(host.layoutSync, host.layoutSync.url);
 async function pull(host, url) {
   const s = host.layoutSync;
   s.busy = true;
+  let took = null;
   try {
     let asked;
     do {
@@ -220,7 +222,8 @@ async function pull(host, url) {
         continue;
       }
       see(s, j.rev);
-      if (j.draft && s.onDraft) s.onDraft(j.draft);
+      took = j;
+      if (j.draft && s.onDraft) s.onDraft(j.draft, j);
       // the server's notice on its file (reset-bad, reset-newer, migrated), said once per page
       if (j.notice && s.onNotice && s.noticed !== j.notice) {
         s.noticed = j.notice;
@@ -247,9 +250,11 @@ async function pull(host, url) {
     // (a page told to stop following, retryAt Infinity: the golden tool's stopped office, stays stopped)
     if (s.retryAt !== Infinity) s.retryAt = s.now() + RETRY_MS;
     release(host);
+    took = null;
   } finally {
     s.busy = false;
   }
+  return took;
 }
 
 function receive(host, snap, url) {

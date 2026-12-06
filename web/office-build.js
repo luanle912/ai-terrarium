@@ -161,14 +161,16 @@ mixin(
     buildGet() {
       return LayoutSync.pullFull(this);
     }
-    async enterBuild({ take = false, resume = false } = {}) {
+    // got: the answer the page's own pull just took (the hub's /build: #build, a draft resumed), opened on as it is
+    // when still the revision seen, so the layout is not asked twice (QA P-13)
+    async enterBuild({ take = false, resume = false, got = null } = {}) {
       if (!this.canBuild() || this.building || this.buildOpening) return false;
       this.buildOpening = true;
       this.buildAsk = null;
       try {
         await LayoutSync.tabReady(this);
         const s = this.layoutSync,
-          j = await this.buildGet();
+          j = got && typeof got.rev === 'number' && got.rev === s.seen ? got : await this.buildGet();
         // an answer older than what this tab has seen: never shown over it (as LayoutSync's own pull)
         if (s.seen !== null && j.rev < s.seen) {
           s.below = j.rev;
@@ -403,11 +405,11 @@ mixin(
       if (this.building) this.buildEnd('stop', { quiet: true });
     }
     // A draft of this tab's (a reload): Build mode again, once per load.
-    buildResume(d) {
+    buildResume(d, j = null) {
       if (this.buildResumed || this.building || !d || !this.layoutSync) return;
       this.buildResumed = true;
       LayoutSync.tabReady(this).then(() => {
-        if (d.editor === LayoutSync.tab(this)) this.enterBuild({ resume: true });
+        if (d.editor === LayoutSync.tab(this)) this.enterBuild({ resume: true, got: this.ownMode ? j : null });
       });
     }
     // An answer to buildAsk: take the lock (and Build, or Done again), or not; a conflict: 'keep' (Done again over

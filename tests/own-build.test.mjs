@@ -188,6 +188,44 @@ test('#build opens the builder once, after the layout is in, and leaves the addr
   o.buildStop()
 })
 
+// P-13 (QA 06/12): the builder opened from the page's first pull (#build, or this tab's draft resumed after a reload)
+// takes that answer, never a second GET /api/v1/me/layout of the same revision.
+test('#build opens the builder on the first pull\'s answer: one GET of the layout', async () => {
+  const { o, streams, asked } = await booted({ hash: '#build', rev: 2 })
+  streams[0].onopen()
+  streams[0].emit('island', frame(2))
+  await settle(12)
+  assert.equal(o.building, true)
+  assert.equal(asked.filter(a => a.url === OWN_LAYOUT && a.m === 'GET').length, 1)
+  o.buildStop()
+})
+
+test('this tab\'s draft resumed after a reload: one GET of the layout', async () => {
+  const LayoutSync = loadWeb('layout-sync').LayoutSync
+  const r = rig({ rev: 2 })
+  const inner = globalThis.fetch
+  let tabId = null
+  globalThis.fetch = async (url, opts = {}) => {
+    const a = await inner(url, opts)
+    if (String(url) !== OWN_LAYOUT || (opts.method || 'GET') !== 'GET' || !tabId) return a
+    const body = await a.json()
+    const draft = { baseRev: 2, layout: { v: 1, items: [] }, editor: tabId, at: Date.now(), fresh: true }
+    return { ...a, json: async () => ({ ...body, draft }) }
+  }
+  const o = office()
+  // (the mount's LayoutSync options, web/office.js componentDidMount: own mode starts again with them)
+  o.syncOpts = { adopt: scene.adopt, onDraft: (d, j) => o.buildResume(d, j) }
+  o.boot()
+  await settle()
+  tabId = LayoutSync.tab(o)
+  r.streams[0].onopen()
+  r.streams[0].emit('island', frame(2))
+  await settle(12)
+  assert.equal(o.building, true, 'the draft resumed')
+  assert.equal(r.asked.filter(a => a.url === OWN_LAYOUT && a.m === 'GET').length, 1)
+  o.buildStop()
+})
+
 test('#build on a screen too small for the builder opens nothing', async () => {
   const { o, streams } = await booted({ hash: '#build', narrow: true })
   let opened = 0
