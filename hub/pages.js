@@ -526,7 +526,8 @@ function prose(text) {
 function contactBlock(lang, email) {
   const T = tx(lang);
   if (email) {
-    return `<p>${T('privacy.contactEmail')} <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>`;
+    // email_off: Cloudflare's Email Obfuscation would swap the address for a link that needs a script; pages carry none.
+    return `<p>${T('privacy.contactEmail')} <!--email_off--><a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a><!--/email_off--></p>`;
   }
   return `<p>${T('privacy.contactIssues')}</p><p><a href="${ISSUES_URL}">${ISSUES_URL.replace('https://', '')}</a></p>`;
 }
