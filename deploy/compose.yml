@@ -10,6 +10,11 @@ services:
     image: ${HUB_IMAGE:-terrarium-hub:current}
     restart: unless-stopped
     env_file: .env
+    # Public resolvers: the host's own (the router, 192.168.1.1) is on the LAN, which terrarium-egress closes to
+    # this network; sign-in needs DNS for Google's token and key endpoints.
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     environment:
       # Fixed here, not in .env: listen inside the container, data on the volume.
       HUB_HOST: 0.0.0.0

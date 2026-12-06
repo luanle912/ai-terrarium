@@ -97,7 +97,11 @@ reverse_proxy 127.0.0.1:<PORT> {
 }
 ```
 
-No `encode` and no access log on this site (streams; tokens and codes in query strings, SEC-15).
+No `encode` and no access log on this site (streams; tokens and codes in query strings, SEC-15). `{client_ip}` is
+only right with the server's global options, which kham-server has: `servers { trusted_proxies static 127.0.0.1/32
+::1/128; client_ip_headers Cf-Connecting-Ip ... }` (Cf-Connecting-Ip first; cloudflared always sends it). Without
+`trusted_proxies` every client would be 127.0.0.1 (one bucket for all); with X-Forwarded-For first, a client could
+pick its own IP.
 
 **Cloudflare** (zone `chanhkiet.site`): one rate-limiting rule (free plan) on `/auth/login` and `/api/v1/device/*`
 per IP; Rocket Loader, Email Obfuscation and Auto Minify off for this host (they rewrite the page's scripts, which
@@ -109,5 +113,8 @@ writes into a folder the container controls: `predeploy-*.db` before each deploy
 `hub-*.sqlite` every hour and right after a removal, revoke or ban (`deploy/kham/terrarium-backup.*`, 2 days kept);
 the server's app-backup (03:00, 14 days) tars them. Restore: stop the app, copy a backup over `hub.sqlite` (remove
 `hub.sqlite-wal` and `-shm`, keep uid 10001 and 0600), `sqlite3 hub.sqlite "DELETE FROM sessions;"`, start it.
+**Rollback across a schema change:** a release refuses a database from a newer schema (the security fixes moved
+it 10 → 11), so `make deploy-rollback` past such a release needs the matching `predeploy-*.db` copied back first
+(restore above). The container must be running for the pre-deploy copy; a stopped hub deploys without one.
 **Off-site copies (zstd + age + R2, the systemd units above) are not set up on kham-server yet**: one disk holds
 everything until they are.
