@@ -15,10 +15,11 @@
 //                               all 7 hub languages and still refuses "zalgo" stacks.
 //                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
 //                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
-//                               One script per name (review L5, UTS #39 "highly restrictive"): the letters' scripts
-//                               (Common and Inherited ones: digits, spaces, punctuation, marks, the kana long mark,
-//                               do not count) must be one, or fit one of Latin + Han + Hiragana + Katakana (Japanese),
-//                               Latin + Han + Bopomofo (Chinese), Latin + Han + Hangul (Korean). Otherwise
+//                               One script per name (review L5, N7; UTS #39 "highly restrictive"): the scripts of
+//                               the letters and of the decimal digits other than 0-9 (Common and Inherited ones:
+//                               ASCII and full-width digits, spaces, punctuation, marks, the kana long mark, do not
+//                               count; every other script is its own) must be one, or fit one of Latin + Han +
+//                               Hiragana + Katakana (Japanese), Han + Bopomofo (Chinese), Han + Hangul (Korean). Otherwise
 //                               'banned_word' (its "That name is not allowed"): a Cyrillic 'А' in "Аdmin" passes
 //                               neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
 //   bannedIn(text, banned) -> bool  a banned key (see loadPool) found anywhere in the text's key with spaces, '-', '.'
@@ -77,20 +78,46 @@ function goodChars(name) {
   return true;
 }
 
-// The scripts a letter is told apart by; a letter of none of them (and not Common/Inherited) counts as 'Other'.
-const SCRIPTS = ['Latin', 'Cyrillic', 'Greek', 'Armenian', 'Georgian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana',
-  'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala',
-  'Thai', 'Lao', 'Tibetan', 'Myanmar', 'Khmer', 'Mongolian', 'Ethiopic', 'Cherokee', 'Han', 'Hiragana', 'Katakana',
-  'Bopomofo', 'Hangul'].map((n) => [n, new RegExp(`\\p{Script=${n}}`, 'u')]);
+// Every Unicode script but Common and Inherited, each its own bucket (review N7: no shared 'Other'), the usual ones
+// first. A name a Node release does not know is left out; a letter of no listed script refuses the name.
+const SCRIPTS = `Latin Han Hiragana Katakana Hangul Bopomofo Cyrillic Greek Armenian Georgian Hebrew Arabic Syriac Thaana
+  Devanagari Bengali Gurmukhi Gujarati Oriya Tamil Telugu Kannada Malayalam Sinhala Thai Lao Tibetan Myanmar Khmer
+  Mongolian Ethiopic Cherokee Adlam Ahom Anatolian_Hieroglyphs Avestan Balinese Bamum Bassa_Vah Batak Beria_Erfe
+  Bhaiksuki Brahmi Braille Buginese Buhid Canadian_Aboriginal Carian Caucasian_Albanian Chakma Cham Chisoi Chorasmian
+  Coptic Cuneiform Cypriot Cypro_Minoan Deseret Dives_Akuru Dogra Duployan Egyptian_Hieroglyphs Elbasan Elymaic Garay
+  Glagolitic Gothic Grantha Gunjala_Gondi Gurung_Khema Hanifi_Rohingya Hanunoo Hatran Imperial_Aramaic
+  Inscriptional_Pahlavi Inscriptional_Parthian Javanese Kaithi Kawi Kayah_Li Kharoshthi Khitan_Small_Script Khojki
+  Khudawadi Kirat_Rai Lepcha Limbu Linear_A Linear_B Lisu Lycian Lydian Mahajani Makasar Mandaic Manichaean Marchen
+  Masaram_Gondi Medefaidrin Meetei_Mayek Mende_Kikakui Meroitic_Cursive Meroitic_Hieroglyphs Miao Modi Mro Multani
+  Nabataean Nag_Mundari Nandinagari New_Tai_Lue Newa Nko Nushu Nyiakeng_Puachue_Hmong Ogham Ol_Chiki Ol_Onal
+  Old_Hungarian Old_Italic Old_North_Arabian Old_Permic Old_Persian Old_Sogdian Old_South_Arabian Old_Turkic
+  Old_Uyghur Osage Osmanya Pahawh_Hmong Palmyrene Pau_Cin_Hau Phags_Pa Phoenician Psalter_Pahlavi Rejang Runic
+  Samaritan Saurashtra Sharada Shavian Siddham Sidetic SignWriting Sogdian Sora_Sompeng Soyombo Sundanese Sunuwar
+  Syloti_Nagri Tagalog Tagbanwa Tai_Le Tai_Tham Tai_Viet Tai_Yo Takri Tangsa Tangut Tifinagh Tirhuta Todhri
+  Tolong_Siki Toto Tulu_Tigalari Ugaritic Vai Vithkuqi Wancho Warang_Citi Yezidi Yi Zanabazar_Square`
+  .split(/\s+/).flatMap((n) => {
+    try { return [[n, new RegExp(`\\p{Script=${n}}`, 'u')]]; } catch { return []; }
+  });
 const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
-const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Latin', 'Han', 'Bopomofo'], ['Latin', 'Han', 'Hangul']]
+// Latin mixes only with the Japanese scripts; Korean and Chinese names do not need it, and with it "Kiet ㅣsle" or
+// "ㄒom Isle" could pass for Latin names (review N7).
+const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Han', 'Bopomofo'], ['Han', 'Hangul']]
   .map((l) => new Set(l));
+// The script of a letter, or of a decimal digit other than 0-9 ('\u0966' is Devanagari); null for Common and Inherited
+// characters (ASCII and full-width digits, which NFKC folds to ASCII in the key, the kana long mark), and for a letter
+// of a script not listed above.
+function scriptOf(ch) {
+  if (!/[\p{L}\p{Nd}]/u.test(ch) || NEUTRAL.test(ch)) return null;
+  const hit = SCRIPTS.find(([, re]) => re.test(ch));
+  return hit ? hit[0] : null;
+}
 function oneScript(name) {
   const used = new Set();
   for (const ch of name) {
-    if (!/\p{L}/u.test(ch) || NEUTRAL.test(ch)) continue;
-    const hit = SCRIPTS.find(([, re]) => re.test(ch));
-    used.add(hit ? hit[0] : 'Other');
+    if (!/[\p{L}\p{Nd}]/u.test(ch) || NEUTRAL.test(ch)) continue;
+    const s = scriptOf(ch);
+    if (s === null) return false;
+    used.add(s);
   }
   return used.size <= 1 || MIXES.some((m) => [...used].every((x) => m.has(x)));
 }
@@ -136,4 +163,4 @@ function loadPool(dir = __dirname) {
   return { names, banned };
 }
 
-module.exports = { nameKey, checkName, bannedIn, checkDeviceName, loadPool, MIN_LEN, MAX_LEN, DEVICE_MAX_LEN };
+module.exports = { nameKey, checkName, bannedIn, checkDeviceName, loadPool, scriptOf, MIN_LEN, MAX_LEN, DEVICE_MAX_LEN };

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { nameKey, checkName, checkDeviceName, loadPool } = require('../hub/names.js');
+const { nameKey, checkName, checkDeviceName, loadPool, scriptOf } = require('../hub/names.js');
 const { openData } = require('../hub/data.js');
 
 const HUB_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hub');
@@ -180,8 +180,7 @@ test('L5: checkName refuses a name whose letters mix scripts (Cyrillic А + Lati
   for (const good of ['Đảo Xanh 2', 'Остров 7', 'Ελληνικό Νησί', 'เกาะสีเขียว', 'Café Isle', 'Isla Ñandú',
     'שלום עליכם', 'جزيرة خضراء',
     // CJK: Han with Hiragana/Katakana (Japanese), with Hangul (Korean), with Bopomofo; Latin may join them
-    'みどりの島', 'カフェの島', 'コーヒー島', '綠色島嶼', '초록 섬', '한국 島', 'ㄅㄆ 島', 'Tokyo 東京', 'ABC商事',
-    'Seoul 서울']) {
+    'みどりの島', 'カフェの島', 'コーヒー島', '綠色島嶼', '초록 섬', '한국 島', 'ㄅㄆ 島', 'Tokyo 東京', 'ABC商事']) {
     assert.equal(checkName(good).ok, true, good);
   }
 });
@@ -199,4 +198,49 @@ test('N6: island and device names refuse the invisible fillers (bad_chars)', () 
   }
   assert.equal(checkDeviceName('초록 Mac').ok, true);
   assert.equal(checkName('초록 섬').ok, true);
+});
+
+// Review N7: Latin mixes only with the Japanese scripts; a non-ASCII digit counts as a letter of its script; every
+// script is its own bucket (no shared 'Other').
+test('N7: Hangul or Bopomofo with Latin, digits of another script and two unlisted scripts are refused', () => {
+  for (const bad of ['Kiet ㅣsle', 'Mㅇㅇn Lake', 'ㄒom Isle', 'Seoul 서울', 'Isle 섬', 'ㄅㄆ Isle', 'G००gle', 'G০০gle',
+    'Isle ๑', 'Đảo ٣', 'ꓮꓓ ꕉꕊ', 'ꓮꓓ ᗅᗞ', '섬 ꓮꓓ', 'साथ ১২']) {
+    assert.deepEqual(checkName(bad), { ok: false, reason: 'banned_word' }, JSON.stringify(bad));
+  }
+});
+
+test('N7: real names in each hub language still pass (and others with their own digits)', () => {
+  for (const good of [
+    // Vietnamese (composed and decomposed), with ASCII digits
+    'Đảo Xanh', 'Hồ Gươm 2', 'Vịnh Hạ Long', 'Đảo Ngọc', 'Nhà của Kiệt', 'Phố cổ-Hội An',
+    // Thai, with Thai or ASCII digits
+    'เกาะสีเขียว', 'บ้านของฉัน', 'เกาะ ๒', 'สวน 99',
+    // Korean: Hangul, Han and Hangul, ASCII digits, spaces and punctuation
+    '초록 섬', '서울 2호', '제주-섬', '바다.마을_1', '한국 島', '大韓 민국',
+    // Chinese: Han, Han and Bopomofo, Han with Latin and digits
+    '綠色島嶼', '小島 123', '台北 ㄅㄆ', '绿色小岛', 'ABC商事',
+    // Japanese: Latin, Han, Hiragana, Katakana, the long mark, full-width digits
+    'みどりの島', 'カフェの島', 'コーヒー島', 'Tokyo 東京', '東京２３区', 'ラーメン屋 Ken',
+    // English, Spanish
+    'Calm Meadow', 'Isla Ñandú', 'Mi Casa 2',
+    // other scripts with their own digits
+    'जंगल ३', 'جزيرة ٣', 'দ্বীপ ২', 'ꓮꓓꓟꓲꓠ']) {
+    const r = checkName(good);
+    assert.equal(r.ok, true, `${good}: ${r.reason}`);
+  }
+});
+
+test('N7: every letter and digit outside Common and Inherited has a script the check knows', () => {
+  const neutral = /[\p{Script=Common}\p{Script=Inherited}]/u;
+  const missing = [];
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const ch = String.fromCodePoint(cp);
+    if (/[\p{L}\p{Nd}]/u.test(ch) && !neutral.test(ch) && scriptOf(ch) === null) missing.push(cp.toString(16));
+  }
+  assert.deepEqual(missing, []);
+  assert.equal(scriptOf('a'), 'Latin');
+  assert.equal(scriptOf('\u0966'), 'Devanagari', 'a Devanagari digit');
+  assert.equal(scriptOf('ꓮ'), 'Lisu');
+  assert.equal(scriptOf('1'), null, 'an ASCII digit has none (Common)');
 });
