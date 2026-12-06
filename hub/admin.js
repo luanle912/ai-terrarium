@@ -282,7 +282,7 @@ function routes(ctx) {
     const islands = lists.islands(iq, PAGE_ROWS);
     const users = lists.users(uq, PAGE_ROWS);
     send(res, status, adminPage(langOf(req), {
-      csrf: s.session.csrf, q: search, islands, users, error, flash,
+      csrf: s.session.csrf, q: search, islands, users, error, flash, now: deps.now(),
       reports: lists.reports(new URLSearchParams({ open: '1' }), PAGE_ROWS),
       audit: lists.audit(new URLSearchParams(), AUDIT_ROWS),
       next: { islands: paged(islands, PAGE_ROWS).next, users: paged(users, PAGE_ROWS).next },

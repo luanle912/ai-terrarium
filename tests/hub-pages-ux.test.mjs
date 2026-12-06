@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { startDevHub, devLogin, pairDevice, postJson } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const { t, formatDate } = require('../hub/strings.js');
+const { t, formatDate, relTime } = require('../hub/strings.js');
 const { escapeHtml } = require('../hub/pages.js');
 
 // A browser form POST (no redirect following) -> Response.
@@ -182,5 +182,55 @@ test('H-27: after deleting the account the goodbye page says when to sign up aga
     const again = await page(h, '/me/left');
     assert.equal(again.status, 302);
     assert.equal(again.headers.get('location'), '/');
+  } finally { await h.close(); }
+});
+
+test('H-13/P-09: relTime reads "just now", minutes, hours, days, then a date, in each language', () => {
+  const now = Date.UTC(2026, 11, 6, 5, 45);
+  const MIN = 60_000;
+  assert.equal(relTime('en', now - 20_000, now), t('en', 'page.justNow'));
+  assert.equal(relTime('en', now + 5000, now), t('en', 'page.justNow'), 'a clock a little ahead reads as now');
+  assert.equal(relTime('en', now - 3 * MIN, now), '3 minutes ago');
+  assert.equal(relTime('en', now - 1 * MIN - 59_000, now), '1 minute ago');
+  assert.equal(relTime('vi', now - 2 * 60 * MIN, now), '2 giờ trước');
+  assert.equal(relTime('en', now - 30 * 60 * MIN, now), 'yesterday');
+  assert.equal(relTime('es', now - 3 * 24 * 60 * MIN, now), 'hace 3 días');
+  assert.equal(relTime('en', now - 40 * 24 * 60 * MIN, now), formatDate('en', now - 40 * 24 * 60 * MIN));
+  // the future: rounded up, so "in 5 hours" is never too early
+  assert.equal(relTime('en', now + 4 * 60 * MIN + 1, now), 'in 5 hours');
+  assert.equal(relTime('en', now + 42 * MIN, now), 'in 42 minutes');
+  assert.equal(relTime('vi', now + 42 * MIN, now), 'sau 42 phút nữa');
+  for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) assert.ok(relTime(lang, now - 3 * MIN, now).trim(), lang);
+});
+
+test('H-05: the 4th rename of the day says when to try again; /me says it before the try', async () => {
+  const h = await startDevHub();
+  try {
+    h.clock.t = Date.UTC(2026, 11, 6, 19, 30); // 4 h 30 min before the next UTC day
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const n of ['Cove One', 'Cove Two', 'Cove Three']) {
+      assert.equal((await form(h, an, '/me/island', { name: n })).status, 302);
+    }
+    const p = await follow(h, an, await form(h, an, '/me/island', { name: 'Cove Four' }));
+    const at = Date.UTC(2026, 11, 7);
+    const msg = t('en', 'me.error.rate_limited', { wait: 'in 5 hours', time: formatDate('en', at, { time: true }) });
+    assert.ok(p.body.includes(escapeHtml(msg)), msg);
+    const vi = await (await page(h, '/me', [an.cookie], { 'accept-language': 'vi' })).text();
+    assert.ok(has(vi, 'vi', 'me.renamesNone', { wait: 'sau 5 giờ nữa' }), 'the renames line says when');
+  } finally { await h.close(); }
+});
+
+test('H-13: /me and /admin show relative times with the exact UTC time on hover', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    await pairDevice(h.url, an, 'Desk');
+    h.clock.advance(3 * 60_000);
+    const me = await (await page(h, '/me', [an.cookie])).text();
+    const paired = h.clock.t - 3 * 60_000;
+    assert.ok(me.includes(`<time datetime="${new Date(paired).toISOString()}" title="${escapeHtml(formatDate('en', paired, { time: true }))}">3 minutes ago</time>`));
+    const adm = await (await page(h, '/admin', [boss.cookie])).text();
+    assert.ok(adm.includes('>3 minutes ago</time>'), 'island created / audit times');
   } finally { await h.close(); }
 });

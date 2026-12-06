@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { t, has, formatDate } = require('./strings.js');
+const { t, has, formatDate, relTime } = require('./strings.js');
 
 const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#4a90d9', '#7b6cd9', '#d96ca8'];
 
@@ -119,6 +119,12 @@ const ICON = {
 };
 
 const when = (lang, ms) => (ms == null ? '-' : formatDate(lang, ms, { time: true }));
+// A time as people read it (QA H-13): relative to the server clock ("3 minutes ago"), the exact UTC time on hover.
+// Already escaped HTML.
+const ago = (lang, ms, now) => (ms == null ? '-' : `<time datetime="${new Date(ms).toISOString()}" ` +
+  `title="${escapeHtml(formatDate(lang, ms, { time: true }))}">${escapeHtml(relTime(lang, ms, now))}</time>`);
+const DAY_MS = 86400000;
+const nextUtcDay = (now) => (Math.floor(now / DAY_MS) + 1) * DAY_MS; // when the daily rename count starts again
 const safeColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c : '#888888');
 const csrfField = (csrf) => `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`;
 // The escaped text of a key: the pages' shorthand.
@@ -213,7 +219,7 @@ const ME_FLASH = {
 };
 
 function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
-  error = null, flash = null } = {}) {
+  error = null, flash = null, now = Date.now() } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
   const post = (action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>` +
@@ -221,12 +227,16 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const who = `<section class="card"><div class="row spread"><div><h1>${T('me.title')}</h1>` +
     `<p class="email">${e(email || '')}</p></div>` +
     post('/auth/logout', `<button class="btn ghost sm" type="submit">${T('me.signOut')}</button>`) + '</div></section>';
-  const err = (error ? `<p class="notice bad" role="alert">${T(meErrorKey(error))}</p>` : '') +
+  // The rename limit says when the count starts again (US-03 AC4): relative, and the exact UTC time.
+  const retryAt = error && error.code === 'rate_limited' ? error.retryAt ?? nextUtcDay(now) : null;
+  const errParams = retryAt == null ? undefined
+    : { wait: relTime(lang, retryAt, now), time: formatDate(lang, retryAt, { time: true }) };
+  const err = (error ? `<p class="notice bad" role="alert">${T(meErrorKey(error), errParams)}</p>` : '') +
     flashNotice(lang, flash, ME_FLASH);
   const noticeItems = notices.map((n) => {
     const key = `me.notice.${n.kind}`;
     const text = has(key) ? t(lang, key, { name: (n.data && n.data.name) || '?' }) : n.kind;
-    return `<p>${e(text)} <span class="muted small">${e(when(lang, n.at))}</span></p>`;
+    return `<p>${e(text)} <span class="muted small">${ago(lang, n.at, now)}</span></p>`;
   }).join('');
   const noticeBox = notices.length ? `<section class="card"><h2>${T('me.notices')}</h2><div class="notice">${noticeItems}` +
     post('/me/notices/read', `<input type="hidden" name="ids" value="${e(notices.map((n) => n.id).join(','))}">` +
@@ -241,7 +251,8 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
     isl = `<section class="card"><h2>${T('me.island')}</h2>${flags}` +
       post('/me/island', `<label class="field"><span class="label">${T('me.islandName')}</span>` +
         `<input class="plain" type="text" name="name" value="${e(nameValue)}" maxlength="24" required></label>` +
-        `<span class="muted small">${renames === 1 ? T('me.renamesLeftOne') : T('me.renamesLeft', { n: renames })}</span>` +
+        `<span class="muted small">${renames === 0 ? T('me.renamesNone', { wait: relTime(lang, nextUtcDay(now), now) })
+          : renames === 1 ? T('me.renamesLeftOne') : T('me.renamesLeft', { n: renames })}</span>` +
         '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="padding:0;margin-bottom:6px">' +
         `${T('me.color')}</legend><div class="swatches">` +
         colors.map((col) => `<label title="${e(col)}"><input type="radio" name="color" value="${e(col)}"` +
@@ -259,8 +270,8 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   }
   const items = devices.map((d) => {
     const hid = `<input type="hidden" name="device_id" value="${e(d.id)}">`;
-    const meta = `${T('me.pairedAt')} ${e(when(lang, d.createdAt))} · ` +
-      (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${e(when(lang, d.lastUsedAt))}`);
+    const meta = `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)} · ` +
+      (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
     return `<div class="item"><span class="name">${e(d.name)}</span>` +
       post('/me/devices/revoke', `${hid}<button class="btn danger sm" type="submit">${T('me.revoke')}</button>`) +
       `<span class="meta">${meta}</span>` +
@@ -328,7 +339,7 @@ const ADMIN_FLASH = {
 };
 
 function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [], audit = [], error = null,
-  next = {}, flash = null } = {}) {
+  next = {}, flash = null, now = Date.now() } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
   // Every form carries the search, so the redirect comes back to the same list.
@@ -350,7 +361,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     `placeholder="${T('admin.searchLabel')}"><button class="btn ok sm" type="submit">${T('admin.search')}</button></form></section>`;
   const reasonText = (r) => (has(`admin.reason.${r}`) ? T(`admin.reason.${r}`) : e(r));
   const rep = reports.length ? table(reports.map((r) => `<tr><td><a href="/i/${e(r.island.id)}">${e(r.island.name)}</a></td>` +
-    `<td>${reasonText(r.reason)}</td><td>${e(r.note || '')}</td><td class="muted">${e(when(lang, r.createdAt))}</td>` +
+    `<td>${reasonText(r.reason)}</td><td>${e(r.note || '')}</td><td class="muted">${ago(lang, r.createdAt, now)}</td>` +
     `<td>${act('resolve', r.id, T('admin.resolve'))}</td></tr>`)) : `<p class="muted">${T('admin.noReports')}</p>`;
   const isl = table(islands.map((i) => {
     const state = i.hidden ? T('admin.hiddenFor', { reason: i.hiddenReason || '-' })
@@ -358,20 +369,20 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     const devices = i.devices === 1 ? T('admin.devicesOne') : T('admin.devices', { n: i.devices });
     return `<tr><td><strong>${e(i.name)}</strong><br><span class="muted small">${e(i.id)}</span></td>` +
       `<td>${e(i.owner.email)}<br><span class="muted small">${devices} · ${T('admin.created')} ` +
-      `${e(when(lang, i.createdAt))}</span></td><td>${state}</td><td>` +
+      `${ago(lang, i.createdAt, now)}</span></td><td>${state}</td><td>` +
       (i.hidden ? act('unhide', i.id, T('admin.unhide')) : act('hide', i.id, T('admin.hide'), { reason: true })) +
       act('rename', i.id, T('admin.rename')) + act('delete', i.id, T('admin.delete'), { danger: true }) + '</td></tr>';
   }));
   const usr = table(users.map((u) => {
     const where = u.island ? e(u.island.name) : T(u.waitlist ? 'admin.waitlist' : 'admin.noIsland');
     const flags = [u.admin ? T('admin.admin') : '', u.banned ? T('admin.banned') : ''].filter(Boolean).join(' · ');
-    return `<tr><td>${e(u.email)}<br><span class="muted small">#${e(u.id)} · ${T('admin.seen')} ${e(when(lang, u.lastSeenAt))}` +
+    return `<tr><td>${e(u.email)}<br><span class="muted small">#${e(u.id)} · ${T('admin.seen')} ${ago(lang, u.lastSeenAt, now)}` +
       `</span></td><td>${where}</td><td>${flags}</td><td>` +
       (u.admin ? '' : u.banned ? act('unban', u.id, T('admin.unban'))
         : act('ban', u.id, T('admin.ban'), { reason: true, danger: true })) +
       '</td></tr>';
   }));
-  const log = table(audit.map((a) => `<tr><td class="muted">${e(when(lang, a.at))}</td><td>${e(a.actorId ?? '-')}</td>` +
+  const log = table(audit.map((a) => `<tr><td class="muted">${ago(lang, a.at, now)}</td><td>${e(a.actorId ?? '-')}</td>` +
     `<td>${e(a.action)}</td><td>${e(a.target || '')}</td><td>${e(a.detail || '')}</td><td class="muted">${e(a.ip || '')}</td></tr>`));
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +

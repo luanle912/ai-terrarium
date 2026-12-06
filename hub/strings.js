@@ -10,6 +10,7 @@
 //   langOf(req)                    -> pickLang of the request's Accept-Language header
 //   has(key)                       -> whether the key exists
 //   formatDate(lang, ms, {time}?)  -> the date (and with time: true, the time and " UTC") in the language's style
+//   relTime(lang, ms, now)         -> "just now", "3 minutes ago", "in 5 hours", "yesterday"… then the date
 // Text with a count has a `...One` key for 1 where English needs it; the other languages repeat the same sentence.
 
 const LANGS = ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th'];
@@ -17,6 +18,7 @@ const LOCALES = { vi: 'vi-VN', en: 'en-GB', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN
 
 const en = {
   'page.foot': 'Each Claude Code session is a character on your island',
+  'page.justNow': 'just now',
   'welcome.title': 'Welcome',
   'welcome.heading': 'One sky, many islands',
   'welcome.text': 'Every machine running Claude Code is a small island with a pixel office. Sign in to watch ' +
@@ -63,6 +65,7 @@ const en = {
   'me.save': 'Save',
   'me.renamesLeftOne': '1 rename left today',
   'me.renamesLeft': '{n} renames left today',
+  'me.renamesNone': 'No renames left today. You can rename again {wait}.',
   'me.privateTitle': 'Private',
   'me.privateOn': 'Your island is private: others see it on the list, but not its agents.',
   'me.privateOff': 'Your island is public: signed-in members see its agents.',
@@ -120,7 +123,7 @@ const en = {
   'me.error.device.bad_chars': 'Use letters, digits, single spaces and - . _ only.',
   'me.error.name_taken': 'Another island has that name.',
   'me.error.name_held': 'That name was dropped recently and is held for 7 days.',
-  'me.error.rate_limited': 'You renamed your island 3 times today. Try again tomorrow.',
+  'me.error.rate_limited': 'You renamed your island 3 times today. You can rename it again {wait} ({time}).',
   'me.error.confirm_mismatch': 'That is not your island name. Nothing was deleted.',
   'me.error.no_device': 'That machine is not on your island.',
   'me.error.no_island': 'You do not have an island yet.',
@@ -203,6 +206,7 @@ const en = {
 
 const vi = {
   'page.foot': 'Mỗi phiên Claude Code là một nhân vật trên đảo của bạn',
+  'page.justNow': 'vừa xong',
   'welcome.title': 'Chào mừng',
   'welcome.heading': 'Một bầu trời, nhiều hòn đảo',
   'welcome.text': 'Mỗi máy chạy Claude Code là một hòn đảo nhỏ có văn phòng pixel. Đăng nhập để thấy đảo của mọi ' +
@@ -248,6 +252,7 @@ const vi = {
   'me.save': 'Lưu',
   'me.renamesLeftOne': 'Hôm nay còn 1 lần đổi tên',
   'me.renamesLeft': 'Hôm nay còn {n} lần đổi tên',
+  'me.renamesNone': 'Hôm nay bạn đã hết lượt đổi tên. Bạn có thể đổi tiếp {wait}.',
   'me.privateTitle': 'Riêng tư',
   'me.privateOn': 'Đảo của bạn đang riêng tư: người khác thấy đảo trong danh sách nhưng không thấy các agent.',
   'me.privateOff': 'Đảo của bạn đang công khai: thành viên đã đăng nhập thấy các agent trên đảo.',
@@ -305,7 +310,7 @@ const vi = {
   'me.error.device.bad_chars': 'Chỉ dùng chữ, số, dấu cách đơn và - . _',
   'me.error.name_taken': 'Đã có đảo khác dùng tên này.',
   'me.error.name_held': 'Tên này vừa được bỏ và đang được giữ trong 7 ngày.',
-  'me.error.rate_limited': 'Hôm nay bạn đã đổi tên đảo 3 lần. Mai hãy thử lại.',
+  'me.error.rate_limited': 'Hôm nay bạn đã đổi tên đảo 3 lần. Bạn có thể đổi tên tiếp {wait} (lúc {time}).',
   'me.error.confirm_mismatch': 'Đó không phải tên đảo của bạn. Chưa có gì bị xoá.',
   'me.error.no_device': 'Máy đó không thuộc đảo của bạn.',
   'me.error.no_island': 'Bạn chưa có đảo.',
@@ -388,6 +393,7 @@ const vi = {
 
 const ja = {
   'page.foot': 'Claude Code のセッションひとつひとつが、あなたの島のキャラクターになります',
+  'page.justNow': 'たった今',
   'welcome.title': 'ようこそ',
   'welcome.heading': 'ひとつの空に、たくさんの島',
   'welcome.text': 'Claude Code を動かすマシンはそれぞれ、ピクセルのオフィスがある小さな島です。サインインすると、' +
@@ -434,6 +440,7 @@ const ja = {
   'me.save': '保存',
   'me.renamesLeftOne': '今日あと 1 回名前を変更できます',
   'me.renamesLeft': '今日あと {n} 回名前を変更できます',
+  'me.renamesNone': '今日の名前変更はもうできません。次は {wait}から変更できます。',
   'me.privateTitle': '非公開',
   'me.privateOn': 'あなたの島は非公開です。ほかの人には一覧に島が見えますが、エージェントは見えません。',
   'me.privateOff': 'あなたの島は公開中です。サインインしたメンバーにはエージェントが見えます。',
@@ -491,7 +498,7 @@ const ja = {
   'me.error.device.bad_chars': '使えるのは文字、数字、単独のスペース、- . _ だけです。',
   'me.error.name_taken': 'その名前はほかの島が使っています。',
   'me.error.name_held': 'その名前は最近手放されたもので、7 日間保留されています。',
-  'me.error.rate_limited': '今日はすでに島の名前を 3 回変更しました。明日もう一度お試しください。',
+  'me.error.rate_limited': '今日はすでに島の名前を 3 回変更しました。次に変更できるのは {wait}（{time}）です。',
   'me.error.confirm_mismatch': '島の名前が違います。何も削除されていません。',
   'me.error.no_device': 'そのマシンはあなたの島にありません。',
   'me.error.no_island': 'まだ島がありません。',
@@ -574,6 +581,7 @@ const ja = {
 
 const ko = {
   'page.foot': 'Claude Code 세션 하나하나가 내 섬의 캐릭터가 됩니다',
+  'page.justNow': '방금 전',
   'welcome.title': '환영합니다',
   'welcome.heading': '하나의 하늘, 여러 개의 섬',
   'welcome.text': 'Claude Code를 실행하는 컴퓨터마다 픽셀 사무실이 있는 작은 섬이 됩니다. 로그인하면 모두의 섬이 ' +
@@ -619,6 +627,7 @@ const ko = {
   'me.save': '저장',
   'me.renamesLeftOne': '오늘 이름을 1번 더 바꿀 수 있습니다',
   'me.renamesLeft': '오늘 이름을 {n}번 더 바꿀 수 있습니다',
+  'me.renamesNone': '오늘은 이름을 더 바꿀 수 없습니다. {wait}부터 다시 바꿀 수 있습니다.',
   'me.privateTitle': '비공개',
   'me.privateOn': '내 섬은 비공개입니다. 다른 사람은 목록에서 섬을 볼 수 있지만 에이전트는 볼 수 없습니다.',
   'me.privateOff': '내 섬은 공개입니다. 로그인한 멤버는 에이전트를 볼 수 있습니다.',
@@ -676,7 +685,7 @@ const ko = {
   'me.error.device.bad_chars': '문자, 숫자, 한 칸 공백, - . _ 만 사용할 수 있습니다.',
   'me.error.name_taken': '다른 섬이 이미 그 이름을 쓰고 있습니다.',
   'me.error.name_held': '그 이름은 최근에 반납되어 7일 동안 보류 중입니다.',
-  'me.error.rate_limited': '오늘 섬 이름을 이미 3번 바꿨습니다. 내일 다시 시도하세요.',
+  'me.error.rate_limited': '오늘 섬 이름을 이미 3번 바꿨습니다. {wait}({time})부터 다시 바꿀 수 있습니다.',
   'me.error.confirm_mismatch': '섬 이름이 맞지 않습니다. 아무것도 삭제되지 않았습니다.',
   'me.error.no_device': '그 컴퓨터는 내 섬에 없습니다.',
   'me.error.no_island': '아직 섬이 없습니다.',
@@ -759,6 +768,7 @@ const ko = {
 
 const zh = {
   'page.foot': '每个 Claude Code 会话都是你岛上的一个角色',
+  'page.justNow': '刚刚',
   'welcome.title': '欢迎',
   'welcome.heading': '同一片天空，许多座岛屿',
   'welcome.text': '每台运行 Claude Code 的电脑都是一座有像素办公室的小岛。登录后可以看到大家的岛屿正在工作。' +
@@ -804,6 +814,7 @@ const zh = {
   'me.save': '保存',
   'me.renamesLeftOne': '今天还能改名 1 次',
   'me.renamesLeft': '今天还能改名 {n} 次',
+  'me.renamesNone': '今天的改名次数已用完。{wait}可以再改。',
   'me.privateTitle': '私密',
   'me.privateOn': '你的岛是私密的：别人能在列表中看到岛，但看不到上面的智能体。',
   'me.privateOff': '你的岛是公开的：已登录的成员可以看到上面的智能体。',
@@ -861,7 +872,7 @@ const zh = {
   'me.error.device.bad_chars': '只能使用字母、数字、单个空格和 - . _',
   'me.error.name_taken': '已有别的岛使用这个名称。',
   'me.error.name_held': '这个名称刚被放弃，会保留 7 天。',
-  'me.error.rate_limited': '你今天已经给岛改名 3 次了。明天再试吧。',
+  'me.error.rate_limited': '你今天已经给岛改名 3 次了。{wait}（{time}）可以再改。',
   'me.error.confirm_mismatch': '这不是你的岛名。没有删除任何内容。',
   'me.error.no_device': '那台电脑不在你的岛上。',
   'me.error.no_island': '你还没有岛。',
@@ -944,6 +955,7 @@ const zh = {
 
 const es = {
   'page.foot': 'Cada sesión de Claude Code es un personaje en tu isla',
+  'page.justNow': 'hace un momento',
   'welcome.title': 'Bienvenida',
   'welcome.heading': 'Un cielo, muchas islas',
   'welcome.text': 'Cada equipo que ejecuta Claude Code es una pequeña isla con una oficina de píxeles. Inicia sesión ' +
@@ -991,6 +1003,7 @@ const es = {
   'me.save': 'Guardar',
   'me.renamesLeftOne': 'Te queda 1 cambio de nombre hoy',
   'me.renamesLeft': 'Te quedan {n} cambios de nombre hoy',
+  'me.renamesNone': 'Hoy no te quedan cambios de nombre. Podrás cambiarlo de nuevo {wait}.',
   'me.privateTitle': 'Privada',
   'me.privateOn': 'Tu isla es privada: los demás la ven en la lista, pero no ven sus agentes.',
   'me.privateOff': 'Tu isla es pública: los miembros con sesión iniciada ven sus agentes.',
@@ -1048,7 +1061,7 @@ const es = {
   'me.error.device.bad_chars': 'Usa solo letras, dígitos, espacios sueltos y - . _',
   'me.error.name_taken': 'Otra isla ya tiene ese nombre.',
   'me.error.name_held': 'Ese nombre se dejó hace poco y está reservado durante 7 días.',
-  'me.error.rate_limited': 'Hoy ya has cambiado el nombre de tu isla 3 veces. Vuelve a intentarlo mañana.',
+  'me.error.rate_limited': 'Hoy ya has cambiado el nombre de tu isla 3 veces. Podrás cambiarlo de nuevo {wait} ({time}).',
   'me.error.confirm_mismatch': 'Ese no es el nombre de tu isla. No se ha eliminado nada.',
   'me.error.no_device': 'Ese equipo no está en tu isla.',
   'me.error.no_island': 'Todavía no tienes una isla.',
@@ -1131,6 +1144,7 @@ const es = {
 
 const th = {
   'page.foot': 'ทุกเซสชันของ Claude Code คือตัวละครหนึ่งตัวบนเกาะของคุณ',
+  'page.justNow': 'เมื่อสักครู่',
   'welcome.title': 'ยินดีต้อนรับ',
   'welcome.heading': 'ท้องฟ้าเดียว หลายเกาะ',
   'welcome.text': 'ทุกเครื่องที่รัน Claude Code คือเกาะเล็ก ๆ ที่มีออฟฟิศพิกเซล ลงชื่อเข้าใช้เพื่อดูเกาะของทุกคน' +
@@ -1176,6 +1190,7 @@ const th = {
   'me.save': 'บันทึก',
   'me.renamesLeftOne': 'วันนี้เปลี่ยนชื่อได้อีก 1 ครั้ง',
   'me.renamesLeft': 'วันนี้เปลี่ยนชื่อได้อีก {n} ครั้ง',
+  'me.renamesNone': 'วันนี้เปลี่ยนชื่อครบแล้ว เปลี่ยนได้อีกครั้ง {wait}',
   'me.privateTitle': 'ส่วนตัว',
   'me.privateOn': 'เกาะของคุณเป็นแบบส่วนตัว: คนอื่นเห็นเกาะในรายการ แต่ไม่เห็นเอเจนต์',
   'me.privateOff': 'เกาะของคุณเป็นแบบสาธารณะ: สมาชิกที่ลงชื่อเข้าใช้เห็นเอเจนต์บนเกาะ',
@@ -1233,7 +1248,7 @@ const th = {
   'me.error.device.bad_chars': 'ใช้ได้เฉพาะตัวอักษร ตัวเลข ช่องว่างเดี่ยว และ - . _',
   'me.error.name_taken': 'มีเกาะอื่นใช้ชื่อนี้แล้ว',
   'me.error.name_held': 'ชื่อนี้เพิ่งถูกปล่อยและถูกสงวนไว้ 7 วัน',
-  'me.error.rate_limited': 'วันนี้คุณเปลี่ยนชื่อเกาะไปแล้ว 3 ครั้ง ลองใหม่พรุ่งนี้',
+  'me.error.rate_limited': 'วันนี้คุณเปลี่ยนชื่อเกาะไปแล้ว 3 ครั้ง จะเปลี่ยนได้อีกครั้ง {wait} ({time})',
   'me.error.confirm_mismatch': 'นั่นไม่ใช่ชื่อเกาะของคุณ ยังไม่มีอะไรถูกลบ',
   'me.error.no_device': 'เครื่องนั้นไม่ได้อยู่บนเกาะของคุณ',
   'me.error.no_island': 'คุณยังไม่มีเกาะ',
@@ -1355,4 +1370,37 @@ function formatDate(lang, ms, { time = false } = {}) {
   return time ? out + ' UTC' : out;
 }
 
-module.exports = { LANGS, TABLES, pickLang, langOf, t, has, formatDate };
+// How long ago (or how soon) ms is from now, in words: "just now" (under a minute ago, or a few seconds ahead: a
+// clock a little fast), "3 minutes ago", "2 hours ago", "yesterday", "4 days ago", then the date (30 days and more).
+// The future rounds UP ("in 5 hours" for 4 h 1 min), so a retry time is never too early. Server pages carry no
+// script, so this is the server clock's view; pages show the exact UTC time on hover.
+const MIN_MS = 60_000;
+const HOUR_MS = 60 * MIN_MS;
+const DAY_MS = 24 * HOUR_MS;
+const relFormats = new Map();
+function relFormat(lang, numeric) {
+  const id = lang + ':' + numeric;
+  if (!relFormats.has(id)) relFormats.set(id, new Intl.RelativeTimeFormat(LOCALES[lang] || LOCALES.en, { numeric }));
+  return relFormats.get(id);
+}
+function relTime(lang, ms, now) {
+  const d = ms - now;
+  if (d > -MIN_MS && d <= 5000) return t(lang, 'page.justNow');
+  const words = (n, unit) => relFormat(lang, unit === 'day' ? 'auto' : 'always').format(n, unit);
+  if (d < 0) {
+    const a = -d;
+    if (a < HOUR_MS) return words(-Math.floor(a / MIN_MS), 'minute');
+    if (a < DAY_MS) return words(-Math.floor(a / HOUR_MS), 'hour');
+    if (a < 30 * DAY_MS) return words(-Math.floor(a / DAY_MS), 'day');
+    return formatDate(lang, ms);
+  }
+  const m = Math.ceil(d / MIN_MS);
+  if (m < 60) return words(m, 'minute');
+  const hr = Math.ceil(d / HOUR_MS);
+  if (hr < 24) return words(hr, 'hour');
+  const days = Math.ceil(d / DAY_MS);
+  if (days < 30) return words(days, 'day');
+  return formatDate(lang, ms);
+}
+
+module.exports = { LANGS, TABLES, pickLang, langOf, t, has, formatDate, relTime };

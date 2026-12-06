@@ -33,7 +33,9 @@ test('every language has exactly the keys and params of vi', () => {
 });
 
 test('every t() key used in pages.js exists; every key in the tables is used', () => {
-  const code = PAGE_FILES.map(src).join('\n');
+  // strings.js's own code (relTime) after its tables counts too; the tables themselves do not
+  const own = src('strings.js');
+  const code = [...PAGE_FILES.map(src), own.slice(own.indexOf('const TABLES ='))].join('\n');
   const literal = new Set([...code.matchAll(new RegExp(`'(${NS}\\.[A-Za-z0-9_.]+)'`, 'g'))].map((m) => m[1]));
   const prefixes = [...code.matchAll(new RegExp('`(' + NS + '\\.[A-Za-z0-9_.]*)\\$\\{', 'g'))].map((m) => m[1]);
   const keys = Object.keys(TABLES.en);
