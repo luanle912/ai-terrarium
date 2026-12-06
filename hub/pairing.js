@@ -2,7 +2,8 @@
 // Device pairing and the device token's own calls (spec C5, A5 "Nối máy").
 //   Machine routes (JSON; never read cookies, SEC-11):
 //     POST /api/v1/device/start {name?, os, connector} -> {device_code, user_code, verification_uri, interval,
-//          expires_in}. verification_uri is always config.origin + '/device' (no code in it). ownLimit (per IP).
+//          expires_in}. verification_uri is always config.origin + '/device' (no code in it). ownLimit (helpers.takeOpen:
+//          per IP, per /48 and hub-wide).
 //     POST /api/v1/device/token {device_code} -> 428 authorization_pending | 403 access_denied | 410 expired_token |
 //          429 slow_down (this code polled too fast) | 429 rate_limited (the IP's bucket, before the body) |
 //          200 {token, viewToken, deviceId, islandId, islandName, accountSecret} (once only).
@@ -137,7 +138,7 @@ function routes(ctx) {
     method: 'POST', path: '/api/v1/device/start', ownLimit: true,
     async handler(req, res) {
       const now = deps.now();
-      if (!limiters.deviceStart.take(helpers.ipKey(req), now)) throw new HttpError(429, 'too many requests');
+      if (!helpers.takeOpen('deviceStart', req, now)) throw new HttpError(429, 'too many requests');
       const body = await jsonBody(req);
       const name = cleanName(body.name);
       const os = Object.hasOwn(OS_LABEL, body.os) ? body.os : 'other';

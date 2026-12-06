@@ -93,7 +93,7 @@ function checkClaims(claims, { clientId, domains, nonce, now, requireNonce = tru
 }
 
 function routes(ctx) {
-  const { config, db, deps, limiters } = ctx;
+  const { config, db, deps } = ctx;
   const sessName = config.secure ? '__Host-tr_sess' : 'tr_sess';
   const loginName = config.secure ? '__Host-tr_login' : 'tr_login';
   const consentName = config.secure ? '__Host-tr_consent' : 'tr_consent';
@@ -300,7 +300,7 @@ function routes(ctx) {
     handler(req, res, rc) {
       const consent = rc.query.get('consent') === '1';
       const free = consent && spendConsentTicket(req, deps.now()); // the callback's own redirect, not a new attempt
-      if (!free && !limiters.login.take(ctx.helpers.ipKey(req), deps.now())) throw new HttpError(429, 'too many requests');
+      if (!free && !ctx.helpers.takeOpen('login', req, deps.now())) throw new HttpError(429, 'too many requests');
       const state = rand(), nonce = rand(), verifier = rand();
       db.createLoginState({ state, nonce, verifier, consent: consent ? 1 : 0, now: deps.now() });
       const q = new URLSearchParams({

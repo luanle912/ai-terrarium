@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { startDevHub, devLogin, postJson, postDeviceForm, sendAgents } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const { limitKey } = require('../hub/http.js');
+const { limitKey, limitKey48 } = require('../hub/http.js');
 const { createStreams } = require('../hub/streams.js');
 const { createLive } = require('../hub/live.js');
 
@@ -35,6 +35,73 @@ test('limitKey: IPv6 -> its /64 (canonical), IPv4-mapped -> the IPv4, IPv4 and a
   };
   for (const [ip, key] of Object.entries(cases)) assert.equal(limitKey(ip), key, ip);
   assert.equal(limitKey(undefined), '');
+});
+
+test('limitKey48: IPv6 -> its /48 (canonical); IPv4, IPv4-mapped and anything else as limitKey', () => {
+  const cases = {
+    '2001:db8:1:2:aaaa:bbbb:cccc:dddd': '2001:db8:1::/48',
+    '2001:0DB8:0001:ffff::1': '2001:db8:1::/48',
+    '2001:db8::1': '2001:db8::/48',
+    '1:0:0:1:2:3:4:5': '1::/48',
+    '::1': '::/48',
+    'fe80::1%lo0': 'fe80::/48',
+    '64:ff9b::1.2.3.4': '64:ff9b::/48',
+    '::ffff:1.2.3.4': '1.2.3.4',
+    '1.2.3.4': '1.2.3.4',
+    unknown: 'unknown',
+    '': '',
+  };
+  for (const [ip, key] of Object.entries(cases)) assert.equal(limitKey48(ip), key, ip);
+  assert.equal(limitKey48(undefined), '');
+});
+
+// Review N4: a /48 holds 65,536 /64s, and many /48s together can still flood the two unauthenticated routes that
+// write a row on every call. A /48 has its own bucket (10x a /64's) and all clients share a hub-wide one.
+test('GET /auth/login and POST /api/v1/device/start: one bucket per /48 and one for the whole hub', async () => {
+  const h = await startDevHub({ env: CF, deps: { limits: {
+    login48: { rate: 0.001, burst: 3 }, deviceStart48: { rate: 0.001, burst: 3 },
+  } } });
+  const login = (ip) => fetch(h.url + '/auth/login', { headers: ip, redirect: 'manual' });
+  const start = (ip) => postJson(h.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' }, ip);
+  const rows = (t) => h.hub.db.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+  try {
+    // four /64s of one /48
+    const v = (n) => v6(1, `2001:db8:1:${n}`);
+    const a = [];
+    for (let n = 1; n <= 4; n++) a.push((await login(v(n))).status);
+    assert.deepEqual(a, [302, 302, 302, 429]);
+    assert.equal((await login(v6(1, '2001:db8:2:1'))).status, 302, 'another /48');
+    assert.equal(rows('login_states'), 4, 'a refused call writes no row');
+    const b = [];
+    for (let n = 1; n <= 4; n++) b.push((await start(v(n))).status);
+    assert.deepEqual(b, [200, 200, 200, 429]);
+    assert.equal((await start(v6(1, '2001:db8:2:1'))).status, 200, 'another /48');
+  } finally { await h.close(); }
+
+  const g = await startDevHub({ env: CF, deps: { limits: {
+    loginHub: { rate: 0.001, burst: 3 }, deviceStartHub: { rate: 0.001, burst: 3 },
+  } } });
+  try {
+    const login2 = (ip) => fetch(g.url + '/auth/login', { headers: ip, redirect: 'manual' });
+    const start2 = (ip) => postJson(g.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' }, ip);
+    const rows2 = (t) => g.hub.db.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+    // every client in its own /48
+    const w = (n) => v6(1, `2001:db8:${n}:1`);
+    const a = [];
+    for (let n = 1; n <= 4; n++) a.push((await login2(w(n))).status);
+    assert.deepEqual(a, [302, 302, 302, 429]);
+    assert.equal((await login2({ 'cf-connecting-ip': '198.51.100.9' })).status, 429, 'IPv4 too');
+    assert.equal(rows2('login_states'), 3, 'a refused call writes no row');
+    const b = [];
+    for (let n = 1; n <= 4; n++) b.push(await start2(w(n)));
+    assert.deepEqual(b.map((r) => r.status), [200, 200, 200, 429]);
+    assert.deepEqual(await b[3].json(), { error: { code: 'rate_limited', message: 'too many requests' } });
+    assert.equal(rows2('device_codes'), 3);
+    // the bucket refills
+    g.clock.advance(1000_000);
+    assert.equal((await login2(w(9))).status, 302);
+    assert.equal((await start2(w(9))).status, 200);
+  } finally { await g.close(); }
 });
 
 test('streams: the per-IP stream cap counts a /64 as one IP', () => {

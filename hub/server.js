@@ -37,7 +37,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { loadConfig } = require('./config.js');
 const { openData } = require('./data.js');
-const { createRouter, clientIp, limitKey, withoutClientIp, readBody, send, sendJson, sendApiError, parseCookies, HttpError,
+const { createRouter, clientIp, limitKey, limitKey48, withoutClientIp, readBody, send, sendJson, sendApiError, parseCookies, HttpError,
   SECURITY_HEADERS } = require('./http.js');
 const { createLimiter } = require('./limits.js');
 const { createLive } = require('./live.js');
@@ -78,6 +78,12 @@ const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.ht
 const LIMITS = {
   // "key: IP" below is helpers.ipKey: the IPv4 address, or an IPv6 address's /64 (http.js limitKey).
   deviceStart: { rate: 30 / 3600, burst: 30 }, // key: IP
+  // Review N4: GET /auth/login and POST /api/v1/device/start write a row on every call, signed out. Besides the IP
+  // bucket each takes one per /48 (10x the IP's: a tunnel or VPS holds 65,536 /64s) and one for the whole hub, so a
+  // flood from many networks costs only these two routes (429), never the event loop. A hub's burst is at least one
+  // IP's, so a single client alone never meets it; 20 sign-ins and 5 pairings a second are far above normal use.
+  deviceStart48: { rate: 300 / 3600, burst: 300 }, // key: IP's /48 (http.js limitKey48)
+  deviceStartHub: { rate: 5, burst: 30 }, // key: one for all clients
   deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
   // key: IP, before the body is read. A connector polls every 5 s (0.2/s): 2/s lets 10 machines pair at once from
   // one address and never answers them 429 (more slow down: the connector adds 5 s to its interval on a 429).
@@ -86,6 +92,8 @@ const LIMITS = {
   ingestDevice: { rate: 4, burst: 8 }, // key: device id
   ingestAccount: { rate: 8, burst: 16 }, // key: island id (one island per account)
   login: { rate: 60 / 3600, burst: 60 }, // key: IP
+  login48: { rate: 600 / 3600, burst: 600 }, // key: IP's /48 (see deviceStart48)
+  loginHub: { rate: 20, burst: 60 }, // key: one for all clients
   watch: { rate: 2, burst: 4 }, // key: session token hash
   nameCheck: { rate: 2, burst: 4 }, // key: user id (spec C8: 2 a second)
   layoutIp: { rate: 5, burst: 20 }, // key: IP; PUT /api/v1/me/layout and /draft, before the body is read (C8)
@@ -300,7 +308,17 @@ function createHub(config, deps = {}) {
   ctx.jwks = createJwks({ fetch: d.fetch, now: d.now });
   // clientIp: the full address (audit, the device confirmation page); ipKey: the per-IP limit key (an IPv6 /64).
   ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy),
-    ipKey: (req) => limitKey(clientIp(req, config.trustProxy)), HttpError };
+    ipKey: (req) => limitKey(clientIp(req, config.trustProxy)), HttpError,
+    // takeOpen(kind, req, now) -> bool: kind 'login' | 'deviceStart' takes a token from the IP's, the /48's and the
+    // hub's bucket (LIMITS kind, kind48, kindHub) only when all three have one, so a refusal costs no bucket anything.
+    takeOpen(kind, req, now) {
+      const ip = clientIp(req, config.trustProxy);
+      const buckets = [[limiters[kind], limitKey(ip)], [limiters[kind + '48'], limitKey48(ip)],
+        [limiters[kind + 'Hub'], '*']];
+      if (!buckets.every(([l, k]) => l.peek(k, now))) return false;
+      for (const [l, k] of buckets) l.take(k, now);
+      return true;
+    } };
 
   const live = createLive({ now: d.now, onChange: (e) => { if (ctx.streams) ctx.streams.onLive(e); } });
   live.load(db.listIslands().map((i) => ({

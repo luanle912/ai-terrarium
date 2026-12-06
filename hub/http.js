@@ -106,14 +106,19 @@ function withoutClientIp(req) {
 // ('2001:db8:1:2::/64'): one subscriber usually holds a whole /64, so a per-address key would give it 2^64 buckets.
 // An IPv4-mapped IPv6 address ('::ffff:1.2.3.4') counts as its IPv4; an IPv4 address (or anything that is not an IP)
 // is its own key. Logs and the audit table keep the full address from clientIp.
-function limitKey(ip) {
+function limitKey(ip) { return prefixKey(ip, 4); }
+// Review N4: the same, but an IPv6 client counts as its /48 ('2001:db8:1::/48'): the second, wider bucket of the
+// unauthenticated routes that write a row on every call, since one tunnel or VPS can hold a /48 (65,536 /64s).
+function limitKey48(ip) { return prefixKey(ip, 3); }
+// The key with the first `keep` groups of an IPv6 address kept (4 = /64, 3 = /48).
+function prefixKey(ip, keep) {
   const s = String(ip ?? '').split('%')[0]; // drop an IPv6 zone id
   if (!net.isIPv6(s)) return String(ip ?? '');
   const h = hextets(s);
   if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) {
     return [h[6] >> 8, h[6] & 255, h[7] >> 8, h[7] & 255].join('.');
   }
-  return compressV6([...h.slice(0, 4), 0, 0, 0, 0]) + '/64';
+  return compressV6([...h.slice(0, keep), ...new Array(8 - keep).fill(0)]) + '/' + keep * 16;
 }
 // A valid IPv6 address as its 8 hextets (numbers); a trailing dotted IPv4 counts as the last two.
 function hextets(s) {
@@ -220,6 +225,6 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
   };
 }
 
-module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, limitKey, withoutClientIp, createRouter,
+module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, limitKey, limitKey48, withoutClientIp, createRouter,
   HttpError,
   SECURITY_HEADERS };
