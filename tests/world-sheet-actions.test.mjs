@@ -205,3 +205,49 @@ test('HubBrand.probe: the hub\'s /healthz {ok: true} only; the local server\'s 4
   for (const h of ['localhost', '127.0.0.1', '[::1]']) assert.equal(await HubBrand.probe(count, h), false, h)
   assert.equal(asked, 0)
 })
+
+// QA P-15 / H-26 end to end: the hub's real answers (hub/reports.js, f85fbf6) drive the sheet. The first report is a
+// 204 ("Report sent", Reported today); a second one the same UTC day from a browser that kept no note (another
+// device, cleared storage) is the hub's 409 already_reported ("Already reported today"), never "failed".
+test('the real hub\'s 204 then 409 already_reported read as sent, then already reported today', async () => {
+  const { startDevHub, devLogin } = await import('./hub-helpers.mjs')
+  const h = await startDevHub()
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An')
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo')
+    // world-state.js sendJson, against the dev hub: {status, data} with the JSON body when there is one
+    const sendJson = async (method, path, body) => {
+      const r = await fetch(h.url + path, {
+        method,
+        headers: { 'content-type': 'application/json', 'x-csrf-token': bo.csrf, cookie: bo.cookie, origin: h.url,
+          accept: 'application/json' },
+        body: JSON.stringify(body || {}),
+      })
+      const data = /^application\/json/.test(r.headers.get('content-type') || '') ? await r.json() : null
+      return { status: r.status, data }
+    }
+    const report = async storage => {
+      const o = host({ storage, sendJson })
+      o.world.me.islandId = bo.islandId
+      o.world.report = { id: an.islandId, reason: 'name', note: '', busy: false, err: null }
+      o.sendReport(an.islandId)
+      for (let i = 0; i < 200 && o.world.report; i++) await new Promise(r => setTimeout(r, 5))
+      return o
+    }
+    const first = await report(memStore())
+    assert.equal(first.world.report, null, 'the form closed')
+    assert.equal(first.world.reportDup, null)
+    assert.ok(texts(first.reportControls({ id: an.islandId })).includes(tr('world.report.sent')))
+    const again = await report(memStore()) // another browser: no note of the first
+    assert.equal(again.world.report, null, 'not left open with an error')
+    const el = again.reportControls({ id: an.islandId })
+    assert.ok(texts(el).includes(tr('world.report.already')))
+    const b = nodes(el, n => n.props['data-action'] === 'report')[0]
+    assert.equal(b.props.disabled, true)
+    assert.equal(texts(b), tr('world.report.done'))
+    const boId = h.hub.db.getIsland(bo.islandId).user_id
+    assert.equal(h.hub.db.reportsBy(boId, Math.floor(h.clock.t / DAY)), 1, 'the hub kept one report')
+  } finally {
+    await h.close()
+  }
+})
