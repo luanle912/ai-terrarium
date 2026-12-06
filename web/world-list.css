@@ -84,6 +84,18 @@
   word-break: break-all;
   user-select: all;
 }
+/* the guide's command and its copy button (QA P-10) */
+.wl-cmd {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+.wl-guide .wl-cmd code {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
 .wl-tools {
   flex: none;
   display: flex;
@@ -193,6 +205,14 @@
   }
   .wl-search {
     font-size: 16px; /* no zoom on focus */
+  }
+  /* a phone: the guide in less room (QA H-29) */
+  .wl-guide {
+    padding: 6px 8px;
+    line-height: 1.4;
+  }
+  .wl-guide ol {
+    gap: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

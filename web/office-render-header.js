@@ -2,6 +2,7 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { HubBrand } from './hub-brand.js';
 
 // B17 (GĐ5 FW4, fix M6): whether the wide header's counts show as their squares and numbers alone (level 1), by the
 // chips row's measured overflow: on a resize, or when what it says changed (its labels, the season, the world chip:
@@ -73,7 +74,8 @@ mixin(
             color: '#ffffff',
           },
         },
-        'CLAUDE CO.',
+        // (the hub's own name on its /build and view pages, QA H-14: web/hub-brand.js; the local page's as before)
+        HubBrand.logo(!!(this.ownMode || this.viewMode)),
       );
       // B17 (GĐ5 FW4): on a wide screen the chips' row never wraps. Short of room the season's label gives way (an
       // ellipsis, down to its dot); a row that still overflows (measured: HeaderFit, hdrMeasure) shows the counts as
@@ -258,7 +260,14 @@ mixin(
                 key: 'hdr',
                 style: { display: 'flex', alignItems: 'center', gap: 8, height: 30, flex: 'none', minWidth: 0 },
               },
-              h('div', { title: tr('header.logoTitle'), style: { flex: 'none' } }, logo),
+              h(
+                'div',
+                {
+                  title: this.ownMode || this.viewMode ? tr('header.logoTitleHub') : tr('header.logoTitle'),
+                  style: { flex: 'none' },
+                },
+                logo,
+              ),
               oneRow ? strip('1 1 0') : h('div', { style: { flex: '1 1 0', minWidth: 0 } }),
               srcPill(
                 isLive
@@ -273,6 +282,7 @@ mixin(
               addBtn('+'),
             ),
             !oneRow && strip('none'),
+            this.ownMode && this.ownSignedOutRow(),
           ]
         : [
             h(
@@ -281,7 +291,7 @@ mixin(
               h(
                 'div',
                 {
-                  title: tr('header.logoTitle'),
+                  title: this.ownMode || this.viewMode ? tr('header.logoTitleHub') : tr('header.logoTitle'),
                   style: { display: 'flex', alignItems: 'baseline', gap: 8, flex: 'none' },
                 },
                 logo,
@@ -328,6 +338,7 @@ mixin(
                 addBtn(tr('header.addSessionBtn')),
               ),
             ),
+            this.ownMode && this.ownSignedOutRow(),
             deptList.length > 0 &&
               h(
                 'div',

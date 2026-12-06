@@ -3,6 +3,7 @@
 // address bar follows (world-render.js: openIsland, backToList, landed, followUrl on popstate).
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
+import { HubBrand } from './hub-brand.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
 import { SettingsSync } from './settings-sync.js';
@@ -59,6 +60,8 @@ Object.assign(ClaudeOffice.prototype, {
       thisDevice: this.thisDeviceId(),
     };
     this.setState({ sel: null, selIsland: null, live: 'off' });
+    HubBrand.title(); // (the hub's one name in the tab, QA P-11; an island's own: web/world-render.js)
+    this.hubTabName = '';
     this.hubPin(true);
     // The islands' own layouts (web/world-layouts.js), each built as its owner's with the viewer's events and known
     // to SceneLayout (its grid and draw order) without being taken as the page's (SceneLayout.island).

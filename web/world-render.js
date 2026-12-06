@@ -7,6 +7,7 @@ import { WorldList } from './world-list.js';
 import { h, languagePicker, assetsLink } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 import { GOLD, MUTED, TITLE } from './world-ui.js';
+import { HubBrand } from './hub-brand.js';
 Object.assign(ClaudeOffice.prototype, {
   // ---- the two views and the address bar ----
   // The views are 'list' and 'one' (WorldLogic.landingView).
@@ -157,6 +158,25 @@ Object.assign(ClaudeOffice.prototype, {
         scroller: el => {
           this.listEl = el;
         },
+        // the guide's command to the clipboard; "Copied" for a moment (QA P-10)
+        copyCmd: cmd => {
+          const x = this.world,
+            cb = typeof navigator !== 'undefined' && navigator.clipboard;
+          if (!x || !cb || !cb.writeText) return;
+          cb.writeText(cmd).then(
+            () => {
+              if (this.world !== x) return;
+              x.guideCopied = true;
+              clearTimeout(x.guideCopiedTimer);
+              x.guideCopiedTimer = setTimeout(() => {
+                x.guideCopied = false;
+                this.forceUpdate();
+              }, 2500);
+              this.forceUpdate();
+            },
+            () => {},
+          );
+        },
       };
     const isl = w.mine && w.mine.island;
     return WorldList.render({
@@ -167,6 +187,7 @@ Object.assign(ClaudeOffice.prototype, {
       waitlist: w.me && w.me.waitlist,
       guide: !!isl && isl.paired === false && !w.guideClosed,
       origin: location.origin,
+      copied: !!w.guideCopied,
       hidden: !!w.trans,
       band: this.linkBandOn(),
     });
@@ -178,6 +199,13 @@ Object.assign(ClaudeOffice.prototype, {
       mine = this.myIsland(),
       myId = this.myIslandId(),
       online = w.islands.filter(i => i.online).length;
+    // the tab names the island open, the list the hub alone (QA H-14, P-16); set again only when it changes
+    const shownIsl = w.view === 'one' && w.focus ? w.islands.find(i => i.id === w.focus) : null,
+      tabName = (shownIsl && shownIsl.name) || '';
+    if (this.hubTabName !== tabName) {
+      this.hubTabName = tabName;
+      HubBrand.title(tabName);
+    }
     const pad = {
       paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
       paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
@@ -214,16 +242,22 @@ Object.assign(ClaudeOffice.prototype, {
         h('span', null, tr('world.view.list')),
         h('kbd', { 'aria-hidden': true }, 'Esc'),
       );
+    // A phone (QA H-29): one row, the hub's name alone, no host, no count, the connection as its dot.
+    const phone = this.phoneStage(w.sw);
     // "12 đảo · 5 online"
-    const countChip = h(
-      'div',
-      { className: 'chip' },
+    const countChip =
+      !phone &&
       h(
-        'span',
-        null,
-        tr(w.islands.length === 1 ? 'world.list.countOne' : 'world.list.count', { n: w.islands.length, online }),
-      ),
-    );
+        'div',
+        { className: 'chip' },
+        h(
+          'span',
+          null,
+          w.islands.length === 1
+            ? tr('world.list.countOne', { n: 1, online })
+            : tr('world.list.count', { n: w.islands.length, online }),
+        ),
+      );
     return h(
       'div',
       {
@@ -242,7 +276,14 @@ Object.assign(ClaudeOffice.prototype, {
       },
       h(
         'header',
-        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' } },
+        {
+          style: {
+            display: 'flex',
+            flexWrap: phone ? 'nowrap' : 'wrap',
+            alignItems: 'center',
+            gap: phone ? 8 : '8px 16px',
+          },
+        },
         h(
           'div',
           { style: { display: 'flex', alignItems: 'baseline', gap: 8, flex: 'none' } },
@@ -251,15 +292,16 @@ Object.assign(ClaudeOffice.prototype, {
             {
               style: {
                 fontFamily: "'Pixelify Sans',monospace",
-                fontSize: 20,
+                fontSize: phone ? 15 : 20,
                 fontWeight: 700,
                 letterSpacing: '0.02em',
                 color: '#ffffff',
+                whiteSpace: 'nowrap',
               },
             },
-            'CLAUDE CO.',
+            HubBrand.LOGO,
           ),
-          h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, location.host),
+          !phone && h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, location.host),
         ),
         h(
           'div',
@@ -270,12 +312,12 @@ Object.assign(ClaudeOffice.prototype, {
               gap: 6,
               fontSize: 11,
               alignItems: 'center',
-              flex: '1 1 300px',
+              flex: phone ? '1 1 0' : '1 1 300px',
               minWidth: 0,
             },
           },
           countChip,
-          this.worldConnChip(connCol, connText),
+          this.worldConnChip(connCol, connText, phone),
         ),
         h(
           'div',

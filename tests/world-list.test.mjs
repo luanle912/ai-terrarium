@@ -3,7 +3,7 @@
 // the newcomer guide and the waitlist banner; the sky of eight is gone from web/world-*.js; /i/<id> opens that island.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { loadWeb, readWeb } from './web.mjs'
 import { startDevHub, devLogin } from './hub-helpers.mjs'
 
@@ -11,8 +11,8 @@ globalThis.React ??= { createElement: () => null, Component: class {} }
 const realCreate = globalThis.React.createElement
 globalThis.React.createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(Infinity) })
 
-const { WorldList } = loadWeb('world-list')
-const { I18n } = loadWeb('i18n')
+const { WorldList, CONNECT_PKG } = loadWeb('world-list')
+const { I18n, tr } = loadWeb('i18n')
 I18n.setLang('en', { persist: false })
 globalThis.React.createElement = realCreate
 
@@ -52,6 +52,7 @@ const harness = (rows, extra = {}) => {
     open: id => opened.push(id),
     openMine: () => opened.push('mine'),
     closeGuide: () => (st.guideClosed = true),
+    copyCmd: text => opened.push('copy:' + text),
   }
   const render = (o = {}) =>
     WorldList.render({ rows, st, cb, mine: null, waitlist: null, guide: null, origin: 'https://hub.example.com', ...o })
@@ -129,19 +130,37 @@ test('my island leads the list and is marked; the waitlist banner says the posit
   assert.doesNotMatch(texts(render()), /waitlist/i)
 })
 
-test('the newcomer guide: three steps, open my island, the join command, and a close button', () => {
+test('the newcomer guide: three steps, open my island, the connect command with a copy button, and a close button', () => {
   const { render, opened, st } = harness(rowsOf(3))
   const el = render({ guide: true })
   const t = texts(el)
   assert.match(t, /1\..*2\..*3\./s)
-  assert.match(t, /node server\.js join https:\/\/hub\.example\.com/)
+  // (QA P-10: the command the published connector installs, pinned, never `node server.js join` of a checkout)
+  const cmd = 'npx ' + CONNECT_PKG + ' connect --hub https://hub.example.com'
+  assert.ok(t.includes(cmd), t)
+  assert.doesNotMatch(t, /server\.js|Claude Code/)
   const btns = nodes(el, n => n.type === 'button' && n.props['data-guide'])
-  assert.deepEqual(btns.map(b => b.props['data-guide']).sort(), ['close', 'mine'])
+  assert.deepEqual(btns.map(b => b.props['data-guide']).sort(), ['close', 'copy', 'mine'])
+  btns.find(b => b.props['data-guide'] === 'copy').props.onClick()
+  assert.deepEqual(opened.splice(0), ['copy:' + cmd])
+  assert.ok(texts(render({ guide: true, copied: true })).includes(tr('world.guide.copied')))
   btns.find(b => b.props['data-guide'] === 'mine').props.onClick()
   assert.deepEqual(opened, ['mine'])
   btns.find(b => b.props['data-guide'] === 'close').props.onClick()
   assert.equal(st.guideClosed, true)
-  assert.doesNotMatch(texts(render({ guide: false })), /node server\.js join/)
+  assert.doesNotMatch(texts(render({ guide: false })), /connect --hub/)
+})
+
+test('the guide\'s package is the published one at this version (package.json)', async () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(CONNECT_PKG, pkg.name + '@' + pkg.version)
+})
+
+test('the search box\'s placeholder is short enough for a phone; its name says it in full (QA H-29)', () => {
+  const { render } = harness(rowsOf(3))
+  const [box] = nodes(render(), n => n.type === 'input' && n.props.type === 'search')
+  assert.ok(box.props.placeholder.length <= 16, box.props.placeholder)
+  assert.ok(box.props['aria-label'].length > box.props.placeholder.length)
 })
 
 test('the guide remembers being closed in localStorage, and a storage that throws is no failure', () => {

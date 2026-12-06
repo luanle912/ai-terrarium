@@ -9,6 +9,9 @@ import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { WorldLogic } from './world-logic.js';
 
+// The connector as its published package, pinned (docs/release.md: never @latest; tests/world-list.test.mjs keeps it
+// equal to package.json): the first-run guide's command works on any computer with Node, not only in a checkout.
+export const CONNECT_PKG = '@ai-terrarium/cli@2.6.0';
 export const WorldList = (() => {
   const ROW_H = 44,
     BUFFER = 6,
@@ -49,6 +52,7 @@ export const WorldList = (() => {
     return out;
   }
 
+  const connectCmd = origin => 'npx ' + CONNECT_PKG + ' connect --hub ' + origin;
   function guideView(p) {
     return h(
       'section',
@@ -83,7 +87,26 @@ export const WorldList = (() => {
             tr('world.guide.step1.open'),
           ),
         ),
-        h('li', null, h('span', null, tr('world.guide.step2')), h('code', null, 'node server.js join ' + p.origin)),
+        h(
+          'li',
+          null,
+          h('span', null, tr('world.guide.step2')),
+          h(
+            'div',
+            { className: 'wl-cmd' },
+            h('code', null, connectCmd(p.origin)),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn',
+                'data-guide': 'copy',
+                onClick: () => p.cb.copyCmd(connectCmd(p.origin)),
+              },
+              p.copied ? tr('world.guide.copied') : tr('world.guide.copy'),
+            ),
+          ),
+        ),
         h('li', null, h('span', null, tr('world.guide.step3'))),
       ),
     );
@@ -116,7 +139,8 @@ export const WorldList = (() => {
   }
 
   // p = {rows: Map | array, st: {q, onlineOnly, scrollTop, viewH}, cb: {set(patch), open(id), openMine(), closeGuide(),
-  // scroller?(el)}, mine: my island's id | null, waitlist: {position} | null, guide: show the guide, origin: the hub's
+  // scroller?(el), copyCmd(text)}, mine: my island's id | null, waitlist: {position} | null, guide: show the guide,
+  // copied: the guide's command just copied, origin: the hub's
   // origin (for the join command), hidden: fade out (a transition runs), band: a strip shows across the top (a notice
   // or the lost link): the list starts below it, so it never covers the guide's title and close button}.
   function render(p) {
@@ -148,7 +172,8 @@ export const WorldList = (() => {
           type: 'search',
           className: 'wl-search',
           'aria-label': tr('world.list.search'),
-          placeholder: tr('world.list.search'),
+          // (short, so a phone's narrow box shows it whole: QA H-29; the full one is its name)
+          placeholder: tr('world.list.searchShort'),
           maxLength: 40,
           value: st.q,
           onChange: e => cb.set({ q: e.target.value, scrollTop: 0 }),
@@ -187,5 +212,5 @@ export const WorldList = (() => {
       ),
     );
   }
-  return { ROW_H, BUFFER, GUIDE_KEY, listWindow, islandPath, guideClosed, closeGuide, shown, render };
+  return { ROW_H, BUFFER, GUIDE_KEY, listWindow, islandPath, guideClosed, closeGuide, shown, render, connectCmd };
 })();

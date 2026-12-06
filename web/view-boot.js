@@ -9,6 +9,7 @@ import { LayoutSync } from './layout-sync.js';
 import { SettingsSync } from './settings-sync.js';
 import { WorldLogic } from './world-logic.js';
 import { ownSessions } from './own-boot.js';
+import { HubBrand } from './hub-brand.js';
 
 export const VIEW_EVENTS = '/view/events';
 export const VIEW_LAYOUT = '/view/layout';
@@ -28,6 +29,7 @@ export function startView(host, cfg = null, env = {}) {
       rand: env.rand || Math.random,
     },
   };
+  HubBrand.title(host.view.islandName); // (the hub's island: its name and the hub's one name in the tab, QA P-11, P-16)
   const was = host.layoutSync;
   if (was) {
     clearTimeout(was.holdTimer);
@@ -112,6 +114,7 @@ Object.assign(ClaudeOffice.prototype, {
     const nextName = str(d.name).slice(0, 64);
     if (nextName && this.view && nextName !== this.view.islandName) {
       this.view.islandName = nextName;
+      HubBrand.title(nextName); // (the island's name in the tab, QA P-16)
       if (this.forceUpdate) this.forceUpdate();
     }
     if (typeof d.rev === 'number') LayoutSync.receive(this, { layoutRev: d.rev });
