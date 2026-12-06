@@ -17,7 +17,8 @@
 //     terrarium_layout_queue (layout checks waiting or running), terrarium_layout_saves_total{result="ok|conflict|
 //     invalid|limited|overloaded|error"} (PUT /api/v1/me/layout, layouts.js),
 //     terrarium_http_responses_total{class="2xx|3xx|4xx|5xx|429"} (429 is its own class, not also in 4xx; 1xx is not
-//     counted), terrarium_event_loop_lag_ms{q="p50|p99"}, terrarium_rss_bytes, terrarium_open_fds,
+//     counted), terrarium_requests_without_client_ip_total (HUB_TRUST_PROXY=cloudflare only: requests without a valid
+//     CF-Connecting-IP, the loopback /healthz and /version excepted; http.js withoutClientIp; 0 in other modes), terrarium_event_loop_lag_ms{q="p50|p99"}, terrarium_rss_bytes, terrarium_open_fds,
 //     terrarium_backup_age_seconds.
 //   Event-loop lag: perf_hooks.monitorEventLoopDelay (10 ms resolution) read in fixed LAG_WINDOW_MS windows; /metrics
 //   shows the last finished window (the running one until the first window ends), so any number of scrapers see the
@@ -138,6 +139,8 @@ function routes(ctx) {
         labelled('result', st.layoutSaves || {}));
       metric('terrarium_http_responses_total', 'counter', 'HTTP responses by status class (429 apart from 4xx).',
         CLASSES.map((c) => [`{class="${c}"}`, st.http[c]]));
+      metric('terrarium_requests_without_client_ip_total', 'counter',
+        'Requests behind Cloudflare without a valid CF-Connecting-IP.', one(st.withoutClientIp || 0));
       metric('terrarium_event_loop_lag_ms', 'gauge', 'Event-loop delay over the last 10 s window.',
         [['{q="p50"}', round(l.p50)], ['{q="p99"}', round(l.p99)]]);
       metric('terrarium_rss_bytes', 'gauge', 'Resident memory of the hub process.', one(process.memoryUsage.rss()));

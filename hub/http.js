@@ -86,6 +86,22 @@ function clientIp(req, mode) {
   return (req.socket && req.socket.remoteAddress) || 'unknown';
 }
 
+// Review L3: behind Cloudflare (HUB_TRUST_PROXY=cloudflare) every request should carry a valid CF-Connecting-IP. True
+// when this one does not, unless it is the container's own healthcheck or the deploy's check (socket peer on loopback
+// AND path /healthz or /version), which never have it. server.js counts these for /metrics; nothing is refused.
+const LOOPBACK_PROBES = new Set(['/healthz', '/version']);
+function isLoopback(addr) {
+  const a = String(addr || '');
+  if (a === '::1') return true;
+  const k = limitKey(a); // an IPv4-mapped address as its IPv4
+  return net.isIPv4(k) && k.startsWith('127.');
+}
+function withoutClientIp(req) {
+  if (net.isIP(String(req.headers['cf-connecting-ip'] || '').trim()) !== 0) return false;
+  const p = String(req.url || '').split('?')[0];
+  return !(LOOPBACK_PROBES.has(p) && isLoopback(req.socket && req.socket.remoteAddress));
+}
+
 // The key of every per-IP limit and cap (SEC-16, review H1). An IPv6 client counts as its /64 in canonical form
 // ('2001:db8:1:2::/64'): one subscriber usually holds a whole /64, so a per-address key would give it 2^64 buckets.
 // An IPv4-mapped IPv6 address ('::ffff:1.2.3.4') counts as its IPv4; an IPv4 address (or anything that is not an IP)
@@ -199,5 +215,6 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
   };
 }
 
-module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, limitKey, createRouter, HttpError,
+module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, limitKey, withoutClientIp, createRouter,
+  HttpError,
   SECURITY_HEADERS };

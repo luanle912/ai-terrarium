@@ -36,8 +36,8 @@ const http = require('node:http');
 const path = require('node:path');
 const { loadConfig } = require('./config.js');
 const { openData } = require('./data.js');
-const { createRouter, clientIp, limitKey, readBody, send, sendJson, sendApiError, parseCookies, HttpError, SECURITY_HEADERS } =
-  require('./http.js');
+const { createRouter, clientIp, limitKey, withoutClientIp, readBody, send, sendJson, sendApiError, parseCookies, HttpError,
+  SECURITY_HEADERS } = require('./http.js');
 const { createLimiter } = require('./limits.js');
 const { createLive } = require('./live.js');
 const { createLayouts, loadLayoutDeps } = require('./layouts.js');
@@ -464,8 +464,15 @@ function createHub(config, deps = {}) {
       if (c in byClass) byClass[c]++;
     },
   });
+  // Behind Cloudflare, a request without a valid CF-Connecting-IP is counted (review L3, /metrics
+  // terrarium_requests_without_client_ip_total), never refused: it came around Cloudflare, or Caddy lost the header.
+  ctx.stats.withoutClientIp = 0;
+  const handle = config.trustProxy !== 'cloudflare' ? router : (req, res) => {
+    if (withoutClientIp(req)) ctx.stats.withoutClientIp++;
+    return router(req, res);
+  };
   const server = http.createServer(
-    deps.connectionsCheckingInterval ? { connectionsCheckingInterval: deps.connectionsCheckingInterval } : {}, router);
+    deps.connectionsCheckingInterval ? { connectionsCheckingInterval: deps.connectionsCheckingInterval } : {}, handle);
   server.keepAliveTimeout = deps.keepAliveTimeout ?? 120_000;
   server.headersTimeout = deps.headersTimeout ?? 20_000;
   server.requestTimeout = deps.requestTimeout ?? 30_000;

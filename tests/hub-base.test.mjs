@@ -9,7 +9,7 @@ import http from 'node:http';
 const require = createRequire(import.meta.url);
 const { loadConfig } = require('../hub/config.js');
 const { openData } = require('../hub/data.js');
-const { HttpError, clientIp, parseCookies, readBody, send } = require('../hub/http.js');
+const { HttpError, clientIp, withoutClientIp, parseCookies, readBody, send } = require('../hub/http.js');
 const { createLimiter } = require('../hub/limits.js');
 const { createHub } = require('../hub/server.js');
 
@@ -122,6 +122,25 @@ test('HUB_TRUST_PROXY=cloudflare uses CF-Connecting-IP', () => {
   assert.equal(clientIp(req, 'cloudflare'), '203.0.113.7');
   assert.equal(clientIp({ ...req, headers: { 'cf-connecting-ip': '2001:db8::1' } }, 'cloudflare'), '2001:db8::1');
   assert.equal(clientIp(req, false), '127.0.0.1');
+});
+
+test('L3: withoutClientIp: no valid CF-Connecting-IP, except the loopback healthcheck and deploy check', () => {
+  const req = (url, cf, peer = '172.18.0.1') =>
+    ({ url, headers: cf === undefined ? {} : { 'cf-connecting-ip': cf }, socket: { remoteAddress: peer } });
+  assert.equal(withoutClientIp(req('/api/config', '203.0.113.7')), false);
+  assert.equal(withoutClientIp(req('/api/config', ' 2001:db8::1 ')), false);
+  assert.equal(withoutClientIp(req('/api/config')), true);
+  assert.equal(withoutClientIp(req('/api/config', 'not-an-ip')), true);
+  assert.equal(withoutClientIp(req('/api/config', '1.2.3.4, 5.6.7.8')), true);
+  // the container's own healthcheck and the deploy's /version check: loopback peer AND one of those two paths
+  for (const peer of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.0.0.11']) {
+    assert.equal(withoutClientIp(req('/healthz', undefined, peer)), false, peer);
+    assert.equal(withoutClientIp(req('/version?x=1', undefined, peer)), false, peer);
+    assert.equal(withoutClientIp(req('/api/config', undefined, peer)), true, peer + ' on another path');
+  }
+  assert.equal(withoutClientIp(req('/healthz')), true, 'not loopback');
+  assert.equal(withoutClientIp(req('/healthz/x', undefined, '127.0.0.1')), true);
+  assert.equal(withoutClientIp({ url: '/healthz', headers: {} }), true, 'no socket');
 });
 
 test('a bad CF-Connecting-IP falls back to X-Forwarded-For', () => {

@@ -243,3 +243,30 @@ test('terrarium_signups_total counts new accounts only (review H2), never an id'
     assert.ok(!/^terrarium_signups_total\{/m.test(t), 'no labels');
   } finally { await h.close(); }
 });
+
+test('L3: terrarium_requests_without_client_ip_total counts requests behind Cloudflare without a client IP', async () => {
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN, HUB_TRUST_PROXY: 'cloudflare' } });
+  const cf = { 'cf-connecting-ip': '203.0.113.9' };
+  const scrape = async () => (await fetch(h.url + '/metrics', { headers: { ...bearer(TOKEN), ...cf } })).text();
+  const n = (t) => sample(t, 'terrarium_requests_without_client_ip_total');
+  try {
+    const t0 = await scrape();
+    assert.match(t0, /# TYPE terrarium_requests_without_client_ip_total counter/);
+    assert.equal(n(t0), 0);
+    // the container's healthcheck and the deploy's check come over loopback without the header: not counted
+    assert.equal((await fetch(h.url + '/healthz')).status, 200);
+    assert.equal((await fetch(h.url + '/healthz', { method: 'HEAD' })).status, 200);
+    assert.equal((await fetch(h.url + '/version')).status, 200);
+    assert.equal(n(await scrape()), 0);
+    // anything else without a valid header is counted, and still answered (never refused)
+    assert.equal((await fetch(h.url + '/')).status, 200);
+    assert.equal((await fetch(h.url + '/', { headers: { 'cf-connecting-ip': 'nope' } })).status, 200);
+    assert.equal((await fetch(h.url + '/', { headers: cf })).status, 200);
+    assert.equal(n(await scrape()), 2);
+  } finally { await h.close(); }
+  const g = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN } }); // not behind Cloudflare: nothing to count
+  try {
+    await fetch(g.url + '/');
+    assert.equal(n(await metrics(g)), 0);
+  } finally { await g.close(); }
+});
