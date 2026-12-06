@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { loadWorldLogic } from './load-world-logic.mjs'
 
 const require = createRequire(import.meta.url)
 const { createPublicView, kindOf, repoId, createRepoIds, KINDS, MAX_AGENTS } = require('../lib/public-view.js')
@@ -161,13 +162,43 @@ test('status and tool map to state, toolKind and waitReason as the table says', 
   assert.deepEqual(one({ status: 'thinking', tool: 'Bash' }), ['thinking', null, null])
   assert.deepEqual(one({ status: 'talking' }), ['talking', null, null])
   assert.deepEqual(one({ status: 'permission' }), ['waiting_human', null, 'permission'])
-  assert.deepEqual(one({ status: 'waiting' }), ['waiting_human', null, 'input'])
+  // a local 'waiting' is a wait on another agent (lib/status.js: a pending Task/Agent, a working root with busy
+  // sub-agents, a SendMessage target), never on the human: it leaves as a sub-agent tool call (QA H-02 follow-up)
+  assert.deepEqual(one({ status: 'waiting' }), ['tool', 'subagent', null])
+  assert.deepEqual(one({ status: 'waiting', tool: 'Task' }), ['tool', 'subagent', null])
+  assert.deepEqual(one({ status: 'waiting', tool: '' }), ['tool', 'subagent', null])
   assert.deepEqual(one({ status: 'idle' }), ['idle', null, null])
   assert.deepEqual(one({ status: 'done' }), ['done', null, null])
   assert.deepEqual(one({ status: 'error' }), ['error', null, null])
   assert.deepEqual(one({ status: 'exploding' }), ['idle', null, null])
   assert.deepEqual(KINDS, ['read', 'edit', 'shell', 'search', 'web', 'mcp', 'subagent', 'other'])
   assert.equal(kindOf(undefined), 'other')
+})
+
+// Only an agent that truly waits for the human (permission) shows as waiting on the hub: one waiting on its own
+// sub-agent is at work there (hub/packet.js viewerState 'working', toolKind subagent), never "waiting for a reply".
+test('an agent waiting on its sub-agent is published as at work; only permission is a wait for the human', () => {
+  const { viewerState } = require('../hub/packet.js')
+  const sid = '9e1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
+  const out = createPublicView(DEV, ACCT)(snap([
+    mk({ status: 'waiting', tool: 'Task' }),
+    mk({ id: 'sub-1', parentId: SESSION_UUID, status: 'working', tool: 'Read' }),
+    mk({ id: sid, status: 'permission', tool: 'Bash' }),
+  ]))
+  const clean = cleanPacket(out)
+  assert.equal(clean.ok, true)
+  const [parent, sub, asks] = clean.value.agents
+  assert.deepEqual([parent.state, parent.toolKind, parent.waitReason], ['tool', 'subagent', null])
+  assert.equal(viewerState(parent), 'working')
+  assert.equal(viewerState(sub), 'working')
+  assert.equal(sub.parent, parent.key)
+  assert.deepEqual([asks.state, asks.waitReason], ['waiting_human', 'permission'])
+  assert.equal(viewerState(asks), 'permission')
+  assert.ok(!clean.value.agents.some((a) => viewerState(a) === 'waiting'), 'no "waiting for a reply" from a sub-agent wait')
+  // the world page takes it as at work with a sub-agent (web/world-logic.js clientAgents), not a wait for the human
+  const W = loadWorldLogic()
+  const [p] = W.clientAgents(clean.value.agents.map((a) => ({ ...a, state: viewerState(a), zone: 'A' })))
+  assert.deepEqual([p.status, p.tool, 'waitHuman' in p], ['working', 'subagent', false])
 })
 
 test('caps at 32 agents, roots first; duplicates leave once', () => {
