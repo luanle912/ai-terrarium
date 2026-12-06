@@ -13,8 +13,8 @@
 //                               A combining mark is allowed only right after a letter, at most 2 in a row (Thai vowel
 //                               and tone signs, decomposed Vietnamese that NFC cannot compose); this keeps names in
 //                               all 7 hub languages and still refuses "zalgo" stacks.
-//                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
-//                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
+//                               banned: entries (see loadPool and bannedIn); a hit refuses the name ("A d.m-i n" is
+//                               "admin").
 //                               One script per name (review L5, N7; UTS #39 "highly restrictive"): the scripts of
 //                               the letters and of the decimal digits other than 0-9 (Common and Inherited ones:
 //                               ASCII and full-width digits, spaces, punctuation, marks, the kana long mark, do not
@@ -22,9 +22,16 @@
 //                               Hiragana + Katakana (Japanese), Han + Bopomofo (Chinese), Han + Hangul (Korean). Otherwise
 //                               'banned_word' (its "That name is not allowed"): a Cyrillic 'А' in "Аdmin" passes
 //                               neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
-//   bannedIn(text, banned) -> bool  a banned key (see loadPool) found anywhere in the text's key with spaces, '-', '.'
-//                               and '_' removed: what checkName refuses as 'banned_word', for any free text (a layout's
-//                               sign words: hub/layouts.js).
+//   bannedIn(text, banned) -> bool  what checkName refuses as 'banned_word', for any free text (a layout's sign words:
+//                               hub/layouts.js). The text's key is cut into words at spaces, '-', '.' and '_'. Each
+//                               entry of banned is a key with those removed, marked by its first character (QA H-07):
+//                                 'word'   found anywhere in the words glued together ("Theadministrator",
+//                                          "A d.m-i n"), except inside a word an '!' entry allows;
+//                                 '=word'  only as whole words: one word, or several words in a row that spell it
+//                                          ("Ad min", "Địt mẹ"); so "Badminton", "Dumas", "Ignazio", "Staffordshire"
+//                                          and "Claudette" pass (a plural is its own entry: "=nazis");
+//                                 '!word'  an allowed word: a word of the text equal to it is skipped by the 'word'
+//                                          entries ("Therapist", "Shitake"), never by the '=' ones.
 //   checkDeviceName(s) -> {ok: true, name} | {ok: false, reason}   a machine's name as its owner sets it: the
 //                               island-name rules (same characters, NFC, spaces collapsed) but 1..32 code points and no
 //                               banned-word check (only the owner sees it).
@@ -33,8 +40,8 @@
 //                               names: every "<Adjective> <Noun>" of names-adj.txt x names-noun.txt (adjective-major
 //                               order), minus any that checkName refuses (a banned word across the two words);
 //                               banned: names-banned.txt, each line put through nameKey and stripped of
-//                               spaces/'-'/'.'/'_'. In all three files a blank line or a line starting with '#' is
-//                               skipped.
+//                               spaces/'-'/'.'/'_', its '=' or '!' mark kept in front (see bannedIn). In all three
+//                               files a blank line or a line starting with '#' is skipped.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -122,9 +129,37 @@ function oneScript(name) {
   return used.size <= 1 || MIXES.some((m) => [...used].every((x) => m.has(x)));
 }
 
+// A banned list sorted by kind once (lists are fixed arrays: loadPool's, or a test's).
+const kinds = new WeakMap();
+function kindsOf(banned) {
+  let k = kinds.get(banned);
+  if (!k) {
+    k = { anywhere: [], whole: [], allowed: new Set() };
+    for (const e of banned) {
+      if (typeof e !== 'string' || !e) continue;
+      if (e[0] === '=') { if (e.length > 1) k.whole.push(e.slice(1)); } else if (e[0] === '!') k.allowed.add(e.slice(1));
+      else k.anywhere.push(e);
+    }
+    k.longest = Math.max(0, ...k.whole.map((w) => w.length));
+    kinds.set(banned, k);
+  }
+  return k;
+}
+
 function bannedIn(text, banned = []) {
-  const flat = squash(nameKey(text));
-  for (const word of banned) if (word && flat.includes(word)) return true;
+  if (!Array.isArray(banned) || !banned.length) return false;
+  const { anywhere, whole, allowed, longest } = kindsOf(banned);
+  const words = nameKey(text).split(/[ ._-]+/).filter(Boolean);
+  // '|' stands for an allowed word: no entry is found inside it or across it.
+  const flat = words.map((w) => (allowed.has(w) ? '|' : w)).join('');
+  for (const word of anywhere) if (flat.includes(word)) return true;
+  for (let i = 0; i < words.length; i++) {
+    let run = '';
+    for (let j = i; j < words.length && run.length <= longest; j++) {
+      run += words[j];
+      if (whole.includes(run)) return true;
+    }
+  }
   return false;
 }
 
@@ -156,7 +191,11 @@ function readList(file) {
 function loadPool(dir = __dirname) {
   const adjectives = readList(path.join(dir, 'names-adj.txt'));
   const nouns = readList(path.join(dir, 'names-noun.txt'));
-  const banned = readList(path.join(dir, 'names-banned.txt')).map((w) => squash(nameKey(w))).filter(Boolean);
+  const banned = readList(path.join(dir, 'names-banned.txt')).map((line) => {
+    const mark = line[0] === '=' || line[0] === '!' ? line[0] : '';
+    const key = squash(nameKey(line.slice(mark.length)));
+    return key ? mark + key : '';
+  }).filter(Boolean);
   const names = [];
   // A default name obeys the rules an owner's own name does: one that spells a banned word is left out.
   for (const a of adjectives) for (const n of nouns) if (checkName(`${a} ${n}`, { banned }).ok) names.push(`${a} ${n}`);

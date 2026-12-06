@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { nameKey, checkName, checkDeviceName, loadPool, scriptOf } = require('../hub/names.js');
+const { nameKey, checkName, checkDeviceName, loadPool, scriptOf, bannedIn } = require('../hub/names.js');
 const { openData } = require('../hub/data.js');
 
 const HUB_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hub');
@@ -69,6 +69,48 @@ test('checkName finds a banned word inside a name and across spaces', () => {
   assert.equal(checkName('Admin Isle').ok, true); // no list given
 });
 
+// QA H-07: short or ambiguous entries were found inside ordinary words ("rapist" in "Therapist", "nazi" in "Ignazio").
+// They now match whole words only ('=word': one word, or several words spelling it together), long ones
+// still match anywhere except inside an allowed word ('!word').
+test('H-07: innocent names that hold a banned word inside another word pass the real list', () => {
+  const { banned } = loadPool(HUB_DIR);
+  for (const good of ['Therapist Cove', 'Dumas Isle', 'Ignazio Isle', 'Nazira Garden', 'Staffordshire',
+    'Claudette Bay', 'Shitake Farm', 'Badminton Club', 'Philanthropic Bay', 'Edit Me Isle', 'Scunthorpe',
+    'Fire Retardant', 'Supportive Shore', 'Officially Cozy', 'Pussycat Bay', 'Dumel Isle', 'Wild Mmm Bay']) {
+    assert.equal(checkName(good, { banned }).ok, true, good);
+    assert.equal(bannedIn(good, banned), false, 'sign text ' + good);
+  }
+});
+
+test('H-07: the obvious evasions are still refused: case, accents, separators, joins, listed plurals, compounds', () => {
+  const { banned } = loadPool(HUB_DIR);
+  for (const bad of [
+    // whole-word entries: alone, with case/accents, split by spaces or - . _, spelled across words, a listed plural
+    'Admin Isle', 'A d m i n', 'Ad.min', 'ÁDMÍN', 'ad_min-isle', 'Admins Bay', 'Staff Isle', 'Hub Support',
+    'Official Isle', 'Claude Bay', 'Nazi Isle', 'Nazis', 'N a z i', 'Anthropic', 'Duma Isle', 'Du Ma Isle',
+    'Địt mẹ', 'Đ.ị.t m.ẹ', 'Đụ má mày', 'D m m', 'Vcl Isle', 'V.K.L',
+    // substring entries: anywhere, also glued to other words, and an allowed word does not shield its neighbours
+    'Theadministrator', 'Fuckland', 'Shit Isle', 'Shithead', 'Rapist Cove', 'Serialrapist', 'Therapist Rapist',
+    'Scunt Isle', 'Scunthorpe Fuck', 'Con Cặc', 'Cái lồn', 'Terrarium Staff', 'Myterrarium',
+  ]) {
+    assert.deepEqual(checkName(bad, { banned }), { ok: false, reason: 'banned_word' }, bad);
+    assert.equal(bannedIn(bad, banned), true, 'sign text ' + bad);
+  }
+});
+
+test('H-07: entry marks: =word is whole words only, !word shields a word from substring entries', () => {
+  const banned = ['=staff', 'rapist', '!therapist'];
+  assert.equal(checkName('Staffordshire', { banned }).ok, true);
+  assert.equal(checkName('Staff Room', { banned }).ok, false);
+  assert.equal(checkName('St.aff Room', { banned }).ok, false, 'a separator inside the word');
+  assert.equal(checkName('Sta Ff Room', { banned }).ok, false, 'two words that spell it');
+  assert.equal(checkName('Staffs Room', { banned }).ok, true, 'a plural is matched only when listed');
+  assert.equal(checkName('Therapist Cove', { banned }).ok, true);
+  assert.equal(checkName('Therapists Cove', { banned }).ok, false, 'only the exact allowed word is shielded');
+  assert.equal(checkName('Therapist-rapist', { banned }).ok, false);
+  assert.equal(checkName('Therapist Rap Ist', { banned }).ok, false, 'a substring entry across words');
+});
+
 test('every pool name passes checkName and has a unique key', () => {
   const { names, banned } = loadPool(HUB_DIR);
   assert.equal(names.length, 4096);
@@ -82,7 +124,10 @@ test('every pool name passes checkName and has a unique key', () => {
     keys.add(r.key);
   }
   assert.equal(keys.size, names.length);
-  for (const b of banned) assert.equal(b, nameKey(b).replace(/[ ._-]/g, ''), `banned entry ${b} is a stripped key`);
+  for (const e of banned) {
+    const b = e.replace(/^[=!]/, '');
+    assert.equal(b, nameKey(b).replace(/[ ._-]/g, ''), `banned entry ${e} is a stripped key (after its = or ! mark)`);
+  }
 });
 
 test('the word lists hold 64 words each, 4..10 letters, capitalised', () => {
