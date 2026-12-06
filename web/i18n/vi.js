@@ -549,6 +549,7 @@ export default {
 "bubble.error":"lỗi: {msg}",
 "bubble.waitingSub":"chờ sub-agent {name}",
 "bubble.waiting":"chờ {name}",
+"bubble.waitingHuman":"chờ người trả lời",
 "bubble.done":"xong task ✓",
 "bubble.subEntering":"sub-agent vào ca",
 "bubble.newSession":"session mới",

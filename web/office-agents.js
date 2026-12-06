@@ -464,7 +464,10 @@ mixin(
           );
           if (tgt) a.target = tgt.id;
         }
-        if (a.status === 'waiting' && !a.target) a.status = 'working';
+        // (the local page's waiting is on another session: with none found it is at work; the hub's is on the
+        // human, a question or input, and stays waiting: web/own-boot.js ownSessions, WorldLogic.clientAgents)
+        a.waitHuman = !!s.waitHuman && a.status === 'waiting';
+        if (a.status === 'waiting' && !a.target && !a.waitHuman) a.status = 'working';
         if (a.parent && s.status === 'done') {
           if (!a.doneAt) a.doneAt = Date.now();
         } else a.doneAt = 0;

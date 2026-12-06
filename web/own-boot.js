@@ -79,7 +79,7 @@ export function ownSessions(agents, zoneName = ZONE) {
   for (const a of agents) {
     if (!a || typeof a !== 'object' || typeof a.key !== 'string' || !a.key) continue;
     const zone = str(a.zone);
-    out.push({
+    const s = {
       id: a.key,
       parentId: typeof a.parent === 'string' && a.parent ? a.parent : null,
       status: STATES.has(a.state) ? a.state : 'idle',
@@ -89,7 +89,10 @@ export function ownSessions(agents, zoneName = ZONE) {
       cwd: '',
       model: '',
       tokens: 0,
-    });
+    };
+    // (the hub's 'waiting' is a wait for the human, a question or input: hub/packet.js viewerState; QA H-02)
+    if (s.status === 'waiting') s.waitHuman = true;
+    out.push(s);
   }
   return out;
 }

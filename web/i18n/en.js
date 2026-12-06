@@ -549,6 +549,7 @@ export default {
 "bubble.error":"error: {msg}",
 "bubble.waitingSub":"waiting for sub-agent {name}",
 "bubble.waiting":"waiting for {name}",
+"bubble.waitingHuman":"waiting for a reply",
 "bubble.done":"task done ✓",
 "bubble.subEntering":"sub-agent clocking in",
 "bubble.newSession":"new session",

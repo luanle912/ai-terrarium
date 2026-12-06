@@ -548,6 +548,7 @@ export default {
 "bubble.error":"ผิดพลาด: {msg}",
 "bubble.waitingSub":"รอ sub-agent {name}",
 "bubble.waiting":"รอ {name}",
+"bubble.waitingHuman":"รอคำตอบ",
 "bubble.done":"งานเสร็จ ✓",
 "bubble.subEntering":"sub-agent เข้ากะ",
 "bubble.newSession":"session ใหม่",

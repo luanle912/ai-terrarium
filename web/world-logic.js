@@ -209,6 +209,7 @@ export const WorldLogic = (() => {
         kind: typeof a.toolKind === 'string' ? a.toolKind : null,
       };
       if (typeof a.toolKind === 'string') c.tool = a.toolKind;
+      if (a.state === 'waiting') c.waitHuman = true; // (a wait for the human: web/own-boot.js ownSessions)
       out.push(c);
     }
     return out;

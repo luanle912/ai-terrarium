@@ -261,3 +261,51 @@ test('on /build a slow /api/config is waited for, and a failed one asked again, 
     assert.equal(o.ownMode, true)
   } finally { globalThis.setTimeout = real }
 })
+
+// H-02 (QA 06/12): the hub's 'waiting' is "waiting for the human" (a question or input, hub/packet.js viewerState),
+// never the local page's "waiting on another session": it is drawn and counted as waiting, never as typing.
+test('an agent waiting for the human stays waiting on the hub, with no target, and counts as talking / waiting', async () => {
+  const { o, streams } = await booted()
+  streams[0].onopen()
+  streams[0].emit('island', frame([
+    { key: K(1), parent: null, state: 'working', toolKind: 'edit', zone: 'A' },
+    { key: K(2), parent: null, state: 'idle', toolKind: null, zone: 'A' },
+    { key: K(3), parent: null, state: 'waiting', toolKind: null, zone: 'A' },
+    { key: K(4), parent: null, state: 'permission', toolKind: null, zone: 'A' },
+  ]))
+  const by = sid => o.agents.find(a => a.sid === sid)
+  assert.equal(by(K(1)).status, 'working')
+  assert.equal(by(K(3)).status, 'waiting', 'not rewritten to working')
+  assert.equal(by(K(3)).waitHuman, true)
+  assert.equal(by(K(3)).target, null)
+  assert.equal(by(K(4)).status, 'permission')
+  assert.ok(!by(K(1)).waitHuman)
+  assert.equal(o.bubbleText(by(K(3))), o.bubbleText(by(K(3))).trim())
+  assert.ok(!o.bubbleText(by(K(3))).includes('?'), 'no "waiting for ?"')
+  // the next frame: the same agent at work again loses the mark
+  streams[0].emit('island', frame([{ key: K(3), parent: null, state: 'working', toolKind: 'read', zone: 'A' }]))
+  assert.equal(by(K(3)).status, 'working')
+  assert.equal(by(K(3)).waitHuman, false)
+})
+
+test('the local page keeps its meaning of waiting: on another session, else at work (unchanged)', () => {
+  const o = office()
+  o.agents = []
+  o.goneSids = new Map()
+  o.depts = new Map()
+  o.firstSnap = true
+  o.syncLive({ sessions: [{ id: 's1', status: 'waiting', project: 'p', name: 'a', cwd: '/p' }] })
+  assert.equal(o.agents[0].status, 'working')
+  assert.ok(!o.agents[0].waitHuman)
+})
+
+test('ownSessions marks only the hub\'s waiting as waiting for the human', () => {
+  const [w, p, x] = ownSessions([
+    { key: K(1), state: 'waiting' },
+    { key: K(2), state: 'permission' },
+    { key: K(3), state: 'working' },
+  ])
+  assert.equal(w.waitHuman, true)
+  assert.ok(!p.waitHuman)
+  assert.ok(!('waitHuman' in x))
+})

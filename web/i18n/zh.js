@@ -549,6 +549,7 @@ export default {
 "bubble.error":"错误：{msg}",
 "bubble.waitingSub":"等子代理 {name}",
 "bubble.waiting":"等 {name}",
+"bubble.waitingHuman":"等待回复",
 "bubble.done":"任务完成 ✓",
 "bubble.subEntering":"子代理上班",
 "bubble.newSession":"新会话",

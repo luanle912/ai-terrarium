@@ -98,6 +98,7 @@ mixin(
         case 'talking':
           return '→ ' + (t ? t.name : '?') + ': ' + a.msg;
         case 'waiting':
+          if (a.waitHuman) return tr('bubble.waitingHuman');
           return a.waitSub
             ? tr('bubble.waitingSub', { name: t ? t.name : '' })
             : tr('bubble.waiting', { name: t ? t.name : '?' });

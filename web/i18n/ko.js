@@ -549,6 +549,7 @@ export default {
 "bubble.error":"오류: {msg}",
 "bubble.waitingSub":"서브에이전트 {name} 대기 중",
 "bubble.waiting":"{name} 대기 중",
+"bubble.waitingHuman":"답변 기다리는 중",
 "bubble.done":"작업 완료 ✓",
 "bubble.subEntering":"서브에이전트 출근",
 "bubble.newSession":"새 세션",

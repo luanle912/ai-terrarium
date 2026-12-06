@@ -549,6 +549,7 @@ export default {
 "bubble.error":"エラー：{msg}",
 "bubble.waitingSub":"サブエージェント {name} 待ち",
 "bubble.waiting":"{name} 待ち",
+"bubble.waitingHuman":"返事待ち",
 "bubble.done":"タスク完了 ✓",
 "bubble.subEntering":"サブエージェント出勤",
 "bubble.newSession":"新しいセッション",

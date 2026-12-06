@@ -587,3 +587,15 @@ test('waking in a visible tab keeps a live stream that has spoken lately (a long
   const slept = step(W.linkStart(), { type: 'wake', visible: true, quietMs: W.WAKE_QUIET_MS + 1 }, 5000)
   assert.equal(slept.act.close, true); assert.equal(slept.act.connectIn, 0)
 })
+
+test('clientAgents marks the hub\'s waiting as a wait for the human (QA H-02)', () => {
+  const [w, p, x] = W.clientAgents([
+    { key: '0123456789abcdef', parent: null, state: 'waiting', toolKind: null, zone: 'A' },
+    { key: 'fedcba9876543210', parent: null, state: 'permission', toolKind: null, zone: 'A' },
+    { key: 'aaaaaaaaaaaaaaaa', parent: null, state: 'working', toolKind: 'edit', zone: 'A' },
+  ])
+  assert.equal(w.status, 'waiting')
+  assert.equal(w.waitHuman, true)
+  assert.ok(!('waitHuman' in p))
+  assert.ok(!('waitHuman' in x))
+})
