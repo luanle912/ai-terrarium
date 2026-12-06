@@ -1,0 +1,11 @@
+# The hub writes backup-now next to its DB right after an account removal, island removal, device revoke or ban
+# (at most once a minute): back up at once, so a restore does not bring those back (spec B3, D5).
+[Unit]
+Description=Terrarium hub backup on request
+
+[Path]
+PathExists=/srv/apps/terrarium/data/app/backup-now
+Unit=terrarium-backup.service
+
+[Install]
+WantedBy=paths.target

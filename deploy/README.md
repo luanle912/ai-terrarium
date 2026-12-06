@@ -77,7 +77,33 @@ pass `CF-Connecting-IP` on; the port is published on loopback only, so nothing e
 `https://terrarium.chanhkiet.site/auth/callback`. The hub refuses to start without the Google keys (no dev login on a
 public URL).
 
-**Data.** `/srv/apps/terrarium/data/app/hub.sqlite` (+ WAL), owned by uid 1000. Pre-deploy copies:
-`data/app/backups/predeploy-*.db` (10 kept). Restore: stop the app, copy a backup over `hub.sqlite` (remove
-`hub.sqlite-wal` and `-shm`), `sqlite3 hub.sqlite "DELETE FROM sessions;"`, start it. Offsite (R2, encrypted) backups
-are the systemd units above; on kham-server they are not set up yet.
+**First time on the server** (after `make deploy-bootstrap`, before the first `make deploy`): the container runs as
+uid 10001 (no host account), so `sudo chown -R 10001:10001 /srv/apps/terrarium/data/app && sudo chmod 700
+/srv/apps/terrarium/data/app`; install the backup units in `deploy/kham/` (commands at the top of the service file).
+
+**Caddy site** (`/etc/caddy/sites/terrarium.caddy`, from `app new`): keep `/metrics` off the Internet and hand the hub
+only a client IP Caddy derived itself (Caddy trusts `Cf-Connecting-Ip` only from cloudflared on loopback):
+
+```caddy
+@metrics path /metrics
+respond @metrics 404
+reverse_proxy 127.0.0.1:<PORT> {
+	header_up CF-Connecting-IP {client_ip}
+	flush_interval -1
+}
+```
+
+No `encode` and no access log on this site (streams; tokens and codes in query strings, SEC-15).
+
+**Cloudflare** (zone `chanhkiet.site`): one rate-limiting rule (free plan) on `/auth/login` and `/api/v1/device/*`
+per IP; Rocket Loader, Email Obfuscation and Auto Minify off for this host (they rewrite the page's scripts, which
+the CSP and Trusted Types refuse); no Cache Everything.
+
+**Data.** `/srv/apps/terrarium/data/app/hub.sqlite` (+ WAL), uid 10001, 0600. The container itself makes every copy
+(`tools/hub-backup.mjs`: online backup + `PRAGMA integrity_check`) into its own `data/app/backups/`, so the host never
+writes into a folder the container controls: `predeploy-*.db` before each deploy (10 kept, none past 30 days) and
+`hub-*.sqlite` every hour and right after a removal, revoke or ban (`deploy/kham/terrarium-backup.*`, 2 days kept);
+the server's app-backup (03:00, 14 days) tars them. Restore: stop the app, copy a backup over `hub.sqlite` (remove
+`hub.sqlite-wal` and `-shm`, keep uid 10001 and 0600), `sqlite3 hub.sqlite "DELETE FROM sessions;"`, start it.
+**Off-site copies (zstd + age + R2, the systemd units above) are not set up on kham-server yet**: one disk holds
+everything until they are.
