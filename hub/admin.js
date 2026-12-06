@@ -38,7 +38,7 @@
 // report_resolved.
 // Hide, delete and ban also resolve the island's open reports (QA P-12): the action on the island answers them, so
 // the queue does not keep asking. One report_resolved line per report, by the same admin, detail by_hide | by_delete |
-// by_ban (the action that closed it). Unhiding later does not reopen them.
+// by_ban (the action that closed it), each in that action's own transaction. Unhiding later does not reopen them.
 
 const { HttpError, send, sendJson } = require('./http.js');
 const { adminPage, confirmPage, noticePage, PAGE_CSP } = require('./pages.js');
@@ -185,11 +185,12 @@ function routes(ctx) {
     const why = cleanReason(reason);
     const user = userOr404(id);
     notAdmin(user);
-    const island = db.getIslandByUser(user.id);
-    if (!ctx.banUser(user.id, why, { actorId: a.actorId, ip: a.ip })) {
+    // The island's open reports close inside the ban's own transaction (review M-4): all or nothing. Detail by_ban
+    // says the ban closed them, whether the ban hid the island or an admin had hidden it already.
+    const onIsland = (islandId) => closeReports(a, islandId, 'by_ban');
+    if (!ctx.banUser(user.id, why, { actorId: a.actorId, ip: a.ip, onIsland })) {
       throw new AdminError(404, 'not_found', 'no such user');
     }
-    if (island) db.tx(() => closeReports(a, island.id, 'by_ban')); // the ban hid it
   }
 
   function unban(a, id) {

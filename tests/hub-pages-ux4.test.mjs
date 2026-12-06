@@ -433,3 +433,29 @@ test('N-06: an admin cannot hide an island with the reserved reason "banned"; a 
     for (const lang of LANGS) assert.ok(t(lang, 'admin.error.reserved_reason').includes('banned'), lang);
   } finally { await h.close(); }
 });
+
+// Review M-4: a ban and the closing of the island's reports are one transaction: all or nothing.
+test('P-12: a ban closes the island\'s reports inside the ban\'s own transaction', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    assert.equal((await reportIsland(h, an, bo.islandId, 'name')).status, 204);
+    const id = String(userIdOf(h, bo.islandId));
+    // closing the reports fails: nothing of the ban stays
+    const real = h.hub.db.resolveIslandReports;
+    h.hub.db.resolveIslandReports = () => { throw new Error('disk full'); };
+    const r = await form(h, boss, '/admin/act', { do: 'ban', id, reason: 'spam' });
+    h.hub.db.resolveIslandReports = real;
+    assert.equal(r.status, 500);
+    assert.equal(h.hub.db.getIsland(bo.islandId).hidden_at, null, 'the island is not hidden');
+    assert.equal((await page(h, '/me', [bo.cookie])).status, 200, 'the account is not banned, its session lives');
+    assert.equal(h.hub.db.listAudit({ limit: 100 }).filter((a) => a.action === 'user_banned').length, 0);
+    assert.equal(h.hub.db.listReports({ open: true }).length, 1);
+    // and when it works, both happen
+    assert.equal((await form(h, boss, '/admin/act', { do: 'ban', id, reason: 'spam' })).status, 302);
+    assert.equal(h.hub.db.listReports({ open: true }).length, 0);
+    assert.equal(h.hub.db.listAudit({ limit: 100 }).filter((a) => a.action === 'report_resolved' && a.detail === 'by_ban').length, 1);
+  } finally { await h.close(); }
+});

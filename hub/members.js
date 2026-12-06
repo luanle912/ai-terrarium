@@ -24,7 +24,8 @@
 //   ban(userId, reason, {actorId, ip}) -> boolean   'banned' mark by subHash (outlives the account), every device
 //       revoked through revokeDevice, island hidden (reason 'banned' unless already hidden), sessions, approved
 //       device codes and the waitlist row deleted; audits 'user_banned'; hook onUserGone. The caller updates live
-//       state (hidden).
+//       state (hidden). onIsland(islandId), if given, runs inside the same transaction when the user has an island
+//       (admin.js closes its reports there); a throw undoes the whole ban.
 //   unban(subHash, {actorId, ip}) -> boolean   lifts the mark; audits 'user_unbanned'. The island stays hidden.
 //   blocked(googleSub, now) -> {kind: 'banned', until: null} | {kind: 'deleted', until} | null
 //   subHash(googleSub) -> hex HMAC-SHA256(config.secretKey, 'sub:' + googleSub)
@@ -159,7 +160,7 @@ function createMembers(ctx) {
     });
   }
 
-  function ban(userId, reason, { actorId = null, ip = null } = {}) {
+  function ban(userId, reason, { actorId = null, ip = null, onIsland = null } = {}) {
     return db.tx(() => {
       const user = db.getUserById(userId);
       if (!user) return false;
@@ -169,6 +170,7 @@ function createMembers(ctx) {
       if (island) {
         for (const d of db.listDevices(island.id)) revokeDevice(d.id, island.id, { actorId, ip });
         if (island.hidden_at == null) db.setHidden(island.id, at, BAN_HIDE_REASON);
+        if (onIsland) onIsland(island.id); // the caller's own step, in this same transaction
       }
       db.deleteSessionsForUser(userId);
       db.deleteDeviceCodesForUser(userId);
