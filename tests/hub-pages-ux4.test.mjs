@@ -245,3 +245,18 @@ test('Q-08 / Q-03: a machine row folds its rename field, says "waiting" once, an
     assert.match(me2, /<details class="meta" open>/, 'open when its name was refused');
   } finally { await h.close(); }
 });
+
+test('Q-01: Thai pages load a Thai face and drop the label letter-spacing; other languages do not load it', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const th = await (await page(h, '/me', [an.cookie], { 'accept-language': 'th' })).text();
+    assert.match(th, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?[^"]*family=Noto\+Sans\+Thai/);
+    assert.match(th, /body,[^{]*\{font-family:'JetBrains Mono','Noto Sans Thai'/);
+    assert.match(th, /\.label\{letter-spacing:0\}/);
+    for (const lang of ['en', 'vi']) {
+      const body = await (await page(h, '/me', [an.cookie], { 'accept-language': lang })).text();
+      assert.ok(!body.includes('Noto+Sans+Thai') && !body.includes("'Noto Sans Thai'"), lang);
+    }
+  } finally { await h.close(); }
+});

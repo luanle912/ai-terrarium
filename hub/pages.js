@@ -29,6 +29,11 @@ let LOGO = '';
 try { LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64'); } catch { /* no logo */ }
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap';
+// Thai (QA Q-01): neither face has Thai letters, and the browser's monospaced fallback spaces them apart ("เ ก า ะ").
+// A Thai page also loads Noto Sans Thai, next after each face, and its labels lose their letter-spacing.
+const FONTS_TH = FONTS.replace('&display=swap', '&family=Noto+Sans+Thai:wght@400;600;700&display=swap');
+const CSS_TH = "body,input[type=text],input[type=search],input.plain,.code{font-family:'JetBrains Mono','Noto Sans Thai',ui-monospace,monospace}" +
+  "h1,h2,.btn,.brand,.avatar{font-family:'Pixelify Sans','Noto Sans Thai',monospace}.label{letter-spacing:0}";
 
 const CSS = `
 :root{--bg:#0e1117;--surface:#151a24;--raise:#1b2130;--well:#0b0f17;--border:#2a3142;--fg:#e6e9ef;--muted:#8b93a7;--accent:#7fb2ff;
@@ -134,7 +139,8 @@ function layout(lang, title, body, { wide = false, head = '', path = null, cls =
   return `<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     `<title>${escapeHtml(title)} · AI Terrarium</title><link rel="icon" type="image/png" href="/favicon.ico">${head}` +
-    `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
+    `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${lang === 'th' ? FONTS_TH : FONTS}">` +
+    `<style>${CSS}${lang === 'th' ? CSS_TH : ''}</style></head>` +
     `<body><div class="wrap${wide ? ' wide' : ''}${cls ? ` ${cls}` : ''}"><header>${brand}</header><main>${body}</main>` +
     `<footer><p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>` +
     `<nav class="foot links" aria-label="${escapeHtml(t(lang, 'page.links'))}"><a href="/privacy">` +
