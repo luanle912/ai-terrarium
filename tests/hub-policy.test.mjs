@@ -132,3 +132,22 @@ test('the policy documents the optional HUB_CONTACT_EMAIL for operators, and it 
   assert.match(fs.readFileSync(path.join(ROOT, 'deploy', 'README.md'), 'utf8'), /HUB_CONTACT_EMAIL/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'deploy', 'app.conf'), 'utf8'), /REQUIRED_ENV="[^"]*HUB_CONTACT_EMAIL/);
 });
+
+// Review M-7: deploy/kham/terrarium-backup.service keeps the newest 48 copies by count (`tail -n +49`), pruned when a
+// new copy is made; it does not delete by age. The privacy text says that, in every language and in the vi source.
+test('privacy s6: the database copies are the 48 most recent ones, not "at most 48 hours"', () => {
+  const unit = fs.readFileSync(path.join(ROOT, 'deploy', 'kham', 'terrarium-backup.service'), 'utf8');
+  assert.match(unit, /ls -1t hub-\*\.sqlite[^\n]*\| tail -n \+49 \|/, 'the unit keeps the newest 48 by count');
+  const said = {
+    en: '48 most recent copies', vi: '48 bản sao mới nhất', ja: '最新の 48 個のコピー', ko: '가장 최근 사본 48개',
+    zh: '最近的 48 份副本', es: 'las 48 copias más recientes', th: 'สำเนาล่าสุด 48 ชุด',
+  };
+  const hours = { en: /48 hours/, vi: /48 giờ/, ja: /48 時間/, ko: /48시간/, zh: /48 小时/, es: /48 horas/, th: /48 ชั่วโมง/ };
+  for (const lang of LANGS) {
+    const body = TABLES[lang]['privacy.s6.body'];
+    assert.ok(body.includes(said[lang]), lang);
+    assert.doesNotMatch(body, hours[lang], lang);
+  }
+  const md = fs.readFileSync(path.join(ROOT, 'docs', 'policy', 'privacy-vi.md'), 'utf8');
+  assert.ok(md.includes(said.vi));
+});

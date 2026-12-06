@@ -306,7 +306,7 @@ const en = {
     '- An island that no machine sent from, and whose owner did not visit the hub, for {idle} days is removed together with the account (email included). An island that was never paired and never built is removed after 14 days without a visit. Your page warns you 7 days before.\n' +
     '- The IP address an account was created from: 30 days. The admin log: 180 days, the IP addresses in it: 30 days.\n' +
     '- Resolved reports: 180 days. Read notices: 30 days. A name an island dropped is held for 7 days, so nobody can pose as it.\n' +
-    '- Copies of the database: hourly copies are kept at most 48 hours, the copy taken before each hub update at most 30 days, and the server\'s nightly backup (which holds these copies) 14 days. Within a minute of every account deletion, island removal, machine revoke or ban, the hub asks for a fresh copy.\n' +
+    '- Copies of the database: the 48 most recent copies are kept and older ones are deleted whenever a new one is made (one is made every hour and after the events listed next, so this is usually about two days); the copy taken before each hub update is kept at most 30 days, and the server\'s nightly backup (which holds these copies) 14 days. Within a minute of every account deletion, island removal, machine revoke or ban, the hub asks for a fresh copy.\n' +
     '- The hub\'s request log: each line has the time, the method, the path (never the query), the status, the duration, and a 12-character tag hashed from the IP address with a key made anew at every start and kept only in memory, so the address cannot be read back. The log rotates by size (3 files of 10 MB).',
   'privacy.s6.session': 'Sign-in sessions end after {session} days without use, and at most 180 days after you signed in.',
   'privacy.s6.sessionRestricted': 'Sign-in sessions end 7 days after you signed in (after 24 hours if Google gave no refresh token).',
@@ -647,7 +647,7 @@ const vi = {
     '- Đảo không có máy nào gửi và chủ không ghé hub trong {idle} ngày thì bị gỡ cùng cả tài khoản (gồm cả email). Đảo chưa từng ghép máy và chưa xây gì thì bị gỡ sau 14 ngày bạn không ghé. Trang của bạn báo trước 7 ngày.\n' +
     '- Địa chỉ IP lúc tạo tài khoản: 30 ngày. Nhật ký quản trị: 180 ngày, riêng địa chỉ IP trong đó: 30 ngày.\n' +
     '- Báo cáo đã xử lý: 180 ngày. Thông báo đã đọc: 30 ngày. Tên đảo vừa bị bỏ được giữ 7 ngày để không ai mạo danh.\n' +
-    '- Bản sao database: bản hằng giờ giữ tối đa 48 giờ, bản chụp trước mỗi lần cập nhật hub giữ tối đa 30 ngày, và bản sao lưu hằng đêm của máy chủ (chứa các bản sao này) giữ 14 ngày. Trong vòng một phút sau mỗi lần xoá tài khoản, gỡ đảo, thu hồi máy hay khoá tài khoản, hub xin tạo một bản sao mới.\n' +
+    '- Bản sao database: hub giữ 48 bản sao mới nhất và xoá các bản cũ hơn mỗi khi tạo bản mới (mỗi giờ tạo một bản, thêm một bản sau mỗi việc kể ngay sau đây, nên thường là khoảng hai ngày); bản chụp trước mỗi lần cập nhật hub giữ tối đa 30 ngày, và bản sao lưu hằng đêm của máy chủ (chứa các bản sao này) giữ 14 ngày. Trong vòng một phút sau mỗi lần xoá tài khoản, gỡ đảo, thu hồi máy hay khoá tài khoản, hub xin tạo một bản sao mới.\n' +
     '- Nhật ký request của hub: mỗi dòng có thời điểm, phương thức, đường dẫn (không bao giờ có query), mã kết quả, thời gian xử lý, và một thẻ 12 ký tự băm từ địa chỉ IP bằng một khoá tạo mới mỗi lần hub khởi động và chỉ nằm trong bộ nhớ, nên không đọc lại được địa chỉ. Nhật ký xoay vòng theo dung lượng (3 file, mỗi file 10 MB).',
   'privacy.s6.session': 'Phiên đăng nhập hết hạn sau {session} ngày không dùng, và không quá 180 ngày kể từ lúc đăng nhập.',
   'privacy.s6.sessionRestricted': 'Phiên đăng nhập hết hạn 7 ngày sau lúc đăng nhập (sau 24 giờ nếu Google không cấp refresh token).',
@@ -989,7 +989,7 @@ const ja = {
     '- どのマシンも送信せず、持ち主もハブを訪れないまま {idle} 日たった島は、アカウント（メールアドレスを含む）ごと削除されます。一度もペアリングせず、何も作っていない島は、訪問がないまま 14 日たつと削除されます。あなたのページで 7 日前にお知らせします。\n' +
     '- アカウント作成時の IP アドレス: 30 日。管理ログ: 180 日、その中の IP アドレス: 30 日。\n' +
     '- 対応済みの報告: 180 日。既読のお知らせ: 30 日。島が手放した名前は、なりすましを防ぐため 7 日間保留されます。\n' +
-    '- データベースのコピー: 1 時間ごとのコピーは最長 48 時間、ハブを更新する前に取るコピーは最長 30 日、それらを含むサーバーの夜間バックアップは 14 日保存されます。アカウントの削除、島の削除、マシンの取り消し、停止のあと 1 分以内に、ハブは新しいコピーを作るよう依頼します。\n' +
+    '- データベースのコピー: 最新の 48 個のコピーを保存し、新しいコピーを作るたびにそれより古いものを削除します（コピーは 1 時間ごとと、次に挙げる操作のあとに作られるため、通常はおよそ 2 日分です）。ハブを更新する前に取るコピーは最長 30 日、それらを含むサーバーの夜間バックアップは 14 日保存されます。アカウントの削除、島の削除、マシンの取り消し、停止のあと 1 分以内に、ハブは新しいコピーを作るよう依頼します。\n' +
     '- ハブのリクエストログ: 各行には時刻、メソッド、パス（クエリは含みません）、結果コード、処理時間、そして IP アドレスから作った 12 文字のタグが入ります。タグの鍵はハブを起動するたびに作り直され、メモリーにしか置かれないため、アドレスを読み戻すことはできません。ログはサイズでローテーションします（10 MB のファイル 3 つ）。',
   'privacy.s6.session': 'サインインのセッションは、{session} 日間使わないと終了し、サインインから最長 180 日で終了します。',
   'privacy.s6.sessionRestricted': 'サインインのセッションは、サインインから 7 日で終了します（Google がリフレッシュトークンを出さなかった場合は 24 時間）。',
@@ -1330,7 +1330,7 @@ const ko = {
     '- 어떤 컴퓨터도 보내지 않고 주인도 허브에 오지 않은 채 {idle}일이 지난 섬은 계정(이메일 포함)과 함께 삭제됩니다. 한 번도 연결하지 않았고 아무것도 짓지 않은 섬은 방문 없이 14일이 지나면 삭제됩니다. 7일 전에 내 페이지에서 알려 드립니다.\n' +
     '- 계정을 만들 때의 IP 주소: 30일. 관리 기록: 180일, 그 안의 IP 주소: 30일.\n' +
     '- 처리된 신고: 180일. 읽은 알림: 30일. 섬이 버린 이름은 사칭을 막기 위해 7일 동안 묶어 둡니다.\n' +
-    '- 데이터베이스 사본: 매시간 사본은 최대 48시간, 허브를 업데이트하기 전에 뜨는 사본은 최대 30일, 이 사본들을 담은 서버의 야간 백업은 14일 보관합니다. 계정 삭제, 섬 삭제, 컴퓨터 연결 해제, 정지가 있으면 1분 안에 허브가 새 사본을 요청합니다.\n' +
+    '- 데이터베이스 사본: 가장 최근 사본 48개를 보관하고, 새 사본을 만들 때마다 그보다 오래된 사본은 삭제합니다(사본은 매시간, 그리고 바로 뒤에 나오는 작업 뒤에 만들어지므로 보통 이틀 정도 분량입니다). 허브를 업데이트하기 전에 뜨는 사본은 최대 30일, 이 사본들을 담은 서버의 야간 백업은 14일 보관합니다. 계정 삭제, 섬 삭제, 컴퓨터 연결 해제, 정지가 있으면 1분 안에 허브가 새 사본을 요청합니다.\n' +
     '- 허브의 요청 기록: 줄마다 시각, 메서드, 경로(쿼리는 절대 넣지 않음), 결과 코드, 처리 시간, 그리고 IP 주소로 만든 12자 태그가 들어갑니다. 태그의 키는 허브가 시작할 때마다 새로 만들고 메모리에만 두므로 주소를 되읽을 수 없습니다. 기록은 크기에 따라 순환합니다(10MB 파일 3개).',
   'privacy.s6.session': '로그인 세션은 {session}일 동안 쓰지 않으면 끝나며, 로그인한 때로부터 최대 180일까지만 유지됩니다.',
   'privacy.s6.sessionRestricted': '로그인 세션은 로그인한 때로부터 7일 뒤에 끝납니다(Google이 새로고침 토큰을 주지 않았다면 24시간 뒤).',
@@ -1671,7 +1671,7 @@ const zh = {
     '- 一座岛如果 {idle} 天内没有任何电脑发送、主人也没有访问 Hub，就会连同账户（包括邮箱）一起删除。从未配对过电脑、也没有搭建过任何东西的岛，在你 14 天没有访问后删除。你的页面会提前 7 天提醒你。\n' +
     '- 创建账户时的 IP 地址：30 天。管理日志：180 天，其中的 IP 地址：30 天。\n' +
     '- 已处理的举报：180 天。已读通知：30 天。岛放弃的名称保留 7 天，防止有人冒充。\n' +
-    '- 数据库副本：每小时的副本最多保留 48 小时，每次更新 Hub 前做的副本最多保留 30 天，服务器每晚的备份（包含这些副本）保留 14 天。每次删除账户、删除岛、撤销电脑或封禁之后的一分钟内，Hub 会请求生成一份新副本。\n' +
+    '- 数据库副本：保留最近的 48 份副本，每次生成新副本时删除更早的副本（每小时生成一份，并在下面紧接着列出的操作之后另行生成，因此通常约为两天的量）；每次更新 Hub 前做的副本最多保留 30 天，服务器每晚的备份（包含这些副本）保留 14 天。每次删除账户、删除岛、撤销电脑或封禁之后的一分钟内，Hub 会请求生成一份新副本。\n' +
     '- Hub 的请求日志：每行记录时间、方法、路径（从不包含查询参数）、状态码、耗时，以及一个由 IP 地址生成的 12 位标签。生成标签的密钥在 Hub 每次启动时重新生成，只存在内存中，因此无法从标签还原地址。日志按大小轮换（3 个文件，每个 10 MB）。',
   'privacy.s6.session': '登录会话在 {session} 天未使用后失效，并且最长不超过登录后 180 天。',
   'privacy.s6.sessionRestricted': '登录会话在登录 7 天后失效（如果 Google 没有给出刷新令牌，则为 24 小时后）。',
@@ -2014,7 +2014,7 @@ const es = {
     '- Una isla desde la que ningún equipo envió y cuyo dueño no visitó el hub durante {idle} días se elimina junto con la cuenta (correo incluido). Una isla que nunca se vinculó ni se construyó se elimina tras 14 días sin visitas. Tu página te avisa 7 días antes.\n' +
     '- La dirección IP de creación de la cuenta: 30 días. El registro de administración: 180 días, sus direcciones IP: 30 días.\n' +
     '- Reportes resueltos: 180 días. Avisos leídos: 30 días. El nombre que una isla deja se reserva 7 días para que nadie se haga pasar por ella.\n' +
-    '- Copias de la base de datos: las copias horarias se guardan 48 horas como máximo, la copia hecha antes de cada actualización del hub 30 días como máximo, y la copia de seguridad nocturna del servidor (que contiene estas copias) 14 días. En el minuto siguiente a cada eliminación de cuenta o de isla, revocación de equipo o bloqueo, el hub pide una copia nueva.\n' +
+    '- Copias de la base de datos: se guardan las 48 copias más recientes y las anteriores se borran cada vez que se hace una nueva (se hace una cada hora y tras los casos que se enumeran a continuación, así que suelen ser unos dos días); la copia hecha antes de cada actualización del hub se guarda 30 días como máximo, y la copia de seguridad nocturna del servidor (que contiene estas copias) 14 días. En el minuto siguiente a cada eliminación de cuenta o de isla, revocación de equipo o bloqueo, el hub pide una copia nueva.\n' +
     '- El registro de peticiones del hub: cada línea tiene la hora, el método, la ruta (nunca la consulta), el código de estado, la duración y una etiqueta de 12 caracteres derivada de la dirección IP con una clave que se crea de nuevo en cada arranque y solo vive en memoria, así que la dirección no se puede recuperar. El registro rota por tamaño (3 archivos de 10 MB).',
   'privacy.s6.session': 'Las sesiones terminan tras {session} días sin uso, y como mucho 180 días después de iniciar sesión.',
   'privacy.s6.sessionRestricted': 'Las sesiones terminan 7 días después de iniciar sesión (24 horas después si Google no entregó un token de actualización).',
@@ -2355,7 +2355,7 @@ const th = {
     '- เกาะที่ไม่มีเครื่องใดส่งข้อมูลและเจ้าของไม่ได้เข้าฮับเป็นเวลา {idle} วัน จะถูกลบพร้อมบัญชี (รวมอีเมล) เกาะที่ไม่เคยจับคู่เครื่องและไม่เคยสร้างอะไรจะถูกลบเมื่อคุณไม่ได้เข้ามา 14 วัน หน้าของคุณจะแจ้งล่วงหน้า 7 วัน\n' +
     '- ที่อยู่ IP ตอนสร้างบัญชี: 30 วัน บันทึกการดูแลระบบ: 180 วัน โดยที่อยู่ IP ในบันทึกนั้น: 30 วัน\n' +
     '- รายงานที่จัดการแล้ว: 180 วัน การแจ้งเตือนที่อ่านแล้ว: 30 วัน ชื่อที่เกาะเลิกใช้จะถูกกันไว้ 7 วันเพื่อไม่ให้ใครแอบอ้าง\n' +
-    '- สำเนาฐานข้อมูล: สำเนารายชั่วโมงเก็บไม่เกิน 48 ชั่วโมง สำเนาที่ทำก่อนอัปเดตฮับแต่ละครั้งเก็บไม่เกิน 30 วัน และการสำรองข้อมูลทุกคืนของเซิร์ฟเวอร์ (ซึ่งมีสำเนาเหล่านี้อยู่) เก็บ 14 วัน ภายในหนึ่งนาทีหลังการลบบัญชี ลบเกาะ ยกเลิกเครื่อง หรือระงับบัญชี ฮับจะขอให้ทำสำเนาใหม่\n' +
+    '- สำเนาฐานข้อมูล: เก็บสำเนาล่าสุด 48 ชุด และลบชุดที่เก่ากว่าทุกครั้งที่ทำสำเนาใหม่ (ทำสำเนาทุกชั่วโมง และหลังเหตุการณ์ที่ระบุถัดไป จึงมักอยู่ราวสองวัน) สำเนาที่ทำก่อนอัปเดตฮับแต่ละครั้งเก็บไม่เกิน 30 วัน และการสำรองข้อมูลทุกคืนของเซิร์ฟเวอร์ (ซึ่งมีสำเนาเหล่านี้อยู่) เก็บ 14 วัน ภายในหนึ่งนาทีหลังการลบบัญชี ลบเกาะ ยกเลิกเครื่อง หรือระงับบัญชี ฮับจะขอให้ทำสำเนาใหม่\n' +
     '- บันทึกคำขอของฮับ: แต่ละบรรทัดมีเวลา เมธอด พาธ (ไม่มีคิวรีเลย) รหัสผลลัพธ์ ระยะเวลาประมวลผล และแท็ก 12 ตัวอักษรที่แฮชจากที่อยู่ IP ด้วยกุญแจที่สร้างใหม่ทุกครั้งที่ฮับเริ่มทำงานและอยู่ในหน่วยความจำเท่านั้น จึงไม่สามารถอ่านที่อยู่กลับได้ บันทึกจะหมุนเวียนตามขนาด (3 ไฟล์ ไฟล์ละ 10 MB)',
   'privacy.s6.session': 'เซสชันการเข้าสู่ระบบจะหมดอายุเมื่อไม่ได้ใช้ {session} วัน และอยู่ได้ไม่เกิน 180 วันนับจากที่เข้าสู่ระบบ',
   'privacy.s6.sessionRestricted': 'เซสชันการเข้าสู่ระบบจะหมดอายุ 7 วันหลังเข้าสู่ระบบ (24 ชั่วโมงหาก Google ไม่ได้ให้รีเฟรชโทเค็น)',

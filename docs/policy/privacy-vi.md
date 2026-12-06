@@ -62,7 +62,7 @@ Các trang của hub không có quảng cáo, không có công cụ phân tích 
 - Đảo không có máy nào gửi và chủ không ghé hub trong 60 ngày thì bị gỡ cùng cả tài khoản (gồm cả email). Đảo chưa từng ghép máy và chưa xây gì thì bị gỡ sau 14 ngày bạn không ghé. Trang của bạn báo trước 7 ngày.
 - Địa chỉ IP lúc tạo tài khoản: 30 ngày. Nhật ký quản trị: 180 ngày, riêng địa chỉ IP trong đó: 30 ngày.
 - Báo cáo đã xử lý: 180 ngày. Thông báo đã đọc: 30 ngày. Tên đảo vừa bị bỏ được giữ 7 ngày để không ai mạo danh.
-- Bản sao database: bản hằng giờ giữ tối đa 48 giờ, bản chụp trước mỗi lần cập nhật hub giữ tối đa 30 ngày, và bản sao lưu hằng đêm của máy chủ (chứa các bản sao này) giữ 14 ngày. Trong vòng một phút sau mỗi lần xoá tài khoản, gỡ đảo, thu hồi máy hay khoá tài khoản, hub xin tạo một bản sao mới.
+- Bản sao database: hub giữ 48 bản sao mới nhất và xoá các bản cũ hơn mỗi khi tạo bản mới (mỗi giờ tạo một bản, thêm một bản sau mỗi việc kể ngay sau đây, nên thường là khoảng hai ngày); bản chụp trước mỗi lần cập nhật hub giữ tối đa 30 ngày, và bản sao lưu hằng đêm của máy chủ (chứa các bản sao này) giữ 14 ngày. Trong vòng một phút sau mỗi lần xoá tài khoản, gỡ đảo, thu hồi máy hay khoá tài khoản, hub xin tạo một bản sao mới.
 - Nhật ký request của hub: mỗi dòng có thời điểm, phương thức, đường dẫn (không bao giờ có query), mã kết quả, thời gian xử lý, và một thẻ 12 ký tự băm từ địa chỉ IP bằng một khoá tạo mới mỗi lần hub khởi động và chỉ nằm trong bộ nhớ, nên không đọc lại được địa chỉ. Nhật ký xoay vòng theo dung lượng (3 file, mỗi file 10 MB).
 
 Hub giới hạn theo tên miền Google Workspace: phiên đăng nhập hết hạn 7 ngày sau lúc đăng nhập (sau 24 giờ nếu Google không cấp refresh token).
