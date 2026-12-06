@@ -149,6 +149,9 @@ lại nếu không muốn vậy.
 - Các giới hạn theo IP cần IP thật của người dùng: sau Cloudflare Tunnel phải đặt `HUB_TRUST_PROXY=cloudflare` (mục 8),
   nếu không mọi yêu cầu mang IP của tunnel và giới hạn 50 gói/giây mỗi IP thành giới hạn chung của cả hub.
 - Không token, cookie, mã ghép hay query string nào trong log của hub.
+- Mỗi dòng log yêu cầu có `c=<12 ký tự hex>`: HMAC của IP người gọi (IPv6 tính theo /64) với một khoá ngẫu nhiên tạo
+  lúc hub khởi động, chỉ nằm trong RAM. Các dòng của cùng một người trong một lần chạy có cùng thẻ; không đọc ngược
+  ra IP được, và khởi động lại thì thẻ đổi.
 
 ## 8. Đứng sau Cloudflare Tunnel
 

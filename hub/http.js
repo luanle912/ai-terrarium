@@ -154,8 +154,10 @@ const sendApiError = (res, status, code, message, headers = {}) =>
 // head: false (405, Allow: GET). No match -> 404. A handler error with .status maps to that status, anything else is a
 // bare 500 (details are never sent to the client or logged). htmlError(status, message, req) -> {body, headers}
 // renders a page for browsers that navigate into an error (Accept: text/html, outside /api/); everyone else keeps plain
-// text.
-function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, htmlError = null, onStatus = null } = {}) {
+// text. client(req) -> a short tag of the client (server.js: a salted hash of its limit key, review L7), appended to
+// the request line as ` c=<tag>`; never the IP itself.
+function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, htmlError = null, onStatus = null,
+  client = null } = {}) {
   return function handle(req, res) {
     const t0 = now();
     if (hsts && typeof res.setHeader === 'function') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -167,8 +169,11 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
     if ((api || pathname.startsWith('/auth/')) && typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'no-store');
     res.on('finish', () => {
       if (onStatus) { try { onStatus(res.statusCode); } catch { /* ignore */ } }
-      // S17: time, method, path WITHOUT query, status, duration. Never body/headers/cookies.
-      try { log(`${new Date(t0).toISOString()} ${req.method} ${pathname} ${res.statusCode} ${now() - t0}ms`); } catch { /* ignore */ }
+      // S17: time, method, path WITHOUT query, status, duration, the client's tag. Never body/headers/cookies/IP.
+      try {
+        const c = client ? ` c=${client(req)}` : '';
+        log(`${new Date(t0).toISOString()} ${req.method} ${pathname} ${res.statusCode} ${now() - t0}ms${c}`);
+      } catch { /* ignore */ }
       if (req._tooLarge) req.destroy();
     });
     const sendError = (status, message, headers = {}) => {

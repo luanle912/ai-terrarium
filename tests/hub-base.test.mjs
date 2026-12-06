@@ -201,6 +201,43 @@ test('unknown route is 404 with security headers, log has no query', async () =>
   });
 });
 
+test('L7: each request line carries a short salted hash of the client /64, never the IP, query or headers', async () => {
+  const run = async (fn) => {
+    const dir = tmp();
+    const logs = [];
+    const config = loadConfig({ ...OK, HUB_DB: path.join(dir, 'h.sqlite'), HUB_PORT: '0', HUB_TRUST_PROXY: 'cloudflare' });
+    const hub = createHub(config, { log: (l) => logs.push(l) });
+    await new Promise((r) => hub.server.listen(0, '127.0.0.1', r));
+    try { return await fn(hub.server.address().port, logs); } finally { await hub.close(); }
+  };
+  const tag = (line) => (/^\S+ GET \/nope 404 \d+ms c=([0-9a-f]{12})$/.exec(line) || [])[1];
+  const hit = async (port, logs, ip) => {
+    const n = logs.length;
+    await req(port, { path: '/nope?q=SECRET', headers: { 'cf-connecting-ip': ip, cookie: 'tr_sess=SECRETCOOKIE' } });
+    for (let i = 0; i < 50 && logs.length === n; i++) await new Promise((r) => setTimeout(r, 5));
+    const line = logs.slice(n).find((l) => / GET \/nope /.test(l));
+    assert.ok(line, 'a request line');
+    assert.ok(!/SECRET|2001|db8|203\.0\.113|\/64/.test(line), line);
+    const t = tag(line);
+    assert.ok(t, line);
+    return t;
+  };
+  const crypto = await import('node:crypto');
+  const first = await run(async (port, logs) => {
+    const a = await hit(port, logs, '2001:db8:1:2::5');
+    assert.equal(await hit(port, logs, '2001:db8:1:2:ffff::9'), a, 'one /64, one tag within a run');
+    const b = await hit(port, logs, '203.0.113.7');
+    assert.notEqual(b, a);
+    assert.equal(await hit(port, logs, '203.0.113.7'), b);
+    for (const plain of ['203.0.113.7', '2001:db8:1:2::/64']) {
+      assert.ok(!crypto.createHash('sha256').update(plain).digest('hex').startsWith(b), 'salted, not a bare hash');
+    }
+    return b;
+  });
+  // a new process start has a new salt: the same IP gets another tag
+  assert.notEqual(await run((port, logs) => hit(port, logs, '203.0.113.7')), first);
+});
+
 test('extra route modules plug in and errors map to status', async () => {
   const mod = (ctx) => [
     { method: 'GET', path: '/hello', handler: (rq, rs) => send(rs, 200, 'hi', { 'Content-Type': 'text/plain' }) },

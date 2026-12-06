@@ -32,6 +32,7 @@
 // touchMs, requestTimeout, headersTimeout, keepAliveTimeout, connectionsCheckingInterval, routeModules,
 // layoutDeps ({migrate, clean, schema}), layoutCheck (doc -> Promise<Issue[]>).
 
+const crypto = require('node:crypto');
 const http = require('node:http');
 const path = require('node:path');
 const { loadConfig } = require('./config.js');
@@ -458,8 +459,14 @@ function createHub(config, deps = {}) {
     body: errorPage(langOf(req), status, message),
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, 'Cache-Control': 'no-store' },
   });
+  // Review L7: every request line carries a short tag of the client, HMAC-SHA256 of its limit key (an IPv6 /64) under
+  // a salt made at each start and kept in RAM only: lines of one run can be told apart and tied together (a flood, a
+  // scan), the address cannot be read back from them, and a restart makes new tags.
+  const logSalt = crypto.randomBytes(32);
+  const client = (req) => crypto.createHmac('sha256', logSalt).update(limitKey(clientIp(req, config.trustProxy)))
+    .digest('hex').slice(0, 12);
   const router = createRouter(routes, {
-    log: d.log, now: d.now, hsts: config.secure, htmlError, onStatus: (s) => {
+    log: d.log, now: d.now, hsts: config.secure, htmlError, client, onStatus: (s) => {
       const c = s === 429 ? '429' : `${Math.floor(s / 100)}xx`;
       if (c in byClass) byClass[c]++;
     },
