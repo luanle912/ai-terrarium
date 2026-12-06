@@ -59,9 +59,15 @@ function parseCookies(header) {
   return out;
 }
 
+// A Set-Cookie already put on res (server.js withLang's tr_lang) is kept beside the route's own: writeHead's value
+// would replace it (review M-2).
 function send(res, status, body, headers = {}) {
   if (res.headersSent) return;
   const buf = body == null ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const prior = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+  if (prior !== undefined && headers['Set-Cookie'] !== undefined) {
+    headers = { ...headers, 'Set-Cookie': [].concat(prior, headers['Set-Cookie']) };
+  }
   res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Length': buf.length, ...headers });
   res.end(buf);
 }

@@ -169,6 +169,27 @@ test('H-09: signed in, /?lang=xx still opens the world page (it reads ?lang itse
   } finally { await h.close(); }
 });
 
+// Review M-2: signed out, /i/<id> and /build answer 302 to sign-in with their own tr_next cookie; the language the
+// link asked for must be remembered too, so both cookies go out (an array of Set-Cookie headers).
+test('review M-2: signed out, /i/<id>?lang=vi and /build?lang=vi keep both tr_next and tr_lang', async () => {
+  const h = await startDevHub();
+  try {
+    for (const p of ['/i/abcdefghijklmnop', '/build']) {
+      const r = await page(h, p + '?lang=vi');
+      assert.equal(r.status, 302, p);
+      assert.equal(r.headers.get('location'), '/auth/login', p);
+      const got = r.headers.getSetCookie();
+      assert.ok(got.some((c) => /^tr_lang=vi; Path=\/; Max-Age=31536000; SameSite=Lax$/.test(c)), `${p}: ${got}`);
+      assert.ok(got.some((c) => /^tr_next=/.test(c)), `${p}: ${got}`);
+    }
+    // a route with no cookie of its own still sends the language one alone
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const w = await page(h, '/?lang=ja', [an.cookie]);
+    assert.equal(w.status, 200);
+    assert.deepEqual(w.headers.getSetCookie().map((c) => c.split(';')[0]), ['tr_lang=ja']);
+  } finally { await h.close(); }
+});
+
 test('H-09 / P-07: a no-script language switch on the server pages, the current language marked', async () => {
   const h = await startDevHub();
   try {
