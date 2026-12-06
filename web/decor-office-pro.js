@@ -165,7 +165,7 @@ F.receptionDesk = (K, t, o) => {
 
 F.wallTv = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.55, 0.22);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.55, 0.22, 0.3125); // centred on its 2 cells
   R.box(0.08, 0, 1.38, 0.12, 25, 47, '#1e293b', '#0f172a', '#020617');
   R.faceL(0.14, 1.4, 0.122, 27, 45, o.night ? '#0d2233' : '#16294a');
   const ph = Math.floor(t * 2) % 3;

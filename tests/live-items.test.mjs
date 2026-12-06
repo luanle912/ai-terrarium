@@ -70,15 +70,17 @@ function afterLoad() {
   const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree', 'scenery.lake.l', 'scenery.mountain.l',
     'scenery.lake.s', 'scenery.mountain.s', 'scenery.falls', 'event.reindeer']
   defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
-  // free lawn: walkable cells, taken a footprint and the ring round it at a time
+  // free lawn: walkable cells, taken a footprint and a free row and column past it at a time (south and east: with
+  // every piece's own, two pieces are a cell apart either way, as the ring all round kept them; it was two cells, and
+  // the medium default's lawn has no room for 2 cells round the 58 pieces of 06/12/2026)
   const free = new Set(B0.legacy.LAWN_WALK)
   const cells = [...free].map(k => k.split(',').map(Number)).sort((p, q) => p[1] - q[1] || p[0] - q[0])
   const take = ([w, h]) => {
     for (const [x, y] of cells) {
       let ok = true
-      for (let i = -1; i < w + 1 && ok; i++) for (let j = -1; j < h + 1 && ok; j++) ok = free.has(x + i + ',' + (y + j))
+      for (let i = 0; i < w + 1 && ok; i++) for (let j = 0; j < h + 1 && ok; j++) ok = free.has(x + i + ',' + (y + j))
       if (!ok) continue
-      for (let i = -1; i < w + 1; i++) for (let j = -1; j < h + 1; j++) free.delete(x + i + ',' + (y + j))
+      for (let i = 0; i < w + 1; i++) for (let j = 0; j < h + 1; j++) free.delete(x + i + ',' + (y + j))
       return [x, y]
     }
     throw new Error('no free lawn left')

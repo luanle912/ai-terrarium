@@ -1,4 +1,4 @@
-// Explicit rot & face0 metadata for all 79 catalog definitions (docs/history.md#rotation §3).
+// Explicit rot & face0 metadata for all 137 catalog definitions (docs/history.md#rotation §3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -19,18 +19,27 @@ const EXPECTED_ROT4 = new Set([
   'coffee-bar', 'fridge', 'cooler', 'vending',
   // outdoor & blocks (2)
   'fishing-chair', 'block.kennel',
+  // the beds of 06/12/2026 (3)
+  'bed.single', 'bed.bunk', 'bed.double',
 ])
 
 const EXPECTED_ROT2 = new Set([
   'rug', 'pantry.rug', 'pantry.coffeetable', 'pantry.planter', 'bench',
   'table.dining', 'sign.zone', 'floor.aisle', 'floor.word', 'stairs',
   'scenery.falls', 'pantry.wallcab', 'pantry.neon',
+  // the pieces of 06/12/2026 (36), two ways as their art is drawn; a one-sided one among them faces SW or SE only
+  // (the asset design rules under review ask rot 4 of a piece with a front)
+  'aquarium', 'bathroom', 'bbq-grill', 'bicycle', 'clothes-rack', 'drink-vending', 'fence', 'filing-cabinet',
+  'fireplace', 'flower-bed', 'lounger-umbrella', 'mailbox', 'meeting-table', 'nightstand', 'piano', 'pool-table',
+  'printer', 'reception-desk', 'room-divider', 'server-rack', 'shoe-cabinet', 'sideboard', 'sofa-l', 'speaker-tower',
+  'standing-fan', 'stove', 'swing', 'toaster-kettle', 'tv-stand', 'vanity-table', 'wardrobe', 'washing-machine',
+  'water-dispenser-home', 'whiteboard-stand', 'wooden-bridge',
 ])
 
 const DOWNGRADED_ROUND = ['pantry.stool', 'pantry.pendant', 'pantry.floorlamp', 'pantry.potplant', 'table.pantry']
 
-test('all 79 catalog definitions declare explicit valid rot and face0', () => {
-  assert.equal(ALL.length, 79)
+test('all 137 catalog definitions declare explicit valid rot and face0', () => {
+  assert.equal(ALL.length, 137)
   assert.deepEqual(Catalog.problems(), [])
   for (const d of ALL) {
     assert.ok(Object.hasOwn(d, 'rot'), `${d.id} has own rot`)
@@ -48,7 +57,7 @@ test('exact classification of rot: 4, rot: 2, and rot: 1 definitions', () => {
   const got1 = new Set(ALL.filter(d => d.rot === 1).map(d => d.id))
   assert.deepEqual([...got4].sort(), [...EXPECTED_ROT4].sort())
   assert.deepEqual([...got2].sort(), [...EXPECTED_ROT2].sort())
-  assert.equal(got4.size + got2.size + got1.size, 79)
+  assert.equal(got4.size + got2.size + got1.size, 137)
 })
 
 test('5 round pantry items are downgraded to rot: 1, face0: null, flip: none', () => {

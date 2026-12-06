@@ -20,7 +20,7 @@ const mount = (id, h, m0, m1, size = [2, 1], mask = ['##']) =>
     asset: 'office.' + id,
   });
 const r2 = (id, h, extra = {}) =>
-  office({ id, rot: 2, face0: 'sw', flip: 'kit', max: 12, movable: true, height: h, asset: 'office.' + id, ...extra });
+  office({ id, rot: 2, face0: 'sw', max: 12, movable: true, height: h, asset: 'office.' + id, ...extra });
 const r1 = (id, h, extra = {}) =>
   office({ id, rot: 1, face0: null, max: 16, movable: true, height: h, asset: 'office.' + id, ...extra });
 
@@ -53,7 +53,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'bed.double',
     rot: 4,
     face0: 'sw',
-    flip: 'kit',
     max: 8,
     movable: true,
     size: [2, 2],
@@ -131,7 +130,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'flower-bed',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 16,
     movable: true,
     size: [2, 1],
@@ -143,7 +141,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'wooden-bridge',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 8,
     movable: true,
     size: [2, 1],
@@ -167,7 +164,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'swing',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 6,
     movable: true,
     size: [2, 1],
@@ -180,7 +176,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'lounger-umbrella',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 8,
     movable: true,
     size: [2, 1],
@@ -193,7 +188,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'bbq-grill',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 6,
     movable: true,
     height: 20,
@@ -204,7 +198,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'mailbox',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 8,
     movable: true,
     height: 22,
@@ -225,7 +218,6 @@ export const OFFICE_MORE_DEFS = [
     id: 'bicycle',
     rot: 2,
     face0: 'sw',
-    flip: 'kit',
     max: 8,
     movable: true,
     size: [2, 1],

@@ -11,30 +11,25 @@ const BED_TONES = {
   navy: '#486591',
 };
 
-// Rotates canonical (x, y) in [0..W] x [0..H] into one of 4 isometric directions ('s'|'e'|'n'|'w').
-export function turn(K, dir, W, H) {
+// Rotates canonical (x, y) in [0..W] x [0..H] into one of 4 isometric directions ('s'|'e'|'n'|'w'). sx shifts the
+// piece along x first: a hung piece centred on its span (tests/hung-place.test.mjs).
+export function turn(K, dir, W, H, sx = 0) {
   const d = dir === 'side' ? 'e' : dir === 'front' ? 's' : dir || 's';
-  const pt = (x, y, z = 0) =>
-    d === 'e'
-      ? K.P(y, x, z)
-      : d === 'n'
-        ? K.P(W - x, H - y, z)
-        : d === 'w'
-          ? K.P(H - y, W - x, z)
-          : K.P(x, y, z);
-  const box = (x, y, w, h, z0, z1, top, l, r) => {
+  const pt = (x0, y, z = 0, x = x0 + sx) =>
+    d === 'e' ? K.P(y, x, z) : d === 'n' ? K.P(W - x, H - y, z) : d === 'w' ? K.P(H - y, W - x, z) : K.P(x, y, z);
+  const box = (x0, y, w, h, z0, z1, top, l, r, x = x0 + sx) => {
     if (d === 'e') K.box(y, x, h, w, z0, z1, top, l, r);
     else if (d === 'n') K.box(W - x - w, H - y - h, w, h, z0, z1, top, l, r);
     else if (d === 'w') K.box(H - y - h, W - x - w, h, w, z0, z1, top, l, r);
     else K.box(x, y, w, h, z0, z1, top, l, r);
   };
-  const faceL = (x0, x1, y, z0, z1, c) => {
+  const faceL = (a0, a1, y, z0, z1, c, x0 = a0 + sx, x1 = a1 + sx) => {
     if (d === 'e') K.faceR(y, x0, x1, z0, z1, c);
     else if (d === 'n') K.faceL(W - x1, W - x0, H - y, z0, z1, c);
     else if (d === 'w') K.faceR(H - y, W - x1, W - x0, z0, z1, c);
     else K.faceL(x0, x1, y, z0, z1, c);
   };
-  const faceR = (x, y0, y1, z0, z1, c) => {
+  const faceR = (x0, y0, y1, z0, z1, c, x = x0 + sx) => {
     if (d === 'e') K.faceL(y0, y1, x, z0, z1, c);
     else if (d === 'n') K.faceR(W - x, H - y1, H - y0, z0, z1, c);
     else if (d === 'w') K.faceL(H - y1, H - y0, W - x, z0, z1, c);
@@ -193,15 +188,15 @@ F.wardrobe = (K, t, o) => {
 
 F.aircon = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.45, 0.36);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 2, 0.36); // the unit centred on its 2-cell span
   const on = o.power !== 'off';
   K.alpha(0.22, () => {
     R.poly(
       [
-        [0.12, 0, 42.5],
-        [1.48, 0, 42.5],
-        [1.48, 0.38, 42.5],
-        [0.12, 0.38, 42.5],
+        [0.345, 0, 42.5],
+        [1.705, 0, 42.5],
+        [1.705, 0.38, 42.5],
+        [0.345, 0.38, 42.5],
       ],
       '#000000',
     );
@@ -210,44 +205,47 @@ F.aircon = (K, t, o) => {
     K.alpha(0.14, () => {
       R.poly(
         [
-          [0.05, 0.36, 42],
-          [1.5, 0.36, 42],
-          [1.5, 0.8, 36],
-          [0.05, 0.8, 36],
+          [0.275, 0.36, 42],
+          [1.725, 0.36, 42],
+          [1.725, 0.8, 36],
+          [0.275, 0.8, 36],
         ],
         '#7ef9ff',
       );
     });
   }
-  R.box(0.1, 0, 1.35, 0.36, 44, 54, '#f8fafc', '#e6ebf2', '#c5cfdd');
+  R.box(0.325, 0, 1.35, 0.36, 44, 54, '#f8fafc', '#e6ebf2', '#c5cfdd');
   R.poly(
     [
-      [0.18, 0.06, 54.05],
-      [1.37, 0.06, 54.05],
-      [1.37, 0.16, 54.05],
-      [0.18, 0.16, 54.05],
+      [0.405, 0.06, 54.05],
+      [1.595, 0.06, 54.05],
+      [1.595, 0.16, 54.05],
+      [0.405, 0.16, 54.05],
     ],
     '#d5dde8',
   );
-  R.faceL(0.14, 1.41, 0.362, 51.2, 51.9, '#cbd5e1');
-  [46, 48, 50].forEach(z => R.faceR(1.452, 0.08, 0.28, z, z + 0.8, '#94a3b8'));
+  R.faceL(0.365, 1.635, 0.362, 51.2, 51.9, '#cbd5e1');
+  [46, 48, 50].forEach(z => R.faceR(1.677, 0.08, 0.28, z, z + 0.8, '#94a3b8'));
   if (on) {
-    R.faceL(0.16, 1.32, 0.362, 44.6, 46.8, '#1e293b');
-    R.faceL(0.16, 1.32, 0.39, 43.9, 44.7, '#f1f5f9');
+    R.faceL(0.385, 1.545, 0.362, 44.6, 46.8, '#1e293b');
+    R.faceL(0.385, 1.545, 0.39, 43.9, 44.7, '#f1f5f9');
   } else {
-    R.faceL(0.16, 1.32, 0.362, 44.8, 45.8, '#cbd5e1');
+    R.faceL(0.385, 1.545, 0.362, 44.8, 45.8, '#cbd5e1');
   }
-  const [lx, ly] = R.pt(1.36, 0.365, 48.8);
+  const [lx, ly] = R.pt(1.585, 0.365, 48.8);
   K.rect(lx, ly, 2, 2, on ? '#50fa7b' : '#e5484d');
   if (on) {
-    const [tx, ty] = R.pt(1.06, 0.365, 50.2);
+    const [tx, ty] = R.pt(1.285, 0.365, 50.2);
     text3(K.ctx, '24', tx, ty, o.night ? '#7ef9ff' : '#3a6ea5');
     for (let i = 0; i < 3; i++) {
       const ph = (t * 0.9 + i * 0.33) % 1;
-      const [wx, wy] = R.pt(0.32 + i * 0.38, 0.42 + ph * 0.65, 43 - ph * 14);
+      // the breeze: two short strokes along the unit, so they turn with it onto a left wall
+      const x = 0.545 + i * 0.38,
+        y = 0.42 + ph * 0.65,
+        z = 43 - ph * 14;
       K.alpha(0.65 * (1 - ph), () => {
-        K.rect(wx, wy, 5, 1, '#9fd3ff');
-        K.rect(wx + 2, wy + 2, 4, 1, '#9fd3ff');
+        K.line(R.pt(x, y, z), R.pt(x + 0.3, y, z), '#9fd3ff');
+        K.line(R.pt(x + 0.12, y + 0.1, z - 1.5), R.pt(x + 0.37, y + 0.1, z - 1.5), '#9fd3ff');
       });
     }
   }
@@ -325,7 +323,7 @@ const ROOM_O = { dir: 's', tone: 'sage', door: 'closed', power: 'on', wall: 'bac
 ItemPaint.register('bed.single', (K, inst, t) => {
   const r = ItemPaint.rotOf(inst, Catalog.get('bed.single'));
   ROOM_O.dir = DIRS4[r] || 's';
-  ROOM_O.tone = TONES[(inst.c && inst.c[0]) || 0] || 'sage';
+  ROOM_O.tone = inst.tone || TONES[(inst.c && inst.c[0]) || 0] || 'sage';
   F.bedSingle(K.kit, t, ROOM_O);
 });
 ItemPaint.register('bed.bunk', (K, inst, t) => {
@@ -336,7 +334,7 @@ ItemPaint.register('bed.bunk', (K, inst, t) => {
 ItemPaint.register('wardrobe', (K, inst, t) => {
   const r = ItemPaint.rotOf(inst, Catalog.get('wardrobe'));
   ROOM_O.dir = r & 1 ? 'side' : 'front';
-  ROOM_O.door = 'closed';
+  ROOM_O.door = inst.door || 'closed';
   F.wardrobe(K.kit, t, ROOM_O);
 });
 ItemPaint.register('aircon', (K, inst, t, st) => {
@@ -348,6 +346,6 @@ ItemPaint.register('aircon', (K, inst, t, st) => {
 ItemPaint.register('standing-fan', (K, inst, t) => {
   const r = ItemPaint.rotOf(inst, Catalog.get('standing-fan'));
   ROOM_O.dir = r & 1 ? 'side' : 'front';
-  ROOM_O.power = 'on';
+  ROOM_O.power = inst.power || 'on';
   F.standingFan(K.kit, t, ROOM_O);
 });

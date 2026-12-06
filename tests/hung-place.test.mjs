@@ -98,7 +98,7 @@ function onWall(X, Y, x, y, side, lift) {
 }
 // how far the part nearest the wall's start stands out into the room (cells)
 const DEPTH = { 'wall.window': 0.3, 'wall.books': 0.28, 'wall.window-wide': 0.2, 'wall.window-small': 0.2,
-  'door.plain': 0.3, 'door.glass': 0.3 }
+  'door.plain': 0.3, 'door.glass': 0.3, aircon: 0.5 } // (the air conditioner: its unit 0.36 and its breeze, 0.5)
 // how far under its floor a piece's art reaches besides its depth: the usage board's drop shadow, 4 px under its frame
 const DROP = { 'usage-board': 5 }
 const PX = 1 / 16, WALL = BuildArt.WALL_Z

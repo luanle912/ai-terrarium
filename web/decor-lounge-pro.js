@@ -86,7 +86,7 @@ F.poolTable = (K, t, o) => {
 
 F.barShelf = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.4, 0.3);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.4, 0.3, 0.4375); // centred on its 2 cells
   R.box(0.06, 0, 1.28, 0.26, 32, 34, '#8a5a3a');
   R.box(0.06, 0, 1.28, 0.26, 44, 46, '#8a5a3a');
   [

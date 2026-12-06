@@ -263,6 +263,7 @@ const HM_O = { dir: 's', tone: 'sage', night: false };
 ItemPaint.register('bed.double', (K, inst, t) => {
   const r = ItemPaint.rotOf(inst, Catalog.get('bed.double'));
   HM_O.dir = DIRS4[r] || 's';
+  HM_O.tone = inst.tone || 'sage';
   F.bedDouble(K.kit, t, HM_O);
 });
 const regH2 = (id, fn) =>

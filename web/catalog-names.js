@@ -181,6 +181,19 @@ const ACT = {
   arcade: () => tr('catalog.act.arcade'),
   phone: () => tr('catalog.act.phone'),
   stretch: () => tr('catalog.act.stretch'),
+  pool: () => tr('catalog.act.pool'),
+  piano: () => tr('catalog.act.piano'),
+  aquarium: () => tr('catalog.act.aquarium'),
+  fireplace: () => tr('catalog.act.fireplace'),
+  meeting: () => tr('catalog.act.meeting'),
+  whiteboard: () => tr('catalog.act.whiteboard'),
+  printer: () => tr('catalog.act.printer'),
+  sofa: () => tr('catalog.act.sofa'),
+  tv: () => tr('catalog.act.tv'),
+  bbq: () => tr('catalog.act.bbq'),
+  fountain: () => tr('catalog.act.fountain'),
+  lounger: () => tr('catalog.act.lounger'),
+  swing: () => tr('catalog.act.swing'),
 };
 
 const of = (table, key) => (table[key] ? table[key]() : key);

@@ -5,6 +5,7 @@
 import { tr } from './i18n.js';
 import { AssetsStage } from './assets-stage.js';
 import { OfficeDecor } from './office-decor.js';
+import { Light } from './light.js';
 import { drawUsageBoard } from './decor-boards.js';
 import { DECOR_SPOT, WREATH_SPOT, deskDecor, wreath } from './office-draw-xmas.js';
 import { DOOR_KIT } from './office-draw.js';
@@ -85,16 +86,6 @@ const DOOR_AXIS = axis('door', () => tr('assets.axis.door'), [
 const POWER_AXIS = axis('power', () => tr('assets.axis.power'), [
   { id: 'on', label: () => tr('assets.power.on') },
   { id: 'off', label: () => tr('assets.power.off') },
-]);
-const DIR2_AXIS = axis('direction', () => tr('assets.axis.direction'), [
-  { id: 'front', label: () => tr('assets.dir.front') },
-  { id: 'side', label: () => tr('assets.dir.side') },
-]);
-const DIR4_AXIS = axis('direction', () => tr('assets.axis.direction'), [
-  { id: 's', label: () => tr('assets.dir.s') },
-  { id: 'e', label: () => tr('assets.dir.e') },
-  { id: 'n', label: () => tr('assets.dir.n') },
-  { id: 'w', label: () => tr('assets.dir.w') },
 ]);
 const PAINT_STYLE_AXIS = axis('style', () => tr('assets.axis.style'), [
   { id: 'sunset', label: () => tr('assets.painting.sunset') },
@@ -234,10 +225,11 @@ const KIT = [
     def: 'bed.single',
     name: () => tr('assets.item.office.bed-single'),
     catalogueOnly: true,
-    axes: [TONE_AXIS, DIR4_AXIS],
+    axes: [TONE_AXIS],
+    inst: pick => ({ tone: pick.tone || 'sage' }),
     draw(ctx, view, t) {
       BED_O.tone = view.pick.tone || 'sage';
-      BED_O.dir = view.pick.direction || 's';
+      BED_O.dir = 's';
       F.bedSingle(kitOf(ctx, view), t, BED_O);
     },
   }),
@@ -245,9 +237,8 @@ const KIT = [
     def: 'bed.bunk',
     name: () => tr('assets.item.office.bed-bunk'),
     catalogueOnly: true,
-    axes: [DIR4_AXIS],
     draw(ctx, view, t) {
-      BUNK_O.dir = view.pick.direction || 's';
+      BUNK_O.dir = 's';
       F.bedBunk(kitOf(ctx, view), t, BUNK_O);
     },
   }),
@@ -256,10 +247,11 @@ const KIT = [
     name: () => tr('assets.item.office.wardrobe'),
     catalogueOnly: true,
     tags: ['state'],
-    axes: [DOOR_AXIS, DIR2_AXIS],
+    axes: [DOOR_AXIS],
+    inst: pick => ({ door: pick.door || 'closed' }),
     draw(ctx, view, t) {
       WARDROBE_O.door = view.pick.door || 'closed';
-      WARDROBE_O.dir = view.pick.direction || 'front';
+      WARDROBE_O.dir = 'front';
       F.wardrobe(kitOf(ctx, view), t, WARDROBE_O);
     },
   }),
@@ -282,10 +274,11 @@ const KIT = [
     name: () => tr('assets.item.office.standing-fan'),
     catalogueOnly: true,
     tags: ['animated', 'state'],
-    axes: [POWER_AXIS, DIR2_AXIS],
+    axes: [POWER_AXIS],
+    inst: pick => ({ power: pick.power || 'on' }),
     draw(ctx, view, t) {
       FAN_O.power = view.pick.power || 'on';
-      FAN_O.dir = view.pick.direction || 'front';
+      FAN_O.dir = 'front';
       F.standingFan(kitOf(ctx, view), t, FAN_O);
     },
   }),
@@ -305,9 +298,8 @@ const KIT = [
     name: () => tr('assets.item.office.nightstand'),
     catalogueOnly: true,
     uses: ['light'],
-    axes: [DIR2_AXIS],
     draw(ctx, view, t) {
-      NIGHTSTAND_O.dir = view.pick.direction || 'front';
+      NIGHTSTAND_O.dir = 'front';
       NIGHTSTAND_O.night = view.env.df < 0.5;
       F.nightstand(kitOf(ctx, view), t, NIGHTSTAND_O);
     },
@@ -321,9 +313,8 @@ const KIT = [
     def: 'sideboard',
     name: () => tr('assets.item.office.sideboard'),
     catalogueOnly: true,
-    axes: [DIR2_AXIS],
     draw(ctx, view, t) {
-      SIDEBOARD_O.dir = view.pick.direction || 'front';
+      SIDEBOARD_O.dir = 'front';
       F.sideboard(kitOf(ctx, view), t, SIDEBOARD_O);
     },
   }),
@@ -331,9 +322,8 @@ const KIT = [
     def: 'room-divider',
     name: () => tr('assets.item.office.room-divider'),
     catalogueOnly: true,
-    axes: [DIR2_AXIS],
     draw(ctx, view, t) {
-      DIVIDER_O.dir = view.pick.direction || 'front';
+      DIVIDER_O.dir = 'front';
       F.roomDivider(kitOf(ctx, view), t, DIVIDER_O);
     },
   }),
@@ -363,10 +353,15 @@ const KIT = [
     name: () => tr('assets.item.office.fence'),
     where: 'lawn',
     catalogueOnly: true,
-    axes: [DIR2_AXIS],
+    uses: ['light', 'snow'],
     draw(ctx, view, t) {
-      FENCE_O.dir = view.pick.direction || 'front';
-      F.fence(kitOf(ctx, view), t, FENCE_O);
+      // the lawn's own light and snow, as its painter takes them (web/decor-enhance.js)
+      const st = AssetsStage.stage(ctx, view);
+      FENCE_O.dir = 'front';
+      FENCE_O.night = Light.night(view.env.df);
+      FENCE_O.snow = view.env.snow || 0;
+      FENCE_O.C = st.C || null;
+      F.fence(st.kit, t, FENCE_O);
     },
   }),
   kitPiece('bathroom', ENH, {
@@ -374,9 +369,8 @@ const KIT = [
     name: () => tr('assets.item.office.bathroom'),
     catalogueOnly: true,
     uses: ['light'],
-    axes: [DIR2_AXIS],
     draw(ctx, view, t) {
-      BATH_O.dir = view.pick.direction || 'front';
+      BATH_O.dir = 'front';
       BATH_O.night = view.env.df < 0.5;
       F.bathroom(kitOf(ctx, view), t, BATH_O);
     },

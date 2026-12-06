@@ -6,7 +6,7 @@ import { turn } from './decor-room.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
-import { THEMES } from './office-scene.js';
+import { THEMES } from './office-themes.js';
 
 F.nightstand = (K, t, o) => {
   o = o || {};
@@ -96,7 +96,7 @@ F.roomDivider = (K, t, o) => {
 
 F.wallShelf = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.25, 0.3);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.25, 0.3, 0.53125); // centred on its 2 cells
   const wood = '#a86b45';
   R.box(0.05, 0, 1.15, 0.28, 38, 40, wood, shade(wood, -20), shade(wood, -35));
   [0.2, 1.0].forEach(bx => R.box(bx, 0, 0.06, 0.22, 34, 38, '#5c3a22'));

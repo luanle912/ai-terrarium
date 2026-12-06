@@ -395,6 +395,6 @@ ItemPaint.register('painting', (K, inst, t) => {
 F.painting = (K, t, o) => {
   o = o || {};
   const dir = o.wall === 'left' ? 'left' : 'back';
-  const [X, Y] = dir === 'left' ? K.P(0, 1.6, 52) : K.P(0.3, 0, 52);
+  const [X, Y] = dir === 'left' ? K.P(0, 1.7875, 52) : K.P(0.3, 0, 52); // centred on its two cells, either wall
   mount(K.ctx, g => paintingDraw(g, o.style), 24, 22, X, Y, dir, '#1a1c24');
 };
