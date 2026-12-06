@@ -23,8 +23,10 @@
 // Rules: a user without an island (waitlisted) cannot look up or approve; an island with MAX_DEVICES unrevoked
 // devices gets the limit page (via GET /device, link to /me); MAX_WRONG wrong codes within WRONG_WINDOW_MS block code entry for
 // that account (user id, RAM) for LOCK_MS. Token creation audits 'device_paired'.
-// Device names: a name sent at pairing is ignored (review M-8: the connector sends none); a new device is named
-// defaultDeviceName(os, n) = "<Mac|Windows|Linux|Other> <n>", n = the island's unrevoked devices + 1. An os outside macos|windows|linux is
+// Device names: a name sent at pairing is ignored (review M-8: the connector sends none); approving names the device
+// defaultDeviceName(os, n) = "<Mac|Windows|Linux|Other> <n>", n = the island's unrevoked devices + the approvals still
+// waiting for their machine + 1, stored with the code (device_codes.name), so the token's device keeps it. Those waiting
+// approvals also count against MAX_DEVICES (review M-1). An os outside macos|windows|linux is
 // stored as 'other'. Tokens: 'trd_' / 'trv_' + base64url(32 bytes); only SHA-256 hashes are stored. Nothing secret
 // (tokens, device codes, user codes) is logged. CF-IPCountry is read only behind Cloudflare (trustProxy
 // 'cloudflare') and kept in RAM with the pending code.
@@ -300,7 +302,9 @@ function routes(ctx) {
     const has = ctx.ensure(s.user);
     if (!has) throw new HttpError(401, 'not signed in');
     if (!has.island) return back('/device', { k: 'error', error: 'waitlist' });
-    const n = db.countDevices(has.island.id);
+    // Approvals still waiting for their machine take a place too (review M-1): 4 machines and 1 waiting is full.
+    const taken = () => db.countDevices(has.island.id) + db.approvedDeviceCodes(s.user.id, now).length;
+    const n = taken();
     if (n >= MAX_DEVICES) return back('/device', { k: 'limit' });
     const c = countries.get(row.code_hash);
     const device = {
@@ -310,11 +314,17 @@ function routes(ctx) {
     };
     // The approval step changes nothing, so it is shown in place (the code never goes into a URL, SEC-11).
     if (action === 'lookup') return html(res, 200, devicePage(langOf(req), { csrf, device }));
+    // Counted again inside the transaction, and the name fixed here: the notice, the flash, the waiting row on /me and
+    // the machine the token makes all say the same name, whatever order the machines connect in.
     const ok = db.tx(() => {
-      if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) return false;
+      const k = taken();
+      if (k >= MAX_DEVICES) return 'limit';
+      device.name = row.name || defaultDeviceName(row.os, k + 1);
+      if (!db.approveDeviceCode(row.code_hash, s.user.id, now, device.name)) return false;
       audit('device_approved', s.user.id, 'island:' + has.island.id, req, row.os);
       return true;
     });
+    if (ok === 'limit') return back('/device', { k: 'limit' });
     // Lost the race (approved or denied a moment ago, maybe in another tab): no longer valid, but not a wrong guess.
     if (!ok) return back('/device', { k: 'error', error: 'wrongCode' });
     ctx.notify(s.user.id, 'device_added', { name: device.name });

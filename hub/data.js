@@ -32,7 +32,8 @@
 //             touchDevices([{id, at}]), revokeDevice(id, islandId, now) -> bool,
 //             staleDevices({now, idleMs, limit}) -> [{id, islandId}], purgeRevoked(now, keepMs) -> number
 //   codes:    createDeviceCode({codeHash, userCode, name, os, connectorVer, now, expiresAt, ip}),
-//             getDeviceCodeByHash(h), getDeviceCodeByUserCode(c), approveDeviceCode(h, userId, now) -> bool,
+//             getDeviceCodeByHash(h), getDeviceCodeByUserCode(c), approveDeviceCode(h, userId, now, name?) -> bool
+//             (name: the device's name, given by the approval),
 //             denyDeviceCode(h) -> bool, touchDeviceCodePoll(h, now) -> bool, deleteDeviceCode(h) -> bool,
 //             deleteDeviceCodesForUser(userId) -> number (codes that user approved), purgeDeviceCodes(now) -> number,
 //             approvedDeviceCodes(userId, now) -> [{name, os, connector_ver, created_at, expires_at}] (approved by that
@@ -698,9 +699,9 @@ function openData(dbPath) {
     getDeviceCodeByHash: (codeHash) => get('SELECT * FROM device_codes WHERE code_hash=?', codeHash),
     getDeviceCodeByUserCode: (userCode) => get('SELECT * FROM device_codes WHERE user_code=?', userCode),
     // Succeeds at most once, and never for a denied or expired code.
-    approveDeviceCode: (codeHash, userId, now) => run(
-      `UPDATE device_codes SET approved_user_id=?
-        WHERE code_hash=? AND denied=0 AND approved_user_id IS NULL AND expires_at > ?`, userId, codeHash, now)
+    approveDeviceCode: (codeHash, userId, now, name = null) => run(
+      `UPDATE device_codes SET approved_user_id=?, name=COALESCE(?, name)
+        WHERE code_hash=? AND denied=0 AND approved_user_id IS NULL AND expires_at > ?`, userId, name, codeHash, now)
       .changes > 0,
     denyDeviceCode: (codeHash) => run('UPDATE device_codes SET denied=1 WHERE code_hash=?', codeHash).changes > 0,
     touchDeviceCodePoll: (codeHash, now) =>

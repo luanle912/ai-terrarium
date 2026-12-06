@@ -347,7 +347,7 @@ function routes(ctx) {
       if (!st) return redirect(res, '/auth/login');
       const { flash, error, headers } = takeFlash(req);
       // Machines approved here whose connector has not collected its token yet (QA N-02): listed as waiting, under
-      // the name the token will give them (pairing.js names it from the count then).
+      // the name the approval gave them (pairing.js stores it with the code; a code approved before that has none).
       const now = deps.now();
       const pending = st.island ? db.approvedDeviceCodes(s.user.id, now).map((c, i) => ({
         name: c.name || defaultDeviceName(c.os, st.devices.length + i + 1), expiresAt: c.expires_at,

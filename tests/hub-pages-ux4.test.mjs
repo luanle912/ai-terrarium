@@ -357,3 +357,46 @@ test('H-14: the hub serves the world page titled "AI Terrarium" with a loading l
   } finally { await h.close(); }
   for (const lang of LANGS) assert.match(t(lang, 'page.loading'), /AI Terrarium/, lang);
 });
+
+// Review M-1: machines still waiting to connect count against the limit, and an approval names the machine once,
+// the same in the notice, the flash, the waiting row and the machine it becomes.
+test('N-02: waiting approvals count against the machine limit; the approval names the machine as its row does', async () => {
+  const { flashOf } = await import('./hub-helpers.mjs');
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const collect = async () => {
+      const s = await startCode(h);
+      await form(h, an, '/device/approve', { user_code: s.user_code });
+      assert.equal((await postJson(h.url, '/api/v1/device/token', { device_code: s.device_code })).status, 200);
+    };
+    for (let i = 0; i < 3; i++) await collect();
+    // 3 machines; approve two more that do not connect yet
+    const w4 = await startCode(h);
+    const a4 = await form(h, an, '/device/approve', { user_code: w4.user_code });
+    assert.equal(flashOf(a4).name, 'Mac 4');
+    const w5 = await startCode(h, 'linux');
+    const a5 = await form(h, an, '/device/approve', { user_code: w5.user_code });
+    assert.equal(a5.headers.get('location'), '/me');
+    assert.equal(flashOf(a5).name, 'Linux 5', 'counted after the waiting one');
+    const notices = h.hub.db.raw.prepare("SELECT data FROM notices WHERE kind='device_added' ORDER BY id").all()
+      .map((n) => JSON.parse(n.data).name);
+    assert.deepEqual(notices.slice(-2), ['Mac 4', 'Linux 5']);
+    const me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(me.includes('>Mac 4</span>') && me.includes('>Linux 5</span>'), 'the waiting rows use the same names');
+    assert.ok(has(me, 'en', 'me.devicesFull', { n: 5 }));
+    // 3 + 2 waiting = 5: a sixth approval (and its lookup) is refused with the limit, not accepted
+    const w6 = await startCode(h);
+    for (const action of ['lookup', 'approve']) {
+      const r = await form(h, an, `/device/${action}`, { user_code: w6.user_code });
+      assert.equal(r.status, 302, action);
+      assert.equal(r.headers.get('location'), '/device', action);
+      assert.equal(flashOf(r).k, 'limit', action);
+    }
+    assert.equal(h.hub.db.getDeviceCodeByUserCode(w6.user_code).approved_user_id, null);
+    // The machines connect in the other order and keep the names they were approved under.
+    for (const w of [w5, w4]) assert.equal((await postJson(h.url, '/api/v1/device/token', { device_code: w.device_code })).status, 200);
+    const names = h.hub.db.listDevices(an.islandId).map((d) => d.name).sort();
+    assert.deepEqual(names, ['Linux 5', 'Mac 1', 'Mac 2', 'Mac 3', 'Mac 4']);
+  } finally { await h.close(); }
+});

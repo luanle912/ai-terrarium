@@ -226,15 +226,17 @@ test('a 6th device is refused; after revoking one it is accepted', async () => {
       assert.ok(t.includes('href="/me"'), action);
     }
     assert.equal(h.hub.db.getDeviceCodeByHash(sha256hex(s.device_code)).approved_user_id, null);
-    // a code approved while there was room is still refused at token time if the island filled up meanwhile
+    // an approval still waiting for its machine takes a place (review M-1): with 4 machines and `late` approved but
+    // not connected, the next approval gets the limit, and `late` still connects
     assert.equal((await devPost(h, 'revoke', ds[0].token)).status, 204);
     const late = await start(h);
     assert.equal((await postDeviceForm(h.url, login, { user_code: late.user_code, action: 'approve' })).status, 200);
-    const sixth = await pairDevice(h.url, login, 'Fifth again');
-    assert.ok(sixth.token);
+    const next = await start(h);
+    const nr = await devForm(h, login, { user_code: next.user_code, action: 'approve' });
+    assert.equal(nr.location, '/device');
+    assert.deepEqual(nr.flash, { k: 'limit' });
     const lr = await poll(h, late.device_code);
-    assert.equal(lr.status, 403);
-    assert.equal((await lr.json()).error, 'access_denied');
+    assert.equal(lr.status, 200);
     assert.equal(h.hub.db.countDevices(login.islandId), 5);
     // the first refused code works now that one is revoked
     assert.equal((await devPost(h, 'revoke', ds[1].token)).status, 204);
