@@ -11,6 +11,9 @@ import { CameraLogic } from './camera-logic.js';
 // whether an agent's bubble has a message to say after "needs approval:" or "error:" (a test, no string made)
 const SOME = /\S/;
 const hasMsg = a => typeof a.msg === 'string' && SOME.test(a.msg);
+// the words alone, with no colon: the hub's (own mode) bubbles with no message (it sends no tool text, QA Q-05); the
+// local page says "needs approval:" and its detail as it always has, an empty one too
+const bare = (o, a) => !!o.ownMode && !hasMsg(a);
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
 const WALLPAPER_APP = {
   paddingTop: 0,
@@ -94,11 +97,10 @@ mixin(
           return a.tool[0] + ' ' + a.tool[1];
         case 'thinking':
           return tr('bubble.thinking');
-        // (no message, as on the hub: the words alone, never "needs approval:" and nothing, QA Q-05)
         case 'permission':
-          return hasMsg(a) ? tr('bubble.needsApproval', { msg: a.msg }) : tr('bubble.needsApprovalBare');
+          return bare(this, a) ? tr('bubble.needsApprovalBare') : tr('bubble.needsApproval', { msg: a.msg });
         case 'error':
-          return hasMsg(a) ? tr('bubble.error', { msg: a.msg }) : tr('bubble.errorBare');
+          return bare(this, a) ? tr('bubble.errorBare') : tr('bubble.error', { msg: a.msg });
         case 'talking':
           return '→ ' + (t ? t.name : '?') + ': ' + a.msg;
         case 'waiting':

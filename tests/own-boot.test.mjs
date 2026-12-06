@@ -305,6 +305,21 @@ test('the local page keeps its meaning of waiting: on another session, else at w
   assert.ok(!o.agents[0].waitHuman)
 })
 
+// QA Q-05 (review I-2): the bare "needs approval" is the hub's (own mode) alone; the local page's bubbles say what
+// they always said, a colon and the detail, an empty one too (web/office-agents.js: a.msg = s.detail || '')
+test('the local page\'s approval and error bubbles are as before, an empty message too', () => {
+  const o = office()
+  const { tr } = loadWeb('i18n')
+  for (const msg of ['', '  ', 'Bash: ls']) {
+    assert.equal(o.bubbleText({ status: 'permission', msg }), tr('bubble.needsApproval', { msg }), JSON.stringify(msg))
+    assert.equal(o.bubbleText({ status: 'error', msg }), tr('bubble.error', { msg }), JSON.stringify(msg))
+  }
+  o.ownMode = true
+  assert.equal(o.bubbleText({ status: 'permission', msg: '' }), tr('bubble.needsApprovalBare'))
+  assert.equal(o.bubbleText({ status: 'error', msg: ' ' }), tr('bubble.errorBare'))
+  assert.equal(o.bubbleText({ status: 'permission', msg: 'Bash: ls' }), tr('bubble.needsApproval', { msg: 'Bash: ls' }))
+})
+
 test('ownSessions marks only the hub\'s waiting as waiting for the human', () => {
   const [w, p, x] = ownSessions([
     { key: K(1), state: 'waiting' },
