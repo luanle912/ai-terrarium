@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { startDevHub, devLogin, pairDevice, postJson } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const { t } = require('../hub/strings.js');
+const { t, formatDate } = require('../hub/strings.js');
 const { escapeHtml } = require('../hub/pages.js');
 
 // A browser form POST (no redirect following) -> Response.
@@ -159,5 +159,28 @@ test('H-15d/H-15e: /admin forms redirect back with a notice and keep the search'
     assert.equal((await act({ do: 'unhide', id: bob.islandId, csrf: 'x' })).status, 403);
     assert.equal((await form(h, boss, '/admin/act', { do: 'unhide', id: bob.islandId }, { origin: 'http://evil.example' })).status, 403);
     assert.equal((await form(h, bob, '/admin/act', { do: 'unhide', id: bob.islandId })).status, 403);
+  } finally { await h.close(); }
+});
+
+test('H-27: after deleting the account the goodbye page says when to sign up again and offers no sign-in', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const name = h.hub.db.getIsland(an.islandId).name;
+    const r = await form(h, an, '/me/delete', { confirm: name });
+    assert.equal(r.status, 302, 'post-redirect-get');
+    assert.equal(r.headers.get('location'), '/me/left');
+    assert.ok(r.headers.getSetCookie().some((c) => /^tr_sess=;/.test(c) && /Max-Age=0/.test(c)), 'signed out');
+    const g = await page(h, '/me/left', [flashOf(r)], { 'accept-language': 'vi' });
+    assert.equal(g.status, 200);
+    const body = await g.text();
+    const until = formatDate('vi', h.clock.t + 7 * 24 * 3600 * 1000);
+    assert.ok(has(body, 'vi', 'me.left', { date: until }), 'the date of the end of the wait');
+    assert.ok(!body.includes('href="/auth/login"'), 'no sign-in that would be refused');
+    assert.ok(body.includes('href="/"') && has(body, 'vi', 'me.toStart'));
+    // Without the notice (a reload, a bookmark) the page is the start page.
+    const again = await page(h, '/me/left');
+    assert.equal(again.status, 302);
+    assert.equal(again.headers.get('location'), '/');
   } finally { await h.close(); }
 });

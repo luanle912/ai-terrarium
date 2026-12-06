@@ -25,8 +25,9 @@
 //   GET /me, GET /me/delete (confirm page; GET /me/leave redirects there); POST /me/island, /me/private,
 //   /me/devices/rename, /me/devices/revoke,
 //   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; post-redirect-get: success -> 302
-//   /me with a one-shot notice (flash.js; delete -> the goodbye page), a refused value -> 302 /me (a wrong delete
-//   confirm: /me/delete) with its message and the typed island name, shown once by the GET.
+//   /me with a one-shot notice (flash.js; delete -> 302 GET /me/left, the goodbye page with the date this account
+//   may sign up again, and no sign-in), a refused value -> 302 /me (a wrong delete confirm: /me/delete) with its
+//   message and the typed island name, shown once by the GET.
 // Every route here is a browser route: `Authorization` -> 401. Writes: session + Origin + CSRF (403), checked before
 // the JSON body is read. Rename (one db.tx, spec B3): format -> banned words -> 3 a UTC day -> name_holds (the user's
 // own hold does not count) -> update (UNIQUE catches a race) -> the old key held NAME_HOLD_MS for this user; a rename
@@ -40,7 +41,7 @@ const { HttpError, send, sendJson } = require('./http.js');
 const { mePage, deletePage, leftPage, PAGE_CSP } = require('./pages.js');
 const { langOf } = require('./strings.js');
 const { checkName, checkDeviceName, nameKey } = require('./names.js');
-const { NAME_HOLD_MS, ISLAND_COLORS } = require('./members.js');
+const { NAME_HOLD_MS, REJOIN_WAIT_MS, ISLAND_COLORS } = require('./members.js');
 const { MAX_DEVICES } = require('./pairing.js');
 // The reaper's own numbers, so the date shown here is the date it removes on (and warns 7 days before).
 const { UNUSED_MS, WARN_MS: REMOVAL_WARN_MS } = require('./reaper.js');
@@ -401,9 +402,19 @@ function routes(ctx) {
   });
   formAction('/me/notices/read', (s, req, f) => readNotices(s, String(f.get('ids') || '').split(',').filter(Boolean)
     .slice(0, 100).map(Number)));
-  formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res, req) => {
-    helpers.clearSessionCookie(res);
-    send(res, 200, leftPage(langOf(req)), HTML);
+  // Signed out at once; the goodbye page (GET /me/left) says when this account may sign up again.
+  formAction('/me/delete', (s, req, f) => {
+    deleteAccount(s, req, f.get('confirm') ?? '');
+    return { k: 'account_deleted', until: deps.now() + REJOIN_WAIT_MS };
+  }, (res, req, done) => send(res, 302, '', { Location: '/me/left', ...NO_STORE,
+    'Set-Cookie': [helpers.sessionClear, helpers.flash.cookie(done)] }));
+  list.push({
+    method: 'GET', path: '/me/left',
+    handler(req, res) {
+      const f = helpers.flash.take(req);
+      if (!f || f.k !== 'account_deleted' || typeof f.until !== 'number') return redirect(res, '/');
+      send(res, 200, leftPage(langOf(req), { until: f.until }), { ...HTML, 'Set-Cookie': helpers.flash.clear });
+    },
   });
 
   return list;

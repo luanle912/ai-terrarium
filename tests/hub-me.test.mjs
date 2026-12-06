@@ -425,8 +425,10 @@ test('the delete form signs out and shows the goodbye page', async () => {
     const login = await devLogin(h.url, 'an@example.com', 'An');
     const name = h.hub.db.getIsland(login.islandId).name;
     const r = await form(h, login, '/me/delete', { confirm: name });
-    assert.equal(r.status, 200);
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), '/me/left');
     assert.match(r.headers.getSetCookie().join(';'), /tr_sess=;.*Max-Age=0/);
+    assert.equal(flashOf(r).k, 'account_deleted');
     assert.equal(h.hub.db.getIsland(login.islandId), undefined);
   } finally { await h.close(); }
 });

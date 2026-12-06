@@ -893,7 +893,7 @@ test('POST /me/delete goes through the revoking removal', async () => {
     res.on('finish', () => resolve(res.statusCode));
     h.hub.server.emit('request', rq, res);
   });
-  assert.equal(r, 200);
+  assert.equal(r, 302, 'on to the goodbye page (post-redirect-get)');
   await new Promise((x) => setImmediate(x));
   assert.equal(h.hub.db.getUserBySub('s1'), undefined);
   assert.equal(h.google.calls.filter((c) => c.url === 'https://oauth2.googleapis.com/revoke').length, 1);

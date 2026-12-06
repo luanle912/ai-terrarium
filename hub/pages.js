@@ -293,11 +293,13 @@ function deletePage(lang, { csrf, islandName, mismatch = false } = {}) {
     `<a class="btn ghost" href="/me">${T('me.back')}</a></div></form></section>`);
 }
 
-function leftPage(lang) {
+// After an account deletion: when this Google account may sign up again (until, ms), and the way back to the start.
+// No sign-in button: signing in is refused until then (FR-A12).
+function leftPage(lang, { until } = {}) {
   const T = tx(lang);
   return layout(lang, t(lang, 'me.leftTitle'), `<section class="card hero">${ICON.check()}<h1>${T('me.leftTitle')}</h1>` +
-    `<p class="muted">${T('me.left')}</p>` +
-    `<a class="btn ok wide" href="/auth/login">${T('me.signIn')}</a></section>`);
+    `<p class="muted">${T('me.left', { date: formatDate(lang, until) })}</p>` +
+    `<a class="btn ghost wide" href="/">${T('me.toStart')}</a></section>`);
 }
 
 // A plain message page (sign-in refusals: blocked, rejoin wait, sign-up limit; admins only). title and text are

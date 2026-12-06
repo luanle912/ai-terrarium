@@ -12,6 +12,7 @@
 //   onSessionEnd(listener) -> unsubscribe fn; listener({userId, tokenHash, reason}) on logout/expiry/ban
 //   endSessionsForUser(userId, reason?) -> number      (call after banning a user)
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
+//   sessionClear                                       (that Set-Cookie value, for a reply with several cookies)
 //   isOwner(user) -> boolean   owner = email in config.ownerEmails AND user.email_authoritative (the last sign-in's
 //                              ID token vouched for the email: @gmail.com, @googlemail.com or hd = its domain); read
 //                              on every call
@@ -190,6 +191,7 @@ function routes(ctx) {
   ctx.helpers.sessionExpiry = sessionExpiry;
   ctx.helpers.requireCsrf = requireCsrf;
   ctx.helpers.clearSessionCookie = clearSessionCookie;
+  ctx.helpers.sessionClear = cookie(sessName, '', 0); // the same Set-Cookie value, for a reply that sets several
   // Queues the return-path cookie of a signed-out GET /i/<id> or /device (anything not matching RETURN_RE is never
   // set).
   ctx.helpers.nextCookie = (p) => cookie(nextName, RETURN_RE.test(p) ? encodeURIComponent(p) : '', RETURN_RE.test(p) ? LOGIN_TTL_MS / 1000 : 0);
