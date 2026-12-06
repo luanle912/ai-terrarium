@@ -5,12 +5,12 @@ import { h } from './office-scene.js';
 import { ST } from './office-util.js';
 import { ClaudeOffice } from './office.js';
 import { WorldLogic } from './world-logic.js';
+import './world-sheet-actions.js';
 import {
   ERR,
   GOLD,
   INPUT,
   KIND_LABEL,
-  LINK,
   MUTED,
   PANEL,
   SEND_LABEL,
@@ -214,20 +214,8 @@ Object.assign(ClaudeOffice.prototype, {
                   })
                 : h('span', { style: { color: 'var(--muted)' } }, tr('world.island.noSessions')),
             ),
-        w.reportSent === meta.id && h('span', { role: 'status', style: { color: '#46a758' } }, tr('world.report.sent')),
-        w.reportSent !== meta.id &&
-          h(
-            'button',
-            {
-              className: 'btn',
-              onClick: () => {
-                w.report = { id: meta.id, reason: 'name', note: '', busy: false, err: null };
-                this.forceUpdate();
-              },
-              style: { ...SMALL_BTN, alignSelf: 'flex-start' },
-            },
-            tr('world.report.button'),
-          ),
+        this.copyLinkButton(meta.id),
+        ...this.reportControls(meta),
         canRemove &&
           h(
             'button',
@@ -244,13 +232,6 @@ Object.assign(ClaudeOffice.prototype, {
       ]);
     }
     if (w.focus !== this.myIslandId()) return null;
-    const fullLink = h(
-      'a',
-      { href: 'http://localhost:4317', target: '_blank', rel: 'noopener noreferrer', style: LINK },
-      tr('world.mine.link.full'),
-    );
-    const meLink = h('a', { href: '/me', style: LINK }, tr('world.mine.link.manage'));
-    const leaveLink = h('a', { href: '/me/leave', style: LINK }, tr('world.mine.link.leave'));
     const isl = w.mine ? w.mine.island : null;
     // This computer ("Máy này", from the hub link's #this-device) leads the list.
     const devs = w.mine ? [...w.mine.devices].sort((a, b) => (b.id === w.thisDevice) - (a.id === w.thisDevice)) : [],
@@ -466,6 +447,8 @@ Object.assign(ClaudeOffice.prototype, {
                   }),
                 ),
               ),
+            // (the colour is kept by the hub but not sent to anyone else yet: hub/live.js; QA H-22)
+            colors.length > 0 && h('span', { style: MUTED }, tr('world.mine.edit.colorNote')),
             w.saveMsg &&
               h(
                 'span',
@@ -536,97 +519,8 @@ Object.assign(ClaudeOffice.prototype, {
             field(tr('world.field.sessions'), String((w.scenes.get(w.focus) || { raw: new Map() }).raw.size)),
           ),
         h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.filteredNote')),
-        fullLink,
-        meLink,
-        leaveLink,
+        this.mineLinks(),
       ],
     );
-  },
-  // "Báo cáo" on another island (POST /api/v1/islands/:id/report, hub/reports.js): a reason, an optional note of at
-  // most 280 characters, send or cancel. Sent: one line saying so in the island's panel.
-  reportForm(id) {
-    const w = this.world,
-      r = w.report,
-      phone = !!(this.phoneMq && this.phoneMq.matches);
-    const set = p => {
-      Object.assign(r, p, { err: null });
-      this.forceUpdate();
-    };
-    const reasons = [
-      ['name', tr('world.report.reason.name')],
-      ['sign', tr('world.report.reason.sign')],
-      ['abuse', tr('world.report.reason.abuse')],
-      ['other', tr('world.report.reason.other')],
-    ];
-    return h(
-      'div',
-      { key: 'report', style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-      h('strong', { style: { color: '#ffffff' } }, tr('world.report.title')),
-      h(
-        'label',
-        { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-        h('span', { style: MUTED }, tr('world.report.reason')),
-        h(
-          'select',
-          { value: r.reason, disabled: r.busy, onChange: e => set({ reason: e.target.value }) },
-          reasons.map(([v, label]) => h('option', { key: v, value: v }, label)),
-        ),
-      ),
-      h(
-        'label',
-        { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-        h('span', { style: MUTED }, tr('world.report.note')),
-        h('textarea', {
-          rows: 3,
-          maxLength: 280,
-          value: r.note,
-          disabled: r.busy,
-          style: { ...INPUT, resize: 'vertical', fontSize: phone ? 16 : 12 },
-          onChange: e => set({ note: e.target.value.slice(0, 280) }),
-        }),
-      ),
-      h(
-        'div',
-        { style: { display: 'flex', gap: 6 } },
-        h(
-          'button',
-          { className: 'btn btn-accent', disabled: r.busy, style: SMALL_BTN, onClick: () => this.sendReport(id) },
-          r.busy ? tr('world.confirm.busy') : tr('world.report.send'),
-        ),
-        h(
-          'button',
-          {
-            className: 'btn',
-            disabled: r.busy,
-            style: SMALL_BTN,
-            onClick: () => {
-              w.report = null;
-              this.forceUpdate();
-            },
-          },
-          tr('world.confirm.cancel'),
-        ),
-      ),
-      r.err && h('span', { role: 'alert', style: ERR }, r.err),
-    );
-  },
-  sendReport(id) {
-    const w = this.world,
-      r = w.report;
-    if (!r || r.busy || r.id !== id) return;
-    r.busy = true;
-    r.err = null;
-    this.forceUpdate();
-    const body = { reason: r.reason };
-    if (r.note.trim()) body.note = r.note.trim().slice(0, 280);
-    this.sendJson('POST', '/api/v1/islands/' + id + '/report', body).then(({ status }) => {
-      if (this.world !== w || w.report !== r) return;
-      r.busy = false;
-      if (status === 204) {
-        w.report = null;
-        w.reportSent = id;
-      } else r.err = status === 429 ? tr('world.report.tooMany') : tr('world.report.failed');
-      this.forceUpdate();
-    });
   },
 });
