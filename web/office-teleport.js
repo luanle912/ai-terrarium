@@ -2,7 +2,8 @@
 // the page and every island of the world view ask for them (web/island-scene.js SCENE_METHODS):
 //   tpPlan(a, key, prev)  the agent's teleport for a goal change, or null; `prev` is the agent before the change reset
 //                         it. The chairs and stair cells it keeps clear are the scene's own, read when asked: the
-//                         desks and stairs move with Build mode and differ from island to island (adopt, office-scene.js)
+//                         desks and stairs move with Build mode and differ from island to island (adopt,
+//                         office-scene.js)
 //   tpHoliday(now)        the holiday this page shows, for TpStyles (web/tp-styles.js useHoliday)
 import { TeleportLogic } from './teleport-logic.js';
 import { TpStyles } from './tp-styles.js';
