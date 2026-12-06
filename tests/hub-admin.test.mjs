@@ -329,7 +329,9 @@ test('a report is stored once a day per reporter and island; the 11th in a day i
     const an = await devLogin(h.url, 'an@example.com', 'An');
     const others = Array.from({ length: 11 }, (_, i) => makeUser(h, `o${i}@example.com`).islandId);
     assert.equal((await report(h, an, others[0], { reason: 'sign', note: 'rude sign' })).status, 204);
-    assert.equal((await report(h, an, others[0], { reason: 'abuse' })).status, 204, 'a repeat looks the same');
+    const dup = await report(h, an, others[0], { reason: 'abuse' });
+    assert.equal(dup.status, 409, 'a repeat says so and stores nothing');
+    assert.equal((await dup.json()).error.code, 'already_reported');
     const rows = () => h.hub.db.raw.prepare('SELECT * FROM reports ORDER BY id').all();
     assert.equal(rows().length, 1);
     assert.equal(rows()[0].reason, 'sign');
@@ -339,7 +341,7 @@ test('a report is stored once a day per reporter and island; the 11th in a day i
     assert.equal(r.status, 429);
     assert.ok(Number(r.headers.get('retry-after')) >= 1);
     assert.equal(rows().length, 10);
-    assert.equal((await report(h, an, others[3])).status, 204, 'a repeat at the cap still looks like a repeat');
+    assert.equal((await report(h, an, others[3])).status, 409, 'a repeat at the cap is still a repeat');
     assert.equal(rows().length, 10);
     // the next UTC day: the same island can be reported again
     h.clock.advance(DAY - (h.clock.t % DAY) + 1000); // within the session's life
@@ -365,7 +367,7 @@ test('L5: reports are capped per IP (an IPv6 /64) too: 20 a UTC day, whichever a
     assert.ok(Number(r.headers.get('retry-after')) >= 1);
     assert.equal(h.hub.db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 20);
     // a repeat still answers as a repeat; another network is not limited
-    assert.equal((await report(h, bots[0], targets[0], undefined, at(5))).status, 204);
+    assert.equal((await report(h, bots[0], targets[0], undefined, at(5))).status, 409);
     assert.equal((await report(h, bots[2], targets[20], undefined, { 'cf-connecting-ip': '198.51.100.4' })).status, 204);
     // the next UTC day the network may report again
     h.clock.advance(DAY - (h.clock.t % DAY) + 1000);

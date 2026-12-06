@@ -412,3 +412,20 @@ test('H-15: an Admin link for owners, emails and readable details in Recent acti
     assert.match(bobRow.slice(0, 400), /seen <time[^>]*>just now<\/time>/);
   } finally { await h.close(); }
 });
+
+test('H-26/P-15: a second report of the same island the same day answers "already reported", not a fake success', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    const report = (body) => fetch(`${h.url}/api/v1/islands/${bo.islandId}/report`, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', cookie: an.cookie, origin: h.url, 'x-csrf-token': an.csrf },
+    });
+    assert.equal((await report({ reason: 'name' })).status, 204);
+    const again = await report({ reason: 'sign', note: 'and the sign' });
+    assert.equal(again.status, 409);
+    assert.equal((await again.json()).error.code, 'already_reported');
+    assert.equal(h.hub.db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 1, 'still one report');
+  } finally { await h.close(); }
+});

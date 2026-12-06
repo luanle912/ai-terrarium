@@ -1,12 +1,13 @@
 'use strict';
 // Member reports of an island (spec C4, FR-M3, US-17).
-//   POST /api/v1/islands/:id/report {reason, note?} -> 204
+//   POST /api/v1/islands/:id/report {reason, note?} -> 204 | 409 already_reported
 //     reason: one of REASONS; note: a string of at most NOTE_MAX characters (optional; '' counts as none).
 //     A browser route: `Authorization` -> 401; session (401), then Origin + CSRF (403) before the body is read.
 //     Unknown or hidden island -> 404 (a hidden island answers as missing); your own island -> 422 own_island;
-//     a bad reason or note -> 422 invalid. One report per reporter, island and UTC day: a repeat answers 204 and
-//     stores nothing (it does not tell that the island was already reported), even at the cap. At most PER_DAY
-//     reports a UTC day per account, and PER_IP_DAY per IP (its limit key: an IPv6 client's /64; review L5, so bulk
+//     a bad reason or note -> 422 invalid. One report per reporter, island and UTC day: a repeat stores nothing and
+//     answers 409 already_reported (the reporter's own earlier report: nothing about anyone else's), even at the
+//     cap, so the page can say "Already reported today" instead of a success that kept nothing (QA H-26).
+//     At most PER_DAY reports a UTC day per account, and PER_IP_DAY per IP (its limit key: an IPv6 client's /64; review L5, so bulk
 //     accounts on one network cannot flood the admin queue) -> 429 rate_limited with Retry-After (seconds to the next
 //     UTC day). The per-IP counts live in RAM (a restart starts them again); the per-account ones are the table's.
 // Admins read and resolve reports through admin.js.
@@ -62,6 +63,7 @@ function routes(ctx) {
         return db.addReport({ islandId: id, reporterId: s.user.id, reason, note: note || null, day, now });
       });
       if (r === 'ok') ipAdd(ipKey, day);
+      if (r === 'dup') return fail(res, 409, 'already_reported', 'you already reported this island today');
       if (r === 'limit') {
         const wait = Math.max(1, Math.ceil(((day + 1) * DAY_MS - now) / 1000));
         return fail(res, 429, 'rate_limited', 'too many reports today', { 'Retry-After': String(wait) });
