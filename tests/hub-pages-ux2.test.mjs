@@ -157,3 +157,123 @@ test('H-09 / P-07: a no-script language switch on the server pages, the current 
     }
   } finally { await h.close(); }
 });
+
+// QA H-17: a11y on the server pages. Landmarks, named controls, errors tied to their field, visible focus, contrast.
+const COLOR_KEYS = ['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink'];
+
+test('H-17: every server page has a header, one main and a footer outside it, and a visible focus on links', async () => {
+  const h = await startDevHub();
+  try {
+    for (const [p, login] of [...await serverPages(h), ['/privacy', null], ['/terms', null]]) {
+      const body = await (await page(h, p, login ? [login.cookie] : [], { accept: 'text/html' })).text();
+      assert.match(body, /<body><div class="wrap[^"]*"><header><a class="brand" href="\/">/, `${p}: the brand in a header`);
+      assert.equal(body.match(/<main[ >]/g)?.length, 1, `${p}: one main`);
+      const main = body.indexOf('<main'), mainEnd = body.indexOf('</main>'), foot = body.indexOf('<footer>');
+      assert.ok(main > 0 && mainEnd > main && foot > mainEnd, `${p}: the footer comes after main`);
+      assert.ok(body.slice(foot).includes('<a href="/privacy">'), `${p}: the policy links in the footer`);
+      assert.match(body, /:focus-visible\{outline:/, `${p}: a focus outline for every focusable, links too`);
+      assert.doesNotMatch(body, /\.btn:focus-visible,input:focus-visible\{/, `${p}: not only buttons and inputs`);
+      // every button says what it does
+      for (const b of body.matchAll(/<button[^>]*>(.*?)<\/button>/g)) assert.ok(b[1].replace(/<[^>]+>/g, '').trim(), p);
+    }
+  } finally { await h.close(); }
+});
+
+test('H-17: the colour choices are named in the page language, not read out as hex codes', async () => {
+  for (const lang of LANGS) {
+    const names = COLOR_KEYS.map((k) => t(lang, `me.colorName.${k}`));
+    assert.equal(new Set(names).size, names.length, `${lang}: eight different names`);
+  }
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const body = await (await page(h, '/me', [an.cookie], { 'accept-language': 'vi' })).text();
+    assert.doesNotMatch(body, /title="#/, 'no hex code as a name');
+    const radios = [...body.matchAll(/<label[^>]*><input type="radio" name="color"[^>]*><span[^>]*><\/span><span class="sr">([^<]+)<\/span><\/label>/g)];
+    assert.deepEqual(radios.map((m) => m[1]), COLOR_KEYS.map((k) => escapeHtml(t('vi', `me.colorName.${k}`))));
+    assert.match(body, /\.sr\{position:absolute;width:1px;height:1px;/);
+  } finally { await h.close(); }
+});
+
+test('H-17: the delete field is named by its visible instruction; a mismatch is tied to it', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const isl = h.hub.db.getIslandByUser(an.userId ?? h.hub.db.raw.prepare('SELECT id FROM users WHERE email=?').get('an@example.com').id);
+    const body = await (await page(h, '/me/delete', [an.cookie], { 'accept-language': 'en' })).text();
+    const input = body.match(/<input class="plain" type="text" name="confirm"[^>]*>/)[0];
+    assert.doesNotMatch(input, /aria-label/, 'the label names it, not a bare "Confirm"');
+    assert.ok(body.includes(`<label class="field"><span class="ask">${escapeHtml(t('en', 'me.deleteType', { name: isl.name }))}</span>${input}`));
+    assert.doesNotMatch(input, /aria-invalid/);
+    const r = await form(h, an, '/me/delete', { confirm: 'not the name' });
+    assert.equal(r.headers.get('location'), '/me/delete');
+    const again = await (await page(h, '/me/delete', [an.cookie, ...cookiesOf(r)], { 'accept-language': 'en' })).text();
+    assert.match(again, /<p class="notice bad" role="alert" id="confirm-err">/);
+    assert.match(again, /name="confirm" aria-invalid="true" aria-describedby="confirm-err"/);
+  } finally { await h.close(); }
+});
+
+test('H-17: an island-name, machine-name or code error sits by its field and is tied to it', async () => {
+  const { pairDevice } = await import('./hub-helpers.mjs');
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    // island name
+    const r = await form(h, an, '/me/island', { name: 'Кiet Isle', color: '#e76f51' });
+    const me = await (await page(h, '/me', [an.cookie, ...cookiesOf(r)], { 'accept-language': 'en' })).text();
+    assert.ok(me.includes(`<p class="notice bad" role="alert" id="name-err">${escapeHtml(t('en', 'me.error.name.mixed_script'))}</p>`));
+    assert.match(me, /name="name" aria-invalid="true" aria-describedby="name-err"/);
+    assert.ok(me.indexOf('id="name-err"') > me.indexOf(escapeHtml(t('en', 'me.island'))), 'in the island card, not at the top');
+    // machine name: the error is in that machine's row
+    await pairDevice(h.url, an, 'Desk');
+    await pairDevice(h.url, an, 'Laptop');
+    const devs = await (await fetch(h.url + '/api/v1/me', { headers: { cookie: an.cookie } })).json();
+    const laptop = devs.devices.find((d) => d.name === 'Laptop');
+    const r2 = await form(h, an, '/me/devices/rename', { device_id: laptop.id, name: '' });
+    const me2 = await (await page(h, '/me', [an.cookie, ...cookiesOf(r2)], { 'accept-language': 'en' })).text();
+    // each machine's row, whatever their order (both paired in the same millisecond)
+    const row = (name) => me2.split('<div class="item').find((x) => x.includes(`>${name}</span>`));
+    assert.ok(row('Laptop').includes('id="dev-err"'), 'in the Laptop row');
+    assert.ok(!row('Desk').includes('dev-err'), 'not in the Desk row');
+    assert.match(me2, /value="Laptop" maxlength="32" required aria-invalid="true" aria-describedby="dev-err"/);
+    // the repeated Revoke / Rename are told apart by the machine they act on
+    for (const d of ['Desk', 'Laptop']) {
+      const id = me2.match(new RegExp(`<span class="name" id="(dev-\\d+)">${d}</span>`))[1];
+      assert.match(me2, new RegExp(`aria-describedby="${id}">${escapeHtml(t('en', 'me.revoke'))}</a>`), d);
+      assert.match(me2, new RegExp(`aria-describedby="${id}">${escapeHtml(t('en', 'me.rename'))}</button>`), d);
+    }
+    // the pairing code: a visible label, the error tied to the field
+    const r3 = await form(h, an, '/device/lookup', { user_code: 'AAAA-AAAA' });
+    const dev = await (await page(h, '/device', [an.cookie, ...cookiesOf(r3)], { 'accept-language': 'en' })).text();
+    assert.ok(dev.includes(`<label class="field"><span class="label">${escapeHtml(t('en', 'device.codeLabel'))}</span><input type="text" name="user_code"`));
+    assert.match(dev, /<p class="notice bad" role="alert" id="code-err">/);
+    assert.match(dev, /name="user_code" aria-invalid="true" aria-describedby="code-err"/);
+  } finally { await h.close(); }
+});
+
+// WCAG 2.x contrast of two #rrggbb colours.
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+test('H-17: text on the pages meets WCAG AA contrast (4.5:1), and no row is dimmed by opacity', async () => {
+  const h = await startDevHub();
+  try {
+    const body = await (await page(h, '/')).text();
+    const css = body.match(/<style>([\s\S]*?)<\/style>/)[1];
+    const v = Object.fromEntries([...css.matchAll(/--([a-z-]+):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+    const pairs = [['fg', 'surface'], ['muted', 'surface'], ['muted', 'raise'], ['muted', 'bg'], ['accent', 'surface'],
+      ['accent', 'raise'], ['ok', 'raise'], ['warn', 'raise']];
+    for (const [fg, bg] of pairs) assert.ok(contrast(v[fg], v[bg]) >= 4.5, `${fg} on ${bg}: ${contrast(v[fg], v[bg]).toFixed(2)}`);
+    // white text on the green and red buttons
+    for (const bg of ['ok-bg', 'danger']) assert.ok(contrast('#ffffff', v[bg]) >= 4.5, `white on ${bg}: ${contrast('#ffffff', v[bg]).toFixed(2)}`);
+    assert.match(css, /\.btn\.ok\{background:var\(--ok-bg\)/);
+    assert.doesNotMatch(css, /\.item\.off\{opacity/, 'an offline row keeps readable text');
+  } finally { await h.close(); }
+});

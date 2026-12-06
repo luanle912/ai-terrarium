@@ -11,6 +11,8 @@ const path = require('node:path');
 const { t, has, formatDate, relTime, LANGS, LANG_NAMES } = require('./strings.js');
 
 const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#4a90d9', '#7b6cd9', '#d96ca8'];
+// What each palette colour is called on /me (me.colorName.*, QA H-17): a screen reader says "Coral", not "#e76f51".
+const COLOR_NAMES = ['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink'];
 
 const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' })[c]);
 
@@ -26,7 +28,7 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;6
 
 const CSS = `
 :root{--bg:#0e1117;--surface:#151a24;--raise:#1b2130;--well:#0b0f17;--border:#2a3142;--fg:#e6e9ef;--muted:#8b93a7;--accent:#7fb2ff;
---ok:#46a758;--ok-edge:#2f7a40;--warn:#ffd166;--danger:#e5484d;--danger-edge:#a8292d;color-scheme:dark}
+--ok:#46a758;--ok-bg:#2f7a40;--ok-edge:#1f5a2d;--warn:#ffd166;--danger:#c9373c;--danger-edge:#8f2226;color-scheme:dark}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;min-height:100vh;color:var(--fg);font:15px/1.6 'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -37,6 +39,8 @@ linear-gradient(180deg,#0b1633 0%,#0e1117 62%) fixed;
 padding-block:40px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:30rem;margin:0 auto;display:flex;flex-direction:column;gap:20px}
 .wrap.wide{max-width:46rem}
+.wrap>header{display:flex}
+.wrap>main,.wrap>footer{display:flex;flex-direction:column;gap:20px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--fg);text-decoration:none;font:700 17px 'Pixelify Sans',monospace;letter-spacing:.06em;text-transform:uppercase;align-self:flex-start}
 .brand img{width:36px;height:36px;image-rendering:pixelated}
 .card{background:var(--surface);border:2px solid var(--border);box-shadow:6px 6px 0 #05070b;padding:28px;display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -56,8 +60,8 @@ a{color:var(--accent)}
 border:2px solid var(--border);background:var(--raise);color:var(--fg);cursor:pointer;text-decoration:none;box-shadow:inset 0 -3px 0 #00000066}
 .btn:hover{filter:brightness(1.15)}
 .btn:active{transform:translateY(2px);box-shadow:none}
-.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.btn.ok{background:var(--ok);border-color:var(--ok-edge);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.ok{background:var(--ok-bg);border-color:var(--ok-edge);color:#fff}
 .btn.danger{background:var(--danger);border-color:var(--danger-edge);color:#fff}
 .btn.ghost{background:transparent}
 .btn.sm{font-size:13px;padding:7px 12px}
@@ -68,7 +72,7 @@ border:2px solid var(--border);background:var(--raise);color:var(--fg);cursor:po
 .notice.bad{border-left-color:var(--danger);background:#2a1416;color:#f5c2c4}
 .notice.ok{border-left-color:var(--ok);background:#14261a;color:#c6ecd0}
 .code{font:600 30px/1 'JetBrains Mono',monospace;letter-spacing:.22em;padding:16px;background:var(--well);border:2px dashed var(--border);text-align:center;color:var(--warn)}
-input[type=text]{font:600 22px 'JetBrains Mono',monospace;letter-spacing:.25em;text-transform:uppercase;text-align:center;width:100%;padding:12px;
+input[type=text],input[type=search]{font:600 22px 'JetBrains Mono',monospace;letter-spacing:.25em;text-transform:uppercase;text-align:center;width:100%;padding:12px;
 background:var(--well);color:var(--fg);border:2px solid var(--border);border-radius:0}
 input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform:none;text-align:left;padding:10px 12px}
 .device{display:flex;gap:14px;align-items:center;padding:14px;background:var(--raise);border:2px solid var(--border);min-width:0}
@@ -79,7 +83,8 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .item{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:12px 14px;background:var(--raise);border:2px solid var(--border)}
 .item .name{font-weight:600;flex:1 1 10rem;min-width:0;overflow-wrap:anywhere}
 .item .meta{flex:1 1 100%;font-size:12px;color:var(--muted)}
-.item.off{opacity:.6}
+.item.off{border-style:dashed}
+.item .notice{flex:1 1 100%}
 .pill{font-size:11px;padding:2px 8px;border:1px solid currentColor;white-space:nowrap}
 .pill.sending{color:var(--ok)}.pill.private{color:var(--muted)}.pill.offline{color:var(--warn)}.pill.waiting{color:var(--accent)}
 .field{display:flex;flex-direction:column;gap:6px}
@@ -94,6 +99,8 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .who .email{color:var(--muted);overflow-wrap:anywhere}
 .avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:700 24px 'Pixelify Sans',monospace;color:#fff;flex:none;box-shadow:inset 0 -5px 0 #00000055}
 .foot{font-size:12px;color:var(--muted);text-align:center}
+.ask{font-size:13px;overflow-wrap:anywhere}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .langs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
 .langs strong{color:var(--fg)}
 .links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
@@ -112,18 +119,19 @@ function langSwitch(lang, path) {
   return `<nav class="foot langs" aria-label="${escapeHtml(t(lang, 'page.language'))}">${items.join('')}</nav>`;
 }
 
-// path: the page's own path, for the language switch (none: no switch).
-function layout(lang, title, body, { wide = false, head = '', path = null } = {}) {
+// path: the page's own path, for the language switch (none: no switch); cls: one more class on the wrapper.
+// Landmarks (QA H-17): the brand in <header>, the page in <main>, the notes, policy links and languages in <footer>.
+function layout(lang, title, body, { wide = false, head = '', path = null, cls = '' } = {}) {
   const brand = `<a class="brand" href="/">${LOGO ? `<img src="${LOGO}" alt="">` : ''}AI Terrarium</a>`;
   return `<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     `<title>${escapeHtml(title)} · AI Terrarium</title><link rel="icon" type="image/png" href="/favicon.ico">${head}` +
     `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
-    `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}` +
-    `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>` +
+    `<body><div class="wrap${wide ? ' wide' : ''}${cls ? ` ${cls}` : ''}"><header>${brand}</header><main>${body}</main>` +
+    `<footer><p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>` +
     `<nav class="foot links" aria-label="${escapeHtml(t(lang, 'page.links'))}"><a href="/privacy">` +
     `${escapeHtml(t(lang, 'page.privacy'))}</a><a href="/terms">${escapeHtml(t(lang, 'page.terms'))}</a></nav>` +
-    `${langSwitch(lang, path)}</main></body></html>`;
+    `${langSwitch(lang, path)}</footer></div></body></html>`;
 }
 
 // Small pixel icons drawn on a 16x16 grid.
@@ -208,11 +216,14 @@ function devicePage(lang, { csrf, error, device, limit } = {}) {
       `<div class="row">${button('approve', 'ok', T('device.approve'))}${button('deny', 'ghost', T('device.deny'))}</div>` +
       '</section>');
   }
-  return layout(lang, t(lang, 'device.formTitle'), `<section class="card"><h1>${T('device.formTitle')}</h1>${err}` +
+  // The code field has a visible label; its error sits under it and is tied to it (QA H-17).
+  const codeErr = error ? `<p class="notice bad" role="alert" id="code-err">${T(`device.error.${error}`)}</p>` : '';
+  return layout(lang, t(lang, 'device.formTitle'), `<section class="card"><h1>${T('device.formTitle')}</h1>` +
     `<p class="muted">${T('device.formHint')}</p>` +
     `<form method="post" action="/device/lookup" class="field">${csrfField(csrf)}` +
-    `<input type="text" name="user_code" aria-label="${T('device.codeLabel')}" placeholder="XXXX-XXXX" autocomplete="off" ` +
-    'autocapitalize="characters" maxlength="12" required>' +
+    `<label class="field"><span class="label">${T('device.codeLabel')}</span><input type="text" name="user_code"` +
+    `${error ? ' aria-invalid="true" aria-describedby="code-err"' : ''} placeholder="XXXX-XXXX" autocomplete="off" ` +
+    `autocapitalize="characters" maxlength="12" required></label>${codeErr}` +
     `<button class="btn ok wide" type="submit">${T('device.next')}</button></form></section>`, { path: '/device' });
 }
 
@@ -230,7 +241,7 @@ function meErrorKey(e) {
 //         waitlist: {position} | null, devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}],
 //         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors, now (ms), origin (the hub's
 //         address, for the pairing command), role ('owner' shows the Admin link),
-//         error: {code, reason, value?, device?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
+//         error: {code, reason, value?, device?, deviceId?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
 // The one-shot notices /me shows after a form (flash.js); a refused value comes as `error` instead.
 const ME_FLASH = {
   saved: { key: 'me.done.saved' },
@@ -255,7 +266,14 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const retryAt = error && error.code === 'rate_limited' ? error.retryAt ?? nextUtcDay(now) : null;
   const errParams = retryAt == null ? undefined
     : { wait: relTime(lang, retryAt, now), time: formatDate(lang, retryAt, { time: true }) };
-  const err = (error ? `<p class="notice bad" role="alert">${T(meErrorKey(error), errParams)}</p>` : '') +
+  // An error of the island form sits under the name field, a machine rename's in that machine's row, each tied to its
+  // field (QA H-17); any other at the top.
+  const errText = error ? T(meErrorKey(error), errParams) : '';
+  const nameErr = !!(island && error && !error.device && error.value != null);
+  const devErrAt = error && error.device && error.deviceId ? devices.findIndex((d) => d.id === error.deviceId) : -1;
+  const fieldErr = (id) => `<p class="notice bad" role="alert" id="${id}">${errText}</p>`;
+  const invalid = (id) => ` aria-invalid="true" aria-describedby="${id}"`;
+  const err = (error && !nameErr && devErrAt < 0 ? `<p class="notice bad" role="alert">${errText}</p>` : '') +
     flashNotice(lang, flash, ME_FLASH);
   const noticeItems = notices.map((n) => {
     const key = `me.notice.${n.kind}`;
@@ -274,13 +292,19 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
       (island.removalAt != null ? `<p class="notice">${T('me.removal', { date: when(lang, island.removalAt) })}</p>` : '');
     isl = `<section class="card"><h2>${T('me.island')}</h2>${flags}` +
       post('/me/island', `<label class="field"><span class="label">${T('me.islandName')}</span>` +
-        `<input class="plain" type="text" name="name" value="${e(nameValue)}" maxlength="24" required></label>` +
+        `<input class="plain" type="text" name="name"${nameErr ? invalid('name-err') : ''} value="${e(nameValue)}" ` +
+        `maxlength="24" required></label>${nameErr ? fieldErr('name-err') : ''}` +
         `<span class="muted small">${renames === 0 ? T('me.renamesNone', { wait: relTime(lang, nextUtcDay(now), now) })
           : renames === 1 ? T('me.renamesLeftOne') : T('me.renamesLeft', { n: renames })}</span>` +
         '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="padding:0;margin-bottom:6px">' +
         `${T('me.color')}</legend><div class="swatches">` +
-        colors.map((col) => `<label title="${e(col)}"><input type="radio" name="color" value="${e(col)}"` +
-          `${col === island.color ? ' checked' : ''}><span style="background:${e(safeColor(col))}"></span></label>`).join('') +
+        colors.map((col) => {
+          const i = ISLAND_COLORS.indexOf(col);
+          const name = i < 0 ? e(col) : T(`me.colorName.${COLOR_NAMES[i]}`);
+          return `<label title="${name}"><input type="radio" name="color" value="${e(col)}"` +
+            `${col === island.color ? ' checked' : ''}><span style="background:${e(safeColor(col))}"></span>` +
+            `<span class="sr">${name}</span></label>`;
+        }).join('') +
         `</div></fieldset><div class="row"><button class="btn ok" type="submit">${T('me.save')}</button></div>`,
       'field') +
       `<div class="field"><span class="label">${T('me.privateTitle')}</span>` +
@@ -292,7 +316,10 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
     isl = `<section class="card"><h2>${T('me.island')}</h2>` +
       `<p class="muted">${T('me.waitlist', { n: waitlist ? waitlist.position : '?' })}</p></section>`;
   }
-  const items = devices.map((d) => {
+  const items = devices.map((d, i) => {
+    // The row's Revoke and Rename are told apart by the machine's name (aria-describedby).
+    const nameId = `dev-${i}`;
+    const bad = i === devErrAt;
     const hid = `<input type="hidden" name="device_id" value="${e(d.id)}">`;
     // What the machine does now (US-12 AC1, QA H-06): sending, online but private, offline, or paired and silent.
     const state = d.send === 'offline' && d.lastUsedAt == null ? 'waiting'
@@ -301,18 +328,20 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
     const meta = `${os}${d.connectorVer ? ` · ${T('device.connectorLabel')} ${e(d.connectorVer)}` : ''} · ` +
       `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)} · ` +
       (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
-    return `<div class="item${state === 'offline' ? ' off' : ''}"><span class="name">${e(d.name)}</span>` +
+    return `<div class="item${state === 'offline' ? ' off' : ''}"><span class="name" id="${nameId}">${e(d.name)}</span>` +
       `<span class="pill ${state}">${T(`me.state.${state}`)}</span>` +
-      `<a class="btn danger sm" href="/me/devices/revoke?device_id=${encodeURIComponent(d.id)}">${T('me.revoke')}</a>` +
+      `<a class="btn danger sm" href="/me/devices/revoke?device_id=${encodeURIComponent(d.id)}" ` +
+      `aria-describedby="${nameId}">${T('me.revoke')}</a>` +
       `<span class="meta">${meta}</span>` +
       post('/me/devices/rename', `${hid}<span class="row"><input class="plain" type="text" name="name" ` +
-        `aria-label="${T('me.machineName')}" value="${e(d.name)}" maxlength="32" required>` +
-        `<button class="btn ghost sm" type="submit">${T('me.rename')}</button></span>`, 'meta') + '</div>';
+        `aria-label="${T('me.machineName')}" value="${e(d.name)}" maxlength="32" required${bad ? invalid('dev-err') : ''}>` +
+        `<button class="btn ghost sm" type="submit" aria-describedby="${nameId}">${T('me.rename')}</button></span>`, 'meta') +
+      `${bad ? fieldErr('dev-err') : ''}</div>`;
   }).join('');
   const left = limits.devicesLeft ?? 0;
   // At the limit the pairing would be refused after the command and the code (QA H-30): no link, and why.
   const pairBtn = left > 0 || !devices.length ? `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a>`
-    : `<span class="btn ghost sm" aria-disabled="true">${T('me.pairNew')}</span>`;
+    : `<a class="btn ghost sm" role="link" aria-disabled="true">${T('me.pairNew')}</a>`;
   const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>${pairBtn}</div>` +
     (devices.length ? `<div class="list">${items}</div>`
       : `<p class="muted">${T(island.paired ? 'me.noMachinesAgain' : 'me.noMachines')}</p>` +
@@ -330,14 +359,16 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
 // was not the island's.
 function deletePage(lang, { csrf, islandName, mismatch = false } = {}) {
   const T = tx(lang);
-  const err = mismatch ? `<p class="notice bad" role="alert">${T('me.error.confirm_mismatch')}</p>` : '';
+  // The field is named by the visible instruction itself, in its own case (the name must be typed as written), and a
+  // mismatch is tied to it (QA H-17).
+  const err = mismatch ? `<p class="notice bad" role="alert" id="confirm-err">${T('me.error.confirm_mismatch')}</p>` : '';
   const ask = islandName != null ? T('me.deleteType', { name: islandName }) : T('me.deleteTypeNoIsland');
-  return layout(lang, t(lang, 'me.deleteDoc'), `<section class="card">${ICON.cross(48)}<h1>${T('me.deleteTitle')}</h1>${err}` +
+  return layout(lang, t(lang, 'me.deleteDoc'), `<section class="card">${ICON.cross(48)}<h1>${T('me.deleteTitle')}</h1>` +
     `<div class="notice bad"><p>${T('me.deleteWarn')}</p></div>` +
     `<form method="post" action="/me/delete" class="field">${csrfField(csrf)}` +
-    `<label class="field"><span class="label">${ask}</span>` +
-    `<input class="plain" type="text" name="confirm" aria-label="${T('me.confirmLabel')}" autocomplete="off" required>` +
-    `</label><div class="row"><button class="btn danger" type="submit">${T('me.deleteButton')}</button>` +
+    `<label class="field"><span class="ask">${ask}</span>` +
+    `<input class="plain" type="text" name="confirm"${mismatch ? ' aria-invalid="true" aria-describedby="confirm-err"' : ''} ` +
+    `autocomplete="off" required></label>${err}<div class="row"><button class="btn danger" type="submit">${T('me.deleteButton')}</button>` +
     `<a class="btn ghost" href="/me">${T('me.back')}</a></div></form></section>`, { path: '/me/delete' });
 }
 
@@ -377,7 +408,7 @@ function noticePage(lang, title, text) {
 
 const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px}.tbl td{border-top:1px solid var(--border);' +
   'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
-  '.tbl input.plain{width:9rem}.wrap.wide.admin{max-width:72rem}</style>';
+  '.tbl input.plain{width:9rem}.wrap.wide.admin{max-width:72rem}.admin input[type=search]{width:auto;flex:1 1 16rem}</style>';
 
 // adminPage(lang, {csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}, flash}) —
 // the shapes of admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?, q?}; search is GET /admin?q=.
@@ -464,8 +495,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +
     card('admin.islands', isl + more('islands')) + card('admin.users', usr + more('users')) + card('admin.audit', log),
-  { wide: true, head: ADMIN_CSS, path: '/admin' })
-    .replace('<main class="wrap wide">', '<main class="wrap wide admin">');
+  { wide: true, head: ADMIN_CSS, path: '/admin', cls: 'admin' });
 }
 
 // /privacy and /terms (FR-L2, launch plan Task 1). The texts are in strings.js (privacy.*, terms.*; the Vietnamese

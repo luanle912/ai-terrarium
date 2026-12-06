@@ -319,7 +319,8 @@ function routes(ctx) {
 
   // ---- pages and forms ----
   // Post-redirect-get (QA H-20/H-21): a form answers 302 with a one-shot flash cookie (flash.js); the GET shows it once.
-  // {k: 'error', code, reason?, device?, noIsland?, value?, retryAt?} is a refused value; any other k a fixed notice.
+  // {k: 'error', code, reason?, device?, deviceId?, noIsland?, value?, retryAt?} is a refused value; any other k a
+  // fixed notice.
   const back = (res, to, data) => send(res, 302, '', { Location: to, ...NO_STORE,
     ...(data ? { 'Set-Cookie': helpers.flash.cookie(data) } : {}) });
   // The flash of this GET (cleared in the reply) -> {flash, error, headers}.
@@ -328,8 +329,10 @@ function routes(ctx) {
     if (!flash) return { flash: null, error: null, headers: HTML };
     const headers = { ...HTML, 'Set-Cookie': helpers.flash.clear };
     if (flash.k !== 'error') return { flash, error: null, headers };
-    const { code, reason, device, noIsland, value, retryAt } = flash;
+    const { code, reason, device, deviceId, noIsland, value, retryAt } = flash;
+    // deviceId only picks the row the error is shown in (pages.js matches it against the list); it is never shown.
     return { flash: null, headers, error: { code: String(code || 'invalid'), reason, device: device === true,
+      deviceId: typeof deviceId === 'string' && DEVICE_ID_RE.test(deviceId) ? deviceId : null,
       noIsland: noIsland === true, value: typeof value === 'string' ? value : null,
       retryAt: typeof retryAt === 'number' ? retryAt : undefined } };
   }
@@ -396,7 +399,9 @@ function routes(ctx) {
         // not_found: the island itself may be gone (no island), not only the machine.
         const noIsland = e.code === 'not_found' && !db.getIslandByUser(s.user.id);
         const value = path === '/me/island' ? f.get('name') : null;
+        const deviceId = device ? String(f.get('device_id') || '') : '';
         return back(res, '/me', { k: 'error', code: e.code, device, noIsland,
+          ...(DEVICE_ID_RE.test(deviceId) ? { deviceId } : {}),
           ...(e.extra.reason ? { reason: e.extra.reason } : {}), ...(value != null ? { value } : {}),
           ...(e.extra.retryAt ? { retryAt: e.extra.retryAt } : {}) });
       }

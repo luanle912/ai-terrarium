@@ -300,7 +300,7 @@ test('H-30: at the machine limit "Pair a machine" is disabled and says why', asy
     await pairDevice(h.url, an, 'M4');
     me = await (await page(h, '/me', [an.cookie])).text();
     assert.ok(!me.includes('href="/device"'), 'no way into a pairing that will be refused');
-    assert.ok(me.includes(`<span class="btn ghost sm" aria-disabled="true">${escapeHtml(t('en', 'me.pairNew'))}</span>`));
+    assert.ok(me.includes(`<a class="btn ghost sm" role="link" aria-disabled="true">${escapeHtml(t('en', 'me.pairNew'))}</a>`));
     assert.ok(has(me, 'en', 'me.devicesFull', { n: 5 }));
   } finally { await h.close(); }
 });
