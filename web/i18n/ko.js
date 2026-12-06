@@ -715,6 +715,7 @@ export default {
 "world.nameErr.too_short":"이름이 너무 짧아요. 3자 이상이어야 해요.",
 "world.nameErr.too_long":"이름이 너무 길어요. 24자 이하여야 해요.",
 "world.nameErr.bad_chars":"이름에는 문자, 숫자, 공백과 - _ . 만 쓸 수 있어요.",
+"world.nameErr.mixed_script":"한 가지 문자만 사용해 주세요. 이 이름에는 두 가지 문자가 섞여 있어요(예: 라틴 문자 사이의 키릴 문자).",
 "world.nameErr.banned_word":"허용되지 않는 단어가 들어 있어요. 다른 이름을 고르세요.",
 "world.confirm.busy":"전송 중…",
 "world.confirm.cancel":"취소",

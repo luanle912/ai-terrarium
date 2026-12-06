@@ -715,6 +715,7 @@ export default {
 "world.nameErr.too_short":"名称太短：至少 3 个字符。",
 "world.nameErr.too_long":"名称太长：最多 24 个字符。",
 "world.nameErr.bad_chars":"名称只能包含字母、数字、空格和 - _ .",
+"world.nameErr.mixed_script":"请只用一种文字：这个名称混用了两种（例如拉丁字母中夹着一个西里尔字母）。",
 "world.nameErr.banned_word":"名称包含不允许的词，请换一个。",
 "world.confirm.busy":"发送中…",
 "world.confirm.cancel":"取消",

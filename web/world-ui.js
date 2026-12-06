@@ -326,6 +326,8 @@ export const saveErrText = e => {
       return tr('world.nameErr.too_long');
     case 'bad_chars':
       return tr('world.nameErr.bad_chars');
+    case 'mixed_script':
+      return tr('world.nameErr.mixed_script');
     case 'banned_word':
       return tr('world.nameErr.banned_word');
     case 'name':

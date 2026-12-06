@@ -714,6 +714,7 @@ export default {
 "world.nameErr.too_short":"ชื่อสั้นเกินไป: ต้องมีอย่างน้อย 3 อักขระ",
 "world.nameErr.too_long":"ชื่อยาวเกินไป: ไม่เกิน 24 อักขระ",
 "world.nameErr.bad_chars":"ชื่อใช้ได้เฉพาะตัวอักษร ตัวเลข เว้นวรรค และ - _ .",
+"world.nameErr.mixed_script":"ใช้ตัวอักษรจากระบบเดียวเท่านั้น ชื่อนี้ปนกันสองระบบ (เช่น มีอักษรซีริลลิกปนอยู่ในอักษรละติน)",
 "world.nameErr.banned_word":"ชื่อมีคำที่ไม่อนุญาต เลือกชื่ออื่น",
 "world.confirm.busy":"กำลังส่ง…",
 "world.confirm.cancel":"ยกเลิก",

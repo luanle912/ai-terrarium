@@ -10,10 +10,10 @@
 //   storedNotice(notices, closed, known) -> the newest unread notice of /api/v1/me whose id is not in `closed` and
 //     that known(n) accepts, or null.
 //   saveError(status, data) -> {code, retryAt?}   why an island save (PATCH /api/v1/me/island) was refused: 422 the
-//     hub's reason (too_short | too_long | bad_chars | banned_word, else 'name'), 409 taken | held, 429 tooManyAt
-//     (with the hub's retryAt) | tooMany, 404 noIsland, else failed. world-ui.js saveErrText says it.
+//     hub's reason (too_short | too_long | bad_chars | mixed_script | banned_word, else 'name'), 409 taken | held,
+//     429 tooManyAt (with the hub's retryAt) | tooMany, 404 noIsland, else failed. world-ui.js saveErrText says it.
 export const WorldMine = (() => {
-  const NAME_REASONS = new Set(['too_short', 'too_long', 'bad_chars', 'banned_word']);
+  const NAME_REASONS = new Set(['too_short', 'too_long', 'bad_chars', 'mixed_script', 'banned_word']);
   const known = s => typeof s === 'string' && s !== '';
   function islandStatus(row, islandState) {
     if (known(islandState)) {

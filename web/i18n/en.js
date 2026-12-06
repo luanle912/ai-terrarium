@@ -715,6 +715,7 @@ export default {
 "world.nameErr.too_short":"That name is too short: at least 3 characters.",
 "world.nameErr.too_long":"That name is too long: at most 24 characters.",
 "world.nameErr.bad_chars":"Names may only use letters, digits, spaces and - _ .",
+"world.nameErr.mixed_script":"Use letters from one alphabet only: this name mixes two (for example a Cyrillic letter among Latin ones).",
 "world.nameErr.banned_word":"That name contains a word that isn't allowed, pick another.",
 "world.confirm.busy":"Sending…",
 "world.confirm.cancel":"Cancel",

@@ -715,6 +715,7 @@ export default {
 "world.nameErr.too_short":"名前が短すぎます。3文字以上にしてください。",
 "world.nameErr.too_long":"名前が長すぎます。24文字以内にしてください。",
 "world.nameErr.bad_chars":"名前に使えるのは文字、数字、スペースと - _ . だけです。",
+"world.nameErr.mixed_script":"1 種類の文字だけを使ってください。この名前は 2 種類の文字が混ざっています（例: ラテン文字の中にキリル文字）。",
 "world.nameErr.banned_word":"その名前には使えない言葉が含まれています。別の名前を選んでください。",
 "world.confirm.busy":"送信中…",
 "world.confirm.cancel":"キャンセル",

@@ -105,7 +105,7 @@ test('I4: the newest unread stored notice shows on the stage, once closed it sta
 
 test('I5: a refused rename says the hub\'s reason, held and the retry time; the rule is 3–24', () => {
   const err = (status, error) => W.saveError(status, { error })
-  for (const r of ['too_short', 'too_long', 'bad_chars', 'banned_word'])
+  for (const r of ['too_short', 'too_long', 'bad_chars', 'mixed_script', 'banned_word'])
     assert.equal(err(422, { code: 'name_invalid', reason: r }).code, r)
   assert.equal(err(422, { code: 'name_invalid', reason: 'weird' }).code, 'name')
   assert.equal(err(409, { code: 'name_taken' }).code, 'taken')
@@ -116,7 +116,7 @@ test('I5: a refused rename says the hub\'s reason, held and the retry time; the 
   // each code says its own words (world-ui.js saveErrText), the daily limit with the hub's time
   loadI18n('vi')
   const { saveErrText } = loadWeb('world-ui')
-  const texts = ['too_short', 'too_long', 'bad_chars', 'banned_word', 'name', 'taken', 'held', 'tooMany']
+  const texts = ['too_short', 'too_long', 'bad_chars', 'mixed_script', 'banned_word', 'name', 'taken', 'held', 'tooMany']
     .map(code => saveErrText({ code }))
   assert.equal(new Set(texts).size, texts.length, 'every reason has its own text')
   assert.match(saveErrText({ code: 'too_short' }), /3/)
@@ -126,11 +126,17 @@ test('I5: a refused rename says the hub\'s reason, held and the retry time; the 
     assert.match(t['world.nameErr'], /3/, l)
     assert.doesNotMatch(t['world.nameErr'], /1[–-]24/, l)
     for (const k of ['world.nameErr.too_short', 'world.nameErr.too_long', 'world.nameErr.bad_chars',
-      'world.nameErr.banned_word', 'world.save.held', 'world.save.tooManyAt'])
+      'world.nameErr.mixed_script', 'world.nameErr.banned_word', 'world.save.held', 'world.save.tooManyAt'])
       assert.ok(t[k], l + ' ' + k)
     assert.match(t['world.save.tooManyAt'], /\{time\}/, l)
   }
   assert.match(src('world-state'), /WorldLogic\.saveError\(/)
+  // QA H-08: a name that mixes alphabets has its own words, never the banned-word text, in every language
+  for (const l of LANGS) {
+    loadI18n(l)
+    assert.notEqual(saveErrText({ code: 'mixed_script' }), saveErrText({ code: 'banned_word' }), l)
+    assert.notEqual(saveErrText({ code: 'mixed_script' }), saveErrText({ code: 'name' }), l)
+  }
 })
 
 test('every world-ui export a world-*.js module calls is imported there (a missing one is a ReferenceError)', () => {

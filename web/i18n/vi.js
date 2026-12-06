@@ -715,6 +715,7 @@ export default {
 "world.nameErr.too_short":"Tên quá ngắn: cần ít nhất 3 ký tự.",
 "world.nameErr.too_long":"Tên quá dài: tối đa 24 ký tự.",
 "world.nameErr.bad_chars":"Tên chỉ được có chữ, số, khoảng trắng và - _ .",
+"world.nameErr.mixed_script":"Chỉ dùng chữ của một bảng chữ cái: tên này trộn hai loại (ví dụ một chữ Kirin lẫn giữa chữ Latinh).",
 "world.nameErr.banned_word":"Tên có từ không được phép, hãy chọn tên khác.",
 "world.confirm.busy":"Đang gửi…",
 "world.confirm.cancel":"Huỷ",
