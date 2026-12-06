@@ -404,7 +404,7 @@ test('H-15: an Admin link for owners, emails and readable details in Recent acti
     h.clock.advance(2 * 60_000);
     const adm = await (await page(h, '/admin', [boss.cookie])).text();
     const log = adm.slice(adm.indexOf(escapeHtml(t('en', 'admin.audit'))));
-    assert.ok(log.includes('<td>boss@example.com</td>') && log.includes('<td>bob@example.com</td>'), 'actors by email');
+    assert.ok(/<td[^>]*>boss@example\.com<\/td>/.test(log) && /<td[^>]*>bob@example\.com<\/td>/.test(log), 'actors by email');
     assert.ok(log.includes(`${escapeHtml(from)} → Bob Bay Three`), 'a rename reads from → to');
     assert.ok(!log.includes('{&quot;from&quot;'), 'no raw JSON');
     assert.ok(log.includes(escapeHtml(t('en', 'admin.action.island_renamed'))));
@@ -416,7 +416,7 @@ test('H-15: an Admin link for owners, emails and readable details in Recent acti
     h.clock.advance(60_000);
     await page(h, '/me', [bob.cookie]);
     const fresh = await (await page(h, '/admin', [boss.cookie])).text();
-    const bobRow = fresh.slice(fresh.indexOf('<td>bob@example.com<br><span class="muted small">#'));
+    const bobRow = fresh.slice(fresh.indexOf('>bob@example.com<br><span class="muted small">#'));
     assert.match(bobRow.slice(0, 400), /seen <time[^>]*>just now<\/time>/);
   } finally { await h.close(); }
 });

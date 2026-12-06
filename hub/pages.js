@@ -421,9 +421,19 @@ function noticePage(lang, title, text) {
     '<a class="btn ghost" href="/">AI Terrarium</a></div></section>');
 }
 
-const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px}.tbl td{border-top:1px solid var(--border);' +
-  'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
-  '.tbl input.plain{width:9rem}.wrap.wide.admin{max-width:72rem}.admin input[type=search]{width:auto;flex:1 1 16rem}</style>';
+// /admin (QA N-05): on a desktop the tables keep whole words (break-word, not anywhere, which shrinks a column to one
+// letter); on a phone each row is a block of labelled cells (the column name from data-label), so the page never
+// scrolls sideways. The actions of a row sit in .acts, apart from each other.
+const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}' +
+  '.tbl th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px}' +
+  '.tbl td{border-top:1px solid var(--border);padding:8px 6px;vertical-align:top;overflow-wrap:break-word}' +
+  '.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.acts form{display:flex;flex-wrap:wrap;gap:6px;margin:0}' +
+  '.tbl input.plain{width:9rem}.wrap.wide.admin{max-width:72rem}.admin input[type=search]{width:auto;flex:1 1 16rem;min-width:0}' +
+  '@media (max-width:640px){.tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}' +
+  '.tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}.tbl tr{border-top:1px solid var(--border);padding:10px 0}' +
+  '.tbl td{border:0;padding:3px 0}.tbl td:empty{display:none}' +
+  '.tbl td::before{content:attr(data-label);display:block;font-size:11px;color:var(--muted)}' +
+  '.tbl input.plain{width:auto;flex:1 1 10rem;min-width:0}}</style>';
 
 // adminPage(lang, {csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}, flash}) —
 // the shapes of admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?, q?}; search is GET /admin?q=.
@@ -450,10 +460,16 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     (reason ? `<input class="plain" type="text" name="reason" maxlength="200" required aria-label="${T('admin.reasonLabel')}" ` +
       `placeholder="${T('admin.reasonLabel')}">` : '') +
     `<button class="btn ${danger ? 'danger' : 'ghost'} sm" type="submit">${label}</button></form>`;
-  // A table with its column headers (keys admin.col.*, '' = no header text).
-  const table = (rows, cols) => (rows.length ? `<table class="tbl"><thead><tr>${cols.map((c) => (c
-    ? `<th scope="col">${T(c === 'reason' ? 'admin.reasonLabel' : `admin.col.${c}`)}</th>` : '<td></td>')).join('')}` +
-    `</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<p class="muted">${T('admin.none')}</p>`);
+  // A table with its column headers (keys admin.col.*). rows: arrays of cells, each its HTML or [HTML, class]; every
+  // cell carries its column's name for the phone layout (data-label).
+  const colName = (c) => T(c === 'reason' ? 'admin.reasonLabel' : `admin.col.${c}`);
+  const table = (rows, cols) => (rows.length ? `<table class="tbl"><thead><tr>` +
+    `${cols.map((c) => `<th scope="col">${colName(c)}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map((cells) => `<tr>${cells.map((cell, i) => {
+      const [html, cls] = Array.isArray(cell) ? cell : [cell, ''];
+      return `<td data-label="${colName(cols[i])}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
+    }).join('')}</tr>`).join('') + '</tbody></table>' : `<p class="muted">${T('admin.none')}</p>`);
+  const acts = (html) => (html ? `<div class="acts">${html}</div>` : '');
   // Delete, rename and ban go through their confirm page (confirmPage); the search rides along.
   const confirmLink = (what, id, label, danger) => `<a class="btn ${danger ? 'danger' : 'ghost'} sm" ` +
     `href="/admin/confirm?do=${what}&amp;id=${encodeURIComponent(id)}${q ? `&amp;q=${encodeURIComponent(q)}` : ''}">` +
@@ -467,9 +483,9 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     `<input class="plain" type="search" name="q" value="${e(q)}" aria-label="${T('admin.searchLabel')}" ` +
     `placeholder="${T('admin.searchLabel')}"><button class="btn ok sm" type="submit">${T('admin.search')}</button></form></section>`;
   const reasonText = (r) => (has(`admin.reason.${r}`) ? T(`admin.reason.${r}`) : e(r));
-  const rep = reports.length ? table(reports.map((r) => `<tr><td><a href="/i/${e(r.island.id)}">${e(r.island.name)}</a></td>` +
-    `<td>${reasonText(r.reason)}</td><td>${e(r.note || '')}</td><td class="muted">${ago(lang, r.createdAt, now)}</td>` +
-    `<td>${act('resolve', r.id, T('admin.resolve'))}</td></tr>`), ['island', 'reason', 'note', 'when', 'actions'])
+  const rep = reports.length ? table(reports.map((r) => [`<a href="/i/${e(r.island.id)}">${e(r.island.name)}</a>`,
+    reasonText(r.reason), e(r.note || ''), [ago(lang, r.createdAt, now), 'muted'], acts(act('resolve', r.id, T('admin.resolve')))]),
+  ['island', 'reason', 'note', 'when', 'actions'])
     : `<p class="muted">${T('admin.noReports')}</p>`;
   const isl = table(islands.map((i) => {
     // A ban hides the island with the stored reason 'banned' (members.js ban): said in words (QA N-06).
@@ -477,21 +493,18 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
       : T('admin.hiddenFor', { reason: i.hiddenReason || '-' }))
       : T(i.private ? 'admin.private' : 'admin.visible');
     const devices = i.devices === 1 ? T('admin.devicesOne') : T('admin.devices', { n: i.devices });
-    return `<tr><td><strong>${e(i.name)}</strong><br><span class="muted small">${e(i.id)}</span></td>` +
-      `<td>${e(i.owner.email)}<br><span class="muted small">${devices} · ${T('admin.created')} ` +
-      `${ago(lang, i.createdAt, now)}</span></td><td>${state}</td><td>` +
-      (i.hidden ? act('unhide', i.id, T('admin.unhide')) : act('hide', i.id, T('admin.hide'), { reason: true })) +
-      confirmLink('rename', i.id, T('admin.rename')) + confirmLink('delete', i.id, T('admin.delete'), true) +
-      '</td></tr>';
+    return [`<strong>${e(i.name)}</strong><br><span class="muted small">${e(i.id)}</span>`,
+      `${e(i.owner.email)}<br><span class="muted small">${devices} · ${T('admin.created')} ${ago(lang, i.createdAt, now)}</span>`,
+      state,
+      acts((i.hidden ? act('unhide', i.id, T('admin.unhide')) : act('hide', i.id, T('admin.hide'), { reason: true })) +
+        confirmLink('rename', i.id, T('admin.rename')) + confirmLink('delete', i.id, T('admin.delete'), true))];
   }), ['island', 'owner', 'state', 'actions']);
   const usr = table(users.map((u) => {
     const where = u.island ? e(u.island.name) : T(u.waitlist ? 'admin.waitlist' : 'admin.noIsland');
     const flags = [u.admin ? T('admin.admin') : '', u.banned ? T('admin.banned') : ''].filter(Boolean).join(' · ');
-    return `<tr><td>${e(u.email)}<br><span class="muted small">#${e(u.id)} · ${T('admin.seen')} ${ago(lang, u.lastSeenAt, now)}` +
-      `</span></td><td>${where}</td><td>${flags}</td><td>` +
-      (u.admin ? '' : u.banned ? act('unban', u.id, T('admin.unban'))
-        : confirmLink('ban', u.id, T('admin.ban'), true)) +
-      '</td></tr>';
+    return [`${e(u.email)}<br><span class="muted small">#${e(u.id)} · ${T('admin.seen')} ${ago(lang, u.lastSeenAt, now)}</span>`,
+      where, flags,
+      acts(u.admin ? '' : u.banned ? act('unban', u.id, T('admin.unban')) : confirmLink('ban', u.id, T('admin.ban'), true))];
   }), ['person', 'island', 'flags', 'actions']);
   // Recent actions as people read them (QA H-15): who by email (the hub itself for automatic ones), the action in
   // words, the target's name with its id, a rename as "from → to".
@@ -504,11 +517,11 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     } catch { /* plain text */ }
     return d;
   };
-  const log = table(audit.map((a) => `<tr><td class="muted">${ago(lang, a.at, now)}</td>` +
-    `<td>${a.actorEmail ? e(a.actorEmail) : `<span class="muted">${T('admin.system')}</span>`}</td>` +
-    `<td>${has(`admin.action.${a.action}`) ? T(`admin.action.${a.action}`) : e(a.action)}</td>` +
-    `<td>${a.targetLabel ? `${e(a.targetLabel)}<br><span class="muted small">${e(a.target)}</span>` : e(a.target || '')}` +
-    `</td><td>${e(detailText(a.detail, a.action))}</td><td class="muted">${e(a.ip || '')}</td></tr>`),
+  const log = table(audit.map((a) => [[ago(lang, a.at, now), 'muted'],
+    a.actorEmail ? e(a.actorEmail) : `<span class="muted">${T('admin.system')}</span>`,
+    has(`admin.action.${a.action}`) ? T(`admin.action.${a.action}`) : e(a.action),
+    a.targetLabel ? `${e(a.targetLabel)}<br><span class="muted small">${e(a.target)}</span>` : e(a.target || ''),
+    e(detailText(a.detail, a.action)), [e(a.ip || ''), 'muted']]),
   ['when', 'who', 'action', 'target', 'detail', 'ip']);
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +

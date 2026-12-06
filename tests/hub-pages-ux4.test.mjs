@@ -195,3 +195,31 @@ test('P-12: hiding, deleting or banning closes the island\'s open reports, each 
     for (const k of ['admin.detail.by_hide', 'admin.detail.by_delete', 'admin.detail.by_ban']) assert.ok(has(body, 'vi', k), k);
   } finally { await h.close(); }
 });
+
+test('N-05: /admin tables stack into labelled rows on a phone and never break words mid-way on a desktop', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    assert.equal((await reportIsland(h, bo, an.islandId, 'name')).status, 204);
+    assert.equal((await form(h, boss, '/admin/act', { do: 'rename', id: bo.islandId })).status, 302); // an audit line
+    const body = await (await page(h, '/admin', [boss.cookie], { 'accept-language': 'th' })).text();
+    const css = body.slice(body.indexOf('<style>'), body.lastIndexOf('</style>'));
+    assert.match(css, /@media \(max-width:640px\)\{[^@]*\.tbl,\.tbl tbody,\.tbl tr,\.tbl td\{display:block/);
+    assert.match(css, /\.tbl td::before\{content:attr\(data-label\)/);
+    assert.doesNotMatch(css, /\.tbl td\{[^}]*overflow-wrap:anywhere/, 'anywhere shrinks columns to one letter');
+    const tables = [...body.matchAll(/<table class="tbl">([\s\S]*?)<\/table>/g)].map((m) => m[1]);
+    assert.equal(tables.length, 4, 'reports, islands, people, audit');
+    for (const tb of tables) {
+      const heads = [...tb.match(/<thead>([\s\S]*?)<\/thead>/)[1].matchAll(/<t[hd][^>]*>([^<]*)<\/t[hd]>/g)].map((m) => m[1]);
+      const rows = [...tb.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].slice(1).map((m) => m[1]);
+      assert.ok(rows.length > 0);
+      for (const row of rows) {
+        const labels = [...row.matchAll(/<td data-label="([^"]*)"/g)].map((m) => m[1]);
+        assert.equal(labels.length, heads.length, row.slice(0, 80));
+        labels.forEach((l, i) => assert.equal(l, heads[i] || escapeHtml(t('th', 'admin.col.actions'))));
+      }
+    }
+  } finally { await h.close(); }
+});
