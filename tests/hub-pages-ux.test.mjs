@@ -429,3 +429,27 @@ test('H-26/P-15: a second report of the same island the same day answers "alread
     assert.equal(h.hub.db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 1, 'still one report');
   } finally { await h.close(); }
 });
+
+// Review M-1: a flash carries times (until, retryAt) that pages.js formats with Intl, which throws on a date out of
+// range. A forged cookie with such a number reads as no number at all: the page answers as without it, never 500.
+test('review M-1: a forged flash with a huge number never makes /me or /me/left answer 500', async () => {
+  const { createFlash } = require('../hub/flash.js');
+  const fl = createFlash();
+  const read = (data) => fl.take({ headers: { cookie: fl.cookie(data).split(';')[0] } });
+  for (const bad of [1e300, -1e300, 8.64e15 + 1, 2 ** 53, 1.5]) {
+    assert.equal(read({ k: 'error', retryAt: bad }).retryAt, undefined, String(bad));
+  }
+  for (const ok of [0, 1_800_000_000_000, -5, 8.64e15]) assert.equal(read({ k: 'error', retryAt: ok }).retryAt, ok);
+  const forge = (data) => 'tr_flash=' + Buffer.from(JSON.stringify(data)).toString('base64url');
+  const h = await startDevHub();
+  try {
+    const left = await page(h, '/me/left', [forge({ k: 'account_deleted', until: 1e300 })]);
+    assert.notEqual(left.status, 500);
+    assert.equal(left.status, 302, 'no usable date: back to the start, as without the notice');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const retryAt of [1e300, 9e15]) {
+      const me = await page(h, '/me', [an.cookie, forge({ k: 'error', code: 'rate_limited', retryAt })]);
+      assert.equal(me.status, 200, String(retryAt));
+    }
+  } finally { await h.close(); }
+});

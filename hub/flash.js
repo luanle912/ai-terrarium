@@ -5,7 +5,8 @@
 // name, a time) come back from this browser's own cookie and pages.js escapes every one.
 //   createFlash({secure}) -> {
 //     cookie(data) -> Set-Cookie string (data = {k, ...params}; k: [a-z_.] 1..48, params: strings (cut at
-//                     VALUE_MAX) or finite numbers),
+//                     VALUE_MAX), booleans or integers within a Date's range (|v| <= TIME_MAX; the numbers are times,
+//                     and Intl throws on a date past it: review M-1); any other value is dropped),
 //     take(req)    -> data | null (a malformed or oversized cookie reads as none),
 //     clear        -> the Set-Cookie string that ends it }
 // The cookie lives MAX_AGE_S, Path=/, HttpOnly, SameSite=Lax (and __Host- + Secure on an https hub).
@@ -17,6 +18,7 @@ const VALUE_MAX = 64;
 const RAW_MAX = 1024;
 const KEY_RE = /^[a-z_.]{1,48}$/;
 const PARAM_RE = /^[a-zA-Z]{1,16}$/;
+const TIME_MAX = 8.64e15; // ms: the largest time a Date holds
 
 function clean(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.k !== 'string' || !KEY_RE.test(data.k)) {
@@ -26,7 +28,7 @@ function clean(data) {
   for (const [p, v] of Object.entries(data)) {
     if (p === 'k' || !PARAM_RE.test(p)) continue;
     if (typeof v === 'string') out[p] = [...v].slice(0, VALUE_MAX).join('');
-    else if (typeof v === 'number' && Number.isFinite(v)) out[p] = v;
+    else if (Number.isSafeInteger(v) && Math.abs(v) <= TIME_MAX) out[p] = v;
     else if (typeof v === 'boolean') out[p] = v;
   }
   return out;
