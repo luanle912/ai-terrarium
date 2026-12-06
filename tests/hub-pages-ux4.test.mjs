@@ -278,3 +278,11 @@ test('Q-06: Recent actions says private on / off and the machine\'s system in wo
     assert.ok(!cell('on') && !cell('off') && !cell('macos'));
   } finally { await h.close(); }
 });
+
+test('Q-11: "Matsushita" (a common Japanese surname) is a name, while "shit" stays refused', () => {
+  const path = require('node:path');
+  const { checkName, loadPool } = require('../hub/names.js');
+  const { banned } = loadPool(path.join(import.meta.dirname, '..', 'hub'));
+  for (const good of ['Matsushita', 'Matsushita Bay', 'MatsushitaIsle']) assert.equal(checkName(good, { banned }).ok, true, good);
+  for (const bad of ['Shit Bay', 'Shitty Isle', 'Matsushit']) assert.equal(checkName(bad, { banned }).ok, false, bad);
+});
