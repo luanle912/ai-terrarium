@@ -87,19 +87,13 @@ function clientIp(req, mode) {
 }
 
 // Review L3: behind Cloudflare (HUB_TRUST_PROXY=cloudflare) every request should carry a valid CF-Connecting-IP. True
-// when this one does not, unless it is the container's own healthcheck or the deploy's check (socket peer on loopback
-// AND path /healthz or /version), which never have it. server.js counts these for /metrics; nothing is refused.
-const LOOPBACK_PROBES = new Set(['/healthz', '/version']);
-function isLoopback(addr) {
-  const a = String(addr || '');
-  if (a === '::1') return true;
-  const k = limitKey(a); // an IPv4-mapped address as its IPv4
-  return net.isIPv4(k) && k.startsWith('127.');
-}
+// when this one does not, unless its path is /healthz, /version or /metrics (review N9): the container's healthcheck,
+// the deploy's checks and the scrapes come from loopback or the Docker bridge gateway and never have it, and /metrics
+// needs its token anyway. server.js counts these for /metrics; nothing is refused.
+const PROBES = new Set(['/healthz', '/version', '/metrics']);
 function withoutClientIp(req) {
   if (net.isIP(String(req.headers['cf-connecting-ip'] || '').trim()) !== 0) return false;
-  const p = String(req.url || '').split('?')[0];
-  return !(LOOPBACK_PROBES.has(p) && isLoopback(req.socket && req.socket.remoteAddress));
+  return !PROBES.has(String(req.url || '').split('?')[0]);
 }
 
 // The key of every per-IP limit and cap (SEC-16, review H1). An IPv6 client counts as its /64 in canonical form

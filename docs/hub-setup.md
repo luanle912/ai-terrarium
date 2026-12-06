@@ -186,7 +186,7 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
   `terrarium_ingest_total{result}`, `terrarium_stream_refused_total{reason}`,
   `terrarium_view_stream_refused_total{reason}`, `terrarium_http_responses_total{class}`,
   `terrarium_requests_without_client_ip_total` (chỉ khi `HUB_TRUST_PROXY=cloudflare`: yêu cầu thiếu `CF-Connecting-IP`
-  hợp lệ, trừ `/healthz` và `/version` gọi từ loopback),
+  hợp lệ, trừ `/healthz`, `/version` và `/metrics` từ bất kỳ địa chỉ nào),
   `terrarium_event_loop_lag_ms{q}`, `terrarium_rss_bytes`, `terrarium_open_fds`, `terrarium_backup_age_seconds`.
 - Cảnh báo gợi ý: vòng sự kiện p99 trên 200 ms trong 5 phút; luồng xem tụt quá 50% trong 1 phút hoặc trên 90% hạn mức;
   5xx trên 1% trong 5 phút; `absent(terrarium_backup_age_seconds) or terrarium_backup_age_seconds > 7200`; đĩa trên 80%;

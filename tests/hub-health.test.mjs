@@ -253,10 +253,12 @@ test('L3: terrarium_requests_without_client_ip_total counts requests behind Clou
     const t0 = await scrape();
     assert.match(t0, /# TYPE terrarium_requests_without_client_ip_total counter/);
     assert.equal(n(t0), 0);
-    // the container's healthcheck and the deploy's check come over loopback without the header: not counted
+    // healthchecks, the deploy's checks and scrapes come without the header (from loopback or the bridge
+    // gateway): never counted (review N9)
     assert.equal((await fetch(h.url + '/healthz')).status, 200);
     assert.equal((await fetch(h.url + '/healthz', { method: 'HEAD' })).status, 200);
     assert.equal((await fetch(h.url + '/version')).status, 200);
+    assert.equal((await fetch(h.url + '/metrics', { headers: bearer(TOKEN) })).status, 200);
     assert.equal(n(await scrape()), 0);
     // anything else without a valid header is counted, and still answered (never refused)
     assert.equal((await fetch(h.url + '/')).status, 200);
