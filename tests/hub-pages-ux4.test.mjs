@@ -38,3 +38,17 @@ test('N-01: the approval warning names the connect --hub command, not "join", in
     assert.ok(has(await r.text(), 'vi', 'device.warn'));
   } finally { await h.close(); }
 });
+
+test('P-10: /device says the connector prints the code, with the command that runs it', async () => {
+  const PKG = require('../package.json');
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const lang of ['en', 'vi', 'th']) {
+      const body = await (await page(h, '/device', [an.cookie], { 'accept-language': lang })).text();
+      assert.ok(has(body, lang, 'device.formHint'), lang);
+      assert.ok(body.includes(`npx ${PKG.name}@${PKG.version} connect --hub ${h.url}`), lang);
+    }
+    for (const lang of LANGS) assert.match(t(lang, 'device.formHint'), /connector|bộ kết nối|コネクター|커넥터|连接器|conector|ตัวเชื่อมต่อ/i, lang);
+  } finally { await h.close(); }
+});

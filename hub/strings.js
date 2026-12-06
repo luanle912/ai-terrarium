@@ -34,7 +34,7 @@ const en = {
   'welcome.signIn': 'Sign in with Google',
 
   'device.formTitle': 'Pair a machine',
-  'device.formHint': 'Type the code shown on your machine.',
+  'device.formHint': 'Run this command on the computer where your AI coding agent works. The connector prints a pairing code there: type it below.',
   'device.codeLabel': 'Pairing code',
   'device.next': 'Continue',
   'device.confirmTitle': 'Let this machine in?',
@@ -376,7 +376,7 @@ const vi = {
   'welcome.signIn': 'Đăng nhập bằng Google',
 
   'device.formTitle': 'Nối máy',
-  'device.formHint': 'Nhập mã đang hiện trên máy của bạn.',
+  'device.formHint': 'Chạy lệnh này trên máy tính bạn dùng agent lập trình AI. Bộ kết nối sẽ in ra mã nối máy ngay trên máy đó; nhập mã ấy vào ô bên dưới.',
   'device.codeLabel': 'Mã nối máy',
   'device.next': 'Tiếp tục',
   'device.confirmTitle': 'Cho máy này vào?',
@@ -719,7 +719,7 @@ const ja = {
   'welcome.signIn': 'Google でサインイン',
 
   'device.formTitle': 'マシンをペアリング',
-  'device.formHint': 'マシンに表示されているコードを入力してください。',
+  'device.formHint': 'AI コーディングエージェントが動いているコンピューターでこのコマンドを実行してください。コネクターがそこにペアリングコードを表示するので、下に入力してください。',
   'device.codeLabel': 'ペアリングコード',
   'device.next': '続ける',
   'device.confirmTitle': 'このマシンを追加しますか？',
@@ -1061,7 +1061,7 @@ const ko = {
   'welcome.signIn': 'Google로 로그인',
 
   'device.formTitle': '컴퓨터 연결',
-  'device.formHint': '컴퓨터에 표시된 코드를 입력하세요.',
+  'device.formHint': 'AI 코딩 에이전트가 작업하는 컴퓨터에서 이 명령을 실행하세요. 커넥터가 그 컴퓨터에 연결 코드를 표시하면 아래에 입력하세요.',
   'device.codeLabel': '연결 코드',
   'device.next': '계속',
   'device.confirmTitle': '이 컴퓨터를 연결할까요?',
@@ -1403,7 +1403,7 @@ const zh = {
   'welcome.signIn': '使用 Google 登录',
 
   'device.formTitle': '配对电脑',
-  'device.formHint': '输入电脑上显示的代码。',
+  'device.formHint': '在运行 AI 编程 agent 的电脑上执行这条命令。连接器会在那台电脑上显示配对代码，把它输入到下方。',
   'device.codeLabel': '配对代码',
   'device.next': '继续',
   'device.confirmTitle': '让这台电脑加入吗？',
@@ -1746,7 +1746,7 @@ const es = {
   'welcome.signIn': 'Iniciar sesión con Google',
 
   'device.formTitle': 'Vincular un equipo',
-  'device.formHint': 'Escribe el código que aparece en tu equipo.',
+  'device.formHint': 'Ejecuta este comando en el ordenador donde trabaja tu agente de programación con IA. El conector mostrará allí un código de vinculación: escríbelo abajo.',
   'device.codeLabel': 'Código de vinculación',
   'device.next': 'Continuar',
   'device.confirmTitle': '¿Dejar entrar a este equipo?',
@@ -2089,7 +2089,7 @@ const th = {
   'welcome.signIn': 'ลงชื่อเข้าใช้ด้วย Google',
 
   'device.formTitle': 'จับคู่เครื่อง',
-  'device.formHint': 'พิมพ์รหัสที่แสดงบนเครื่องของคุณ',
+  'device.formHint': 'รันคำสั่งนี้บนคอมพิวเตอร์ที่เอเจนต์เขียนโค้ด AI ของคุณทำงานอยู่ ตัวเชื่อมต่อจะแสดงรหัสจับคู่บนเครื่องนั้น แล้วพิมพ์รหัสนั้นลงด้านล่าง',
   'device.codeLabel': 'รหัสจับคู่',
   'device.next': 'ดำเนินการต่อ',
   'device.confirmTitle': 'ให้เครื่องนี้เข้ามาไหม?',

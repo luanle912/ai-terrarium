@@ -265,7 +265,7 @@ function routes(ctx) {
       const shown = flash && flash.k === 'error' && FORM_ERRORS.includes(flash.error) ? flash.error : undefined;
       const error = locked(s.user.id, deps.now()) ? 'locked' : shown;
       const limit = flash && flash.k === 'limit' && !error ? MAX_DEVICES : undefined;
-      send(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error, limit }), headers);
+      send(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error, limit, origin: config.origin }), headers);
     },
   });
 

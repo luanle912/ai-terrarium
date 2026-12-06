@@ -186,14 +186,15 @@ function welcomePage(lang, { flash = null } = {}) {
     `<a class="btn ok wide" href="/auth/login">${T('welcome.signIn')}</a></section>`, { path: '/' });
 }
 
-// devicePage(lang, {csrf, error, device, limit})
+// devicePage(lang, {csrf, error, device, limit, origin})
 //   error: 'wrongCode' | 'locked' | 'waitlist' (a device.error.* key)
 //   device = {name, os ('macos' | 'windows' | 'linux' | 'other'), connectorVer, from (country or IP), ageMin, userCode}
-// - nothing: the form where the user types the code (never prefilled);
+// - nothing: the form where the user types the code (never prefilled), under the command whose connector prints it
+//   (origin: the hub's address, QA P-10);
 // - device: the approval page (name, system, connector, origin, age, the two buttons);
 // - limit (a number): the island is full, with a link to /me.
 // Approve and deny land on /me with a notice (ME_FLASH device_approved / device_denied).
-function devicePage(lang, { csrf, error, device, limit } = {}) {
+function devicePage(lang, { csrf, error, device, limit, origin = '' } = {}) {
   const T = tx(lang);
   const err = error ? `<p class="notice bad" role="alert">${T(`device.error.${error}`)}</p>` : '';
   if (limit) {
@@ -223,7 +224,7 @@ function devicePage(lang, { csrf, error, device, limit } = {}) {
   // The code field has a visible label; its error sits under it and is tied to it (QA H-17).
   const codeErr = error ? `<p class="notice bad" role="alert" id="code-err">${T(`device.error.${error}`)}</p>` : '';
   return layout(lang, t(lang, 'device.formTitle'), `<section class="card"><h1>${T('device.formTitle')}</h1>` +
-    `<p class="muted">${T('device.formHint')}</p>` +
+    `<p class="muted">${T('device.formHint')}</p><pre class="cmd"><code>${escapeHtml(connectCmd(origin))}</code></pre>` +
     `<form method="post" action="/device/lookup" class="field">${csrfField(csrf)}` +
     `<label class="field"><span class="label">${T('device.codeLabel')}</span><input type="text" name="user_code"` +
     `${error ? ' aria-invalid="true" aria-describedby="code-err"' : ''} placeholder="XXXX-XXXX" autocomplete="off" ` +
