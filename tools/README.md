@@ -1301,6 +1301,24 @@ All six checks PASS. The first run failed RSS (416 MB at 10 s, worst 467 MB): th
 left to V8, grew past 120 MB under the 200 setup checks (worker heap 150 MB). `lib/layout-check.js` now caps it
 (`maxYoungGenerationSizeMb` 16, `YOUNG_MB`): the worker heap stays ~41 MB, a check takes the same ~15 ms.
 
+## Hub in Docker: resources (GĐ6d, 2026-12-06)
+
+The same gate run (`--islands 1000 --viewers 2500 --busy 0.3 --seconds 120 --layouts 200 --saves-per-min 20`)
+against the production image (`docker build -t terrarium-hub:dev .`), hardened as on the server (`--read-only`,
+`--tmpfs /tmp`, `--cap-drop ALL`, `no-new-privileges`, `nofile 65536`), dev login on the container's loopback; the
+load tool ran in a second container sharing its network namespace (`--network container:<hub>`), so the hub's
+numbers are its own. `docker stats` every 3–4 s (CPU % of one core). Docker Desktop VM on the work machine (Apple
+Silicon, Node 24.23.0 in the image), load average 3–8 from other sessions.
+
+| Limit | Hub CPU avg / peak | Hub memory (cgroup / RSS) | Event-loop p99 worst | Latency p99 | Result |
+|---|---|---|---|---|---|
+| 2 CPUs, 1 GB | 21 % / 32 % of a core | 204 MiB / 233 MB | 17.3 ms | 501 ms | 6/6 PASS |
+| 1 CPU, 512 MB | 33 % / 100 % (setup burst) | 174 MiB / 202 MB | 50.9 ms (setup), then 13–15 ms | 502 ms | 6/6 PASS |
+
+Packets 625/s, 0 × 429, 2500 streams, 0 cut or silent, setup saves 200/200 (p99 493 ms at 2 CPUs, 1132 ms at 1),
+saves during the run p99 79 / 101 ms. Sizing: at the GĐ6 target (1000 islands, 2500 viewers) the hub needs about a
+third of a core and ~250 MB; one vCPU and 512 MB hold it, two and 1 GB (the compose limits) leave room for bursts.
+
 ## Hub backup (GĐ6a Task 20)
 
 `node tools/hub-backup.mjs --db <hub.sqlite> --out <dir> [--mark <file>]` copies the hub database with
