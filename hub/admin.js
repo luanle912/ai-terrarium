@@ -22,7 +22,8 @@
 //   POST /api/v1/admin/reports/:id/resolve         -> 204; unknown or already resolved -> 404
 //   GET  /api/v1/admin/audit?before=&limit=       -> {items: [{id, at, actorId, action, target, ip, detail}], next}
 //   GET  /admin/confirm?do=delete|rename|ban&id=&q= -> the confirm page of that action (its form posts /admin/act);
-//        an unknown target or action, or an admin's island or account -> 302 /admin with the error.
+//        an unknown target or action, or an admin's island or account -> 302 /admin with the error. A ban sent with
+//        a blank or too long reason comes back here (302, QA N-07) and shows the error by the reason field, once.
 //   GET  /admin (page, no script), POST /admin/act {csrf, do: hide|unhide|rename|delete|ban|unban|resolve, id,
 //        reason?, q?} -> 302 /admin?q=<q> (the search kept) with a one-shot notice (flash.js) of the result or of
 //        the refusal, shown once by the GET (post-redirect-get).
@@ -82,7 +83,11 @@ function routes(ctx) {
   };
   function cleanReason(r) {
     const s = typeof r === 'string' ? r.trim() : '';
-    if (!s || [...s].length > REASON_MAX) throw new AdminError(422, 'invalid', `reason: 1 to ${REASON_MAX} characters`);
+    if (!s || [...s].length > REASON_MAX) {
+      const e = new AdminError(422, 'invalid', `reason: 1 to ${REASON_MAX} characters`);
+      e.field = 'reason';
+      throw e;
+    }
     return s;
   }
   const islandOr404 = (id) => {
@@ -352,6 +357,9 @@ function routes(ctx) {
       const q = String(rc.query.get('q') || '').slice(0, Q_MAX);
       const backUrl = '/admin' + (q ? '?q=' + encodeURIComponent(q) : '');
       const f = new URLSearchParams(q ? { q } : {});
+      // A ban refused for its reason comes back here with a one-shot notice (QA N-07); any other notice is /admin's.
+      const flash = what === 'ban' ? helpers.flash.take(req) : null;
+      const reasonErr = !!flash && flash.k === 'error' && flash.field === 'reason';
       let page;
       try {
         if (what === 'delete' || what === 'rename') {
@@ -373,8 +381,9 @@ function routes(ctx) {
         if (!(e instanceof AdminError)) throw e;
         return backTo(res, f, { k: 'error', code: e.code });
       }
-      html(res, 200, confirmPage(lang, { ...page, csrf: s.session.csrf, action: '/admin/act',
-        fields: { do: what, id, q }, back: backUrl }));
+      const body = confirmPage(lang, { ...page, csrf: s.session.csrf, action: '/admin/act',
+        fields: { do: what, id, q }, back: backUrl, reasonError: reasonErr ? t(lang, 'admin.error.reason') : null });
+      send(res, 200, body, reasonErr ? { ...HTML, 'Set-Cookie': helpers.flash.clear } : HTML);
     },
   });
 
@@ -394,6 +403,12 @@ function routes(ctx) {
     send(res, 302, '', { Location: '/admin' + (q ? '?q=' + encodeURIComponent(q) : ''), ...NO_STORE,
       'Set-Cookie': helpers.flash.cookie(data) });
   };
+  const backToBan = (res, f) => {
+    const q = String(f.get('q') || '').slice(0, Q_MAX);
+    const to = new URLSearchParams({ do: 'ban', id: String(f.get('id') || '').slice(0, 32), ...(q ? { q } : {}) });
+    send(res, 302, '', { Location: '/admin/confirm?' + to, ...NO_STORE,
+      'Set-Cookie': helpers.flash.cookie({ k: 'error', code: 'invalid', field: 'reason' }) });
+  };
   list.push({
     method: 'POST', path: '/admin/act',
     async handler(req, res) {
@@ -408,6 +423,8 @@ function routes(ctx) {
         done = fn(actor(req, s), f);
       } catch (e) {
         if (!(e instanceof AdminError) || e.status === 401 || (e.status === 403 && e.code === 'forbidden')) throw e;
+        // A ban's reason is typed on its confirm page: back there, the error by the field (QA N-07).
+        if (f.get('do') === 'ban' && e.field === 'reason') return backToBan(res, f);
         return backTo(res, f, { k: 'error', code: e.code });
       }
       backTo(res, f, done);

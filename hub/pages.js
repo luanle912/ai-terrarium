@@ -393,11 +393,12 @@ function leftPage(lang, { until } = {}) {
     `<a class="btn ghost wide" href="/">${T('me.toStart')}</a></section>`);
 }
 
-// confirmPage(lang, {title, text, csrf, action, fields, button, back, reason}): the one confirm step of every
+// confirmPage(lang, {title, text, csrf, action, fields, button, back, reason, reasonError}): the one confirm step of every
 // destructive action (QA P-06: admin delete, rename and ban, revoke on /me). title and text (already translated) say
 // what will happen; the form posts `fields` with the CSRF field to `action` (and asks a reason when reason is true);
-// back is the way out. The GET that shows it changes nothing.
-function confirmPage(lang, { title, text, csrf, action, fields = {}, button, back, reason = false }) {
+// back is the way out; reasonError (translated text): why the reason was refused, shown by its field (QA N-07). The
+// GET that shows it changes nothing.
+function confirmPage(lang, { title, text, csrf, action, fields = {}, button, back, reason = false, reasonError = null }) {
   const T = tx(lang);
   const hidden = Object.entries(fields).filter(([, v]) => v != null && v !== '')
     .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join('');
@@ -405,7 +406,9 @@ function confirmPage(lang, { title, text, csrf, action, fields = {}, button, bac
     `<div class="notice bad"><p>${escapeHtml(text)}</p></div>` +
     `<form method="post" action="${escapeHtml(action)}" class="field">${csrfField(csrf)}${hidden}` +
     (reason ? `<label class="field"><span class="label">${T('admin.reasonLabel')}</span>` +
-      '<input class="plain" type="text" name="reason" maxlength="200" autocomplete="off" required></label>' : '') +
+      '<input class="plain" type="text" name="reason" maxlength="200" autocomplete="off" required' +
+      `${reasonError ? ' aria-invalid="true" aria-describedby="reason-err"' : ''}></label>` +
+      (reasonError ? `<p class="notice bad" role="alert" id="reason-err">${escapeHtml(reasonError)}</p>` : '') : '') +
     `<div class="row"><button class="btn danger" type="submit">${escapeHtml(button)}</button>` +
     `<a class="btn ghost" href="${escapeHtml(back)}">${T('page.cancel')}</a></div></form></section>`);
 }

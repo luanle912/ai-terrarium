@@ -118,3 +118,29 @@ test('N-06: /admin shows report reasons and a ban\'s hide in words, in every lan
     }
   } finally { await h.close(); }
 });
+
+test('N-07: a blank ban reason keeps the admin on the confirm page, the error by the field', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    const id = String(userIdOf(h, bo.islandId));
+    const r = await form(h, boss, '/admin/act', { do: 'ban', id, reason: '   ', q: 'bo' });
+    assert.equal(r.status, 302);
+    const loc = r.headers.get('location');
+    assert.equal(loc, `/admin/confirm?do=ban&id=${id}&q=bo`);
+    const res = await page(h, loc, [boss.cookie, ...cookiesOf(r)], { 'accept-language': 'vi' });
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert.ok(has(body, 'vi', 'admin.error.reason'), 'the error');
+    assert.match(body, /name="reason"[^>]*aria-invalid="true" aria-describedby="reason-err"/);
+    assert.match(body, /id="reason-err"/);
+    assert.ok(res.headers.getSetCookie().some((c) => /^tr_flash=;/.test(c)), 'the notice is used up');
+    assert.ok(body.includes(escapeHtml(t('vi', 'admin.confirm.banTitle', { email: 'bo@example.com' }))));
+    // Shown once: a reload is the plain confirm page.
+    const again = await (await page(h, loc, [boss.cookie])).text();
+    assert.ok(!has(again, 'vi', 'admin.error.reason') && !again.includes('aria-invalid'));
+    // The user is not banned.
+    assert.equal((await page(h, '/me', [bo.cookie])).status, 200);
+  } finally { await h.close(); }
+});
