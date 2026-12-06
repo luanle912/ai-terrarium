@@ -22,7 +22,8 @@
 //   POST /api/v1/admin/reports/:id/resolve         -> 204; unknown or already resolved -> 404
 //   GET  /api/v1/admin/audit?before=&limit=       -> {items: [{id, at, actorId, action, target, ip, detail}], next}
 //   GET  /admin (page, no script), POST /admin/act {csrf, do: hide|unhide|rename|delete|ban|unban|resolve, id,
-//        reason?} -> 302 /admin; a refused value shows the page again with the message and the API's status.
+//        reason?, q?} -> 302 /admin?q=<q> (the search kept) with a one-shot notice (flash.js) of the result or of
+//        the refusal, shown once by the GET (post-redirect-get).
 // Lists: newest first, `before` (alias `cursor`) = the last id of the previous page, `limit` 1..MAX_LIMIT (default
 // DEFAULT_LIMIT); `next` is the id to pass as `before`, null on the last page.
 // Every route is a browser route (`Authorization` -> 401). Signed out -> 401, not an admin -> 403; writes also need
@@ -42,6 +43,7 @@ const DEFAULT_LIMIT = 50;
 const REASON_MAX = 200;
 const PAGE_ROWS = 50;
 const AUDIT_ROWS = 30;
+const Q_MAX = 100; // the search kept across a form (the page's own GET ?q=)
 const NAME_TRIES = 5;
 const BODY_LIMIT = 16 * 1024;
 const ISLAND_ID_RE = /^[a-z2-7]{16}$/;
@@ -273,18 +275,18 @@ function routes(ctx) {
 
   // ---- page and forms ----
   const html = (res, status, body) => send(res, status, body, HTML);
-  function renderPage(req, res, s, q, status = 200, error = null) {
+  function renderPage(req, res, s, q, status = 200, error = null, flash = null, headers = HTML) {
     const search = q.get('q') || '';
     const iq = new URLSearchParams({ q: search, before: q.get('islands') || '' });
     const uq = new URLSearchParams({ q: search, before: q.get('users') || '' });
     const islands = lists.islands(iq, PAGE_ROWS);
     const users = lists.users(uq, PAGE_ROWS);
-    html(res, status, adminPage(langOf(req), {
-      csrf: s.session.csrf, q: search, islands, users, error,
+    send(res, status, adminPage(langOf(req), {
+      csrf: s.session.csrf, q: search, islands, users, error, flash,
       reports: lists.reports(new URLSearchParams({ open: '1' }), PAGE_ROWS),
       audit: lists.audit(new URLSearchParams(), AUDIT_ROWS),
       next: { islands: paged(islands, PAGE_ROWS).next, users: paged(users, PAGE_ROWS).next },
-    }));
+    }), headers);
   }
 
   list.push({
@@ -296,18 +298,29 @@ function routes(ctx) {
         const lang = langOf(req);
         return html(res, 403, noticePage(lang, t(lang, 'admin.forbiddenTitle'), t(lang, 'admin.forbidden')));
       }
-      renderPage(req, res, s, rc.query);
+      // The result of the last form (post-redirect-get, flash.js), shown once.
+      const flash = helpers.flash.take(req);
+      const headers = flash ? { ...HTML, 'Set-Cookie': helpers.flash.clear } : HTML;
+      const error = flash && flash.k === 'error' ? { code: String(flash.code || 'invalid') } : null;
+      renderPage(req, res, s, rc.query, 200, error, error ? null : flash, headers);
     },
   });
 
+  // Each returns the flash of its success (pages.js ADMIN_FLASH).
   const FORM_ACTIONS = {
-    hide: (a, f) => hide(a, f.get('id') || '', f.get('reason') ?? ''),
-    unhide: (a, f) => unhide(a, f.get('id') || ''),
-    rename: (a, f) => { rename(a, f.get('id') || ''); },
-    delete: (a, f) => remove(a, f.get('id') || ''),
-    ban: (a, f) => ban(a, f.get('id') || '', f.get('reason') ?? ''),
-    unban: (a, f) => unban(a, f.get('id') || ''),
-    resolve: (a, f) => resolve(a, f.get('id') || ''),
+    hide: (a, f) => { hide(a, f.get('id') || '', f.get('reason') ?? ''); return { k: 'done_hide' }; },
+    unhide: (a, f) => { unhide(a, f.get('id') || ''); return { k: 'done_unhide' }; },
+    rename: (a, f) => ({ k: 'done_rename', name: rename(a, f.get('id') || '').name }),
+    delete: (a, f) => { remove(a, f.get('id') || ''); return { k: 'done_delete' }; },
+    ban: (a, f) => { ban(a, f.get('id') || '', f.get('reason') ?? ''); return { k: 'done_ban' }; },
+    unban: (a, f) => { unban(a, f.get('id') || ''); return { k: 'done_unban' }; },
+    resolve: (a, f) => { resolve(a, f.get('id') || ''); return { k: 'done_resolve' }; },
+  };
+  // Back to the list the admin was looking at (the search kept), with a one-shot notice.
+  const backTo = (res, f, data) => {
+    const q = String(f.get('q') || '').slice(0, Q_MAX);
+    send(res, 302, '', { Location: '/admin' + (q ? '?q=' + encodeURIComponent(q) : ''), ...NO_STORE,
+      'Set-Cookie': helpers.flash.cookie(data) });
   };
   list.push({
     method: 'POST', path: '/admin/act',
@@ -317,14 +330,15 @@ function routes(ctx) {
       csrfOrFail(req, s, f.get('csrf') || '');
       admin(s);
       const fn = Object.hasOwn(FORM_ACTIONS, f.get('do')) ? FORM_ACTIONS[f.get('do')] : null;
+      let done;
       try {
         if (!fn) throw new AdminError(422, 'invalid', 'unknown action');
-        fn(actor(req, s), f);
+        done = fn(actor(req, s), f);
       } catch (e) {
         if (!(e instanceof AdminError) || e.status === 401 || (e.status === 403 && e.code === 'forbidden')) throw e;
-        return renderPage(req, res, s, new URLSearchParams(), e.status, { code: e.code });
+        return backTo(res, f, { k: 'error', code: e.code });
       }
-      send(res, 302, '', { Location: '/admin', ...NO_STORE });
+      backTo(res, f, done);
     },
   });
 

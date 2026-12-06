@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import {
-  startDevHub, devLogin, pairDevice, postJson, postDeviceForm, sendAgents, openStream,
+  startDevHub, devLogin, pairDevice, postJson, postDeviceForm, sendAgents, openStream, flashOf,
 } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -23,6 +23,15 @@ const packet = (seq, key = KEY) => ({
 });
 const frame = (h, id) => JSON.parse(h.hub.live.frame(id));
 const devPost = (h, p, token, body) => postJson(h.url, '/api/v1/device/' + p, body ?? {}, token ? bearer(token) : {});
+// A /device form without following its redirect (post-redirect-get) -> {status, location, flash}.
+async function devForm(h, login, fields) {
+  const m = await fetch(h.url + '/device/' + fields.action, {
+    method: 'POST', redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: login.cookie, origin: h.url },
+    body: new URLSearchParams({ csrf: login.csrf, user_code: fields.user_code }),
+  });
+  return { status: m.status, location: m.headers.get('location'), flash: flashOf(m), res: m };
+}
 
 test('user codes use the consonant alphabet', () => {
   for (let i = 0; i < 1000; i++) assert.match(newUserCode(), /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
@@ -206,9 +215,12 @@ test('a 6th device is refused; after revoking one it is accepted', async () => {
     for (let i = 0; i < 5; i++) ds.push(await pairDevice(h.url, login, 'M' + i));
     const s = await start(h);
     for (const action of ['lookup', 'approve']) {
-      const r = await postDeviceForm(h.url, login, { user_code: s.user_code, action });
-      assert.equal(r.status, 409, action);
-      const t = await r.text();
+      const r = await devForm(h, login, { user_code: s.user_code, action });
+      assert.equal(r.status, 302, action);
+      assert.equal(r.location, '/device', action);
+      assert.deepEqual(r.flash, { k: 'limit' }, action);
+      const flash = r.res.headers.getSetCookie()[0].split(';')[0];
+      const t = await (await fetch(h.url + '/device', { headers: { cookie: `${login.cookie}; ${flash}` } })).text();
       assert.ok(t.includes(tr('en', 'device.limitTitle')), action);
       assert.ok(t.includes('href="/me"'), action);
     }
@@ -240,18 +252,21 @@ test('5 wrong codes lock code entry for that account for an hour', async () => {
     const bob = await devLogin(h.url, 'bob@example.com', 'Bob');
     for (let i = 0; i < 5; i++) {
       h.clock.advance(5 * 60_000); // spread over 20 minutes: still inside the hour
-      assert.equal((await postDeviceForm(h.url, login, { user_code: 'BBBB-CCCC', action: 'lookup' })).status, 400);
+      const r = await devForm(h, login, { user_code: 'BBBB-CCCC', action: 'lookup' });
+      assert.equal(r.status, 302);
+      assert.equal(r.flash.error, i < 4 ? 'wrongCode' : 'locked');
     }
     const s = await start(h);
     for (const action of ['lookup', 'approve', 'deny']) {
-      assert.equal((await postDeviceForm(h.url, other, { user_code: s.user_code, action })).status, 429, action);
+      assert.deepEqual((await devForm(h, other, { user_code: s.user_code, action })).flash,
+        { k: 'error', error: 'locked' }, action);
     }
     const page = await fetch(h.url + '/device', { headers: { cookie: login.cookie } });
     assert.ok((await page.text()).includes(tr('en', 'device.error.locked')), 'the form says why');
     assert.equal((await postDeviceForm(h.url, bob, { user_code: s.user_code, action: 'lookup' })).status, 200, 'not bob');
     h.clock.advance(59 * 60_000);
     const s2 = await start(h);
-    assert.equal((await postDeviceForm(h.url, login, { user_code: s2.user_code, action: 'approve' })).status, 429);
+    assert.equal((await devForm(h, login, { user_code: s2.user_code, action: 'approve' })).flash.error, 'locked');
     h.clock.advance(61_000);
     assert.equal((await postDeviceForm(h.url, login, { user_code: s2.user_code, action: 'approve' })).status, 200);
   } finally { await h.close(); }
@@ -277,9 +292,10 @@ test('a waitlisted user cannot approve a device', async () => {
     assert.equal(login.islandId, null);
     const s = await start(h);
     for (const action of ['lookup', 'approve']) {
-      const r = await postDeviceForm(h.url, login, { user_code: s.user_code, action });
-      assert.equal(r.status, 400, action);
-      assert.ok((await r.text()).includes(tr('en', 'device.error.waitlist')), action);
+      const r = await devForm(h, login, { user_code: s.user_code, action });
+      assert.equal(r.status, 302, action);
+      assert.equal(r.location, '/device', action);
+      assert.deepEqual(r.flash, { k: 'error', error: 'waitlist' }, action);
     }
     assert.ok(!h.hub.db.getDeviceCodeByUserCode(s.user_code).denied, 'not burnt');
     assert.equal(h.hub.db.getDeviceCodeByUserCode(s.user_code).approved_user_id, null);
@@ -482,11 +498,13 @@ test('approving tells the owner a device was added', async () => {
     const calls = [];
     h.hub.ctx.notify = (...a) => calls.push(a);
     const s = await start(h, { os: 'linux', connector: '1.0.0' });
-    const t = await (await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'approve' })).text();
+    const r = await devForm(h, login, { user_code: s.user_code, action: 'approve' });
     const user = h.hub.db.getUserBySub('dev:ann@example.com');
     assert.deepEqual(calls, [[user.id, 'device_added', { name: 'Linux 1' }]]);
-    assert.match(t, /http-equiv="refresh" content="3;url=\/me"/);
-    assert.ok(t.includes('<strong>Linux 1</strong>'));
+    // post-redirect-get: on to /me, which says the machine will connect
+    assert.equal(r.status, 302);
+    assert.equal(r.location, '/me');
+    assert.deepEqual(r.flash, { k: 'device_approved', name: 'Linux 1' });
   } finally { await h.close(); }
 });
 
@@ -562,7 +580,8 @@ test('expired code is 410', async () => {
     assert.equal(r.status, 410);
     assert.equal((await r.json()).error, 'expired_token');
     const login = await devLogin(h.url, 'ann@example.com', 'Ann');
-    assert.equal((await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'approve' })).status, 400);
+    assert.deepEqual((await devForm(h, login, { user_code: s.user_code, action: 'approve' })).flash,
+      { k: 'error', error: 'wrongCode' });
   } finally { await h.close(); }
 });
 

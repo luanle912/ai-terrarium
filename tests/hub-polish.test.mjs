@@ -47,15 +47,14 @@ test('an account secret that cannot be opened is a 500 that leaves the approved 
   } finally { await h.close(); }
 });
 
-test('deny: the page leads to /me and the audit row names the island', async () => {
+test('deny: the form leads to /me and the audit row names the island', async () => {
   const h = await startDevHub();
   try {
     const a = await devLogin(h.url, 'an@example.com');
     const st = await start(h);
     const r = await postDeviceForm(h.url, a, { user_code: st.user_code, action: 'deny' });
     assert.equal(r.status, 200);
-    const html = await r.text();
-    assert.match(html, /<a class="btn ghost wide" href="\/me">/, 'the way on is /me');
+    assert.equal(new URL(r.url).pathname, '/me', 'the way on is /me (post-redirect-get)');
     const rows = audits(h, 'device_denied');
     assert.equal(rows.length, 1);
     assert.equal(rows[0].target, 'island:' + a.islandId);
@@ -71,12 +70,13 @@ test('losing the approval race is not counted as a wrong code', async () => {
     db.approveDeviceCode = () => false; // another tab approved the same code a moment earlier
     for (let i = 0; i < 6; i++) {
       const st = await start(h);
-      assert.equal((await postDeviceForm(h.url, a, { user_code: st.user_code, action: 'approve' })).status, 400);
+      const r = await postDeviceForm(h.url, a, { user_code: st.user_code, action: 'approve' });
+      assert.equal(new URL(r.url).pathname, '/device', 'back to the code form');
     }
     db.approveDeviceCode = real;
     const st = await start(h);
-    assert.equal((await postDeviceForm(h.url, a, { user_code: st.user_code, action: 'approve' })).status, 200,
-      'not locked out');
+    const r = await postDeviceForm(h.url, a, { user_code: st.user_code, action: 'approve' });
+    assert.equal(new URL(r.url).pathname, '/me', 'not locked out: approved');
   } finally { await h.close(); }
 });
 

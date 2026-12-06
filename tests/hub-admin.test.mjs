@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { startDevHub, devLogin, pairDevice, sendAgents, openStream } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, sendAgents, openStream, flashOf } from './hub-helpers.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const K1 = 'a1b2c3d4e5f60718';
@@ -524,9 +524,10 @@ test('the admin page lists islands, users and open reports, escaped; its forms a
     assert.equal(ok.status, 302);
     assert.equal(ok.headers.get('location'), '/admin');
     assert.equal(h.hub.db.getIsland(other).hidden_reason, 'sign');
-    // a refused action shows the page with the error and its status
+    // a refused action goes back to the page with the error (post-redirect-get)
     const bad = await form({ csrf: boss.csrf, do: 'hide', id: other, reason: '' });
-    assert.equal(bad.status, 422);
+    assert.equal(bad.status, 302);
+    assert.deepEqual(flashOf(bad), { k: 'error', code: 'invalid' });
     // a member's form is refused
     const memberForm = await fetch(h.url + '/admin/act', {
       method: 'POST', redirect: 'manual',

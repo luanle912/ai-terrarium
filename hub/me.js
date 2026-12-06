@@ -24,8 +24,9 @@
 //                                                       422 confirm_mismatch; banned -> 403. Through ctx.removeAccount.
 //   GET /me, GET /me/delete (confirm page; GET /me/leave redirects there); POST /me/island, /me/private,
 //   /me/devices/rename, /me/devices/revoke,
-//   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; success -> 302 /me (delete -> the
-//   goodbye page), a refused value -> the /me page again with the message and the API's status.
+//   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; post-redirect-get: success -> 302
+//   /me with a one-shot notice (flash.js; delete -> the goodbye page), a refused value -> 302 /me (a wrong delete
+//   confirm: /me/delete) with its message and the typed island name, shown once by the GET.
 // Every route here is a browser route: `Authorization` -> 401. Writes: session + Origin + CSRF (403), checked before
 // the JSON body is read. Rename (one db.tx, spec B3): format -> banned words -> 3 a UTC day -> name_holds (the user's
 // own hold does not count) -> update (UNIQUE catches a race) -> the old key held NAME_HOLD_MS for this user; a rename
@@ -65,7 +66,6 @@ function routes(ctx) {
   const { db, deps, live, helpers, members, config } = ctx;
   const list = [];
   const redirect = (res, to) => send(res, 302, '', { Location: to, ...NO_STORE });
-  const html = (res, status, body) => send(res, status, body, HTML);
   const day = (t) => Math.floor(t / DAY_MS);
 
   // Browser routes only: a bearer token is refused outright, cookie or not.
@@ -314,10 +314,20 @@ function routes(ctx) {
   });
 
   // ---- pages and forms ----
-  function renderMe(req, res, s, status = 200, error = null) {
-    const st = state(s);
-    if (!st) return redirect(res, '/auth/login');
-    html(res, status, mePage(langOf(req), { ...st, email: s.user.email, error, colors: ISLAND_COLORS, now: deps.now() }));
+  // Post-redirect-get (QA H-20/H-21): a form answers 302 with a one-shot flash cookie (flash.js); the GET shows it once.
+  // {k: 'error', code, reason?, device?, noIsland?, value?, retryAt?} is a refused value; any other k a fixed notice.
+  const back = (res, to, data) => send(res, 302, '', { Location: to, ...NO_STORE,
+    ...(data ? { 'Set-Cookie': helpers.flash.cookie(data) } : {}) });
+  // The flash of this GET (cleared in the reply) -> {flash, error, headers}.
+  function takeFlash(req) {
+    const flash = helpers.flash.take(req);
+    if (!flash) return { flash: null, error: null, headers: HTML };
+    const headers = { ...HTML, 'Set-Cookie': helpers.flash.clear };
+    if (flash.k !== 'error') return { flash, error: null, headers };
+    const { code, reason, device, noIsland, value, retryAt } = flash;
+    return { flash: null, headers, error: { code: String(code || 'invalid'), reason, device: device === true,
+      noIsland: noIsland === true, value: typeof value === 'string' ? value : null,
+      retryAt: typeof retryAt === 'number' ? retryAt : undefined } };
   }
 
   list.push({
@@ -325,7 +335,11 @@ function routes(ctx) {
     handler(req, res) {
       const s = pageSession(req);
       if (!s) return redirect(res, '/auth/login');
-      renderMe(req, res, s);
+      const st = state(s);
+      if (!st) return redirect(res, '/auth/login');
+      const { flash, error, headers } = takeFlash(req);
+      send(res, 200, mePage(langOf(req), { ...st, email: s.user.email, error, flash, colors: ISLAND_COLORS,
+        now: deps.now() }), headers);
     },
   });
 
@@ -338,39 +352,53 @@ function routes(ctx) {
       const s = pageSession(req);
       if (!s) return redirect(res, '/auth/login');
       const island = db.getIslandByUser(s.user.id);
-      html(res, 200, deletePage(langOf(req), { csrf: s.session.csrf, islandName: island ? island.name : null }));
+      const { error, headers } = takeFlash(req);
+      send(res, 200, deletePage(langOf(req), { csrf: s.session.csrf, islandName: island ? island.name : null,
+        mismatch: !!error && error.code === 'confirm_mismatch' }), headers);
     },
   });
 
-  // A form: session (401 page), CSRF field (403), then fn(s, req, form). A MeError shows /me with its message.
-  const formAction = (path, fn, after = (res) => redirect(res, '/me')) => list.push({
+  // A form: session (401 page), CSRF field (403), then fn(s, req, form) -> the flash of its success (or none), and
+  // 302 /me. A MeError goes back to /me (the delete step for confirm_mismatch) with its message (post-redirect-get).
+  const formAction = (path, fn, after = (res, req, done) => back(res, '/me', done)) => list.push({
     method: 'POST', path,
     async handler(req, res) {
       const s = session(req);
       const f = await formBody(req);
       csrfOrFail(req, s, f.get('csrf') || '');
-      try { fn(s, req, f); } catch (e) {
+      let done;
+      try { done = fn(s, req, f); } catch (e) {
         if (!(e instanceof MeError) || e.status === 403) throw e;
-        if (e.code === 'confirm_mismatch') {
-          const island = db.getIslandByUser(s.user.id);
-          return html(res, e.status, deletePage(langOf(req), { csrf: s.session.csrf,
-            islandName: island ? island.name : null, mismatch: true }));
-        }
+        if (e.code === 'confirm_mismatch') return back(res, '/me/delete', { k: 'error', code: e.code });
         // Only the island form's own value goes back into the island-name field; a device rename names its error.
         const device = path === '/me/devices/rename';
         // not_found: the island itself may be gone (no island), not only the machine.
         const noIsland = e.code === 'not_found' && !db.getIslandByUser(s.user.id);
-        return renderMe(req, res, s, e.status, { code: e.code, reason: e.extra.reason, device, noIsland,
-          value: path === '/me/island' ? f.get('name') : null });
+        const value = path === '/me/island' ? f.get('name') : null;
+        return back(res, '/me', { k: 'error', code: e.code, device, noIsland,
+          ...(e.extra.reason ? { reason: e.extra.reason } : {}), ...(value != null ? { value } : {}),
+          ...(e.extra.retryAt ? { retryAt: e.extra.retryAt } : {}) });
       }
-      after(res, req);
+      after(res, req, done);
     },
   });
   const field = (f, k) => f.get(k) ?? undefined;
-  formAction('/me/island', (s, req, f) => updateIsland(s, req, { name: field(f, 'name'), color: field(f, 'color') }));
-  formAction('/me/private', (s, req, f) => setPrivate(s, req, f.get('on') === '1'));
-  formAction('/me/devices/rename', (s, req, f) => renameDevice(s, f.get('device_id') || '', f.get('name') ?? ''));
-  formAction('/me/devices/revoke', (s, req, f) => revokeDevice(s, req, f.get('device_id') || ''));
+  formAction('/me/island', (s, req, f) => {
+    updateIsland(s, req, { name: field(f, 'name'), color: field(f, 'color') });
+    return { k: 'saved' };
+  });
+  formAction('/me/private', (s, req, f) => {
+    setPrivate(s, req, f.get('on') === '1');
+    return { k: f.get('on') === '1' ? 'private_on' : 'private_off' };
+  });
+  formAction('/me/devices/rename', (s, req, f) => {
+    renameDevice(s, f.get('device_id') || '', f.get('name') ?? '');
+    return { k: 'device_renamed' };
+  });
+  formAction('/me/devices/revoke', (s, req, f) => {
+    revokeDevice(s, req, f.get('device_id') || '');
+    return { k: 'device_revoked' };
+  });
   formAction('/me/notices/read', (s, req, f) => readNotices(s, String(f.get('ids') || '').split(',').filter(Boolean)
     .slice(0, 100).map(Number)));
   formAction('/me/delete', (s, req, f) => deleteAccount(s, req, f.get('confirm') ?? ''), (res, req) => {

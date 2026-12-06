@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startDevHub, devLogin } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, postJson } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { t } = require('../hub/strings.js');
@@ -46,5 +46,118 @@ test('H-01: sign out from /me lands on the welcome page, which says you are sign
     const f = await page(h, '/', [forged]);
     assert.equal(f.status, 200);
     assert.ok(!(await f.text()).includes('<script>'));
+  } finally { await h.close(); }
+});
+
+// Follows one redirect the way a browser does: the GET carries the session and the flash cookie it was handed.
+async function follow(h, login, r, headers = {}) {
+  assert.equal(r.status, 302, 'a form answers with a redirect (post-redirect-get)');
+  const to = r.headers.get('location');
+  const g = await page(h, to, [login.cookie, flashOf(r)], headers);
+  const body = await g.text();
+  return { to, status: g.status, body, cleared: g.headers.getSetCookie().some((c) => /^tr_flash=;/.test(c)) };
+}
+
+test('H-20/H-21: every /me form redirects back with a notice; a refused value comes back on the GET, not the POST', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const a = await pairDevice(h.url, an, 'May A');
+    let p = await follow(h, an, await form(h, an, '/me/island', { name: 'Sunny Cove', color: '#e76f51' }));
+    assert.equal(p.to, '/me');
+    assert.equal(p.status, 200);
+    assert.ok(has(p.body, 'en', 'me.done.saved'), 'Saved');
+    assert.ok(p.cleared, 'shown once');
+    p = await follow(h, an, await form(h, an, '/me/private', { on: '1' }));
+    assert.ok(has(p.body, 'en', 'me.done.privateOn'));
+    p = await follow(h, an, await form(h, an, '/me/private', { on: '0' }));
+    assert.ok(has(p.body, 'en', 'me.done.privateOff'));
+    p = await follow(h, an, await form(h, an, '/me/devices/rename', { device_id: a.deviceId, name: 'Desk' }));
+    assert.ok(has(p.body, 'en', 'me.done.deviceRenamed'));
+    // A refused island name: the message and the typed value (escaped) on the GET page.
+    p = await follow(h, an, await form(h, an, '/me/island', { name: '<b>' }));
+    assert.equal(p.to, '/me');
+    assert.ok(has(p.body, 'en', 'me.error.name.bad_chars'));
+    assert.ok(p.body.includes('value="&lt;b&gt;"') && !p.body.includes('<b>'));
+    // A refused machine name names the machine error and leaves the island field alone.
+    p = await follow(h, an, await form(h, an, '/me/devices/rename', { device_id: a.deviceId, name: 'y'.repeat(33) }));
+    assert.ok(has(p.body, 'en', 'me.error.device.too_long'));
+    assert.ok(p.body.includes('value="Sunny Cove" maxlength="24"'));
+    // The flash cookie never carries the island name in a URL, and a reload shows the plain page.
+    const again = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(!has(again, 'en', 'me.error.device.too_long') && !has(again, 'en', 'me.done.saved'));
+    // The delete confirm: a wrong name goes back to the confirm step with its message.
+    p = await follow(h, an, await form(h, an, '/me/delete', { confirm: 'nope' }));
+    assert.equal(p.to, '/me/delete');
+    assert.ok(has(p.body, 'en', 'me.error.confirm_mismatch'));
+    // CSRF and Origin stay exactly as strict.
+    assert.equal((await form(h, an, '/me/private', { on: '1', csrf: 'bad' })).status, 403);
+    assert.equal((await form(h, an, '/me/private', { on: '1' }, { origin: 'http://evil.example' })).status, 403);
+  } finally { await h.close(); }
+});
+
+test('H-21: /device answers its forms with a redirect: errors back to /device, approve and deny to /me', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const dev = (fields) => form(h, an, '/device/' + fields.action, fields);
+    let p = await follow(h, an, await dev({ action: 'lookup', user_code: 'BBBB-CCCC' }));
+    assert.equal(p.to, '/device');
+    assert.ok(has(p.body, 'en', 'device.error.wrongCode'));
+    assert.ok(p.body.includes('action="/device/lookup"'), 'the code form again');
+    const start = async () => (await postJson(h.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' })).json();
+    const s1 = await start();
+    p = await follow(h, an, await dev({ action: 'approve', user_code: s1.user_code }));
+    assert.equal(p.to, '/me');
+    assert.ok(has(p.body, 'en', 'device.approved', { name: 'Linux 1' }));
+    const s2 = await start();
+    p = await follow(h, an, await dev({ action: 'deny', user_code: s2.user_code }));
+    assert.equal(p.to, '/me');
+    assert.ok(has(p.body, 'en', 'device.denied'));
+    // The lookup itself changes nothing: it still shows the approval step in place.
+    const s3 = await start();
+    const look = await dev({ action: 'lookup', user_code: s3.user_code });
+    assert.equal(look.status, 200);
+    assert.ok((await look.text()).includes('action="/device/approve"'));
+  } finally { await h.close(); }
+});
+
+test('H-21: the device limit and the waitlist come back on GET /device', async () => {
+  const h = await startDevHub({ env: { HUB_MAX_ISLANDS: '1' } });
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (let i = 0; i < 5; i++) await pairDevice(h.url, an, 'M' + i);
+    const s = await (await postJson(h.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' })).json();
+    let p = await follow(h, an, await form(h, an, '/device/approve', { user_code: s.user_code }));
+    assert.equal(p.to, '/device');
+    assert.ok(has(p.body, 'en', 'device.limit', { n: 5 }));
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    p = await follow(h, bo, await form(h, bo, '/device/approve', { user_code: s.user_code }));
+    assert.ok(has(p.body, 'en', 'device.error.waitlist'));
+  } finally { await h.close(); }
+});
+
+test('H-15d/H-15e: /admin forms redirect back with a notice and keep the search', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const bob = await devLogin(h.url, 'bob@example.com', 'Bob');
+    const act = (fields) => form(h, boss, '/admin/act', fields);
+    let p = await follow(h, boss, await act({ do: 'hide', id: bob.islandId, reason: 'sign', q: 'bob' }));
+    assert.equal(p.to, '/admin?q=bob', 'the search stays');
+    assert.ok(has(p.body, 'en', 'admin.done.hide'));
+    assert.ok(p.body.includes('value="bob"'), 'the search box keeps its text');
+    p = await follow(h, boss, await act({ do: 'unhide', id: bob.islandId }));
+    assert.equal(p.to, '/admin');
+    assert.ok(has(p.body, 'en', 'admin.done.unhide'));
+    // A refused action: back with the message, the search kept, nothing changed.
+    p = await follow(h, boss, await act({ do: 'hide', id: bob.islandId, reason: '', q: 'b&o b' }));
+    assert.equal(p.to, '/admin?q=b%26o%20b');
+    assert.ok(has(p.body, 'en', 'admin.error.invalid'));
+    assert.equal(h.hub.db.getIsland(bob.islandId).hidden_at, null);
+    // Still a 403 for a bad csrf field, a foreign origin or a member.
+    assert.equal((await act({ do: 'unhide', id: bob.islandId, csrf: 'x' })).status, 403);
+    assert.equal((await form(h, boss, '/admin/act', { do: 'unhide', id: bob.islandId }, { origin: 'http://evil.example' })).status, 403);
+    assert.equal((await form(h, bob, '/admin/act', { do: 'unhide', id: bob.islandId })).status, 403);
   } finally { await h.close(); }
 });

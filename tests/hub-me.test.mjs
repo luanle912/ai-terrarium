@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevHub, devLogin, pairDevice, pairDeviceNamed, postJson, sendAgents, openStream, NOW } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, pairDeviceNamed, postJson, sendAgents, openStream, flashOf, NOW } from './hub-helpers.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const K1 = 'a1b2c3d4e5f60718';
@@ -333,16 +333,23 @@ test('the forms rename and revoke a device and rename the island, then go back t
     assert.equal(r.headers.get('location'), '/me');
     assert.equal(h.hub.db.getIsland(login.islandId).name, 'Đảo Nắng');
     assert.equal(h.hub.db.getIsland(login.islandId).color, '#e76f51');
+    // post-redirect-get: a refused value goes back to /me with a one-shot notice; the GET shows it
+    const shown = async (res) => {
+      assert.equal(res.status, 302);
+      assert.equal(res.headers.get('location'), '/me');
+      const flash = res.headers.getSetCookie()[0].split(';')[0];
+      return (await fetch(h.url + '/me', { headers: { cookie: `${login.cookie}; ${flash}` } })).text();
+    };
     r = await form(h, login, '/me/island', { name: '<b>' });
-    assert.equal(r.status, 422);
-    const page = await r.text();
+    assert.deepEqual(flashOf(r), { k: 'error', code: 'name_invalid', device: false, noIsland: false,
+      reason: 'bad_chars', value: '<b>' });
+    const page = await shown(r);
     assert.ok(!page.includes('<b>'), 'the bad value is escaped');
     assert.ok(page.includes('&lt;b&gt;'));
     // a refused device rename names the machine error and leaves the island field alone
     const islandName = h.hub.db.getIsland(login.islandId).name;
     r = await form(h, login, '/me/devices/rename', { device_id: a.deviceId, name: 'y'.repeat(33) });
-    assert.equal(r.status, 422);
-    const bad = await r.text();
+    const bad = await shown(r);
     assert.ok(bad.includes('Machine names have at most 32 characters.'));
     assert.ok(!bad.includes('Names have at most 24 characters.'));
     assert.match(bad, new RegExp(`name="name" value="${islandName}" maxlength="24"`));
@@ -355,7 +362,7 @@ test('the forms rename and revoke a device and rename the island, then go back t
   } finally { await h.close(); }
 });
 
-test('delete with the wrong confirm text is 422 and deletes nothing', async () => {
+test('delete with the wrong confirm text is refused and deletes nothing', async () => {
   const h = await startDevHub();
   try {
     const login = await devLogin(h.url, 'an@example.com', 'An');
@@ -367,7 +374,9 @@ test('delete with the wrong confirm text is 422 and deletes nothing', async () =
       assert.equal((await errOf(r)).code, 'confirm_mismatch');
     }
     const r = await form(h, login, '/me/delete', { confirm: 'nope' });
-    assert.equal(r.status, 422);
+    assert.equal(r.status, 302, 'back to the confirm step (post-redirect-get)');
+    assert.equal(r.headers.get('location'), '/me/delete');
+    assert.deepEqual(flashOf(r), { k: 'error', code: 'confirm_mismatch' });
     assert.ok(h.hub.db.getUserById(userId));
     assert.ok(h.hub.db.getIsland(login.islandId));
     assert.equal(audit(h, 'account_removed').length, 0);

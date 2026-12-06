@@ -17,8 +17,11 @@
 //          302 /auth/login with tr_next=/device, so sign-in comes back here
 //     POST /device/lookup, /device/approve, /device/deny   form + Origin + CSRF; approve/deny audit
 //          'device_approved' / 'device_denied' and approve calls ctx.notify(userId, 'device_added', {name}).
+//          Post-redirect-get: lookup shows the approval step in place (it changes nothing); every other result is a
+//          302 with a one-shot notice (flash.js): approve/deny -> /me, a wrong code, the lock, the waitlist or the
+//          machine limit -> /device, which shows it once.
 // Rules: a user without an island (waitlisted) cannot look up or approve; an island with MAX_DEVICES unrevoked
-// devices gets the limit page (409, link to /me); MAX_WRONG wrong codes within WRONG_WINDOW_MS block code entry for
+// devices gets the limit page (via GET /device, link to /me); MAX_WRONG wrong codes within WRONG_WINDOW_MS block code entry for
 // that account (user id, RAM) for LOCK_MS. Token creation audits 'device_paired'.
 // Device names: the name sent is kept when, cleaned (cleanName), it passes the rename's rules; otherwise defaultDeviceName(os, n) =
 // "<Mac|Windows|Linux|Other> <n>", n = the island's unrevoked devices + 1. An os outside macos|windows|linux is
@@ -44,6 +47,7 @@ const MAX_WRONG = 5;
 const WRONG_WINDOW_MS = 3600 * 1000;
 const LOCK_MS = 3600 * 1000;
 const OS_LABEL = { macos: 'Mac', windows: 'Windows', linux: 'Linux', other: 'Other' };
+const FORM_ERRORS = ['wrongCode', 'locked', 'waitlist']; // the errors GET /device shows from a form's flash
 const VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 const CODE_RE = /^[A-Z]{4}-[A-Z]{4}$/;
 const BEARER_RE = /^Bearer (\S{1,200})$/;
@@ -264,8 +268,13 @@ function routes(ctx) {
       if (!s) {
         return send(res, 302, '', { Location: '/auth/login', ...NO_STORE, 'Set-Cookie': helpers.nextCookie('/device') });
       }
-      const error = locked(s.user.id, deps.now()) ? 'locked' : undefined;
-      html(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error }));
+      // The result of a form just sent (post-redirect-get, flash.js): an error, or the limit page.
+      const flash = helpers.flash.take(req);
+      const headers = flash ? { ...HTML, 'Set-Cookie': helpers.flash.clear } : HTML;
+      const shown = flash && flash.k === 'error' && FORM_ERRORS.includes(flash.error) ? flash.error : undefined;
+      const error = locked(s.user.id, deps.now()) ? 'locked' : shown;
+      const limit = flash && flash.k === 'limit' && !error ? MAX_DEVICES : undefined;
+      send(res, 200, devicePage(langOf(req), { csrf: s.session.csrf, error, limit }), headers);
     },
   });
 
@@ -278,13 +287,15 @@ function routes(ctx) {
     const now = deps.now();
     const key = s.user.id;
     const csrf = s.session.csrf;
-    const page = (opts) => devicePage(langOf(req), { csrf, ...opts });
-    if (locked(key, now)) return html(res, 429, page({ error: 'locked' }));
+    // Post-redirect-get: every result but the approval step itself is a 302 with a one-shot notice, so a reload
+    // never sends the form again (and never counts another wrong code).
+    const back = (to, data) => send(res, 302, '', { Location: to, ...NO_STORE, 'Set-Cookie': helpers.flash.cookie(data) });
+    if (locked(key, now)) return back('/device', { k: 'error', error: 'locked' });
     const code = normalizeUserCode(form.get('user_code'));
     const row = CODE_RE.test(code) ? db.getDeviceCodeByUserCode(code) : undefined;
     if (!row || row.expires_at <= now || row.denied || row.approved_user_id != null) {
       recordWrong(key, now);
-      return html(res, 400, page({ error: locked(key, now) ? 'locked' : 'wrongCode' }));
+      return back('/device', { k: 'error', error: locked(key, now) ? 'locked' : 'wrongCode' });
     }
     if (action === 'deny') {
       const own = db.getIslandByUser(s.user.id);
@@ -292,30 +303,31 @@ function routes(ctx) {
         db.denyDeviceCode(row.code_hash);
         audit('device_denied', s.user.id, own ? 'island:' + own.id : null, req, row.os);
       });
-      return html(res, 200, page({ done: 'denied' }));
+      return back('/me', { k: 'device_denied' });
     }
     // A waitlisted user has no island to pair into. Not a wrong code: the same code works once a place is granted.
     const has = ctx.ensure(s.user);
     if (!has) throw new HttpError(401, 'not signed in');
-    if (!has.island) return html(res, 400, page({ error: 'waitlist' }));
+    if (!has.island) return back('/device', { k: 'error', error: 'waitlist' });
     const n = db.countDevices(has.island.id);
-    if (n >= MAX_DEVICES) return html(res, 409, page({ limit: MAX_DEVICES }));
+    if (n >= MAX_DEVICES) return back('/device', { k: 'limit' });
     const c = countries.get(row.code_hash);
     const device = {
       name: row.name || defaultDeviceName(row.os, n + 1), os: OS_LABEL[row.os] ? row.os : 'other',
       connectorVer: row.connector_ver, from: (c && c.country) || row.ip, userCode: row.user_code,
       ageMin: Math.max(0, Math.floor((now - row.created_at) / 60000)),
     };
-    if (action === 'lookup') return html(res, 200, page({ device }));
+    // The approval step changes nothing, so it is shown in place (the code never goes into a URL, SEC-11).
+    if (action === 'lookup') return html(res, 200, devicePage(langOf(req), { csrf, device }));
     const ok = db.tx(() => {
       if (!db.approveDeviceCode(row.code_hash, s.user.id, now)) return false;
       audit('device_approved', s.user.id, 'island:' + has.island.id, req, row.os);
       return true;
     });
     // Lost the race (approved or denied a moment ago, maybe in another tab): no longer valid, but not a wrong guess.
-    if (!ok) return html(res, 400, page({ error: 'wrongCode' }));
+    if (!ok) return back('/device', { k: 'error', error: 'wrongCode' });
     ctx.notify(s.user.id, 'device_added', { name: device.name });
-    html(res, 200, page({ done: 'approved', device }));
+    back('/me', { k: 'device_approved', name: device.name });
   }
   for (const action of ['lookup', 'approve', 'deny']) {
     list.push({ method: 'POST', path: '/device/' + action, handler: (req, res) => deviceForm(action, req, res) });

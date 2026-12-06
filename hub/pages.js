@@ -104,14 +104,6 @@ function layout(lang, title, body, { wide = false, head = '' } = {}) {
     `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p></main></body></html>`;
 }
 
-// Text of a key, escaped, with each param escaped and wrapped in <strong> (a name inside a sentence).
-function strongText(lang, key, params) {
-  const marks = {};
-  Object.keys(params).forEach((k, i) => { marks[k] = `\u0000${i}\u0000`; });
-  const vals = Object.values(params);
-  return escapeHtml(t(lang, key, marks)).replace(/\u0000(\d+)\u0000/g, (m, i) => `<strong>${escapeHtml(vals[i])}</strong>`);
-}
-
 // Small pixel icons drawn on a 16x16 grid.
 const rects = (fill, list) => list.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`).join('');
 const svg = (size, inner) => `<svg class="pix" width="${size}" height="${size}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${inner}</svg>`;
@@ -154,28 +146,16 @@ function welcomePage(lang, { flash = null } = {}) {
     `<a class="btn ok wide" href="/auth/login">${T('welcome.signIn')}</a></section>`);
 }
 
-// devicePage(lang, {csrf, error, device, done, limit})
+// devicePage(lang, {csrf, error, device, limit})
 //   error: 'wrongCode' | 'locked' | 'waitlist' (a device.error.* key)
 //   device = {name, os ('macos' | 'windows' | 'linux' | 'other'), connectorVer, from (country or IP), ageMin, userCode}
 // - nothing: the form where the user types the code (never prefilled);
 // - device: the approval page (name, system, connector, origin, age, the two buttons);
-// - done 'approved' | 'denied': the result; limit (a number): the island is full, with a link to /me.
-function devicePage(lang, { csrf, error, device, done, limit } = {}) {
+// - limit (a number): the island is full, with a link to /me.
+// Approve and deny land on /me with a notice (ME_FLASH device_approved / device_denied).
+function devicePage(lang, { csrf, error, device, limit } = {}) {
   const T = tx(lang);
   const err = error ? `<p class="notice bad" role="alert">${T(`device.error.${error}`)}</p>` : '';
-  if (done === 'approved') {
-    return layout(lang, t(lang, 'device.approvedTitle'), `<section class="card hero">${ICON.check()}` +
-      `<h1>${T('device.approvedTitle')}</h1>` +
-      `<p>${strongText(lang, 'device.approved', { name: device ? device.name : '' })}</p>` +
-      `<p class="muted small">${T('device.approvedNext')}</p>` +
-      `<a class="btn ok wide" href="/me">${T('device.toMe')}</a></section>`,
-    { head: '<meta http-equiv="refresh" content="3;url=/me">' });
-  }
-  if (done) {
-    return layout(lang, t(lang, 'device.deniedTitle'), `<section class="card hero">${ICON.cross()}` +
-      `<h1>${T('device.deniedTitle')}</h1><p class="muted">${T('device.denied')}</p>` +
-      `<a class="btn ghost wide" href="/me">${T('device.toMe')}</a></section>`);
-  }
   if (limit) {
     return layout(lang, t(lang, 'device.limitTitle'), `<section class="card hero">${ICON.lock()}` +
       `<h1>${T('device.limitTitle')}</h1><p class="muted">${T('device.limit', { n: limit })}</p>` +
@@ -220,9 +200,20 @@ function meErrorKey(e) {
 // mePage(lang, {csrf, email, island: {id, name, color, hidden, hiddenReason?, private, removalAt?} | null,
 //         waitlist: {position} | null, devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}],
 //         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors,
-//         error: {code, reason, value?, device?, noIsland?} | null})
+//         error: {code, reason, value?, device?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
+// The one-shot notices /me shows after a form (flash.js); a refused value comes as `error` instead.
+const ME_FLASH = {
+  saved: { key: 'me.done.saved' },
+  private_on: { key: 'me.done.privateOn' },
+  private_off: { key: 'me.done.privateOff' },
+  device_renamed: { key: 'me.done.deviceRenamed' },
+  device_revoked: { key: 'me.done.deviceRevoked' },
+  device_approved: { key: 'device.approved', params: (f) => ({ name: typeof f.name === 'string' ? f.name : '' }) },
+  device_denied: { key: 'device.denied' },
+};
+
 function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
-  error = null } = {}) {
+  error = null, flash = null } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
   const post = (action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>` +
@@ -230,7 +221,8 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const who = `<section class="card"><div class="row spread"><div><h1>${T('me.title')}</h1>` +
     `<p class="email">${e(email || '')}</p></div>` +
     post('/auth/logout', `<button class="btn ghost sm" type="submit">${T('me.signOut')}</button>`) + '</div></section>';
-  const err = error ? `<p class="notice bad" role="alert">${T(meErrorKey(error))}</p>` : '';
+  const err = (error ? `<p class="notice bad" role="alert">${T(meErrorKey(error))}</p>` : '') +
+    flashNotice(lang, flash, ME_FLASH);
   const noticeItems = notices.map((n) => {
     const key = `me.notice.${n.kind}`;
     const text = has(key) ? t(lang, key, { name: (n.data && n.data.name) || '?' }) : n.kind;
@@ -320,15 +312,28 @@ const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13p
   'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
   '.tbl input.plain{width:9rem}.wrap.admin{max-width:72rem}</style>';
 
-// adminPage(lang, {csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}}) — the
-// shapes of admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?}; search is GET /admin?q=.
+// adminPage(lang, {csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}, flash}) —
+// the shapes of admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?, q?}; search is GET /admin?q=.
+// The one-shot notices /admin shows after a form (flash.js).
+const ADMIN_FLASH = {
+  done_hide: { key: 'admin.done.hide' },
+  done_unhide: { key: 'admin.done.unhide' },
+  done_rename: { key: 'admin.done.rename', params: (f) => ({ name: typeof f.name === 'string' ? f.name : '' }) },
+  done_delete: { key: 'admin.done.delete' },
+  done_ban: { key: 'admin.done.ban' },
+  done_unban: { key: 'admin.done.unban' },
+  done_resolve: { key: 'admin.done.resolve' },
+};
+
 function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [], audit = [], error = null,
-  next = {} } = {}) {
+  next = {}, flash = null } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
+  // Every form carries the search, so the redirect comes back to the same list.
+  const keepQ = q ? `<input type="hidden" name="q" value="${e(q)}">` : '';
   const act = (what, id, label, { reason = false, danger = false } = {}) =>
     `<form method="post" action="/admin/act">${csrfField(csrf)}<input type="hidden" name="do" value="${e(what)}">` +
-    `<input type="hidden" name="id" value="${e(id)}">` +
+    `<input type="hidden" name="id" value="${e(id)}">${keepQ}` +
     (reason ? `<input class="plain" type="text" name="reason" maxlength="200" required aria-label="${T('admin.reasonLabel')}" ` +
       `placeholder="${T('admin.reasonLabel')}">` : '') +
     `<button class="btn ${danger ? 'danger' : 'ghost'} sm" type="submit">${label}</button></form>`;
@@ -337,7 +342,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     ? `<a class="small" href="/admin?q=${encodeURIComponent(q)}&amp;${key}=${encodeURIComponent(next[key])}">${T('admin.more')}</a>`
     : '');
   const errKey = error && has(`admin.error.${error.code}`) ? `admin.error.${error.code}` : 'admin.error.invalid';
-  const err = error ? `<p class="notice bad" role="alert">${T(errKey)}</p>` : '';
+  const err = (error ? `<p class="notice bad" role="alert">${T(errKey)}</p>` : '') + flashNotice(lang, flash, ADMIN_FLASH);
   const head = `<section class="card"><h1>${T('admin.title')}</h1><form method="get" action="/admin" class="row">` +
     `<input class="plain" type="search" name="q" value="${e(q)}" aria-label="${T('admin.searchLabel')}" ` +
     `placeholder="${T('admin.searchLabel')}"><button class="btn ok sm" type="submit">${T('admin.search')}</button></form></section>`;

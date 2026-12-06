@@ -6,6 +6,7 @@
 //   devLogin(url, email, name?)  -> {cookie, csrf, islandId}   (cookie = "tr_sess=...", ready for the Cookie header)
 //   getJson(url, path, login?)   -> parsed JSON of a 200 GET (throws otherwise)
 //   postDeviceForm(url, login, {action, ...fields}, headers?) -> Response   POST /device/<action> (form + CSRF)
+//   flashOf(response)            -> the one-shot page notice {k, ...} a form's redirect set (hub/flash.js), or null
 //   pairDevice(url, login, name?) -> {token, viewToken, deviceId, islandId, islandName, accountSecret, userCode}
 //   pairDeviceNamed(h, login, name) -> as pairDevice, any name (written into the pending code's row)
 //   sendAgents(url, token, packet, headers?) -> {status, headers, body}   POST /api/v1/agents
@@ -79,6 +80,12 @@ export async function getJson(url, p, login) {
 
 export const postJson = (url, p, body, headers = {}) =>
   fetch(url + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+// The one-shot page notice (hub/flash.js) a redirect handed out: the parsed {k, ...} or null.
+export function flashOf(r) {
+  const c = r.headers.getSetCookie().map((x) => x.split(';')[0]).find((x) => /^(__Host-)?tr_flash=./.test(x));
+  return c ? JSON.parse(Buffer.from(c.slice(c.indexOf('=') + 1), 'base64url').toString('utf8')) : null;
+}
 
 // POST /device/<fields.action> (lookup | approve | deny) as a signed-in browser form.
 export const postDeviceForm = (url, login, { action, ...fields }, headers = {}) =>
