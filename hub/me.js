@@ -190,6 +190,7 @@ function routes(ctx) {
     });
     const updated = islandOf(s);
     if (renamed) live.setName(updated.id, updated.name);
+    if (input.color !== undefined) live.setColor(updated.id, updated.color); // the list row shows it (QA H-22)
     return updated;
   }
 

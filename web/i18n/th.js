@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"บันทึก",
 "world.mine.edit.colorsAria":"สีเกาะ",
 "world.mine.edit.colorAria":"สี {color}",
-"world.mine.edit.colorNote":"ตอนนี้มีแค่คุณที่เห็นสีนี้ ในแผงเกาะของคุณ",
 "world.mine.devices.heading":"เครื่องที่จับคู่แล้ว",
 "world.mine.devices.loading":"กำลังโหลด…",
 "world.mine.devices.empty":"ยังไม่มีเครื่อง",

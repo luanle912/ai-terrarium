@@ -37,8 +37,8 @@ test('hello keeps the sid; a bad one is dropped', () => {
 test('world replaces every row; bad rows are skipped', () => {
   const s0 = world([A, 'Alpha', 1, 2], [B, 'Beta', 0, 0])
   assert.deepEqual([...s0.rows.keys()], [A, B])
-  assert.deepEqual(s0.rows.get(A), { id: A, name: 'Alpha', online: true, busy: 2 })
-  assert.deepEqual(s0.rows.get(B), { id: B, name: 'Beta', online: false, busy: 0 })
+  assert.deepEqual(s0.rows.get(A), { id: A, name: 'Alpha', online: true, busy: 2, color: null })
+  assert.deepEqual(s0.rows.get(B), { id: B, name: 'Beta', online: false, busy: 0, color: null })
   const s1 = W.applyWorld(s0, { islands: [[C, 'Gamma', 1, 0], ['NOT-AN-ID', 'x', 1, 0], [D, 5, 1, 0], 'junk', null] })
   assert.deepEqual([...s1.rows.keys()], [C])
   assert.equal(s0.rows.size, 2, 'the old state is not changed')
@@ -48,12 +48,22 @@ test('world replaces every row; bad rows are skipped', () => {
   assert.equal(world([A, 'Alpha', 1, 1.5]).rows.get(A).busy, 0)
 })
 
+// QA H-22: the hub's row carries the owner's island colour as a 5th value (hub/live.js, palette only); the page keeps
+// only a #rrggbb value, so nothing else ever reaches a style.
+test('a row\'s 5th value is the island colour, #rrggbb only', () => {
+  assert.equal(world([A, 'Alpha', 1, 0, '#7b6cd9']).rows.get(A).color, '#7b6cd9')
+  for (const bad of ['red', '#12345', '#1234567', 'url(x)', '#7b6cd9;x', 5, null, {}])
+    assert.equal(world([A, 'Alpha', 1, 0, bad]).rows.get(A).color, null, String(bad))
+  assert.equal(W.applyPatch(world([A, 'Alpha', 1, 0, '#7b6cd9']), { up: [[A, 'Alpha', 1, 0, '#e9c46a']] }).rows.get(A)
+    .color, '#e9c46a')
+})
+
 test('world.patch adds, changes and removes rows', () => {
   const s0 = world([A, 'Alpha', 1, 2], [B, 'Beta', 0, 0])
   const s1 = W.applyPatch(s0, { up: [[A, 'Alpha', 0, 0], [C, 'Gamma', 1, 4]], rm: [B] })
   assert.deepEqual([...s1.rows.keys()].sort(), [A, C])
-  assert.deepEqual(s1.rows.get(A), { id: A, name: 'Alpha', online: false, busy: 0 })
-  assert.deepEqual(s1.rows.get(C), { id: C, name: 'Gamma', online: true, busy: 4 })
+  assert.deepEqual(s1.rows.get(A), { id: A, name: 'Alpha', online: false, busy: 0, color: null })
+  assert.deepEqual(s1.rows.get(C), { id: C, name: 'Gamma', online: true, busy: 4, color: null })
   assert.equal(s0.rows.size, 2, 'the old state is not changed')
   assert.equal(s0.rows.get(A).online, true)
 })
@@ -61,7 +71,7 @@ test('world.patch adds, changes and removes rows', () => {
 test('world.patch for an id never seen adds it; removing an unknown id or bad input changes nothing', () => {
   const s0 = world([A, 'Alpha', 1, 0])
   const s1 = W.applyPatch(s0, { up: [[D, 'Delta', 1, 1]] })
-  assert.deepEqual(s1.rows.get(D), { id: D, name: 'Delta', online: true, busy: 1 })
+  assert.deepEqual(s1.rows.get(D), { id: D, name: 'Delta', online: true, busy: 1, color: null })
   const s2 = W.applyPatch(s1, { rm: [B, 42, null] })
   assert.deepEqual([...s2.rows.keys()], [A, D])
   assert.deepEqual([...W.applyPatch(s2, null).rows.keys()], [A, D])

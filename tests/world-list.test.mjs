@@ -104,6 +104,22 @@ test('typing in the search filters at once; the online switch keeps only online 
   assert.match(texts(render()), /No island matches/)
 })
 
+// QA H-22: an online island's dot is its owner's colour (the hub's row); offline stays grey, no colour stays green.
+test('the list dot shows the island colour while online', () => {
+  const rows = new Map([
+    [ID(0), { id: ID(0), name: 'Coloured', online: true, busy: 1, color: '#7b6cd9' }],
+    [ID(1), { id: ID(1), name: 'Asleep', online: false, busy: 0, color: '#7b6cd9' }],
+    [ID(2), { id: ID(2), name: 'Plain', online: true, busy: 0, color: null }],
+  ])
+  const el = harness(rows).render()
+  const dot = name => nodes(listRows(el).find(r => texts(r).includes(name)), n => /^wl-dot/.test(n.props.className))[0]
+  assert.equal(dot('Coloured').props.style.background, '#7b6cd9')
+  assert.equal(dot('Coloured').props.className, 'wl-dot is-on')
+  assert.equal(dot('Asleep').props.style, undefined, 'offline: the grey of .wl-dot')
+  assert.equal(dot('Asleep').props.className, 'wl-dot')
+  assert.equal(dot('Plain').props.style, undefined, 'no colour: the green of .wl-dot.is-on')
+})
+
 test('a name with HTML tags is shown as text, never as markup', () => {
   const id = 'abcdefghijklmnop'
   const rows = new Map([[id, { id, name: '<img src=x onerror=alert(1)>', online: true, busy: 2 }]])

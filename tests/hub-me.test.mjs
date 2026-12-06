@@ -578,3 +578,35 @@ test('the old /api/me routes are gone', async () => {
     assert.ok(h.hub.db.getIsland(login.islandId));
   } finally { await h.close(); }
 });
+
+// QA H-22: the colour the owner picks is in the island's list row (hub/live.js), for every member: at sign-up, after
+// a PATCH or the /me form, and after a restart. A refused colour changes nothing.
+test('the island colour reaches the list row others see, from every path that sets it', async () => {
+  const { createRequire } = await import('node:module');
+  const { ISLAND_COLORS } = createRequire(import.meta.url)('../hub/members.js');
+  const { createHub } = createRequire(import.meta.url)('../hub/server.js');
+  const h = await startDevHub({ deps: fastStreams });
+  let s;
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const row = () => h.hub.live.row(an.islandId);
+    assert.equal(row()[4], h.hub.db.getIsland(an.islandId).color, 'the colour given at sign-up');
+    assert.ok(ISLAND_COLORS.includes(row()[4]));
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    s = await openStream(h.url, bo.cookie);
+    await s.until((e) => e.event === 'world');
+    assert.equal((await patch(h, an, '/api/v1/me/island', { color: '#7b6cd9' })).status, 200);
+    assert.equal(row()[4], '#7b6cd9');
+    // another member's list gets it in a world.patch row
+    assert.ok(await s.until((e) => e.event === 'world.patch' &&
+      e.data.up.some((x) => x[0] === an.islandId && x[4] === '#7b6cd9')));
+    assert.equal((await patch(h, an, '/api/v1/me/island', { color: '#000000' })).status, 422);
+    assert.equal(row()[4], '#7b6cd9', 'a refused colour changes nothing');
+    const r = await form(h, an, '/me/island', { name: h.hub.db.getIsland(an.islandId).name, color: '#e9c46a' });
+    assert.equal(r.status, 302);
+    assert.equal(row()[4], '#e9c46a');
+    // a restart loads it from the database
+    const again = createHub(h.config, { now: () => h.clock.t, log: () => {} });
+    try { assert.equal(again.live.row(an.islandId)[4], '#e9c46a'); } finally { await again.close(); }
+  } finally { if (s) s.close(); await h.close(); }
+});

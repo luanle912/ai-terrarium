@@ -45,7 +45,7 @@ test('two machines merge, a duplicate key is kept once, the 33rd agent is cut', 
   assert.equal(got.length, 32);
   assert.deepEqual(got, Array.from({ length: 32 }, (_, i) => k(i)));
   assert.equal(new Set(got).size, 32);
-  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 32]);
+  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 32, null]);
 });
 
 test('the first machine to connect comes first in the merge, even when another publishes later', () => {
@@ -88,7 +88,7 @@ test('the frame has the documented shape and viewer states', () => {
       { key: k(4), parent: null, state: 'idle', toolKind: null, zone: null },
     ],
   });
-  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 1]); // only the working one is busy
+  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 1, null]); // only the working one is busy
 });
 
 test('the frame has no room, vendors, source or device id anywhere', () => {
@@ -161,11 +161,11 @@ test('private hides agents of every machine and busy is 0', () => {
   const { live, events } = mk();
   live.publish(ID, 'dev_1', pk([ag(1)]), {});
   live.publish(ID, 'dev_2', pk([ag(2)]), {});
-  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 2]);
+  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 2, null]);
   events.length = 0;
   live.setPrivate(ID, true);
   assert.deepEqual(frameOf(live), { id: ID, rev: 0, state: 'private', agents: [] });
-  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 0]);
+  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 1, 0, null]);
   assert.deepEqual(events, [{ type: 'row', id: ID }, { type: 'island', id: ID }]);
   assert.deepEqual(live.stats(), { islands: 1, online: 1, agents: 0 });
   // still accepted while private, agents not kept
@@ -234,7 +234,7 @@ test('rows are sorted by name; setName and addIsland emit row', () => {
   const { live, events } = mk();
   live.addIsland({ id: 'isl_two', name: 'amber-cove', rev: 0 });
   assert.deepEqual(events, [{ type: 'row', id: 'isl_two' }, { type: 'island', id: 'isl_two' }]);
-  assert.deepEqual(live.rows(), [['isl_two', 'amber-cove', 0, 0], [ID, 'quiet-bay', 0, 0]]);
+  assert.deepEqual(live.rows(), [['isl_two', 'amber-cove', 0, 0, null], [ID, 'quiet-bay', 0, 0, null]]);
   events.length = 0;
   live.setName(ID, 'aaa-bay');
   assert.deepEqual(events, [{ type: 'row', id: ID }]);
@@ -308,7 +308,7 @@ test('a machine silent for 90 s loses its agents on tick', () => {
   assert.deepEqual(events, [{ type: 'row', id: ID }, { type: 'island', id: ID }]);
   clock.t += 30_000;
   live.tick();
-  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 0, 0]);
+  assert.deepEqual(live.row(ID), [ID, 'quiet-bay', 0, 0, null]);
   assert.equal(frameOf(live).state, 'offline');
   assert.deepEqual(live.stats(), { islands: 1, online: 0, agents: 0 });
 });
@@ -437,4 +437,34 @@ test('ownerFrame is the real frame of a hidden island; frame() stays unavailable
   assert.deepEqual(JSON.parse(live.ownerFrame('nope')), { id: 'nope', rev: 0, state: 'unavailable', agents: [] });
   live.removeIsland(ID);
   assert.equal(JSON.parse(live.ownerFrame(ID)).state, 'unavailable');
+});
+
+// QA H-22: the owner's island colour is part of the row, so every member sees it in the list and on the island's
+// sheet. Only one of the 8 palette colours (members.js ISLAND_COLORS) is ever sent; anything else is null.
+test('rows carry the island colour, palette values only; setColor emits row', () => {
+  const { ISLAND_COLORS } = require('../hub/members.js');
+  const { live, events } = mk({ load: [
+    { id: ID, name: 'quiet-bay', color: '#4a90d9' },
+    { id: 'isl_two', name: 'amber-cove', color: 'red;background:url(x)' },
+    { id: 'isl_3', name: 'cold-cape' },
+  ] });
+  assert.deepEqual(live.rows(), [['isl_two', 'amber-cove', 0, 0, null], ['isl_3', 'cold-cape', 0, 0, null],
+    [ID, 'quiet-bay', 0, 0, '#4a90d9']]);
+  live.setColor(ID, '#d96ca8');
+  assert.deepEqual(events, [{ type: 'row', id: ID }]);
+  assert.equal(live.row(ID)[4], '#d96ca8');
+  events.length = 0;
+  live.setColor(ID, '#d96ca8');
+  assert.deepEqual(events, [], 'the same colour again changes nothing');
+  for (const bad of ['#D96CA8', '#123456', 'javascript:1', 42, null, undefined]) {
+    live.setColor(ID, bad);
+    assert.equal(live.row(ID)[4], null, String(bad));
+  }
+  live.addIsland({ id: 'isl_4', name: 'dune-end', rev: 0, color: ISLAND_COLORS[2] });
+  assert.equal(live.row('isl_4')[4], ISLAND_COLORS[2]);
+  // the island frame stays as it was (the colour rides in the row only)
+  assert.deepEqual(Object.keys(frameOf(live, 'isl_4')), ['id', 'rev', 'state', 'agents']);
+  // a hidden island still has no row
+  live.setHidden('isl_4', true);
+  assert.equal(live.row('isl_4'), null);
 });

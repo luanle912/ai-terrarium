@@ -126,7 +126,12 @@ export const WorldList = (() => {
       h(
         'button',
         { type: 'button', className: 'wl-row' + (r.id === mine ? ' is-mine' : ''), onClick: () => cb.open(r.id) },
-        h('span', { className: 'wl-dot' + (r.online ? ' is-on' : ''), 'aria-hidden': true }),
+        // (online: the owner's island colour when the hub sent one, QA H-22; offline: the grey of .wl-dot)
+        h('span', {
+          className: 'wl-dot' + (r.online ? ' is-on' : ''),
+          style: r.online && r.color ? { background: r.color } : undefined,
+          'aria-hidden': true,
+        }),
         h('span', { className: 'wl-name' }, r.name),
         r.id === mine && h('span', { className: 'wl-mine' }, tr('world.list.mine')),
         h(

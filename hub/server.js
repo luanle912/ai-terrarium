@@ -374,7 +374,7 @@ function createHub(config, deps = {}) {
 
   const live = createLive({ now: d.now, onChange: (e) => { if (ctx.streams) ctx.streams.onLive(e); } });
   live.load(db.listIslands().map((i) => ({
-    id: i.id, name: i.name, hidden: i.hidden_at != null, private: i.private_at != null, rev: i.rev,
+    id: i.id, name: i.name, hidden: i.hidden_at != null, private: i.private_at != null, rev: i.rev, color: i.color,
   })));
   const unref = (t) => { if (t && typeof t.unref === 'function') t.unref(); return t; };
   const st = deps.streamTimers || {};
@@ -438,7 +438,9 @@ function createHub(config, deps = {}) {
     }
     if (r.island && !live.has(r.island.id)) {
       const i = r.island;
-      live.addIsland({ id: i.id, name: i.name, rev: 0, hidden: i.hidden_at != null, private: i.private_at != null });
+      live.addIsland({
+        id: i.id, name: i.name, rev: 0, hidden: i.hidden_at != null, private: i.private_at != null, color: i.color,
+      });
     }
     return r;
   };

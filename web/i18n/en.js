@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"Save",
 "world.mine.edit.colorsAria":"Island color",
 "world.mine.edit.colorAria":"Color {color}",
-"world.mine.edit.colorNote":"For now only you see this color, here on your island's sheet.",
 "world.mine.devices.heading":"PAIRED DEVICES",
 "world.mine.devices.loading":"Loading…",
 "world.mine.devices.empty":"No devices yet.",

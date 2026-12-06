@@ -630,7 +630,7 @@ CREATE INDEX audit_at ON audit(at);
 | DELETE | `/api/v1/me/layout/draft?tab=<tab>` | Bỏ nháp (Huỷ); 409 nếu tab khác đang giữ |
 | POST | `/api/v1/islands/:id/report` | `{reason, note?}` → 204; một lần mỗi đảo mỗi ngày |
 
-Khung `world` (mỗi đảo là một mảng để gọn): `{"islands":[[id, name, online, busy], …]}`.
+Khung `world` (mỗi đảo là một mảng để gọn): `{"islands":[[id, name, online, busy, color], …]}` (`color`: màu đảo chủ chọn, một trong 8 màu của bảng, không thì `null`; QA H-22).
 Khung `island`:
 
 ```json

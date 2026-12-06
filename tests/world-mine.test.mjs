@@ -139,6 +139,15 @@ test('I5: a refused rename says the hub\'s reason, held and the retry time; the 
   }
 })
 
+// QA H-22: everyone sees the colour now (the list row), so the island sheet shows it and the Mine sheet no longer says
+// only the owner does.
+test('the island sheet\'s swatch is the row\'s colour; the "only you see it" note is gone', () => {
+  const p = src('world-panel')
+  assert.match(p, /icon: swatch\(meta\.color \|\| GOLD\)/)
+  assert.doesNotMatch(p, /colorNote/)
+  for (const l of LANGS) assert.equal(I18N_STRINGS[l]['world.mine.edit.colorNote'], undefined, l)
+})
+
 test('every world-ui export a world-*.js module calls is imported there (a missing one is a ReferenceError)', () => {
   const ui = Object.keys(loadWeb('world-ui'))
   const files = readdirSync(new URL('../web/', import.meta.url)).filter(f => /^world-.*\.js$/.test(f) && f !== 'world-ui.js')

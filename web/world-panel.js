@@ -133,15 +133,15 @@ Object.assign(ClaudeOffice.prototype, {
     }
     if (w.view !== 'one' || w.dead) return null;
     if (w.focus !== this.myIslandId() && meta) {
-      // Hub rows carry no colour and no private flag, and are not kept current while watching: the island frame's
-      // state says private, online, offline or waking ("waiting for its machine", after a hub restart).
+      // Hub rows carry the island's colour (QA H-22) but no private flag, and are not kept current while watching: the
+      // island frame's state says private, online, offline or waking ("waiting for its machine", after a hub restart).
       const tl = tally(sc),
         priv = w.islandState === 'private',
         status = WorldLogic.islandStatus(meta, w.watching === meta.id ? w.islandState : null),
         statusLine = statusText(status),
         bar = {
           label: tr('world.sheet.islandAria', { name: meta.name || '' }),
-          icon: swatch(GOLD),
+          icon: swatch(meta.color || GOLD),
           title: meta.name || tr('world.island.fallbackName'),
           extra: close,
           sub:
@@ -447,8 +447,6 @@ Object.assign(ClaudeOffice.prototype, {
                   }),
                 ),
               ),
-            // (the colour is kept by the hub but not sent to anyone else yet: hub/live.js; QA H-22)
-            colors.length > 0 && h('span', { style: MUTED }, tr('world.mine.edit.colorNote')),
             w.saveMsg &&
               h(
                 'span',

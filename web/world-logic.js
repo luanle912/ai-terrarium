@@ -126,11 +126,13 @@ export const WorldLogic = (() => {
   const VIEW_STATES = new Set(['working', 'thinking', 'talking', 'permission', 'waiting', 'idle', 'error', 'done']);
   const isIslandId = id => typeof id === 'string' && ISLAND_ID.test(id);
   const streamState = () => ({ rows: new Map(), watching: null, sid: null });
-  // A list row [id, name, online 0|1, busy] -> {id, name, online, busy}, or null when it is not one.
+  // A list row [id, name, online 0|1, busy, color] -> {id, name, online, busy, color}, or null when it is not one.
+  // color: the owner's island colour (hub/live.js, QA H-22), kept only as #rrggbb, else null.
   function toRow(r) {
     if (!Array.isArray(r) || !isIslandId(r[0]) || typeof r[1] !== 'string') return null;
-    const busy = r[3];
-    return { id: r[0], name: r[1], online: r[2] === 1, busy: Number.isInteger(busy) && busy > 0 ? busy : 0 };
+    const busy = r[3],
+      color = typeof r[4] === 'string' && /^#[0-9a-f]{6}$/i.test(r[4]) ? r[4] : null;
+    return { id: r[0], name: r[1], online: r[2] === 1, busy: Number.isInteger(busy) && busy > 0 ? busy : 0, color };
   }
   const applyHello = (state, d) => ({
     ...state,

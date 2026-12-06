@@ -222,6 +222,22 @@ test('H-17: the colour choices are named in the page language, not read out as h
   } finally { await h.close(); }
 });
 
+// QA H-22: every member now sees the colour (the list dot, the island's sheet), and the picker says so, tied to the
+// colour group, in every language.
+test('H-22: the /me colour picker says where everyone sees the colour', async () => {
+  for (const lang of LANGS) assert.ok(t(lang, 'me.colorHint') && t(lang, 'me.colorHint') !== 'me.colorHint', lang);
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const lang of ['en', 'vi']) {
+      const body = await (await page(h, '/me', [an.cookie], { 'accept-language': lang })).text();
+      assert.ok(has(body, lang, 'me.colorHint'), lang);
+      assert.match(body, /<fieldset[^>]*aria-describedby="color-hint"/);
+      assert.match(body, /id="color-hint"/);
+    }
+  } finally { await h.close(); }
+});
+
 test('H-17: the delete field is named by its visible instruction; a mismatch is tied to it', async () => {
   const h = await startDevHub();
   try {

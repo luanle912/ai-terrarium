@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"Lưu",
 "world.mine.edit.colorsAria":"Màu đảo",
 "world.mine.edit.colorAria":"Màu {color}",
-"world.mine.edit.colorNote":"Hiện chỉ bạn thấy màu này, ngay trên bảng đảo của bạn.",
 "world.mine.devices.heading":"MÁY ĐÃ GHÉP",
 "world.mine.devices.loading":"Đang tải…",
 "world.mine.devices.empty":"Chưa có máy nào.",

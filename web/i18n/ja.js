@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"保存",
 "world.mine.edit.colorsAria":"島の色",
 "world.mine.edit.colorAria":"色 {color}",
-"world.mine.edit.colorNote":"今のところ、この色は自分の島のパネルでだけ表示されます。",
 "world.mine.devices.heading":"ペアリング済みデバイス",
 "world.mine.devices.loading":"読み込み中…",
 "world.mine.devices.empty":"デバイスはまだありません。",

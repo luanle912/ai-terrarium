@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"저장",
 "world.mine.edit.colorsAria":"섬 색상",
 "world.mine.edit.colorAria":"색상 {color}",
-"world.mine.edit.colorNote":"지금은 이 색이 내 섬 패널에서만 보여요.",
 "world.mine.devices.heading":"페어링된 기기",
 "world.mine.devices.loading":"불러오는 중…",
 "world.mine.devices.empty":"아직 기기가 없어요.",

@@ -296,8 +296,8 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
         `maxlength="24" required></label>${nameErr ? fieldErr('name-err') : ''}` +
         `<span class="muted small">${renames === 0 ? T('me.renamesNone', { wait: relTime(lang, nextUtcDay(now), now) })
           : renames === 1 ? T('me.renamesLeftOne') : T('me.renamesLeft', { n: renames })}</span>` +
-        '<fieldset class="field" style="border:0;padding:0;margin:0"><legend class="label" style="padding:0;margin-bottom:6px">' +
-        `${T('me.color')}</legend><div class="swatches">` +
+        '<fieldset class="field" style="border:0;padding:0;margin:0" aria-describedby="color-hint">' +
+        `<legend class="label" style="padding:0;margin-bottom:6px">${T('me.color')}</legend><div class="swatches">` +
         colors.map((col) => {
           const i = ISLAND_COLORS.indexOf(col);
           const name = i < 0 ? e(col) : T(`me.colorName.${COLOR_NAMES[i]}`);
@@ -305,7 +305,7 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
             `${col === island.color ? ' checked' : ''}><span style="background:${e(safeColor(col))}"></span>` +
             `<span class="sr">${name}</span></label>`;
         }).join('') +
-        `</div></fieldset><div class="row"><button class="btn ok" type="submit">${T('me.save')}</button></div>`,
+        `</div><span class="muted small" id="color-hint">${T('me.colorHint')}</span></fieldset><div class="row"><button class="btn ok" type="submit">${T('me.save')}</button></div>`,
       'field') +
       `<div class="field"><span class="label">${T('me.privateTitle')}</span>` +
       `<p class="muted">${T(island.private ? 'me.privateOn' : 'me.privateOff')}</p>` +

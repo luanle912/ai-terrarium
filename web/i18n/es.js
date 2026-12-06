@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"Guardar",
 "world.mine.edit.colorsAria":"Color de la isla",
 "world.mine.edit.colorAria":"Color {color}",
-"world.mine.edit.colorNote":"Por ahora solo tú ves este color, aquí en el panel de tu isla.",
 "world.mine.devices.heading":"DISPOSITIVOS VINCULADOS",
 "world.mine.devices.loading":"Cargando…",
 "world.mine.devices.empty":"Aún no hay dispositivos.",

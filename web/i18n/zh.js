@@ -879,7 +879,6 @@ export default {
 "world.mine.edit.save":"保存",
 "world.mine.edit.colorsAria":"岛屿颜色",
 "world.mine.edit.colorAria":"颜色 {color}",
-"world.mine.edit.colorNote":"目前只有你能在自己的岛屿面板上看到这个颜色。",
 "world.mine.devices.heading":"已配对设备",
 "world.mine.devices.loading":"加载中…",
 "world.mine.devices.empty":"暂无设备。",

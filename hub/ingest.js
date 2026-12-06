@@ -149,7 +149,7 @@ function routes(ctx) {
       const isl = db.getIsland(islandId);
       if (!isl) return unauthorized(res);
       const hidden = isl.hidden_at != null;
-      live.addIsland({ id: isl.id, name: isl.name, rev: 0, hidden, private: isl.private_at != null });
+      live.addIsland({ id: isl.id, name: isl.name, rev: 0, hidden, private: isl.private_at != null, color: isl.color });
     }
     const h = req.headers['x-terrarium-instance'];
     const instance = typeof h === 'string' && INSTANCE_RE.test(h) ? h : null;

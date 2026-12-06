@@ -1,15 +1,16 @@
 'use strict';
 // Live island state, in RAM only (spec A3.1): islands -> devices -> agents. Never written to disk, logs or audit.
 //   createLive({now, onChange}) -> live; onChange gets {type:'row', id} | {type:'island', id} | {type:'gone', id}
-//   load(rows[{id, name, hidden, private, rev}])   at start; those islands are 'waking' for OFFLINE_MS
-//   addIsland({id, name, rev, hidden?, private?}) (flags only for a new one), removeIsland(id), setName(id, name),
-//   setHidden(id, bool), setPrivate(id, bool), setRev(id, rev)
+//   load(rows[{id, name, hidden, private, rev, color?}])   at start; those islands are 'waking' for OFFLINE_MS
+//   addIsland({id, name, rev, hidden?, private?, color?}) (flags only for a new one), removeIsland(id),
+//   setName(id, name), setColor(id, color), setHidden(id, bool), setPrivate(id, bool), setRev(id, rev)
+//     color: one of members.js ISLAND_COLORS, anything else is kept as null (QA H-22: the row shows it to everyone)
 //   publish(islandId, deviceId, packet, {instance}) -> {accepted: true} | {accepted: false, reason: 'stale_seq', seq}
 //     | {accepted: false, reason: 'other_instance'} | {accepted: false, reason: 'no_island'}
 //     packet is already rebuilt by packet.js. One publishing instance holds each device (`instance || 'legacy'`);
 //     another takes over only with seq 0 or once the holder has been silent OFFLINE_MS (as the phase 1-3 hub did).
 //   dropDevice(deviceId), dropDevices(ids)
-//   row(id) -> [id, name, online 0|1, busy] | null (hidden or unknown), rows() -> visible rows sorted by name
+//   row(id) -> [id, name, online 0|1, busy, color|null] | null (hidden or unknown), rows() -> visible rows by name
 //   frame(id) -> JSON string of the island frame {id, rev, state, agents[{key, parent, state, toolKind, zone}]},
 //     the same string object until the island changes; hidden or unknown -> state 'unavailable'
 //   ownerFrame(id) -> the frame the island's owner sees: as frame() but a hidden island keeps its real frame (the owner
@@ -24,12 +25,14 @@
 // calls tick().
 
 const { viewerState, MAX_AGENTS } = require('./packet.js');
+const { ISLAND_COLORS } = require('./members.js');
 
 const OFFLINE_MS = 90_000;
 const MAX_ROOMS = 26;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const BUSY = new Set(['working', 'thinking', 'talking']);
 
+const paletteColor = (c) => (typeof c === 'string' && ISLAND_COLORS.includes(c) ? c : null);
 const unavailable = (id) => JSON.stringify({ id, rev: 0, state: 'unavailable', agents: [] });
 
 function createLive({ now = Date.now, onChange = () => {} } = {}) {
@@ -119,7 +122,7 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     isl.view = { online, busy, count: agents.length };
     const state = stateOf(isl, online);
     if (state !== 'waking') isl.loadedAt = null; // waking never comes back once over
-    const rowStr = isl.hidden ? null : JSON.stringify([isl.id, isl.name, online ? 1 : 0, busy]);
+    const rowStr = isl.hidden ? null : JSON.stringify([isl.id, isl.name, online ? 1 : 0, busy, isl.color]);
     const ownStr = JSON.stringify({ id: isl.id, rev: isl.rev, state, agents: state === 'online' ? agents : [] });
     const ownChanged = ownStr !== isl.ownStr;
     if (ownChanged) isl.ownStr = ownStr; // otherwise keep the cached string object
@@ -132,9 +135,9 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
     if (frameChanged || ownChanged) emit({ type: 'island', id: isl.id });
   }
 
-  function create({ id, name, hidden = false, private: priv = false, rev = 0 }, loadedAt) {
+  function create({ id, name, hidden = false, private: priv = false, rev = 0, color = null }, loadedAt) {
     const isl = {
-      id, name, hidden: !!hidden, private: !!priv, rev: Number.isSafeInteger(rev) ? rev : 0, loadedAt,
+      id, name, color: paletteColor(color), hidden: !!hidden, private: !!priv, rev: Number.isSafeInteger(rev) ? rev : 0, loadedAt,
       devices: new Map(), rooms: new Map(), view: { online: false, busy: 0, count: 0 }, rowStr: null, frameStr: null,
       ownStr: null,
     };
@@ -163,10 +166,16 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
       const t = now();
       for (const r of rows) refresh(create(r, t));
     },
-    addIsland({ id, name, rev = 0, hidden = false, private: priv = false }) {
+    addIsland({ id, name, rev = 0, hidden = false, private: priv = false, color }) {
       const isl = islands.get(id);
-      if (isl) return set(id, (x) => { x.name = name; x.rev = rev; });
-      refresh(create({ id, name, rev, hidden, private: priv }, null));
+      if (isl) {
+        return set(id, (x) => {
+          x.name = name;
+          x.rev = rev;
+          if (color !== undefined) x.color = paletteColor(color);
+        });
+      }
+      refresh(create({ id, name, rev, hidden, private: priv, color }, null));
     },
     removeIsland(id) {
       const isl = islands.get(id);
@@ -177,6 +186,7 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
       if (isl.frameStr !== unavailable(id)) emit({ type: 'island', id });
     },
     setName(id, name) { set(id, (x) => { x.name = name; }); },
+    setColor(id, color) { set(id, (x) => { x.color = paletteColor(color); }); },
     setHidden(id, hidden) { set(id, (x) => { x.hidden = !!hidden; }); },
     setPrivate(id, priv) {
       set(id, (x) => {
@@ -231,7 +241,7 @@ function createLive({ now = Date.now, onChange = () => {} } = {}) {
       const out = [];
       for (const isl of islands.values()) if (!isl.hidden) out.push(isl);
       out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      return out.map((isl) => [isl.id, isl.name, isl.view.online ? 1 : 0, isl.view.busy]);
+      return out.map((isl) => [isl.id, isl.name, isl.view.online ? 1 : 0, isl.view.busy, isl.color]);
     },
     frame(id) {
       const isl = islands.get(id);
