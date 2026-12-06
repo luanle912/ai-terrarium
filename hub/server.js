@@ -68,6 +68,7 @@ const TOUCH_GAP_MS = 10 * 60_000;
 const WATCH_BODY = 4096;
 const ISLAND_ID_RE = /^[a-z2-7]{16}$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const ASSET_CACHE = 'private, no-cache'; // /web/* (unversioned URLs): revalidated on every load, never in a shared cache
 const HTML_PAGE = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
 const SSE_HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform',
@@ -274,14 +275,16 @@ function viewerRoutes(ctx) {
   });
 
   // The page's scripts and stylesheet (public, the same for everyone). Not under the general limiter: one page load
-  // fetches about 30 of them.
+  // fetches about 30 of them. Their URLs carry no version, so every load revalidates them (ETag -> 304): `private`
+  // keeps them out of shared caches, where Cloudflare turned a bare `no-cache` into its 4-hour browser TTL and a deploy
+  // reached browsers hours late, as a mix of old and new modules (QA H-16).
   list.push({
     method: 'GET', path: webAssets.ASSET_RE, ownLimit: true,
     handler(req, res, rc) {
       const a = webAssets.readAsset(rc.path);
       if (!a) throw new HttpError(404, 'not found');
       const r = webAssets.respond(a, req.headers);
-      send(res, r.status, r.body, r.headers);
+      send(res, r.status, r.body, { ...r.headers, 'Cache-Control': ASSET_CACHE });
     },
   });
 

@@ -105,7 +105,9 @@ pick its own IP.
 
 **Cloudflare** (zone `chanhkiet.site`): one rate-limiting rule (free plan) on `/auth/login` and `/api/v1/device/*`
 per IP; Rocket Loader, Email Obfuscation and Auto Minify off for this host (they rewrite the page's scripts, which
-the CSP and Trusted Types refuse); no Cache Everything.
+the CSP and Trusted Types refuse); no Cache Everything. Browser Cache TTL: "Respect Existing Headers" (the hub
+sends `/web/*` as `private, no-cache` with an ETag, so a deploy is seen on the next load; a fixed TTL would pin old
+modules for hours).
 
 **Data.** `/srv/apps/terrarium/data/app/hub.sqlite` (+ WAL), uid 10001, 0600. The container itself makes every copy
 (`tools/hub-backup.mjs`: online backup + `PRAGMA integrity_check`) into its own `data/app/backups/`, so the host never

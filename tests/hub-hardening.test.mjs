@@ -44,7 +44,7 @@ test('the hub serves every web/ module and the stylesheet the page loads, withou
         const r = await fetch(h.url + a);
         assert.equal(r.status, 200, a);
         assert.match(r.headers.get('content-type'), a.endsWith('.css') ? /^text\/css/ : /^text\/javascript/);
-        assert.equal(r.headers.get('cache-control'), 'no-cache');
+        assert.equal(r.headers.get('cache-control'), 'private, no-cache');
         await r.arrayBuffer();
       }
     }
@@ -66,6 +66,26 @@ test('the hub answers a reload of web/ files with 304 and sends them gzipped (no
     const again = await fetch(h.url + '/web/office-draw.js', { headers: { 'if-none-match': etag } });
     assert.equal(again.status, 304);
     assert.equal((await again.arrayBuffer()).byteLength, 0);
+  } finally { await h.close(); }
+});
+
+// QA H-16: behind Cloudflare a bare `no-cache` came back as `max-age=14400` (its Browser Cache TTL), so a browser kept
+// unversioned modules for hours after a deploy. `private` keeps every shared cache (and that rewrite) out; the ETag
+// still makes a reload cost a 304.
+test('web/ files are private, no-cache on the 200 and on the 304, with a working ETag', async () => {
+  const h = await startDevHub();
+  try {
+    const first = await fetch(h.url + '/web/main.js');
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get('cache-control'), 'private, no-cache');
+    const etag = first.headers.get('etag');
+    assert.ok(etag);
+    await first.arrayBuffer();
+    const again = await fetch(h.url + '/web/main.js', { headers: { 'if-none-match': etag } });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get('cache-control'), 'private, no-cache');
+    assert.equal(again.headers.get('etag'), etag);
+    await again.arrayBuffer();
   } finally { await h.close(); }
 });
 
