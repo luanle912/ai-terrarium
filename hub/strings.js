@@ -319,6 +319,7 @@ const en = {
     '- Google Fonts: the pages load their fonts from Google\'s servers, so your browser connects to Google when it opens a page.\n' +
     '- Cloudflare: every connection to the hub passes through Cloudflare (encryption in transit, protection from attacks), so Cloudflare sees your IP address and the addresses you open.\n' +
     '- Open-Meteo: only if you turn on real weather and type a city, your browser asks open-meteo.com directly; the hub never sees the city.',
+  'privacy.google': 'The hub asks Google only for the sign-in scopes openid, email and profile, and reads no other Google data: not your Gmail, Drive, contacts or calendar. What it receives from Google is used only to sign you in and to decide whether this hub accepts your account; it is never sold, never used for ads and never used to train AI models. AI Terrarium\'s use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. You can remove the hub\'s access to your Google account at any time at myaccount.google.com/permissions.',
   'privacy.s9.title': 'Cookies and browser storage',
   'privacy.s9.body': 'The hub sets only its own cookies, none for ads or tracking:\n' +
     '- tr_sess: your sign-in session (scripts cannot read it).\n' +
@@ -660,6 +661,7 @@ const vi = {
     '- Google Fonts: các trang tải phông chữ từ máy chủ của Google, nên trình duyệt của bạn kết nối tới Google khi mở trang.\n' +
     '- Cloudflare: mọi kết nối tới hub đi qua Cloudflare (mã hoá đường truyền, chống tấn công), nên Cloudflare thấy địa chỉ IP và các địa chỉ trang bạn mở.\n' +
     '- Open-Meteo: chỉ khi bạn bật thời tiết thật và nhập một thành phố, trình duyệt của bạn hỏi thẳng open-meteo.com; hub không thấy tên thành phố.',
+  'privacy.google': 'Hub chỉ xin Google các quyền đăng nhập openid, email và profile, và không đọc dữ liệu Google nào khác: không Gmail, Drive, danh bạ hay lịch của bạn. Những gì nhận từ Google chỉ dùng để đăng nhập cho bạn và xét xem hub có nhận tài khoản của bạn không; chúng không bao giờ bị bán, không dùng cho quảng cáo và không dùng để huấn luyện mô hình AI. Việc AI Terrarium sử dụng và chuyển giao thông tin nhận từ các API của Google tuân thủ Google API Services User Data Policy, kể cả các yêu cầu Limited Use. Bạn có thể gỡ quyền truy cập của hub vào tài khoản Google bất cứ lúc nào tại myaccount.google.com/permissions.',
   'privacy.s9.title': 'Cookie và bộ nhớ trình duyệt',
   'privacy.s9.body': 'Hub chỉ đặt cookie của chính nó, không có cookie quảng cáo hay theo dõi:\n' +
     '- tr_sess: phiên đăng nhập của bạn (script không đọc được).\n' +
@@ -1002,6 +1004,7 @@ const ja = {
     '- Google Fonts: ページのフォントは Google のサーバーから読み込むため、ページを開くとブラウザーは Google に接続します。\n' +
     '- Cloudflare: ハブへの接続はすべて Cloudflare を通ります（通信の暗号化、攻撃からの保護）。そのため Cloudflare にはあなたの IP アドレスと開いたアドレスが見えます。\n' +
     '- Open-Meteo: 実際の天気をオンにして都市名を入力したときだけ、ブラウザーが open-meteo.com に直接問い合わせます。ハブは都市名を見ません。',
+  'privacy.google': 'ハブが Google に求めるのはサインイン用のスコープ openid、email、profile だけで、それ以外の Google のデータ（Gmail、ドライブ、連絡先、カレンダーなど）は読みません。Google から受け取った情報は、あなたをサインインさせ、このハブがあなたのアカウントを受け入れるかを判断するためだけに使います。販売せず、広告に使わず、AI モデルの学習にも使いません。AI Terrarium による Google API から受け取った情報の使用と転送は、Limited Use（限定使用）の要件を含め、Google API Services User Data Policy に準拠します。ハブによる Google アカウントへのアクセスは、myaccount.google.com/permissions でいつでも削除できます。',
   'privacy.s9.title': 'Cookie とブラウザーの保存領域',
   'privacy.s9.body': 'ハブが設定するのは自分の Cookie だけで、広告や追跡のための Cookie はありません。\n' +
     '- tr_sess: サインインのセッション（スクリプトからは読めません）。\n' +
@@ -1343,6 +1346,7 @@ const ko = {
     '- Google Fonts: 페이지 글꼴을 Google 서버에서 불러오므로, 페이지를 열면 브라우저가 Google에 접속합니다.\n' +
     '- Cloudflare: 허브로 가는 모든 연결은 Cloudflare를 거칩니다(전송 암호화, 공격 방어). 그래서 Cloudflare는 내 IP 주소와 내가 연 주소를 봅니다.\n' +
     '- Open-Meteo: 실제 날씨를 켜고 도시 이름을 입력했을 때만 브라우저가 open-meteo.com에 직접 묻습니다. 허브는 도시 이름을 보지 않습니다.',
+  'privacy.google': '허브는 Google에 로그인 범위 openid, email, profile만 요청하며, 그 밖의 Google 데이터(Gmail, 드라이브, 연락처, 캘린더 등)는 읽지 않습니다. Google에서 받은 정보는 로그인과 이 허브가 계정을 받아들이는지 판단하는 데에만 쓰이며, 판매하지 않고 광고에 쓰지 않으며 AI 모델 학습에도 쓰지 않습니다. AI Terrarium이 Google API에서 받은 정보를 사용하고 전송하는 방식은 Limited Use(제한적 사용) 요구 사항을 포함하여 Google API Services User Data Policy를 준수합니다. 허브의 Google 계정 접근 권한은 myaccount.google.com/permissions에서 언제든지 해제할 수 있습니다.',
   'privacy.s9.title': '쿠키와 브라우저 저장소',
   'privacy.s9.body': '허브는 자기 쿠키만 설정하며, 광고나 추적용 쿠키는 없습니다.\n' +
     '- tr_sess: 로그인 세션(스크립트로 읽을 수 없음).\n' +
@@ -1684,6 +1688,7 @@ const zh = {
     '- Google Fonts：页面从 Google 的服务器加载字体，所以打开页面时你的浏览器会连接 Google。\n' +
     '- Cloudflare：所有到 Hub 的连接都经过 Cloudflare（传输加密、防御攻击），因此 Cloudflare 能看到你的 IP 地址和你打开的地址。\n' +
     '- Open-Meteo：只有当你开启真实天气并输入城市时，你的浏览器才会直接查询 open-meteo.com；Hub 看不到城市名称。',
+  'privacy.google': 'Hub 只向 Google 请求登录所需的 openid、email 和 profile 范围，不读取任何其他 Google 数据（不读你的 Gmail、云端硬盘、联系人或日历）。从 Google 收到的信息只用于让你登录并判断此 Hub 是否接受你的账户；绝不出售，不用于广告，也不用于训练 AI 模型。AI Terrarium 对从 Google API 获得的信息的使用和转移遵守 Google API Services User Data Policy，包括其中的 Limited Use（有限使用）要求。你可以随时在 myaccount.google.com/permissions 撤销 Hub 对你 Google 账户的访问权限。',
   'privacy.s9.title': 'Cookie 与浏览器存储',
   'privacy.s9.body': 'Hub 只设置自己的 Cookie，没有用于广告或跟踪的 Cookie：\n' +
     '- tr_sess：你的登录会话（脚本无法读取）。\n' +
@@ -2027,6 +2032,7 @@ const es = {
     '- Google Fonts: las páginas cargan sus fuentes desde los servidores de Google, así que tu navegador se conecta a Google al abrir una página.\n' +
     '- Cloudflare: toda conexión al hub pasa por Cloudflare (cifrado en tránsito, protección contra ataques), así que Cloudflare ve tu dirección IP y las direcciones que abres.\n' +
     '- Open-Meteo: solo si activas el tiempo real y escribes una ciudad, tu navegador consulta directamente open-meteo.com; el hub nunca ve la ciudad.',
+  'privacy.google': 'El hub solo pide a Google los permisos de inicio de sesión openid, email y profile, y no lee ningún otro dato de Google: ni tu Gmail, ni Drive, ni tus contactos o tu calendario. Lo que recibe de Google solo sirve para iniciar tu sesión y decidir si este hub acepta tu cuenta; nunca se vende, nunca se usa para publicidad y nunca se usa para entrenar modelos de IA. El uso y la transferencia por parte de AI Terrarium de la información recibida de las API de Google cumplen la Google API Services User Data Policy, incluidos los requisitos de Limited Use (uso limitado). Puedes quitar el acceso del hub a tu cuenta de Google en cualquier momento en myaccount.google.com/permissions.',
   'privacy.s9.title': 'Cookies y almacenamiento del navegador',
   'privacy.s9.body': 'El hub solo pone sus propias cookies, ninguna de publicidad ni de seguimiento:\n' +
     '- tr_sess: tu sesión (los scripts no pueden leerla).\n' +
@@ -2368,6 +2374,7 @@ const th = {
     '- Google Fonts: หน้าเว็บโหลดฟอนต์จากเซิร์ฟเวอร์ของ Google เบราว์เซอร์ของคุณจึงเชื่อมต่อกับ Google เมื่อเปิดหน้า\n' +
     '- Cloudflare: การเชื่อมต่อทั้งหมดไปยังฮับผ่าน Cloudflare (เข้ารหัสระหว่างทาง ป้องกันการโจมตี) Cloudflare จึงเห็นที่อยู่ IP ของคุณและที่อยู่หน้าที่คุณเปิด\n' +
     '- Open-Meteo: เฉพาะเมื่อคุณเปิดสภาพอากาศจริงและพิมพ์ชื่อเมือง เบราว์เซอร์ของคุณจะถาม open-meteo.com โดยตรง ฮับไม่เห็นชื่อเมือง',
+  'privacy.google': 'ฮับขอสิทธิ์จาก Google เฉพาะขอบเขตสำหรับเข้าสู่ระบบ คือ openid, email และ profile และไม่อ่านข้อมูล Google อื่นใด ไม่ว่าจะเป็น Gmail, ไดรฟ์, รายชื่อติดต่อ หรือปฏิทินของคุณ ข้อมูลที่ได้รับจาก Google ใช้เพื่อให้คุณเข้าสู่ระบบและตัดสินว่าฮับนี้รับบัญชีของคุณหรือไม่เท่านั้น ไม่มีการขาย ไม่ใช้เพื่อโฆษณา และไม่ใช้ฝึกโมเดล AI การใช้และการโอนข้อมูลที่ได้รับจาก Google API ของ AI Terrarium เป็นไปตาม Google API Services User Data Policy รวมถึงข้อกำหนด Limited Use (การใช้งานแบบจำกัด) คุณถอนสิทธิ์เข้าถึงบัญชี Google ของฮับได้ทุกเมื่อที่ myaccount.google.com/permissions',
   'privacy.s9.title': 'คุกกี้และพื้นที่เก็บข้อมูลของเบราว์เซอร์',
   'privacy.s9.body': 'ฮับตั้งเฉพาะคุกกี้ของตัวเอง ไม่มีคุกกี้โฆษณาหรือติดตาม\n' +
     '- tr_sess: เซสชันการเข้าสู่ระบบของคุณ (สคริปต์อ่านไม่ได้)\n' +

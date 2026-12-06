@@ -6,6 +6,7 @@ import { SeasonLogic } from './season-logic.js';
 import { PropUse } from './prop-use.js';
 import { FateLogic } from './fate-logic.js';
 import { EventIdle } from './event-idle.js';
+import { TeleportLogic } from './teleport-logic.js';
 import { SnowLogic } from './snow-logic.js';
 import {
   CRITTER_PLACES,
@@ -26,6 +27,7 @@ import { ClaudeOffice, mixin } from './office.js';
 import './office-goals.js';
 import './office-zones.js';
 import './office-arrive.js';
+import './office-teleport.js';
 import { SceneKeys } from './office-rebuilt.js';
 import { deskRot, deskX, deskY } from './desk-at.js';
 import { Rot } from './rot.js';
@@ -200,6 +202,9 @@ mixin(
         idleT: 0,
         stool: false,
         actNow: null,
+        // (the teleport, web/teleport-logic.js: set at a goal change; here from the start, so every person keeps one
+        // shape and updateAgent's numbers stay unboxed, GĐ5 Q18)
+        tp: null,
       };
       // not seated: a new session arrives (web/office-arrive.js: by the dock or a lawn cell, a scene playing; on the
       // hub by the door); one of the first snapshot with no desk stands at their place at once (GĐ5 Q3); a sub-agent
@@ -502,7 +507,10 @@ mixin(
       if (a.sleeping) return;
       const g = this.goalFor(a);
       if (g.key !== a.goalKey) {
-        EventIdle.offRink(a, EVENT_IDLE, CRITTER_PLACES.water); // a skater steps off the ice first
+        // A skater steps off the ice first; a bather going back to work (or mid-teleport) leaves from the pond.
+        if (a.actNow === 'skate' || !(a.tp || g.key === 'seat' || g.key.startsWith('visit')))
+          EventIdle.offRink(a, EVENT_IDLE, CRITTER_PLACES.water);
+        const prev = { was: a.goalKey, hid: a.wcIn, stool: a.stool, act: a.actNow };
         a.goalKey = g.key;
         a.seated = false;
         a.seatFront = false;
@@ -514,10 +522,12 @@ mixin(
         a.wcIn = false;
         if (!g.keepWc) a.wcT = 0;
         this.pathTo(a, g);
+        a.tp = this.tpPlan(a, g.key, prev);
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
       if (a.linger > 0) a.linger -= dt * this.speed;
       if (a.hold > 0) a.hold -= dt * this.speed;
+      if (a.tp && TeleportLogic.step(a, dt)) return; // held still while a teleport plays (web/teleport-logic.js)
       if (a.path.length) this.walkAlong(a, dt, g);
       // At a stall or the vanity: count the visit along (RestroomLogic.visit); while inside the stall, the person is
       // not drawn.

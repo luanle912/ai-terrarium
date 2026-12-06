@@ -7,6 +7,7 @@ import { EventCritters } from './event-critters.js';
 import { WorldLogic } from './world-logic.js';
 import { WallpaperLogic } from './wallpaper-logic.js';
 import { EventLogic } from './event-logic.js';
+import { TpStyles } from './tp-styles.js';
 import { EventLandmark } from './event-landmark.js';
 import { Moment } from './moment.js';
 import { Theme } from './theme.js';
@@ -92,6 +93,8 @@ export class ClaudeOffice extends React.Component {
     this.seasonChoice = SeasonLogic.loadSeasonChoice(this.storage);
     this.seasonPreview = null;
     this.eventChoice = EventLogic.loadChoice(this.storage);
+    TpStyles.setChoice(TpStyles.loadChoice(this.storage));
+    TpStyles.useHoliday(now => this.tpHoliday(now));
     this.eventPreview = null;
     this.sync = SettingsSync.create(this.storage); // when the choices were made, what was sent (settings-sync.js)
     this.goneSids = new Map();

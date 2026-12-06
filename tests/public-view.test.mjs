@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -263,4 +263,9 @@ test('a sub-agent\'s key hashes vendor|parentId|id (spec A2.3); its parent link 
   assert.equal(p.agents[3].parent, keys[1])
   assert.equal(p.agents[4].key, hmac16(DEV, 'claude|sub|deep'))
   assert.equal(p.agents[4].parent, keys[2], 'a sub-agent of a sub-agent points at the first copy of its parent')
+})
+
+test('the page settings (weather, event, teleport style) never reach the published view', () => {
+  const src = fs.readFileSync(new URL('../lib/public-view.js', import.meta.url), 'utf8')
+  assert.ok(!/pageSettings|teleport/.test(src))
 })

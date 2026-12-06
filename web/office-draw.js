@@ -428,6 +428,7 @@ mixin(
       this.doghouseItems(G, items, snow, dfB, snB);
       this.fateItems(G, items);
       this.arriveItems(G, items);
+      this.tpItems(G, items);
       this.xmasItems(G, items);
       const wcAt = items.length;
       this.restroomItems(G, items, snow);

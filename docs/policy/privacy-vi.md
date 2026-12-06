@@ -80,6 +80,11 @@ Hub giới hạn theo tên miền Google Workspace: phiên đăng nhập hết h
 - Cloudflare: mọi kết nối tới hub đi qua Cloudflare (mã hoá đường truyền, chống tấn công), nên Cloudflare thấy địa chỉ IP và các địa chỉ trang bạn mở.
 - Open-Meteo: chỉ khi bạn bật thời tiết thật và nhập một thành phố, trình duyệt của bạn hỏi thẳng open-meteo.com; hub không thấy tên thành phố.
 
+Hub chỉ xin Google các quyền đăng nhập openid, email và profile, và không đọc dữ liệu Google nào khác: không Gmail, Drive, danh bạ hay lịch của bạn. Những gì nhận từ Google chỉ dùng để đăng nhập cho bạn và xét xem hub có nhận tài khoản của bạn không; chúng không bao giờ bị bán, không dùng cho quảng cáo và không dùng để huấn luyện mô hình AI. Việc AI Terrarium sử dụng và chuyển giao thông tin nhận từ các API của Google tuân thủ Google API Services User Data Policy, kể cả các yêu cầu Limited Use. Bạn có thể gỡ quyền truy cập của hub vào tài khoản Google bất cứ lúc nào tại myaccount.google.com/permissions.
+
+- [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
+- [myaccount.google.com/permissions](https://myaccount.google.com/permissions)
+
 ## 9. Cookie và bộ nhớ trình duyệt
 
 Hub chỉ đặt cookie của chính nó, không có cookie quảng cáo hay theo dõi:

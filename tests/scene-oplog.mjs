@@ -230,7 +230,12 @@ let Office = null, LW = 0, LH = 0, flyNow = null
 // so each scene gets a fresh process, as each gets a fresh page in tools/golden.mjs (recordInWorker).
 export function loadPage() {
   if (Office) throw new Error('recordScene: one scene per process (see recordInWorker)')
-  const store = new Map([['ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' })]])
+  // (teleports off: the scenes and their op-logs were recorded before the teleport styles came from main; they have
+  // their own tests, tests/teleport-*.test.mjs, tests/tp-*.test.mjs, tests/office-draw-teleport.test.mjs)
+  const store = new Map([
+    ['ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' })],
+    ['ai-terrarium.teleport', 'off'],
+  ])
   globalThis.window = globalThis
   Object.assign(globalThis, {
     devicePixelRatio: 2,

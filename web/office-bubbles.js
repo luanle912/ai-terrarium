@@ -9,8 +9,10 @@
 //                          rest, lowest first, stacked above, at most 3 heights; a fading bubble takes no room). Each
 //                          bubble's size is measured every MEASURE_MS (its box over its parent's, in the scene's
 //                          units); the buffers are kept and grown only when there are more bubbles than ever before:
-//                          nothing allocated per frame for the spread.
+//                          nothing allocated per frame for the spread. A bubble whose person is unseen in a
+//                          teleport (TeleportLogic.unseen) is hidden and takes no room.
 import { BubbleLogic } from './bubble-logic.js';
+import { TeleportLogic } from './teleport-logic.js';
 import { LH, LW, actLabel } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 
@@ -97,7 +99,13 @@ mixin(
         const from = n;
         for (const a of list) {
           const el = els[a.id];
-          if (!el || urgent(a) !== (pass === 0) || el.style.opacity === '0') continue;
+          if (!el) continue;
+          // (hidden while its person is unseen in a teleport, web/teleport-logic.js unseen: it takes no room either)
+          if (pass === 0) {
+            const vis = TeleportLogic.unseen(a.tp) ? 'hidden' : '';
+            if (el.style.visibility !== vis) el.style.visibility = vis;
+          }
+          if (urgent(a) !== (pass === 0) || el.style.opacity === '0' || el.style.visibility === 'hidden') continue;
           const [sx, sy] = this.headPos(a);
           if (measure || el.bw == null) this.bubbleMeasure(el);
           B.x[n] = Math.min(0.92 * LW, Math.max(0.08 * LW, sx));

@@ -151,3 +151,27 @@ test('privacy s6: the database copies are the 48 most recent ones, not "at most 
   const md = fs.readFileSync(path.join(ROOT, 'docs', 'policy', 'privacy-vi.md'), 'utf8');
   assert.ok(md.includes(said.vi));
 });
+
+// Google's OAuth branding review (ported from main's f24a0f5, whose single English /privacy page this branch's
+// 7-language pages replace): the policy names the Google scopes, says Google data keeps to the Limited Use
+// requirements, and links that policy and the place to remove the hub's access.
+test('privacy s8 says what Google data the hub takes and links the Limited Use policy, in every language', async () => {
+  const h = await startDevHub();
+  try {
+    for (const lang of LANGS) {
+      const body = await (await get(h, '/privacy', { 'accept-language': lang })).text();
+      assert.ok(has(body, lang, 'privacy.google'), lang);
+      for (const w of ['openid', 'Limited Use', 'Google API Services User Data Policy'])
+        assert.ok(TABLES[lang]['privacy.google'].includes(w), `${lang}: ${w}`);
+      assert.ok(body.includes('href="https://developers.google.com/terms/api-services-user-data-policy"'), lang);
+      assert.ok(body.includes('href="https://myaccount.google.com/permissions"'), lang);
+      // in section 8, before section 9
+      const s8 = body.indexOf('id="privacy-8"'), s9 = body.indexOf('id="privacy-9"'),
+        at = body.indexOf(escapeHtml(t(lang, 'privacy.google')));
+      assert.ok(s8 < at && at < s9, `${lang}: in section 8`);
+    }
+    assert.ok(/<a href="\/privacy">/.test(await (await get(h, '/', { 'accept-language': 'en' })).text()), 'linked from /');
+  } finally { await h.close(); }
+  const privacy = fs.readFileSync(path.join(ROOT, 'docs', 'policy', 'privacy-vi.md'), 'utf8');
+  assert.ok(privacy.includes(t('vi', 'privacy.google')), 'privacy-vi.md holds the Vietnamese text');
+});

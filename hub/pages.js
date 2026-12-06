@@ -531,6 +531,16 @@ function contactBlock(lang, email) {
   return `<p>${T('privacy.contactIssues')}</p><p><a href="${ISSUES_URL}">${ISSUES_URL.replace('https://', '')}</a></p>`;
 }
 
+// Google's OAuth branding review asks the privacy policy to say which Google data the hub takes and that it keeps to
+// the Limited Use requirements of this policy (from main's f24a0f5, in privacy s8, the third parties).
+const GOOGLE_POLICY_URL = 'https://developers.google.com/terms/api-services-user-data-policy';
+const GOOGLE_PERMISSIONS_URL = 'https://myaccount.google.com/permissions';
+function googleBlock(lang) {
+  return `<div class="prose"><p>${tx(lang)('privacy.google')}</p><ul><li><a href="${GOOGLE_POLICY_URL}">Google API ` +
+    `Services User Data Policy</a></li><li><a href="${GOOGLE_PERMISSIONS_URL}">` +
+    `${GOOGLE_PERMISSIONS_URL.replace('https://', '')}</a></li></ul></div>`;
+}
+
 // The keys of each page, written out so tests/hub-strings.test.mjs sees every one used.
 const POLICY_KEYS = {
   privacy: { title: 'privacy.title', intro: 'privacy.intro', count: PRIVACY_SECTIONS, path: '/privacy',
@@ -554,6 +564,7 @@ function policyPage(lang, kind, { sessionDays = 30, deviceDays = 60, idleDays = 
     const id = `${kind === 'terms' ? 'terms' : 'privacy'}-${n}`;
     let inner = has(K.section(n, 'body')) ? prose(t(lang, K.section(n, 'body'), params)) : '';
     if (K === POLICY_KEYS.privacy && n === 1 && restricted) inner += `<p>${T('privacy.restricted')}</p>`;
+    if (K === POLICY_KEYS.privacy && n === 8) inner += googleBlock(lang);
     if (n === K.count) inner += contactBlock(lang, contactEmail);
     body += `<section class="card" aria-labelledby="${id}"><h2 id="${id}">${n}. ${T(K.section(n, 'title'))}</h2>` +
       `${inner}</section>`;

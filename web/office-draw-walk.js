@@ -147,7 +147,8 @@ mixin(
           this.walkHost(i, k);
           continue;
         }
-        const slot = e.x !== undefined ? this.walkSlot(e.x, e.y, e.z) : 0;
+        // (one on top, e.g. a teleport's flight, web/office-draw-teleport.js: after every node)
+        const slot = e.x !== undefined ? this.walkSlot(e.x, e.y, e.z) : e.top ? draw.nodes.length : 0;
         this.walkPut('entry', e, slot, e.z);
       }
       for (let j = 0; j < this.dogs.length; j++) {
