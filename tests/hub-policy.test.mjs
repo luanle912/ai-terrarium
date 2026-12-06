@@ -87,6 +87,8 @@ test('contact: HUB_CONTACT_EMAIL as a mailto link; unset, the project\'s GitHub 
     for (const p of ['/privacy', '/terms']) {
       const body = await (await get(h, p, { 'accept-language': 'vi' })).text();
       assert.ok(body.includes('<a href="mailto:privacy@example.org">privacy@example.org</a>'), p);
+      // Cloudflare's Email Obfuscation would swap the address for a link that needs a script (CSP: none); email_off keeps it.
+      assert.ok(body.includes('<!--email_off--><a href="mailto:privacy@example.org">privacy@example.org</a><!--/email_off-->'), p);
       assert.ok(has(body, 'vi', 'privacy.contactEmail'), p);
       assert.ok(!body.includes('github.com'), p);
     }
