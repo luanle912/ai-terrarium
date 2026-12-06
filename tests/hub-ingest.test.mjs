@@ -94,3 +94,41 @@ test('the general limiter keys a non-trd bearer request by IP without a token lo
     assert.equal(lookups, 0);
   } finally { await h.close(); }
 });
+
+test('I3: a device’s vendors are written at most once a minute (the first change at once)', async () => {
+  const h = await startDevHub();
+  try {
+    const a = await devLogin(h.url, 'an@example.com');
+    const dev = await pairDevice(h.url, a);
+    const writes = [];
+    const real = h.hub.db.setVendors;
+    h.hub.db.setVendors = (id, csv) => { writes.push(csv); return real.call(h.hub.db, id, csv); };
+    const stored = () => h.hub.db.listDevices(a.islandId).find((d) => d.id === dev.deviceId).vendors;
+    let seq = 0;
+    const send = async (vendors) => {
+      const r = await sendAgents(h.url, dev.token, { v: 1, seq: ++seq, vendors, agents: [] });
+      assert.equal(r.status, 200);
+      assert.equal(r.body.accepted, true, JSON.stringify(r.body));
+    };
+    await send(['claude']);
+    assert.deepEqual(writes, ['claude'], 'the first change is written at once');
+    // a device that flips its vendors on every packet: no write until a minute has passed
+    for (let i = 0; i < 20; i++) {
+      h.clock.advance(300);
+      await send(i % 2 ? ['claude'] : ['codex']);
+    }
+    assert.deepEqual(writes, ['claude']);
+    h.clock.advance(60_000);
+    await send(['codex']);
+    assert.deepEqual(writes, ['claude', 'codex'], 'changed and a minute passed');
+    assert.equal(stored(), 'codex');
+    h.clock.advance(120_000);
+    await send(['codex']);
+    assert.equal(writes.length, 2, 'unchanged: nothing to write');
+    await send(['claude', 'codex']);
+    assert.deepEqual(writes, ['claude', 'codex', 'claude,codex'], 'a minute since the last write: at once');
+    h.clock.advance(1000);
+    await send(['claude']);
+    assert.equal(writes.length, 3);
+  } finally { await h.close(); }
+});

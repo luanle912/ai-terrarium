@@ -9,7 +9,8 @@
 //     403 {error: {code: 'login_required', message}} -> limits (device, account, whole hub): 429 + Retry-After ->
 //     body <= 16 KB (413) -> the token again (revoked during the upload: 401) -> packet.cleanPacket
 //     (400 {error: {code: 'invalid', message}}) -> live.publish -> touches (device, island), the island's first
-//     packet marks it paired -> 200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the
+//     packet marks it paired, the device's vendors written when they changed (at most once per VENDORS_EVERY_MS per
+//     device, the first change at once; review I3: a device flipping them on every packet costs no fsync each) -> 200 {accepted, reason?, seq?, private, minConnector?}. `private` tells the machine the
 //     island's agents are hidden (it may beat faster so they come back soon after private is turned off).
 //     Optional header X-Terrarium-Instance (16 hex) names the sending process; anything else is 'legacy'.
 //   createTokenCache({db, members, now, workspaceCheck?, ttlMs?, max?, missMax?}) -> ctx.tokens =
@@ -33,6 +34,7 @@ const TOKEN_CACHE_MAX = 20_000;
 const MISS_CACHE_MAX = 1000;
 const HUB_MAX_PER_S = 1500;
 const INSTANCE_RE = /^[0-9a-f]{16}$/;
+const VENDORS_EVERY_MS = 60_000;
 const BEARER_RE = /^Bearer (\S{1,200})$/;
 
 function createTokenCache({ db, members, now, workspaceCheck = false, ttlMs = TOKEN_TTL_MS, max = TOKEN_CACHE_MAX,
@@ -98,6 +100,7 @@ function routes(ctx) {
     return ++windowCount <= hubMax;
   };
   const paired = new Set(); // islands already marked paired by this process
+  const vendorsAt = new Map(); // device id -> when this process last wrote its vendors
 
   const refuse = (res, status, code, message, headers) => sendApiError(res, status, code, message, headers);
   const unauthorized = (res) => {
@@ -160,9 +163,13 @@ function routes(ctx) {
         paired.add(islandId);
       }
       const csv = r.value.vendors.join(',');
-      if (csv !== entry.vendors) {
+      const t = deps.now();
+      const last = vendorsAt.get(device.id);
+      if (csv !== entry.vendors && (last === undefined || t - last >= VENDORS_EVERY_MS)) {
+        if (vendorsAt.size >= 50_000) for (const [k, at] of vendorsAt) if (t - at >= VENDORS_EVERY_MS) vendorsAt.delete(k);
         db.setVendors(device.id, csv);
         entry.vendors = csv;
+        vendorsAt.set(device.id, t);
       }
     }
     const reply = { ...result, private: live.isPrivate(islandId) };
@@ -173,4 +180,4 @@ function routes(ctx) {
   return [{ method: 'POST', path: '/api/v1/agents', ownLimit: true, handler: agents }];
 }
 
-module.exports = { routes, createTokenCache, BODY_LIMIT, TOKEN_TTL_MS, HUB_MAX_PER_S };
+module.exports = { routes, createTokenCache, BODY_LIMIT, TOKEN_TTL_MS, HUB_MAX_PER_S, VENDORS_EVERY_MS };
