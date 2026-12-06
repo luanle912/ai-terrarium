@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import { startDevHub, devLogin, pairDevice, pairDeviceNamed, postJson, sendAgents } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -241,7 +242,14 @@ test('H-28: a fresh pairing code was asked "just now"; /me without machines says
     const an = await devLogin(h.url, 'an@example.com', 'An');
     let me = await (await page(h, '/me', [an.cookie])).text();
     assert.ok(has(me, 'en', 'me.noMachines') && has(me, 'en', 'me.noMachinesHow'));
-    assert.ok(me.includes(`<code>terrarium join ${h.url}</code>`), 'the command to run');
+    // review M-5: the world guide's pinned command (web/world-list.js CONNECT_PKG), one version from package.json
+    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const cmd = `npx ${pkg.name}@${pkg.version} connect --hub ${h.url}`;
+    assert.ok(me.includes(`<code>${cmd}</code>`), 'the command to run');
+    assert.ok(!me.includes('terrarium join'));
+    const web = fs.readFileSync(new URL('../web/world-list.js', import.meta.url), 'utf8');
+    assert.match(web, new RegExp(`CONNECT_PKG = '${pkg.name}@${pkg.version}'`), 'the world guide pins the same');
+    assert.match(web, /'npx ' \+ CONNECT_PKG \+ ' connect --hub ' \+ origin/);
     const s = await (await postJson(h.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' })).json();
     const look = await (await form(h, an, '/device/lookup', { user_code: s.user_code })).text();
     assert.ok(has(look, 'en', 'device.agoNow'));
@@ -253,7 +261,7 @@ test('H-28: a fresh pairing code was asked "just now"; /me without machines says
     me = await (await page(h, '/me', [an.cookie])).text();
     assert.ok(has(me, 'en', 'me.noMachinesAgain'));
     assert.ok(!has(me, 'en', 'me.noMachines'));
-    assert.ok(me.includes(`<code>terrarium join ${h.url}</code>`));
+    assert.ok(me.includes(`<code>${cmd}</code>`));
   } finally { await h.close(); }
 });
 

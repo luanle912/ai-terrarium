@@ -13,6 +13,10 @@ const { t, has, formatDate, relTime, LANGS, LANG_NAMES } = require('./strings.js
 const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#4a90d9', '#7b6cd9', '#d96ca8'];
 // What each palette colour is called on /me (me.colorName.*, QA H-17): a screen reader says "Coral", not "#e76f51".
 const COLOR_NAMES = ['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink'];
+// The command that pairs a machine, pinned to this release (review M-5): the same one the world guide shows
+// (web/world-list.js CONNECT_PKG, kept equal to package.json by tests/world-list.test.mjs).
+const PKG = require('../package.json');
+const connectCmd = (origin) => `npx ${PKG.name}@${PKG.version} connect --hub ${origin}`;
 
 const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' })[c]);
 
@@ -345,7 +349,7 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>${pairBtn}</div>` +
     (devices.length ? `<div class="list">${items}</div>`
       : `<p class="muted">${T(island.paired ? 'me.noMachinesAgain' : 'me.noMachines')}</p>` +
-        `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>terrarium join ${e(origin)}</code></pre>`) +
+        `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>${e(connectCmd(origin))}</code></pre>`) +
     `<p class="muted small">${left === 0 && devices.length ? T('me.devicesFull', { n: devices.length })
       : left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
   // The hub's admins reach /admin from here (QA H-15a).
