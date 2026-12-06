@@ -315,3 +315,86 @@ F.rug = (K, t, r = 0) => {
     R.rect(fx, fy, 1, 2, '#f2ead9');
   }
 };
+export const PAINTING_STYLES = ['sunset', 'starry', 'geometric', 'botanical', 'wave', 'cat'];
+const PAINTING_LAYERS = {
+  sunset: [
+    ['#ff9f43', 3, 3, 18, 5],
+    ['#ff6b6b', 3, 8, 18, 4],
+    ['#ffe066', 10, 6, 4, 4],
+    ['#5f27cd', 3, 11, 9, 4],
+    ['#341f97', 9, 10, 12, 5],
+    ['#2e86de', 3, 15, 18, 4],
+    ['#ffd166', 11, 16, 2, 1],
+  ],
+  starry: [
+    ['#0c2461', 3, 3, 18, 16],
+    ['#1e3799', 3, 9, 18, 6],
+    ['#f6b93b', 16, 5, 3, 3],
+    ['#0c2461', 17, 5, 2, 2],
+    ['#f8efba', 6, 5, 2, 2],
+    ['#f8efba', 11, 6, 2, 2],
+    ['#f8efba', 8, 10, 2, 2],
+    ['#f8efba', 14, 9, 2, 2],
+    ['#1b1464', 5, 8, 2, 11],
+    ['#0a0e29', 3, 16, 18, 3],
+  ],
+  geometric: [
+    ['#f6f1e7', 3, 3, 18, 16],
+    ['#d97757', 6, 5, 7, 7],
+    ['#2d3142', 12, 10, 6, 6],
+    ['#2d3142', 14, 8, 3, 2],
+    ['#f5b83d', 5, 14, 14, 2],
+    ['#3e8ed0', 16, 4, 2, 5],
+  ],
+  botanical: [
+    ['#efe8d8', 3, 3, 18, 16],
+    ['#c46a48', 9, 14, 6, 4],
+    ['#2e8556', 11, 7, 2, 7],
+    ['#2e8556', 7, 8, 4, 3],
+    ['#2e8556', 13, 9, 4, 3],
+    ['#46a758', 9, 5, 6, 3],
+    ['#46a758', 6, 11, 3, 2],
+  ],
+  wave: [
+    ['#dfeef5', 3, 3, 18, 16],
+    ['#1b4965', 3, 13, 18, 6],
+    ['#2c6e91', 5, 8, 8, 6],
+    ['#2c6e91', 7, 6, 7, 3],
+    ['#ffffff', 12, 6, 3, 2],
+    ['#ffffff', 14, 8, 2, 2],
+    ['#ffffff', 5, 14, 4, 1],
+  ],
+  cat: [
+    ['#f7d9c4', 3, 3, 18, 16],
+    ['#2d3142', 8, 8, 8, 8],
+    ['#2d3142', 8, 6, 2, 2],
+    ['#2d3142', 14, 6, 2, 2],
+    ['#ffd166', 10, 10, 1, 1],
+    ['#ffd166', 13, 10, 1, 1],
+    ['#e5484d', 9, 13, 6, 1],
+  ],
+};
+export function paintingDraw(g, style) {
+  g.fillStyle = '#5c3a22';
+  g.fillRect(0, 0, 24, 22);
+  g.fillStyle = '#f3efe6';
+  g.fillRect(2, 2, 20, 18);
+  const layers = PAINTING_LAYERS[style] || PAINTING_LAYERS.sunset;
+  for (let i = 0; i < layers.length; i++) {
+    const [col, x, y, w, h] = layers[i];
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  }
+}
+const PAINT_O = { style: 'sunset', wall: 'back' };
+ItemPaint.register('painting', (K, inst, t) => {
+  PAINT_O.wall = inst.flip || inst.side === 'w' ? 'left' : 'back';
+  PAINT_O.style = PAINTING_STYLES[(inst.c && inst.c[0]) || 0] || 'sunset';
+  F.painting(K.kit, t, PAINT_O);
+});
+F.painting = (K, t, o) => {
+  o = o || {};
+  const dir = o.wall === 'left' ? 'left' : 'back';
+  const [X, Y] = dir === 'left' ? K.P(0, 1.6, 52) : K.P(0.3, 0, 52);
+  mount(K.ctx, g => paintingDraw(g, o.style), 24, 22, X, Y, dir, '#1a1c24');
+};

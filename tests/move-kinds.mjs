@@ -44,7 +44,16 @@ export const DEFS = {
   smoking: ['block.smoking'],
   igloo: ['igloo'],
   kit: ['bookshelf', 'coffee-bar', 'fridge', 'cooler', 'vending', 'table.pantry', 'table.dining', 'plants', 'rug',
-    'lamp.desk', 'plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar'],
+    'lamp.desk', 'plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'island-bar',
+    'bed.single', 'bed.bunk', 'wardrobe', 'standing-fan',
+    'nightstand', 'rug.small', 'sideboard', 'room-divider', 'ceiling-fan', 'fence', 'bathroom',
+    'meeting-table', 'whiteboard-stand', 'printer', 'server-rack', 'filing-cabinet', 'trash-bin', 'coat-rack',
+    'beanbag', 'reception-desk', 'bed.double', 'vanity-table', 'tv-stand', 'washing-machine',
+    'dining-table-home', 'shoe-cabinet', 'clothes-rack', 'fireplace', 'piano', 'aquarium', 'stove',
+    'toaster-kettle', 'pool-table', 'drink-vending', 'sofa-l', 'water-dispenser-home',
+    'speaker-tower', 'plant-monstera', 'plant-cactus', 'plant-bamboo', 'plant-bonsai', 'tree-sakura',
+    'tree-palm', 'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill',
+    'mailbox', 'stone-lantern', 'well', 'bicycle'],
 }
 // The shell's pieces (GĐ3 Task 8): movable by the shell's edits rather than the move test's (+2, +1) cells. The doors
 // and what hangs on the walls are put up, moved along the walls and taken down by web/layout-ops-shell.js (addDoor,
@@ -52,7 +61,7 @@ export const DEFS = {
 // stand on cells, edited by the shell's tools (GĐ3 Tasks 13-15; the stairs' place is in the island's bake key).
 export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window', 'wall.window-wide',
   'wall.window-small', 'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'stairs', 'partition',
-  'sign.zone']
+  'sign.zone', 'aircon', 'painting', 'wall-shelf', 'wall-tv', 'bar-shelf']
 // The blocks moved by a rule of their own rather than the move test's (+2, +1) cells (GĐ3 Task 11): the restroom
 // moves as one block against a floor's edge (attach-floor, LayoutRules block.attach); moved (+2, +1) off the
 // default's office it would stand against no floor (tests/restroom-move.test.mjs moves it where it may stand).

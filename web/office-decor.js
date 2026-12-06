@@ -2,9 +2,15 @@
 
 import './decor-wall.js';
 import './decor-furniture.js';
+import './decor-room.js';
+import './decor-enhance.js';
+import './decor-office-pro.js';
+import './decor-home.js';
+import './decor-lounge-pro.js';
+import './decor-garden.js';
 import { BH, BW, boardSurface, drawUsageBoard, fmtReset } from './decor-boards.js';
 import { F, dyOf, kit, makeKit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
-import { clockDraw, doorDraw, exitDraw, posterDraw, windowDraw } from './decor-wall.js';
+import { PAINTING_STYLES, clockDraw, doorDraw, exitDraw, paintingDraw, posterDraw, windowDraw } from './decor-wall.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Rot } from './rot.js';
@@ -108,6 +114,64 @@ const ITEMS = [
   { key: 'walldecor', name: 'Đồ treo tường', fn: F.walldecor, wall: 'back' },
   { key: 'door', name: 'Cửa ra vào', fn: F.door, wall: 'left' },
   { key: 'rug', name: 'Thảm', fn: F.rug },
+  { key: 'bedSingle', name: 'Giường đơn', fn: F.bedSingle },
+  { key: 'bedBunk', name: 'Giường 2 tầng', fn: F.bedBunk },
+  { key: 'wardrobe', name: 'Tủ quần áo', fn: F.wardrobe },
+  { key: 'aircon', name: 'Máy lạnh', fn: F.aircon, wall: 'back' },
+  { key: 'standingFan', name: 'Quạt đứng', fn: F.standingFan },
+  { key: 'painting', name: 'Tranh treo tường', fn: F.painting, wall: 'back' },
+  { key: 'nightstand', name: 'Tab đầu giường', fn: F.nightstand },
+  { key: 'rugSmall', name: 'Thảm nhỏ', fn: F.rugSmall },
+  { key: 'sideboard', name: 'Kệ tủ thấp', fn: F.sideboard },
+  { key: 'roomDivider', name: 'Bình phong gỗ', fn: F.roomDivider },
+  { key: 'wallShelf', name: 'Kệ treo tường', fn: F.wallShelf, wall: 'back' },
+  { key: 'ceilingFan', name: 'Quạt trần', fn: F.ceilingFan },
+  { key: 'fence', name: 'Hàng rào gỗ', fn: F.fence },
+  { key: 'bathroom', name: 'Phòng tắm gia đình', fn: F.bathroom },
+  { key: 'meetingTable', name: 'Bàn họp dài', fn: F.meetingTable },
+  { key: 'whiteboardStand', name: 'Bảng trắng di động', fn: F.whiteboardStand },
+  { key: 'printer', name: 'Máy in văn phòng', fn: F.printer },
+  { key: 'serverRack', name: 'Tủ Server', fn: F.serverRack },
+  { key: 'filingCabinet', name: 'Tủ hồ sơ', fn: F.filingCabinet },
+  { key: 'trashBin', name: 'Thùng rác', fn: F.trashBin },
+  { key: 'coatRack', name: 'Cây treo áo', fn: F.coatRack },
+  { key: 'beanbag', name: 'Ghế lười', fn: F.beanbag },
+  { key: 'receptionDesk', name: 'Quầy lễ tân', fn: F.receptionDesk },
+  { key: 'wallTv', name: 'TV treo tường', fn: F.wallTv, wall: 'back' },
+  { key: 'bedDouble', name: 'Giường đôi', fn: F.bedDouble },
+  { key: 'vanityTable', name: 'Bàn trang điểm', fn: F.vanityTable },
+  { key: 'tvStand', name: 'Kệ Tivi', fn: F.tvStand },
+  { key: 'washingMachine', name: 'Máy giặt', fn: F.washingMachine },
+  { key: 'diningTableHome', name: 'Bàn ăn gia đình', fn: F.diningTableHome },
+  { key: 'shoeCabinet', name: 'Tủ giày', fn: F.shoeCabinet },
+  { key: 'clothesRack', name: 'Giá treo đồ', fn: F.clothesRack },
+  { key: 'fireplace', name: 'Lò sưởi', fn: F.fireplace },
+  { key: 'piano', name: 'Đàn Piano', fn: F.piano },
+  { key: 'aquarium', name: 'Bể cá cảnh', fn: F.aquarium },
+  { key: 'stove', name: 'Bếp nấu', fn: F.stove },
+  { key: 'toasterKettle', name: 'Máy nướng & Ấm', fn: F.toasterKettle },
+  { key: 'poolTable', name: 'Bàn Bi-a', fn: F.poolTable },
+  { key: 'barShelf', name: 'Kệ quầy bar', fn: F.barShelf, wall: 'back' },
+  { key: 'drinkVending', name: 'Máy bán nước', fn: F.drinkVending },
+  { key: 'sofaL', name: 'Sofa chữ L', fn: F.sofaL },
+  { key: 'waterDispenserHome', name: 'Bình lọc nước', fn: F.waterDispenserHome },
+  { key: 'speakerTower', name: 'Loa cây', fn: F.speakerTower },
+  { key: 'plantMonstera', name: 'Cây Monstera', fn: F.plantMonstera },
+  { key: 'plantCactus', name: 'Cây Xương rồng', fn: F.plantCactus },
+  { key: 'plantBamboo', name: 'Cây Tre cảnh', fn: F.plantBamboo },
+  { key: 'plantBonsai', name: 'Chậu Bonsai', fn: F.plantBonsai },
+  { key: 'treeSakura', name: 'Cây Anh đào', fn: F.treeSakura },
+  { key: 'treePalm', name: 'Cây Dừa', fn: F.treePalm },
+  { key: 'flowerBed', name: 'Luống hoa', fn: F.flowerBed },
+  { key: 'woodenBridge', name: 'Cầu gỗ', fn: F.woodenBridge },
+  { key: 'fountain', name: 'Đài phun nước', fn: F.fountain },
+  { key: 'swing', name: 'Xích đu gỗ', fn: F.swing },
+  { key: 'loungerUmbrella', name: 'Ghế tắm nắng', fn: F.loungerUmbrella },
+  { key: 'bbqGrill', name: 'Bếp nướng BBQ', fn: F.bbqGrill },
+  { key: 'mailbox', name: 'Hộp thư gỗ', fn: F.mailbox },
+  { key: 'stoneLantern', name: 'Đèn lồng đá', fn: F.stoneLantern },
+  { key: 'well', name: 'Giếng nước', fn: F.well },
+  { key: 'bicycle', name: 'Xe đạp', fn: F.bicycle },
 ];
 const SCREEN_MAP = {
   working: 'code',
@@ -224,6 +288,8 @@ export const OfficeDecor = {
   clockDraw,
   exitDraw,
   posterDraw,
+  paintingDraw,
+  PAINTING_STYLES,
   doorDraw,
   dyOf,
 };

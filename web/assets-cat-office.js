@@ -11,10 +11,13 @@ import { DOOR_KIT } from './office-draw.js';
 import { layWindow } from './office-draw-festive.js';
 import { doorBack, windowLeft } from './decor-wall.js';
 import { DEPT_PAL, DESKS, SEGS, THEMES, ZONES } from './office-scene.js';
+import { KIT_MORE } from './assets-cat-office-more.js';
 
 const F = OfficeDecor.F;
 const kitOf = (ctx, view) => AssetsStage.stage(ctx, view).kit;
 const FURN = 'web/decor-furniture.js',
+  ROOM = 'web/decor-room.js',
+  ENH = 'web/decor-enhance.js',
   WALL = 'web/decor-wall.js';
 const { axis } = AssetsStage;
 
@@ -56,6 +59,50 @@ const kitPiece = (key, file, more) => ({
 const WALL_SIDE = axis('wall', () => tr('assets.axis.wall'), [
   { id: 'back', label: () => tr('assets.wall.back') },
   { id: 'left', label: () => tr('assets.wall.left') },
+]);
+const NIGHTSTAND_O = { dir: 'front', night: false },
+  SIDEBOARD_O = { dir: 'front' },
+  DIVIDER_O = { dir: 'front' },
+  WSHELF_O = { wall: 'back' },
+  CFAN_O = { power: 'on' },
+  FENCE_O = { dir: 'front' },
+  BATH_O = { dir: 'front', night: false };
+const BED_O = { tone: 'sage', dir: 's' },
+  BUNK_O = { dir: 's' },
+  WARDROBE_O = { door: 'closed', dir: 'front' },
+  AC_O = { power: 'on', wall: 'back', night: false },
+  FAN_O = { power: 'on', dir: 'front' },
+  PAINT_O = { style: 'sunset', wall: 'back' };
+const TONE_AXIS = axis('tone', () => tr('assets.axis.tone'), [
+  { id: 'sage', label: () => tr('assets.tone.sage') },
+  { id: 'terracotta', label: () => tr('assets.tone.terracotta') },
+  { id: 'navy', label: () => tr('assets.tone.navy') },
+]);
+const DOOR_AXIS = axis('door', () => tr('assets.axis.door'), [
+  { id: 'closed', label: () => tr('assets.door.closed') },
+  { id: 'open', label: () => tr('assets.door.open') },
+]);
+const POWER_AXIS = axis('power', () => tr('assets.axis.power'), [
+  { id: 'on', label: () => tr('assets.power.on') },
+  { id: 'off', label: () => tr('assets.power.off') },
+]);
+const DIR2_AXIS = axis('direction', () => tr('assets.axis.direction'), [
+  { id: 'front', label: () => tr('assets.dir.front') },
+  { id: 'side', label: () => tr('assets.dir.side') },
+]);
+const DIR4_AXIS = axis('direction', () => tr('assets.axis.direction'), [
+  { id: 's', label: () => tr('assets.dir.s') },
+  { id: 'e', label: () => tr('assets.dir.e') },
+  { id: 'n', label: () => tr('assets.dir.n') },
+  { id: 'w', label: () => tr('assets.dir.w') },
+]);
+const PAINT_STYLE_AXIS = axis('style', () => tr('assets.axis.style'), [
+  { id: 'sunset', label: () => tr('assets.painting.sunset') },
+  { id: 'starry', label: () => tr('assets.painting.starry') },
+  { id: 'geometric', label: () => tr('assets.painting.geometric') },
+  { id: 'botanical', label: () => tr('assets.painting.botanical') },
+  { id: 'wave', label: () => tr('assets.painting.wave') },
+  { id: 'cat', label: () => tr('assets.painting.cat') },
 ]);
 const KIT = [
   kitPiece('desk', FURN, {
@@ -183,6 +230,158 @@ const KIT = [
     draw: (ctx, view, t) => (view.pick.wall === 'back' ? doorBack : F.door)(kitOf(ctx, view), t),
   }),
   kitPiece('rug', WALL, { def: 'rug', name: () => tr('assets.item.office.rug'), catalogueOnly: true }),
+  kitPiece('bedSingle', ROOM, {
+    def: 'bed.single',
+    name: () => tr('assets.item.office.bed-single'),
+    catalogueOnly: true,
+    axes: [TONE_AXIS, DIR4_AXIS],
+    draw(ctx, view, t) {
+      BED_O.tone = view.pick.tone || 'sage';
+      BED_O.dir = view.pick.direction || 's';
+      F.bedSingle(kitOf(ctx, view), t, BED_O);
+    },
+  }),
+  kitPiece('bedBunk', ROOM, {
+    def: 'bed.bunk',
+    name: () => tr('assets.item.office.bed-bunk'),
+    catalogueOnly: true,
+    axes: [DIR4_AXIS],
+    draw(ctx, view, t) {
+      BUNK_O.dir = view.pick.direction || 's';
+      F.bedBunk(kitOf(ctx, view), t, BUNK_O);
+    },
+  }),
+  kitPiece('wardrobe', ROOM, {
+    def: 'wardrobe',
+    name: () => tr('assets.item.office.wardrobe'),
+    catalogueOnly: true,
+    tags: ['state'],
+    axes: [DOOR_AXIS, DIR2_AXIS],
+    draw(ctx, view, t) {
+      WARDROBE_O.door = view.pick.door || 'closed';
+      WARDROBE_O.dir = view.pick.direction || 'front';
+      F.wardrobe(kitOf(ctx, view), t, WARDROBE_O);
+    },
+  }),
+  kitPiece('aircon', ROOM, {
+    def: 'aircon',
+    name: () => tr('assets.item.office.aircon'),
+    catalogueOnly: true,
+    tags: ['animated', 'state'],
+    uses: ['light'],
+    axes: [POWER_AXIS, WALL_SIDE],
+    draw(ctx, view, t) {
+      AC_O.power = view.pick.power || 'on';
+      AC_O.wall = view.pick.wall || 'back';
+      AC_O.night = view.env.df < 0.5;
+      F.aircon(kitOf(ctx, view), t, AC_O);
+    },
+  }),
+  kitPiece('standingFan', ROOM, {
+    def: 'standing-fan',
+    name: () => tr('assets.item.office.standing-fan'),
+    catalogueOnly: true,
+    tags: ['animated', 'state'],
+    axes: [POWER_AXIS, DIR2_AXIS],
+    draw(ctx, view, t) {
+      FAN_O.power = view.pick.power || 'on';
+      FAN_O.dir = view.pick.direction || 'front';
+      F.standingFan(kitOf(ctx, view), t, FAN_O);
+    },
+  }),
+  kitPiece('painting', WALL, {
+    def: 'painting',
+    name: () => tr('assets.item.office.painting'),
+    catalogueOnly: true,
+    axes: [PAINT_STYLE_AXIS, WALL_SIDE],
+    draw(ctx, view, t) {
+      PAINT_O.style = view.pick.style || 'sunset';
+      PAINT_O.wall = view.pick.wall || 'back';
+      F.painting(kitOf(ctx, view), t, PAINT_O);
+    },
+  }),
+  kitPiece('nightstand', ENH, {
+    def: 'nightstand',
+    name: () => tr('assets.item.office.nightstand'),
+    catalogueOnly: true,
+    uses: ['light'],
+    axes: [DIR2_AXIS],
+    draw(ctx, view, t) {
+      NIGHTSTAND_O.dir = view.pick.direction || 'front';
+      NIGHTSTAND_O.night = view.env.df < 0.5;
+      F.nightstand(kitOf(ctx, view), t, NIGHTSTAND_O);
+    },
+  }),
+  kitPiece('rugSmall', ENH, {
+    def: 'rug.small',
+    name: () => tr('assets.item.office.rug-small'),
+    catalogueOnly: true,
+  }),
+  kitPiece('sideboard', ENH, {
+    def: 'sideboard',
+    name: () => tr('assets.item.office.sideboard'),
+    catalogueOnly: true,
+    axes: [DIR2_AXIS],
+    draw(ctx, view, t) {
+      SIDEBOARD_O.dir = view.pick.direction || 'front';
+      F.sideboard(kitOf(ctx, view), t, SIDEBOARD_O);
+    },
+  }),
+  kitPiece('roomDivider', ENH, {
+    def: 'room-divider',
+    name: () => tr('assets.item.office.room-divider'),
+    catalogueOnly: true,
+    axes: [DIR2_AXIS],
+    draw(ctx, view, t) {
+      DIVIDER_O.dir = view.pick.direction || 'front';
+      F.roomDivider(kitOf(ctx, view), t, DIVIDER_O);
+    },
+  }),
+  kitPiece('wallShelf', ENH, {
+    def: 'wall-shelf',
+    name: () => tr('assets.item.office.wall-shelf'),
+    catalogueOnly: true,
+    axes: [WALL_SIDE],
+    draw(ctx, view, t) {
+      WSHELF_O.wall = view.pick.wall || 'back';
+      F.wallShelf(kitOf(ctx, view), t, WSHELF_O);
+    },
+  }),
+  kitPiece('ceilingFan', ENH, {
+    def: 'ceiling-fan',
+    name: () => tr('assets.item.office.ceiling-fan'),
+    catalogueOnly: true,
+    tags: ['animated', 'state'],
+    axes: [POWER_AXIS],
+    draw(ctx, view, t) {
+      CFAN_O.power = view.pick.power || 'on';
+      F.ceilingFan(kitOf(ctx, view), t, CFAN_O);
+    },
+  }),
+  kitPiece('fence', ENH, {
+    def: 'fence',
+    name: () => tr('assets.item.office.fence'),
+    where: 'lawn',
+    catalogueOnly: true,
+    axes: [DIR2_AXIS],
+    draw(ctx, view, t) {
+      FENCE_O.dir = view.pick.direction || 'front';
+      F.fence(kitOf(ctx, view), t, FENCE_O);
+    },
+  }),
+  kitPiece('bathroom', ENH, {
+    def: 'bathroom',
+    name: () => tr('assets.item.office.bathroom'),
+    catalogueOnly: true,
+    uses: ['light'],
+    axes: [DIR2_AXIS],
+    draw(ctx, view, t) {
+      BATH_O.dir = view.pick.direction || 'front';
+      BATH_O.night = view.env.df < 0.5;
+      F.bathroom(kitOf(ctx, view), t, BATH_O);
+    },
+  }),
+  ...KIT_MORE,
 ];
 const NIGHT_ON = { night: true },
   NIGHT_OFF = { night: false };

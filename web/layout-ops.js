@@ -540,12 +540,14 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
 // base: the default Build opens on in the season and event now (web/layout-seed.js; GĐ5 final review I2: its snowmen,
 // reindeer, big tree and church kept, as a fresh Build open gives), taken as it is (a copy of the caller's); none: the
 // plain default, made once as JSON (make() takes ~10 ms), every reset parsing its own copy.
-let defaultJson = null;
+const defaultJson = {};
 function reset(doc, kind, { base = null } = {}) {
   let fresh;
   if (kind === 'default' && base) fresh = base;
-  else if (kind === 'default') fresh = JSON.parse((defaultJson ??= JSON.stringify(LayoutDefault.make({ events: [] }))));
-  else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
+  else if (kind === 'default') {
+    const sz = doc.size === 'xs' || doc.size === 's' ? doc.size : 'm';
+    fresh = JSON.parse((defaultJson[sz] ??= JSON.stringify(LayoutDefault.make({ size: sz, events: [] }))));
+  } else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
   else refuse('reset.kind', `no reset ${kind}`);
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
   // (Clear all keeps the animals' switches as a size change does: keptCritters, GĐ5 FW5 B11)

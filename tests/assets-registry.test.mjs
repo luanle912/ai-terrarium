@@ -261,6 +261,7 @@ test('every entry is well formed: id, category, name in every language, where, w
 // Add a source here when a category comes in: one line each.
 const SOURCES = [
   ['OfficeDecor.ITEMS', OfficeDecor.ITEMS.map(i => i.key), k => 'office.' + kebab(k)],
+  ['painting styles', OfficeDecor.PAINTING_STYLES, k => ['office.painting', 'style', k]],
   // every screen a status shows (OfficeDecor.SCREEN_MAP), 'term' for a Bash tool and 'off' for an empty desk
   ['desk screens', [...new Set([...Object.values(OfficeDecor.SCREEN_MAP), 'term', 'off'])],
     k => ['office.desk', 'screen', k]],

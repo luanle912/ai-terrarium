@@ -32,6 +32,7 @@ import { PolarBears } from './polar-bears.js';
 import { LayoutSchema } from './layout-schema.js';
 import { SeasonIsland } from './season-island.js';
 import { LayoutRuns } from './layout-runs.js';
+import { LayoutDefaultSizes } from './layout-default-sizes.js';
 
 // B9, decided in GĐ2 Task 6 and settled in GĐ4b Task 6 (Q8): the default's fishing chair keeps hide, so the default
 // island stays today's (its fishing spot a bare bank cell, the angler's own rod the only one). The chair is a piece of
@@ -261,7 +262,9 @@ function today() {
   };
 }
 
-function make({ events } = {}) {
+function make({ events, size } = {}) {
+  if (size === 'xs') return LayoutDefaultSizes.makeXs();
+  if (size === 's') return LayoutDefaultSizes.makeS();
   const on = new Set(events || []);
   const S = today();
   const placed = Placements.of(S, { events: on.size > 0 }).filter(p => !p.event || on.has(p.event));

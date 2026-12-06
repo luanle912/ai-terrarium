@@ -53,6 +53,16 @@ for (const id of ['plant.fern', 'plant.grass', 'plant.tree', 'bookshelf.one', 'i
   NOT_PLACED_TODAY[id] = 'new in GĐ5 FW5 (R4): the pieces the inventory offers whose art sits on their cells'
 NOT_PLACED_TODAY['event.snowman'] = 'new in GĐ5 R6: the snowman the user places; the default keeps the game\'s own'
 NOT_PLACED_TODAY['event.reindeer'] = 'new (PO 01/12/2026): a reindeer home the user places; the default keeps its own'
+for (const id of ['bed.single', 'bed.bunk', 'wardrobe', 'aircon', 'standing-fan', 'painting',
+  'nightstand', 'rug.small', 'sideboard', 'room-divider', 'wall-shelf', 'ceiling-fan', 'fence', 'bathroom',
+  'meeting-table', 'whiteboard-stand', 'printer', 'server-rack', 'filing-cabinet', 'trash-bin', 'coat-rack',
+  'beanbag', 'reception-desk', 'wall-tv', 'bed.double', 'vanity-table', 'tv-stand', 'washing-machine',
+  'dining-table-home', 'shoe-cabinet', 'clothes-rack', 'fireplace', 'piano', 'aquarium', 'stove',
+  'toaster-kettle', 'pool-table', 'bar-shelf', 'drink-vending', 'sofa-l', 'water-dispenser-home',
+  'speaker-tower', 'plant-monstera', 'plant-cactus', 'plant-bamboo', 'plant-bonsai', 'tree-sakura',
+  'tree-palm', 'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill',
+  'mailbox', 'stone-lantern', 'well', 'bicycle'])
+  NOT_PLACED_TODAY[id] = 'new (PO 06/12/2026): bedroom furniture, appliances and wall paintings'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>
