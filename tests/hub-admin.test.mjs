@@ -391,8 +391,8 @@ test('reporting your own island is 422; a note over 280 characters is 422', asyn
     assert.equal((await report(h, an, other, { reason: 'name' }, { authorization: 'Bearer x' })).status, 401);
     assert.equal(h.hub.db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 0);
     assert.equal((await report(h, an, other, { reason: 'other', note: 'x'.repeat(280) })).status, 204);
-    // a hidden island cannot be reported (it answers as missing)
-    assert.equal((await post(h, boss, `/api/v1/admin/islands/${other}/hide`, { reason: 'x' })).status, 204);
+    // a hidden island cannot be reported (it answers as missing). (Hiding `other` would close its report: QA P-12,
+    // tests/hub-pages-ux4.test.mjs.)
     const third = makeUser(h, 'p@example.com').islandId;
     assert.equal((await post(h, boss, `/api/v1/admin/islands/${third}/hide`, { reason: 'x' })).status, 204);
     assert.equal((await report(h, an, third)).status, 404);

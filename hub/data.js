@@ -68,7 +68,8 @@
 //   reports:  addReport({islandId, reporterId, reason, note, day, now}) -> 'ok' | 'dup' (one per island, reporter and
 //             UTC day), hasReport(islandId, reporterId, day) -> bool, reportsBy(reporterId, day) -> number,
 //             listReports({open, before, limit}) -> [report + island_name] newest first,
-//             resolveReport(id, adminId, now) -> bool (open ones only), purgeReports(now, keepMs) -> number
+//             resolveReport(id, adminId, now) -> bool (open ones only), purgeReports(now, keepMs) -> number,
+//             resolveIslandReports(islandId, adminId, now) -> ids of the island's open reports, now resolved
 //             (resolved reports older than keepMs)
 //   Admin lists (adminIslands, adminUsers, listReports) take at most 200 rows a page (limit clamped to 1..200).
 //   layout:   layoutInfo(islandId) -> {rev, built} (rev 0 / built false when the island has no saved layout)
@@ -803,6 +804,15 @@ function openData(dbPath) {
     resolveReport: (id, adminId, now) =>
       run('UPDATE reports SET resolved_at=?, resolved_by=? WHERE id=? AND resolved_at IS NULL', now, adminId, id)
         .changes > 0,
+    resolveIslandReports(islandId, adminId, now) {
+      const ids = all('SELECT id FROM reports WHERE island_id=? AND resolved_at IS NULL ORDER BY id', islandId)
+        .map((r) => r.id);
+      if (ids.length) {
+        run('UPDATE reports SET resolved_at=?, resolved_by=? WHERE island_id=? AND resolved_at IS NULL', now, adminId,
+          islandId);
+      }
+      return ids;
+    },
     purgeReports: (now, keepMs) =>
       run('DELETE FROM reports WHERE resolved_at IS NOT NULL AND resolved_at < ?', now - keepMs).changes,
 

@@ -495,8 +495,9 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   }), ['person', 'island', 'flags', 'actions']);
   // Recent actions as people read them (QA H-15): who by email (the hub itself for automatic ones), the action in
   // words, the target's name with its id, a rename as "from → to".
-  const detailText = (d) => {
+  const detailText = (d, action) => {
     if (typeof d !== 'string' || !d) return '';
+    if (action === 'report_resolved' && has(`admin.detail.${d}`)) return t(lang, `admin.detail.${d}`);
     try {
       const o = JSON.parse(d);
       if (o && typeof o.from === 'string' && typeof o.to === 'string') return `${o.from} → ${o.to}`;
@@ -507,7 +508,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     `<td>${a.actorEmail ? e(a.actorEmail) : `<span class="muted">${T('admin.system')}</span>`}</td>` +
     `<td>${has(`admin.action.${a.action}`) ? T(`admin.action.${a.action}`) : e(a.action)}</td>` +
     `<td>${a.targetLabel ? `${e(a.targetLabel)}<br><span class="muted small">${e(a.target)}</span>` : e(a.target || '')}` +
-    `</td><td>${e(detailText(a.detail))}</td><td class="muted">${e(a.ip || '')}</td></tr>`),
+    `</td><td>${e(detailText(a.detail, a.action))}</td><td class="muted">${e(a.ip || '')}</td></tr>`),
   ['when', 'who', 'action', 'target', 'detail', 'ip']);
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +

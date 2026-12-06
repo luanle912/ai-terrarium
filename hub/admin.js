@@ -35,6 +35,9 @@
 // Every write audits once with actorId, action, target and ip: island_hidden, island_unhidden, island_renamed,
 // island_removed (members), user_banned (members; plus device_revoked per machine), user_unbanned (members),
 // report_resolved.
+// Hide, delete and ban also resolve the island's open reports (QA P-12): the action on the island answers them, so
+// the queue does not keep asking. One report_resolved line per report, by the same admin, detail by_hide | by_delete |
+// by_ban (the action that closed it). Unhiding later does not reopen them.
 
 const { HttpError, send, sendJson } = require('./http.js');
 const { adminPage, confirmPage, noticePage, PAGE_CSP } = require('./pages.js');
@@ -102,6 +105,14 @@ function routes(ctx) {
   };
 
   // ---- actions (shared by the API and the page's forms); a = {actorId, ip} ----
+  // Inside the action's transaction: its island's open reports are answered by it (QA P-12).
+  function closeReports(a, islandId, by) {
+    const at = deps.now();
+    for (const id of db.resolveIslandReports(islandId, a.actorId, at)) {
+      db.addAudit({ at, actorId: a.actorId, action: 'report_resolved', target: 'report:' + id, ip: a.ip, detail: by });
+    }
+  }
+
   function hide(a, id, reason) {
     const why = cleanReason(reason);
     const island = islandOr404(id);
@@ -112,6 +123,7 @@ function routes(ctx) {
       db.addAudit({ at, actorId: a.actorId, action: 'island_hidden', target: 'island:' + island.id, ip: a.ip,
         detail: why });
       ctx.notify(island.user_id, 'island_hidden', { reason: why });
+      closeReports(a, island.id, 'by_hide');
     });
     live.setHidden(island.id, true);
   }
@@ -154,6 +166,7 @@ function routes(ctx) {
     const island = islandOr404(id);
     notAdmin(db.getUserById(island.user_id));
     db.tx(() => {
+      closeReports(a, island.id, 'by_delete'); // before the island and its reports go
       const opts = { why: 'admin', actorId: a.actorId, ip: a.ip, keepSlotForOwner: true };
       if (!ctx.members.removeIsland(island.id, opts)) {
         throw new AdminError(404, 'not_found', 'no such island');
@@ -166,9 +179,11 @@ function routes(ctx) {
     const why = cleanReason(reason);
     const user = userOr404(id);
     notAdmin(user);
+    const island = db.getIslandByUser(user.id);
     if (!ctx.banUser(user.id, why, { actorId: a.actorId, ip: a.ip })) {
       throw new AdminError(404, 'not_found', 'no such user');
     }
+    if (island) db.tx(() => closeReports(a, island.id, 'by_ban')); // the ban hid it
   }
 
   function unban(a, id) {

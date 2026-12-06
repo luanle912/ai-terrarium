@@ -144,3 +144,54 @@ test('N-07: a blank ban reason keeps the admin on the confirm page, the error by
     assert.equal((await page(h, '/me', [bo.cookie])).status, 200);
   } finally { await h.close(); }
 });
+
+// P-12, the choice: the admin's action on the island IS the answer to its reports, so hiding, deleting or banning
+// closes them (an audit line each, by that admin, saying which action closed it); a report on another island stays.
+test('P-12: hiding, deleting or banning closes the island\'s open reports, each with an audit line', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const [an, bo, cy, di] = await Promise.all(['an', 'bo', 'cy', 'di']
+      .map((n) => devLogin(h.url, `${n}@example.com`, n)));
+    const bossId = userIdOf(h, boss.islandId);
+    for (const [who, target, reason] of [[bo, an, 'name'], [cy, an, 'sign'], [an, cy, 'abuse'], [bo, cy, 'other'],
+      [an, bo, 'other'], [an, di, 'name']]) {
+      assert.equal((await reportIsland(h, who, target.islandId, reason)).status, 204);
+    }
+    const open = () => h.hub.db.listReports({ open: true, limit: 200 });
+    const openOn = (login) => open().filter((r) => r.island_id === login.islandId).length;
+    assert.equal(openOn(an), 2);
+    const resolvedLines = () => h.hub.db.listAudit({ limit: 1000 }).filter((a) => a.action === 'report_resolved');
+
+    // Hide
+    const hide = await form(h, boss, '/admin/act', { do: 'hide', id: an.islandId, reason: 'rude name' });
+    assert.equal(hide.status, 302);
+    assert.equal(openOn(an), 0);
+    let lines = resolvedLines();
+    assert.equal(lines.length, 2);
+    for (const a of lines) {
+      assert.equal(a.actor_id, bossId);
+      assert.equal(a.detail, 'by_hide');
+      assert.match(a.target, /^report:\d+$/);
+    }
+    assert.equal(openOn(cy), 2, 'the reports on other islands stay open');
+
+    // Delete (the island's reports go with it; the audit says they were closed by the delete)
+    const del = await form(h, boss, '/admin/act', { do: 'delete', id: bo.islandId });
+    assert.equal(del.status, 302);
+    assert.equal(openOn(bo), 0);
+    lines = resolvedLines();
+    assert.equal(lines.filter((a) => a.detail === 'by_delete').length, 1);
+
+    // Ban (it hides the owner's island)
+    const ban = await form(h, boss, '/admin/act', { do: 'ban', id: String(userIdOf(h, di.islandId)), reason: 'spam' });
+    assert.equal(ban.status, 302);
+    assert.equal(openOn(di), 0);
+    assert.equal(resolvedLines().filter((a) => a.detail === 'by_ban').length, 1);
+    assert.equal(openOn(cy), 2);
+
+    // The audit says it in words.
+    const body = await (await page(h, '/admin', [boss.cookie], { 'accept-language': 'vi' })).text();
+    for (const k of ['admin.detail.by_hide', 'admin.detail.by_delete', 'admin.detail.by_ban']) assert.ok(has(body, 'vi', k), k);
+  } finally { await h.close(); }
+});
