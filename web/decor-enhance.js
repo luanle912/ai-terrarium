@@ -2,7 +2,7 @@
 // room divider, 2.5D wall shelf with trailing plant, ceiling fan, and outdoor wooden fence.
 import { F, shade } from './decor-kit.js';
 import { outdoorKit } from './decor-garden.js';
-import { turn } from './decor-room.js';
+import { fitTurn, turn } from './decor-room.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
@@ -54,7 +54,7 @@ F.rugSmall = K => {
 
 F.sideboard = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 1.75, 0.52);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 1.75, 0.52, 2, 1, true);
   const w = '#8a5a3a',
     wD = '#5c3a22';
   [

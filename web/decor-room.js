@@ -44,6 +44,23 @@ export function turn(K, dir, W, H, sx = 0) {
   return { d, pt, box, faceL, faceR, poly, flip: d === 'n' || d === 'w' };
 }
 
+export function fitTurn(K, dir, w0, h0, W, H, keepD = false) {
+  const R = turn(K, dir, W, H),
+    mx = 0.05,
+    sx = (W - mx * 2) / w0,
+    sy = keepD ? 1 : (H - mx * 2) / h0,
+    my = keepD ? (H - h0) / 2 : mx;
+  return {
+    d: R.d,
+    flip: R.flip,
+    pt: (x, y, z = 0) => R.pt(mx + x * sx, my + y * sy, z),
+    box: (x, y, w, h, z0, z1, top, l, r) => R.box(mx + x * sx, my + y * sy, w * sx, h * sy, z0, z1, top, l, r),
+    faceL: (x0, x1, y, z0, z1, c) => R.faceL(mx + x0 * sx, mx + x1 * sx, my + y * sy, z0, z1, c),
+    faceR: (x, y0, y1, z0, z1, c) => R.faceR(mx + x * sx, my + y0 * sy, my + y1 * sy, z0, z1, c),
+    poly: (pts, fill, st) => R.poly(pts.map(([x, y, z = 0]) => [mx + x * sx, my + y * sy, z]), fill, st),
+  };
+}
+
 F.bedSingle = (K, t, o) => {
   o = o || {};
   const R = turn(K, o.dir, 1.15, 2.1);
@@ -136,7 +153,7 @@ F.bedBunk = (K, t, o) => {
 
 F.wardrobe = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 1.3, 0.62);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 1.3, 0.62, 2, 1, true);
   const w = '#8a5a3a',
     wL = '#a06b45',
     wD = '#5c3a22';

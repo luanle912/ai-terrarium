@@ -1,7 +1,7 @@
 // Pantry, Cafe & Lounge expansion assets (8): stove, toaster & kettle, pool table, bar shelf,
 // blue drink vending machine, L-shaped sofa, home water dispenser and speaker tower — detailed to match pantry-lounge.
 import { F, shade } from './decor-kit.js';
-import { turn } from './decor-room.js';
+import { fitTurn, turn } from './decor-room.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
@@ -39,7 +39,7 @@ F.toasterKettle = (K, t, o) => {
 
 F.poolTable = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 2.8, 1.72);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 2.8, 1.72, 3, 2, false);
   [
     [0.16, 0.16],
     [2.56, 0.16],
@@ -118,7 +118,7 @@ F.drinkVending = (K, t, o) => {
 
 F.sofaL = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 2.6, 1.7);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 2.6, 1.7, 3, 2, false);
   const f = '#2f8f8a',
     fD = '#24706c',
     fDD = '#1c5956';

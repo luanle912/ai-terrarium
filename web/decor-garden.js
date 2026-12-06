@@ -1,6 +1,6 @@
 // Indoor plants & outdoor garden assets (16) — island-toned lighting, winter snow, and Christmas event variants.
 import { F, mix } from './decor-kit.js';
-import { turn } from './decor-room.js';
+import { fitTurn, turn } from './decor-room.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
 import { Light } from './light.js';
@@ -141,7 +141,7 @@ F.treePalm = (K, t, o) => {
 F.flowerBed = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 1.8, 0.8);
+  const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 1.8, 0.8, 2, 1, false);
   R.box(0.08, 0.08, 1.64, 0.64, 0, 4.5, '#8a5a3a', '#6b4428', '#5c3a22');
   R.box(0.14, 0.14, 1.52, 0.52, 4, 4.6, '#4a3527');
   [
@@ -160,7 +160,7 @@ F.flowerBed = (K, t, o) => {
 F.woodenBridge = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 1.8, 0.92);
+  const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 1.8, 0.92, 2, 1, false);
   for (let i = 0; i < 6; i++) {
     const z = i === 0 || i === 5 ? 1.5 : i === 1 || i === 4 ? 3 : 4;
     R.box(0.1 + i * 0.28, 0.12, 0.24, 0.68, z - 1.5, z, '#9a633f', '#7d4f32', '#613d25');
@@ -219,7 +219,7 @@ F.fountain = (K, t, o) => {
 F.swing = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 1.6, 0.8);
+  const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 1.6, 0.8, 2, 1, false);
   [0.14, 1.38].forEach(x => {
     R.box(x, 0.18, 0.08, 0.44, 0, 2, '#5c3a22');
     R.box(x, 0.34, 0.08, 0.12, 2, 28, '#7a4f2f');
@@ -243,7 +243,7 @@ F.swing = (K, t, o) => {
 F.loungerUmbrella = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 1.6, 0.9);
+  const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 1.6, 0.9, 2, 1, false);
   // Weighted cast-iron umbrella stand beside lounger + pole + side tray
   R.box(1.3, 0.62, 0.24, 0.24, 0, 1.6, '#4c5461', '#3b424d', '#2b313a');
   const [ux, uy] = R.pt(1.42, 0.74, 1.5);
@@ -362,7 +362,7 @@ F.well = (K, t, o) => {
 F.bicycle = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 1.4, 0.5);
+  const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 1.4, 0.5, 2, 1, true);
   const [w1x, w1y] = R.pt(0.3, 0.25, 4);
   const [w2x, w2y] = R.pt(1.1, 0.25, 4);
   OK.ell(w1x, w1y, 5, 5, '#1e293b', 0.1);
