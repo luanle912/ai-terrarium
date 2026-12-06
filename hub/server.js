@@ -34,6 +34,7 @@
 // layoutDeps ({migrate, clean, schema}), layoutCheck (doc -> Promise<Issue[]>).
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { loadConfig } = require('./config.js');
@@ -75,6 +76,9 @@ const SSE_HEADERS = {
   Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
 };
 const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'));
+// The tab icon of every page (QA H-19): the logo, read once. The office pages link none, so browsers ask /favicon.ico.
+let FAVICON = null;
+try { FAVICON = fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')); } catch { /* no logo: 404 */ }
 const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.html'));
 
 // Token buckets (spec C8; rate = tokens a second). Keys are chosen by the route that uses them.
@@ -285,6 +289,15 @@ function viewerRoutes(ctx) {
       if (!a) throw new HttpError(404, 'not found');
       const r = webAssets.respond(a, req.headers);
       send(res, r.status, r.body, { ...r.headers, 'Cache-Control': ASSET_CACHE });
+    },
+  });
+
+  // The logo as the tab icon (QA H-19, P-16): public, unversioned, so cached for a day, not for ever.
+  list.push({
+    method: 'GET', path: '/favicon.ico', ownLimit: true,
+    handler(req, res) {
+      if (!FAVICON) throw new HttpError(404, 'not found');
+      send(res, 200, FAVICON, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
     },
   });
 

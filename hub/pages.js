@@ -13,9 +13,10 @@ const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#
 
 const escapeHtml = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' })[c]);
 
-// Pages carry no script at all. Fonts come from Google Fonts like the world page; the logo is an inline data: image.
+// Pages carry no script at all. Fonts come from Google Fonts like the world page; the logo is an inline data: image,
+// the tab's icon the hub's own /favicon.ico (img-src 'self').
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; " +
-  "img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+  "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 let LOGO = '';
 try { LOGO = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')).toString('base64'); } catch { /* no logo */ }
@@ -100,7 +101,7 @@ function layout(lang, title, body, { wide = false, head = '' } = {}) {
   const brand = `<a class="brand" href="/">${LOGO ? `<img src="${LOGO}" alt="">` : ''}AI Terrarium</a>`;
   return `<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-    `<title>${escapeHtml(title)} · AI Terrarium</title>${head}` +
+    `<title>${escapeHtml(title)} · AI Terrarium</title><link rel="icon" type="image/png" href="/favicon.ico">${head}` +
     `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
     `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}` +
     `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p></main></body></html>`;

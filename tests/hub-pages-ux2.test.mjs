@@ -35,3 +35,32 @@ test('H-08: a name that mixes alphabets says so, in every language, not "not all
     assert.ok(!has(body, 'vi', 'me.error.name.banned_word'));
   } finally { await h.close(); }
 });
+
+// The server pages a signed-out and a signed-in browser can land on, as [path, cookie?] per page.
+async function serverPages(h) {
+  const an = await devLogin(h.url, 'an@example.com', 'An');
+  const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+  return [['/', null], ['/me', an], ['/me/delete', an], ['/device', an], ['/admin', boss],
+    ['/no-such-page', null]];
+}
+
+test('H-19 / P-16: the hub serves its logo as /favicon.ico and every server page links it', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const logo = fs.readFileSync(path.join(import.meta.dirname, '..', 'assets', 'logo.png'));
+  const h = await startDevHub();
+  try {
+    const r = await fetch(h.url + '/favicon.ico');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(logo));
+    assert.match(r.headers.get('cache-control'), /max-age=\d+/);
+    assert.equal((await fetch(h.url + '/favicon.ico', { method: 'HEAD' })).status, 200);
+    for (const [p, login] of await serverPages(h)) {
+      const res = await page(h, p, login ? [login.cookie] : [], { accept: 'text/html' });
+      const body = await res.text();
+      assert.ok(body.includes('<link rel="icon" type="image/png" href="/favicon.ico">'), p);
+      assert.match(res.headers.get('content-security-policy'), /img-src 'self' data:/, p);
+    }
+  } finally { await h.close(); }
+});
