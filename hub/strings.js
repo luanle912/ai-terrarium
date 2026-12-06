@@ -286,7 +286,7 @@ const en = {
     '- A random secret of your account, encrypted, used to make project aliases (section 4).\n' +
     '- Your island: its name, colour, the layout you built (with the previous version and the draft you are editing), whether it is private, and how many times you renamed it today.\n' +
     '- Your paired machines: each one\'s name (set by the hub, which you can change), its operating system, the connector version, the agent vendors it has seen (for example claude, codex), when it was paired and when it last sent. Machine tokens are stored only as hashes.\n' +
-    '- For the 10 minutes a pairing code lives: the name, operating system and IP address of the machine asking to pair, so the approval page can show them to you.\n' +
+    '- For the 10 minutes a pairing code lives: the operating system, connector version and IP address of the machine asking to pair, so the approval page can show them to you (the connector sends no machine name).\n' +
     '- Your sign-in sessions: only a hash of the cookie, with when it was made and last used.\n' +
     '- The IP address your account was created from (for IPv6, its whole /64 block), to limit new accounts per place per day.\n' +
     '- Reports you send about an island (reason and note), notices for you, and your place on the waitlist if the hub is full.\n' +
@@ -638,7 +638,7 @@ const vi = {
     '- Một bí mật ngẫu nhiên của tài khoản, đã mã hoá, dùng để tạo mật danh project (mục 4).\n' +
     '- Đảo của bạn: tên, màu, layout bạn đã xây (kèm bản trước đó và bản nháp đang sửa), đảo có đang riêng tư không, và số lần đổi tên trong ngày.\n' +
     '- Các máy đã ghép: tên của từng máy (hub đặt sẵn, bạn đổi được), hệ điều hành, phiên bản connector, các hãng agent máy đã gặp (ví dụ claude, codex), lúc ghép và lúc gửi gần nhất. Token của máy chỉ được lưu dưới dạng băm.\n' +
-    '- Trong 10 phút một mã ghép còn hiệu lực: tên, hệ điều hành và địa chỉ IP của máy đang xin ghép, để trang duyệt cho bạn xem.\n' +
+    '- Trong 10 phút một mã ghép còn hiệu lực: hệ điều hành, phiên bản bộ kết nối và địa chỉ IP của máy đang xin ghép, để trang duyệt cho bạn xem (bộ kết nối không gửi tên máy).\n' +
     '- Phiên đăng nhập: chỉ lưu bản băm của cookie, cùng lúc tạo và lúc dùng gần nhất.\n' +
     '- Địa chỉ IP lúc tạo tài khoản (với IPv6 là cả khối /64), để giới hạn số tài khoản mới mỗi ngày từ một nơi.\n' +
     '- Báo cáo bạn gửi về một đảo (lý do và ghi chú), các thông báo gửi cho bạn, và chỗ của bạn trong danh sách chờ nếu hub đã đầy.\n' +
@@ -991,7 +991,7 @@ const ja = {
     '- アカウントごとのランダムな秘密の値（暗号化済み）。プロジェクトの別名を作るのに使います（第 4 項）。\n' +
     '- あなたの島: 名前、色、作ったレイアウト（ひとつ前の版と編集中の下書きを含む）、非公開かどうか、今日の名前変更の回数。\n' +
     '- ペアリングしたマシン: それぞれの名前（ハブが付け、変更できます）、OS、コネクターのバージョン、見かけたエージェントの種類（例: claude、codex）、ペアリングした日時と最後に送信した日時。マシンのトークンはハッシュとしてのみ保存します。\n' +
-    '- ペアリングコードが有効な 10 分間: ペアリングを求めているマシンの名前、OS、IP アドレス。承認ページに表示するためです。\n' +
+    '- ペアリングコードが有効な 10 分間: ペアリングを求めているマシンの OS、コネクターのバージョン、IP アドレス。承認ページに表示するためです（コネクターはマシン名を送りません）。\n' +
     '- サインインのセッション: Cookie のハッシュと、作成日時・最終利用日時だけ。\n' +
     '- アカウントを作成したときの IP アドレス（IPv6 では /64 のブロック全体）。同じ場所から 1 日に作れる新規アカウントの数を制限するためです。\n' +
     '- あなたが島について送った報告（理由とメモ）、あなたへのお知らせ、ハブが満員のときの待機リストの順番。\n' +
@@ -1343,7 +1343,7 @@ const ko = {
     '- 계정마다 무작위로 만든 비밀 값(암호화됨). 프로젝트 별칭을 만드는 데 씁니다(4항).\n' +
     '- 내 섬: 이름, 색, 직접 만든 레이아웃(이전 버전과 편집 중인 초안 포함), 비공개 여부, 오늘 이름을 바꾼 횟수.\n' +
     '- 연결한 컴퓨터: 각각의 이름(허브가 붙이며 바꿀 수 있음), 운영체제, 커넥터 버전, 본 적 있는 에이전트 종류(예: claude, codex), 연결한 시각과 마지막으로 보낸 시각. 컴퓨터의 토큰은 해시로만 보관합니다.\n' +
-    '- 연결 코드가 유효한 10분 동안: 연결을 요청한 컴퓨터의 이름, 운영체제, IP 주소. 승인 페이지에 보여 주기 위해서입니다.\n' +
+    '- 연결 코드가 유효한 10분 동안: 연결을 요청한 컴퓨터의 운영체제, 커넥터 버전, IP 주소. 승인 페이지에 보여 주기 위해서입니다(커넥터는 컴퓨터 이름을 보내지 않습니다).\n' +
     '- 로그인 세션: 쿠키의 해시와 만든 시각, 마지막으로 쓴 시각만.\n' +
     '- 계정을 만들 때의 IP 주소(IPv6는 /64 블록 전체). 한 곳에서 하루에 만들 수 있는 새 계정 수를 제한하기 위해서입니다.\n' +
     '- 내가 섬에 대해 보낸 신고(이유와 메모), 나에게 온 알림, 허브가 가득 찼을 때의 대기 순번.\n' +
@@ -1695,7 +1695,7 @@ const zh = {
     '- 一个为你的账户随机生成的密钥（已加密），用于生成项目别名（第 4 节）。\n' +
     '- 你的岛：名称、颜色、你搭建的布局（包括上一个版本和正在编辑的草稿）、是否设为私密，以及今天改名的次数。\n' +
     '- 已配对的电脑：每台电脑的名称（由 Hub 起，你可以修改）、操作系统、连接器版本、它见过的智能体类型（例如 claude、codex）、配对时间和最后一次发送的时间。电脑的令牌只以哈希形式保存。\n' +
-    '- 配对码有效的 10 分钟内：请求配对的电脑的名字、操作系统和 IP 地址，用于在确认页面上给你看。\n' +
+    '- 配对码有效的 10 分钟内：请求配对的电脑的操作系统、连接器版本和 IP 地址，用于在确认页面上给你看（连接器不会发送电脑名字）。\n' +
     '- 登录会话：只保存 Cookie 的哈希，以及创建时间和最后使用时间。\n' +
     '- 创建账户时的 IP 地址（IPv6 则为整个 /64 地址段），用于限制同一地点每天能创建的新账户数量。\n' +
     '- 你对某座岛提交的举报（原因和备注）、发给你的通知，以及 Hub 已满时你在等候名单中的位置。\n' +
@@ -2049,7 +2049,7 @@ const es = {
     '- Un secreto aleatorio de tu cuenta, cifrado, que sirve para crear los alias de proyecto (sección 4).\n' +
     '- Tu isla: su nombre, su color, el diseño que construiste (con la versión anterior y el borrador que estás editando), si es privada y cuántas veces la renombraste hoy.\n' +
     '- Tus equipos vinculados: el nombre de cada uno (lo pone el hub y puedes cambiarlo), su sistema operativo, la versión del conector, los proveedores de agentes que ha visto (por ejemplo claude, codex), cuándo se vinculó y cuándo envió por última vez. Los tokens de los equipos se guardan solo como hashes.\n' +
-    '- Durante los 10 minutos que vive un código de vinculación: el nombre, el sistema operativo y la dirección IP del equipo que pide vincularse, para que la página de aprobación te los muestre.\n' +
+    '- Durante los 10 minutos que vive un código de vinculación: el sistema operativo, la versión del conector y la dirección IP del equipo que pide vincularse, para que la página de aprobación te los muestre (el conector no envía el nombre del equipo).\n' +
     '- Tus sesiones: solo un hash de la cookie, con cuándo se creó y cuándo se usó por última vez.\n' +
     '- La dirección IP desde la que se creó tu cuenta (en IPv6, todo su bloque /64), para limitar las cuentas nuevas por lugar y día.\n' +
     '- Los reportes que envías sobre una isla (motivo y nota), los avisos para ti y tu puesto en la lista de espera si el hub está lleno.\n' +
@@ -2401,7 +2401,7 @@ const th = {
     '- ค่าลับแบบสุ่มของบัญชีคุณ (เข้ารหัสแล้ว) ใช้สร้างชื่อแฝงของโปรเจกต์ (ข้อ 4)\n' +
     '- เกาะของคุณ: ชื่อ สี เลย์เอาต์ที่คุณสร้าง (รวมฉบับก่อนหน้าและฉบับร่างที่กำลังแก้) สถานะส่วนตัว และจำนวนครั้งที่เปลี่ยนชื่อในวันนี้\n' +
     '- เครื่องที่จับคู่ไว้: ชื่อของแต่ละเครื่อง (ฮับตั้งให้ และคุณเปลี่ยนได้) ระบบปฏิบัติการ เวอร์ชันของคอนเน็กเตอร์ ชนิดเอเจนต์ที่เครื่องเคยเห็น (เช่น claude, codex) เวลาที่จับคู่และเวลาที่ส่งล่าสุด โทเค็นของเครื่องเก็บเป็นค่าแฮชเท่านั้น\n' +
-    '- ระหว่าง 10 นาทีที่รหัสจับคู่ยังใช้ได้: ชื่อ ระบบปฏิบัติการ และที่อยู่ IP ของเครื่องที่ขอจับคู่ เพื่อแสดงให้คุณดูในหน้าอนุมัติ\n' +
+    '- ระหว่าง 10 นาทีที่รหัสจับคู่ยังใช้ได้: ระบบปฏิบัติการ เวอร์ชันของตัวเชื่อมต่อ และที่อยู่ IP ของเครื่องที่ขอจับคู่ เพื่อแสดงให้คุณดูในหน้าอนุมัติ (ตัวเชื่อมต่อไม่ส่งชื่อเครื่อง)\n' +
     '- เซสชันการเข้าสู่ระบบ: เก็บเฉพาะค่าแฮชของคุกกี้ พร้อมเวลาที่สร้างและเวลาที่ใช้ล่าสุด\n' +
     '- ที่อยู่ IP ตอนสร้างบัญชี (สำหรับ IPv6 คือทั้งบล็อก /64) เพื่อจำกัดจำนวนบัญชีใหม่ต่อวันจากที่เดียวกัน\n' +
     '- รายงานที่คุณส่งเกี่ยวกับเกาะ (เหตุผลและหมายเหตุ) การแจ้งเตือนถึงคุณ และลำดับของคุณในรายชื่อรอเมื่อฮับเต็ม\n' +

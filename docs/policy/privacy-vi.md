@@ -17,7 +17,7 @@ Trong database, với mỗi tài khoản, hub giữ:
 - Một bí mật ngẫu nhiên của tài khoản, đã mã hoá, dùng để tạo mật danh project (mục 4).
 - Đảo của bạn: tên, màu, layout bạn đã xây (kèm bản trước đó và bản nháp đang sửa), đảo có đang riêng tư không, và số lần đổi tên trong ngày.
 - Các máy đã ghép: tên của từng máy (hub đặt sẵn, bạn đổi được), hệ điều hành, phiên bản connector, các hãng agent máy đã gặp (ví dụ claude, codex), lúc ghép và lúc gửi gần nhất. Token của máy chỉ được lưu dưới dạng băm.
-- Trong 10 phút một mã ghép còn hiệu lực: tên, hệ điều hành và địa chỉ IP của máy đang xin ghép, để trang duyệt cho bạn xem.
+- Trong 10 phút một mã ghép còn hiệu lực: hệ điều hành, phiên bản bộ kết nối và địa chỉ IP của máy đang xin ghép, để trang duyệt cho bạn xem (bộ kết nối không gửi tên máy).
 - Phiên đăng nhập: chỉ lưu bản băm của cookie, cùng lúc tạo và lúc dùng gần nhất.
 - Địa chỉ IP lúc tạo tài khoản (với IPv6 là cả khối /64), để giới hạn số tài khoản mới mỗi ngày từ một nơi.
 - Báo cáo bạn gửi về một đảo (lý do và ghi chú), các thông báo gửi cho bạn, và chỗ của bạn trong danh sách chờ nếu hub đã đầy.

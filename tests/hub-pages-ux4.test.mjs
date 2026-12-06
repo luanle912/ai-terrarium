@@ -286,3 +286,27 @@ test('Q-11: "Matsushita" (a common Japanese surname) is a name, while "shit" sta
   for (const good of ['Matsushita', 'Matsushita Bay', 'MatsushitaIsle']) assert.equal(checkName(good, { banned }).ok, true, good);
   for (const bad of ['Shit Bay', 'Shitty Isle', 'Matsushit']) assert.equal(checkName(bad, { banned }).ok, false, bad);
 });
+
+test('Q-12: privacy s1 no longer says the hub keeps a pairing machine\'s name (it takes none since M-8)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { TABLES } = require('../hub/strings.js');
+  const said = {
+    en: 'the operating system, connector version and IP address of the machine asking to pair',
+    vi: 'hệ điều hành, phiên bản bộ kết nối và địa chỉ IP của máy đang xin ghép',
+    ja: 'ペアリングを求めているマシンの OS、コネクターのバージョン、IP アドレス',
+    ko: '연결을 요청한 컴퓨터의 운영체제, 커넥터 버전, IP 주소',
+    zh: '请求配对的电脑的操作系统、连接器版本和 IP 地址',
+    es: 'el sistema operativo, la versión del conector y la dirección IP del equipo que pide vincularse',
+    th: 'ระบบปฏิบัติการ เวอร์ชันของตัวเชื่อมต่อ และที่อยู่ IP ของเครื่องที่ขอจับคู่',
+  };
+  const old = { en: 'the name, operating system', vi: 'tên, hệ điều hành', ja: 'マシンの名前、OS', ko: '컴퓨터의 이름,',
+    zh: '电脑的名字、', es: 'el nombre, el sistema', th: 'ชื่อ ระบบปฏิบัติการ' };
+  for (const lang of LANGS) {
+    const body = TABLES[lang]['privacy.s1.body'];
+    assert.ok(body.includes(said[lang]), lang);
+    assert.ok(!body.includes(old[lang]), lang);
+  }
+  const md = fs.readFileSync(path.join(import.meta.dirname, '..', 'docs', 'policy', 'privacy-vi.md'), 'utf8');
+  assert.ok(md.includes(said.vi) && !md.includes(old.vi), 'the Vietnamese source says the same');
+});
