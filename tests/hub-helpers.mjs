@@ -8,6 +8,7 @@
 //   postDeviceForm(url, login, {action, ...fields}, headers?) -> Response   POST /device/<action> (form + CSRF)
 //   flashOf(response)            -> the one-shot page notice {k, ...} a form's redirect set (hub/flash.js), or null
 //   pairDevice(url, login, name?) -> {token, viewToken, deviceId, islandId, islandName, accountSecret, userCode}
+//                                   (named by a rename after pairing: the hub ignores a name sent at pairing)
 //   pairDeviceNamed(h, login, name) -> as pairDevice, any name (written into the pending code's row)
 //   sendAgents(url, token, packet, headers?) -> {status, headers, body}   POST /api/v1/agents
 //   openStream(url, cookie, {watch?, headers?}) -> {status, events, until(pred, ms?), text(), done, close()}
@@ -95,13 +96,24 @@ export const postDeviceForm = (url, login, { action, ...fields }, headers = {}) 
     body: new URLSearchParams({ csrf: login.csrf, ...fields }),
   });
 
+// The hub ignores a name sent at pairing (review M-8), so the name is set the way its owner would: a rename on /me
+// (PATCH /api/v1/me/devices/:id) once the device exists.
 export async function pairDevice(url, login, name = 'Laptop') {
-  const start = await (await postJson(url, '/api/v1/device/start', { name, os: 'macos', connector: '1.0.0' })).json();
+  const start = await (await postJson(url, '/api/v1/device/start', { os: 'macos', connector: '1.0.0' })).json();
   const ap = await postDeviceForm(url, login, { user_code: start.user_code, action: 'approve' });
   if (ap.status !== 200) throw new Error('approve failed: ' + ap.status);
   const t = await postJson(url, '/api/v1/device/token', { device_code: start.device_code });
   if (t.status !== 200) throw new Error('token failed: ' + t.status);
-  return { ...(await t.json()), userCode: start.user_code };
+  const out = { ...(await t.json()), userCode: start.user_code };
+  if (name) {
+    const r = await fetch(url + '/api/v1/me/devices/' + out.deviceId, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', cookie: login.cookie, 'x-csrf-token': login.csrf, origin: url },
+      body: JSON.stringify({ name }),
+    });
+    if (r.status !== 204) throw new Error('rename failed: ' + r.status);
+  }
+  return out;
 }
 
 // pairDevice, but the pending code's name is written straight into the database first: a name pairing itself would

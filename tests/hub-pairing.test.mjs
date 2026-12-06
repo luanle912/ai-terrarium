@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import {
   startDevHub, devLogin, pairDevice, postJson, postDeviceForm, sendAgents, openStream, flashOf,
@@ -398,35 +399,36 @@ test('the default device name comes from the OS, never from the name sent when i
     assert.equal(o.name, 'Other 4');
     assert.equal(o.os, 'other');
     assert.equal(o.connector_ver, '');
-    assert.equal((await pair({ name: 'Studio', os: 'macos', connector: '1.0.0' })).name, 'Studio', 'a real name is kept');
+    // review M-8: the connector sends no name (lib/publisher.js); one a client sends anyway is not kept
+    assert.equal((await pair({ name: 'Studio', os: 'macos', connector: '1.0.0' })).name, 'Mac 5', 'a sent name is ignored');
   } finally { await h.close(); }
 });
 
-test('L1: a name sent at pairing keeps the rename rules: no bidi or zero-width characters, else the default', async () => {
+// Review M-8: the privacy text says the connector sends no machine name, and it sends only {os, connector}
+// (lib/publisher.js). A name a client sends anyway (a hostname, a lure, bidi tricks) is never stored, never shown on
+// the approval page and never becomes the device's name: the hub names it by its OS; the owner renames it on /me.
+test('M-8: a name sent at pairing is ignored: never stored, never shown, the OS default instead', async () => {
   const h = await startDevHub();
   try {
     const login = await devLogin(h.url, 'ann@example.com', 'Ann');
-    const names = [];
     const pair = async (body) => {
       const s = await start(h, { os: 'macos', connector: '1.0.0', ...body });
+      const row = h.hub.db.raw.prepare('SELECT name FROM device_codes WHERE user_code=?').get(s.user_code);
+      assert.equal(row.name, '', 'not stored with the pending code');
       const page = await (await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'lookup' })).text();
-      assert.ok(!/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]/.test(page), 'the confirmation page shows none');
+      assert.ok(!page.includes(String(body.name)), 'not shown on the approval page');
       assert.equal((await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'approve' })).status, 200);
       const t = await (await poll(h, s.device_code)).json();
-      const row = h.hub.db.getDeviceByTokenHash(sha256hex(t.token));
-      names.push(row.name);
+      const dev = h.hub.db.getDeviceByTokenHash(sha256hex(t.token));
       await fetch(h.url + '/api/v1/device/revoke', { method: 'POST', headers: { authorization: 'Bearer ' + t.token } });
-      return row.name;
+      return dev.name;
     };
-    // a right-to-left override that would show 'MacBook Pro của Kiệt' backwards around a lure, zero-width spaces
-    assert.equal(await pair({ name: 'MacBook\u202e oc\u202c Pro' }), 'MacBook oc Pro');
-    assert.equal(await pair({ name: 'Mac\u200bBook\u2066 Pro\u2069\ufeff' }), 'MacBook Pro');
-    assert.equal(await pair({ name: 'MacBook Pro của Kiệt' }), 'MacBook Pro của Kiệt', 'Vietnamese is kept');
-    // what checkDeviceName (the rename on /me) refuses is not taken at pairing either: the default name instead
-    assert.match(await pair({ name: '<b>Bank</b> security check' }), /^Mac \d$/);
-    assert.match(await pair({ name: 'a\u0301\u0301\u0301\u0301' }), /^Mac \d$/, 'a zalgo stack');
-    // over 32 code points: cut to 32, as the rename's limit
-    assert.equal(await pair({ name: 'x'.repeat(40) }), 'x'.repeat(32));
+    for (const name of ['kiets-macbook-pro.local', 'MacBook\u202e oc\u202c Pro', 'MacBook Pro của Kiệt', 'x'.repeat(40)]) {
+      assert.match(await pair({ name }), /^Mac \d$/, name);
+    }
+    // the connector's own request carries no name at all
+    const src = fs.readFileSync(new URL('../lib/publisher.js', import.meta.url), 'utf8');
+    assert.match(src, /post\('\/api\/v1\/device\/start', \{ os: osName\(platform\), connector \}\)/);
   } finally { await h.close(); }
 });
 
