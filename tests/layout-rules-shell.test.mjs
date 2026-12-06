@@ -12,6 +12,7 @@ import { oldBlank } from './gd4a-docs.mjs';
 import { heavy } from '../tools/fixtures/heavy-layout.js';
 import { town } from '../tools/fixtures/town-layout.js';
 import { SHAPES, doc as shape } from './fixtures/shell-shapes.mjs';
+import { steady, timed } from './timing.mjs';
 
 const { LayoutRules } = loadWeb('layout-rules');
 const { LayoutReach } = loadWeb('layout-reach');
@@ -39,16 +40,6 @@ const door = (doc, at, d = 'door.plain') => LayoutOps.addDoor(doc, { d, at }).do
 const put = (doc, it) => ({ ...doc, items: [...doc.items, it] });
 // the shell's own codes (a shape on the blank island lacks the land's pieces: build.failed, pending, not looked at)
 const shellCodes = list => codes(list).filter(c => c in SHELL_CODES);
-const median = f => {
-  for (let i = 0; i < 5; i++) f();
-  const ts = [];
-  for (let i = 0; i < 20; i++) {
-    const t = performance.now();
-    f();
-    ts.push(performance.now() - t);
-  }
-  return ts.sort((a, b) => a - b)[10];
-};
 
 test('every shell code has its class', () => {
   const want = {
@@ -430,12 +421,15 @@ test('the reach flood starts at the landing, the doors and the stairs; a door of
   assert.deepEqual(r.targets.filter(t => t.kind === 'door'), []);
 });
 
-test('fast on town(): check within 2 ms, fits and fitsShell within 0.2 ms (median of 20)', () => {
+// (tests/timing.mjs steady: the median of nine after warm-ups, a batch over the limit measured again, up to three; the
+// limits are as they were. Alone check() takes about 0.7 ms on town(), at 96c4d1d as before the 4-direction rotation
+// work, a000d7d; a single median of 20 read 2.6 ms in full-suite runs at concurrency 3: the machine's load, ux4)
+test('fast on town(): check within 2 ms, fits and fitsShell within 0.2 ms (steady medians)', () => {
   const T = town(),
     TB = build(T),
     before = LayoutReach.of(TB);
-  const c = median(() => LayoutRules.check(T, { ...TB }, { before }));
-  const f = median(() => LayoutRules.fits(TB, { d: 'desk', x: 30, y: 10 }));
+  const c = steady(timed(() => LayoutRules.check(T, { ...TB }, { before })), 2);
+  const f = steady(timed(() => LayoutRules.fits(TB, { d: 'desk', x: 30, y: 10 })), 0.2);
   const cands = [
     { kind: 'floor', rect: [24, 4, 34, 14] },
     { kind: 'wall', e: '24,4,n', n: 10 },
@@ -443,10 +437,10 @@ test('fast on town(): check within 2 ms, fits and fitsShell within 0.2 ms (media
     { kind: 'mount', d: 'door.plain', at: '26,-1,n' },
     { kind: 'mount', d: 'stairs', id: 'stairs.A', x: 19, y: -1, f: 1 },
   ];
-  const s = Math.max(...cands.map(cand => median(() => LayoutRules.fitsShell(TB, cand))));
-  assert.ok(c <= 2, `check ${c} ms`);
-  assert.ok(f <= 0.2, `fits ${f} ms`);
-  assert.ok(s <= 0.2, `fitsShell ${s} ms`);
+  const s = cands.map(cand => steady(timed(() => LayoutRules.fitsShell(TB, cand)), 0.2));
+  assert.ok(c.ok, `check: ${c.said}`);
+  assert.ok(f.ok, `fits: ${f.said}`);
+  for (const [i, r] of s.entries()) assert.ok(r.ok, `fitsShell ${cands[i].kind}: ${r.said}`);
 });
 
 // GĐ4a Task 10: fits runs on every mouse move; the default's overlapping pairs it asks pairOk about allocate nothing.
