@@ -130,7 +130,7 @@ function routes(ctx) {
     method: 'POST', path: '/api/v1/device/start', ownLimit: true,
     async handler(req, res) {
       const now = deps.now();
-      if (!limiters.deviceStart.take(helpers.clientIp(req), now)) throw new HttpError(429, 'too many requests');
+      if (!limiters.deviceStart.take(helpers.ipKey(req), now)) throw new HttpError(429, 'too many requests');
       const body = await jsonBody(req);
       const name = cleanName(body.name);
       const os = Object.hasOwn(OS_LABEL, body.os) ? body.os : 'other';

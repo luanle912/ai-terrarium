@@ -36,7 +36,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { loadConfig } = require('./config.js');
 const { openData } = require('./data.js');
-const { createRouter, clientIp, readBody, send, sendJson, sendApiError, parseCookies, HttpError, SECURITY_HEADERS } =
+const { createRouter, clientIp, limitKey, readBody, send, sendJson, sendApiError, parseCookies, HttpError, SECURITY_HEADERS } =
   require('./http.js');
 const { createLimiter } = require('./limits.js');
 const { createLive } = require('./live.js');
@@ -75,6 +75,7 @@ const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.ht
 
 // Token buckets (spec C8; rate = tokens a second). Keys are chosen by the route that uses them.
 const LIMITS = {
+  // "key: IP" below is helpers.ipKey: the IPv4 address, or an IPv6 address's /64 (http.js limitKey).
   deviceStart: { rate: 30 / 3600, burst: 30 }, // key: IP
   deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
   ingestIp: { rate: 50, burst: 100 }, // key: IP, taken before the token lookup (many machines share a NAT)
@@ -293,7 +294,9 @@ function createHub(config, deps = {}) {
   ctx.limiters = limiters;
   ctx.ingestHubMax = deps.ingestHubMax;
   ctx.jwks = createJwks({ fetch: d.fetch, now: d.now });
-  ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy), HttpError };
+  // clientIp: the full address (audit, the device confirmation page); ipKey: the per-IP limit key (an IPv6 /64).
+  ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy),
+    ipKey: (req) => limitKey(clientIp(req, config.trustProxy)), HttpError };
 
   const live = createLive({ now: d.now, onChange: (e) => { if (ctx.streams) ctx.streams.onLive(e); } });
   live.load(db.listIslands().map((i) => ({
@@ -413,7 +416,7 @@ function createHub(config, deps = {}) {
 
   // Routes with their own limiter (ownLimit) are exempt; every other route shares the general bucket, keyed by
   // the signed-in user (`u:<id>`, from a valid session cookie), the island of a Bearer trd_ device token, or else by
-  // IP. Any other bearer goes by IP without a lookup.
+  // IP (its limit key: an IPv6 client by its /64). Any other bearer goes by IP without a lookup.
   function generalKey(req) {
     const m = /^Bearer (trd_\S{1,196})$/.exec(String(req.headers.authorization || ''));
     if (m) {
@@ -423,7 +426,7 @@ function createHub(config, deps = {}) {
       const s = ctx.helpers.requireSession(req);
       if (s) return 'u:' + s.user.id;
     }
-    return ctx.helpers.clientIp(req);
+    return ctx.helpers.ipKey(req);
   }
   const limitGeneral = (r) => (r.ownLimit ? r : {
     ...r,

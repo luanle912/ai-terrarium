@@ -111,7 +111,7 @@ function routes(ctx) {
 
   async function agents(req, res) {
     // Spec C8: the IP key comes first, so a flood of made-up tokens is cut off before any token lookup.
-    if (!limiters.ingestIp.take(helpers.clientIp(req), deps.now())) return limited(res, 1);
+    if (!limiters.ingestIp.take(helpers.ipKey(req), deps.now())) return limited(res, 1);
     const m = BEARER_RE.exec(String(req.headers.authorization || ''));
     const hash = m ? sha256hex(m[1]) : null;
     const entry = hash ? ctx.tokens.device(hash) : null;

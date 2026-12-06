@@ -20,7 +20,7 @@
 // seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
 // the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML page (403). A new account
 // is refused (429 page) once its IP made SIGNUPS_PER_DAY accounts in the last 24 h, counted in the database
-// (users.signup_ip, created_at), so neither time nor a restart refills it. Every sign-in and GET /api/config run
+// (users.signup_ip = helpers.ipKey: an IPv6 client's /64; created_at), so neither time nor a restart refills it. Every sign-in and GET /api/config run
 // ctx.ensure.
 // Open hub (!config.workspaceCheck): no access_type / prompt at Google, no consent retry, no Google token kept;
 // sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
@@ -239,15 +239,16 @@ function routes(ctx) {
     }
     let user = db.getUserBySub(who.sub);
     if (!user) {
-      // FR-A11: at most 5 new accounts per IP in any 24 h. Signing in to an existing account never counts.
-      if (db.signupsFromIp(ip, now - DAY_MS + 1) >= SIGNUPS_PER_DAY) {
+      // FR-A11: at most 5 new accounts per IP in any 24 h. Signing in to an existing account never counts. The IP is
+      // its limit key (an IPv6 client's /64), both stored in signup_ip and counted against it.
+      if (db.signupsFromIp(ctx.helpers.ipKey(req), now - DAY_MS + 1) >= SIGNUPS_PER_DAY) {
         if (who.refreshToken) void revokeToken(who.refreshToken);
         const lang = langOf(req);
         return pageReply(req, res, 429, t(lang, 'auth.signupTitle'), t(lang, 'auth.signup'));
       }
       const secretHex = crypto.randomBytes(32).toString('hex');
       const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
-      user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip, now });
+      user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip: ctx.helpers.ipKey(req), now });
     } else if (user.email !== who.email) {
       db.setEmail(user.id, who.email); // isOwner reads the stored email
       user = db.getUserById(user.id);
@@ -291,7 +292,7 @@ function routes(ctx) {
     handler(req, res, rc) {
       const consent = rc.query.get('consent') === '1';
       const free = consent && spendConsentTicket(req, deps.now()); // the callback's own redirect, not a new attempt
-      if (!free && !limiters.login.take(ctx.helpers.clientIp(req), deps.now())) throw new HttpError(429, 'too many requests');
+      if (!free && !limiters.login.take(ctx.helpers.ipKey(req), deps.now())) throw new HttpError(429, 'too many requests');
       const state = rand(), nonce = rand(), verifier = rand();
       db.createLoginState({ state, nonce, verifier, consent: consent ? 1 : 0, now: deps.now() });
       const q = new URLSearchParams({

@@ -84,6 +84,45 @@ function clientIp(req, mode) {
   return (req.socket && req.socket.remoteAddress) || 'unknown';
 }
 
+// The key of every per-IP limit and cap (SEC-16, review H1). An IPv6 client counts as its /64 in canonical form
+// ('2001:db8:1:2::/64'): one subscriber usually holds a whole /64, so a per-address key would give it 2^64 buckets.
+// An IPv4-mapped IPv6 address ('::ffff:1.2.3.4') counts as its IPv4; an IPv4 address (or anything that is not an IP)
+// is its own key. Logs and the audit table keep the full address from clientIp.
+function limitKey(ip) {
+  const s = String(ip ?? '').split('%')[0]; // drop an IPv6 zone id
+  if (!net.isIPv6(s)) return String(ip ?? '');
+  const h = hextets(s);
+  if (h.slice(0, 5).every((x) => x === 0) && h[5] === 0xffff) {
+    return [h[6] >> 8, h[6] & 255, h[7] >> 8, h[7] & 255].join('.');
+  }
+  return compressV6([...h.slice(0, 4), 0, 0, 0, 0]) + '/64';
+}
+// A valid IPv6 address as its 8 hextets (numbers); a trailing dotted IPv4 counts as the last two.
+function hextets(s) {
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+  if (v4) {
+    const b = v4.slice(1).map(Number);
+    s = s.slice(0, v4.index) + ((b[0] << 8) | b[1]).toString(16) + ':' + ((b[2] << 8) | b[3]).toString(16);
+  }
+  const part = (x) => (x ? x.split(':').map((g) => parseInt(g, 16)) : []);
+  const [a, b] = s.split('::');
+  if (b === undefined) return part(a);
+  const head = part(a), tail = part(b);
+  return [...head, ...new Array(8 - head.length - tail.length).fill(0), ...tail];
+}
+// RFC 5952: lowercase, no leading zeros, the longest run (first on a tie) of two or more zero groups as '::'.
+function compressV6(h) {
+  let at = -1, len = 0;
+  for (let i = 0; i < 8;) {
+    let j = i;
+    while (j < 8 && h[j] === 0) j++;
+    if (j - i >= 2 && j - i > len) { at = i; len = j - i; }
+    i = j > i ? j : i + 1;
+  }
+  const hex = h.map((x) => x.toString(16));
+  return at < 0 ? hex.join(':') : hex.slice(0, at).join(':') + '::' + hex.slice(at + len).join(':');
+}
+
 const CODES = { 400: 'invalid', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 405: 'method_not_allowed',
   409: 'conflict', 413: 'too_large', 422: 'invalid', 429: 'rate_limited', 503: 'overloaded' };
 const errorCode = (status) => CODES[status] || (status >= 500 ? 'internal' : 'invalid');
@@ -158,4 +197,5 @@ function createRouter(routes, { log = () => {}, now = Date.now, hsts = false, ht
   };
 }
 
-module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, createRouter, HttpError, SECURITY_HEADERS };
+module.exports = { readBody, parseCookies, send, sendJson, sendApiError, clientIp, limitKey, createRouter, HttpError,
+  SECURITY_HEADERS };

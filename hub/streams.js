@@ -6,6 +6,7 @@
 //     'closed': res was already destroyed/ended or a first write failed; the stream is in no set and holds no slot.
 //     who = {userId, tokenHash, ip, islandId, role, waitlist, deviceId?, own?}. A stream with `own` is view-only: it
 //     watches that island for good and gets only `island` frames of it, `ping` and, at shutdown, `restarting`.
+//     perIp counts by http.js limitKey(who.ip): an IPv6 client's whole /64 is one IP.
 //     View-only streams do not count toward perUser; they count toward perIp and total; at most
 //     VIEW_ONLY_PER_DEVICE per deviceId (the next one, or one without a deviceId, is refused with 'device_cap').
 //     A normal stream gets `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}, then `world` {islands} on
@@ -34,6 +35,7 @@
 // Timers only through the injected setInterval / clearInterval (a one-shot clears itself), so tests drive a fake clock.
 
 const crypto = require('node:crypto');
+const { limitKey } = require('./http.js');
 
 const LIMITS = Object.freeze({ perUser: 5, perIp: 20, total: 5000 });
 const VIEW_ONLY_PER_DEVICE = 2;
@@ -139,7 +141,7 @@ function createStreams({
     const w = s.who;
     if (s.viewOnly) bump(perDevice, w.deviceId, -1);
     else bump(perUser, w.userId, -1);
-    bump(perIp, w.ip, -1);
+    bump(perIp, limitKey(w.ip), -1);
     try {
       s.res.end();
     } catch {
@@ -250,13 +252,13 @@ function createStreams({
           return { ok: false, reason: 'device_cap' };
         }
       } else if ((perUser.get(who.userId) || 0) >= lim.perUser) return { ok: false, reason: 'user_cap' };
-      if ((perIp.get(who.ip) || 0) >= lim.perIp) return { ok: false, reason: 'ip_cap' };
+      if ((perIp.get(limitKey(who.ip)) || 0) >= lim.perIp) return { ok: false, reason: 'ip_cap' };
       const sid = crypto.randomBytes(12).toString('base64url');
       const s = { sid, res, who, viewOnly, watching: null };
       streams.set(sid, s);
       if (viewOnly) bump(perDevice, who.deviceId, 1);
       else bump(perUser, who.userId, 1);
-      bump(perIp, who.ip, 1);
+      bump(perIp, limitKey(who.ip), 1);
       if (typeof res.on === 'function') res.on('close', () => close(s));
       const dead = { ok: false, reason: 'closed' };
       if (!write(s, `retry: ${RETRY_MS}\n\n`)) return dead;

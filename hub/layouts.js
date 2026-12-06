@@ -516,7 +516,7 @@ function routes(ctx) {
       if (!o) return;
       const l = await store();
       if (admit) {
-        const no = !ctx.limiters.layoutIp.take(helpers.clientIp(req), ctx.deps.now())
+        const no = !ctx.limiters.layoutIp.take(helpers.ipKey(req), ctx.deps.now())
           ? refuse(429, {}, wait(1)) : l.admit(o.s.user.id, admit);
         if (no) {
           req._tooLarge = true;
