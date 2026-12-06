@@ -231,7 +231,9 @@ test('the sources keep to the drawing rules', () => {
   const ALLOW = new Set(['tp-kit', 'tp-person', 'teleport-logic', 'tp-styles', 'office-scene', 'office-draw-xmas',
     'office-people', 'office-people-xmas', 'island-grid', 'pantry-items', 'restroom-logic', 'light',
     // (memoScene: what is worked out from the scene, per scene, as tests/scene-captures.test.mjs asks; imports nothing)
-    'scene-hooks'])
+    'scene-hooks',
+    // (the turn of a scene's rug, for where it lies: tp-kit.js rugs; pure, imports nothing)
+    'rot'])
   for (const m of ['office', 'office-agents', 'office-draw-teleport', 'tp-style-index']) assert.ok(!ALLOW.has(m))
   for (const f of files) {
     const code = readFileSync(new URL(f, dir), 'utf8')

@@ -433,7 +433,7 @@ mixin(
         if (need & Kit.PART.RUG && X.S.rug) {
           const e = take(items, RUG, X);
           e.flat = true;
-          e.z = Kit.RUG_Z;
+          e.z = Kit.rugZ();
         }
         // (drawn with its desk's node, merged by depth with what the desk draws; no desk: at the landing)
         if (need & Kit.PART.DESK && X.S.desk)
