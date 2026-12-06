@@ -492,7 +492,9 @@ const ASKS = new Set(['default', 'blank', 'cancel']);
 const restoreYes = s => ({
   ...commit(
     { ...s, tool: 'select', placing: null },
-    doc => LayoutOps.restore(doc, s.prev, { base: s.prev.layout === null ? LayoutSeed.dflt(s.events) : null }),
+    doc => LayoutOps.restore(doc, s.prev, {
+      base: s.prev.layout === null ? LayoutSeed.dflt(s.events, doc.size) : null,
+    }),
     () => [],
     false,
     true,
@@ -515,7 +517,7 @@ function confirmYes(s) {
     return {
       ...commit(
         { ...s, tool: 'select', placing: null },
-        doc => LayoutOps.reset(doc, how, { base: how === 'default' ? LayoutSeed.dflt(s.events) : null }),
+        doc => LayoutOps.reset(doc, how, { base: how === 'default' ? LayoutSeed.dflt(s.events, doc.size) : null }),
         () => [],
       ),
       confirm: null,

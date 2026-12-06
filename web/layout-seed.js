@@ -23,11 +23,12 @@ function seed(doc, events, built) {
 }
 
 const KEPT = new Map();
-function dflt(events = []) {
+function dflt(events = [], size = 'm') {
   const on = [...events],
-    k = on.join(',');
+    sz = size === 'xs' || size === 's' ? size : 'm',
+    k = sz + '|' + on.join(',');
   if (!KEPT.has(k)) {
-    const doc = LayoutDefault.make();
+    const doc = LayoutDefault.make({ size: sz, events: [] });
     KEPT.set(k, JSON.stringify(on.length ? seed(doc, on, LayoutBuild.build(doc, { events: on })) : doc));
   }
   return JSON.parse(KEPT.get(k));
