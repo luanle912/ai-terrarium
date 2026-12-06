@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startDevHub, devLogin, pairDevice, postJson } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, postJson, sendAgents } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { t, formatDate, relTime } = require('../hub/strings.js');
@@ -232,5 +232,27 @@ test('H-13: /me and /admin show relative times with the exact UTC time on hover'
     assert.ok(me.includes(`<time datetime="${new Date(paired).toISOString()}" title="${escapeHtml(formatDate('en', paired, { time: true }))}">3 minutes ago</time>`));
     const adm = await (await page(h, '/admin', [boss.cookie])).text();
     assert.ok(adm.includes('>3 minutes ago</time>'), 'island created / audit times');
+  } finally { await h.close(); }
+});
+
+test('H-28: a fresh pairing code was asked "just now"; /me without machines says how to pair one', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    let me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(has(me, 'en', 'me.noMachines') && has(me, 'en', 'me.noMachinesHow'));
+    assert.ok(me.includes(`<code>terrarium join ${h.url}</code>`), 'the command to run');
+    const s = await (await postJson(h.url, '/api/v1/device/start', { os: 'linux', connector: '1.0.0' })).json();
+    const look = await (await form(h, an, '/device/lookup', { user_code: s.user_code })).text();
+    assert.ok(has(look, 'en', 'device.agoNow'));
+    assert.ok(!look.includes('0 minutes ago'));
+    // Every machine revoked: the page says so, not "No machines yet".
+    const d = await pairDevice(h.url, an, 'Desk');
+    assert.equal((await sendAgents(h.url, d.token, { v: 1, seq: 1, agents: [] })).status, 200);
+    await form(h, an, '/me/devices/revoke', { device_id: d.deviceId });
+    me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(has(me, 'en', 'me.noMachinesAgain'));
+    assert.ok(!has(me, 'en', 'me.noMachines'));
+    assert.ok(me.includes(`<code>terrarium join ${h.url}</code>`));
   } finally { await h.close(); }
 });

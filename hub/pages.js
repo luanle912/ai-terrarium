@@ -91,6 +91,7 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .who .email{color:var(--muted);overflow-wrap:anywhere}
 .avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:700 24px 'Pixelify Sans',monospace;color:#fff;flex:none;box-shadow:inset 0 -5px 0 #00000055}
 .foot{font-size:12px;color:var(--muted);text-align:center}
+.cmd{margin:0;padding:10px 12px;background:var(--well);border:2px solid var(--border);overflow-x:auto;font-size:13px}
 @media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}}
 `;
 
@@ -173,7 +174,8 @@ function devicePage(lang, { csrf, error, device, limit } = {}) {
       `<input type="hidden" name="user_code" value="${escapeHtml(device.userCode)}">` +
       `<button class="btn ${cls}" type="submit">${text}</button></form>`;
     const os = has(`device.os.${device.os}`) ? t(lang, `device.os.${device.os}`) : t(lang, 'device.os.other');
-    const ago = device.ageMin === 1 ? T('device.agoOne') : T('device.ago', { n: device.ageMin });
+    const ago = device.ageMin < 1 ? T('device.agoNow') : device.ageMin === 1 ? T('device.agoOne')
+      : T('device.ago', { n: device.ageMin });
     return layout(lang, t(lang, 'device.confirmDoc'), `<section class="card"><h1>${T('device.confirmTitle')}</h1>${err}` +
       `<div class="device">${ICON.computer()}<div><span class="label">${T('device.nameLabel')}</span>` +
       `<strong>${escapeHtml(device.name)}</strong>${fact(T('device.osLabel'), os)}` +
@@ -205,7 +207,8 @@ function meErrorKey(e) {
 
 // mePage(lang, {csrf, email, island: {id, name, color, hidden, hiddenReason?, private, removalAt?} | null,
 //         waitlist: {position} | null, devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}],
-//         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors,
+//         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors, now (ms), origin (the hub's
+//         address, for the pairing command),
 //         error: {code, reason, value?, device?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
 // The one-shot notices /me shows after a form (flash.js); a refused value comes as `error` instead.
 const ME_FLASH = {
@@ -219,7 +222,7 @@ const ME_FLASH = {
 };
 
 function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
-  error = null, flash = null, now = Date.now() } = {}) {
+  error = null, flash = null, now = Date.now(), origin = '' } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
   const post = (action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>` +
@@ -282,7 +285,9 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const left = limits.devicesLeft ?? 0;
   const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>` +
     `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a></div>` +
-    (devices.length ? `<div class="list">${items}</div>` : `<p class="muted">${T('me.noMachines')}</p>`) +
+    (devices.length ? `<div class="list">${items}</div>`
+      : `<p class="muted">${T(island.paired ? 'me.noMachinesAgain' : 'me.noMachines')}</p>` +
+        `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>terrarium join ${e(origin)}</code></pre>`) +
     `<p class="muted small">${left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
   const nav = `<div class="row spread"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +
     `<a class="link-danger small" href="/me/delete">${T('me.deleteLink')}</a></div>`;

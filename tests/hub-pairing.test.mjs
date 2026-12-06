@@ -141,7 +141,7 @@ test('the approval page shows the name, OS, origin and age of the request', asyn
     const t2 = await (await postDeviceForm(h.url, login, { user_code: s2.user_code, action: 'lookup' })).text();
     assert.ok(t2.includes('203.0.113.9'));
     assert.ok(t2.includes('Linux 1'), 'an empty name shows the default it will get');
-    assert.ok(t2.includes('0 minutes ago'));
+    assert.ok(t2.includes('Asked just now'), 'not "0 minutes ago"');
   } finally { await h.close(); }
 });
 

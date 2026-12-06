@@ -340,7 +340,7 @@ function routes(ctx) {
       if (!st) return redirect(res, '/auth/login');
       const { flash, error, headers } = takeFlash(req);
       send(res, 200, mePage(langOf(req), { ...st, email: s.user.email, error, flash, colors: ISLAND_COLORS,
-        now: deps.now() }), headers);
+        now: deps.now(), origin: config.origin }), headers);
     },
   });
 
