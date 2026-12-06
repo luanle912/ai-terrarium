@@ -1,16 +1,14 @@
 # Banned words for island names and sign text (hub/names.js bannedIn). Approved by the PO on 2026-12-03; not
 # exhaustive. Each line is already a key (nameKey, then spaces/-/./_ removed): lower case, no accents, no spaces.
-#   word    refused when found ANYWHERE in the name with its spaces and - . _ removed ("Theadministrator").
-#           Only for words that are not inside ordinary words; shield a real word that holds one with "!".
-#   =word   refused only as whole words: one word of the name, or several words in a row that spell it ("Ad min",
-#           "Địt mẹ"); a plural is its own line. For short or ambiguous entries that hide in common words (QA H-07:
-#           "duma" inside "Dumas", "staff" inside "Staffordshire", "support" inside "Supportive").
-#   !word   an allowed word: a word of the name equal to it is not searched for the plain entries ("therapist"
-#           holds "rapist", "badminton" holds "admin"). Never shields a "=" entry.
-# Words are cut at spaces and - . _, where letters meet digits and where case changes: "SuperAdmin", "Nazi1488" and
-# "Dmm1" are two words each (review I-1). One lower-case run ("supportteam") stays one word, so the impersonation
-# and hate entries that hide in no common word (admin, anthropic, claude, nazi) are plain entries, with the real
-# words that hold them allowed.
+#   word    a stem: refused when found anywhere INSIDE one word of the name ("SuperAdmin", "dmmvui", "OFFICIALhub"),
+#           or when whole words in a row spell it ("Ad min", "Đ.ị.t m.ẹ"); never across the gap inside other words
+#           ("Sad Minion", "Head Mint" pass). Words are cut at spaces and - . _ only.
+#   =word   refused only as whole sub-words (a word, or its parts cut at a case change or at digits), alone or several
+#           in a row: for a short entry that hides in real words ("duma" in "Dumas").
+#   !word   an allowed real word: a stem inside it is excused ("therapist" holds "rapist", "badminton" holds "admin"),
+#           when it starts and ends on a sub-word edge ("BadMinton", "BadmintonClub"; not "Therapists"), and never
+#           when a hate number (88, 1488) is in the same word ("Ashkenazi1488"). Never shields a "=" entry.
+# Look-alike letters NFKC keeps (dotless ı, small capitals ᴀᴅᴍɪɴ) are folded before matching (hub/names.js).
 # A line starting with '#' is a comment.
 #
 # Impersonation of the hub and its staff
@@ -19,9 +17,17 @@ admin
 !badmintons
 administrator
 moderator
-=official
-=staff
-=support
+official
+!officially
+!unofficial
+staff
+!staffordshire
+!stafford
+!flagstaff
+support
+!supportive
+!supporter
+!supporters
 helpdesk
 sysadmin
 terrarium
@@ -65,17 +71,20 @@ nazi
 hitler
 kkk
 #
-# Vietnamese profanity (keys: accents removed, đ -> d). Short ones are whole words: "Edit Me" holds "ditme".
-=ditme
-=ditmemay
-=dume
+# Vietnamese profanity (keys: accents removed, đ -> d). No Vietnamese syllable holds these letter runs; "duma" is
+# whole-word because of "Dumas".
+ditme
+!editme
+ditmemay
+dume
+!dumel
 =duma
-=dmm
-=dcm
-=dkm
-=vcl
-=vkl
+dmm
+dcm
+dkm
+vcl
+vkl
 concac
 cailon
 occho
-=dumamay
+dumamay

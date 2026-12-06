@@ -23,17 +23,10 @@
 //                               'mixed_script' ("use letters of one alphabet", QA H-08): a Cyrillic 'А' in "Аdmin"
 //                               passes neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
 //   bannedIn(text, banned) -> bool  what checkName refuses as 'banned_word', for any free text (a layout's sign words:
-//                               hub/layouts.js). The text is cut into words at spaces, '-', '.' and '_', where
-//                               letters meet digits and where case changes ("SuperAdmin", "Nazi1488": review I-1),
-//                               then each word is a key (wordsOf). Each
-//                               entry of banned is a key with those removed, marked by its first character (QA H-07):
-//                                 'word'   found anywhere in the words glued together ("Theadministrator",
-//                                          "A d.m-i n"), except inside a word an '!' entry allows;
-//                                 '=word'  only as whole words: one word, or several words in a row that spell it
-//                                          ("Ad min", "Địt mẹ", "Dmm1"); so "Dumas", "Staffordshire" and "Supportive"
-//                                          pass (a plural is its own entry);
-//                                 '!word'  an allowed word: a word of the text equal to it is skipped by the 'word'
-//                                          entries ("Therapist", "Shitake"), never by the '=' ones.
+//                               hub/layouts.js). Entries are keys (nameKey, separators removed), marked by their first
+//                               character: 'word' a stem found inside any one word or spelled by whole words in a row;
+//                               '=word' whole sub-words only; '!word' an allowed real word that excuses a stem inside
+//                               it. The policy is spelled out above bannedIn.
 //   checkDeviceName(s) -> {ok: true, name} | {ok: false, reason}   a machine's name as its owner sets it: the
 //                               island-name rules (same characters, NFC, spaces collapsed) but 1..32 code points and no
 //                               banned-word check (only the owner sees it).
@@ -136,46 +129,91 @@ const kinds = new WeakMap();
 function kindsOf(banned) {
   let k = kinds.get(banned);
   if (!k) {
-    k = { anywhere: [], whole: [], allowed: new Set() };
+    k = { stems: [], whole: [], allowed: [] };
     for (const e of banned) {
       if (typeof e !== 'string' || !e) continue;
-      if (e[0] === '=') { if (e.length > 1) k.whole.push(e.slice(1)); } else if (e[0] === '!') k.allowed.add(e.slice(1));
-      else k.anywhere.push(e);
+      if (e[0] === '=') { if (e.length > 1) k.whole.push(e.slice(1)); } else if (e[0] === '!') {
+        if (e.length > 1) k.allowed.push(e.slice(1));
+      } else k.stems.push(e);
     }
-    k.longest = Math.max(0, ...k.whole.map((w) => w.length));
+    k.longest = Math.max(0, ...k.stems.map((w) => w.length), ...k.whole.map((w) => w.length));
     kinds.set(banned, k);
   }
   return k;
 }
 
-// The words of a text, as keys: cut at spaces and - . _, and (review I-1) where letters meet digits, where lower case
-// meets upper ("SuperAdmin") and before the last capital of an acronym followed by a capitalised word ("DMMIsle"),
-// so a banned word glued to another or to digits is still a word of its own. Cut on the text before nameKey lowers it.
+// The banned-word policy (QA H-07, reviews I-1 and I-A, M-A, M-B, M-C):
+//  - Words are cut at spaces and - . _ only. A stem is found anywhere INSIDE one word ("SuperAdmin", "dmmvui",
+//    "OFFICIALhub"), and across words only when consecutive whole words spell it exactly ("Ad min", "Đ.ị.t m.ẹ"),
+//    never across the gap inside other words ("Sad Minion", "Head Mint" pass).
+//  - An allowed real word excuses a stem that lies inside it, when the allowed word starts and ends on a sub-word edge:
+//    a word's ends, a case change, letters next to digits ("Badminton", "BadMinton", "BadmintonClub" pass;
+//    "Therapists" is not "Therapist"). A hate number (88, 1488) in the same word excuses nothing ("Ashkenazi1488").
+//  - A '=' entry matches only whole sub-words, alone or several in a row ("Dumas" passes '=duma', "DUMA Isle" not).
+//  - Before any of it, Latin look-alikes NFKC keeps (dotless ı, small capitals) are folded to their letters. Only here:
+//    nameKey, the stored uniqueness key, is unchanged.
+const LOOKALIKE = {
+  ı: 'i', ɪ: 'i', ᴀ: 'a', ʙ: 'b', ᴄ: 'c', ᴅ: 'd', ᴇ: 'e', ꜰ: 'f', ɢ: 'g', ʜ: 'h', ᴊ: 'j', ᴋ: 'k', ʟ: 'l',
+  ᴍ: 'm', ɴ: 'n', ᴏ: 'o', ᴘ: 'p', ʀ: 'r', ꜱ: 's', ᴛ: 't', ᴜ: 'u', ᴠ: 'v', ᴡ: 'w', ʏ: 'y', ᴢ: 'z',
+};
+const LOOKALIKE_RE = new RegExp(`[${Object.keys(LOOKALIKE).join('')}]`, 'gu');
+const HATE_NUMBER = /(?<!\d)(?:1488|88)(?!\d)/;
+const EDGE = '\u0001'; // marks a sub-word edge inside a word until the word is read
+const isUp = (c) => /\p{Lu}/u.test(c);
+const isLow = (c) => /\p{Ll}/u.test(c);
+const isLetter = (c) => /\p{L}/u.test(c);
+const isDigit = (c) => /\p{Nd}/u.test(c);
+// Whether a sub-word edge falls before base character b[i] (b: the base characters, marks kept on them).
+function edgeBefore(b, i) {
+  const [p, c, n, pp] = [b[i - 1], b[i], b[i + 1], b[i - 2]];
+  return (isLow(p) && isUp(c)) || (isLetter(p) && isDigit(c)) || (isDigit(p) && isLetter(c)) ||
+    (isUp(p) && isUp(c) && n !== undefined && isLow(n)) || // "DMMIsle": DMM | Isle
+    (pp !== undefined && isUp(pp) && isUp(p) && isLow(c)); // "DMMvui": DMM | vui
+}
+// The words of a text: [{key, edges: Set of positions in key where a sub-word starts or ends (0 and key.length too)}].
 function wordsOf(text) {
-  const cut = String(text ?? '')
-    .normalize('NFC')
-    .replace(/(\p{Ll}\p{M}*)(?=\p{Lu})/gu, '$1 ')
-    .replace(/(\p{Lu})(?=\p{Lu}\p{M}*\p{Ll})/gu, '$1 ')
-    .replace(/(\p{L}\p{M}*)(?=\p{Nd})/gu, '$1 ')
-    .replace(/(\p{Nd})(?=\p{L})/gu, '$1 ');
-  return nameKey(cut).split(/[ ._-]+/).filter(Boolean);
+  const b = String(text ?? '').normalize('NFC').replaceAll(EDGE, '').replace(LOOKALIKE_RE, (c) => LOOKALIKE[c])
+    .match(/\P{M}\p{M}*/gu) || [];
+  const marked = b.map((c, i) => (i > 0 && edgeBefore(b, i) ? EDGE : '') + c).join('');
+  return nameKey(marked).split(/[ ._-]+/).filter(Boolean).map((w) => {
+    let key = '';
+    const edges = new Set([0]);
+    for (const ch of w) if (ch === EDGE) edges.add(key.length); else key += ch;
+    edges.add(key.length);
+    return { key, edges };
+  }).filter((w) => w.key);
+}
+// Every index where sub occurs in s (overlaps included).
+function at(s, sub) {
+  const out = [];
+  for (let i = s.indexOf(sub); i >= 0; i = s.indexOf(sub, i + 1)) out.push(i);
+  return out;
 }
 
 function bannedIn(text, banned = []) {
   if (!Array.isArray(banned) || !banned.length) return false;
-  const { anywhere, whole, allowed, longest } = kindsOf(banned);
+  const { stems, whole, allowed, longest } = kindsOf(banned);
   const words = wordsOf(text);
-  // '|' stands for an allowed word: no entry is found inside it or across it.
-  const flat = words.map((w) => (allowed.has(w) ? '|' : w)).join('');
-  for (const word of anywhere) if (flat.includes(word)) return true;
-  for (let i = 0; i < words.length; i++) {
-    let run = '';
-    for (let j = i; j < words.length && run.length <= longest; j++) {
-      run += words[j];
-      if (whole.includes(run)) return true;
+  for (const { key, edges } of words) {
+    const hate = HATE_NUMBER.test(key);
+    const covers = hate ? [] : allowed.flatMap((a) => at(key, a).filter((j) => edges.has(j) && edges.has(j + a.length))
+      .map((j) => [j, j + a.length]));
+    for (const st of stems) {
+      if (at(key, st).some((i) => !covers.some(([s0, s1]) => s0 <= i && i + st.length <= s1))) return true;
     }
   }
-  return false;
+  // Across words: consecutive whole words spelling a stem; consecutive whole sub-words spelling a '=' entry.
+  const runs = (units, list) => units.some((_, i) => {
+    let run = '';
+    for (let j = i; j < units.length && run.length < longest; j++) if (list.includes(run += units[j])) return true;
+    return false;
+  });
+  if (runs(words.map((w) => w.key), stems)) return true;
+  const subs = words.flatMap(({ key, edges }) => {
+    const e = [...edges].sort((x, y) => x - y);
+    return e.slice(1).map((end, i) => key.slice(e[i], end));
+  });
+  return runs(subs, whole);
 }
 
 function checkName(s, { banned = [] } = {}) {

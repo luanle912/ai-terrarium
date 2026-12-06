@@ -98,26 +98,52 @@ test('H-07: the obvious evasions are still refused: case, accents, separators, j
   }
 });
 
-// Review I-1: a banned word glued to another word or to digits ("SuperAdmin", "Nazi1488", "Dmm1") was refused before
-// H-07 and must stay refused. Words are also cut where letters meet digits and where case changes (lower -> Upper,
-// and an acronym before a capitalised word), and the impersonation and hate entries that hide in no common word
-// (admin, claude, anthropic, nazi) match anywhere again, with the real words that hold them allowed ('!').
-test('review I-1: glued compounds and digits are refused again, names and sign text alike', () => {
-  const { banned } = loadPool(HUB_DIR);
-  for (const bad of ['SuperAdmin', 'HubAdmin', 'TheAdmin', 'AdminTeam', 'Admin1', 'ClaudeBot', 'ClaudeAI', 'Claude1',
-    'Anthropic1', 'AnthropicLabs', 'OfficialHub', 'SupportTeam', 'Support1', 'StaffOnly', 'Nazi88', 'Nazi1488',
-    'NaziParty', 'Dume123', 'Dmm1', 'Vcl2', 'Ditmemay1', 'superadmin', 'claudebot', 'naziparty', 'hubadmin2',
-    'DMMIsle', 'BadmintonAdmin', 'Ignazio Nazi', 'ĐịtMẹ', 'Isle4Nazi']) {
-    assert.deepEqual(checkName(bad, { banned }), { ok: false, reason: 'banned_word' }, bad);
-    assert.equal(bannedIn(bad, banned), true, 'sign text ' + bad);
-  }
-  for (const good of ['Badminton', 'Claudette', 'Ignazio', 'Staffordshire', 'Philanthropic', 'BadmintonClub',
-    'Badminton2', 'ClaudetteBay', 'Ashkenazi Cove', 'Misanthropic Isle', 'Claudel Bay', 'Isle 42', 'Cove2Cove',
-    'DumasIsle', 'EditMe']) {
-    assert.equal(checkName(good, { banned }).ok, true, good);
-    assert.equal(bannedIn(good, banned), false, 'sign text ' + good);
-  }
-});
+// Reviews I-1, I-A, M-A, M-B, M-C: the banned-word policy as a table, against the real lists, for island names and
+// sign text alike (hub/names.js bannedIn). A stem is found inside any one word, glued in any case; across words only
+// when whole words spell it; an allowed real word excuses a stem inside it unless a hate number is glued on; Latin
+// look-alikes NFKC keeps are folded first.
+const POLICY = {
+  refused: {
+    'glued compounds and digits (I-1)': ['SuperAdmin', 'HubAdmin', 'TheAdmin', 'AdminTeam', 'Admin1', 'ClaudeBot',
+      'ClaudeAI', 'Claude1', 'Anthropic1', 'AnthropicLabs', 'OfficialHub', 'SupportTeam', 'Support1', 'StaffOnly',
+      'Nazi88', 'Nazi1488', 'NaziParty', 'Dume123', 'Dmm1', 'Vcl2', 'Ditmemay1', 'DMMIsle', 'BadmintonAdmin',
+      'Ignazio Nazi', 'ĐịtMẹ', 'Isle4Nazi', 'superadmin', 'claudebot', 'naziparty', 'hubadmin2'],
+    'glued lower case (I-A)': ['dmmvui', 'Dmmvui', 'Đmmvui', 'dmmm', 'Vclqua', 'Vcllll', 'Dumemay', 'dumevui',
+      'Vklthat', 'officialhub', 'supportteam', 'staffonly'],
+    'ALL CAPS glued to lower case (I-A)': ['DMMvui', 'VCLqua', 'VCLLL', 'DCMisland', 'OFFICIALhub', 'SUPPORTteam',
+      'STAFFonly'],
+    'a hate number glued to an allowed word (M-B)': ['Ashkenazi1488', 'Claudel88', 'Nazira88', 'Badminton88'],
+    'Latin look-alikes (M-C)': ['Admın', 'ᴀᴅᴍɪɴ', 'Nazı88', 'Officialɪ', 'ᴄʟᴀᴜᴅᴇ Bay'],
+  },
+  passes: {
+    'real words that hold a stem': ['Badminton', 'BadMinton', 'Badminton2', 'BadmintonClub', 'Claudette',
+      'ClaudetteBay', 'Claudel Bay', 'Ignazio', 'Staffordshire', 'Philanthropic', 'PhilAnthropic', 'Misanthropic Isle',
+      'Ashkenazi Cove', 'Officially Cozy', 'Supportive Shore', 'DumasIsle', 'EditMe'],
+    'no stem across the gap inside two words (M-A)': ['Sad Minion', 'Mad Mint', 'Brad Minh', 'Head Mint',
+      'Glad Minds', 'Road Mine', 'Vlad Minh', 'Dev Clan'],
+    'ordinary Vietnamese names': ['Nguyễn Văn Minh', 'NguyenVanMinh', 'Kiệt Island', 'KiệtIsland', 'Đảo Mây',
+      'Trần Đức Mạnh', 'Đoàn Kim Minh', 'Vũ Cao Long', 'ĐẢO NẮNG', 'Kiet2Island'],
+    'numbers alone': ['Isle 42', 'Cove2Cove', 'Isle 88'],
+  },
+};
+for (const [group, list] of Object.entries(POLICY.refused)) {
+  test(`banned-word policy: refused: ${group}`, () => {
+    const { banned } = loadPool(HUB_DIR);
+    for (const bad of list) {
+      assert.deepEqual(checkName(bad, { banned }), { ok: false, reason: 'banned_word' }, bad);
+      assert.equal(bannedIn(bad, banned), true, 'sign text ' + bad);
+    }
+  });
+}
+for (const [group, list] of Object.entries(POLICY.passes)) {
+  test(`banned-word policy: passes: ${group}`, () => {
+    const { banned } = loadPool(HUB_DIR);
+    for (const good of list) {
+      assert.equal(checkName(good, { banned }).ok, true, good);
+      assert.equal(bannedIn(good, banned), false, 'sign text ' + good);
+    }
+  });
+}
 
 test('H-07: entry marks: =word is whole words only, !word shields a word from substring entries', () => {
   const banned = ['=staff', 'rapist', '!therapist'];
@@ -130,7 +156,7 @@ test('H-07: entry marks: =word is whole words only, !word shields a word from su
   assert.equal(checkName('Therapists Cove', { banned }).ok, false, 'only the exact allowed word is shielded');
   assert.equal(checkName('Therapist-rapist', { banned }).ok, false);
   assert.equal(checkName('Therapist Rap Ist', { banned }).ok, false, 'a substring entry across words');
-  // words are cut at letters/digits and at case changes too (review I-1)
+  // a '=' entry matches whole sub-words: cut at case changes and at digits too (review I-1)
   assert.equal(checkName('StaffRoom', { banned }).ok, false, 'lower -> Upper');
   assert.equal(checkName('Staff9 Room', { banned }).ok, false, 'letter -> digit');
   assert.equal(checkName('9Staff Room', { banned }).ok, false, 'digit -> letter');
@@ -184,8 +210,9 @@ test('loadPool drops a pool name that holds a banned word', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-pool-'));
   fs.writeFileSync(path.join(dir, 'names-adj.txt'), 'Bad\nCalm\n');
   fs.writeFileSync(path.join(dir, 'names-noun.txt'), 'Mint\nRiver\n');
-  fs.writeFileSync(path.join(dir, 'names-banned.txt'), 'admin\n');
-  assert.deepEqual(loadPool(dir).names, ['Bad River', 'Calm Mint', 'Calm River'], '"Bad Mint" hides "admin"');
+  fs.writeFileSync(path.join(dir, 'names-banned.txt'), 'admin\nalm\n');
+  // "Calm" holds "alm"; "Bad Mint" stays: a stem is never matched across the gap inside two words (review M-A)
+  assert.deepEqual(loadPool(dir).names, ['Bad Mint', 'Bad River']);
 });
 
 test('seedPool skips names already there and poolSize counts them', () => {
