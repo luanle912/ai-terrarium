@@ -286,6 +286,7 @@ Still no build step and no dependencies: the browser runs the ES modules in `web
 | `web/island-*.js`, `sky-*.js`, `decor-*.js`, `pantry-*.js`, `season-*.js` | The island (its land as data, its still art, what moves on it) and drawing: sky, office decor, pantry pieces, event trees |
 | `web/i18n.js`, `web/i18n/<lang>.js` | `tr()` and one translation table per language; `tests/i18n.test.mjs` checks they match |
 | `web/layout-*.js`, `web/build-*.js`, `web/scene-layout.js` | The island as a layout document, and the build that turns it into the scene |
+| `docs/` | Hub setup, release and workflow guides; `history.md` (finished work and the rules it still sets), `roadmap.md` (what is open), the design specs still in use |
 
 Each module imports exactly what it uses. After editing `web/`, run `npx prettier@3.3.3 --write web` (settings in `.prettierrc.json`); `tests/web-style.test.mjs` keeps files under 700 lines and lines under 120 characters. After pulling a new version, restart `node server.js`: an older server does not know about `web/` and the page says so.
 

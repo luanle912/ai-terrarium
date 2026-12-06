@@ -3,8 +3,9 @@
 Hub là một server Node nhỏ (`hub/server.js`, không cần cài package) cho mọi người đăng nhập bằng Google, ghép máy của
 mình rồi xem đảo của nhau. Tài liệu này dành cho ai muốn dựng hub: hub công khai cho mọi tài khoản Google (mục 3), hoặc
 hub chỉ cho tài khoản của một công ty (mục 4). Thiết kế đầy đủ ở `docs/specs/2026-11-23-hub-gd6-system-design.md`;
-tài liệu này mô tả hub sau bước 6a của GĐ6: mỗi tài khoản một đảo, tới 1000 đảo, danh sách chờ khi đầy, trang `/me` và
-`/admin`, API `/api/v1`.
+tài liệu này mô tả hub hiện tại (GĐ6, các bước 6a–6c và phần đã xong của 6d): mỗi tài khoản một đảo, tới 1000 đảo,
+danh sách chờ khi đầy, trang `/me`, `/admin`, `/build`, `/privacy`, `/terms`, API `/api/v1`. Việc còn mở trước khi mở
+công khai: `docs/roadmap.md`.
 
 Yêu cầu: **Node ≥ 22.16** cho hub (dùng `node:sqlite` và `backup()` có sẵn trong Node); máy chủ thật dùng Node 24, ghim
 đúng bản. Server local trên máy từng người vẫn chạy được với Node 18 trở lên.
@@ -137,8 +138,10 @@ lại nếu không muốn vậy.
 
 ## 7. Bảo vệ trình duyệt và giới hạn tốc độ
 
-- Các trang do server dựng (`/`, `/device`, `/me`, `/admin`, trang lỗi) có đủ 7 ngôn ngữ (vi, en, ja, ko, zh, es, th),
-  chọn theo `Accept-Language` của trình duyệt. Lệnh `server.js` trên máy vẫn in tiếng Anh.
+- Các trang do server dựng (`/`, `/device`, `/me`, `/admin`, `/privacy`, `/terms`, trang lỗi) có đủ 7 ngôn ngữ (vi, en,
+  ja, ko, zh, es, th): theo cookie `tr_lang` nếu có (chọn ở thanh ngôn ngữ cuối trang, `?lang=xx`, không cần script;
+  trang đảo dùng chung cookie này), không thì theo `Accept-Language`. Lệnh `terrarium` và `server.js` trên máy vẫn
+  in tiếng Anh.
 - Script chỉ lấy từ chính hub (React cũng do hub phục vụ, không còn CDN), CSP `script-src 'self'` kèm Trusted Types,
   `frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`. Mọi phản hồi `/api` và `/auth` là `no-store`.
 - Mọi route ghi của trình duyệt cần phiên, `Origin` đúng và token CSRF. Route của máy chỉ nhận `Authorization: Bearer`,
@@ -164,7 +167,9 @@ tắt tự cập nhật, `LimitNOFILE=70000`) trỏ hostname công khai tới `h
 Cấu hình Cloudflare:
 
 - Tắt **Rocket Loader**, **Email Obfuscation** và **Bot Fight Mode** (chúng chèn script hoặc thách đố connector).
-- Luật bộ nhớ đệm: chỉ `/web/*` được đệm; mọi đường dẫn khác, kể cả `/` và `/i/*`, bỏ qua bộ nhớ đệm.
+- Không bật Cache Everything; Browser Cache TTL để "Respect Existing Headers". Hub gửi `/web/*` là `private, no-cache`
+  kèm ETag (trình duyệt hỏi lại mỗi lần tải, nhận 304), nên bản triển khai mới tới người xem ngay; trang HTML là
+  `no-cache` hoặc `no-store`, `/api` và `/auth` là `no-store`.
 - Một luật rate-limit (gói miễn phí, theo IP) cho `/auth/*` và `/api/v1/device/*`.
 - Luồng SSE (`/api/v1/stream`) trả `Content-Type: text/event-stream`, `Cache-Control: no-store, no-transform` và
   `X-Accel-Buffering: no` để tunnel không dồn đệm; hub ping mỗi 25 giây, dưới hạn đọc 125 giây của Cloudflare.
@@ -181,6 +186,8 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
 
 - **`GET /healthz`** (hoặc `HEAD`): không cần đăng nhập, trả `200 {ok: true, db: "ok"}` (không lộ số liệu nào), hoặc
   `503` khi không đọc được SQLite. Kiểm từ ngoài mỗi 3–5 phút, báo khi hỏng 2 lần liền.
+- **`GET /version`**: `{commit, built}` của bản đang chạy (file `VERSION` do bộ deploy ghi; `{commit: "dev"}` khi
+  không có). Bộ deploy dùng nó để chắc bản đang chạy là bản vừa gửi.
 - **`GET /metrics`** (Prometheus) chỉ bật khi đặt `HUB_METRICS_TOKEN`; gọi với `Authorization: Bearer <token>`. Không có
   token, email, tên hay id nào trong đó. Số liệu: `terrarium_uptime_seconds`, `terrarium_islands`,
   `terrarium_islands_online`, `terrarium_agents`, `terrarium_waitlist`, `terrarium_signups_total`, `terrarium_streams{kind}`,
@@ -188,6 +195,7 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
   `terrarium_view_stream_refused_total{reason}`, `terrarium_http_responses_total{class}`,
   `terrarium_requests_without_client_ip_total` (chỉ khi `HUB_TRUST_PROXY=cloudflare`: yêu cầu thiếu `CF-Connecting-IP`
   hợp lệ, trừ `/healthz`, `/version` và `/metrics` từ bất kỳ địa chỉ nào),
+  `terrarium_layout_queue`, `terrarium_layout_saves_total{result}`,
   `terrarium_event_loop_lag_ms{q}`, `terrarium_rss_bytes`, `terrarium_open_fds`, `terrarium_backup_age_seconds`.
 - Cảnh báo gợi ý: vòng sự kiện p99 trên 200 ms trong 5 phút; luồng xem tụt quá 50% trong 1 phút hoặc trên 90% hạn mức;
   5xx trên 1% trong 5 phút; `absent(terrarium_backup_age_seconds) or terrarium_backup_age_seconds > 7200`; đĩa trên 80%;
@@ -197,9 +205,14 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
 
 ## 10. Triển khai, sao lưu và khôi phục
 
-Các file systemd nằm ở `deploy/` (cách cài: `deploy/README.md`): `hub.service` (hub chạy bằng người dùng `terrarium`,
-dữ liệu ở `/var/lib/terrarium`, hộp cát systemd), `hub-backup.service`, `hub-backup.timer` (hằng giờ) và
-`hub-backup.path` (sao lưu sớm).
+Có hai cách chạy hub trên máy chủ, cả hai mô tả ở `deploy/README.md`:
+
+- **Docker** (`Dockerfile`, `deploy/compose.yml`, `make deploy`): cách hub đang chạy tạm trên kham-server, mục
+  "Docker on kham-server" của `deploy/README.md`. Ở đó sao lưu nằm trong container (`deploy/kham/terrarium-backup.*`);
+  bản sao ngoài máy (R2) **chưa** dựng.
+- **systemd trên một VPS**, như phần còn lại của mục này: `hub.service` (hub chạy bằng người dùng `terrarium`, dữ
+  liệu ở `/var/lib/terrarium`, hộp cát systemd), `hub-backup.service`, `hub-backup.timer` (hằng giờ) và
+  `hub-backup.path` (sao lưu sớm).
 
 **Bí mật.** `/etc/terrarium/hub.env` (chủ root, quyền 0600, nạp bằng `EnvironmentFile=`) giữ `HUB_SECRET_KEY`,
 `GOOGLE_CLIENT_SECRET`, `HUB_METRICS_TOKEN` và các biến khác. Nó không nằm trong repo và không nằm trong bản sao lưu.

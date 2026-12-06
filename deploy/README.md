@@ -1,8 +1,10 @@
 # deploy
 
-systemd units for one hub on one Ubuntu 24.04 server behind Cloudflare Tunnel (spec
-`docs/specs/2026-11-23-hub-gd6-system-design.md`, section D). The full guide, environment variables included, is
-[docs/hub-setup.md](../docs/hub-setup.md).
+Two ways to run the hub on a server. **systemd** units for one hub on one Ubuntu 24.04 server behind Cloudflare
+Tunnel (spec `docs/specs/2026-11-23-hub-gd6-system-design.md`, section D): the tables and Install below. **Docker**, the
+way the hub runs today (temporarily, on kham-server): "Docker on kham-server" further down. The full guide, environment
+variables included, is [docs/hub-setup.md](../docs/hub-setup.md); what is still open before a public opening (off-site
+backups, restore drill, alerts): [docs/roadmap.md](../docs/roadmap.md).
 
 | File | What it does |
 |---|---|
@@ -48,10 +50,11 @@ node tools/hub-backup.mjs --db /var/lib/terrarium/hub.sqlite --out /tmp/hub-copy
 
 ## Docker on kham-server (`make deploy`)
 
-The hub also ships as one container (`Dockerfile` at the repo root: `node:24.23.0-bookworm-slim`, only `hub/`,
-`lib/`, `web/`, the two office pages, the logo and the backup tool; no packages; runs as `node`, uid 1000). On
-kham-server it follows that server's deploy standard (`docs/deploy-standard.md` in the kham-server notes):
-Cloudflare Tunnel → Caddy on `127.0.0.1:8080` → `127.0.0.1:$PORT` → the hub, at `https://terrarium.chanhkiet.site`.
+The hub also ships as one container (`Dockerfile` at the repo root: `node:24.23.0-bookworm-slim` pinned by digest,
+only `hub/`, `lib/`, `web/`, the two office pages, the logo and the backup tool; no packages; runs as uid 10001, which
+no host account has). On kham-server it follows that server's deploy standard (`docs/deploy-standard.md` in the
+kham-server notes): Cloudflare Tunnel → Caddy on `127.0.0.1:8080` → `127.0.0.1:$PORT` → the hub, at
+`https://terrarium.chanhkiet.site`.
 
 | File | What it is |
 |---|---|
@@ -62,7 +65,7 @@ Cloudflare Tunnel → Caddy on `127.0.0.1:8080` → `127.0.0.1:$PORT` → the hu
 
 ```bash
 make deploy-bootstrap                         # once: app new terrarium, compose.yml, folders; lists missing .env names
-make deploy REF=claude/hub-gd6d-launch        # off main: name the ref (HEAD must be that commit, tree clean)
+make deploy REF=claude/hub-gd6                # off main: name the ref (HEAD must be that commit, tree clean)
 make deploy-status | deploy-logs | deploy-rollback | deploy-dry-run
 ```
 
