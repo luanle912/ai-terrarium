@@ -218,7 +218,11 @@ Object.assign(ClaudeOffice.prototype, {
     const countChip = h(
       'div',
       { className: 'chip' },
-      h('span', null, tr(w.islands.length === 1 ? 'world.list.countOne' : 'world.list.count', { n: w.islands.length, online })),
+      h(
+        'span',
+        null,
+        tr(w.islands.length === 1 ? 'world.list.countOne' : 'world.list.count', { n: w.islands.length, online }),
+      ),
     );
     return h(
       'div',
