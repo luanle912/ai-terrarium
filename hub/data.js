@@ -2,7 +2,8 @@
 // The hub's SQLite store (node:sqlite), GĐ6 schema (spec B2). Every SQLite access in the hub goes through this file.
 // The schema is made fresh at SCHEMA_VERSION (PRAGMA user_version): there is no migration from the
 // phase 1-3 hub's file, and openData refuses such a file (and any file newer than this hub) instead of touching it.
-// One step is migrated in place: 10 -> 11 adds users.email_authoritative (1 for the existing @gmail.com rows).
+// One step is migrated in place: 10 -> 11 adds users.email_authoritative (1 for the existing @gmail.com and
+// @googlemail.com rows).
 // Secrets (session tokens, device tokens, device codes) are stored as SHA-256 hashes by the CALLER, and
 // account_secret_enc / refresh_enc are sealed by the caller (AAD 'acct:' + google_sub for the account secret);
 // this layer only stores what it is given. Agent state is never written here.
@@ -112,7 +113,7 @@ CREATE TABLE users (
   checked_at         INTEGER,
   check_fail_since   INTEGER,
   check_warned_at    INTEGER,                   -- domain check failing: admins warned once (cleared on success)
-  email_authoritative INTEGER NOT NULL DEFAULT 0 -- 1: Google vouches for email (@gmail.com or hd = its domain)
+  email_authoritative INTEGER NOT NULL DEFAULT 0 -- 1: Google vouches for email (Gmail or hd = its domain)
 ) STRICT;
 
 -- Marks by Google account, kept after the users row is gone. Key = HMAC(HUB_SECRET_KEY, google_sub).
@@ -273,7 +274,7 @@ function prepareSchema(raw) {
   if (version === SCHEMA_VERSION) return;
   if (version === 10) {
     return inTx(raw, `ALTER TABLE users ADD COLUMN email_authoritative INTEGER NOT NULL DEFAULT 0;
-      UPDATE users SET email_authoritative=1 WHERE email LIKE '%@gmail.com';
+      UPDATE users SET email_authoritative=1 WHERE email LIKE '%@gmail.com' OR email LIKE '%@googlemail.com';
       PRAGMA user_version = ${SCHEMA_VERSION};`);
   }
   const objects = raw.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").get().n;

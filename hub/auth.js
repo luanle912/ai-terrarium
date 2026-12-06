@@ -13,7 +13,8 @@
 //   endSessionsForUser(userId, reason?) -> number      (call after banning a user)
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
 //   isOwner(user) -> boolean   owner = email in config.ownerEmails AND user.email_authoritative (the last sign-in's
-//                              ID token vouched for the email: @gmail.com or hd = its domain); read on every call
+//                              ID token vouched for the email: @gmail.com, @googlemail.com or hd = its domain); read
+//                              on every call
 //   sessionExpiry(row) -> ms                           the row's expiry or ctx.touch's newer RAM value
 //   nextCookie(path), revokeGoogleToken(token) -> Promise (never rejects)
 // Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, LOGIN_REQUIRED.
@@ -38,6 +39,7 @@ const { noticePage, PAGE_CSP } = require('./pages.js');
 const { langOf, t, formatDate } = require('./strings.js');
 
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
+const GMAIL = new Set(['gmail.com', 'googlemail.com']); // the consumer Gmail domains
 const RETURN_RE = /^\/(?:i\/[a-z2-7]{16}|device|build)$/;
 const DAY_MS = 24 * 3600 * 1000;
 const SIGNUPS_PER_DAY = 5; // FR-A11
@@ -86,9 +88,10 @@ function checkClaims(claims, { clientId, domains, nonce, now, requireNonce = tru
   const m = /^([^@\s]+)@([^@\s]+)$/.exec(email);
   if (!m || (!open && !allowed.includes(m[2]))) return bad('email domain');
   const name = typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim().slice(0, 100) : m[1];
-  // Google: the email identifies the account only for @gmail.com or when hd is its domain (a Workspace account). A
-  // consumer account's other address can change, or its domain change hands, so only these may carry owner rights.
-  const authoritative = m[2] === 'gmail.com' || (typeof claims.hd === 'string' && claims.hd.toLowerCase() === m[2]);
+  // Google: the email identifies the account only for @gmail.com (or its twin @googlemail.com, review N11) or when hd
+  // is its domain (a Workspace account). A consumer account's other address can change, or its domain change hands,
+  // so only these may carry owner rights.
+  const authoritative = GMAIL.has(m[2]) || (typeof claims.hd === 'string' && claims.hd.toLowerCase() === m[2]);
   return { ok: true, sub: claims.sub, email, name, authoritative };
 }
 

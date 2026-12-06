@@ -41,6 +41,10 @@ test('checkClaims marks the email authoritative only for @gmail.com or a matchin
   assert.equal(open({ hd: 'example.com', email: 'a@sub.example.com' }), false);
   assert.equal(open({ hd: '', email: 'a@example.com' }), false);
   assert.equal(open({ hd: undefined, email: 'me@notgmail.com' }), false);
+  // review N11: googlemail.com is the same consumer Gmail domain
+  assert.equal(open({ hd: undefined, email: 'Me@GoogleMail.com' }), true);
+  assert.equal(open({ hd: undefined, email: 'me@notgooglemail.com' }), false);
+  assert.equal(open({ hd: undefined, email: 'me@googlemail.com.evil.org' }), false);
 });
 
 test('checkClaims requireNonce:false skips only the nonce check', () => {

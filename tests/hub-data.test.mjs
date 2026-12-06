@@ -50,16 +50,18 @@ test('reopening a version 11 file keeps its rows', () => {
   b.close();
 });
 
-test('a version 10 file gains users.email_authoritative: 1 for @gmail.com rows, 0 for the rest', () => {
+test('a version 10 file gains users.email_authoritative: 1 for Gmail rows (gmail.com, googlemail.com), else 0', () => {
   const file = path.join(tmp(), 'hub.sqlite');
   const a = openData(file);
   const g = mkUser(a, { email: 'me@gmail.com' });
+  const gm = mkUser(a, { email: 'me@googlemail.com' });
   const w = mkUser(a, { email: 'boss@example.com', authoritative: true });
   a.raw.exec('ALTER TABLE users DROP COLUMN email_authoritative; PRAGMA user_version = 10');
   a.close();
   const b = openData(file);
   assert.equal(b.raw.prepare('PRAGMA user_version').get().user_version, 11);
   assert.equal(b.getUserById(g.id).email_authoritative, 1);
+  assert.equal(b.getUserById(gm.id).email_authoritative, 1, 'googlemail.com is Gmail too (review N11)');
   assert.equal(b.getUserById(w.id).email_authoritative, 0, 'a Workspace owner signs in once more');
   b.close();
 });
