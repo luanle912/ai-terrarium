@@ -1,7 +1,8 @@
 // The person as a teleport style draws them (web/tp-style-*.js through X.body / X.bodyAt / X.capture): the page's
 // own drawPerson, run on the real agent with a few fields swapped for the pose, through a G whose rect is remapped
 // round the feet onto whole pixels (tint, squeeze, legs, flip, quarter turns, mirror, clip, offset). No ctx.scale.
-import { PA } from './office-scene.js';
+// A pass makes nothing (ux4, tests/tp-alloc.test.mjs): one remapped G kept, the feet worked out with no pair made.
+import { OX, PA, THEMES, TW } from './office-scene.js';
 
 const HIP = 8, // px above the feet: the pivot for flips and turns
   LEG = 4, // px of legs under the shirt (office-draw-people.js: the shirt ends 4 px above the feet)
@@ -52,7 +53,9 @@ function mapRect(x, y, w, h) {
       ny = cy + (X - cx);
     X = nx;
     Y = ny;
-    [Wd, Hd] = [Hd, Wd];
+    const w0 = Wd;
+    Wd = Hd;
+    Hd = w0;
   }
   if (o.mirror) X = 2 * fx - (X + Wd);
   Q[0] = X + M.ox;
@@ -68,7 +71,8 @@ function rect(x, y, w, h, c) {
   if (cap) {
     if (cap.n >= MAXCAP) return;
     let ci = cap.cols.indexOf(col);
-    if (ci < 0) ci = cap.cols.push(col) - 1;
+    if (ci < 0 || ci >= cap.nc) ci = cap.nc++;
+    cap.cols[ci] = col;
     const k = cap.n++;
     cap.x[k] = Q[0];
     cap.y[k] = Q[1];
@@ -81,17 +85,39 @@ function rect(x, y, w, h, c) {
   M.ctx.fillRect(Q[0], Q[1], Q[2], Q[3]);
 }
 let src = null,
-  mapped = null;
-// One remapped G per source G (the scene's G changes each frame, a world island has its own).
+  srcTh = null;
+const noPoly = () => {},
+  mapped = {},
+  mappedTh = {},
+  // a theme's keys (every theme is THEMES' day or night, or a blend of the two, with its _day): a frame's theme is
+  // made new each frame, often in dictionary mode, where a for-in makes the list of its keys every time
+  TH_KEYS = [...new Set(['_day', ...Object.keys(THEMES.day), ...Object.keys(THEMES.night)])];
+// The remapped G, refilled from each new source G (the scene's G changes each frame, a world island has its own):
+// the same two objects every time.
 function remapG(G) {
   if (src !== G) {
     src = G;
-    mapped = { ...G, rect, poly() {}, th: { ...G.th, shadow: 'rgba(0,0,0,0)', stroke: null }, cold: false };
+    for (const k in G) mapped[k] = G[k];
+    mapped.rect = rect;
+    mapped.poly = noPoly;
+    mapped.th = mappedTh;
+    mapped.cold = false;
+  }
+  if (srcTh !== G.th) {
+    const th = G.th;
+    srcTh = th;
+    for (let j = 0; j < TH_KEYS.length; j++) mappedTh[TH_KEYS[j]] = th[TH_KEYS[j]];
+    mappedTh.shadow = 'rgba(0,0,0,0)';
+    mappedTh.stroke = null;
   }
   return mapped;
 }
 const REMAP = ['tint', 'sx', 'sy', 'lift', 'legs', 'flip', 'rot', 'mirror', 'clip'];
-const needsMap = (o, moved) => moved || REMAP.some(k => o[k] != null && o[k] !== false);
+function needsMap(o, moved) {
+  if (moved) return true;
+  for (let j = 0; j < REMAP.length; j++) if (o[REMAP[j]] != null && o[REMAP[j]] !== false) return true;
+  return false;
+}
 const POSE = {
   stand: { moving: false, seated: false, stool: false },
   walk: { moving: true, seated: false, stool: false },
@@ -99,21 +125,20 @@ const POSE = {
   sitHigh: { moving: false, seated: false, stool: 2 },
   up: { moving: false, seated: false, stool: false, armsUp: true },
 };
-// One body pass of X.a: o as in the contract; at = [px, py] to draw it elsewhere; cap to record instead of paint.
-function pass(X, o, at, cap) {
+// One body pass of X.a: o as in the contract; moved: drawn at (px, py) instead; cap to record instead of paint.
+function pass(X, o, moved, px, py, cap) {
   if (busy) return false;
   const a = X.a,
-    ctx = X.ctx,
-    f = PA(a.x, a.y);
-  M.fx = Math.round(f[0]);
-  M.fy = Math.round(f[1]);
-  M.ox = at ? Math.round(at[0]) - M.fx : 0;
-  M.oy = at ? Math.round(at[1]) - M.fy : 0;
+    ctx = X.ctx;
+  M.fx = Math.round(OX + (a.x - a.y) * TW); // (PA's point, x and y apart)
+  M.fy = Math.round(PA.y(a.x, a.y));
+  M.ox = moved ? Math.round(px) - M.fx : 0;
+  M.oy = moved ? Math.round(py) - M.fy : 0;
   M.ctx = ctx;
   M.o = o;
   M.cap = cap;
-  const G = cap || needsMap(o, !!at) ? remapG(X.G) : X.G;
-  for (const k of FIELDS) SAVED[k] = a[k];
+  const G = cap || needsMap(o, moved) ? remapG(X.G) : X.G;
+  for (let j = 0; j < FIELDS.length; j++) SAVED[FIELDS[j]] = a[FIELDS[j]];
   busy = true;
   try {
     if (o.pose) Object.assign(a, POSE[o.pose]);
@@ -123,7 +148,7 @@ function pass(X, o, at, cap) {
     if (!cap) ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
     X.page.drawPerson(G, a);
   } finally {
-    for (const k of FIELDS) a[k] = SAVED[k];
+    for (let j = 0; j < FIELDS.length; j++) a[FIELDS[j]] = SAVED[FIELDS[j]];
     ctx.globalAlpha = 1;
     busy = false;
     M.cap = null;
@@ -133,6 +158,7 @@ function pass(X, o, at, cap) {
 const newCapture = () => ({
   n: 0,
   cols: [],
+  nc: 0,
   x: new Int16Array(MAXCAP),
   y: new Int16Array(MAXCAP),
   w: new Int16Array(MAXCAP),
@@ -145,13 +171,15 @@ export const TpPerson = {
   LEG,
   MAXCAP,
   isBusy: () => busy,
-  body: (X, o) => pass(X, o, null, null),
-  bodyAt: (X, px, py, o) => pass(X, o, [px, py], null),
+  body: (X, o) => pass(X, o, false, 0, 0, null),
+  bodyAt: (X, px, py, o) => pass(X, o, true, px, py, null),
   // Records the remapped rects (whole px, colours by index) for shards; out from newCapture, refilled.
   capture(X, o, out) {
     out.n = 0;
-    out.cols.length = 0;
-    pass(X, o, o.at || null, out);
+    out.nc = 0;
+    pass(X, o, !!o.at, o.at ? o.at[0] : 0, o.at ? o.at[1] : 0, out);
+    // (the colours written over, then cut to the count: an array's length = 0 throws its store away)
+    if (out.cols.length !== out.nc) out.cols.length = out.nc;
     return out;
   },
   newCapture,

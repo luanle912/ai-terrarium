@@ -123,6 +123,8 @@ const ringAtlas = () =>
       bake(g, r.px, r.w, r.h, k * RW, c => (c === 1 ? '#dffcff' : 'rgba(18,84,112,0.5)'));
     }
   }));
+// (the sigil's frame f at (cx, cy): a function of its own, not a closure made each frame)
+const stamp = (ctx, at, f, cx, cy) => ctx.drawImage(at, f * SW, 0, SW, SH, cx - RX, cy - RY, SW, SH);
 // One end's circle on the floor: glow pool, dim queued circle, the sigil inscribed by a quill, flash, shockwave.
 function floorFx(G, e, cx, cy, seed, pool, s, lo) {
   const { ctx } = G,
@@ -136,11 +138,10 @@ function floorFx(G, e, cx, cy, seed, pool, s, lo) {
   }
   ctx.imageSmoothingEnabled = lo;
   const at = sigilAtlas(),
-    f = Math.floor(frac(e.spin + seed) * FRAMES) % FRAMES,
-    stamp = () => ctx.drawImage(at, f * SW, 0, SW, SH, cx - RX, cy - RY, SW, SH);
+    f = Math.floor(frac(e.spin + seed) * FRAMES) % FRAMES;
   if (e.dim > 0) {
     ctx.globalAlpha = e.dim;
-    stamp();
+    stamp(ctx, at, f, cx, cy);
   }
   if (e.ring > 0) {
     ctx.globalAlpha = e.ring;
@@ -152,11 +153,11 @@ function floorFx(G, e, cx, cy, seed, pool, s, lo) {
       ctx.ellipse(cx + 0.5, cy + 0.5, 28, 15, 0, -Math.PI / 2, a);
       ctx.closePath();
       ctx.clip();
-      stamp();
+      stamp(ctx, at, f, cx, cy);
       ctx.restore();
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(Math.round(cx + RX * Math.cos(a)) - 1, Math.round(cy + RY * Math.sin(a)) - 1, 3, 3);
-    } else stamp();
+    } else stamp(ctx, at, f, cx, cy);
   }
   if (e.flash > 0) {
     ctx.globalAlpha = e.flash;
@@ -170,23 +171,24 @@ function floorFx(G, e, cx, cy, seed, pool, s, lo) {
   ctx.globalAlpha = 1;
   ctx.imageSmoothingEnabled = sm;
 }
+// One band of the pillar, half its width wide, from cut px under its top (yt, h px tall) down.
+function bar(ctx, e, cx, yt, h, half, cut, colour, alpha) {
+  const w = Math.round(half * e.w);
+  if (h - cut <= 0) return;
+  ctx.globalAlpha = alpha * e.colA;
+  ctx.fillStyle = colour;
+  ctx.fillRect(cx - w, yt + cut, 2 * w + 1, h - cut);
+}
 // One end in the air: the pillar of light, rings sliding along it, rising motes, the landing's burst of sparks.
 function airFx(G, e, cx, cy, id, end, lite, lo) {
   const { ctx } = G,
     sm = ctx.imageSmoothingEnabled;
   if (e.top > e.bot && e.colA > 0) {
     const yt = Math.round(cy - e.top),
-      h = Math.round(cy - e.bot) + 1 - yt,
-      bar = (half, cut, colour, alpha) => {
-        const w = Math.round(half * e.w);
-        if (h - cut <= 0) return;
-        ctx.globalAlpha = alpha * e.colA;
-        ctx.fillStyle = colour;
-        ctx.fillRect(cx - w, yt + cut, 2 * w + 1, h - cut);
-      };
-    bar(7, Math.min(10, h), '#5ef2ff', 0.22);
-    bar(4, Math.min(5, h), '#a8f7ff', 0.4);
-    bar(e.core, 0, '#ffffff', 0.9);
+      h = Math.round(cy - e.bot) + 1 - yt;
+    bar(ctx, e, cx, yt, h, 7, Math.min(10, h), '#5ef2ff', 0.22);
+    bar(ctx, e, cx, yt, h, 4, Math.min(5, h), '#a8f7ff', 0.4);
+    bar(ctx, e, cx, yt, h, e.core, 0, '#ffffff', 0.9);
     const rim = 0.5 * e.colA * clamp((G.df - 0.4) / 0.4),
       bw = Math.round(4 * e.w) + 1,
       top = yt + Math.min(5, h);
@@ -245,6 +247,8 @@ function airFx(G, e, cx, cy, id, end, lite, lo) {
     }
   ctx.globalAlpha = 1;
 }
+// A point of the quadratic curve a, m, c at s.
+const quad = (s, a, m, c) => (1 - s) * (1 - s) * a + 2 * (1 - s) * s * m + s * s * c;
 // The comet from one pillar's top to the other's: a streak (a few dots would flicker in its 7 frames) and a head
 // with a halo and a sparkle.
 function comet(G, b, x0, y0, x1, y1, u) {
@@ -255,12 +259,11 @@ function comet(G, b, x0, y0, x1, y1, u) {
     my = Math.min(ay, by) - Math.max(30, 0.2 * Math.hypot(x1 - x0, by - ay)),
     t = ease(b),
     t0 = Math.max(0, t - 0.25),
-    at = (s, a, m, c) => (1 - s) * (1 - s) * a + 2 * (1 - s) * s * m + s * s * c,
     sm = ctx.imageSmoothingEnabled;
   ctx.beginPath();
   for (let j = 0; j < 8; j++) {
     const s = t0 + ((t - t0) * j) / 7;
-    ctx.lineTo(at(s, x0, mx, x1), at(s, ay, my, by));
+    ctx.lineTo(quad(s, x0, mx, x1), quad(s, ay, my, by));
   }
   ctx.strokeStyle = '#5ef2ff';
   ctx.globalAlpha = 0.35;
@@ -270,8 +273,8 @@ function comet(G, b, x0, y0, x1, y1, u) {
   ctx.globalAlpha = 0.9;
   ctx.lineWidth = 1;
   ctx.stroke();
-  const hx = Math.round(at(t, x0, mx, x1)),
-    hy = Math.round(at(t, ay, my, by));
+  const hx = Math.round(quad(t, x0, mx, x1)),
+    hy = Math.round(quad(t, ay, my, by));
   ctx.imageSmoothingEnabled = true;
   ctx.globalAlpha = 1;
   ctx.drawImage(glowSprite('#5ef2ff', 64), hx - 15, hy - 15, 31, 31);
@@ -297,18 +300,25 @@ function pooled(X) {
   const a = X.a,
     tp = X.tp,
     u = core(tp.u, tp.d);
-  return !X.all.some(b => {
-    const v = b.tp && core(b.tp.u, b.tp.d);
-    return (
+  // (a loop, not some(): its callback would be a closure each frame)
+  for (let j = 0; j < X.all.length; j++) {
+    const b = X.all[j],
+      v = b.tp && core(b.tp.u, b.tp.d);
+    if (
       b !== a &&
       !b.tp.hide &&
       b.tp.cut == null &&
       v < 0.85 &&
       (v > u || (v === u && b.id < a.id)) &&
       Math.hypot(b.tp.x0 - tp.x0, b.tp.y0 - tp.y0) < 1.5
-    );
-  });
+    )
+      return false;
+  }
+  return true;
 }
+// The person's two passes, refilled each frame (X.body reads them, keeps nothing).
+const FADED = { alpha: 1, bare: false },
+  WHITE = { alpha: 1, tint: '#e9fdff', sx: 1, sy: 1, lift: 0, bare: false };
 const air = e => (e.top > e.bot && e.colA > 0) || e.rings >= 0 || e.motes >= 0;
 
 export const STYLE = {
@@ -343,9 +353,17 @@ export const STYLE = {
     const L = TeleportLogic.look(X.tp, X.calm, LK);
     if (L.show === 1 && L.alpha === 1) return false;
     if (L.show === 0) return true;
-    if (L.show !== 3) X.body({ alpha: L.alpha, bare: false });
-    if (L.show >= 2)
-      X.body({ alpha: L.show === 3 ? 1 : L.white, tint: '#e9fdff', sx: L.sx, sy: L.sy, lift: L.lift, bare: false });
+    if (L.show !== 3) {
+      FADED.alpha = L.alpha;
+      X.body(FADED);
+    }
+    if (L.show >= 2) {
+      WHITE.alpha = L.show === 3 ? 1 : L.white;
+      WHITE.sx = L.sx;
+      WHITE.sy = L.sy;
+      WHITE.lift = L.lift;
+      X.body(WHITE);
+    }
     return true;
   },
   marks: [],

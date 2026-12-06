@@ -453,9 +453,7 @@ const TQ = [0, 0, 0, 0, false],
   TQ2 = [0, 0, 0, 0, false],
   TPX = [0, 0];
 function feetOf(a, out) {
-  const f = Kit.feet(a.x, a.y);
-  out[0] = f[0];
-  out[1] = f[1];
+  Kit.feet(a.x, a.y, out);
 }
 // Exposed for tests.
 export const TWISTER = { turnsAt, halfW, leafAt, shed, lean, hairTop, HF, W1, NLEAF, NSHED, SHED0, STOP, UNW };

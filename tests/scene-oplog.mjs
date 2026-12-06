@@ -228,13 +228,16 @@ let Office = null, LW = 0, LH = 0, flyNow = null
 // a 2× screen, no media queries matching and the weather switched off (it settles on clear). Once per process: the
 // modules keep state (the event's cells taken off the lawn, sprite caches) as a page does until it is loaded again,
 // so each scene gets a fresh process, as each gets a fresh page in tools/golden.mjs (recordInWorker).
-export function loadPage() {
+// teleport: the Settings choice stored for the page (web/tp-styles.js KEY), 'off' unless asked: the variant with
+// teleports on is tests/tp-alloc.mjs's.
+export function loadPage({ teleport = 'off' } = {}) {
   if (Office) throw new Error('recordScene: one scene per process (see recordInWorker)')
-  // (teleports off: the scenes and their op-logs were recorded before the teleport styles came from main; they have
-  // their own tests, tests/teleport-*.test.mjs, tests/tp-*.test.mjs, tests/office-draw-teleport.test.mjs)
+  // (teleports off by default: the scenes and their op-logs were recorded before the teleport styles came from main;
+  // they have their own tests, tests/teleport-*.test.mjs, tests/tp-*.test.mjs, tests/office-draw-teleport.test.mjs,
+  // tests/tp-alloc.test.mjs)
   const store = new Map([
     ['ai-terrarium.weather', JSON.stringify({ mode: 'off', city: '' })],
-    ['ai-terrarium.teleport', 'off'],
+    ['ai-terrarium.teleport', teleport],
   ])
   globalThis.window = globalThis
   Object.assign(globalThis, {

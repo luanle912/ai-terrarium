@@ -1,6 +1,7 @@
 // Shared helpers for the teleport styles (web/tp-style-*.js): pixel rasters and bakes, easings, depth rules for the
-// floor, route sampling, cheap batched shards and a 3x5 pixel font. Nothing here holds per-frame state.
-import { H, OX, OY, PA, PG, TH, TW, W, WC } from './office-scene.js';
+// floor, route sampling, cheap batched shards and a 3x5 pixel font. Nothing here holds per-frame state, and what a
+// frame calls makes nothing (no pair for a point: ux4, tests/tp-alloc.test.mjs).
+import { H, OX, OY, PA, TH, TW, W, WC } from './office-scene.js';
 import { hash } from './island-grid.js';
 import { PantryItems } from './pantry-items.js';
 import { RestroomLogic } from './restroom-logic.js';
@@ -93,9 +94,12 @@ const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
   ease = p => p * p * (3 - 2 * p),
   frac = v => v - Math.floor(v),
   lerp = (a, b, p) => a + (b - a) * p,
-  feet = (x, y) => {
-    const p = PA(x, y);
-    return [Math.round(p[0]), Math.round(p[1])];
+  // [x, y]: the screen point of the feet at tile (x, y), into out (a new pair without one)
+  feet = (x, y, out) => {
+    const o = out || [0, 0];
+    o[0] = Math.round(OX + (x - y) * TW);
+    o[1] = Math.round(PA.y(x, y));
+    return o;
   };
 // The lounge rug is a flat pantry item drawn at depth 19, over anything on the floor under it; pad in tiles.
 let rug = null;
@@ -114,17 +118,17 @@ const floorZ = (x, y) => (onRug(x, y) ? RUG_Z : -0.5);
 // 1 or -1 for a spot on the lawn just in front of the office plinth's front or east face, else 0: the back of a circle
 // there would lie over the face, which is painted before every item.
 function plinth(x, y) {
-  if (PA(x, y)[1] !== PG(x, y)[1]) return 0;
+  if (PA.y(x, y) !== OY + (x + y) * TH) return 0; // (PA's y off PG's: on a floor, not the lawn)
   if (y >= H && y < H + 1.1 && x > -1 && x < W + 1) return 1;
   return x >= W && x < W + 1.1 && y > -1 && y < H + 1 ? -1 : 0;
 }
 // Clips to the lawn in front of the plinth face's foot (save without restore: the caller restores).
+const foot = (side, x) => OY + 2 * TH * (side > 0 ? H : W) + (side * (x - OX) * TH) / TW;
 function plinthClip(ctx, side, cx, cy) {
-  const foot = x => OY + 2 * TH * (side > 0 ? H : W) + (side * (x - OX) * TH) / TW;
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(cx - 50, foot(cx - 50));
-  ctx.lineTo(cx + 50, foot(cx + 50));
+  ctx.moveTo(cx - 50, foot(side, cx - 50));
+  ctx.lineTo(cx + 50, foot(side, cx + 50));
   ctx.lineTo(cx + 50, cy + 30);
   ctx.lineTo(cx - 50, cy + 30);
   ctx.closePath();
@@ -163,10 +167,9 @@ function along(pts, start, p, out) {
     s = Math.hypot(b[0] - a[0], b[1] - a[1]),
     q = s > 1e-9 ? Math.min(1, left / s) : 1,
     tx = lerp(a[0], b[0], q),
-    ty = lerp(a[1], b[1], q),
-    f = feet(tx, ty);
-  out[0] = f[0];
-  out[1] = f[1];
+    ty = lerp(a[1], b[1], q);
+  out[0] = Math.round(OX + (tx - ty) * TW); // (feet's point, no pair made)
+  out[1] = Math.round(PA.y(tx, ty));
   out[2] = tx;
   out[3] = ty;
   out[4] = b[0] - a[0] + b[1] - a[1] >= 0;

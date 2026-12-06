@@ -207,9 +207,11 @@ function chunks(ctx, ch, at, flat) {
     ctx.fill();
   }
 }
+// The feet's point, refilled (read at once, never kept).
+const FEET = [0, 0];
 // The cut body as chunks at the agent's own feet.
 function cut(X, o) {
-  const f = Kit.feet(X.a.x, X.a.y);
+  const f = Kit.feet(X.a.x, X.a.y, FEET);
   X.capture(o, CAP);
   return { ch: chunkify(CAP, f[0], f[1], CHUNKS), fx: f[0], fy: f[1] };
 }
@@ -257,7 +259,7 @@ function depart(X, L) {
   if (p < HIT) X.body({ pose: seatPose(X.tp), tint });
   else X.body({ pose: 'up', lift: seat + Math.round(HOP * out2(r(p, HIT, POP))), tint });
   if (p < HIT + 0.08 && !X.lite) {
-    const f = Kit.feet(X.a.x, X.a.y);
+    const f = Kit.feet(X.a.x, X.a.y, FEET);
     sparks(X.ctx, f[0], f[1] - seat, p / (HIT + 0.08), L.C * (1 - r(p, HIT, HIT + 0.08)));
   }
   return true;
@@ -276,7 +278,7 @@ function burst(X, L) {
 // Arrival and fade: the rain, the pop, RESPAWN over the head, the invulnerable blink.
 function arrive(X, L) {
   const ctx = X.ctx,
-    f = Kit.feet(X.a.x, X.a.y);
+    f = Kit.feet(X.a.x, X.a.y, FEET);
   let a = 1;
   if (L.arr >= 0 && L.arr < LAND) {
     const t = L.arr / LAND,

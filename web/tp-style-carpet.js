@@ -434,11 +434,12 @@ function draw(X, p) {
   O.alpha = Math.min(1, p.ra);
   X.bodyAt(p.fx, p.fy, O);
 }
+const FEET = [0, 0];
 // The carpet's own shadow under it, fainter with height (the dispatcher's is a small bar), and the lifted carpet
 // itself while it is lower than the overlay.
 function shade(X, p) {
   if (p.h <= 0.5) return;
-  const f = Kit.feet(p.gx, p.gy);
+  const f = Kit.feet(p.gx, p.gy, FEET);
   carpet(X, f[0], f[1], -2, 0.28 * (1 - Math.min(p.h, 140) / 170) * X.L.C);
   if (p.h < LOW) carpet(X, p.cx, p.cy - Math.round(p.h), p.k, p.ca * X.L.C);
 }
