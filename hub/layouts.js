@@ -12,10 +12,11 @@
 //     read(islandId)  {rev, layout | null}   (rev 0 and null: the default)
 //     mine(islandId)  {rev, layout, draft?: {baseRev, layout, editor, at, fresh}}   fresh: the lock is < LOCK_MS old
 //     prev(islandId)  {layout, savedAt} | null   the document the last Done replaced
-//     await save(islandId, userId, {baseRev, tab, layout}) -> {status, body, headers?}, in this order:
+//     await save(islandId, userId, {baseRev, tab, layout, ip?}) -> {status, body, headers?}, in this order:
 //       400 {ok: false}                         tab not TAB_RE, baseRev not a whole number >= 0, layout not object/null
 //       429 {ok: false, status} Retry-After     the account blocked (BLOCK_MS after its check failed in the worker),
-//                                               SAVES_PER_HOUR saves in the last hour, or a save of the account pending
+//                                               SAVES_PER_HOUR saves in the last hour, a check of the account (save
+//                                               or draft) in the checker, or IP_CHECKS_MAX checks of `ip` there
 //       503 {ok: false, status} Retry-After     QUEUE_MAX checks queued (not counted against the hourly limit)
 //       409 {ok: false, status, rev}            baseRev is not the revision (also after the check: another save landed)
 //       409 {ok: false, status, rev, editor, at}  another tab holds a fresh draft (also re-checked when writing)
@@ -32,9 +33,9 @@
 //     [{cell}]: a bare zone (one read back from the hub, or imported: web/own-boot.js OwnImport) is taken, its cell
 //     checked by clean under a stand-in name that strip drops again (bareZonesNamed), so a layout read from the hub
 //     always saves again; viewers leave bare zones out (web/scene-layout.js vetIsland).
-//     await saveDraft(islandId, userId, {baseRev, tab, layout, take}) -> {status, body, headers?}
-//       400 | 429 (blocked as save; a draft of the account already in the checker; DRAFT_BURST, DRAFT_PER_SEC a
-//       second, per account) | 503 | 409 {ok: false, status, stale: true, rev}
+//     await saveDraft(islandId, userId, {baseRev, tab, layout, take, ip?}) -> {status, body, headers?}
+//       400 | 429 (blocked as save; a check of the account or IP_CHECKS_MAX of `ip` already in the checker, as save;
+//       DRAFT_BURST, DRAFT_PER_SEC a second, per account) | 503 | 409 {ok: false, status, stale: true, rev}
 //       (baseRev is not the revision, or a Done or a drop came while the rules ran) | 409 {ok: false, status, editor,
 //       at} (another tab's fresh lock and no take) | 422 (as save, pending issues and sign words allowed in a draft;
 //       the tab's own lock is held again) | 500 | 200 {ok: true, at}
@@ -42,8 +43,12 @@
 //                     (another tab's draft) | 409 {ok: false, status, stale: true, rev} (no draft) | 400
 //     drop(islandId, tab)   200 {ok: true} (dropped, none, or another tab's stale lock) | 409 {ok: false, status,
 //                     editor, at} (another tab's, fresh) | 400
-//     admit(userId, 'save' | 'draft')  the refusal save / saveDraft would give the account before reading anything
-//                     (blocked, the hourly saves, one pending, the draft bucket peeked, the queue full), else null
+//     admit(userId, 'save' | 'draft', ip?)  the refusal save / saveDraft would give the account before reading
+//                     anything (blocked, the hourly saves, one pending, the IP's share, the draft bucket peeked, the
+//                     queue full), else null
+//     ip: the request's per-IP limit key (http.js limitKey, an IPv6 client's /64); none: not counted per IP.
+//     Fair share of the queue (review M5): one check per account in the checker, a draft and a save together, and
+//     IP_CHECKS_MAX per IP key, so QUEUE_MAX takes QUEUE_MAX accounts from QUEUE_MAX / IP_CHECKS_MAX networks.
 //     stats()         {queue, checking}   checks waiting, and the one in the checker (0 | 1)
 //     await close()   refuses the checks still waiting (500) and closes the checker it made
 // Checks run one at a time, in order: a stuck document times out alone (the checker's 5 s) and fails only its save.
@@ -61,7 +66,7 @@
 //     POST   /api/v1/me/layout/draft/touch   {tab} -> touch()            under the general limit (120 a minute)
 //     DELETE /api/v1/me/layout/draft         {tab} or ?tab= -> drop()
 //   The two PUTs, before their body is read (spec C8, every limit by account and IP): the IP's bucket
-//   (ctx.limiters.layoutIp, server.js LIMITS) and admit(userId, 'save' | 'draft') -> 429 {ok: false, status}
+//   (ctx.limiters.layoutIp, server.js LIMITS) and admit(userId, 'save' | 'draft', ipKey) -> 429 {ok: false, status}
 //   Retry-After (or 503 for a full queue); the socket is closed after that answer, its body unread.
 //   The writes answer the store's {status, body, headers?} as they are (the local server's shapes, not the hub's
 //   {error}); a body that is not a JSON object is 400 {ok: false}; one over LAYOUT_BODY (the PUTs) or SMALL_BODY
@@ -81,8 +86,11 @@ const { bannedIn } = require('./names.js');
 const LOCK_MS = 60_000;
 const QUEUE_MAX = 50;
 const SAVES_PER_HOUR = 30;
-const DRAFT_BURST = 4;
-const DRAFT_PER_SEC = 2;
+// A human pace (review M5): web/office-build-draft.js sends a draft DRAFT_MS (1.5 s) after the last edit, one at a
+// time, so an editor sends at most one per 1.5 s; the burst covers a take and the retries after a refusal.
+const DRAFT_BURST = 3;
+const DRAFT_PER_SEC = 1 / 1.5;
+const IP_CHECKS_MAX = 3; // checks of one IP key queued or running (review M5)
 const TAB_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HOUR = 3_600_000;
 const SWEEP_AT = 4096; // the hourly map is swept whole when it grows past this many accounts
@@ -189,8 +197,24 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
 
   // ---- limits ----
   const saves = new Map(); // userId -> the times of its saves in the last hour, oldest first
-  const pending = new Set(); // accounts with a save in the checker
-  const draftPending = new Set(); // accounts with a draft in the checker
+  const pending = new Set(); // accounts with a check (a save or a draft) in the checker
+  const ipChecks = new Map(); // IP key -> its checks in the checker
+  // A refusal for a check the account or its IP may not add to the queue now, else null.
+  const busy = (userId, ip) => (pending.has(userId) || (ip != null && (ipChecks.get(ip) || 0) >= IP_CHECKS_MAX)
+    ? refuse(429, {}, wait(1)) : null);
+  // Holds the account's and the IP's place while fn's check runs.
+  async function holding(userId, ip, fn) {
+    pending.add(userId);
+    if (ip != null) ipChecks.set(ip, (ipChecks.get(ip) || 0) + 1);
+    try { return await fn(); } finally {
+      pending.delete(userId);
+      if (ip != null) {
+        const n = ipChecks.get(ip) - 1;
+        if (n > 0) ipChecks.set(ip, n);
+        else ipChecks.delete(ip);
+      }
+    }
+  }
   const blocked = new Map(); // userId -> until when: its last check failed in the worker
   function blockedFor(userId, now) {
     const until = blocked.get(userId);
@@ -313,14 +337,15 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       return p.doc != null && !layout ? null : { layout, savedAt: p.savedAt };
     },
 
-    save: safe(async (islandId, userId, { baseRev, tab, layout } = {}) => {
+    save: safe(async (islandId, userId, { baseRev, tab, layout, ip } = {}) => {
       if (!goodTab(tab) || !goodRev(baseRev) || !(layout === null || isObj(layout))) return bad();
       const now = deps.now();
       const ban = blockedFor(userId, now);
       if (ban) return refuse(429, {}, wait(ban / 1000));
       const last = recent(userId, now);
       if (last && last.length >= SAVES_PER_HOUR) return refuse(429, {}, wait((last[0] + HOUR - now) / 1000));
-      if (pending.has(userId)) return refuse(429, {}, wait(1));
+      const no = busy(userId, ip);
+      if (no) return no;
       if (inflight() >= QUEUE_MAX) return refuse(503, {}, wait(1));
       count(userId, now);
       // what can be refused at once is, before the checker; the write looks at both again in its transaction
@@ -330,8 +355,7 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       if (held) return refuse(409, { rev, ...held });
       let v = { text: null, warns: [] };
       if (layout !== null) {
-        pending.add(userId);
-        try { v = await vet(layout, { live: true, userId }); } finally { pending.delete(userId); }
+        v = await holding(userId, ip, () => vet(layout, { live: true, userId }));
         if (v.status) return v;
       }
       let r;
@@ -345,13 +369,14 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       return answer(200, v.warns.length ? { ok: true, rev: r.rev, issues: v.warns } : { ok: true, rev: r.rev });
     }),
 
-    saveDraft: safe(async (islandId, userId, { baseRev, tab, layout, take = false } = {}) => {
+    saveDraft: safe(async (islandId, userId, { baseRev, tab, layout, take = false, ip } = {}) => {
       if (!goodTab(tab) || !goodRev(baseRev) || !isObj(layout)) return bad();
       const now = deps.now();
       const ban = blockedFor(userId, now);
       if (ban) return refuse(429, {}, wait(ban / 1000));
-      // one draft of an account in the checker at a time: one account cannot fill the shared queue
-      if (draftPending.has(userId)) return refuse(429, {}, wait(1));
+      // one check of an account in the checker at a time, and IP_CHECKS_MAX of an IP: no one fills the shared queue
+      const busyNo = busy(userId, ip);
+      if (busyNo) return busyNo;
       if (!draftLimit.take(userId, now)) return refuse(429, {}, wait(1 / DRAFT_PER_SEC));
       if (inflight() >= QUEUE_MAX) return refuse(503, {}, wait(1));
       const began = gen(islandId);
@@ -364,8 +389,7 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
       const held = heldBy(islandId, tab, now);
       if (held && !take) return refuse(409, held);
       let v;
-      draftPending.add(userId);
-      try { v = await vet(layout, { live: false, userId }); } finally { draftPending.delete(userId); }
+      v = await holding(userId, ip, () => vet(layout, { live: false, userId }));
       if (v.status) {
         // the tab is still building: a refused draft still holds its own lock, its draft as it last landed
         if (v.status === 422 && !stale()) {
@@ -410,18 +434,17 @@ function createLayouts(ctx, { check, migrate, clean, schema }) {
 
     // What save ('save') or saveDraft ('draft') would refuse for the account before anything is read (spec C8: the
     // route asks before it reads the body): the same 429 / 503 answer, else null. Takes nothing.
-    admit(userId, kind) {
+    admit(userId, kind, ip) {
       const now = deps.now();
       const ban = blockedFor(userId, now);
       if (ban) return refuse(429, {}, wait(ban / 1000));
       if (kind === 'save') {
         const last = recent(userId, now);
         if (last && last.length >= SAVES_PER_HOUR) return refuse(429, {}, wait((last[0] + HOUR - now) / 1000));
-        if (pending.has(userId)) return refuse(429, {}, wait(1));
-      } else {
-        if (draftPending.has(userId)) return refuse(429, {}, wait(1));
-        if (!draftLimit.peek(userId, now)) return refuse(429, {}, wait(1 / DRAFT_PER_SEC));
       }
+      const no = busy(userId, ip);
+      if (no) return no;
+      if (kind !== 'save' && !draftLimit.peek(userId, now)) return refuse(429, {}, wait(1 / DRAFT_PER_SEC));
       return inflight() >= QUEUE_MAX ? refuse(503, {}, wait(1)) : null;
     },
 
@@ -517,7 +540,7 @@ function routes(ctx) {
       const l = await store();
       if (admit) {
         const no = !ctx.limiters.layoutIp.take(helpers.ipKey(req), ctx.deps.now())
-          ? refuse(429, {}, wait(1)) : l.admit(o.s.user.id, admit);
+          ? refuse(429, {}, wait(1)) : l.admit(o.s.user.id, admit, helpers.ipKey(req));
         if (no) {
           req._tooLarge = true;
           if (count) count(no);
@@ -527,16 +550,17 @@ function routes(ctx) {
       const raw = await helpers.readBody(req, max);
       let b;
       try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { b = null; }
-      const r = isObj(b) ? await act(l, o, b, rc) : bad();
+      const r = isObj(b) ? await act(l, o, b, rc, req) : bad();
       if (count) count(r);
       reply(res, r);
     },
   });
-  list.push(write('PUT', '/api/v1/me/layout', (l, { s, island }, b) =>
-    l.save(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout }),
+  list.push(write('PUT', '/api/v1/me/layout', (l, { s, island }, b, rc, req) =>
+    l.save(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout, ip: helpers.ipKey(req) }),
   { admit: 'save', max: LAYOUT_BODY, count: (r) => { saves[SAVE_RESULT[r.status] || 'error']++; } }));
-  list.push(write('PUT', '/api/v1/me/layout/draft', (l, { s, island }, b) =>
-    l.saveDraft(island.id, s.user.id, { baseRev: b.baseRev, tab: b.tab, layout: b.layout, take: b.take === true }),
+  list.push(write('PUT', '/api/v1/me/layout/draft', (l, { s, island }, b, rc, req) =>
+    l.saveDraft(island.id, s.user.id,
+      { baseRev: b.baseRev, tab: b.tab, layout: b.layout, take: b.take === true, ip: helpers.ipKey(req) }),
   { admit: 'draft', max: LAYOUT_BODY }));
   list.push(write('POST', '/api/v1/me/layout/draft/touch', (l, { island }, b) => l.touch(island.id, b.tab)));
   // the tab from the body (the local server's way) or from ?tab= (spec C4)
@@ -548,4 +572,5 @@ function routes(ctx) {
 module.exports = {
   routes, sendLayout, LAYOUT_BODY,
   createLayouts, loadLayoutDeps, LOCK_MS, QUEUE_MAX, BLOCK_MS, SAVES_PER_HOUR, DRAFT_BURST, DRAFT_PER_SEC, TAB_RE,
+  IP_CHECKS_MAX,
 };

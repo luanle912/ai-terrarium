@@ -11,7 +11,8 @@ import { loadWeb } from './web.mjs'
 
 const require = createRequire(import.meta.url)
 const { openData } = require('../hub/data.js')
-const { createLayouts, LOCK_MS, QUEUE_MAX, SAVES_PER_HOUR, BLOCK_MS } = require('../hub/layouts.js')
+const { createLayouts, LOCK_MS, QUEUE_MAX, SAVES_PER_HOUR, BLOCK_MS, IP_CHECKS_MAX, DRAFT_BURST, DRAFT_PER_SEC } =
+  require('../hub/layouts.js')
 const { bannedIn } = require('../hub/names.js')
 const { createLayoutStore } = require('../lib/layout-store.js')
 const { LayoutSchema } = loadWeb('layout-schema')
@@ -238,15 +239,15 @@ test('draft: stale baseRev, held, take', async () => {
   const s = setup()
   assert.equal((await draft(s, { tab: 't1' })).status, 200)
   const at1 = s.clock.t
-  s.clock.t += 600
+  s.clock.t += 1500 // the editor's pace (DRAFT_MS), inside the draft bucket
   const held = await draft(s, { tab: 't2' })
   assert.deepEqual(held, { status: 409, body: { ok: false, status: 409, editor: 't1', at: at1 } })
-  s.clock.t += 600
+  s.clock.t += 1500 // the editor's pace (DRAFT_MS), inside the draft bucket
   const taken = await draft(s, { tab: 't2', take: true })
   assert.deepEqual(taken, { status: 200, body: { ok: true, at: s.clock.t } })
-  s.clock.t += 600
+  s.clock.t += 1500 // the editor's pace (DRAFT_MS), inside the draft bucket
   assert.equal((await draft(s, { tab: 't1' })).body.editor, 't2', 'the first tab lost the lock')
-  s.clock.t += 600
+  s.clock.t += 1500 // the editor's pace (DRAFT_MS), inside the draft bucket
   const stale = await draft(s, { tab: 't2', baseRev: 5 })
   assert.deepEqual(stale, { status: 409, body: { ok: false, status: 409, stale: true, rev: 0 } })
   const stored = s.db.getDraft(s.id)
@@ -265,7 +266,7 @@ test('draft: stale baseRev, held, take', async () => {
   assert.equal(s.layouts.mine(s.id).draft.fresh, false)
 })
 
-test('draft: open + autosave + an immediate re-save within one second are all accepted; the 5th in a burst is 429',
+test('draft: open + autosave + an immediate re-save within one second are all accepted; the 4th in a burst is 429',
   async () => {
     const s = setup()
     const t0 = s.clock.t
@@ -273,13 +274,13 @@ test('draft: open + autosave + an immediate re-save within one second are all ac
       s.clock.t = t0 + dt
       assert.equal((await draft(s)).status, 200, 'at +' + dt)
     }
-    const b = setup() // a burst: five at one instant
-    for (let i = 0; i < 4; i++) assert.equal((await draft(b)).status, 200, 'draft ' + (i + 1))
-    const fifth = await draft(b)
-    assert.equal(fifth.status, 429)
-    assert.equal(fifth.body.ok, false)
-    assert.ok(+fifth.headers['Retry-After'] >= 1)
-    b.clock.t += 500 // 2 a second come back
+    const b = setup() // a burst: four at one instant (DRAFT_BURST 3, review M5)
+    for (let i = 0; i < 3; i++) assert.equal((await draft(b)).status, 200, 'draft ' + (i + 1))
+    const fourth = await draft(b)
+    assert.equal(fourth.status, 429)
+    assert.equal(fourth.body.ok, false)
+    assert.ok(+fourth.headers['Retry-After'] >= 1)
+    b.clock.t += 1500 // one per 1.5 s comes back
     assert.equal((await draft(b)).status, 200)
   })
 
@@ -371,6 +372,7 @@ test('the response bodies have the same keys as lib/layout-store.js for each out
   await both('put held', () => local.put(D, 2, { tab: 'a' }), () => save(s, { tab: 'a', baseRev: 2 }))
   await both('draft held', () => local.putDraft(D, { tab: 'a', baseRev: 2 }), () => draft(s, { tab: 'a', baseRev: 2 }))
   await both('draft stale', () => local.putDraft(D, { tab: 'b', baseRev: 0 }), () => draft(s, { tab: 'b', baseRev: 0 }))
+  s.clock.t += 1500 // the fourth draft of the account: at the editor's pace, inside the draft bucket
   await both('draft 422', () => local.putDraft(bad, { tab: 'b', baseRev: 2 }),
     () => draft(s, { tab: 'b', baseRev: 2, layout: bad }))
   await both('drop held', () => local.dropDraft('a'), () => s.layouts.drop(s.id, 'a'))
@@ -552,4 +554,83 @@ test('I1: a stored document of an older version with bare zones is still served,
   assert.equal(r.rev, 1)
   assert.ok(r.layout, 'not served as the default')
   assert.deepEqual(r.layout.zones, [{ cell: [1, 2] }])
+})
+
+// ---- review M5: the checker's queue shared fairly ----
+
+test('M5: one check per account in the checker, drafts and saves together', async () => {
+  const g = gate()
+  const s = setup({ check: g.check })
+  const d = draft(s, { tab: 'x' }, 'X')
+  await until(() => g.waits.length === 1)
+  // a draft of X in the checker: X's save waits its turn (429), before it counts against the hour
+  const sv = await s.layouts.save(s.id, 'X', { tab: 'x', baseRev: 0, layout: D })
+  assert.equal(sv.status, 429)
+  assert.equal(sv.headers['Retry-After'], '1')
+  assert.equal(s.layouts.admit('X', 'save').status, 429)
+  assert.equal(s.layouts.admit('X', 'draft').status, 429)
+  assert.equal(s.layouts.admit('Y', 'save'), null, 'another account is free')
+  g.waits[0].ok([])
+  assert.equal((await d).status, 200)
+  // and the other way round: a save of X in the checker refuses X's draft
+  s.clock.t += 10_000
+  const sv2 = s.layouts.save(s.id, 'X', { tab: 'x', baseRev: 0, layout: D })
+  await until(() => g.waits.length === 2)
+  const d2 = await draft(s, { tab: 'x' }, 'X')
+  assert.equal(d2.status, 429)
+  assert.equal(s.layouts.admit('X', 'draft').status, 429)
+  g.waits[1].ok([])
+  assert.equal((await sv2).status, 200)
+  assert.equal(s.layouts.admit('X', 'draft'), null)
+})
+
+test('M5: at most IP_CHECKS_MAX (3) checks of one IP key in the queue, whichever accounts send them', async () => {
+  assert.equal(IP_CHECKS_MAX, 3)
+  const g = gate()
+  const s = setup({ check: g.check })
+  const ip = '2001:db8:7:7::/64'
+  const held = []
+  for (let i = 0; i < IP_CHECKS_MAX; i++) {
+    held.push(s.layouts.save(s.id, 'bot' + i, { tab: 't' + i, baseRev: 0, layout: D, ip }))
+  }
+  await until(() => s.layouts.stats().queue + s.layouts.stats().checking === IP_CHECKS_MAX)
+  const over = await s.layouts.save(s.id, 'bot9', { tab: 't9', baseRev: 0, layout: D, ip })
+  assert.equal(over.status, 429)
+  assert.equal(over.headers['Retry-After'], '1')
+  assert.equal((await draft(s, { tab: 't9', ip }, 'bot9')).status, 429)
+  assert.equal(s.layouts.admit('bot9', 'save', ip).status, 429)
+  assert.equal(s.layouts.admit('bot9', 'draft', ip).status, 429)
+  assert.equal(s.layouts.admit('bot9', 'save', '203.0.113.5'), null, 'another IP is free')
+  // another IP's save is queued, not refused
+  const other = s.layouts.save(s.id, 'real', { tab: 'r', baseRev: 0, layout: D, ip: '203.0.113.5' })
+  await until(() => s.layouts.stats().queue === IP_CHECKS_MAX)
+  assert.deepEqual(s.layouts.stats(), { queue: IP_CHECKS_MAX, checking: 1 })
+  g.waits[0].ok([])
+  await until(() => g.waits.length === 2)
+  assert.equal(s.layouts.admit('bot9', 'save', ip), null, 'one place of the IP free again')
+  for (let i = 1; i <= IP_CHECKS_MAX; i++) {
+    await until(() => g.waits.length === i + 1)
+    g.waits[i].ok([])
+  }
+  await Promise.all([...held, other])
+  assert.deepEqual(s.layouts.stats(), { queue: 0, checking: 0 })
+})
+
+test('M5: drafts at a human pace: one per 1.5 s (the editor’s DRAFT_MS) never 429s; a burst over 3 does', async () => {
+  assert.equal(DRAFT_BURST, 3)
+  assert.equal(DRAFT_PER_SEC, 1 / 1.5)
+  const s = setup()
+  // web/office-build-draft.js sends a draft DRAFT_MS (1500 ms) after the last edit, one at a time: at most one per
+  // 1.5 s, for ten minutes of non-stop editing
+  for (let i = 0; i < 400; i++) {
+    const r = await draft(s, { tab: 'x' }, 'X')
+    assert.equal(r.status, 200, 'draft ' + (i + 1))
+    s.clock.t += 1500
+  }
+  // a script: three at once pass (the burst), the fourth waits
+  s.clock.t += LOCK_MS // X's lock is no longer fresh
+  const Z = []
+  for (let i = 0; i < 4; i++) Z.push(await draft(s, { tab: 'z' }, 'Z'))
+  assert.deepEqual(Z.map(r => r.status), [200, 200, 200, 429])
+  assert.equal(Z[3].headers['Retry-After'], '2')
 })

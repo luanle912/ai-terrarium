@@ -302,17 +302,13 @@ test('I2: a limited account’s next save or draft is 429 with Retry-After befor
     assert.equal(r.status, 429);
     assert.deepEqual(JSON.parse(r.text), { ok: false, status: 429 });
     assert.ok(Number(r.headers['retry-after']) >= 1);
-    // a draft of the account already in the checker: the next draft too
-    // (its check waits behind the save's in the queue, one at a time; the draft is pending meanwhile)
-    const d1 = call(h, an, 'PUT', '/api/v1/me/layout/draft', { baseRev: 0, tab: 'tabA', layout: D });
-    for (let i = 0; i < 100 && h.hub.ctx.layouts.stats().queue < 1; i++) await new Promise((r) => setTimeout(r, 10));
-    assert.equal(h.hub.ctx.layouts.stats().queue, 1);
+    // a check of the account already in the checker (a save or a draft): its draft too (review M5: one per account)
     const d2 = await unfinished(h, an, 'PUT', '/api/v1/me/layout/draft');
     assert.notEqual(d2, 'timeout');
     assert.equal(d2.status, 429);
+    assert.deepEqual(h.hub.ctx.layouts.stats(), { queue: 0, checking: 1 });
     g.open();
     assert.equal((await first).status, 200);
-    await (await d1).text();
     // a free account's unfinished body is still waited for (the admission refuses nothing it should not)
     const bo = await devLogin(h.url, 'bo@example.com');
     assert.equal(await unfinished(h, bo, 'PUT', '/api/v1/me/layout', { wait: 300 }), 'timeout');
@@ -340,6 +336,36 @@ test('I2: the layout writes have a per-IP bucket, refused before the body is rea
     assert.equal((await call(h, people[2], 'PUT', '/api/v1/me/layout', { baseRev: 0, tab: 'tabA', layout: D },
       { 'cf-connecting-ip': '10.9.9.10' })).status, 200);
   } finally { await h.close(); }
+});
+
+test('M5: at most 3 checks of one IP (an IPv6 /64) in the queue, refused before the body is read', async () => {
+  const g = gated();
+  const h = await startDevHub({ env: { HUB_TRUST_PROXY: 'cloudflare' }, deps: { layoutCheck: g.check } });
+  try {
+    const people = [];
+    for (const e of ['b1', 'b2', 'b3', 'b4', 'b5']) people.push(await devLogin(h.url, e + '@example.com'));
+    const at = (i) => ({ 'cf-connecting-ip': `2001:db8:5:5::${i + 1}` }); // one /64, a new address each time
+    const held = [0, 1, 2].map((i) =>
+      call(h, people[i], 'PUT', '/api/v1/me/layout', { baseRev: 0, tab: 'tabA', layout: D }, at(i)));
+    for (let i = 0; i < 100 && g.waits.length + h.hub.ctx.layouts.stats().queue < 3; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.deepEqual(h.hub.ctx.layouts.stats(), { queue: 2, checking: 1 });
+    for (const p of ['/api/v1/me/layout', '/api/v1/me/layout/draft']) {
+      const r = await unfinished(h, people[3], 'PUT', p, { ip: '2001:db8:5:5::99' });
+      assert.notEqual(r, 'timeout', p + ': answered without the rest of the body');
+      assert.equal(r.status, 429, p);
+      assert.deepEqual(JSON.parse(r.text), { ok: false, status: 429 });
+      assert.equal(r.headers['retry-after'], '1');
+    }
+    // another network is queued, not refused
+    const other = call(h, people[4], 'PUT', '/api/v1/me/layout', { baseRev: 0, tab: 'tabA', layout: D },
+      { 'cf-connecting-ip': '198.51.100.7' });
+    for (let i = 0; i < 100 && h.hub.ctx.layouts.stats().queue < 3; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(h.hub.ctx.layouts.stats(), { queue: 3, checking: 1 });
+    g.open();
+    for (const r of await Promise.all([...held, other])) assert.equal(r.status, 200);
+  } finally { g.open(); await h.close(); }
 });
 
 test('M1: a touch or drop body over 16 KB is 413', async () => {
