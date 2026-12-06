@@ -1,8 +1,10 @@
 import './pantry-lounge.js';
 import './pantry-kitchen.js';
-import { I, kit } from './pantry-kit.js';
+import { I, kit, kitAt } from './pantry-kit.js';
 import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
 import { Light } from './light.js';
+import { rotKit } from './rot-kit.js';
 export function PLANT(k, x, y, t, kind, z = 10) {
   const { R, P, blob } = k;
   const [bx, by] = P(x, y, z),
@@ -140,39 +142,58 @@ function depths(layout) {
 }
 // The catalogue's painters (web/item-paint.js): each piece as the office's pantryItems draws it
 // (web/office-draw-furniture.js): one on a counter inst.z px up, one on the floor over its soft contact shadow.
-const PAINT_O = { night: false, use: 0, c: 0 };
+const PAINT_O = { night: false, use: 0, c: 0, r: 0, w: 0, h: 0, ox: 0 };
 for (const name of ORDER)
   ItemPaint.register('pantry.' + name, (K, inst, t, st) => {
     const it = I[name],
+      def = Catalog.get('pantry.' + name),
+      r = ItemPaint.rotOf(inst, def),
       z = inst.z || 0,
-      k = z ? kit(K.ctx, K.ox, K.oy - z) : K.pantryKit;
-    if (!it.flat && !it.wall && name !== 'pendant' && name !== 'planter' && !z)
-      k.shadow(0, 0, it.size[0], it.size[1], 0.22);
+      k = z ? kitAt(K.ctx, K.ox, K.oy - z) : K.pantryKit;
+    if (!it.flat && !it.wall && name !== 'pendant' && name !== 'planter' && !z) {
+      const sk = r && def ? rotKit(k, def.size[0], def.size[1], def.rot === 2 ? 3 : r) : k;
+      sk.shadow(0, 0, it.size[0], it.size[1], 0.22);
+    }
     PAINT_O.night = Light.night(st.df);
     PAINT_O.use = inst.use || 0;
     PAINT_O.c = (inst.c && inst.c[0]) || 0;
+    PAINT_O.r = r;
+    PAINT_O.w = 0;
+    PAINT_O.h = 0;
+    PAINT_O.ox = 0;
     it.draw(k, t, PAINT_O);
   });
 // The island bar the inventory offers (island-bar, GĐ5 FW5 B16): the kitchen island's own drawing a quarter
-// cell along x (4 px right, 2 down: whole px), so its 3.5 tiles lie in the middle of its four cells.
+// cell along x (4 px right, 2 down: whole px at r=0; ox=0.25 inside rotKit(k, 4, 1, r) at r=1..3).
 const BAR_IN = [4, 2];
-// Through its painter's own kit (made once, K.pantryKit) under a whole-px translate, undone after: no kit a frame
-// (fix round 1, F2; the kit rounds to half px, so whole px move its points exactly as a kit at the moved origin did).
 ItemPaint.register('island-bar', (K, inst, t, st) => {
   const it = I.island,
+    r = ItemPaint.rotOf(inst, Catalog.get('island-bar')),
     z = inst.z || 0,
-    ctx = K.ctx,
-    dy = BAR_IN[1] - z;
+    ctx = K.ctx;
+  PAINT_O.night = Light.night(st.df);
+  PAINT_O.use = inst.use || 0;
+  PAINT_O.c = (inst.c && inst.c[0]) || 0;
+  PAINT_O.r = r;
+  if (r) {
+    const k = z ? kitAt(ctx, K.ox, K.oy - z) : K.pantryKit;
+    if (!z) rotKit(k, 4, 1, r).shadow(0.25, 0, it.size[0], it.size[1], 0.22);
+    PAINT_O.w = 4;
+    PAINT_O.h = 1;
+    PAINT_O.ox = 0.25;
+    it.draw(k, t, PAINT_O);
+    PAINT_O.w = PAINT_O.h = PAINT_O.ox = 0;
+    return;
+  }
+  const dy = BAR_IN[1] - z;
   ctx.translate(BAR_IN[0], dy);
   try {
     const k = K.pantryKit;
     if (!z) k.shadow(0, 0, it.size[0], it.size[1], 0.22);
-    PAINT_O.night = Light.night(st.df);
-    PAINT_O.use = inst.use || 0;
-    PAINT_O.c = (inst.c && inst.c[0]) || 0;
+    PAINT_O.w = PAINT_O.h = PAINT_O.ox = 0;
     it.draw(k, t, PAINT_O);
   } finally {
     ctx.translate(-BAR_IN[0], -dy);
   }
 });
-export const PantryItems = { I, kit, PLANT, LAYOUT, ORDER, depths };
+export const PantryItems = { I, kit, kitAt, PLANT, LAYOUT, ORDER, depths };

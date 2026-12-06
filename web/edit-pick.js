@@ -58,6 +58,7 @@
 //                     0 along +y); null where no tile lies. flood(at, k, seen, out) the run from key k into seen
 //                     (and out, an array of keys, when given): its size
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { LayoutSlots } from './layout-slots.js';
 import { SceneryStamp } from './scenery-stamp.js';
 import { sideOk, spanOf } from './mount-side.js';
@@ -351,7 +352,7 @@ function makePick(built) {
     .reverse();
   const U = new Float64Array(under.length * STRIDE);
   under.forEach((p, i) => {
-    const [w, h] = p.it.f ? [p.def.size[1], p.def.size[0]] : p.def.size;
+    const [w, h] = Rot.size(p.def.size[0], p.def.size[1], Rot.of(p.it, p.def));
     boxOf(U, i * STRIDE, { x0: p.it.x, y0: p.it.y, x1: p.it.x + w, y1: p.it.y + h }, p, raised, FZ);
     at.set(p.it.id, [U, i * STRIDE]);
   });

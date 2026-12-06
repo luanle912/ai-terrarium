@@ -419,6 +419,26 @@
   stroke: var(--ink);
   stroke-width: 1;
 }
+/* a top slot (where a piece set on it stands) and the front arrow, as the builder draws it (web/edit-overlay-dir.js) */
+.as-fp-slot {
+  fill: var(--ink);
+  stroke: var(--soft);
+  stroke-width: 1;
+}
+.as-fp-arrow-rim,
+.as-fp-arrow {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.as-fp-arrow-rim {
+  stroke: #1b1f2a;
+  stroke-width: 4;
+}
+.as-fp-arrow {
+  stroke: #ffd166;
+  stroke-width: 2;
+}
 .as-fp-legend {
   display: flex;
   flex-wrap: wrap;
@@ -448,4 +468,22 @@
   border-radius: 50%;
   border-color: var(--ink);
   background: var(--sel);
+}
+.as-fp-sw-slot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border-color: var(--soft);
+  background: var(--ink);
+}
+.as-fp-sw-front,
+.as-fp-sw-axis {
+  border: 0;
+  background: #ffd166;
+}
+.as-fp-sw-front {
+  clip-path: polygon(0 35%, 55% 35%, 55% 0, 100% 50%, 55% 100%, 55% 65%, 0 65%);
+}
+.as-fp-sw-axis {
+  clip-path: polygon(0 50%, 35% 0, 35% 35%, 65% 35%, 65% 0, 100% 50%, 65% 100%, 65% 65%, 35% 65%, 35% 100%);
 }

@@ -201,3 +201,42 @@ test('I2: a hung piece goes when any edge it covers (u counts) lost its face flo
   assert.deepEqual(shut(d, B), [], 'no fit.mount left to refuse')
   assert.ok(d.items.some(it => it.id === 'books'), 'what still hangs whole is kept')
 })
+
+// Ruling (regfix5 round 1): fix() checks an item with the footprint it stands in, Rot.of(it, def): its r, or a legacy
+// f: 1 read as its turn (spec §2: a face0 sw rot 4 piece's f 1 is r 3), never f 1 taken as r 1 nor r ignored. A
+// partition (mask '###' '..#', not the same under a half turn) on floors laid under its true footprint only: kept
+// whole, where the old check (f 1 as r 1, r 1 as unturned) put a cell off the floor and dropped it. Desks turned r 1
+// and f 1 are checked too (a full 2 x 2 mask: the same cells at every turn, kept).
+test('a turned piece is checked in its own footprint: an r 1 and an f 1 partition and desk kept on their ' +
+  'floors', () => {
+  const { Catalog } = loadWeb('catalog')
+  const { Rot } = loadWeb('rot')
+  const was = oldLand('l')
+  let x0 = 0
+  while (was.has(`${x0 - 1},7`)) x0--
+  x0++
+  const doc = oldBlank('l'), want = new Map(), cells = new Set()
+  const put = (id, d, x, y, turn) => {
+    const it = { id, d, x, y, ...turn }, def = Catalog.get(d)
+    for (const [dx, dy] of Catalog.footprint(def, Rot.of(it, def)).cells) cells.add(`${x + dx},${y + dy}`)
+    doc.items.push(it)
+    want.set(id, it)
+  }
+  // (f 1 is r 3 for a face0 sw piece; the r 1 footprint and the unturned one each leave a cell off these floors)
+  put('p1', 'partition', x0 + 8, 6, { f: 1 })
+  put('p2', 'partition', x0 + 11, 6, { r: 1 })
+  put('d1', 'desk', x0 + 14, 6, { r: 1 })
+  put('d2', 'desk', x0 + 17, 6, { f: 1 })
+  for (const id of ['p1', 'p2']) {
+    const it = want.get(id), def = Catalog.get('partition'),
+      at = r => Catalog.footprint(def, r).cells.map(([dx, dy]) => `${it.x + dx},${it.y + dy}`)
+    assert.ok(at(it.f ? 1 : 0).some(c => !cells.has(c)), id + ': the old check\'s footprint leaves the floor')
+  }
+  doc.floors = [...cells].map(k => k.split(',').map(Number)).map(([x, y]) => ({ y, x, n: 1, st: 'wood-dark', lv: 0 }))
+  doc.nextId = 100
+  const d = LayoutShrink.fix(doc)
+  assert.notEqual(d, doc, 'an old document: fixed')
+  const floor = new Set(d.floors.flatMap(f => Array.from({ length: f.n }, (_, i) => `${f.x + i},${f.y}`)))
+  assert.deepEqual([...cells].filter(c => !floor.has(c)), [], 'the floors under them kept')
+  for (const [id, it] of want) assert.deepEqual(d.items.find(q => q.id === id), it, id + ' kept as it was')
+})

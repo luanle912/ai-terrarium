@@ -23,6 +23,7 @@
 //   legacyZ(items) -> (p) => z the depth phase 1's frame pushes (null: none); order(nodes, pairTest) Kahn by (z, ins)
 //     ({ order, stuck }); the restroom and the smoking corner: a node per entry their loops push (build-order-blocks)
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { BuildGrid } from './build-grid.js';
 import { BuildShell } from './build-shell.js';
 import { BlockTiles, blockCells, legacyZ, rankOf, solidOf } from './build-order-blocks.js';
@@ -41,8 +42,9 @@ const behind = (A, B) => (A.x1 <= B.x0 || A.y1 <= B.y0) && !(B.x1 <= A.x0 || B.y
 // drawn a tile at a time (today's merge drew them by z alone)
 // and a piece hung on a wall comes after that wall (its strip) and after what stands against that wall in front of it,
 // its columns meeting the piece's, unless their rectangles say it goes first (the wall cabinet after the fridge
-// beside it, before the cabinets under it, as phase 1 drew them)
-const against = (a, m) =>
+// beside it, before the cabinets under it, as phase 1 drew them); a partition's wing by its cells (core), not by what
+// it paints past them
+const against = (n, m, a = n.core || n) =>
   m.wall !== undefined &&
   m.wall !== null &&
   (a.kind === 'item' || a.kind === 'part') &&
@@ -55,14 +57,17 @@ const against = (a, m) =>
 // any of its parts comes before all of them, and the piece before what any of its parts is behind (a wall along its
 // box's outer edge, behind a later part though not the first)
 const whole = (a, b) => a.sib !== b.sib && (a.sib || [a]).some(x => (b.sib || [b]).some(y => behind(x, y)));
+// (a partition's two wings, whose rectangles overlap at the corner: by their cells)
 const precedes = (a, b) =>
-  b.wall === a ||
-  against(a, b) ||
-  (a.wall !== b &&
-    !against(b, a) &&
-    (a.blk !== undefined && a.blk === b.blk
-      ? before(a, b) < 0
-      : behind(a, b) || (overlap(a, b) && before(a, b) < 0) || (a.sib !== b.sib && whole(a, b))));
+  a.core && b.core && a.ref === b.ref
+    ? behind(a.core, b.core)
+    : b.wall === a ||
+      against(a, b) ||
+      (a.wall !== b &&
+        !against(b, a) &&
+        (a.blk !== undefined && a.blk === b.blk
+          ? before(a, b) < 0
+          : behind(a, b) || (overlap(a, b) && before(a, b) < 0) || (a.sib !== b.sib && whole(a, b))));
 // Kahn over every pair (n², only at build time); what is left stuck is a cycle, drawn by (z, ins) after the rest.
 function order(nodes, pairTest = precedes) {
   const n = nodes.length,
@@ -89,30 +94,55 @@ function order(nodes, pairTest = precedes) {
   const stuck = nodes.filter((_, i) => indeg[i] > 0).sort(before);
   return { order: out.concat(stuck), stuck: stuck.map(s => s.id) };
 }
+// The two L-shape wings of a 3x2 glass partition (['###', '..#']), rotated independently via Rot.rect so actors in
+// the 2 concave '.' cells sort between the back wing and front wing at all 4 angles: [its cells, what it paints]. A
+// wing's rectangle is what it paints (web/decor-back.js drawPartition): wing 1's glass runs y 0.1..1.9 and the corner
+// post stands in the top row, so the column x 2..3 over both rows, else what stands beside the corner is ordered by
+// wing 0 alone and wing 1 paints over it. The two overlap at the corner: their cells (core) order them.
+const PART_WINGS = [
+  [
+    [0, 0, 3, 1],
+    [0, 0, 3, 1],
+  ],
+  [
+    [2, 1, 1, 1],
+    [2, 0, 1, 2],
+  ],
+];
+
 // The nodes of what stands: an item, a node per part, or for the restroom and the smoking corner a node per entry
 // their loops push (with that entry's z). All parts count as tall.
 function itemNodes(p, z, r) {
   const { it, def } = p,
+    rot = Rot.of(it, def),
     o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },
-    part = (k, rect, pz, pr) =>
-      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect) });
+    part = (k, rect, pz, pr, extra = null) =>
+      node(it.id + '#' + k, 'part', rect, pz, pr, { ...o, tall: true, solid: solidOf(p, rect), ...extra });
   // a tile's rectangle is kept inside the block's footprint (the pergola's beams and the east wall reach past it)
   const [w, h] = def.size,
     clip = ([a, b, c, d]) => [Math.max(a, it.x), Math.max(b, it.y), Math.min(c, it.x + w), Math.min(d, it.y + h)];
   if (BlockTiles[def.id]) return BlockTiles[def.id](p).map((t, k) => part(k, clip(t.r), t.z, r + k / 100));
+  if (def.id === 'partition')
+    return PART_WINGS.map((wing, k) => {
+      const [[a, b, cw, ch], [pa, pb, pw, ph]] = wing.map(([rx, ry, rw, rh]) => Rot.rect(w, h, rot, rx, ry, rw, rh)),
+        pz = it.x + a + cw / 2 + it.y + b + ch / 2,
+        core = part(k, [it.x + a, it.y + b, it.x + a + cw, it.y + b + ch], pz, r + k / 100),
+        rect = [it.x + pa, it.y + pb, it.x + pa + pw, it.y + pb + ph];
+      return Object.assign(part(k, rect, pz, r + k / 100), { wing: k, core });
+    });
   if (def.parts)
     return def.parts.map(([px, py, pw, ph], k) => {
-      const [a, b, w, h] = it.f ? [py, px, ph, pw] : [px, py, pw, ph];
-      return part(k, [it.x + a, it.y + b, it.x + a + w, it.y + b + h], z, r + k / 100);
+      const [a, b, rw, rh] = Rot.rect(w, h, rot, px, py, pw, ph);
+      return part(k, [it.x + a, it.y + b, it.x + a + rw, it.y + b + rh], z, r + k / 100);
     });
-  // a mask with '.' cells: a part per rectangle of its cover (flip applied)
-  const cover = Catalog.parts(def, it.f);
+  // a mask with '.' cells: a part per rectangle of its cover (rotation applied)
+  const cover = Catalog.parts(def, rot);
   if (cover) {
     const sib = cover.map(([a, b, c, d], k) => part(k, [it.x + a, it.y + b, it.x + c, it.y + d], z, r + k / 100));
     for (const n of sib) n.sib = sib;
     return sib;
   }
-  const f = Catalog.footprint(def, it.f),
+  const f = Catalog.footprint(def, rot),
     rect = [it.x, it.y, it.x + f.w, it.y + f.h];
   return [node(it.id, 'item', rect, z, r, { ...o, solid: solidOf(p, rect) })];
 }
@@ -138,7 +168,7 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
     if (BlockTiles[def.id]) own.forEach(n => (n.blk = blocks.length)), blocks.push({ p, own });
     nodes.push(...own);
     byItem.set(it.id, own);
-    if (own.length > 1 && !def.parts && !BlockTiles[def.id]) covers.push(own);
+    if (own.length > 1 && own[0].sib) covers.push(own);
   });
   const W = wallNodes(shell, ins);
   nodes.push(...W.out);
@@ -160,9 +190,10 @@ function make({ items, shell, segs, grid, legacyZ: zOf }) {
   // a mount rides the strip its edge is on; a top piece one of the nodes it stands on, chosen once they are ordered
   for (const { p, doc } of later) {
     const { it, def } = p,
-      f = Catalog.footprint(def, it.f);
-    // a piece hung on a wall lies along its edge (at 'x,y,side', else its anchor's n edge, w flipped)
-    const [ax, ay, side] = it.at ? it.at.split(',') : [it.x, it.y, it.f ? 'w' : 'n'],
+      rot = Rot.of(it, def),
+      f = Catalog.footprint(def, rot);
+    // a piece hung on a wall lies along its edge (at 'x,y,side', else its anchor's n edge, w on odd rotation)
+    const [ax, ay, side] = it.at ? it.at.split(',') : [it.x, it.y, rot & 1 ? 'w' : 'n'],
       len = side === 'n' ? f.w : f.h,
       rect = def.layer === 'mount' ? lineRect(+ax, +ay, side, len) : [it.x, it.y, it.x + f.w, it.y + f.h];
     const o = { tall: def.height >= TALL, over: def.overhang || 0, ref: p },

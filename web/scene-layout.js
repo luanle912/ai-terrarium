@@ -94,6 +94,7 @@ import { BuildSpots } from './build-spots.js';
 import { BuildStand } from './build-stand.js';
 import { BuildZones } from './build-zones.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { SceneWire } from './scene-wire.js';
 import { EventLandmark } from './event-landmark.js';
 import { SceneHooks } from './scene-hooks.js';
@@ -144,7 +145,8 @@ function foreignShell(L, B) {
   const floors = Array.from({ length: L.H }, (_, y) => ({ y, x: 0, n: L.W, st: 'wood-light', lv: 1 })),
     stairs = L.STAIRS.map((s, i) => ({
       it: { id: 'stairs.' + i, x: s.x, y: s.y, f: s.side === 'south' ? 1 : 0 },
-      def: { id: 'stairs', size: [1, s.len] },
+      // (rot 2 as the catalogue's stairs: Rot.of reads the legacy f: 1 as r = 1, the south run BuildShell turns)
+      def: { id: 'stairs', rot: 2, size: [1, s.len] },
     })),
     [tx, ty] = L.DOOR.tile,
     px = Math.floor(L.DOOR.pt[0]),
@@ -269,7 +271,7 @@ function piecesOf(L) {
             events
               .filter(({ def }) => def.block === 'mask')
               .flatMap(({ it, def }) =>
-                Catalog.footprint(def, it.f)
+                Catalog.footprint(def, Rot.of(it, def))
                   .cells.filter(c => c[2] === '#')
                   .map(([dx, dy]) => it.x + dx + ',' + (it.y + dy)),
               ),

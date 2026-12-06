@@ -339,9 +339,12 @@ function arrive(d, dogs, w) {
       d.face = faceToward(d, d.spot.tx + 0.5, d.spot.ty + 0.5);
       d.until = w.now + 3 + r() * 2.5;
       break;
-    case 'home':
-      Object.assign(d, { act: 'inside', face: 1 });
+    case 'home': {
+      const h = w.houses && w.houses[d.id],
+        dir = (h && h.dir) || [1, 0];
+      Object.assign(d, { act: 'inside', face: dir[0] - dir[1] >= 0 ? 1 : -1 });
       break;
+    }
     case 'den':
       d.act = 'sleep';
       d.face = dogs.indexOf(d) % 2 ? -1 : 1;

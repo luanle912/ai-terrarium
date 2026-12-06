@@ -9,6 +9,7 @@ import { OFFICE_PLACES } from './office-places.js';
 import { BuildArt } from './build-art.js';
 import { shade } from './office-util.js';
 import { ItemPaint } from './item-paint.js';
+import { Rot } from './rot.js';
 import { ART, artU } from './mount-side.js';
 
 // The pot's colours past today's (catalog-office.js pot colors; the first, today's, is the theme's th.pot): each by day
@@ -39,17 +40,45 @@ export function drawOfficePot(box, rect, th, x, y, c = 0, dz = 0) {
 }
 
 // A shelf (one of SHELF: today's in the corridor against the back wall), its books on three boards.
-export function drawOfficeShelf(box, th, s = SHELF[0]) {
+// Supports 4-direction rotation (r = 0..3): r=0 passthrough; r=3 SE front-facing open shelves; r=1,2 solid wood back.
+export function drawOfficeShelf(box, th, s = SHELF[0], r = s.r || 0) {
   const [sx, sy, sz] = s.at,
     [sw, sd, sh] = s.size;
-  box(sx, sy, sw, sd, sz, sh, shade(th.trim, -5)); // in the middle of the corridor between the zones
-  [10, 20, 30, 40].forEach(z => box(sx + 0.03, sy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
+  if (!r) {
+    box(sx, sy, sw, sd, sz, sh, shade(th.trim, -5)); // in the middle of the corridor between the zones
+    [10, 20, 30, 40].forEach(z => box(sx + 0.03, sy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
+    [
+      [12, '#e5484d', '#3e8ed0', '#f5a524'],
+      [22, '#46a758', '#e8e2d6', '#8e4ec6'],
+      [32, '#12a594', '#5b5bd6', '#e93d82'],
+    ].forEach(([z, ...cs]) =>
+      cs.forEach((col, k) => box(sx + 0.1 + k * 0.24, sy + 0.07, 0.16, 0.28, z, z + 7 - (k % 2) * 2, col)),
+    );
+    return;
+  }
+  const cx = Math.floor(sx),
+    cy = Math.floor(sy),
+    ox = sx - cx,
+    oy = sy - cy,
+    rbox = (lx, ly, lw, ld, z0, z1, col) => {
+      const [rx, ry, rw, rd] = Rot.rect(1, 1, r, lx, ly, lw, ld);
+      box(cx + rx, cy + ry, rw, rd, z0, z1, col);
+    };
+  rbox(ox, oy, sw, sd, sz, sh, shade(th.trim, -5));
+  if (Rot.isBack(r, 'sw')) {
+    // Solid wooden back panel on r=1 (NW) and r=2 (NE)
+    rbox(ox + 0.04, oy, sw - 0.08, 0.04, sz + 2, sh - 2, shade(th.trim, -24));
+    [10, 20, 30, 40].forEach(z => rbox(ox + 0.04, oy, sw - 0.08, 0.04, z, z + 0.8, shade(th.trim, -34)));
+    return;
+  }
+  [10, 20, 30, 40].forEach(z => rbox(ox + 0.03, oy + 0.01, sw - 0.06, sd - 0.02, z, z + 1, shade(th.trim, -30)));
+  const order = Rot.backX(r) ? [2, 1, 0] : [0, 1, 2];
   [
     [12, '#e5484d', '#3e8ed0', '#f5a524'],
     [22, '#46a758', '#e8e2d6', '#8e4ec6'],
     [32, '#12a594', '#5b5bd6', '#e93d82'],
   ].forEach(([z, ...cs]) =>
-    cs.forEach((col, k) => box(sx + 0.1 + k * 0.24, sy + 0.07, 0.16, 0.28, z, z + 7 - (k % 2) * 2, col)),
+    order.forEach(k => rbox(ox + 0.1 + k * 0.24, oy + 0.07, 0.16, 0.28, z, z + 7 - (k % 2) * 2, cs[k])),
   );
 }
 
@@ -119,7 +148,9 @@ ItemPaint.register('pot', (K, inst) =>
   ),
 );
 ItemPaint.register('shelf', (K, inst) =>
-  K.scene(inst.x, inst.y, 0, () => drawOfficeShelf(K.G.box, K.G.th, shelfOf(null, inst.x, inst.y))),
+  K.scene(inst.x, inst.y, 0, () =>
+    drawOfficeShelf(K.G.box, K.G.th, shelfOf(null, inst.x, inst.y), ItemPaint.rotOf(inst, Catalog.get('shelf'))),
+  ),
 );
 // The clock's face is flat (not skewed to its wall), so flipped it hangs on the back wall: the same face, its offset
 // from the anchor's corner (0, 0.8 today) swapped to (0.8, 0). The clock is the current scene's. A hung clock of a
@@ -157,9 +188,10 @@ function catalogueClock(K, inst) {
 // scene does not hold (the builder's ghost being placed: on a blank island there is none) is drawn where it stands,
 // two cells long (the catalogue's stairs).
 ItemPaint.register('stairs', (K, inst, t, st) => {
-  const side = STAIRS.filter(s => (s.side === 'south') === !!inst.flip),
+  const south = !!(ItemPaint.rotOf(inst, Catalog.get('stairs')) & 1),
+    side = STAIRS.filter(s => (s.side === 'south') === south),
     s = side.find(f => f.x === inst.x && f.y === inst.y) || {
-      side: inst.flip ? 'south' : 'east',
+      side: south ? 'south' : 'east',
       x: inst.x,
       y: inst.y,
       len: 2,

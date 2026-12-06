@@ -223,3 +223,39 @@ test('C29: the blocks\' spots relative to their item\'s rectangle in built.items
       })
     }
 })
+
+// Spec: no canvas mirror for turned furniture; a legacy f: 1 piece is exactly its Rot.of turn (spec §2, regfix C3):
+// each piece of the default with seats or spots, set f: 1 as an old layout has it, builds the very seats and spots of
+// the same piece written r = Rot.of({ f: 1 }, def). Its people are drawn as the old flip drew them (ruling C3
+// revised): every spot of a 4-way piece (and the bench's) said mirrored (mir: walkActor draws its person mirrored
+// round their own column), since the legacy turn sends each look to the other side of the screen; no seat says it
+// (a desk's sitter is mirrored by the workstation, web/office-decor.js).
+test('a legacy f: 1 piece\'s seats and spots are those of its Rot.of turn written as r; its spots\' people said ' +
+  'mirrored, as the old flip drew them, its seats not', () => {
+  const { Catalog } = loadWeb('catalog')
+  const { Rot } = loadWeb('rot')
+  const mine = (b, id) => [...b.seats, ...b.spots].filter(q => q.key.startsWith(id + '#'))
+  let n = 0
+  for (const it of D.items) {
+    const def = Catalog.get(it.d)
+    if (!def || Rot.of({ f: 1 }, def) === 0 || !(def.seats?.length || def.spots?.length)) continue
+    const r = Rot.of({ f: 1 }, def),
+      set = v => d => {
+        const o = item(d, it.id)
+        delete o.nudge
+        delete o.r
+        delete o.f
+        Object.assign(o, v)
+      }
+    const f1 = mine(edit(set({ f: 1 })), it.id), rr = mine(edit(set({ r })), it.id)
+    // (the fishing chair turned to the land has no spot either way)
+    assert.deepEqual(f1, rr, it.id + ': f 1 builds as r ' + r)
+    const said = q => ('mir' in q ? q.mir : 'none')
+    for (const q of f1)
+      // (a seat is the one with its item's id)
+      assert.equal(said(q), !('item' in q) && (def.rot === 4 || def.id === 'bench') ? true : 'none',
+        it.id + ' ' + q.key)
+    if (rr.length) n++
+  }
+  assert.ok(n >= 5, n + ' pieces with seats or spots compared')
+})

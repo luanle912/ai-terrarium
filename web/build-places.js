@@ -5,7 +5,7 @@
 // from the layout now.
 //   BuildPlaces.make(s)  { DOG_ROAM, DOG_CLEAR, DOG_PLACES, BEARS, DOG_ROAM_WINTER, DOG_PLACES_WINTER, CRITTER_PLACES,
 //                          EVENT_IDLE, FATE_PLACES }
-//   BuildPlaces.fishPt(fish)  the angler's point at ISLAND.rest.fish (swapped for a flipped chair), null for none
+//   BuildPlaces.fishPt(fish)  the angler's point at ISLAND.rest.fish (turned with the chair, restTurn), null for none
 //     s = { W, H, TH, ISLAND, STAIRS, lawn, blocks, den, shade, gift, boxes, own }
 //       lawn    the people's lawn before the bears' ring is taken off it (LAWN_WALK_ALL): what the dogs roam is cut
 //               from it, so whatever an item takes off the lawn the dogs lose too
@@ -28,6 +28,7 @@ import { EventCritters } from './event-critters.js';
 import { EventIdle } from './event-idle.js';
 import { IslandScenery } from './island-scenery.js';
 import { SceneryStamp } from './scenery-stamp.js';
+import { Rot } from './rot.js';
 
 // (a key 'x,y' read as [x, y] without a split: GĐ4a Task 7)
 const cellOf = k => {
@@ -125,8 +126,15 @@ function make({
     // not at a pavilion's stepping stones or where an agent bathes
     drink: DogLogic.drinkSpots(DOG_ROAM, new Set([...WATER].filter(k => !STONES.has(k) && !BATHS.has(k))), DOG_CLEAR),
     // (no bench, no rest corner: null, DogLogic's w.rest)
+    // (a bench turned to lie along y, r 1: its tie broken along y, besideCell's f)
     rest: REST.bench
-      ? DogLogic.besideCell(DOG_ROAM, [REST.bench.x, REST.bench.y], DOG_CLEAR, FISH_PT ? [FISH_PT] : [], REST.bench.f)
+      ? DogLogic.besideCell(
+          DOG_ROAM,
+          [REST.bench.x, REST.bench.y],
+          DOG_CLEAR,
+          FISH_PT ? [FISH_PT] : [],
+          restTurn(REST.bench) & 1,
+        )
       : null,
   };
   // The polar bears' igloo (its item; none: no bears), right up against the mountain's foot. They walk where a dog
@@ -216,11 +224,17 @@ function make({
   };
 }
 
-// The angler's point at the rest corner's fishing chair (ISLAND.rest.fish; its spot's pt, catalog-outdoor.js 0.6, 0.5),
-// x and y swapped for a flipped one (f, GĐ5 Q16); null for none.
+// The turn of the rest corner's bench or fishing chair (ISLAND.rest, web/build-land.js: r, Rot.of's, on a turned
+// item, the new editor's r or a legacy f: 1 read as its turn; a record with only f, as the old flip's, 1).
+const restTurn = p => (Number.isInteger(p.r) ? p.r : p.f ? 1 : 0);
+const near = v => Math.round(v * 1e9) / 1e9;
+// The angler's point at the rest corner's fishing chair (ISLAND.rest.fish; its spot's pt, catalog-outdoor.js 0.6, 0.5,
+// turned with the chair as web/build-spots.js turns it: Rot.pt; a legacy f: 1 is r 1, (0.5, 0.6), GĐ5 Q16); null for
+// none.
 function fishPt(fish) {
   if (!fish) return null;
-  return fish.f ? [fish.x + 0.5, fish.y + 0.6] : [fish.x + 0.6, fish.y + 0.5];
+  const [px, py] = Rot.pt(1, 1, restTurn(fish), 0.6, 0.5);
+  return [near(fish.x + px), near(fish.y + py)];
 }
 
 export const BuildPlaces = { make, fishPt };

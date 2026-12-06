@@ -11,7 +11,8 @@
 // (An event switched on or off adopts a build of the same document, its spots after the others, without calling
 // layoutAdopted: web/office-goals.js lets go of an index past the end.)
 import { DESKS, currentScene } from './office-scene.js';
-import { deskPt } from './desk-at.js';
+import { deskPt, deskRot } from './desk-at.js';
+import { Rot } from './rot.js';
 import { SceneHooks, memoScene } from './scene-hooks.js';
 import { SceneLayout } from './scene-layout.js';
 import { LookChange } from './look-change.js';
@@ -401,10 +402,12 @@ mixin(
         const d = DESKS[a.desk];
         if ((a.seated || a.sleeping) && d && !moved.has(a)) {
           [a.x, a.y] = a.sleeping ? deskPt(d, 0.75, 0.62) : deskPt(d, 1, 1.45);
-          a.mir = !!d.f;
+          a.seatFront = a.seated && Rot.isBack(deskRot(d), 'sw');
+          a.mir = false;
           continue;
         }
-        if (a.seated || a.sleeping) Object.assign(a, { seated: false, sleeping: false, goalKey: null, path: [] });
+        if (a.seated || a.sleeping)
+          Object.assign(a, { seated: false, seatFront: false, sleeping: false, goalKey: null, path: [] });
         if (a.spotKey != null || a.idleSpot != null) {
           const j = a.spotKey != null ? K.spot.get(a.spotKey) : undefined;
           if (j != null) a.idleSpot = j;
@@ -437,6 +440,7 @@ mixin(
             [a.x, a.y] = g.pt;
             a.goalKey = g.key;
             a.seated = g.key === 'seat';
+            a.seatFront = g.key === 'seat' && !!g.seatFront;
             continue;
           }
         }

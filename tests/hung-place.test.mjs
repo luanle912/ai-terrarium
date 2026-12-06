@@ -7,9 +7,9 @@
 //       on it to 1 px; the shadow's and the pick box's middle the span's middle
 //   (2) the default's own hung pieces draw where they did (their u less the art's shift, web/mount-side.js artU), and
 //       their pick boxes now hold their art too; a document saved with the old default's u takes the new one
-//   (3) the wall decor (its art has letters: it is not mirrored) hangs on back walls only: refused on a left wall by
-//       the op and while it is put up or moved, a document saved with one there only warned (warn.mountSide), its
-//       ghost never offered a left wall
+//   (3) the wall decor hangs on a left wall too (4-dir rotation spec §3: its letters drawn readable on either wall,
+//       never mirrored; it was back walls only in GĐ5 R8): taken there by the op and while it is put up or moved, a
+//       document saved with one there not warned, its ghost offered a left wall; no hung kind is one-sided now
 // Fix round 1 (hung-review.md, the PO's rulings): every hung kind of the catalogue is measured (a new one too, or this
 // fails); the spans come from one function (web/mount-side.js spanOf); the shifts from the art each painter draws
 // (ART), checked against what it draws; the EXIT door's leaf on its opening; the usage board's mount and span its
@@ -38,7 +38,7 @@ const { EditPick } = loadWeb('edit-pick')
 const { EditOverlayShell } = loadWeb('edit-overlay-shell')
 const { Catalog } = loadWeb('catalog')
 const { themeAt } = loadWeb('office-themes')
-const { ART, MOUNT_ART, artU, spanLen, spanOf } = loadWeb('mount-side')
+const { ART, MOUNT_ART, artU, sideOk, spanLen, spanOf } = loadWeb('mount-side')
 const { BuildArt } = loadWeb('build-art')
 const S = loadWeb('office-scene')
 
@@ -279,25 +279,39 @@ test('(2) a document saved with the old default\'s clock and books takes their n
   assert.equal(LayoutSchema.clean(bad).ok, false, 'a clock at u -0.5')
 })
 
-test('(3) the wall decor hangs on back walls only: refused on a left wall, a saved one there only warned', () => {
+test('(3) the wall decor hangs on a left wall too (spec §3, readable text): taken there, a saved one not warned', () => {
   const doc = office([])
-  // the op
+  // the op: on a back wall and on a left one
   assert.ok(LayoutOps.addMount(doc, { d: 'wall.decor', at: `${X0 + 2},${Y0},n` }).id)
-  assert.throws(() => LayoutOps.addMount(doc, { d: 'wall.decor', at: `${X0},${Y0 + 2},w` }), /mount\.side/)
+  const onLeft = LayoutOps.addMount(doc, { d: 'wall.decor', at: `${X0},${Y0 + 2},w` })
+  assert.equal(onLeft.doc.items.find(it => it.id === onLeft.id).at, `${X0},${Y0 + 2},w`)
+  // moved from a back wall to a left one and back
   const { doc: on, id } = LayoutOps.addMount(doc, { d: 'wall.decor', at: `${X0 + 2},${Y0},n` })
-  assert.throws(() => LayoutOps.moveMount(on, id, `${X0},${Y0 + 2},w`), /mount\.side/)
-  // while it is put up or dragged there: red, why 'side'
+  const moved = LayoutOps.moveMount(on, id, `${X0},${Y0 + 2},w`)
+  assert.equal(moved.items.find(it => it.id === id).at, `${X0},${Y0 + 2},w`)
+  assert.equal(LayoutOps.moveMount(moved, id, `${X0 + 4},${Y0},n`).items.find(it => it.id === id).at,
+    `${X0 + 4},${Y0},n`)
+  // while it is put up or dragged there: no red on either wall
   const built = LayoutBuild.build(doc, { own: true })
-  const left = LayoutRules.fitsShell(built, { kind: 'mount', d: 'wall.decor', at: `${X0},${Y0 + 2},w`, u: 0 })
-  assert.deepEqual(left.map(q => [q.code, q.cls, q.args && q.args.why]), [['fit.mount', 'reject', 'side']])
+  assert.deepEqual(LayoutRules.fitsShell(built, { kind: 'mount', d: 'wall.decor', at: `${X0},${Y0 + 2},w`, u: 0 }),
+    [])
   assert.deepEqual(LayoutRules.fitsShell(built, { kind: 'mount', d: 'wall.decor', at: `${X0 + 2},${Y0},n`, u: 0 }),
     [])
-  // a document saved with one on a left wall: a warning, no reject
+  // a document saved with one on a left wall: no reject, no warn.mountSide
   const saved = office([{ id: 'dec', d: 'wall.decor', at: `${X0},${Y0 + 2},w` }])
   const issues = LayoutRules.check(saved, LayoutBuild.build(saved, { own: true }), {})
   assert.deepEqual(issues.filter(q => q.cls === 'reject'), [])
-  assert.deepEqual(issues.filter(q => q.code === 'warn.mountSide').map(q => [q.cls, q.id]), [['warn', 'dec']])
-  // its ghost never offered a left wall: the pointer on a left wall's face gives a window that edge, the decor none
+  assert.deepEqual(issues.filter(q => q.code === 'warn.mountSide' || q.code === 'fit.mount'), [])
+  // no hung kind of the catalogue is one-sided any more: each is taken by the op on a left and a back wall alike
+  for (const def of HUNG) {
+    assert.ok(sideOk(def.id, 'n') && sideOk(def.id, 'w'), `${def.id} hangs on both walls`)
+    if (OWN_TEST.has(def.id)) continue
+    // (a door by its own op, on a wall with no door yet)
+    for (const at of [`${X0},${Y0 + 2},w`, `${X0 + 2},${Y0},n`])
+      assert.ok((def.id.startsWith('door.') ? LayoutOps.addDoor : LayoutOps.addMount)(doc, { d: def.id, at }).id,
+        `${def.id} at ${at}`)
+  }
+  // its ghost offered on a left wall's face as on a back wall's: the pointer there gives the decor that edge, as a window
   const { OX, OY, LW, LH } = built.frame
   const view = { k: 2, OX, OY, LW, LH, cam: { z: 1, tx: 0, ty: 0 }, rect: { left: 0, top: 0, width: LW * 2 } }
   for (const k of [1, 3, 5]) {
@@ -305,22 +319,22 @@ test('(3) the wall decor hangs on back walls only: refused on a left wall, a sav
     const win = EditPick.screenToWallEdge(...pt, view, built, Catalog.get('wall.window'))
     assert.equal(win && win.e, `${X0},${Y0 + k},w`, `a window at ${k}`)
     const dec = EditPick.screenToWallEdge(...pt, view, built, Catalog.get('wall.decor'))
-    assert.ok(!dec || dec.side === 'n', `the decor at ${k}: ${dec && dec.e}`)
+    assert.equal(dec && dec.e, `${X0},${Y0 + k},w`, `the decor at ${k}`)
     // and on a back wall's face, its edge
     const bp = EditPick.tileToScreen(X0 + k + 0.5, Y0, EditPick.FLOOR + 40, view)
     assert.equal(EditPick.screenToWallEdge(...bp, view, built, Catalog.get('wall.decor')).e, `${X0 + k},${Y0},n`)
   }
-  // and drawn as it was (its art from u, not moved along as on a back wall)
-  assert.equal(artU('wall.decor', 0, 'w'), 0)
+  // and drawn with its art's shift on either wall (as every two-wall piece: (1) measures it there)
+  assert.equal(artU('wall.decor', 0, 'w'), 0.09375)
   assert.equal(artU('wall.decor', 0, 'n'), 0.09375)
-  // its words, in each table
+  // the rule's words stay for a one-sided piece (the op's mount.side, the rule's why 'side', warn.mountSide)
   const { I18n } = loadWeb('i18n')
   const { EditText } = loadWeb('edit-text')
-  const w = issues.find(q => q.code === 'warn.mountSide')
   for (const [lang, want] of [['en', 'This piece hangs only on a back wall'],
     ['vi', 'Tranh này chỉ treo được ở tường sau']]) {
     I18n.setLang(lang, { persist: false })
-    assert.equal(EditText.issue(w), want, lang)
-    assert.equal(EditText.issue(left[0]), want, lang)
+    assert.equal(EditText.issue({ code: 'warn.mountSide', cls: 'warn', id: 'dec' }), want, lang)
+    assert.equal(EditText.issue({ code: 'fit.mount', cls: 'reject', args: { why: 'side' } }), want, lang)
+    assert.equal(EditText.op('mount.side'), want, lang)
   }
 })

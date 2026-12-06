@@ -9,6 +9,7 @@ import { deskLamp, diningTable, fishingChair, zoneSign } from './build-furniture
 import { DEPT_PAL } from './office-scene.js';
 import {
   ALONG_X,
+  ALONG_Y,
   aisleOf,
   aislePen,
   booksOf,
@@ -70,8 +71,15 @@ const TEAMS = DEPT_PAL.slice(0, 4).map((c, i) => ({
   label: () => tr('assets.team', { n: i + 1 }),
   swatch: c,
 }));
+// the picked team's colour (the first team's when none is picked)
+const teamColour = pick => {
+  const i = TEAMS.findIndex(v => v.id === pick.colour);
+  return DEPT_PAL[i < 0 ? 0 : i];
+};
 
 // ---- drawing ----
+// The floor word's length in cells (web/shell-art.js wordOf): six letters of 4 px a size 2.5 unit, less the last gap.
+const WORD_LEN = ((4 * 6 - 1) * 2.5) / 16;
 // The options handed to the art, filled in place before each draw.
 const O = { c: 0, snow: 0, n: 1 };
 const colourOf = pick =>
@@ -191,11 +199,13 @@ const BUILD = [
     region: 'floor',
     source: [{ file: SHELL, fn: 'aisleOf' }],
     uses: ['light'],
+    // turned by the drawer (view.r 1), the mark runs along x, as its painter turns it (web/shell-art.js)
+    turns: true,
     draw(ctx, view) {
       const s = boards(ctx, view);
       ctx.strokeStyle = aislePen(view.env.theme, view.env.df);
       ctx.lineWidth = 1;
-      drawAisle(ctx, aisleOf(s.PG, 1, 0, false, 3, 0.5));
+      drawAisle(ctx, view.r ? aisleOf(s.PG, 0, 1, true, 3, 0.5) : aisleOf(s.PG, 1, 0, false, 3, 0.5));
     },
   }),
   base('build.word', () => tr('assets.item.build.word'), {
@@ -203,9 +213,15 @@ const BUILD = [
     region: 'floor',
     source: [{ file: SHELL, fn: 'wordOf' }],
     uses: ['light'],
+    // turned by the drawer (view.r 1), the word reads along y, as its painter turns it (web/shell-art.js ALONG_Y: from
+    // its corner towards -y), over the cells it covered along x with x and y swapped
+    turns: true,
     draw(ctx, view) {
-      const s = boards(ctx, view);
-      drawWord(ctx, wordOf(s.PG, 0.3, 1.2, 'PANTRY', 2.5, ALONG_X), wordColour(view.env.df), view.env.theme);
+      const s = boards(ctx, view),
+        w = view.r
+          ? wordOf(s.PG, 1.2, 0.3 + WORD_LEN, 'PANTRY', 2.5, ALONG_Y)
+          : wordOf(s.PG, 0.3, 1.2, 'PANTRY', 2.5, ALONG_X);
+      drawWord(ctx, w, wordColour(view.env.df), view.env.theme);
     },
   }),
   base('build.stairs', () => tr('assets.item.build.stairs'), {
@@ -239,13 +255,9 @@ const BUILD = [
     source: [{ file: FURN, fn: 'zoneSign' }],
     axes: [axis('colour', () => tr('assets.axis.colour'), TEAMS)],
     uses: ['light'],
-    draw(ctx, view) {
-      const i = Math.max(
-        0,
-        TEAMS.findIndex(v => v.id === view.pick.colour),
-      );
-      zoneSign(AssetsStage.stage(ctx, view).kit, view.env.df, 'ZONE', DEPT_PAL[i]);
-    },
+    draw: (ctx, view) => zoneSign(AssetsStage.stage(ctx, view).kit, view.env.df, 'ZONE', teamColour(view.pick)),
+    // turned (web/assets-ui-paint.js), its painter takes the word and the colour from its inst
+    inst: pick => ({ text: 'ZONE', color: teamColour(pick) }),
   }),
   base('pantry.dining-table', () => tr('assets.item.pantry.dining-table'), {
     def: 'table.dining',

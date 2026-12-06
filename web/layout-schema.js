@@ -1,12 +1,13 @@
 // The layout document (docs/specs/2026-11-20-island-builder-design.md §2): what the user built, the one thing saved.
 // Pure: no DOM, no canvas, so the page, the server and later the hub load the same check. The catalogue (pure data)
-// only for one thing: which definitions flip (GĐ5 Task 12).
+// only for one thing: how a definition turns (GĐ5 Task 12; the 4-direction rotation's write rule, Catalog.turnOf).
 //   clean(doc, { maxErrors })  { ok: true, doc } (a copy) | { ok: false, errors: ['items[3].x: ...'] }: types,
 //               ranges, unique ids, the size, and that openings and doors match (below); never geometry (overlaps,
 //               ground, limits) and never whether a d is in the catalogue (web/layout-rules.js, later). Keys it does
 //               not know are kept, at the top and in an entry, so an older page passes a newer document through
 //               unharmed. An item's f on a definition that does not flip (flip 'none': a hand-edited document's) is
-//               dropped from the copy, never refused (GĐ5 Task 12; an unknown d keeps it). maxErrors (default: all):
+//               dropped from the copy, never refused (GĐ5 Task 12; an unknown d keeps it); an item with an r has its
+//               turn written again by the one rule (turnIn: Rot.of, then Catalog.turnOf). maxErrors (default: all):
 //               the check stops at that many errors (the hub's, hub/layouts.js: a refusal stays small and quick
 //               however broken the document)
 //   VERSION, MAX_BYTES, SIZES, LIMITS, PROJECT_MAX
@@ -67,6 +68,7 @@
 //              on a holiday (SeasonIsland.holidayTrees; LayoutDefault writes it on today's three)
 //   critters { dogs, bears, birds }   zones [{ cell: [x, y], project }]   nextId  the next 'i' + n id
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-office.js';
 import './catalog-pantry.js';
 import './catalog-outdoor.js';
@@ -197,6 +199,7 @@ function item(c, e, p) {
   const u0 = isStr(e.d) && e.d.startsWith('door.') ? -0.5 : 0;
   c.opt(e, 'u', v => isNum(v) && v >= u0 && v < 1, p, `is not in ${u0}..1`);
   c.opt(e, 'f', v => v === 0 || v === 1, p, 'is not 0 or 1');
+  c.opt(e, 'r', v => isInt(v) && v >= 0 && v <= 3, p, 'is not 0, 1, 2 or 3');
   c.opt(e, 'c', v => Array.isArray(v) && v.length <= 4 && v.every(n => isInt(n) && n >= 0), p, 'is not colour indices');
   c.opt(e, 's', pair(cellIn), p, `is not a cell [x, y] within ±${CELL}`);
   // a: a lake's art offset (GĐ4b Task 4: a GĐ4a small or large island's lake, LayoutShrink.seed)
@@ -299,6 +302,29 @@ function doors(c, doc) {
 
 const bytes = s => new TextEncoder().encode(s).length;
 
+// An item's turn as the one write rule has it (Catalog.turnOf, LayoutOps'), in place: f only where the definition
+// flips; an item with an r reads its turn as Rot.of does and is written again by the rule (r 0 omitted, a stale f
+// beside r dropped, a 2-way kit piece's r written f: 1). A lone legacy f: 1 is left as it is: it reads as its turn
+// (Rot.of) here and as the old flip on an older page (spec §2, the hub's 6b sync). An unknown d keeps its f, and its r
+// clamped to 0..3 (0 omitted).
+function turnIn(it) {
+  const def = Catalog.get(it.d);
+  if (!def) {
+    if ('r' in it) {
+      const nr = Rot.clamp(it.r, def);
+      if (nr === 0) delete it.r;
+      else it.r = nr;
+    }
+    return it;
+  }
+  if ('f' in it && def.flip === 'none') delete it.f;
+  if (!('r' in it)) return it;
+  const r = Rot.of(it, def);
+  delete it.r;
+  delete it.f;
+  return Object.assign(it, Catalog.turnOf(def, r));
+}
+
 function clean(doc, { maxErrors = Infinity } = {}) {
   if (!isObj(doc)) return { ok: false, errors: ['doc: is not an object'] };
   const text = JSON.stringify(doc);
@@ -316,8 +342,8 @@ function clean(doc, { maxErrors = Infinity } = {}) {
   const errors = c.errors.map(e => e.replace(/^\./, ''));
   if (errors.length) return { ok: false, errors };
   const out = JSON.parse(text);
-  // (f only where the definition flips: GĐ5 Task 12)
-  for (const it of out.items) if ('f' in it && Catalog.get(it.d)?.flip === 'none') delete it.f;
+  // (f only where the definition flips: GĐ5 Task 12; a turn with r written by the one rule: turnIn)
+  for (const it of out.items) turnIn(it);
   // (wn only as the igloo's, true to 1: GĐ5 Task 13; a hand-edited document's stray one is dropped, never refused)
   for (const it of out.items) if ('wn' in it && !(it.d === 'igloo' && it.wn === 1)) delete it.wn;
   return { ok: true, doc: out };
@@ -345,7 +371,7 @@ const KEYS = Object.freeze({
   path: ['id', 'k'],
   cover: ['x', 'y', 'k'],
   walls: ['e', 'n', 'k', 'st', 'c', 'open'],
-  items: ['id', 'd', 'x', 'y', 'at', 'u', 'f', 'c', 's', 'a', 'on', 'slot', 'nudge', 'hide', 'wn', 'holiday'],
+  items: ['id', 'd', 'x', 'y', 'at', 'u', 'f', 'r', 'c', 's', 'a', 'on', 'slot', 'nudge', 'hide', 'wn', 'holiday'],
   critters: ['dogs', 'bears', 'birds'],
 });
 const FLOOR_O = Object.freeze({
@@ -373,7 +399,7 @@ function pathOf(e) {
   return pick(e, KEYS[e.k === 'tiles' ? 'tiles' : e.k === 'trail' ? 'trail' : 'path']);
 }
 function itemOf(e) {
-  const out = pick(e, KEYS.items);
+  const out = turnIn(pick(e, KEYS.items));
   const o = own(e, 'o') ? optionsOf(e.d, e.o) : undefined;
   if (o) out.o = o;
   return out;

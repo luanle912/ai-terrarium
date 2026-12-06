@@ -185,7 +185,8 @@ const KEYS = [
   // the rail's buttons by number (R9: web/edit-rail.js)
   ['1 – 7 · 8 · 9', () => [tr('build.tools'), tr('build.part.view'), tr('build.part.island')].join(' · ')],
   ['Esc', () => tr('build.keys.esc')],
-  ['R', () => tr('build.flip')],
+  ['R', () => tr('build.rotate')],
+  ['Shift+R', () => tr('build.rotateCcw')],
   ['Del', () => tr('build.delete')],
   ['Ctrl+Z', () => tr('build.undo')],
   ['Ctrl+Y · Ctrl+Shift+Z', () => tr('build.redo')],

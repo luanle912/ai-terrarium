@@ -15,6 +15,7 @@
 //                               the schema's bounds is left for LayoutSchema to refuse
 import { IslandLand } from './island-land.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import './catalog-scenery.js';
 import { LayoutSchema } from './layout-schema.js';
 import { SceneryStamp } from './scenery-stamp.js';
@@ -55,7 +56,7 @@ function off(arg) {
   if (typeof arg === 'string') return b.f;
   const sc = sceneryOf(arg.items);
   if (!sc.length) return b.f;
-  const key = size + sc.map(({ it, def }) => `|${def.id}@${it.x},${it.y},${it.f || 0}`).join('');
+  const key = size + sc.map(({ it, def }) => `|${def.id}@${it.x},${it.y},${Rot.of(it, def)}`).join('');
   let f = KEPT.get(key);
   if (f) return f;
   const free = b.free.slice(),
@@ -65,7 +66,7 @@ function off(arg) {
     };
   for (const { it, def } of sc) {
     const S = SceneryStamp.of(def.id);
-    for (const [dx, dy] of Catalog.footprint(def, it.f).cells) clear(it.x + dx, it.y + dy);
+    for (const [dx, dy] of Catalog.footprint(def, Rot.of(it, def)).cells) clear(it.x + dx, it.y + dy);
     if (S && S.kind === 'mountain') for (const [dx, dy] of S.clear) clear(it.x + dx, it.y + dy);
   }
   f = (x, y) => test(free, b.at(x, y));

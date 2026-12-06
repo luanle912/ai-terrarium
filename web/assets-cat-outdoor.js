@@ -91,6 +91,9 @@ const CANE = {
   draw: (ctx, view) => AssetsScene.prop(ctx, view, 'cane', LAMP0.x, LAMP0.y, CANE_EXT, paintCane),
 };
 const paintBench = s => drawBench(s.pt, s.PG, s.C, BENCH_AT);
+// turned a quarter by the drawer (view.r 1: the bench is 2-way), as its painter turns it (b.r)
+const BENCH_TURNED = { ...BENCH_AT, r: 1 },
+  paintBenchTurned = s => drawBench(s.pt, s.PG, s.C, BENCH_TURNED);
 const BENCH = {
   id: 'outdoor.bench',
   def: 'bench',
@@ -102,7 +105,11 @@ const BENCH = {
   source: [{ file: 'web/island-art.js', fn: 'drawBench' }],
   uses: ['light', 'snow'],
   palette: paletteOf(paintBench),
-  draw: (ctx, view) => AssetsScene.prop(ctx, view, 'bench', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBench),
+  turns: true,
+  draw: (ctx, view) =>
+    view.r
+      ? AssetsScene.prop(ctx, view, 'bench-r1', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBenchTurned)
+      : AssetsScene.prop(ctx, view, 'bench', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBench),
 };
 
 // ---- the pavilion in the lake (web/island-art-lake.js) and its lantern (web/island-life.js) ----

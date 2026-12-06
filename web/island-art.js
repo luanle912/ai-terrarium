@@ -394,9 +394,10 @@ export function drawLamp(pt, P, C, island, l) {
     d: C(WOOD.dark),
   });
 }
-// The stone bench of the rest corner, long along x, so who sits on it looks out over the lake (y + 1).
+// The stone bench of the rest corner: r=0 long along x (SW-facing), r=1 long along y (SE-facing), fixed 3D lighting.
 export function drawBench(pt, P, C, b) {
   const { x, y } = b,
+    rot = Number.isInteger(b.r) ? b.r & 1 : b.f || b.flip ? 1 : 0,
     top = C(STONE.light, 0.85),
     left = C(STONE.mid, 0.3),
     right = C(STONE.dark, 0.3);
@@ -411,6 +412,11 @@ export function drawBench(pt, P, C, b) {
     ],
     'rgba(0,0,0,0.16)',
   );
+  if (rot) {
+    for (const ly of [y + 0.2, y + 0.68]) pt.box(x + 0.36, x + 0.62, ly, ly + 0.12, 0, 4, top, left, right);
+    pt.box(x + 0.3, x + 0.68, y + 0.1, y + 0.9, 4, 6.5, top, left, right);
+    return;
+  }
   for (const lx of [x + 0.2, x + 0.68]) pt.box(lx, lx + 0.12, y + 0.36, y + 0.62, 0, 4, top, left, right);
   pt.box(x + 0.1, x + 0.9, y + 0.3, y + 0.68, 4, 6.5, top, left, right);
 }

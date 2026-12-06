@@ -6,6 +6,7 @@
 // and st on it and calls the painter, so nothing is allocated per frame for it.
 import { artU, mountSide } from './mount-side.js';
 import { ItemPaint } from './item-paint.js';
+import { Rot } from './rot.js';
 import { OfficeDecor } from './office-decor.js';
 import { PantryItems } from './pantry-items.js';
 import { FLOOR_Z, OX, OY, P, PG, currentScene, floorLift } from './office-scene.js';
@@ -125,13 +126,14 @@ export function painted(p, byId, fn = ItemPaint.get(p.def.id), shell = null) {
     lift = floor ? floorLift(it.x, it.y) : 0,
     [ox, oy] = PG(ax, ay, lift),
     hosts = (it.on || []).map(id => byId.get(id)).filter(Boolean),
-    inst = { id: def.id, x: it.x, y: it.y, flip: !!it.f, nudge: [nx, ny], use: 0, lit: 0 };
+    r = Rot.of(it, def),
+    inst = { id: def.id, x: it.x, y: it.y, flip: !!it.f, r, nudge: [nx, ny], use: 0, lit: 0 };
   if (it.s) inst.s = it.s;
   if (it.c) inst.c = it.c;
   if (hosts.length) inst.z = Math.max(...hosts.map(h => (h.def.surface ? h.def.surface.z : h.def.height)));
   const o = new Painted(fn, inst, ox, oy);
   if (floor) o.lift = lift;
-  o.mir = ItemPaint.mirrored(def, it.f);
+  o.mir = ItemPaint.mirrored(def, it);
   if (o.mir) inst.mx = ox;
   return o;
 }

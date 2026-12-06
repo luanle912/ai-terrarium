@@ -35,6 +35,8 @@ export const BLOCK_DEFS = [
   // only, its level the block's, WC.lv); never flipped (its way in is always on the west).
   block({
     id: 'block.restroom',
+    rot: 1,
+    face0: null,
     max: 1,
     movable: true,
     flip: 'none',
@@ -65,6 +67,8 @@ export const BLOCK_DEFS = [
   // logic (SmokeLogic.layout) and drawing read the build's SMOKE, the rectangle of its item.
   block({
     id: 'block.smoking',
+    rot: 1,
+    face0: null,
     max: 1,
     movable: true,
     size: [4, 4],
@@ -88,6 +92,8 @@ export const BLOCK_DEFS = [
   // one dog's house against the restroom's east wall; its dog comes and goes by the cell east of it
   block({
     id: 'block.kennel',
+    rot: 4,
+    face0: 'se',
     max: 3,
     movable: true,
     height: 20,
@@ -104,6 +110,8 @@ export const BLOCK_DEFS = [
   // art rose 4 px past the 48 fit.frame took, past the frame)
   block({
     id: 'block.church',
+    rot: 1,
+    face0: null,
     max: 1,
     movable: true,
     flip: 'none',
@@ -124,6 +132,6 @@ export const BLOCK_DEFS = [
   // Today's two (tests/catalog-placements.mjs BLOCKERS, phase 5 cleans them up):
   //   26,0         the end of the kitchen row by the restroom wall, no piece there
   //   26,13        left over from the first pantry layout, nothing there
-  item({ id: 'blocker', group: 'internal', ground: 'both' }),
+  item({ id: 'blocker', rot: 1, face0: null, group: 'internal', ground: 'both' }),
 ];
 Catalog.register(BLOCK_DEFS);

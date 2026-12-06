@@ -16,6 +16,7 @@
 // A frame allocates nothing here: the colours it mixes are kept (shell-art.js memo), the points made with the plan.
 import { DrawCull } from './draw-cull.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { Light } from './light.js';
 import { FLOOR_Z, P, lerpHex } from './office-scene.js';
 import { ALONG_X, ALONG_Y, aisleOf, drawWord, fill, lightOf, matOf, memo, shadeOf, wordOf } from './shell-art.js';
@@ -114,19 +115,21 @@ export function floorPlan(built) {
   return {
     cells,
     zones: works.map((z, zi) => zoneOf(z, zi, Q)),
-    aisles: of('floor.aisle').map(({ it }) => {
+    // (turned as Rot.of reads it: a legacy or written f, or an r a document not from the editor holds, final review M1)
+    aisles: of('floor.aisle').map(({ it, def }) => {
       const o = it.o || {};
-      return aisleOf(Q, it.x, it.y, !!it.f, o.n ?? 1, o.mid ?? 0.5);
+      return aisleOf(Q, it.x, it.y, (Rot.of(it, def) & 1) !== 0, o.n ?? 1, o.mid ?? 0.5);
     }),
-    words: of('floor.word').map(({ it }) => {
+    words: of('floor.word').map(({ it, def }) => {
       const o = it.o || {},
         text = String(o.text || ''),
         X = it.x + (o.dx || 0),
         Y = it.y + (o.dy || 0),
-        len = ((text.length * 4 - 1) * 2.5) / 16;
+        len = ((text.length * 4 - 1) * 2.5) / 16,
+        alongY = (Rot.of(it, def) & 1) !== 0;
       return {
-        box: [X, Y, X + len, Y + 1],
-        w: wordOf(Q, X, Y, text.toUpperCase(), 2.5, ALONG_X),
+        box: alongY ? [X, Y - len, X + 1, Y] : [X, Y, X + len, Y + 1],
+        w: wordOf(Q, X, Y, text.toUpperCase(), 2.5, alongY ? ALONG_Y : ALONG_X),
       };
     }),
     mats: of('door.exit')

@@ -7,7 +7,8 @@
 //   onTile(K, inst)   for a painter that projects its tile: { d, P } (see IP below)
 //   shape(d, P)       [d, P] on d's shape cell: the scene's own loops' form of onTile (the island's bake)
 //   drawSorted(fill)  fill(items) pushes { z, f } as the office's draw methods do; runs the f in z order
-//   mirrored(def, f)  whether an item of def with flip f is drawn as its mirror image (def.flip 'mirror', GĐ5 Q15)
+//   mirrored(def, it)  whether item it of def is drawn as its mirror image: a falls turned (Rot.of odd: r 1 or legacy
+//                     f 1) pours east; every other piece turns through its own painter (rot-kit), never mirrored
 //   mirror(ctx, inst, paint)  paint() drawn as its mirror image round the screen column X0 (inst.mx, or X0 itself as a
 //                     number: the art origin's, the back corner of the anchor cell): save; translate(X0, 0);
 //                     scale(-1, 1); translate(-X0, 0); paint(); restore. Swapping x and y round the anchor is that
@@ -45,6 +46,7 @@
 //     usage-board   w unflipped, n flipped
 //   `at` means only that edge key; a placement's anchor cell is called `cell` in the tests.
 //   st    the scene, shaped like the office's env (office.js envNow): df, season, fx, reduced, snow (the cover), look
+import { Rot } from './rot.js';
 const PAINTERS = new Map(); // id -> fn
 
 function register(id, fn) {
@@ -87,7 +89,14 @@ function drawSorted(fill) {
   items.sort((p, q) => p.z - q.z).forEach(it => it.f());
 }
 
-const mirrored = (def, f) => !!f && !!def && def.flip === 'mirror';
+// All furniture, pantry, and outdoor items handle 2-dir/4-dir rotation natively via rotKit with fixed upper-left
+// lighting (zero ctx.scale(-1, 1)). Only scenery.falls keeps legacy canvas mirroring for its poured water sheet.
+const mirrored = (def, it) => !!def && def.id === 'scenery.falls' && (Rot.of(it, def) & 1) === 1;
+const rotOf = (inst, def) => {
+  if (!inst) return 0;
+  if (Number.isInteger(inst.r)) return Rot.clamp(inst.r, def);
+  return inst.flip ? Rot.of({ f: 1 }, def) : 0;
+};
 function mirrorOn(ctx, X0) {
   ctx.save();
   ctx.translate(X0, 0);
@@ -103,4 +112,4 @@ function mirror(ctx, inst, paint) {
   }
 }
 
-export const ItemPaint = { register, get, missing, onTile, shape, drawSorted, mirrored, mirror, mirrorOn };
+export const ItemPaint = { register, get, missing, onTile, shape, drawSorted, mirrored, rotOf, mirror, mirrorOn };

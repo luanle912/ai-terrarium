@@ -38,6 +38,7 @@
 //   the selection  each selected item's pick box (EditPick.box: what a click finds) as a wireframe; the hovered item
 //                  lighter; a fixed item under the pointer (hover.lock) slate #5d6578, dashed; neither while a
 //                  shell tool has the pointer
+//   the arrows     where the ghost and each selected piece face (r: web/edit-overlay-dir.js), over the selection
 //   the box drag   the cells between its corners
 //   the key cursor the keyboard's cell cursor (state.kcur, GĐ5 Task 10 fix round 1) while the Select tool has nothing
 //                  selected and no drag, unless the mouse hid it (state.kcurOff, GĐ5 Task 11): a 2 px diamond on a
@@ -56,6 +57,9 @@
 import { Catalog } from './catalog.js';
 import { EditPick } from './edit-pick.js';
 import { EditOverlayShell } from './edit-overlay-shell.js';
+import { EditOverlayDir } from './edit-overlay-dir.js';
+import { LayoutOps } from './layout-ops.js';
+import { Rot } from './rot.js';
 import { painted } from './office-draw-paint.js';
 import { EditThumb } from './edit-thumb.js';
 import { SceneryGhost } from './scenery-ghost.js';
@@ -124,7 +128,7 @@ function hiddenCells(built) {
   for (const h of built.hidden || []) for (const k of h.cells) all.push(...k.split(',').map(Number));
   for (const { it, def } of built.items) {
     if (!(it.hide || it.wn) || it.at || !Number.isInteger(it.x) || !Number.isInteger(it.y)) continue;
-    for (const q of feet(def, it.f)) (it.wn ? cold : all).push(it.x + q[0], it.y + q[1]);
+    for (const q of feet(def, Rot.of(it, def))) (it.wn ? cold : all).push(it.x + q[0], it.y + q[1]);
   }
   const base = Int32Array.from(all);
   HIDDEN_CELLS.set(built, (c = { base, cold: cold.length ? Int32Array.from([...all, ...cold]) : base }));
@@ -147,13 +151,8 @@ function strandedOf(built) {
   STRANDED.set(built, list);
   return list;
 }
-// A definition's footprint cells, flipped or not, kept per definition.
-const FEET = new WeakMap();
-function feet(def, f) {
-  let a = FEET.get(def);
-  if (!a) FEET.set(def, (a = [null, null]));
-  return a[f ? 1 : 0] || (a[f ? 1 : 0] = Catalog.footprint(def, !!f).cells);
-}
+// a definition's footprint cells turned r, kept per definition and r
+const feet = EditOverlayDir.feet;
 
 // A lake's or a mountain's ghost: its definition's picture (SceneryGhost.sprite, made once per look and scale)
 // stamped with its anchor at (x, y); its shadow's cells (a mountain's) into shade.
@@ -283,7 +282,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
   }
 
   // The ghost: the painted items (office-draw-paint.js Painted) of the piece being placed or the items being moved,
-  // made again only when what it shows changes (the cell, the piece, its flip), never per draw.
+  // made again only when what it shows changes (the cell, the piece, its turn r), never per draw.
   function ghostOf(st, v) {
     const p = st.tool === 'place' ? st.placing : null,
       g = st.drag && st.drag.kind === 'move' ? st.drag : null;
@@ -306,24 +305,24 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
       const d = p ? p.d : g.d,
         def = Catalog.get(d),
         src = g ? built.byId.get(g.ids[0]) : null,
-        f = p ? p.f : src && src.it.f,
+        r = p ? Rot.clamp(p.r, def) : src ? Rot.of(src.it, def) : 0,
         c = p ? p.c : src && src.it.c;
       if (def && SceneryGhost.has(def)) {
         list.push(sceneryGhost(def, at.to.x, at.to.y, v, shade));
         for (const q of feet(def, 0)) cells.push(at.to.x + q[0], at.to.y + q[1]);
       } else if (def) {
-        const it = { id: '', d, x: at.to.x, y: at.to.y, f, c };
+        const it = { id: '', d, x: at.to.x, y: at.to.y, c, ...LayoutOps.turnOf(def, r) };
         if (at.at) {
           const x = Math.floor(at.at.ax),
             y = Math.floor(at.at.ay);
           Object.assign(it, { x, y, nudge: [at.at.ax - x, at.at.ay - y], on: [at.at.host] });
         }
         const o = painted({ it, def }, built.byId),
-          spr = o && v && v.host && EditThumb.standIn(def) ? EditThumb.sprite(v.host, def, f, v.rk) : null;
+          spr = o && v && v.host && EditThumb.standIn(def) ? EditThumb.sprite(v.host, def, r, v.rk) : null;
         // (stamped where the piece's own art would stand: its origin)
         if (spr) list.push({ draw: G => G.ctx.drawImage(spr.cv, o.ox + spr.x0, o.oy + spr.y0, spr.w, spr.h) });
         else list.push(o);
-        if (def.layer !== 'top') for (const q of feet(def, f)) cells.push(at.to.x + q[0], at.to.y + q[1]);
+        if (def.layer !== 'top') for (const q of feet(def, r)) cells.push(at.to.x + q[0], at.to.y + q[1]);
       }
     } else {
       const dx = g.to.x - g.from.x,
@@ -348,7 +347,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
         }
         list.push(painted({ it: moved, def: q.def }, built.byId));
         if (rides || q.def.layer === 'top') continue;
-        for (const c of feet(q.def, it.f)) cells.push(moved.x + c[0], moved.y + c[1]);
+        for (const c of feet(q.def, Rot.of(it, q.def))) cells.push(moved.x + c[0], moved.y + c[1]);
       }
     }
     return (ghost = {
@@ -623,6 +622,7 @@ function create(wrap, { raf = globalThis.requestAnimationFrame, caf = globalThis
     if (hv && !hv.id && hv.lock) outline(st, hv.lock, LOCK, DASH);
     for (const id of st.sel) outline(st, id, SEL, SOLID);
     ctx.setLineDash(SOLID);
+    EditOverlayDir.draw(ctx, st, raised);
     // the issues' marks
     if (st.issues.length) {
       ctx.font = 'bold 7px sans-serif';

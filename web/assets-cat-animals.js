@@ -189,6 +189,14 @@ function kennels() {
   if (st) for (const f of Paint.overlaysOf('kennel', s.G.look)) f(s.host, s.G, st.inst, st);
   if (w) for (const f of Paint.overlaysOf('door', s.G.look)) f(s.host, s.G, w.door, w);
 }
+// The kennel turned by the drawer (view.r): the house drawKennel draws turned, as the kennel's painter hands it over
+// (web/office-draw-doghouse.js), with its own dog at home; what the look lays on a kennel is laid along an unturned
+// one's gable and door, so turned (as in the game) it has none. One house, filled in place.
+const TURNED = { x: 0, y: 0, r: 0 };
+function kennelTurned() {
+  const { s, view } = NOW;
+  s.host.drawKennel(s.G, TURNED, NOW.i, view.env.snow, dfB(view), snB(view), NOW.dogs[0]);
+}
 const KENNEL = {
   id: 'animals.kennel',
   def: 'block.kennel',
@@ -204,13 +212,20 @@ const KENNEL = {
   ],
   axes: [KENNEL_AXIS, HOME],
   uses: ['light', 'snow', 'event'],
+  turns: true,
+  // turned so its door faces away (180°, 270°), whether its dog inside is awake or asleep does not show
+  turnHides: { 2: ['dog'], 3: ['dog'] },
   draw(ctx, view, t) {
     const s = aim(ctx, view, t),
       i = Math.max(0, BREEDS.indexOf(view.pick.kennel)),
       h = DOG_HOUSES[i];
     NOW.i = i;
     NOW.dogs = AT_HOME.get(BREEDS[i])[valueIndex(HOME, view.pick.dog)];
-    s.scene(h.x + 0.5, h.y, 0, kennels, true);
+    if (!view.r) return s.scene(h.x + 0.5, h.y, 0, kennels, true);
+    TURNED.x = h.x;
+    TURNED.y = h.y;
+    TURNED.r = ((h.r || 0) + view.r) % 4;
+    s.scene(h.x + 0.5, h.y, 0, kennelTurned, true);
   },
 };
 const LANTERN = {

@@ -5,15 +5,20 @@
 //   get(id) / all() / byGroup(group)
 //   problems({ drawsText })  every way the registered definitions break the rules, as strings ([] when sound);
 //                        drawsText(def), when given: a mirror-flipped definition whose painter draws letters is one
-//   footprint(def, flip) { w, h, cells: [[dx, dy, '#' | 's']] }; flip swaps x and y, '.' cells are omitted
-//   parts(def, flip)     null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
-//                        (relative, flip applied): each row's runs of cells, merged down while [x0, x1) stays the
+//   footprint(def, r)    { w, h, cells: [[dx, dy, '#' | 's']] }; turned r (0..3, Rot.cell; a legacy true flip:
+//                        rotArg), '.' cells are omitted
+//   parts(def, r)        null for a mask with no '.' cell, else its greedy cover as [x0, y0, x1, y1] rectangles
+//                        (relative, r applied): each row's runs of cells, merged down while [x0, x1) stays the
 //                        same, in order of their first row, then x. The draw order makes a node of each (a part).
 //                        A '.' cell inside the box is walkable only when the definition says holes: 'front': each such
 //                        cell in front of (behind(part, cell)) every part whose screen columns (x - y) hold the
-//                        cell's middle, either way round (problems() checks it); else the build blocks it. A mask
+//                        cell's middle, at every r it turns to (problems() checks it; not the partition, whose
+//                        two wings BuildOrder draws apart); else the build blocks it. A mask
 //                        with holes behind a part that still says 'front' is caught by problems() alone (the
 //                        catalog-coverage test runs it on every definition): nothing at build time checks it again
+//   turnOf(def, r)       how a turn r (0..3, clamped) of def is written on an item: {} at 0, { f: 1 } for a 2-way kit
+//                        piece (the stairs, the aisle, the floor's word: their painters read f), else { r }. The one
+//                        write rule (LayoutOps.turnOf; LayoutSchema.clean and strip normalize a document by it)
 //   placeable(def)       has an /assets entry and a painter (everything but the internal group)
 //   limitsOf(size)       the limits of an island size (SIZE_LIMITS xs, s, m = LIMITS, l); maxOf(def | id, size) takes
 //                        def.maxBy[size] when it has one
@@ -28,6 +33,7 @@
 //   PATH_STYLES   what a user's path of tiles (layout paths, k 'tiles') may be (BuildArt.pathTile draws them)
 //   FLOOR_COLORS, WALL_COLORS   each style's colour axis (spec 12.8), day colours; the first is the style's own, for
 //                               wood-light and white today's office (THEMES.day fa and wr)
+import { Rot } from './rot.js';
 const LIMITS = Object.freeze({
   total: 400,
   desk: 32,
@@ -60,6 +66,8 @@ const GROUNDS = Object.freeze(['floor', 'grass', 'both', 'water', 'shore']);
 const LAYERS = Object.freeze(['stand', 'low', 'flat', 'top', 'mount', 'ceiling', 'block', 'scenery']);
 const GROUPS = Object.freeze(['office', 'pantry', 'outdoor', 'block', 'scenery', 'event', 'build', 'internal']);
 const FLIPS = Object.freeze(['kit', 'mirror', 'none']);
+const ROTS = Object.freeze([1, 2, 4]);
+const FACES = Object.freeze(['sw', 'nw', 'ne', 'se']);
 const FLOOR_STYLES = Object.freeze(['wood-light', 'wood-dark', 'tile', 'carpet-grey', 'carpet-blue', 'concrete']);
 const WALL_STYLES = Object.freeze(['white', 'brick', 'wood', 'glass']);
 const WALL_KINDS = Object.freeze(['wall', 'low', 'planter']);
@@ -109,6 +117,16 @@ function shownIn(d, on) {
 }
 // The seasons some definition's `when` names: those the shown season is carried into a build for.
 const seasonsAsked = () => new Set(defs.flatMap(d => (d.when || []).filter(k => SEASONS.includes(k))));
+function rotOf(d) {
+  const def = typeof d === 'string' ? byId.get(d) : d;
+  if (!def) return 1;
+  if (def.layer === 'mount' && !def.onCells) return 1;
+  if (def.rot === 1 || def.rot === 2 || def.rot === 4) return def.rot;
+  return def.flip === 'none' ? 1 : 2;
+}
+const canRotate = d => rotOf(d) > 1;
+const isKit2 = def => def.flip === 'kit' && rotOf(def) === 2;
+const turnOf = (def, r) => (!r ? {} : isKit2(def) ? { f: 1 } : { r });
 function maxOf(d, size = 'm') {
   const def = typeof d === 'string' ? byId.get(d) : d;
   if (!def || !Number.isInteger(def.max)) return Infinity;
@@ -130,16 +148,31 @@ const cellsOf = d => {
   return out;
 };
 
-function footprint(d, flip) {
+const LEGACY_F = Object.freeze({ f: 1 });
+// Normalize a rotation argument: integer 0..3, or legacy boolean flip (true -> for rot=4 the turn a legacy f: 1
+// reads as, Rot.of: 3, or 1 for a face0 'nw' or 'se'; else r=1).
+const rotArg = (d, rotOrFlip) => {
+  if (rotOrFlip === true)
+    return d?.rot === 4 || (d?.rot === undefined && d?.flip === 'mirror')
+      ? Rot.of(LEGACY_F, { rot: 4, face0: d?.face0 })
+      : 1;
+  return Number.isInteger(rotOrFlip) ? ((rotOrFlip % 4) + 4) % 4 : 0;
+};
+
+function footprint(d, rotOrFlip = 0) {
   const [w, h] = d.size;
-  const cells = cellsOf(d);
-  if (!flip) return { w, h, cells };
-  return { w: h, h: w, cells: cells.map(([x, y, ch]) => [y, x, ch]).sort((a, b) => a[1] - b[1] || a[0] - b[0]) };
+  const r = rotArg(d, rotOrFlip);
+  if (r === 0) return { w, h, cells: cellsOf(d) };
+  const [W, H] = Rot.size(w, h, r);
+  const cells = cellsOf(d)
+    .map(([x, y, ch]) => [...Rot.cell(w, h, r, x, y), ch])
+    .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return { w: W, h: H, cells };
 }
 
 // The greedy cover of a footprint's cells (above), or null when they fill its box.
-function parts(d, flip) {
-  const { w, h, cells } = footprint(d, flip);
+function parts(d, rotOrFlip = 0) {
+  const { w, h, cells } = footprint(d, rotOrFlip);
   if (cells.length === w * h) return null;
   const on = new Uint8Array(w * h),
     out = [];
@@ -164,9 +197,9 @@ function parts(d, flip) {
   return out;
 }
 // The '.' cells of a footprint that are not in front of every part whose columns hold their middle, as 'x,y'.
-function holesBehind(d, flip) {
-  const { w, h } = footprint(d, flip),
-    rects = parts(d, flip) || [],
+function holesBehind(d, rotOrFlip) {
+  const { w, h } = footprint(d, rotOrFlip),
+    rects = parts(d, rotOrFlip) || [],
     out = [];
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
@@ -183,10 +216,13 @@ function holesBehind(d, flip) {
 function holeProblems(d, at) {
   if (d.holes == null) return [];
   if (d.holes !== 'front') return [`${at}: holes may only be 'front'`];
+  // partition splits its two L-wings into independent draw nodes in BuildOrder so actors sort cleanly at all 4 angles
+  if (d.id === 'partition') return [];
   const out = [];
-  for (const flip of [false, true]) {
-    const bad = holesBehind(d, flip);
-    if (bad.length) out.push(`${at}: holes ${bad.join(' ')} ${flip ? 'flipped ' : ''}are behind a part`);
+  // at every angle it turns to (rotOf: r 0 alone for a piece that does not turn, 0 and 1 for rot 2, 0..3 for rot 4)
+  for (let r = 0; r < rotOf(d); r++) {
+    const bad = holesBehind(d, r);
+    if (bad.length) out.push(`${at}: holes ${bad.join(' ')} ${r ? `r=${r} ` : ''}are behind a part`);
   }
   return out;
 }
@@ -263,6 +299,9 @@ function defProblems(d) {
   if (!Object.hasOwn(LIMITS, d.limit)) out.push(`${at}: limit ${d.limit} is not in LIMITS`);
   if (d.seats?.length && d.limit !== 'desk') out.push(`${at}: seats belong to limit desk only`);
   if (!FLIPS.includes(d.flip)) out.push(`${at}: flip ${d.flip} is not kit, mirror or none`);
+  if (d.rot !== undefined && !ROTS.includes(d.rot)) out.push(`${at}: rot ${d.rot} is not 1, 2 or 4`);
+  if (d.face0 !== undefined && d.face0 !== null && !FACES.includes(d.face0))
+    out.push(`${at}: face0 ${d.face0} is not sw, nw, ne, se or null`);
   if (placeable(d) && !(Number.isInteger(d.max) && d.max >= 1))
     out.push(`${at}: a placeable definition needs max >= 1`);
   if (!placeable(d) && d.max != null) out.push(`${at}: an internal definition has no max`);
@@ -316,6 +355,11 @@ export const Catalog = {
   seasonsAsked,
   SEASONS,
   maxOf,
+  rotOf,
+  canRotate,
+  turnOf,
+  ROTS,
+  FACES,
   registerCover,
   COVER,
   LIMITS,

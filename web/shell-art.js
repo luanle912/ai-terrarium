@@ -8,6 +8,7 @@
 // not reach what is drawn (a wall strip's band, a rim's cells). The catalogue's painters (web/item-paint.js) for
 // /assets lay them out on K.PG at the anchor (side 'w' unflipped, 'n' flipped).
 import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
 import { Light } from './light.js';
 import { FONT, shade } from './office-util.js';
 import { ART } from './mount-side.js';
@@ -224,14 +225,16 @@ const sideOf = inst => (inst.flip ? 'n' : 'w');
 ItemPaint.register('wall.ledges', (K, inst) => drawLedges(K.ctx, ledgesOf(K.PG, 0, 0, sideOf(inst))));
 ItemPaint.register('wall.books', (K, inst, t, st) => drawBooks(K.ctx, booksOf(K.PG, 0, 0, sideOf(inst)), K.G.th));
 ItemPaint.register('floor.aisle', (K, inst, t, st) => {
-  const o = inst.o || {};
+  const o = inst.o || {},
+    vert = !!(ItemPaint.rotOf(inst, Catalog.get('floor.aisle')) & 1);
   K.ctx.strokeStyle = aislePen(K.G.th, st.df);
   K.ctx.lineWidth = 1;
-  drawAisle(K.ctx, aisleOf(K.PG, 0, 0, inst.flip, o.n || 3, o.mid ?? 0.5));
+  drawAisle(K.ctx, aisleOf(K.PG, 0, 0, vert, o.n || 3, o.mid ?? 0.5));
 });
 ItemPaint.register('floor.word', (K, inst, t, st) => {
-  const o = inst.o || {};
-  const w = wordOf(K.PG, o.dx || 0, o.dy || 0, o.text || 'PANTRY', 2.5, ALONG_X);
+  const o = inst.o || {},
+    m = ItemPaint.rotOf(inst, Catalog.get('floor.word')) & 1 ? ALONG_Y : ALONG_X;
+  const w = wordOf(K.PG, o.dx || 0, o.dy || 0, o.text || 'PANTRY', 2.5, m);
   drawWord(K.ctx, w, wordColour(st.df), K.G.th);
 });
 

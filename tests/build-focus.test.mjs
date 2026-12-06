@@ -60,7 +60,7 @@ test('US-28: the builder\'s keys work while a checkbox or a radio has focus; a t
     key(o, 'z', box, { ctrlKey: true })
     key(o, 'r', box)
     key(o, 'Escape', box)
-    assert.deepEqual(o.done.map(a => a.type + (a.tool ? ':' + a.tool : '')), ['tool:wall', 'undo', 'flip', 'esc'], type)
+    assert.deepEqual(o.done.map(a => a.type + (a.tool ? ':' + a.tool : '')), ['tool:wall', 'undo', 'rotate', 'esc'], type)
   }
   for (const target of [el('INPUT', { type: 'text' }), el('INPUT', { type: 'search' }), el('INPUT', {}),
     el('TEXTAREA'), el('SELECT'), el('DIV', { isContentEditable: true })]) {

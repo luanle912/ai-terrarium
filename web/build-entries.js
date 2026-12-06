@@ -12,7 +12,7 @@
 //   BuildEntries.foot(shell, b, cell) -> { tile, pt } | null: the foot of the flight of stairs of building b
 //     nearest `cell` (Manhattan, to the foot): tile the flight's cell (where the route starts), pt the middle of the
 //     cell below it (where a person steps onto it from); null when b has no stairs
-import { deskX, deskY } from './desk-at.js';
+import { deskCellX, deskCellY } from './desk-at.js';
 
 const SIDES = [1, 0, -1, 0, 0, 1, 0, -1];
 
@@ -31,7 +31,7 @@ function make(shell, grid, desks) {
     to = [0, 0];
   for (let k = 0; k < n; k++) {
     // (the seat's cell: the row in front, the column beside a flipped desk: web/desk-at.js)
-    const i = idx(deskX(desks[k], 0, 1), deskY(desks[k], 0, 1));
+    const i = idx(deskCellX(desks[k], 0, 1), deskCellY(desks[k], 0, 1));
     seat[k] = i;
     bldOf[k] = i >= 0 ? shell.bld[i] : -1;
   }

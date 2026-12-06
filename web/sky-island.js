@@ -230,10 +230,7 @@ export function renderProps(island, frame, k, env) {
   // the rest corner's bench (none on an island without a bench); flipped (f), its mirror image round its cell's column
   // in its own image (its box is as wide either side: GĐ5 Q15)
   const b = rest.bench;
-  if (b)
-    add(b.x, b.y, b.x + b.y + 1, [13, 15, 13, 8], (pt, g) =>
-      b.f ? ItemPaint.mirror(g, P(b.x, b.y, 0)[0], () => drawBench(pt, P, C, b)) : drawBench(pt, P, C, b),
-    );
+  if (b) add(b.x, b.y, b.x + b.y + 1, [13, 15, 13, 8], pt => drawBench(pt, P, C, b));
   // Every bush and tree wears the look's variant of its label (env.look, web/theme.js), drawn by its painter
   // (web/paint.js): under the Christmas event holly and firs, the firs lightly snowed (they bring their own snow).
   // Holly lays its own small snow cap (bushSnowOnTop, web/island-art.js).

@@ -8,6 +8,8 @@ import { town } from '../tools/fixtures/town-layout.js'
 import { heavy } from '../tools/fixtures/heavy-layout.js'
 
 const { LayoutSchema } = loadWeb('layout-schema')
+const { Catalog } = loadWeb('catalog')
+const { Rot } = loadWeb('rot')
 const { LayoutDefault } = loadWeb('layout-default')
 const { LayoutBuild } = loadWeb('layout-build')
 const { LayoutMigrate } = loadWeb('layout-migrate')
@@ -134,4 +136,81 @@ test('strip keeps the fields added after v1: size xs, item o, hide, wn, holiday,
   ] }
   const want = [{ ducks: false, fish: true }, { text: 'HI', dx: 0.3, dy: 0.2 }]
   assert.deepEqual(LayoutSchema.strip(o).items.map(i => i.o), want)
+})
+
+// The one write rule (Catalog.turnOf, final review M1): a 2-way kit piece's turn is written f: 1 (its painters and an
+// older page read f; Rot.of reads it as r 1), so a stored { stairs, r: 1 } leaves strip and clean as { f: 1 }
+test('strip and clean write each turn by the one rule: r kept for rotatable items, r=0 and non-rotatable r dropped, ' +
+  'a 2-way kit piece\'s r written f: 1', () => {
+  const doc = {
+    v: 1, size: 'm',
+    items: [
+      { id: 'd0', d: 'desk', x: 1, y: 1, r: 0 },
+      { id: 'd2', d: 'desk', x: 4, y: 1, r: 2, junk: 1 },
+      { id: 'd3', d: 'desk', x: 7, y: 1, r: 3 },
+      { id: 's1', d: 'stairs', x: 10, y: 1, r: 1 },
+      { id: 't', d: 'tree', x: 12, y: 1, r: 2 },
+    ],
+  }
+  const want = [
+    { id: 'd0', d: 'desk', x: 1, y: 1 },
+    { id: 'd2', d: 'desk', x: 4, y: 1, r: 2 },
+    { id: 'd3', d: 'desk', x: 7, y: 1, r: 3 },
+    { id: 's1', d: 'stairs', x: 10, y: 1, f: 1 },
+    { id: 't', d: 'tree', x: 12, y: 1 },
+  ]
+  assert.deepEqual(LayoutSchema.strip(doc).items, want)
+  const c = LayoutSchema.clean(doc)
+  assert.equal(c.ok, true, String(c.errors))
+  assert.deepEqual(c.doc.items, want.map((it, i) => (i === 1 ? { ...it, junk: 1 } : it)))
+})
+
+// A document not from LayoutOps (hand-edited, the API, the hub) agrees with itself after clean and strip (final review
+// M1): a stale f beside r goes (r is what Rot.of reads, so the turn is r's, 0 here, never f's after r is dropped); a
+// lone legacy f: 1 stays (an older page reads it as its flip, this one as its turn); f on a piece that does not flip
+// (flip 'none') goes; each item reads the same turn (Rot.of) before and after.
+test('clean and strip: a stale f beside r dropped, a lone legacy f: 1 kept, f on a flip-none piece dropped; the turn ' +
+  'read (Rot.of) unchanged', () => {
+  const doc = {
+    v: 1, size: 'm',
+    items: [
+      { id: 'a', d: 'rug', x: 1, y: 1, r: 2, f: 1 },
+      { id: 'b', d: 'desk', x: 4, y: 1, r: 1, f: 1 },
+      { id: 'c', d: 'desk', x: 7, y: 1, f: 1 },
+      { id: 'e', d: 'floor.aisle', x: 10, y: 1, r: 1 },
+      { id: 'g', d: 'stairs', x: 12, y: 1, r: 0, f: 1 },
+    ],
+  }
+  const want = [
+    { id: 'a', d: 'rug', x: 1, y: 1 },
+    { id: 'b', d: 'desk', x: 4, y: 1, r: 1 },
+    { id: 'c', d: 'desk', x: 7, y: 1, f: 1 },
+    { id: 'e', d: 'floor.aisle', x: 10, y: 1, f: 1 },
+    { id: 'g', d: 'stairs', x: 12, y: 1 },
+  ]
+  const c = LayoutSchema.clean(doc)
+  assert.equal(c.ok, true, String(c.errors))
+  assert.deepEqual(c.doc.items, want)
+  assert.deepEqual(LayoutSchema.strip(doc).items, want)
+  for (const [i, it] of doc.items.entries()) {
+    const def = Catalog.get(it.d)
+    assert.equal(Rot.of(want[i], def), Rot.of(it, def), it.id)
+  }
+  // f on a definition that does not flip (flip 'none', a turning one too: the vending machine) is dropped, its r kept
+  const v = LayoutSchema.clean({ v: 1, size: 'm', items: [{ id: 'v', d: 'vending', x: 1, y: 1, r: 2, f: 1 }] })
+  assert.deepEqual(v.doc.items, [{ id: 'v', d: 'vending', x: 1, y: 1, r: 2 }])
+})
+
+// The aisle's bake reads its turn as Rot.of does (final review M1): an aisle a document holds as r 1 (one clean has not
+// seen: the API's, a hand-edited one's) bakes turned, as the rules and its footprint have it, exactly as its f 1 twin.
+test('an aisle held as r 1 bakes as its f 1 twin (floorPlan), turned', () => {
+  globalThis.React ??= { createElement: () => null, Component: class {} }
+  const { floorPlan } = loadWeb('shell-paint-floor')
+  const D = LayoutDefault.make(),
+    a = D.items.find(it => it.d === 'floor.aisle' && it.f === 1)
+  assert.ok(a, 'the default has a turned aisle')
+  const as = v => ({ ...D, items: D.items.map(it => (it.id === a.id ? { ...(({ f, r, ...o }) => o)(it), ...v } : it)) })
+  const plan = v => floorPlan(LayoutBuild.build(as(v))).aisles
+  assert.deepEqual(plan({ r: 1 }), plan({ f: 1 }))
+  assert.notDeepEqual(plan({ r: 1 }), plan({}))
 })

@@ -7,7 +7,7 @@
 //   EditState.reduce(state, action) -> State: a new state, or the same one when nothing changed; it never throws on
 //                     what the user did: a refused edit (an OpError, a rule of class reject) is `status`
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
-//   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, f, c, to, at, ok, why } | null, hover:
+//   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, r, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
 //   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'prev' | 'cancel',
 //   confirmSize, prev: { layout, savedAt } | null | undefined (the island before the last Done, GĐ5 Q12: undefined
@@ -34,9 +34,11 @@
 //   up { shift }        a move: moveItems by to - from when ok and not 0 (command), else back; a top piece: moveOn
 //                       into the slot under it (command), off every surface refused (status top.host); a box: sel =
 //                       the movable items anchored in it (Shift: added to sel)
-//   pick { d, c }       place d (f 0); flip: place turns the ghost, select flips sel (command; a lone falls or fishing
-//                       chair turned off its lake's edge is refused, its RED code the status), none of them flips:
-//                       status flip.none, nothing else; delete (command);
+//   pick { d, c }       place d (r 0); rotate { step }: R (step 1, clockwise) or Shift+R (-1) turns the ghost
+//                       (Rot.next; put down with r, written as LayoutOps.turnOf has it, as rotateItems does) or
+//                       sel (command: rotateItems; a lone falls or fishing chair turned off its lake's edge is
+//                       refused, its RED code the status), none of them turns (Catalog.rotOf 1): status rotate.none,
+//                       nothing else; delete (command);
 //                       dup (command; sel the copies): (1, 1) along, else the first of (1, 0), (0, 1), (2, 0),
 //                       (0, 2), (2, 2) where every copy fits (fits, no build), none: status fit.overlap, no command;
 //                       a lake or a mountain: a box along each way instead, none: status dup.room (B-04); a lone
@@ -73,6 +75,7 @@
 // built and history stay, status says why. One that changes nothing (delete with nothing selected) is no command.
 // A document is never changed in place (web/layout-ops.js), so a snapshot is a reference: 200 of them cost little.
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { LayoutOps } from './layout-ops.js';
 import { LayoutRules } from './layout-rules.js';
 import { EditCommit } from './edit-commit.js';
@@ -117,7 +120,7 @@ const itemOf = (s, id) => {
 // onto a lake's water over the sea (falls.shore), a fishing chair only facing a lake's water (chair.water); carried
 // off it by its lake, or in a group with it, either is only pending. (A pavilion's codes are rejects: red alone,
 // riding its lake it stays on its water.) lake.spill stays listed from GĐ4b B-14, but fits() no longer says it: a lake
-// meeting the sea only to the east takes a flipped falls there (GĐ5 Q16), so it goes down and is only pending.
+// meeting the sea only to the east takes a turned falls there (r 1, GĐ5 Q16), so it goes down and is only pending.
 const RED = new Set(['falls.shore', 'chair.water', 'lake.spill']);
 const redOf = (issues, group) => firstReject(issues, group) || issues.find(q => RED.has(q.code)) || null;
 // The move drag's ghost at to: every item of ids (the pieces riding them aside) where it would stand, then what rides
@@ -136,7 +139,7 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     const it = itemOf(s, id),
       def = it && Catalog.get(it.d);
     if (!it || !def || it.at || def.layer === 'top') continue;
-    const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 };
+    const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, r: Rot.of(it, def) };
     if (rides.length) cand.rides = rides;
     // (several, or one with riders: each one's own rules, then one flood for them all, the others off their old
     // cells too and on their new ones: G9)
@@ -144,7 +147,7 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
     // a falls selected with others (its lake among them: Shift-click, a box) is held to B5 as a rider is: refused
     // where it would pour onto the land (alone, redOf's falls.shore turns it red already; GĐ5 FW5 fix round 1, F1);
     // its lake not among them, the status says a falls' own rule, not to move the lake (FW5 review N1)
-    if (many && def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f))
+    if (many && def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.r))
       return ids.some(l => l !== id && LayoutOps.riders(s.draft, l).includes(id)) ? carried(id, cand) : shore(id, cand);
     const why = (many ? firstReject : redOf)(s.fits(s.built, cand), group);
     if (why) return why;
@@ -164,9 +167,9 @@ function moveFits(s, ids, dx, dy, rides = NONE) {
 const CARRIED = new Set(['fit.ground', 'pavilion.stones', 'pavilion.one']);
 const GROUND = new Set(['fit.island', 'fit.ground']);
 // A falls its lake carries stays on that lake's water (it rides it); it still pours only over the sea: the cell past
-// its +y side (+x flipped, GĐ5 Q16) off the island's land. Carried onto the land, the drag is refused, red, and the
+// its +y side (+x turned, r 1: GĐ5 Q16) off the island's land. Carried onto the land, the drag is refused, red, and the
 // status says why (GĐ5 FW5 B5: before, the drop went through and the falls poured through the lawn).
-const carriedInland = (s, x, y, f) => s.built.island.cells.has(f ? x + 1 + ',' + y : x + ',' + (y + 1));
+const carriedInland = (s, x, y, r) => s.built.island.cells.has(r & 1 ? x + 1 + ',' + y : x + ',' + (y + 1));
 const FALLS = 'scenery.falls';
 const carried = (id, cand) => ({
   code: 'falls.carried',
@@ -180,8 +183,8 @@ function riderFits(s, ids, id, dx, dy, group, cands) {
   const it = itemOf(s, id),
     def = it && Catalog.get(it.d);
   if (!it || !def || it.hide || it.at || !Number.isInteger(it.x)) return null;
-  const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0, rides: group, group: true };
-  if (def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.f)) return carried(id, cand);
+  const cand = { id, d: it.d, x: it.x + dx, y: it.y + dy, r: Rot.of(it, def), rides: group, group: true };
+  if (def.id === FALLS && carriedInland(s, cand.x, cand.y, cand.r)) return carried(id, cand);
   for (const q of s.fits(s.built, cand)) {
     if (q.cls !== 'reject' || (def.ground === 'water' && CARRIED.has(q.code))) continue;
     if (GROUND.has(q.code) && q.cells && q.cells.every(c => underMoved(s, ids, c[0], c[1]))) continue;
@@ -190,7 +193,7 @@ function riderFits(s, ids, id, dx, dy, group, cands) {
   cands.push(cand);
   return null;
 }
-// whether (x, y) is a cell of the mask of a lake or a mountain of ids where it stands now (the scenery never flips)
+// whether (x, y) is a cell of the mask of a lake or a mountain of ids where it stands now (the scenery never turns)
 function underMoved(s, ids, x, y) {
   for (const id of ids) {
     const it = itemOf(s, id),
@@ -229,12 +232,12 @@ function placeFits(s, placing, tile, slot) {
       why = at ? firstReject(s.fits(s.built, { d: placing.d, on: [at.host], slot: at.slot }), null) : SURFACE;
     return { ...placing, to: tile, at, ok: !why, why };
   }
-  const why = redOf(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, f: placing.f }), null);
+  const why = redOf(s.fits(s.built, { d: placing.d, x: tile.x, y: tile.y, r: placing.r }), null);
   return { ...placing, to: tile, ok: !why, why };
 }
 const sameTile = (a, b) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
-// The stairs' ghost faces the raised floor's edge it is at (GĐ5 FW2 B6): east (f 0) below a raised cell to its west,
-// south (f 1) below one to its north; at a corner with both, the edge under the pointer (edge: EditPick.screenToEdge's,
+// The stairs' ghost faces the raised floor's edge it is at (GĐ5 FW2 B6): east (r 0) below a raised cell to its west,
+// south (r 1) below one to its north; at a corner with both, the edge under the pointer (edge: EditPick.screenToEdge's,
 // its cell's own west or north edge) says which; else as it was (R's turn kept). Called when the ghost reaches a new
 // cell only, so R turns it on the cell it is on. O(1), no build.
 function faced(s, p, tile, edge) {
@@ -249,14 +252,14 @@ function faced(s, p, tile, edge) {
   if (lv(tile.x, tile.y) === 1) return p;
   const w = lv(tile.x - 1, tile.y) === 1,
     n = lv(tile.x, tile.y - 1) === 1;
-  let f = p.f;
-  if (w && !n) f = 0;
-  else if (n && !w) f = 1;
+  let r = p.r;
+  if (w && !n) r = 0;
+  else if (n && !w) r = 1;
   else if (w && n && edge) {
-    if (edge.side === 'w' && edge.x === tile.x && edge.y === tile.y) f = 0;
-    else if (edge.side === 'n' && edge.x === tile.x && edge.y === tile.y) f = 1;
+    if (edge.side === 'w' && edge.x === tile.x && edge.y === tile.y) r = 0;
+    else if (edge.side === 'n' && edge.x === tile.x && edge.y === tile.y) r = 1;
   }
-  return f === p.f ? p : { ...p, f };
+  return r === p.r ? p : { ...p, r };
 }
 
 // Undo or redo: the snapshot taken back, the one left pushed the other way; built again (no rule asked). Dirty only
@@ -297,9 +300,11 @@ function down(s, { tile, id, shift: held, key = false, edge = null }) {
         ? s.placing
         : placeFits(s, faced(s, s.placing, tile, edge), tile, null);
     if (!p.ok) return { ...s, placing: p, status: { code: p.why.code, issue: p.why } };
-    const { d, f, c, at } = p;
-    if (at) return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, on: [at.host], slot: at.slot, c }));
-    return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, f, c }));
+    const { d, r, c, at } = p;
+    if (at)
+      return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, on: [at.host], slot: at.slot, c, r }));
+    // (written as LayoutOps.turnOf has it: r, 0 omitted; a 2-way kit piece f)
+    return commit({ ...s, placing: p }, doc => LayoutOps.addItem(doc, { d, x: tile.x, y: tile.y, c, r }));
   }
   if (id && shift) {
     const sel = s.sel.includes(id) ? s.sel.filter(q => q !== id) : [...s.sel, id];
@@ -425,7 +430,7 @@ function dup(s) {
     let why = null;
     for (let i = 0; i < cells.length && !why; i++) {
       const it = cells[i];
-      why = test(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, f: it.f || 0 }), null);
+      why = test(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, r: Rot.of(it, Catalog.get(it.d)) }), null);
     }
     if (!why) {
       const out = commit(
@@ -449,27 +454,37 @@ function dup(s) {
   return { ...s, status: { code: issue.code, issue } };
 }
 
-// R or Flip on pieces none of which flips (a desk, a sofa: def.flip 'none'): nothing changes, the status says why (G8)
-const NO_FLIP = Object.freeze({ code: 'flip.none' });
-const flips = d => (Catalog.get(d)?.flip ?? 'none') !== 'none';
-function flip(s) {
+// R (step 1, clockwise) or Shift+R (-1) on pieces none of which turns (a tree, a pot, a hung piece: Catalog.rotOf 1):
+// nothing changes, the status says why (G8)
+const NO_ROT = Object.freeze({ code: 'rotate.none' });
+function rotate(s, step) {
   if (s.tool === 'place') {
-    if (!Catalog.get(s.placing.d)) return s;
-    if (!flips(s.placing.d)) return s.status === NO_FLIP ? s : { ...s, status: NO_FLIP };
-    const p = { ...s.placing, f: s.placing.f ? 0 : 1 };
-    return { ...s, placing: p.to ? placeFits(s, p, p.to) : p };
+    const def = Catalog.get(s.placing.d);
+    if (!def) return s;
+    if (!Catalog.canRotate(def)) return s.status === NO_ROT ? s : { ...s, status: NO_ROT };
+    const p = { ...s.placing, r: Rot.next(s.placing.r, def, step) };
+    return { ...s, placing: p.to ? placeFits(s, p, p.to, p.at) : p };
   }
   if (!s.sel.length) return s;
-  if (!s.draft.items.some(it => s.sel.includes(it.id) && flips(it.d)))
-    return s.status === NO_FLIP ? s : { ...s, status: NO_FLIP };
-  const next = commit(s, doc => LayoutOps.flipItems(doc, s.sel));
-  // (a lone falls or fishing chair turned off its lake's edge: refused, as its ghost there is red, GĐ5 Q16)
+  if (!s.draft.items.some(it => s.sel.includes(it.id) && Catalog.canRotate(it.d)))
+    return s.status === NO_ROT ? s : { ...s, status: NO_ROT };
+  const next = commit(s, doc => LayoutOps.rotateItems(doc, s.sel, step));
+  // (a lone falls or fishing chair turned off its lake's edge: refused, as its ghost there is red, GĐ5 Q16; R steps
+  // on, the same way, to the next turn whose result passes, so a chair with water on two opposite sides reaches the
+  // other with R alone; refused, the first turn's why, only when none does)
   if (next.draft === s.draft || s.sel.length !== 1) return next;
   const id = s.sel[0],
-    red = next.issues.find(
-      q => q.id === id && RED.has(q.code) && !s.issues.some(p => p.id === id && p.code === q.code),
-    );
-  return red ? { ...s, status: { code: red.code, issue: red } } : next;
+    redOf = n =>
+      n.issues.find(q => q.id === id && RED.has(q.code) && !s.issues.some(p => p.id === id && p.code === q.code)),
+    red = redOf(next);
+  if (!red) return next;
+  const it = s.draft.items.find(q => q.id === id),
+    n = it ? Catalog.rotOf(it.d) : 1;
+  for (let k = 2; k < n; k++) {
+    const on = commit(s, doc => LayoutOps.rotateItems(doc, s.sel, k * step));
+    if (!redOf(on)) return on;
+  }
+  return { ...s, status: { code: red.code, issue: red } };
 }
 
 // The questions reset asks (anything else is no question).
@@ -572,9 +587,9 @@ function step(s, a) {
     case 'up':
       return up(s, a);
     case 'pick':
-      return { ...s, tool: 'place', placing: { d: a.d, f: 0, c: a.c }, drag: null, status: null };
-    case 'flip':
-      return flip(s);
+      return { ...s, tool: 'place', placing: { d: a.d, r: 0, c: a.c }, drag: null, status: null };
+    case 'rotate':
+      return rotate(s, a.step === -1 ? -1 : 1);
     case 'delete': {
       if (!s.sel.length) return s;
       const out = commit(

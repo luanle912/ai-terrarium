@@ -8,6 +8,7 @@ import { RestroomLogic } from './restroom-logic.js';
 import { SmokeLogic } from './smoke-logic.js';
 import { PantryItems } from './pantry-items.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 // The walls' height (px), as LayoutBuild gives RestroomLogic.layout.
 const WALL = 56;
@@ -133,7 +134,7 @@ function legacyZ(items) {
     if (d === 'event.big-tree') return x + 0.5 + (y + 1) + 0.02;
     if (d in PLUS) return x + y + PLUS[d];
     // no loop draws it today: its rectangle's middle
-    const f = Catalog.footprint(def, it.f);
+    const f = Catalog.footprint(def, Rot.of(it, def));
     return x + y + (f.w + f.h) / 2;
   };
 }
@@ -147,7 +148,7 @@ const rankOf = d => RANK[d] ?? (d.startsWith('pantry.') ? 40 : 70);
 // The '#' cells of an item clipped to r (its whole rectangle, or a part's); r itself when none falls in it.
 function solidOf({ it, def }, r) {
   const out = [];
-  for (const [dx, dy, ch] of Catalog.footprint(def, it.f).cells) {
+  for (const [dx, dy, ch] of Catalog.footprint(def, Rot.of(it, def)).cells) {
     const a = Math.max(it.x + dx, r[0]),
       b = Math.max(it.y + dy, r[1]),
       c = Math.min(it.x + dx + 1, r[2]),

@@ -12,10 +12,11 @@
 //   EditThumb.standIn(def)  whether the builder's ghost of def must be this stand-in: a block that draws the scene's
 //                     own one (the restroom, the smoking corner, the kennels) on an island that has none (always, for
 //                     the first one: the restroom and the smoking corner are one each)
-//   EditThumb.sprite(host, def, f, rk)  that ghost's picture: the piece painted once with the default island the scene
-//                     (as the cards), at the overlay's scale rk in the light of the moment (host.theme), into a canvas
-//                     of its own: { cv, x0, y0, w, h } (the box round the art's origin, scene px), or null. Kept per
-//                     (def, flip, rk, light step, look): made once, never per pointer move (GĐ3 Task 15b review I2)
+//   EditThumb.sprite(host, def, r, rk)  that ghost's picture: the piece turned r (0..3) painted once with the default
+//                     island the scene (as the cards), at the overlay's scale rk in the light of the moment
+//                     (host.theme), into a canvas of its own: { cv, x0, y0, w, h } (the box round the art's origin,
+//                     scene px), or null. Kept per (def, r, rk, light step, look): made once, never per pointer move
+//                     (GĐ3 Task 15b review I2)
 // The box round the art: its footprint and its height, or the top of where it hangs (def.mount) when higher (the
 // clock: hung 33 to 51 px up, 18 high).
 // A lake's or a mountain's card is its definition's picture (web/scenery-ghost.js: its stamp on a small land, the
@@ -98,11 +99,11 @@ function batch(host, defs) {
 // top), in scene px; the falls' sheet hangs from its cell's front lip down past the island (the ghost's cell is no
 // lip: 10 px deep, then SkyLogic.WATERFALL_LEN 140, web/island-life-water.js fallSheet; its card's is: below).
 const HANG = Object.freeze({ 'scenery.falls': Object.freeze([-18, 2, 4, 168]) });
-function boxOf(def, f) {
+function boxOf(def, r) {
   const hb = HANG[def.id];
-  // (a mirror-flipped one's box is its mirror: GĐ5 Q15)
-  if (hb) return f && def.flip === 'mirror' ? [-hb[1], -hb[0], hb[2], hb[3]] : hb;
-  const { w, h: d } = Catalog.footprint(def, !!f),
+  // (a falls turned once pours east: its box is its mirror, GĐ5 Q15)
+  if (hb) return r & 1 && def.flip === 'mirror' ? [-hb[1], -hb[0], hb[2], hb[3]] : hb;
+  const { w, h: d } = Catalog.footprint(def, r),
     oh = (def.overhang || 0) * 16,
     top = Math.max(def.height || 12, def.mount ? def.mount[1] : 0);
   return [-d * 16 - oh - 2, w * 16 + oh + 2, -Math.round(top * 1.2) - 6, (w + d) * 8 + 2];
@@ -117,7 +118,7 @@ const THIN = new Set(['wall.ledges']),
   THIN_BG = '#141a26',
   THIN_NUDGE = Object.freeze([1 / 32, 1 / 32]);
 const thinBase = def => {
-  const [x0, x1, y0, y1] = boxOf(def, false);
+  const [x0, x1, y0, y1] = boxOf(def, 0);
   return Math.min(W / (x1 - x0), H / (y1 - y0), 2);
 };
 function tightOf(def) {
@@ -147,10 +148,10 @@ function sceneryCard(host, def, k) {
 function card(def, s = null) {
   const it = { id: '', d: def.id, x: 0, y: 0 };
   if (s) it.s = s;
-  if (def.id !== 'scenery.falls' || s) return { it, box: boxOf(def, false) };
+  if (def.id !== 'scenery.falls' || s) return { it, box: boxOf(def, 0) };
   const fl = IslandScenery.of(ISLAND).falls[0],
     depth = fl && ISLAND.depth.get(fl.x + ',' + fl.y);
-  if (!fl || !depth) return { it, box: boxOf(def, false) };
+  if (!fl || !depth) return { it, box: boxOf(def, 0) };
   it.s = [fl.x, fl.y];
   const [x0, x1, y0] = HANG[def.id];
   return { it, box: [x0, x1, y0, Math.ceil(depth + SkyLogic.WATERFALL_LEN) + 18] };
@@ -199,20 +200,20 @@ const STAND_IN = {
 };
 const standIn = def => !!STAND_IN[def.id] && STAND_IN[def.id]();
 const SPRITES = new Map(); // key -> { look, s }
-function sprite(host, def, f, rk) {
+function sprite(host, def, r, rk) {
   if (!host || typeof document === 'undefined') return null;
   const th = host.theme || THEMES.day,
     df = th._day != null ? th._day : 1,
-    key = def.id + '|' + (f ? 1 : 0) + '|' + rk + '|' + Math.round(df * 10),
+    key = def.id + '|' + (r | 0) + '|' + rk + '|' + Math.round(df * 10),
     look = host.look || null,
     had = SPRITES.get(key);
   if (had && had.look === look) return had.s;
   let out = null;
   try {
     out = SceneLayout.withBuilt(SceneLayout.defaultBuilt(), () => {
-      const p = painted({ it: { id: '', d: def.id, x: 0, y: 0, f: f ? 1 : 0 }, def }, NO_HOSTS, ItemPaint.get(def.id));
+      const p = painted({ it: { id: '', d: def.id, x: 0, y: 0, r: r | 0 }, def }, NO_HOSTS, ItemPaint.get(def.id));
       if (!p) return null;
-      const [x0, x1, y0, y1] = boxOf(def, f),
+      const [x0, x1, y0, y1] = boxOf(def, r | 0),
         cv = document.createElement('canvas');
       cv.width = Math.ceil((x1 - x0) * rk);
       cv.height = Math.ceil((y1 - y0) * rk);

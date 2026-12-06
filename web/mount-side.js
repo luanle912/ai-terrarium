@@ -57,9 +57,6 @@ export function spanOf(def, u = 0) {
   const a0 = spanStart(def, u);
   return [a0, a0 + spanLen(def)];
 }
-// The pieces that hang on one side only (GĐ5 R8, the PO's ruling): the wall decor's art has letters, so it cannot be
-// mirrored onto a left wall; it hangs on back ('n') walls only (LayoutOps.addMount, moveMount refuse the other;
-// LayoutRules: a ghost there is refused, a document saved so warned, warn.mountSide; the Build ghost snaps to back
-// walls only, web/edit-pick.js screenToWallEdge).
-export const ONE_SIDE = Object.freeze({ 'wall.decor': 'n' });
+// Wall-mounted pieces now support both back ('n') and left ('w') walls with readable text (zero mirror).
+export const ONE_SIDE = Object.freeze({});
 export const sideOk = (id, side) => !ONE_SIDE[id] || ONE_SIDE[id] === side;

@@ -217,10 +217,10 @@ export function indoor(doc, base, list = INDOOR, opts = {}) {
   // fill keeps off the medium island, nor a new piece's: the fixtures stay as they were made, when those spots were
   // LayoutDefault.FREE_SPOTS, on the medium island only)
   const late = sp => {
-    if (base.size === 'm') return false;
     const h = sp.key.lastIndexOf('#'),
       p = base.byId.get(sp.key.slice(0, h));
-    return !!(p && p.def.spots[+sp.key.slice(h + 1)]?.late);
+    if (!p || !p.def.spots[+sp.key.slice(h + 1)]?.late) return false;
+    return base.size !== 'm' || p.def.id === 'table.dining';
   };
   for (const sp of base.spots) {
     if (late(sp)) continue;

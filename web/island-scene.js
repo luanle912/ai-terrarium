@@ -103,6 +103,7 @@ export const SCENE_METHODS = [
   'headPos',
   'hit',
   'smokingItems',
+  'drawKennel',
   'doghouseItems',
   'doghouseSleeper',
   'doghouseZs',

@@ -16,6 +16,8 @@ export const EVENT_DEFS = [
   // on (LayoutDefault.eventItems)
   item({
     id: 'event.big-tree',
+    rot: 1,
+    face0: null,
     max: 1,
     movable: true,
     group: 'event',
@@ -37,6 +39,8 @@ export const EVENT_DEFS = [
   // blue scarf and bucket, the small one in a green scarf
   item({
     id: 'event.snowman',
+    rot: 1,
+    face0: null,
     max: 6,
     movable: true,
     group: 'event',
@@ -53,6 +57,8 @@ export const EVENT_DEFS = [
   // reindeer itself is drawn, never the item: web/office-draw-critters.js). Up to three, as today's three
   item({
     id: 'event.reindeer',
+    rot: 1,
+    face0: null,
     max: 3,
     movable: true,
     group: 'event',

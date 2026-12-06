@@ -1,6 +1,8 @@
 // The /assets page as logic (no DOM, no canvas; tests/assets-logic.test.mjs): the global controls and their defaults,
 // filtering and search, how many variants an item has, the cells of the "all variants" grid, which controls reach an
-// item, the deep link in the URL hash, the dates an item shows up on and the rows and columns of the conversion table.
+// item, the deep link in the URL hash, the dates an item shows up on, the rows and columns of the conversion table
+// and the angles an item turns through (tests/rot-assets.test.mjs).
+import { Catalog } from './catalog.js';
 import { EventLogic } from './event-logic.js';
 import { Theme } from './theme.js';
 
@@ -327,6 +329,19 @@ function tableCell(row, look) {
   return { entry, pick: fixPick(entry, entry.pickFor ? entry.pickFor(look) : null) };
 }
 
+// ---- the angles an item turns through (docs/specs/2026-12-05-asset-4dir-rotation-design.md §3) ----
+// The r (0..3, 90° clockwise each) the drawer's selector offers for definition def: all four for a rot 4 piece, 0 and
+// 1 for a rot 2 one, 0 alone for one that does not turn (rot 1, and a hung piece: it turns with its wall,
+// Catalog.rotOf), none for an entry with no definition.
+const TURNS = [0, 1, 2, 3];
+const turns = def => (def ? TURNS.slice(0, Catalog.rotOf(def)) : []);
+// The axes (option rows) of entry e that change what it shows turned r: all of them at 0; turned, those its
+// `turnHides` ({ r: [axis id…] }) does not name (a desk's screen faces away at 90° and 180°).
+const axesAt = (e, r) => {
+  const hide = (r && e.turnHides && e.turnHides[r]) || null;
+  return hide ? e.axes.filter(a => !hide.includes(a.id)) : e.axes;
+};
+
 export const AssetsLogic = {
   SCENE,
   CAT_IDS,
@@ -353,4 +368,6 @@ export const AssetsLogic = {
   tableCols,
   tableRows,
   tableCell,
+  turns,
+  axesAt,
 };

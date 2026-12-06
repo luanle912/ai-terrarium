@@ -1,14 +1,18 @@
 // The builder's item panel (docs/specs/2026-11-20-island-builder-design.md §3.3, §7): what the selection can change.
 // One item: its shape (the pieces that take their look from their tile: the shape tile s, as /assets finds one per
-// look), its colours (one row per axis of def.colors, the first swatch today's), flip (off when the definition does
-// not flip), duplicate (Ctrl+D's, off for an event's piece; data-action dup), delete. Several: flip, duplicate,
-// delete. Nothing: the animals (0-3 dogs, 0-2 polar bears, the birds on or off; the bears at 0, and only 0 to choose,
-// while the island has no igloo, which the panel says). Every change is one command (EditState prop, flip, dup,
-// delete, critters). React elements through h(); the state is the office's (host.edit).
-//   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, flip: { off } }
-//                     | { kind: 'one', it, def, fixed, flip: { on, off }, colours: [{ i, list, cur }],
+// look), its colours (one row per axis of def.colors, the first swatch today's), rotate counter-clockwise and
+// clockwise (Shift+R's and R's; data-action rotateCcw, rotate: off, saying rotate.none, when the definition does not
+// turn, Catalog.rotOf 1) with the way it faces (data-dir: SW / NW / NE / SE, or the two ends of the axis a 2-way piece
+// with no front lies on), duplicate (Ctrl+D's, off for an event's piece; data-action dup), delete. Several: rotate,
+// duplicate, delete. Nothing: the animals (0-3 dogs, 0-2 polar bears, the birds on or off; the bears at 0, and only 0
+// to choose, while the island has no igloo, which the panel says). Every change is one command (EditState prop,
+// rotate, dup, delete, critters). React elements through h(); the state is the office's (host.edit).
+//   EditProps.model(state) -> { kind: 'none' } | { kind: 'many', n, rot: { off } }
+//                     | { kind: 'one', it, def, fixed, rot: { off, r, dir, axis }, colours: [{ i, list, cur }],
 //                         shapes: [{ i, s }], shape, lake? }   fixed: a piece not movable (none selectable today:
-//                     every event's piece is movable, GĐ4b D15; no flip, no restyle); cur the axis's colour index
+//                     every event's piece is movable, GĐ4b D15; no turn, no restyle); r its turn (Rot.of), dir the
+//                     way it faces (Rot.facing; null with no front), axis [a, b] the ends of a 2-way piece's with no
+//                     front (null otherwise; dir and axis null while off); cur the axis's colour index
 //                     now (0: today's); shape the index of the shape shown (-1: none); lake { o: { ducks, fish,
 //                     weed, lotus } } when the item is a lake (GĐ4b Q10: its four switches, each click one
 //                     command: prop { id, patch: { o } })
@@ -25,6 +29,7 @@
 // Both panels lie in the builder's panel (web/edit-panel.js), in its flow.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 import { CatalogNames } from './catalog-names.js';
 import { EditThumb } from './edit-thumb.js';
 import { EditShellPanels } from './edit-shell-panels.js';
@@ -71,7 +76,7 @@ function model(s) {
     return {
       kind: 'many',
       n: its.length,
-      flip: { off: its.every(it => (Catalog.get(it.d)?.flip ?? 'none') === 'none') },
+      rot: { off: !its.some(it => Catalog.canRotate(it.d)) },
     };
   const it = its[0],
     def = Catalog.get(it.d);
@@ -86,12 +91,65 @@ function model(s) {
     winterOnly: it.wn === 1,
     def,
     fixed,
-    flip: { on: !!it.f, off: fixed || def.flip === 'none' },
+    rot: turnOf(it, def, fixed),
     colours: fixed ? [] : def.colors.map((list, i) => ({ i, list, cur: (it.c && it.c[i]) || 0 })),
     shapes: tiles ? tiles.map((t, i) => ({ i, s: t })) : [],
     shape: tiles ? LOOKS[def.id].findIndex(ok => ok(tx, ty)) : -1,
     ...(def.id.startsWith('scenery.lake.') ? { lake: { o: optionsOf(it) } } : null),
   };
+}
+// What the Rotate buttons and the way it faces say: off for a fixed piece or one that does not turn (rot 1); dir the
+// way it faces, else (a 2-way piece with no front: a bench, a rug) the ends of the axis it lies on, its own x axis
+// turned by r (as web/edit-overlay-dir.js draws it)
+const LIES = Object.freeze([Object.freeze(['nw', 'se']), Object.freeze(['ne', 'sw'])]);
+function turnOf(it, def, fixed) {
+  const r = Rot.of(it, def),
+    off = fixed || !Catalog.canRotate(def);
+  if (off) return { off, r, dir: null, axis: null };
+  return { off, r, dir: def.face0 ? Rot.facing(r, def.face0) : null, axis: def.face0 ? null : LIES[r & 1] };
+}
+const DIR = {
+  sw: () => '↙ ' + tr('build.dir.sw'),
+  nw: () => '↖ ' + tr('build.dir.nw'),
+  ne: () => '↗ ' + tr('build.dir.ne'),
+  se: () => '↘ ' + tr('build.dir.se'),
+};
+// The Rotate buttons (counter-clockwise, clockwise: one command each) and, for one piece that turns, the way it faces
+function turnRow(host, m) {
+  const off = m.rot.off,
+    none = off && !m.fixed ? tr('build.rotate.none') : undefined,
+    btn = (step, act, glyph, word, key) =>
+      h(
+        'button',
+        {
+          key: act,
+          className: 'btn',
+          'data-action': act,
+          disabled: off,
+          title: off ? none : word + ' (' + key + ')',
+          'aria-label': word,
+          onClick: () => host.buildDo({ type: 'rotate', step }),
+          style: { padding: '3px 8px', fontSize: 11, opacity: off ? 0.5 : 1, cursor: off ? 'default' : 'pointer' },
+        },
+        glyph + ' ' + word,
+      ),
+    r = m.rot,
+    dir = r.dir || (r.axis && r.axis.join('-'));
+  return h(
+    'div',
+    { key: 'turn', style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } },
+    btn(-1, 'rotateCcw', '↺', tr('build.rotateCcw'), 'Shift+R'),
+    btn(1, 'rotate', '↻', tr('build.rotate'), 'R'),
+    dir
+      ? h(
+          'span',
+          { key: 'dir', 'data-dir': dir, style: { fontSize: 11 } },
+          r.dir
+            ? tr('build.dir') + ': ' + DIR[r.dir]()
+            : tr('build.dir.axis') + ': ' + DIR[r.axis[0]]() + ' – ' + DIR[r.axis[1]](),
+        )
+      : null,
+  );
 }
 // A lake's options (GĐ4b Q10): each on unless its item says false
 const LAKE_O = ['ducks', 'fish', 'weed', 'lotus'];
@@ -295,16 +353,10 @@ function body(host, m, thumb) {
   if (m.kind === 'many')
     return [
       h('strong', { key: 'n' }, tr('build.props.many', { n: String(m.n) })),
+      turnRow(host, m),
       h(
         'div',
         { key: 'b', style: { display: 'flex', gap: 6 } },
-        small(
-          tr('build.flip'),
-          act({ type: 'flip' }),
-          m.flip.off,
-          'flip',
-          m.flip.off ? tr('build.flip.none') : undefined,
-        ),
         small(tr('build.duplicate'), act(DUP), false, 'dup'),
         small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
       ),
@@ -380,17 +432,11 @@ function body(host, m, thumb) {
       ),
     );
   out.push(
+    // (greyed: a piece that does not turn says so, G8; a fixed one says nothing more)
+    turnRow(host, m),
     h(
       'div',
       { key: 'b', style: { display: 'flex', gap: 6, marginTop: 4 } },
-      // (greyed: a piece that does not flip says so, G8; a fixed one says nothing more)
-      small(
-        tr('build.flip') + (m.flip.on ? ' ✓' : ''),
-        act({ type: 'flip' }),
-        m.flip.off,
-        'flip',
-        !m.fixed && m.flip.off ? tr('build.flip.none') : undefined,
-      ),
       small(tr('build.duplicate'), act(DUP), m.fixed, 'dup'),
       small(tr('build.delete'), act({ type: 'delete' }), false, 'delete'),
     ),

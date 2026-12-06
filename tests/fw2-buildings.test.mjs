@@ -87,22 +87,22 @@ const Lopen = () => {
 
 test('B6: the stairs ghost faces the hovered edge (south or east) by itself; R still turns it', () => {
   let s = run(start(Lopen()), { type: 'pick', d: 'stairs' });
-  assert.equal(s.placing.f, 0);
+  assert.equal(s.placing.r, 0);
   // below the south gap: south-facing, and it fits
   s = run(s, { type: 'move', tile: T(1, 8), id: null, lock: null, slot: null, edge: null });
-  assert.equal(s.placing.f, 1);
+  assert.equal(s.placing.r, 1);
   assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code);
   // R turns it east (red there) and it stays turned while the pointer is on that cell
-  s = run(s, { type: 'flip' });
-  assert.equal(s.placing.f, 0);
+  s = run(s, { type: 'rotate', step: 1 });
+  assert.equal(s.placing.r, 0);
   s = run(s, { type: 'move', tile: T(1, 8), id: null, lock: null, slot: null, edge: null });
-  assert.equal(s.placing.f, 0);
+  assert.equal(s.placing.r, 0);
   // east of L's open east side: east-facing, and it fits
   s = run(s, { type: 'move', tile: T(8, 0), id: null, lock: null, slot: null, edge: null });
-  assert.equal(s.placing.f, 0);
+  assert.equal(s.placing.r, 0);
   assert.equal(s.placing.ok, true, s.placing.why && s.placing.why.code);
   s = run(s, { type: 'move', tile: T(2, 8), id: null, lock: null, slot: null, edge: null });
-  assert.equal(s.placing.f, 1);
+  assert.equal(s.placing.r, 1);
   // a tap with no move first (touch): the down faces it too and places it
   let t = run(start(Lopen()), { type: 'pick', d: 'stairs' }, { type: 'down', tile: T(1, 8), id: null });
   const st = t.draft.items.find(it => it.d === 'stairs');
@@ -117,9 +117,9 @@ test('B6: the stairs ghost faces the hovered edge (south or east) by itself; R s
   const C = { ...shape(SHAPES.L), walls: [] };
   let c = run(start(C), { type: 'pick', d: 'stairs' });
   c = run(c, { type: 'move', tile: T(4, 4), id: null, lock: null, slot: null, edge: { e: '4,4,n', side: 'n', x: 4, y: 4 } });
-  assert.equal(c.placing.f, 1);
+  assert.equal(c.placing.r, 1);
   c = run(c, { type: 'move', tile: T(4, 5), id: null, lock: null, slot: null, edge: { e: '4,5,w', side: 'w', x: 4, y: 5 } });
-  assert.equal(c.placing.f, 0);
+  assert.equal(c.placing.r, 0);
 });
 
 // ---- R3a, B9: the building panel pinned ----

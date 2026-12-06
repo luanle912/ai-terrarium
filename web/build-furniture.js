@@ -6,30 +6,39 @@ import { mix, shade, text3, wallPen } from './decor-kit.js';
 import { night } from './island-art.js';
 import { ItemPaint } from './item-paint.js';
 import { Light } from './light.js';
+import { rotKit } from './rot-kit.js';
+import { Catalog } from './catalog.js';
 
-// A folding chair on the bank at the fishing spot (the middle of its cell), its back to the room, facing +x (the
-// water), a bait box beside it. No rod (GĐ4b Q8, B9): the angler sitting there holds their own
-// (web/office-draw-people.js). Outdoors, so it darkens with the lawn (df).
-export function fishingChair(K, t, df) {
-  const { box, P, line, faceL } = K,
+// A folding chair on the bank at the fishing spot: at r=0 backrest sits at x=0.28 facing +x (SE, matching the lake
+// shore & Rot.frontVec(0, 'se')), wrapped in rotKit(K, 1, 1, r) with backX/backY Z-order so backrest draws behind
+// the seat on r=0,1 and in front on r=2,3. Outdoors, so it darkens with the lawn (df).
+export function fishingChair(K, t, df, r = 0) {
+  const R = rotKit(K, 1, 1, r),
+    { box, P, line, backX, backY } = R,
     N = c => night(c, df),
     metal = N('#5d6578'),
-    canvas = N('#3e8ed0');
-  box(0.06, 0.62, 0.22, 0.16, 0, 4, N('#46a758'));
-  line(P(0.3, 0.3, 0), P(0.7, 0.3, 9), metal);
-  line(P(0.7, 0.3, 0), P(0.3, 0.3, 9), metal);
-  faceL(0.3, 0.7, 0.3, 9, 18, shade(canvas, -18));
+    canvas = N('#3e8ed0'),
+    bait = () => box(0.08, 0.76, 0.22, 0.16, 0, 4, N('#46a758')),
+    back = () => box(0.28, 0.3, 0.06, 0.4, 9, 18, canvas, shade(canvas, -16), shade(canvas, -30)),
+    side = (y, armY) => {
+      line(P(0.3, y, 0), P(0.7, y, 9), metal);
+      line(P(0.7, y, 0), P(0.3, y, 9), metal);
+      box(0.32, armY, 0.36, 0.04, 12, 13, metal);
+    };
+  if (backY) bait();
+  side(backY ? 0.7 : 0.3, backY ? 0.7 : 0.26);
+  if (!backX) back();
   box(0.3, 0.3, 0.4, 0.4, 8, 9.5, canvas);
-  line(P(0.3, 0.7, 0), P(0.7, 0.7, 9), metal);
-  line(P(0.7, 0.7, 0), P(0.3, 0.7, 9), metal);
-  box(0.26, 0.32, 0.04, 0.36, 12, 13, metal);
-  box(0.7, 0.32, 0.04, 0.36, 12, 13, metal);
+  if (backX) back();
+  side(backY ? 0.3 : 0.7, backY ? 0.26 : 0.7);
+  if (!backY) bait();
 }
 
 // A desk lamp standing z px up (on its host's top): a round foot, a bent arm and a red shade; after dark the bulb is
-// lit and a soft pool of light lies under the shade.
-export function deskLamp(K, df, z = 0) {
-  const { box, cyl, P, line, rect, poly, alpha } = K,
+// lit and a soft pool of light lies under the shade. Rotates cleanly across all 4 directions via rotKit(K, 1, 1, r).
+export function deskLamp(K, df, z = 0, r = 0) {
+  const R = rotKit(K, 1, 1, r),
+    { box, cyl, P, line, rect, poly, alpha } = R,
     arm = '#4a5066';
   if (Light.night(df))
     alpha(0.22, () => poly([P(0.3, 0.3, z), P(0.95, 0.3, z), P(0.95, 0.85, z), P(0.3, 0.85, z)], '#ffd166'));
@@ -41,18 +50,24 @@ export function deskLamp(K, df, z = 0) {
   rect(bx - 1, by, 3, 1, Light.night(df) ? '#fff3b0' : '#c9cfdc');
 }
 
-// A zone's name sign on a post: a board in the zone's colour with its name (up to 12 letters, cut as the floor's zone
-// names are: the caller's, web/office-draw-paint.js zoneSignOf) on the back plane of its cell, the board as wide as
-// the name needs (one cell for 4 letters or fewer); '' a blank board. Its colour comes from the zone's project, so it
-// is not a colour axis.
-export function zoneSign(K, df, text = 'ZONE', color = '#3e8ed0') {
-  const { box, faceL, P, ctx } = K,
+// A zone's name sign on a post: r=0 faces SW (+y, 'back' wallPen), r=1 faces SE (+x, 'left' wallPen), always readable
+// left-to-right with fixed upper-left lighting and zero canvas mirroring.
+export function zoneSign(K, df, text = 'ZONE', color = '#3e8ed0', r = 0) {
+  const { box, faceL, faceR, P, ctx } = K,
     col = night(color, df),
     n = Math.min(12, text.length),
     // half the name's width in tiles (4 px a letter, 16 px a tile), and the board's ends round it
     half = (n * 4 - 1) / 32,
     x0 = n <= 4 ? -0.06 : 0.4 - half;
   box(0.46, 0.46, 0.08, 0.08, 0, 18, night('#8b93a7', df));
+  if (r & 1) {
+    faceR(0.5, x0, 1 - x0, 15, 28, shade(col, -55));
+    faceR(0.5, x0 + 0.04, 0.96 - x0, 16, 27, shade(col, -16));
+    if (!n) return;
+    const [hx, hy] = P(0.5, n <= 4 ? 0.96 : 0.5 + half, 25);
+    text3(wallPen(ctx, hx, hy, 'left'), n < text.length ? text.slice(0, 12) : text, 1, 0, mix(col, '#ffffff', 0.85));
+    return;
+  }
   faceL(x0, 1 - x0, 0.5, 15, 28, shade(col, -45));
   faceL(x0 + 0.04, 0.96 - x0, 0.5, 16, 27, col);
   if (!n) return;
@@ -66,11 +81,13 @@ const signColour = (K, inst) => {
 };
 
 // A dining table for four on two cells: two chairs behind it, its legs and top with a fruit bowl, two chairs in front
-// with their backs to the viewer.
-export function diningTable(K) {
-  const { box, cyl, faceL, P, rect } = K,
+// with their backs to the viewer. 2-dir symmetric (r=0 along x, r=1 along y) with fixed 3D lighting via rotKit.
+export function diningTable(K, r = 0) {
+  const R = rotKit(K, 2, 1, r & 1 ? 3 : 0),
+    { box, cyl, faceL, P, rect } = R,
     wood = '#c79a6b',
-    woodD = '#9c7148';
+    woodD = '#9c7148',
+    xs = R.backX ? [1.45, 0.55] : [0.55, 1.45];
   const chair = (x, y, front) => {
     const back = front ? y + 0.15 : y - 0.15;
     if (!front) faceL(x - 0.15, x + 0.15, back, 7.5, 17, woodD);
@@ -84,8 +101,7 @@ export function diningTable(K) {
     box(x - 0.15, y - 0.15, 0.3, 0.3, 6, 7.5, '#e07a5f');
     if (front) faceL(x - 0.15, x + 0.15, back, 7.5, 17, woodD);
   };
-  chair(0.55, 0.12, false);
-  chair(1.45, 0.12, false);
+  for (const x of xs) chair(x, 0.12, false);
   for (const [x, y] of [
     [0.2, 0.25],
     [1.74, 0.25],
@@ -99,13 +115,19 @@ export function diningTable(K) {
   rect(bx - 3, by - 2, 2, 2, '#e5484d');
   rect(bx, by - 3, 2, 2, '#f5a524');
   rect(bx + 2, by - 1, 2, 2, '#46a758');
-  chair(0.55, 0.88, true);
-  chair(1.45, 0.88, true);
+  for (const x of xs) chair(x, 0.88, true);
 }
 
-// The catalogue's painters: the kit at the origin, one way round (flip 'none'); the lamp inst.z px up on its host, the
-// sign with its zone's name and colour (inst.text, inst.color) when it has them.
-ItemPaint.register('fishing-chair', (K, inst, t, st) => fishingChair(K.kit, t, st.df));
-ItemPaint.register('lamp.desk', (K, inst, t, st) => deskLamp(K.kit, st.df, inst.z || 0));
-ItemPaint.register('sign.zone', (K, inst, t, st) => zoneSign(K.kit, st.df, inst.text, signColour(K, inst)));
-ItemPaint.register('table.dining', K => diningTable(K.kit));
+// The catalogue's painters: native 4-dir / 2-dir rotation via rotKit (zero canvas mirror).
+ItemPaint.register('fishing-chair', (K, inst, t, st) =>
+  fishingChair(K.kit, t, st.df, ItemPaint.rotOf(inst, Catalog.get('fishing-chair'))),
+);
+ItemPaint.register('lamp.desk', (K, inst, t, st) =>
+  deskLamp(K.kit, st.df, inst.z || 0, ItemPaint.rotOf(inst, Catalog.get('lamp.desk'))),
+);
+ItemPaint.register('sign.zone', (K, inst, t, st) =>
+  zoneSign(K.kit, st.df, inst.text, signColour(K, inst), ItemPaint.rotOf(inst, Catalog.get('sign.zone'))),
+);
+ItemPaint.register('table.dining', (K, inst) =>
+  diningTable(K.kit, ItemPaint.rotOf(inst, Catalog.get('table.dining'))),
+);

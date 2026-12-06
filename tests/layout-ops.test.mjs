@@ -206,6 +206,10 @@ test('a top piece stands in a free slot of a host, never on a cell; anything els
   refused(() => addItem(d, { d: 'desk', x: 1.5, y: 1 }), 'value')
   refused(() => addItem(d, { d: 'desk', x: 1, y: 1, c: [3] }), 'value')
   refused(() => addItem(d, { d: 'tree', x: 1, y: 1, f: 1 }), 'value')
+  // (f only where the definition flips, as clean keeps it: a piece that turns but does not flip, final review M1)
+  refused(() => addItem(d, { d: 'vending', x: 1, y: 1, f: 1 }), 'value')
+  const v = addItem(d, { d: 'vending', x: 1, y: 1, r: 1 })
+  refused(() => setItem(v.doc, v.id, { f: 1 }), 'value')
   refused(() => moveItems(d, ['desk.0'], 64, 0), 'range')
 })
 

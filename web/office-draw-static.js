@@ -23,6 +23,7 @@
 import { drawOfficePot, drawOfficeShelf } from './office-draw-fixtures.js';
 import { shelfOf } from './office-instances.js';
 import { onFloor, painted, zoneSignOf } from './office-draw-paint.js';
+import { Rot } from './rot.js';
 import { DrawCull } from './draw-cull.js';
 import { FLOOR_Z, floorLift } from './office-scene.js';
 
@@ -95,8 +96,16 @@ export function staticDraw(draw, grid, props, decor, held, scene) {
         g: OWN.POT,
         o: { x: it.x + 0.5, y: it.y + 0.5, c: (it.c && it.c[0]) || 0, ...(dz ? { dz } : {}) },
       });
-    } else if (id === 'shelf') add(i, { z: it.x + it.y, g: OWN.SHELF, o: shelfOf(it.id, it.x, it.y) });
-    else if (!PROPS.has(id) && def.layer !== 'mount' && !paintedIds.has(it.id)) {
+    } else if (id === 'shelf')
+      add(i, { z: it.x + it.y, g: OWN.SHELF, o: { ...shelfOf(it.id, it.x, it.y), r: Rot.of(it, def) } });
+    else if (nd.wing !== undefined) {
+      // Independent partition wings (BuildOrder PART_WINGS): each wing node gets its own painted instance.
+      const o = paintOf(nd.ref);
+      if (o) {
+        o.inst.wing = nd.wing;
+        add(i, { z: nd.z, g: OWN.PAINT, o });
+      }
+    } else if (!PROPS.has(id) && def.layer !== 'mount' && !paintedIds.has(it.id)) {
       // (once per item, on its first node)
       paintedIds.add(it.id);
       const o = paintOf(nd.ref);

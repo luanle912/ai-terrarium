@@ -509,7 +509,7 @@ function recordingCtx(canvas) {
     },
     fillRect(x, y, w, h) {
       const b = corners(null, x, y, w, h);
-      mark('fillRect', b, o.fillStyle, area(b), [x, y, w, h]);
+      mark('fillRect', b, o.fillStyle, area(b), b || [x, y, w, h]);
     },
     strokeRect(x, y, w, h) {
       const b = corners(null, x, y, w, h);

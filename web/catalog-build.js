@@ -20,11 +20,31 @@ const build = o =>
 const flat = o => build({ layer: 'flat', flip: 'kit', movable: false, ...o });
 export const BUILD_DEFS = [
   // a door in one edge of a wall: a wooden leaf, or a pane in a metal frame
-  build({ id: 'door.plain', max: 8, height: 44, mount: [0, 44], label: 'door', asset: 'build.door-plain' }),
-  build({ id: 'door.glass', max: 8, height: 44, mount: [0, 44], label: 'door', asset: 'build.door-glass' }),
+  build({
+    id: 'door.plain',
+    rot: 1,
+    face0: null,
+    max: 8,
+    height: 44,
+    mount: [0, 44],
+    label: 'door',
+    asset: 'build.door-plain',
+  }),
+  build({
+    id: 'door.glass',
+    rot: 1,
+    face0: null,
+    max: 8,
+    height: 44,
+    mount: [0, 44],
+    label: 'door',
+    asset: 'build.door-glass',
+  }),
   // a window across four edges of a wall, its sill 15 px up and its frame 52
   build({
     id: 'wall.window-wide',
+    rot: 1,
+    face0: null,
     max: 8,
     size: [4, 1],
     mask: ['####'],
@@ -36,6 +56,8 @@ export const BUILD_DEFS = [
   // a window in one edge of a wall (C2, B15), the wide one's frame and sill
   build({
     id: 'wall.window-small',
+    rot: 1,
+    face0: null,
     max: 8,
     height: 52,
     mount: [15, 52],
@@ -43,11 +65,31 @@ export const BUILD_DEFS = [
     asset: 'build.window-small',
   }),
   // two glass ledges 18 px up, 1.2 and 1.4 cells long with 0.3 between (today's on the left wall)
-  build({ id: 'wall.ledges', max: 4, size: [3, 1], mask: ['###'], height: 19, mount: [18, 19], asset: 'build.ledges' }),
+  build({
+    id: 'wall.ledges',
+    rot: 1,
+    face0: null,
+    max: 4,
+    size: [3, 1],
+    mask: ['###'],
+    height: 19,
+    mount: [18, 19],
+    asset: 'build.ledges',
+  }),
   // a shelf board 2.4 cells long, 20 px up, and eight books standing on it (today's on the left wall)
-  build({ id: 'wall.books', max: 4, size: [3, 1], mask: ['###'], height: 31, mount: [20, 31], asset: 'build.books' }),
+  build({
+    id: 'wall.books',
+    rot: 1,
+    face0: null,
+    max: 4,
+    size: [3, 1],
+    mask: ['###'],
+    height: 31,
+    mount: [20, 31],
+    asset: 'build.books',
+  }),
   // the floor's paint: an aisle's dashed line, a word
-  flat({ id: 'floor.aisle', max: 8, asset: 'build.aisle' }),
-  flat({ id: 'floor.word', max: 4, flip: 'none', asset: 'build.word' }),
+  flat({ id: 'floor.aisle', rot: 2, face0: null, max: 8, asset: 'build.aisle' }),
+  flat({ id: 'floor.word', rot: 2, face0: null, max: 4, asset: 'build.word' }),
 ];
 Catalog.register(BUILD_DEFS);

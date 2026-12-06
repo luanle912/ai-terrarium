@@ -41,3 +41,16 @@ test('every method a borrowed scene method calls is borrowed too', () => {
   }
   assert.deepEqual([...new Set(missing)], [])
 })
+
+// A catalogue painter (web/item-paint.js) calls the office's draw methods on K.host, `this` of the frame's draw: on a
+// hub island that is the IslandScene, so every `K.host.x(` a painter calls must be borrowed too. The kennel's
+// (block.kennel → drawKennel, web/office-draw-doghouse.js) was not, and every hub island threw on its first frame.
+test('every office method a catalogue painter calls on K.host is borrowed too', () => {
+  const src = bodies()
+  const called = new Set()
+  for (const f of readdirSync(WEB).filter(n => n.endsWith('.js')))
+    for (const m of read(f).matchAll(/\bK\.host\.(\w+)\(/g)) called.add(m[1])
+  assert.ok(called.has('drawKennel'), 'the kennel painter calls drawKennel on its host')
+  const missing = [...called].filter(c => src.has(c) && !listed.has(c) && !own.has(c))
+  assert.deepEqual(missing, [])
+})

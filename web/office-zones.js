@@ -42,13 +42,20 @@ import { BuildExits } from './build-exits.js';
 import { SEA } from './office-draw-arrive.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { SceneKeys, deskIdsOf } from './office-rebuilt.js';
-import { deskX, deskY } from './desk-at.js';
+import { deskCell } from './desk-at.js';
 import { bfs } from './office-util.js';
 
 // What a scene built elsewhere (no Built: a test's copy, a file) lacks, made once from what it kept.
 function foreignOf(L, P) {
   const ids = deskIdsOf(L),
-    desks = L.DESKS.map((d, i) => ({ id: ids[i], gx: d.gx, gy: d.gy, zone: d.zone, ...(d.f ? { f: 1 } : {}) }));
+    desks = L.DESKS.map((d, i) => ({
+      id: ids[i],
+      gx: d.gx,
+      gy: d.gy,
+      zone: d.zone,
+      ...(d.f ? { f: 1 } : {}),
+      ...(d.r ? { r: d.r } : {}),
+    }));
   return {
     shell: P.shell,
     zones: P.zones,
@@ -74,7 +81,7 @@ const view = memoScene(() => {
   const entry = desks.map((d, k) => {
     const e = B.entries[k];
     if (e >= 0) return { tile: shell.doors[e].inner, pt: shell.doors[e].pt };
-    const seat = [deskX(d, 0, 1), deskY(d, 0, 1)],
+    const seat = deskCell(d, 0, 1),
       i = grid.idx(seat[0], seat[1]);
     return BuildEntries.foot(shell, i >= 0 ? shell.bld[i] : -1, seat) || landing;
   });

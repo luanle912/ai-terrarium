@@ -19,6 +19,7 @@
 // nowhere), a floor, a path's tile. Not refused: a flower (cover), a garden trail, a wall or a door on an edge of the
 // dock (a dock walls cut off is the arrivals' fallback, Task 3).
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 const RULES = Object.freeze({ 'fit.dock': 'reject', 'warn.dock': 'warn' });
 const HOLD = new Set(['warn.dock']);
@@ -29,12 +30,13 @@ const issue = (id, cell, args, saved = false) => {
   if (args) o.args = args;
   return o;
 };
-// A definition's footprint cells, flipped or not, kept per definition (fits runs per pointer move).
+// A definition's footprint cells across r = 0..3, kept per definition (fits runs per pointer move).
 const FEET = new WeakMap();
-function feet(def, f) {
+function feet(def, r) {
   let a = FEET.get(def);
-  if (!a) FEET.set(def, (a = [null, null]));
-  return a[f ? 1 : 0] || (a[f ? 1 : 0] = Catalog.footprint(def, !!f).cells);
+  if (!a) FEET.set(def, (a = [null, null, null, null]));
+  const k = r & 3;
+  return a[k] || (a[k] = Catalog.footprint(def, k).cells);
 }
 
 function check(built, it, def, out, saved = false) {
@@ -44,7 +46,7 @@ function check(built, it, def, out, saved = false) {
   if (!Number.isInteger(it.x) || !Number.isInteger(it.y)) return;
   const dx = d[0] - it.x,
     dy = d[1] - it.y,
-    cells = feet(def, it.f);
+    cells = feet(def, Rot.of(it, def));
   for (let i = 0; i < cells.length; i++)
     if (cells[i][0] === dx && cells[i][1] === dy) {
       const id = it.id ?? null;

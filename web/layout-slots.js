@@ -12,6 +12,7 @@
 //   held(items, hostId, byId)  Set of the slots of hostId the items standing on it (on[0]) hold; byId(id) -> item
 //   free(items, hostId, byId)  the first slot of hostId no piece holds, or -1
 import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 const R = v => Math.round(v * 1e6) / 1e6 + 0;
 
@@ -19,7 +20,8 @@ function at(host, def, slot) {
   const sl = def && def.surface && def.surface.slots[slot];
   if (!sl || !Number.isInteger(host.x) || !Number.isInteger(host.y)) return null;
   const [nx, ny] = host.nudge || [0, 0],
-    [sx, sy] = host.f ? [sl[1], sl[0]] : sl;
+    r = Rot.of(host, def),
+    [sx, sy] = r ? Rot.pt(def.size[0], def.size[1], r, sl[0], sl[1]) : sl;
   return [R(host.x + nx + sx), R(host.y + ny + sy)];
 }
 function place(host, def, slot) {

@@ -22,7 +22,7 @@ const CODES = Object.freeze({
   range: `a cell outside ±${CELL}`,
   'limit.item': "more of this definition than its max (Catalog.maxOf; LayoutRules' limit.item)",
   value: 'a value the document cannot hold (or an item on an edge asked to move by cells: moveMount)',
-  'patch.key': 'setItem sets f, c and s only',
+  'patch.key': 'setItem sets f, r, c, s and o only',
   'size.same': 'the island is already that size',
   'reset.kind': "reset is 'default' or 'blank'",
   'edge.door': 'a wall drawn over a door edge: the door is moved or removed first',

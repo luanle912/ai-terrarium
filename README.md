@@ -134,12 +134,12 @@ npx @ai-terrarium/cli@2.6.0 connect
 Press **Build** on the local page to arrange the island yourself. The island pauses while you build. Pick a piece from
 the inventory (it shows how many of each are out and the limit) and click a cell: a green ghost fits, a red one says
 why not (off the island, overlapping, or blocking the way to a seat, a door or the restroom). Drag to move, drag on the
-ground to select several, **R** flips, **Ctrl+D** duplicates, **Delete** removes, **Ctrl+Z** undoes. A selected
-piece's panel sets its style and colours; small kitchen pieces sit on counters and tables, a lamp on a desk. The
-Animals panel sets the dogs, the polar bears (only with an igloo) and the birds. **Back to default** and **Clear all**
-can be undone. The draft saves itself as you go; **Done** saves the island for the page and the wallpaper, **Cancel**
-drops the changes. Places work only when they are placed: no bench, nobody rests outside; no desks, people stand and
-work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
+ground to select several, **R** turns (**Shift+R** back), **Ctrl+D** duplicates, **Delete** removes, **Ctrl+Z**
+undoes. A selected piece's panel sets its style and colours; small kitchen pieces sit on counters and tables, a lamp on
+a desk. The Animals panel sets the dogs, the polar bears (only with an igloo) and the birds. **Back to default** and
+**Clear all** can be undone. The draft saves itself as you go; **Done** saves the island for the page and the
+wallpaper, **Cancel** drops the changes. Places work only when they are placed: no bench, nobody rests outside; no
+desks, people stand and work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
 
 **The panel** on the right is always as tall as the stage and keeps its head, its tool bar and its foot in place; only
 the middle changes with what you are doing, and scrolls when it does not fit:
@@ -181,9 +181,9 @@ the land: overlapping water, a mountain, a building or another piece turns the g
 keeps the cells behind its peak clear (no piece stands where it would hide it; people still walk two of those cells
 behind the large peak) and never hides the landing. The waterfall goes on a lake's water at the island's edge, pouring
 south, where the water would otherwise spill into the sea (until then the lake is unfinished and **Done** waits; a lake
-that meets the sea only on its east side takes a waterfall on that edge too: put it there and press **R** so it pours
-east). A lake is not moved where its waterfall would pour onto the land. **Ctrl+D** copies a lake (with its switches)
-or a mountain beside itself, never where the copy would spill into the sea; the
+that meets the sea only on its east side takes a waterfall on that edge too: put it there and press **R** to turn it
+so it pours east). A lake is not moved where its waterfall would pour onto the land. **Ctrl+D** copies a lake
+(with its switches) or a mountain beside itself, never where the copy would spill into the sea; the
 pavilion stands in a lake with a row of stepping stones to its bank, one per lake; the fishing chair faces the water.
 Moving or deleting a lake takes its pavilion, waterfall and chair with it, in one step you can undo. A selected lake has
 switches for its **ducks**, **fish**, **duckweed** and **lotus**. People bathe only at a lake and fish only from a
@@ -212,10 +212,17 @@ Ctrl+D, and its buttons are finger-sized on any touch screen.
 island's grid and **Enter** places it (or puts the moved selection down, one step you can undo); **Esc** backs out.
 With nothing placed or selected the arrows move a cell cursor, and **WASD** always moves the view.
 
-**Flip**: **R** turns a piece the other way. Desks, bookshelves, rugs, desk lamps, kitchen pieces, benches and the
-fishing chair flip as a mirror image (the people at them too); a waterfall flipped pours east, a fishing chair turns to
-face the water the other way. Trees, bushes, rocks and garden lamps keep their one look; what hangs on a wall turns to
-the other wall as before.
+**Rotate**: **R** turns a piece (or the ghost you are placing) a quarter clockwise, **Shift+R** back; the panel's
+**Rotate** and **Rotate back** buttons do the same and say which way the piece now faces, and an arrow on the island
+points that way. Desks, shelves and bookshelves, glass partitions, desk lamps, the kitchen and lounge pieces, the
+vending machine, the bars, the kennel and the fishing chair turn four ways; rugs, zone signs, planters, the coffee
+table, the dining table, the bench, the stairs, the floor's aisle and the waterfall turn two ways. A turned piece
+keeps the island's light on the same sides (it is not drawn as its mirror image), and the people at it turn with it
+to face it. Trees, bushes, rocks, pots, garden lamps, lakes, mountains, the pavilion and the blocks keep their one
+look; the pantry's wall cabinet and neon sign turn to the other wall as before, and a piece hung on a wall faces out
+from the wall it hangs on. A waterfall turned once pours east. A fishing chair turned away from the water is refused,
+and **R** steps on to the next way that faces water. An island saved with flipped pieces opens with each one turned
+the way its flip faced.
 
 **Restore previous**: the **🏝 Island** page's **Restore previous** puts back the island as it was before the last
 **Done** (it asks first, can be undone, and is real only once you press **Done**); with no earlier version it is off.
