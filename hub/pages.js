@@ -357,7 +357,7 @@ function noticePage(lang, title, text) {
 
 const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px}.tbl td{border-top:1px solid var(--border);' +
   'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
-  '.tbl input.plain{width:9rem}.wrap.admin{max-width:72rem}</style>';
+  '.tbl input.plain{width:9rem}.wrap.wide.admin{max-width:72rem}</style>';
 
 // adminPage(lang, {csrf, q, islands, users, reports, audit, error: {code} | null, next: {islands, users}, flash}) —
 // the shapes of admin.js's list items. Forms post to /admin/act {csrf, do, id, reason?, q?}; search is GET /admin?q=.
