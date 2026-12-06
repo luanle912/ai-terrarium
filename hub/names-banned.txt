@@ -3,15 +3,20 @@
 #   word    refused when found ANYWHERE in the name with its spaces and - . _ removed ("Theadministrator").
 #           Only for words that are not inside ordinary words; shield a real word that holds one with "!".
 #   =word   refused only as whole words: one word of the name, or several words in a row that spell it ("Ad min",
-#           "Địt mẹ"); a plural is its own line. For short or ambiguous entries (QA H-07: "nazi" is inside "Ignazio",
-#           "duma" inside "Dumas", "staff" inside "Staffordshire", "admin" inside "Badminton").
+#           "Địt mẹ"); a plural is its own line. For short or ambiguous entries that hide in common words (QA H-07:
+#           "duma" inside "Dumas", "staff" inside "Staffordshire", "support" inside "Supportive").
 #   !word   an allowed word: a word of the name equal to it is not searched for the plain entries ("therapist"
-#           holds "rapist"). Never shields a "=" entry.
+#           holds "rapist", "badminton" holds "admin"). Never shields a "=" entry.
+# Words are cut at spaces and - . _, where letters meet digits and where case changes: "SuperAdmin", "Nazi1488" and
+# "Dmm1" are two words each (review I-1). One lower-case run ("supportteam") stays one word, so the impersonation
+# and hate entries that hide in no common word (admin, anthropic, claude, nazi) are plain entries, with the real
+# words that hold them allowed.
 # A line starting with '#' is a comment.
 #
 # Impersonation of the hub and its staff
-=admin
-=admins
+admin
+!badminton
+!badmintons
 administrator
 moderator
 =official
@@ -20,8 +25,13 @@ moderator
 helpdesk
 sysadmin
 terrarium
-=anthropic
-=claude
+anthropic
+!philanthropic
+!misanthropic
+!lycanthropic
+claude
+!claudette
+!claudel
 #
 # English profanity, slurs and hate
 fuck
@@ -47,8 +57,11 @@ porn
 pussy
 !pussycat
 !pussycats
-=nazi
-=nazis
+nazi
+!ignazio
+!nazira
+!ashkenazi
+!ashkenazim
 hitler
 kkk
 #

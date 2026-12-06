@@ -23,13 +23,15 @@
 //                               'mixed_script' ("use letters of one alphabet", QA H-08): a Cyrillic 'А' in "Аdmin"
 //                               passes neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
 //   bannedIn(text, banned) -> bool  what checkName refuses as 'banned_word', for any free text (a layout's sign words:
-//                               hub/layouts.js). The text's key is cut into words at spaces, '-', '.' and '_'. Each
+//                               hub/layouts.js). The text is cut into words at spaces, '-', '.' and '_', where
+//                               letters meet digits and where case changes ("SuperAdmin", "Nazi1488": review I-1),
+//                               then each word is a key (wordsOf). Each
 //                               entry of banned is a key with those removed, marked by its first character (QA H-07):
 //                                 'word'   found anywhere in the words glued together ("Theadministrator",
 //                                          "A d.m-i n"), except inside a word an '!' entry allows;
 //                                 '=word'  only as whole words: one word, or several words in a row that spell it
-//                                          ("Ad min", "Địt mẹ"); so "Badminton", "Dumas", "Ignazio", "Staffordshire"
-//                                          and "Claudette" pass (a plural is its own entry: "=nazis");
+//                                          ("Ad min", "Địt mẹ", "Dmm1"); so "Dumas", "Staffordshire" and "Supportive"
+//                                          pass (a plural is its own entry);
 //                                 '!word'  an allowed word: a word of the text equal to it is skipped by the 'word'
 //                                          entries ("Therapist", "Shitake"), never by the '=' ones.
 //   checkDeviceName(s) -> {ok: true, name} | {ok: false, reason}   a machine's name as its owner sets it: the
@@ -146,10 +148,23 @@ function kindsOf(banned) {
   return k;
 }
 
+// The words of a text, as keys: cut at spaces and - . _, and (review I-1) where letters meet digits, where lower case
+// meets upper ("SuperAdmin") and before the last capital of an acronym followed by a capitalised word ("DMMIsle"),
+// so a banned word glued to another or to digits is still a word of its own. Cut on the text before nameKey lowers it.
+function wordsOf(text) {
+  const cut = String(text ?? '')
+    .normalize('NFC')
+    .replace(/(\p{Ll}\p{M}*)(?=\p{Lu})/gu, '$1 ')
+    .replace(/(\p{Lu})(?=\p{Lu}\p{M}*\p{Ll})/gu, '$1 ')
+    .replace(/(\p{L}\p{M}*)(?=\p{Nd})/gu, '$1 ')
+    .replace(/(\p{Nd})(?=\p{L})/gu, '$1 ');
+  return nameKey(cut).split(/[ ._-]+/).filter(Boolean);
+}
+
 function bannedIn(text, banned = []) {
   if (!Array.isArray(banned) || !banned.length) return false;
   const { anywhere, whole, allowed, longest } = kindsOf(banned);
-  const words = nameKey(text).split(/[ ._-]+/).filter(Boolean);
+  const words = wordsOf(text);
   // '|' stands for an allowed word: no entry is found inside it or across it.
   const flat = words.map((w) => (allowed.has(w) ? '|' : w)).join('');
   for (const word of anywhere) if (flat.includes(word)) return true;

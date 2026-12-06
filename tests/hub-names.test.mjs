@@ -98,6 +98,27 @@ test('H-07: the obvious evasions are still refused: case, accents, separators, j
   }
 });
 
+// Review I-1: a banned word glued to another word or to digits ("SuperAdmin", "Nazi1488", "Dmm1") was refused before
+// H-07 and must stay refused. Words are also cut where letters meet digits and where case changes (lower -> Upper,
+// and an acronym before a capitalised word), and the impersonation and hate entries that hide in no common word
+// (admin, claude, anthropic, nazi) match anywhere again, with the real words that hold them allowed ('!').
+test('review I-1: glued compounds and digits are refused again, names and sign text alike', () => {
+  const { banned } = loadPool(HUB_DIR);
+  for (const bad of ['SuperAdmin', 'HubAdmin', 'TheAdmin', 'AdminTeam', 'Admin1', 'ClaudeBot', 'ClaudeAI', 'Claude1',
+    'Anthropic1', 'AnthropicLabs', 'OfficialHub', 'SupportTeam', 'Support1', 'StaffOnly', 'Nazi88', 'Nazi1488',
+    'NaziParty', 'Dume123', 'Dmm1', 'Vcl2', 'Ditmemay1', 'superadmin', 'claudebot', 'naziparty', 'hubadmin2',
+    'DMMIsle', 'BadmintonAdmin', 'Ignazio Nazi', 'ĐịtMẹ', 'Isle4Nazi']) {
+    assert.deepEqual(checkName(bad, { banned }), { ok: false, reason: 'banned_word' }, bad);
+    assert.equal(bannedIn(bad, banned), true, 'sign text ' + bad);
+  }
+  for (const good of ['Badminton', 'Claudette', 'Ignazio', 'Staffordshire', 'Philanthropic', 'BadmintonClub',
+    'Badminton2', 'ClaudetteBay', 'Ashkenazi Cove', 'Misanthropic Isle', 'Claudel Bay', 'Isle 42', 'Cove2Cove',
+    'DumasIsle', 'EditMe']) {
+    assert.equal(checkName(good, { banned }).ok, true, good);
+    assert.equal(bannedIn(good, banned), false, 'sign text ' + good);
+  }
+});
+
 test('H-07: entry marks: =word is whole words only, !word shields a word from substring entries', () => {
   const banned = ['=staff', 'rapist', '!therapist'];
   assert.equal(checkName('Staffordshire', { banned }).ok, true);
@@ -109,6 +130,13 @@ test('H-07: entry marks: =word is whole words only, !word shields a word from su
   assert.equal(checkName('Therapists Cove', { banned }).ok, false, 'only the exact allowed word is shielded');
   assert.equal(checkName('Therapist-rapist', { banned }).ok, false);
   assert.equal(checkName('Therapist Rap Ist', { banned }).ok, false, 'a substring entry across words');
+  // words are cut at letters/digits and at case changes too (review I-1)
+  assert.equal(checkName('StaffRoom', { banned }).ok, false, 'lower -> Upper');
+  assert.equal(checkName('Staff9 Room', { banned }).ok, false, 'letter -> digit');
+  assert.equal(checkName('9Staff Room', { banned }).ok, false, 'digit -> letter');
+  assert.equal(checkName('STAFFRoom', { banned }).ok, false, 'an acronym before a capitalised word');
+  assert.equal(checkName('staffroom', { banned }).ok, true, 'one lower-case word is one word');
+  assert.equal(checkName('TherapistCove', { banned }).ok, true, 'the allowed word as a word of its own');
 });
 
 test('every pool name passes checkName and has a unique key', () => {
