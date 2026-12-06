@@ -64,3 +64,21 @@ test('H-19 / P-16: the hub serves its logo as /favicon.ico and every server page
     }
   } finally { await h.close(); }
 });
+
+test('H-14 (server pages): one brand, "AI Terrarium", and vendor-neutral copy in every language', async () => {
+  for (const lang of LANGS) {
+    for (const key of ['page.foot', 'welcome.text']) assert.doesNotMatch(t(lang, key), /Claude/, `${lang} ${key}`);
+  }
+  const h = await startDevHub();
+  try {
+    for (const [p, login] of await serverPages(h)) {
+      for (const lang of ['en', 'vi']) {
+        const res = await page(h, p, login ? [login.cookie] : [], { accept: 'text/html', 'accept-language': lang });
+        const body = await res.text();
+        assert.doesNotMatch(body, /Claude/, `${p} ${lang}`);
+        assert.match(body, /<title>[^<]* · AI Terrarium<\/title>/, p);
+        assert.ok(body.includes('AI Terrarium</a>'), `${p}: the brand link`);
+      }
+    }
+  } finally { await h.close(); }
+});
