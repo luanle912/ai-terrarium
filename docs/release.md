@@ -4,7 +4,7 @@ Tài liệu này mô tả cách cấu hình và phát hành gói CLI/connector l
 
 ## 1. Tên gói và nguyên tắc đóng gói
 
-- **Tên gói sống ở một chỗ duy nhất:** trường `name` trong `package.json`. Giá trị hiện tại (`@ai-terrarium/cli`) chỉ là **tên tạm (placeholder)** đang chờ PO chốt tên chính thức và xác nhận quyền sở hữu scope trên npmjs.com. Các lệnh bên dưới dùng `<pkg>` và `<version>` để dễ đổi tên mà không phải sửa lại quy trình.
+- **Tên gói sống ở một chỗ duy nhất:** trường `name` trong `package.json`. Tên chính thức là `@ai-terrarium/cli` (PO chốt ngày 06/12/2026). Việc còn lại: tạo tổ chức `ai-terrarium` trên npmjs.com để sở hữu scope trước lần phát hành đầu. Các lệnh bên dưới dùng `<pkg>` và `<version>` để dễ đổi tên mà không phải sửa lại quy trình.
 - **Ràng buộc an toàn chuỗi cung ứng (kiểm bởi `tests/package.test.mjs`):**
   - Gói có scope (`@<scope>/<name>`), `dependencies` rỗng, không có script cài đặt (`preinstall`, `install`, `postinstall`, `prepare`).
   - Chỉ đóng gói danh sách file trắng trong `package.json#files` (không chứa `tests/`, `tools/`, `docs/`, `hub/`, `deploy/`, `.github/`).
