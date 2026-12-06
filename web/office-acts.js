@@ -66,6 +66,45 @@ export const ACT_TXT = {
   get cocoa() {
     return tr('office.act.cocoa');
   },
+  get pool() {
+    return tr('office.act.pool');
+  },
+  get piano() {
+    return tr('office.act.piano');
+  },
+  get aquarium() {
+    return tr('office.act.aquarium');
+  },
+  get fireplace() {
+    return tr('office.act.fireplace');
+  },
+  get meeting() {
+    return tr('office.act.meeting');
+  },
+  get whiteboard() {
+    return tr('office.act.whiteboard');
+  },
+  get printer() {
+    return tr('office.act.printer');
+  },
+  get sofa() {
+    return tr('office.act.sofa');
+  },
+  get tv() {
+    return tr('office.act.tv');
+  },
+  get bbq() {
+    return tr('office.act.bbq');
+  },
+  get fountain() {
+    return tr('office.act.fountain');
+  },
+  get lounger() {
+    return tr('office.act.lounger');
+  },
+  get swing() {
+    return tr('office.act.swing');
+  },
 };
 // The look (web/theme.js) may name an act's words by another key (Christmas: the coffee is hot cocoa,
 // look.text('office.act.coffee') === 'office.act.cocoa').

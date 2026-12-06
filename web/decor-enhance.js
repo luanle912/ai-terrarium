@@ -1,6 +1,7 @@
 // UI enhancement assets registered into F & ItemPaint: nightstand (with night lamp), small rug, sideboard, wooden
 // room divider, 2.5D wall shelf with trailing plant, ceiling fan, and outdoor wooden fence.
 import { F, shade } from './decor-kit.js';
+import { outdoorKit } from './decor-garden.js';
 import { turn } from './decor-room.js';
 import { ItemPaint } from './item-paint.js';
 import { Catalog } from './catalog.js';
@@ -132,13 +133,15 @@ F.ceilingFan = (K, t, o) => {
 F.fence = (K, t, o) => {
   o = o || {};
   const R = turn(K, o.dir === 'side' ? 'e' : 's', 1.0, 0.22);
-  const wood = '#e6d8c3',
-    post = '#c79a6b';
-  R.box(0.04, 0.06, 0.12, 0.12, 0, 14, post, shade(post, -20), shade(post, -35));
-  R.box(0.84, 0.06, 0.12, 0.12, 0, 14, post, shade(post, -20), shade(post, -35));
-  R.box(0.08, 0.08, 0.84, 0.06, 4.5, 6.2, wood);
-  R.box(0.08, 0.08, 0.84, 0.06, 10, 11.7, wood);
-  [0.26, 0.46, 0.66].forEach(px => R.box(px, 0.07, 0.08, 0.08, 1.5, 13, wood));
+  const OK = outdoorKit(K, o || {});
+  const R2 = turn(OK, (o && o.dir) === 'side' ? 'e' : 's', 1.0, 0.25);
+  const wood = '#b69c7a',
+    post = '#8c6540';
+  R2.box(0.04, 0.06, 0.12, 0.12, 0, 14, post, shade(post, -20), shade(post, -35));
+  R2.box(0.84, 0.06, 0.12, 0.12, 0, 14, post, shade(post, -20), shade(post, -35));
+  R2.box(0.08, 0.08, 0.84, 0.06, 4.5, 6.2, wood);
+  R2.box(0.08, 0.08, 0.84, 0.06, 10, 11.7, wood);
+  [0.26, 0.46, 0.66].forEach(px => R2.box(px, 0.07, 0.08, 0.08, 1.5, 13, wood));
 };
 
 F.bathroom = (K, t, o) => {
@@ -310,9 +313,12 @@ ItemPaint.register('ceiling-fan', (K, inst, t) => {
   ENH_O.power = 'on';
   F.ceilingFan(K.kit, t, ENH_O);
 });
-ItemPaint.register('fence', (K, inst, t) => {
+ItemPaint.register('fence', (K, inst, t, st) => {
   const r = ItemPaint.rotOf(inst, Catalog.get('fence'));
   ENH_O.dir = r & 1 ? 'side' : 'front';
+  ENH_O.night = Light.night(st.df);
+  ENH_O.snow = st.snow || 0;
+  ENH_O.C = K.C || null;
   F.fence(K.kit, t, ENH_O);
 });
 ItemPaint.register('bathroom', (K, inst, t, st) => {

@@ -25,14 +25,28 @@ const r1 = (id, h, extra = {}) =>
   office({ id, rot: 1, face0: null, max: 16, movable: true, height: h, asset: 'office.' + id, ...extra });
 
 export const OFFICE_MORE_DEFS = [
-  r2('meeting-table', 22, { size: [3, 2], mask: ['###', '###'], max: 4 }),
-  r2('whiteboard-stand', 36),
-  r2('printer', 20),
+  r2('meeting-table', 22, {
+    size: [3, 2],
+    mask: ['###', '###'],
+    max: 4,
+    spots: [
+      { act: 'meeting', tile: [0, 2], pt: [0.65, 2.08], front: false, stool: 1 },
+      { act: 'meeting', tile: [2, 2], pt: [2.15, 2.08], front: false, stool: 1 },
+    ],
+  }),
+  r2('whiteboard-stand', 36, {
+    spots: [{ act: 'whiteboard', tile: [0, 1], pt: [0.45, 1.06], front: false }],
+  }),
+  r2('printer', 20, {
+    spots: [{ act: 'printer', tile: [0, 1], pt: [0.45, 1.06], front: false }],
+  }),
   r2('server-rack', 44, { light: { z: 24, r: 10 } }),
   r2('filing-cabinet', 32),
   r1('trash-bin', 12),
   r1('coat-rack', 42),
-  r1('beanbag', 14),
+  r1('beanbag', 14, {
+    spots: [{ act: 'sofa', tile: [0, 1], pt: [0.48, 0.95], front: true, stool: 1 }],
+  }),
   r2('reception-desk', 26, { size: [2, 1], mask: ['##'], max: 4 }),
   mount('wall-tv', 48, 24, 48),
   office({
@@ -48,21 +62,64 @@ export const OFFICE_MORE_DEFS = [
     asset: 'office.bed-double',
   }),
   r2('vanity-table', 30, { size: [2, 1], mask: ['##'] }),
-  r2('tv-stand', 28, { size: [2, 1], mask: ['##'], light: { z: 20, r: 12 } }),
+  r2('tv-stand', 28, {
+    size: [2, 1],
+    mask: ['##'],
+    light: { z: 20, r: 12 },
+    spots: [{ act: 'tv', tile: [1, 1], pt: [1.0, 1.25], front: false }],
+  }),
   r2('washing-machine', 22),
   r1('dining-table-home', 20, { size: [2, 2], mask: ['##', '##'], max: 6 }),
   r2('shoe-cabinet', 22, { size: [2, 1], mask: ['##'] }),
   r2('clothes-rack', 38),
-  r2('fireplace', 36, { size: [2, 1], mask: ['##'], light: { z: 10, r: 16 }, max: 4 }),
-  r2('piano', 28, { size: [2, 1], mask: ['##'], max: 4 }),
-  r2('aquarium', 28, { size: [2, 1], mask: ['##'], light: { z: 20, r: 12 }, max: 6 }),
+  r2('fireplace', 36, {
+    size: [2, 1],
+    mask: ['##'],
+    light: { z: 10, r: 16 },
+    max: 4,
+    spots: [{ act: 'fireplace', tile: [1, 1], pt: [1.0, 1.15], front: false }],
+  }),
+  r2('piano', 28, {
+    size: [2, 1],
+    mask: ['##'],
+    max: 4,
+    spots: [{ act: 'piano', tile: [1, 1], pt: [0.95, 1.05], front: false, stool: 1 }],
+  }),
+  r2('aquarium', 28, {
+    size: [2, 1],
+    mask: ['##'],
+    light: { z: 20, r: 12 },
+    max: 6,
+    spots: [{ act: 'aquarium', tile: [1, 1], pt: [1.0, 1.1], front: false }],
+  }),
   r2('stove', 22),
   r2('toaster-kettle', 16),
-  r2('pool-table', 20, { size: [3, 2], mask: ['###', '###'], max: 4 }),
+  r2('pool-table', 20, {
+    size: [3, 2],
+    mask: ['###', '###'],
+    max: 4,
+    spots: [
+      { act: 'pool', tile: [1, 2], pt: [1.2, 2.05], front: false },
+      { act: 'pool', tile: [3, 1], pt: [3.05, 1.0], front: false },
+    ],
+  }),
   mount('bar-shelf', 50, 30, 50),
-  r2('drink-vending', 44, { light: { z: 28, r: 12 } }),
-  r2('sofa-l', 18, { size: [3, 2], mask: ['###', '###'], max: 4 }),
-  r2('water-dispenser-home', 26),
+  r2('drink-vending', 44, {
+    light: { z: 28, r: 12 },
+    spots: [{ act: 'snack', tile: [0, 1], pt: [0.45, 1.06], front: false }],
+  }),
+  r2('sofa-l', 18, {
+    size: [3, 2],
+    mask: ['###', '###'],
+    max: 4,
+    spots: [
+      { act: 'sofa', tile: [1, 2], pt: [1.1, 2.05], front: true, stool: 1 },
+      { act: 'sofa', tile: [2, 2], pt: [2.1, 2.05], front: true, stool: 1 },
+    ],
+  }),
+  r2('water-dispenser-home', 26, {
+    spots: [{ act: 'water', tile: [0, 1], pt: [0.45, 1.06], front: false }],
+  }),
   r2('speaker-tower', 30),
   r1('plant-monstera', 22, { ground: 'both', limit: 'plant', max: 32 }),
   r1('plant-cactus', 22, { ground: 'both', limit: 'plant', max: 32 }),
@@ -104,6 +161,7 @@ export const OFFICE_MORE_DEFS = [
     mask: ['##', '##'],
     height: 22,
     asset: 'office.fountain',
+    spots: [{ act: 'fountain', tile: [0, 2], pt: [0.65, 2.06], front: false }],
   }),
   grass({
     id: 'swing',
@@ -116,6 +174,7 @@ export const OFFICE_MORE_DEFS = [
     mask: ['##'],
     height: 30,
     asset: 'office.swing',
+    spots: [{ act: 'swing', tile: [1, 1], pt: [0.85, 0.95], front: true, stool: 1 }],
   }),
   grass({
     id: 'lounger-umbrella',
@@ -128,6 +187,7 @@ export const OFFICE_MORE_DEFS = [
     mask: ['##'],
     height: 28,
     asset: 'office.lounger-umbrella',
+    spots: [{ act: 'lounger', tile: [0, 1], pt: [0.75, 0.95], front: true, stool: 1 }],
   }),
   grass({
     id: 'bbq-grill',
@@ -138,6 +198,7 @@ export const OFFICE_MORE_DEFS = [
     movable: true,
     height: 20,
     asset: 'office.bbq-grill',
+    spots: [{ act: 'bbq', tile: [0, 1], pt: [0.45, 1.06], front: false }],
   }),
   grass({
     id: 'mailbox',

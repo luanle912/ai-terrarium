@@ -31,11 +31,24 @@ const PRO = 'web/decor-office-pro.js',
   HOME = 'web/decor-home.js',
   LNG = 'web/decor-lounge-pro.js',
   GDN = 'web/decor-garden.js';
-const O = { dir: 'front', wall: 'back', tone: 'sage', night: false };
+const O = { dir: 'front', wall: 'back', tone: 'sage', night: false, snow: 0, frozen: false, christmas: false };
 
-const item = (key, def, file, name, { rot2, wall, dir4, tone, anim, light, where = 'office' } = {}) => {
+const item = (
+  key,
+  def,
+  file,
+  name,
+  { rot2, wall, dir4, tone, anim, light, season, xmas, where = 'office' } = {},
+) => {
   const kebab = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
   const axes = [tone && TONE_AXIS, dir4 && DIR4_AXIS, rot2 && DIR2_AXIS, wall && WALL_SIDE].filter(Boolean);
+  const lawn = where === 'lawn';
+  const uses = [
+    ...(light || lawn ? ['light'] : []),
+    ...(season ? ['season'] : []),
+    ...(lawn ? ['snow'] : []),
+    ...(xmas ? ['event'] : []),
+  ];
   return {
     id: 'office.' + kebab,
     def,
@@ -45,7 +58,7 @@ const item = (key, def, file, name, { rot2, wall, dir4, tone, anim, light, where
     where,
     catalogueOnly: true,
     tags: [anim && 'animated'].filter(Boolean),
-    uses: light ? ['light'] : [],
+    uses,
     axes,
     source: [{ file, fn: 'F.' + key }],
     draw(ctx, view, t) {
@@ -53,6 +66,11 @@ const item = (key, def, file, name, { rot2, wall, dir4, tone, anim, light, where
       O.wall = view.pick.wall || 'back';
       O.tone = view.pick.tone || 'sage';
       O.night = view.env.df < 0.5;
+      O.snow = view.env.snow || 0;
+      O.frozen = !!view.env.frozen;
+      O.christmas =
+        view.env.pack === 'christmas' ||
+        !!(view.env.look && view.env.look.extras && view.env.look.extras.size > 0);
       F[key](kitOf(ctx, view), t, O);
     },
   };
@@ -108,29 +126,60 @@ export const KIT_MORE = [
   item('plantCactus', 'plant-cactus', GDN, () => tr('assets.item.office.plant-cactus')),
   item('plantBamboo', 'plant-bamboo', GDN, () => tr('assets.item.office.plant-bamboo')),
   item('plantBonsai', 'plant-bonsai', GDN, () => tr('assets.item.office.plant-bonsai')),
-  item('treeSakura', 'tree-sakura', GDN, () => tr('assets.item.office.tree-sakura'), { where: 'lawn' }),
+  item('treeSakura', 'tree-sakura', GDN, () => tr('assets.item.office.tree-sakura'), {
+    anim: true,
+    where: 'lawn',
+    season: true,
+    xmas: true,
+  }),
   item('treePalm', 'tree-palm', GDN, () => tr('assets.item.office.tree-palm'), { where: 'lawn' }),
   item('flowerBed', 'flower-bed', GDN, () => tr('assets.item.office.flower-bed'), { rot2: true, where: 'lawn' }),
   item('woodenBridge', 'wooden-bridge', GDN, () => tr('assets.item.office.wooden-bridge'), {
     rot2: true,
     where: 'lawn',
   }),
-  item('fountain', 'fountain', GDN, () => tr('assets.item.office.fountain'), { anim: true, where: 'lawn' }),
-  item('swing', 'swing', GDN, () => tr('assets.item.office.swing'), { rot2: true, anim: true, where: 'lawn' }),
+  item('fountain', 'fountain', GDN, () => tr('assets.item.office.fountain'), {
+    anim: true,
+    where: 'lawn',
+    season: true,
+    xmas: true,
+  }),
+  item('swing', 'swing', GDN, () => tr('assets.item.office.swing'), {
+    rot2: true,
+    anim: true,
+    where: 'lawn',
+    season: true,
+    xmas: true,
+  }),
   item('loungerUmbrella', 'lounger-umbrella', GDN, () => tr('assets.item.office.lounger-umbrella'), {
     rot2: true,
+    anim: true,
     where: 'lawn',
+    season: true,
+    xmas: true,
   }),
   item('bbqGrill', 'bbq-grill', GDN, () => tr('assets.item.office.bbq-grill'), {
     rot2: true,
     anim: true,
     where: 'lawn',
   }),
-  item('mailbox', 'mailbox', GDN, () => tr('assets.item.office.mailbox'), { rot2: true, where: 'lawn' }),
+  item('mailbox', 'mailbox', GDN, () => tr('assets.item.office.mailbox'), {
+    rot2: true,
+    where: 'lawn',
+    season: true,
+    xmas: true,
+  }),
   item('stoneLantern', 'stone-lantern', GDN, () => tr('assets.item.office.stone-lantern'), {
     light: true,
     where: 'lawn',
+    season: true,
+    xmas: true,
   }),
-  item('well', 'well', GDN, () => tr('assets.item.office.well'), { where: 'lawn' }),
+  item('well', 'well', GDN, () => tr('assets.item.office.well'), {
+    anim: true,
+    where: 'lawn',
+    season: true,
+    xmas: true,
+  }),
   item('bicycle', 'bicycle', GDN, () => tr('assets.item.office.bicycle'), { rot2: true, where: 'lawn' }),
 ];

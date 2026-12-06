@@ -128,6 +128,19 @@ mixin(
               snowman: '⛄ ',
               skate: '⛸️ ',
               gift: '🎁 ',
+              pool: '🎱 ',
+              piano: '🎹 ',
+              aquarium: '🐠 ',
+              fireplace: '🔥 ',
+              meeting: '🗣️ ',
+              whiteboard: '📝 ',
+              printer: '🖨️ ',
+              sofa: '🛋️ ',
+              tv: '📺 ',
+              bbq: '🍖 ',
+              fountain: '⛲ ',
+              lounger: '🏖️ ',
+              swing: '🪵 ',
             }[a.actNow] || '☕ ') + (actLabel(a.actNow, this.look) || tr('bubble.pantryBreak'))
           );
         case 'leaving':
