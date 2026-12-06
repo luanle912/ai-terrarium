@@ -18,7 +18,9 @@ import {
   TITLE,
   clip,
   confirmRow,
+  dateText,
   field,
+  relText,
   statusText,
   swatch,
   tally,
@@ -303,8 +305,8 @@ Object.assign(ClaudeOffice.prototype, {
           Number.isFinite(isl.removalAt) &&
           h(
             'span',
-            { key: 'removal', role: 'alert', style: ERR },
-            tr('world.mine.removalAt', { time: when(isl.removalAt) }),
+            { key: 'removal', role: 'alert', style: ERR, title: when(isl.removalAt) },
+            tr('world.mine.removalAt', { time: dateText(isl.removalAt) }),
           ),
         isl &&
           isl.hidden &&
@@ -369,8 +371,11 @@ Object.assign(ClaudeOffice.prototype, {
                   { style: { display: 'flex', alignItems: 'center', gap: 8 } },
                   h(
                     'span',
-                    { style: { flex: 1, minWidth: 0, lineHeight: 1.4, overflowWrap: 'anywhere' } },
-                    tr('world.mine.newDevice', { name: clip(x.name, 40) || '—', time: when(x.createdAt) }),
+                    {
+                      title: when(x.createdAt),
+                      style: { flex: 1, minWidth: 0, lineHeight: 1.4, overflowWrap: 'anywhere' },
+                    },
+                    tr('world.mine.newDevice', { name: clip(x.name, 40) || '—', time: relText(x.createdAt) }),
                   ),
                   !c && askRevoke(x, 'new'),
                 ),
@@ -496,7 +501,11 @@ Object.assign(ClaudeOffice.prototype, {
                         ),
                         h('span', { style: MUTED }, lab),
                         Number.isFinite(sent) &&
-                          h('span', { style: MUTED }, tr('world.mine.lastSent', { time: when(sent) })),
+                          h(
+                            'span',
+                            { title: when(sent), style: MUTED },
+                            tr('world.mine.lastSent', { time: relText(sent) }),
+                          ),
                       ),
                       !revoked && !c && askRevoke(x, 'list'),
                     ),

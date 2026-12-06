@@ -6,7 +6,7 @@ import { WorldLogic } from './world-logic.js';
 import { h } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 import { IslandScene } from './island-scene.js';
-import { ONE_TOP, PROBE_MS, SMALL_BTN, clip, probeConfig, releaseCanvas, retryAfterS, when } from './world-ui.js';
+import { ONE_TOP, PROBE_MS, SMALL_BTN, clip, probeConfig, releaseCanvas, retryAfterS, dateText } from './world-ui.js';
 
 const parse = e => {
   try {
@@ -52,7 +52,7 @@ const noticeText = n => {
       return tr('world.notice.device_added', { name });
     case 'removal_soon':
       return Number.isFinite(d.removalAt)
-        ? tr('world.notice.removal_soon.at', { time: when(d.removalAt) })
+        ? tr('world.notice.removal_soon.at', { time: dateText(d.removalAt) })
         : tr('world.notice.removal_soon');
     case 'island_hidden':
       return typeof d.reason === 'string' && d.reason

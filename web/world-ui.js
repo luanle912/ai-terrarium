@@ -337,7 +337,7 @@ export const saveErrText = e => {
     case 'held':
       return tr('world.save.held');
     case 'tooManyAt':
-      return tr('world.save.tooManyAt', { time: when(e.retryAt) });
+      return tr('world.save.tooManyAt', { time: relText(e.retryAt) });
     case 'tooMany':
       return tr('world.save.tooMany');
     case 'noIsland':
@@ -382,12 +382,12 @@ export const probeConfig = () =>
         );
     })
     .catch(() => ({ kind: 'down' }));
-export const when = ms => {
-  const d = new Date(ms);
-  return Number.isFinite(ms)
-    ? d.toLocaleString(I18n.locale, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
-    : '—';
-};
+// Times as the hub's pages show them (QA H-13): how long ago or how soon ("3 minutes ago", "in 17 hours"), a date
+// alone ("6 December 2026"), and the exact time for a hover title (with the month in words, never "06-12").
+export const relText = ms => WorldLogic.relTime(ms, Date.now(), I18n.locale, tr('world.time.justNow'));
+export const dateText = ms => WorldLogic.dayText(ms, I18n.locale);
+export const when = ms =>
+  Number.isFinite(ms) ? new Date(ms).toLocaleString(I18n.locale, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 export const INPUT = {
   flex: 1,
   minWidth: 0,

@@ -12,6 +12,11 @@
 //   saveError(status, data) -> {code, retryAt?}   why an island save (PATCH /api/v1/me/island) was refused: 422 the
 //     hub's reason (too_short | too_long | bad_chars | mixed_script | banned_word, else 'name'), 409 taken | held,
 //     429 tooManyAt (with the hub's retryAt) | tooMany, 404 noIsland, else failed. world-ui.js saveErrText says it.
+//   relTime(ms, now, locale, justNow) -> how long ago (or how soon) ms is, as the hub's pages say it (hub/strings.js
+//     relTime, QA H-13): justNow under a minute ago (or up to 5 s ahead), "3 minutes ago", "2 hours ago",
+//     "yesterday", "4 days ago", then the date (30 days and more); the future rounds up ("in 5 hours" for 4 h 1 min).
+//     '—' for no time.
+//   dayText(ms, locale) -> the date alone, with the month in words and the year ("6 December 2026"), or '—'.
 export const WorldMine = (() => {
   const NAME_REASONS = new Set(['too_short', 'too_long', 'bad_chars', 'mixed_script', 'banned_word']);
   const known = s => typeof s === 'string' && s !== '';
@@ -52,5 +57,41 @@ export const WorldMine = (() => {
       return Number.isFinite(e.retryAt) ? { code: 'tooManyAt', retryAt: e.retryAt } : { code: 'tooMany' };
     return { code: status === 404 ? 'noIsland' : 'failed' };
   }
-  return { islandStatus, lookAlpha, mineSend, storedNotice, saveError };
+  const MIN_MS = 60000,
+    HOUR_MS = 60 * MIN_MS,
+    DAY_MS = 24 * HOUR_MS;
+  // Intl formatters, made once per locale and kind (a sheet's render, never a frame)
+  const fmts = new Map();
+  const fmt = (id, make) => {
+    if (!fmts.has(id)) fmts.set(id, make());
+    return fmts.get(id);
+  };
+  function dayText(ms, locale) {
+    if (!Number.isFinite(ms)) return '—';
+    return fmt('d:' + locale, () => new Intl.DateTimeFormat(locale, { dateStyle: 'long' })).format(new Date(ms));
+  }
+  function relTime(ms, now, locale, justNow) {
+    if (!Number.isFinite(ms)) return '—';
+    const d = ms - now;
+    if (d > -MIN_MS && d <= 5000) return justNow;
+    const words = (n, unit) => {
+      const numeric = unit === 'day' ? 'auto' : 'always';
+      return fmt('r:' + locale + ':' + numeric, () => new Intl.RelativeTimeFormat(locale, { numeric })).format(n, unit);
+    };
+    if (d < 0) {
+      const a = -d;
+      if (a < HOUR_MS) return words(-Math.floor(a / MIN_MS), 'minute');
+      if (a < DAY_MS) return words(-Math.floor(a / HOUR_MS), 'hour');
+      if (a < 30 * DAY_MS) return words(-Math.floor(a / DAY_MS), 'day');
+      return dayText(ms, locale);
+    }
+    const m = Math.ceil(d / MIN_MS);
+    if (m < 60) return words(m, 'minute');
+    const hr = Math.ceil(d / HOUR_MS);
+    if (hr < 24) return words(hr, 'hour');
+    const days = Math.ceil(d / DAY_MS);
+    if (days < 30) return words(days, 'day');
+    return dayText(ms, locale);
+  }
+  return { islandStatus, lookAlpha, mineSend, storedNotice, saveError, relTime, dayText };
 })();
