@@ -199,3 +199,32 @@ test('terrarium_backup_age_seconds is the age of the HUB_BACKUP_MARK file, absen
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('/version gives only the short commit and build time of the shipped release (deploy kit VERSION file)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-version-'));
+  const file = path.join(dir, 'VERSION');
+  fs.writeFileSync(file, 'commit=4e8aca6f00d1e2c3b4a5968778695a4b3c2d1e0f\nshort=4e8aca6\nbuilt=2026-12-06T04:30:00Z\nref=claude/secret-branch\n');
+  const h = await startDevHub({ deps: { versionFile: file } });
+  try {
+    const r = await fetch(h.url + '/version');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    const body = await r.text();
+    assert.deepEqual(JSON.parse(body), { commit: '4e8aca6', built: '2026-12-06T04:30:00Z' });
+    assert.doesNotMatch(body, /4e8aca6f00d1|secret-branch/); // never the full sha or the ref
+  } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('/version says dev without a VERSION file, and drops fields of the wrong shape', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-version-'));
+  const h = await startDevHub({ deps: { versionFile: path.join(dir, 'none') } });
+  try {
+    assert.deepEqual(await (await fetch(h.url + '/version')).json(), { commit: 'dev', built: null });
+  } finally { await h.close(); }
+  const file = path.join(dir, 'VERSION');
+  fs.writeFileSync(file, 'short=<script>\nbuilt=yesterday\n');
+  const h2 = await startDevHub({ deps: { versionFile: file } });
+  try {
+    assert.deepEqual(await (await fetch(h2.url + '/version')).json(), { commit: 'dev', built: null });
+  } finally { await h2.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

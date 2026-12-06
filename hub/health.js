@@ -3,6 +3,10 @@
 //   GET /healthz   {ok: true, db: 'ok'}; 503 {ok: false, db: 'error'} when the database does not answer. No numbers
 //                  (spec C7): uptime and stream counts are /metrics' business.
 //                  Public, no-store, under the general rate limit. HEAD works too (the router reuses the GET route).
+//   GET /version   {commit: '<short sha>', built: '<UTC time>'} from the VERSION file the deploy kit writes next to
+//                  hub/ (deploy/deploy.sh: commit=, short=, built=, ref=); only the short commit and the build time
+//                  leave, never the full sha or the ref. {commit: 'dev', built: null} when there is no such file.
+//                  Public, no-store: the deploy checks that the running release is the one it shipped.
 //   GET /metrics   Prometheus text 0.0.4, only with HUB_METRICS_TOKEN: 404 when unset, 401 unless `Bearer <token>`.
 //                  Counters and gauges only: never a token, email, name or id.
 //     terrarium_uptime_seconds, terrarium_islands / _islands_online / _agents (visible islands, from RAM),
@@ -24,6 +28,7 @@
 const crypto = require('node:crypto');
 const { monitorEventLoopDelay } = require('node:perf_hooks');
 const fs = require('node:fs');
+const path = require('node:path');
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const LAG_WINDOW_MS = 10_000;
@@ -52,6 +57,18 @@ function createLag(windowMs = LAG_WINDOW_MS) {
   return { get: () => last || read(), stop() { clearInterval(t); h.disable(); } };
 }
 
+const SHORT_RE = /^[0-9a-f]{7,12}$/;
+const BUILT_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+// Reads the deploy kit's VERSION file once: {commit, built}, each kept only when it has the expected shape.
+function readVersion(file) {
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return { commit: 'dev', built: null }; }
+  const field = (k) => (new RegExp('^' + k + '=(.*)$', 'm').exec(text) || [])[1] || '';
+  const short = field('short').trim();
+  const built = field('built').trim();
+  return { commit: SHORT_RE.test(short) ? short : 'dev', built: BUILT_RE.test(built) ? built : null };
+}
+
 function sameToken(header, token) {
   const m = /^Bearer (\S{1,300})$/.exec(String(header || ''));
   if (!m) return false;
@@ -67,6 +84,12 @@ function routes(ctx) {
   const lag = config.metricsToken ? createLag() : null;
   if (lag) ctx.closers.push(() => lag.stop());
   const list = [];
+  const version = readVersion(deps.versionFile || path.join(__dirname, '..', 'VERSION'));
+
+  list.push({
+    method: 'GET', path: '/version',
+    handler(req, res) { helpers.sendJson(res, 200, version, NO_STORE); },
+  });
 
   list.push({
     method: 'GET', path: '/healthz',
@@ -127,4 +150,4 @@ function routes(ctx) {
   return list;
 }
 
-module.exports = { routes };
+module.exports = { routes, readVersion };

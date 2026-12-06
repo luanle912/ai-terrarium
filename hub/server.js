@@ -274,6 +274,7 @@ function createHub(config, deps = {}) {
     now: deps.now || Date.now,
     log: deps.log || ((line) => console.log(line)),
     random: deps.random || Math.random,
+    versionFile: deps.versionFile, // health.js: the deploy kit's VERSION file (tests point it elsewhere)
   };
   const db = openData(config.dbPath);
   const byClass = { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0, 429: 0 }; // 429 is its own class, never also 4xx

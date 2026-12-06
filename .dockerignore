@@ -1,0 +1,12 @@
+# Only the files the Dockerfile copies are needed; keep everything else (and every secret) out of the build context.
+*
+!package.json
+!VERSION
+!LICENSE
+!claude-office.html
+!claude-assets.html
+!assets/logo.png
+!hub/**
+!lib/**
+!web/**
+!tools/hub-backup.mjs
