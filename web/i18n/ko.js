@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"생각 중…",
 "bubble.needsApproval":"승인 필요: {msg}",
 "bubble.error":"오류: {msg}",
+"bubble.needsApprovalBare":"승인 필요",
+"bubble.errorBare":"오류",
 "bubble.waitingSub":"서브에이전트 {name} 대기 중",
 "bubble.waiting":"{name} 대기 중",
 "bubble.waitingHuman":"답변 기다리는 중",

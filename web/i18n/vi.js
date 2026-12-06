@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"thinking…",
 "bubble.needsApproval":"cần duyệt: {msg}",
 "bubble.error":"lỗi: {msg}",
+"bubble.needsApprovalBare":"cần duyệt",
+"bubble.errorBare":"lỗi",
 "bubble.waitingSub":"chờ sub-agent {name}",
 "bubble.waiting":"chờ {name}",
 "bubble.waitingHuman":"chờ người trả lời",

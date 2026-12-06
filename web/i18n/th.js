@@ -547,6 +547,8 @@ export default {
 "bubble.thinking":"กำลังคิด…",
 "bubble.needsApproval":"รออนุมัติ: {msg}",
 "bubble.error":"ผิดพลาด: {msg}",
+"bubble.needsApprovalBare":"รออนุมัติ",
+"bubble.errorBare":"ผิดพลาด",
 "bubble.waitingSub":"รอ sub-agent {name}",
 "bubble.waiting":"รอ {name}",
 "bubble.waitingHuman":"รอคำตอบ",

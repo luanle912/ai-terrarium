@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"pensando…",
 "bubble.needsApproval":"pide permiso: {msg}",
 "bubble.error":"error: {msg}",
+"bubble.needsApprovalBare":"pide permiso",
+"bubble.errorBare":"error",
 "bubble.waitingSub":"esperando al subagente {name}",
 "bubble.waiting":"esperando a {name}",
 "bubble.waitingHuman":"esperando respuesta",

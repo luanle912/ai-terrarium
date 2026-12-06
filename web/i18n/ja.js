@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"考え中…",
 "bubble.needsApproval":"承認待ち：{msg}",
 "bubble.error":"エラー：{msg}",
+"bubble.needsApprovalBare":"承認待ち",
+"bubble.errorBare":"エラー",
 "bubble.waitingSub":"サブエージェント {name} 待ち",
 "bubble.waiting":"{name} 待ち",
 "bubble.waitingHuman":"返事待ち",

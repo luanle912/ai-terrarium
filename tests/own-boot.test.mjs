@@ -282,6 +282,12 @@ test('an agent waiting for the human stays waiting on the hub, with no target, a
   assert.ok(!by(K(1)).waitHuman)
   assert.equal(o.bubbleText(by(K(3))), o.bubbleText(by(K(3))).trim())
   assert.ok(!o.bubbleText(by(K(3))).includes('?'), 'no "waiting for ?"')
+  // QA Q-05: the hub sends no tool text, so approval says "needs approval", never "needs approval:" and nothing
+  const { tr } = loadWeb('i18n')
+  assert.equal(o.bubbleText(by(K(4))), tr('bubble.needsApprovalBare'))
+  assert.equal(o.bubbleText({ status: 'permission', msg: 'Bash: rm -rf build' }),
+    tr('bubble.needsApproval', { msg: 'Bash: rm -rf build' }), 'a message still follows the colon')
+  assert.equal(o.bubbleText({ status: 'error', msg: '  ' }), tr('bubble.errorBare'))
   // the next frame: the same agent at work again loses the mark
   streams[0].emit('island', frame([{ key: K(3), parent: null, state: 'working', toolKind: 'read', zone: 'A' }]))
   assert.equal(by(K(3)).status, 'working')

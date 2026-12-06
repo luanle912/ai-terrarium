@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"思考中…",
 "bubble.needsApproval":"待审批：{msg}",
 "bubble.error":"错误：{msg}",
+"bubble.needsApprovalBare":"待审批",
+"bubble.errorBare":"错误",
 "bubble.waitingSub":"等子代理 {name}",
 "bubble.waiting":"等 {name}",
 "bubble.waitingHuman":"等待回复",

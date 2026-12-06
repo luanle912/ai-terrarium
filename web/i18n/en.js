@@ -548,6 +548,8 @@ export default {
 "bubble.thinking":"thinking…",
 "bubble.needsApproval":"needs approval: {msg}",
 "bubble.error":"error: {msg}",
+"bubble.needsApprovalBare":"needs approval",
+"bubble.errorBare":"error",
 "bubble.waitingSub":"waiting for sub-agent {name}",
 "bubble.waiting":"waiting for {name}",
 "bubble.waitingHuman":"waiting for a reply",
