@@ -68,6 +68,7 @@ function routes(ctx) {
   const list = [];
   const redirect = (res, to) => send(res, 302, '', { Location: to, ...NO_STORE });
   const day = (t) => Math.floor(t / DAY_MS);
+  const latest = (a, b) => (b === undefined ? a ?? null : a == null ? b : Math.max(a, b));
 
   // Browser routes only: a bearer token is refused outright, cookie or not.
   function session(req) {
@@ -130,7 +131,8 @@ function routes(ctx) {
     const priv = !!island && island.private_at != null;
     const devices = island ? db.listDevices(island.id).map((d) => ({
       id: d.id, name: d.name, os: d.os, connectorVer: d.connector_ver, createdAt: d.created_at,
-      lastUsedAt: d.last_used_at, isNew: now - d.created_at < NEW_DEVICE_MS,
+      // The stored time lags by up to the touch batch (server.js createTouch); a packet since then is in RAM.
+      lastUsedAt: latest(d.last_used_at, ctx.touch.peek('device', d.id)), isNew: now - d.created_at < NEW_DEVICE_MS,
       send: !live.deviceOnline(d.id) ? 'offline' : priv ? 'private' : 'sending',
     })) : [];
     return {

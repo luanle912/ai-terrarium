@@ -256,3 +256,36 @@ test('H-28: a fresh pairing code was asked "just now"; /me without machines says
     assert.ok(me.includes(`<code>terrarium join ${h.url}</code>`));
   } finally { await h.close(); }
 });
+
+test('H-06/P-02: /me shows each machine\'s OS, a live state and when it last sent, packets not yet flushed included', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const d = await pairDevice(h.url, an, 'Desk');
+    const pill = (body, state) => body.includes(`<span class="pill ${state}">${escapeHtml(t('en', `me.state.${state}`))}</span>`);
+    let me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(pill(me, 'waiting'), 'paired, nothing sent yet');
+    assert.ok(me.includes(escapeHtml(t('en', 'device.os.macos'))), 'the OS');
+    assert.ok(me.includes('1.0.0'), 'the connector version');
+    assert.ok(has(me, 'en', 'me.neverSent'));
+    h.clock.advance(20_000);
+    assert.equal((await sendAgents(h.url, d.token, { v: 1, seq: 1, agents: [] })).status, 200);
+    h.clock.advance(30_000);
+    // The touch batch has not been written yet (60 s flush, 10 min gap): the page still knows.
+    assert.equal(h.hub.db.listDevices(an.islandId)[0].last_used_at, null);
+    me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(pill(me, 'sending'));
+    assert.ok(!has(me, 'en', 'me.neverSent'), 'not "never sent" while it sends');
+    assert.ok(me.includes(`${escapeHtml(t('en', 'me.lastSent'))} <time`) && me.includes('>just now</time>'));
+    const api = await (await fetch(h.url + '/api/v1/me', { headers: { cookie: an.cookie } })).json();
+    assert.equal(api.devices[0].lastUsedAt, h.clock.t - 30_000, 'the API (Mine sheet) agrees');
+    // Private: online but hidden from others.
+    assert.equal((await form(h, an, '/me/private', { on: '1' })).status, 302);
+    assert.ok(pill(await (await page(h, '/me', [an.cookie])).text(), 'private'));
+    // Silent for longer than the offline window.
+    h.clock.advance(5 * 60_000);
+    me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(pill(me, 'offline'));
+    assert.ok(me.includes('>5 minutes ago</time>'));
+  } finally { await h.close(); }
+});

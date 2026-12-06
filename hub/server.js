@@ -15,7 +15,8 @@
 // streams.endUser, onDevicesGone -> streams.endDevice + live.dropDevices + tokens.forgetDevice; a session that ends
 // (logout, expiry, re-login) -> streams.endSession. ctx.ensure(user) is members.ensure plus live.addIsland for a new
 // island; it returns null when the user is gone. ctx.touch = {user(id), island(id), device(id),
-// session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined} keeps last-used
+// session(tokenHash, expiresAt), sessionExpiry(tokenHash) -> expiresAt not yet written | undefined,
+// peek(kind, id) -> the last-used time not yet written | undefined} keeps last-used
 // times in RAM and writes them in one db.tx every TOUCH_FLUSH_MS, each row at most once per TOUCH_GAP_MS; close()
 // writes what is left. reaper.runOnce runs every HOUR (deps.setInterval) and once REAPER_BOOT_MS after the start
 // (deps.setTimeout); both are stopped in close().
@@ -143,6 +144,12 @@ function createTouch(db, now, gapMs = TOUCH_GAP_MS) {
     device: (id) => pending.device.set(id, now()),
     session: (tokenHash, expiresAt) => pending.session.set(tokenHash, { at: now(), expiresAt }),
     sessionExpiry: (tokenHash) => pending.session.get(tokenHash)?.expiresAt,
+    // The last-used time still waiting for its batch (newer than the stored one), or undefined: pages read
+    // MAX(stored, peek) so "last sent" is right between flushes without a write per packet.
+    peek(kind, id) {
+      const v = pending[kind] && pending[kind].get(id);
+      return v === undefined ? undefined : typeof v === 'object' ? v.at : v;
+    },
     flush,
   };
 }

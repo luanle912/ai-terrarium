@@ -78,7 +78,7 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .item .meta{flex:1 1 100%;font-size:12px;color:var(--muted)}
 .item.off{opacity:.6}
 .pill{font-size:11px;padding:2px 8px;border:1px solid currentColor;white-space:nowrap}
-.pill.sending{color:var(--ok)}.pill.private{color:var(--muted)}.pill.offline{color:var(--warn)}.pill.revoked{color:var(--danger)}
+.pill.sending{color:var(--ok)}.pill.private{color:var(--muted)}.pill.offline{color:var(--warn)}.pill.waiting{color:var(--accent)}
 .field{display:flex;flex-direction:column;gap:6px}
 .swatches{display:flex;flex-wrap:wrap;gap:10px}
 .swatches label{cursor:pointer;position:relative}
@@ -273,9 +273,15 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   }
   const items = devices.map((d) => {
     const hid = `<input type="hidden" name="device_id" value="${e(d.id)}">`;
-    const meta = `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)} · ` +
+    // What the machine does now (US-12 AC1, QA H-06): sending, online but private, offline, or paired and silent.
+    const state = d.send === 'offline' && d.lastUsedAt == null ? 'waiting'
+      : ['sending', 'private', 'offline'].includes(d.send) ? d.send : 'offline';
+    const os = has(`device.os.${d.os}`) ? T(`device.os.${d.os}`) : T('device.os.other');
+    const meta = `${os}${d.connectorVer ? ` · ${T('device.connectorLabel')} ${e(d.connectorVer)}` : ''} · ` +
+      `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)} · ` +
       (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
-    return `<div class="item"><span class="name">${e(d.name)}</span>` +
+    return `<div class="item${state === 'offline' ? ' off' : ''}"><span class="name">${e(d.name)}</span>` +
+      `<span class="pill ${state}">${T(`me.state.${state}`)}</span>` +
       post('/me/devices/revoke', `${hid}<button class="btn danger sm" type="submit">${T('me.revoke')}</button>`) +
       `<span class="meta">${meta}</span>` +
       post('/me/devices/rename', `${hid}<span class="row"><input class="plain" type="text" name="name" ` +
