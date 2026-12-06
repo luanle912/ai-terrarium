@@ -13,6 +13,12 @@
 //                               all 7 hub languages and still refuses "zalgo" stacks.
 //                               banned: keys (see loadPool); one found anywhere in the name's key with spaces, '-',
 //                               '.' and '_' removed refuses it ("A d.m-i n" is "admin").
+//                               One script per name (review L5, UTS #39 "highly restrictive"): the letters' scripts
+//                               (Common and Inherited ones: digits, spaces, punctuation, marks, the kana long mark,
+//                               do not count) must be one, or fit one of Latin + Han + Hiragana + Katakana (Japanese),
+//                               Latin + Han + Bopomofo (Chinese), Latin + Han + Hangul (Korean). Otherwise
+//                               'banned_word' (its "That name is not allowed"): a Cyrillic 'А' in "Аdmin" passes
+//                               neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
 //   bannedIn(text, banned) -> bool  a banned key (see loadPool) found anywhere in the text's key with spaces, '-', '.'
 //                               and '_' removed: what checkName refuses as 'banned_word', for any free text (a layout's
 //                               sign words: hub/layouts.js).
@@ -65,6 +71,24 @@ function goodChars(name) {
   return true;
 }
 
+// The scripts a letter is told apart by; a letter of none of them (and not Common/Inherited) counts as 'Other'.
+const SCRIPTS = ['Latin', 'Cyrillic', 'Greek', 'Armenian', 'Georgian', 'Hebrew', 'Arabic', 'Syriac', 'Thaana',
+  'Devanagari', 'Bengali', 'Gurmukhi', 'Gujarati', 'Oriya', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Sinhala',
+  'Thai', 'Lao', 'Tibetan', 'Myanmar', 'Khmer', 'Mongolian', 'Ethiopic', 'Cherokee', 'Han', 'Hiragana', 'Katakana',
+  'Bopomofo', 'Hangul'].map((n) => [n, new RegExp(`\\p{Script=${n}}`, 'u')]);
+const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
+const MIXES = [['Latin', 'Han', 'Hiragana', 'Katakana'], ['Latin', 'Han', 'Bopomofo'], ['Latin', 'Han', 'Hangul']]
+  .map((l) => new Set(l));
+function oneScript(name) {
+  const used = new Set();
+  for (const ch of name) {
+    if (!/\p{L}/u.test(ch) || NEUTRAL.test(ch)) continue;
+    const hit = SCRIPTS.find(([, re]) => re.test(ch));
+    used.add(hit ? hit[0] : 'Other');
+  }
+  return used.size <= 1 || MIXES.some((m) => [...used].every((x) => m.has(x)));
+}
+
 function bannedIn(text, banned = []) {
   const flat = squash(nameKey(text));
   for (const word of banned) if (word && flat.includes(word)) return true;
@@ -78,7 +102,7 @@ function checkName(s, { banned = [] } = {}) {
   if (len > MAX_LEN) return { ok: false, reason: 'too_long' };
   if (!goodChars(name)) return { ok: false, reason: 'bad_chars' };
   const key = nameKey(name);
-  if (bannedIn(name, banned)) return { ok: false, reason: 'banned_word' };
+  if (!oneScript(name) || bannedIn(name, banned)) return { ok: false, reason: 'banned_word' };
   return { ok: true, name, key };
 }
 

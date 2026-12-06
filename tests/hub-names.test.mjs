@@ -170,3 +170,18 @@ test('a held name is free again after purgeHolds past its date', () => {
   assert.equal(db.isHeld(key, 6000, 'h2'), false);
   db.close();
 });
+
+test('L5: checkName refuses a name whose letters mix scripts (Cyrillic А + Latin "dmin"), as banned_word', () => {
+  for (const bad of ['Аdmin', 'Islе', 'PаyPal Isle', 'Ἀlpha Isle', 'Isle Ωmega', 'Đảo Xаnh',
+    'กขค Isle', 'Isle שלום', 'Остров Isle', '島 Остров', '섬 ไทย']) {
+    assert.deepEqual(checkName(bad), { ok: false, reason: 'banned_word' }, JSON.stringify(bad));
+  }
+  // one script each, with Common/Inherited (digits, spaces, - . _, combining marks, the kana long mark) not counted
+  for (const good of ['Đảo Xanh 2', 'Остров 7', 'Ελληνικό Νησί', 'เกาะสีเขียว', 'Café Isle', 'Isla Ñandú',
+    'שלום עליכם', 'جزيرة خضراء',
+    // CJK: Han with Hiragana/Katakana (Japanese), with Hangul (Korean), with Bopomofo; Latin may join them
+    'みどりの島', 'カフェの島', 'コーヒー島', '綠色島嶼', '초록 섬', '한국 島', 'ㄅㄆ 島', 'Tokyo 東京', 'ABC商事',
+    'Seoul 서울']) {
+    assert.equal(checkName(good).ok, true, good);
+  }
+});

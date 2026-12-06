@@ -6,7 +6,9 @@
 //     Unknown or hidden island -> 404 (a hidden island answers as missing); your own island -> 422 own_island;
 //     a bad reason or note -> 422 invalid. One report per reporter, island and UTC day: a repeat answers 204 and
 //     stores nothing (it does not tell that the island was already reported), even at the cap. At most PER_DAY
-//     reports a UTC day per account -> 429 rate_limited with Retry-After (seconds to the next UTC day).
+//     reports a UTC day per account, and PER_IP_DAY per IP (its limit key: an IPv6 client's /64; review L5, so bulk
+//     accounts on one network cannot flood the admin queue) -> 429 rate_limited with Retry-After (seconds to the next
+//     UTC day). The per-IP counts live in RAM (a restart starts them again); the per-account ones are the table's.
 // Admins read and resolve reports through admin.js.
 
 const { send, sendJson } = require('./http.js');
@@ -14,6 +16,8 @@ const { send, sendJson } = require('./http.js');
 const REASONS = ['name', 'sign', 'abuse', 'other'];
 const NOTE_MAX = 280;
 const PER_DAY = 10;
+const PER_IP_DAY = 20; // a household or an office behind one address, reporting on a bad day
+const SWEEP_AT = 10000;
 const DAY_MS = 86400000;
 const BODY_LIMIT = 4096;
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -21,6 +25,12 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 function routes(ctx) {
   const { db, deps, live, helpers } = ctx;
   const fail = (res, status, code, message, headers) => sendJson(res, status, { error: { code, message } }, headers);
+  const byIp = new Map(); // IP key -> {day, n}: reports stored from it this UTC day
+  const ipCount = (key, day) => { const e = byIp.get(key); return e && e.day === day ? e.n : 0; };
+  function ipAdd(key, day) {
+    if (byIp.size >= SWEEP_AT) for (const [k, e] of byIp) if (e.day !== day) byIp.delete(k);
+    byIp.set(key, { day, n: ipCount(key, day) + 1 });
+  }
 
   return [{
     method: 'POST', path: /^\/api\/v1\/islands\/([a-z2-7]{16})\/report$/,
@@ -45,11 +55,13 @@ function routes(ctx) {
       }
       const now = deps.now();
       const day = Math.floor(now / DAY_MS);
+      const ipKey = helpers.ipKey(req);
       const r = db.tx(() => {
         if (db.hasReport(id, s.user.id, day)) return 'dup'; // before the count: a repeat at the cap is still a repeat
-        if (db.reportsBy(s.user.id, day) >= PER_DAY) return 'limit';
+        if (db.reportsBy(s.user.id, day) >= PER_DAY || ipCount(ipKey, day) >= PER_IP_DAY) return 'limit';
         return db.addReport({ islandId: id, reporterId: s.user.id, reason, note: note || null, day, now });
       });
+      if (r === 'ok') ipAdd(ipKey, day);
       if (r === 'limit') {
         const wait = Math.max(1, Math.ceil(((day + 1) * DAY_MS - now) / 1000));
         return fail(res, 429, 'rate_limited', 'too many reports today', { 'Retry-After': String(wait) });
@@ -59,4 +71,4 @@ function routes(ctx) {
   }];
 }
 
-module.exports = { routes, REASONS, NOTE_MAX, PER_DAY };
+module.exports = { routes, REASONS, NOTE_MAX, PER_DAY, PER_IP_DAY };

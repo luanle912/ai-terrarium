@@ -348,6 +348,31 @@ test('a report is stored once a day per reporter and island; the 11th in a day i
   } finally { await h.close(); }
 });
 
+test('L5: reports are capped per IP (an IPv6 /64) too: 20 a UTC day, whichever accounts send them', async () => {
+  const h = await startDevHub({ env: { HUB_TRUST_PROXY: 'cloudflare' } });
+  try {
+    const bots = [];
+    for (let i = 0; i < 3; i++) bots.push(await devLogin(h.url, `bot${i}@example.com`));
+    const targets = Array.from({ length: 22 }, (_, i) => makeUser(h, `t${i}@example.com`).islandId);
+    const at = (n) => ({ 'cf-connecting-ip': `2001:db8:9:9::${n}` }); // one /64, a new address each time
+    // 3 accounts on one network, each under its own 10 a day: the network's 21st report is refused
+    for (let i = 0; i < 20; i++) {
+      assert.equal((await report(h, bots[i % 3], targets[i], undefined, at(i + 1))).status, 204, 'report ' + (i + 1));
+    }
+    const r = await report(h, bots[2], targets[20], undefined, at(99));
+    assert.equal(r.status, 429);
+    assert.equal((await r.json()).error.code, 'rate_limited');
+    assert.ok(Number(r.headers.get('retry-after')) >= 1);
+    assert.equal(h.hub.db.raw.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 20);
+    // a repeat still answers as a repeat; another network is not limited
+    assert.equal((await report(h, bots[0], targets[0], undefined, at(5))).status, 204);
+    assert.equal((await report(h, bots[2], targets[20], undefined, { 'cf-connecting-ip': '198.51.100.4' })).status, 204);
+    // the next UTC day the network may report again
+    h.clock.advance(DAY - (h.clock.t % DAY) + 1000);
+    assert.equal((await report(h, bots[1], targets[21], undefined, at(7))).status, 204);
+  } finally { await h.close(); }
+});
+
 test('reporting your own island is 422; a note over 280 characters is 422', async () => {
   const h = await startDevHub();
   try {
