@@ -271,27 +271,27 @@ F.aircon = (K, t, o) => {
 F.standingFan = (K, t, o) => {
   o = o || {};
   const side = o.dir === 'side';
-  const R = turn(K, side ? 'e' : 's', 0.66, 0.66);
+  const R = turn(K, side ? 'e' : 's', 1.0, 1.0);
   const { ctx } = K;
   const on = o.power !== 'off';
-  const sw = on ? Math.sin(t * 1.5) * 3.5 : 1.5;
-  R.box(0.06, 0.06, 0.54, 0.54, 0, 2.8, '#e2e8f0', '#cbd5e1', '#94a3b8');
-  R.box(0.14, 0.14, 0.38, 0.38, 2.8, 4, '#f1f5f9', '#cbd5e1', '#94a3b8');
+  const sw = on ? Math.sin(t * 1.5) * 2.5 : 1.0;
+  R.box(0.26, 0.26, 0.48, 0.48, 0, 2.2, '#e2e8f0', '#cbd5e1', '#94a3b8');
+  R.box(0.33, 0.33, 0.34, 0.34, 2.2, 3.2, '#f1f5f9', '#cbd5e1', '#94a3b8');
   [
-    [0.14, '#e5484d'],
-    [0.24, '#f8fafc'],
-    [0.34, '#93c5fd'],
-    [0.44, '#3b82f6'],
-  ].forEach(([bx, col]) => R.box(bx, 0.44, 0.06, 0.09, 2.8, 4.2, col));
-  R.box(0.28, 0.28, 0.1, 0.1, 4, 27, '#f1f5f9', '#cbd5e1', '#94a3b8');
-  R.box(0.26, 0.26, 0.14, 0.14, 15, 17, '#64748b');
-  const [tx, ty] = R.pt(0.33, 0.33, 30);
+    [0.34, '#e5484d'],
+    [0.42, '#f8fafc'],
+    [0.5, '#93c5fd'],
+    [0.58, '#3b82f6'],
+  ].forEach(([bx, col]) => R.box(bx, 0.58, 0.05, 0.07, 2.2, 3.4, col));
+  R.box(0.46, 0.46, 0.08, 0.08, 3.2, 19, '#f1f5f9', '#cbd5e1', '#94a3b8');
+  R.box(0.44, 0.44, 0.12, 0.12, 11, 12.5, '#64748b');
+  const [tx, ty] = R.pt(0.5, 0.5, 21);
   const hx = Math.round(tx + (side ? -sw : sw)),
     hy = Math.round(ty);
-  K.rect(side ? hx : hx - 6, hy - 3, 6, 6, '#94a3b8');
-  K.rect(side ? hx + 1 : hx - 6, hy - 3, 5, 2, '#cbd5e1');
-  const cx = hx + (side ? -2 : 2),
-    cy = hy + 1;
+  K.rect(side ? hx : hx - 4, hy - 2, 4, 4, '#94a3b8');
+  K.rect(side ? hx + 1 : hx - 4, hy - 2, 3, 1.5, '#cbd5e1');
+  const cx = hx + (side ? -1.5 : 1.5),
+    cy = hy + 0.5;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(side ? 0.22 : -0.22);
@@ -301,7 +301,7 @@ F.standingFan = (K, t, o) => {
     const sa = (s * Math.PI) / 3;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(sa) * 8.5, Math.sin(sa) * 9.5);
+    ctx.lineTo(Math.cos(sa) * 6.0, Math.sin(sa) * 6.6);
     ctx.stroke();
   }
   const baseAngle = on ? t * 14 : 0.5;
@@ -312,23 +312,23 @@ F.standingFan = (K, t, o) => {
     ctx.fillStyle = k === 0 ? '#60a5fa' : '#3b82f6';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a1) * 7.2, Math.sin(a1) * 8.2);
-    ctx.lineTo(Math.cos(a) * 8, Math.sin(a) * 9);
-    ctx.lineTo(Math.cos(a2) * 7.2, Math.sin(a2) * 8.2);
+    ctx.lineTo(Math.cos(a1) * 5.0, Math.sin(a1) * 5.6);
+    ctx.lineTo(Math.cos(a) * 5.6, Math.sin(a) * 6.2);
+    ctx.lineTo(Math.cos(a2) * 5.0, Math.sin(a2) * 5.6);
     ctx.closePath();
     ctx.fill();
   }
   ctx.strokeStyle = '#cbd5e1';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 8.5, 9.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 6.0, 6.6, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = '#94a3b8';
   ctx.beginPath();
-  ctx.ellipse(0, 0, 4.5, 5.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 3.2, 3.6, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(-2, -2, 4, 4);
+  ctx.fillRect(-1.5, -1.5, 3, 3);
   ctx.fillStyle = '#e5484d';
   ctx.fillRect(-1, -1, 2, 1);
   ctx.restore();
