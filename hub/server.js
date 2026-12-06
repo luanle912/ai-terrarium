@@ -55,6 +55,7 @@ const { open } = require('./secret.js');
 const { sha256hex } = require('./auth.js');
 const { createOfficePage } = require('./csp.js');
 const { errorPage, welcomePage, PAGE_CSP } = require('./pages.js');
+const { createFlash } = require('./flash.js');
 const { langOf } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
 
@@ -220,7 +221,12 @@ function viewerRoutes(ctx) {
   list.push({
     method: 'GET', path: '/',
     handler(req, res) {
-      if (!helpers.requireSession(req)) return send(res, 200, welcomePage(langOf(req)), HTML_PAGE);
+      if (!helpers.requireSession(req)) {
+        // Signed out: the welcome page, with the notice a sign-out or an account deletion left (flash.js).
+        const flash = helpers.flash.take(req);
+        return send(res, 200, welcomePage(langOf(req), { flash, now: deps.now() }),
+          flash ? { ...HTML_PAGE, 'Set-Cookie': helpers.flash.clear } : HTML_PAGE);
+      }
       sendPage(res, officePage);
     },
   });
@@ -309,6 +315,7 @@ function createHub(config, deps = {}) {
   // clientIp: the full address (audit, the device confirmation page); ipKey: the per-IP limit key (an IPv6 /64).
   ctx.helpers = { readBody, send, sendJson, parseCookies, clientIp: (req) => clientIp(req, config.trustProxy),
     ipKey: (req) => limitKey(clientIp(req, config.trustProxy)), HttpError,
+    flash: createFlash({ secure: config.secure }), // one-shot page notices (flash.js)
     // takeOpen(kind, req, now) -> bool: kind 'login' | 'deviceStart' takes a token from the IP's, the /48's and the
     // hub's bucket (LIMITS kind, kind48, kindHub) only when all three have one, so a refusal costs no bucket anything.
     takeOpen(kind, req, now) {

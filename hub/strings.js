@@ -22,6 +22,7 @@ const en = {
   'welcome.text': 'Every machine running Claude Code is a small island with a pixel office. Sign in to watch ' +
     "everyone's islands at work. The hub only receives filtered status: no session names, no folders, no command " +
     'contents.',
+  'welcome.signedOut': 'You are signed out. Sign in again whenever you like.',
   'welcome.signIn': 'Sign in with Google',
 
   'device.formTitle': 'Pair a machine',
@@ -197,6 +198,7 @@ const vi = {
   'welcome.heading': 'Một bầu trời, nhiều hòn đảo',
   'welcome.text': 'Mỗi máy chạy Claude Code là một hòn đảo nhỏ có văn phòng pixel. Đăng nhập để thấy đảo của mọi ' +
     'người cùng làm việc. Hub chỉ nhận trạng thái đã lọc: không tên session, không thư mục, không nội dung lệnh.',
+  'welcome.signedOut': 'Bạn đã đăng xuất. Muốn vào lại thì cứ đăng nhập bất cứ lúc nào.',
   'welcome.signIn': 'Đăng nhập bằng Google',
 
   'device.formTitle': 'Nối máy',
@@ -373,6 +375,7 @@ const ja = {
   'welcome.text': 'Claude Code を動かすマシンはそれぞれ、ピクセルのオフィスがある小さな島です。サインインすると、' +
     'みんなの島が働く様子を見られます。ハブが受け取るのはフィルター済みの状態だけです。セッション名、フォルダー、' +
     'コマンドの内容は送られません。',
+  'welcome.signedOut': 'サインアウトしました。いつでもまたサインインできます。',
   'welcome.signIn': 'Google でサインイン',
 
   'device.formTitle': 'マシンをペアリング',
@@ -548,6 +551,7 @@ const ko = {
   'welcome.heading': '하나의 하늘, 여러 개의 섬',
   'welcome.text': 'Claude Code를 실행하는 컴퓨터마다 픽셀 사무실이 있는 작은 섬이 됩니다. 로그인하면 모두의 섬이 ' +
     '일하는 모습을 볼 수 있습니다. 허브는 걸러진 상태만 받습니다. 세션 이름, 폴더, 명령 내용은 받지 않습니다.',
+  'welcome.signedOut': '로그아웃되었습니다. 언제든지 다시 로그인할 수 있습니다.',
   'welcome.signIn': 'Google로 로그인',
 
   'device.formTitle': '컴퓨터 연결',
@@ -723,6 +727,7 @@ const zh = {
   'welcome.heading': '同一片天空，许多座岛屿',
   'welcome.text': '每台运行 Claude Code 的电脑都是一座有像素办公室的小岛。登录后可以看到大家的岛屿正在工作。' +
     'Hub 只接收过滤后的状态：没有会话名称，没有文件夹，没有命令内容。',
+  'welcome.signedOut': '你已退出登录。随时可以重新登录。',
   'welcome.signIn': '使用 Google 登录',
 
   'device.formTitle': '配对电脑',
@@ -899,6 +904,7 @@ const es = {
   'welcome.text': 'Cada equipo que ejecuta Claude Code es una pequeña isla con una oficina de píxeles. Inicia sesión ' +
     'para ver las islas de todos trabajando. El hub solo recibe un estado filtrado: sin nombres de sesión, sin ' +
     'carpetas, sin el contenido de los comandos.',
+  'welcome.signedOut': 'Has cerrado la sesión. Vuelve a entrar cuando quieras.',
   'welcome.signIn': 'Iniciar sesión con Google',
 
   'device.formTitle': 'Vincular un equipo',
@@ -1075,6 +1081,7 @@ const th = {
   'welcome.heading': 'ท้องฟ้าเดียว หลายเกาะ',
   'welcome.text': 'ทุกเครื่องที่รัน Claude Code คือเกาะเล็ก ๆ ที่มีออฟฟิศพิกเซล ลงชื่อเข้าใช้เพื่อดูเกาะของทุกคน' +
     'ขณะทำงาน ฮับรับเฉพาะสถานะที่กรองแล้ว: ไม่มีชื่อเซสชัน ไม่มีโฟลเดอร์ ไม่มีเนื้อหาคำสั่ง',
+  'welcome.signedOut': 'คุณออกจากระบบแล้ว ลงชื่อเข้าใช้อีกครั้งได้ทุกเมื่อ',
   'welcome.signIn': 'ลงชื่อเข้าใช้ด้วย Google',
 
   'device.formTitle': 'จับคู่เครื่อง',

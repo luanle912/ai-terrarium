@@ -63,6 +63,7 @@ border:2px solid var(--border);background:var(--raise);color:var(--fg);cursor:po
 .link-danger{color:#ff8a8d}
 .notice{border-left:4px solid var(--warn);background:#2a2412;padding:12px 14px;color:#f3e3b0;display:flex;flex-direction:column;gap:8px}
 .notice.bad{border-left-color:var(--danger);background:#2a1416;color:#f5c2c4}
+.notice.ok{border-left-color:var(--ok);background:#14261a;color:#c6ecd0}
 .code{font:600 30px/1 'JetBrains Mono',monospace;letter-spacing:.22em;padding:16px;background:var(--well);border:2px dashed var(--border);text-align:center;color:var(--warn)}
 input[type=text]{font:600 22px 'JetBrains Mono',monospace;letter-spacing:.25em;text-transform:uppercase;text-align:center;width:100%;padding:12px;
 background:var(--well);color:var(--fg);border:2px solid var(--border);border-radius:0}
@@ -131,9 +132,23 @@ const csrfField = (csrf) => `<input type="hidden" name="csrf" value="${escapeHtm
 // The escaped text of a key: the pages' shorthand.
 const tx = (lang) => (key, params) => escapeHtml(t(lang, key, params));
 
-function welcomePage(lang) {
+// A one-shot notice (flash.js) as a page shows it: only the keys in `table` (flash key -> {key: strings key, bad?,
+// params?(flash, lang) -> params}); anything else shows nothing. Values are escaped like every other text.
+function flashNotice(lang, flash, table) {
+  const f = flash && Object.prototype.hasOwnProperty.call(table, flash.k) ? table[flash.k] : null;
+  if (!f) return '';
+  const text = escapeHtml(t(lang, f.key, f.params ? f.params(flash, lang) : undefined));
+  return f.bad ? `<p class="notice bad" role="alert">${text}</p>` : `<p class="notice ok" role="status">${text}</p>`;
+}
+
+const WELCOME_FLASH = {
+  signed_out: { key: 'welcome.signedOut' },
+};
+
+// welcomePage(lang, {flash}): the signed-out start page; flash = a sign-out's notice.
+function welcomePage(lang, { flash = null } = {}) {
   const T = tx(lang);
-  return layout(lang, t(lang, 'welcome.title'),
+  return layout(lang, t(lang, 'welcome.title'), flashNotice(lang, flash, WELCOME_FLASH) +
     `<section class="card hero">${LOGO ? `<img src="${LOGO}" alt="">` : ''}<h1>${T('welcome.heading')}</h1>` +
     `<p class="muted">${T('welcome.text')}</p>` +
     `<a class="btn ok wide" href="/auth/login">${T('welcome.signIn')}</a></section>`);

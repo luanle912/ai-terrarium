@@ -396,7 +396,12 @@ function routes(ctx) {
       if (!requireCsrf(req, s.session, field)) throw new HttpError(403, 'forbidden');
       endSession(s.session.token_hash, s.user.id, 'logout'); // the hub's listener closes this session's streams
       const clear = cookie(sessName, '', 0);
-      if (isForm) return send(res, 302, '', { Location: '/auth/login', ...noStore, 'Set-Cookie': clear });
+      // The form lands on the welcome page with a "signed out" notice. Never on to /auth/login: that goes on to Google,
+      // and the page's CSP (form-action 'self') covers the whole redirect chain, so the browser would stop it there.
+      if (isForm) {
+        return send(res, 302, '', { Location: '/', ...noStore,
+          'Set-Cookie': [clear, ctx.helpers.flash.cookie({ k: 'signed_out' })] });
+      }
       sendJson(res, 200, { ok: true }, { 'Set-Cookie': clear });
     },
   });
