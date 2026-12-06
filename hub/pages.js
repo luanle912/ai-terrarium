@@ -244,6 +244,7 @@ function meErrorKey(e) {
 
 // mePage(lang, {csrf, email, island: {id, name, color, hidden, hiddenReason?, private, removalAt?} | null,
 //         waitlist: {position} | null, devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}],
+//         pending: [{name, expiresAt}] (approved, the machine not connected yet: a row without actions, QA N-02),
 //         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors, now (ms), origin (the hub's
 //         address, for the pairing command), role ('owner' shows the Admin link),
 //         error: {code, reason, value?, device?, deviceId?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
@@ -258,7 +259,7 @@ const ME_FLASH = {
   device_denied: { key: 'device.denied' },
 };
 
-function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
+function mePage(lang, { csrf, email, island, waitlist, devices = [], pending = [], notices = [], limits = {}, colors = ISLAND_COLORS,
   error = null, flash = null, now = Date.now(), origin = '', role = 'member' } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
@@ -343,15 +344,21 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
         `<button class="btn ghost sm" type="submit" aria-describedby="${nameId}">${T('me.rename')}</button></span>`, 'meta') +
       `${bad ? fieldErr('dev-err') : ''}</div>`;
   }).join('');
-  const left = limits.devicesLeft ?? 0;
+  // An approved machine that has not connected yet: its name and when the approval lapses; rename and revoke come
+  // with the real row, a moment later.
+  const waiting = pending.map((p) => `<div class="item"><span class="name">${e(p.name)}</span>` +
+    `<span class="pill waiting">${T('me.state.connecting')}</span>` +
+    `<span class="meta">${T('me.pendingMeta', { wait: relTime(lang, p.expiresAt, now) })}</span></div>`).join('');
+  const total = devices.length + pending.length;
+  const left = Math.max(0, (limits.devicesLeft ?? 0) - pending.length);
   // At the limit the pairing would be refused after the command and the code (QA H-30): no link, and why.
-  const pairBtn = left > 0 || !devices.length ? `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a>`
+  const pairBtn = left > 0 || !total ? `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a>`
     : `<a class="btn ghost sm" role="link" aria-disabled="true">${T('me.pairNew')}</a>`;
   const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>${pairBtn}</div>` +
-    (devices.length ? `<div class="list">${items}</div>`
+    (total ? `<div class="list">${items}${waiting}</div>`
       : `<p class="muted">${T(island.paired ? 'me.noMachinesAgain' : 'me.noMachines')}</p>` +
         `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>${e(connectCmd(origin))}</code></pre>`) +
-    `<p class="muted small">${left === 0 && devices.length ? T('me.devicesFull', { n: devices.length })
+    `<p class="muted small">${left === 0 && total ? T('me.devicesFull', { n: total })
       : left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
   // The hub's admins reach /admin from here (QA H-15a).
   const nav = `<div class="row spread"><span class="row"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +

@@ -52,3 +52,37 @@ test('P-10: /device says the connector prints the code, with the command that ru
     for (const lang of LANGS) assert.match(t(lang, 'device.formHint'), /connector|bộ kết nối|コネクター|커넥터|连接器|conector|ตัวเชื่อมต่อ/i, lang);
   } finally { await h.close(); }
 });
+
+test('N-02: right after Approve, /me lists the machine as waiting to connect, not "No machines yet"', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    const start = await startCode(h);
+    const ap = await form(h, an, '/device/approve', { user_code: start.user_code });
+    assert.equal(ap.status, 302);
+    assert.equal(ap.headers.get('location'), '/me');
+    for (const lang of ['en', 'vi']) {
+      const body = await (await page(h, '/me', [an.cookie, ...cookiesOf(ap)], { 'accept-language': lang })).text();
+      assert.ok(has(body, lang, 'me.state.connecting'), `${lang}: the pending pill`);
+      assert.ok(body.includes('Mac 1'), `${lang}: the name the approval gave`);
+      assert.ok(!has(body, lang, 'me.noMachines'), `${lang}: no "No machines yet"`);
+      assert.ok(has(body, lang, 'me.devicesLeft', { n: 4 }), `${lang}: the pending machine counts against the limit`);
+    }
+    // Someone else's approval never shows.
+    const other = await (await page(h, '/me', [bo.cookie])).text();
+    assert.ok(!has(other, 'en', 'me.state.connecting'));
+    // Once the machine collects its token, the row is the real one.
+    const tok = await postJson(h.url, '/api/v1/device/token', { device_code: start.device_code });
+    assert.equal(tok.status, 200);
+    const after = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(!has(after, 'en', 'me.state.connecting'));
+    assert.ok(has(after, 'en', 'me.revoke'));
+    // An approval the machine never collects lapses with its code.
+    const late = await startCode(h, 'linux');
+    await form(h, an, '/device/approve', { user_code: late.user_code });
+    assert.ok(has(await (await page(h, '/me', [an.cookie])).text(), 'en', 'me.state.connecting'));
+    h.clock.advance(11 * 60_000);
+    assert.ok(!has(await (await page(h, '/me', [an.cookie])).text(), 'en', 'me.state.connecting'));
+  } finally { await h.close(); }
+});

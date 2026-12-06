@@ -34,7 +34,9 @@
 //   codes:    createDeviceCode({codeHash, userCode, name, os, connectorVer, now, expiresAt, ip}),
 //             getDeviceCodeByHash(h), getDeviceCodeByUserCode(c), approveDeviceCode(h, userId, now) -> bool,
 //             denyDeviceCode(h) -> bool, touchDeviceCodePoll(h, now) -> bool, deleteDeviceCode(h) -> bool,
-//             deleteDeviceCodesForUser(userId) -> number (codes that user approved), purgeDeviceCodes(now) -> number
+//             deleteDeviceCodesForUser(userId) -> number (codes that user approved), purgeDeviceCodes(now) -> number,
+//             approvedDeviceCodes(userId, now) -> [{name, os, connector_ver, created_at, expires_at}] (approved by that
+//             user, not collected yet, not expired; oldest first, at most 5)
 //   waitlist: joinWaitlist(userId, now), waitPosition(userId) -> number (0 = granted) | null, ungrantedWaiters(),
 //             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
 //             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool, grantUser(userId, now)
@@ -706,6 +708,10 @@ function openData(dbPath) {
     // Codes this user approved and the machine has not collected yet.
     deleteDeviceCodesForUser: (userId) => run('DELETE FROM device_codes WHERE approved_user_id=?', userId).changes,
     purgeDeviceCodes: (now) => run('DELETE FROM device_codes WHERE expires_at <= ?', now).changes,
+    // What /me lists as "waiting to connect" (QA N-02): never the codes themselves.
+    approvedDeviceCodes: (userId, now) => all(
+      `SELECT name, os, connector_ver, created_at, expires_at FROM device_codes
+        WHERE approved_user_id=? AND denied=0 AND expires_at > ? ORDER BY created_at, rowid LIMIT 5`, userId, now),
 
     // waitlist (spec B3, FR-A5). A grant counts while granted_at > now - ttlMs.
     joinWaitlist(userId, now) {

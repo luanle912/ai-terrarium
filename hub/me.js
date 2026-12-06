@@ -43,7 +43,7 @@ const { mePage, deletePage, leftPage, confirmPage, PAGE_CSP } = require('./pages
 const { langOf, t } = require('./strings.js');
 const { checkName, checkDeviceName, nameKey } = require('./names.js');
 const { NAME_HOLD_MS, REJOIN_WAIT_MS, ISLAND_COLORS } = require('./members.js');
-const { MAX_DEVICES } = require('./pairing.js');
+const { MAX_DEVICES, defaultDeviceName } = require('./pairing.js');
 // The reaper's own numbers, so the date shown here is the date it removes on (and warns 7 days before).
 const { UNUSED_MS, WARN_MS: REMOVAL_WARN_MS } = require('./reaper.js');
 
@@ -346,8 +346,14 @@ function routes(ctx) {
       const st = state(s);
       if (!st) return redirect(res, '/auth/login');
       const { flash, error, headers } = takeFlash(req);
-      send(res, 200, mePage(langOf(req), { ...st, email: s.user.email, error, flash, colors: ISLAND_COLORS,
-        now: deps.now(), origin: config.origin }), headers);
+      // Machines approved here whose connector has not collected its token yet (QA N-02): listed as waiting, under
+      // the name the token will give them (pairing.js names it from the count then).
+      const now = deps.now();
+      const pending = st.island ? db.approvedDeviceCodes(s.user.id, now).map((c, i) => ({
+        name: c.name || defaultDeviceName(c.os, st.devices.length + i + 1), expiresAt: c.expires_at,
+      })) : [];
+      send(res, 200, mePage(langOf(req), { ...st, pending, email: s.user.email, error, flash, colors: ISLAND_COLORS,
+        now, origin: config.origin }), headers);
     },
   });
 
