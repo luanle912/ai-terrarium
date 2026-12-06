@@ -194,8 +194,14 @@ test('the tab names the island open on the hub; the list the hub alone (QA P-16)
 test('HubBrand.probe: the hub\'s /healthz {ok: true} only; the local server\'s 404 or no answer is not the hub', async () => {
   const { HubBrand } = loadWeb('hub-brand')
   const res = (status, body) => async () => ({ status, json: async () => body })
-  assert.equal(await HubBrand.probe(res(200, { ok: true, db: 'ok' })), true)
-  assert.equal(await HubBrand.probe(res(404, null)), false)
-  assert.equal(await HubBrand.probe(res(200, '<html>')), false)
-  assert.equal(await HubBrand.probe(async () => { throw new Error('down') }), false)
+  const HOST = 'terrarium.example.com'
+  assert.equal(await HubBrand.probe(res(200, { ok: true, db: 'ok' }), HOST), true)
+  assert.equal(await HubBrand.probe(res(404, null), HOST), false)
+  assert.equal(await HubBrand.probe(res(200, '<html>'), HOST), false)
+  assert.equal(await HubBrand.probe(async () => { throw new Error('down') }, HOST), false)
+  // the local server's own page (loopback only): not even asked
+  let asked = 0
+  const count = async () => (asked++, { status: 200, json: async () => ({ ok: true }) })
+  for (const h of ['localhost', '127.0.0.1', '[::1]']) assert.equal(await HubBrand.probe(count, h), false, h)
+  assert.equal(asked, 0)
 })
