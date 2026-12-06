@@ -41,6 +41,9 @@ const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 const ID_LEN = 16;
 const NAME_TRIES = 5;
+// The hide reason a ban stores; lifting the ban shows only an island hidden with it (server.js unbanUser), and /admin
+// says it in words. An admin cannot type it as a hide reason (admin.js hide, review M-2).
+const BAN_HIDE_REASON = 'banned';
 
 function createMembers(ctx) {
   const { db, config, deps } = ctx;
@@ -165,7 +168,7 @@ function createMembers(ctx) {
       const island = db.getIslandByUser(userId);
       if (island) {
         for (const d of db.listDevices(island.id)) revokeDevice(d.id, island.id, { actorId, ip });
-        if (island.hidden_at == null) db.setHidden(island.id, at, 'banned');
+        if (island.hidden_at == null) db.setHidden(island.id, at, BAN_HIDE_REASON);
       }
       db.deleteSessionsForUser(userId);
       db.deleteDeviceCodesForUser(userId);
@@ -197,4 +200,4 @@ function createMembers(ctx) {
   return { ensure, removeIsland, removeAccount, revokeDevice, ban, unban, blocked, subHash };
 }
 
-module.exports = { createMembers, GRANT_TTL_MS, NAME_HOLD_MS, REJOIN_WAIT_MS, ISLAND_COLORS };
+module.exports = { createMembers, GRANT_TTL_MS, NAME_HOLD_MS, REJOIN_WAIT_MS, ISLAND_COLORS, BAN_HIDE_REASON };

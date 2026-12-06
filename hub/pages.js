@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { t, has, formatDate, relTime, LANGS, LANG_NAMES } = require('./strings.js');
+const { BAN_HIDE_REASON } = require('./members.js');
 
 const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#4a90d9', '#7b6cd9', '#d96ca8'];
 // What each palette colour is called on /me (me.colorName.*, QA H-17): a screen reader says "Coral", not "#e76f51".
@@ -502,8 +503,8 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   ['island', 'reason', 'note', 'when', 'actions'])
     : `<p class="muted">${T('admin.noReports')}</p>`;
   const isl = table(islands.map((i) => {
-    // A ban hides the island with the stored reason 'banned' (members.js ban): said in words (QA N-06).
-    const state = i.hidden ? (i.hiddenReason === 'banned' ? T('admin.hiddenBanned')
+    // A ban hides the island with members.BAN_HIDE_REASON, which no admin can type: said in words (QA N-06).
+    const state = i.hidden ? (i.hiddenReason === BAN_HIDE_REASON ? T('admin.hiddenBanned')
       : T('admin.hiddenFor', { reason: i.hiddenReason || '-' }))
       : T(i.private ? 'admin.private' : 'admin.visible');
     const devices = i.devices === 1 ? T('admin.devicesOne') : T('admin.devices', { n: i.devices });

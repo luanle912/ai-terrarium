@@ -400,3 +400,36 @@ test('N-02: waiting approvals count against the machine limit; the approval name
     assert.deepEqual(names, ['Linux 5', 'Mac 1', 'Mac 2', 'Mac 3', 'Mac 4']);
   } finally { await h.close(); }
 });
+
+// Review M-2: "banned" is the hide reason a ban stores and that lifting the ban looks for; an admin cannot type it.
+test('N-06: an admin cannot hide an island with the reserved reason "banned"; a ban still hides and unban shows', async () => {
+  const { flashOf } = await import('./hub-helpers.mjs');
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    for (const reason of ['banned', ' Banned ', 'BANNED']) {
+      const r = await form(h, boss, '/admin/act', { do: 'hide', id: an.islandId, reason });
+      assert.equal(r.status, 302);
+      assert.deepEqual(flashOf(r), { k: 'error', code: 'reserved_reason' }, reason);
+      assert.equal(h.hub.db.getIsland(an.islandId).hidden_at, null, reason);
+      if (reason === 'banned') {
+        const body = await (await page(h, '/admin', [boss.cookie, ...cookiesOf(r)], { 'accept-language': 'vi' })).text();
+        assert.ok(has(body, 'vi', 'admin.error.reserved_reason'));
+      }
+    }
+    const api = await json(h, boss, `/api/v1/admin/islands/${an.islandId}/hide`, { reason: 'banned' });
+    assert.equal(api.status, 422);
+    assert.equal((await api.json()).error.code, 'reserved_reason');
+    assert.equal((await form(h, boss, '/admin/act', { do: 'hide', id: an.islandId, reason: 'banned words' })).status, 302);
+    assert.equal(h.hub.db.getIsland(an.islandId).hidden_reason, 'banned words', 'a longer reason is fine');
+    // the ban's own hide, and unban showing it again, still work
+    const boId = String(userIdOf(h, bo.islandId));
+    await form(h, boss, '/admin/act', { do: 'ban', id: boId, reason: 'spam' });
+    assert.equal(h.hub.db.getIsland(bo.islandId).hidden_reason, 'banned');
+    await form(h, boss, '/admin/act', { do: 'unban', id: boId });
+    assert.equal(h.hub.db.getIsland(bo.islandId).hidden_at, null);
+    for (const lang of LANGS) assert.ok(t(lang, 'admin.error.reserved_reason').includes('banned'), lang);
+  } finally { await h.close(); }
+});

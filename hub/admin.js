@@ -29,6 +29,7 @@
 //        the refusal, shown once by the GET (post-redirect-get).
 // Lists: newest first, `before` (alias `cursor`) = the last id of the previous page, `limit` 1..MAX_LIMIT (default
 // DEFAULT_LIMIT); `next` is the id to pass as `before`, null on the last page.
+// A hide reason equal to members.BAN_HIDE_REASON ('banned', any case) -> 422 reserved_reason: it is the ban's own.
 // Every route is a browser route (`Authorization` -> 401). Signed out -> 401, not an admin -> 403; writes also need
 // Origin + CSRF (403), checked before the body is read. An admin never bans, hides or deletes an admin's account or
 // island (403 admin_target), their own included. reason: 1..REASON_MAX characters (422 invalid).
@@ -42,7 +43,7 @@
 const { HttpError, send, sendJson } = require('./http.js');
 const { adminPage, confirmPage, noticePage, PAGE_CSP } = require('./pages.js');
 const { langOf, t } = require('./strings.js');
-const { NAME_HOLD_MS } = require('./members.js');
+const { NAME_HOLD_MS, BAN_HIDE_REASON } = require('./members.js');
 
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 50;
@@ -115,6 +116,11 @@ function routes(ctx) {
 
   function hide(a, id, reason) {
     const why = cleanReason(reason);
+    // The ban's own hide reason is reserved (review M-2): typed, it would read as a ban and a lifted ban would show
+    // the island an admin meant to keep hidden.
+    if (why.toLowerCase() === BAN_HIDE_REASON) {
+      throw new AdminError(422, 'reserved_reason', `"${BAN_HIDE_REASON}" is reserved for bans`);
+    }
     const island = islandOr404(id);
     notAdmin(db.getUserById(island.user_id));
     db.tx(() => {
