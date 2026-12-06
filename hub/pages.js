@@ -525,6 +525,9 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   const detailText = (d, action) => {
     if (typeof d !== 'string' || !d) return '';
     if (action === 'report_resolved' && has(`admin.detail.${d}`)) return t(lang, `admin.detail.${d}`);
+    // Codes in words (QA Q-06): private on / off, the system of a machine approved or denied.
+    if (action === 'island_private' && (d === 'on' || d === 'off')) return t(lang, `admin.detail.private_${d}`);
+    if ((action === 'device_approved' || action === 'device_denied') && has(`device.os.${d}`)) return t(lang, `device.os.${d}`);
     try {
       const o = JSON.parse(d);
       if (o && typeof o.from === 'string' && typeof o.to === 'string') return `${o.from} → ${o.to}`;

@@ -260,3 +260,21 @@ test('Q-01: Thai pages load a Thai face and drop the label letter-spacing; other
     }
   } finally { await h.close(); }
 });
+
+test('Q-06: Recent actions says private on / off and the machine\'s system in words, not "on" / "macos"', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const start = await startCode(h);
+    await form(h, an, '/device/approve', { user_code: start.user_code });
+    await form(h, an, '/me/private', { on: '1' });
+    await form(h, an, '/me/private', { on: '0' });
+    const body = await (await page(h, '/admin', [boss.cookie], { 'accept-language': 'vi' })).text();
+    const log = body.slice(body.indexOf(escapeHtml(t('vi', 'admin.audit'))));
+    const cell = (text) => new RegExp(`<td data-label="[^"]*">${text}</td>`).test(log);
+    assert.ok(cell(escapeHtml(t('vi', 'admin.detail.private_on'))) && cell(escapeHtml(t('vi', 'admin.detail.private_off'))));
+    assert.ok(cell(escapeHtml(t('vi', 'device.os.macos'))));
+    assert.ok(!cell('on') && !cell('off') && !cell('macos'));
+  } finally { await h.close(); }
+});
