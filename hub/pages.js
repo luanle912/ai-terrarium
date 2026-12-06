@@ -469,7 +469,9 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     `<td>${act('resolve', r.id, T('admin.resolve'))}</td></tr>`), ['island', 'reason', 'note', 'when', 'actions'])
     : `<p class="muted">${T('admin.noReports')}</p>`;
   const isl = table(islands.map((i) => {
-    const state = i.hidden ? T('admin.hiddenFor', { reason: i.hiddenReason || '-' })
+    // A ban hides the island with the stored reason 'banned' (members.js ban): said in words (QA N-06).
+    const state = i.hidden ? (i.hiddenReason === 'banned' ? T('admin.hiddenBanned')
+      : T('admin.hiddenFor', { reason: i.hiddenReason || '-' }))
       : T(i.private ? 'admin.private' : 'admin.visible');
     const devices = i.devices === 1 ? T('admin.devicesOne') : T('admin.devices', { n: i.devices });
     return `<tr><td><strong>${e(i.name)}</strong><br><span class="muted small">${e(i.id)}</span></td>` +

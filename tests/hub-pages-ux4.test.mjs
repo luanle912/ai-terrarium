@@ -20,6 +20,12 @@ const cookiesOf = (r) => r.headers.getSetCookie().map((c) => c.split(';')[0]);
 const page = (h, p, cookies = [], headers = {}) =>
   fetch(h.url + p, { redirect: 'manual', headers: { cookie: cookies.filter(Boolean).join('; '), ...headers } });
 const has = (body, lang, key, params) => body.includes(escapeHtml(t(lang, key, params)));
+const json = (h, login, p, body) => fetch(h.url + p, {
+  method: 'POST', headers: { 'content-type': 'application/json', cookie: login.cookie, 'x-csrf-token': login.csrf, origin: h.url },
+  body: JSON.stringify(body),
+});
+const reportIsland = (h, login, islandId, reason = 'name') => json(h, login, `/api/v1/islands/${islandId}/report`, { reason });
+const userIdOf = (h, islandId) => h.hub.db.getIsland(islandId).user_id;
 const startCode = async (h, os = 'macos') =>
   (await postJson(h.url, '/api/v1/device/start', { os, connector: '2.6.0' })).json();
 
@@ -84,5 +90,31 @@ test('N-02: right after Approve, /me lists the machine as waiting to connect, no
     assert.ok(has(await (await page(h, '/me', [an.cookie])).text(), 'en', 'me.state.connecting'));
     h.clock.advance(11 * 60_000);
     assert.ok(!has(await (await page(h, '/me', [an.cookie])).text(), 'en', 'me.state.connecting'));
+  } finally { await h.close(); }
+});
+
+test('N-06: /admin shows report reasons and a ban\'s hide in words, in every language', async () => {
+  for (const lang of LANGS) {
+    for (const r of ['name', 'sign', 'abuse', 'other']) {
+      const text = t(lang, `admin.reason.${r}`);
+      assert.ok([...text].length >= 4 && text !== r, `${lang} ${r}: "${text}" is a phrase, not a code`);
+    }
+    if (lang !== 'en') assert.doesNotMatch(t(lang, 'admin.hiddenBanned'), /banned/i, `${lang}: translated`);
+  }
+  assert.equal(t('en', 'admin.reason.name'), 'Inappropriate island name');
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    assert.equal((await reportIsland(h, bo, an.islandId, 'name')).status, 204);
+    const ban = await form(h, boss, '/admin/act', { do: 'ban', id: String(userIdOf(h, bo.islandId)), reason: 'spam' });
+    assert.equal(ban.status, 302);
+    for (const lang of ['en', 'th', 'vi']) {
+      const body = await (await page(h, '/admin', [boss.cookie], { 'accept-language': lang })).text();
+      assert.ok(has(body, lang, 'admin.reason.name'), `${lang}: the report reason in words`);
+      assert.ok(has(body, lang, 'admin.hiddenBanned'), `${lang}: the ban's hide in words`);
+      assert.ok(!body.includes(escapeHtml(t(lang, 'admin.hiddenFor', { reason: 'banned' }))), `${lang}: not the stored code`);
+    }
   } finally { await h.close(); }
 });
