@@ -7,7 +7,9 @@
 //   checkName(s, {banned}) -> {ok: true, name, key} | {ok: false, reason}
 //                               reason: 'too_short' | 'too_long' | 'bad_chars' | 'banned_word'.
 //                               name = s in NFC, whitespace runs collapsed to one space, trimmed; 3..24 code points;
-//                               letters, digits, single spaces, '-', '.', '_', at least one letter or digit.
+//                               letters, digits, single spaces, '-', '.', '_', at least one letter or digit; never
+//                               an invisible letter (the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) nor U+2800,
+//                               U+180E (review N6).
 //                               A combining mark is allowed only right after a letter, at most 2 in a row (Thai vowel
 //                               and tone signs, decomposed Vietnamese that NFC cannot compose); this keeps names in
 //                               all 7 hub languages and still refuses "zalgo" stacks.
@@ -54,8 +56,12 @@ function nameKey(s) {
 // The banned-word comparison form: the key without spaces and the allowed punctuation.
 const squash = (key) => key.replace(/[ ._-]/g, '');
 
+// Review N6: characters that draw nothing, refused anywhere in a name: the Hangul fillers (letters of the Hangul
+// script, \p{L}, so the checks below would let them through), the braille blank and the Mongolian vowel separator.
+const INVISIBLE = /[\u115F\u1160\u3164\uFFA0\u2800\u180E]/u;
+
 function goodChars(name) {
-  if (!/[\p{L}\p{N}]/u.test(name)) return false;
+  if (!/[\p{L}\p{N}]/u.test(name) || INVISIBLE.test(name)) return false;
   let marks = 0;
   let prevLetter = false;
   for (const ch of name) {

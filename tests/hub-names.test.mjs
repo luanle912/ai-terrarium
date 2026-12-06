@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { nameKey, checkName, loadPool } = require('../hub/names.js');
+const { nameKey, checkName, checkDeviceName, loadPool } = require('../hub/names.js');
 const { openData } = require('../hub/data.js');
 
 const HUB_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'hub');
@@ -184,4 +184,19 @@ test('L5: checkName refuses a name whose letters mix scripts (Cyrillic А + Lati
     'Seoul 서울']) {
     assert.equal(checkName(good).ok, true, good);
   }
+});
+
+// Review N6: the Hangul fillers are letters (\p{L}, script Hangul) that draw nothing; with the braille blank and the
+// Mongolian vowel separator they made invisible names, a twin of another island's name, and banned-word bypasses.
+test('N6: island and device names refuse the invisible fillers (bad_chars)', () => {
+  const banned = ['admin'];
+  for (const f of ['\u3164', '\u115F', '\u1160', '\uFFA0', '\u2800', '\u180E']) {
+    for (const bad of [`Kiet Isle${f}`, `Ad${f}min`, `${f}Isle`, `초록${f}섬`, f.repeat(3)]) {
+      assert.deepEqual(checkName(bad, { banned }), { ok: false, reason: 'bad_chars' }, JSON.stringify(bad));
+      assert.deepEqual(checkDeviceName(bad), { ok: false, reason: 'bad_chars' }, 'device ' + JSON.stringify(bad));
+    }
+    assert.deepEqual(checkDeviceName(f), { ok: false, reason: 'bad_chars' }, 'device of one filler');
+  }
+  assert.equal(checkDeviceName('초록 Mac').ok, true);
+  assert.equal(checkName('초록 섬').ok, true);
 });
