@@ -104,6 +104,10 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:700 24px 'Pixelify Sans',monospace;color:#fff;flex:none;box-shadow:inset 0 -5px 0 #00000055}
 .foot{font-size:12px;color:var(--muted);text-align:center}
 .ask{font-size:13px;overflow-wrap:anywhere}
+.email{overflow-wrap:anywhere}
+.item details summary{cursor:pointer;color:var(--accent);width:max-content}
+.item details[open] summary{margin-bottom:6px}
+.item details .row input{flex:1 1 10rem;min-width:0;width:auto}
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .langs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
 .langs strong{color:var(--fg)}
@@ -111,7 +115,7 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .prose{display:flex;flex-direction:column;gap:10px}
 .prose ul{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
 .cmd{margin:0;padding:10px 12px;background:var(--well);border:2px solid var(--border);overflow-x:auto;font-size:13px}
-@media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}}
+@media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}.swatches{gap:6px}}
 `;
 
 // The language switch (QA H-09, P-07): links to `path?lang=xx`, which server.js answers with the tr_lang cookie and a
@@ -331,18 +335,22 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], pending = [
     const state = d.send === 'offline' && d.lastUsedAt == null ? 'waiting'
       : ['sending', 'private', 'offline'].includes(d.send) ? d.send : 'offline';
     const os = has(`device.os.${d.os}`) ? T(`device.os.${d.os}`) : T('device.os.other');
+    // "never sent" only when the pill does not already say so (QA Q-08).
     const meta = `${os}${d.connectorVer ? ` · ${T('device.connectorLabel')} ${e(d.connectorVer)}` : ''} · ` +
-      `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)} · ` +
-      (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
+      `${T('me.pairedAt')} ${ago(lang, d.createdAt, now)}` +
+      (d.lastUsedAt == null ? (state === 'waiting' ? '' : ` · ${T('me.neverSent')}`)
+        : ` · ${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
     return `<div class="item${state === 'offline' ? ' off' : ''}"><span class="name" id="${nameId}">${e(d.name)}</span>` +
       `<span class="pill ${state}">${T(`me.state.${state}`)}</span>` +
       `<a class="btn danger sm" href="/me/devices/revoke?device_id=${encodeURIComponent(d.id)}" ` +
       `aria-describedby="${nameId}">${T('me.revoke')}</a>` +
       `<span class="meta">${meta}</span>` +
+      // The rename field folds away (QA Q-08: five open fields took a screen), open when its name was refused.
+      `<details class="meta"${bad ? ' open' : ''}><summary aria-describedby="${nameId}">${T('me.renameOpen')}</summary>` +
       post('/me/devices/rename', `${hid}<span class="row"><input class="plain" type="text" name="name" ` +
         `aria-label="${T('me.machineName')}" value="${e(d.name)}" maxlength="32" required${bad ? invalid('dev-err') : ''}>` +
-        `<button class="btn ghost sm" type="submit" aria-describedby="${nameId}">${T('me.rename')}</button></span>`, 'meta') +
-      `${bad ? fieldErr('dev-err') : ''}</div>`;
+        `<button class="btn ghost sm" type="submit" aria-describedby="${nameId}">${T('me.rename')}</button></span>`) +
+      `</details>${bad ? fieldErr('dev-err') : ''}</div>`;
   }).join('');
   // An approved machine that has not connected yet: its name and when the approval lapses; rename and revoke come
   // with the real row, a moment later.

@@ -223,3 +223,25 @@ test('N-05: /admin tables stack into labelled rows on a phone and never break wo
     }
   } finally { await h.close(); }
 });
+
+test('Q-08 / Q-03: a machine row folds its rename field, says "waiting" once, and a long email wraps on /me', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an.very.long.name.for.testing@example.com', 'An');
+    await (async () => {
+      const start = await startCode(h);
+      await form(h, an, '/device/approve', { user_code: start.user_code });
+      assert.equal((await postJson(h.url, '/api/v1/device/token', { device_code: start.device_code })).status, 200);
+    })();
+    const me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(me.includes(`<span class="pill waiting">${escapeHtml(t('en', 'me.state.waiting'))}</span>`));
+    assert.ok(!has(me, 'en', 'me.neverSent'), 'the pill already says it has sent nothing');
+    assert.match(me, /<details class="meta"><summary[^>]*>[^<]*<\/summary><form method="post" action="\/me\/devices\/rename"/,
+      'the rename field is behind a summary, closed');
+    assert.match(me, /\.email\{[^}]*overflow-wrap:anywhere/);
+    const id = h.hub.db.listDevices(an.islandId)[0].id;
+    const bad = await form(h, an, '/me/devices/rename', { device_id: id, name: '' });
+    const me2 = await (await page(h, '/me', [an.cookie, ...cookiesOf(bad)])).text();
+    assert.match(me2, /<details class="meta" open>/, 'open when its name was refused');
+  } finally { await h.close(); }
+});

@@ -275,7 +275,7 @@ test('H-06/P-02: /me shows each machine\'s OS, a live state and when it last sen
     assert.ok(pill(me, 'waiting'), 'paired, nothing sent yet');
     assert.ok(me.includes(escapeHtml(t('en', 'device.os.macos'))), 'the OS');
     assert.ok(me.includes('1.0.0'), 'the connector version');
-    assert.ok(has(me, 'en', 'me.neverSent'));
+    assert.ok(!has(me, 'en', 'me.neverSent'), 'the waiting pill says it already (QA Q-08)');
     h.clock.advance(20_000);
     assert.equal((await sendAgents(h.url, d.token, { v: 1, seq: 1, agents: [] })).status, 200);
     h.clock.advance(30_000);
