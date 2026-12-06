@@ -333,7 +333,9 @@ mixin(
               h(
                 'div',
                 { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 'none' } },
-                srcPill(srcLabel),
+                // (signed out on the hub's /build: the row under the header says so; the pill would push the
+                // counts out of their labels at 1440 px, QA H-24)
+                !(this.ownMode && this.own && this.own.signedOut) && srcPill(srcLabel),
                 pauseBtn(paused ? '▶ ' + tr('header.resume') : '❚❚ ' + tr('header.pause')),
                 addBtn(tr('header.addSessionBtn')),
               ),

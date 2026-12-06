@@ -363,6 +363,13 @@ test('the stream lost while signed out: asked again, then a sign-in line, no end
   assert.ok(!texts(chip).includes(tr('world.own.signedOut')), 'the chips row keeps only the way back')
   assert.equal(nodes(chip, p => p.role === 'alert').length, 0)
   assert.equal(EditUi.button(o).props.disabled, true, 'Build waits while signed out')
+  // (QA H-24 again: a disabled Build looks disabled, and the header's counts keep their labels at 1440 px: the
+  // source pill, "LIVE · disconnected", gives way to the signed-out row, which says why)
+  assert.equal(EditUi.button(o).props.style.opacity, 0.5)
+  assert.equal(EditUi.button(o).props.style.cursor, 'default')
+  const hdr = signedIn => o.renderHeader({ deptList: [], hdrCtl: {}, isLive: true, isSim: false, ls: signedIn ? 'ok' : 'error',
+    narrow: false, paused: false, seasonInfo: null, srcColor: '#e5484d', srcLabel: 'SRC-LABEL', summary: [] })
+  assert.ok(!texts(hdr(false)).includes('SRC-LABEL'), 'no source pill while signed out')
   // signed in again (another tab): the page's next look takes the new token and opens the stream again
   srv.config = null
   srv.cfg = { ...srv.cfg, csrf: 'tok2' }
@@ -373,6 +380,9 @@ test('the stream lost while signed out: asked again, then a sign-in line, no end
   assert.equal(nodes(o.worldChip(), p => p.href === '/build').length, 0)
   assert.equal(o.ownSignedOutRow(), null)
   assert.equal(EditUi.button(o).props.disabled, false)
+  assert.equal(EditUi.button(o).props.style.opacity, undefined, 'the enabled look, as before')
+  assert.equal(EditUi.button(o).props.style.cursor, undefined)
+  assert.ok(texts(hdr(true)).includes('SRC-LABEL'), 'the source pill is back')
 })
 
 // QA H-23 (US-08 AC5): the tab that lost the builder to another one says so until the note is closed, on the hub

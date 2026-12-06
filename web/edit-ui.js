@@ -76,10 +76,14 @@ const btn = (label, onClick, { accent = false, off = false, title, active = fals
 
 // (a gold dot while an event brings new pieces: the Event tab's, EditInventory.eventNew; US-43)
 const BADGE = { color: '#ffd166', marginLeft: 4 };
+const BTN_STYLE = { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
+  OUT_STYLE = { ...BTN_STYLE, opacity: 0.5, cursor: 'default' };
 const shown = host => !host.building && !!host.canBuild && host.canBuild() && !(host.narrowMq && host.narrowMq.matches);
 function button(host) {
   if (!shown(host)) return null;
-  const badge = EditInventory.eventNew();
+  const badge = EditInventory.eventNew(),
+    // (signed out on the hub's /build: nothing could be saved, QA H-24; and it looks it)
+    out = !!(host.ownMode && host.own && host.own.signedOut);
   return h(
     'button',
     {
@@ -87,10 +91,9 @@ function button(host) {
       'data-action': 'build',
       'data-badge': badge ? 'event' : undefined,
       title: badge ? tr('build.title') + ' · ' + tr('build.event.badge') : tr('build.title'),
-      // (signed out on the hub's /build: nothing could be saved, QA H-24)
-      disabled: !!host.buildOpening || !!(host.ownMode && host.own && host.own.signedOut),
+      disabled: !!host.buildOpening || out,
       'aria-describedby': hintShown(host) ? HINT_ID : undefined,
-      style: { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
+      style: out ? OUT_STYLE : BTN_STYLE,
       onClick: () => host.enterBuild(),
     },
     '⚒ ' + tr('build.button'),
