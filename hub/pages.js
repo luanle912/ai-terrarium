@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { t, has, formatDate, relTime } = require('./strings.js');
+const { t, has, formatDate, relTime, LANGS, LANG_NAMES } = require('./strings.js');
 
 const ISLAND_COLORS = ['#e76f51', '#f4a261', '#e9c46a', '#8ab17d', '#2a9d8f', '#4a90d9', '#7b6cd9', '#d96ca8'];
 
@@ -93,18 +93,30 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .who .email{color:var(--muted);overflow-wrap:anywhere}
 .avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font:700 24px 'Pixelify Sans',monospace;color:#fff;flex:none;box-shadow:inset 0 -5px 0 #00000055}
 .foot{font-size:12px;color:var(--muted);text-align:center}
+.langs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
+.langs strong{color:var(--fg)}
 .cmd{margin:0;padding:10px 12px;background:var(--well);border:2px solid var(--border);overflow-x:auto;font-size:13px}
 @media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}}
 `;
 
-function layout(lang, title, body, { wide = false, head = '' } = {}) {
+// The language switch (QA H-09, P-07): links to `path?lang=xx`, which server.js answers with the tr_lang cookie and a
+// redirect back to path. No script. Only pages that are a plain GET of their path pass one.
+function langSwitch(lang, path) {
+  if (!path) return '';
+  const items = LANGS.map((l) => (l === lang ? `<strong aria-current="true" lang="${l}">${escapeHtml(LANG_NAMES[l])}</strong>`
+    : `<a href="${escapeHtml(path)}?lang=${l}" hreflang="${l}" lang="${l}">${escapeHtml(LANG_NAMES[l])}</a>`));
+  return `<nav class="foot langs" aria-label="${escapeHtml(t(lang, 'page.language'))}">${items.join('')}</nav>`;
+}
+
+// path: the page's own path, for the language switch (none: no switch).
+function layout(lang, title, body, { wide = false, head = '', path = null } = {}) {
   const brand = `<a class="brand" href="/">${LOGO ? `<img src="${LOGO}" alt="">` : ''}AI Terrarium</a>`;
   return `<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     `<title>${escapeHtml(title)} · AI Terrarium</title><link rel="icon" type="image/png" href="/favicon.ico">${head}` +
     `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
     `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}` +
-    `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p></main></body></html>`;
+    `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>${langSwitch(lang, path)}</main></body></html>`;
 }
 
 // Small pixel icons drawn on a 16x16 grid.
@@ -152,7 +164,7 @@ function welcomePage(lang, { flash = null } = {}) {
   return layout(lang, t(lang, 'welcome.title'), flashNotice(lang, flash, WELCOME_FLASH) +
     `<section class="card hero">${LOGO ? `<img src="${LOGO}" alt="">` : ''}<h1>${T('welcome.heading')}</h1>` +
     `<p class="muted">${T('welcome.text')}</p>` +
-    `<a class="btn ok wide" href="/auth/login">${T('welcome.signIn')}</a></section>`);
+    `<a class="btn ok wide" href="/auth/login">${T('welcome.signIn')}</a></section>`, { path: '/' });
 }
 
 // devicePage(lang, {csrf, error, device, limit})
@@ -194,7 +206,7 @@ function devicePage(lang, { csrf, error, device, limit } = {}) {
     `<form method="post" action="/device/lookup" class="field">${csrfField(csrf)}` +
     `<input type="text" name="user_code" aria-label="${T('device.codeLabel')}" placeholder="XXXX-XXXX" autocomplete="off" ` +
     'autocapitalize="characters" maxlength="12" required>' +
-    `<button class="btn ok wide" type="submit">${T('device.next')}</button></form></section>`);
+    `<button class="btn ok wide" type="submit">${T('device.next')}</button></form></section>`, { path: '/device' });
 }
 
 // The key of an error {code, reason, device, noIsland} from me.js.
@@ -304,7 +316,7 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
   const nav = `<div class="row spread"><span class="row"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +
     `${role === 'owner' ? `<a class="btn ghost" href="/admin">${T('me.adminLink')}</a>` : ''}</span>` +
     `<a class="link-danger small" href="/me/delete">${T('me.deleteLink')}</a></div>`;
-  return layout(lang, t(lang, 'me.title'), `${who}${err}${noticeBox}${isl}${machines}${nav}`, { wide: true });
+  return layout(lang, t(lang, 'me.title'), `${who}${err}${noticeBox}${isl}${machines}${nav}`, { wide: true, path: '/me' });
 }
 
 // The delete step: type the island name (or "delete" without an island), then the button. mismatch: the name typed
@@ -319,7 +331,7 @@ function deletePage(lang, { csrf, islandName, mismatch = false } = {}) {
     `<label class="field"><span class="label">${ask}</span>` +
     `<input class="plain" type="text" name="confirm" aria-label="${T('me.confirmLabel')}" autocomplete="off" required>` +
     `</label><div class="row"><button class="btn danger" type="submit">${T('me.deleteButton')}</button>` +
-    `<a class="btn ghost" href="/me">${T('me.back')}</a></div></form></section>`);
+    `<a class="btn ghost" href="/me">${T('me.back')}</a></div></form></section>`, { path: '/me/delete' });
 }
 
 // After an account deletion: when this Google account may sign up again (until, ms), and the way back to the start.
@@ -445,7 +457,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +
     card('admin.islands', isl + more('islands')) + card('admin.users', usr + more('users')) + card('admin.audit', log),
-  { wide: true, head: ADMIN_CSS })
+  { wide: true, head: ADMIN_CSS, path: '/admin' })
     .replace('<main class="wrap wide">', '<main class="wrap wide admin">');
 }
 

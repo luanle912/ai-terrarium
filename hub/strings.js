@@ -7,7 +7,11 @@
 //                                  (region ignored: zh-TW -> zh), else 'en'
 //   t(lang, key, params?)          -> text with {param} filled in (values as given: the caller escapes). An unknown
 //                                  language reads English; an unknown key returns the key itself.
-//   langOf(req)                    -> pickLang of the request's Accept-Language header
+//   langOf(req)                    -> the language cookie (LANG_COOKIE, exactly one of LANGS) when the request has one,
+//                                  else pickLang of its Accept-Language header (QA H-09)
+//   LANG_COOKIE                    'tr_lang': set by a server page's language link (?lang=xx, server.js); not HttpOnly,
+//                                  so the world page can set the same choice
+//   LANG_NAMES                     {lang: the language's own name} for the language switch
 //   has(key)                       -> whether the key exists
 //   formatDate(lang, ms, {time}?)  -> the date (and with time: true, the time and " UTC") in the language's style
 //   relTime(lang, ms, now)         -> "just now", "3 minutes ago", "in 5 hours", "yesterday"… then the date
@@ -20,6 +24,7 @@ const en = {
   'page.foot': 'Each AI coding agent at work is a character on your island',
   'page.justNow': 'just now',
   'page.cancel': 'Cancel',
+  'page.language': 'Language',
   'welcome.title': 'Welcome',
   'welcome.heading': 'One sky, many islands',
   'welcome.text': 'Every machine running AI coding agents is a small island with a pixel office. Sign in to watch ' +
@@ -254,6 +259,7 @@ const vi = {
   'page.foot': 'Mỗi agent AI lập trình đang làm việc là một nhân vật trên đảo của bạn',
   'page.justNow': 'vừa xong',
   'page.cancel': 'Huỷ',
+  'page.language': 'Ngôn ngữ',
   'welcome.title': 'Chào mừng',
   'welcome.heading': 'Một bầu trời, nhiều hòn đảo',
   'welcome.text': 'Mỗi máy chạy agent AI lập trình là một hòn đảo nhỏ có văn phòng pixel. Đăng nhập để thấy đảo của mọi ' +
@@ -487,6 +493,7 @@ const ja = {
   'page.foot': '働いている AI コーディングエージェントひとつひとつが、あなたの島のキャラクターになります',
   'page.justNow': 'たった今',
   'page.cancel': 'キャンセル',
+  'page.language': '言語',
   'welcome.title': 'ようこそ',
   'welcome.heading': 'ひとつの空に、たくさんの島',
   'welcome.text': 'AI コーディングエージェントを動かすマシンはそれぞれ、ピクセルのオフィスがある小さな島です。サインインすると、' +
@@ -721,6 +728,7 @@ const ko = {
   'page.foot': '일하는 AI 코딩 에이전트 하나하나가 내 섬의 캐릭터가 됩니다',
   'page.justNow': '방금 전',
   'page.cancel': '취소',
+  'page.language': '언어',
   'welcome.title': '환영합니다',
   'welcome.heading': '하나의 하늘, 여러 개의 섬',
   'welcome.text': 'AI 코딩 에이전트를 실행하는 컴퓨터마다 픽셀 사무실이 있는 작은 섬이 됩니다. 로그인하면 모두의 섬이 ' +
@@ -954,6 +962,7 @@ const zh = {
   'page.foot': '每个正在工作的 AI 编程智能体都是你岛上的一个角色',
   'page.justNow': '刚刚',
   'page.cancel': '取消',
+  'page.language': '语言',
   'welcome.title': '欢迎',
   'welcome.heading': '同一片天空，许多座岛屿',
   'welcome.text': '每台运行 AI 编程智能体的电脑都是一座有像素办公室的小岛。登录后可以看到大家的岛屿正在工作。' +
@@ -1187,6 +1196,7 @@ const es = {
   'page.foot': 'Cada agente de programación con IA en marcha es un personaje en tu isla',
   'page.justNow': 'hace un momento',
   'page.cancel': 'Cancelar',
+  'page.language': 'Idioma',
   'welcome.title': 'Bienvenida',
   'welcome.heading': 'Un cielo, muchas islas',
   'welcome.text': 'Cada equipo que ejecuta agentes de programación con IA es una pequeña isla con una oficina de píxeles. Inicia sesión ' +
@@ -1422,6 +1432,7 @@ const th = {
   'page.foot': 'เอเจนต์ AI เขียนโค้ดแต่ละตัวที่กำลังทำงานคือตัวละครหนึ่งตัวบนเกาะของคุณ',
   'page.justNow': 'เมื่อสักครู่',
   'page.cancel': 'ยกเลิก',
+  'page.language': 'ภาษา',
   'welcome.title': 'ยินดีต้อนรับ',
   'welcome.heading': 'ท้องฟ้าเดียว หลายเกาะ',
   'welcome.text': 'ทุกเครื่องที่รันเอเจนต์ AI เขียนโค้ดคือเกาะเล็ก ๆ ที่มีออฟฟิศพิกเซล ลงชื่อเข้าใช้เพื่อดูเกาะของทุกคน' +
@@ -1664,7 +1675,18 @@ function pickLang(acceptLanguage) {
   return hit ? hit.lang : 'en';
 }
 
-const langOf = (req) => pickLang(req && req.headers ? req.headers['accept-language'] : '');
+const LANG_COOKIE = 'tr_lang';
+const LANG_NAMES = { vi: 'Tiếng Việt', en: 'English', ja: '日本語', ko: '한국어', zh: '简体中文', es: 'Español', th: 'ไทย' };
+// The cookie's value only when it is exactly one of LANGS (the first tr_lang in the header).
+function cookieLang(header) {
+  const m = /(?:^|;)\s*tr_lang=([^;]*)/.exec(String(header || '').slice(0, 8192));
+  const v = m ? m[1].trim() : '';
+  return LANGS.includes(v) ? v : null;
+}
+const langOf = (req) => {
+  const h = req && req.headers ? req.headers : {};
+  return cookieLang(h.cookie) || pickLang(h['accept-language']);
+};
 
 const has = (key) => Object.prototype.hasOwnProperty.call(en, key);
 
@@ -1725,4 +1747,4 @@ function relTime(lang, ms, now) {
   return formatDate(lang, ms);
 }
 
-module.exports = { LANGS, TABLES, pickLang, langOf, t, has, formatDate, relTime };
+module.exports = { LANGS, LANG_COOKIE, LANG_NAMES, TABLES, pickLang, langOf, t, has, formatDate, relTime };

@@ -82,3 +82,78 @@ test('H-14 (server pages): one brand, "AI Terrarium", and vendor-neutral copy in
     }
   } finally { await h.close(); }
 });
+
+// QA H-09 / P-07: the server pages read a language cookie first (tr_lang, one of the 7 codes), then Accept-Language.
+// The pages' language links (`?lang=xx`) set it through a redirect; anything else in ?lang is ignored, never shown.
+test('H-09: a tr_lang cookie wins over Accept-Language; a bad value is ignored', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const me = (cookie, al = 'en') => page(h, '/me', [an.cookie, cookie], { 'accept-language': al }).then((r) => r.text());
+    assert.ok((await me('tr_lang=vi')).includes('<html lang="vi">'));
+    assert.ok((await me('tr_lang=th', 'ja')).includes('<html lang="th">'));
+    for (const bad of ['tr_lang=xx', 'tr_lang=VI', 'tr_lang=vi-VN', 'tr_lang=%3Cb%3E', 'tr_lang=']) {
+      assert.ok((await me(bad, 'ko')).includes('<html lang="ko">'), bad);
+    }
+    const home = await page(h, '/', ['tr_lang=es'], { 'accept-language': 'vi' });
+    assert.ok((await home.text()).includes('<html lang="es">'));
+    const nf = await page(h, '/nope', ['tr_lang=zh'], { accept: 'text/html' });
+    assert.ok((await nf.text()).includes(escapeHtml(t('zh', 'error.title.notFound'))));
+  } finally { await h.close(); }
+});
+
+test('H-09: ?lang=xx on a server page sets the cookie and redirects to the bare path; a bad one is ignored', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    for (const [p, login] of [['/', null], ['/me', an], ['/me/delete', an], ['/device', an], ['/admin', boss]]) {
+      const r = await page(h, `${p}?lang=ja`, login ? [login.cookie] : []);
+      assert.equal(r.status, 302, p);
+      assert.equal(r.headers.get('location'), p, `${p}: back to the page, no query`);
+      const c = r.headers.getSetCookie().find((x) => x.startsWith('tr_lang='));
+      assert.ok(c, p);
+      assert.match(c, /^tr_lang=ja; Path=\/; Max-Age=\d+; SameSite=Lax$/, 'readable by the world page, http: no Secure');
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+    }
+    // the admin search is not carried into the redirect (no user text from the URL goes back out)
+    const adm = await page(h, '/admin?q=%3Cscript%3E&lang=vi', [boss.cookie]);
+    assert.equal(adm.headers.get('location'), '/admin');
+    for (const bad of ['xx', 'EN', '<script>', 'vi;Path=/x', '']) {
+      const r = await page(h, `/me?lang=${encodeURIComponent(bad)}`, [an.cookie]);
+      assert.equal(r.status, 200, bad);
+      assert.ok(!r.headers.getSetCookie().some((x) => x.startsWith('tr_lang=')), bad);
+      const body = await r.text();
+      assert.ok(!body.includes('<script'), bad);
+    }
+  } finally { await h.close(); }
+});
+
+test('H-09: signed in, /?lang=xx still opens the world page (it reads ?lang itself) and remembers the choice', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const p of ['/', `/i/${an.islandId}`, '/build']) {
+      const r = await page(h, `${p}?lang=ko`, [an.cookie]);
+      assert.equal(r.status, 200, p);
+      assert.ok(r.headers.getSetCookie().some((x) => x.startsWith('tr_lang=ko;')), p);
+      await r.arrayBuffer();
+    }
+  } finally { await h.close(); }
+});
+
+test('H-09 / P-07: a no-script language switch on the server pages, the current language marked', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (const [p, cookies] of [['/', []], ['/me', [an.cookie]], ['/device', [an.cookie]]]) {
+      const body = await (await page(h, p, [...cookies, 'tr_lang=vi'])).text();
+      assert.ok(body.includes(`aria-label="${escapeHtml(t('vi', 'page.language'))}"`), p);
+      for (const l of LANGS.filter((x) => x !== 'vi')) {
+        assert.ok(body.includes(`href="${p}?lang=${l}" hreflang="${l}" lang="${l}"`), `${p} ${l}`);
+      }
+      assert.ok(body.includes('aria-current="true" lang="vi">Tiếng Việt<'), `${p}: vi is the current one`);
+      assert.ok(!body.includes(`href="${p}?lang=vi"`), `${p}: the current one is not a link`);
+    }
+  } finally { await h.close(); }
+});

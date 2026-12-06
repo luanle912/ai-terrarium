@@ -58,7 +58,7 @@ const { sha256hex } = require('./auth.js');
 const { createOfficePage } = require('./csp.js');
 const { errorPage, welcomePage, PAGE_CSP } = require('./pages.js');
 const { createFlash } = require('./flash.js');
-const { langOf } = require('./strings.js');
+const { langOf, LANGS, LANG_COOKIE } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
 
 const HOUR = 3600 * 1000;
@@ -69,6 +69,10 @@ const TOUCH_GAP_MS = 10 * 60_000;
 const WATCH_BODY = 4096;
 const ISLAND_ID_RE = /^[a-z2-7]{16}$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
+// Server pages with the language switch (pages.js layout's path), and the world page's routes (see withLang).
+const LANG_PAGES = new Set(['/', '/me', '/me/delete', '/device', '/admin', '/privacy', '/terms']);
+const OFFICE_PAGES = new Set(['/', '/build', '/assets']); // and /i/<id>
+const LANG_COOKIE_S = 365 * 86400;
 const ASSET_CACHE = 'private, no-cache'; // /web/* (unversioned URLs): revalidated on every load, never in a shared cache
 const HTML_PAGE = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': PAGE_CSP, ...NO_STORE };
 const SSE_HEADERS = {
@@ -492,7 +496,31 @@ function createHub(config, deps = {}) {
       return r.handler(req, res, rc);
     },
   });
-  const routes = [...ROUTE_MODULES, ...(deps.routeModules || [])].flatMap((m) => m(ctx)).map(limitGeneral);
+  // The language switch (QA H-09, P-07). On a server page, ?lang=<one of LANGS> answers 302 to the page's bare path
+  // (nothing else from the URL goes back out) with the tr_lang cookie, which strings.langOf reads before
+  // Accept-Language. The world page (/ signed in, /i/<id>, /build, /assets) reads ?lang itself: it opens as asked
+  // and the cookie remembers the choice for the server pages. Any other ?lang is ignored.
+  const langCookie = (l) => `${LANG_COOKIE}=${l}; Path=/; Max-Age=${LANG_COOKIE_S}; SameSite=Lax${config.secure ? '; Secure' : ''}`;
+  const withLang = (r) => {
+    if (r.method !== 'GET') return r;
+    const page = typeof r.path === 'string' && LANG_PAGES.has(r.path);
+    const office = typeof r.path === 'string' ? OFFICE_PAGES.has(r.path) : r.path.test('/i/' + 'a'.repeat(16));
+    if (!page && !office) return r;
+    return {
+      ...r,
+      handler(req, res, rc) {
+        const l = rc.query.get('lang');
+        if (l === null || !LANGS.includes(l)) return r.handler(req, res, rc);
+        if (page && !(rc.path === '/' && ctx.helpers.requireSession(req))) {
+          return send(res, 302, '', { Location: rc.path, ...NO_STORE, 'Set-Cookie': langCookie(l) });
+        }
+        res.setHeader('Set-Cookie', langCookie(l));
+        return r.handler(req, res, rc);
+      },
+    };
+  };
+  const routes = [...ROUTE_MODULES, ...(deps.routeModules || [])].flatMap((m) => m(ctx)).map(withLang)
+    .map(limitGeneral);
   // auth.js installs requireSession while the routes are built; memoise it per request so the limiter key and
   // the handler share one lookup.
   const lookup = ctx.helpers.requireSession;
