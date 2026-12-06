@@ -325,3 +325,34 @@ test('/api/config?page=build answers mode own only to a signed-in user with an i
     assert.equal(w.me.islandId, null);
   } finally { await h.close(); }
 });
+
+test('I2: an uncaught exception logs only its name and exits non-zero (the supervisor restarts the hub)', async () => {
+  const { spawn } = await import('node:child_process');
+  const crypto = await import('node:crypto');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-uncaught-'));
+  // a preload that throws outside any request once the hub is up, with data in its message
+  const pre = path.join(dir, 'throw-later.cjs');
+  fs.writeFileSync(pre, "setTimeout(() => { throw new TypeError('secret-data alice@example.com') }, 1500)\n");
+  const env = {
+    PATH: process.env.PATH, HOME: dir, HUB_PUBLIC_URL: 'http://127.0.0.1:1', HUB_PORT: '0', HUB_DEV_LOGIN: '1',
+    HUB_ALLOWED_DOMAINS: 'example.com', HUB_OWNER_EMAILS: 'boss@example.com',
+    HUB_SECRET_KEY: crypto.randomBytes(32).toString('base64'), HUB_DB: path.join(dir, 'hub.sqlite'),
+  };
+  const server = new URL('../hub/server.js', import.meta.url).pathname;
+  const child = spawn(process.execPath, ['-r', pre, server], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (c) => { out += c; });
+  child.stderr.on('data', (c) => { out += c; });
+  const code = await new Promise((resolve) => {
+    const t = setTimeout(() => { child.kill(); resolve('still running'); }, 15_000);
+    child.on('exit', (c) => { clearTimeout(t); resolve(c); });
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.match(out, /hub listening/, 'it was up first');
+  assert.equal(code, 1, out);
+  assert.match(out, /uncaught exception TypeError/);
+  assert.ok(!/secret-data|alice@example\.com|at Timeout|throw-later/.test(out), out);
+});

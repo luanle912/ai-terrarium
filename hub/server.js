@@ -533,6 +533,13 @@ function main() {
   let config;
   try { config = loadConfig(process.env); } catch (e) { console.error(e.message); process.exit(1); }
   process.on('unhandledRejection', (e) => console.error('unhandled rejection ' + ((e && e.name) || 'Error')));
+  // Review I2: a throw outside every handler leaves the process in an unknown state. Log the error's name only (its
+  // message and stack may carry data) and exit non-zero at once: the container's supervisor starts the hub again.
+  process.on('uncaughtException', (e) => {
+    const name = String((e && e.name) || '');
+    try { console.error('hub: uncaught exception ' + (/^[A-Za-z_$][\w$.]{0,63}$/.test(name) ? name : 'Error')); } catch { /* ignore */ }
+    process.exit(1);
+  });
   let hub;
   try { hub = createHub(config); } catch (e) { console.error(e.message); process.exit(1); }
   hub.server.on('error', (e) => { console.error('hub failed to listen: ' + e.code); process.exit(1); });
