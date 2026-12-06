@@ -1,0 +1,19 @@
+#!/bin/sh
+# terrarium-egress add|del|check: the hub's containers (compose network terrarium_default, fixed subnet
+# 172.30.77.0/24 in deploy/compose.yml) may open connections to the Internet (Google sign-in) but never to the home
+# LAN, the host's other Docker networks, Tailscale or link-local (security review M3c). Only NEW connections are
+# dropped, so replies to Caddy's requests are untouched. Rules live in DOCKER-USER (Docker never flushes it).
+# Installed as /usr/local/sbin/terrarium-egress, run by terrarium-egress.service after docker.
+set -eu
+SRC=172.30.77.0/24
+DSTS="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16"
+iptables -N DOCKER-USER 2>/dev/null || true
+for d in $DSTS; do
+	rule="-s $SRC -d $d -m conntrack --ctstate NEW -m comment --comment terrarium-egress -j DROP"
+	case "${1:-}" in
+	add) iptables -C DOCKER-USER $rule 2>/dev/null || iptables -I DOCKER-USER 1 $rule ;;
+	del) while iptables -C DOCKER-USER $rule 2>/dev/null; do iptables -D DOCKER-USER $rule; done ;;
+	check) iptables -C DOCKER-USER $rule ;;
+	*) echo "usage: terrarium-egress add|del|check" >&2; exit 2 ;;
+	esac
+done

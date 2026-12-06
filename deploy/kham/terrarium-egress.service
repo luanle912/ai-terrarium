@@ -1,0 +1,18 @@
+# Keeps the hub's containers off the LAN (deploy/kham/terrarium-egress). Re-applied whenever docker (re)starts.
+# Install: sudo install -m 0755 deploy/kham/terrarium-egress /usr/local/sbin/ &&
+#          sudo install -m 0644 deploy/kham/terrarium-egress.service /etc/systemd/system/ &&
+#          sudo systemctl daemon-reload && sudo systemctl enable --now terrarium-egress
+[Unit]
+Description=Terrarium hub: no connections from its containers to the LAN or private ranges
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/terrarium-egress add
+ExecStop=/usr/local/sbin/terrarium-egress del
+
+[Install]
+WantedBy=docker.service

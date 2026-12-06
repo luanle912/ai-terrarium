@@ -78,8 +78,12 @@ pass `CF-Connecting-IP` on; the port is published on loopback only, so nothing e
 public URL).
 
 **First time on the server** (after `make deploy-bootstrap`, before the first `make deploy`): the container runs as
-uid 10001 (no host account), so `sudo chown -R 10001:10001 /srv/apps/terrarium/data/app && sudo chmod 700
-/srv/apps/terrarium/data/app`; install the backup units in `deploy/kham/` (commands at the top of the service file).
+uid 10001 (no host account). `sudo install -d -o 10001 -g 10001 -m 711 data/app` (the host user may pass through but
+not list or read it) and `sudo install -d -o 10001 -g kham -m 2770 data/app/backups` (the deploy kit's `mkdir -p` and
+pruning work; the copies inside stay 0600, unreadable to the host user). Install the units in `deploy/kham/`:
+`terrarium-backup.{service,timer,path}` and `terrarium-egress` + `.service` (commands at the top of each file): the
+hub's containers (fixed subnet 172.30.77.0/24) can reach the Internet (Google sign-in) but no new connection to the
+LAN, the host, other Docker networks or Tailscale.
 
 **Caddy site** (`/etc/caddy/sites/terrarium.caddy`, from `app new`): keep `/metrics` off the Internet and hand the hub
 only a client IP Caddy derived itself (Caddy trusts `Cf-Connecting-Ip` only from cloudflared on loopback):

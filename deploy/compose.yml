@@ -46,3 +46,10 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+# A fixed subnet, so the host firewall can keep this app's containers off the LAN (deploy/kham/terrarium-egress).
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
