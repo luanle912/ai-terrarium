@@ -9,6 +9,8 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin', // no other site may embed a hub response (script, image, frame)
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', // the hub needs none of them
   'Content-Security-Policy': "frame-ancestors 'none'",
 };
 

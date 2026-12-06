@@ -151,6 +151,21 @@ test('responses carry cross-origin-opener-policy', async () => {
   } finally { await h.close(); }
 });
 
+test('responses carry permissions-policy and cross-origin-resource-policy (review I1)', async () => {
+  const h = await startDevHub();
+  try {
+    const login = await devLogin(h.url, 'a@example.com');
+    const ac = new AbortController();
+    const stream = await fetch(h.url + '/api/v1/stream', { headers: { cookie: login.cookie }, signal: ac.signal });
+    for (const r of [await fetch(h.url + '/api/config'), await fetch(h.url + '/nope'),
+      await fetch(h.url + '/web/trusted.js'), await fetch(h.url + '/', { headers: { cookie: login.cookie } }), stream]) {
+      assert.equal(r.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()', r.url);
+      assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-origin', r.url);
+    }
+    ac.abort();
+  } finally { await h.close(); }
+});
+
 test('other routes are limited to 120 a minute per ip', async () => {
   const h = await startDevHub();
   try {
