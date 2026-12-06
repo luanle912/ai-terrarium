@@ -289,3 +289,18 @@ test('H-06/P-02: /me shows each machine\'s OS, a live state and when it last sen
     assert.ok(me.includes('>5 minutes ago</time>'));
   } finally { await h.close(); }
 });
+
+test('H-30: at the machine limit "Pair a machine" is disabled and says why', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    for (let i = 0; i < 4; i++) await pairDevice(h.url, an, 'M' + i);
+    let me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(me.includes('<a class="btn ghost sm" href="/device">'), 'room for one more');
+    await pairDevice(h.url, an, 'M4');
+    me = await (await page(h, '/me', [an.cookie])).text();
+    assert.ok(!me.includes('href="/device"'), 'no way into a pairing that will be refused');
+    assert.ok(me.includes(`<span class="btn ghost sm" aria-disabled="true">${escapeHtml(t('en', 'me.pairNew'))}</span>`));
+    assert.ok(has(me, 'en', 'me.devicesFull', { n: 5 }));
+  } finally { await h.close(); }
+});

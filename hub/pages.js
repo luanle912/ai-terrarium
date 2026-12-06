@@ -60,6 +60,7 @@ border:2px solid var(--border);background:var(--raise);color:var(--fg);cursor:po
 .btn.ghost{background:transparent}
 .btn.sm{font-size:13px;padding:7px 12px}
 .btn.wide{width:100%}
+.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed;filter:none;transform:none}
 .link-danger{color:#ff8a8d}
 .notice{border-left:4px solid var(--warn);background:#2a2412;padding:12px 14px;color:#f3e3b0;display:flex;flex-direction:column;gap:8px}
 .notice.bad{border-left-color:var(--danger);background:#2a1416;color:#f5c2c4}
@@ -289,12 +290,15 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
         `<button class="btn ghost sm" type="submit">${T('me.rename')}</button></span>`, 'meta') + '</div>';
   }).join('');
   const left = limits.devicesLeft ?? 0;
-  const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>` +
-    `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a></div>` +
+  // At the limit the pairing would be refused after the command and the code (QA H-30): no link, and why.
+  const pairBtn = left > 0 || !devices.length ? `<a class="btn ghost sm" href="/device">${T('me.pairNew')}</a>`
+    : `<span class="btn ghost sm" aria-disabled="true">${T('me.pairNew')}</span>`;
+  const machines = island ? `<section class="card"><div class="row spread"><h2>${T('me.machines')}</h2>${pairBtn}</div>` +
     (devices.length ? `<div class="list">${items}</div>`
       : `<p class="muted">${T(island.paired ? 'me.noMachinesAgain' : 'me.noMachines')}</p>` +
         `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>terrarium join ${e(origin)}</code></pre>`) +
-    `<p class="muted small">${left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
+    `<p class="muted small">${left === 0 && devices.length ? T('me.devicesFull', { n: devices.length })
+      : left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
   const nav = `<div class="row spread"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +
     `<a class="link-danger small" href="/me/delete">${T('me.deleteLink')}</a></div>`;
   return layout(lang, t(lang, 'me.title'), `${who}${err}${noticeBox}${isl}${machines}${nav}`, { wide: true });
