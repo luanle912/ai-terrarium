@@ -206,7 +206,8 @@ test('GET /i/<id> serves the page with every asset under /web/, so a deep link l
     assert.ok(urls.length >= 4, urls.join(' '))
     for (const u of urls) {
       const abs = new URL(u, h.url + '/i/abcdefghijklmnop')
-      assert.ok(abs.pathname.startsWith('/web/'), u + ' resolves to ' + abs.pathname)
+      // (the tab icon is the hub's own /favicon.ico, linked in the copy the hub serves: hub/csp.js withIcon)
+      assert.ok(abs.pathname.startsWith('/web/') || abs.pathname === '/favicon.ico', u + ' resolves to ' + abs.pathname)
       assert.equal((await fetch(abs)).status, 200, abs.pathname)
     }
     // signed out: through the login, back to the same island

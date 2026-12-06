@@ -79,11 +79,12 @@ const SSE_HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform',
   Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
 };
-const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'));
-// The tab icon of every page (QA H-19): the logo, read once. The office pages link none, so browsers ask /favicon.ico.
+// The office pages link the hub's tab icon in the copy served here (csp.js withIcon); the files on disk link none.
+const officePage = createOfficePage(path.join(__dirname, '..', 'claude-office.html'), { icon: '/favicon.ico' });
+// The tab icon of every page (QA H-19): the logo, read once.
 let FAVICON = null;
 try { FAVICON = fs.readFileSync(path.join(__dirname, '..', 'assets', 'logo.png')); } catch { /* no logo: 404 */ }
-const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.html'));
+const assetsPage = createOfficePage(path.join(__dirname, '..', 'claude-assets.html'), { icon: '/favicon.ico' });
 
 // Token buckets (spec C8; rate = tokens a second). Keys are chosen by the route that uses them.
 const LIMITS = {

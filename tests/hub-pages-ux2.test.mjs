@@ -65,6 +65,33 @@ test('H-19 / P-16: the hub serves its logo as /favicon.ico and every server page
   } finally { await h.close(); }
 });
 
+// The world page (/ signed in, /i/<id>, /build) and /assets are the shared claude-office.html / claude-assets.html.
+// The hub links its icon in the copy it serves; the files on disk stay as they are, so the local page is unchanged.
+test('H-19 (world page): the hub links /favicon.ico in the office and assets pages it serves, the files do not', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const file = (n) => fs.readFileSync(path.join(import.meta.dirname, '..', n), 'utf8');
+  assert.doesNotMatch(file('claude-office.html'), /rel="icon"/, 'the local page links no icon, as before');
+  assert.match(file('claude-assets.html'), /<link rel="icon" href="data:,">/, 'the local assets page asks for none');
+  const link = '<link rel="icon" type="image/png" href="/favicon.ico">';
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const me = await (await fetch(h.url + '/api/v1/me', { headers: { cookie: an.cookie } })).json();
+    const id = me.island && me.island.id;
+    assert.match(String(id), /^[a-z2-7]{16}$/);
+    for (const p of ['/', '/i/' + id, '/build', '/assets']) {
+      const res = await page(h, p, [an.cookie], { accept: 'text/html' });
+      assert.equal(res.status, 200, p);
+      const body = await res.text();
+      assert.equal(body.split(link).length - 1, 1, p + ': one icon link');
+      assert.equal((body.match(/rel="icon"/g) || []).length, 1, p + ': no other icon');
+      assert.ok(body.indexOf(link) < body.indexOf('<script'), p + ': in the head, before the scripts');
+      assert.match(res.headers.get('content-security-policy'), /img-src 'self' data:/, p);
+    }
+  } finally { await h.close(); }
+});
+
 test('H-14 (server pages): one brand, "AI Terrarium", and vendor-neutral copy in every language', async () => {
   for (const lang of LANGS) {
     for (const key of ['page.foot', 'welcome.text']) assert.doesNotMatch(t(lang, key), /Claude/, `${lang} ${key}`);

@@ -36,15 +36,26 @@ function officeCsp(hashes) {
   ].join('; ');
 }
 
-// Re-reads and re-hashes the file whenever its mtime changes.
-function createOfficePage(file) {
+// The page's tab icon (QA H-19): any <link rel="icon"> in the file (claude-assets.html asks for none with data:,)
+// gives way to `href`, else the link goes right after </title>. The files are shared with the local server, which
+// serves no /favicon.ico, so the link is added only here, in the copy the hub serves.
+const ICON_LINK = /<link\s+rel="icon"[^>]*>/i;
+function withIcon(html, href) {
+  const link = `<link rel="icon" type="image/png" href="${href}">`;
+  if (ICON_LINK.test(html)) return html.replace(ICON_LINK, () => link);
+  return html.replace(/<\/title>/i, (m) => m + link);
+}
+
+// Re-reads and re-hashes the file whenever its mtime changes. icon: the href of the tab icon to link (withIcon).
+function createOfficePage(file, { icon = null } = {}) {
   let cached = null;
   let mtimeMs = -1;
   return {
     get() {
       const st = fs.statSync(file);
       if (!cached || st.mtimeMs !== mtimeMs) {
-        const body = fs.readFileSync(file);
+        let body = fs.readFileSync(file);
+        if (icon) body = Buffer.from(withIcon(body.toString('utf8'), icon), 'utf8');
         cached = { body, csp: officeCsp(inlineScriptHashes(body.toString('utf8'))) };
         mtimeMs = st.mtimeMs;
       }
@@ -53,4 +64,4 @@ function createOfficePage(file) {
   };
 }
 
-module.exports = { inlineScriptHashes, officeCsp, createOfficePage };
+module.exports = { inlineScriptHashes, officeCsp, createOfficePage, withIcon };
