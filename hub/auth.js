@@ -256,6 +256,7 @@ function routes(ctx) {
       const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
       user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip: ctx.helpers.ipKey(req), now,
         authoritative: who.authoritative });
+      ctx.stats.signups = (ctx.stats.signups || 0) + 1; // /metrics terrarium_signups_total (review H2)
     } else if (user.email !== who.email || user.email_authoritative !== (who.authoritative ? 1 : 0)) {
       db.setEmail(user.id, who.email, who.authoritative); // isOwner reads the stored email and flag
       user = db.getUserById(user.id);

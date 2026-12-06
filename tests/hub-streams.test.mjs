@@ -97,7 +97,7 @@ function mk({ islands = 3, ...opts } = {}) {
 }
 
 test('constants', () => {
-  assert.deepEqual(LIMITS, { perUser: 5, perIp: 20, total: 5000 });
+  assert.deepEqual(LIMITS, { perUser: 5, perAccount: 8, perIp: 20, total: 5000 });
   assert.equal(PATCH_EVERY_MS, 5000);
   assert.equal(ISLAND_EVERY_MS, 1000);
   assert.equal(MAX_BUFFERED, 256 * 1024);
@@ -285,7 +285,7 @@ test('the 6th stream of a user, the 21st of an IP and the 5001st overall are ref
   const u = who({ ip: '1.1.1.1' });
   for (let i = 0; i < 5; i++) assert.equal(streams.open(fakeRes(), { ...u, tokenHash: 'h' + i }, null).ok, true);
   assert.deepEqual(streams.open(fakeRes(), u, null), { ok: false, reason: 'user_cap' });
-  // view-only streams do not count toward the user cap; at most 2 per device
+  // view-only streams have their own per-device cap (2); they count toward the account total (8), not the 5 tabs
   const v = { ...u, own: 'i0', deviceId: 'd1' };
   assert.equal(streams.open(fakeRes(), v, null).ok, true);
   assert.equal(streams.open(fakeRes(), v, null).ok, true);
@@ -298,6 +298,29 @@ test('the 6th stream of a user, the 21st of an IP and the 5001st overall are ref
   for (let i = n; i < 5000; i++) assert.equal(streams.open(fakeRes(), who({ ip: 'ip' + i }), null).ok, true);
   assert.equal(streams.count(), 5000);
   assert.deepEqual(streams.open(fakeRes(), who({ ip: 'last' }), null), { ok: false, reason: 'hub_cap' });
+});
+
+test('an account holds at most perAccount (8) streams, browser and view-only together (review H2)', () => {
+  const { streams } = mk();
+  // 5 browser tabs, then its machines' view-only streams (who.userId = the island's owner) up to 8 in all
+  const u = who();
+  for (let i = 0; i < 5; i++) assert.equal(streams.open(fakeRes(), { ...u, tokenHash: 'h' + i }, null).ok, true);
+  const v = (d) => ({ ...u, tokenHash: 'v' + d, own: 'i0', deviceId: d });
+  assert.equal(streams.open(fakeRes(), v('d1'), null).ok, true);
+  assert.equal(streams.open(fakeRes(), v('d1'), null).ok, true);
+  const last = fakeRes();
+  assert.equal(streams.open(last, v('d2'), null).ok, true);
+  assert.deepEqual(streams.open(fakeRes(), v('d3'), null), { ok: false, reason: 'user_cap' });
+  last.emit('close'); // a closed stream frees its place in the account total
+  assert.equal(streams.open(fakeRes(), v('d3'), null).ok, true);
+
+  // view-only streams first: they use up the account's browser tabs as well
+  const o = who();
+  for (let d = 0; d < 4; d++) {
+    for (let k = 0; k < 2; k++) assert.equal(streams.open(fakeRes(), { ...o, own: 'i1', deviceId: 'e' + d }, null).ok, true);
+  }
+  assert.deepEqual(streams.open(fakeRes(), o, null), { ok: false, reason: 'user_cap' });
+  assert.deepEqual(streams.open(fakeRes(), { ...o, own: 'i1', deviceId: 'e9' }, null), { ok: false, reason: 'user_cap' });
 });
 
 test('a closed res frees its slot; limits can be overridden', () => {

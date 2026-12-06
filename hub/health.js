@@ -10,7 +10,8 @@
 //   GET /metrics   Prometheus text 0.0.4, only with HUB_METRICS_TOKEN: 404 when unset, 401 unless `Bearer <token>`.
 //                  Counters and gauges only: never a token, email, name or id.
 //     terrarium_uptime_seconds, terrarium_islands / _islands_online / _agents (visible islands, from RAM),
-//     terrarium_waitlist (waiters without a grant), terrarium_streams{kind="list|island|view"} (streams.kinds()),
+//     terrarium_waitlist (waiters without a grant), terrarium_signups_total (accounts created since the start, auth.js;
+//     the alert on sign-ups per hour is its rate), terrarium_streams{kind="list|island|view"} (streams.kinds()),
 //     terrarium_ingest_total{result}, terrarium_stream_refused_total{reason} (browser streams),
 //     terrarium_view_stream_refused_total{reason} (view-only streams, view.js),
 //     terrarium_layout_queue (layout checks waiting or running), terrarium_layout_saves_total{result="ok|conflict|
@@ -123,6 +124,7 @@ function routes(ctx) {
       metric('terrarium_uptime_seconds', 'gauge', 'Seconds since the hub started.', one(uptime()));
       metric('terrarium_islands', 'gauge', 'Islands that are not hidden.', one(ls.islands));
       metric('terrarium_islands_online', 'gauge', 'Islands with a machine heard from lately.', one(ls.online));
+      metric('terrarium_signups_total', 'counter', 'New accounts created.', one(st.signups || 0));
       metric('terrarium_waitlist', 'gauge', 'People waiting for an island, not yet granted one.', one(db.ungrantedWaiters()));
       metric('terrarium_agents', 'gauge', 'Agents shown on all islands.', one(ls.agents));
       metric('terrarium_streams', 'gauge', 'Open viewer streams by kind.', labelled('kind', kinds));

@@ -228,3 +228,18 @@ test('/version says dev without a VERSION file, and drops fields of the wrong sh
     assert.deepEqual(await (await fetch(h2.url + '/version')).json(), { commit: 'dev', built: null });
   } finally { await h2.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('terrarium_signups_total counts new accounts only (review H2), never an id', async () => {
+  const h = await startDevHub({ env: { HUB_METRICS_TOKEN: TOKEN } });
+  try {
+    const t0 = await metrics(h);
+    assert.match(t0, /# TYPE terrarium_signups_total counter/);
+    assert.equal(sample(t0, 'terrarium_signups_total'), 0);
+    await devLogin(h.url, 'an@example.com', 'An');
+    await devLogin(h.url, 'bo@example.com', 'Bo');
+    await devLogin(h.url, 'an@example.com', 'An'); // signing in again is not a sign-up
+    const t = await metrics(h);
+    assert.equal(sample(t, 'terrarium_signups_total'), 2);
+    assert.ok(!/^terrarium_signups_total\{/m.test(t), 'no labels');
+  } finally { await h.close(); }
+});

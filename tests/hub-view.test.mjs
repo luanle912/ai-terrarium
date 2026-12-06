@@ -156,3 +156,42 @@ test('view streams do not use up the account’s browser tabs', async () => {
     assert.ok(open.every((s) => s.status === 200));
   } finally { open.forEach((s) => s.close()); await h.close(); }
 });
+
+test('view streams and browser tabs share one per-account total of 8 (review H2)', async () => {
+  const { h, an, dev } = await setup();
+  const open = [];
+  try {
+    const d2 = await pairDevice(h.url, an, 'Desk');
+    const d3 = await pairDevice(h.url, an, 'Spare');
+    for (let i = 0; i < 5; i++) open.push(await openStream(h.url, an.cookie));
+    open.push(await view(h, dev.viewToken), await view(h, dev.viewToken), await view(h, d2.viewToken));
+    assert.ok(open.every((s) => s.status === 200));
+    const ninth = await view(h, d3.viewToken); // a machine of its own, under its per-device cap: the account is full
+    assert.equal(ninth.status, 429);
+    assert.equal(ninth.headers.get('retry-after'), '30');
+    assert.equal(JSON.parse(ninth.body).error.code, 'stream_cap');
+    assert.equal(h.hub.ctx.stats.viewRefused.user_cap, 1);
+    // another account is not affected
+    assert.equal((await view(h, (await pairDevice(h.url, await devLogin(h.url, 'cy@example.com', 'Cy'), 'C')).viewToken)).status, 200);
+    open[0].close();
+    await open[0].done;
+    await new Promise((r) => setTimeout(r, 50));
+    const again = await view(h, d3.viewToken);
+    assert.equal(again.status, 200);
+    open.push(again);
+  } finally { open.forEach((s) => s.close()); await h.close(); }
+});
+
+test('an account whose machines hold 8 view streams gets no more browser tabs', async () => {
+  const { h, an, dev } = await setup();
+  const open = [];
+  try {
+    const more = [await pairDevice(h.url, an, 'B'), await pairDevice(h.url, an, 'C'), await pairDevice(h.url, an, 'D')];
+    for (const d of [dev, ...more]) open.push(await view(h, d.viewToken), await view(h, d.viewToken));
+    assert.ok(open.every((s) => s.status === 200));
+    const tab = await openStream(h.url, an.cookie);
+    assert.equal(tab.status, 429);
+    assert.equal(JSON.parse(tab.body).error.code, 'stream_cap');
+    assert.equal(h.hub.ctx.stats.streamRefused.user_cap, 1);
+  } finally { open.forEach((s) => s.close()); await h.close(); }
+});

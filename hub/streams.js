@@ -5,10 +5,13 @@
 //     | {ok: false, reason: 'user_cap' | 'device_cap' | 'ip_cap' | 'hub_cap' | 'closed'}
 //     'closed': res was already destroyed/ended or a first write failed; the stream is in no set and holds no slot.
 //     who = {userId, tokenHash, ip, islandId, role, waitlist, deviceId?, own?}. A stream with `own` is view-only: it
-//     watches that island for good and gets only `island` frames of it, `ping` and, at shutdown, `restarting`.
+//     watches that island for good and gets only `island` frames of it, `ping` and, at shutdown, `restarting`; its
+//     userId is the island owner's (view.js), so endUser closes it too.
 //     perIp counts by http.js limitKey(who.ip): an IPv6 client's whole /64 is one IP.
-//     View-only streams do not count toward perUser; they count toward perIp and total; at most
-//     VIEW_ONLY_PER_DEVICE per deviceId (the next one, or one without a deviceId, is refused with 'device_cap').
+//     perUser (5) counts an account's browser streams; perAccount (8) its browser AND view-only streams together
+//     (review H2: 3 tabs plus one view stream from each of its 5 machines); either refuses with 'user_cap'.
+//     View-only streams also count toward perIp and total; at most VIEW_ONLY_PER_DEVICE per deviceId (the next one, or
+//     one without a deviceId, is refused with 'device_cap').
 //     A normal stream gets `hello` {sid, now, retryMs, you: {islandId, role, waitlist}}, then `world` {islands} on
 //     the list, or the `island` frame of `watch`. Watching a hidden island sends its 'unavailable' frame then `world`
 //     and leaves the stream on the list; an unknown one does the same (open never fails for it).
@@ -37,7 +40,7 @@
 const crypto = require('node:crypto');
 const { limitKey } = require('./http.js');
 
-const LIMITS = Object.freeze({ perUser: 5, perIp: 20, total: 5000 });
+const LIMITS = Object.freeze({ perUser: 5, perAccount: 8, perIp: 20, total: 5000 });
 const VIEW_ONLY_PER_DEVICE = 2;
 const PATCH_EVERY_MS = 5000;
 const ISLAND_EVERY_MS = 1000;
@@ -57,7 +60,8 @@ function createStreams({
   const lim = { ...LIMITS, ...limits };
   const streams = new Map(); // sid -> {sid, res, who, viewOnly, watching: islandId | null}
   const watchers = new Map(); // islandId -> Set(stream)
-  const perUser = new Map();
+  const perUser = new Map(); // browser streams
+  const perAccount = new Map(); // browser and view-only streams, by userId
   const perIp = new Map();
   const perDevice = new Map();
   const changed = new Set(); // row ids changed in this patch window
@@ -141,6 +145,7 @@ function createStreams({
     const w = s.who;
     if (s.viewOnly) bump(perDevice, w.deviceId, -1);
     else bump(perUser, w.userId, -1);
+    bump(perAccount, w.userId, -1);
     bump(perIp, limitKey(w.ip), -1);
     try {
       s.res.end();
@@ -252,12 +257,14 @@ function createStreams({
           return { ok: false, reason: 'device_cap' };
         }
       } else if ((perUser.get(who.userId) || 0) >= lim.perUser) return { ok: false, reason: 'user_cap' };
+      if ((perAccount.get(who.userId) || 0) >= lim.perAccount) return { ok: false, reason: 'user_cap' };
       if ((perIp.get(limitKey(who.ip)) || 0) >= lim.perIp) return { ok: false, reason: 'ip_cap' };
       const sid = crypto.randomBytes(12).toString('base64url');
       const s = { sid, res, who, viewOnly, watching: null };
       streams.set(sid, s);
       if (viewOnly) bump(perDevice, who.deviceId, 1);
       else bump(perUser, who.userId, 1);
+      bump(perAccount, who.userId, 1);
       bump(perIp, limitKey(who.ip), 1);
       if (typeof res.on === 'function') res.on('close', () => close(s));
       const dead = { ok: false, reason: 'closed' };

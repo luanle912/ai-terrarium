@@ -179,12 +179,13 @@ mới đóng, nên trang người xem tự nối lại sau khi hub lên. Dừng 
   `503` khi không đọc được SQLite. Kiểm từ ngoài mỗi 3–5 phút, báo khi hỏng 2 lần liền.
 - **`GET /metrics`** (Prometheus) chỉ bật khi đặt `HUB_METRICS_TOKEN`; gọi với `Authorization: Bearer <token>`. Không có
   token, email, tên hay id nào trong đó. Số liệu: `terrarium_uptime_seconds`, `terrarium_islands`,
-  `terrarium_islands_online`, `terrarium_agents`, `terrarium_waitlist`, `terrarium_streams{kind}`,
+  `terrarium_islands_online`, `terrarium_agents`, `terrarium_waitlist`, `terrarium_signups_total`, `terrarium_streams{kind}`,
   `terrarium_ingest_total{result}`, `terrarium_stream_refused_total{reason}`,
   `terrarium_view_stream_refused_total{reason}`, `terrarium_http_responses_total{class}`,
   `terrarium_event_loop_lag_ms{q}`, `terrarium_rss_bytes`, `terrarium_open_fds`, `terrarium_backup_age_seconds`.
 - Cảnh báo gợi ý: vòng sự kiện p99 trên 200 ms trong 5 phút; luồng xem tụt quá 50% trong 1 phút hoặc trên 90% hạn mức;
-  5xx trên 1% trong 5 phút; `absent(terrarium_backup_age_seconds) or terrarium_backup_age_seconds > 7200`; đĩa trên 80%.
+  5xx trên 1% trong 5 phút; `absent(terrarium_backup_age_seconds) or terrarium_backup_age_seconds > 7200`; đĩa trên 80%;
+  số tài khoản mới mỗi giờ (`increase(terrarium_signups_total[1h])`) cao bất thường.
 - Thử tải (`tools/hub-load.mjs`) và kết quả đo: `tools/README.md`, mục "Hub load test".
 
 ## 10. Triển khai, sao lưu và khôi phục

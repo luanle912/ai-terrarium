@@ -3,8 +3,9 @@
 //   routes(ctx) -> [GET /api/v1/view/stream, GET /api/v1/view/layout]   Cookies and trd_ tokens are never read here.
 //     A missing, unknown or revoked trv_ (or a banned owner): 401 + WWW-Authenticate: Bearer.
 //     stream (head: false): an SSE stream of the device's island only: `island` frames and `ping` (streams.js,
-//       view-only: no hello, no world). The owner of a hidden island still gets its real frame. At most 2 per device
-//       and a hub-wide total; a refused one is 429 stream_cap + Retry-After: 30, like the browser stream.
+//       view-only: no hello, no world). The owner of a hidden island still gets its real frame. At most 2 per device,
+//       8 per account together with the owner's browser tabs (streams.js perAccount), and a hub-wide total; a refused
+//       one is 429 stream_cap + Retry-After: 30, like the browser stream.
 //     layout: the token's own island's {rev, layout} (layouts.js read), with the same ETag and Cache-Control as
 //       GET /api/v1/islands/:id/layout (layouts.js sendLayout); no other island.
 //   ctx.viewAlive(who) -> bool   the per-ping rights check of a view-only stream (server.js hands it to streams): the
@@ -23,7 +24,7 @@ const SSE_HEADERS = {
 
 function routes(ctx) {
   const { db, members, streams, helpers } = ctx;
-  const stats = (ctx.stats.viewRefused = { hub_cap: 0, device_cap: 0, ip_cap: 0 });
+  const stats = (ctx.stats.viewRefused = { hub_cap: 0, user_cap: 0, device_cap: 0, ip_cap: 0 });
 
   // The device of this request's view token, or null (revoked devices never come back from the lookup).
   function deviceOf(req) {
@@ -31,11 +32,14 @@ function routes(ctx) {
     if (!m) return null;
     const hash = sha256hex(m[1]);
     const row = db.getDeviceByViewTokenHash(hash);
-    return row && alive(row, hash) ? { row, hash } : null;
+    const user = row && owner(row);
+    return user && alive(row, hash, user) ? { row, hash, user } : null;
   }
-  function alive(row, hash) {
+  function owner(row) {
     const island = db.getIsland(row.island_id);
-    const user = island && db.getUserById(island.user_id);
+    return (island && db.getUserById(island.user_id)) || null;
+  }
+  function alive(row, hash, user = owner(row)) {
     return !!user && members.blocked(user.google_sub)?.kind !== 'banned' && row.view_token_hash === hash;
   }
   ctx.viewAlive = (who) => {
@@ -52,8 +56,9 @@ function routes(ctx) {
       handler(req, res) {
         const d = deviceOf(req);
         if (!d) return unauth(res);
+        // userId: the island owner's, so this stream counts toward the account's total (streams.js perAccount)
         const who = {
-          userId: null, tokenHash: d.hash, ip: helpers.clientIp(req), islandId: null, role: 'viewer', waitlist: null,
+          userId: d.user.id, tokenHash: d.hash, ip: helpers.clientIp(req), islandId: null, role: 'viewer', waitlist: null,
           deviceId: d.row.id, own: d.row.island_id,
         };
         // Headers are queued, not sent: a refusal below takes them back before answering 429.
