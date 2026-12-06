@@ -2,6 +2,7 @@
 // The hub's SQLite store (node:sqlite), GĐ6 schema (spec B2). Every SQLite access in the hub goes through this file.
 // The schema is made fresh at SCHEMA_VERSION (PRAGMA user_version): there is no migration from the
 // phase 1-3 hub's file, and openData refuses such a file (and any file newer than this hub) instead of touching it.
+// One step is migrated in place: 10 -> 11 adds users.email_authoritative (1 for the existing @gmail.com rows).
 // Secrets (session tokens, device tokens, device codes) are stored as SHA-256 hashes by the CALLER, and
 // account_secret_enc / refresh_enc are sealed by the caller (AAD 'acct:' + google_sub for the account secret);
 // this layer only stores what it is given. Agent state is never written here.
@@ -36,8 +37,8 @@
 //   waitlist: joinWaitlist(userId, now), waitPosition(userId) -> number (0 = granted) | null, ungrantedWaiters(),
 //             activeGrants(now, ttlMs), grantOldest(n, now) -> userId[], takeGrant(userId, now, ttlMs) -> bool,
 //             expireGrants(now, ttlMs) -> userId[], leaveWaitlist(userId) -> bool, grantUser(userId, now)
-//   users:    createUser({googleSub, email, accountSecretEnc, ip, now}) -> user, getUserBySub(sub), getUserById(id),
-//             touchUsers([{id, at}]), setEmail(id, email), deleteUser(id) -> bool,
+//   users:    createUser({googleSub, email, accountSecretEnc, ip, now, authoritative}) -> user, getUserBySub(sub),
+//             getUserById(id), touchUsers([{id, at}]), setEmail(id, email, authoritative), deleteUser(id) -> bool,
 //             signupsFromIp(ip, sinceMs) -> number, clearSignupIps(before) -> number,
 //             findUsers(q, {after, limit}) -> user[], setRefresh(userId, enc), markChecked(userId, now),
 //             adminUsers({q, before, limit}) -> [user + island_id, island_name, island_hidden_at, waiting] by id desc,
@@ -91,7 +92,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { nameKey } = require('./names.js');
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 // Spec B2, with the plan's changes: users has refresh_enc / checked_at / check_fail_since / check_warned_at
 // (domain-restricted hubs), account_secret_enc's AAD is 'acct:' || google_sub, layouts and layout_drafts exist
@@ -110,7 +111,8 @@ CREATE TABLE users (
   refresh_enc        TEXT,                      -- domain-restricted hub only: sealed Google refresh token
   checked_at         INTEGER,
   check_fail_since   INTEGER,
-  check_warned_at    INTEGER                    -- domain check failing: admins warned once (cleared on success)
+  check_warned_at    INTEGER,                   -- domain check failing: admins warned once (cleared on success)
+  email_authoritative INTEGER NOT NULL DEFAULT 0 -- 1: Google vouches for email (@gmail.com or hd = its domain)
 ) STRICT;
 
 -- Marks by Google account, kept after the users row is gone. Key = HMAC(HUB_SECRET_KEY, google_sub).
@@ -261,22 +263,30 @@ CREATE TABLE audit (
 CREATE INDEX audit_at ON audit(at);
 `;
 
-// Fresh file -> make the schema. A version-10 file -> use it. Anything else is refused before it is changed.
+// Fresh file -> make the schema. A version-11 file -> use it; a version-10 file -> add email_authoritative. Anything
+// else is refused before it is changed.
 function prepareSchema(raw) {
   const version = raw.prepare('PRAGMA user_version').get().user_version;
   if (version > SCHEMA_VERSION) {
     throw new Error(`hub database schema ${version} is newer than this hub (${SCHEMA_VERSION}); run a newer hub`);
   }
   if (version === SCHEMA_VERSION) return;
+  if (version === 10) {
+    return inTx(raw, `ALTER TABLE users ADD COLUMN email_authoritative INTEGER NOT NULL DEFAULT 0;
+      UPDATE users SET email_authoritative=1 WHERE email LIKE '%@gmail.com';
+      PRAGMA user_version = ${SCHEMA_VERSION};`);
+  }
   const objects = raw.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").get().n;
   if (version !== 0 || objects > 0) {
     throw new Error(`old hub database (schema ${version}): this hub does not migrate it; ` +
       'move the file away or set HUB_DB to a new path to start fresh');
   }
+  inTx(raw, `${SCHEMA}\nPRAGMA user_version = ${SCHEMA_VERSION};`);
+}
+function inTx(raw, sql) {
   raw.exec('BEGIN IMMEDIATE');
   try {
-    raw.exec(SCHEMA);
-    raw.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    raw.exec(sql);
     raw.exec('COMMIT');
   } catch (e) {
     try { raw.exec('ROLLBACK'); } catch { /* nothing to roll back */ }
@@ -385,9 +395,10 @@ function openData(dbPath) {
     afterCommit,
 
     // users
-    createUser({ googleSub, email, accountSecretEnc, ip = null, now }) {
-      const r = run(`INSERT INTO users(google_sub, email, account_secret_enc, signup_ip, created_at, last_seen_at)
-                     VALUES(?,?,?,?,?,?)`, googleSub, email, accountSecretEnc, ip, now, now);
+    createUser({ googleSub, email, accountSecretEnc, ip = null, now, authoritative = false }) {
+      const r = run(`INSERT INTO users(google_sub, email, account_secret_enc, signup_ip, created_at, last_seen_at,
+                     email_authoritative) VALUES(?,?,?,?,?,?,?)`, googleSub, email, accountSecretEnc, ip, now, now,
+      authoritative ? 1 : 0);
       return get('SELECT * FROM users WHERE id=?', r.lastInsertRowid);
     },
     getUserBySub: (googleSub) => get('SELECT * FROM users WHERE google_sub=?', googleSub),
@@ -398,7 +409,8 @@ function openData(dbPath) {
         for (const { id, at } of rows) run('UPDATE users SET last_seen_at=MAX(last_seen_at, ?) WHERE id=?', at, id);
       });
     },
-    setEmail: (id, email) => run('UPDATE users SET email=? WHERE id=?', email, id).changes > 0,
+    setEmail: (id, email, authoritative = false) =>
+      run('UPDATE users SET email=?, email_authoritative=? WHERE id=?', email, authoritative ? 1 : 0, id).changes > 0,
     // Sessions, notices, waitlist row and island (with its devices, layouts, reports) go with it by ON DELETE CASCADE.
     deleteUser: (id) => run('DELETE FROM users WHERE id=?', id).changes > 0,
     signupsFromIp: (ip, sinceMs) =>

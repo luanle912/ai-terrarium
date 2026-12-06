@@ -21,15 +21,16 @@ const count = (db, table) => db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`
 const B2_TABLES = ['audit', 'device_codes', 'devices', 'islands', 'layout_drafts', 'layouts', 'login_states', 'name_holds',
   'name_pool', 'notices', 'reports', 'sessions', 'sub_marks', 'users', 'waitlist'];
 
-test('a new file gets every table and user_version 10', () => {
+test('a new file gets every table and user_version 11', () => {
   const db = fresh();
-  assert.equal(SCHEMA_VERSION, 10);
-  assert.equal(db.raw.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(SCHEMA_VERSION, 11);
+  assert.equal(db.raw.prepare('PRAGMA user_version').get().user_version, 11);
   const tables = db.raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .all().map((r) => r.name);
   assert.deepEqual(tables, B2_TABLES);
   const cols = (t) => db.raw.prepare(`PRAGMA table_info(${t})`).all().map((r) => r.name);
-  for (const c of ['refresh_enc', 'checked_at', 'check_fail_since', 'account_secret_enc', 'signup_ip', 'last_seen_at']) {
+  for (const c of ['refresh_enc', 'checked_at', 'check_fail_since', 'account_secret_enc', 'signup_ip', 'last_seen_at',
+    'email_authoritative']) {
     assert.ok(cols('users').includes(c), c);
   }
   assert.deepEqual(cols('name_holds'), ['name_key', 'until', 'holder']);
@@ -39,7 +40,7 @@ test('a new file gets every table and user_version 10', () => {
   db.close();
 });
 
-test('reopening a version 10 file keeps its rows', () => {
+test('reopening a version 11 file keeps its rows', () => {
   const file = path.join(tmp(), 'hub.sqlite');
   const a = openData(file);
   const u = mkUser(a);
@@ -47,6 +48,32 @@ test('reopening a version 10 file keeps its rows', () => {
   const b = openData(file);
   assert.equal(b.getUserById(u.id).email, u.email);
   b.close();
+});
+
+test('a version 10 file gains users.email_authoritative: 1 for @gmail.com rows, 0 for the rest', () => {
+  const file = path.join(tmp(), 'hub.sqlite');
+  const a = openData(file);
+  const g = mkUser(a, { email: 'me@gmail.com' });
+  const w = mkUser(a, { email: 'boss@example.com', authoritative: true });
+  a.raw.exec('ALTER TABLE users DROP COLUMN email_authoritative; PRAGMA user_version = 10');
+  a.close();
+  const b = openData(file);
+  assert.equal(b.raw.prepare('PRAGMA user_version').get().user_version, 11);
+  assert.equal(b.getUserById(g.id).email_authoritative, 1);
+  assert.equal(b.getUserById(w.id).email_authoritative, 0, 'a Workspace owner signs in once more');
+  b.close();
+});
+
+test('createUser and setEmail store whether Google vouches for the email', () => {
+  const db = fresh();
+  const u = mkUser(db, { email: 'a@example.com', authoritative: true });
+  assert.equal(u.email_authoritative, 1);
+  assert.equal(mkUser(db).email_authoritative, 0, 'false by default');
+  db.setEmail(u.id, 'b@example.com', false);
+  assert.deepEqual([db.getUserById(u.id).email, db.getUserById(u.id).email_authoritative], ['b@example.com', 0]);
+  db.setEmail(u.id, 'b@example.com', true);
+  assert.equal(db.getUserById(u.id).email_authoritative, 1);
+  db.close();
 });
 
 test('a phase 1-3 database is refused with a message that names HUB_DB', () => {
@@ -64,7 +91,7 @@ test('a phase 1-3 database is refused with a message that names HUB_DB', () => {
 test('a database newer than this hub is refused', () => {
   const file = path.join(tmp(), 'hub.sqlite');
   const raw = new DatabaseSync(file);
-  raw.exec('CREATE TABLE x(a); PRAGMA user_version = 11');
+  raw.exec('CREATE TABLE x(a); PRAGMA user_version = 12');
   raw.close();
   assert.throws(() => openData(file), /newer/);
 });

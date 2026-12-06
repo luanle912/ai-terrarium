@@ -113,7 +113,9 @@ node hub/server.js
 ## 6. Admin
 
 **Admin** là người có email trong `HUB_OWNER_EMAILS`. Vai trò tính lại ở **mỗi request**: bỏ email khỏi biến môi trường
-rồi khởi động lại thì người đó về thành viên thường.
+rồi khởi động lại thì người đó về thành viên thường. Email chỉ cấp quyền admin khi Google bảo đảm nó thuộc tài khoản
+đăng nhập, tức là địa chỉ `@gmail.com` hoặc địa chỉ Workspace có claim `hd` trùng tên miền của email (tính từ lần
+đăng nhập gần nhất); một tài khoản Google thường dùng email tên miền khác thì không thành admin dù email có trong biến.
 
 Trang `/admin` (không script, form có CSRF) và API `/api/v1/admin/*`:
 

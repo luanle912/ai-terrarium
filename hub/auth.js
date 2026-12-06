@@ -12,16 +12,17 @@
 //   onSessionEnd(listener) -> unsubscribe fn; listener({userId, tokenHash, reason}) on logout/expiry/ban
 //   endSessionsForUser(userId, reason?) -> number      (call after banning a user)
 //   clearSessionCookie(res) -> void                    (queues the Set-Cookie that clears the session cookie)
-//   isOwner(user) -> boolean                           (owner = email in config.ownerEmails; read on every call)
+//   isOwner(user) -> boolean   owner = email in config.ownerEmails AND user.email_authoritative (the last sign-in's
+//                              ID token vouched for the email: @gmail.com or hd = its domain); read on every call
 //   sessionExpiry(row) -> ms                           the row's expiry or ctx.touch's newer RAM value
 //   nextCookie(path), revokeGoogleToken(token) -> Promise (never rejects)
 // Pure exports: routes, checkClaims, sha256hex, NO_REFRESH_TTL_MS, SESSION_MAX_MS, RETURN_RE, LOGIN_REQUIRED.
 // GĐ6 (FR-A1, A7, A11, A12; spec C2): users come from data.js with a sealed account secret (32 random bytes as hex,
-// seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email is refreshed at each sign-in. Bans and
-// the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML page (403). A new account
-// is refused (429 page) once its IP made SIGNUPS_PER_DAY accounts in the last 24 h, counted in the database
-// (users.signup_ip = helpers.ipKey: an IPv6 client's /64; created_at), so neither time nor a restart refills it. Every sign-in and GET /api/config run
-// ctx.ensure.
+// seal(key, hex, 'acct:' + sub), stored as a BLOB); a returning user's email (and email_authoritative) is refreshed at
+// each sign-in. Bans and the post-delete wait are members.blocked(sub): the callback answers them with a plain HTML
+// page (403). A new account is refused (429 page) once its IP made SIGNUPS_PER_DAY accounts in the last 24 h, counted
+// in the database (users.signup_ip = helpers.ipKey, an IPv6 client's /64; created_at), so neither time nor a restart
+// refills it. Every sign-in and GET /api/config run ctx.ensure.
 // Open hub (!config.workspaceCheck): no access_type / prompt at Google, no consent retry, no Google token kept;
 // sessions slide: expiresAt = min(lastSeen + HUB_SESSION_DAYS, createdAt + SESSION_MAX_MS).
 // Domain-restricted hub (config.workspaceCheck): the Google refresh token is kept (sealed, AAD 'user:' + id) and the
@@ -85,7 +86,10 @@ function checkClaims(claims, { clientId, domains, nonce, now, requireNonce = tru
   const m = /^([^@\s]+)@([^@\s]+)$/.exec(email);
   if (!m || (!open && !allowed.includes(m[2]))) return bad('email domain');
   const name = typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim().slice(0, 100) : m[1];
-  return { ok: true, sub: claims.sub, email, name };
+  // Google: the email identifies the account only for @gmail.com or when hd is its domain (a Workspace account). A
+  // consumer account's other address can change, or its domain change hands, so only these may carry owner rights.
+  const authoritative = m[2] === 'gmail.com' || (typeof claims.hd === 'string' && claims.hd.toLowerCase() === m[2]);
+  return { ok: true, sub: claims.sub, email, name, authoritative };
 }
 
 function routes(ctx) {
@@ -188,8 +192,10 @@ function routes(ctx) {
   ctx.helpers.nextCookie = (p) => cookie(nextName, RETURN_RE.test(p) ? encodeURIComponent(p) : '', RETURN_RE.test(p) ? LOGIN_TTL_MS / 1000 : 0);
   ctx.helpers.onSessionEnd = onSessionEnd;
   ctx.helpers.endSessionsForUser = endSessionsForUser;
-  // No role column: ownership follows env. config.ownerEmails is read each time, never copied.
-  const isOwner = (user) => config.ownerEmails.includes(String(user && user.email).toLowerCase());
+  // No role column: ownership follows env. config.ownerEmails is read each time, never copied. An owner email that
+  // Google does not vouch for (email_authoritative 0) grants nothing (security review M2).
+  const isOwner = (user) => !!user && user.email_authoritative === 1 &&
+    config.ownerEmails.includes(String(user.email).toLowerCase());
   ctx.helpers.isOwner = isOwner;
 
   // Best effort POST to Google's revoke endpoint (10 s timeout); never rejects.
@@ -248,9 +254,10 @@ function routes(ctx) {
       }
       const secretHex = crypto.randomBytes(32).toString('hex');
       const enc = Buffer.from(seal(config.secretKey, secretHex, 'acct:' + who.sub), 'utf8');
-      user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip: ctx.helpers.ipKey(req), now });
-    } else if (user.email !== who.email) {
-      db.setEmail(user.id, who.email); // isOwner reads the stored email
+      user = db.createUser({ googleSub: who.sub, email: who.email, accountSecretEnc: enc, ip: ctx.helpers.ipKey(req), now,
+        authoritative: who.authoritative });
+    } else if (user.email !== who.email || user.email_authoritative !== (who.authoritative ? 1 : 0)) {
+      db.setEmail(user.id, who.email, who.authoritative); // isOwner reads the stored email and flag
       user = db.getUserById(user.id);
     }
     if (config.workspaceCheck) {

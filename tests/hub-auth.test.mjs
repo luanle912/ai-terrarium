@@ -26,7 +26,21 @@ const chk = (over) => checkClaims(good(over), { clientId: CID, domains: ['exampl
 
 test('checkClaims accepts good claims and lowercases the email', () => {
   const r = chk({ email: 'A@EXAMPLE.COM' });
-  assert.deepEqual(r, { ok: true, sub: 's1', email: 'a@example.com', name: 'Ann' });
+  assert.deepEqual(r, { ok: true, sub: 's1', email: 'a@example.com', name: 'Ann', authoritative: true });
+});
+
+// Review M2 / Google's guidance: the email claim identifies the account only for @gmail.com, or when the hd claim
+// is the email's domain (a Workspace account). A consumer account's non-Gmail address can change hands.
+test('checkClaims marks the email authoritative only for @gmail.com or a matching hd', () => {
+  const open = (over) => checkClaims(good(over), { clientId: CID, domains: ['*'], nonce: 'n1', now: NOW }).authoritative;
+  assert.equal(open({ hd: undefined, email: 'me@gmail.com' }), true);
+  assert.equal(open({ hd: 'example.com', email: 'a@example.com' }), true);
+  assert.equal(open({ hd: 'Example.COM', email: 'A@example.com' }), true);
+  assert.equal(open({ hd: undefined, email: 'a@example.com' }), false, 'a consumer account on another domain');
+  assert.equal(open({ hd: 'other.org', email: 'a@example.com' }), false);
+  assert.equal(open({ hd: 'example.com', email: 'a@sub.example.com' }), false);
+  assert.equal(open({ hd: '', email: 'a@example.com' }), false);
+  assert.equal(open({ hd: undefined, email: 'me@notgmail.com' }), false);
 });
 
 test('checkClaims requireNonce:false skips only the nonce check', () => {
@@ -51,7 +65,8 @@ test('checkClaims rejects each bad case', () => {
 
 test('checkClaims with domains ["*"] accepts any verified Google account', () => {
   const open = (over) => checkClaims(good(over), { clientId: CID, domains: ['*'], nonce: 'n1', now: NOW });
-  assert.deepEqual(open({ hd: undefined, email: 'Me@Gmail.com' }), { ok: true, sub: 's1', email: 'me@gmail.com', name: 'Ann' });
+  assert.deepEqual(open({ hd: undefined, email: 'Me@Gmail.com' }),
+    { ok: true, sub: 's1', email: 'me@gmail.com', name: 'Ann', authoritative: true });
   assert.equal(open({ hd: 'other.org', email: 'x@other.org' }).ok, true);
   assert.equal(open({ hd: undefined, email: 'me@gmail.com', email_verified: false }).ok, false);
   assert.equal(open({ hd: undefined, email: 'a@b@gmail.com' }).ok, false);
@@ -523,7 +538,9 @@ test('api config role follows env', async () => {
   h.hub.ctx.config.ownerEmails = ['ann@example.com'];
   assert.equal(await role(boss.cookie), 'member');
   assert.equal(await role(ann.cookie), 'owner');
-  assert.equal(h.hub.ctx.helpers.isOwner({ email: 'ANN@example.com' }), true);
+  assert.equal(h.hub.ctx.helpers.isOwner({ email: 'ANN@example.com', email_authoritative: 1 }), true);
+  assert.equal(h.hub.ctx.helpers.isOwner({ email: 'ann@example.com', email_authoritative: 0 }), false);
+  assert.equal(h.hub.ctx.helpers.isOwner({ email: 'ann@example.com' }), false);
   assert.equal(h.hub.ctx.helpers.isOwner({ email: null }), false);
   await h.hub.close();
 });
@@ -801,9 +818,34 @@ test('a returning user’s email is updated at each login and ownership follows 
   const role = async (c) => JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie: c })).text).me.role;
   const a = await signIn(h, { sub: 'p1', email: 'old@gmail.com', hd: undefined });
   assert.equal(await role(a.cookie), 'member');
-  const b = await signIn(h, { sub: 'p1', email: 'Boss@Example.com', hd: undefined });
+  const b = await signIn(h, { sub: 'p1', email: 'Boss@Example.com', hd: 'example.com' });
   assert.equal(h.hub.db.getUserBySub('p1').email, 'boss@example.com');
   assert.equal(await role(b.cookie), 'owner');
+  await h.hub.close();
+});
+
+// Review M2: owner rights follow HUB_OWNER_EMAILS only for an email Google vouches for (@gmail.com or hd = domain).
+// Otherwise whoever later controls that address (an expired domain, a consumer account's changed email) is admin.
+test('an owner email that Google does not vouch for grants nothing', async () => {
+  const h = setup({ ...PUBLIC, HUB_OWNER_EMAILS: 'boss@example.com,chief@gmail.com' });
+  const role = async (c) => JSON.parse((await call(h.hub, 'GET', '/api/config', { cookie: c })).text).me.role;
+  const admin = async (c) => (await call(h.hub, 'GET', '/api/v1/admin/islands', { cookie: c })).status;
+  // a consumer Google account whose address is boss@example.com (no hd): a member
+  const fake = await signIn(h, { sub: 'p1', email: 'boss@example.com', hd: undefined });
+  assert.equal(h.hub.db.getUserBySub('p1').email_authoritative, 0);
+  assert.equal(await role(fake.cookie), 'member');
+  assert.equal(await admin(fake.cookie), 403);
+  // the same account once Google says boss@example.com is a Workspace address of example.com: the owner
+  const real = await signIn(h, { sub: 'p1', email: 'boss@example.com', hd: 'example.com' });
+  assert.equal(h.hub.db.getUserBySub('p1').email_authoritative, 1);
+  assert.equal(await role(real.cookie), 'owner');
+  assert.equal(await admin(real.cookie), 200);
+  // ... and back: the flag is the last sign-in's, read on every request (the old session loses it too)
+  await signIn(h, { sub: 'p1', email: 'boss@example.com', hd: undefined });
+  assert.equal(await role(real.cookie), 'member');
+  // a new account with a Gmail address is vouched for without hd
+  const g = await signIn(h, { sub: 'p2', email: 'chief@gmail.com', hd: undefined });
+  assert.equal(await role(g.cookie), 'owner');
   await h.hub.close();
 });
 
