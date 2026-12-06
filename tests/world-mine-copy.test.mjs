@@ -98,3 +98,27 @@ test('N-03: after a rename the sheet\'s heading and the tab title say the new na
   // the save's answer goes into the sheet's island right away (the /api/v1/me read after it confirms)
   assert.match(src('world-state'), /w\.mine = \{\s*\.\.\.w\.mine,\s*island: \{\s*\.\.\.w\.mine\.island,\s*name: i\.name,/)
 })
+
+test('N-04: the Mine sheet says machines, as /me does, and pairs with the guide\'s pinned connect command', () => {
+  const MINE_KEYS = ['world.mine.devices.heading', 'world.mine.devices.empty', 'world.mine.devicesError',
+    'world.mine.revoke.thisDevice', 'world.mine.newDevices', 'world.mine.newDevice', 'world.mine.link.manage',
+    'world.mine.notSending', 'world.revoke.failed', 'world.sheet.noDevice']
+  for (const k of MINE_KEYS) assert.doesNotMatch(I18N_STRINGS.en[k], /device/i, 'en ' + k)
+  assert.equal(I18N_STRINGS.en['world.mine.devices.heading'], 'PAIRED MACHINES')
+  assert.equal(I18N_STRINGS.en['world.mine.devices.empty'], HubStrings.t('en', 'me.noMachines'))
+  // the word /me uses for a machine, in every language
+  const word = { vi: 'máy', en: 'machine', ja: 'マシン', ko: '컴퓨터', zh: '电脑', es: 'equipo', th: 'เครื่อง' }
+  for (const lang of LANGS) {
+    const T = I18N_STRINGS[lang]
+    assert.ok(HubStrings.t(lang, 'me.machines').toLowerCase().includes(word[lang].slice(0, 6)) ||
+      HubStrings.t(lang, 'me.noMachines').toLowerCase().includes(word[lang]), lang + ': /me says ' + word[lang])
+    for (const k of MINE_KEYS) assert.ok(T[k].toLowerCase().includes(word[lang]), `${lang} ${k}: ${T[k]}`)
+    // vendor-neutral: no "plugin's server" step, which the hub does not have
+    assert.doesNotMatch(T['world.mine.notSending'], /plugin|server|プラグイン|플러그인|插件|ปลั๊กอิน|サーバー|서버|服务器|เซิร์ฟเวอร์/i, lang)
+  }
+  const panel = src('world-panel'), list = src('world-list')
+  assert.match(list, /export const connectCmd = origin => 'npx ' \+ CONNECT_PKG \+ ' connect --hub ' \+ origin;/)
+  assert.match(panel, /import \{ connectCmd \} from '\.\/world-list\.js';/)
+  assert.match(panel, /send === 'none' &&[\s\S]{0,400}tr\('world\.mine\.notSending'\)[\s\S]{0,400}connectCmd\(location\.origin\)/)
+  assert.match(panel, /copyCmd\(connectCmd\(location\.origin\)\)/)
+})

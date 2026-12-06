@@ -12,6 +12,8 @@ import { WorldLogic } from './world-logic.js';
 // The connector as its published package, pinned (docs/release.md: never @latest; tests/world-list.test.mjs keeps it
 // equal to package.json): the first-run guide's command works on any computer with Node, not only in a checkout.
 export const CONNECT_PKG = '@ai-terrarium/cli@2.6.0';
+// The command that pairs a machine with the hub at origin: the guide's and the Mine sheet's (QA N-04).
+export const connectCmd = origin => 'npx ' + CONNECT_PKG + ' connect --hub ' + origin;
 export const WorldList = (() => {
   const ROW_H = 44,
     BUFFER = 6,
@@ -52,7 +54,6 @@ export const WorldList = (() => {
     return out;
   }
 
-  const connectCmd = origin => 'npx ' + CONNECT_PKG + ' connect --hub ' + origin;
   function guideView(p) {
     return h(
       'section',

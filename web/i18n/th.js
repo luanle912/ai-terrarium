@@ -894,7 +894,7 @@ export default {
 "world.mine.thisDevice":"เครื่องนี้",
 "world.mine.lastSent":"ส่งล่าสุด {time}",
 "world.time.justNow":"เมื่อสักครู่",
-"world.mine.notSending":"ยังไม่มีเครื่องไหนส่งสถานะ รันเซิร์ฟเวอร์ของปลั๊กอินบนเครื่องที่จับคู่แล้ว",
+"world.mine.notSending":"ยังไม่มีเครื่องไหนส่งสถานะ หากจะจับคู่ ให้รันคำสั่งนี้บนคอมพิวเตอร์ที่ใช้เอเจนต์ AI เขียนโค้ด:",
 "world.mine.field.private":"ส่วนตัว",
 "world.mine.yes":"ใช่",
 "world.mine.no":"ไม่",

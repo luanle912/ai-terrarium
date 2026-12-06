@@ -5,6 +5,7 @@ import { h } from './office-scene.js';
 import { ST } from './office-util.js';
 import { ClaudeOffice } from './office.js';
 import { WorldLogic } from './world-logic.js';
+import { connectCmd } from './world-list.js';
 import './world-sheet-actions.js';
 import {
   ERR,
@@ -27,6 +28,17 @@ import {
   tally,
   when,
 } from './world-ui.js';
+// the pairing command, as the guide shows it (web/world-list.css .wl-guide code)
+const CMD = {
+  flex: '1 1 auto',
+  minWidth: 0,
+  background: 'var(--bg)',
+  padding: '6px 8px',
+  color: '#ffd166',
+  fontSize: 11,
+  wordBreak: 'break-all',
+  userSelect: 'all',
+};
 Object.assign(ClaudeOffice.prototype, {
   worldPanel(mine) {
     const w = this.world,
@@ -516,8 +528,28 @@ Object.assign(ClaudeOffice.prototype, {
               : h('span', { style: { color: 'var(--muted)' } }, tr('world.mine.devices.empty')),
           w.meErr && h('span', { role: 'alert', style: ERR }, tr('world.mine.devicesError')),
         ),
+        // No machine yet: how to pair one, the guide's pinned command (QA N-04)
         send === 'none' &&
-          h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
+          h(
+            'div',
+            { key: 'pair', style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+            h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
+            h(
+              'div',
+              { className: 'wl-cmd' },
+              h('code', { style: CMD }, connectCmd(location.origin)),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn',
+                  style: SMALL_BTN,
+                  onClick: () => this.listCb && this.listCb.copyCmd(connectCmd(location.origin)),
+                },
+                w.guideCopied ? tr('world.guide.copied') : tr('world.guide.copy'),
+              ),
+            ),
+          ),
         send !== 'none' &&
           h(
             'div',
