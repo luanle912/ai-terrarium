@@ -524,3 +524,16 @@ button {
     animation: none;
   }
 }
+/* The hub's boot line (web/boot-brand.js, QA H-14): its name while the page loads, never the local page's line
+   about restarting `node server.js`. Only in the hub's copy of the page, which boot-brand.js marks. */
+.hub-boot .boot:not(.boot-hub) {
+  display: none;
+}
+.hub-boot .boot-hub[hidden] {
+  display: block;
+  margin: 16px;
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}

@@ -36,5 +36,13 @@ export function moduleGraph(entryHtml = 'claude-office.html') {
   return seen
 }
 
-// The union of the pages' module graphs (the office, /assets and hub mode's pointer), each module once.
-export const allModuleGraphs = () => [...new Set([...moduleGraph(), ...moduleGraph('claude-assets.html'), ...moduleGraph('claude-hub.html')])]
+// The plain (non-module) scripts a page loads from web/ itself, React in web/vendor/ aside: e.g. web/boot-brand.js.
+export function pageScripts(entryHtml = 'claude-office.html') {
+  const html = readFileSync(new URL('../' + entryHtml, import.meta.url), 'utf8')
+  return [...html.matchAll(/<script src="\/?web\/([a-z0-9-]+)\.js"><\/script>/g)].map(m => m[1])
+}
+
+// The union of the pages' module graphs (the office, /assets and hub mode's pointer) and their plain scripts, each
+// once.
+export const allModuleGraphs = () => [...new Set([...pageScripts(), ...moduleGraph(), ...moduleGraph('claude-assets.html'),
+  ...moduleGraph('claude-hub.html'), ...pageScripts('claude-assets.html'), ...pageScripts('claude-hub.html')])]
