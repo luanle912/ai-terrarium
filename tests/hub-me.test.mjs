@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevHub, devLogin, pairDevice, postJson, sendAgents, openStream, NOW } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, pairDeviceNamed, postJson, sendAgents, openStream, NOW } from './hub-helpers.mjs';
 
 const DAY = 24 * 3600 * 1000;
 const K1 = 'a1b2c3d4e5f60718';
@@ -430,7 +430,7 @@ test('a notice is stored, pushed on the open stream and listed until read', asyn
     const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
     st = await openStream(h.url, login.cookie);
     await st.until((e) => e.event === 'world');
-    await pairDevice(h.url, login, 'May <A>'); // pairing calls ctx.notify(device_added)
+    await pairDeviceNamed(h, login, 'May <A>'); // pairing calls ctx.notify(device_added)
     const pushed = await st.until((e) => e.event === 'notice');
     assert.equal(pushed.data.kind, 'device_added');
     assert.deepEqual(pushed.data.data, { name: 'May <A>' });
@@ -501,7 +501,7 @@ test('the /me page has no script and escapes every value', async () => {
   const h = await startDevHub();
   try {
     const login = await devLogin(h.url, 'an@example.com', 'An');
-    const a = await pairDevice(h.url, login, '<img src=x>');
+    const a = await pairDeviceNamed(h, login, '<img src=x>');
     await api(h, login, '/api/v1/me/private', { on: true });
     const r = await fetch(h.url + '/me', { headers: { cookie: login.cookie } });
     assert.equal(r.status, 200);

@@ -110,6 +110,8 @@ test('an island name with <script> and "onerror= is shown as text on /me, /admin
     assert.equal(h.hub.db.setIslandName({ id: an.islandId, name: evil, nameKey: 'evil-key' }), 'ok');
     const start = await (await postJson(h.url, '/api/v1/device/start', { name: evil, os: 'linux', connector: '1.0.0' }))
       .json();
+    // a name pairing no longer takes (pairing.js cleanName), written as if stored by any other path
+    h.hub.db.raw.prepare('UPDATE device_codes SET name=? WHERE user_code=?').run(evil, start.user_code);
     const pages = [
       await fetch(h.url + '/me', { headers: { cookie: an.cookie, 'accept-language': 'vi' } }),
       await fetch(h.url + '/me/delete', { headers: { cookie: an.cookie, 'accept-language': 'th' } }),

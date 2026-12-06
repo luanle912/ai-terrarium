@@ -7,6 +7,7 @@
 //   getJson(url, path, login?)   -> parsed JSON of a 200 GET (throws otherwise)
 //   postDeviceForm(url, login, {action, ...fields}, headers?) -> Response   POST /device/<action> (form + CSRF)
 //   pairDevice(url, login, name?) -> {token, viewToken, deviceId, islandId, islandName, accountSecret, userCode}
+//   pairDeviceNamed(h, login, name) -> as pairDevice, any name (written into the pending code's row)
 //   sendAgents(url, token, packet, headers?) -> {status, headers, body}   POST /api/v1/agents
 //   openStream(url, cookie, {watch?, headers?}) -> {status, events, until(pred, ms?), text(), done, close()}
 //   makeGoogle({now})            -> fake Google: fetch (JWKS, token, revoke), sign(claims, {kid?, key?}), rotate(),
@@ -92,6 +93,18 @@ export async function pairDevice(url, login, name = 'Laptop') {
   const ap = await postDeviceForm(url, login, { user_code: start.user_code, action: 'approve' });
   if (ap.status !== 200) throw new Error('approve failed: ' + ap.status);
   const t = await postJson(url, '/api/v1/device/token', { device_code: start.device_code });
+  if (t.status !== 200) throw new Error('token failed: ' + t.status);
+  return { ...(await t.json()), userCode: start.user_code };
+}
+
+// pairDevice, but the pending code's name is written straight into the database first: a name pairing itself would
+// no longer take (hub/pairing.js cleanName holds it to the rename's rules), for the pages' escaping tests.
+export async function pairDeviceNamed(h, login, name) {
+  const start = await (await postJson(h.url, '/api/v1/device/start', { os: 'macos', connector: '1.0.0' })).json();
+  h.hub.db.raw.prepare('UPDATE device_codes SET name=? WHERE user_code=?').run(name, start.user_code);
+  const ap = await postDeviceForm(h.url, login, { user_code: start.user_code, action: 'approve' });
+  if (ap.status !== 200) throw new Error('approve failed: ' + ap.status);
+  const t = await postJson(h.url, '/api/v1/device/token', { device_code: start.device_code });
   if (t.status !== 200) throw new Error('token failed: ' + t.status);
   return { ...(await t.json()), userCode: start.user_code };
 }
