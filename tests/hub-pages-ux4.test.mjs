@@ -310,3 +310,9 @@ test('Q-12: privacy s1 no longer says the hub keeps a pairing machine\'s name (i
   const md = fs.readFileSync(path.join(import.meta.dirname, '..', 'docs', 'policy', 'privacy-vi.md'), 'utf8');
   assert.ok(md.includes(said.vi) && !md.includes(old.vi), 'the Vietnamese source says the same');
 });
+
+test('Q-13: the colour hint says the list dot shows the colour only while the island is online', () => {
+  const said = { en: 'while your island is online', vi: 'khi đảo đang trực tuyến', ja: 'オンラインの間', ko: '온라인일 때',
+    zh: '在线时', es: 'mientras tu isla está en línea', th: 'ขณะที่เกาะออนไลน์' };
+  for (const lang of LANGS) assert.ok(t(lang, 'me.colorHint').includes(said[lang]), lang);
+});
