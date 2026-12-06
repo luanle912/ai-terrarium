@@ -5,7 +5,7 @@
 //   nameKey(s) -> string        NFKC -> lower case -> NFD minus combining marks -> đ to d -> whitespace runs to one
 //                               space -> trimmed. Two names with the same key are the same name (FR-N3).
 //   checkName(s, {banned}) -> {ok: true, name, key} | {ok: false, reason}
-//                               reason: 'too_short' | 'too_long' | 'bad_chars' | 'banned_word'.
+//                               reason: 'too_short' | 'too_long' | 'bad_chars' | 'mixed_script' | 'banned_word'.
 //                               name = s in NFC, whitespace runs collapsed to one space, trimmed; 3..24 code points;
 //                               letters, digits, single spaces, '-', '.', '_', at least one letter or digit; never
 //                               an invisible letter (the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) nor U+2800,
@@ -20,8 +20,8 @@
 //                               ASCII and full-width digits, spaces, punctuation, marks, the kana long mark, do not
 //                               count; every other script is its own) must be one, or fit one of Latin + Han +
 //                               Hiragana + Katakana (Japanese), Han + Bopomofo (Chinese), Han + Hangul (Korean). Otherwise
-//                               'banned_word' (its "That name is not allowed"): a Cyrillic 'А' in "Аdmin" passes
-//                               neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
+//                               'mixed_script' ("use letters of one alphabet", QA H-08): a Cyrillic 'А' in "Аdmin"
+//                               passes neither the banned list nor uniqueness by key, since NFKC folds no look-alikes.
 //   bannedIn(text, banned) -> bool  what checkName refuses as 'banned_word', for any free text (a layout's sign words:
 //                               hub/layouts.js). The text's key is cut into words at spaces, '-', '.' and '_'. Each
 //                               entry of banned is a key with those removed, marked by its first character (QA H-07):
@@ -170,7 +170,8 @@ function checkName(s, { banned = [] } = {}) {
   if (len > MAX_LEN) return { ok: false, reason: 'too_long' };
   if (!goodChars(name)) return { ok: false, reason: 'bad_chars' };
   const key = nameKey(name);
-  if (!oneScript(name) || bannedIn(name, banned)) return { ok: false, reason: 'banned_word' };
+  if (!oneScript(name)) return { ok: false, reason: 'mixed_script' };
+  if (bannedIn(name, banned)) return { ok: false, reason: 'banned_word' };
   return { ok: true, name, key };
 }
 

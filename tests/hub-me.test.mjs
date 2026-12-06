@@ -100,7 +100,7 @@ test('rename: each bad format returns its reason; a clash differing only in case
   try {
     const an = await devLogin(h.url, 'an@example.com', 'An');
     const cases = [['ab', 'too_short'], ['x'.repeat(25), 'too_long'], ['<b>', 'bad_chars'], ['Đảo 🌴', 'bad_chars'],
-      ['The Admin Isle', 'banned_word'], ['A d.m-i n', 'banned_word']];
+      ['The Admin Isle', 'banned_word'], ['A d.m-i n', 'banned_word'], ['Кiet Isle', 'mixed_script']];
     for (const [name, reason] of cases) {
       const r = await rename(h, an, name);
       assert.equal(r.status, 422, name);

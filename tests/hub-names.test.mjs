@@ -216,10 +216,12 @@ test('a held name is free again after purgeHolds past its date', () => {
   db.close();
 });
 
-test('L5: checkName refuses a name whose letters mix scripts (Cyrillic А + Latin "dmin"), as banned_word', () => {
+// QA H-08: a mixed-script name has its own reason (and message), not the banned-word one.
+test('L5: checkName refuses a name whose letters mix scripts (Cyrillic А + Latin "dmin"), as mixed_script', () => {
   for (const bad of ['Аdmin', 'Islе', 'PаyPal Isle', 'Ἀlpha Isle', 'Isle Ωmega', 'Đảo Xаnh',
-    'กขค Isle', 'Isle שלום', 'Остров Isle', '島 Остров', '섬 ไทย']) {
-    assert.deepEqual(checkName(bad), { ok: false, reason: 'banned_word' }, JSON.stringify(bad));
+    'กขค Isle', 'Isle שלום', 'Остров Isle', '島 Остров', '섬 ไทย', 'Кiet Isle']) {
+    assert.deepEqual(checkName(bad), { ok: false, reason: 'mixed_script' }, JSON.stringify(bad));
+    assert.deepEqual(checkName(bad, { banned: ['admin'] }), { ok: false, reason: 'mixed_script' }, JSON.stringify(bad));
   }
   // one script each, with Common/Inherited (digits, spaces, - . _, combining marks, the kana long mark) not counted
   for (const good of ['Đảo Xanh 2', 'Остров 7', 'Ελληνικό Νησί', 'เกาะสีเขียว', 'Café Isle', 'Isla Ñandú',
@@ -250,7 +252,7 @@ test('N6: island and device names refuse the invisible fillers (bad_chars)', () 
 test('N7: Hangul or Bopomofo with Latin, digits of another script and two unlisted scripts are refused', () => {
   for (const bad of ['Kiet ㅣsle', 'Mㅇㅇn Lake', 'ㄒom Isle', 'Seoul 서울', 'Isle 섬', 'ㄅㄆ Isle', 'G००gle', 'G০০gle',
     'Isle ๑', 'Đảo ٣', 'ꓮꓓ ꕉꕊ', 'ꓮꓓ ᗅᗞ', '섬 ꓮꓓ', 'साथ ১২']) {
-    assert.deepEqual(checkName(bad), { ok: false, reason: 'banned_word' }, JSON.stringify(bad));
+    assert.deepEqual(checkName(bad), { ok: false, reason: 'mixed_script' }, JSON.stringify(bad));
   }
 });
 
