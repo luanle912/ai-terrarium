@@ -50,6 +50,7 @@ Thiếu hoặc sai biến thì hub từ chối khởi động và in ra **mọi*
 | `HUB_MIN_CONNECTOR` | | không | Phiên bản connector tối thiểu, dạng `1.2.3`; máy hỏi `/api/v1/device/me` sẽ thấy con số này |
 | `HUB_METRICS_TOKEN` | | tắt | Token Bearer cho `GET /metrics`, ít nhất 32 ký tự (`openssl rand -hex 32`). Để trống thì `/metrics` trả 404 |
 | `HUB_BACKUP_MARK` | | không | File mà việc sao lưu chạm vào sau mỗi lần thành công (trên máy chủ: `/var/lib/terrarium/backup-ok`). `/metrics` báo tuổi của nó là `terrarium_backup_age_seconds` |
+| `HUB_CONTACT_EMAIL` | | không | Địa chỉ liên hệ của người vận hành, hiện ở `/privacy` và `/terms` (link mailto). Phải là một địa chỉ email thường. Để trống thì hai trang trỏ tới GitHub issues của dự án |
 | `HUB_DEV_LOGIN` | | tắt | `1` bật đăng nhập giả, **chỉ để phát triển trên máy local** |
 
 `HUB_DEV_LOGIN=1` bỏ qua Google và cho đăng nhập bằng một đường dẫn tự gõ email (`/auth/dev?email=...`). Hub chỉ cho

@@ -1,9 +1,10 @@
 'use strict';
 // Server-rendered HTML pages. EVERY dynamic value goes through escapeHtml (S18).
 // ISLAND_COLORS is the fixed 8-colour palette; an island's colour is ISLAND_COLORS[hash(user.id) % 8].
-// Every page function takes the page language first (strings.js LANGS; the caller picks it from Accept-Language with
-// pickLang): welcomePage(lang), devicePage(lang, opts), mePage(lang, opts), deletePage(lang, opts), leftPage(lang),
-// noticePage(lang, title, text), adminPage(lang, opts), errorPage(lang, status, message). All text is in strings.js.
+// Every page function takes the page language first (strings.js LANGS; the caller picks it with langOf: the tr_lang
+// cookie, else Accept-Language): welcomePage(lang), devicePage(lang, opts), mePage(lang, opts), deletePage(lang, opts),
+// leftPage(lang), noticePage(lang, title, text), adminPage(lang, opts), errorPage(lang, status, message),
+// policyPage(lang, kind, facts). All text is in strings.js. Every page's footer links /privacy and /terms.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -95,6 +96,9 @@ input.plain{font:15px 'JetBrains Mono',monospace;letter-spacing:0;text-transform
 .foot{font-size:12px;color:var(--muted);text-align:center}
 .langs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
 .langs strong{color:var(--fg)}
+.links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
+.prose{display:flex;flex-direction:column;gap:10px}
+.prose ul{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
 .cmd{margin:0;padding:10px 12px;background:var(--well);border:2px solid var(--border);overflow-x:auto;font-size:13px}
 @media (max-width:480px){.card{padding:20px}h1{font-size:22px}.code{font-size:24px}}
 `;
@@ -116,7 +120,10 @@ function layout(lang, title, body, { wide = false, head = '', path = null } = {}
     `<title>${escapeHtml(title)} · AI Terrarium</title><link rel="icon" type="image/png" href="/favicon.ico">${head}` +
     `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${FONTS}"><style>${CSS}</style></head>` +
     `<body><main class="wrap${wide ? ' wide' : ''}">${brand}${body}` +
-    `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>${langSwitch(lang, path)}</main></body></html>`;
+    `<p class="foot">${escapeHtml(t(lang, 'page.foot'))}</p>` +
+    `<nav class="foot links" aria-label="${escapeHtml(t(lang, 'page.links'))}"><a href="/privacy">` +
+    `${escapeHtml(t(lang, 'page.privacy'))}</a><a href="/terms">${escapeHtml(t(lang, 'page.terms'))}</a></nav>` +
+    `${langSwitch(lang, path)}</main></body></html>`;
 }
 
 // Small pixel icons drawn on a 16x16 grid.
@@ -461,6 +468,65 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     .replace('<main class="wrap wide">', '<main class="wrap wide admin">');
 }
 
+// /privacy and /terms (FR-L2, launch plan Task 1). The texts are in strings.js (privacy.*, terms.*; the Vietnamese
+// source for review is docs/policy/*-vi.md). A body is lines; a line starting with "- " is a list item.
+// facts = {sessionDays, deviceDays, idleDays, restricted (a domain-restricted hub: fixed sessions, the Google refresh
+// token kept), contactEmail (config.contactEmail, already a plain address) | null}: the hub's real numbers.
+const POLICY_DATE = Date.UTC(2026, 11, 6); // when the texts last changed: bump it with them
+const ISSUES_URL = 'https://github.com/luanle912/ai-terrarium/issues';
+const PRIVACY_SECTIONS = 10;
+const TERMS_SECTIONS = 9;
+
+function prose(text) {
+  const out = [];
+  let items = [];
+  const flush = () => { if (items.length) out.push(`<ul>${items.join('')}</ul>`); items = []; };
+  for (const line of String(text).split('\n')) {
+    if (line.startsWith('- ')) items.push(`<li>${escapeHtml(line.slice(2))}</li>`);
+    else { flush(); out.push(`<p>${escapeHtml(line)}</p>`); }
+  }
+  flush();
+  return `<div class="prose">${out.join('')}</div>`;
+}
+
+function contactBlock(lang, email) {
+  const T = tx(lang);
+  if (email) {
+    return `<p>${T('privacy.contactEmail')} <a href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a></p>`;
+  }
+  return `<p>${T('privacy.contactIssues')}</p><p><a href="${ISSUES_URL}">${ISSUES_URL.replace('https://', '')}</a></p>`;
+}
+
+// The keys of each page, written out so tests/hub-strings.test.mjs sees every one used.
+const POLICY_KEYS = {
+  privacy: { title: 'privacy.title', intro: 'privacy.intro', count: PRIVACY_SECTIONS, path: '/privacy',
+    section: (n, part) => `privacy.s${n}.${part}` },
+  terms: { title: 'terms.title', intro: 'terms.intro', count: TERMS_SECTIONS, path: '/terms',
+    section: (n, part) => `terms.s${n}.${part}` },
+};
+
+function policyPage(lang, kind, { sessionDays = 30, deviceDays = 60, idleDays = 60, restricted = false,
+  contactEmail = null } = {}) {
+  const T = tx(lang);
+  const K = kind === 'terms' ? POLICY_KEYS.terms : POLICY_KEYS.privacy;
+  const signin = restricted ? t(lang, 'privacy.s6.sessionRestricted')
+    : t(lang, 'privacy.s6.session', { session: sessionDays });
+  const params = { device: deviceDays, idle: idleDays, signin };
+  const head = `<section class="card"><h1>${T(K.title)}</h1>` +
+    `<p class="muted small">${T('page.updated', { date: formatDate(lang, POLICY_DATE) })}</p>` +
+    `<p class="muted small">${T('page.translation')}</p><p>${T(K.intro)}</p></section>`;
+  let body = '';
+  for (let n = 1; n <= K.count; n++) {
+    const id = `${kind === 'terms' ? 'terms' : 'privacy'}-${n}`;
+    let inner = has(K.section(n, 'body')) ? prose(t(lang, K.section(n, 'body'), params)) : '';
+    if (K === POLICY_KEYS.privacy && n === 1 && restricted) inner += `<p>${T('privacy.restricted')}</p>`;
+    if (n === K.count) inner += contactBlock(lang, contactEmail);
+    body += `<section class="card" aria-labelledby="${id}"><h2 id="${id}">${n}. ${T(K.section(n, 'title'))}</h2>` +
+      `${inner}</section>`;
+  }
+  return layout(lang, t(lang, K.title), head + body, { wide: true, path: K.path });
+}
+
 // Friendly page for errors a browser lands on. API callers keep the plain-text body. The router's English message
 // picks the text (error.msg.*); an unknown message gets a generic line.
 const ERROR_MESSAGES = {
@@ -489,6 +555,7 @@ function errorPage(lang, status, message) {
 
 module.exports = {
   escapeHtml, devicePage, mePage, deletePage, leftPage, welcomePage, errorPage, noticePage, adminPage, confirmPage,
+  policyPage,
   ISLAND_COLORS,
   PAGE_CSP,
 };

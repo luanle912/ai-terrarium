@@ -11,7 +11,7 @@ const { LANGS, TABLES, pickLang, t, formatDate } = require('../hub/strings.js');
 const HUB = path.join(import.meta.dirname, '..', 'hub');
 const src = (f) => fs.readFileSync(path.join(HUB, f), 'utf8');
 const PAGE_FILES = ['pages.js', 'auth.js', 'pairing.js', 'me.js', 'admin.js', 'server.js'];
-const NS = '(?:page|welcome|device|me|admin|auth|error)';
+const NS = '(?:page|welcome|device|me|admin|auth|error|privacy|terms)';
 const params = (s) => [...s.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]).sort();
 const VI_CHARS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/iu;
 

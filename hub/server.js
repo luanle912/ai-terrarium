@@ -56,7 +56,7 @@ const { createTokenCache } = require('./ingest.js');
 const { open } = require('./secret.js');
 const { sha256hex } = require('./auth.js');
 const { createOfficePage } = require('./csp.js');
-const { errorPage, welcomePage, PAGE_CSP } = require('./pages.js');
+const { errorPage, welcomePage, policyPage, PAGE_CSP } = require('./pages.js');
 const { createFlash } = require('./flash.js');
 const { langOf, LANGS, LANG_COOKIE } = require('./strings.js');
 const webAssets = require('../lib/web-assets.js');
@@ -295,6 +295,23 @@ function viewerRoutes(ctx) {
       send(res, r.status, r.body, { ...r.headers, 'Cache-Control': ASSET_CACHE });
     },
   });
+
+  // The privacy policy and the terms (FR-L2, launch plan Task 1): open to everyone, signed in or not, with this hub's
+  // own numbers. no-cache (not no-store): a browser may keep them but asks again; the language follows the request.
+  const policyFacts = () => ({
+    sessionDays: ctx.config.sessionDays, deviceDays: ctx.config.deviceIdleDays, idleDays: ctx.config.islandIdleDays,
+    restricted: !!ctx.config.workspaceCheck, contactEmail: ctx.config.contactEmail || null,
+  });
+  for (const kind of ['privacy', 'terms']) {
+    list.push({
+      method: 'GET', path: '/' + kind,
+      handler(req, res) {
+        send(res, 200, policyPage(langOf(req), kind, policyFacts()), {
+          ...HTML_PAGE, 'Cache-Control': 'no-cache', Vary: 'Accept-Language, Cookie',
+        });
+      },
+    });
+  }
 
   // The logo as the tab icon (QA H-19, P-16): public, unversioned, so cached for a day, not for ever.
   list.push({

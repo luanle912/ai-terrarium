@@ -7,6 +7,8 @@
 // HUB_ALLOWED_DOMAINS is exactly '*' (a domain-restricted hub keeps the Google re-check).
 // HUB_BACKUP_MARK (optional path) -> backupMark: the file the backup script touches after each good run; /metrics
 // reports its age (health.js).
+// HUB_CONTACT_EMAIL (optional) -> contactEmail: the operator's address that /privacy and /terms show as a mailto link;
+// unset (null), they point to the project's GitHub issues instead. A plain address only (it goes into an href).
 
 const list = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -109,6 +111,11 @@ function loadConfig(env = process.env) {
   const minConnector = rawMin || null;
   if (minConnector && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(minConnector)) need('HUB_MIN_CONNECTOR', 'must look like 1.2.3');
 
+  const contactEmail = String(env.HUB_CONTACT_EMAIL || '').trim() || null;
+  if (contactEmail && (contactEmail.length > 254 || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(contactEmail))) {
+    need('HUB_CONTACT_EMAIL', 'must be a plain email address, e.g. privacy@example.com');
+  }
+
   if (problems.length) throw new Error('Invalid hub configuration:\n  - ' + problems.join('\n  - '));
 
   return {
@@ -118,6 +125,7 @@ function loadConfig(env = process.env) {
     trustProxy, devLogin, metricsToken,
     maxIslands, streamsTotal, sessionDays, deviceIdleDays, islandIdleDays, minConnector,
     backupMark: String(env.HUB_BACKUP_MARK || '').trim() || null,
+    contactEmail,
     workspaceCheck: !(allowedDomains.length === 1 && allowedDomains[0] === '*'),
   };
 }

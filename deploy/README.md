@@ -75,7 +75,11 @@ release. Every run adds a line to `/srv/deploy.log` and a ntfy message.
 pass `CF-Connecting-IP` on; the port is published on loopback only, so nothing else can set that header.
 `HUB_PUBLIC_URL=https://terrarium.chanhkiet.site`; the Google OAuth client's redirect URI is
 `https://terrarium.chanhkiet.site/auth/callback`. The hub refuses to start without the Google keys (no dev login on a
-public URL).
+public URL). Optional `HUB_CONTACT_EMAIL`: the address `/privacy` and `/terms` give for questions (a plain address, or
+the hub refuses to start); empty, they send people to the project's GitHub issues. It is not in `REQUIRED_ENV`.
+`/privacy` states this deployment's backup times (hourly copies 48 h, pre-deploy copies 30 days, the nightly
+app-backup 14 days) and that traffic passes through Cloudflare: change the texts in `hub/strings.js` (and
+`docs/policy/`) when those change, e.g. once the off-site R2 copies run.
 
 **First time on the server** (after `make deploy-bootstrap`, before the first `make deploy`): the container runs as
 uid 10001 (no host account). `sudo install -d -o 10001 -g 10001 -m 711 data/app` (the host user may pass through but
