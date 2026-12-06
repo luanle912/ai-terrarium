@@ -19,7 +19,7 @@
 // Rules: a user without an island (waitlisted) cannot look up or approve; an island with MAX_DEVICES unrevoked
 // devices gets the limit page (409, link to /me); MAX_WRONG wrong codes within WRONG_WINDOW_MS block code entry for
 // that account (user id, RAM) for LOCK_MS. Token creation audits 'device_paired'.
-// Device names: the name sent is kept when it is non-empty after cleaning; otherwise defaultDeviceName(os, n) =
+// Device names: the name sent is kept when, cleaned (cleanName), it passes the rename's rules; otherwise defaultDeviceName(os, n) =
 // "<Mac|Windows|Linux|Other> <n>", n = the island's unrevoked devices + 1. An os outside macos|windows|linux is
 // stored as 'other'. Tokens: 'trd_' / 'trv_' + base64url(32 bytes); only SHA-256 hashes are stored. Nothing secret
 // (tokens, device codes, user codes) is logged. CF-IPCountry is read only behind Cloudflare (trustProxy
@@ -28,6 +28,7 @@
 
 const crypto = require('node:crypto');
 const { HttpError, send, sendJson, sendApiError } = require('./http.js');
+const { checkDeviceName, DEVICE_MAX_LEN } = require('./names.js');
 const { sha256hex } = require('./auth.js');
 const { open } = require('./secret.js');
 const { devicePage, PAGE_CSP } = require('./pages.js');
@@ -61,10 +62,15 @@ function normalizeUserCode(s) {
   return t.length === 8 ? t.slice(0, 4) + '-' + t.slice(4) : t;
 }
 
-// '' when nothing printable is left: the device then gets defaultDeviceName.
+// The name a pairing request sends, held to the rename's rules (names.js checkDeviceName, review L1): control
+// characters become spaces, format characters (\p{Cf}: bidi overrides and isolates, zero-width spaces and joiners,
+// BOM) are dropped, the rest is cut to DEVICE_MAX_LEN code points. '' when what is left is empty or would be refused as
+// a rename (other symbols, a stack of marks): the device then gets defaultDeviceName.
 function cleanName(v) {
   if (typeof v !== 'string') return '';
-  return v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\p{Cf}/gu, '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const c = checkDeviceName([...t].slice(0, DEVICE_MAX_LEN).join(''));
+  return c.ok ? c.name : '';
 }
 
 const defaultDeviceName = (os, n) => `${OS_LABEL[os] || OS_LABEL.other} ${n}`;

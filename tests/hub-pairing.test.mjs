@@ -118,9 +118,9 @@ test('the approval page shows the name, OS, origin and age of the request', asyn
     const r = await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'lookup' });
     const t = await r.text();
     assert.equal(r.status, 200);
-    assert.ok(t.includes('&lt;script&gt;'));
-    assert.ok(!t.includes('<script>'));
-    assert.ok(t.includes('Windows'));
+    // a name the rename would refuse never reaches the page (review L1): the default it will get instead
+    assert.ok(!t.includes('script&gt;') && !t.includes('<script>'));
+    assert.ok(t.includes('Windows 1'));
     assert.ok(t.includes('1.4.0'));
     assert.ok(t.includes('VN'));
     assert.ok(t.includes('3 minutes ago'), 'age of the request');
@@ -383,6 +383,34 @@ test('the default device name comes from the OS, never from the name sent when i
     assert.equal(o.os, 'other');
     assert.equal(o.connector_ver, '');
     assert.equal((await pair({ name: 'Studio', os: 'macos', connector: '1.0.0' })).name, 'Studio', 'a real name is kept');
+  } finally { await h.close(); }
+});
+
+test('L1: a name sent at pairing keeps the rename rules: no bidi or zero-width characters, else the default', async () => {
+  const h = await startDevHub();
+  try {
+    const login = await devLogin(h.url, 'ann@example.com', 'Ann');
+    const names = [];
+    const pair = async (body) => {
+      const s = await start(h, { os: 'macos', connector: '1.0.0', ...body });
+      const page = await (await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'lookup' })).text();
+      assert.ok(!/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]/.test(page), 'the confirmation page shows none');
+      assert.equal((await postDeviceForm(h.url, login, { user_code: s.user_code, action: 'approve' })).status, 200);
+      const t = await (await poll(h, s.device_code)).json();
+      const row = h.hub.db.getDeviceByTokenHash(sha256hex(t.token));
+      names.push(row.name);
+      await fetch(h.url + '/api/v1/device/revoke', { method: 'POST', headers: { authorization: 'Bearer ' + t.token } });
+      return row.name;
+    };
+    // a right-to-left override that would show 'MacBook Pro của Kiệt' backwards around a lure, zero-width spaces
+    assert.equal(await pair({ name: 'MacBook\u202e oc\u202c Pro' }), 'MacBook oc Pro');
+    assert.equal(await pair({ name: 'Mac\u200bBook\u2066 Pro\u2069\ufeff' }), 'MacBook Pro');
+    assert.equal(await pair({ name: 'MacBook Pro của Kiệt' }), 'MacBook Pro của Kiệt', 'Vietnamese is kept');
+    // what checkDeviceName (the rename on /me) refuses is not taken at pairing either: the default name instead
+    assert.match(await pair({ name: '<b>Bank</b> security check' }), /^Mac \d$/);
+    assert.match(await pair({ name: 'a\u0301\u0301\u0301\u0301' }), /^Mac \d$/, 'a zalgo stack');
+    // over 32 code points: cut to 32, as the rename's limit
+    assert.equal(await pair({ name: 'x'.repeat(40) }), 'x'.repeat(32));
   } finally { await h.close(); }
 });
 
