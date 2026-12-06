@@ -1,7 +1,7 @@
 // The local page and the hub: choosing local or world mode at start, and the World section of ⚙ Settings
 // (join, leave, status chip).
-import { tr } from './i18n.js';
-import { h } from './office-scene.js';
+import { I18n, tr } from './i18n.js';
+import { h, switchLanguage } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
 import { WorldLogic } from './world-logic.js';
 // The local server's answer to join / leave: {res} for a 2xx JSON object, else {fail}. A non-2xx answer keeps its
@@ -48,10 +48,10 @@ Object.assign(ClaudeOffice.prototype, {
           clearTimeout(timer);
           if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
             done = true;
-            this.startWorld(cfg);
+            if (!this.hubLang()) this.startWorld(cfg);
           } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
             done = true;
-            this.startOwn(cfg);
+            if (!this.hubLang()) this.startOwn(cfg);
           } else if (cfg && cfg.mode === 'view') {
             done = true;
             this.startView(cfg);
@@ -63,6 +63,14 @@ Object.assign(ClaudeOffice.prototype, {
           local();
         });
     go();
+  },
+  // The hub's pages only (world, own): the language rides in the tr_lang cookie too, as on the server pages. A choice
+  // made there since is taken (the page reloads in it: true, nothing started); else the page's language is written.
+  hubLang() {
+    const want = I18n.useCookie(document, { secure: location.protocol === 'https:', search: location.search });
+    if (!want) return false;
+    switchLanguage(want);
+    return true;
   },
   // Local page: the "Thế giới" chip follows the publisher (/api/publisher) every 5 s; hidden while it is off. The
   // whole answer is kept in state.preview for the "Máy này" row. When the local server stops answering (two failed
