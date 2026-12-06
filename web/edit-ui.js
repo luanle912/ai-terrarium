@@ -87,7 +87,8 @@ function button(host) {
       'data-action': 'build',
       'data-badge': badge ? 'event' : undefined,
       title: badge ? tr('build.title') + ' · ' + tr('build.event.badge') : tr('build.title'),
-      disabled: !!host.buildOpening,
+      // (signed out on the hub's /build: nothing could be saved, QA H-24)
+      disabled: !!host.buildOpening || !!(host.ownMode && host.own && host.own.signedOut),
       'aria-describedby': hintShown(host) ? HINT_ID : undefined,
       style: { position: 'absolute', bottom: 12, right: 56, zIndex: 100, height: 36, padding: '0 12px' },
       onClick: () => host.enterBuild(),
@@ -351,7 +352,10 @@ function dialog(host) {
 
 function note(host) {
   const n = host.buildNote;
-  if (!n || Date.now() - n.at > NOTE_MS) return null;
+  // (on the hub, "another tab took over" stays until closed: the tab that lost the builder is often not looked at for
+  // a while, QA H-23 / US-08 AC5)
+  const keep = n && n.key === 'build.taken' && !!host.ownMode;
+  if (!n || (!keep && Date.now() - n.at > NOTE_MS)) return null;
   return h(
     'div',
     {

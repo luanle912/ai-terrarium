@@ -56,6 +56,7 @@ import { SettingsSync } from './settings-sync.js';
 import { WorldLogic } from './world-logic.js';
 import { LayoutSchema } from './layout-schema.js';
 import { SceneLayout } from './scene-layout.js';
+import { HubBrand } from './hub-brand.js';
 
 export const OWN_LAYOUT = '/api/v1/me/layout';
 const ISLAND_ID = /^[a-z2-7]{16}$/;
@@ -102,6 +103,7 @@ export function startOwn(host, cfg, env = {}) {
     id = me && ISLAND_ID.test(me.islandId) ? me.islandId : null;
   host.localBoot = true;
   host.ownMode = true;
+  HubBrand.title(); // (the hub's one name in the tab, QA P-11)
   host.noUsage = true;
   host.own = {
     id,
@@ -341,21 +343,33 @@ Object.assign(ClaudeOffice.prototype, {
       { className: 'chip', href: '/i/' + id, 'data-action': 'own-back', style: { textDecoration: 'none' } },
       tr('world.own.back'),
     );
-    if (!this.own.signedOut) return back;
+    return back;
+  },
+  // Signed out (ownCheck): a row of its own under the header (QA H-24: in the chips' row it pushed the counts out of
+  // their labels), with the way to sign in again; null while signed in.
+  ownSignedOutRow() {
+    if (!this.own || !this.own.signedOut) return null;
     return h(
-      'span',
-      { style: { display: 'contents' } },
+      'div',
+      {
+        key: 'own-signed-out',
+        className: 'chip',
+        role: 'alert',
+        'data-section': 'own-signed-out',
+        style: {
+          borderColor: '#f5a524',
+          alignSelf: 'flex-start',
+          maxWidth: '100%',
+          whiteSpace: 'normal',
+          flex: 'none',
+        },
+      },
+      h('span', null, tr('world.own.signedOut') + ' '),
       h(
-        'span',
-        { className: 'chip', role: 'alert', 'data-section': 'own-signed-out', style: { borderColor: '#f5a524' } },
-        tr('world.own.signedOut') + ' ',
-        h(
-          'a',
-          { href: '/build', target: '_blank', rel: 'noopener', style: { color: '#ffd166' } },
-          tr('world.own.signIn'),
-        ),
+        'a',
+        { href: '/build', target: '_blank', rel: 'noopener', style: { color: '#ffd166', marginLeft: 4 } },
+        tr('world.own.signIn'),
       ),
-      back,
     );
   },
 });

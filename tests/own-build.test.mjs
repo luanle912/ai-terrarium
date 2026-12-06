@@ -353,10 +353,16 @@ test('the stream lost while signed out: asked again, then a sign-in line, no end
   assert.equal(o.own.signedOut, true)
   for (const w of waits) w.fn()
   assert.equal(streams.length, 1, 'no new stream while signed out')
-  const chip = o.worldChip()
-  const link = nodes(chip, p => p.href === '/build')
+  // (QA H-24: the line is a row of its own under the header, never in the chips' row, and Build waits for a sign-in)
+  const row = o.ownSignedOutRow()
+  const link = nodes(row, p => p.href === '/build')
   assert.equal(link.length, 1, 'a link to sign in and come back to /build')
-  assert.ok(texts(chip).includes(tr('world.own.signedOut')))
+  assert.ok(texts(row).includes(tr('world.own.signedOut')))
+  assert.equal(row.props.role, 'alert')
+  const chip = o.worldChip()
+  assert.ok(!texts(chip).includes(tr('world.own.signedOut')), 'the chips row keeps only the way back')
+  assert.equal(nodes(chip, p => p.role === 'alert').length, 0)
+  assert.equal(EditUi.button(o).props.disabled, true, 'Build waits while signed out')
   // signed in again (another tab): the page's next look takes the new token and opens the stream again
   srv.config = null
   srv.cfg = { ...srv.cfg, csrf: 'tok2' }
@@ -365,6 +371,18 @@ test('the stream lost while signed out: asked again, then a sign-in line, no end
   assert.equal(o.own.csrf, 'tok2')
   assert.equal(streams.length, 2)
   assert.equal(nodes(o.worldChip(), p => p.href === '/build').length, 0)
+  assert.equal(o.ownSignedOutRow(), null)
+  assert.equal(EditUi.button(o).props.disabled, false)
+})
+
+// QA H-23 (US-08 AC5): the tab that lost the builder to another one says so until the note is closed, on the hub
+test('on the hub, "another tab took over" stays until closed; the local page\'s note times out as before', () => {
+  const at = Date.now() - EditUi.NOTE_MS - 1000
+  const hub = { ownMode: true, building: false, buildNote: { key: 'build.taken', args: null, at } }
+  const local = { building: false, buildNote: { key: 'build.taken', args: null, at } }
+  assert.notEqual(EditUi.note(hub), null)
+  assert.equal(EditUi.note(local), null)
+  assert.equal(EditUi.note({ ownMode: true, buildNote: { key: 'build.saveFailed', args: null, at } }), null)
 })
 
 test('the stream lost while still signed in: the usual backoff, the token refreshed', async () => {
