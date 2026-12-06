@@ -1,13 +1,16 @@
 // For tests/tp-alloc.test.mjs (ux4, Teleport 1): teleports drawn frame after frame under the heap's sampling profiler,
 // in a worker of their own (a fresh set of the page's modules; tests/scene-oplog.mjs loadPage with teleports on, the
 // variant tests/frame-alloc.test.mjs's harness does not use: its scenes pin them off).
-//   tpAlloc({ styles, frames, chunk, warm, files }) -> { byChunk: [[site, [objects per profile]]], seen }: the default
+//   tpAlloc({ styles, frames, chunk, warm, files, plinth, calm }) -> { byChunk: [[site, [objects per profile]]],
+//     seen }: the default
 //     island at 20 Jul 12:00 with 16 simulated agents (40 steps), then one person per style in `styles` teleporting
 //     from a lounge point to their desk, its clock run through every phase again and again (queued, departure, trip,
 //     arrival, the landing ring fading, the lasting marks), and the frame drawn (o.draw, the people held where they
 //     are). `warm` frames first, then `frames` in profiles of `chunk` frames, every object sampled; the sites are the
 //     functions in `files` (a pattern of web/ paths) that made them, a built-in by the function that called it.
-//     seen: how many sampled frames drew each style's trip (TpX.L.trip >= 0) and a mark.
+//     seen: how many sampled frames drew each style's trip (TpX.L.trip >= 0) and a mark; plinth: the styles in it
+//     leave from the lawn just in front of the office plinth's front face (Kit.plinth, the clip that keeps their
+//     floor off the face), seen.plinth how many of them do; calm: reduced motion on (every teleport the circle's).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { Session } from 'node:inspector/promises'
 import v8 from 'node:v8'
@@ -23,7 +26,7 @@ export const tpAlloc = opts =>
     w.once('error', reject)
   })
 
-async function tpAllocJob({ styles, frames = 180, chunk = 60, warm = 240, files }) {
+async function tpAllocJob({ styles, frames = 180, chunk = 60, warm = 240, files, plinth = [], calm = false }) {
   const MINE = new RegExp(files)
   // no inlining: an allocation is put on the frame that makes it
   v8.setFlagsFromString('--no-turbo-inlining')
@@ -35,19 +38,23 @@ async function tpAllocJob({ styles, frames = 180, chunk = 60, warm = 240, files 
   const { LW, LH } = loadWeb('office-scene')
   const { TeleportLogic } = loadWeb('teleport-logic')
   const { TpStyles } = loadWeb('tp-styles')
+  const { Kit } = loadWeb('tp-kit')
   const Office = loadWeb('office').ClaudeOffice
   const cv = { scene: quietCanvas(), back: recordingCanvas(), front: recordingCanvas() }
   cv.scene.clientWidth = LW
   const flyNow = loadWeb('event-critters').EventCritters.flyNow
   const o = runScene(Office, cv, clock, { ...sceneOptions({ agents: 16, sleigh: false }, LW, LH), steps: 40, flyNow })
+  if (calm) o.env = { ...o.env, reduced: true } // (o.draw reads it; the frame that would work it out again is not run)
+  const { H } = loadWeb('office-scene')
   const { T, core, real } = TeleportLogic
   // one person per style, at their desk: a teleport from 4 tiles off (a lounge-ish point) back to where they stand
   const people = o.agents.filter(a => !a.parent && a.desk >= 0).slice(0, styles.length)
   if (people.length < styles.length) throw new Error('not enough people at desks: ' + people.length)
   const tps = people.map((a, k) => {
     const style = styles[k],
-      x0 = a.x + 3,
-      y0 = a.y + 2,
+      lawn = plinth.includes(style),
+      x0 = lawn ? a.x : a.x + 3,
+      y0 = lawn ? H + 0.5 : a.y + 2,
       len = Math.hypot(a.x - x0, a.y - y0),
       d = TpStyles.durs(style, len),
       ground = TpStyles.BY_ID[style] && TpStyles.BY_ID[style].kind === 'ground'
@@ -62,6 +69,7 @@ async function tpAllocJob({ styles, frames = 180, chunk = 60, warm = 240, files 
   let n = 0,
     t = 1
   const seen = Object.fromEntries(styles.map(s => [s, { trip: 0, mark: 0 }]))
+  seen.plinth = tps.filter(tp => Kit.plinth(tp.x0, tp.y0) !== 0).length
   const one = sample => {
     n++
     clock.tick(50)
