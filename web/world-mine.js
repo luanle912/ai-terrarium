@@ -16,6 +16,8 @@
 //     relTime, QA H-13): justNow under a minute ago (or up to 5 s ahead), "3 minutes ago", "2 hours ago",
 //     "yesterday", "4 days ago", then the date (30 days and more); the future rounds up ("in 5 hours" for 4 h 1 min).
 //     '—' for no time.
+//   ownName(row, island) -> my island's name to show (the sheet's heading, the tab's title): /api/v1/me's island
+//     when it is the row's (fresh after a rename, QA N-03), else the list row's (not kept current while watching).
 //   dayText(ms, locale) -> the date alone, with the month in words and the year ("6 December 2026"), or '—'.
 export const WorldMine = (() => {
   const NAME_REASONS = new Set(['too_short', 'too_long', 'bad_chars', 'mixed_script', 'banned_word']);
@@ -93,5 +95,9 @@ export const WorldMine = (() => {
     if (days < 30) return words(days, 'day');
     return dayText(ms, locale);
   }
-  return { islandStatus, lookAlpha, mineSend, storedNotice, saveError, relTime, dayText };
+  function ownName(row, island) {
+    if (island && known(island.name) && (!row || row.id === island.id)) return island.name;
+    return row && known(row.name) ? row.name : '';
+  }
+  return { islandStatus, lookAlpha, mineSend, storedNotice, saveError, relTime, dayText, ownName };
 })();

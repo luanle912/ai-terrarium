@@ -292,7 +292,7 @@ Object.assign(ClaudeOffice.prototype, {
       {
         label: tr('world.view.mine'),
         icon: swatch(isl ? isl.color : GOLD),
-        title: (mine ? mine.name : isl && isl.name) || tr('world.mine.fallbackName'),
+        title: WorldLogic.ownName(mine, isl) || tr('world.mine.fallbackName'),
         sub:
           send === 'none'
             ? tr('world.sheet.noDevice')

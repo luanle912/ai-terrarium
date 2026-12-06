@@ -200,8 +200,13 @@ Object.assign(ClaudeOffice.prototype, {
       myId = this.myIslandId(),
       online = w.islands.filter(i => i.online).length;
     // the tab names the island open, the list the hub alone (QA H-14, P-16); set again only when it changes
+    // (my island's from /api/v1/me, fresh after a rename: QA N-03)
     const shownIsl = w.view === 'one' && w.focus ? w.islands.find(i => i.id === w.focus) : null,
-      tabName = (shownIsl && shownIsl.name) || '';
+      tabName = !shownIsl
+        ? ''
+        : shownIsl.id === myId
+          ? WorldLogic.ownName(shownIsl, w.mine && w.mine.island)
+          : shownIsl.name || '';
     if (this.hubTabName !== tabName) {
       this.hubTabName = tabName;
       HubBrand.title(tabName);

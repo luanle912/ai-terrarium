@@ -401,6 +401,16 @@ Object.assign(ClaudeOffice.prototype, {
       const same = w.draft === d && d.name === sent.name && d.color === sent.color;
       if (i) {
         if (same) w.draft = { name: String(i.name || ''), color: i.color, dirty: false };
+        // the sheet's heading and the tab's title say the new name now, not after the next read (QA N-03)
+        if (w.mine && w.mine.island && typeof i.name === 'string')
+          w.mine = {
+            ...w.mine,
+            island: {
+              ...w.mine.island,
+              name: i.name,
+              color: okColor(i.color) === i.color ? i.color : w.mine.island.color,
+            },
+          };
         w.saveMsg = { ok: true, text: tr('world.save.ok') };
       } else {
         // The hub's own reason (too short, banned word, held...) and, for the daily limit, when to try again.

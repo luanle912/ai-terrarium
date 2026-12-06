@@ -83,3 +83,18 @@ test('H-17: the colour swatches are named as on /me, in all 7 languages, never r
   assert.match(panel, /title: colourName\(c\)/)
   assert.match(panel, /'aria-label': colourName\(c\)/)
 })
+
+test('N-03: after a rename the sheet\'s heading and the tab title say the new name at once', () => {
+  const row = { id: 'abcdefghijklmnop', name: 'Indigo Meadow' }
+  // /api/v1/me's island (fresh after a save) wins over the list row, which is not kept current while watching
+  assert.equal(W.ownName(row, { id: row.id, name: 'Đảo Mây Hồng' }), 'Đảo Mây Hồng')
+  assert.equal(W.ownName(row, null), 'Indigo Meadow')
+  assert.equal(W.ownName(null, { id: row.id, name: 'Đảo Mây Hồng' }), 'Đảo Mây Hồng', 'hidden: no row')
+  assert.equal(W.ownName(row, { id: 'qrstuvwxyzabcdef', name: 'Other' }), 'Indigo Meadow', 'another island')
+  assert.equal(W.ownName(row, { id: row.id, name: '' }), 'Indigo Meadow')
+  assert.equal(W.ownName(null, null), '')
+  assert.match(src('world-panel'), /title: WorldLogic\.ownName\(mine, isl\) \|\| tr\('world\.mine\.fallbackName'\)/)
+  assert.match(src('world-render'), /WorldLogic\.ownName\(shownIsl, w\.mine && w\.mine\.island\)/)
+  // the save's answer goes into the sheet's island right away (the /api/v1/me read after it confirms)
+  assert.match(src('world-state'), /w\.mine = \{\s*\.\.\.w\.mine,\s*island: \{\s*\.\.\.w\.mine\.island,\s*name: i\.name,/)
+})
