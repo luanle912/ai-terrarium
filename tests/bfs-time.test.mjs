@@ -1,4 +1,4 @@
-// The GĐ2 perf gate for paths (docs/plans/2026-11-20-island-builder-gd2-plan.md, "Ràng buộc chung" and B18): bfs()
+// The GĐ2 perf gate for paths (docs/history.md#gd2, "Ràng buộc chung" and B18): bfs()
 // (web/office-util.js, SkyLogic.cheapestPath over the adopted scene's grid) plans the longest walks of the default
 // island, of the heavy layout (tools/fixtures/heavy-layout.js), of the raised L (GĐ3), of town('l') (GĐ4a) and of
 // terrain('l') (GĐ4b Task 8) in at most 1.5 ms each.

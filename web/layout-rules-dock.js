@@ -1,4 +1,4 @@
-// The boat dock's rule (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q2): the dock (built.landing, BuildLand.
+// The boat dock's rule (docs/history.md#gd5, Q2): the dock (built.landing, BuildLand.
 // LANDING of the size) is the island's own place where people come ashore, kept clear. web/layout-rules.js runs it on
 // every item in check() and on the ghost in fits(), web/layout-rules-shell.js on the floors and the paths of tiles
 // (check), on a floor or path stroke and on a mount candidate standing on cells (fitsShell); its RULES hold the code.

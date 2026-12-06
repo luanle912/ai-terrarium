@@ -1,4 +1,4 @@
-// The three island sizes built (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 2, Q7, Q9): each size's
+// The three island sizes built (docs/history.md#gd4a, Task 2, Q7, Q9): each size's
 // frame (LayoutFrame.of, pinned; worked out again here by tests/frame-derive.mjs), the render scale it may take
 // (LayoutFrame.kMax), LayoutBuild.build of the small and large islands as themselves, and LayoutDefault.blank(size):
 // bare since GĐ4b Task 3 (Q11; GĐ4a's kept its land's scenery: tests/gd4a-docs.mjs oldBlank, still built here). The

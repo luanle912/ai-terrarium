@@ -1,4 +1,4 @@
-// The way each desk's owner comes in (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 10): the door of the
+// The way each desk's owner comes in (docs/history.md#gd3, Task 10): the door of the
 // desk's building whose route to the seat is the shortest. Pure: no DOM, no canvas, no React; once per build, never per
 // frame.
 //   BuildEntries.make(shell, grid, desks) -> Int16Array, one per desk (desks [{ gx, gy }], built.desks' order): the

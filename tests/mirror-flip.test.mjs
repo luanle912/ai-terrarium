@@ -1,5 +1,5 @@
-// GĐ5 Task 12 (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q15, Q16; US-20), upgraded by the 4-direction
-// rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md, Task 11): the furniture, the pantry's pieces, the
+// GĐ5 Task 12 (docs/history.md#gd5, Q15, Q16; US-20), upgraded by the 4-direction
+// rotation (docs/history.md#rotation, Task 11): the furniture, the pantry's pieces, the
 // bench and the fishing chair no longer flip as their mirror image; they turn (r 0..3, legacy f 1 read as its turn,
 // spec §2), each painted by its own painter through the rot-kit with the light fixed (spec §1, §4.2: no
 // scale(-1, 1); the +y face, SW, at -22, the +x face, SE, at -38), their footprint, seats, spots and slots turned

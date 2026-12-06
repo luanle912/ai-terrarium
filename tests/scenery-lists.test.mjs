@@ -1,4 +1,4 @@
-// GĐ4b Task 1 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q2): the island's lake, mountain, falls and
+// GĐ4b Task 1 (docs/history.md#gd4b, Q2): the island's lake, mountain, falls and
 // pavilion as lists (ISLAND.lakes, .mountains, .falls, .pavilions, .occluded: not enumerable, web/island-scenery.js),
 // read by every reader; the old single fields stay as the lists' merged view. With one of each the scene is today's
 // (the fixture, the op-log). A large island laid out here with two lakes and no mountain, and one with neither, bake,

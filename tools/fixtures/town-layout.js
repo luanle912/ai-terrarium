@@ -1,4 +1,4 @@
-// The town (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 5): four buildings in the four corners of the blank
+// The town (docs/history.md#gd3, Task 5): four buildings in the four corners of the blank
 // medium island (LayoutDefault.blank('m')), each kind of shell the builder makes, then items up to the limits as in
 // heavy() (tools/fixtures/heavy-layout.js) where there is room: the stress case of the shell's gates (the bake, the
 // walls' nodes, the zones, the walking grid). The buildings, their boxes [x0, y0, x1, y1) (BOX):
@@ -36,7 +36,7 @@
 // web/catalog-build.js, which the layout modules load (the page too, since GĐ3 Task 6); imported here as well, so the
 // file says where they come from; the page runs town-eval.js from Task 7. `node tools/fixtures/town-layout.js` writes town-eval.js again
 // (tests/town-layout.test.mjs fails when it is stale).
-// The town of each size (GĐ4a Task 4, docs/plans/2026-11-23-island-builder-gd4a-plan.md): town(size = 'm'). town()
+// The town of each size (GĐ4a Task 4, docs/history.md#gd4a): town(size = 'm'). town()
 // and town('m') are the medium town above, byte for byte (GĐ3's). The others start from LayoutDefault.blank(size) and
 // are filled the same way, in the same order, to that size's caps (Catalog.limitsOf, Catalog.maxOf(d, size)):
 //   town('l')  the four buildings at the medium town's coordinates (the large land holds them as they are: none

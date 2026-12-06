@@ -1,4 +1,4 @@
-// The Build panel's pages (docs/specs/2026-11-25-build-panel-b-design.md §4.2; R9 Task 1): what its middle shows in
+// The Build panel's pages (docs/history.md#build-panel-b §4.2; R9 Task 1): what its middle shows in
 // the tool's place when one is open (web/edit-rail.js page/openPage; the frame is web/edit-panel-frame.js).
 //   EditPages.view(host)          (👁, data-page="view") Hide walls (data-action="hide-walls"), Grid, Auto / Day /
 //                                 Night (data-action "grid", "light-auto", "light-day", "light-night")

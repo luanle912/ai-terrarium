@@ -1,4 +1,4 @@
-// How people arrive (GĐ5 Task 3; docs/plans/2026-11-24-island-builder-gd5-plan.md Q1, Q3, Q7): a new session plays the
+// How people arrive (GĐ5 Task 3; docs/history.md#gd5 Q1, Q3, Q7): a new session plays the
 // scene of the way the Settings choose (web/office-arrive.js, web/office-draw-arrive.js) at the dock or on a lawn
 // cell, then walks to its desk or place to stand; the first snapshot plays none; reduced motion plays none; at most 12
 // play at once; a place nobody gets on from falls back (a lawn style to `walk` at the dock, the dock to the door); the

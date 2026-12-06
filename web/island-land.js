@@ -541,7 +541,7 @@ const stairs = (W, H) => [
 ];
 const STAIR_RUN = 0.6;
 
-// ---- the sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q1, Q2; R5 adds xs) ----
+// ---- the sizes (docs/history.md#gd4a, Q1, Q2; R5 adds xs) ----
 // Each size's hexagon: the medium one is today's (centre(27, 14)); the small and large ones keep its middle, R rounded
 // to whole cells (so the top and bottom points move by whole cells), K's half kept. GĐ4a Task 12 (PO, 23/11): each a
 // fifth smaller than Task 1's (s R 18, K 23.5: 1201 cells; l R 29, K 38.5: 3097): s 968 cells (0.806 of 1201, about

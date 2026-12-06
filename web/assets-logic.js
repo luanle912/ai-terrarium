@@ -329,7 +329,7 @@ function tableCell(row, look) {
   return { entry, pick: fixPick(entry, entry.pickFor ? entry.pickFor(look) : null) };
 }
 
-// ---- the angles an item turns through (docs/specs/2026-12-05-asset-4dir-rotation-design.md §3) ----
+// ---- the angles an item turns through (docs/history.md#rotation §3) ----
 // The r (0..3, 90° clockwise each) the drawer's selector offers for definition def: all four for a rot 4 piece, 0 and
 // 1 for a rot 2 one, 0 alone for one that does not turn (rot 1, and a hung piece: it turns with its wall,
 // Catalog.rotOf), none for an entry with no definition.

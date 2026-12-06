@@ -1,4 +1,4 @@
-// GĐ4a's documents and lands as they were before GĐ4b Task 3 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q11,
+// GĐ4a's documents and lands as they were before GĐ4b Task 3 (docs/history.md#gd4b, Q11,
 // Q12): the blank island then kept the default's lake, mountain, falls, pavilion and fishing chair, on the small and
 // large islands where their land had them (IslandLand.SHIFT then; LayoutShrink.AT now, frozen as numbers). A document
 // saved so is no longer what LayoutDefault.blank makes, but it still loads, with its scenery as its own items.

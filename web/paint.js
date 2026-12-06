@@ -1,4 +1,4 @@
-// The painters by label (docs/specs/2026-11-18-asset-labels-design.md §5.5): the function that draws a label's variant
+// The painters by label (docs/history.md#asset-labels §5.5): the function that draws a label's variant
 // or lays one of its overlays, registered by the module that draws it when it is imported (as mixin does), so the
 // drawing asks "what does the look put on a door?" and gets the painters, never a level or a date.
 //   variant(label, variant, fn)  fn draws that look of the label

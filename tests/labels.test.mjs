@@ -61,7 +61,7 @@ test('a test pack resolves without code changes', () => {
   assert.equal(look.has('critter.reindeer'), false)
 })
 
-// Overlays some later task of the plan paints (docs/plans/2026-11-18-asset-labels-plan.md): each one leaves this list
+// Overlays some later task of the plan paints (docs/history.md#asset-labels): each one leaves this list
 // in the task that registers its painter, and the test below fails if it is listed and painted at once.
 const LATER = new Set()
 test('every (label, overlay) in every pack has a painter', () => {

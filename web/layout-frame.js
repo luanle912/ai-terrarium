@@ -7,8 +7,8 @@
 //   MARGIN      { left, right, top, bottom, fit }: how far M reaches past the medium land's box on screen (its cells
 //               and cliffs, the falls, the peaks with their sky; tests/frame-derive.mjs landBox), each side in px, and
 //               FH past the lowest point of the land's top (fit: sceneFrame's 40 px under it and its pad)
-//   kMax(frame) the largest render scale a scene canvas of that frame may take (docs/plans/
-//               2026-11-23-island-builder-gd4a-plan.md, Q7): 4 on a frame no larger than M, less on a larger one, so
+//   kMax(frame) the largest render scale a scene canvas of that frame may take (docs/history.md#gd4a,
+//               Q7): 4 on a frame no larger than M, less on a larger one, so
 //               no canvas holds more pixels than the medium one at 4 (about 16.4 MP); past it the browser scales up
 // The small and large frames (GĐ4a Q9) are each size's land box (IslandLand.landOf(size), tests/frame-derive.mjs)
 // with MARGIN round it, FH the same way: an item tall enough to fit at the medium island's edge just fits at every

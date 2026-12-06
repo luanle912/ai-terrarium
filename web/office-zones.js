@@ -1,4 +1,4 @@
-// People by zone, project and door (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 10): who holds each work
+// People by zone, project and door (docs/history.md#gd3, Task 10): who holds each work
 // zone, which free desk a newcomer takes, and the way each one comes in and goes out.
 //   colOwners()      by work zone (built.zones' work zones, legacy ZONES' order): the project the document gives it
 //                    (this.dept(project).key), else the department most of the people at its desks are in (by a.deskId,

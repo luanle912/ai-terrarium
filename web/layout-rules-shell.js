@@ -1,5 +1,5 @@
-// The rules of the shell (docs/specs/2026-11-20-island-builder-design.md §7.3; docs/plans/2026-11-20-island-builder-
-// gd3-plan.md, Task 9): where floors and walls may go, what hangs on the walls, the stairs, and what a building still
+// The rules of the shell (docs/specs/2026-11-20-island-builder-design.md §7.3; docs/history.md#gd3,
+// Task 9): where floors and walls may go, what hangs on the walls, the stairs, and what a building still
 // lacks. web/layout-rules.js runs them in check() and fits() and hands them out as LayoutRules.fitsShell; its RULES
 // holds these codes too. Pure: no office-scene, no React, no document; the server loads it.
 //   LayoutRulesShell.RULES   { code: cls } the codes below

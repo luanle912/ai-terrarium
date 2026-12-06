@@ -1,4 +1,4 @@
-// The default layout (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 5): LayoutDefault.make() writes today's
+// The default layout (docs/history.md#gd1, Task 5): LayoutDefault.make() writes today's
 // island as a layout document from today's generators (buildLegacy and the placements of web/layout-placements.js).
 // tests/fixtures/layout-default.json pins its hash, so the default cannot drift silently; after a deliberate change,
 // rewrite it with WRITE_LAYOUT_FIXTURE=1 node --test tests/layout-default.test.mjs.

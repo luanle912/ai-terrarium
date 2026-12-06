@@ -1,4 +1,4 @@
-// The event in a user's own layout (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 7; spec 10 and 12.2): the
+// The event in a user's own layout (docs/history.md#gd2, Task 7; spec 10 and 12.2): the
 // untouched default (layout null) keeps today's event, the game placing the big tree and the cathedral itself and
 // taking their cells by name; a user's own document gets nothing by itself. An event item it holds stands, and blocks
 // its own mask, only while its event is on; while it is off the item is in built.hidden and its cells are walked over.

@@ -1,5 +1,5 @@
-// The editor's edits of a layout document's shell (docs/specs/2026-11-20-island-builder-design.md §2, §7.2; docs/plans/
-// 2026-11-20-island-builder-gd3-plan.md, Task 8): floors, paths, cover, walls, doors, what hangs on the walls, and the
+// The editor's edits of a layout document's shell (docs/specs/2026-11-20-island-builder-design.md §2, §7.2;
+// docs/history.md#gd3, Task 8): floors, paths, cover, walls, doors, what hangs on the walls, and the
 // zones' projects. Pure, as web/layout-ops.js (LayoutOps holds these too): each takes a document and returns a new one
 // that shares what it did not change, the one handed in never touched. Every floor and wall edit goes through
 // LayoutRuns (web/layout-runs.js), so the same shape is always written the same way. A rectangle is half open,

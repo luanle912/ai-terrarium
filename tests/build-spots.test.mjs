@@ -1,5 +1,5 @@
-// The items' seats, idle spots and device lights, the blocks and the animals' places (docs/plans/
-// 2026-11-20-island-builder-gd1-plan.md, Task 7): worked out from the layout document by LayoutBuild
+// The items' seats, idle spots and device lights, the blocks and the animals' places (docs/history.md#gd1,
+// Task 7): worked out from the layout document by LayoutBuild
 // (web/build-spots.js, web/build-places.js), never from today's generators. The default layout builds exactly the scene
 // the phase-0 fixture froze, order included.
 import { test } from 'node:test'

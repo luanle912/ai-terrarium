@@ -1,4 +1,4 @@
-// GĐ4b Task 3 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q4, Q5, Q7, Q8): the big scenery's rules
+// GĐ4b Task 3 (docs/history.md#gd4b, Q4, Q5, Q7, Q8): the big scenery's rules
 // (web/layout-rules-scenery.js), run by LayoutRules.check() and fits() and by the server's checker alike:
 // scenery.clear, fit.shadow, pavilion.stones, pavilion.one (reject); lake.spill, falls.shore, chair.water (pending);
 // a lake's ghost beside a floor says floor.margin at once. The default and the bare islands pass every one.

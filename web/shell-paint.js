@@ -1,4 +1,4 @@
-// ShellPaint (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks 6, 7): the office's walls and floor drawn from
+// ShellPaint (docs/history.md#gd3, Tasks 6, 7): the office's walls and floor drawn from
 // the build's shell (built.shell, web/build-shell.js) and its hung items; the only shell painter.
 //   ShellPaint.strip(G, s, o)  one strip of shell.strips (the draw graph's wall or door node; null: an end a block
 //       stands at), clipped to its screen columns o.band [c0, c1]: every piece of its own line and the lines and runs

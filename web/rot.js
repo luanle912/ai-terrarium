@@ -1,4 +1,4 @@
-// Pure 4-direction isometric rotation math (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1-§2).
+// Pure 4-direction isometric rotation math (docs/history.md#rotation §1-§2).
 // Pure: no DOM, no canvas, so the page, the server and the hub load the same transforms.
 // Clockwise (CW) screen order of grid unit vectors:
 //   +x = 'se' (+16, +8), +y = 'sw' (-16, +8), -x = 'nw' (-16, -8), -y = 'ne' (+16, -8).

@@ -156,7 +156,7 @@ test('Catalog has no reset; nothing but the tests calls resetCatalogForTest', as
 
 // GD3 Task 4: a mask with '.' cells may declare holes: 'front' only when each '.' cell is in front of (behind(part,
 // cell)) every part of the mask's greedy cover whose screen columns hold the cell's middle, either way round. 4-dir
-// rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1-§3): the ways round are the turns r the definition
+// rotation (docs/history.md#rotation §1-§3): the ways round are the turns r the definition
 // takes (Rot.cell; r 0 alone for rot 1, 0 and 1 for rot 2, 0..3 for rot 4), no longer a swap of x and y, and the
 // partition, whose two wings BuildOrder draws apart (§4.5), is not held to it.
 test("problems: holes 'front' only where every hole is in front of the parts over it, either way round", () => {

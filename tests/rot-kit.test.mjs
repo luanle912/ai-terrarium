@@ -1,4 +1,4 @@
-// Zero-alloc 3D isometric rotation wrapper (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1, §4).
+// Zero-alloc 3D isometric rotation wrapper (docs/history.md#rotation §1, §4).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'

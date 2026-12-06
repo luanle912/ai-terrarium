@@ -1,4 +1,4 @@
-// When the scene's lights come on, in one place (spec 2026-11-18-asset-labels §5.6; tests/light.test.mjs). df is the
+// When the scene's lights come on, in one place (docs/history.md#asset-labels §5.6; tests/light.test.mjs). df is the
 // daylight factor (dayFactor in web/sky-logic.js: 1 full day, 0 deep night). Each asset says which of these it uses;
 // they need not all switch at the same df, but every threshold is read from here.
 //   night(df)   the night palette: window panes, the usage board, the pantry's and the restrooms' night colours, the

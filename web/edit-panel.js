@@ -1,5 +1,5 @@
 // The builder's one panel (docs/specs/2026-11-20-island-builder-design.md §7.4b; GĐ3 Task 15b; R9 Task 1, Build panel
-// B: docs/specs/2026-11-25-build-panel-b-design.md §4): every control of Build mode in one panel fixed on the right of
+// B: docs/history.md#build-panel-b §4): every control of Build mode in one panel fixed on the right of
 // the stage, folded to a narrow strip on a click (remembered in localStorage). Four regions, each with its data-panel,
 // in this order:
 //   head     (stays) "Build", ↶ Undo, ↷ Redo, Cancel, Done (the accent), A−, A+, "?" (the shortcuts: EditUi.dialog

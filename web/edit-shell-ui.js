@@ -1,4 +1,4 @@
-// The shell tools' words and options in the builder's panel (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks
+// The shell tools' words and options in the builder's panel (docs/history.md#gd3, Tasks
 // 15, 15b; R9 Task 1: the tool buttons are the panel's vertical rail now, web/edit-rail.js): each tool's name, key and
 // icon (Pan, Select, Floor, Path, Flowers, Wall, Zone), the caption naming the tool on, its key and what it does
 // (data-tool-caption: the middle's hint line, web/edit-panel-frame.js), and the chosen tool's options (Floor: its six

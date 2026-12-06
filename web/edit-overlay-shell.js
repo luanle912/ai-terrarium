@@ -1,4 +1,4 @@
-// The builder's overlay for the shell's tools (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 14), drawn by
+// The builder's overlay for the shell's tools (docs/history.md#gd3, Task 14), drawn by
 // web/edit-overlay.js into its own canvas, in the same picture (only when the builder's state or the view changes,
 // one requestAnimationFrame; never from the frame loop). Its colours are the overlay's one palette (PALETTE): each
 // colour has one meaning, the issue marks' own (C26) shared with nothing else.

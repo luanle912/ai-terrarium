@@ -1,4 +1,4 @@
-// Pure 4-direction isometric rotation math (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1-§2).
+// Pure 4-direction isometric rotation math (docs/history.md#rotation §1-§2).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'

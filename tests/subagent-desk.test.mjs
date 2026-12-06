@@ -1,6 +1,6 @@
 // A sub-agent sits at the free desk nearest its parent's in the same zone, else stands beside its parent; the game
-// corner's and the lounge's spots are the arcades' and the sofa's own (GĐ5 Task 6; docs/plans/
-// 2026-11-24-island-builder-gd5-plan.md Q6, Q7). The office cases run in processes of their own
+// corner's and the lounge's spots are the arcades' and the sofa's own (GĐ5 Task 6; docs/history.md#gd5
+// Q6, Q7). The office cases run in processes of their own
 // (tests/fixtures/subdesk-run.mjs).
 import './page-env.mjs'
 import { test } from 'node:test'

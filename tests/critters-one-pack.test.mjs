@@ -1,4 +1,4 @@
-// GĐ5 Task 7 (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q8, Q9, Q10): the dogs are one pack, kennel or not
+// GĐ5 Task 7 (docs/history.md#gd5, Q8, Q9, Q10): the dogs are one pack, kennel or not
 // (one DogLogic.step a frame; each dog goes to its own kennel, or to the den without one); the bears keep who they are
 // when their count or their igloo changes (a cub fades in beside its mother or out where it stands; an igloo moved:
 // they fade out where they are and in again at its door, CritterSync.FADE later); one way in for the scene's animals

@@ -1,4 +1,4 @@
-// GĐ4b Task 5 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q4, Q6): the falls is a piece of its own, one cell
+// GĐ4b Task 5 (docs/history.md#gd4b, Q4, Q6): the falls is a piece of its own, one cell
 // of a lake's water whose +y side is the sea (the island's edge), moved, put down and taken away in the builder:
 //   - the default is today's: its one falls, its sheet as before (the op-log and the fixture: scene-oplog,
 //     scene-default)

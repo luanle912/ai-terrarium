@@ -1,5 +1,5 @@
 // The page builds its scene from the layout at boot and again for every new layout revision
-// (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 10): LayoutBuild.build(LayoutDefault.make()) stays under
+// (docs/history.md#gd1, Task 10): LayoutBuild.build(LayoutDefault.make()) stays under
 // 120 ms. It takes about 50-70 ms on a laptop. A busy machine (the suite runs its files in parallel, other work on
 // it) can stretch any one build, so: two builds warm the JIT up first, a batch reads the median of nine builds (a few
 // slow ones do not count), and a batch over the limit is measured again, up to three batches. A build that is really

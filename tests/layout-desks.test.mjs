@@ -1,4 +1,4 @@
-// A layout with fewer desks than people seated (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 9 review):
+// A layout with fewer desks than people seated (docs/history.md#gd1, Task 9 review):
 // clean() has no desk rule, so a hand-edited file with desks removed is adopted. Nobody may keep a desk index the
 // layout no longer has: the page must neither throw nor stop. 16 people at 16 desks, the layout cut to 10 desks,
 // 300 steps and a draw. Since GĐ2 Task 5 the six without a desk stand and work (web/office-rebuilt.js): nobody is

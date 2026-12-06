@@ -1,4 +1,4 @@
-// The small and large islands' land (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 3): the bare hexagon
+// The small and large islands' land (docs/history.md#gd4b, Task 3): the bare hexagon
 // of the size (IslandLand.buildIsland({ shape })). No lake, no mountain, no falls, no pavilion (since GĐ4b they are
 // items, built where the document puts them: web/build-land.js), no office, outdoor spots, decor, lamps, paths or
 // rest corner: the user builds those. Its scenery's fields are the merged view of no scenery (an empty pond and

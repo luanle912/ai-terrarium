@@ -1,4 +1,4 @@
-// The town (tools/fixtures/town-layout.js; docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 5): four buildings
+// The town (tools/fixtures/town-layout.js; docs/history.md#gd3, Task 5): four buildings
 // in four corners of the blank medium island, at every limit, for the shell's gates. It must be a document the game
 // accepts, the same every time, small enough to inline in an --eval, and one the build takes whole: four buildings
 // on their levels, five zones (two work zones in A, split by a glass wall with a two-edge gap), three a project's,
@@ -228,7 +228,7 @@ test('the rules find nothing to reject or mend in it, and its 32 seats are reach
   }
 });
 
-// ---- GĐ4a Task 4: town(size), at each size's limits (docs/plans/2026-11-23-island-builder-gd4a-plan.md) ----
+// ---- GĐ4a Task 4: town(size), at each size's limits (docs/history.md#gd4a) ----
 
 // town() is GĐ3's to the byte: the sha-256 of its JSON at a134bbc (the GĐ3 head), and town('m') is town()
 test("town() is GĐ3's town, byte for byte; town('m') is town()", () => {

@@ -1,5 +1,5 @@
 // People with no desk stand and work in groups of four, two or one, holding a laptop lit by their status (GĐ5 Task 5;
-// docs/plans/2026-11-24-island-builder-gd5-plan.md Q5, Q7, Q18). The groups are BuildStand.groups (pure, once per
+// docs/history.md#gd5 Q5, Q7, Q18). The groups are BuildStand.groups (pure, once per
 // Built); who takes which place is web/office-rebuilt.js standGoal (rules a–d, nothing allocated while the place stays);
 // the pose is web/office-draw-stand.js drawStander. The office cases run in processes of their own
 // (tests/fixtures/stand-run.mjs).

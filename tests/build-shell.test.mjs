@@ -1,4 +1,4 @@
-// BuildShell (web/build-shell.js; docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 1): the shell as data. The
+// BuildShell (web/build-shell.js; docs/history.md#gd3, Task 1): the shell as data. The
 // default document's shell is today's office exactly (one raised building 27 x 14, the back and the left wall with the
 // way in, the stairs, the ground of SkyLogic.groundZ); small shapes (tests/fixtures/shell-shapes.mjs) pin the
 // buildings, the wall strips' cuts, corners and cut ends; rev.shell follows what goes into the island's bake.

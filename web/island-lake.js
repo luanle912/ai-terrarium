@@ -150,7 +150,7 @@ export function stonesOf(lake, pillar, baths) {
   return [lineTo([-1, 0]), lineTo([0, -1])].filter(Boolean).sort((a, b) => a.length - b.length)[0] || null;
 }
 
-// The lake's life: its lotus, duckweed and the ducks' lanes (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q7).
+// The lake's life: its lotus, duckweed and the ducks' lanes (docs/history.md#gd4b, Q7).
 //   cells   the lake's water (Set 'x,y'), baths its bathing spots [{ x, y }]
 //   pillar  the pavilion's pillar { x, y } (null: no pavilion, so no ring of lotus round it and nothing kept off its
 //           hall); path its stepping stones (stonesOf when not given; none when they find no line)

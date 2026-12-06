@@ -529,7 +529,7 @@ test('the registry refuses an entry whose `when` names what the game does not ha
   assert.match(R.check({ ...ok, when: 'always' }), /when/)
 })
 
-// ---- labels and packs (docs/specs/2026-11-18-asset-labels-design.md §5.10) ----
+// ---- labels and packs (docs/history.md#asset-labels §5.10) ----
 const { Labels } = loadWeb('labels')
 const packLook = pack => AssetsStage.envOf({ ...L.DEFAULTS, event: pack }).look
 // What a cell of the conversion table draws for a label under a pack (the page's other controls at their defaults).

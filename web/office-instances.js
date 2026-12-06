@@ -1,5 +1,5 @@
 // Where the things of each label stand: the walls, doors, windows, pots, the clock and shelf, the desks, the kennels
-// and the island's trees, in one place (docs/specs/2026-11-18-asset-labels-design.md §5.4). The drawing and the
+// and the island's trees, in one place (docs/history.md#asset-labels §5.4). The drawing and the
 // theme packs' overlays read these lists, so "a wreath on every door" needs no second copy of a door's place.
 // Cells are scene cells (x right-down, y left-down), z in px up from the floor; the same numbers the drawing used.
 import { Labels } from './labels.js';

@@ -1,5 +1,5 @@
 // When the Look changes (the event switched on or off, a preview ending) everything follows in the same frame, paused
-// or not (docs/specs/2026-11-18-asset-labels-design.md §2.4, §5.7, D4): the pure core is web/look-change.js, the
+// or not (docs/history.md#asset-labels §2.4, §5.7, D4): the pure core is web/look-change.js, the
 // host's part is ClaudeOffice#onLook (web/office-look.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,5 +1,5 @@
-// A heavy layout at every limit, for the performance gates of the island builder (docs/plans/2026-11-20-island-builder
-// -gd2-plan.md, Task 1): the default island plus items up to Catalog.LIMITS and to each definition's own max
+// A heavy layout at every limit, for the performance gates of the island builder (docs/history.md#gd2,
+// Task 1): the default island plus items up to Catalog.LIMITS and to each definition's own max
 // (Catalog.maxOf) where the island has room, on the medium island ('m'; 'l' comes in phase 4a): the honest worst case
 // a frame must draw (GĐ2 Task 10, the product owner's per-item caps).
 //   total 400 as the limits count it (LayoutRules.counts: every item but the two blockers and the hidden fishing

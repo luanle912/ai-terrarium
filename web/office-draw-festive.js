@@ -1,5 +1,5 @@
 // The office's floors as the look has them, and what the Christmas event lays on its windows, shelf, pot plants
-// and clock (docs/specs/2026-11-18-asset-labels-design.md §6), registered through Paint (web/paint.js):
+// and clock (docs/history.md#asset-labels §6), registered through Paint (web/paint.js):
 //   floor.corridor  'plain' (nothing over the tiles) or 'runner': a red carpet with gold edges down both corridors,
 //                   kept off the big tree's trunk (EventLogic.treeTrunk)
 //   floor.pantry    the kitchen side's tile at (x, y) for a daylight factor: 'checker' or 'checker-red'

@@ -1,4 +1,4 @@
-// The Select tool's path run (docs/specs/2026-11-25-build-panel-b-design.md §4.4; R9 Task 4). Pure: no office-scene,
+// The Select tool's path run (docs/history.md#build-panel-b §4.4; R9 Task 4). Pure: no office-scene,
 // no React, no DOM. EditState.reduce (web/edit-state.js) asks it first (reduce) and last (after).
 //   state.pathSel  { path, st, edges } | null (absent: none): the run selected, EditPick.pathRun's record (path its
 //                  cells [[x, y]] in (y, x) order, st their style, edges its outline, worked out once at the click: the

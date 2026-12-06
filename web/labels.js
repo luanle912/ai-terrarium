@@ -1,4 +1,4 @@
-// The asset labels (docs/specs/2026-11-18-asset-labels-design.md §5.4, §6): every thing on the island that a theme
+// The asset labels (docs/history.md#asset-labels §5.4, §6): every thing on the island that a theme
 // pack may swap for another variant or dress with overlays. A label names the kind of thing, not one copy of it, so
 // "every door has a wreath" follows from one entry in a pack. Pure data, no drawing (tests/labels.test.mjs).
 //   variants  every look the label can take, across all packs (base ones per season, then the events' own)

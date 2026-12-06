@@ -1,4 +1,4 @@
-// Item limits by island size (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 3, Q3): Catalog.limitsOf,
+// Item limits by island size (docs/history.md#gd4a, Task 3, Q3): Catalog.limitsOf,
 // maxOf(def, size) and maxBy, problems() on maxBy, and every reader (rules, ops, the editor's reducer, the
 // inventory card, the panel's counters) following the document's size. The medium island is GĐ3's, number for number.
 import { test } from 'node:test'
@@ -318,7 +318,7 @@ test('over the caps after Task 12: "Desks: 44 / 38 — remove 6" in the status l
   assert.ok(said.some(t => / — remove \d+$/.test(t)), said.join('|'))
 })
 
-// ---- GĐ4b Task 8 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q3): the scenery's caps by size ----
+// ---- GĐ4b Task 8 (docs/history.md#gd4b, Q3): the scenery's caps by size ----
 
 const LAKE_CAP = { xs: 1, s: 2, m: 3, l: 4 }
 test('the scenery by size (Q3, R5): lakes 1 / 2 / 3 / 4, mountains and falls 1 / 1 / 2 / 2; a definition up to its group', () => {

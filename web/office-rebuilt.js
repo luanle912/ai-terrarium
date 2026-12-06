@@ -1,4 +1,4 @@
-// What people hold across layouts (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5): a desk by its item's
+// What people hold across layouts (docs/history.md#gd2, Task 5): a desk by its item's
 // id (a.deskId; a.desk, its index into DESKS, is worked out again on each adopt), an idle spot by its key (a.spotKey,
 // 'pantry.fridge#0'; a.idleSpot the same), and, with no desk, a place to stand and work by its cell (a.standAt,
 // 'x,y', one of the scene's places.stand, web/build-stand.js: a scene with the event on has fewer, the big tree's

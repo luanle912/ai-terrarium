@@ -1,5 +1,5 @@
-// People sit in their project's zone and come in by their building's door (docs/plans/2026-11-20-island-builder-gd3-
-// plan.md, Task 10; web/office-zones.js, web/build-entries.js). Each case runs in a process of its own
+// People sit in their project's zone and come in by their building's door (docs/history.md#gd3,
+// Task 10; web/office-zones.js, web/build-entries.js). Each case runs in a process of its own
 // (tests/fixtures/zones-run.mjs): its layout adopted before the office is made, what it tests done at step AT, then the
 // scene drawn once.
 import { test } from 'node:test'

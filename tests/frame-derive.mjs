@@ -1,4 +1,4 @@
-// How web/layout-frame.js's pinned frames are worked out (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Q9), for
+// How web/layout-frame.js's pinned frames are worked out (docs/history.md#gd4a, Q9), for
 // the tests only: the page never runs it, it reads the constants.
 //   landBox(island)  { x0, x1, y0, y1, top }: the land's box on screen (px from tile 0,0), the way SkyLogic.sceneFrame
 //                    takes it without the office's walls and without the decor (what the user puts there): every

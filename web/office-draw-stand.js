@@ -1,5 +1,5 @@
-// Someone with no desk standing and working at their place (GĐ5 Task 5, docs/plans/2026-11-24-island-builder-gd5-plan
-// .md Q5): both hands on an open laptop whose screen shows their status (ST[status][1], blinking on error, as a desk's
+// Someone with no desk standing and working at their place (GĐ5 Task 5, docs/history.md#gd5
+// Q5): both hands on an open laptop whose screen shows their status (ST[status][1], blinking on error, as a desk's
 // screen does). Facing front (the back half of their group) the viewer sees the lid's back, lit along its top edge
 // and at its logo; facing in, the screen itself, held out to their right.
 //   standsAtWork(a)            whether drawPerson hands a person to drawStander: at their place to stand (goalKey their

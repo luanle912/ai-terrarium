@@ -1,4 +1,4 @@
-// The hub and the scene's caches per Built (GĐ2 Task 8; docs/plans/2026-11-20-island-builder-gd2-plan.md B1):
+// The hub and the scene's caches per Built (GĐ2 Task 8; docs/history.md#gd2 B1):
 //   rev          a build's numbers by part: land kept while the size and the scenery are, the rest new each build
 //   memoScene    worked out once per scene, kept by scene: two Builts taken in turn (SceneLayout.withBuilt) work each
 //                getter out once each, however many times they alternate

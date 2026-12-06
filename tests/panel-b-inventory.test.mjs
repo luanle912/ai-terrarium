@@ -1,4 +1,4 @@
-// R9 Task 2, the Build panel B's inventory (docs/specs/2026-11-25-build-panel-b-design.md §4.5): a vertical category
+// R9 Task 2, the Build panel B's inventory (docs/history.md#build-panel-b §4.5): a vertical category
 // column in the old order (Event only when there is one), the search box (translated names, no case, no Vietnamese
 // marks, every category; "Results" in the column with the count; the text in host.buildFind and the render key; Esc
 // clears it, a second Esc leaves the box), "/" to the box, Tab and Shift+Tab between categories, three cards to a row,

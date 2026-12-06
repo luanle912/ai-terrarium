@@ -1,4 +1,4 @@
-// The big scenery's stamps (docs/plans/2026-11-24-island-builder-gd4b-plan.md, "Tên mới chốt", Q1, Q7): each lake's
+// The big scenery's stamps (docs/history.md#gd4b, "Tên mới chốt", Q1, Q7): each lake's
 // and mountain's shape, the same data wherever its item stands. scenery.lake.l and scenery.mountain.l are cut once
 // from the medium island (IslandLand.landOf('m')), relative to their anchor (the corner of the box round their cells,
 // the item's x, y); scenery.lake.s and scenery.mountain.s are worked out from data (GĐ4b Task 7, Q9: below). A lake's

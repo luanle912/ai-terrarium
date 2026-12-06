@@ -1,4 +1,4 @@
-// GĐ4b Task 2 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, "Tên mới chốt", Q1, Q7, Q13): the lake's and the
+// GĐ4b Task 2 (docs/history.md#gd4b, "Tên mới chốt", Q1, Q7, Q13): the lake's and the
 // mountain's stamps (web/scenery-stamp.js). At today's anchors with today's pavilion, falls and fishing chair they
 // give the medium island's lake and mountain exactly; the mountain's shadow covers every cell the dogs keep off today
 // behind it; a lake moved with its shape tile kept moves whole (its stones, lotus, duckweed and lanes with it); a lake

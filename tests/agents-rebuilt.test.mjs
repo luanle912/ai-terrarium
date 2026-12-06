@@ -1,5 +1,5 @@
 // People hold their desk and spot by id across layouts, and with no desk they stand and work
-// (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5; web/office-rebuilt.js, web/build-stand.js). Each case runs
+// (docs/history.md#gd2, Task 5; web/office-rebuilt.js, web/build-stand.js). Each case runs
 // the 16-person scene (20 for every desk removed) in a process of its own (tests/fixtures/rebuilt-run.mjs), adopts a
 // layout through LayoutSync at step AT and runs on.
 import { test } from 'node:test'

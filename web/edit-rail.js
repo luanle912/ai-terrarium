@@ -1,4 +1,4 @@
-// The Build panel's vertical tool rail and its folded strip (docs/specs/2026-11-25-build-panel-b-design.md §4.1, §4.6;
+// The Build panel's vertical tool rail and its folded strip (docs/history.md#build-panel-b §4.1, §4.6;
 // R9 Task 1), and the panel's own navigation: which page its middle shows and whether it is folded.
 //   rail      (data-panel="rail") the seven tools, an icon each (Pan, Select, Floor, Path, Flowers, Wall, Zone:
 //             data-tool and data-action, the tool's name), then a gap, then the two pages (data-action "page-view",

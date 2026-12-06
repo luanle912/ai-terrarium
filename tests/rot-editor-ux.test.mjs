@@ -1,4 +1,4 @@
-// The builder's 4-direction rotation UX (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1, §2, §4.4, §5;
+// The builder's 4-direction rotation UX (docs/history.md#rotation §1, §2, §4.4, §5;
 // plan Task 9): R turns the ghost or the selection clockwise (step +1), Shift+R counter-clockwise (step -1), through
 // Rot.next and LayoutOps.rotateItems; what is written carries r (omitted at 0) and no legacy f (a 2-way kit piece:
 // f, as rotateItems writes it); undo and redo give back the exact r / f before. A piece that does not turn (rot 1)

@@ -1,5 +1,5 @@
-// The office's shell as data (docs/specs/2026-11-20-island-builder-design.md §1, §2, §4.3; docs/plans/2026-11-20-
-// island-builder-gd3-plan.md, Task 1): the buildings, their levels, the walls by edge, the wall strips with their
+// The office's shell as data (docs/specs/2026-11-20-island-builder-design.md §1, §2, §4.3; docs/history.md#gd3,
+// Task 1): the buildings, their levels, the walls by edge, the wall strips with their
 // corners, the raised floors' rims and faces, the flights of stairs and the doors, all worked out from a layout
 // document once per build. Pure: no DOM, no canvas, no React; the server can load it.
 //   BuildShell.make({ layout, items, grid, wc })  -> Shell

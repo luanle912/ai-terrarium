@@ -1,4 +1,4 @@
-// GĐ4b Task 7 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q9, Q14): the small lake and the small mountain are
+// GĐ4b Task 7 (docs/history.md#gd4b, Q9, Q14): the small lake and the small mountain are
 // pieces like the large ones, drawn by the same painters from their stamps (web/scenery-stamp.js):
 //   - on blank('s'), a small lake, a small mountain and an office of four desks: nothing refused; people bathe at the
 //     lake's two baths, on its water; the mountain has one peak, no falls, no pool, and nobody walks its shadow

@@ -1,5 +1,5 @@
-// The /assets page shows every catalogue item in each of its rotations (docs/specs/2026-12-05-asset-4dir-rotation-
-// design.md §1, §3, §5; plan Task 10): the drawer's angle selector offers 0°/90°/180°/270° for a rot 4 piece, 0°/90°
+// The /assets page shows every catalogue item in each of its rotations (docs/history.md#rotation:
+// spec §1, §3, §5; plan Task 10): the drawer's angle selector offers 0°/90°/180°/270° for a rot 4 piece, 0°/90°
 // for a rot 2 one and a lone, disabled 0° for a rot 1 or hung one; the chosen angle turns both the canvas preview
 // (the definition's own painter, as the office paints a placed piece turned r, no canvas mirror) and the placement
 // diagram (footprint cells and their '.' holes, agent tiles, top slots and the front arrow), every one of them read

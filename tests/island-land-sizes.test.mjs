@@ -1,4 +1,4 @@
-// The land of the three island sizes (docs/plans/2026-11-23-island-builder-gd4a-plan.md, Task 1, Q1, Q2, Q8):
+// The land of the three island sizes (docs/history.md#gd4a, Task 1, Q1, Q2, Q8):
 // IslandLand.landOf(size), made once per size. The medium island is today's, bit for bit; the small and large ones are
 // the bare hexagon of IslandLand.SHAPES[size]: since GĐ4b Task 3 no lake, no mountain (they are items; IslandLand.SHIFT
 // is gone). What GĐ4a's land had, the medium island's lake and mountain moved whole, a document saved then holds as

@@ -1,4 +1,4 @@
-// The event is an input of the scene's build (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 6 step 5; Review
+// The event is an input of the scene's build (docs/history.md#gd1, Task 6 step 5; Review
 // Focus 3): the page's eventNow builds the scene again from its layout document (web/scene-layout.js) when the event
 // comes or goes, and a layout adopted while the event is on is built with it, so the big tree's cells and the
 // cathedral's ground stay reserved; nothing is rewritten in place.

@@ -1,5 +1,5 @@
 // Every placeable catalogue definition has a painter (web/item-paint.js), registered beside the code that draws it
-// (docs/plans/2026-11-20-island-builder-gd0-plan.md, Task 5; audit docs/specs/2026-11-20-island-builder-painters.md).
+// (docs/history.md#gd0, Task 5; audit docs/specs/2026-11-20-island-builder-painters.md).
 // Each painter draws today's instances on a canvas that only counts (AssetsStage.recordingCtx), by day, by night
 // and on a winter's night, both ways round when its definition flips; moved to another origin, the same picture moved.
 import { test } from 'node:test'

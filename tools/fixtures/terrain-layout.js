@@ -1,4 +1,4 @@
-// The terrain (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 8, Q3): the scenery at the island size's caps,
+// The terrain (docs/history.md#gd4b, Task 8, Q3): the scenery at the island size's caps,
 // for the gates of many lakes (the bake, the lakes' life, the walking grid, the rules). terrain(size) starts from
 // LayoutDefault.blank(size) (bare: no scenery), puts down the scenery, then buildings A and D of town(size)
 // (tools/fixtures/town-layout.js, which is not changed by a byte: they are taken out of its document), then desks on

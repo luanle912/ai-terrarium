@@ -1,5 +1,5 @@
-// The rules of the shell (web/layout-rules-shell.js, through LayoutRules; docs/plans/2026-11-20-island-builder-gd3-
-// plan.md, Task 9): each caught on the case it is for (floors off free land, walls off the island, what hangs, the
+// The rules of the shell (web/layout-rules-shell.js, through LayoutRules; docs/history.md#gd3,
+// Task 9): each caught on the case it is for (floors off free land, walls off the island, what hangs, the
 // stairs, the buildings, the rooms with no door, the doors' warnings), the fixtures holding none to reject or mend, the
 // strokes of the shell tools checked under the mouse without a build, and both fast enough on the town.
 import { test } from 'node:test';

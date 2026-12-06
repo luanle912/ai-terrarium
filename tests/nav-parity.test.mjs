@@ -1,4 +1,4 @@
-// Paths read one grid (docs/plans/2026-11-20-island-builder-gd1-plan.md, Task 8): bfs() and startCell() in
+// Paths read one grid (docs/history.md#gd1, Task 8): bfs() and startCell() in
 // web/office-util.js ask the walking grid (built.grid.canStep, built.grid.cost, built.grid.start) instead of building
 // a closure over BLOCK, LAWN_WALK, EDGE, the restroom and the stairs on every call. The old closure is kept here as it
 // stood (web/office-util.js at ce1df42), over a scene's sets instead of the live bindings, and the grid must answer

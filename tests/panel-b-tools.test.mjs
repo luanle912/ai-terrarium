@@ -1,4 +1,4 @@
-// R9 Task 3, the Build panel B's per-tool pages (docs/specs/2026-11-25-build-panel-b-design.md §4.2, §4.3): one hint
+// R9 Task 3, the Build panel B's per-tool pages (docs/history.md#build-panel-b §4.2, §4.3): one hint
 // line for every tool; Erase is the first swatch of the Style row (Grass ✕, Wall: Erase ✕), on with a click, off with
 // any other style, Alt + drag still erases; the Floor page keeps Style, Colour, Height and the pinned building below;
 // the Path page counts its runs and cells; a selected item has "← Inventory", which, like Esc, shows the inventory.

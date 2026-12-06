@@ -1,5 +1,5 @@
-// The builder's shell tools (docs/specs/2026-11-20-island-builder-design.md §7.1, 7.2; docs/plans/2026-11-20-island-
-// builder-gd3-plan.md, Task 13): Floor, Path, Flower, Wall, the pieces hung on the walls and Zone. Pure: no
+// The builder's shell tools (docs/specs/2026-11-20-island-builder-design.md §7.1, 7.2; docs/history.md#gd3,
+// Task 13): Floor, Path, Flower, Wall, the pieces hung on the walls and Zone. Pure: no
 // office-scene, no React, no DOM. EditState.reduce (web/edit-state.js) hands it every action first.
 //   EditTools.reduce(state, action) -> State | null: null when the action is not the tools' (EditState goes on)
 //   EditTools.BRUSH   the brush at init: { floor: { st, c, lv }, path: { st }, cover: 'flower', wall: { k, st, c } };

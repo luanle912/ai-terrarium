@@ -1,4 +1,4 @@
-// The restroom moves as one block against a floor's edge (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 11):
+// The restroom moves as one block against a floor's edge (docs/history.md#gd3, Task 11):
 // attach-floor (LayoutRules block.attach: the cell west of its way in a floor, of one building and one level), its
 // level that floor's (WC.lv: drawn and walked at 8 · lv px), people in and out by its lobby's west side only
 // (RestroomLogic.step, BuildGrid.nav); with no restroom nobody goes to one. Step 2: the smoking corner and the kennel

@@ -1,4 +1,4 @@
-// The big scenery's own pictures (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 4): a lake or a mountain
+// The big scenery's own pictures (docs/history.md#gd4b, Task 4): a lake or a mountain
 // drawn from its definition's stamp (web/scenery-stamp.js), never from the scene's ISLAND, on a small land of its own
 // (its mask and a ring of grass one cell wide) by the very functions the island's bake uses (web/sky-island.js:
 // drawWater, drawMountain, drawPool, drawLakeDecor). The builder's ghost under the pointer and the inventory's card

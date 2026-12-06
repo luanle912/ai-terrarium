@@ -1,4 +1,4 @@
-// R9 Task 1, the Build panel B's frame (docs/specs/2026-11-25-build-panel-b-design.md §4.1, §4.2, §4.6, §4.7): four
+// R9 Task 1, the Build panel B's frame (docs/history.md#build-panel-b §4.1, §4.2, §4.6, §4.7): four
 // regions (head, rail, middle, foot) in that order; the head, the rail and the foot the same buttons whatever the tool;
 // the rail's 7 tools and 2 pages, named and with their keys; the View and Island pages (opened, shut by their button
 // again, closed by another tool); the foot's draft, counts and "N to fix" opening the issues' page; the folded strip

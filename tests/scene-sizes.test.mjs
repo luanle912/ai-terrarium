@@ -1,4 +1,4 @@
-// The scene follows its Built's frame (GĐ4a Task 5, docs/plans/2026-11-23-island-builder-gd4a-plan.md D6): an island
+// The scene follows its Built's frame (GĐ4a Task 5, docs/history.md#gd4a D6): an island
 // of another size adopted at runtime sizes the scene canvas to that frame at the same k (not only when k changes),
 // sends the camera home (Task 6 makes the home each size's), bakes the island at the new frame, and sizes nothing on
 // the frames after. No canvas passes the medium one's at 4 (about 16.4 MP): the large island's k stops at its kMax.

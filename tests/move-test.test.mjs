@@ -1,4 +1,4 @@
-// The move test (docs/specs/2026-11-20-island-builder-design.md §5.3; docs/plans/2026-11-20-island-builder-gd1-plan.md
+// The move test (docs/specs/2026-11-20-island-builder-design.md §5.3; docs/history.md#gd1
 // Task 7 step 5): the default layout built with every item of one kind moved (+2, +1) cells, each keeping the shape of
 // the cell it left (s, spec §3.3), must draw those items, through the live page's own drawing loops (the pots and the
 // shelf with the Christmas look's overlays on them, the smoking corner with its string of lights),

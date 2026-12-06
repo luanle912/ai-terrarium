@@ -1,4 +1,4 @@
-// Explicit rot & face0 metadata for all 79 catalog definitions (docs/specs/2026-12-05-asset-4dir-rotation-design.md §3).
+// Explicit rot & face0 metadata for all 79 catalog definitions (docs/history.md#rotation §3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'

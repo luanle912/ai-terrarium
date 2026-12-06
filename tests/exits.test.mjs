@@ -1,4 +1,4 @@
-// GĐ5 Task 4 (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q4): people leave by the door nearest to them, in
+// GĐ5 Task 4 (docs/history.md#gd5, Q4): people leave by the door nearest to them, in
 // steps, and drop from that door; with no door reached, off the dock. BuildExits.make (web/build-exits.js) is one
 // flood from every door at once, once per build, checked here cell by cell against a walk from each cell to each door
 // (bfs); exitFor (web/office-zones.js) answers from it with objects made once per scene. The office cases run in a

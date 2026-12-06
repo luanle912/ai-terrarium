@@ -1,4 +1,4 @@
-// R9 Task 4, the Select tool picks a path run (docs/specs/2026-11-25-build-panel-b-design.md §4.4): a click on a path
+// R9 Task 4, the Select tool picks a path run (docs/history.md#build-panel-b §4.4): a click on a path
 // cell with no item there selects its run (the 4-connected cells of one style); the panel says "Path · Stone · M
 // cells" with "Change style" and "Delete this run"; Delete erases it, Esc unselects it, one Undo brings it back; a
 // click on an item still selects the item; the overlay outlines the run from edges worked out once.

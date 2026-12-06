@@ -1,4 +1,4 @@
-// The zones from any walls (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 2): the floor's regions the walls
+// The zones from any walls (docs/history.md#gd3, Task 2): the floor's regions the walls
 // close off, the work zones (a desk's seat in them) first. Pure (no DOM, canvas, React; the server can load it); once
 // per build from the shell (web/build-shell.js), never per frame.
 //   BuildZones.make({ shell, grid, desks, seeds }) -> { zones, zoneAt, cellZone, work, issues }

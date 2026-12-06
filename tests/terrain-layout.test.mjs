@@ -1,4 +1,4 @@
-// The terrain (tools/fixtures/terrain-layout.js; docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 8, Q3): the
+// The terrain (tools/fixtures/terrain-layout.js; docs/history.md#gd4b, Task 8, Q3): the
 // scenery at each island size's caps (the large island's four lakes, two mountains, two falls, four pavilions and
 // fishing chairs; the small one's two, one, one, two, two), buildings A and D of town(size), desks to the size's cap,
 // for the gates of many lakes. A document the game accepts, the same every time, small enough to inline in an --eval,

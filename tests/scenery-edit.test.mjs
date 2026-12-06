@@ -1,4 +1,4 @@
-// The builder and the big scenery (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 4; Q6, Q14): the lake and
+// The builder and the big scenery (docs/history.md#gd4b, Task 4; Q6, Q14): the lake and
 // the mountain are pieces like any other, picked by their masks, moved, put down and taken away, what stands on a lake
 // (its pavilion, its falls, the fishing chair facing it) going with it, one command; their ghost is their definition's
 // picture made once (web/scenery-ghost.js), and a move's ghost floods as a new piece's does (G9: the moved piece and

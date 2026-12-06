@@ -1,5 +1,5 @@
 // The draw order as a graph over the items' rectangles (docs/specs/2026-11-20-island-builder-design.md §4.2;
-// docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
+// docs/history.md#gd2, Task 2). Pure: no DOM, no canvas, no React; the server may load it.
 //   make({ items, shell, segs, grid, legacyZ }) -> Draw { nodes (drawing order; a partition's node, kind 'seg', says
 //     planter: true on a planter's edge), pos (id -> index), slot
 //     (Int16Array by grid.idx: an actor there goes before nodes[slot]), issues ('order.cycle' ids, 'order.inside' id,

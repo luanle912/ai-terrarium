@@ -1,4 +1,4 @@
-// The rules of the big scenery (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Task 3, Q4, Q5, Q7, Q8): where a
+// The rules of the big scenery (docs/history.md#gd4b, Task 3, Q4, Q5, Q7, Q8): where a
 // lake, a mountain, a falls, a pavilion and a fishing chair may stand, and what a mountain's shadow keeps clear.
 // web/layout-rules.js runs it for every item in check() and fits() (its place()); its RULES holds these codes too.
 // Pure: no office-scene, no React, no document; the server loads it.

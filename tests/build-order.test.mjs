@@ -1,5 +1,5 @@
 // The draw order as a graph over the items' rectangles (web/build-order.js; docs/specs/2026-11-20-island-builder-
-// design.md §4.2; docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 2). The two claims of the spec are checked
+// design.md §4.2; docs/history.md#gd2, Task 2). The two claims of the spec are checked
 // by brute force on seeded random layouts (the default with 1-60 items moved to free cells): the order never breaks a
 // pair (no cycle), and every actor finds a slot that draws it after what is behind it and before what is in front.
 // Sizes: LAYOUTS layouts and POINTS actor points (2,000 and 5,000, the brief's). ORDER_RUNS=n multiplies both.
@@ -536,7 +536,7 @@ const walkOn = (b, x, y) => {
   return i >= 0 && (b.grid.flags[i] & BuildGrid.PERSON) !== 0
 }
 
-// 4-dir rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md): a turned partition's footprint is its mask
+// 4-dir rotation (docs/history.md#rotation): a turned partition's footprint is its mask
 // turned (§1, Rot.cell), a legacy f: 1 is r = 3 for a rot 4 piece (§2), and its two wings ('###' and the '#' under its
 // end) are independent render segments (§4.5): someone in a hole goes after each wing behind it and before each wing
 // in front of it (its columns meeting the cell's window), at all four angles. A wing's rectangle is what it paints: the
@@ -824,7 +824,7 @@ test('random shells (L, U, two) with inner walls and partitions: no issue, pairs
 
 // Fix round 1: a piece drawn as parts goes as a whole (what is behind any part before all of them); what the rules
 // refuse and still reaches the build (a pot in the partition's hole: behind its second part, in front of its first)
-// is reported as order.parts. 4-dir rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md §4.5): the
+// is reported as order.parts. 4-dir rotation (docs/history.md#rotation §4.5): the
 // partition's two wings are independent render segments, each drawn at its own node, so a pot forced into its hole
 // is drawn between them (after the wing behind it, before the wing in front) and nothing paints over a wing: no
 // order.parts; the rules alone refuse it (fit.overlap). A legacy f: 1 is r = 3 (§2), its wings x = 12, y 10..13 and

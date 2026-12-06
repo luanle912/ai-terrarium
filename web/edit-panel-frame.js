@@ -1,4 +1,4 @@
-// The Build panel's frame (docs/specs/2026-11-25-build-panel-b-design.md §4.1, §4.2; R9 Task 1): the head and the foot,
+// The Build panel's frame (docs/history.md#build-panel-b §4.1, §4.2; R9 Task 1): the head and the foot,
 // which stay, and the middle, which follows what is being done. The rail between the head and the foot, on the left
 // of the middle, is web/edit-rail.js's; the root that lays them out is web/edit-panel.js's.
 //   head    (data-panel="head", one row) "Build", ↶ Undo, ↷ Redo, Cancel, Done (the accent), A−, A+, ?, »; where the

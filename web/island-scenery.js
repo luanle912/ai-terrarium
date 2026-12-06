@@ -1,4 +1,4 @@
-// The island's big scenery as lists (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q2): every reader of the lake,
+// The island's big scenery as lists (docs/history.md#gd4b, Q2): every reader of the lake,
 // the mountain, the falls and the pavilion reads ISLAND.lakes, .mountains, .falls, .pavilions (and .occluded), which
 // are NOT enumerable (like legacy.items: Object.keys(ISLAND) and the scene's fixture stay as they are). The island's
 // old single fields (pond, waterfall, pavilion, lotus, duckweed, ducks, mountain) stay as the lists' merged view, read

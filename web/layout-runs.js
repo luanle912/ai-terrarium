@@ -1,4 +1,4 @@
-// The shell's runs as cells and edges and back (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 8): every edit
+// The shell's runs as cells and edges and back (docs/history.md#gd3, Task 8): every edit
 // of floors and walls (web/layout-ops-shell.js) opens the runs into one entry per cell or edge, changes those, and
 // closes them again here, so a shape is written one way only. Pure: no DOM, no canvas, no catalogue.
 //   cells(floors)  Map<'x,y', { st, c, lv }>: each floor cell (a later run over an earlier one wins)

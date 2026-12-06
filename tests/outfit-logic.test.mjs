@@ -243,7 +243,7 @@ test('asleep the outfit shows: the hat, the scarf and the pattern', () => {
   }
 })
 
-// 4-dir rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md §4.3): the desk sleeper (drawSleeperRot, every
+// 4-dir rotation (docs/history.md#rotation §4.3): the desk sleeper (drawSleeperRot, every
 // angle) and the sitter facing the camera (drawSeatedFront, a desk at r = 1, 2) live in office-draw-people-front.js,
 // drawPerson's sleeper and seated front handing them the outfit it worked out.
 test('every pose of drawPerson, the sleeper and the faller draws the full outfit', () => {

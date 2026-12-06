@@ -1,5 +1,5 @@
 // The builder's state and its reducer (docs/specs/2026-11-20-island-builder-design.md §7.1, 7.2; the state machine of
-// docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 12). Pure: no office-scene, no React, no DOM.
+// docs/history.md#gd2, Task 12). Pure: no office-scene, no React, no DOM.
 //   EditState.init({ base, baseRev, draft, events, rebuild, fits }) -> State: draft the saved draft (null: the base);
 //                     rebuild(doc, prev) -> { built, issues } is handed in (the page: LayoutBuild.build(doc, { events,
 //                     own, prev: prev.built }) and LayoutRules.check(doc, built, { before }); a test: a fake), prev the

@@ -1,4 +1,4 @@
-// GĐ4b Task 3 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q2, Q11, Q12, Q13): the lake, the mountain, the
+// GĐ4b Task 3 (docs/history.md#gd4b, Q2, Q11, Q12, Q13): the lake, the mountain, the
 // falls and the pavilion built from their items (web/build-land.js, by their stamps: web/scenery-stamp.js). The
 // default builds today's island (the scene's fixture, the lists Task 1 made from the land); the blank islands are
 // bare on every size and pass every rule; the small and large lands have no lake or mountain; documents saved in GĐ4a

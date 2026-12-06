@@ -70,7 +70,7 @@
 //           people hold, web/office-rebuilt.js), so a scene adopted from its legacy view, or sent through SceneWire,
 //           still has them
 //
-// Every key of `legacy` is worked out from the document (docs/plans/2026-11-20-island-builder-gd1-plan.md, Tasks 6
+// Every key of `legacy` is worked out from the document (docs/history.md#gd1, Tasks 6
 // and 7). buildLegacy(edit) below is today's scene: the default document's build.
 import { Catalog } from './catalog.js';
 import { Rot } from './rot.js';

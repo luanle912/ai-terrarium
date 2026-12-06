@@ -1,4 +1,4 @@
-// The builder's building and zone panels (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 15), shown in the
+// The builder's building and zone panels (docs/history.md#gd3, Task 15), shown in the
 // item panel's place (web/edit-props.js) when nothing is selected:
 //   - the building panel, with Select or Floor, over a floor cell or pinned (state.pin: a click on its floor, or
 //     Enter on the keyboard's cursor there, GĐ5 FW2 R3a, B9; it wins over the hover): the building (BuildShell's

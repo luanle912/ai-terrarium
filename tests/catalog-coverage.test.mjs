@@ -1,4 +1,4 @@
-// The catalogue covers today's island (docs/plans/2026-11-20-island-builder-gd0-plan.md, Task 4): every pantry piece,
+// The catalogue covers today's island (docs/history.md#gd0, Task 4): every pantry piece,
 // every decor kind, every list of web/office-instances.js has a definition; the definitions placed where things stand
 // today (tests/catalog-placements.mjs) block exactly today's BLOCK and give today's IDLE_SPOTS; every placeable
 // definition and its /assets entry point at each other.

@@ -1,4 +1,4 @@
-// GĐ5 Task 1 (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q2): the boat dock takes the landing's place. Each
+// GĐ5 Task 1 (docs/history.md#gd5, Q2): the boat dock takes the landing's place. Each
 // size's BuildLand.LANDING is now a shore cell with the sea on its -x side (DOCK_SEA), kept clear by fit.dock: no
 // piece, floor cell or path tile on it (a flower, a garden trail and a wall edge are fine: pre-flight ruling M3, the
 // loose reading). built.places.arrive { dock, lawn } is where people will arrive (Task 3). The dock draws nothing

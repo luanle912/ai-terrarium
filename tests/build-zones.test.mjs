@@ -1,4 +1,4 @@
-// BuildZones (web/build-zones.js; docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 2): the zones from any walls.
+// BuildZones (web/build-zones.js; docs/history.md#gd3, Task 2): the zones from any walls.
 // The default gives today's four desk zones exactly, and the legacy views (ZONES, zoneAt, SEGS, EDGE, PANTRY_ZONE,
 // DESKS) equal what today's box zoner gave (tests/fixtures/zones-today.json, captured from it before it went); an
 // opening of one or two edges between walls on one line closes, one of three does not; a door closes; a project goes

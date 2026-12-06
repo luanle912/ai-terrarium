@@ -1,4 +1,4 @@
-// New furniture of the catalogue (docs/plans/2026-11-20-island-builder-gd0-plan.md, Task 6), drawn with the furniture
+// New furniture of the catalogue (docs/history.md#gd0, Task 6), drawn with the furniture
 // kit (web/decor-kit.js) at the kit's origin: the folding chair at the fishing spot, a desk lamp, a zone's name sign
 // and a dining table for four. Phase 0 shows them on /assets only (web/assets-cat-build.js). Each registers its
 // catalogue painter (web/item-paint.js). They run every frame: polygons, lines and rectangles, nothing else.

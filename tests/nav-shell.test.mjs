@@ -1,4 +1,4 @@
-// People walk the shell (docs/plans/2026-11-20-island-builder-gd3-plan.md, Task 3): BuildGrid.nav(grid, L, shell)
+// People walk the shell (docs/history.md#gd3, Task 3): BuildGrid.nav(grid, L, shell)
 // steps by the shell's edges and levels. A step a -> b across edge E: (1) a WALL, LOW or PLANTER on E with no DOOR
 // stops it; (2) between cells of one height it goes (the restroom's own rule and the smoking corner's rail as before);
 // (3) between heights only up or down a flight (E has STAIR). The default walks exactly as at the GĐ2 head

@@ -1,4 +1,4 @@
-// The builder's keyboard placing (docs/plans/2026-11-24-island-builder-gd5-plan.md Q13, GĐ4a audit G10): while a
+// The builder's keyboard placing (docs/history.md#gd5 Q13, GĐ4a audit G10): while a
 // piece is placed or something is selected, the arrows move the ghost (or the selection) one cell along the grid's
 // axes, Enter places it (or drops the move: one command), Esc backs out (EditState's own esc, the page's). Every key is
 // EditState's own actions (move, down, up), so the rules, the ghost's check (fits), its red or green and the status

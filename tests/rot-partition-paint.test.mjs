@@ -1,4 +1,4 @@
-// The glass partition at r = 0 paints as before the 4-dir rotation (docs/specs/2026-12-05-asset-4dir-rotation-design.md
+// The glass partition at r = 0 paints as before the 4-dir rotation (docs/history.md#rotation
 // §1: r = 0 is identity; §4.5: its two wings are drawn apart, each at its own BuildOrder node, wing 0 then wing 1 at
 // r = 0). The canvas calls of the two wings, one after the other, are the whole painter's, and the whole painter's are
 // the pre-rotation painter's (1ecf4ce web/decor-furniture.js F.partition, copied below).

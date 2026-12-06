@@ -503,7 +503,7 @@ test('the longest walks on the big island are planned', () => {
   // The office floor and the whole lawn, as office-util.js bfs() sees them (minus the restroom and furniture). How
   // fast: tests/bfs-time.test.mjs, the GĐ2 perf gate (bfs() itself on the default and the heavy layout, at most 1.5 ms
   // a walk, median of nine); the timing that stood here (< 3 ms, over this closure) failed now and then when the
-  // suite ran its files in parallel (B18 of docs/plans/2026-11-20-island-builder-gd2-plan.md).
+  // suite ran its files in parallel (B18 of docs/history.md#gd2).
   const walk = SkyLogic.lawnWalk(island, W, H)
   const step = (a, b) => SkyLogic.canCross(a, b, W, H, stairs) && (inOffice(b[0], b[1]) || walk.has(b + ''))
   const cost = (c) => (inOffice(c[0], c[1]) || island.paths.cells.has(c + '') ? 1 : SkyLogic.GRASS_COST)

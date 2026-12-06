@@ -1,6 +1,6 @@
 // The rules a layout must keep (web/layout-rules.js) and what people can walk to (web/layout-reach.js): each rule
 // caught on the case it is for, the default and the heavy layout clean, deleting never cuts a way, and the check
-// fast enough to run after every edit (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 10).
+// fast enough to run after every edit (docs/history.md#gd2, Task 10).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadWeb } from './web.mjs';

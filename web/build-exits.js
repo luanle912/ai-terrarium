@@ -1,4 +1,4 @@
-// The door each cell's people leave by (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q4, Task 4): the door
+// The door each cell's people leave by (docs/history.md#gd5, Q4, Task 4): the door
 // nearest by steps. Pure: no DOM, no canvas, no React; once per build, never per frame.
 //   BuildExits.make(shell, grid) -> Int16Array over the grid's cells: the index in shell.doors of the door nearest to
 //     someone starting at that cell, counted in the very steps people walk by (grid.canStep, web/build-grid.js) to

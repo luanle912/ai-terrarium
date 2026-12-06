@@ -139,7 +139,7 @@ picture is unchanged: re-record the op-log deliberately (`UPDATE_OPLOG=1`) and s
 
 GC: 0.1–0.5 % of the profile.
 
-## Budget for the Christmas event (docs/specs/2026-11-10-christmas-event-design.md §3.4)
+## Budget for the Christmas event (docs/history.md#christmas §3.4)
 
 Against the same scene: ms p50 +0.4, p95 +1; canvas calls +900 by day, +1,400 by night; a bake (island + props) at
 most 65 ms the first time (cold) and 45 ms after that.
@@ -258,7 +258,7 @@ its own July, in the same scene. What December adds over July:
 | after, winter with the event | +1,013 | +1,023 |
 | the event's own cost (after − baseline) | **+598** (budget +900) | **+802** (budget +1,400) |
 
-So inside the budget of docs/specs/2026-11-10-christmas-event-design.md §3.4. Against the branch before, the event
+So inside the budget of docs/history.md#christmas §3.4. Against the branch before, the event
 now costs about +640 calls by day and by night: what it shows on every one of its days (D1), counted per call site
 in a frame. That is the light strings on the restroom block's walls as well as the office's (about 300), frost and
 a star on the windows (about 140), a decoration on every desk with or without an owner (about 55), the corridor

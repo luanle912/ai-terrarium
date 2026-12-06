@@ -1,4 +1,4 @@
-// The builder's direction arrows (docs/specs/2026-12-05-asset-4dir-rotation-design.md §4.4): split out of
+// The builder's direction arrows (docs/history.md#rotation §4.4): split out of
 // web/edit-overlay.js, which draws them over its other marks. On the ghost of the piece being placed and on each
 // selected piece, an arrow on the floor from the piece's middle out past its front, along Rot.frontVec(r, def.face0);
 // a 2-way piece with no front (def.rot 2, face0 null: a bench, a rug) a double-headed one along the axis it lies on

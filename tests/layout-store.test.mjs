@@ -1,6 +1,6 @@
 // lib/layout-store.js: the server's copy of the layout document (docs/specs/2026-11-20-island-builder-design.md §8),
 // read from and written to a temporary directory only. Broken files (Review Focus 5 of
-// docs/plans/2026-11-20-island-builder-gd1-plan.md): cut-off JSON, a newer `v`, an unknown `def`, a 300 KB body.
+// docs/history.md#gd1): cut-off JSON, a newer `v`, an unknown `def`, a 300 KB body.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

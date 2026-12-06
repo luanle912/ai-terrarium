@@ -1,5 +1,5 @@
 // The page asks eventNow() every frame (web/office.js): while neither the event nor the scene changes it returns at
-// once, asking SceneLayout nothing and allocating nothing (Task 6's review; docs/plans/2026-11-20-island-builder-gd1-plan.md
+// once, asking SceneLayout nothing and allocating nothing (Task 6's review; docs/history.md#gd1
 // Task 7).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

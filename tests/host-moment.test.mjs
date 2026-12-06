@@ -1,6 +1,6 @@
 // The host (ClaudeOffice) works out one Moment and one Look per frame (computeMoment) from the viewer's choices, and
 // every scene reads them: the local page, and each island of the world view (IslandScene), which keeps no clock of
-// its own (docs/specs/2026-11-18-asset-labels-design.md §5.1, D2, D3).
+// its own (docs/history.md#asset-labels §5.1, D2, D3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'

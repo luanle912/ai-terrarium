@@ -1,4 +1,4 @@
-// The selected path run's panel (docs/specs/2026-11-25-build-panel-b-design.md §4.4; R9 Task 4): the Build panel's
+// The selected path run's panel (docs/history.md#build-panel-b §4.4; R9 Task 4): the Build panel's
 // middle while the Select tool has a run selected (state.pathSel, web/edit-path-sel.js).
 //   EditPathPanel.panel(host)  "← Inventory" (data-action="back": the run unselected, as Esc),
 //                     "Path · Stone · M cells" (data-path-run), "Change style" and a chip per path style

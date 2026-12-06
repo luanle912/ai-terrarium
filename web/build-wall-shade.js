@@ -1,4 +1,4 @@
-// The strip behind each tall wall that the dogs keep out of (docs/plans/2026-11-24-island-builder-gd5-plan.md, Q11):
+// The strip behind each tall wall that the dogs keep out of (docs/history.md#gd5, Q11):
 // the walls go down before the sorted sprites, so a dog standing close behind one, in a screen column it covers, would
 // be hidden by it. Worked out once per build from the shell's wall runs, by the formula the default office's back and
 // left walls had (DogPlaces.hidden before GĐ5 Task 8). Pure: no DOM, no canvas; the server can load it.

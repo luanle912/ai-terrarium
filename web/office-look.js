@@ -1,4 +1,4 @@
-// The living scene follows a new Look in the same frame, paused or not (docs/specs/2026-11-18-asset-labels-design.md
+// The living scene follows a new Look in the same frame, paused or not (docs/history.md#asset-labels
 // §5.7, D4; what changed is web/look-change.js). frame() compares the Look with the last one it saw, one comparison a
 // frame, and calls onLook once when its key changes.
 import { EventIdle } from './event-idle.js';

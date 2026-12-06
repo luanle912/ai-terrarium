@@ -1,4 +1,4 @@
-// Desks, zones and device lights read from the build (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 4): a
+// Desks, zones and device lights read from the build (docs/history.md#gd2, Task 4): a
 // layout with 0, 1 or 32 desks, or one with a desk outside every zone, runs and draws with nothing read from today's
 // numbers (16 desks, 4 zones, the pantry as zone 4 east of x 20). Each in a process of its own
 // (tests/fixtures/desks-many-run.mjs).

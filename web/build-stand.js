@@ -1,4 +1,4 @@
-// Where people with no desk stand to work (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 5): a layout with
+// Where people with no desk stand to work (docs/history.md#gd2, Task 5): a layout with
 // fewer desks than people never sends anyone away. Pure: no DOM, no canvas, no React; the server can load it.
 //   BuildStand.make(grid, { seats, spots, door, stairs, off, doors })  [{ tile, pt }]: built.places.stand
 //     the office floor's cells people stand on (FLOOR and PERSON on the walking grid, web/build-grid.js), in (y, x)

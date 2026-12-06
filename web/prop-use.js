@@ -1,4 +1,4 @@
-// Which office props are in use (docs/specs/2026-11-08-props-idle-off-design.md): a device lights up or moves only
+// Which office props are in use (docs/history.md#props-idle-off): a device lights up or moves only
 // while someone has arrived at it and is using it. Each prop has an index (ID) into two arrays a scene keeps: `on`
 // (1 while used this tick) and `lit` (0..1, eased toward `on`), so nothing is allocated per frame.
 // The table is the adopted build's (built.props.names, web/build-spots.js: the scene's legacy view carries it as

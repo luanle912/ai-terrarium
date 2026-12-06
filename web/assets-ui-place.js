@@ -3,7 +3,7 @@
 // selector (Turn) picked, then the ground, what sits on it, how many directions it turns to, the limit and what agents
 // do there. An item with no definition of its own (a floor, a wall) is a region of the layout and gets a one-line note
 // instead. Drawn as SVG so it takes the drawer's own colours.
-// Turned r (docs/specs/2026-12-05-asset-4dir-rotation-design.md §1), everything in the diagram is read off the same
+// Turned r (docs/history.md#rotation §1), everything in the diagram is read off the same
 // transforms the game uses: the cells and their '.' holes Catalog.footprint(def, r), the agent tiles as
 // web/build-spots.js places them, the top slots as web/layout-slots.js does (Rot.pt) and the front arrow as the
 // builder's overlay draws it (web/edit-overlay-dir.js: Rot.frontVec(r, def.face0), an axis for a 2-way piece with no

@@ -1,4 +1,4 @@
-// The island's animals by kind and count (docs/plans/2026-11-20-island-builder-gd2-plan.md, Task 17): the dogs and
+// The island's animals by kind and count (docs/history.md#gd2, Task 17): the dogs and
 // the polar bears the layout document asks for (its critters: LayoutBuild's built.critters, legacy.critters; the
 // flock of birds is read where it is drawn, web/office-draw.js), kept in step with each scene adopted. Only dogsStep
 // and the bears' fades run per frame, and they allocate nothing.

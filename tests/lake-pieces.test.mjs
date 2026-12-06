@@ -1,4 +1,4 @@
-// GĐ4b Task 6 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q6, Q7, Q8, Q10): the pavilion and the fishing
+// GĐ4b Task 6 (docs/history.md#gd4b, Q6, Q7, Q8, Q10): the pavilion and the fishing
 // chair are pieces of their own (the "Lakes & mountains" tab, movable); each lake has four switches (ducks, fish,
 // duckweed, lotus); with no lake there is no bathing and no fishing.
 //   - the default as it was: its chair hidden (no node, no art), its fishing spot today's, nothing open

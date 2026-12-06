@@ -1,4 +1,4 @@
-// Small shells for the shell's and the zones' tests (docs/plans/2026-11-20-island-builder-gd3-plan.md, Tasks 1 and 2):
+// Small shells for the shell's and the zones' tests (docs/history.md#gd3, Tasks 1 and 2):
 // each the floors, walls and items of a layout document, set on the blank medium island (doc(shape) below). All on
 // the old office's ground (0..27 x 0..14), clear of the land's scenery.
 //   L      floors [0, 0, 8, 4] u [0, 4, 4, 8], raised, walled round: one building, six wall strips, the concave corner

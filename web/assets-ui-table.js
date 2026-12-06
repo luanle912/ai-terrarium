@@ -1,4 +1,4 @@
-// The conversion table of the /assets page (docs/specs/2026-11-18-asset-labels-design.md §5.10): one row per label
+// The conversion table of the /assets page (docs/history.md#asset-labels §5.10): one row per label
 // (web/labels.js), one column per theme pack (none in the season chosen, winter, Christmas) and one column for all the
 // small holidays together, by a deliberate controller ruling (R10): they differ only in tree.holiday and seventeen
 // columns would not read, so the Event control picks which holiday that column shows. Each cell is the label's entry

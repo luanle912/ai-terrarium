@@ -205,7 +205,7 @@ test('KNOWN lists no capture that is gone (its ceilings only come down)', () => 
   assert.deepEqual(gone, {}, 'take these out of KNOWN')
 })
 
-// GĐ4b Task 1 (docs/plans/2026-11-24-island-builder-gd4b-plan.md, Q2): the island's pavilion and falls are read from
+// GĐ4b Task 1 (docs/history.md#gd4b, Q2): the island's pavilion and falls are read from
 // its lists (ISLAND.pavilions, ISLAND.falls, web/island-scenery.js); the old single fields are the lists' merged view,
 // read only where the view is made or by the legacy paths. A second ratchet: no new reader of an island's .pavilion or
 // .waterfall (ISLAND, island, I or m, the medium land) outside these files, each at most this many times.

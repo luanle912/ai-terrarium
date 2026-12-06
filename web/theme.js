@@ -1,4 +1,4 @@
-// The resolver (docs/specs/2026-11-18-asset-labels-design.md §5.3): a moment ({ season, holiday, event, key }) and
+// The resolver (docs/history.md#asset-labels §5.3): a moment ({ season, holiday, event, key }) and
 // the theme packs (themes/*.js) make one Look, the single answer to "what does everything look like right now".
 // Pure, no drawing (tests/theme.test.mjs, tests/labels.test.mjs).
 //
