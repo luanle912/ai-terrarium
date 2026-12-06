@@ -21,6 +21,8 @@
 //                                                    createdAt, resolvedAt, resolvedBy}], next}
 //   POST /api/v1/admin/reports/:id/resolve         -> 204; unknown or already resolved -> 404
 //   GET  /api/v1/admin/audit?before=&limit=       -> {items: [{id, at, actorId, action, target, ip, detail}], next}
+//   GET  /admin/confirm?do=delete|rename|ban&id=&q= -> the confirm page of that action (its form posts /admin/act);
+//        an unknown target or action, or an admin's island or account -> 302 /admin with the error.
 //   GET  /admin (page, no script), POST /admin/act {csrf, do: hide|unhide|rename|delete|ban|unban|resolve, id,
 //        reason?, q?} -> 302 /admin?q=<q> (the search kept) with a one-shot notice (flash.js) of the result or of
 //        the refusal, shown once by the GET (post-redirect-get).
@@ -34,7 +36,7 @@
 // report_resolved.
 
 const { HttpError, send, sendJson } = require('./http.js');
-const { adminPage, noticePage, PAGE_CSP } = require('./pages.js');
+const { adminPage, confirmPage, noticePage, PAGE_CSP } = require('./pages.js');
 const { langOf, t } = require('./strings.js');
 const { NAME_HOLD_MS } = require('./members.js');
 
@@ -303,6 +305,49 @@ function routes(ctx) {
       const headers = flash ? { ...HTML, 'Set-Cookie': helpers.flash.clear } : HTML;
       const error = flash && flash.k === 'error' ? { code: String(flash.code || 'invalid') } : null;
       renderPage(req, res, s, rc.query, 200, error, error ? null : flash, headers);
+    },
+  });
+
+  // The confirm step of delete, rename and ban (QA H-03): who and what is hit, what happens, the form that does it
+  // (with the reason a ban needs). A missing target, or an admin's account or island, goes back to /admin with the
+  // error; opening it changes nothing.
+  list.push({
+    method: 'GET', path: '/admin/confirm',
+    handler(req, res, rc) {
+      const s = req.headers.authorization ? null : helpers.requireSession(req);
+      if (!s) return send(res, 302, '', { Location: '/auth/login', ...NO_STORE });
+      const lang = langOf(req);
+      if (!helpers.isOwner(s.user)) {
+        return html(res, 403, noticePage(lang, t(lang, 'admin.forbiddenTitle'), t(lang, 'admin.forbidden')));
+      }
+      const what = rc.query.get('do');
+      const id = rc.query.get('id') || '';
+      const q = String(rc.query.get('q') || '').slice(0, Q_MAX);
+      const backUrl = '/admin' + (q ? '?q=' + encodeURIComponent(q) : '');
+      const f = new URLSearchParams(q ? { q } : {});
+      let page;
+      try {
+        if (what === 'delete' || what === 'rename') {
+          const island = islandOr404(id);
+          const owner = db.getUserById(island.user_id);
+          if (what === 'delete') notAdmin(owner);
+          const email = owner ? owner.email : '-';
+          page = { title: t(lang, `admin.confirm.${what}Title`, { name: island.name }),
+            text: t(lang, `admin.confirm.${what}`, { email }), button: t(lang, `admin.${what}`) };
+        } else if (what === 'ban') {
+          const user = userOr404(id);
+          notAdmin(user);
+          page = { title: t(lang, 'admin.confirm.banTitle', { email: user.email }), text: t(lang, 'admin.confirm.ban'),
+            button: t(lang, 'admin.ban'), reason: true };
+        } else {
+          throw new AdminError(422, 'invalid', 'unknown action');
+        }
+      } catch (e) {
+        if (!(e instanceof AdminError)) throw e;
+        return backTo(res, f, { k: 'error', code: e.code });
+      }
+      html(res, 200, confirmPage(lang, { ...page, csrf: s.session.csrf, action: '/admin/act',
+        fields: { do: what, id, q }, back: backUrl }));
     },
   });
 

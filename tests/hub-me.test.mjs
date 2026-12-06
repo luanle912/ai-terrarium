@@ -522,7 +522,9 @@ test('the /me page has no script and escapes every value', async () => {
     assert.ok(!html.includes('<img src=x>'));
     assert.ok(html.includes('&lt;img src=x&gt;'));
     assert.equal((html.match(/name="color"/g) || []).length, 8);
-    for (const action of ['/me/island', '/me/private', '/me/devices/rename', '/me/devices/revoke']) {
+    // revoke goes through its confirm page (GET /me/devices/revoke), which holds the form
+    assert.ok(html.includes(`href="/me/devices/revoke?device_id=${a.deviceId}"`));
+    for (const action of ['/me/island', '/me/private', '/me/devices/rename']) {
       assert.ok(html.includes(`action="${action}"`), action);
     }
     assert.ok(html.includes('href="/me/delete"'));

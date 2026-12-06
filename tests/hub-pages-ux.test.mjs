@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { startDevHub, devLogin, pairDevice, postJson, sendAgents } from './hub-helpers.mjs';
+import { startDevHub, devLogin, pairDevice, pairDeviceNamed, postJson, sendAgents } from './hub-helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { t, formatDate, relTime } = require('../hub/strings.js');
@@ -302,5 +302,82 @@ test('H-30: at the machine limit "Pair a machine" is disabled and says why', asy
     assert.ok(!me.includes('href="/device"'), 'no way into a pairing that will be refused');
     assert.ok(me.includes(`<span class="btn ghost sm" aria-disabled="true">${escapeHtml(t('en', 'me.pairNew'))}</span>`));
     assert.ok(has(me, 'en', 'me.devicesFull', { n: 5 }));
+  } finally { await h.close(); }
+});
+
+test('H-10/P-06: Revoke on /me opens a confirm page that names the consequence; only its POST revokes', async () => {
+  const h = await startDevHub();
+  try {
+    const an = await devLogin(h.url, 'an@example.com', 'An');
+    const bo = await devLogin(h.url, 'bo@example.com', 'Bo');
+    const d = await pairDeviceNamed(h, an, 'Desk <1>');
+    const me = await (await page(h, '/me', [an.cookie])).text();
+    const link = `href="/me/devices/revoke?device_id=${d.deviceId}"`;
+    assert.ok(me.includes(link), 'Revoke is a link to the confirm step');
+    assert.ok(!me.includes('action="/me/devices/revoke"'), 'no one-click revoke form');
+    const c = await page(h, `/me/devices/revoke?device_id=${d.deviceId}`, [an.cookie]);
+    assert.equal(c.status, 200);
+    assert.match(c.headers.get('content-security-policy'), /default-src 'none'/);
+    const body = await c.text();
+    assert.ok(has(body, 'en', 'me.revokeTitle', { name: 'Desk <1>' }) && !body.includes('Desk <1>'));
+    assert.ok(has(body, 'en', 'me.revokeWarn'));
+    assert.ok(body.includes('action="/me/devices/revoke"') && body.includes(`name="csrf" value="${an.csrf}"`));
+    assert.ok(body.includes('href="/me"'), 'a way back');
+    assert.equal(h.hub.db.listDevices(an.islandId).length, 1, 'opening the page changes nothing');
+    // another user's machine, an unknown id, signed out: no confirm page
+    const other = await page(h, `/me/devices/revoke?device_id=${d.deviceId}`, [bo.cookie]);
+    assert.equal(other.status, 302);
+    assert.equal(other.headers.get('location'), '/me');
+    assert.equal((await page(h, '/me/devices/revoke?device_id=zz', [an.cookie])).status, 302);
+    assert.equal((await page(h, `/me/devices/revoke?device_id=${d.deviceId}`)).headers.get('location'), '/auth/login');
+    // the confirm form's POST: CSRF and Origin as before, then the revoke and its notice
+    assert.equal((await form(h, an, '/me/devices/revoke', { device_id: d.deviceId, csrf: 'x' })).status, 403);
+    const p = await follow(h, an, await form(h, an, '/me/devices/revoke', { device_id: d.deviceId }));
+    assert.ok(has(p.body, 'en', 'me.done.deviceRevoked'));
+    assert.equal(h.hub.db.listDevices(an.islandId).length, 0);
+  } finally { await h.close(); }
+});
+
+test('H-03/P-06: admin Delete, Rename from pool and Ban open a confirm page; the action runs only from it', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const bob = await devLogin(h.url, 'bob@example.com', 'Bob');
+    const bobId = h.hub.db.getIsland(bob.islandId).user_id;
+    const name = h.hub.db.getIsland(bob.islandId).name;
+    const adm = await (await page(h, '/admin?q=bob', [boss.cookie])).text();
+    for (const what of ['delete', 'rename']) {
+      assert.ok(adm.includes(`href="/admin/confirm?do=${what}&amp;id=${bob.islandId}&amp;q=bob"`), what);
+      assert.ok(!adm.includes(`name="do" value="${what}"`), `no one-click ${what}`);
+    }
+    assert.ok(adm.includes(`href="/admin/confirm?do=ban&amp;id=${bobId}&amp;q=bob"`));
+    assert.ok(!adm.includes('name="do" value="ban"'));
+    const confirm = async (what, id) => {
+      const r = await page(h, `/admin/confirm?do=${what}&id=${id}&q=bob`, [boss.cookie]);
+      assert.equal(r.status, 200, what);
+      return r.text();
+    };
+    let c = await confirm('delete', bob.islandId);
+    assert.ok(has(c, 'en', 'admin.confirm.deleteTitle', { name }));
+    assert.ok(has(c, 'en', 'admin.confirm.delete', { email: 'bob@example.com' }));
+    assert.ok(c.includes('name="do" value="delete"') && c.includes('name="q" value="bob"'));
+    assert.ok(c.includes('href="/admin?q=bob"'), 'cancel goes back to the same list');
+    c = await confirm('rename', bob.islandId);
+    assert.ok(has(c, 'en', 'admin.confirm.renameTitle', { name }));
+    c = await confirm('ban', bobId);
+    assert.ok(has(c, 'en', 'admin.confirm.banTitle', { email: 'bob@example.com' }));
+    assert.ok(c.includes('name="reason"') && c.includes('required'), 'a ban asks its reason here');
+    assert.ok(h.hub.db.getIsland(bob.islandId), 'opening the pages changes nothing');
+    // unknown target, unknown action, an admin's own island, a member: no confirm page
+    const back = await page(h, '/admin/confirm?do=delete&id=' + 'a'.repeat(16), [boss.cookie]);
+    assert.equal(back.status, 302);
+    assert.equal(back.headers.get('location'), '/admin');
+    assert.equal((await page(h, `/admin/confirm?do=hide&id=${bob.islandId}`, [boss.cookie])).status, 302);
+    assert.equal((await page(h, `/admin/confirm?do=delete&id=${boss.islandId}`, [boss.cookie])).status, 302);
+    assert.equal((await page(h, `/admin/confirm?do=delete&id=${bob.islandId}`, [bob.cookie])).status, 403);
+    // the confirm form posts the action as before
+    const p = await follow(h, boss, await form(h, boss, '/admin/act', { do: 'delete', id: bob.islandId, q: 'bob' }));
+    assert.ok(has(p.body, 'en', 'admin.done.delete'));
+    assert.equal(h.hub.db.getIsland(bob.islandId), undefined);
   } finally { await h.close(); }
 });

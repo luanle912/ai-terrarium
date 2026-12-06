@@ -22,7 +22,8 @@
 //   POST  /api/v1/me/delete {confirm}                 -> 204 + session cookie cleared. confirm = the island's name
 //                                                       (same name key; 'delete' when the user has no island), else
 //                                                       422 confirm_mismatch; banned -> 403. Through ctx.removeAccount.
-//   GET /me, GET /me/delete (confirm page; GET /me/leave redirects there); POST /me/island, /me/private,
+//   GET /me, GET /me/delete (confirm page; GET /me/leave redirects there), GET /me/devices/revoke?device_id= (the
+//   revoke's confirm page; not your machine -> 302 /me with an error); POST /me/island, /me/private,
 //   /me/devices/rename, /me/devices/revoke,
 //   /me/notices/read (ids comma separated), /me/delete: the same actions as forms; post-redirect-get: success -> 302
 //   /me with a one-shot notice (flash.js; delete -> 302 GET /me/left, the goodbye page with the date this account
@@ -38,8 +39,8 @@
 // UNUSED_MS), shown only when it is at most REMOVAL_WARN_MS away. This visit itself resets the clock (FR-A10).
 
 const { HttpError, send, sendJson } = require('./http.js');
-const { mePage, deletePage, leftPage, PAGE_CSP } = require('./pages.js');
-const { langOf } = require('./strings.js');
+const { mePage, deletePage, leftPage, confirmPage, PAGE_CSP } = require('./pages.js');
+const { langOf, t } = require('./strings.js');
 const { checkName, checkDeviceName, nameKey } = require('./names.js');
 const { NAME_HOLD_MS, REJOIN_WAIT_MS, ISLAND_COLORS } = require('./members.js');
 const { MAX_DEVICES } = require('./pairing.js');
@@ -343,6 +344,23 @@ function routes(ctx) {
       const { flash, error, headers } = takeFlash(req);
       send(res, 200, mePage(langOf(req), { ...st, email: s.user.email, error, flash, colors: ISLAND_COLORS,
         now: deps.now(), origin: config.origin }), headers);
+    },
+  });
+
+  // Revoke's confirm step (QA H-10): what it does, and the form that does it. Not your machine -> back to /me.
+  list.push({
+    method: 'GET', path: '/me/devices/revoke',
+    handler(req, res, rc) {
+      const s = pageSession(req);
+      if (!s) return redirect(res, '/auth/login');
+      const id = rc.query.get('device_id') || '';
+      const island = db.getIslandByUser(s.user.id);
+      const device = island && DEVICE_ID_RE.test(id) ? db.listDevices(island.id).find((d) => d.id === id) : null;
+      if (!device) return back(res, '/me', { k: 'error', code: 'not_found', noIsland: !island });
+      const lang = langOf(req);
+      send(res, 200, confirmPage(lang, { title: t(lang, 'me.revokeTitle', { name: device.name }),
+        text: t(lang, 'me.revokeWarn'), csrf: s.session.csrf, action: '/me/devices/revoke',
+        fields: { device_id: device.id }, button: t(lang, 'me.revoke'), back: '/me' }), HTML);
     },
   });
 

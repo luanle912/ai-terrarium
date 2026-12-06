@@ -283,7 +283,7 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
       (d.lastUsedAt == null ? T('me.neverSent') : `${T('me.lastSent')} ${ago(lang, d.lastUsedAt, now)}`);
     return `<div class="item${state === 'offline' ? ' off' : ''}"><span class="name">${e(d.name)}</span>` +
       `<span class="pill ${state}">${T(`me.state.${state}`)}</span>` +
-      post('/me/devices/revoke', `${hid}<button class="btn danger sm" type="submit">${T('me.revoke')}</button>`) +
+      `<a class="btn danger sm" href="/me/devices/revoke?device_id=${encodeURIComponent(d.id)}">${T('me.revoke')}</a>` +
       `<span class="meta">${meta}</span>` +
       post('/me/devices/rename', `${hid}<span class="row"><input class="plain" type="text" name="name" ` +
         `aria-label="${T('me.machineName')}" value="${e(d.name)}" maxlength="32" required>` +
@@ -328,6 +328,23 @@ function leftPage(lang, { until } = {}) {
     `<a class="btn ghost wide" href="/">${T('me.toStart')}</a></section>`);
 }
 
+// confirmPage(lang, {title, text, csrf, action, fields, button, back, reason}): the one confirm step of every
+// destructive action (QA P-06: admin delete, rename and ban, revoke on /me). title and text (already translated) say
+// what will happen; the form posts `fields` with the CSRF field to `action` (and asks a reason when reason is true);
+// back is the way out. The GET that shows it changes nothing.
+function confirmPage(lang, { title, text, csrf, action, fields = {}, button, back, reason = false }) {
+  const T = tx(lang);
+  const hidden = Object.entries(fields).filter(([, v]) => v != null && v !== '')
+    .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`).join('');
+  return layout(lang, title, `<section class="card">${ICON.cross(48)}<h1>${escapeHtml(title)}</h1>` +
+    `<div class="notice bad"><p>${escapeHtml(text)}</p></div>` +
+    `<form method="post" action="${escapeHtml(action)}" class="field">${csrfField(csrf)}${hidden}` +
+    (reason ? `<label class="field"><span class="label">${T('admin.reasonLabel')}</span>` +
+      '<input class="plain" type="text" name="reason" maxlength="200" autocomplete="off" required></label>' : '') +
+    `<div class="row"><button class="btn danger" type="submit">${escapeHtml(button)}</button>` +
+    `<a class="btn ghost" href="${escapeHtml(back)}">${T('page.cancel')}</a></div></form></section>`);
+}
+
 // A plain message page (sign-in refusals: blocked, rejoin wait, sign-up limit; admins only). title and text are
 // already translated; they are escaped here.
 function noticePage(lang, title, text) {
@@ -366,6 +383,10 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
       `placeholder="${T('admin.reasonLabel')}">` : '') +
     `<button class="btn ${danger ? 'danger' : 'ghost'} sm" type="submit">${label}</button></form>`;
   const table = (rows) => (rows.length ? `<table class="tbl">${rows.join('')}</table>` : `<p class="muted">${T('admin.none')}</p>`);
+  // Delete, rename and ban go through their confirm page (confirmPage); the search rides along.
+  const confirmLink = (what, id, label, danger) => `<a class="btn ${danger ? 'danger' : 'ghost'} sm" ` +
+    `href="/admin/confirm?do=${what}&amp;id=${encodeURIComponent(id)}${q ? `&amp;q=${encodeURIComponent(q)}` : ''}">` +
+    `${label}</a>`;
   const more = (key) => (next[key] != null
     ? `<a class="small" href="/admin?q=${encodeURIComponent(q)}&amp;${key}=${encodeURIComponent(next[key])}">${T('admin.more')}</a>`
     : '');
@@ -386,7 +407,8 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
       `<td>${e(i.owner.email)}<br><span class="muted small">${devices} · ${T('admin.created')} ` +
       `${ago(lang, i.createdAt, now)}</span></td><td>${state}</td><td>` +
       (i.hidden ? act('unhide', i.id, T('admin.unhide')) : act('hide', i.id, T('admin.hide'), { reason: true })) +
-      act('rename', i.id, T('admin.rename')) + act('delete', i.id, T('admin.delete'), { danger: true }) + '</td></tr>';
+      confirmLink('rename', i.id, T('admin.rename')) + confirmLink('delete', i.id, T('admin.delete'), true) +
+      '</td></tr>';
   }));
   const usr = table(users.map((u) => {
     const where = u.island ? e(u.island.name) : T(u.waitlist ? 'admin.waitlist' : 'admin.noIsland');
@@ -394,7 +416,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     return `<tr><td>${e(u.email)}<br><span class="muted small">#${e(u.id)} · ${T('admin.seen')} ${ago(lang, u.lastSeenAt, now)}` +
       `</span></td><td>${where}</td><td>${flags}</td><td>` +
       (u.admin ? '' : u.banned ? act('unban', u.id, T('admin.unban'))
-        : act('ban', u.id, T('admin.ban'), { reason: true, danger: true })) +
+        : confirmLink('ban', u.id, T('admin.ban'), true)) +
       '</td></tr>';
   }));
   const log = table(audit.map((a) => `<tr><td class="muted">${ago(lang, a.at, now)}</td><td>${e(a.actorId ?? '-')}</td>` +
@@ -433,6 +455,7 @@ function errorPage(lang, status, message) {
 }
 
 module.exports = {
-  escapeHtml, devicePage, mePage, deletePage, leftPage, welcomePage, errorPage, noticePage, adminPage, ISLAND_COLORS,
+  escapeHtml, devicePage, mePage, deletePage, leftPage, welcomePage, errorPage, noticePage, adminPage, confirmPage,
+  ISLAND_COLORS,
   PAGE_CSP,
 };
