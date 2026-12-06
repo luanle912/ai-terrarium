@@ -78,6 +78,9 @@ const LIMITS = {
   // "key: IP" below is helpers.ipKey: the IPv4 address, or an IPv6 address's /64 (http.js limitKey).
   deviceStart: { rate: 30 / 3600, burst: 30 }, // key: IP
   deviceToken: { rate: 1 / 5, burst: 1 }, // key: device_code hash
+  // key: IP, before the body is read. A connector polls every 5 s (0.2/s): 2/s lets 10 machines pair at once from
+  // one address and never answers them 429 (more slow down: the connector adds 5 s to its interval on a 429).
+  deviceTokenIp: { rate: 2, burst: 20 },
   ingestIp: { rate: 50, burst: 100 }, // key: IP, taken before the token lookup (many machines share a NAT)
   ingestDevice: { rate: 4, burst: 8 }, // key: device id
   ingestAccount: { rate: 8, burst: 16 }, // key: island id (one island per account)

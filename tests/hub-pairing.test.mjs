@@ -477,6 +477,54 @@ test('polling faster than interval is slow_down', async () => {
   } finally { await h.close(); }
 });
 
+// Review M1: device/token had no IP bucket, so anyone could make it read, parse, hash and look up unbounded.
+test('device/token has an IP bucket (by /64), checked before the body is read', async () => {
+  const h = await startDevHub({ env: { HUB_TRUST_PROXY: 'cloudflare' },
+    deps: { limits: { deviceTokenIp: { rate: 0.001, burst: 3 } } } });
+  try {
+    let lookups = 0;
+    const real = h.hub.db.getDeviceCodeByHash;
+    h.hub.db.getDeviceCodeByHash = (x) => { lookups++; return real(x); };
+    const ip = (n) => ({ 'cf-connecting-ip': '2001:db8:5:5::' + n });
+    const codes = [];
+    for (let n = 1; n <= 3; n++) codes.push((await poll(h, 'made-up-' + n, ip(n))).status);
+    assert.deepEqual(codes, [410, 410, 410]);
+    const r = await poll(h, 'made-up-4', ip(4));
+    assert.equal(r.status, 429);
+    assert.equal(r.headers.get('retry-after'), '1');
+    assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.deepEqual(await r.json(), { error: { code: 'rate_limited', message: 'too many requests' } });
+    assert.equal(lookups, 3, 'a limited poll never reaches the database');
+    // refused before the body is read: a body that never finishes still gets its answer
+    const http = await import('node:http');
+    const u = new URL(h.url + '/api/v1/device/token');
+    const answer = await new Promise((resolve) => {
+      const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': '16000', ...ip(9) } }, (res) => {
+        res.resume();
+        res.on('end', () => { clearTimeout(t); resolve(res.statusCode); });
+      });
+      req.on('error', () => {});
+      req.write('{"device_code":"');
+      const t = setTimeout(() => { req.destroy(); resolve('timeout'); }, 1500);
+    });
+    assert.equal(answer, 429);
+    assert.equal((await poll(h, 'made-up-5', { 'cf-connecting-ip': '2001:db8:5:6::1' })).status, 410, 'another /64');
+  } finally { await h.close(); }
+});
+
+test('the device/token IP bucket never stops ten real connectors pairing at once from one address', async () => {
+  const h = await startDevHub(); // default limits; the connector polls every `interval` (5 s)
+  try {
+    const codes = [];
+    for (let i = 0; i < 10; i++) codes.push((await start(h)).device_code);
+    for (let round = 0; round < 24; round++) {
+      h.clock.advance(5000);
+      for (const dc of codes) assert.equal((await poll(h, dc)).status, 428, `round ${round}`);
+    }
+  } finally { await h.close(); }
+});
+
 test('expired code is 410', async () => {
   const h = await startDevHub();
   try {

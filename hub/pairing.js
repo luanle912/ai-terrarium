@@ -4,7 +4,8 @@
 //     POST /api/v1/device/start {name?, os, connector} -> {device_code, user_code, verification_uri, interval,
 //          expires_in}. verification_uri is always config.origin + '/device' (no code in it). ownLimit (per IP).
 //     POST /api/v1/device/token {device_code} -> 428 authorization_pending | 403 access_denied | 410 expired_token |
-//          429 slow_down | 200 {token, viewToken, deviceId, islandId, islandName, accountSecret} (once only).
+//          429 slow_down (this code polled too fast) | 429 rate_limited (the IP's bucket, before the body) |
+//          200 {token, viewToken, deviceId, islandId, islandName, accountSecret} (once only).
 //          A code approved while the island had room is still refused (403) if it is full by then.
 //     Bearer trd_… only (the view token trv_ and cookies get 401):
 //     POST /api/v1/device/private {on: boolean} -> 204   the whole island private (db + live); audit 'island_private'
@@ -156,6 +157,11 @@ function routes(ctx) {
   list.push({
     method: 'POST', path: '/api/v1/device/token', ownLimit: true,
     async handler(req, res) {
+      // The IP's bucket first, before the body is read (the socket is closed after the answer, its body unread).
+      if (!limiters.deviceTokenIp.take(helpers.ipKey(req), deps.now())) {
+        req._tooLarge = true;
+        return sendApiError(res, 429, 'rate_limited', 'too many requests', { 'Retry-After': '1' });
+      }
       const body = await jsonBody(req);
       if (typeof body.device_code !== 'string' || !body.device_code || body.device_code.length > 200) {
         throw new HttpError(400, 'bad request');
