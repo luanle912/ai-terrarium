@@ -209,7 +209,7 @@ function meErrorKey(e) {
 // mePage(lang, {csrf, email, island: {id, name, color, hidden, hiddenReason?, private, removalAt?} | null,
 //         waitlist: {position} | null, devices: [{id, name, os, connectorVer, createdAt, lastUsedAt}],
 //         notices: [{id, kind, data, at}], limits: {renamesLeft, devicesLeft}, colors, now (ms), origin (the hub's
-//         address, for the pairing command),
+//         address, for the pairing command), role ('owner' shows the Admin link),
 //         error: {code, reason, value?, device?, noIsland?, retryAt?} | null, flash: a ME_FLASH notice | null})
 // The one-shot notices /me shows after a form (flash.js); a refused value comes as `error` instead.
 const ME_FLASH = {
@@ -223,7 +223,7 @@ const ME_FLASH = {
 };
 
 function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [], limits = {}, colors = ISLAND_COLORS,
-  error = null, flash = null, now = Date.now(), origin = '' } = {}) {
+  error = null, flash = null, now = Date.now(), origin = '', role = 'member' } = {}) {
   const T = tx(lang);
   const e = (s) => escapeHtml(s);
   const post = (action, inner, cls = '') => `<form method="post" action="${action}"${cls ? ` class="${cls}"` : ''}>` +
@@ -299,7 +299,9 @@ function mePage(lang, { csrf, email, island, waitlist, devices = [], notices = [
         `<p class="small">${T('me.noMachinesHow')}</p><pre class="cmd"><code>terrarium join ${e(origin)}</code></pre>`) +
     `<p class="muted small">${left === 0 && devices.length ? T('me.devicesFull', { n: devices.length })
       : left === 1 ? T('me.devicesLeftOne') : T('me.devicesLeft', { n: left })}</p></section>` : '';
-  const nav = `<div class="row spread"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +
+  // The hub's admins reach /admin from here (QA H-15a).
+  const nav = `<div class="row spread"><span class="row"><a class="btn ok" href="/">${T('me.toWorld')}</a>` +
+    `${role === 'owner' ? `<a class="btn ghost" href="/admin">${T('me.adminLink')}</a>` : ''}</span>` +
     `<a class="link-danger small" href="/me/delete">${T('me.deleteLink')}</a></div>`;
   return layout(lang, t(lang, 'me.title'), `${who}${err}${noticeBox}${isl}${machines}${nav}`, { wide: true });
 }
@@ -353,7 +355,7 @@ function noticePage(lang, title, text) {
     '<a class="btn ghost" href="/">AI Terrarium</a></div></section>');
 }
 
-const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td{border-top:1px solid var(--border);' +
+const ADMIN_CSS = '<style>.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px}.tbl td{border-top:1px solid var(--border);' +
   'padding:8px 6px;vertical-align:top;overflow-wrap:anywhere}.tbl form{display:inline-flex;gap:6px;margin:0 6px 6px 0}' +
   '.tbl input.plain{width:9rem}.wrap.admin{max-width:72rem}</style>';
 
@@ -382,7 +384,10 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
     (reason ? `<input class="plain" type="text" name="reason" maxlength="200" required aria-label="${T('admin.reasonLabel')}" ` +
       `placeholder="${T('admin.reasonLabel')}">` : '') +
     `<button class="btn ${danger ? 'danger' : 'ghost'} sm" type="submit">${label}</button></form>`;
-  const table = (rows) => (rows.length ? `<table class="tbl">${rows.join('')}</table>` : `<p class="muted">${T('admin.none')}</p>`);
+  // A table with its column headers (keys admin.col.*, '' = no header text).
+  const table = (rows, cols) => (rows.length ? `<table class="tbl"><thead><tr>${cols.map((c) => (c
+    ? `<th scope="col">${T(c === 'reason' ? 'admin.reasonLabel' : `admin.col.${c}`)}</th>` : '<td></td>')).join('')}` +
+    `</tr></thead><tbody>${rows.join('')}</tbody></table>` : `<p class="muted">${T('admin.none')}</p>`);
   // Delete, rename and ban go through their confirm page (confirmPage); the search rides along.
   const confirmLink = (what, id, label, danger) => `<a class="btn ${danger ? 'danger' : 'ghost'} sm" ` +
     `href="/admin/confirm?do=${what}&amp;id=${encodeURIComponent(id)}${q ? `&amp;q=${encodeURIComponent(q)}` : ''}">` +
@@ -398,7 +403,8 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
   const reasonText = (r) => (has(`admin.reason.${r}`) ? T(`admin.reason.${r}`) : e(r));
   const rep = reports.length ? table(reports.map((r) => `<tr><td><a href="/i/${e(r.island.id)}">${e(r.island.name)}</a></td>` +
     `<td>${reasonText(r.reason)}</td><td>${e(r.note || '')}</td><td class="muted">${ago(lang, r.createdAt, now)}</td>` +
-    `<td>${act('resolve', r.id, T('admin.resolve'))}</td></tr>`)) : `<p class="muted">${T('admin.noReports')}</p>`;
+    `<td>${act('resolve', r.id, T('admin.resolve'))}</td></tr>`), ['island', 'reason', 'note', 'when', 'actions'])
+    : `<p class="muted">${T('admin.noReports')}</p>`;
   const isl = table(islands.map((i) => {
     const state = i.hidden ? T('admin.hiddenFor', { reason: i.hiddenReason || '-' })
       : T(i.private ? 'admin.private' : 'admin.visible');
@@ -409,7 +415,7 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
       (i.hidden ? act('unhide', i.id, T('admin.unhide')) : act('hide', i.id, T('admin.hide'), { reason: true })) +
       confirmLink('rename', i.id, T('admin.rename')) + confirmLink('delete', i.id, T('admin.delete'), true) +
       '</td></tr>';
-  }));
+  }), ['island', 'owner', 'state', 'actions']);
   const usr = table(users.map((u) => {
     const where = u.island ? e(u.island.name) : T(u.waitlist ? 'admin.waitlist' : 'admin.noIsland');
     const flags = [u.admin ? T('admin.admin') : '', u.banned ? T('admin.banned') : ''].filter(Boolean).join(' · ');
@@ -418,9 +424,23 @@ function adminPage(lang, { csrf, q = '', islands = [], users = [], reports = [],
       (u.admin ? '' : u.banned ? act('unban', u.id, T('admin.unban'))
         : confirmLink('ban', u.id, T('admin.ban'), true)) +
       '</td></tr>';
-  }));
-  const log = table(audit.map((a) => `<tr><td class="muted">${ago(lang, a.at, now)}</td><td>${e(a.actorId ?? '-')}</td>` +
-    `<td>${e(a.action)}</td><td>${e(a.target || '')}</td><td>${e(a.detail || '')}</td><td class="muted">${e(a.ip || '')}</td></tr>`));
+  }), ['person', 'island', 'flags', 'actions']);
+  // Recent actions as people read them (QA H-15): who by email (the hub itself for automatic ones), the action in
+  // words, the target's name with its id, a rename as "from → to".
+  const detailText = (d) => {
+    if (typeof d !== 'string' || !d) return '';
+    try {
+      const o = JSON.parse(d);
+      if (o && typeof o.from === 'string' && typeof o.to === 'string') return `${o.from} → ${o.to}`;
+    } catch { /* plain text */ }
+    return d;
+  };
+  const log = table(audit.map((a) => `<tr><td class="muted">${ago(lang, a.at, now)}</td>` +
+    `<td>${a.actorEmail ? e(a.actorEmail) : `<span class="muted">${T('admin.system')}</span>`}</td>` +
+    `<td>${has(`admin.action.${a.action}`) ? T(`admin.action.${a.action}`) : e(a.action)}</td>` +
+    `<td>${a.targetLabel ? `${e(a.targetLabel)}<br><span class="muted small">${e(a.target)}</span>` : e(a.target || '')}` +
+    `</td><td>${e(detailText(a.detail))}</td><td class="muted">${e(a.ip || '')}</td></tr>`),
+  ['when', 'who', 'action', 'target', 'detail', 'ip']);
   const card = (titleKey, inner) => `<section class="card"><h2>${T(titleKey)}</h2>${inner}</section>`;
   return layout(lang, t(lang, 'admin.title'), head + err + card('admin.reports', rep) +
     card('admin.islands', isl + more('islands')) + card('admin.users', usr + more('users')) + card('admin.audit', log),

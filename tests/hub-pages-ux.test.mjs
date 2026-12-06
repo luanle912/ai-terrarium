@@ -381,3 +381,34 @@ test('H-03/P-06: admin Delete, Rename from pool and Ban open a confirm page; the
     assert.equal(h.hub.db.getIsland(bob.islandId), undefined);
   } finally { await h.close(); }
 });
+
+test('H-15: an Admin link for owners, emails and readable details in Recent actions, table headers, fresh "seen"', async () => {
+  const h = await startDevHub();
+  try {
+    const boss = await devLogin(h.url, 'boss@example.com', 'Boss');
+    const bob = await devLogin(h.url, 'bob@example.com', 'Bob');
+    const bossMe = await (await page(h, '/me', [boss.cookie])).text();
+    assert.ok(bossMe.includes(`<a class="btn ghost" href="/admin">${escapeHtml(t('en', 'me.adminLink'))}</a>`));
+    assert.ok(!(await (await page(h, '/me', [bob.cookie])).text()).includes('href="/admin"'), 'members see no link');
+    const from = h.hub.db.getIsland(bob.islandId).name;
+    await form(h, bob, '/me/island', { name: 'Bob Bay Three' });
+    await form(h, boss, '/admin/act', { do: 'hide', id: bob.islandId, reason: 'sign <x>' });
+    h.clock.advance(2 * 60_000);
+    const adm = await (await page(h, '/admin', [boss.cookie])).text();
+    const log = adm.slice(adm.indexOf(escapeHtml(t('en', 'admin.audit'))));
+    assert.ok(log.includes('<td>boss@example.com</td>') && log.includes('<td>bob@example.com</td>'), 'actors by email');
+    assert.ok(log.includes(`${escapeHtml(from)} → Bob Bay Three`), 'a rename reads from → to');
+    assert.ok(!log.includes('{&quot;from&quot;'), 'no raw JSON');
+    assert.ok(log.includes(escapeHtml(t('en', 'admin.action.island_renamed'))));
+    assert.ok(log.includes('sign &lt;x&gt;'));
+    for (const col of ['island', 'owner', 'person', 'when', 'who', 'action', 'detail']) {
+      assert.ok(adm.includes(`<th scope="col">${escapeHtml(t('en', `admin.col.${col}`))}</th>`), col);
+    }
+    // "seen" reads the session touch not yet written (batched like last_used_at)
+    h.clock.advance(60_000);
+    await page(h, '/me', [bob.cookie]);
+    const fresh = await (await page(h, '/admin', [boss.cookie])).text();
+    const bobRow = fresh.slice(fresh.indexOf('<td>bob@example.com<br><span class="muted small">#'));
+    assert.match(bobRow.slice(0, 400), /seen <time[^>]*>just now<\/time>/);
+  } finally { await h.close(); }
+});

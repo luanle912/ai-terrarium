@@ -203,8 +203,13 @@ function routes(ctx) {
     createdAt: i.created_at, lastActiveAt: i.last_active_at, hidden: i.hidden_at != null,
     hiddenReason: i.hidden_at != null ? i.hidden_reason ?? null : null, private: i.private_at != null,
   });
+  // last_seen_at is written in batches (server.js createTouch); a visit since then is still in RAM.
+  const seenAt = (u) => {
+    const ram = ctx.touch.peek('user', u.id);
+    return ram === undefined ? u.last_seen_at : Math.max(u.last_seen_at ?? 0, ram);
+  };
   const userItem = (u) => ({
-    id: u.id, email: u.email, createdAt: u.created_at, lastSeenAt: u.last_seen_at,
+    id: u.id, email: u.email, createdAt: u.created_at, lastSeenAt: seenAt(u),
     island: u.island_id ? { id: u.island_id, name: u.island_name, hidden: u.island_hidden_at != null } : null,
     waitlist: !!u.waiting, banned: ctx.members.blocked(u.google_sub)?.kind === 'banned', admin: helpers.isOwner(u),
   });
@@ -276,6 +281,28 @@ function routes(ctx) {
   write(/^\/api\/v1\/admin\/reports\/([^/]{1,32})\/resolve$/, (a, id) => resolve(a, id));
 
   // ---- page and forms ----
+  // The page's audit rows also carry who acted (their email; null = the hub itself) and what was hit (an island's
+  // current name, a user's email), looked up once per id. Only admins see this page.
+  function readableAudit(rows) {
+    const emails = new Map();
+    const email = (id) => {
+      if (!emails.has(id)) emails.set(id, db.getUserById(id)?.email ?? null);
+      return emails.get(id);
+    };
+    const names = new Map();
+    const targetLabel = (target) => {
+      const m = /^(island|user):(.{1,64})$/.exec(target || '');
+      if (!m) return null;
+      if (!names.has(target)) {
+        names.set(target, m[1] === 'island' ? (ISLAND_ID_RE.test(m[2]) ? db.getIsland(m[2])?.name ?? null : null)
+          : NUM_ID_RE.test(m[2]) ? email(Number(m[2])) : null);
+      }
+      return names.get(target);
+    };
+    return rows.map((a) => ({ ...a, actorEmail: a.actorId == null ? null : email(a.actorId) ?? `#${a.actorId}`,
+      targetLabel: targetLabel(a.target) }));
+  }
+
   const html = (res, status, body) => send(res, status, body, HTML);
   function renderPage(req, res, s, q, status = 200, error = null, flash = null, headers = HTML) {
     const search = q.get('q') || '';
@@ -286,7 +313,7 @@ function routes(ctx) {
     send(res, status, adminPage(langOf(req), {
       csrf: s.session.csrf, q: search, islands, users, error, flash, now: deps.now(),
       reports: lists.reports(new URLSearchParams({ open: '1' }), PAGE_ROWS),
-      audit: lists.audit(new URLSearchParams(), AUDIT_ROWS),
+      audit: readableAudit(lists.audit(new URLSearchParams(), AUDIT_ROWS)),
       next: { islands: paged(islands, PAGE_ROWS).next, users: paged(users, PAGE_ROWS).next },
     }), headers);
   }
