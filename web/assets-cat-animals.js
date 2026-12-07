@@ -189,8 +189,17 @@ function kennels() {
   if (st) for (const f of Paint.overlaysOf('kennel', s.G.look)) f(s.host, s.G, st.inst, st);
   if (w) for (const f of Paint.overlaysOf('door', s.G.look)) f(s.host, s.G, w.door, w);
 }
+// The kennel turned by the drawer (view.r): the house drawKennel draws turned, as the kennel's painter hands it over
+// (web/office-draw-doghouse.js), with its own dog at home; what the look lays on a kennel is laid along an unturned
+// one's gable and door, so turned (as in the game) it has none. One house, filled in place.
+const TURNED = { x: 0, y: 0, r: 0 };
+function kennelTurned() {
+  const { s, view } = NOW;
+  s.host.drawKennel(s.G, TURNED, NOW.i, view.env.snow, dfB(view), snB(view), NOW.dogs[0]);
+}
 const KENNEL = {
   id: 'animals.kennel',
+  def: 'block.kennel',
   label: 'kennel',
   cat: 'animals',
   name: () => tr('assets.item.animals.kennel'),
@@ -203,13 +212,20 @@ const KENNEL = {
   ],
   axes: [KENNEL_AXIS, HOME],
   uses: ['light', 'snow', 'event'],
+  turns: true,
+  // turned so its door faces away (180°, 270°), whether its dog inside is awake or asleep does not show
+  turnHides: { 2: ['dog'], 3: ['dog'] },
   draw(ctx, view, t) {
     const s = aim(ctx, view, t),
       i = Math.max(0, BREEDS.indexOf(view.pick.kennel)),
       h = DOG_HOUSES[i];
     NOW.i = i;
     NOW.dogs = AT_HOME.get(BREEDS[i])[valueIndex(HOME, view.pick.dog)];
-    s.scene(h.x + 0.5, h.y, 0, kennels, true);
+    if (!view.r) return s.scene(h.x + 0.5, h.y, 0, kennels, true);
+    TURNED.x = h.x;
+    TURNED.y = h.y;
+    TURNED.r = ((h.r || 0) + view.r) % 4;
+    s.scene(h.x + 0.5, h.y, 0, kennelTurned, true);
   },
 };
 const LANTERN = {
@@ -363,10 +379,12 @@ const FIREFLY = {
 // ---- the Christmas critters and the winter bears ----
 const drawCritter = () => NOW.s.host.drawCritter(NOW.s.G, NOW.critter, dfB(NOW.view));
 // One critter the office's drawCritter draws (its feet on the scene's origin), its act set before each draw.
-export function critterEntry({ id, name, kind, moving, when, where, extra = [], set, source = [] }) {
+// def: the catalogue definition it is the art of (the reindeer's, event.reindeer), else none.
+export function critterEntry({ id, def, name, kind, moving, when, where, extra = [], set, source = [] }) {
   const c = { kind, id: 0, act: moving[0], x: 0, y: 0, face: 1, red: false };
   return {
     id,
+    ...(def ? { def } : {}),
     cat: id.split('.')[0],
     name,
     tags: ['animated'],
@@ -391,6 +409,7 @@ export function critterEntry({ id, name, kind, moving, when, where, extra = [], 
 }
 const REINDEER = critterEntry({
   id: 'animals.reindeer',
+  def: 'event.reindeer',
   name: () => tr('assets.item.animals.reindeer'),
   kind: 'reindeer',
   moving: ['walk'],
@@ -453,6 +472,7 @@ const POLAR_BEAR = {
 };
 const IGLOO = {
   id: 'animals.igloo',
+  def: 'igloo',
   cat: 'animals',
   name: () => tr('assets.item.animals.igloo'),
   when: { seasons: ['winter'] },

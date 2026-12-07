@@ -18,12 +18,18 @@ const lookAt = (date, eventChoice = 'auto') =>
   Theme.resolve(Moment.at({ date, now: date.getTime(), seasonChoice: 'auto', eventChoice, df: 1, snow: 0.8 }))
 const XMAS = lookAt(new Date(2026, 11, 1, 12)) // the event's first day: every act is open (D1b)
 const WINTER = lookAt(new Date(2026, 11, 20, 12), 'off')
-const src = over => ({ ...PL, H: S.H, avoid: E.elfRoute({ ...PL }) || [], huddle: E.huddle(PL.ice), ...over })
+// (the spot beside the big tree is the build's, where the tree's item stands: GĐ3 Task 12, web/build-event.js)
+const GIFT = S.EVENT_IDLE.spots.find(s => s.act === 'gift')
+const src = over => ({
+  ...PL, H: S.H, avoid: E.elfRoute({ ...PL }) || [], huddle: E.huddle(PL.ice), gift: GIFT, ...over,
+})
 const L = I.layout(src())
 const C = { look: XMAS, snow: 2, frozen: true, calm: false }
 
 test('the layout: two snowball spots facing each other, a snowman spot, a rink on the ice, a place by the tree', () => {
   assert.deepEqual(L.spots.map(s => s.act), ['snowball', 'snowball', 'snowman', 'skate', 'gift'])
+  assert.deepEqual([GIFT.tile, GIFT.pt], [[10, 7], [10.3, 7.4]], "the default's, beside its tree")
+  assert.ok(!I.layout(src({ gift: null })).spots.some(s => s.act === 'gift'), 'no tree, no spot by it')
   assert.ok(L.spots.every(s => s.event === true && s.tile.length === 2 && s.pt.length === 2))
   const { a, b } = L.pitch
   assert.equal(a[1], b[1])
@@ -54,7 +60,7 @@ test('the layout: two snowball spots facing each other, a snowman spot, a rink o
     const k = Math.floor(x) + ',' + Math.floor(y)
     assert.ok(PL.roam.has(k) || PL.water.has(k), `${k} on the way on is neither lawn nor lake`)
   }
-  assert.ok(!EventLogic.TREE_CELLS.includes(L.spots[4].tile.join(',')))
+  assert.ok(!EventLogic.treeTrunk({ x: 9, y: 6 }).includes(L.spots[4].tile.join(',')))
   assert.ok(!S.BLOCK.has(L.spots[4].tile.join(',')))
 })
 
@@ -130,7 +136,11 @@ test('the page: the event spots come last in IDLE_SPOTS, the others keep their p
   const n = S.IDLE_SPOTS.length
   assert.deepEqual(S.IDLE_SPOTS.slice(n - 5), S.EVENT_IDLE.spots)
   assert.ok(S.IDLE_SPOTS.slice(0, n - 5).every(s => !s.event))
-  assert.equal(S.IDLE_SPOTS[n - 6].act, 'fish')
+  // (in document order since GĐ2 Task 5: the late spots, the lounge's, the sofa's since GĐ5 Task 6, last, then the
+  // event's)
+  const { LayoutBuild } = loadWeb('layout-build'), { LayoutDefault } = loadWeb('layout-default')
+  assert.equal(LayoutBuild.build(LayoutDefault.make()).spots[n - 6].key, 'pantry.sofa#3')
+  assert.equal(S.IDLE_SPOTS[n - 6].act, 'phone')
   for (const a of [...I.ACTS, 'cocoa']) assert.ok(S.ACT_TXT[a] && !S.ACT_TXT[a].startsWith('office.act.'), a)
   assert.equal(S.actLabel('coffee', XMAS), S.ACT_TXT.cocoa, 'the look swaps the coffee for cocoa')
   assert.equal(S.actLabel('coffee', WINTER), S.ACT_TXT.coffee)
@@ -138,11 +148,9 @@ test('the page: the event spots come last in IDLE_SPOTS, the others keep their p
   assert.equal(S.actLabel('skate', XMAS), S.ACT_TXT.skate)
 })
 
-test('everyone can walk to every event spot from the door, round the big tree too', () => {
+test('everyone can walk to every event spot from the door, through the big tree too', () => {
   const { bfs } = loadWeb('office-util')
-  EventLogic.block(S.BLOCK, true)
   for (const s of S.EVENT_IDLE.spots) assert.ok(bfs(S.DOOR.tile, s.tile).length > 0, s.act)
-  EventLogic.block(S.BLOCK, false)
 })
 
 test('a skater starts where they stepped on, goes round, and steps back off only when they are on the lake', () => {

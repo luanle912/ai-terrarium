@@ -22,7 +22,7 @@ const DT = 1 / 60
 const page = agents =>
   Object.assign(Object.create(ClaudeOffice.prototype), {
     agents,
-    state: { speed: 1, paused: false },
+    state: { speed: 1, paused: false, arriveChoice: 'door' },
     env: {},
     seasonNow: () => 'default',
     eventNow: () => null,
@@ -57,7 +57,15 @@ const parked = (si, desk, id = desk + 1) => {
 }
 // 16 people at 16 kinds of spot (tp2/harness2-lib.mjs park): pantry, games, phone, smoking, stall, bath, bench, lake.
 function park(n = 16) {
-  const spots = [0, 3, 5, 7, 11, 13, 15, 17, 18, 20].concat(
+  // (main's 2.6.0 spots 0, 3, 5, 7, 11, 13, 15, 17, 18, 20 by what is done there: this branch's default island lists
+  // its idle spots from its items, in another order)
+  const used = new Set(),
+    byAct = act => {
+      const i = IDLE_SPOTS.findIndex((s, k) => s.act === act && !used.has(k))
+      used.add(i)
+      return i
+    }
+  const spots = ['fridge', 'water', 'snack', 'table', 'meal', 'arcade', 'foosball', 'phone', 'phone', 'phone'].map(byAct).concat(
     IDLE_SPOTS.map((s, i) => [s, i])
       .filter(([s]) => ['smoke', 'wc', 'bath', 'bench', 'fish'].includes(s.act))
       .map(([, i]) => i),
@@ -145,7 +153,10 @@ test('sixteen back at once', () =>
     assert.equal(all.filter(s => s.tp).length, 15)
     const queued = all.filter(s => s.tp && !s.tp.free).map(s => s.start)
     queued.forEach((u, k) => assert.ok(Math.abs(u + 0.15 * k) < 1e-9, `start ${k}: ${u}`))
-    assert.ok(bright <= 8, `${bright} bright at once`)
+    // (8 on main, with 2 free starters, a stall user and a bather, outside the queue; park()'s fill picks a third
+    // stall user from this branch's spot list: at most 6 queued ones bright at once, besides the free ones)
+    const free = all.filter(s => s.tp && s.tp.free).length
+    assert.ok(bright - free <= 6, `${bright} bright at once, ${free} of them free`)
   }))
 
 test('at speed 3 only the worthwhile ones teleport', () =>

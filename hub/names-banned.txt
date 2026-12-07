@@ -1,0 +1,91 @@
+# Banned words for island names and sign text (hub/names.js bannedIn). Approved by the PO on 2026-12-03; not
+# exhaustive. Each line is already a key (nameKey, then spaces/-/./_ removed): lower case, no accents, no spaces.
+#   word    a stem: refused when found anywhere INSIDE one word of the name ("SuperAdmin", "dmmvui", "OFFICIALhub"),
+#           or when whole words in a row spell it ("Ad min", "Đ.ị.t m.ẹ"); never across the gap inside other words
+#           ("Sad Minion", "Head Mint" pass). Words are cut at spaces and - . _ only.
+#   =word   refused only as whole sub-words (a word, or its parts cut at a case change or at digits), alone or several
+#           in a row: for a short entry that hides in real words ("duma" in "Dumas").
+#   !word   an allowed real word: a stem inside it is excused ("therapist" holds "rapist", "badminton" holds "admin"),
+#           when it starts and ends on a sub-word edge ("BadMinton", "BadmintonClub"; not "Therapists"), and never
+#           when a hate number (88, 1488) is in the same word ("Ashkenazi1488"). Never shields a "=" entry.
+# Look-alike letters NFKC keeps (dotless ı, small capitals ᴀᴅᴍɪɴ) are folded before matching (hub/names.js).
+# A line starting with '#' is a comment.
+#
+# Impersonation of the hub and its staff
+admin
+!badminton
+!badmintons
+administrator
+moderator
+official
+!officially
+!unofficial
+staff
+!staffordshire
+!stafford
+!flagstaff
+support
+!supportive
+!supporter
+!supporters
+helpdesk
+sysadmin
+terrarium
+anthropic
+!philanthropic
+!misanthropic
+!lycanthropic
+claude
+!claudette
+!claudel
+#
+# English profanity, slurs and hate
+fuck
+shit
+!shitake
+!shitakes
+!matsushita
+cunt
+!scunthorpe
+bitch
+whore
+slut
+nigger
+nigga
+faggot
+retard
+!retardant
+!retardants
+rapist
+!therapist
+!therapists
+pedophile
+porn
+pussy
+!pussycat
+!pussycats
+nazi
+!ignazio
+!nazira
+!ashkenazi
+!ashkenazim
+hitler
+kkk
+#
+# Vietnamese profanity (keys: accents removed, đ -> d). No Vietnamese syllable holds these letter runs; "duma" is
+# whole-word because of "Dumas".
+ditme
+!editme
+ditmemay
+dume
+!dumel
+=duma
+dmm
+dcm
+dkm
+vcl
+vkl
+concac
+cailon
+occho
+dumamay

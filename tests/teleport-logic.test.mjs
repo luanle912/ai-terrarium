@@ -4,11 +4,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
 const S = loadWeb('office-scene')
-const { DESKS, IDLE_SPOTS, BLOCK, W, H, behindWalls, DRAW_REACH } = S
+const { DESKS, IDLE_SPOTS, BLOCK, W, H, DRAW_REACH } = S
+// (the strip behind the walls, retired on this branch: tests/behind-walls.mjs keeps it for the tests that froze it)
+const behindWalls = behindWallsOf(S)
+// (this branch's default island lists its idle spots from its items, in another order than main's 2.6.0: main's
+// spot 27, the second stall of the men's room with its basin, and 17, the phone by the rug, found by their places)
+const spotAt = pt => IDLE_SPOTS.findIndex(s => s.pt[0] === pt[0] && s.pt[1] === pt[1])
+const STALL = spotAt([29.465, 1.63]),
+  PHONE = spotAt([23.5, 7.3])
 const { bfs, startCell } = loadWeb('office-util')
 const { TeleportLogic: TL } = loadWeb('teleport-logic')
 const { TpStyles } = loadWeb('tp-styles')
@@ -74,7 +82,7 @@ test('plan teleports only from a break to work', () => {
   const D = DESKS[12]
   for (const was of ['idle3', 'wash27'])
     for (const g of [seat(D), { ...visit(DESKS[13], 0), key: 'visit5-0' }]) {
-      const o = was === 'idle3' ? IDLE_SPOTS[3].pt : IDLE_SPOTS[27].wash.pt
+      const o = was === 'idle3' ? IDLE_SPOTS[3].pt : IDLE_SPOTS[STALL].wash.pt
       const a = agentAt(o, g, { desk: 12 })
       assert.ok(TL.plan(a, ctx(a, was, g.key)), `${was} → ${g.key}`)
     }
@@ -106,9 +114,9 @@ test('a walk under 12 tiles is walked', () => {
   assert.equal(TL.landing([0.1, 0.5], path), -1, '11.9 tiles')
   assert.ok(TL.landing([0, 0.5], path) >= 0, '12.0 tiles')
   // The phone spot by the rug is 11.5 tiles from desk 7.
-  const a = agentAt(IDLE_SPOTS[17].pt, seat(DESKS[7]), { desk: 7 })
-  assert.deepEqual(IDLE_SPOTS[17].pt, [23.5, 7.3])
-  assert.equal(TL.plan(a, ctx(a, 'idle17', 'seat')), null, 'the phone spot to desk 7')
+  const a = agentAt(IDLE_SPOTS[PHONE].pt, seat(DESKS[7]), { desk: 7 })
+  assert.deepEqual(IDLE_SPOTS[PHONE].pt, [23.5, 7.3])
+  assert.equal(TL.plan(a, ctx(a, 'idle' + PHONE, 'seat')), null, 'the phone spot to desk 7')
 })
 
 // Each route once; the landing then depends only on whose desk it is (the own chair is left out).

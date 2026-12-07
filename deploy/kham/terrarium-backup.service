@@ -1,0 +1,29 @@
+# Hourly (and on request) backup of the hub DB on kham-server. The CONTAINER makes the copy (tools/hub-backup.mjs:
+# SQLite online backup + PRAGMA integrity_check) into its own /data/backups and touches /data/backup-ok
+# (HUB_BACKUP_MARK, so /metrics reports terrarium_backup_age_seconds); it also prunes there: hourly copies after
+# the newest 48 (by count, not age: a pair-and-revoke loop asks for one a minute and must not fill the disk),
+# pre-deploy copies after 30 days (SEC-17: a deleted account must not live on in copies). The host never
+# writes into the container's folder. The server's app-backup (03:00) then tars data/ with these consistent copies.
+# Off-site (encrypted, R2) is not set up on this server yet: see deploy/README.md.
+# Install: sudo install -m 0644 deploy/kham/terrarium-backup.{service,timer,path} /etc/systemd/system/ &&
+#          sudo systemctl daemon-reload && sudo systemctl enable --now terrarium-backup.timer terrarium-backup.path
+[Unit]
+Description=Terrarium hub backup (container copy)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=kham
+WorkingDirectory=/srv/apps/terrarium
+Nice=10
+TimeoutStartSec=10min
+# "+": as root, so the request file goes even when the hub is down (otherwise the path unit re-fires at once and the
+# unit hits its start limit, and then stops watching).
+ExecStartPre=+/usr/bin/rm -f /srv/apps/terrarium/data/app/backup-now
+ExecStart=/usr/bin/docker compose exec -T hub sh -c '\
+  node tools/hub-backup.mjs --db /data/hub.sqlite --out /data/backups --mark /data/backup-ok >/dev/null && \
+  cd /data/backups && \
+  ls -1t hub-*.sqlite 2>/dev/null | tail -n +49 | xargs -r rm -f -- && \
+  find . -maxdepth 1 -type f -name "predeploy-*.db" -mtime +30 -delete && \
+  find . -maxdepth 1 -type f -name "*.part" -mmin +60 -delete'

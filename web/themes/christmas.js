@@ -1,4 +1,4 @@
-// The Christmas event pack (docs/specs/2026-11-18-asset-labels-design.md §6, D1): everything changes on the first day
+// The Christmas event pack (docs/history.md#asset-labels §6, D1): everything changes on the first day
 // of the event; only the number of gifts under the tree grows with the days. Every label is named in swap, a variant
 // or 'same' (keep what the season shows), so a label nobody thought about cannot slip through unnoticed.
 //   season/weather  the event forces winter and its snow (a floor of snow cover, rain falls as snow)

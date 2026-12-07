@@ -1,6 +1,7 @@
 // Pure logic for the sky island (no DOM, no canvas). The page and tests/sky-logic.test.mjs both run this block.
 import { tr } from './i18n.js';
 import { IslandLand, key, N4 } from './island-land.js';
+import { IslandScenery } from './island-scenery.js';
 // The island's land (shape, underside, spots, pond, paths, decor) lives in web/island-land.js; re-exported below.
 const { buildIsland, annexLand, outdoorSpots, stairs, STAIR_RUN, lawnPaths } = IslandLand;
 const WATERFALL_LEN = 140,
@@ -54,23 +55,34 @@ function canCross(a, b, W, H, st) {
       : o[1] === H - 1 && l[1] === H && o[0] === l[0] && l[0] >= s.x && l[0] < s.x + s.len,
   );
 }
-// Lawn cells agents can stand on: not the mountain or the pool at its foot, not the lake (except the bathing spots;
-// the pavilion's stepping stones are scenery), not under a tree, bush, mushroom, rock or lamp post. Flowers are
-// stepped over.
+// Lawn cells agents can stand on: not a mountain or the pool at its foot, not a lake (except the bathing spots; the
+// pavilion's stepping stones are scenery), not under a tree, bush, mushroom, rock or lamp post. Flowers are stepped
+// over. (The island's lakes and mountains: ISLAND.lakes, .mountains, web/island-scenery.js.)
 function lawnWalk(island, W, H) {
   const out = new Set(),
     blocked = new Set(island.decor.filter(d => d.kind !== 'flower').map(d => key(d.x, d.y))),
-    bath = new Set(island.pond.spots.map(s => key(s.x, s.y)));
+    bath = new Set(),
+    rock = new Set(),
+    water = new Set();
+  for (const l of IslandScenery.of(island).lakes) {
+    for (const s of l.baths) bath.add(key(s.x, s.y));
+    for (const k of l.cells) water.add(k);
+  }
+  for (const m of IslandScenery.of(island).mountains) {
+    for (const k of m.cells) rock.add(k);
+    for (const k of m.pool.cells) rock.add(k);
+  }
   for (const l of island.lamps) blocked.add(key(l.x, l.y));
   for (const c of island.list) {
     const k = key(c.x, c.y);
-    if (inRect(c.x, c.y, W, H) || blocked.has(k) || island.mountain.cells.has(k)) continue;
-    if (island.mountain.pool.cells.has(k)) continue;
-    if (island.pond.cells.has(k) && !bath.has(k)) continue;
+    if (inRect(c.x, c.y, W, H) || blocked.has(k) || rock.has(k)) continue;
+    if (water.has(k) && !bath.has(k)) continue;
     out.add(k);
   }
   return out;
 }
+// The ground's height under a point of today's office (W x H raised floorZ, the flights `st`): the page reads its
+// shell's instead (BuildShell's ground, office-scene GROUND); kept for the tests that check that against this.
 function groundZ(x, y, W, H, st, floorZ) {
   if (inRect(x, y, W, H)) return floorZ;
   for (const s of st) {
@@ -116,12 +128,12 @@ function sceneFrame(island, { W, H, TW, TH, WALL, pad }) {
   take(0, 0, WALL + 3);
   take(W, 0, WALL + 3);
   take(0, H, WALL + 3);
-  // the main waterfall hangs off the front shore (the y + 1 face) of its lake tile
-  const f = island.waterfall;
-  take(f.x + 0.5, f.y + 1, -1 - WATERFALL_LEN);
+  // each fall hangs off the front shore (the y + 1 face) of its lake tile
+  for (const f of IslandScenery.of(island).falls) take(f.x + 0.5, f.y + 1, -1 - WATERFALL_LEN);
   const flatTop = Math.floor(minY),
     flatFH = Math.ceil(topY + FOCUS_UNDER) - flatTop + 2 * pad;
-  if (island.mountain) for (const p of island.mountain.peaks) take(p.x + 0.5, p.y + 0.5, p.h + PEAK_ROOM);
+  for (const m of IslandScenery.of(island).mountains)
+    for (const p of m.peaks) take(p.x + 0.5, p.y + 0.5, p.h + PEAK_ROOM);
   minX = Math.floor(minX);
   minY = Math.max(Math.floor(minY), flatTop - Math.floor(flatFH / 9));
   maxX = Math.ceil(maxX);

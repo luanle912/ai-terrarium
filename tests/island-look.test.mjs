@@ -163,5 +163,5 @@ test('the world view: the mini tree has a fir, and the small island\'s art key f
   const key = look => WorldUI.islandArtKey('#5aa9e6', 1, 2, false, 'winter', look)
   assert.notEqual(key(XMAS), key(WINTER), 'christmas and none give different art')
   assert.equal(key(XMAS), key(Theme.resolve({ season: 'winter', holiday: null, event: { key: 'christmas', since: 14 }, key: 'il-x2' })))
-  assert.match(readWeb('world-draw'), /islandArtKey\(/)
+  assert.match(readWeb('assets-cat-world'), /islandArtKey\(/)
 })

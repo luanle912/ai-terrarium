@@ -249,7 +249,7 @@ test('the pavilion lantern glows where the art hangs it, and is drawn after the 
   assert.ok(at.z >= 20 && at.z <= 40, 'under the eaves')
   assert.equal(typeof IslandLife.drawLanternLight, 'function')
   // office-draw.js glows it from inside the pavilion sprite's own stamp, right after the sprite is drawn
-  const src = readFileSync(new URL('../web/office-draw.js', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../web/office-draw-walk.js', import.meta.url), 'utf8')
   assert.match(src, /drawImage\(p\.img[^]*?if \(p\.lantern[^\n]*drawLanternLight\(/, 'not drawn after the pavilion sprite')
 })
 

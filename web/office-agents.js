@@ -1,6 +1,5 @@
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
-import { DogLogic } from './dog-logic.js';
 import { PeopleLogic } from './people-logic.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { SeasonLogic } from './season-logic.js';
@@ -13,49 +12,79 @@ import {
   CRITTER_PLACES,
   DEPT_PAL,
   DESKS,
-  DOOR,
   EVENT_IDLE,
   FATE_PLACES,
   H,
   IDLE_SPOTS,
   LAWN_WALK,
+  OWN,
   SIM_DEPTS,
   W,
-  colOf,
+  onFloorAt,
 } from './office-scene.js';
 import { ERRS, PERM, ST, TALK, TOOLS, bfs, clock, cwdKey, pick, rnd, shortOf, startCell } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
-const ON_LAWN = (x, y) => LAWN_WALK.has(Math.floor(x) + ',' + Math.floor(y));
-// Agents: the simulated office and the live feed, desks and departments, where each agent goes next.
+import './office-goals.js';
+import './office-zones.js';
+import './office-arrive.js';
+import './office-teleport.js';
+import { SceneKeys } from './office-rebuilt.js';
+import { deskRot, deskX, deskY } from './desk-at.js';
+import { Rot } from './rot.js';
+// The lawn's cells (LAWN_WALK, 'x,y') as numbers, made again when the scene's set is another: whether a cell is lawn
+// asked every frame with no key string made (GĐ5 Q18)
+let lawnOf = null,
+  lawnNum = null;
+const cellNum = (x, y) => (x + 4096) * 8192 + (y + 4096);
+const ON_LAWN = (x, y) => {
+  if (lawnOf !== LAWN_WALK || lawnNum.size !== LAWN_WALK.size) {
+    lawnNum = new Set();
+    for (const k of LAWN_WALK) lawnNum.add(cellNum(+k.slice(0, k.indexOf(',')), +k.slice(k.indexOf(',') + 1)));
+    lawnOf = LAWN_WALK;
+  }
+  return lawnNum.has(cellNum(Math.floor(x), Math.floor(y)));
+};
+// a cell's middle, a step of a new walk (pathTo)
+const cellMid = p => [p[0] + 0.5, p[1] + 0.5];
+// One person as the dogs see them (stepDogs: kept, filled in each frame)
+const seenBy = () => ({ id: 0, x: 0, y: 0, act: null, at: false });
+// Agents: the simulated office and the live feed, desks and departments (where each goes next: office-goals.js).
 mixin(
   ClaudeOffice,
   class {
     startSource() {
+      if (this.ownMode && this.isLive) return void this.ownSource(); // (the hub's stream: web/own-boot.js)
+      if (this.viewMode && this.isLive) return void this.viewSource(); // (the view port's stream: web/view-boot.js)
       this.es && this.es.close();
       this.es = null;
       this.agents = [];
       this.goneSids = new Map();
       this.depts = new Map();
       this.firstSnap = true;
-      this.stopOthers();
       if (this.isLive) {
         const url = this.state.endpoint || 'http://localhost:4317/events';
         this.setState({ live: 'connecting', sel: null });
         try {
           const es = new EventSource(url);
           this.es = es;
-          es.onopen = () => this.setState({ live: 'ok' });
-          es.onerror = () => this.setState({ live: 'error' });
+          es.onopen = () => this.setState({ live: 'ok', authNeeded: false });
+          es.onerror = () => {
+            this.setState({ live: 'error' });
+            // Closed for good (the server answered, but not with a stream: no retry follows): asked once with a plain
+            // GET whether this page has no web session (401, SEC-12); then it shows how to open the page again.
+            if (es.readyState === 2 && this.es === es)
+              fetch(new URL('/snapshot', new URL(url, location.href)).href, { cache: 'no-store' }).then(
+                r => r.status === 401 && this.es === es && this.setState({ authNeeded: true }),
+                () => {},
+              );
+          };
           es.onmessage = e => {
             try {
               const snap = JSON.parse(e.data);
-              // the local server's shared choices (ClaudeOffice.adoptSettings), posted back to the same server; they
-              // are the viewer's, so followed while viewing as another person too
-              if ('pageSettings' in snap) {
-                this.settingsUrl = new URL('/api/settings', new URL(url, location.href)).href;
-                this.adoptSettings(snap.pageSettings);
-              }
-              if (this.state.asOthers) return;
+              // what the local server shares with its pages, the settings and the layout (ClaudeOffice.fromServer)
+              this.fromServer(snap, url);
+              // (the page still waits for its first layout, FW3 M6: the newest snapshot seats them once it comes)
+              if (this.layoutSync && this.layoutSync.held) return void (this.heldSnap = snap);
               this.syncLive(snap);
               this.state.live !== 'ok' && this.setState({ live: 'ok' });
             } catch (err) {}
@@ -63,7 +92,6 @@ mixin(
         } catch (e) {
           this.setState({ live: 'error' });
         }
-        if (this.state.asOthers) this.pollOthers();
       } else {
         this.setState({ live: 'off', sel: null });
         const n = this.state.agentCount;
@@ -71,33 +99,12 @@ mixin(
       }
     }
 
-    // "Xem như người khác": the island is fed from the same public view the hub would get (Kín or Cơ bản) instead of
-    // the full local stream, so the owner sees exactly what others see. Polled once a second; stale answers are
-    // dropped.
-    stopOthers() {
-      clearInterval(this.othersTimer);
-      this.othersTimer = null;
-      this.othersGen = (this.othersGen || 0) + 1;
-      this.raw = new Map();
-      this.noUsage = false;
-    }
-    pollOthers() {
-      const gen = this.othersGen;
-      this.noUsage = true; // the hub view carries no 5H / 7D usage, so the wall bars go off like in the world
-      const tick = () =>
-        fetch('/api/public-preview', { cache: 'no-store' })
-          .then(r => (r.ok ? r.json() : null))
-          .catch(() => null)
-          .then(d => {
-            if (gen !== this.othersGen || !d || !d.view || !Array.isArray(d.view.sessions)) return;
-            const ss = WorldLogic.clientSessions(d.view.sessions);
-            this.raw = new Map(ss.map(x => [x.id, x]));
-            this.syncLive({ sessions: ss });
-            const sh = d.share === 'co-ban' ? 'co-ban' : 'kin';
-            if (this.state.othersShare !== sh) this.setState({ othersShare: sh });
-          });
-      tick();
-      this.othersTimer = setInterval(tick, 1000);
+    // The first layout has come (or the wait is over, FW3 M6, LayoutSync.boot): the newest snapshot held back while
+    // the page waited seats its sessions now, on the island they belong to.
+    layoutReleased() {
+      const snap = this.heldSnap;
+      this.heldSnap = null;
+      if (snap && this.isLive) this.syncLive(snap);
     }
 
     dept(key, label) {
@@ -110,31 +117,7 @@ mixin(
         });
       return this.depts.get(key);
     }
-    colOwners() {
-      // Keys are project names, possibly other people's ("__proto__"), so the maps have no prototype.
-      const cnt = [0, 1, 2, 3].map(() => Object.create(null));
-      this.agents.forEach(a => {
-        if (a.gone || a.leaving) return;
-        const c = colOf(a.desk);
-        if (c < 4) cnt[c][a.dept] = (cnt[c][a.dept] || 0) + 1;
-      });
-      return cnt.map(o => {
-        let best = null,
-          b = 0;
-        for (const k in o)
-          if (o[k] > b) {
-            b = o[k];
-            best = k;
-          }
-        return best;
-      });
-    }
-    freeDeskFor(dk) {
-      const used = new Set(this.agents.filter(a => !a.gone).map(a => a.desk)),
-        own = this.colOwners();
-      const free = DESKS.map((_, i) => i).filter(i => !used.has(i));
-      return free.find(i => own[colOf(i)] === dk) ?? free.find(i => own[colOf(i)] == null) ?? free[0] ?? -1;
-    }
+    // (colOwners, freeDeskFor: by zone and project, web/office-zones.js)
     freeDesk() {
       const used = new Set(this.agents.filter(a => !a.gone).map(a => a.desk));
       for (let i = 0; i < DESKS.length; i++) if (!used.has(i)) return i;
@@ -161,10 +144,13 @@ mixin(
         }
       }
       const Dp = this.dept(dk);
-      const desk = parent ? parent.desk : this.freeDeskFor(dk);
-      if (desk < 0) return null;
+      // no desk free: they stand and work (web/office-rebuilt.js standGoal), never turned away; a sub-agent at the free
+      // desk nearest its parent's in the zone, else beside its parent (GĐ5 Q6, web/office-zones.js nearDeskFor)
+      const own = parent ? this.nearDeskFor(parent) : -1,
+        desk = parent ? (own >= 0 ? own : parent.desk) : this.freeDeskFor(dk);
       const num = parent ? 0 : ++Dp.n;
       const d = DESKS[desk],
+        at = !!(seated && !parent && d),
         id = ++this.seq,
         now = Date.now();
       // Man or woman and the whole look come from the session id (PeopleLogic), so a reload never changes anyone.
@@ -173,7 +159,9 @@ mixin(
       const a = {
         id,
         desk,
+        deskId: parent && own < 0 ? (parent.deskId ?? null) : SceneKeys.deskId(desk),
         parent: parent ? parent.id : null,
+        subDesk: own >= 0,
         dept: dk,
         name: live
           ? (live.name || dk) + (parent || live.parentId ? ' · sub-agent' : '')
@@ -201,18 +189,39 @@ mixin(
         jobs: parent ? Math.floor(rnd(2, 5)) : 0,
         leaving: false,
         sleeping: false,
-        x: seated && !parent ? d.gx + 1 : DOOR.pt[0],
-        y: seated && !parent ? d.gy + 1.45 : DOOR.pt[1],
+        x: at ? deskX(d, 1, 1.45) : 0,
+        y: at ? deskY(d, 1, 1.45) : 0,
         path: [],
-        goalKey: seated && !parent ? 'seat' : null,
+        goalKey: at ? 'seat' : null,
         moving: false,
         dirFront: true,
-        seated: !parent && !!seated,
+        seated: at,
+        seatFront: at && Rot.isBack(deskRot(d), 'sw'),
         idleSpot: null,
+        spotKey: null,
         idleT: 0,
         stool: false,
         actNow: null,
+        // (the teleport, web/teleport-logic.js: set at a goal change; here from the start, so every person keeps one
+        // shape and updateAgent's numbers stay unboxed, GĐ5 Q18)
+        tp: null,
       };
+      // not seated: a new session arrives (web/office-arrive.js: by the dock or a lawn cell, a scene playing; on the
+      // hub by the door); one of the first snapshot with no desk stands at their place at once (GĐ5 Q3); a sub-agent
+      // comes in by the door of its desk's building (entryFor), its first route from its inner cell (a.from, while it
+      // still stands where it came in)
+      if (!at) {
+        const g = seated && !parent ? this.goalFor(a) : null;
+        if (g && g.key.startsWith('stand:')) {
+          [a.x, a.y] = g.pt;
+          a.goalKey = g.key;
+          if (g.spot) a.dirFront = g.spot.front; // (facing as their half of the group does, GĐ5 Q5)
+        } else if (!parent && !seated) this.arriveStart(a);
+        else {
+          a.from = this.entryFor(a);
+          [a.x, a.y] = a.from.pt;
+        }
+      }
       this.agents.push(a);
       this.log(
         a,
@@ -229,7 +238,9 @@ mixin(
       if (a.hist.length > 7) a.hist.pop();
     }
     byId(id) {
-      return this.agents.find(a => a.id === id);
+      const list = this.agents;
+      for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+      return undefined;
     }
     leave(a, why = 'missing') {
       if (a.leaving) return;
@@ -237,14 +248,18 @@ mixin(
       EventIdle.offRink(a, EVENT_IDLE, CRITTER_PLACES.water);
       a.leftWhy = why;
       a.status = 'leaving';
+      this.standLeave(a); // their place to stand is free for the next (web/office-rebuilt.js)
       this.log(a, tr('office.log.sessionEnded'));
       if (WorldLogic.leaveGone(document.visibilityState)) return void (a.gone = true);
+      // the door nearest to where they stand, or the dock (web/office-zones.js exitFor, GĐ5 Q4)
+      a.exitAt = this.exitFor(a);
       this.pickFate(a);
     }
-    // How they go (web/fate-logic.js): out of the EXIT door, or some other way that suits the weather, at a spot on
-    // the lawn, in the lake or a few steps along the way. A spot nobody can walk to falls back to the door.
+    // How they go (web/fate-logic.js): out of the door nearest to them (a.exitAt), or some other way that suits the
+    // weather, at a spot on the lawn, in the lake or a few steps along the way. A spot nobody can walk to falls back to
+    // the door.
     pickFate(a) {
-      const way = bfs(startCell(a.x, a.y), DOOR.tile);
+      const way = bfs(startCell(a.x, a.y), (a.exitAt || this.exitFor(a)).tile);
       a.fate = FateLogic.pick(this.fateCtx(), Math.random, this.lastFate, this.forceFate);
       a.fateGoal = FateLogic.goal(a.fate, FATE_PLACES, way, Math.random);
       if (a.fateGoal && !bfs(startCell(a.x, a.y), a.fateGoal.tile).length) a.fateGoal = null;
@@ -253,7 +268,8 @@ mixin(
     }
     // Finished sub-agents walk out 3 s after their 'done' (called from frame and from the hidden-tab timer).
     doneSweep(now) {
-      for (const a of this.agents) if (WorldLogic.doneDue(a, now)) this.leave(a, 'done');
+      // (an indexed loop: run every frame, GĐ5 Q18; leave() takes nobody out of the list)
+      for (let i = 0, L = this.agents; i < L.length; i++) if (WorldLogic.doneDue(L[i], now)) this.leave(L[i], 'done');
     }
     setWork(a) {
       a.status = 'working';
@@ -264,14 +280,16 @@ mixin(
     }
 
     simTick() {
-      if (this.state.paused || this.isLive) return;
+      if (this.state.paused || this.isLive || this.building) return;
       const now = Date.now(),
         sp = this.speed;
       for (const a of [...this.agents]) {
         if (a.leaving) continue;
         if (a.status === 'working') a.tokens += Math.floor(rnd(20, 120));
         if (a.status === 'entering') {
-          if (a.seated) this.setWork(a);
+          // (one with no desk starts once at the place they stand: office-rebuilt.js)
+          if (a.seated || (a.desk < 0 && !a.parent && !a.moving && (a.goalKey || '').startsWith('stand:')))
+            this.setWork(a);
           continue;
         }
         if (a.waitSub) {
@@ -368,6 +386,11 @@ mixin(
     }
 
     syncLive(snap) {
+      // the server's recent project names (the Zone tool lists them with no session open), kept while building too
+      if (Array.isArray(snap.recentProjects)) this.recentProjects = snap.recentProjects;
+      // while building the island stands still: the newest snapshot waits, leaveBuild applies it (web/office-build.js);
+      // the zone panel's projects follow it (web/office-build-ui.js buildUi, asked on the builder's tick)
+      if (this.building) return void (this.pendingSnap = snap);
       if (snap.usage) this.usage = snap.usage;
       // The 5H / 7D limits exist only with a claude.ai plan: the server says whether one is known (lib/usage.js).
       // An older server sends no usagePlan, and the board shows as before.
@@ -399,6 +422,7 @@ mixin(
           if (back.leftWhy !== 'missing') continue;
           back.leaving = false;
           back.goalKey = null;
+          back.exitAt = null;
           a = back;
         }
         if (!a) {
@@ -408,10 +432,22 @@ mixin(
           }
           a = this.addAgent({ seated: this.firstSnap && !par, parent: par, live: s });
           if (!a) continue;
-          if (this.firstSnap && par) {
+          if (this.firstSnap && a.subDesk) {
+            // (of the first snapshot at a desk of its own: seated there at once, as anyone of it with a desk)
+            const d = DESKS[a.desk];
+            Object.assign(a, {
+              x: deskX(d, 1, 1.45),
+              y: deskY(d, 1, 1.45),
+              seated: true,
+              seatFront: Rot.isBack(deskRot(d), 'sw'),
+              moving: false,
+              path: [],
+            });
+            a.goalKey = 'seat';
+          } else if (this.firstSnap && par && DESKS[par.desk]) {
             const d = DESKS[par.desk];
-            a.x = d.gx + 2.45;
-            a.y = d.gy + 0.55;
+            a.x = deskX(d, 2.45, 0.55);
+            a.y = deskY(d, 2.45, 0.55);
             a.moving = false;
             a.path = [];
             a.goalKey = 'sub' + a.parent + '-0';
@@ -421,13 +457,12 @@ mixin(
           const p = this.agents.find(x => x.sid === s.parentId && !x.gone);
           if (p) {
             a.parent = p.id;
-            if (a.desk !== p.desk) {
-              a.desk = p.desk;
-              a.goalKey = null;
-            }
+            // (its own desk, or beside its parent at theirs: subSeat, web/office-zones.js)
+            if (!a.subDesk && a.desk !== p.desk) this.subSeat(a, p);
           }
         }
-        a.status = ST[s.status] ? s.status : 'working';
+        // (while their arrival plays they are entering: web/office-arrive.js)
+        if (!a.arrive) a.status = ST[s.status] ? s.status : 'working';
         a.tool = [s.tool || '', s.detail || ''];
         a.msg = s.detail || '';
         a.tokens = s.tokens || 0;
@@ -443,7 +478,10 @@ mixin(
           );
           if (tgt) a.target = tgt.id;
         }
-        if (a.status === 'waiting' && !a.target) a.status = 'working';
+        // (the local page's waiting is on another session: with none found it is at work; the hub's is on the
+        // human, a question or input, and stays waiting: web/own-boot.js ownSessions, WorldLogic.clientAgents)
+        a.waitHuman = !!s.waitHuman && a.status === 'waiting';
+        if (a.status === 'waiting' && !a.target && !a.waitHuman) a.status = 'working';
         if (a.parent && s.status === 'done') {
           if (!a.doneAt) a.doneAt = Date.now();
         } else a.doneAt = 0;
@@ -452,130 +490,19 @@ mixin(
       this.firstSnap = false;
     }
 
-    goalFor(a) {
-      if (a.leaving) return a.fateGoal ? { key: 'fate', ...a.fateGoal } : { key: 'exit', tile: DOOR.tile, pt: DOOR.pt };
-      if (a.parent) {
-        const p = this.byId(a.parent),
-          d = DESKS[p ? p.desk : a.desk];
-        const subs = this.agents.filter(o => !o.leaving && o.parent === a.parent);
-        const slot = Math.max(0, subs.indexOf(a));
-        const baseSpots = [
-          [
-            [d.gx + 2, d.gy],
-            [d.gx + 2.45, d.gy + 0.55],
-          ],
-          [
-            [d.gx + 2, d.gy + 1.2],
-            [d.gx + 2.45, d.gy + 1.7],
-          ],
-          [
-            [d.gx + 0.8, d.gy + 2.2],
-            [d.gx + 1.3, d.gy + 2.6],
-          ],
-          [
-            [d.gx + 2, d.gy + 2.2],
-            [d.gx + 2.45, d.gy + 2.7],
-          ],
-          [
-            [d.gx - 0.2, d.gy + 2.2],
-            [d.gx + 0.3, d.gy + 2.6],
-          ],
-        ];
-        const si = slot % baseSpots.length,
-          row = Math.floor(slot / baseSpots.length);
-        const s = baseSpots[si];
-        return {
-          key: 'sub' + a.parent + '-' + slot,
-          tile: [s[0][0], s[0][1] + row * 1.2],
-          pt: [s[1][0], s[1][1] + row * 1.2],
-        };
-      }
-      const t = (a.status === 'talking' || a.status === 'waiting') && a.target && this.byId(a.target);
-      if (t && !t.leaving && t.parent !== a.id) {
-        const d = DESKS[t.desk];
-        const visitors = this.agents.filter(
-          o =>
-            !o.leaving && o.target === t.id && (o.status === 'talking' || o.status === 'waiting') && o.parent !== t.id,
-        );
-        const slot = Math.max(0, visitors.indexOf(a)) % 3;
-        const spots = [
-          [
-            [d.gx + 2, d.gy],
-            [d.gx + 2.45, d.gy + 0.55],
-          ],
-          [
-            [d.gx + 2, d.gy + 1],
-            [d.gx + 2.45, d.gy + 1.5],
-          ],
-          [
-            [d.gx + 2, d.gy + 2],
-            [d.gx + 2.4, d.gy + 2.3],
-          ],
-        ];
-        return { key: 'visit' + t.id + '-' + slot, tile: spots[slot][0], pt: spots[slot][1] };
-      }
-      const d = DESKS[a.desk];
-      if (a.status !== 'idle') {
-        a.idleSpot = null;
-        a.wcDone = false;
-      } else if (!a.leaving) {
-        const taken = new Set(
-          this.agents
-            .filter(o => o !== a && !o.leaving && o.status === 'idle' && o.idleSpot != null)
-            .map(o => o.idleSpot),
-        );
-        // A restroom visit is short: once it is over the person moves on, and does not go back while still idle.
-        if (a.idleSpot != null && IDLE_SPOTS[a.idleSpot].act === 'wc' && RestroomLogic.visit(a.wcT || 0) === 'done') {
-          a.idleSpot = null;
-          a.wcDone = true;
-        }
-        // Men use WC NAM and women WC NỮ (RestroomLogic.roomOf); about one idle choice in four is a free stall there.
-        // On the frozen lakes nobody fishes or bathes: whoever is there leaves (SeasonLogic.idleStays).
-        // The Christmas event's own spots are open by the look, the snow and the ice (EventIdle.open).
-        const frozen = SeasonLogic.look(this.seasonNow()).frozen,
-          c = this.idleCtx(frozen);
-        // (Someone the Look just sent away lingers a moment first, a.linger seconds: web/office-look.js.)
-        const stays =
-          SeasonLogic.idleStays(IDLE_SPOTS, a.idleSpot, frozen) && EventIdle.stays(IDLE_SPOTS, a.idleSpot, c);
-        if (!stays && !(a.linger > 0)) a.idleSpot = null;
-        // After ten minutes or so at one thing (a.idleT against a.idleFor) the person goes on to a different one.
-        const was = a.idleSpot != null && a.idleT >= a.idleFor ? a.idleSpot : null;
-        if (was != null) a.idleSpot = null;
-        if (a.idleSpot == null || taken.has(a.idleSpot)) {
-          const all = IDLE_SPOTS.map((_, i) => i).filter(i => !taken.has(i)),
-            free = EventIdle.open(IDLE_SPOTS, SeasonLogic.idleOpen(IDLE_SPOTS, all, frozen), c),
-            room = a.wcDone && was == null ? null : RestroomLogic.roomOf(a);
-          a.idleSpot = RestroomLogic.pickIdle(
-            IDLE_SPOTS,
-            RestroomLogic.moveOn(IDLE_SPOTS, free, was),
-            room,
-            Math.random,
-          );
-          a.wcDone = a.wcDone && was == null;
-          a.idleT = 0;
-          a.idleFor = RestroomLogic.stint(Math.random);
-        }
-        if (a.idleSpot != null) {
-          const sp = IDLE_SPOTS[a.idleSpot];
-          // After the stall comes the vanity: same visit, so the visit clock keeps running (keepWc).
-          if (sp.act === 'wc' && RestroomLogic.visit(a.wcT || 0) === 'wash')
-            return { key: 'wash' + a.idleSpot, tile: sp.wash.tile, pt: sp.wash.pt, spot: sp, keepWc: true };
-          return { key: 'idle' + a.idleSpot, tile: sp.tile, pt: sp.pt, stool: sp.stool || 0, spot: sp };
-        }
-      }
-      if (a.status === 'idle') return { key: 'sleep', tile: [d.gx, d.gy + 1], pt: [d.gx + 0.75, d.gy + 0.62] };
-      return { key: 'seat', tile: [d.gx, d.gy + 1], pt: [d.gx + 1, d.gy + 1.45] };
-    }
     updateAgent(a, dt) {
+      // arriving (web/office-arrive.js): they stand still in the scene until it is over
+      if (a.arrive && this.arriveStep(a, dt)) return;
       if (a.status !== 'idle' && a.sleeping) {
+        // woken: back in the chair; with no desk (B14, a layout took it) up on their feet, to find their place
         const d = DESKS[a.desk];
         a.sleeping = false;
-        a.x = d.gx + 1;
-        a.y = d.gy + 1.45;
-        a.seated = true;
+        a.seated = !!d;
+        a.seatFront = !!d && Rot.isBack(deskRot(d), 'sw');
         a.moving = false;
         a.path = [];
-        a.goalKey = 'seat';
+        a.goalKey = d ? 'seat' : null;
+        if (d) (a.x = deskX(d, 1, 1.45)), (a.y = deskY(d, 1, 1.45));
       }
       if (a.sleeping) return;
       const g = this.goalFor(a);
@@ -586,53 +513,22 @@ mixin(
         const prev = { was: a.goalKey, hid: a.wcIn, stool: a.stool, act: a.actNow };
         a.goalKey = g.key;
         a.seated = false;
+        a.seatFront = false;
         a.sleeping = false;
         a.stool = false;
         a.actNow = null;
+        a.mir = false;
+        a.fishDir = null;
         a.wcIn = false;
         if (!g.keepWc) a.wcT = 0;
-        // Out on the lawn (the rest corner too) or in the restroom block an agent paths from where it stands;
-        // anywhere else (e.g. just in through the door) it starts inside.
-        a.path = bfs(startCell(a.x, a.y), g.tile)
-          .map(p => [p[0] + 0.5, p[1] + 0.5])
-          .concat([g.pt]);
-        if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
+        this.pathTo(a, g);
         a.tp = this.tpPlan(a, g.key, prev);
       }
       if (a.actNow && !a.path.length) a.idleT += dt * this.speed; // the stay at an idle spot, walking not counted
       if (a.linger > 0) a.linger -= dt * this.speed;
+      if (a.hold > 0) a.hold -= dt * this.speed;
       if (a.tp && TeleportLogic.step(a, dt)) return; // held still while a teleport plays (web/teleport-logic.js)
-      if (a.path.length) {
-        a.moving = true;
-        let step = 2.6 * this.speed * dt;
-        while (step > 0 && a.path.length) {
-          const [tx, ty] = a.path[0],
-            dx = tx - a.x,
-            dy = ty - a.y,
-            dist = Math.hypot(dx, dy);
-          if (dist > 0.001) a.dirFront = dx + dy > 0.0001 ? true : dx + dy < -0.0001 ? false : a.dirFront;
-          if (dist <= step) {
-            a.x = tx;
-            a.y = ty;
-            a.path.shift();
-            step -= dist;
-          } else {
-            a.x += (dx / dist) * step;
-            a.y += (dy / dist) * step;
-            step = 0;
-          }
-        }
-        if (!a.path.length) {
-          a.moving = false;
-          if (g.key === 'seat') a.seated = true;
-          if (g.key === 'sleep') a.sleeping = true;
-          if (g.stool) a.stool = g.stool;
-          if (g.key === 'exit') a.gone = a.exited = true;
-          if (g.key === 'fate') a.gone = a.fated = true;
-          a.dirFront = g.spot ? g.spot.front : false;
-          if (g.spot) a.actNow = g.spot.act;
-        }
-      }
+      if (a.path.length) this.walkAlong(a, dt, g);
       // At a stall or the vanity: count the visit along (RestroomLogic.visit); while inside the stall, the person is
       // not drawn.
       else if (a.actNow === 'skate') EventIdle.skate(a, EVENT_IDLE.rink, dt * this.speed);
@@ -642,18 +538,73 @@ mixin(
       }
     }
 
+    // A step along a's path to goal g, this frame's dt (the walk apart from updateAgent: the engine keeps it compiled
+    // as a whole, nothing made a frame, GĐ5 Q18)
+    walkAlong(a, dt, g) {
+      a.moving = true;
+      let step = 2.6 * this.speed * dt;
+      while (step > 0 && a.path.length) {
+        const tx = a.path[0][0],
+          ty = a.path[0][1],
+          dx = tx - a.x,
+          dy = ty - a.y,
+          dist = Math.hypot(dx, dy);
+        if (dist > 0.001) a.dirFront = dx + dy > 0.0001 ? true : dx + dy < -0.0001 ? false : a.dirFront;
+        if (dist <= step) {
+          a.x = tx;
+          a.y = ty;
+          a.path.shift();
+          step -= dist;
+        } else {
+          a.x += (dx / dist) * step;
+          a.y += (dy / dist) * step;
+          step = 0;
+        }
+      }
+      if (!a.path.length) {
+        a.moving = false;
+        if (g.key === 'seat') {
+          a.seated = true;
+          a.seatFront = !!g.seatFront;
+        }
+        if (g.key === 'sleep') a.sleeping = true;
+        if (g.stool) a.stool = g.stool;
+        if (g.key === 'exit') a.gone = a.exited = true;
+        if (g.key === 'fate') a.gone = a.fated = true;
+        a.dirFront = g.spot ? g.spot.front : false;
+        if (g.spot) a.actNow = g.spot.act;
+        a.fishDir = g.spot && g.spot.fishDir ? g.spot.fishDir : null;
+        // (at a turned piece's spot that says mir, web/build-spots.js placed: drawn mirrored round their own column)
+        a.mir = !!(g.mir || (g.spot && g.spot.mir));
+      }
+    }
+    // The walk to a new goal g (run only when it changes): out on the lawn (the rest corner too) or in the restroom
+    // block an agent paths from where it stands; anywhere else (e.g. just in through the door) it starts inside.
+    pathTo(a, g) {
+      const f = a.from,
+        from = f && a.x === f.pt[0] && a.y === f.pt[1] ? f.tile : startCell(a.x, a.y);
+      a.path = (g.via ? this.viaPath(from, g) : bfs(from, g.tile)).map(cellMid).concat([[g.pt[0], g.pt[1]]]);
+      if (g.key === 'seat' && a.path.length > 1) a.path.splice(a.path.length - 2, 1);
+      a.from = null;
+    }
+
     // Which props are in use (web/prop-use.js) and how lit each one is, stepped with the simulation: two arrays per
-    // scene, made once, so the draw reads this.propLit[PropUse.ID.x] with nothing allocated per frame.
+    // scene, made again only when the number of desks changes, so the draw reads this.propLit[PropUse.ID.x] with
+    // nothing allocated per frame.
     stepProps(dt) {
-      if (!this.propLit) {
-        this.propOn = new Uint8Array(PropUse.N);
-        this.propLit = new Float32Array(PropUse.N);
+      const n = PropUse.size(DESKS.length);
+      if (!this.propLit || this.propLit.length !== n) {
+        const was = this.propLit;
+        this.propOn = new Uint8Array(n);
+        this.propLit = new Float32Array(n);
+        if (was) this.propLit.set(was.subarray(0, Math.min(n, was.length)));
       }
       PropUse.mark(this.propOn, this.agents, IDLE_SPOTS);
       PropUse.ease(this.propLit, this.propOn, dt);
     }
 
     stepDogs(dt) {
+      this.critterScene();
       const w = this.dogWorld,
         now = new Date();
       w.now += dt;
@@ -666,32 +617,43 @@ mixin(
         wet = fx ? Math.max(fx.rain, fx.storm) : 0;
       w.wet = w.wet ? wet > 0.2 : wet > 0.4;
       w.frozen = SeasonLogic.look(this.seasonNow()).frozen;
-      // People out on the lawn (down the stairs, bathing in the pond) are who the dogs run over to greet.
+      // People out on the lawn (down the stairs, bathing in the pond) are who the dogs run over to greet: on the user's
+      // own island anyone on the lawn walked, off every floor (GĐ5 FW1 L1); on any other, as ever, in front of the
+      // office (past the box W x H from the origin).
       // `act` is what they are doing, or the idle spot they are walking to, so a smoker is left alone on the way too.
       // People going to or at the restroom are left out altogether: the dogs leave them be.
-      w.agents = this.agents
-        .filter(a => (a.x >= W || a.y >= H) && !a.wcIn && LAWN_WALK.has(Math.floor(a.x) + ',' + Math.floor(a.y)))
-        .map(a => ({
-          id: a.id,
-          x: a.x,
-          y: a.y,
-          act:
-            a.actNow ||
-            (a.status === 'idle' && a.idleSpot != null && IDLE_SPOTS[a.idleSpot] ? IDLE_SPOTS[a.idleSpot].act : null),
-          // arrived and doing it (the bench sitter gets a dog lying beside the bench, DogLogic 'company')
-          at: !!a.actNow,
-        }))
-        .filter(a => a.act !== 'wc');
-      DogLogic.step(this.dogs, w, dt);
+      // (a list kept from frame to frame, as an array is read: length and [i]; its people kept and filled in, GĐ5 Q18)
+      const seen = this.dogSeen || (this.dogSeen = { length: 0, [Symbol.iterator]: Array.prototype.values }),
+        list = this.agents;
+      let n = 0;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!((OWN ? !onFloorAt(a.x, a.y) : a.x >= W || a.y >= H) && !a.wcIn && !a.arrive && ON_LAWN(a.x, a.y)))
+          continue;
+        const act =
+          a.actNow ||
+          (a.status === 'idle' && a.idleSpot != null && IDLE_SPOTS[a.idleSpot] ? IDLE_SPOTS[a.idleSpot].act : null);
+        if (act === 'wc') continue;
+        const s = seen[n] || (seen[n] = seenBy());
+        (s.id = a.id), (s.x = a.x), (s.y = a.y), (s.act = act);
+        // arrived and doing it (the bench sitter gets a dog lying beside the bench, DogLogic 'company')
+        s.at = !!a.actNow;
+        n++;
+      }
+      seen.length = n;
+      w.agents = seen;
+      // (with a kennel or without: web/office-critters-sync.js)
+      this.dogsStep(w, dt);
       this.stepPrints(dt, w);
     }
-    // Footprints in lying snow (SnowLogic): whoever walks the lawn, person or dog, leaves one every half tile.
+    // Footprints in lying snow (SnowLogic): whoever walks the lawn (off every floor: onFloorAt), person or dog, leaves
+    // one every half tile.
     stepPrints(dt, w) {
       this.printNow = (this.printNow || 0) + dt;
       if (SnowLogic.depth(this.snowShown || 0) < 2 || w.calm) return;
       if (!this.prints) this.prints = SnowLogic.prints();
       for (const a of this.agents)
-        if (a.x >= W || a.y >= H || a.x < 0 || a.y < 0) SnowLogic.walkPrint(this.prints, a, ON_LAWN, this.printNow);
+        if (!onFloorAt(a.x, a.y)) SnowLogic.walkPrint(this.prints, a, ON_LAWN, this.printNow);
       for (const d of this.dogs) if (d.act !== 'inside') SnowLogic.walkPrint(this.prints, d, ON_LAWN, this.printNow);
     }
   },

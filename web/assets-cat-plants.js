@@ -56,6 +56,7 @@ const treeTile = pick => TREE_TILES[Math.max(0, ['a', 'b', 'c'].indexOf(pick.sha
 const paintTree = s => drawSeasonTree(s.pt, s.PG, s.C, treeTile(s.view.pick), s.view.pick.kind || 'fresh');
 const ISLAND_TREE = {
   id: 'plants.island-tree',
+  def: 'tree',
   label: 'tree.island',
   // in the conversion table: the kind the look gives
   pickFor: look => ({ kind: look.of('tree.island') }),
@@ -170,6 +171,7 @@ const litTree = () => treeStage.host.xmasTree(treeStage.G, treeGifts);
 const GIFT_STEPS = CHRISTMAS.build.gifts.map(s => s[1]);
 const BIG_TREE = {
   id: 'plants.big-tree',
+  def: 'event.big-tree',
   cat: 'plants',
   name: () => tr('assets.item.plants.big-tree'),
   tags: ['animated'],
@@ -241,6 +243,7 @@ const bushTile = pick => BUSH_TILES[Math.max(0, BUSH_LOOKS.indexOf(pick.look))];
 const paintBush = s => drawBush(s.pt, s.PG, s.C, bushTile(s.view.pick), s.env.look.of('bush'), s);
 const BUSH = {
   id: 'plants.bush',
+  def: 'bush',
   label: 'bush',
   cat: 'plants',
   name: () => tr('assets.item.plants.bush'),
@@ -273,6 +276,7 @@ const MUSHROOM_TILES = MUSHROOM_LOOKS.map(l =>
 );
 const MUSHROOM = {
   id: 'plants.mushroom',
+  def: 'mushroom',
   label: 'mushroom',
   cat: 'plants',
   name: () => tr('assets.item.plants.mushroom'),

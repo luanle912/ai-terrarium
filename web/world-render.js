@@ -1,16 +1,216 @@
-// World mode React tree: header, the island panel or phone sheet, and the world settings panel.
+// World mode React tree: header, the island list (web/world-list.js) or one island with its panel or phone sheet, and
+// the world settings panel. Also moving between the two views with the address bar: / is the list, /i/<id> one island
+// (history.pushState when the viewer opens one, back and forward through popstate).
 import { tr } from './i18n.js';
 import { WorldLogic } from './world-logic.js';
+import { WorldList } from './world-list.js';
 import { h, languagePicker, assetsLink } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
-import { GOLD, MUTED, TITLE, okColor } from './world-ui.js';
+import { GOLD, MUTED, TITLE } from './world-ui.js';
+import { HubBrand } from './hub-brand.js';
 Object.assign(ClaudeOffice.prototype, {
+  // ---- the two views and the address bar ----
+  // The views are 'list' and 'one' (WorldLogic.landingView).
+  viewingMine() {
+    const w = this.world;
+    return !!w && w.view === 'one' && w.focus != null && w.focus === this.myIslandId();
+  },
+  // My own island opened, on a screen wide enough for the builder (narrowMq, as the builder's own Build button,
+  // web/edit-ui.js): "Build", to the owner's page with the builder open (/build#build, web/own-boot.js). Else null.
+  worldBuildButton() {
+    const w = this.world;
+    if (!w || w.dead || !this.viewingMine() || (this.narrowMq && this.narrowMq.matches)) return null;
+    return h(
+      'a',
+      {
+        key: 'build-own',
+        className: 'btn',
+        href: '/build#build',
+        'data-action': 'build-own',
+        title: tr('build.title'),
+        style: {
+          position: 'absolute',
+          bottom: 12,
+          right: 12,
+          zIndex: 4,
+          height: 36,
+          padding: '0 12px',
+          display: 'flex',
+          alignItems: 'center',
+          textDecoration: 'none',
+        },
+      },
+      '⚒ ' + tr('build.button'),
+    );
+  },
+  // Sets the address bar to the list (id null) or one island, adding a history entry or replacing the current one.
+  urlTo(id, replace, state) {
+    const path = id ? '/i/' + id : '/';
+    if (location.pathname === path) return;
+    try {
+      history[replace ? 'replaceState' : 'pushState'](state || null, '', path);
+    } catch (_) {}
+  },
+  // A row of the list (or my island's shortcut) opens that island: the clouds, then /i/<id> in the address bar, marked
+  // as opened from the list so going back is history.back(). Dropped (no history entry) while the clouds already run.
+  openIsland(id) {
+    const w = this.world;
+    if (!w || w.dead || !WorldLogic.isIslandId(id) || (w.view === 'one' && w.focus === id)) return;
+    const from = w.view;
+    this.navigate({ view: 'one', focus: id });
+    const t = w.trans;
+    if (!t || t.swapped || t.to.view !== 'one' || t.to.focus !== id) return;
+    this.forceUpdate(); // the list fades out under the clouds
+    this.urlTo(id, false, { island: id, fromList: from === 'list' });
+  },
+  // My island, from the header or the newcomer guide. A hidden island is not in the list, but its owner may watch it.
+  openMine() {
+    const w = this.world,
+      id = this.myIslandId();
+    if (!w || !id) return;
+    this.openIsland(id);
+    this.watchUnlisted(id);
+  },
+  // My own island hidden from others has no row: once the clouds to it are accepted, watch it now, so the swap finds
+  // it present (WorldLogic.islandPresent).
+  watchUnlisted(id) {
+    const w = this.world,
+      t = w && w.trans;
+    if (t && !t.swapped && t.to.view === 'one' && t.to.focus === id && !w.rows.has(id)) this.setWatch(id);
+  },
+  // "← Danh sách" or Esc: back to the list; the history entry the island was opened with is gone back over.
+  backToList() {
+    const w = this.world;
+    if (!w || w.dead || w.view === 'list') return;
+    this.navigate({ view: 'list' });
+    if (!w.trans || w.trans.swapped) return;
+    if (history.state && history.state.fromList) history.back();
+    else this.urlTo(null, false);
+  },
+  // Right after a view swap: the address bar says where the page landed (an island gone or Esc lands on the list).
+  landed(w) {
+    if (w.view === 'one') this.urlTo(w.focus, true, history.state);
+    else if (WorldList.islandPath(location.pathname)) {
+      if (history.state && history.state.fromList) history.back();
+      else this.urlTo(null, true);
+    }
+    if (this.viewingMine()) this.loadMe();
+    w.report = null;
+  },
+  // The page was opened at /i/<id> and the first list is in: open it (no clouds), or say it is not available.
+  openPending(w) {
+    const id = w.pendingOpen,
+      mine = this.myIslandId();
+    w.pendingOpen = null;
+    if (w.rows.has(id) || id === mine) {
+      this.setWatch(id);
+      this.applyView({ view: 'one', focus: id });
+      this.landed(w);
+      this.forceUpdate();
+    } else {
+      w.notice = { kind: 'unavailable' };
+      this.urlTo(null, true);
+      this.forceUpdate();
+    }
+  },
+  // Back or forward (popstate), and again once the clouds are gone: go where the address bar says.
+  followUrl() {
+    const w = this.world;
+    if (!w || w.dead || w.trans) return;
+    const want = WorldList.islandPath(location.pathname),
+      mine = this.myIslandId();
+    if (!want) {
+      if (w.view !== 'list') this.navigate({ view: 'list' });
+    } else if (w.view !== 'one' || w.focus !== want) {
+      if (!w.metaSeen && want !== mine) return; // the list is not in yet
+      if (w.rows.has(want) || want === mine) {
+        this.navigate({ view: 'one', focus: want });
+        this.watchUnlisted(want);
+      } else {
+        w.notice = { kind: 'unavailable' };
+        this.urlTo(null, true);
+        if (w.view !== 'list') this.navigate({ view: 'list' });
+      }
+    }
+    this.forceUpdate();
+  },
+  // The list over the sky: its state lives in w.list; rows come from the stream (w.rows).
+  worldList() {
+    const w = this.world;
+    if (!w.list) w.list = { q: '', onlineOnly: false, scrollTop: 0, viewH: 0 };
+    if (w.guideClosed === undefined) w.guideClosed = WorldList.guideClosed();
+    if (!this.listCb)
+      this.listCb = {
+        set: p => {
+          const x = this.world;
+          if (!x || !x.list) return;
+          if (('q' in p || 'onlineOnly' in p) && this.listEl) this.listEl.scrollTop = 0;
+          Object.assign(x.list, p);
+          this.forceUpdate();
+        },
+        open: id => this.openIsland(id),
+        openMine: () => this.openMine(),
+        closeGuide: () => {
+          WorldList.closeGuide();
+          if (this.world) this.world.guideClosed = true;
+          this.forceUpdate();
+        },
+        scroller: el => {
+          this.listEl = el;
+        },
+        // the guide's command to the clipboard; "Copied" for a moment (QA P-10)
+        copyCmd: cmd => {
+          const x = this.world,
+            cb = typeof navigator !== 'undefined' && navigator.clipboard;
+          if (!x || !cb || !cb.writeText) return;
+          cb.writeText(cmd).then(
+            () => {
+              if (this.world !== x) return;
+              x.guideCopied = true;
+              clearTimeout(x.guideCopiedTimer);
+              x.guideCopiedTimer = setTimeout(() => {
+                x.guideCopied = false;
+                this.forceUpdate();
+              }, 2500);
+              this.forceUpdate();
+            },
+            () => {},
+          );
+        },
+      };
+    const isl = w.mine && w.mine.island;
+    return WorldList.render({
+      rows: w.rows,
+      st: w.list,
+      cb: this.listCb,
+      mine: this.myIslandId(),
+      waitlist: w.me && w.me.waitlist,
+      guide: !!isl && isl.paired === false && !w.guideClosed,
+      origin: location.origin,
+      copied: !!w.guideCopied,
+      hidden: !!w.trans,
+      band: this.linkBandOn(),
+    });
+  },
   // ---- world page ----
   renderWorld() {
     const w = this.world,
       { showSettings } = this.state,
       mine = this.myIsland(),
-      online = w.islands.filter(i => i.online !== false).length;
+      myId = this.myIslandId(),
+      online = w.islands.filter(i => i.online).length;
+    // the tab names the island open, the list the hub alone (QA H-14, P-16); set again only when it changes
+    // (my island's from /api/v1/me, fresh after a rename: QA N-03)
+    const shownIsl = w.view === 'one' && w.focus ? w.islands.find(i => i.id === w.focus) : null,
+      tabName = !shownIsl
+        ? ''
+        : shownIsl.id === myId
+          ? WorldLogic.ownName(shownIsl, w.mine && w.mine.island)
+          : shownIsl.name || '';
+    if (this.hubTabName !== tabName) {
+      this.hubTabName = tabName;
+      HubBrand.title(tabName);
+    }
     const pad = {
       paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
       paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
@@ -28,72 +228,41 @@ Object.assign(ClaudeOffice.prototype, {
         busy: tr('world.conn.busy'),
         unreachable: tr('world.conn.unreachable'),
       }[w.conn] || tr('world.conn.connecting');
-    // "← Toàn cảnh" on one island and on "Của tôi", edged in that island's colour like its name plate.
-    const shownMeta = w.view === 'one' ? w.islands.find(i => i.id === w.focus) : w.view === 'mine' ? mine : null;
+    // "← Danh sách" on one island.
     const back =
-      w.view !== 'all' &&
+      w.view === 'one' &&
       !w.dead &&
       h(
         'button',
         {
-          key: 'back:' + w.view + ':' + (w.focus || ''),
+          key: 'back:' + (w.focus || ''),
           type: 'button',
           className: 'sky-back',
           'aria-label': tr('world.back.aria'),
           title: tr('world.back.aria'),
-          onClick: () => this.navigate({ view: 'all' }),
+          onClick: () => this.backToList(),
         },
-        h('span', {
-          className: 'tab',
-          'aria-hidden': true,
-          style: { background: shownMeta ? okColor(shownMeta.color) : GOLD },
-        }),
+        h('span', { className: 'tab', 'aria-hidden': true, style: { background: GOLD } }),
         h('span', { 'aria-hidden': true }, '←'),
-        h('span', null, tr('world.view.all')),
+        h('span', null, tr('world.view.list')),
         h('kbd', { 'aria-hidden': true }, 'Esc'),
       );
-    const tab = (v, label) =>
+    // A phone (QA H-29): one row, the hub's name alone, no host, no count, the connection as its dot.
+    const phone = this.phoneStage(w.sw);
+    // "12 đảo · 5 online"
+    const countChip =
+      !phone &&
       h(
-        'button',
-        {
-          key: v,
-          className: 'btn' + (w.view === v ? ' btn-active' : ''),
-          style: hdrCtl,
-          'aria-pressed': w.view === v,
-          onClick: () => this.navigate({ view: v }),
-        },
-        label,
+        'div',
+        { className: 'chip' },
+        h(
+          'span',
+          null,
+          w.islands.length === 1
+            ? tr('world.list.countOne', { n: 1, online })
+            : tr('world.list.count', { n: w.islands.length, online }),
+        ),
       );
-    // "Đảo 5/8 · 3 online", led by eight small squares, one per place in the sky: green sending, grey offline,
-    // hollow free; mine has a gold edge.
-    const cap = w.capacity || WorldLogic.SLOTS,
-      bySlot = new Map(w.islands.map(i => [i.slot, i])),
-      mySlot = this.mySlot();
-    const slotChip = h(
-      'div',
-      { className: 'chip', title: tr('world.slots.title', { islands: w.islands.length, cap, online }) },
-      h(
-        'span',
-        { 'aria-hidden': true, style: { display: 'flex', gap: 2 } },
-        Array.from({ length: cap }, (_, s) => {
-          const m = bySlot.get(s);
-          return h('span', {
-            key: s,
-            style: {
-              width: 6,
-              height: 6,
-              boxSizing: 'border-box',
-              display: 'inline-block',
-              background: m ? (m.online === false ? '#5d6478' : '#46a758') : 'transparent',
-              border: '1px solid ' + (s === mySlot ? '#ffd166' : m ? 'transparent' : '#4a5468'),
-            },
-          });
-        }),
-      ),
-      h('span', null, tr('world.slots.label')),
-      h('strong', { style: { color: '#ffffff' } }, w.islands.length + '/' + cap),
-      h('span', null, tr('world.slots.online', { n: online })),
-    );
     return h(
       'div',
       {
@@ -112,7 +281,14 @@ Object.assign(ClaudeOffice.prototype, {
       },
       h(
         'header',
-        { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' } },
+        {
+          style: {
+            display: 'flex',
+            flexWrap: phone ? 'nowrap' : 'wrap',
+            alignItems: 'center',
+            gap: phone ? 8 : '8px 16px',
+          },
+        },
         h(
           'div',
           { style: { display: 'flex', alignItems: 'baseline', gap: 8, flex: 'none' } },
@@ -121,15 +297,16 @@ Object.assign(ClaudeOffice.prototype, {
             {
               style: {
                 fontFamily: "'Pixelify Sans',monospace",
-                fontSize: 20,
+                fontSize: phone ? 15 : 20,
                 fontWeight: 700,
                 letterSpacing: '0.02em',
                 color: '#ffffff',
+                whiteSpace: 'nowrap',
               },
             },
-            'CLAUDE CO.',
+            HubBrand.LOGO,
           ),
-          h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, location.host),
+          !phone && h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, location.host),
         ),
         h(
           'div',
@@ -140,34 +317,35 @@ Object.assign(ClaudeOffice.prototype, {
               gap: 6,
               fontSize: 11,
               alignItems: 'center',
-              flex: '1 1 300px',
+              flex: phone ? '1 1 0' : '1 1 300px',
               minWidth: 0,
             },
           },
-          slotChip,
-          h(
-            'div',
-            { className: 'chip' },
-            h('span', null, tr('world.header.viewers')),
-            h('strong', { style: { color: '#ffffff' } }, w.viewers),
-          ),
-          this.worldConnChip(connCol, connText),
+          countChip,
+          this.worldConnChip(connCol, connText, phone),
         ),
         h(
           'div',
           { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 'none' } },
-          h(
-            'div',
-            { role: 'group', 'aria-label': tr('world.header.viewMode'), style: { display: 'flex' } },
-            tab('all', tr('world.view.all')),
-            tab('mine', tr('world.view.mine')),
-          ),
+          // my island: a shortcut to open it (none while waiting for a place)
+          myId &&
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'btn' + (this.viewingMine() ? ' btn-active' : ''),
+                'aria-pressed': this.viewingMine(),
+                style: hdrCtl,
+                onClick: () => this.openMine(),
+              },
+              tr('world.view.mine'),
+            ),
           h(
             'a',
             { className: 'btn', style: { ...hdrCtl, textDecoration: 'none' }, href: '/me' },
-            tr('world.header.myIslandLink'),
+            tr('world.header.account'),
           ),
-          // Settings live in the header here: the sky uses the whole stage, down to its bottom corners.
+          // Settings live in the header here: the stage is the list's or the island's, down to its bottom corners.
           h(
             'button',
             {
@@ -208,26 +386,39 @@ Object.assign(ClaudeOffice.prototype, {
             display: 'block',
           },
         }),
-        // Takes hover and clicks; on a phone it scrolls a spacer as tall as the sky (drawSky8 sets overflow and
-        // height).
-        h(
-          'div',
-          {
-            ref: this.setWorldScroller,
-            onClick: e => this.onWorldClick(e),
-            onPointerMove: this.onWorldHover,
-            onPointerLeave: this.onWorldHover,
-            style: {
-              position: 'absolute',
-              inset: 0,
-              zIndex: 3,
-              overflowX: 'hidden',
-              touchAction: w.view === 'all' ? 'pan-y' : 'manipulation',
-            },
-          },
-          h('div', { ref: this.setWorldSpacer, style: { width: 1 } }),
-        ),
+        // Takes hover and clicks on the island opened.
+        h('div', {
+          ref: this.setWorldScroller,
+          onClick: e => this.onWorldClick(e),
+          onPointerMove: this.onWorldHover,
+          onPointerLeave: this.onWorldHover,
+          style: { position: 'absolute', inset: 0, zIndex: 3, overflow: 'hidden', touchAction: 'manipulation' },
+        }),
+        w.view === 'list' && !w.dead && this.worldList(),
         back,
+        this.worldBuildButton(),
+        // the island's own layout on its first load: the default shows meanwhile, with this line (web/world-layouts.js)
+        w.view === 'one' &&
+          !w.dead &&
+          this.worldLayouts &&
+          this.worldLayouts.state(w.focus) === 'loading' &&
+          h(
+            'div',
+            {
+              key: 'layout-loading',
+              className: 'chip',
+              role: 'status',
+              style: {
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                transform: 'translate(-50%, -50%)',
+                zIndex: 4,
+                pointerEvents: 'none',
+              },
+            },
+            h('span', null, tr('world.island.loading')),
+          ),
         this.worldLinkBand(),
         this.worldPanel(mine),
         showSettings && this.worldSettings(),

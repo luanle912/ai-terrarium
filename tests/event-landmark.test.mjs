@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb, readWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -12,14 +13,12 @@ const S = loadWeb('office-scene')
 const { EventCritters: E } = loadWeb('event-critters')
 const { DogLogic } = loadWeb('dog-logic')
 const { DogSprites } = loadWeb('dog-sprites')
-const { EventLogic } = loadWeb('event-logic')
 const A = loadWeb('island-art-cathedral')
 const Y = loadWeb('island-art-cathedral-yard')
 const { SeasonIsland } = loadWeb('season-island')
 const { SnowLogic } = loadWeb('snow-logic')
 const { Theme } = loadWeb('theme')
 const { Moment } = loadWeb('moment')
-const { bfs } = loadWeb('office-util')
 const { ISLAND: I, W, H } = S
 
 const key = (x, y) => x + ',' + y
@@ -113,7 +112,7 @@ test('the cathedral stands on open lawn: sixteen cells and a flower bed, nothing
     assert.ok(k !== key(I.rest.bench.x, I.rest.bench.y) && k !== key(I.rest.fish.x, I.rest.fish.y), `${k} is the rest corner`)
     assert.ok(!I.spots.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h), `${k} is an outdoor spot`)
     assert.equal(decor.get(k), undefined, `${k} has decor`)
-    assert.ok(!S.behindWalls(x, y, S.DRAW_REACH), `${k} is drawn before the walls`)
+    assert.ok(!behindWallsOf(S)(x, y, S.DRAW_REACH), `${k} is drawn before the walls`)
   }
   assert.equal(L.site(I, { W, H }), L.SITE)
   assert.equal(L.site(I, null), null, 'an island with no office has no site')
@@ -207,7 +206,7 @@ test('the shade cells are the ones a dog would vanish in: 6 px of it or fewer le
 
 test('the cells before the bed are the ones where it would be painted over a dog drawn before the walls', () => {
   const bed = baked(Y.yardLayer, Y.LADY_EXT, L.SITE.lady)
-  const before = (x, y) => S.behindWalls(Math.floor(x), Math.floor(y), S.DRAW_REACH)
+  const before = (x, y) => behindWallsOf(S)(Math.floor(x), Math.floor(y), S.DRAW_REACH)
   // the most of a dog at (x, y) the bed paints over, in any of the poses
   const worst = (x, y, poses) => {
     const [px, py] = S.PG(x, y)
@@ -284,11 +283,9 @@ test('nobody walks through it while the event is on, and everything else is wher
     assert.equal(pieces(S.DOG_ROAM, true), 1, 'the dogs get everywhere')
     assert.equal(pieces(S.LAWN_WALK, false), 1, 'and so do people')
     assert.deepEqual(facts(), today)
-    for (const s of S.EVENT_IDLE.spots) {
-      const way = bfs(S.DOOR.tile, s.tile)
-      assert.ok(way.length > 0, s.act)
-      for (const c of way) assert.ok(!L.WALK_OFF.has(key(...c)), `${s.act}: by way of ${c}`)
-    }
+    // (B13) the routes people take are not asserted here: bfs paths over the scene's walking grid (BuildGrid.nav),
+    // which reserve() does not touch, so a bfs loop here held with or without it. tests/event-user-layout.test.mjs
+    // (B13) shows over builds that routes cross the reserved cells with the event off and go round them with it on.
   } finally {
     L.reserve(S.EVENT_LAND, false)
   }
@@ -472,7 +469,6 @@ test('the page reserves the lawn when the moment\'s event comes or goes, and sen
     assert.deepEqual(snapshot(), was, 'the lawn is back when the event ends')
   } finally {
     L.reserve(S.EVENT_LAND, false)
-    EventLogic.block(S.BLOCK, false)
   }
   // the world view's islands work the event out with the same method, each with its own dogs
   assert.match(readWeb('island-scene'), /SCENE_METHODS = \[[^\]]*'eventNow'/)

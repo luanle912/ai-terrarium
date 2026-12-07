@@ -1,7 +1,7 @@
 // The lake at the bottom point as pixel art: soft rounded water (not the tile grid's steps) sunk WATER_Z below the
 // grass, a far bank wall with a light waterline, and a raised ring of cobbles round it (the pool at the mountain's
-// foot is web/island-art-mountain.js's); the lip where the lake spills into the main fall runs right out to the
-// shore. On the water: the stepping stones out to the pavilion and the lotus pads and flowers. The one-pillar
+// foot is web/island-art-mountain.js's); the lip where the lake spills into each of its falls runs right out to
+// the shore. On the water: the stepping stones out to the pavilion and the lotus pads and flowers. The one-pillar
 // pavilion itself (a stone pillar, a bracketed wooden platform with a small railing, a square hall and two tiers of
 // curved roof, inspired by Hanoi's One Pillar Pagoda) is a sprite the scene sorts with the people. Moving water,
 // ducks, fish and the lantern's glow are web/island-life.js's. lakeField is pure (tests/island-art.test.mjs).
@@ -15,28 +15,33 @@ import {
   OUTLINE,
   outlinePx,
   PAVILION,
-  pavilionLantern,
+  lanternOf,
   paletteLayer,
+  painter,
   perFrame,
   pixelLayer,
   rgbOf,
   stamp,
 } from './island-art.js';
 import { iceC, iceDetail } from './island-art-season.js';
+import { ItemPaint } from './item-paint.js';
+import { IslandScenery } from './island-scenery.js';
 
 // The water's edge is where the field crosses WATER_T; the cobbles lie on the lawn where it is within RIM_T below.
 export const WATER_T = 0.5;
 const RIM_T = 0.13,
   KERNEL = [1, 2, 1, 2, 4, 2, 1, 2, 1],
-  fields = new WeakMap();
+  fields = new WeakMap(),
+  NONE = [];
 // A smooth field over the island, 1 deep in open water and 0 on dry land: every lake tile's share of a small
 // blur round it, read between tile centres. Its WATER_T line is the water's soft edge: it runs along a straight bank's
-// tile edge, rounds off the corners and never reaches a lawn tile's middle. At the main fall's lip a channel the
-// fall's width runs out to the shore. at(x, y) in tiles.
+// tile edge, rounds off the corners and never reaches a lawn tile's middle. At each fall's lip (ISLAND.falls) a channel
+// the fall's width runs out to the shore. at(x, y) in tiles. One field for all the island's lakes (ISLAND.lakes).
 export function lakeField(island) {
   if (fields.has(island)) return fields.get(island);
-  const f = island.waterfall,
-    wet = new Set(island.pond.cells);
+  const falls = IslandScenery.of(island).falls,
+    wet = new Set();
+  for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) wet.add(k);
   // the island's tiles and their blur on typed grids over its bounds (a ring of sky round them)
   let gx0 = Infinity,
     gy0 = Infinity,
@@ -59,21 +64,34 @@ export function lakeField(island) {
       for (let i = -1; i <= 1; i++) if (wet.has(c.x + i + ',' + (c.y + j))) v += KERNEL[(j + 1) * 3 + i + 1];
     blur[gi(c.x, c.y)] = v / 16; // past the shore is sky, not water: 0
   }
-  const B = (x, y) => {
-    const i = gi(x, y);
-    return i < 0 ? 0 : blur[i];
-  };
+  // wetQ[i]: one of the four blur values the read at a point of cell i's quad weighs is not 0 (else the read is 0)
+  const wetQ = new Uint8Array(blur.length);
+  for (let i = 0; i + GW + 1 < blur.length; i++)
+    wetQ[i] = blur[i] || blur[i + 1] || blur[i + GW] || blur[i + GW + 1] ? 1 : 0;
   const at = (x, y) => {
-    if (Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05) return 0.75;
-    const t = gi(Math.floor(x), Math.floor(y));
-    if (t < 0 || !land[t]) return 0;
+    for (let i = 0; i < falls.length; i++) {
+      const f = falls[i];
+      // (a flipped one's channel runs out over its +x side: GĐ5 Q16)
+      if (
+        f.f
+          ? Math.abs(y - f.y - 0.5) <= 0.42 && x >= f.x + 0.3 && x <= f.x + 1.05
+          : Math.abs(x - f.x - 0.5) <= 0.42 && y >= f.y + 0.3 && y <= f.y + 1.05
+      )
+        return 0.75;
+    }
+    const tx = Math.floor(x),
+      ty = Math.floor(y);
+    if (tx < gx0 || ty < gy0 || tx >= gx1 || ty >= gy1 || !land[(ty - gy0) * GW + tx - gx0]) return 0;
+    // a land tile has the ring of sky round it inside the grid, so its four blur values are all on it
     const u = x - 0.5,
       v = y - 0.5,
       i = Math.floor(u),
       j = Math.floor(v),
-      a = u - i,
+      q = (j - gy0) * GW + i - gx0;
+    if (!wetQ[q]) return 0;
+    const a = u - i,
       b = v - j;
-    return (B(i, j) * (1 - a) + B(i + 1, j) * a) * (1 - b) + (B(i, j + 1) * (1 - a) + B(i + 1, j + 1) * a) * b;
+    return (blur[q] * (1 - a) + blur[q + 1] * a) * (1 - b) + (blur[q + GW] * (1 - a) + blur[q + GW + 1] * a) * b;
   };
   const out = { at, wet };
   fields.set(island, out);
@@ -88,9 +106,14 @@ export const WATER = { shallow: '#62b8ea', mid: '#4aa3df', deep: '#3b8fcf', line
 // The lake on the land canvas: every pixel of its box is looked at twice, at the lawn's level and at
 // the water's (WATER_Z lower). Water where both are in; the far bank's wall where the lawn level is in and the water
 // level is not; cobbles on the lawn at the edge, with their side showing on the near banks.
-// Frozen (winter), the water is pale ice with cracks and drifts of snow on it (web/island-art-season.js).
+// Frozen (winter), the water is pale ice with cracks and drifts of snow on it (web/island-art-season.js). Each lake
+// of the island's list on a layer of its own.
 export function drawWater(pt, P, C, island, frame, frozen) {
-  const w = perFrame(waters, island, frame, () => paintWater(P, island));
+  const lakes = IslandScenery.of(island).lakes;
+  for (let i = 0; i < lakes.length; i++) lakeWater(pt, P, C, island, lakes[i], frame, frozen);
+}
+function lakeWater(pt, P, C, island, lake, frame, frozen) {
+  const w = perFrame(waters, lake, frame, () => paintWater(P, island, lake));
   if (!frozen) return stamp(pt.ctx, w.L.paint(C), w.sx0, w.sy0);
   stamp(pt.ctx, w.L.paint(iceC(C)), w.sx0, w.sy0);
   if (!w.ice) {
@@ -100,11 +123,12 @@ export function drawWater(pt, P, C, island, frame, frozen) {
   stamp(pt.ctx, w.ice.paint(C), w.sx0, w.sy0);
 }
 const waters = new WeakMap();
-// The lake's pixels in palette keys, worked out once per island and frame (only the light changes between bakes).
-function paintWater(P, island) {
-  const { at, wet } = lakeField(island),
+// A lake's pixels in palette keys, worked out once per lake and frame (only the light changes between bakes).
+function paintWater(P, island, lake) {
+  const [ox, oy] = IslandScenery.shiftOf(lake),
+    { at } = lakeField(island),
     [OX, OY] = P(0, 0, 0),
-    tiles = [...wet].map(k => k.split(',').map(Number)),
+    tiles = [...lake.cells].map(k => k.split(',').map(Number)),
     sx0 = Math.floor(OX + Math.min(...tiles.map(([x, y]) => x - y - 1)) * 16) - 2,
     sx1 = Math.ceil(OX + Math.max(...tiles.map(([x, y]) => x - y + 1)) * 16) + 2,
     sy0 = Math.floor(OY + Math.min(...tiles.map(([x, y]) => x + y)) * 8) - 4,
@@ -112,37 +136,47 @@ function paintWater(P, island) {
     W = sx1 - sx0,
     H = sy1 - sy0,
     L = paletteLayer(W, H),
-    rgb = L.key,
     kind = new Uint8Array(W * H), // 0 nothing, 1 water, 2 bank wall, 3 cobble, 4 cobble side
     deep = new Float32Array(W * H),
     cell = new Int32Array(W * H);
-  const lawnAt = (sx, sy, z) => {
-    const a = (sx + 0.5 - OX) / 16,
-      b = (sy + 0.5 - OY + z) / 8;
-    return [(a + b) / 2, (b - a) / 2];
-  };
-  for (let y = 0; y < H; y++)
+  // each pixel's lawn tile at the lawn's level (x0, y0) and the water's (x1, y1), worked out inline (no pair per pixel)
+  for (let y = 0; y < H; y++) {
+    const b0 = (sy0 + y + 0.5 - OY + 0) / 8,
+      b1 = (sy0 + y + 0.5 - OY + WATER_Z) / 8;
     for (let x = 0; x < W; x++) {
       const i = y * W + x,
-        [x0, y0] = lawnAt(sx0 + x, sy0 + y, 0),
-        [x1, y1] = lawnAt(sx0 + x, sy0 + y, WATER_Z),
+        a = (sx0 + x + 0.5 - OX) / 16,
+        x0 = (a + b0) / 2,
+        y0 = (b0 - a) / 2,
         f0 = at(x0, y0),
-        f1 = at(x1, y1);
+        f1 = at((a + b1) / 2, (b1 - a) / 2);
       if (f0 >= WATER_T || (f1 >= WATER_T && !island.cells.has(Math.floor(x0) + ',' + Math.floor(y0)))) {
         kind[i] = f1 >= WATER_T ? 1 : 2;
         deep[i] = f1;
       } else if (f0 >= WATER_T - RIM_T) {
         kind[i] = 3;
-        const r = Math.floor(y0 * 3);
-        cell[i] = Math.floor(x0 * 3 + (r & 1) * 0.5) * 1009 + r;
+        // (the cobbles laid where its shape tile would put them: a lake moved keeps them, spec §3.3)
+        const r = Math.floor((y0 + oy) * 3);
+        cell[i] = Math.floor((x0 + ox) * 3 + (r & 1) * 0.5) * 1009 + r;
       }
     }
+  }
   // the cobbles' side: two pixels under a cobble on the lawn
   for (let y = H - 1; y > 0; y--)
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       if (kind[i] === 0 && (kind[i - W] === 3 || (y > 1 && kind[i - W] === 4 && kind[i - 2 * W] === 3))) kind[i] = 4;
     }
+  // each colour's key once (each colour here has one snow level), in the order the pixels first ask for them
+  const ids = new Map(),
+    rgb = (c, s) => {
+      let k = ids.get(c);
+      if (k === undefined) ids.set(c, (k = L.key(c, s)));
+      return k;
+    },
+    idx = L.idx;
+  let ya = H,
+    yb = 0;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const i = y * W + x,
@@ -161,32 +195,47 @@ function paintWater(P, island) {
         c = rgb(edge ? MORTAR : COBBLE[Math.floor(hash(n, 7, 81) * 3)], 0.8);
         if (!edge && y > 0 && kind[i - W] === 3 && cell[i - W] !== n) c = rgb('#ddd8cd', 0.8);
       } else c = rgb(COBBLE_SIDE, 0.3);
-      L.set(x, y, c);
+      idx[i] = c; // the layer is W × H: every pixel is on it (L.set's own test)
+      if (y < ya) ya = y;
+      yb = y + 1;
     }
+  if (yb > ya) L.mark(ya, yb);
   return { L, sx0, sy0, kind };
 }
 
-// On the water, back to front: the stepping stones out to the pavilion, then the lotus pads with their flowers (not
-// on a frozen lake).
+// On the water of each lake, back to front: the stepping stones out to its pavilion, then the lotus pads with their
+// flowers (not on a frozen lake).
 export function drawLakeDecor(pt, P, C, island, frozen) {
-  const pav = island.pavilion;
+  const lakes = IslandScenery.of(island).lakes;
+  for (let i = 0; i < lakes.length; i++) lakeDecor(pt, P, C, lakes[i], frozen);
+}
+// What it hashes, it hashes where its shape tile would put it (shift: a lake moved keeps its picture, spec §3.3).
+function lakeDecor(pt, P, C, lake, frozen) {
+  const pav = lake.pavilion,
+    [ox, oy] = IslandScenery.shiftOf(lake),
+    px = (ox - oy) * 16,
+    py = (ox + oy) * 8;
   if (pav)
     for (const s of pav.path) {
-      const [x, y] = P(s.x + 0.4 + 0.2 * hash(s.x, s.y, 82), s.y + 0.4 + 0.2 * hash(s.x, s.y, 83), WATER_Z),
-        w = 5 + hash(s.x, s.y, 84) * 1.5;
+      const hx = s.x + ox,
+        hy = s.y + oy,
+        [x, y] = P(s.x + 0.4 + 0.2 * hash(hx, hy, 82), s.y + 0.4 + 0.2 * hash(hx, hy, 83), WATER_Z),
+        w = 5 + hash(hx, hy, 84) * 1.5;
       blob(pt, x, y + 1, [[0, 0, w, w * 0.5]], () => C('#7e776c', 0.3), C(OUTLINE));
       blob(pt, x, y - 1, [[0, 0, w, w * 0.5]], lit3(C('#dcd6ca', 0.85), C('#c4bdb0', 0.85), C('#aaa397', 0.6)));
     }
-  for (const l of frozen ? [] : island.lotus || []) {
-    const n = 2 + (hash(l.x, l.y, 85) > 0.5 ? 1 : 0),
+  for (const l of frozen ? NONE : lake.lotus) {
+    const hx = l.x + ox,
+      hy = l.y + oy,
+      n = 2 + (hash(hx, hy, 85) > 0.5 ? 1 : 0),
       pads = [];
     for (let i = 0; i < n; i++) {
-      const [x, y] = P(l.x + 0.2 + 0.6 * hash(l.x, l.y, 86 + i), l.y + 0.2 + 0.6 * hash(l.x, l.y, 90 + i), WATER_Z);
-      pads.push([Math.round(x), Math.round(y), 3 + hash(l.x + i, l.y, 94) * 1.5]);
+      const [x, y] = P(l.x + 0.2 + 0.6 * hash(hx, hy, 86 + i), l.y + 0.2 + 0.6 * hash(hx, hy, 90 + i), WATER_Z);
+      pads.push([Math.round(x), Math.round(y), 3 + hash(hx + i, hy, 94) * 1.5]);
     }
     pads.sort((a, b) => a[1] - b[1]);
     for (const [x, y, r] of pads) {
-      const notch = hash(x, y, 95) > 0.5 ? 1 : -1;
+      const notch = hash(x + px, y + py, 95) > 0.5 ? 1 : -1;
       blob(
         pt,
         x,
@@ -235,10 +284,10 @@ const WOOD = { top: '#b98149', left: '#8e5d33', right: '#6b4426', dark: '#4a2e1a
   ROOF = { left: '#5d5a7d', right: '#45425f', top: '#6f6c92', course: '#4b486a', tip: '#8784aa', fascia: '#34314c' },
   GOLD = '#e8c35a';
 // The one-pillar pavilion, painted on a pixel layer the size of its sprite and ringed with the outline, then stamped
-// onto pt (its sprite's canvas). Heights (z) and half-widths (r, tiles) are PAVILION's.
-export function drawPavilion(pt, P, C, island) {
-  const pav = island.pavilion,
-    cx = pav.x,
+// onto pt (its sprite's canvas). Heights (z) and half-widths (r, tiles) are PAVILION's. pav: { x, y } the middle of
+// its hall (a pavilion of ISLAND.pavilions).
+export function drawPavilion(pt, P, C, pav) {
+  const cx = pav.x,
     cy = pav.y,
     [ax, ay] = P(cx, cy, 0),
     ox = Math.round(ax) - PAVILION_EXT[0],
@@ -411,7 +460,7 @@ export function drawPavilion(pt, P, C, island) {
   g.fillStyle = C(GOLD);
   g.fillRect(Math.round(fx) - 1, Math.round(fy) - 1, 2, 2);
   // the lantern under the front corner of the lower eaves: a red paper lantern on a string, unlit
-  const l = pavilionLantern(island),
+  const l = lanternOf(pav),
     [lx, ly] = Q(l.x, l.y, l.z).map(Math.round);
   line([l.x, l.y, Z.eave - 1], [l.x, l.y, l.z + 3], WOOD.dark);
   g.fillStyle = C('#5a2a22');
@@ -424,3 +473,13 @@ export function drawPavilion(pt, P, C, island) {
   outlinePx(L.cv, C(OUTLINE));
   stamp(pt.ctx, L.cv, ox, oy);
 }
+
+// The catalogue's painter (web/item-paint.js): the pavilion on the pillar's tile moved to the origin, its hall over
+// the pillar as on today's island. Its lantern's glow is island-life.js's.
+const PAVILIONS = new Map(); // 'x,y' -> the pavilion drawPavilion reads
+ItemPaint.register('pavilion', (K, inst) => {
+  const { d, P } = ItemPaint.onTile(K, inst),
+    at = d.x + ',' + d.y;
+  if (!PAVILIONS.has(at)) PAVILIONS.set(at, { x: d.x + 0.5, y: d.y + 0.5, pillar: { x: d.x, y: d.y } });
+  drawPavilion(painter(K.ctx, P), P, K.C, PAVILIONS.get(at));
+});

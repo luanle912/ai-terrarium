@@ -213,10 +213,17 @@ test('reduced motion: still circles, a plain fade', () => {
   assert.equal(person(0.45, { reduced: true }).calls.length, 0)
 })
 
-test('origins behind the walls draw nothing at the origin', () => {
+// (On main an origin behind the walls drew nothing there: its items would have been drawn over the walls. Here the
+// frame walks the draw graph, web/office-draw-walk.js, which slots an entry by its place: every standing item has its
+// x, y, flat ones go to the flat pass, the flight on top.)
+test('origins behind the walls are drawn, slotted by their place among the walls', () => {
   const f = frame([mover(0.3, { from: [-1.5, 3] })], { run: false })
-  assert.ok(!f.zs.some(z => near(z, -1.5 + 3 + 0.01)))
-  assert.deepEqual(f.zs.filter(z => z === -0.5).length, 1, 'only the landing circle')
+  const at = f.items.filter(i => near(i.z, -1.5 + 3 + 0.01) || near(i.z, -1.5 + 3 - 0.01))
+  assert.ok(at.length > 0, 'the origin has items')
+  for (const i of at) assert.deepEqual([i.x, i.y], [-1.5, 3])
+  assert.equal(f.items.filter(i => i.z === -0.5).length, 2, 'both circles on the floor')
+  for (const i of f.items) assert.ok(i.flat || i.top || i.x !== undefined, 'every item is placed in the walk')
+  for (const i of f.items.filter(i => i.z === -0.5)) assert.equal(i.flat, true)
 })
 
 test('crowded origins share one glow pool; kitchen spots get a small one', () => {
@@ -258,16 +265,19 @@ test('a world island draws a teleport', () => {
 test('wired into the page, the world view and the bubbles', () => {
   const scene = readWeb('island-scene')
   assert.match(scene, /^import '\.\/office-draw-teleport\.js';$/m)
-  assert.match(scene, /'fateItems',\n {2}'tpItems',\n {2}'tpPerson',/)
-  assert.match(readWeb('office-draw'), /this\.fateItems\(G, items\);\n\s*this\.tpItems\(G, items\);/)
+  assert.match(scene, /'drawArrive',\n {2}'tpItems',\n {2}'tpPerson',\n {2}'tpPlan',/)
+  assert.match(readWeb('office-draw'), /this\.arriveItems\(G, items\);\n\s*this\.tpItems\(G, items\);/)
   assert.match(
     readWeb('office-draw-people'),
     /drawPerson\(G, a\) \{\n\s*const \{[^}]*\} = G,\n\s*o = outfitOf\(a, G\.look\);\n\s*if \(a\.tp && this\.tpPerson\(G, a\)\) return;/,
   )
   assert.match(readWeb('office-draw-fate'), /const who = \{[^}]*outfitPin: true,\n\s*tp: null,\n\s*\};/)
-  const office = readWeb('office')
-  assert.match(office, /^import \{ TeleportLogic \} from '\.\/teleport-logic\.js';$/m)
-  assert.match(office, /el\.style\.visibility = TeleportLogic\.unseen\(a\.tp\) \? 'hidden' : '';/)
+  // (the page's tpPlan and tpHoliday: web/office-teleport.js, as office.js is at its 700 lines; the bubbles are placed
+  // in web/office-bubbles.js on this branch)
+  assert.match(readWeb('office-agents'), /^import '\.\/office-teleport\.js';$/m)
+  const bubbles = readWeb('office-bubbles')
+  assert.match(bubbles, /^import \{ TeleportLogic \} from '\.\/teleport-logic\.js';$/m)
+  assert.match(bubbles, /const vis = TeleportLogic\.unseen\(a\.tp\) \? 'hidden' : '';/)
   const main = readWeb('main')
   assert.match(main, /'\.\/restroom-logic\.js';\nimport '\.\/teleport-logic\.js';/)
   assert.match(main, /'\.\/office-draw-idle-xmas\.js';\nimport '\.\/office-draw-teleport\.js';/)
@@ -382,7 +392,7 @@ test('no idle Z beside the column while a cut rewinds to idle', () => {
   loadWeb('office-agents')
   const p = Object.assign(Object.create(ClaudeOffice.prototype), {
     agents: [],
-    state: { speed: 1, paused: false, sel: null },
+    state: { speed: 1, paused: false, sel: null, arriveChoice: 'door' },
     env: {},
     seq: 0,
     depts: new Map(),
@@ -698,7 +708,7 @@ test('tpPerson: the style decides; true at the spot while the body travels', () 
 function realPage() {
   loadWeb('office-agents')
   const p = Object.assign(Object.create(ClaudeOffice.prototype), {
-    agents: [], state: { speed: 1, paused: false, sel: null }, env: {}, seq: 0, depts: new Map(),
+    agents: [], state: { speed: 1, paused: false, sel: null, arriveChoice: 'door' }, env: {}, seq: 0, depts: new Map(),
   })
   const a = Object.assign(p.addAgent({}), { status: 'done', x: 10.5, y: 6.5, moving: false, seated: false, tp: null })
   const log = [],

@@ -1,5 +1,5 @@
 // When the Look changes (the event switched on or off, a preview over) the living scene follows in the same frame,
-// paused or not (docs/specs/2026-11-18-asset-labels-design.md §5.7, D4). The host (ClaudeOffice#onLook,
+// paused or not (docs/history.md#asset-labels §5.7, D4). The host (ClaudeOffice#onLook,
 // web/office-look.js) does the moving; this is what it decides with. Pure (tests/look-change.test.mjs).
 import { Theme } from './theme.js';
 

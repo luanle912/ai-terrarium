@@ -4,6 +4,7 @@
 // come from the island data and hash(), particles from time alone, so every machine shows the same island.
 // web/island-art-season.js draws the still pieces into the island bake, web/island-season-life.js the moving ones.
 import { hash, key, N4 } from './island-grid.js';
+import { IslandScenery } from './island-scenery.js';
 
 const N8 = [...N4, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 // Distance (tiles) from a tile's middle to the office block (x 0..W, y 0..H).
@@ -14,25 +15,32 @@ const toOffice = (x, y, W, H) => Math.hypot(Math.max(0, -x, x + 1 - W), Math.max
 // mountain, a tree, a bush, a lamp, the rest corner or where someone bathes, never on the shore or by the office
 // block's annexes, and at least SNOWMAN_GAP tiles apart. The first goes by the lake, the others by the office.
 const SNOWMAN_GAP = 5;
+// (The island's lakes and mountains: ISLAND.lakes, .mountains, web/island-scenery.js; with no lake, "by the lake" is
+// by the office too.) Only the untouched default's: on the user's own island the snowmen are the items placed
+// (event.snowman, R6), none laid by the game (web/sky-island.js snowmenOf).
 function snowmanTiles(island, W, H, n = 3) {
-  const blocked = new Set([
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-    ...island.paths.cells,
-  ]);
+  const lakes = IslandScenery.of(island).lakes,
+    mountains = IslandScenery.of(island).mountains,
+    blocked = new Set();
+  for (const l of lakes) for (const k of l.cells) blocked.add(k);
+  for (const m of mountains) for (const k of m.cells) blocked.add(k);
+  for (const m of mountains) for (const k of m.pool.cells) blocked.add(k);
+  for (const k of island.paths.cells) blocked.add(k);
   for (const d of island.decor) if (d.kind !== 'flower') blocked.add(key(d.x, d.y));
-  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...island.pond.spots];
-  const lake = [...island.pond.cells].map(k => k.split(',').map(Number)),
-    lx = lake.reduce((s, [x]) => s + x, 0) / lake.length,
-    ly = lake.reduce((s, [, y]) => s + y, 0) / lake.length;
+  const people = [island.rest.bench, island.rest.fish, ...island.lamps, ...lakes.flatMap(l => l.baths)].filter(Boolean);
+  const lake = lakes.flatMap(l => [...l.cells].map(k => k.split(',').map(Number))),
+    lx = lake.length ? lake.reduce((s, [x]) => s + x, 0) / lake.length : W / 2,
+    ly = lake.length ? lake.reduce((s, [, y]) => s + y, 0) / lake.length : H / 2,
+    office = (x, y) => toOffice(x, y, W, H),
+    // (a floor two cells behind or one in front, either way: what the box -2..W+1 kept clear round the office)
+    byFloor = (x, y) => x >= -2 && x <= W + 11 && y >= -2 && y <= H + 1;
   const open = [];
   for (const c of island.list) {
     const { x, y } = c;
-    if (c.shore < 2 || (x >= -2 && x <= W + 11 && y >= -2 && y <= H + 1)) continue;
+    if (c.shore < 2 || byFloor(x, y)) continue;
     if (blocked.has(key(x, y)) || N8.some(([a, b]) => blocked.has(key(x + a, y + b)))) continue;
     if (people.some(p => Math.abs(p.x - x) <= 2 && Math.abs(p.y - y) <= 2)) continue;
-    open.push({ x, y, lake: Math.hypot(x - lx, y - ly), office: toOffice(x, y, W, H), h: hash(x, y, 101) });
+    open.push({ x, y, lake: Math.hypot(x - lx, y - ly), office: office(x, y), h: hash(x, y, 101) });
   }
   const out = [],
     far = t => out.every(o => Math.hypot(o.x - t.x, o.y - t.y) >= SNOWMAN_GAP),
@@ -51,7 +59,11 @@ function snowmanTiles(island, W, H, n = 3) {
 
 // ---- holiday trees ----
 // On a holiday the n trees nearest the office turn into the holiday's tree; the rest of the island keeps its season.
-function holidayTrees(island, W, H, n = 3) {
+// A layout's build says which itself: flagged, its built.holiday (legacy.holiday on the scene), the trees whose items
+// carry the flag (holiday, which LayoutDefault.make writes on today's n), so a holiday tree moved stays one; without it
+// (the land's own island, a scene from elsewhere) the n nearest are worked out.
+function holidayTrees(island, W, H, n = 3, flagged = null) {
+  if (flagged) return new Set(flagged);
   return new Set(
     island.decor
       .filter(d => d.kind === 'tree')

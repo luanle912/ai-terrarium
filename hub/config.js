@@ -1,6 +1,14 @@
 'use strict';
 // Hub configuration from environment variables (spec §14). loadConfig throws one Error that lists
 // EVERY missing or invalid variable, so an operator fixes them in one go. Secrets are read from env only (S21).
+// GĐ6 numbers: HUB_MAX_ISLANDS -> maxIslands (1000, 1-100000), HUB_STREAMS_TOTAL -> streamsTotal (5000),
+// HUB_SESSION_DAYS -> sessionDays (30), HUB_DEVICE_IDLE_DAYS -> deviceIdleDays (60), HUB_ISLAND_IDLE_DAYS ->
+// islandIdleDays (60), HUB_MIN_CONNECTOR (optional x.y.z) -> minConnector. workspaceCheck is true unless
+// HUB_ALLOWED_DOMAINS is exactly '*' (a domain-restricted hub keeps the Google re-check).
+// HUB_BACKUP_MARK (optional path) -> backupMark: the file the backup script touches after each good run; /metrics
+// reports its age (health.js).
+// HUB_CONTACT_EMAIL (optional) -> contactEmail: the operator's address that /privacy and /terms show as a mailto link;
+// unset (null), they point to the project's GitHub issues instead. A plain address only (it goes into an href).
 
 const list = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
@@ -85,14 +93,40 @@ function loadConfig(env = process.env) {
   const metricsToken = rawMetrics || null;
   if (metricsToken && metricsToken.length < 32) need('HUB_METRICS_TOKEN', 'must be at least 32 characters (e.g. openssl rand -hex 32)');
 
+  // Whole numbers in [min, max], written as plain digits; unset or '' keeps the default.
+  const int = (name, def, min, max) => {
+    const raw = env[name];
+    if (raw === undefined || String(raw).trim() === '') return def;
+    const txt = String(raw).trim();
+    const n = /^\d+$/.test(txt) ? Number(txt) : NaN; // plain digits only: no 1e3, 0x10 or +5
+    if (!Number.isInteger(n) || n < min || n > max) { need(name, `must be a whole number ${min}-${max}`); return def; }
+    return n;
+  };
+  const maxIslands = int('HUB_MAX_ISLANDS', 1000, 1, 100000);
+  const streamsTotal = int('HUB_STREAMS_TOTAL', 5000, 1, 1000000);
+  const sessionDays = int('HUB_SESSION_DAYS', 30, 1, 3650);
+  const deviceIdleDays = int('HUB_DEVICE_IDLE_DAYS', 60, 1, 3650);
+  const islandIdleDays = int('HUB_ISLAND_IDLE_DAYS', 60, 1, 3650);
+  const rawMin = String(env.HUB_MIN_CONNECTOR || '').trim();
+  const minConnector = rawMin || null;
+  if (minConnector && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(minConnector)) need('HUB_MIN_CONNECTOR', 'must look like 1.2.3');
+
+  const contactEmail = String(env.HUB_CONTACT_EMAIL || '').trim() || null;
+  if (contactEmail && (contactEmail.length > 254 || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(contactEmail))) {
+    need('HUB_CONTACT_EMAIL', 'must be a plain email address, e.g. privacy@example.com');
+  }
+
   if (problems.length) throw new Error('Invalid hub configuration:\n  - ' + problems.join('\n  - '));
 
   return {
     publicUrl, origin, secure, allowedDomains, ownerEmails,
-    contactEmail: String(env.HUB_CONTACT_EMAIL || '').trim() || ownerEmails[0] || '',
     googleClientId, googleClientSecret, secretKey,
     port, host: env.HUB_HOST || '127.0.0.1', dbPath: env.HUB_DB || './data/hub.sqlite',
     trustProxy, devLogin, metricsToken,
+    maxIslands, streamsTotal, sessionDays, deviceIdleDays, islandIdleDays, minConnector,
+    backupMark: String(env.HUB_BACKUP_MARK || '').trim() || null,
+    contactEmail,
+    workspaceCheck: !(allowedDomains.length === 1 && allowedDomains[0] === '*'),
   };
 }
 

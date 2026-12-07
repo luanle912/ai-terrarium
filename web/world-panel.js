@@ -1,27 +1,44 @@
-// World mode: the island panel (my island, another island, owner actions, devices) beside the sky or one island.
+// World mode: the island panel beside the island opened: mine (name, colour, machines), or another one (what it
+// shows, Báo cáo, and for owners Xoá đảo), or one agent of it.
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { ST } from './office-util.js';
 import { ClaudeOffice } from './office.js';
+import { WorldLogic } from './world-logic.js';
+import { connectCmd } from './world-list.js';
+import './world-sheet-actions.js';
 import {
   ERR,
   GOLD,
   INPUT,
   KIND_LABEL,
-  LINK,
   MUTED,
   PANEL,
   SEND_LABEL,
-  SHARE_LABEL,
   SMALL_BTN,
   TITLE,
   clip,
+  colourName,
   confirmRow,
+  dateText,
   field,
+  relText,
+  statusText,
   swatch,
   tally,
   when,
 } from './world-ui.js';
+// the pairing command, as the guide shows it (web/world-list.css .wl-guide code)
+const CMD = {
+  flex: '1 1 auto',
+  minWidth: 0,
+  background: 'var(--bg)',
+  padding: '6px 8px',
+  color: '#ffd166',
+  fontSize: 11,
+  wordBreak: 'break-all',
+  userSelect: 'all',
+};
 Object.assign(ClaudeOffice.prototype, {
   worldPanel(mine) {
     const w = this.world,
@@ -56,7 +73,7 @@ Object.assign(ClaudeOffice.prototype, {
         'aria-label': tr('world.panel.close'),
         onClick: () => {
           if (sel != null) return this.setState({ sel: null });
-          if (w.view === 'one') return this.navigate({ view: 'all' });
+          if (w.view === 'one') return this.backToList();
           w.confirm = null;
           this.setState({ sel: null, selIsland: null });
         },
@@ -129,21 +146,28 @@ Object.assign(ClaudeOffice.prototype, {
         ],
       );
     }
-    if (w.view === 'one' && sc && meta) {
+    if (w.view !== 'one' || w.dead) return null;
+    if (w.focus !== this.myIslandId() && meta) {
+      // Hub rows carry the island's colour (QA H-22) but no private flag, and are not kept current while watching: the
+      // island frame's state says private, online, offline or waking ("waiting for its machine", after a hub restart).
       const tl = tally(sc),
+        priv = w.islandState === 'private',
+        status = WorldLogic.islandStatus(meta, w.watching === meta.id ? w.islandState : null),
+        statusLine = statusText(status),
         bar = {
           label: tr('world.sheet.islandAria', { name: meta.name || '' }),
-          icon: swatch(meta.color),
+          icon: swatch(meta.color || GOLD),
           title: meta.name || tr('world.island.fallbackName'),
           extra: close,
           sub:
-            (meta.online === false ? tr('world.island.offline') : tr('world.island.online')) +
+            statusLine +
             ' · ' +
-            (meta.private ? tr('world.label.private') : tr('world.label.busy', { n: tl.busy })),
+            (priv ? tr('world.label.private') : tr('world.label.busy', { n: sc ? tl.busy : meta.busy })),
         };
       // Owners may remove anyone's island but their own (the hub also refuses another owner's).
       const canRemove = w.me.role === 'owner' && meta.id !== this.myIslandId() && meta.id !== w.me.islandId;
       const ask = canRemove && w.confirm && w.confirm.kind === 'remove' && w.confirm.id === meta.id ? w.confirm : null;
+      if (w.report && w.report.id === meta.id) return this.worldSheet(bar, [this.reportForm(meta.id)]);
       if (ask)
         return this.worldSheet(bar, [
           confirmRow(
@@ -158,22 +182,15 @@ Object.assign(ClaudeOffice.prototype, {
           ),
         ]);
       const counts = new Map();
-      for (const x of sc.agents) if (!x.leaving) counts.set(x.dept, (counts.get(x.dept) || 0) + 1);
+      if (sc) for (const x of sc.agents) if (!x.leaving) counts.set(x.dept, (counts.get(x.dept) || 0) + 1);
       return this.worldSheet(bar, [
         h(
           'div',
           { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
-          field(
-            tr('world.field.status'),
-            meta.online === false ? tr('world.island.offline') : tr('world.island.online'),
-          ),
-          field(
-            tr('world.field.shareLevel'),
-            meta.private ? tr('world.island.private') : SHARE_LABEL.get(meta.share) || '—',
-          ),
-          field(tr('world.field.sessions'), String(sc.raw.size)),
+          field(tr('world.field.status'), statusLine),
+          field(tr('world.field.sessions'), String(sc ? sc.raw.size : 0)),
         ),
-        meta.private
+        priv
           ? h('span', { style: { color: 'var(--muted)' } }, tr('world.island.privateNote'))
           : h(
               'div',
@@ -181,7 +198,7 @@ Object.assign(ClaudeOffice.prototype, {
               h('span', { style: MUTED }, tr('world.field.dept')),
               counts.size
                 ? [...counts].map(([dk, n], i) => {
-                    const Dp = sc.depts.get(dk);
+                    const Dp = sc && sc.depts.get(dk);
                     return h(
                       'div',
                       { key: i, style: { display: 'flex', alignItems: 'center', gap: 8 } },
@@ -212,6 +229,8 @@ Object.assign(ClaudeOffice.prototype, {
                   })
                 : h('span', { style: { color: 'var(--muted)' } }, tr('world.island.noSessions')),
             ),
+        this.copyLinkButton(meta.id),
+        ...this.reportControls(meta),
         canRemove &&
           h(
             'button',
@@ -227,63 +246,26 @@ Object.assign(ClaudeOffice.prototype, {
           ),
       ]);
     }
-    if (w.view !== 'mine') return null;
-    const fullLink = h(
-      'a',
-      { href: 'http://localhost:4317', target: '_blank', rel: 'noopener noreferrer', style: LINK },
-      tr('world.mine.link.full'),
-    );
-    const meLink = h('a', { href: '/me', style: LINK }, tr('world.mine.link.manage'));
-    const leaveLink = h('a', { href: '/me/leave', style: LINK }, tr('world.mine.link.leave'));
+    if (w.focus !== this.myIslandId()) return null;
     const isl = w.mine ? w.mine.island : null;
-    if (w.mine ? !isl : !w.me.islandId) {
-      const origin = location.origin;
-      return this.worldSheet({ icon: swatch(GOLD), title: tr('world.join.title'), sub: tr('world.sheet.pairHint') }, [
-        h('span', { style: { lineHeight: 1.5 } }, tr('world.join.intro')),
-        h(
-          'ol',
-          { style: { margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, lineHeight: 1.5 } },
-          h(
-            'li',
-            null,
-            tr('world.join.step1'),
-            h(
-              'code',
-              {
-                style: {
-                  display: 'block',
-                  marginTop: 4,
-                  background: 'var(--bg)',
-                  padding: '6px 8px',
-                  color: '#ffd166',
-                  fontSize: 11,
-                  wordBreak: 'break-all',
-                  userSelect: 'all',
-                },
-              },
-              'node server.js join ' + origin,
-            ),
-          ),
-          h('li', null, tr('world.join.step2')),
-          h('li', null, tr('world.join.step3')),
-          h('li', null, tr('world.join.step4')),
-        ),
-        w.meErr && h('span', { role: 'alert', style: ERR }, tr('world.mine.devicesError')),
-        meLink,
-        leaveLink,
-      ]);
-    }
     // This computer ("Máy này", from the hub link's #this-device) leads the list.
     const devs = w.mine ? [...w.mine.devices].sort((a, b) => (b.id === w.thisDevice) - (a.id === w.thisDevice)) : [],
       colors = w.mine ? w.mine.colors : [],
-      d = w.draft,
-      sending = mine && mine.online !== false;
+      d = w.draft;
+    // My machines: the island frame first (my island hidden by an admin has no row; rows are frozen while watching).
+    const send = WorldLogic.mineSend(mine, w.watching === w.focus ? w.islandState : null, isl ? isl.paired : undefined),
+      sendText =
+        send === 'sending'
+          ? tr('world.mine.sending')
+          : send === 'waking'
+            ? tr('world.island.waking')
+            : tr('world.mine.disconnected');
     const asking = (x, where) => {
       const c = w.confirm;
       return c && c.kind === 'revoke' && c.id === x.id && c.where === where ? c : null;
     };
     const phone = !!(this.phoneMq && this.phoneMq.matches),
-      fresh = devs.filter(x => x.isNew && x.send !== 'revoked');
+      fresh = devs.filter(x => x.isNew === true);
     // On a phone several "Máy mới" notices fold into one "N máy mới" line (open while one of them is being revoked).
     const fold = phone && fresh.length > 1 && !w.newOpen && !fresh.some(x => asking(x, 'new'));
     const askRevoke = (x, where) =>
@@ -317,20 +299,38 @@ Object.assign(ClaudeOffice.prototype, {
       w.saveMsg = null;
       this.forceUpdate();
     };
-    const mt = mine && tally(w.scenes.get(mine.id));
+    const mt = tally(w.scenes.get(w.focus));
     return this.worldSheet(
       {
         label: tr('world.view.mine'),
-        icon: swatch(mine ? mine.color : isl && isl.color),
-        title: (mine ? mine.name : isl && isl.name) || tr('world.mine.fallbackName'),
-        sub: !mine
-          ? tr('world.sheet.noDevice')
-          : (sending ? tr('world.mine.sending') : tr('world.mine.disconnected')) +
-            ' · ' +
-            (mine.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
+        icon: swatch(isl ? isl.color : GOLD),
+        title: WorldLogic.ownName(mine, isl) || tr('world.mine.fallbackName'),
+        sub:
+          send === 'none'
+            ? tr('world.sheet.noDevice')
+            : sendText +
+              ' · ' +
+              (isl && isl.private ? tr('world.label.private') : tr('world.label.busy', { n: mt.busy })),
       },
       [
-        // A device paired in the last 7 days: say so, in case it was not this person.
+        // The hub's warnings for my island: when it will be removed (unused), and that an admin hid it (and why).
+        isl &&
+          Number.isFinite(isl.removalAt) &&
+          h(
+            'span',
+            { key: 'removal', role: 'alert', style: ERR, title: when(isl.removalAt) },
+            tr('world.mine.removalAt', { time: dateText(isl.removalAt) }),
+          ),
+        isl &&
+          isl.hidden &&
+          h(
+            'span',
+            { key: 'hidden', style: { ...ERR, overflowWrap: 'anywhere' } },
+            typeof isl.hiddenReason === 'string' && isl.hiddenReason
+              ? tr('world.mine.hiddenReason', { reason: clip(isl.hiddenReason, 120) })
+              : tr('world.mine.hidden'),
+          ),
+        // A device paired in the last day (the hub's isNew): say so, in case it was not this person.
         fold
           ? h(
               'div',
@@ -384,8 +384,11 @@ Object.assign(ClaudeOffice.prototype, {
                   { style: { display: 'flex', alignItems: 'center', gap: 8 } },
                   h(
                     'span',
-                    { style: { flex: 1, minWidth: 0, lineHeight: 1.4, overflowWrap: 'anywhere' } },
-                    tr('world.mine.newDevice', { name: clip(x.name, 40) || '—', time: when(x.createdAt) }),
+                    {
+                      title: when(x.createdAt),
+                      style: { flex: 1, minWidth: 0, lineHeight: 1.4, overflowWrap: 'anywhere' },
+                    },
+                    tr('world.mine.newDevice', { name: clip(x.name, 40) || '—', time: relText(x.createdAt) }),
                   ),
                   !c && askRevoke(x, 'new'),
                 ),
@@ -446,8 +449,8 @@ Object.assign(ClaudeOffice.prototype, {
                   h('button', {
                     key: c,
                     type: 'button',
-                    title: c,
-                    'aria-label': tr('world.mine.edit.colorAria', { color: c }),
+                    title: colourName(c),
+                    'aria-label': colourName(c),
                     'aria-pressed': d.color === c,
                     onClick: () => edit({ color: c }),
                     style: {
@@ -481,7 +484,7 @@ Object.assign(ClaudeOffice.prototype, {
                     revoked = x.send === 'revoked',
                     c = asking(x, 'list'),
                     here = x.id === w.thisDevice,
-                    sent = Number.isFinite(x.lastAt) ? x.lastAt : x.lastUsedAt;
+                    sent = x.lastUsedAt;
                   return h(
                     'div',
                     { key: x.id, style: { display: 'flex', flexDirection: 'column', gap: 6 } },
@@ -509,16 +512,13 @@ Object.assign(ClaudeOffice.prototype, {
                           ),
                           here && h('span', { className: 'sky-here' }, tr('world.mine.thisDevice')),
                         ),
-                        h(
-                          'span',
-                          { style: MUTED },
-                          lab +
-                            (!revoked && SHARE_LABEL.has(x.share)
-                              ? tr('world.mine.devices.shareSuffix', { level: SHARE_LABEL.get(x.share) })
-                              : ''),
-                        ),
+                        h('span', { style: MUTED }, lab),
                         Number.isFinite(sent) &&
-                          h('span', { style: MUTED }, tr('world.mine.lastSent', { time: when(sent) })),
+                          h(
+                            'span',
+                            { title: when(sent), style: MUTED },
+                            tr('world.mine.lastSent', { time: relText(sent) }),
+                          ),
                       ),
                       !revoked && !c && askRevoke(x, 'list'),
                     ),
@@ -528,23 +528,38 @@ Object.assign(ClaudeOffice.prototype, {
               : h('span', { style: { color: 'var(--muted)' } }, tr('world.mine.devices.empty')),
           w.meErr && h('span', { role: 'alert', style: ERR }, tr('world.mine.devicesError')),
         ),
-        !mine && h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
-        mine &&
+        // No machine yet: how to pair one, the guide's pinned command (QA N-04)
+        send === 'none' &&
+          h(
+            'div',
+            { key: 'pair', style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+            h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.notSending')),
+            h(
+              'div',
+              { className: 'wl-cmd' },
+              h('code', { style: CMD }, connectCmd(location.origin)),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn',
+                  style: SMALL_BTN,
+                  onClick: () => this.listCb && this.listCb.copyCmd(connectCmd(location.origin)),
+                },
+                w.guideCopied ? tr('world.guide.copied') : tr('world.guide.copy'),
+              ),
+            ),
+          ),
+        send !== 'none' &&
           h(
             'div',
             { style: { display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: '10px 14px' } },
-            field(tr('world.field.shareLevel'), SHARE_LABEL.get(mine.share) || '—'),
-            field(tr('world.mine.field.private'), mine.private ? tr('world.mine.yes') : tr('world.mine.no')),
-            field(
-              tr('world.mine.field.sendStatus'),
-              sending ? tr('world.mine.sending') : tr('world.mine.disconnected'),
-            ),
-            field(tr('world.field.sessions'), String((w.scenes.get(mine.id) || { raw: new Map() }).raw.size)),
+            field(tr('world.mine.field.private'), isl && isl.private ? tr('world.mine.yes') : tr('world.mine.no')),
+            field(tr('world.mine.field.sendStatus'), sendText),
+            field(tr('world.field.sessions'), String((w.scenes.get(w.focus) || { raw: new Map() }).raw.size)),
           ),
         h('span', { style: { color: 'var(--muted)', lineHeight: 1.5 } }, tr('world.mine.filteredNote')),
-        fullLink,
-        meLink,
-        leaveLink,
+        this.mineLinks(),
       ],
     );
   },

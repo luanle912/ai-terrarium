@@ -3,6 +3,9 @@
 // access within 24 h. Each user with a refresh token whose last check is older than 24 h gets one refresh-token
 // grant; the answer decides ban / ok / "could not tell". Nothing from Google's replies is ever logged.
 //   createGoogleCheck(ctx) -> {runOnce() -> Promise<{checked, banned, failed}>, stop()}
+// Runs only on a domain-restricted hub (config.workspaceCheck: the server starts its timer only then, and runOnce on
+// an open hub does nothing). Banned users
+// are skipped here (bans live in sub_marks, which usersDueForCheck cannot see); a ban goes through ctx.banUser.
 
 const { open } = require('./secret.js');
 const { checkClaims } = require('./auth.js');
@@ -17,14 +20,15 @@ function createGoogleCheck(ctx) {
   const { config, db, deps } = ctx;
   let running = null;
   let stopped = false;
+  const audit = (action, userId) => db.addAudit({ at: deps.now(), action, target: 'user:' + userId });
 
   async function checkUser(user, tally) {
     const now = () => deps.now();
     let token;
     try { token = open(config.secretKey, user.refresh_enc, 'user:' + user.id); } catch {
       // Unreadable (key changed, corrupt row): drop it. The user falls back to the 24 h rule instead of being banned.
-      db.setRefreshToken(user.id, null);
-      ctx.accounts.audit('refresh_unreadable', { target: 'user:' + user.id });
+      db.setRefresh(user.id, null);
+      audit('refresh_unreadable', user.id);
       return;
     }
     const failed = () => {
@@ -32,11 +36,11 @@ function createGoogleCheck(ctx) {
       const { failSince } = db.markCheckFailed(user.id, now());
       const fresh = db.getUserById(user.id);
       if (failSince != null && now() - failSince >= WARN_AFTER_MS && fresh && fresh.check_warned_at == null) {
-        ctx.accounts.audit('google_check_failing', { target: 'user:' + user.id });
+        audit('google_check_failing', user.id);
         db.setCheckWarned(user.id, now());
       }
     };
-    const ban = async () => { tally.banned++; await ctx.accounts.banUser(user.id, 'google_revoked'); };
+    const ban = () => { tally.banned++; ctx.banUser(user.id, 'google_revoked'); };
 
     let res, body = null;
     try {
@@ -76,9 +80,10 @@ function createGoogleCheck(ctx) {
 
   async function run() {
     const tally = { checked: 0, banned: 0, failed: 0 };
-    if (!config.googleClientId) return tally;
+    if (!config.googleClientId || !config.workspaceCheck) return tally; // an open hub keeps no Google token
     for (const user of db.usersDueForCheck(deps.now(), STALE_MS)) {
       if (stopped) break; // the hub is closing: do not touch a closed DB
+      if (ctx.members.blocked(user.google_sub)?.kind === 'banned') continue;
       try { await checkUser(user, tally); } catch { deps.log('google check failed for one user'); }
     }
     return tally;

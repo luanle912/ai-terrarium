@@ -85,7 +85,7 @@ const RUGWAY = [[24.5, 12.5], [24.5, 3.5], [12.5, 3.5], [3.5, 3.5], LAND]
 
 // A real page with real people; the person is drawn through the walker item, body passes tallied.
 const page = Object.assign(Object.create(ClaudeOffice.prototype), {
-  agents: [], state: { speed: 1, paused: false, sel: null }, env: {}, seq: 0, depts: new Map(), snowShown: 0,
+  agents: [], state: { speed: 1, paused: false, sel: null, arriveChoice: 'door' }, env: {}, seq: 0, depts: new Map(), snowShown: 0,
 })
 const C = { paint: 0, path: 0, log: [], bad: [], saves: 0, restores: 0, passes: 0, body: 0, extra: 0 }
 let depth = 0, tpRet = null
@@ -229,7 +229,11 @@ test('the sources keep to the drawing rules', () => {
     /console\./, /fillText|strokeText/]
   // Shared art and pure logic only: the page modules (office.js, office-agents.js, the dispatcher) would be cycles.
   const ALLOW = new Set(['tp-kit', 'tp-person', 'teleport-logic', 'tp-styles', 'office-scene', 'office-draw-xmas',
-    'office-people', 'office-people-xmas', 'island-grid', 'pantry-items', 'restroom-logic', 'light'])
+    'office-people', 'office-people-xmas', 'island-grid', 'pantry-items', 'restroom-logic', 'light',
+    // (memoScene: what is worked out from the scene, per scene, as tests/scene-captures.test.mjs asks; imports nothing)
+    'scene-hooks',
+    // (the turn of a scene's rug, for where it lies: tp-kit.js rugs; pure, imports nothing)
+    'rot'])
   for (const m of ['office', 'office-agents', 'office-draw-teleport', 'tp-style-index']) assert.ok(!ALLOW.has(m))
   for (const f of files) {
     const code = readFileSync(new URL(f, dir), 'utf8')

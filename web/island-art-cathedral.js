@@ -336,8 +336,9 @@ const starAt = () => {
   return [x, y - 7];
 };
 // Christmas by event level: a wreath on the main door; garlands and two small firs; the star, unlit (the frame
-// lights it).
+// lights it). Level 0 (BARE): none of it.
 function dress(B, mid, level, d) {
+  if (level < 1) return;
   for (let dx = -3; dx <= 3; dx++) {
     const h = 4 - Math.max(0, Math.abs(dx) - 1);
     mid(12 + dx, 11 - h, 1, 2 * h - 1, dx < 0 ? FIR.lit : FIR.dark);
@@ -371,8 +372,12 @@ export function outlineLayer(L) {
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v) || 0));
-// The whole building, back to front, for an event level (1..3) and a snow depth (0..3): { L: the palette layer,
-// panes: the glass put in on the way, also where a later wall hides it }.
+// The church outside the event (GĐ3 Task 12: it stands all year): the level that dresses it with nothing, the same
+// building underneath. Any other level falls back on the event's nearest (1..3).
+export const BARE = 'bare';
+const levelOf = level => (level === BARE ? 0 : clamp(level, 1, 3));
+// The whole building, back to front, for an event level (1..3, or BARE) and a snow depth (0..3): { L: the palette
+// layer, panes: the glass put in on the way, also where a later wall hides it }.
 export function paintCathedral(level, depth) {
   const B = brush(),
     d = clamp(depth, 0, 3),
@@ -381,14 +386,14 @@ export function paintCathedral(level, depth) {
   tower(B, TOWER_L, d);
   bay(B, mid, d);
   tower(B, TOWER_R, d);
-  dress(B, mid, clamp(level, 1, 3), d);
+  dress(B, mid, levelOf(level), d);
   outlineLayer(B.L);
   return { L: B.L, panes: B.panes };
 }
 const PAINTED = new Map();
 // The same, kept: one painting per level and depth for as long as the page lives.
 function painted(level, depth) {
-  const k = clamp(level, 1, 3) * 4 + clamp(depth, 0, 3);
+  const k = levelOf(level) * 4 + clamp(depth, 0, 3);
   if (!PAINTED.has(k)) PAINTED.set(k, paintCathedral(level, depth));
   return PAINTED.get(k);
 }

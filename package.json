@@ -1,0 +1,29 @@
+{
+  "name": "@ai-terrarium/cli",
+  "version": "2.6.0",
+  "description": "Watch your AI agents work on a pixel-art isometric island: the terrarium command, hooks and local server",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luanle912/ai-terrarium.git"
+  },
+  "engines": { "node": ">=18" },
+  "bin": { "terrarium": "bin/terrarium.js" },
+  "files": [
+    "bin",
+    "hook",
+    "lib",
+    "web",
+    "wallpaper/Package.swift",
+    "wallpaper/Sources",
+    "wallpaper/Resources",
+    "wallpaper/build.sh",
+    "server.js",
+    "claude-office.html",
+    "claude-assets.html",
+    "claude-hub.html",
+    ".claude-plugin/plugin.json",
+    "LICENSE",
+    "README.md"
+  ]
+}

@@ -1,6 +1,7 @@
 // The Christmas event's landmark as logic (no DOM, no canvas; tests/event-landmark.test.mjs): Notre-Dame of Saigon on
 // the back lawn while the event is on. Where it stands, its massing (the art is drawn from the same boxes), and the
 // lawn cells it takes from people and dogs, given back in their old order when the event ends.
+import { IslandScenery } from './island-scenery.js';
 
 const key = (x, y) => x + ',' + y,
   fl = Math.floor;
@@ -33,14 +34,48 @@ const BED = ['20,-6', '21,-6'],
 const WALK_OFF = new Set([...FOOT, ...BED]),
   ROAM_OFF = new Set([...WALK_OFF, ...BEFORE_BED, ...SHADE]);
 
+// The church as an item (GĐ3 Task 12: block.church stands where its document puts it, all year): its anchor is its
+// item's cell, SITE's own (x, y) for the default's. siteAt(x, y) is SITE moved there; walkOff(r) and roamOff(r) are
+// WALK_OFF and ROAM_OFF moved with it (r: the item or a site, its x, y): the dogs keep off its forecourt and the shade
+// behind it wherever it stands (C9). Each made once per anchor and kept, so a scene's site is one object (the frame
+// hosts the lights on it) and a build reads its sets without making them (SITE, WALK_OFF, ROAM_OFF at SITE's).
+const SITES = new Map([[key(SITE.x, SITE.y), { site: SITE, walk: WALK_OFF, roam: ROAM_OFF }]]);
+const moved = (set, dx, dy) =>
+  new Set(
+    [...set].map(k => {
+      const c = k.indexOf(',');
+      return key(+k.slice(0, c) + dx, +k.slice(c + 1) + dy);
+    }),
+  );
+function at(x, y) {
+  const k = key(x, y);
+  let o = SITES.get(k);
+  if (!o) {
+    const dx = x - SITE.x,
+      dy = y - SITE.y;
+    const site = frozen({
+      ...{ x, y, w: SITE.w, h: SITE.h, at: [SITE.at[0] + dx, SITE.at[1] + dy], z: SITE.z + dx + dy },
+      ...{ lady: [SITE.lady[0] + dx, SITE.lady[1] + dy], ladyZ: SITE.ladyZ + dx + dy },
+    });
+    o = { site, walk: moved(WALK_OFF, dx, dy), roam: moved(ROAM_OFF, dx, dy) };
+    SITES.set(k, o);
+  }
+  return o;
+}
+const siteAt = (x, y) => at(x, y).site,
+  walkOff = r => at(r.x, r.y).walk,
+  roamOff = r => at(r.x, r.y).roam;
+
 // SITE when the island has an office (block) and every cell the landmark takes is free lawn, else null: an island of
 // another shape gets no landmark rather than one standing in a lake. The site lies behind the office (y < 0), so the
 // office itself never covers it.
 function site(island, block) {
   if (!island || !block) return null;
-  const { cells, paths, pond, mountain, decor = [], lamps = [], spots = [], rest } = island,
+  // (the lakes and the mountains with their pools: the island's lists, web/island-scenery.js)
+  const { cells, paths, decor = [], lamps = [], spots = [], rest } = island,
+    { lakes, mountains } = IslandScenery.of(island),
     taken = new Set([...decor, ...lamps, ...(rest ? [rest.bench, rest.fish] : [])].map(d => d && key(d.x, d.y))),
-    sets = [paths && paths.cells, pond && pond.cells, mountain && mountain.cells, mountain && mountain.pool.cells];
+    sets = [paths && paths.cells, ...lakes.map(l => l.cells), ...mountains.flatMap(m => [m.cells, m.pool.cells])];
   for (const k of WALK_OFF) {
     const [x, y] = k.split(',').map(Number);
     if (!cells.has(k) || taken.has(k) || sets.some(s => s && s.has(k))) return null;
@@ -49,13 +84,21 @@ function site(island, block) {
   return SITE;
 }
 
-// A dog sent off the site: it stands still and picks something new to do on its next step.
+// The cells the event's start shoos the dogs off (shoo's roam): the scene's church's (land.off); with none, the
+// default's site (ROAM_OFF) on a scene not the user's own, and nothing on the user's own island, where no church
+// stands (GĐ5 FW1 L4: a dog there froze and jumped off the default cathedral's ground).
+const offOf = (land, own) => land.off || (own ? null : ROAM_OFF);
+// A dog sent off the site: it stands still and picks something new to do on its next step. shoo(land, dogs, roam)
+// sends off the dogs standing on the site or heading across it (land: the lawn they roam, its roamList; roam: the
+// cells they keep off: the build's church's roamOff, land.off; else, with none, ROAM_OFF; null: none, offOf).
 const stopped = () => ({ act: 'idle', path: [], until: 0, wag: false, partner: null, lead: false, playing: false });
-const off = p => ROAM_OFF.has(key(fl(p[0]), fl(p[1])));
-function shoo(land, dogs) {
+const offIn = (roam, p) => roam.has(key(fl(p[0]), fl(p[1])));
+const off = p => offIn(ROAM_OFF, p);
+function shoo(land, dogs, roam = land.off || ROAM_OFF) {
+  if (!roam) return;
   for (const d of dogs) {
-    const inside = off([d.x, d.y]);
-    if (!inside && !(d.path || []).some(off)) continue;
+    const inside = offIn(roam, [d.x, d.y]);
+    if (!inside && !(d.path || []).some(p => offIn(roam, p))) continue;
     if (inside) {
       let best = null,
         near = Infinity;
@@ -117,4 +160,34 @@ function reserve(land, on, dogs) {
   if (on) shoo(land, dogs || []);
 }
 
-export const EventLandmark = { SITE, MASS, WALK_OFF, ROAM_OFF, site, reserve };
+// Takes the landmark's cells off a lawn just built (web/layout-build.js: the event is an input of the build), in place
+// before the scene is adopted, keeping the order of what stays: what reserve(land, true) leaves, with nothing kept to
+// give back (turning the event off builds the scene again). walk, roam: a church's (walkOff, roamOff), SITE's by
+// default.
+const keepIf = (list, ok) => {
+  const kept = list.filter(ok);
+  list.length = 0;
+  list.push(...kept);
+};
+function take(land, walk = WALK_OFF, roam = ROAM_OFF) {
+  for (const k of walk) land.walk.delete(k);
+  for (const o of [land, ...(land.also || [])]) {
+    for (const k of roam) o.roam.delete(k);
+    keepIf(o.roamList, c => !offIn(roam, c));
+  }
+}
+
+export const EventLandmark = {
+  SITE,
+  MASS,
+  WALK_OFF,
+  ROAM_OFF,
+  site,
+  siteAt,
+  walkOff,
+  roamOff,
+  reserve,
+  take,
+  offOf,
+  shoo,
+};

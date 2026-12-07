@@ -7,6 +7,7 @@ import { OutfitLogic } from './outfit-logic.js';
 import { WATER_Z } from './island-land.js';
 import { EVENT_IDLE, IDLE_SPOTS, OX, OY, TH, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { SceneHooks } from './scene-hooks.js';
 
 const { RED, GOLD } = OutfitLogic,
   SNOW = SnowLogic.PAL,
@@ -14,11 +15,14 @@ const { RED, GOLD } = OutfitLogic,
   SHADOW = 'rgba(40,50,90,0.25)',
   TRAIL = 'rgba(110,145,190,0.55)',
   HAND = 12; // px above the feet a snowball leaves the hand
-// The two ends of the snowball pitch on the screen (the middle of each cell).
+// The two ends of the snowball pitch on the screen (the middle of each cell), the current scene's.
 const sxy = c => [Math.round(OX + (c[0] - c[1]) * TW), Math.round(OY + (c[0] + c[1] + 1) * TH)],
-  PITCH = EVENT_IDLE.pitch ? [sxy(EVENT_IDLE.pitch.a), sxy(EVENT_IDLE.pitch.b)] : null,
+  pitch = () => (PITCH = EVENT_IDLE.pitch ? [sxy(EVENT_IDLE.pitch.a), sxy(EVENT_IDLE.pitch.b)] : null),
   XY = [0, 0],
   G_T = { t: 0 }; // the frame's time, for the arms (drawPerson passes each person their own phase)
+let PITCH;
+pitch();
+SceneHooks.onBuilt(pitch);
 
 // The arm that is not doing anything, hanging at the side.
 function rest(R, sx, by, shD, sk) {
@@ -101,12 +105,19 @@ mixin(
       for (const a of this.agents) {
         if (a.moving || a.status !== 'idle' || !a.actNow) continue;
         if (a.actNow === 'snowball') IDLE_SPOTS[a.idleSpot] && IDLE_SPOTS[a.idleSpot].side ? (s1 = a) : (s0 = a);
-        else if (a.actNow === 'snowman') items.push({ z: a.x + a.y + 0.4, f: () => this.drawRolled(G, a) });
-        else if (a.actNow === 'skate') items.push({ z: a.x + a.y - 0.2, f: () => this.drawTrail(G, a) });
+        else if (a.actNow === 'snowman')
+          items.push({ x: a.x, y: a.y, z: a.x + a.y + 0.4, f: () => this.drawRolled(G, a) });
+        else if (a.actNow === 'skate')
+          items.push({ x: a.x, y: a.y, z: a.x + a.y - 0.2, f: () => this.drawTrail(G, a) });
       }
       this.snowBoth = !!(s0 && s1 && PITCH);
       if (this.snowBoth && EventIdle.ball(G.t, true))
-        items.push({ z: (s0.x + s0.y + s1.x + s1.y) / 2 + 0.1, f: () => this.drawSnowball(G) });
+        items.push({
+          x: (s0.x + s1.x) / 2,
+          y: (s0.y + s1.y) / 2,
+          z: (s0.x + s0.y + s1.x + s1.y) / 2 + 0.1,
+          f: () => this.drawSnowball(G),
+        });
     }
     drawSnowball(G) {
       const b = EventIdle.ball(G.t, true);

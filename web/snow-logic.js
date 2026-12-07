@@ -1,7 +1,8 @@
 // Winter's snow as logic (no DOM, no canvas; tests/snow-logic.test.mjs): how deep it lies for a snow cover, its
 // colours, where it drifts and where icicles hang off the island's edge, and the footprints people and dogs leave.
 // Everything about a place comes from the island data and hash(), so every machine shows the same island.
-import { hash, key } from './island-grid.js';
+import { hash, key, pos } from './island-grid.js';
+import { IslandScenery } from './island-scenery.js';
 
 // 0 none, 1 thin (grass tips show, no drifts), 2 medium (covered, low drifts), 3 deep (high drifts, long icicles).
 // Winter's lasting cover (SeasonLogic minSnow 0.65) is medium. The island is baked per tenth of the cover, so the
@@ -32,33 +33,63 @@ function night(c, df) {
 
 // Where snow piles up: at the foot of the office (the lawn tiles along its two near sides), round the trees, behind
 // rocks and behind the bench. [{ x, y, h, side }], h 1..3 (drawn 2 px a step). Never on a path, the water, the office
-// or where someone stands.
-function drifts(island, W, H) {
-  const no = new Set([
-    ...island.paths.cells,
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-  ]);
-  for (const p of [...island.pond.spots, island.rest.bench, island.rest.fish, ...island.lamps]) no.add(key(p.x, p.y));
+// or where someone stands. `floor`: the scene's floor cells (a Set of 'x,y' keys: every building's, web/office-draw.js
+// blockOf), the office being wherever they are: the drifts at its foot lie along their near sides (the tile past a
+// floor tile's +y side, in x order, then past its +x side, in y order), never on a floor. Without it, the office is the
+// block W x H from the origin (the land's own island).
+function drifts(island, W, H, floor = null) {
+  const no = new Set(island.paths.cells),
+    lakes = IslandScenery.of(island).lakes,
+    mountains = IslandScenery.of(island).mountains;
+  for (const l of lakes) for (const k of l.cells) no.add(k);
+  for (const m of mountains) for (const k of m.cells) no.add(k);
+  for (const m of mountains) for (const k of m.pool.cells) no.add(k);
+  for (const l of lakes) for (const p of l.baths) no.add(key(p.x, p.y));
+  for (const p of [island.rest.bench, island.rest.fish, ...island.lamps]) if (p) no.add(key(p.x, p.y));
   const out = [],
     seen = new Set(),
     add = (x, y, h, side) => {
       const k = key(x, y);
-      if (seen.has(k) || no.has(k) || !island.cells.has(k) || (x >= 0 && y >= 0 && x < W && y < H)) return;
+      if (seen.has(k) || no.has(k) || !island.cells.has(k) || office(x, y)) return;
       seen.add(k);
       out.push({ x, y, h, side });
-    };
-  for (let x = 0; x < W; x++) if (hash(x, H, 211) < 0.6) add(x, H, 1 + Math.floor(hash(x, H, 212) * 3), 'wall');
-  for (let y = 0; y < H; y++) if (hash(W, y, 211) < 0.6) add(W, y, 1 + Math.floor(hash(W, y, 212) * 3), 'wall');
+    },
+    office = floor ? (x, y) => floor.has(key(x, y)) : (x, y) => x >= 0 && y >= 0 && x < W && y < H,
+    // the lawn tiles along the office's two near sides: [x, y] past a +y side, then past a +x side
+    [south, east] = floor ? nearSides(floor) : nearBlock(W, H),
+    wall = ([x, y]) => hash(x, y, 211) < 0.6 && add(x, y, 1 + Math.floor(hash(x, y, 212) * 3), 'wall');
+  south.forEach(wall);
+  east.forEach(wall);
   for (const d of island.decor) {
     if (d.kind === 'tree') add(d.x, d.y, 1 + Math.floor(hash(d.x, d.y, 213) * 2), 'tree');
     if (d.kind === 'rock') add(d.x, d.y, 1, 'rock');
   }
   const b = island.rest.bench;
-  add(b.x - 1, b.y, 1, 'bench');
-  add(b.x, b.y - 1, 1, 'bench');
+  if (b) add(b.x - 1, b.y, 1, 'bench');
+  if (b) add(b.x, b.y - 1, 1, 'bench');
   return out;
+}
+
+// The tiles past the near sides of the block W x H from the origin: [south, east], each [[x, y]...].
+function nearBlock(W, H) {
+  const south = [],
+    east = [];
+  for (let x = 0; x < W; x++) south.push([x, H]);
+  for (let y = 0; y < H; y++) east.push([W, y]);
+  return [south, east];
+}
+// The tiles past the floor's near sides, not floor themselves: [south (by x, then y), east (by y, then x)].
+function nearSides(floor) {
+  const south = [],
+    east = [];
+  for (const k of floor) {
+    const [x, y] = pos(k);
+    if (!floor.has(key(x, y + 1))) south.push([x, y + 1]);
+    if (!floor.has(key(x + 1, y))) east.push([x + 1, y]);
+  }
+  south.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  east.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  return [south, east];
 }
 
 // Icicles under the snow that hangs over the island's two near edges: [{ x, y, plane, t, len }], on the tile's

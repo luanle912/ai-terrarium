@@ -155,11 +155,14 @@ function cover(tx, ty, ox, oy) {
   return n;
 }
 // [side, back] for the feet at tile tx, ty, preferring side pref: the first of four spots with the least cover.
-let blockN = -1;
+let blockN = -1,
+  blockOf = null;
 function spotOf(tx, ty, pref) {
-  // The Christmas tree adds or frees two BLOCK cells (EventLogic.block).
-  if (BLOCK.size !== blockN) {
+  // A piece placed or taken away changes BLOCK's cells; another scene (Build mode's Done, an island of the world view:
+  // web/office-scene.js adopt) is another BLOCK.
+  if (BLOCK !== blockOf || BLOCK.size !== blockN) {
     SPOTS.clear();
+    blockOf = BLOCK;
     blockN = BLOCK.size;
   }
   const key = tx + ',' + ty + ',' + pref;

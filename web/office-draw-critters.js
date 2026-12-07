@@ -9,9 +9,11 @@ import { CritterSprites } from './critter-sprites.js';
 import { EventCritters } from './event-critters.js';
 import { WATER_Z } from './island-land.js';
 import { glowSprite } from './office-draw-xmas.js';
-import { CRITTER_PLACES, DRAW_REACH, LW, OX, OY, TH, TW, behindWalls } from './office-scene.js';
+import { CRITTER_PLACES, LW, OX, OY, TH, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { SceneHooks } from './scene-hooks.js';
+import { ItemPaint } from './item-paint.js';
 
 const NOSE_GLOW = '#ff4d4d',
   NIGHT = '#0d1322',
@@ -106,8 +108,15 @@ function paintPile(n, dfB) {
     });
   return cv;
 }
-const DROP_X = CRITTER_PLACES.drop ? OX + (CRITTER_PLACES.drop[0] - CRITTER_PLACES.drop[1]) * TW : 0,
-  DROP_Y = CRITTER_PLACES.drop ? OY + (CRITTER_PLACES.drop[0] + CRITTER_PLACES.drop[1] + 1) * TH : 0;
+// Where the presents drop (the pile's foot, scene px), the current scene's.
+let DROP_X, DROP_Y;
+function place() {
+  const d = CRITTER_PLACES.drop;
+  DROP_X = d ? OX + (d[0] - d[1]) * TW : 0;
+  DROP_Y = d ? OY + (d[0] + d[1] + 1) * TH : 0;
+}
+place();
+SceneHooks.onBuilt(place);
 
 mixin(
   ClaudeOffice,
@@ -123,6 +132,7 @@ mixin(
     // One frame of the critters' lives. The world is made on the first call: an island of the world view only has
     // reindeer; the elves, the penguins, Santa and his sleigh belong to the viewer's own page.
     stepCritters(dt) {
+      this.critterScene();
       let w = this.critterWorld;
       if (!w) {
         w = this.critterWorld = {
@@ -142,17 +152,20 @@ mixin(
       w.calm = !!this.dogWorld.calm;
       EventCritters.step(this.critters, w, dt);
     }
-    // Adds the critters on one side of the walls (back: those drawn before the walls) to the scene's sorted list,
-    // and with the front ones the pile of presents.
-    critterItems(G, list, back, dfB) {
+    // Adds the critters and the pile of presents to the frame's entries, each at its place (web/office-draw-walk.js).
+    critterItems(G, list, dfB) {
       const w = this.critterWorld;
       if (!w) return;
       for (const c of this.critters)
-        if (c.act !== 'away' && behindWalls(Math.floor(c.x), Math.floor(c.y), DRAW_REACH) === back)
-          list.push({ z: c.x + c.y, f: () => this.drawCritter(G, c, dfB) });
+        if (c.act !== 'away') list.push({ x: c.x, y: c.y, z: c.x + c.y, f: () => this.drawCritter(G, c, dfB) });
       const n = Math.min(w.placed || 0, EventCritters.PLACED_MAX) + (w.landed || 0);
-      if (!back && n && w.drop && !w.only)
-        list.push({ z: w.drop[0] + w.drop[1] + 1, f: () => this.drawPile(G, w.placed || 0, w.landed || 0, dfB) });
+      if (n && w.drop && !w.only)
+        list.push({
+          x: w.drop[0],
+          y: w.drop[1],
+          z: w.drop[0] + w.drop[1] + 1,
+          f: () => this.drawPile(G, w.placed || 0, w.landed || 0, dfB),
+        });
     }
     drawCritter(G, c, dfB) {
       const p = EventCritters.pose(c, G.t),
@@ -219,3 +232,11 @@ mixin(
     }
   },
 );
+
+// The catalogue's painter (web/item-paint.js): the reindeer item (event.reindeer, PO 01/12/2026) as a reindeer grazing
+// in the middle of its cell, its cell moved to the origin: the builder's card and ghost, and /assets. On the island
+// the item itself is never drawn (web/office-draw-static.js ELSEWHERE): its reindeer is, by critterItems above.
+const STILL = { kind: 'reindeer', id: 0, act: 'graze', x: 0.5, y: 0.5, face: 1, red: false };
+ItemPaint.register('event.reindeer', (K, inst, t, st) => {
+  K.scene(0, 0, 0, () => K.host.drawCritter(K.G, STILL, Math.round(st.df * 10)), true);
+});

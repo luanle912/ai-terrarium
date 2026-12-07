@@ -5,6 +5,8 @@
 // web/sky-logic.js re-exports it as SkyLogic.
 import { key, pos, N4, hash } from './island-grid.js';
 import { lakeOf } from './island-lake.js';
+import { IslandLandSize } from './island-land-size.js';
+import { IslandScenery } from './island-scenery.js';
 export { key, N4, hash, WATER_Z } from './island-grid.js';
 
 // east-back runs along the pantry's east side, flush with the office's back wall, and holds the restroom block (raised
@@ -124,18 +126,21 @@ function shoreOf(set) {
   return out;
 }
 
-function buildIsland({ W, H }) {
-  const shape = centre(W, H),
-    { cx, cy, R } = shape,
+// The land of a hexagon `shape`: its cells (hexOut <= 0.5 in the box R + 3 round the middle, the lone points and
+// one-tile notches the zigzag leaves trimmed and filled) and the underside below them. With an office (W x H) its block
+// and the annex are always land and never trimmed; with none (the small and large islands, landOf) nothing is kept.
+function bareLand(shape, W, H) {
+  const { cx, cy, R } = shape,
     x0 = Math.floor(cx - R - 3),
     x1 = Math.ceil(cx + R + 3),
     y0 = Math.floor(cy - R - 3),
-    y1 = Math.ceil(cy + R + 3);
+    y1 = Math.ceil(cy + R + 3),
+    office = W !== undefined,
+    block = (x, y) => office && x >= -1 && x <= W + 10 && y >= -1 && y <= H;
   const cells = new Set();
   for (let y = y0; y < y1; y++)
-    for (let x = x0; x < x1; x++)
-      if (hexOut(x, y, shape, true) <= 0.5 || (x >= -1 && x <= W + 10 && y >= -1 && y <= H)) cells.add(key(x, y));
-  for (const [x, y] of annexLand(W)) cells.add(key(x, y));
+    for (let x = x0; x < x1; x++) if (hexOut(x, y, shape, true) <= 0.5 || block(x, y)) cells.add(key(x, y));
+  if (office) for (const [x, y] of annexLand(W)) cells.add(key(x, y));
   // the zigzag can leave a lone tile out on a point or a one-tile notch: trim and fill them (never the office block)
   const around = (x, y) => N4.filter(([a, b]) => cells.has(key(x + a, y + b))).length;
   for (let pass = 0; pass < 3; pass++)
@@ -143,7 +148,7 @@ function buildIsland({ W, H }) {
       for (let x = x0 - 1; x <= x1; x++) {
         const k = key(x, y),
           n = around(x, y);
-        if (cells.has(k) && n < 2 && !(x >= -1 && x <= W + 10 && y >= -1 && y <= H)) cells.delete(k);
+        if (cells.has(k) && n < 2 && !block(x, y)) cells.delete(k);
         else if (!cells.has(k) && n > 2) cells.add(k);
       }
   let minX = Infinity,
@@ -176,6 +181,20 @@ function buildIsland({ W, H }) {
       return { x, y, shore: shore.get(k), d: 8 + (maxD - 8) * (1 - n) ** 1.6 + hash(x, y, 1) * 2 + r, lip: r };
     })
     .sort((a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x);
+  return {
+    cells,
+    list,
+    depth: new Map(list.map(c => [key(c.x, c.y), c.d])),
+    bounds: { minX, maxX, minY, maxY },
+    shape,
+  };
+}
+
+// The office's island (W x H at the origin), or with { shape } only the bare land of that hexagon (bareLand).
+function buildIsland({ W, H, shape: bare }) {
+  if (bare) return bareLand(bare);
+  const shape = centre(W, H),
+    { cells, list, depth, bounds } = bareLand(shape, W, H);
   const spots = outdoorSpots(W, H);
   const inSpot = (x, y) => spots.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
   const nearOffice = (x, y) => x >= -1 && x <= W && y >= -1 && y <= H;
@@ -185,11 +204,12 @@ function buildIsland({ W, H }) {
   const paths = lawnPaths(W, H, stairs(W, H), { bath: pond.spots, rest });
   const lamps = lampsOf(H, paths, pond.spots);
   const decor = decorOf({ cells, free, pond, mountain, rest, paths, lamps });
-  return {
+  // the big scenery as lists too, not enumerable (web/island-scenery.js, GĐ4b Q2)
+  return IslandScenery.attach({
     cells,
     list,
-    depth: new Map(list.map(c => [key(c.x, c.y), c.d])),
-    bounds: { minX, maxX, minY, maxY },
+    depth,
+    bounds,
     spots,
     decor,
     waterfall,
@@ -203,7 +223,7 @@ function buildIsland({ W, H }) {
     mountain,
     rest,
     lamps,
-  };
+  });
 }
 
 // ---- the mountain ----
@@ -228,8 +248,12 @@ const PEAKS = [
 // The mountain covers both peaks' feet, the saddle between them and everything behind them out to the shore (so
 // nobody walks where the peaks would hide them), on the back lawn at least 3 rows behind the office; the pool is cut
 // out of it.
-function mountainOf(cells) {
-  const [a, b] = PEAKS,
+// `by` [dx, dy] moves the whole mountain (peaks, saddle, pool, gap and the back lawn row it starts at) that many cells:
+// the small and large islands' mountain (landOf).
+function mountainOf(cells, [dx, dy] = [0, 0]) {
+  const peaks = PEAKS.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })),
+    P = { ...POOL, x: POOL.x + dx, y: POOL.y + dy },
+    [a, b] = peaks,
     ax = a.x + 0.5,
     ay = a.y + 0.5,
     vx = b.x - a.x,
@@ -239,7 +263,7 @@ function mountainOf(cells) {
     return Math.hypot(x - ax - t * vx, y - ay - t * vy);
   };
   const pool = new Set();
-  for (let y = POOL.y; y < POOL.y + POOL.h; y++) for (let x = POOL.x; x < POOL.x + POOL.w; x++) pool.add(key(x, y));
+  for (let y = P.y; y < P.y + P.h; y++) for (let x = P.x; x < P.x + P.w; x++) pool.add(key(x, y));
   // behind the ridge: nearer the top of the screen than the line through both peaks' middles, within their span
   const ridgeD = Math.max(a.x + a.y, b.x + b.y) + 1,
     s0 = a.x - a.y - a.R,
@@ -249,22 +273,21 @@ function mountainOf(cells) {
     const [x, y] = pos(k),
       mx = x + 0.5,
       my = y + 0.5;
-    if (y > -3 || pool.has(k)) continue;
-    const foot = PEAKS.some(p => Math.hypot(mx - p.x - 0.5, my - p.y - 0.5) <= p.R);
+    if (y > -3 + dy || pool.has(k)) continue;
+    const foot = peaks.some(p => Math.hypot(mx - p.x - 0.5, my - p.y - 0.5) <= p.R);
     const behind = mx + my < ridgeD && x - y >= s0 && x - y <= s1;
     if (foot || behind || toRidge(mx, my) <= SADDLE_R) out.add(k);
   }
   // the pool's rim: the lawn and rock tiles round it
   const rim = [];
-  for (let y = POOL.y - 1; y <= POOL.y + POOL.h; y++)
-    for (let x = POOL.x - 1; x <= POOL.x + POOL.w; x++)
-      if (!pool.has(key(x, y)) && cells.has(key(x, y))) rim.push({ x, y });
+  for (let y = P.y - 1; y <= P.y + P.h; y++)
+    for (let x = P.x - 1; x <= P.x + P.w; x++) if (!pool.has(key(x, y)) && cells.has(key(x, y))) rim.push({ x, y });
   return {
     cells: out,
-    peaks: PEAKS.map(p => ({ ...p })),
+    peaks,
     // where the falls start: x across the middle of the pool's back row, y its back edge (the falls are a sheet in the
     // plane y = gap.y, gap.w tiles either side of x), z px up
-    gap: { x: POOL.x + POOL.w / 2, y: POOL.y, z: GAP_Z, w: GAP_W },
+    gap: { x: P.x + P.w / 2, y: P.y, z: GAP_Z, w: GAP_W },
     pool: { cells: pool, rim },
   };
 }
@@ -407,17 +430,6 @@ function lawnPaths(W, H, st, { bath: baths, rest }) {
       pts: [[end[0], row], end],
     },
   ];
-  const cells = new Set();
-  for (const { pts } of legs)
-    for (let i = 1; i < pts.length; i++) {
-      const [a, b] = [pts[i - 1], pts[i]],
-        dx = Math.sign(b[0] - a[0]),
-        dy = Math.sign(b[1] - a[1]);
-      for (let x = a[0], y = a[1]; ; x += dx, y += dy) {
-        cells.add(key(x, y));
-        if (x === b[0] && y === b[1]) break;
-      }
-    }
   // A line starts on the lawn just past the bottom step and heads straight for the next tile centre, so a long first
   // run does not drift sideways from the stairs toward the next waypoint.
   const lines = legs.map(({ at, pts }) => {
@@ -432,6 +444,22 @@ function lawnPaths(W, H, st, { bath: baths, rest }) {
     }
     return out;
   });
+  return trailsOf(lines);
+}
+// The garden paths drawn along `lines` (a layout's trails, web/layout-schema.js): the tiles they cover, walked from
+// the tile under each line's first point to the tile under each next point along a row, then a column; the lines
+// themselves; their smoothed strips and the stepping stones. lawnPaths' own lines give back its legs' tiles, in order.
+function trailsOf(lines) {
+  const cells = new Set();
+  for (const l of lines) {
+    let [x, y] = l[0].map(Math.floor);
+    cells.add(key(x, y));
+    for (const p of l.slice(1)) {
+      const [bx, by] = p.map(Math.floor);
+      while (x !== bx) cells.add(key((x += Math.sign(bx - x)), y));
+      while (y !== by) cells.add(key(x, (y += Math.sign(by - y))));
+    }
+  }
   const strips = lines.map(smoothLine);
   return { cells, lines, strips, stones: layStones(strips) };
 }
@@ -513,7 +541,51 @@ const stairs = (W, H) => [
 ];
 const STAIR_RUN = 0.6;
 
+// ---- the sizes (docs/history.md#gd4a, Q1, Q2; R5 adds xs) ----
+// Each size's hexagon: the medium one is today's (centre(27, 14)); the small and large ones keep its middle, R rounded
+// to whole cells (so the top and bottom points move by whole cells), K's half kept. GĐ4a Task 12 (PO, 23/11): each a
+// fifth smaller than Task 1's (s R 18, K 23.5: 1201 cells; l R 29, K 38.5: 3097): s 968 cells (0.806 of 1201, about
+// 49 % of the medium island's 1965), l 2500 (0.807 of 3097, about 127 %). R5 (PO 2026-11-25): the extra-small one,
+// the small one's R and K over the square root of 2 (11.3, 15.2) to a whole R and K's half: xs 476 cells (0.49 of the
+// small island's 968, about 24 % of the medium one's).
+const SHAPES = Object.freeze({
+  xs: Object.freeze({ cx: 18.5, cy: 7, R: 11, K: 15.5 }),
+  s: Object.freeze({ cx: 18.5, cy: 7, R: 16, K: 21.5 }),
+  m: Object.freeze({ cx: 18.5, cy: 7, R: 23, K: 30.5 }),
+  l: Object.freeze({ cx: 18.5, cy: 7, R: 26, K: 34.5 }),
+});
+// Each size's land, made once and kept: the medium island is today's office island; the others their bare hexagon
+// (web/island-land-size.js: no lake, no mountain since GĐ4b Task 3, which builds both from their items). Every build
+// of that size reads it, so it is frozen all through (a write throws; its Sets and Maps are only read by contract):
+// what one build holds never changes under another.
+// freeze(v) the deep freeze landOf keeps each land under (exported for its test): an object frozen already is still
+// walked into (what it holds may not be); seen keeps a shared one to one visit. Its own properties that are not
+// enumerable too (the scenery's lists, web/island-scenery.js).
+const freeze = (v, seen = new WeakSet()) => {
+  if (typeof v !== 'object' || v === null || seen.has(v)) return v;
+  seen.add(v);
+  Object.freeze(v);
+  if (v instanceof Map) for (const e of v.values()) freeze(e, seen);
+  else if (!(v instanceof Set)) for (const k of Reflect.ownKeys(v)) freeze(v[k], seen);
+  return v;
+};
+const LANDS = new Map();
+function landOf(size) {
+  let I = LANDS.get(size);
+  if (I) return I;
+  if (!SHAPES[size]) throw new Error(`IslandLand: no island of size ${size}`);
+  I =
+    size === 'm'
+      ? buildIsland({ W: 27, H: 14 })
+      : IslandLandSize.sizedLand({ ...SHAPES[size] }, { buildIsland, trailsOf });
+  LANDS.set(size, freeze(I));
+  return I;
+}
+
 export const IslandLand = {
+  SHAPES,
+  landOf,
+  freeze,
   buildIsland,
   SQUARE_MARGIN,
   HEX_CUT,
@@ -523,4 +595,5 @@ export const IslandLand = {
   stairs,
   STAIR_RUN,
   lawnPaths,
+  trailsOf,
 };

@@ -1,0 +1,8 @@
+{
+  "session_id": "sess-123",
+  "transcript_path": "/home/u/.gemini/chat.json",
+  "cwd": "/home/u/proj",
+  "hook_event_name": "SessionEnd",
+  "timestamp": "2026-12-02T10:00:00.000Z",
+  "reason": "exit"
+}

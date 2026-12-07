@@ -6,6 +6,7 @@ import { SnowLogic } from './snow-logic.js';
 import { snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 mixin(
   ClaudeOffice,
   class {
@@ -14,6 +15,8 @@ mixin(
     // the entrance. It all stands on the grass, so it is drawn with PG (P is lifted by the plinth) and its colours go
     // through night() and the snow cover like the rest of the island.
     smokingItems(G, items, snow) {
+      // an island with no smoking corner (BuildSpots.NO_SMOKE)
+      if (SMOKE.x === null) return;
       const { ctx, poly, df } = G,
         X = SMOKE.x,
         Y = SMOKE.y,
@@ -271,4 +274,16 @@ mixin(
       });
     }
   },
+);
+
+// The catalogue's painter (web/item-paint.js): today's smoking corner (SMOKE) as smokingItems draws it, its anchor cell
+// moved to the origin.
+ItemPaint.register('block.smoking', (K, inst, t, st) =>
+  K.scene(
+    SMOKE.x,
+    SMOKE.y,
+    0,
+    () => ItemPaint.drawSorted(items => K.host.smokingItems(K.G, items, st.snow || 0)),
+    true,
+  ),
 );

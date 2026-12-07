@@ -111,7 +111,7 @@ test('banner letters: M and W drawn 5 px wide, the rest from the kit font', () =
 
 // A real person drawn through a recording X: body passes are captured (their extent kept), the context logs rects.
 const page = Object.assign(Object.create(ClaudeOffice.prototype), {
-  agents: [], state: { speed: 1, paused: false, sel: null }, env: {}, seq: 0, depts: new Map(), snowShown: 0,
+  agents: [], state: { speed: 1, paused: false, sel: null, arriveChoice: 'door' }, env: {}, seq: 0, depts: new Map(), snowShown: 0,
 })
 const agent = page.addAgent({})
 const noop = () => {}

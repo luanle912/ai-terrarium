@@ -4,13 +4,15 @@ import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
 import { loadDogLogic, loadDogSprites } from './load-dog-logic.mjs'
+import { behindWallsOf } from './behind-walls.mjs'
 
 // The restroom block's back wall is the office's back wall carried on to x = WC.x1, drawn at once after everything
 // behind the walls (web/office-draw-restroom.js): a dog sorted in with the other sprites behind it would show through.
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null }
 const scene = loadWeb('office-scene')
-const { DOG_PLACES, DOG_ROAM, WALL, FLOOR_Z, PG, WC, W, H, WALL_REACH, DRAW_REACH, BACK_X1, behindWalls } = scene
+const { DOG_PLACES, DOG_ROAM, WALL, FLOOR_Z, PG, WC, W, H, WALL_REACH, DRAW_REACH, BACK_X1 } = scene
+const behindWalls = behindWallsOf(scene)
 const Dog = loadDogLogic()
 const Sprites = loadDogSprites()
 const cellOf = k => k.split(',').map(Number)
@@ -79,4 +81,24 @@ test('the lawn behind the block can still be reached round its east end', () => 
   assert.ok(back.length > 10, 'no lawn behind the block')
   for (const c of [back[0], back[back.length - 1]]) assert.ok(Dog.path(DOG_ROAM, [23, H + 4], c).length > 0, `${c}`)
   assert.equal(DOG_PLACES.roam, DOG_ROAM)
+})
+
+// The strip is what the draw graph draws before the walls (web/build-order.js): an actor on any of its cells on the
+// island's grid gets a slot before the wall strip (or the restroom block's back wall tile) in front of it.
+test('the draw graph draws whatever stands in the strip before the wall in front of it', () => {
+  const { SceneLayout } = loadWeb('scene-layout'), { BuildOrder } = loadWeb('build-order')
+  const draw = SceneLayout.drawOf(scene.currentScene()), grid = SceneLayout.gridOf(scene.currentScene())
+  const walls = draw.nodes.filter(n => n.kind === 'wall' || n.kind === 'door' || (n.blk !== undefined && n.y1 - n.y0 <= 1 && n.y0 === 0)),
+    checked = []
+  for (let y = -DRAW_REACH; y < 0; y++)
+    for (let x = -DRAW_REACH; x <= BACK_X1; x++) {
+      if (!behindWalls(x, y, DRAW_REACH) || grid.idx(x, y) < 0) continue
+      const slot = BuildOrder.actorSlot(draw, grid, x + 0.5, y + 0.5, x + y + 1),
+        c = x - y
+      // the walls in front of the cell whose columns cover it
+      const front = walls.filter(n => BuildOrder.behind({ x0: x, y0: y, x1: x + 1, y1: y + 1 }, n) && n.x0 - n.y1 <= c && c <= n.x1 - n.y0)
+      for (const n of front) assert.ok(slot <= draw.pos.get(n.id), `${x},${y} is drawn after ${n.id}`)
+      if (front.length) checked.push(x + ',' + y)
+    }
+  assert.ok(checked.length > 20, `the strip has cells in front of walls (${checked.length})`)
 })

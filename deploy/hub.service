@@ -1,0 +1,36 @@
+[Unit]
+Description=Terrarium hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=terrarium
+Group=terrarium
+WorkingDirectory=/opt/terrarium/current
+ExecStart=/opt/node/bin/node hub/server.js
+EnvironmentFile=/etc/terrarium/hub.env
+StateDirectory=terrarium
+Restart=always
+RestartSec=2
+StartLimitIntervalSec=0
+UMask=0077
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+# MemoryDenyWriteExecute stays off: it breaks V8's JIT.
+
+[Install]
+WantedBy=multi-user.target

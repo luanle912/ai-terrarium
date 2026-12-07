@@ -45,7 +45,8 @@ Object.assign(ClaudeOffice.prototype, {
   },
   // The chip: a coloured square, the connection text and the "?" button; the legend hangs under the "?", kept inside
   // the window (fixed, so the header's wrapping never clips it).
-  worldConnChip(connCol, connText) {
+  // compact (a phone's one-row header, QA H-29): the dot and the legend's button, the words in the title only
+  worldConnChip(connCol, connText, compact = false) {
     const w = this.world,
       open = !!w.legend,
       id = 'sky-legend';
@@ -73,7 +74,7 @@ Object.assign(ClaudeOffice.prototype, {
       'div',
       { className: 'chip', title: connText, style: { paddingRight: 3 } },
       h('span', { style: { width: 8, height: 8, background: connCol, display: 'inline-block' } }),
-      h('span', null, connText),
+      !compact && h('span', null, connText),
       h(
         'button',
         {

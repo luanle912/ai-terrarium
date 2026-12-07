@@ -10,7 +10,8 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
     private(set) var state: State = .still { didSet { onStateChange?() } }
     var onStateChange: (() -> Void)?
 
-    let url: URL
+    private(set) var url: URL
+    private(set) var requiresAuth: Bool
     private var windows: [WallpaperWindow] = []
     private var snapshotTimer: Timer?
     private var retryTimer: Timer?
@@ -28,8 +29,9 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
     private let retryInterval: TimeInterval = 5
     private let firstSnapshotDelay: TimeInterval = 3
 
-    init(url: URL) {
+    init(url: URL, requiresAuth: Bool = true) {
         self.url = url
+        self.requiresAuth = requiresAuth && LocalAccess.isControlLocal(url)
         storage = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("LiveWallpaper", isDirectory: true)
         try? FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
@@ -74,7 +76,25 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
 
     func reload() {
         for window in windows {
-            if window.isLoaded { window.webView.reload() } else { window.webView.load(URLRequest(url: url)) }
+            if window.isLoaded { window.webView.reload() } else { open(window) }
+        }
+    }
+
+    /// Đổi URL (local ↔ hub hoặc đổi viewPort): nếu đang live thì huỷ retry đang chờ và nạp lại ngay.
+    func updateURL(_ newURL: URL, requiresAuth newRequiresAuth: Bool) {
+        let auth = newRequiresAuth && LocalAccess.isControlLocal(newURL)
+        guard newURL != url || auth != requiresAuth else { return }
+        url = newURL
+        requiresAuth = auth
+        guard isLiveMode else { onStateChange?(); return }
+        retryTimer?.invalidate()
+        retryTimer = nil
+        state = .loading
+        for window in windows {
+            window.isLoaded = false
+            window.isOpening = false
+            window.webView.stopLoading()
+            open(window)
         }
     }
 
@@ -101,9 +121,24 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
         windows = NSScreen.screens.map { screen in
             let window = WallpaperWindow(screen: screen)
             window.webView.navigationDelegate = self
-            window.webView.load(URLRequest(url: url))
             return window
         }
+        for window in windows { open(window) }
+    }
+
+    /// SEC-12: trang local cần phiên web. Nạp GET /open kèm bí mật lần cài bằng chính WebView này: server đặt cookie
+    /// vào kho cookie của WebView rồi chuyển về `/`; xong thì webView(_:didFinish:) nạp URL hình nền. Chưa có file bí
+    /// mật (server chưa chạy lần nào) thì ẩn cửa sổ và thử lại ở lượt sau. Cổng chỉ-xem (`127.0.0.1`, chế độ hub)
+    /// hoặc URL ngoài không cần bí mật hay `/open`: nạp thẳng.
+    private func open(_ window: WallpaperWindow) {
+        guard requiresAuth, LocalAccess.isControlLocal(url) else {
+            window.isOpening = false
+            window.webView.load(URLRequest(url: url))
+            return
+        }
+        guard let secret = LocalAccess.secret() else { unreachable(window); return }
+        window.isOpening = true
+        window.webView.load(LocalAccess.openRequest(for: url, secret: secret))
     }
 
     private func tearDown(_ targets: [WallpaperWindow]) {
@@ -123,6 +158,13 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let window = window(for: webView) else { return }
+        if window.isOpening {
+            window.isOpening = false
+            // Đã qua 302 về `/` là có cookie. Vẫn ở /open là bị từ chối (401: bí mật của bản cài khác).
+            guard webView.url?.path != "/open" else { unreachable(window); return }
+            webView.load(URLRequest(url: url))
+            return
+        }
         window.isLoaded = true
         window.orderFrontRegardless()
         state = .live
@@ -150,7 +192,12 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
     private func loadFailed(_ webView: WKWebView, error: Error?) {
         if let error = error as NSError?, error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         guard let window = window(for: webView) else { return }
+        unreachable(window)
+    }
+
+    private func unreachable(_ window: WallpaperWindow) {
         window.isLoaded = false
+        window.isOpening = false
         window.orderOut(nil)
         state = windows.contains(where: \.isLoaded) ? .live : .unreachable
         scheduleRetry()
@@ -163,7 +210,7 @@ final class WallpaperController: NSObject, WKNavigationDelegate {
                 guard let self else { return }
                 self.retryTimer = nil
                 for window in self.windows where !window.isLoaded {
-                    window.webView.load(URLRequest(url: self.url))
+                    self.open(window)
                 }
             }
         }

@@ -5,17 +5,23 @@ import { SkyLogic } from './sky-logic.js';
 import { SkyRender } from './sky-render.js';
 import { RestroomLogic } from './restroom-logic.js';
 import { PropUse } from './prop-use.js';
-import { FLOOR_Z, IDLE_SPOTS, P, PG, STAIRS, W, WALL, WC, lerpHex } from './office-scene.js';
+import { FLOOR_Z as LIFT, IDLE_SPOTS, PG, STAIRS, WALL, WC, lerpHex } from './office-scene.js';
 import { RESTROOM_GLYPH, shade } from './office-util.js';
 import { SnowLogic } from './snow-logic.js';
 import { snowOnWall, snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
 // Drawing the smoking corner and the restroom block.
-// Each room's two basins' prop indices (web/prop-use.js).
+// The block's floor stands at the level of the floor it is set against (WC.lv, the office's lift a level: GĐ3 Task
+// 11): FLOOR_Z and P are the office's own at that level, set as restroomItems starts (its entries draw later in the
+// frame with the same).
+let FLOOR_Z = 8;
+const P = (x, y, z = 0) => PG(x, y, z + FLOOR_Z);
+// Each room's two basins' props (web/prop-use.js), looked up in the current table when drawn.
 const BASIN = {
-  m: [PropUse.ID['basin-m0'], PropUse.ID['basin-m1']],
-  f: [PropUse.ID['basin-f0'], PropUse.ID['basin-f1']],
+  m: ['basin-m0', 'basin-m1'],
+  f: ['basin-f0', 'basin-f1'],
 };
 mixin(
   ClaudeOffice,
@@ -39,7 +45,9 @@ mixin(
         F = L.front,
         HT = L.heights,
         PI = PantryItems;
-      if (!PI) return;
+      // an island with no restroom (RestroomLogic.NONE) draws none
+      if (!PI || L.none) return;
+      FLOOR_Z = (L.lv ?? 1) * LIFT;
       const K = PI.kit(ctx, ...P(0, 0)),
         { box, fL, fR, top, R } = K,
         night = Light.night(df);
@@ -64,7 +72,8 @@ mixin(
       };
 
       // ---- at once: the plinth (office stone), the east stairs again (they stand in front of it), floors, rug ----
-      {
+      // (a flat block, level 0, has no plinth: nothing to stand in front of)
+      if (FLOOR_Z > 0) {
         const WT_ = 0.35,
           stone = SkyRender.night('#b9b2a3', df);
         [
@@ -91,13 +100,13 @@ mixin(
           shade(stone, -10),
           null,
         );
-        for (let x = 30; x < X1; x += 4)
+        for (let x = X + 3; x < X1; x += 4)
           poly(
             [PG(x, Y1, 1), PG(x + 0.06, Y1, 1), PG(x + 0.06, Y1, FLOOR_Z - 1), PG(x, Y1, FLOOR_Z - 1)],
             shade(stone, -32),
             null,
           );
-        for (let y = 2; y < Y1; y += 4)
+        for (let y = Y + 2; y < Y1; y += 4)
           poly(
             [PG(X1, y, 1), PG(X1, y + 0.06, 1), PG(X1, y + 0.06, FLOOR_Z - 1), PG(X1, y, FLOOR_Z - 1)],
             shade(stone, -52),
@@ -110,7 +119,7 @@ mixin(
             for (let i = 0; i < 2; i++) {
               const zt = FLOOR_Z * (1 - (i + 1) / 3),
                 tp = shade(stone, 8 - i * 4),
-                x0 = W + i * run,
+                x0 = s.x + i * run,
                 x1 = x0 + run,
                 y0 = s.y,
                 y1 = s.y + s.len;
@@ -422,7 +431,7 @@ mixin(
               box(v.x0 + 0.03, b - 0.03, 0.06, 0.06, 14, 19, STEEL);
               box(v.x0 + 0.03, b - 0.03, 0.18, 0.05, 18, 19, STEEL);
               // the tap runs only while someone washes at this basin (web/prop-use.js)
-              const u = lit[BASIN[r][j]];
+              const u = lit[PropUse.ID[BASIN[r][j]]];
               if (u > 0) {
                 const [sx, sy] = K.P(v.x0 + 0.19, b, 18),
                   g = K.fade(0.8 * u),
@@ -552,4 +561,10 @@ mixin(
       ctx.globalAlpha = 1;
     }
   },
+);
+
+// The catalogue's painter (web/item-paint.js): today's restroom block (WC) as restroomItems draws it, its anchor cell
+// moved to the origin. Who is inside (shut stalls) and what is lit are the office's (this.agents, this.propLit).
+ItemPaint.register('block.restroom', (K, inst, t, st) =>
+  K.scene(WC.x0, WC.y0, 0, () => ItemPaint.drawSorted(items => K.host.restroomItems(K.G, items, st.snow || 0))),
 );

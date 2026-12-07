@@ -9,32 +9,25 @@ import { WallpaperLogic } from './wallpaper-logic.js';
 import { EventLogic } from './event-logic.js';
 import { TpStyles } from './tp-styles.js';
 import { EventLandmark } from './event-landmark.js';
-import { TeleportLogic } from './teleport-logic.js';
 import { Moment } from './moment.js';
 import { Theme } from './theme.js';
 import { LookChange } from './look-change.js';
 import { SettingsSync } from './settings-sync.js';
+import { SceneLayout } from './scene-layout.js';
+import { LayoutSync } from './layout-sync.js';
 import {
-  BLOCK,
-  DESKS,
+  adopt,
   DOG_PLACES,
   EVENT_LAND,
-  H,
   LH,
   LW,
   REAL_WEATHER_EVERY_MS,
-  STAIRS,
   THEMES,
-  W,
   WEATHER_LABEL,
+  currentScene,
   dayFactor,
   lerpTheme,
 } from './office-scene.js';
-const TP_CHAIRS = DESKS.map(d => [d.gx + 1, d.gy + 1.45]);
-// Stair cells: a teleport landing there would lie across the steps.
-const TP_STEPS = STAIRS.flatMap(s =>
-  Array.from({ length: s.len }, (_, k) => (s.side === 'east' ? [W + 0.5, s.y + k + 0.5] : [s.x + k + 0.5, H + 0.5])),
-);
 // ClaudeOffice, the page component. Its methods are spread over the office-*.js files; each adds its own with
 // mixin(ClaudeOffice, class{ ... }), which copies them onto the prototype exactly as if they were written here.
 export function mixin(target, src) {
@@ -42,20 +35,28 @@ export function mixin(target, src) {
     if (k !== 'constructor')
       Object.defineProperty(target.prototype, k, Object.getOwnPropertyDescriptor(src.prototype, k));
 }
+// A frame that threw (the render loop below): warns when the message is new, or the same one was last told a minute or
+// more ago; returns what to remember ({ msg, at }: the message last told and when).
+export const FRAME_WARN_MS = 60000;
+export function frameWarn(was, e, now, warn = console.warn) {
+  const msg = String((e && e.message) || e);
+  if (was && was.msg === msg && now - was.at < FRAME_WARN_MS) return was;
+  warn('terrarium: a frame failed', e);
+  return { msg, at: now };
+}
+// The daylight (dayFactor), or the builder's Day / Night (edit.view.light, web/edit-ui.js) while building only.
+function dayNow(host, date) {
+  const l = host.building && host.edit ? host.edit.view.light : 'auto';
+  return l === 'day' ? 1 : l === 'night' ? 0 : dayFactor(date);
+}
+
 export class ClaudeOffice extends React.Component {
   constructor(props) {
     super(props);
-    const params = new URLSearchParams(location.search);
     // ?wallpaper=1: only the scene, edge to edge, for the LiveWallpaper app (wallpaper/; office-render.js).
     this.wallpaper = WallpaperLogic.fromSearch(location.search);
-    // Over https the page never reads ?server=: a crafted link must not point a hosted page at another host.
-    const secure = location.protocol === 'https:';
-    const srv = params.get('server') || location.host || 'localhost:4317';
-    const ep = secure
-      ? location.origin + '/events'
-      : srv.includes('/events')
-        ? srv
-        : (srv.startsWith('http') ? srv : 'http://' + srv) + '/events';
+    // The stream of the server that served this page, never another one (SEC-12: no ?server=, its cookie is ours).
+    const ep = location.origin + '/events';
     // Reading localStorage itself can throw (blocked site data), so the storage handle is fetched defensively too.
     try {
       this.storage = window.localStorage;
@@ -70,7 +71,6 @@ export class ClaudeOffice extends React.Component {
       live: 'off',
       dataSource: 'live',
       endpoint: ep,
-      asOthers: false,
       agentCount: 6,
       speed: 1,
       bubbleMode: this.loadBubbleMode(),
@@ -79,6 +79,7 @@ export class ClaudeOffice extends React.Component {
       weatherMode: ws.mode,
       city: ws.city,
       cityDraft: ws.city,
+      arriveChoice: 'random',
       realStatus: { state: 'idle', text: '' },
     };
     this.dogWorld = { ...DOG_PLACES, agents: [], hour: 12, snow: 0, calm: false, now: 0, rand: Math.random };
@@ -98,8 +99,11 @@ export class ClaudeOffice extends React.Component {
     this.sync = SettingsSync.create(this.storage); // when the choices were made, what was sent (settings-sync.js)
     this.goneSids = new Map();
     this.depts = new Map();
+    // The scene canvas: its size is draw()'s (LW x LH at k), set here once as it mounts and never by React, whose
+    // re-render after a new frame (another island size) would otherwise wipe the canvas drawn at k.
     this.setCanvas = el => {
       this.canvas = el;
+      if (el) (el.width = LW), (el.height = LH);
     };
     this.setStage = el => {
       this.stageEl = el;
@@ -116,8 +120,11 @@ export class ClaudeOffice extends React.Component {
     this.setFront = el => {
       this.frontCanvas = el;
     };
+    // a wrapper mounted again (back from the world view) takes the camera the user left (it is not sent home)
     this.setWrap = el => {
       this.wrapEl = el;
+      const c = this.cam;
+      if (el && c && (c.z !== 1 || c.tx || c.ty)) this.camApply(el, c);
     };
     // Weather: this.wx is the SkyLogic transition state; snow (lawn cover) and flash (lightning) are 0..1.
     this.wx = {
@@ -138,6 +145,10 @@ export class ClaudeOffice extends React.Component {
     // strip, so the island keeps the height. render() runs every 300 ms (uiTimer), so it simply reads the query each
     // time.
     this.narrowMq = window.matchMedia ? window.matchMedia('(max-width: 640px), (max-height: 520px)') : null;
+    // a touch screen (GĐ4a Q10): Select many, the tools named (web/edit-panel.js); any touch screen, a touch laptop's
+    // too (GĐ5 Q14): the panel's buttons a finger's size (web/styles.css, the folded strip's width)
+    this.coarseMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+    this.anyCoarseMq = window.matchMedia ? window.matchMedia('(any-pointer: coarse)') : null;
     // Camera: drag pans, wheel/trackpad pinch zooms about the cursor, two fingers pinch-zoom (CameraLogic). kZoom is
     // the zoom the canvas resolution follows; it catches up 150 ms after the last wheel tick so the island bitmap is
     // not re-baked on every tick.
@@ -178,9 +189,27 @@ export class ClaudeOffice extends React.Component {
     // the view follows CameraLogic.pinch until a finger lifts; the finger left behind does nothing until a new touch.
     this.pts = new Map();
     this.pinchAt = null;
-    this.stagePt = e => {
+    // (into out when given: a finger's move updates its own point, so a move makes nothing)
+    this.stagePt = (e, out = [0, 0]) => {
       const r = this.stageEl.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
+      out[0] = e.clientX - r.left;
+      out[1] = e.clientY - r.top;
+      return out;
+    };
+    // the moves' records: the camera box, two views taken in turn (setCam keeps the one it is given)
+    this.dragRec = {
+      box: {},
+      cams: [
+        { z: 1, tx: 0, ty: 0 },
+        { z: 1, tx: 0, ty: 0 },
+      ],
+      turn: 0,
+    };
+    this.dragCam = cam => {
+      const R = this.dragRec;
+      if (cam.z === this.cam.z && cam.tx === this.cam.tx && cam.ty === this.cam.ty) return;
+      R.turn ^= 1;
+      this.setCam(cam);
     };
     this.onDown = e => {
       if (e.button !== 0 || !this.onScene(e)) return;
@@ -189,7 +218,14 @@ export class ClaudeOffice extends React.Component {
       this.pts.set(e.pointerId, this.stagePt(e));
       if (this.pts.size === 2) {
         const ids = [...this.pts.keys()];
-        this.pinchAt = { cam: this.cam, ids, a: this.pts.get(ids[0]), b: this.pts.get(ids[1]) };
+        // (copies: the fingers' points are updated in place as they move)
+        const c = this.cam;
+        this.pinchAt = {
+          cam: { z: c.z, tx: c.tx, ty: c.ty },
+          ids,
+          a: [...this.pts.get(ids[0])],
+          b: [...this.pts.get(ids[1])],
+        };
         this.drag = null;
         for (const id of ids)
           try {
@@ -198,17 +234,22 @@ export class ClaudeOffice extends React.Component {
         return;
       }
       if (this.pts.size > 2) return;
-      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: this.cam.tx, ty: this.cam.ty, on: false };
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, z: 1, tx: this.cam.tx, ty: this.cam.ty, on: false };
     };
+    // A move makes nothing: the finger's point updated in place, the view into the record's turn (dragCam)
     this.onDrag = e => {
-      if (this.pts.has(e.pointerId)) this.pts.set(e.pointerId, this.stagePt(e));
+      const q = this.pts.get(e.pointerId),
+        R = this.dragRec;
+      if (q) this.stagePt(e, q);
       const p = this.pinchAt;
       if (p) {
-        if (!p.ids.includes(e.pointerId)) return;
-        const b = this.camBox();
+        if (p.ids[0] !== e.pointerId && p.ids[1] !== e.pointerId) return;
+        const b = this.camBox(R.box);
         if (!b) return;
         this.dragged = true;
-        this.setCam(CameraLogic.pinch(p.cam, p.a, p.b, this.pts.get(p.ids[0]), this.pts.get(p.ids[1]), b));
+        const A = this.pts.get(p.ids[0]),
+          B = this.pts.get(p.ids[1]);
+        this.dragCam(CameraLogic.pinchInto(p.cam, p.a, p.b, A, B, b, R.cams[R.turn]));
         return;
       }
       const d = this.drag;
@@ -223,9 +264,10 @@ export class ClaudeOffice extends React.Component {
         } catch (_) {}
         this.setDragCursor('grabbing');
       }
-      const b = this.camBox(),
-        [ox, oy] = CameraLogic.dragOffset(dx, dy);
-      if (b) this.setCam(CameraLogic.panBy({ z: this.cam.z, tx: d.tx, ty: d.ty }, ox, oy, b));
+      const b = this.camBox(R.box),
+        k = CameraLogic.DRAG_SPEED;
+      d.z = this.cam.z; // (the zoom now, the place where the drag began)
+      if (b) this.dragCam(CameraLogic.panInto(d, dx * k, dy * k, b, R.cams[R.turn]));
     };
     this.onUp = e => {
       this.pts.delete(e.pointerId);
@@ -255,6 +297,7 @@ export class ClaudeOffice extends React.Component {
 
   componentDidMount() {
     this.boot();
+    this.hdrWatch(); // (the header measured again once the web fonts land: FW4 fix M6)
     const st = this.stageEl;
     if (st) {
       st.addEventListener('wheel', this.onWheel, { passive: false });
@@ -263,6 +306,7 @@ export class ClaudeOffice extends React.Component {
       st.addEventListener('pointerup', this.onUp);
       st.addEventListener('pointercancel', this.onUp);
       st.addEventListener('scroll', this.onStageScroll);
+      this.stageGestures(true); // (iPad Safari: a pinch zooms the island, not the page: web/office-touch.js)
       // A resized window changes the fitted layout; pull the view back inside the new limits, and repaint the sky at
       // the new size before the browser shows it (no stretched or short sky for a frame).
       if (window.ResizeObserver) {
@@ -270,6 +314,7 @@ export class ClaudeOffice extends React.Component {
           const b = this.camBox();
           if (b) this.setCam(CameraLogic.clamp(this.cam, b));
           this.drawSky(performance.now() / 1000);
+          this.buildResize(); // (the header and the builder's panel measured again for the new width: GĐ5 FW4)
         });
         this.ro.observe(st);
       }
@@ -287,7 +332,7 @@ export class ClaudeOffice extends React.Component {
       this.tickWall = wall;
       // Hidden tab: no render and no setState; only finished sub-agents still leave on time.
       if (document.visibilityState === 'hidden') {
-        this.doneSweep(wall);
+        if (!this.building) this.doneSweep(wall);
         if (this.world) for (const sc of this.world.scenes.values()) sc.doneSweep(wall);
         return;
       }
@@ -304,15 +349,22 @@ export class ClaudeOffice extends React.Component {
     this.last = performance.now();
     setTimeout(() => this.frame(performance.now()), 0);
     // As a wallpaper only every WallpaperLogic.FPS-th of a second is drawn (wallpaper-logic.js).
+    // A frame that throws never stops the loop (a later frame may well draw); it is told when its message is new and
+    // again at most once a minute while the same message repeats (frameFailed: the last told, and when).
     const loop = t => {
       if (!this.wallpaper || WallpaperLogic.frameDue(t, this.wallFrameAt)) {
         this.wallFrameAt = t;
         this.lastFrame = performance.now();
-        this.frame(t);
+        try {
+          this.frame(t);
+        } catch (e) {
+          this.frameFailed = frameWarn(this.frameFailed, e, Date.now());
+        }
       }
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
+    const params = new URLSearchParams(location.search);
     window.__sky = {
       preview: type => this.previewWeather(type),
       state: () => ({
@@ -328,6 +380,16 @@ export class ClaudeOffice extends React.Component {
     // Santa's sleigh sets off now (while the event is on), for checking the flight
     window.__sleigh = () => this.critterWorld && EventCritters.flyNow(this.critterWorld);
     window.__office = this; // for tools/shot.mjs --eval: switch to simulated agents, pose someone
+    // the server's layout, followed from the snapshots (fromServer); ?debug adds __office.useLayout(doc)
+    // (a draft of this tab's, after a reload: the builder opens again, web/office-build.js; a duplicated tab gets an id
+    // of its own: the channel)
+    const onDraft = (d, j) => this.buildResume(d, j),
+      onNotice = n => this.buildSay && this.buildSay('layout.notice.' + n);
+    // (FW3 M6, cache: the last document, built at once on a reload; none: the sky alone until the first answer)
+    const sync = { adopt, debug: params.has('debug'), onDraft, onNotice, channel: window.BroadcastChannel };
+    this.syncOpts = sync; // (own mode starts it again with the hub's transport: web/own-boot.js)
+    LayoutSync.start(this, { ...sync, cache: this.storage });
+    LayoutSync.boot(this);
     // the first person on the floor drops from the EXIT door, as if they had just gone out (for checking the fall)
     window.__fall = () => this.agents[0] && this.startFall(this.agents[0], performance.now() / 1000);
     // the first person on the floor leaves by the named fate (web/fate-logic.js), for checking the scenes
@@ -358,14 +420,18 @@ export class ClaudeOffice extends React.Component {
       st.removeEventListener('pointerup', this.onUp);
       st.removeEventListener('pointercancel', this.onUp);
       st.removeEventListener('scroll', this.onStageScroll);
+      this.stageGestures(false);
     }
-    this.ro && this.ro.disconnect();
+    this.hdrUnwatch(); // (the stage's observer, the header's fonts listener and row observer: FW4 re-review R3)
     clearTimeout(this.kTimer);
     clearInterval(this.simTimer);
     clearInterval(this.uiTimer);
     clearInterval(this.realTimer);
+    clearTimeout(this.layoutSync && this.layoutSync.holdTimer); // (FW3 M6: the first layout's wait)
     cancelAnimationFrame(this.raf);
     this.es && this.es.close();
+    clearTimeout(this.own && this.own.timer); // (own mode's planned reconnect: web/own-boot.js)
+    clearTimeout(this.view && this.view.timer); // (view mode's planned reconnect: web/view-boot.js)
     clearInterval(this.previewTimer);
     clearTimeout(this.joinTimer);
     clearTimeout(this.armTimer);
@@ -378,6 +444,7 @@ export class ClaudeOffice extends React.Component {
     if (this.onPreviewVis) document.removeEventListener('visibilitychange', this.onPreviewVis);
     if (this.onWorldOnline) window.removeEventListener('online', this.onWorldOnline);
     if (this.onWorldStorage) window.removeEventListener('storage', this.onWorldStorage);
+    if (this.building) this.buildStop();
   }
   // ---- weather settings ----
   // `fromServer`: adopting what another page chose (adoptSettings), so it is not posted back.
@@ -395,6 +462,16 @@ export class ClaudeOffice extends React.Component {
   adoptSettings(ps) {
     SettingsSync.receive(this, ps);
   }
+  // A snapshot of the local server (from its /events stream at `url`): the shared choices (adoptSettings), posted back
+  // to the same server, and the layout's revision, whose new document the page fetches and adopts (LayoutSync).
+  fromServer(snap, url) {
+    const at = p => new URL(p, new URL(url, location.href)).href;
+    if ('pageSettings' in snap) {
+      this.settingsUrl = at('/api/settings');
+      this.adoptSettings(snap.pageSettings);
+    }
+    LayoutSync.receive(this, snap, at('/api/layout'));
+  }
   // The moment (web/moment.js) and its look (web/theme.js), worked out once a frame, paused or not, before anything
   // moves or is drawn: the choices and previews in Settings, the daylight and the snow on the lawn. Every scene reads
   // these two, the islands of the world view included (IslandScene asks its host), so nothing keeps its own clock.
@@ -406,24 +483,38 @@ export class ClaudeOffice extends React.Component {
       seasonPreview: this.seasonPreview,
       eventChoice: this.eventChoice,
       eventPreview: this.eventPreview,
-      df: dayFactor(date),
+      df: dayNow(this, date),
       snow: this.snowShown || 0,
     });
     this.look = Theme.resolve(this.moment);
     return this.moment;
   }
-  // The moment's event ({ key, since }, as EventLogic.active gives it), one object while the event stays the same.
-  // When it comes or goes, the big tree's cells and the cathedral's ground are taken out of (or put back into) the
-  // walkable ones.
+  // The moment's event ({ key, since }, EventLogic.active's), one object while it stays the same, and its shown season:
+  // inputs of the scene's build, the season when a piece asks for it (SceneLayout.occasions: winter, the snowmen, R6).
+  // When one changes, or a scene without them is adopted, the scene is built again (the big tree's cells, the
+  // cathedral's ground, the pieces shown) and adopted, never rewritten in place; each scene of the world view asks too.
+  // Dogs on the cathedral's ground are sent off. Asked every frame: with nothing changed it returns at once.
   eventNow() {
     const e = this.moment && this.moment.event,
-      k = e ? e.key + '@' + e.since : '';
-    if (this.evK !== k) {
+      season = this.moment ? this.moment.season : null;
+    if (e === this.evE && season === this.evSeason && currentScene() === this.evScene) return this.evNow;
+    const k = e ? e.key + '@' + e.since : '',
+      fresh = this.evK !== k;
+    if (fresh) {
       this.evK = k;
       this.evNow = e;
-      EventLogic.block(BLOCK, !!e); // nobody walks through the big tree while it stands
-      EventLandmark.reserve(EVENT_LAND, !!e, this.dogs); // nor through the cathedral
     }
+    const next = SceneLayout.sceneFor(currentScene(), SceneLayout.occasions(e ? e.key : null, season));
+    if (next) adopt(next);
+    // (off the scene's church only: none on the user's own island without one, EventLandmark.offOf)
+    if (e && (fresh || next))
+      EventLandmark.shoo(
+        EVENT_LAND,
+        this.dogs || [],
+        EventLandmark.offOf(EVENT_LAND, SceneLayout.ownOf(currentScene())),
+      );
+    (this.evE = e), (this.evSeason = season);
+    this.evScene = currentScene();
     return this.evNow;
   }
   setEventChoice(choice, fromServer) {
@@ -467,11 +558,11 @@ export class ClaudeOffice extends React.Component {
       this.wx = SkyLogic.startTransition(this.wx, 'clear', now, SkyLogic.transitionMs(Math.random()));
   }
   componentDidUpdate(_, ps) {
-    if (
-      ps.dataSource !== this.state.dataSource ||
-      ps.endpoint !== this.state.endpoint ||
-      ps.asOthers !== this.state.asOthers
-    ) {
+    // the builder's panel measured once rendered at a new scale or fold (web/office-build-ui.js; never per frame)
+    if (this.buildMeasureDue) this.buildMeasure();
+    if (this.buildFocusDue) this.buildFocusIn(); // (Build just entered: the focus into its panel, B13)
+    if (this.hdrMeasureDue) this.hdrMeasure(); // (the header's chips row, its overflow: FW4 fix M6)
+    if (ps.dataSource !== this.state.dataSource || ps.endpoint !== this.state.endpoint) {
       this.startSource();
       return;
     }
@@ -497,24 +588,11 @@ export class ClaudeOffice extends React.Component {
   seasonNow() {
     return this.moment.season;
   }
-  // The teleport for a goal change (web/teleport-logic.js), or null; `prev` is the agent before the change reset it.
-  tpPlan(a, key, prev) {
-    const c = { prev, key, agents: this.agents, chairs: TP_CHAIRS, stairs: TP_STEPS, speed: this.speed };
-    return TeleportLogic.plan(a, c);
-  }
-  // The holiday this page shows, for the teleports: the moment (web/moment.js) at `now`, worked out afresh, as
-  // planning may run before this frame's computeMoment and eventNow would block the tree's cells.
-  tpHoliday(now) {
-    const { seasonChoice, seasonPreview, eventChoice, eventPreview } = this,
-      date = new Date(now),
-      m = Moment.at({ date, now, seasonChoice, seasonPreview, eventChoice, eventPreview, df: 1, snow: 0 });
-    return TpStyles.holidayOf(m.holiday || 'default', m.event);
-  }
   get treeOn() {
     return this.season !== 'default';
   }
   get theme() {
-    const f = dayFactor();
+    const f = dayNow(this);
     if (f <= 0) return Object.assign({ _day: 0 }, THEMES.night);
     if (f >= 1) return Object.assign({ _day: 1 }, THEMES.day);
     return lerpTheme(f);
@@ -525,9 +603,15 @@ export class ClaudeOffice extends React.Component {
     const dt = Math.min(0.05, (ts - this.last) / 1000);
     this.last = ts;
     this.computeMoment();
+    // waiting for the first layout (FW3 M6, LayoutSync.boot): the sky alone, no island, nobody moved
+    if (this.layoutSync && this.layoutSync.held) {
+      this.env = this.envNow();
+      return void this.drawSky(ts / 1000);
+    }
     if (this.look !== this.lastLook) this.seeLook(); // a new Look: everything follows now, paused or not
-    if (!this.state.paused) {
-      this.agents.forEach(a => this.updateAgent(a, dt));
+    // building (web/office-build.js): the island stands still as when paused, the user's pause left alone
+    if (!this.state.paused && !this.building) {
+      for (let i = 0, L = this.agents, n = L.length; i < n; i++) if (i in L) this.updateAgent(L[i], dt);
       this.stepDogs(dt);
       this.stepCritters(dt);
       this.stepBears(dt);
@@ -535,26 +619,20 @@ export class ClaudeOffice extends React.Component {
       if (this.agents.some(a => a.gone)) {
         const goneA = this.agents.filter(a => a.gone);
         goneA.forEach(a => this.goneSids.set(a.sid, a.leftWhy || 'missing'));
-        // out of the EXIT door: they drop straight down from it (web/office-draw-fall.js)
+        // out of a door (or off the dock): they drop straight down from it (web/office-draw-fall.js)
         // or some other way, where they stand (web/office-draw-fate.js)
-        goneA.forEach(a => (a.exited ? this.startFall(a, ts / 1000) : a.fated && this.startFate(a)));
+        goneA.forEach(a => (a.exited ? this.startFall(a, ts / 1000, a.exitAt) : a.fated && this.startFate(a)));
         const goneIds = goneA.map(a => a.id);
         this.agents = this.agents.filter(a => !a.gone);
         if (goneIds.includes(this.state.sel)) this.setState({ sel: null });
       }
     }
-    this.doneSweep(Date.now());
+    if (!this.building) this.doneSweep(Date.now());
     this.env = this.envNow();
+    if (this.building) this.buildSlide(); // dragging at the view's edge slides it (web/office-build-pan.js)
     this.draw(ts / 1000);
     this.drawSky(ts / 1000);
-    for (const a of this.agents) {
-      const el = this.bubbleEls[a.id];
-      if (!el) continue;
-      const [sx, sy] = this.headPos(a);
-      el.style.left = Math.min(92, Math.max(8, (sx / LW) * 100)) + '%';
-      el.style.top = ((sy - 12) / LH) * 100 + '%';
-      el.style.visibility = TeleportLogic.unseen(a.tp) ? 'hidden' : '';
-    }
+    this.placeBubbles(); // at their heads, apart (web/office-bubbles.js)
   }
   // Preview buttons show a weather within 3 s for a minute, then the mode's own weather returns
   // (a snow preview shows a white lawn only while it lasts, see SkyLogic.stepSnow).
@@ -580,7 +658,7 @@ export class ClaudeOffice extends React.Component {
     this.eventNow();
     const reduced = !!(this.reducedMq && this.reducedMq.matches),
       fx = EventLogic.weather(SkyLogic.weatherFx(this.wx, now), this.state.weatherMode === 'off' ? null : this.look),
-      df = dayFactor();
+      df = dayNow(this);
     // Winter keeps at least its own snow on the lawn, the roofs and the mountain whatever the weather. The snow an
     // event brought melts within seconds once it ends, unless it is snowing (meltUntil, web/office-look.js).
     const season = this.seasonNow();

@@ -1,103 +1,23 @@
-// Several islands in one sky, DOM-free so tests/world-logic.test.mjs can run it.
-// The 8-island sky: the viewer's island sits in the centre, 40 % larger and a little lower ("forward"); the other seven
-// slots form a ring around it in slot order, clockwise from the top left. Slots are fixed, so a place never moves when
-// other islands come or go. On a phone the centre is a full-width card on top and the ring is two columns below it.
+// The world view's maths and the page's side of the stream protocol v1, DOM-free so tests/world-logic.test.mjs and
+// tests/world-stream.test.mjs can run it.
+// Stream state (state = {rows: Map<id, {id, name, online, busy}>, watching: id | null, sid}): every step returns a new
+// state and never changes the one it was given. `hello` keeps the sid, `world` replaces every row, `world.patch` takes
+// out `rm` then puts in `up` (an id never seen is added), and an `island` frame counts only for the island watched.
 // Moving between views is covered by two cloud bands: close in 350 ms, hold 100 ms, open in 400 ms. With reduced
-// motion it is a 200 ms cross-fade instead. All rects are in stage px, h = w * ISLAND_ASPECT.
+// motion it is a 200 ms cross-fade instead.
 import { WorldLink } from './world-link.js';
 import { WorldPill } from './world-pill.js';
 import { WorldFresh } from './world-fresh.js';
+import { WorldMine } from './world-mine.js';
 
 export const WorldLogic = (() => {
-  const SLOTS = 8,
-    PHONE_MAX_W = 520,
-    CENTRE_SCALE = 1.4,
-    HOVER_LIFT = 6,
-    GUTTER = 12;
+  const PHONE_MAX_W = 520,
+    HOVER_LIFT = 6;
   const CLOUD_IN_MS = 350,
     CLOUD_HOLD_MS = 100,
     CLOUD_OUT_MS = 400,
     CLOUD_MS = 850,
     FADE_MS = 200;
-  const CENTRE_DROP = 0.1; // how far (in ring-cell heights) the centre sits lower than a plain stack
-  const validSlot = s => Number.isInteger(s) && s >= 0 && s < SLOTS;
-
-  function skyLayout(slots, mySlot, stageW, stageH) {
-    const have = new Set((slots || []).filter(validSlot));
-    let centre, order;
-    if (validSlot(mySlot)) {
-      centre = { kind: 'mine', slot: mySlot };
-      order = Array.from({ length: 7 }, (_, i) => (mySlot + 1 + i) % SLOTS);
-    } else {
-      let free = -1;
-      for (let s = 0; s < SLOTS; s++)
-        if (!have.has(s)) {
-          free = s;
-          break;
-        }
-      if (free >= 0) {
-        centre = { kind: 'yours', slot: free };
-        order = Array.from({ length: 7 }, (_, i) => (free + 1 + i) % SLOTS);
-      } else {
-        centre = { kind: 'full', slot: null };
-        order = Array.from({ length: SLOTS }, (_, i) => i);
-      }
-    }
-    const kinds = order.map(slot => ({ slot, kind: have.has(slot) ? 'island' : 'empty' }));
-    const phone = stageW <= PHONE_MAX_W;
-    const G = GUTTER,
-      A = ISLAND_ASPECT;
-    if (phone) {
-      const cw = Math.max(0, stageW - 2 * G);
-      const crect = { x: G, y: G, w: cw, h: cw * A };
-      const w = Math.max(0, (stageW - 3 * G) / 2),
-        h = w * A;
-      const top = crect.y + crect.h + G;
-      const cells = kinds.map((k, i) => ({
-        ...k,
-        rect: { x: G + (i % 2) * (w + G), y: top + Math.floor(i / 2) * (h + G), w, h },
-      }));
-      const last = cells[cells.length - 1].rect;
-      return { phone, height: last.y + last.h + G, centre: { ...centre, rect: crect }, cells };
-    }
-    // Wide stage: three rows (top, middle with the centre between two cells, bottom).
-    // Width needs 3.4 cell widths (side, centre 1.4, side) plus four gutters; height needs 3.5 cell heights
-    // (1 + 1.4 + 1 + the drop) plus four gutters.
-    const w = Math.max(
-      0,
-      Math.min((stageW - 4 * G) / (2 + CENTRE_SCALE), (stageH - 4 * G) / ((2 + CENTRE_SCALE + CENTRE_DROP) * A)),
-    );
-    const h = w * A,
-      ch = CENTRE_SCALE * h;
-    const block = 2 * h + ch + CENTRE_DROP * h + 4 * G;
-    const y0 = G + Math.max(0, (stageH - block) / 2);
-    const rowTop = y0,
-      rowMid = y0 + h + G + CENTRE_DROP * h,
-      rowBot = rowMid + ch + G;
-    const colL = G,
-      colM = (stageW - w) / 2,
-      colR = stageW - G - w;
-    const cyMid = rowMid + ch / 2;
-    const rc = (x, y) => ({ x, y, w, h });
-    const pos = [rc(colL, rowTop), rc(colM, rowTop), rc(colR, rowTop), rc(colR, cyMid - h / 2)];
-    if (kinds.length === 8) pos.push(rc(colR, rowBot), rc(colM, rowBot), rc(colL, rowBot));
-    else pos.push(rc(colR, rowBot), rc(colL, rowBot));
-    pos.push(rc(colL, cyMid - h / 2));
-    const crect = { x: (stageW - CENTRE_SCALE * w) / 2, y: rowMid, w: CENTRE_SCALE * w, h: ch };
-    return {
-      phone,
-      height: stageH,
-      centre: { ...centre, rect: crect },
-      cells: kinds.map((k, i) => ({ ...k, rect: pos[i] })),
-    };
-  }
-  const within = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-  // Centre first (it is drawn last, on top), then the ring. Hover lift does not change what counts as a hit.
-  function skyHit(layout, px, py) {
-    if (within(layout.centre.rect, px, py)) return { slot: layout.centre.slot, kind: layout.centre.kind, centre: true };
-    for (const c of layout.cells) if (within(c.rect, px, py)) return { slot: c.slot, kind: c.kind, centre: false };
-    return null;
-  }
   const easeInOut = x => {
     const t = Math.max(0, Math.min(1, x));
     return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -154,22 +74,22 @@ export const WorldLogic = (() => {
     const phase = cloudPhase(nowMs - trans.start, reduced);
     return { phase, swapNow: phase.swap && !trans.swapped, done: phase.done };
   }
-  // Where a transition lands: one island only while it is still in the world (has(id)), else "Toàn cảnh".
+  // The two views: the island list ('list') and one island ('one', focus = its id). Where a transition lands: one
+  // island only while it is still in the world (has(id)), else the list.
   function landingView(to, has) {
-    const v = to && to.view;
-    if (v === 'one')
-      return to.focus != null && has(to.focus) ? { view: 'one', focus: to.focus } : { view: 'all', focus: null };
-    return { view: v === 'mine' ? 'mine' : 'all', focus: null };
+    return to && to.view === 'one' && to.focus != null && has(to.focus)
+      ? { view: 'one', focus: to.focus }
+      : { view: 'list', focus: null };
   }
-  // The island on screen (one island, or mine in "Của tôi") was removed from the world.
-  const viewGone = (view, shownId, has) => (view === 'one' || view === 'mine') && shownId != null && !has(shownId);
+  // The island on screen was removed from the world.
+  const viewGone = (view, shownId, has) => view === 'one' && shownId != null && !has(shownId);
   // Esc: nothing while typing or with Ctrl, Meta or Alt held (mod); else close the connection legend when open (on any
-  // view); else nothing on "Toàn cảnh" or with the settings open; else close an open confirm, else go back.
+  // view); else nothing on the list or with the settings open; else close an open confirm, else back to the list.
   const escAction = ({ view, typing, settings, confirm, mod, legend }) =>
-    typing || mod ? 'none' : legend ? 'legend' : view === 'all' || settings ? 'none' : confirm ? 'confirm' : 'back';
-  // Without an island of my own, an island never seen before may be mine (paired on another tab), so /api/me is asked
-  // again: at most once per `every` ms, only while the tab is visible. A new island inside the window is not lost: the
-  // probe stays pending and retryIn says when to call again. The first world list is only remembered.
+    typing || mod ? 'none' : legend ? 'legend' : view === 'list' || settings ? 'none' : confirm ? 'confirm' : 'back';
+  // Without an island of my own, an island never seen before may be mine (paired on another tab), so /api/v1/me is
+  // asked again: at most once per `every` ms, only while the tab is visible. A new island inside the window is not
+  // lost: the probe stays pending and retryIn says when to call again. The first world list is only remembered.
   const meProbeState = () => ({ seen: new Set(), pending: false, lastAt: -Infinity });
   function meProbeStep(st, ids, nowMs, o) {
     for (const id of ids)
@@ -187,40 +107,125 @@ export const WorldLogic = (() => {
   }
 
   const ISLAND_ASPECT = 0.62; // island height / width
+  // The colours an island may take, as the hub's (hub/members.js ISLAND_COLORS; /api/v1/me sends none).
+  const ISLAND_COLORS = Object.freeze([
+    '#e76f51',
+    '#f4a261',
+    '#e9c46a',
+    '#8ab17d',
+    '#2a9d8f',
+    '#4a90d9',
+    '#7b6cd9',
+    '#d96ca8',
+  ]);
+  // What each is called (hub/pages.js COLOR_NAMES, QA H-17): world.colour.<name>, the words of /me's me.colorName.*.
+  const ISLAND_COLOR_NAMES = Object.freeze(['coral', 'orange', 'yellow', 'green', 'teal', 'blue', 'violet', 'pink']);
 
-  // Public session view (hub payload) -> the shape the island renderer takes.
-  const clientSessions = publicSessions => {
+  // ---- stream protocol v1 ----
+  const ISLAND_ID = /^[a-z2-7]{16}$/,
+    AGENT_KEY = /^[0-9a-f]{16}$/,
+    MAX_SID = 64;
+  const VIEW_STATES = new Set(['working', 'thinking', 'talking', 'permission', 'waiting', 'idle', 'error', 'done']);
+  const isIslandId = id => typeof id === 'string' && ISLAND_ID.test(id);
+  const streamState = () => ({ rows: new Map(), watching: null, sid: null });
+  // A list row [id, name, online 0|1, busy, color] -> {id, name, online, busy, color}, or null when it is not one.
+  // color: the owner's island colour (hub/live.js, QA H-22), kept only as #rrggbb, else null.
+  function toRow(r) {
+    if (!Array.isArray(r) || !isIslandId(r[0]) || typeof r[1] !== 'string') return null;
+    const busy = r[3],
+      color = typeof r[4] === 'string' && /^#[0-9a-f]{6}$/i.test(r[4]) ? r[4] : null;
+    return { id: r[0], name: r[1], online: r[2] === 1, busy: Number.isInteger(busy) && busy > 0 ? busy : 0, color };
+  }
+  const applyHello = (state, d) => ({
+    ...state,
+    sid: d && typeof d.sid === 'string' && d.sid.length <= MAX_SID ? d.sid : null,
+  });
+  function applyWorld(state, frame) {
+    const rows = new Map();
+    for (const r of frame && Array.isArray(frame.islands) ? frame.islands : []) {
+      const x = toRow(r);
+      if (x) rows.set(x.id, x);
+    }
+    return { ...state, rows };
+  }
+  function applyPatch(state, patch) {
+    const rows = new Map(state.rows);
+    if (patch && Array.isArray(patch.rm)) for (const id of patch.rm) if (typeof id === 'string') rows.delete(id);
+    if (patch && Array.isArray(patch.up))
+      for (const r of patch.up) {
+        const x = toRow(r);
+        if (x) rows.set(x.id, x);
+      }
+    return { ...state, rows };
+  }
+  // An `island` frame: 'ignore' unless it is the island watched; 'leave' (back to the list, watching nothing) when it
+  // is 'unavailable'; else 'sync' its agents into the island's scene.
+  function islandStep(state, d) {
+    if (!d || typeof d !== 'object' || !isIslandId(d.id) || d.id !== state.watching) return { state, act: 'ignore' };
+    if (d.state === 'unavailable') return { state: { ...state, watching: null }, act: 'leave' };
+    return { state, act: 'sync' };
+  }
+  const streamUrl = watching => '/api/v1/stream' + (isIslandId(watching) ? '?watch=' + watching : '');
+  // The hub's island names compare by this key (hub/names.js nameKey, same steps): NFKC, lower case, accents off,
+  // đ -> d, whitespace runs to one space, trimmed.
+  const rowKey = s =>
+    String(s ?? '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .replace(/\u0111/g, 'd')
+      .replace(/\s+/g, ' ')
+      .trim();
+  // The list as shown: rows (a Map or an array) whose name key holds q's key, only online ones with onlineOnly; my
+  // island (mine) first when it is left, then online before offline, then by name key, then id.
+  function filterRows(rows, o = {}) {
+    const q = rowKey(o.q),
+      out = [];
+    for (const r of rows instanceof Map ? rows.values() : rows || []) {
+      if (o.onlineOnly && !r.online) continue;
+      const key = rowKey(r.name);
+      if (q && !key.includes(q)) continue;
+      out.push({ r, key });
+    }
+    const mine = o.mine == null ? null : o.mine;
+    out.sort(
+      (a, b) =>
+        (b.r.id === mine) - (a.r.id === mine) ||
+        b.r.online - a.r.online ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) ||
+        (a.r.id < b.r.id ? -1 : a.r.id > b.r.id ? 1 : 0),
+    );
+    return out.map(x => x.r);
+  }
+  // The island frame's agents -> the shape the island renderer takes (a zone letter stands where a project did).
+  const clientAgents = agents => {
     const out = [];
-    for (const s of publicSessions || []) {
-      if (!s || typeof s.id !== 'string') continue;
+    for (const a of Array.isArray(agents) ? agents : []) {
+      if (!a || typeof a.key !== 'string' || !AGENT_KEY.test(a.key) || !VIEW_STATES.has(a.state)) continue;
       const c = {
-        id: s.id,
-        parentId: s.parent,
-        status: s.status,
-        waitingOn: s.waitingOn,
-        talkingTo: s.talkingTo,
-        project: s.dept,
-        kind: s.kind,
+        id: a.key,
+        parentId: typeof a.parent === 'string' && AGENT_KEY.test(a.parent) ? a.parent : null,
+        status: a.state,
+        waitingOn: null,
+        talkingTo: null,
+        project: typeof a.zone === 'string' && /^[A-Z]$/.test(a.zone) ? a.zone : null,
+        kind: typeof a.toolKind === 'string' ? a.toolKind : null,
       };
-      if (s.tool !== undefined) c.tool = s.tool;
-      if (s.model !== undefined) c.model = s.model;
+      if (typeof a.toolKind === 'string') c.tool = a.toolKind;
+      if (a.state === 'waiting') c.waitHuman = true; // (a wait for the human: web/own-boot.js ownSessions)
       out.push(c);
     }
     return out;
   };
   return {
-    SLOTS,
     PHONE_MAX_W,
-    CENTRE_SCALE,
     HOVER_LIFT,
-    GUTTER,
     CLOUD_IN_MS,
     CLOUD_HOLD_MS,
     CLOUD_OUT_MS,
     CLOUD_MS,
     FADE_MS,
-    skyLayout,
-    skyHit,
     easeInOut,
     cloudPhase,
     cloudBands,
@@ -235,9 +240,21 @@ export const WorldLogic = (() => {
     meProbeState,
     meProbeStep,
     ISLAND_ASPECT,
-    clientSessions,
+    ISLAND_COLORS,
+    ISLAND_COLOR_NAMES,
+    isIslandId,
+    streamState,
+    applyHello,
+    applyWorld,
+    applyPatch,
+    islandStep,
+    streamUrl,
+    rowKey,
+    filterRows,
+    clientAgents,
     ...WorldLink,
     ...WorldPill,
     ...WorldFresh,
+    ...WorldMine,
   };
 })();

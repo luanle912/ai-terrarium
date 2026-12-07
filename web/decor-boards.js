@@ -1,5 +1,7 @@
 // The usage board on the office wall (LED, whiteboard and gauge styles) showing the 5-hour and 7-day quotas.
 import { al, mix, mount, surf, text3, textW } from './decor-kit.js';
+import { ItemPaint } from './item-paint.js';
+import { Light } from './light.js';
 export const UCOL = p => (p >= 0.85 ? '#ff5a5f' : p >= 0.6 ? '#f5b83d' : '#3fd07a');
 export const UCOL2 = p => (p >= 0.85 ? '#e5484d' : p >= 0.6 ? '#f29e0b' : '#2fae6a');
 export function fmtReset(min) {
@@ -249,3 +251,17 @@ export function drawUsageBoard(ctx, X0, Y0, o, t, dir) {
   const B = BOARDS[o.variant] || BOARDS.led;
   mount(ctx, g => B.fn(g, o, t), BW, BH, X0, Y0, dir || 'left', B.edge, o.night ? B.glow : null);
 }
+// The catalogue's painter (web/item-paint.js): the board as the office hangs it, its left end 50 px up the wall at 4.9
+// cells from the anchor, running back along the left wall; flipped, the same span along the back wall. What it shows
+// is the instance's (variant, h5, d7, r5, r7; nothing known by default).
+const BOARD_O = { variant: 'led', night: false, h5: null, d7: null, r5: 0, r7: 0 };
+ItemPaint.register('usage-board', (K, inst, t, st) => {
+  const [X, Y] = inst.flip ? K.PG(4.9 - BW / 16, 0, 50) : K.PG(0, 4.9, 50);
+  BOARD_O.variant = inst.variant || 'led';
+  BOARD_O.night = Light.night(st.df);
+  BOARD_O.h5 = inst.h5 ?? null;
+  BOARD_O.d7 = inst.d7 ?? null;
+  BOARD_O.r5 = inst.r5 || 0;
+  BOARD_O.r7 = inst.r7 || 0;
+  drawUsageBoard(K.ctx, X, Y, BOARD_O, t, inst.flip ? 'back' : 'left');
+});

@@ -8,8 +8,8 @@ import http from 'node:http';
 
 const require = createRequire(import.meta.url);
 const { loadConfig } = require('../hub/config.js');
-const { openDb } = require('../hub/db.js');
-const { HttpError, clientIp, parseCookies, readBody, send } = require('../hub/http.js');
+const { openData } = require('../hub/data.js');
+const { HttpError, clientIp, withoutClientIp, parseCookies, readBody, send } = require('../hub/http.js');
 const { createLimiter } = require('../hub/limits.js');
 const { createHub } = require('../hub/server.js');
 
@@ -72,7 +72,7 @@ test('allowed domains are lowercased and exact', () => {
 test('db file is 0600 and parent dir is created', () => {
   const dir = tmp();
   const p = path.join(dir, 'nested', 'hub.sqlite');
-  const db = openDb(p);
+  const db = openData(p);
   assert.equal(fs.statSync(p).mode & 0o777, 0o600);
   const fk = db.raw.prepare('PRAGMA foreign_keys').get();
   assert.equal(Object.values(fk)[0], 1);
@@ -81,48 +81,22 @@ test('db file is 0600 and parent dir is created', () => {
   db.close();
 });
 
-test('db helpers round-trip', () => {
-  const db = openDb(path.join(tmp(), 'h.sqlite'));
-  const u = db.upsertUser({ googleSub: 's1', email: 'a@example.com', name: 'A', now: 1000 });
-  const u2 = db.upsertUser({ googleSub: 's1', email: 'a2@example.com', name: 'A2', now: 2000 });
-  assert.equal(u2.id, u.id);
-  assert.equal(u2.email, 'a2@example.com');
-  assert.equal(u2.last_login_at, 2000);
-  assert.equal(db.getUserBySub('s1').id, u.id);
-
-  db.createSession({ tokenHash: 'th', userId: u.id, csrf: 'c', now: 1, expiresAt: 100 });
-  assert.equal(db.getSession('th').csrf, 'c');
-  db.deleteSession('th');
-  assert.equal(db.getSession('th'), undefined);
-
-  db.createLoginState({ state: 'st', nonce: 'n', verifier: 'v', now: 5 });
-  assert.equal(db.takeLoginState('st').nonce, 'n');
-  assert.equal(db.takeLoginState('st'), undefined);
-
-  db.createDeviceCode({ codeHash: 'ch', userCode: 'ABCD-EFGH', name: 'mac', now: 1, expiresAt: 50, ip: '1.1.1.1' });
-  assert.equal(db.getDeviceCodeByUserCode('ABCD-EFGH').code_hash, 'ch');
-  assert.equal(db.approveDeviceCode('ch', u.id, 10), true);
-  assert.equal(db.getDeviceCodeByHash('ch').approved_user_id, u.id);
-
-  db.createDevice({ id: 'd1', userId: u.id, name: 'mac', tokenHash: 'dth', now: 3 });
-  assert.equal(db.getDeviceByTokenHash('dth').id, 'd1');
-  assert.equal(db.listDevices(u.id).length, 1);
-  assert.equal(db.revokeDevice('d1', u.id, 9), true);
-  assert.equal(db.getDeviceByTokenHash('dth').revoked_at, 9);
-
-  db.upsertIsland({ id: 'i1', userId: u.id, name: 'Isle', color: '#fff', now: 4 });
-  db.upsertIsland({ id: 'i1', userId: u.id, name: 'Isle2', color: '#000', now: 5 });
-  assert.equal(db.getIslandByUser(u.id).name, 'Isle2');
-  db.deleteIslandByUser(u.id);
-  assert.equal(db.getIslandByUser(u.id), undefined);
-
-  db.createLoginState({ state: 'old', nonce: 'n', verifier: 'v', now: 0 });
-  db.createSession({ tokenHash: 'x', userId: u.id, csrf: 'c', now: 0, expiresAt: 10 });
-  db.cleanup(10 * 60 * 1000 + 100);
-  assert.equal(db.takeLoginState('old'), undefined);
-  assert.equal(db.getSession('x'), undefined);
-  assert.equal(db.getDeviceCodeByHash('ch'), undefined);
-  db.close();
+test('HUB_MAX_ISLANDS and the other GĐ6 numbers have defaults and are checked', () => {
+  const c = loadConfig(OK);
+  assert.equal(c.maxIslands, 1000);
+  assert.equal(c.streamsTotal, 5000);
+  assert.equal(c.sessionDays, 30);
+  assert.equal(c.deviceIdleDays, 60);
+  assert.equal(c.islandIdleDays, 60);
+  assert.equal(c.minConnector, null);
+  assert.equal(c.workspaceCheck, true);
+  assert.equal(loadConfig({ ...OK, HUB_ALLOWED_DOMAINS: '*' }).workspaceCheck, false);
+  assert.equal(loadConfig({ ...OK, HUB_ALLOWED_DOMAINS: '*,example.com' }).workspaceCheck, true);
+  assert.equal(loadConfig({ ...OK, HUB_MAX_ISLANDS: '25', HUB_MIN_CONNECTOR: '1.2.0' }).maxIslands, 25);
+  assert.equal(loadConfig({ ...OK, HUB_MIN_CONNECTOR: '1.2.0' }).minConnector, '1.2.0');
+  for (const v of ['0', '100001', '2.5', 'many', '1e3', '0x10', '+5', '-1', '5 0']) assert.throws(() => loadConfig({ ...OK, HUB_MAX_ISLANDS: v }), /HUB_MAX_ISLANDS/, v);
+  assert.throws(() => loadConfig({ ...OK, HUB_MIN_CONNECTOR: 'v1' }), /HUB_MIN_CONNECTOR/);
+  assert.throws(() => loadConfig({ ...OK, HUB_SESSION_DAYS: '0', HUB_STREAMS_TOTAL: 'x' }), (e) => /HUB_SESSION_DAYS/.test(e.message) && /HUB_STREAMS_TOTAL/.test(e.message));
 });
 
 test('limiter allows burst then refills', () => {
@@ -148,6 +122,28 @@ test('HUB_TRUST_PROXY=cloudflare uses CF-Connecting-IP', () => {
   assert.equal(clientIp(req, 'cloudflare'), '203.0.113.7');
   assert.equal(clientIp({ ...req, headers: { 'cf-connecting-ip': '2001:db8::1' } }, 'cloudflare'), '2001:db8::1');
   assert.equal(clientIp(req, false), '127.0.0.1');
+});
+
+// Review N9: host-side checks and scrapes reach the container from the Docker bridge gateway, not loopback, so the
+// three probe paths are never counted, whatever the peer.
+test('L3/N9: withoutClientIp: no valid CF-Connecting-IP, except /healthz, /version and /metrics from any peer', () => {
+  const req = (url, cf, peer = '172.18.0.1') =>
+    ({ url, headers: cf === undefined ? {} : { 'cf-connecting-ip': cf }, socket: { remoteAddress: peer } });
+  assert.equal(withoutClientIp(req('/api/config', '203.0.113.7')), false);
+  assert.equal(withoutClientIp(req('/api/config', ' 2001:db8::1 ')), false);
+  assert.equal(withoutClientIp(req('/api/config')), true);
+  assert.equal(withoutClientIp(req('/api/config', 'not-an-ip')), true);
+  assert.equal(withoutClientIp(req('/api/config', '1.2.3.4, 5.6.7.8')), true);
+  for (const peer of ['127.0.0.1', '::1', '172.30.77.1', '172.18.0.1', '203.0.113.9', undefined]) {
+    for (const p of ['/healthz', '/version?x=1', '/metrics', '/metrics?x']) {
+      assert.equal(withoutClientIp(req(p, undefined, peer)), false, `${p} from ${peer}`);
+    }
+    assert.equal(withoutClientIp(req('/api/config', undefined, peer)), true, `${peer} on another path`);
+    assert.equal(withoutClientIp(req('/', undefined, peer)), true, `${peer} on /`);
+  }
+  assert.equal(withoutClientIp(req('/healthz/x', undefined, '127.0.0.1')), true);
+  assert.equal(withoutClientIp(req('/metricsx')), true);
+  assert.equal(withoutClientIp({ url: '/healthz', headers: {} }), false, 'no socket');
 });
 
 test('a bad CF-Connecting-IP falls back to X-Forwarded-For', () => {
@@ -206,6 +202,43 @@ test('unknown route is 404 with security headers, log has no query', async () =>
     assert.match(line, /GET \/nope 404/);
     assert.ok(!/SECRET/.test(line));
   });
+});
+
+test('L7: each request line carries a short salted hash of the client /64, never the IP, query or headers', async () => {
+  const run = async (fn) => {
+    const dir = tmp();
+    const logs = [];
+    const config = loadConfig({ ...OK, HUB_DB: path.join(dir, 'h.sqlite'), HUB_PORT: '0', HUB_TRUST_PROXY: 'cloudflare' });
+    const hub = createHub(config, { log: (l) => logs.push(l) });
+    await new Promise((r) => hub.server.listen(0, '127.0.0.1', r));
+    try { return await fn(hub.server.address().port, logs); } finally { await hub.close(); }
+  };
+  const tag = (line) => (/^\S+ GET \/nope 404 \d+ms c=([0-9a-f]{12})$/.exec(line) || [])[1];
+  const hit = async (port, logs, ip) => {
+    const n = logs.length;
+    await req(port, { path: '/nope?q=SECRET', headers: { 'cf-connecting-ip': ip, cookie: 'tr_sess=SECRETCOOKIE' } });
+    for (let i = 0; i < 50 && logs.length === n; i++) await new Promise((r) => setTimeout(r, 5));
+    const line = logs.slice(n).find((l) => / GET \/nope /.test(l));
+    assert.ok(line, 'a request line');
+    assert.ok(!/SECRET|2001|db8|203\.0\.113|\/64/.test(line), line);
+    const t = tag(line);
+    assert.ok(t, line);
+    return t;
+  };
+  const crypto = await import('node:crypto');
+  const first = await run(async (port, logs) => {
+    const a = await hit(port, logs, '2001:db8:1:2::5');
+    assert.equal(await hit(port, logs, '2001:db8:1:2:ffff::9'), a, 'one /64, one tag within a run');
+    const b = await hit(port, logs, '203.0.113.7');
+    assert.notEqual(b, a);
+    assert.equal(await hit(port, logs, '203.0.113.7'), b);
+    for (const plain of ['203.0.113.7', '2001:db8:1:2::/64']) {
+      assert.ok(!crypto.createHash('sha256').update(plain).digest('hex').startsWith(b), 'salted, not a bare hash');
+    }
+    return b;
+  });
+  // a new process start has a new salt: the same IP gets another tag
+  assert.notEqual(await run((port, logs) => hit(port, logs, '203.0.113.7')), first);
 });
 
 test('extra route modules plug in and errors map to status', async () => {
@@ -269,10 +302,15 @@ test('body over the limit is 413 without reading it all', async () => {
   }, { routeModules: [mod] });
 });
 
-test('createHub exposes db and world and closes cleanly', async () => {
+test('createHub exposes db, live and streams and closes cleanly', async () => {
   await withHub(async ({ hub }) => {
-    assert.equal(typeof hub.db.upsertUser, 'function');
-    assert.equal(typeof hub.world.publish, "function");
+    assert.equal(typeof hub.db.createUser, 'function');
+    assert.equal(typeof hub.live.publish, 'function');
+    assert.equal(typeof hub.streams.open, 'function');
+    for (const k of ['members', 'live', 'streams', 'tokens', 'touch']) assert.ok(hub.ctx[k], k);
+    assert.equal(hub.server.keepAliveTimeout, 120_000);
+    assert.equal(hub.server.headersTimeout, 20_000);
+    assert.equal(hub.server.requestTimeout, 30_000);
   });
 });
 

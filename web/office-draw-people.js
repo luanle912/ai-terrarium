@@ -4,13 +4,40 @@ import { DogSprites } from './dog-sprites.js';
 import { DogXmas } from './dog-sprites-xmas.js';
 import { Paint } from './paint.js';
 import { SmokeLogic } from './smoke-logic.js';
-import { DESKS, ISLAND, OX, OY, P, PA, PG, TH, TW, outdoors } from './office-scene.js';
+import { FLOOR_Z, ISLAND, OX, OY, P, PA, PG, TH, TW, floorLift, outdoors } from './office-scene.js';
 import { WATER_Z } from './island-land.js';
 import { LOOK, PERSON } from './office-people.js';
 import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xmas.js';
 import { ICON, ST, shade, text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { drawRod4, drawSeatedFront, drawSleeperRot } from './office-draw-people-front.js';
+import { deskRot, deskX, deskY } from './desk-at.js';
+import { ItemPaint } from './item-paint.js';
+import './office-draw-stand.js';
+// Reusable zero-alloc adapter letting drawSleeperRot draw through G (preserving G.th.stroke & exact r=0 pixels).
+let _sg = null,
+  _sx = 0,
+  _sy = 0;
+const SLEEP_K = {
+  P: (a, b, z = 0) => P(_sx + a, _sy + b, z),
+  box: (a, b, w, h, z0, z1, top, l, ri) => _sg.box(_sx + a, _sy + b, w, h, z0, z1, top, l, ri),
+  poly: (pts, fill, stroke) => _sg.poly(pts, fill, stroke),
+  faceL: (x0, x1, y, z0, z1, c) =>
+    _sg.poly(
+      [P(_sx + x0, _sy + y, z0), P(_sx + x1, _sy + y, z0), P(_sx + x1, _sy + y, z1), P(_sx + x0, _sy + y, z1)],
+      c,
+      null,
+    ),
+  faceR: (x, y0, y1, z0, z1, c) =>
+    _sg.poly(
+      [P(_sx + x, _sy + y0, z0), P(_sx + x, _sy + y1, z0), P(_sx + x, _sy + y1, z1), P(_sx + x, _sy + y0, z1)],
+      c,
+      null,
+    ),
+  faceBack() {},
+  faceLeft() {},
+};
 // Drawing people (at desks, walking, asleep, in the pond) and the office dogs.
 mixin(
   ClaudeOffice,
@@ -23,8 +50,9 @@ mixin(
         return [sx, sy - (a.stool === 2 ? 30 : 25) - hat];
       }
       if (a.sleeping) {
-        const [hx, hy] = P(a.x - 0.45, a.y, 4);
-        return [hx, hy];
+        const d = this.deskOf(a),
+          [hx, hy] = d ? P(deskX(d, 0.3, 0.62), deskY(d, 0.3, 0.62), 4) : P(a.x - 0.45, a.y, 4);
+        return [hx, hy + FLOOR_Z - floorLift(a.x, a.y)]; // (on its own floor's level: GĐ5 FW1 M5)
       }
       const [sx, sy] = PA(a.x, a.y);
       if (a.actNow === 'bath' && !a.moving) return [sx, sy - 11 - hat];
@@ -100,63 +128,77 @@ mixin(
         R(sx + 4, by - 17 + (1 - p) * 2, 2, 7, sh);
         R(sx - 6, by - 18 + p * 2, 2, 1, sk);
         R(sx + 4, by - 18 + (1 - p) * 2, 2, 1, sk);
+      } else if (act === 'piano') {
+        const p = Math.floor(t * 6) % 2;
+        R(sx - 5, by - 11 - p, 1, 4, shD);
+        R(sx - 5, by - 7 - p, 2, 1, sk);
+        R(sx + 4, by - 12 + p, 1, 4, shD);
+        R(sx + 4, by - 8 + p, 2, 1, sk);
+      } else if (act === 'pool') {
+        L();
+        R(sx + 4, by - 11, 2, 1, shD);
+        R(sx + 6, by - 11, 1, 1, sk);
+        R(sx + 2 + ph, by - 10, 8, 1, '#c79a6b');
+        R(sx + 10 + ph, by - 10, 1, 1, '#38bdf8');
+      } else if (act === 'bbq') {
+        L();
+        R(sx + 4, by - 12 - ph, 1, 4, shD);
+        R(sx + 5, by - 11 - ph, 3, 1, '#94a3b8');
+      } else if (act === 'whiteboard') {
+        L();
+        const dy = Math.floor(t * 4) % 3;
+        R(sx + 4, by - 15 + dy, 1, 5, shD);
+        R(sx + 4, by - 16 + dy, 1, 1, sk);
+        R(sx + 5, by - 16 + dy, 2, 1, '#2563eb');
+      } else if (act === 'fireplace') {
+        R(sx - 5, by - 11 - ph, 2, 4, shD);
+        R(sx + 4, by - 11 - ph, 2, 4, shD);
+        R(sx - 4, by - 8 - ph, 2, 1, sk);
+        R(sx + 5, by - 8 - ph, 2, 1, sk);
+      } else if (act === 'meeting' || act === 'sofa' || act === 'lounger') {
+        L();
+        R(sx + 4, by - 11 - (ph ? 1 : 0), 1, 4, shD);
+        R(sx + 4, by - 8 - (ph ? 1 : 0), 2, 2, '#f5efe6');
+      } else if (act === 'swing') {
+        R(sx - 5, by - 14, 1, 5, shD);
+        R(sx + 4, by - 14, 1, 5, shD);
+        R(sx - 5, by - 15, 1, 1, sk);
+        R(sx + 4, by - 15, 1, 1, sk);
+      } else if (act === 'aquarium' || act === 'fountain' || act === 'printer' || act === 'tv') {
+        L();
+        R(sx + 4, by - 11, 2, 1, shD);
+        R(sx + 6, by - 11 - (ph ? 1 : 0), 1, 1, sk);
       } else L();
     }
 
-    // Fishing at the rest corner: a rod from the hand up and out over the lake, a thin line down to a tiny float on
-    // the lake's surface (WATER_Z under the lawn) a tile and a half out. The float bobs and now and then dips (a
-    // nibble) with a ring spreading round it; with reduced motion it lies still. No allocation: one angler at most,
-    // drawn every frame.
+    // 4-direction fishing rod & bobber (web/office-draw-people-front.js), projected where it lands: an angler drawn
+    // mirrored round their own column (a.mir, walkActor) has it drawn back through the same mirror, as it stands.
     drawRod(G, a, sx, by, t) {
-      const { ctx, rect: R } = G,
-        calm = this.env && this.env.reduced,
-        nib = !calm && t % 7 < 0.6,
-        tx = sx + 16,
-        ty = by - 24 + (nib ? 2 : 0),
-        fx = a.x + 1.5,
-        fy = a.y + 0.2,
-        bx = Math.round(OX + (fx - fy) * TW),
-        bob = Math.round(OY + (fx + fy) * TH - WATER_Z) + (calm ? 0 : nib ? 1 : Math.round(Math.sin(t * 2.2) * 0.6));
-      for (let k = 0; k <= 12; k++)
-        R(
-          sx + 5 + Math.round(((tx - sx - 5) * k) / 12),
-          by - 8 + Math.round(((ty - by + 8) * k) / 12),
-          1,
-          1,
-          '#6b4a2b',
-        );
-      ctx.strokeStyle = 'rgba(232,238,245,0.7)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(tx + 0.5, ty + 0.5);
-      ctx.quadraticCurveTo(bx + 1.5, ty + 6, bx + 0.5, bob - 1);
-      ctx.stroke();
-      if (!calm) {
-        const p = (t * 0.45) % 1;
-        ctx.globalAlpha = 0.45 * (1 - p);
-        ctx.strokeStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.ellipse(bx + 0.5, bob + 1, 2 + p * 5, 1 + p * 2, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-      R(bx - 1, bob - 1, 2, 1, '#e5484d');
-      R(bx - 1, bob, 2, 1, '#ffffff');
+      if (a.mir) ItemPaint.mirrorOn(G.ctx, Math.round(OX + (a.x - a.y) * TW));
+      drawRod4(G.ctx, a, t, PG, !!(this.env && this.env.reduced));
+      if (a.mir) G.ctx.restore();
     }
 
     drawPerson(G, a) {
-      const { ctx, poly, box, rect, th, t } = G,
+      const { poly, t } = G,
         o = outfitOf(a, G.look);
       if (a.tp && this.tpPerson(G, a)) return;
       if (a.sleeping) return this.drawSleeper(G, a);
-      let [sx, sy] = a.seated ? P(a.x, a.y, 11.5) : PA(a.x, a.y, a.actNow === 'skate' ? WATER_Z : 0);
-      sx = Math.round(sx);
-      sy = Math.round(sy);
+      const z = a.seated ? 11.5 + FLOOR_Z : a.actNow === 'skate' ? WATER_Z : 0;
+      let sx = Math.round(OX + (a.x - a.y) * TW),
+        sy = Math.round(a.seated ? OY + (a.x + a.y) * TH - z : PA.y(a.x, a.y, z));
       if (a.status === 'error' && !a.moving && !a.seated) sx += Math.floor(t * 16) % 2 ? 1 : -1;
       if (this.state.sel === a.id) {
         const r = 0.45 + Math.sin(t * 5) * 0.05;
         poly([PA(a.x - r, a.y - r), PA(a.x + r, a.y - r), PA(a.x + r, a.y + r), PA(a.x - r, a.y + r)], null, '#ffd166');
       }
+      // standing at work, a laptop in hand (GĐ5 Q5: web/office-draw-stand.js)
+      if (this.standsAtWork(a)) return this.drawStander(G, a, sx, sy);
+      if (a.seated && a.seatFront) return drawSeatedFront(G.ctx, a, t, P, G.th, o);
+      return this.drawFigure(G, a, o, sx, sy); // (apart: its closures make a context a call, GĐ5 Q18)
+    }
+    drawFigure(G, a, o, sx, sy) {
+      const { ctx, poly, box, rect, th, t } = G;
       if (a.status === 'idle' && !a.moving && a.actNow === 'bath') {
         // only head and shoulders above the water, ripples around
         const R = rect,
@@ -387,7 +429,16 @@ mixin(
           up = (st === 'done' || a.armsUp) && !a.moving;
         const act = !a.moving && st === 'idle' ? a.actNow : null;
         const tp = t + a.id * 1.37; // per-person phase, so a group of smokers never moves in step
-        if (act && (!sit || act === 'smoke')) {
+        if (
+          act &&
+          (!sit ||
+            act === 'smoke' ||
+            act === 'piano' ||
+            act === 'meeting' ||
+            act === 'sofa' ||
+            act === 'lounger' ||
+            act === 'swing')
+        ) {
           // the event's own arms: its acts (only open under its look), and cocoa where the look makes the coffee so
           const own = act !== 'coffee' || G.look.text('office.act.coffee') === 'office.act.cocoa';
           if (!(own && this.xmasArms(R, act, sx, by, tp, slv, slvD, sk, a)))
@@ -565,13 +616,16 @@ mixin(
       const { ctx, th, rect } = G,
         p = DogLogic.pose(d, t),
         f = DogSprites.frame(d.breed, p.frame),
-        img = this.dogSprite(d.breed, p.frame, dfB, snB, G.look.of('dog.costume'));
+        img = this.dogSprite(d.breed, p.frame, dfB, snB, G.look.of('dog.costume')),
+        // coming or going (web/office-critters-sync.js): the shadow and the dog fade
+        fade = d.fade !== undefined;
       let [sx, sy] = PG(d.x, d.y);
       sx = Math.round(sx);
       sy = Math.round(sy);
       const top = sy - f.h - p.dy,
         dir = p.flip ? -1 : 1,
         nose = sx + dir * (f.w - f.ax - 1);
+      if (fade) ctx.globalAlpha = d.fade;
       ctx.fillStyle = th.shadow;
       ctx.beginPath();
       ctx.ellipse(sx, sy, Math.ceil(f.w / 2) - 1, 2, 0, 0, Math.PI * 2);
@@ -584,6 +638,7 @@ mixin(
         ctx.drawImage(img, -f.ax, top - img.pad);
         ctx.restore();
       } else ctx.drawImage(img, sx - f.ax, top - img.pad);
+      if (fade) ctx.globalAlpha = 1;
       if (d.act === 'drink' && !d.path.length)
         for (let k = 0; k < 2; k++) {
           const q = (t * 0.7 + k * 0.5 + d.id * 0.3) % 1;
@@ -624,62 +679,18 @@ mixin(
       }
     }
     drawSleeper(G, a) {
-      const { ctx, poly, box, rect, th, t } = G,
+      const { ctx, th, t } = G,
         o = outfitOf(a, G.look),
-        d = DESKS[a.desk],
-        x = d.gx,
-        y = d.gy;
-      poly(
-        [P(x + 0.08, y + 0.3, 0.5), P(x + 1.32, y + 0.3, 0.5), P(x + 1.32, y + 1.12, 0.5), P(x + 0.08, y + 1.12, 0.5)],
-        th.stroke ? '#ffffff' : '#d9c27a',
-      );
-      for (let k = 1; k < 8; k++)
-        poly(
-          [
-            P(x + 0.08, y + 0.3 + k * 0.1, 0.5),
-            P(x + 1.32, y + 0.3 + k * 0.1, 0.5),
-            P(x + 1.32, y + 0.31 + k * 0.1, 0.5),
-            P(x + 0.08, y + 0.31 + k * 0.1, 0.5),
-          ],
-          th.stroke ? '#dfe5ef' : '#b89f5a',
-          null,
-        );
-      poly(
-        [P(x + 0.08, y + 1.12, 0.5), P(x + 1.32, y + 1.12, 0.5), P(x + 1.32, y + 1.12, 0), P(x + 0.08, y + 1.12, 0)],
-        th.stroke ? '#c9d3e3' : '#a68b45',
-        null,
-      );
-      const br = Math.sin(t * 2.2 + a.id) * 0.4;
-      box(x + 0.14, y + 0.42, 0.26, 0.4, 0.5, 2.5, '#f6f4ee');
-      box(x + 0.2, y + 0.5, 0.2, 0.24, 2.5, 6, a.skin);
-      box(x + 0.18, y + 0.48, 0.12, 0.28, 2.5, 6.5, a.hair);
-      // long hair fans out over the pillow; a bun or a ponytail sits at the back of the head
-      const hs = LOOK(a).hairStyle;
-      if (hs === 'long' || hs === 'wavy' || hs === 'bob')
-        box(x + 0.09, y + 0.44, 0.11, hs === 'bob' ? 0.32 : 0.38, 0.5, hs === 'bob' ? 4 : 3, a.hair);
-      else if (hs === 'bun') box(x + 0.12, y + 0.56, 0.07, 0.12, 4, 6.5, a.hair);
-      else if (hs === 'ponytail') box(x + 0.08, y + 0.58, 0.11, 0.08, 0.5, 2.5, shade(a.hair, -26));
-      if (o) XMAS.hatSleep(box, o, x, y);
-      else if (a.parent) box(x + 0.18, y + 0.48, 0.08, 0.28, 6.5, 7, '#ffd166');
-      box(x + 0.4, y + 0.44, 0.34, 0.36, 0.5, 4.5 + br, shirtOf(a));
-      if (o) XMAS.sleep(box, o, x, y, br);
-      const top = shirtOf(a),
-        bl = shade(top, -50) === top ? '#5b8def' : ['#3e8ed0', '#e5484d', '#46a758', '#8e4ec6'][a.id % 4];
-      box(x + 0.6, y + 0.4, 0.62, 0.44, 0.5, 4 + br * 0.6, bl);
-      [0.75, 0.92, 1.09].forEach(k =>
-        poly(
-          [
-            P(x + k, y + 0.4, 4 + br * 0.6),
-            P(x + k + 0.05, y + 0.4, 4 + br * 0.6),
-            P(x + k + 0.05, y + 0.84, 4 + br * 0.6),
-            P(x + k, y + 0.84, 4 + br * 0.6),
-          ],
-          shade(bl, 40),
-          null,
-        ),
-      );
-      box(x + 1.2, y + 0.5, 0.08, 0.1, 0.5, 2, '#141414');
-      box(x + 1.2, y + 0.66, 0.08, 0.1, 0.5, 2, '#141414');
+        d = this.deskOf(a);
+      if (!d) return;
+      // (on its desk's own floor: the office's P moved down to a lower one, floorLift, GĐ5 FW1 M5)
+      const dz = FLOOR_Z - floorLift(d.gx, d.gy);
+      if (dz) ctx.save(), ctx.translate(0, dz);
+      _sg = G;
+      _sx = d.gx;
+      _sy = d.gy;
+      drawSleeperRot(SLEEP_K, a, t, deskRot(d), th, o);
+      if (dz) ctx.restore();
     }
   },
 );

@@ -45,11 +45,16 @@ test('exit wreath spot equals DOORS exit at, and the literal is gone from the xm
   assert.doesNotMatch(readWeb('office-draw-xmas'), /7\.05/)
 })
 
-test('the shelf and the clock are where office-draw draws them, read from the lists', () => {
-  const src = readWeb('office-draw')
+test('the shelf and the clock are where the office draws them, read from the lists', () => {
+  // the shelf's node (web/office-draw-static.js) and the walls (ShellPaint, through the clock's painter: C24) call
+  // the fixtures' painters (web/office-draw-fixtures.js), which read the lists
+  assert.match(readWeb('office-draw-static'), /drawOfficeShelf\(box, th, e\.o\)/)
+  assert.match(readWeb('office-draw-fixtures'), /drawOfficeClock\(K\.ctx, at\)/)
+  const src = readWeb('office-draw-fixtures')
   assert.deepEqual([SHELF[0].at, SHELF[0].size], [[9.05, 0.05, 0], [0.9, 0.4, 42]])
   assert.deepEqual(CLOCK[0].at, [0, 12.8, 42])
-  assert.doesNotMatch(src, /9\.05|12\.8, 42/)
+  for (const f of ['office-draw', 'office-draw-static', 'shell-paint', 'office-draw-fixtures'])
+    assert.doesNotMatch(readWeb(f), /9\.05|12\.8, 42/, f)
   assert.match(src, /SHELF\[0\]/)
   assert.match(src, /CLOCK\[0\]/)
 })

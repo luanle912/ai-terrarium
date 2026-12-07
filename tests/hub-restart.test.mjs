@@ -1,20 +1,7 @@
 // A hub that shuts down (SIGTERM, close()) tells every viewer when to come back (spec 7.1, H1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startDevHub, devLogin } from './hub-helpers.mjs';
-
-// Opens a raw SSE stream and collects every byte until the server ends it.
-async function openStream(url, cookie) {
-  const r = await fetch(url + '/api/world/stream', { headers: { cookie } });
-  assert.equal(r.status, 200);
-  let text = '';
-  const done = (async () => {
-    const dec = new TextDecoder();
-    try { for await (const c of r.body) text += dec.decode(c, { stream: true }); } catch { /* reset counts as ended */ }
-    return text;
-  })();
-  return { done, text: () => text };
-}
+import { startDevHub, devLogin, openStream } from './hub-helpers.mjs';
 
 const waitFor = async (cond, ms = 2000) => {
   const t0 = Date.now();
@@ -31,6 +18,7 @@ async function openMany(h, people, each) {
   for (let p = 0; p < people; p++) {
     const login = await devLogin(h.url, `u${p}@example.com`);
     for (let i = 0; i < each; i++) streams.push(await openStream(h.url, login.cookie));
+    assert.ok(streams.every((s) => s.status === 200));
   }
   // every stream has had its first world before the hub closes
   await waitFor(() => streams.every((s) => s.text().includes('event: world')));

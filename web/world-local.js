@@ -1,9 +1,8 @@
 // The local page and the hub: choosing local or world mode at start, and the World section of ⚙ Settings
 // (join, leave, status chip).
-import { tr } from './i18n.js';
-import { h } from './office-scene.js';
+import { I18n, tr } from './i18n.js';
+import { h, switchLanguage } from './office-scene.js';
 import { ClaudeOffice } from './office.js';
-import { SHARE_LABEL } from './world-ui.js';
 import { WorldLogic } from './world-logic.js';
 // The local server's answer to join / leave: {res} for a 2xx JSON object, else {fail}. A non-2xx answer keeps its
 // status and the first 120 characters of its body for the error line; no answer at all carries no status.
@@ -22,40 +21,64 @@ const localReply = req =>
     .catch(() => ({ fail: LOCAL_ERR }));
 Object.assign(ClaudeOffice.prototype, {
   // Decide the mode once, before any data source opens: world only on a 200 JSON answer saying so (the local
-  // server answers 404, a file:// page cannot fetch). ?server= is never read in world mode (B9).
+  // server answers 404, a file:// page cannot fetch). ?server= is never read in world mode (B9). On the hub's /build
+  // the page asks ?page=build, and own mode (web/own-boot.js) comes only on an answer saying so.
   boot() {
     let done = false;
     const local = () => {
       if (done) return;
       done = true;
+      this.localBoot = true; // the local page: Build mode may open now (web/office-build.js canBuild)
       this.startSource();
       this.pollPreview();
     };
-    const timer = setTimeout(local, 3000);
-    fetch('/api/config', { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } })
-      .then(r =>
-        r.status === 200 && /^application\/json\b/i.test(r.headers.get('content-type') || '') ? r.json() : null,
-      )
-      .then(cfg => {
-        if (done) return;
-        clearTimeout(timer);
-        if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
-          done = true;
-          this.startWorld(cfg);
-        } else local();
-      })
-      .catch(() => {
-        clearTimeout(timer);
-        local();
-      });
+    const build = location.pathname === '/build' ? '?page=build' : '';
+    // (only the hub serves /build: a slow answer there is waited for, never taken as the local page's 3 s; a failed
+    // ask is asked again, 1, 2, 4 ... at most 30 s apart)
+    const timer = build ? null : setTimeout(local, 3000);
+    const ask = { credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } };
+    let tries = 0;
+    const go = () =>
+      fetch('/api/config' + build, ask)
+        .then(r =>
+          r.status === 200 && /^application\/json\b/i.test(r.headers.get('content-type') || '') ? r.json() : null,
+        )
+        .then(cfg => {
+          if (done) return;
+          clearTimeout(timer);
+          if (cfg && cfg.mode === 'world' && cfg.me && typeof cfg.me === 'object') {
+            done = true;
+            if (!this.hubLang()) this.startWorld(cfg);
+          } else if (build && cfg && cfg.mode === 'own' && cfg.me && typeof cfg.me === 'object') {
+            done = true;
+            if (!this.hubLang()) this.startOwn(cfg);
+          } else if (cfg && cfg.mode === 'view') {
+            done = true;
+            this.startView(cfg);
+          } else local();
+        })
+        .catch(() => {
+          if (build && !done) return void setTimeout(go, Math.min(30000, 1000 * 2 ** tries++));
+          clearTimeout(timer);
+          local();
+        });
+    go();
   },
-  // Local page: the "Thế giới" chip follows the publisher every 5 s; hidden while it is off. The whole answer is kept
-  // in state.preview for the "Máy này" row. When the local server stops answering (two failed polls in a row) a
-  // chip already shown turns grey ("localDown") instead of vanishing.
+  // The hub's pages only (world, own): the language rides in the tr_lang cookie too, as on the server pages. A choice
+  // made there since is taken (the page reloads in it: true, nothing started); else the page's language is written.
+  hubLang() {
+    const want = I18n.useCookie(document, { secure: location.protocol === 'https:', search: location.search });
+    if (!want) return false;
+    switchLanguage(want);
+    return true;
+  },
+  // Local page: the "Thế giới" chip follows the publisher (/api/publisher) every 5 s; hidden while it is off. The
+  // whole answer is kept in state.preview for the "Máy này" row. When the local server stops answering (two failed
+  // polls in a row) a chip already shown turns grey ("localDown") instead of vanishing.
   pollPreview() {
     this.previewFails = 0;
     const tick = () =>
-      fetch('/api/public-preview', { cache: 'no-store' })
+      fetch('/api/publisher', { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : null))
         .catch(() => null)
         .then(d => {
@@ -71,16 +94,10 @@ Object.assign(ClaudeOffice.prototype, {
           this.previewFails = 0;
           const hub = typeof d.hub === 'string' && /^https?:\/\//.test(d.hub) ? d.hub : '';
           const deviceId = typeof d.deviceId === 'string' ? d.deviceId : null;
-          const v =
-            typeof d.state === 'string' && d.state !== 'off'
-              ? { state: d.state, share: d.share === 'co-ban' ? 'co-ban' : 'kin', hub, deviceId }
-              : null;
+          const v = typeof d.state === 'string' && d.state !== 'off' ? { state: d.state, hub, deviceId } : null;
           const joinable = d.state === 'off';
           if (joinable !== !!this.state.joinable) this.setState({ joinable });
-          if (
-            !v !== !c ||
-            (v && (v.state !== c.state || v.share !== c.share || v.hub !== c.hub || v.deviceId !== c.deviceId))
-          )
+          if (!v !== !c || (v && (v.state !== c.state || v.hub !== c.hub || v.deviceId !== c.deviceId)))
             this.setState({ worldChip: v });
           this.setState({ preview: d });
           if (v && v.state !== 'revoked') this.machineTick();
@@ -165,6 +182,8 @@ Object.assign(ClaudeOffice.prototype, {
   },
   // Header: status only. The actions live in the settings panel (worldJoinSection).
   worldChip() {
+    if (this.ownMode) return this.ownBack(); // (the owner's page on the hub: its way back to the island)
+    if (this.viewMode) return this.viewChip();
     const c = this.state.worldChip,
       j = this.state.join;
     const dot = col =>
@@ -178,7 +197,7 @@ Object.assign(ClaudeOffice.prototype, {
       );
     if (!c) return null;
     const [text, col] = {
-      sending: [tr('world.chip.sending', { share: SHARE_LABEL.get(c.share) }), '#46a758'],
+      sending: [tr('world.chip.sending'), '#46a758'],
       private: [tr('world.chip.private'), '#8b8fa3'],
       offline: [tr('world.chip.offline'), '#e5484d'],
       revoked: [tr('world.chip.revoked'), '#e5484d'],
@@ -215,6 +234,7 @@ Object.assign(ClaudeOffice.prototype, {
     return tr('world.join.errFailed', { msg: String(e || '') });
   },
   worldJoinSection() {
+    if (this.ownMode || this.viewMode) return null; // (hub/view pages have no local server to join with)
     const c = this.state.worldChip,
       j = this.state.join || {};
     if (!c && !this.state.joinable && !this.state.join) return null;
@@ -227,7 +247,7 @@ Object.assign(ClaudeOffice.prototype, {
     else if (j.phase === 'leaving') line = tr('world.join.leaving');
     else if (j.phase === 'pending') line = tr('world.join.pending', { code: String(j.code || '') });
     else if (c && c.state === 'revoked') line = tr('world.join.revoked');
-    else if (joined) line = tr('world.join.joined', { share: SHARE_LABEL.get(c.share) });
+    else if (joined) line = tr('world.join.joined');
     const btns = [];
     if (joined) {
       if (c.hub)
@@ -316,6 +336,9 @@ Object.assign(ClaudeOffice.prototype, {
       h('div', { style: { color: '#ffffff', fontWeight: 600 } }, tr('world.join.heading')),
       h('div', { style: { color: 'var(--muted)', lineHeight: 1.45 } }, line),
       joined && this.machineRow(),
+      // the page's Join installs no hooks (lib/mode.js): other vendors' agents need them, from a terminal
+      joined &&
+        h('div', { style: { color: 'var(--muted)', fontSize: 11, lineHeight: 1.45 } }, tr('world.join.hooksHint')),
       j.phase === 'error' &&
         j.error &&
         h(

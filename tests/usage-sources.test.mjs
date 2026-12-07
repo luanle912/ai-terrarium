@@ -1,4 +1,4 @@
-// The usage board's sources (lib/usage.js, docs/specs/2026-11-10-usage-board-design.md).
+// The usage board's sources (lib/usage.js, docs/history.md#usage-board).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

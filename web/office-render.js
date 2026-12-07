@@ -4,6 +4,16 @@ import { BubbleLogic } from './bubble-logic.js';
 import { actLabel, FH, LH, LW, P, PA, h } from './office-scene.js';
 import { ST, fmtK } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { EditUi } from './edit-ui.js';
+import './office-bubbles.js';
+import { EditPanel } from './edit-panel.js';
+import { CameraLogic } from './camera-logic.js';
+// whether an agent's bubble has a message to say after "needs approval:" or "error:" (a test, no string made)
+const SOME = /\S/;
+const hasMsg = a => typeof a.msg === 'string' && SOME.test(a.msg);
+// the words alone, with no colon: the hub's (own mode) bubbles with no message (it sends no tool text, QA Q-05); the
+// local page says "needs approval:" and its detail as it always has, an empty one too
+const bare = (o, a) => !!o.ownMode && !hasMsg(a);
 // The page root as the desktop wallpaper: edge to edge and deaf to the pointer (made once, reused every render).
 const WALLPAPER_APP = {
   paddingTop: 0,
@@ -88,12 +98,13 @@ mixin(
         case 'thinking':
           return tr('bubble.thinking');
         case 'permission':
-          return tr('bubble.needsApproval', { msg: a.msg });
+          return bare(this, a) ? tr('bubble.needsApprovalBare') : tr('bubble.needsApproval', { msg: a.msg });
         case 'error':
-          return tr('bubble.error', { msg: a.msg });
+          return bare(this, a) ? tr('bubble.errorBare') : tr('bubble.error', { msg: a.msg });
         case 'talking':
           return '→ ' + (t ? t.name : '?') + ': ' + a.msg;
         case 'waiting':
+          if (a.waitHuman) return tr('bubble.waitingHuman');
           return a.waitSub
             ? tr('bubble.waitingSub', { name: t ? t.name : '' })
             : tr('bubble.waiting', { name: t ? t.name : '?' });
@@ -117,6 +128,19 @@ mixin(
               snowman: '⛄ ',
               skate: '⛸️ ',
               gift: '🎁 ',
+              pool: '🎱 ',
+              piano: '🎹 ',
+              aquarium: '🐠 ',
+              fireplace: '🔥 ',
+              meeting: '🗣️ ',
+              whiteboard: '📝 ',
+              printer: '🖨️ ',
+              sofa: '🛋️ ',
+              tv: '📺 ',
+              bbq: '🍖 ',
+              fountain: '⛲ ',
+              lounger: '🏖️ ',
+              swing: '🪵 ',
             }[a.actNow] || '☕ ') + (actLabel(a.actNow, this.look) || tr('bubble.pantryBreak'))
           );
         case 'leaving':
@@ -132,8 +156,7 @@ mixin(
         this.state;
       const isLive = dataSource === 'live',
         isSim = !isLive,
-        ls = live,
-        others = isLive && this.state.asOthers;
+        ls = live;
       const cnt = k => this.agents.filter(a => !a.leaving && k.includes(a.status)).length;
       // the moment's season, a preview or the Settings choice included; the small holiday's or the event's name
       const seasonInfo = SeasonLogic.seasonChip(this.moment);
@@ -182,79 +205,62 @@ mixin(
         : null;
       const srcLabel = isLive
         ? ls === 'ok'
-          ? 'LIVE · ~/.claude'
+          ? this.ownMode || this.viewMode
+            ? tr('source.live.hub') // (the owner's page on the hub / view port: people come from the hub)
+            : 'LIVE · ~/.claude'
           : ls === 'error'
             ? tr('source.live.lost')
             : tr('source.live.connecting')
         : tr('source.sim');
       const srcColor = isLive ? (ls === 'ok' ? '#46a758' : ls === 'error' ? '#e5484d' : '#f5a524') : '#ffd166';
-      // Approval, errors, the selected and the hovered agent always show their bubble. "Gọn" (compact) also keeps the
-      // bubbles of agents at work, while agents on a break speak a line when they change activity and fade
-      // (BubbleLogic).
-      const shown = this.agents.filter(a => !a.gone);
-      const pinnedOf = a => sel === a.id || this.hoverId === a.id || a.status === 'permission' || a.status === 'error';
-      const busy = a => BubbleLogic.BUSY.has(a.status);
-      const talk = BubbleLogic.step(
-        this.bubbleMem,
-        shown.map(a => ({
-          id: a.id,
-          status: a.status,
-          tool: a.tool,
-          actNow: a.actNow,
-          say: a.actNow ? actLabel(a.actNow, this.look) : null,
-          target: a.target,
-          pinned: pinnedOf(a) || busy(a),
-        })),
-        performance.now(),
-      );
-      const bubbles = others
-        ? []
-        : shown.map(a => {
-            const v =
-              pinnedOf(a) || bubbleMode === 'always' || (bubbleMode === 'speech' && busy(a))
-                ? 'show'
-                : bubbleMode === 'speech'
-                  ? talk.get(a.id)
-                  : null;
-            const txt = v ? this.bubbleText(a) : null;
-            if (!txt) return null;
-            const [sx, sy] = this.headPos(a),
-              c = (ST[a.status] || ST.working)[1];
-            return h(
-              'div',
-              {
-                key: a.id,
-                ref: el => {
-                  if (el) this.bubbleEls[a.id] = el;
-                  else delete this.bubbleEls[a.id];
+      // the bubbles drawn (web/office-bubbles.js bubblesNow: who speaks, one a standing group)
+      const building = !!this.building,
+        // (no island drawn yet while the page waits for its first layout, FW3 M6: no bubbles either)
+        held = !!(this.layoutSync && this.layoutSync.held);
+      const said = this.bubblesNow(sel, bubbleMode);
+      const bubbles =
+        building || held
+          ? []
+          : said.map(({ a, v, txt }) => {
+              const [sx, sy] = this.headPos(a),
+                c = (ST[a.status] || ST.working)[1];
+              return h(
+                'div',
+                {
+                  key: a.id,
+                  ref: el => {
+                    if (el) this.bubbleEls[a.id] = el;
+                    else delete this.bubbleEls[a.id];
+                  },
+                  style: {
+                    opacity: v === 'fade' ? 0 : 1,
+                    transition: 'opacity ' + BubbleLogic.FADE_MS + 'ms',
+                    position: 'absolute',
+                    // (approval and errors over the rest, where a bubble moved its most still overlaps them)
+                    zIndex: a.status === 'permission' || a.status === 'error' ? 2 : 1,
+                    left: Math.min(92, Math.max(8, (sx / LW) * 100)) + '%',
+                    top: ((sy - 12) / LH) * 100 + '%',
+                    transform: 'translate(-50%,-100%) scale(calc(var(--cam-inv,1) * var(--bubble-k,1)))',
+                    transformOrigin: '50% 100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '3px 6px',
+                    background: '#ffffff',
+                    color: '#14161c',
+                    border: '2px solid ' + c,
+                    boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
+                    font: "500 10px/1.2 'JetBrains Mono',monospace",
+                    whiteSpace: 'nowrap',
+                    maxWidth: 'var(--bubble-w,240px)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  },
                 },
-                style: {
-                  opacity: v === 'fade' ? 0 : 1,
-                  transition: 'opacity ' + BubbleLogic.FADE_MS + 'ms',
-                  position: 'absolute',
-                  left: Math.min(92, Math.max(8, (sx / LW) * 100)) + '%',
-                  top: ((sy - 12) / LH) * 100 + '%',
-                  transform: 'translate(-50%,-100%) scale(calc(var(--cam-inv,1) * var(--bubble-k,1)))',
-                  transformOrigin: '50% 100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '3px 6px',
-                  background: '#ffffff',
-                  color: '#14161c',
-                  border: '2px solid ' + c,
-                  boxShadow: '2px 2px 0 rgba(0,0,0,0.35)',
-                  font: "500 10px/1.2 'JetBrains Mono',monospace",
-                  whiteSpace: 'nowrap',
-                  maxWidth: 'var(--bubble-w,240px)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                },
-              },
-              h('b', { style: { color: c, fontFamily: "'Pixelify Sans',monospace", fontSize: 11 } }, a.name),
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, txt),
-            );
-          });
+                h('b', { style: { color: c, fontFamily: "'Pixelify Sans',monospace", fontSize: 11 } }, a.name),
+                h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, txt),
+              );
+            });
 
       const pad = {
         paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
@@ -264,6 +270,8 @@ mixin(
       const hdrCtl = { padding: '4px 10px', fontSize: 11 };
       const narrow = !!(this.narrowMq && this.narrowMq.matches),
         wp = this.wallpaper;
+      // the island laid out left of the builder's panel while building (the stage's padding; camBox leaves it out)
+      this.stagePad = wp ? 0 : EditPanel.pad(this);
       // As the desktop wallpaper (?wallpaper=1) the page is the scene alone: no header, frame, error box, buttons or
       // panels, and it takes no pointer input (the app's window lets every click through to the desktop anyway).
       const top =
@@ -272,7 +280,7 @@ mixin(
           deptList,
           hdrCtl,
           isLive,
-          isSim,
+          isSim: isSim && !building,
           ls,
           narrow,
           paused,
@@ -305,6 +313,28 @@ mixin(
         !wp &&
           isLive &&
           ls === 'error' &&
+          !this.ownMode &&
+          !this.viewMode && // (hub/view stream: no local server to start)
+          this.state.authNeeded &&
+          h(
+            'div',
+            {
+              style: {
+                padding: '10px 16px',
+                border: '2px solid #e5484d',
+                background: '#2a1418',
+                fontSize: 12,
+                color: '#ffd7d9',
+              },
+            },
+            tr('server.locked', { cmd: 'node server.js open' }),
+          ),
+        !wp &&
+          isLive &&
+          ls === 'error' &&
+          !this.ownMode &&
+          !this.viewMode &&
+          !this.state.authNeeded &&
           h(
             'div',
             {
@@ -338,7 +368,6 @@ mixin(
               'npx claude-office@latest\n# or: node claude-office-server.js',
             ),
             h('span', { style: { color: 'var(--muted)' } }, tr('server.needed.streams', { endpoint })),
-            h('span', { style: { color: 'var(--muted)', fontSize: 11 } }, tr('server.needed.tip')),
           ),
 
         h(
@@ -355,6 +384,7 @@ mixin(
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              paddingRight: this.stagePad,
             },
           },
           h('canvas', {
@@ -371,7 +401,8 @@ mixin(
             },
           }),
           // The view is fitted to the island top (FH tall), not the whole scene: the deep underside may run off the
-          // bottom.
+          // bottom. LW, LH and FH are the current frame's (live), so the wrapper is laid out again when the island's
+          // size changes (ClaudeOffice#followFrame writes the same style at once and re-renders).
           h(
             'div',
             {
@@ -382,15 +413,15 @@ mixin(
                 transformOrigin: '0 0',
                 touchAction: 'none',
                 userSelect: 'none',
-                width: 'min(100cqw, calc(100cqh * ' + LW + ' / ' + FH + '))',
-                aspectRatio: LW + ' / ' + LH,
-                marginTop: 'calc((100cqh - min(100cqw * ' + FH + ' / ' + LW + ', 100cqh)) / 2)',
+                // (always: React taking the prefixed one away again would clear user-select, its alias)
+                WebkitUserSelect: 'none',
+                // building: a long press on the island is the finger's drag, no callout (iOS)
+                ...(building ? { WebkitTouchCallout: 'none' } : null),
+                ...CameraLogic.fitStyle(LW, LH, FH),
               },
             },
             h('canvas', {
               ref: this.setCanvas,
-              width: LW,
-              height: LH,
               onClick: this.onClick,
               onMouseMove: this.onMove,
               onMouseLeave: this.onLeave,
@@ -419,11 +450,15 @@ mixin(
             },
           }),
 
-          // As others see it the panel carries only what the hub gets: no name, folder, activity text or history.
-          !wp && this.renderOthersPanel({ others, s, selData }),
-          !wp && this.renderDetailPanel({ others, s, selData }),
+          !wp && !building && this.renderDetailPanel({ s, selData }),
+          !wp && EditUi.button(this),
+          !wp && EditUi.hint(this),
+          !wp && EditPanel.panel(this),
+          !wp && EditUi.dialog(this),
+          !wp && EditUi.note(this),
 
           !wp &&
+            !building &&
             h(
               'button',
               {
@@ -436,32 +471,7 @@ mixin(
             ),
 
           !wp &&
-            others &&
-            h(
-              'div',
-              {
-                role: 'status',
-                style: {
-                  position: 'absolute',
-                  zIndex: 5,
-                  left: 10,
-                  top: 10,
-                  padding: '3px 8px',
-                  background: 'var(--surface)',
-                  border: '2px solid #f5a524',
-                  fontSize: 11,
-                  color: 'var(--fg)',
-                },
-              },
-              tr('settings.viewingAsOthers', {
-                level:
-                  this.state.othersShare === 'co-ban'
-                    ? tr('settings.othersLevel.basic')
-                    : tr('settings.othersLevel.private'),
-              }),
-            ),
-
-          !wp &&
+            !building &&
             this.renderSettingsPanel({
               agentCount,
               autoApprove,

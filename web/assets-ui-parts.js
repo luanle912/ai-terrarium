@@ -147,8 +147,8 @@ export const TagChip = ({ tag, label }) => h('span', { className: 'as-tag as-tag
 // carries the error. fps 15 in the grid; `still` for the variants grid (painted once per change). With `fit` (the
 // largest zoom to use) it fills its box and fits the item in it once it comes near the screen, `inset` px clear of
 // the edges (AssetsPaint.fitZoom: a whole zoom when it fits at ×1, else shrunk); otherwise it is drawn at `zoom` at
-// its own size.
-export function Preview({ entry, pick, controls, zoom, fit, inset = 6, fps, still, className }) {
+// its own size. turn: the angle it is shown at (r 0..3, the drawer's selector; AssetsPaint.setSlot).
+export function Preview({ entry, pick, controls, zoom, fit, inset = 6, fps, still, className, turn = 0 }) {
   const ref = useRef(null),
     box = useRef(null),
     slot = useRef(null),
@@ -178,12 +178,12 @@ export function Preview({ entry, pick, controls, zoom, fit, inset = 6, fps, stil
   // a fitted preview is measured (AssetsPaint.frameOf draws every variant once) only when it comes near the screen
   const z = fit
     ? shown && size && size[0] > 0 && size[1] > 0
-      ? AssetsPaint.fitZoom(AssetsPaint.frameOf(entry, pick), size[0] - 2 * inset, size[1] - 2 * inset, fit)
+      ? AssetsPaint.fitZoom(AssetsPaint.frameOf(entry, pick, turn), size[0] - 2 * inset, size[1] - 2 * inset, fit)
       : 0
     : zoom;
   useEffect(() => {
-    if (z > 0 && AssetsPaint.setSlot(slot.current, entry, pick, controls, z)) setErr(null);
-  }, [entry, pick, controls, z]);
+    if (z > 0 && AssetsPaint.setSlot(slot.current, entry, pick, controls, z, turn)) setErr(null);
+  }, [entry, pick, controls, z, turn]);
   return h(
     'div',
     { className: 'as-preview' + (fit ? ' as-fit' : '') + (className ? ' ' + className : ''), ref: box },

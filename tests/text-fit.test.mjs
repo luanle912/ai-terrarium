@@ -50,3 +50,43 @@ test('the preview labels fit 22 columns, the time filled in', () => {
   const bad = over(k => /^settings\.(preview\.|forcedByEvent)/.test(k), 22, s => s.replace('{time}', '0:42'))
   assert.deepEqual(bad, [])
 })
+
+// The inventory of the island builder (GD2) gives each item a 72 px cell with its name under it at 10 px: about 12
+// columns by this file's own count (a Latin letter is ~6 px at that size, a CJK glyph 10 px = two columns).
+const { Catalog } = loadWeb('catalog')
+for (const f of ['office', 'pantry', 'outdoor', 'blocks', 'scenery', 'event', 'build']) loadWeb('catalog-' + f)
+const { CatalogNames } = loadWeb('catalog-names')
+
+// Names given verbatim by the PO that take the cell's two lines (web/edit-inventory.js: two lines at most), broken at
+// a space into lines of 12 columns or fewer, each with why.
+const TWO_LINES = { 'es catalog.event.snowman': 'R6 (PO 2026-11-25), verbatim: "Muñeco de" / "nieve"' }
+const twoLines = v => {
+  const lines = []
+  for (const w of v.split(' '))
+    if (lines.length && cols(lines[lines.length - 1] + ' ' + w) <= 12) lines[lines.length - 1] += ' ' + w
+    else lines.push(w)
+  return lines.length <= 2 && lines.every(l => cols(l) <= 12)
+}
+
+test('every placeable item has a name in all seven languages that fits a 72 px inventory cell', () => {
+  const placeable = Catalog.all().filter(Catalog.placeable)
+  assert.ok(placeable.length > 60)
+  const bad = []
+  for (const d of placeable) {
+    assert.equal(d.name, 'catalog.' + d.id)
+    for (const lang of LANGS) {
+      const v = STRINGS[lang][d.name]
+      if (!v) bad.push(`${lang} ${d.name} missing`)
+      else if (cols(v) > 12 && !(TWO_LINES[lang + ' ' + d.name] && twoLines(v)))
+        bad.push(`${lang} ${d.name} ${cols(v)}: ${v}`)
+    }
+  }
+  assert.deepEqual(bad, [])
+})
+
+test('the catalogue names cover every ground, limit group and spot act', () => {
+  const acts = new Set(Catalog.all().flatMap(d => d.spots.map(s => s.act)))
+  for (const [table, keys] of [['ground', Catalog.GROUNDS], ['limit', Object.keys(Catalog.LIMITS)], ['act', [...acts]]])
+    for (const k of keys) assert.ok(CatalogNames[table.toUpperCase()][k], `${table} ${k} has a name`)
+  for (const d of Catalog.all().filter(Catalog.placeable)) assert.ok(CatalogNames.NAME[d.id], d.id + ' has a name')
+})

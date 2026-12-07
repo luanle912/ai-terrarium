@@ -109,6 +109,35 @@ export const WorldLink = (() => {
     return { link: l, act };
   }
 
+  // Why the hub closed the stream, from a probe GET of /api/v1/stream (an EventSource never sees the status): 429 is
+  // 'busy' until Retry-After (stream_cap: too many tabs, 30 s when the header is missing), 401 'signedout'; anything
+  // else (the stream opens, a proxy's 502) says nothing more than /api/config did: null.
+  const STREAM_CAP_S = 30;
+  function streamAnswer(status, code, retryS) {
+    if (status === 401) return { kind: 'signedout' };
+    if (status !== 429) return null;
+    const tooMany = code === 'stream_cap';
+    return { kind: 'busy', retryS: retryS > 0 ? retryS : tooMany ? STREAM_CAP_S : 1, tooMany };
+  }
+  // POST /api/v1/watch: 204 'ok'; 404 no such island back to the list, but 404 no_stream (a sid the hub forgot: its
+  // stream was cut) reopens; 429 'retry' after its Retry-After; anything else (403 another session's sid, no answer,
+  // 5xx) reopens the stream with ?watch=.
+  const watchAnswer = (status, code) =>
+    status === 204 ? 'ok' : status === 404 && code !== 'no_stream' ? 'list' : status === 429 ? 'retry' : 'reopen';
+
+  // The watch request for the stream state now: {sid, island: watching | null}, or null without a sid. Leaving an
+  // island (also after its 'unavailable' frame) always sends it with island null: the hub answers with a fresh `world`,
+  // which a stream that was watching (or opened with ?watch=) never got.
+  const watchBody = st => (st && typeof st.sid === 'string' ? { sid: st.sid, island: st.watching || null } : null);
+  // Is island id there to land on: the one watched (its frames come, its row may be stale or absent: hidden to others,
+  // or a stream opened with ?watch= has no list yet) or a list row.
+  const islandPresent = (st, id) => id != null && (id === st.watching || st.rows.has(id));
+  // My island's id from /api/v1/me (mine.island) or else hello / the page's config (me.islandId), list row or not.
+  const myIslandOf = (me, mine) => {
+    const id = mine && mine.island ? mine.island.id : me && me.islandId;
+    return typeof id === 'string' && /^[a-z2-7]{16}$/.test(id) ? id : null;
+  };
+
   // A finished sub-agent leaves once it has been 'done' for more than DONE_LEAVE_MS.
   const DONE_LEAVE_MS = 3000;
   const doneDue = (a, now) => !!(a && a.parent && a.status === 'done' && a.doneAt && now - a.doneAt > DONE_LEAVE_MS);
@@ -128,6 +157,11 @@ export const WorldLink = (() => {
     reconnectDelay,
     linkStart,
     linkStep,
+    streamAnswer,
+    watchAnswer,
+    watchBody,
+    islandPresent,
+    myIslandOf,
     DONE_LEAVE_MS,
     doneDue,
     leaveGone,

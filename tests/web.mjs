@@ -7,6 +7,8 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 export const PAGE = new URL('../claude-office.html', import.meta.url)
 export const ASSETS_PAGE = new URL('../claude-assets.html', import.meta.url)
+// hub mode's page on the control port (GĐ6c): a pointer to the island on the hub
+export const HUB_PAGE = new URL('../claude-hub.html', import.meta.url)
 const WEB = new URL('../web/', import.meta.url)
 
 // name is the path inside web/ without .js, e.g. 'sky-logic' or 'i18n/vi'.
@@ -26,7 +28,7 @@ export function moduleGraph(entryHtml = 'claude-office.html') {
       visit(out.join('/'))
     }
   }
-  const entry = /<script type="module" src="web\/([a-z0-9/-]+)\.js"><\/script>/.exec(
+  const entry = /<script type="module" src="\/?web\/([a-z0-9/-]+)\.js"><\/script>/.exec(
     readFileSync(new URL('../' + entryHtml, import.meta.url), 'utf8'),
   )
   if (!entry) throw new Error(entryHtml + ' has no module entry under web/')
@@ -34,5 +36,5 @@ export function moduleGraph(entryHtml = 'claude-office.html') {
   return seen
 }
 
-// The union of both pages' module graphs (the office and /assets), each module once.
-export const allModuleGraphs = () => [...new Set([...moduleGraph(), ...moduleGraph('claude-assets.html')])]
+// The union of the pages' module graphs (the office, /assets and hub mode's pointer), each module once.
+export const allModuleGraphs = () => [...new Set([...moduleGraph(), ...moduleGraph('claude-assets.html'), ...moduleGraph('claude-hub.html')])]

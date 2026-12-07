@@ -4,7 +4,7 @@
 // drawn among the scene's sprites, sorted by depth like a person.
 import { FateLogic } from './fate-logic.js';
 import { SeasonLogic } from './season-logic.js';
-import { PA } from './office-scene.js';
+import { FATE_PLACES, PA } from './office-scene.js';
 import { LOOK, hairTones } from './office-people.js';
 import { outfitOf, shirtOf } from './office-people-xmas.js';
 import { text3 } from './office-util.js';
@@ -449,6 +449,7 @@ mixin(
         summer: season === 'summer',
         calm: env.reduced,
         theme: this.look,
+        lake: FATE_PLACES.lake.length > 0,
       });
     }
     // Someone has reached the place of their fate (a.fated): keep how they looked and where they stood.
@@ -480,6 +481,8 @@ mixin(
       });
       for (const f of this.fates)
         items.push({
+          x: f.x,
+          y: f.y,
           z: f.x + f.y + 0.02,
           f: () => {
             const [x, y] = PA(f.x, f.y);

@@ -8,6 +8,7 @@
 import { Kit } from './tp-kit.js';
 import { TeleportLogic } from './teleport-logic.js';
 import { TH, TW, outdoors } from './office-scene.js';
+import { memoScene } from './scene-hooks.js';
 
 const { atlas, r, out2, in2, ease, lerp } = Kit;
 const { DEP, ARR, T } = TeleportLogic;
@@ -43,13 +44,10 @@ const LEN = 1.5,
   FR = 0.12, // fringe length
   AMP = 1.3, // ripple amplitude, px
   RMAX = 3, // px radius of the full roll
-  TPX = Math.hypot(TW, TH), // px a tile is long on screen, for the roll's round section
   CW = 48,
   CH = 30,
   OXC = 10, // cell px of the axis origin (u 0, w 0)
   OYC = 12,
-  CX = OXC + Math.round((LEN / 2) * TW), // cell px of the carpet's middle
-  CY = OYC + Math.round((LEN / 2) * TH),
   RW = 24,
   RH = 20,
   RX = 12, // roll cell px of the roll's floor point
@@ -71,8 +69,16 @@ function face(a, b, slope) {
   if (Math.abs(da - 0.3) < 0.035 && db < 0.1) return 7;
   return 1 + lit;
 }
+// What the tile's size gives (TW, TH, read per scene: web/scene-hooks.js memoScene, nothing kept from the load): TPX
+// the px a tile is long on screen, for the roll's round section; CX, CY the cell px of the carpet's middle.
+const cellOf = memoScene(() => ({
+  TPX: Math.hypot(TW, TH),
+  CX: OXC + Math.round((LEN / 2) * TW),
+  CY: OYC + Math.round((LEN / 2) * TH),
+}));
 // Frame k: ripple 0-3, -1 flat, -2 the shadow; mirror: along the y axis instead of x.
 export function carpetPixels(k, mirror) {
+  const { CX } = cellOf();
   const px = new Uint8Array(CW * CH),
     put = (u, w, h, c) => {
       let x = Math.floor(OXC + (u - w) * TW),
@@ -104,7 +110,8 @@ export function carpetPixels(k, mirror) {
 // Roll size j (0 smallest .. NR-1 the full roll), lying across the axis with its floor point at the roll cell's mark.
 export const radius = j => 1 + ((RMAX - 1) * j) / (NR - 1);
 export function rollPixels(j, mirror) {
-  const px = new Uint8Array(RW * RH),
+  const { TPX } = cellOf(),
+    px = new Uint8Array(RW * RH),
     rad = radius(j),
     put = (u, w, h, c) => {
       let x = Math.floor(RX + (u - w) * TW),
@@ -185,6 +192,7 @@ function carpet(X, cx, cy, k, alpha) {
     col = k === -2 ? NRIP + 1 : k < 0 ? NRIP : k;
   X.ctx.globalAlpha = Math.min(1, alpha);
   // a mirrored cell keeps its middle at CX
+  const { CX, CY } = cellOf();
   X.stamp(
     sheetOf(),
     ((m ? COLS : 0) + col) * CW,
@@ -426,11 +434,12 @@ function draw(X, p) {
   O.alpha = Math.min(1, p.ra);
   X.bodyAt(p.fx, p.fy, O);
 }
+const FEET = [0, 0];
 // The carpet's own shadow under it, fainter with height (the dispatcher's is a small bar), and the lifted carpet
 // itself while it is lower than the overlay.
 function shade(X, p) {
   if (p.h <= 0.5) return;
-  const f = Kit.feet(p.gx, p.gy);
+  const f = Kit.feet(p.gx, p.gy, FEET);
   carpet(X, f[0], f[1], -2, 0.28 * (1 - Math.min(p.h, 140) / 170) * X.L.C);
   if (p.h < LOW) carpet(X, p.cx, p.cy - Math.round(p.h), p.k, p.ca * X.L.C);
 }
@@ -529,4 +538,24 @@ export const STYLE = {
   gap: null,
 };
 // Exposed for tests.
-export const CARPET = { B, LIFT, ARRH, LEN, BAKE, CELL: { CW, CH, CX, CY }, picture, lift0, need: STYLE.need, axis };
+export const CARPET = {
+  B,
+  LIFT,
+  ARRH,
+  LEN,
+  BAKE,
+  CELL: {
+    CW,
+    CH,
+    get CX() {
+      return cellOf().CX;
+    },
+    get CY() {
+      return cellOf().CY;
+    },
+  },
+  picture,
+  lift0,
+  need: STYLE.need,
+  axis,
+};

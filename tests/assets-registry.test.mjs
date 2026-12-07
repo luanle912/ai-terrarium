@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import { perturb } from './fixtures/perturb.mjs'
 
 const I18n = loadI18n('vi')
 // The office's wall clock and the pantry's show the time of day (web/decor-wall.js clockDraw, web/pantry-kitchen.js):
@@ -216,8 +217,8 @@ test('the recording canvas counts drawing, keeps bounds through transforms and c
 test('every entry is well formed: id, category, name in every language, where, when, source, axes and uses', () => {
   assert.deepEqual(R.problems, [], 'nothing was refused at registration')
   const cats = R.CATS.map(c => c.id)
-  assert.deepEqual(cats, ['plants', 'outdoor', 'island', 'animals', 'people', 'office', 'pantry', 'rooms', 'event',
-    'world'])
+  assert.deepEqual(cats, ['plants', 'outdoor', 'island', 'animals', 'people', 'office', 'pantry', 'rooms', 'build',
+    'event', 'world'])
   assert.ok(ENTRIES.length > 40)
   const seen = new Set()
   for (const e of ENTRIES) {
@@ -260,6 +261,7 @@ test('every entry is well formed: id, category, name in every language, where, w
 // Add a source here when a category comes in: one line each.
 const SOURCES = [
   ['OfficeDecor.ITEMS', OfficeDecor.ITEMS.map(i => i.key), k => 'office.' + kebab(k)],
+  ['painting styles', OfficeDecor.PAINTING_STYLES, k => ['office.painting', 'style', k]],
   // every screen a status shows (OfficeDecor.SCREEN_MAP), 'term' for a Bash tool and 'off' for an empty desk
   ['desk screens', [...new Set([...Object.values(OfficeDecor.SCREEN_MAP), 'term', 'off'])],
     k => ['office.desk', 'screen', k]],
@@ -528,7 +530,7 @@ test('the registry refuses an entry whose `when` names what the game does not ha
   assert.match(R.check({ ...ok, when: 'always' }), /when/)
 })
 
-// ---- labels and packs (docs/specs/2026-11-18-asset-labels-design.md §5.10) ----
+// ---- labels and packs (docs/history.md#asset-labels §5.10) ----
 const { Labels } = loadWeb('labels')
 const packLook = pack => AssetsStage.envOf({ ...L.DEFAULTS, event: pack }).look
 // What a cell of the conversion table draws for a label under a pack (the page's other controls at their defaults).
@@ -602,4 +604,27 @@ test('a cell of the table draws an entry of its own row, set from the look where
   const tree = ROWS.find(r => r.id === 'tree.island')
   assert.equal(L.tableCell(tree, packLook('christmas')).pick.kind, 'fir')
   assert.equal(L.tableCell(tree, packLook('none')).pick.kind, 'green', 'summer, the page\'s season')
+})
+
+// GĐ4a Task 10: the restroom's tap is sized to the scene adopted when it is drawn, not when the module loads.
+test('rooms.restroom: after a scene of 32 desks is adopted the tap array is as long as PropUse.DARK, the basin lit', () => {
+  const { PropUse } = loadWeb('prop-use'), { adopt } = loadWeb('office-scene')
+  const { buildLegacy } = loadWeb('layout-build')
+  const e = R.byId('rooms.restroom'), view = pick => ({ ox: 64, oy: 64, env: AssetsStage.envOf(L.sceneOf(e, L.DEFAULTS)), pick })
+  const lit = () => {
+    let got = null
+    const stage = AssetsStage.stage
+    AssetsStage.stage = (...a) => (got = stage(...a))
+    try { atPinnedClock(() => e.draw(AssetsStage.recordingCtx(), view({ ...L.defaultPick(e), state: 'busy' }), 1)) }
+    finally { AssetsStage.stage = stage }
+    return got.host.propLit
+  }
+  const before = lit()
+  assert.equal(before.length, PropUse.DARK.length)
+  adopt(perturb(buildLegacy))
+  assert.equal(PropUse.DARK.length > before.length, true, '32 desks: longer arrays')
+  const tap = lit()
+  assert.equal(tap.length, PropUse.DARK.length)
+  assert.equal(tap.filter(v => v === 1).length, 1)
+  assert.equal(lit(), tap, 'the same array while nothing changes')
 })

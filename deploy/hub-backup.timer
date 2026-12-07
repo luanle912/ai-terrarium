@@ -1,0 +1,12 @@
+# Hourly backup of the hub database (spec D2, D5). Persistent: a run missed while the server was off happens at boot.
+[Unit]
+Description=Hourly Terrarium hub backup
+
+[Timer]
+OnCalendar=*-*-* *:05:00
+RandomizedDelaySec=120
+Persistent=true
+Unit=hub-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -7,6 +7,8 @@ import { SnowLogic } from './snow-logic.js';
 import { snowTones } from './office-draw-winter.js';
 import { ClaudeOffice, mixin } from './office.js';
 import { Light } from './light.js';
+import { ItemPaint } from './item-paint.js';
+import { Catalog } from './catalog.js';
 
 // One roof colour per dog, in DogLogic.BREEDS order: the corgi's red, the husky's blue, the dalmatian's green.
 const ROOF = ['#c8553d', '#3e6fb0', '#3f8f5a'];
@@ -46,137 +48,160 @@ const Q = (pts, k) => pts.map(p => [Math.round(p[0]), Math.round(p[1])])[k];
 mixin(
   ClaudeOffice,
   class {
-    // A wooden kennel per dog on a stone base: plank walls, a gabled roof shingled in the dog's colour with white
-    // bargeboards, an arched door toward the viewer (+x) with a cushion inside and a paw plaque over it, and the dog's
-    // bowl by the door. A dog at home (DogLogic 'inside') lies inside, head up in the doorway. A lantern on the block's
-    // wall over the row glows after dark.
-    doghouseItems(G, items, snow, dfB, snB) {
+    // One wooden kennel at h ({ x, y, r? }), colour index i, supporting all 4 directions:
+    //   r=0: SE door (+x, preserves exact default pixel geometry)
+    //   r=1: SW door (+y), arched door + paw plaque + bowl visible on +y gable
+    //   r=2: NW door (-x), closed wood back panel visible on +x gable
+    //   r=3: NE door (-y), closed wood back panel visible on +y gable
+    // Fixed upper-left lighting across all 4 angles; zero canvas mirroring.
+    drawKennel(G, h, i, snow, dfB, snB, dog) {
       const { ctx, poly, t, df } = G,
         N = c => SkyRender.night(c, df),
-        dogs = this.dogs || [],
         sd = SnowLogic.depth(snow),
-        // a face with a dark pixel edge, like the scene's other props
         face = (pts, col) => poly(pts, col, shade(col, -48)),
-        flat = (pts, col) => poly(pts, col, null);
+        flat = (pts, col) => poly(pts, col, null),
+        r = h.r || 0,
+        yAxis = (r & 1) === 1,
+        showDoor = r === 0 || r === 1,
+        hx = h.x,
+        hy = Math.floor(h.y),
+        L = yAxis ? (d, w, z) => PG(hx + 0.5 + w, hy + d, z) : (d, w, z) => PG(h.x + d, h.y + w, z),
+        xa = X0,
+        xb = X1,
+        yc = 0,
+        ya = -HW,
+        yb = HW,
+        ci = i % ROOF.length,
+        roof = N(mix(ROOF[ci], '#eef3f7', snow * 0.2)),
+        wood = N(WOOD),
+        stone = N(STONE);
+      const onX = (X, y0, y1, z0, z1) => [L(X, y0, z0), L(X, y1, z0), L(X, y1, z1), L(X, y0, z1)],
+        onY = (Y, x0, x1, z0, z1) => [L(x0, Y, z0), L(x1, Y, z0), L(x1, Y, z1), L(x0, Y, z1)];
+      const arch = (w, hh) => {
+        const pts = [];
+        for (let k = 0; k <= 8; k++) {
+          const a = (Math.PI * k) / 8;
+          pts.push(L(xb, yc + w * Math.cos(a), ZB + hh - w * 18 + w * 18 * Math.sin(a)));
+        }
+        return [...pts, L(xb, yc - w, ZB), L(xb, yc + w, ZB)];
+      };
+      // Fixed upper-left lighting: SW (+y) is mid-lit, SE (+x) is shaded.
+      const sideStone = yAxis ? shade(stone, -28) : shade(stone, -10),
+        gableStone = yAxis ? shade(stone, -10) : shade(stone, -28),
+        sideWood = yAxis ? shade(wood, -26) : shade(wood, -8),
+        sideLine = yAxis ? shade(wood, -44) : shade(wood, -26),
+        gableWood = yAxis ? shade(wood, -10) : shade(wood, -26),
+        gableLineCol = yAxis ? shade(wood, -30) : shade(wood, -45),
+        farRoof = yAxis ? shade(roof, -16) : shade(roof, -30),
+        nearRoof = yAxis ? shade(roof, -24) : roof,
+        shingleCol = yAxis ? shade(roof, -44) : shade(roof, -26);
+      const gableLine = z => {
+        const k = z <= ZW ? 0 : (z - ZW) / (ZR - 1 - ZW);
+        flat(onX(xb, ya + k * HW, yb - k * HW, z, z + 1), gableLineCol);
+      };
+      // contact shadow on the grass
+      flat(
+        [L(xa, ya, 0), L(xb + 0.16, ya, 0), L(xb + 0.16, yb + 0.14, 0), L(xa, yb + 0.14, 0)],
+        'rgba(18,28,12,0.22)',
+      );
+      // stone base
+      face(onY(yb + 0.03, xa, xb + 0.03, 0, ZB), sideStone);
+      face(onX(xb + 0.03, ya, yb + 0.03, 0, ZB), gableStone);
+      // far roof slope, then the side wall and the gable end, each in planks
+      face(
+        [L(xa - OV, yc, ZR), L(xb + OV, yc, ZR), L(xb + OV, ya - OV, ZE), L(xa - OV, ya - OV, ZE)],
+        farRoof,
+      );
+      face(onY(yb, xa, xb, ZB, ZW), sideWood);
+      for (const z of [5, 8, 11]) flat(onY(yb, xa, xb, z, z + 1), sideLine);
+      face([L(xb, ya, ZB), L(xb, yb, ZB), L(xb, yb, ZW), L(xb, yc, ZR - 1), L(xb, ya, ZW)], gableWood);
+      [5, 8, 11, 17, 21].forEach(gableLine);
+      // arched door, cushion and opening only on front-facing gables (r=0 SE, r=1 SW); r=2,3 show closed back panel
+      let door = null;
+      if (showDoor) {
+        flat(arch(DW + 0.04, DH + 1.5), N('#6b4a2a'));
+        door = arch(DW, DH);
+        flat(door, N(HOLE));
+        flat(onX(xb, yc - DW, yc + DW, ZB, ZB + 1.5), N(mix(ROOF[ci], '#ffffff', 0.35)));
+      }
+      // near roof slope with rows of shingles, the ridge cap and white bargeboards over the gable
+      face([L(xa - OV, yb + OV, ZE), L(xb + OV, yb + OV, ZE), L(xb + OV, yc, ZR), L(xa - OV, yc, ZR)], nearRoof);
+      this.doghouseShingles(ctx, L, xa - OV, xb + OV, yc, yb + OV, shingleCol);
+      flat(
+        [
+          L(xa - OV, yc, ZR + 0.5),
+          L(xb + OV, yc, ZR + 0.5),
+          L(xb + OV, yc + 0.04, ZR - 1.5),
+          L(xa - OV, yc + 0.04, ZR - 1.5),
+        ],
+        shade(roof, -45),
+      );
+      // snow lying on the near slope, from the ridge most of the way down, thicker with the depth
+      if (sd) {
+        const T = snowTones(df),
+          at = (x, f, up) => L(x, yc + (yb + OV - yc) * f, ZR - (ZR - ZE) * f + up);
+        const xm = (xa + xb) / 2,
+          edge = [
+            at(xb + OV, 0.62, sd),
+            at((xm + xb) / 2 + 0.06, 0.7, sd),
+            at(xm + 0.04, 0.6, sd),
+            at(xm - 0.1, 0.76, sd),
+            at((xa + xm) / 2, 0.64, sd),
+            at(xa - OV, 0.7, sd),
+          ];
+        flat([at(xa - OV, 0, sd + 1), at(xb + OV, 0, sd + 1), ...edge], T.base);
+        flat([at(xa - OV, 0, sd + 1), at(xb + OV, 0, sd + 1), at(xb + OV, 0.3, sd), at(xa - OV, 0.34, sd)], T.lit);
+        ctx.strokeStyle = T.rim;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        edge.forEach(([ex, ey], k) =>
+          k
+            ? ctx.lineTo(Math.round(ex) + 0.5, Math.round(ey) + 0.5)
+            : ctx.moveTo(Math.round(ex) + 0.5, Math.round(ey) + 0.5),
+        );
+        ctx.stroke();
+        flat([at(xb + OV, 0, sd + 1), at(xb + OV, 0.62, sd), at(xb + OV, 0.62, 0), at(xb + OV, 0, 0)], T.shade);
+      }
+      for (const ye of [ya - OV, yb + OV])
+        flat([L(xb + OV, ye, ZE), L(xb + OV, yc, ZR), L(xb + OV, yc, ZR - 2), L(xb + OV, ye, ZE - 2)], N(TRIM));
+      if (showDoor) {
+        // the paw plaque over the door
+        flat(onX(xb, yc - 0.08, yc + 0.08, ZB + DH + 3, ZB + DH + 7), N(TRIM));
+        const [px, py] = Q([L(xb, yc, ZB + DH + 5)], 0);
+        ctx.fillStyle = shade(roof, -20);
+        ctx.fillRect(px, py, 1, 1);
+        ctx.fillRect(px - 1, py - 1, 1, 1);
+        ctx.fillRect(px + 1, py - 1, 1, 1);
+        this.doghouseBowl(ctx, L(xb + 0.26, yb - 0.02, 0), roof, N);
+        if (i === 0) this.doghouseBone(ctx, L(xb + 0.35, ya - 0.05, 0), N(TRIM));
+      }
+      if (dog) {
+        if (showDoor && door) this.doghouseSleeper(ctx, dog, door, L(xb, yc, ZB), dfB, snB, G.look.of('dog.costume'));
+        if (dog.nap) this.doghouseZs(ctx, L(xb, yc, ZR + 2), t + i * 0.7, N('#e8ecf5'));
+      }
+    }
+    doghouseItems(G, items, snow, dfB, snB) {
+      const { ctx, t, df } = G,
+        N = c => SkyRender.night(c, df),
+        dogs = this.dogs || [];
       DOG_HOUSES.forEach((h, i) => {
-        // local frame: depth d out from the wall (+x, toward the door), w along it (+y); xa..xb is the depth, ya..yb
-        // the width
-        const L = (d, w, z) => PG(h.x + d, h.y + w, z),
-          xa = X0,
-          xb = X1,
-          yc = 0,
-          ya = -HW,
-          yb = HW,
-          roof = N(mix(ROOF[i], '#eef3f7', snow * 0.2)),
-          wood = N(WOOD),
-          stone = N(STONE),
-          dog = dogs.find(d => d.id === i && d.act === 'inside');
-        // a quad on the plane depth = X across y0..y1 and z0..z1, or on the plane across = Y over depths x0..x1
-        const onX = (X, y0, y1, z0, z1) => [L(X, y0, z0), L(X, y1, z0), L(X, y1, z1), L(X, y0, z1)],
-          onY = (Y, x0, x1, z0, z1) => [L(x0, Y, z0), L(x1, Y, z0), L(x1, Y, z1), L(x0, Y, z1)];
-        // the door's arch on the gable (x = xb), half width w tiles, hh px above the base
-        const arch = (w, hh) => {
-          const pts = [];
-          for (let k = 0; k <= 8; k++) {
-            const a = (Math.PI * k) / 8;
-            pts.push(L(xb, yc + w * Math.cos(a), ZB + hh - w * 18 + w * 18 * Math.sin(a)));
-          }
-          return [...pts, L(xb, yc - w, ZB), L(xb, yc + w, ZB)];
-        };
-        // a 1 px line across the gable at height z, only as wide as the gable is there
-        const gableLine = z => {
-          const k = z <= ZW ? 0 : (z - ZW) / (ZR - 1 - ZW);
-          flat(onX(xb, ya + k * HW, yb - k * HW, z, z + 1), shade(wood, -45));
-        };
+        const dog = dogs.find(d => d.act === 'inside' && (d.house ?? d.id) === i);
         items.push({
+          node: h,
           z: h.x + X1 + h.y + HW,
-          f: () => {
-            // contact shadow on the grass
-            flat(
-              [L(xa, ya, 0), L(xb + 0.16, ya, 0), L(xb + 0.16, yb + 0.14, 0), L(xa, yb + 0.14, 0)],
-              'rgba(18,28,12,0.22)',
-            );
-            // stone base
-            face(onY(yb + 0.03, xa, xb + 0.03, 0, ZB), shade(stone, -10));
-            face(onX(xb + 0.03, ya, yb + 0.03, 0, ZB), shade(stone, -28));
-            // far roof slope, then the side wall (+y) and the gable end (+x), each in planks
-            face(
-              [L(xa - OV, yc, ZR), L(xb + OV, yc, ZR), L(xb + OV, ya - OV, ZE), L(xa - OV, ya - OV, ZE)],
-              shade(roof, -30),
-            );
-            face(onY(yb, xa, xb, ZB, ZW), shade(wood, -8));
-            for (const z of [5, 8, 11]) flat(onY(yb, xa, xb, z, z + 1), shade(wood, -26));
-            face([L(xb, ya, ZB), L(xb, yb, ZB), L(xb, yb, ZW), L(xb, yc, ZR - 1), L(xb, ya, ZW)], shade(wood, -26));
-            [5, 8, 11, 17, 21].forEach(gableLine);
-            // door: a dark frame, the opening, and the cushion on its floor in a pale roof colour
-            flat(arch(DW + 0.04, DH + 1.5), N('#6b4a2a'));
-            const door = arch(DW, DH);
-            flat(door, N(HOLE));
-            flat(onX(xb, yc - DW, yc + DW, ZB, ZB + 1.5), N(mix(ROOF[i], '#ffffff', 0.35)));
-            // near roof slope with rows of shingles, the ridge cap and white bargeboards over the gable
-            face([L(xa - OV, yb + OV, ZE), L(xb + OV, yb + OV, ZE), L(xb + OV, yc, ZR), L(xa - OV, yc, ZR)], roof);
-            this.doghouseShingles(ctx, L, xa - OV, xb + OV, yc, yb + OV, shade(roof, -26));
-            flat(
-              [
-                L(xa - OV, yc, ZR + 0.5),
-                L(xb + OV, yc, ZR + 0.5),
-                L(xb + OV, yc + 0.04, ZR - 1.5),
-                L(xa - OV, yc + 0.04, ZR - 1.5),
-              ],
-              shade(roof, -45),
-            );
-            // snow lying on the near slope, from the ridge most of the way down, thicker with the depth
-            if (sd) {
-              const T = snowTones(df),
-                at = (x, f, up) => L(x, yc + (yb + OV - yc) * f, ZR - (ZR - ZE) * f + up);
-              // a ragged lower edge, the lower part in the snow's base tone, a darker line where it ends
-              const xm = (xa + xb) / 2,
-                edge = [
-                  at(xb + OV, 0.62, sd),
-                  at((xm + xb) / 2 + 0.06, 0.7, sd),
-                  at(xm + 0.04, 0.6, sd),
-                  at(xm - 0.1, 0.76, sd),
-                  at((xa + xm) / 2, 0.64, sd),
-                  at(xa - OV, 0.7, sd),
-                ];
-              flat([at(xa - OV, 0, sd + 1), at(xb + OV, 0, sd + 1), ...edge], T.base);
-              flat(
-                [at(xa - OV, 0, sd + 1), at(xb + OV, 0, sd + 1), at(xb + OV, 0.3, sd), at(xa - OV, 0.34, sd)],
-                T.lit,
-              );
-              ctx.strokeStyle = T.rim;
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              edge.forEach(([ex, ey], i) =>
-                i
-                  ? ctx.lineTo(Math.round(ex) + 0.5, Math.round(ey) + 0.5)
-                  : ctx.moveTo(Math.round(ex) + 0.5, Math.round(ey) + 0.5),
-              );
-              ctx.stroke();
-              flat([at(xb + OV, 0, sd + 1), at(xb + OV, 0.62, sd), at(xb + OV, 0.62, 0), at(xb + OV, 0, 0)], T.shade);
-            }
-            for (const ye of [ya - OV, yb + OV])
-              flat([L(xb + OV, ye, ZE), L(xb + OV, yc, ZR), L(xb + OV, yc, ZR - 2), L(xb + OV, ye, ZE - 2)], N(TRIM));
-            // the paw plaque over the door
-            flat(onX(xb, yc - 0.08, yc + 0.08, ZB + DH + 3, ZB + DH + 7), N(TRIM));
-            const [px, py] = Q([L(xb, yc, ZB + DH + 5)], 0);
-            ctx.fillStyle = shade(roof, -20);
-            ctx.fillRect(px, py, 1, 1);
-            ctx.fillRect(px - 1, py - 1, 1, 1);
-            ctx.fillRect(px + 1, py - 1, 1, 1);
-            this.doghouseBowl(ctx, L(xb + 0.26, yb - 0.02, 0), roof, N);
-            if (i === 0) this.doghouseBone(ctx, L(xb + 0.35, ya - 0.05, 0), N(TRIM));
-            if (dog) {
-              this.doghouseSleeper(ctx, dog, door, L(xb, yc, ZB), dfB, snB, G.look.of('dog.costume'));
-              if (dog.nap) this.doghouseZs(ctx, L(xb, yc, ZR + 2), t + i * 0.7, N('#e8ecf5'));
-            }
-          },
+          f: () => this.drawKennel(G, h, i, snow, dfB, snB, dog),
         });
       });
-      // a lantern on the restroom block's east wall between the first two houses, glowing warm after dark
+      // a lantern on the restroom block's east wall between the first two houses (r=0 default), glowing warm after dark
       const [a, b] = DOG_HOUSES,
-        at = a && b && PG(a.x + 0.02, (a.y + b.y) / 2, FLOOR_Z + 30);
-      if (at) items.push({ z: a.x + (a.y + b.y) / 2, f: () => this.doghouseLantern(ctx, at, df, t, N) });
+        at = a && b && !a.r && !b.r && PG(a.x + 0.02, (a.y + b.y) / 2, FLOOR_Z + 30);
+      if (at)
+        items.push({
+          x: a.x - 0.1,
+          y: (a.y + b.y) / 2,
+          z: a.x + (a.y + b.y) / 2,
+          f: () => this.doghouseLantern(ctx, at, df, t, N),
+        });
     }
     // Rows of shingles on the near slope: lines along the roof and short joints staggered between them.
     doghouseShingles(ctx, L, x0, x1, yc, ye, col) {
@@ -291,3 +316,23 @@ mixin(
     }
   },
 );
+
+// The catalogue's painter (web/item-paint.js): one of today's kennels (inst.n, else the one standing on the anchor,
+// else the first; its roof takes that kennel's colour), as doghouseItems lays it out, its anchor cell moved to the
+// origin. Its dog at home is the office's (this.dogs).
+ItemPaint.register('block.kennel', (K, inst, t, st) => {
+  const at = DOG_HOUSES.findIndex(h => h.x === inst.x && Math.floor(h.y) === inst.y),
+    i = inst.n ?? Math.max(0, at),
+    r = ItemPaint.rotOf(inst, Catalog.get('block.kennel')),
+    h = at >= 0 && (DOG_HOUSES[at].r || 0) === r ? DOG_HOUSES[at] : { x: inst.x, y: inst.y + 0.5, r },
+    snow = st.snow || 0,
+    dogs = (K.host && K.host.dogs) || [],
+    dog = at >= 0 ? dogs.find(d => d.act === 'inside' && (d.house ?? d.id) === at) : null;
+  K.scene(
+    h.x,
+    Math.floor(h.y),
+    0,
+    () => K.host.drawKennel(K.G, h, i, snow, Math.round(st.df * 10), Math.round(snow * 10), dog),
+    true,
+  );
+});

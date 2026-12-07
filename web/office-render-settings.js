@@ -2,6 +2,7 @@
 import { tr } from './i18n.js';
 import { BubbleLogic } from './bubble-logic.js';
 import { SeasonLogic } from './season-logic.js';
+import { ArriveLogic } from './arrive-logic.js';
 import { EventLogic } from './event-logic.js';
 import './tp-settings.js';
 import { WEATHER_LABEL, WEATHER_PREVIEW, h, languagePicker, assetsLink } from './office-scene.js';
@@ -9,6 +10,16 @@ import { ClaudeOffice, mixin } from './office.js';
 // The select values that are not choices: the event decides the season, the event preview is running.
 const FORCED = 'forced',
   PREVIEWING = 'preview';
+// static tr() keys (tests/i18n.test.mjs reads them)
+const ARRIVE_LABEL = {
+  random: () => tr('settings.arrive.random'),
+  walk: () => tr('settings.arrive.walk'),
+  boat: () => tr('settings.arrive.boat'),
+  parachute: () => tr('settings.arrive.parachute'),
+  balloon: () => tr('settings.arrive.balloon'),
+  beam: () => tr('settings.arrive.beam'),
+  bird: () => tr('settings.arrive.bird'),
+};
 mixin(
   ClaudeOffice,
   class {
@@ -144,6 +155,27 @@ mixin(
         forced && h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, tr('settings.forcedByEvent')),
       );
     }
+    // How people arrive on the island (GĐ5 Q1): at random by the weather, or always one way. Shared like the others.
+    arriveSection() {
+      return h(
+        'label',
+        { id: 'arrive-section' },
+        tr('settings.arrive'),
+        h(
+          'select',
+          {
+            value: this.state.arriveChoice || 'random',
+            onChange: e => this.setArriveChoice(e.target.value),
+          },
+          ArriveLogic.CHOICES.map(k => h('option', { key: k, value: k }, ARRIVE_LABEL[k]())),
+        ),
+      );
+    }
+    setArriveChoice(choice, fromServer) {
+      if (!ArriveLogic.CHOICES.includes(choice)) return;
+      this.setState({ arriveChoice: choice });
+      if (!fromServer) this.pushSettings(true);
+    }
     // Shared with the other pages like the event choice (SettingsSync); `fromServer` when it came from one of them.
     setSeasonChoice(choice, fromServer) {
       if (!SeasonLogic.CHOICES.includes(choice)) return;
@@ -221,17 +253,6 @@ mixin(
                 type: 'text',
                 value: endpoint,
                 onChange: e => this.setState({ endpoint: e.target.value }),
-              }),
-            ),
-          isLive &&
-            h(
-              'label',
-              { title: tr('settings.asOthers.title') },
-              tr('settings.asOthers'),
-              h('input', {
-                type: 'checkbox',
-                checked: !!this.state.asOthers,
-                onChange: e => this.setState({ asOthers: e.target.checked, sel: null }),
               }),
             ),
           isLive && this.worldJoinSection(),
@@ -359,6 +380,7 @@ mixin(
           this.seasonSection(),
           this.eventSection(),
           this.teleportSection(),
+          this.arriveSection(),
           isSim &&
             h(
               'label',

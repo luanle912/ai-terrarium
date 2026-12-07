@@ -1,9 +1,12 @@
 // Shared helpers for the teleport styles (web/tp-style-*.js): pixel rasters and bakes, easings, depth rules for the
-// floor, route sampling, cheap batched shards and a 3x5 pixel font. Nothing here holds per-frame state.
-import { H, OX, OY, PA, PG, TH, TW, W, WC } from './office-scene.js';
+// floor, route sampling, cheap batched shards and a 3x5 pixel font. Nothing here holds per-frame state, and what a
+// frame calls makes nothing (no pair for a point: ux4, tests/tp-alloc.test.mjs).
+import { H, OX, OY, PA, TH, TW, W, WC, currentScene } from './office-scene.js';
 import { hash } from './island-grid.js';
 import { PantryItems } from './pantry-items.js';
 import { RestroomLogic } from './restroom-logic.js';
+import { Rot } from './rot.js';
+import { memoScene } from './scene-hooks.js';
 
 // The 8-connected 1 px outline of an ellipse with whole radii (midpoint algorithm).
 function ellipse(a, b, put) {
@@ -93,38 +96,83 @@ const clamp = v => (v < 0 ? 0 : v > 1 ? 1 : v),
   ease = p => p * p * (3 - 2 * p),
   frac = v => v - Math.floor(v),
   lerp = (a, b, p) => a + (b - a) * p,
-  feet = (x, y) => {
-    const p = PA(x, y);
-    return [Math.round(p[0]), Math.round(p[1])];
+  // [x, y]: the screen point of the feet at tile (x, y), into out (a new pair without one)
+  feet = (x, y, out) => {
+    const o = out || [0, 0];
+    o[0] = Math.round(OX + (x - y) * TW);
+    o[1] = Math.round(PA.y(x, y));
+    return o;
   };
-// The lounge rug is a flat pantry item drawn at depth 19, over anything on the floor under it; pad in tiles.
-let rug = null;
-function onRug(x, y, pad = 1.06) {
-  if (!rug) {
+// The scene's rugs, [x0, y0, x1, y1, z] each (tiles; z the depth the frame's flat pass draws it at, over anything on
+// the floor under it): the pantry's rug at its item's place (web/office-draw-items.js pantryOf, PantryItems.depths:
+// 19), a kit's flat piece at its x + y (web/office-draw-static.js flat), each turned as its item is (Rot: the box
+// from its top-north corner). Worked out once per scene: an island with its rug moved has it there (ux4; it was the
+// default layout's place for every scene). A scene with no items (an old legacy one): the default layout's rug.
+const rugs = memoScene(() => {
+  const sc = currentScene(),
+    out = [];
+  if (!sc || !Array.isArray(sc.items)) {
     const it = PantryItems.LAYOUT.find(l => l[0] === 'rug'),
       size = PantryItems.I.rug && PantryItems.I.rug.size;
-    if (!it || !size) return false;
-    rug = [20 + it[1], it[2], 20 + it[1] + size[0], it[2] + size[1]];
+    if (it && size) out.push([20 + it[1], it[2], 20 + it[1] + size[0], it[2] + size[1], 19]);
+    return out;
   }
-  return x > rug[0] - pad && y > rug[1] - pad && x < rug[2] + pad && y < rug[3] + pad;
+  for (const { it, def } of sc.items) {
+    if (!it || !def || it.hide || it.at || def.layer !== 'flat' || def.id.startsWith('floor.')) continue;
+    const pantry = def.id.startsWith('pantry.'),
+      piece = pantry ? PantryItems.I[def.id.slice(7)] : null;
+    if (pantry && !(piece && piece.flat)) continue;
+    const [nx, ny] = it.nudge || [0, 0],
+      [w, h] = (pantry ? piece.size : def.size) || [1, 1],
+      turned = Rot.of(it, def) & 1,
+      x = it.x + nx,
+      y = it.y + ny;
+    const z = pantry ? PantryItems.depths([[def.id.slice(7), x - 20, y, 0]])[0] : it.x + it.y;
+    out.push([x, y, x + (turned ? h : w), y + (turned ? w : h), z]);
+  }
+  return out;
+});
+// The rug under (x, y) with pad tiles round each, by its index, -1 none (the nearest one drawn last if several).
+function rugAt(x, y, pad) {
+  const R = rugs();
+  let best = -1;
+  for (let j = 0; j < R.length; j++) {
+    const r = R[j];
+    if (x > r[0] - pad && y > r[1] - pad && x < r[2] + pad && y < r[3] + pad && (best < 0 || r[4] > R[best][4]))
+      best = j;
+  }
+  return best;
 }
-// The depth of something flat on the floor at a tile: just over the rug when on it, else under everything.
-const RUG_Z = 19.05;
-const floorZ = (x, y) => (onRug(x, y) ? RUG_Z : -0.5);
+// Whether (x, y) lies on one of the scene's rugs, pad in tiles.
+const onRug = (x, y, pad = 1.06) => rugAt(x, y, pad) >= 0;
+// The depth of something flat on the floor at a tile: just over the rug it is on, else under everything.
+const RUG_Z = 19.05, // just over the lounge rug (PantryItems.depths: 19), under anything standing on it
+  OVER = 0.05;
+function floorZ(x, y) {
+  const j = rugAt(x, y, 1.06);
+  return j < 0 ? -0.5 : rugs()[j][4] + OVER;
+}
+// What a style draws on a rug (its rug hook): just over every rug the scene has (the lounge rug's when it has none).
+function rugZ() {
+  const R = rugs();
+  let z = RUG_Z;
+  for (let j = 0; j < R.length; j++) if (R[j][4] + OVER > z) z = R[j][4] + OVER;
+  return z;
+}
 // 1 or -1 for a spot on the lawn just in front of the office plinth's front or east face, else 0: the back of a circle
 // there would lie over the face, which is painted before every item.
 function plinth(x, y) {
-  if (PA(x, y)[1] !== PG(x, y)[1]) return 0;
+  if (PA.y(x, y) !== OY + (x + y) * TH) return 0; // (PA's y off PG's: on a floor, not the lawn)
   if (y >= H && y < H + 1.1 && x > -1 && x < W + 1) return 1;
   return x >= W && x < W + 1.1 && y > -1 && y < H + 1 ? -1 : 0;
 }
 // Clips to the lawn in front of the plinth face's foot (save without restore: the caller restores).
+const foot = (side, x) => OY + 2 * TH * (side > 0 ? H : W) + (side * (x - OX) * TH) / TW;
 function plinthClip(ctx, side, cx, cy) {
-  const foot = x => OY + 2 * TH * (side > 0 ? H : W) + (side * (x - OX) * TH) / TW;
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(cx - 50, foot(cx - 50));
-  ctx.lineTo(cx + 50, foot(cx + 50));
+  ctx.moveTo(cx - 50, foot(side, cx - 50));
+  ctx.lineTo(cx + 50, foot(side, cx + 50));
   ctx.lineTo(cx + 50, cy + 30);
   ctx.lineTo(cx - 50, cy + 30);
   ctx.closePath();
@@ -163,10 +211,9 @@ function along(pts, start, p, out) {
     s = Math.hypot(b[0] - a[0], b[1] - a[1]),
     q = s > 1e-9 ? Math.min(1, left / s) : 1,
     tx = lerp(a[0], b[0], q),
-    ty = lerp(a[1], b[1], q),
-    f = feet(tx, ty);
-  out[0] = f[0];
-  out[1] = f[1];
+    ty = lerp(a[1], b[1], q);
+  out[0] = Math.round(OX + (tx - ty) * TW); // (feet's point, no pair made)
+  out[1] = Math.round(PA.y(tx, ty));
   out[2] = tx;
   out[3] = ty;
   out[4] = b[0] - a[0] + b[1] - a[1] >= 0;
@@ -294,6 +341,7 @@ export const Kit = {
   // the landing desk and under anyone in front of it (desk(X)).
   PART: { B0: 1, B1: 2, F0: 4, F1: 8, S0: 16, S1: 32, TRIP: 64, SHADOW: 128, RUG: 256, DESK: 512 },
   RUG_Z,
+  rugZ,
   ellipse,
   line,
   bake,

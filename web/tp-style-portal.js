@@ -163,6 +163,7 @@ const SP = [0, 0, 0],
 // Each gate stands on the person's own path, which is open floor: STEP tiles out of the origin, STEP tiles before the
 // landing. Read while the whole path is there and kept per agent (a cut copies tp and re-routes), so a gate never
 // jumps; side is the screen x of the travel.
+const FEET = [0, 0]; // (Kit.feet's point, refilled)
 function spots(X) {
   const tp = X.tp,
     path = X.a && X.a.path;
@@ -174,7 +175,9 @@ function spots(X) {
   m = [tp.x0, tp.y0, tp.x1, tp.y1];
   for (const end of [0, 1]) {
     const [tx, ty] = walkPath(end ? pts.reverse() : pts, STEP, TW),
-      [gx, gy] = Kit.feet(tx, ty),
+      f = Kit.feet(tx, ty, FEET),
+      gx = f[0],
+      gy = f[1],
       fx = end ? X.x1 : X.x0,
       d = end ? fx - gx : gx - fx;
     m.push(gx, gy, d ? Math.sign(d) : end ? (X.dir1[0] >= 0 ? 1 : -1) : X.dir0[0] >= 0 ? 1 : -1);

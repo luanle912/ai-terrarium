@@ -1,4 +1,4 @@
-// The base pack: how every label looks on an ordinary day, per season (docs/specs/2026-11-18-asset-labels-design.md
+// The base pack: how every label looks on an ordinary day, per season (docs/history.md#asset-labels
 // §5.2). This is the one place that says what "normal" is; every other pack only says what it changes. A value is
 // a variant, or { spring, summer, autumn, winter } for a label that follows the season.
 //   tree.island/far/world  the season's trees (SeasonLogic.LOOKS[*].trees): fresh, green, gold, bare

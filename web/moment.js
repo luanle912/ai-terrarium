@@ -1,4 +1,4 @@
-// The moment (docs/specs/2026-11-18-asset-labels-design.md §5.1, D1-D2): everything the look of the island depends on
+// The moment (docs/history.md#asset-labels §5.1, D1-D2): everything the look of the island depends on
 // at one instant, in one object: the season, the big event and how far along it is, the small holiday, the light and
 // the snow. Theme.resolve reads it and memoizes a Look by `key`, so the key names every part of it that changes the
 // look, and nothing finer: the same key for a whole day band, a new one when the day, the night or the snow band turns.

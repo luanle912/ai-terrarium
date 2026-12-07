@@ -75,6 +75,11 @@ button {
     --bubble-w: 150px;
   }
 }
+/* the header's chips (web/office-render-header.js, GĐ5 FW4 B17, fix M6): a row that overflows (measured on a resize
+   or a change of what it says) shows each count as its square and number, the label in the chip's title */
+.hdr-chips[data-compact='1'] [data-chip-label='count'] {
+  display: none;
+}
 .chip {
   display: flex;
   align-items: center;
@@ -160,7 +165,7 @@ button {
   opacity: 0.5;
   cursor: not-allowed;
 }
-/* World mode: the "← Overview" (world.view.all) button on one island. A chunky pixel plaque that presses down when
+/* World mode: the "← Island list" (world.view.list) button on one island. A chunky pixel plaque that presses down when
    clicked; it arrives as the clouds part, and names the Esc key where there is a keyboard. */
 .sky-back {
   position: absolute;
@@ -189,6 +194,36 @@ button {
   transform: translate(3px, 3px);
   box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
 }
+/* the builder's buttons reached by Tab (GĐ5 Task 10, a keyboard-only user): a ring of their own, over the inline
+   outline a chosen card or tool keeps for "chosen" */
+[data-section='panel'] .btn:focus-visible,
+[data-section='dialog'] .btn:focus-visible {
+  outline: 2px dashed #ffffff !important;
+  outline-offset: -5px;
+}
+/* the keyboard's cell cursor (web/edit-overlay.js, GĐ5 FW4 B14): a soft pulse, the compositor's (no frame of ours) */
+.build-kcur {
+  animation: build-kcur 1.4s ease-in-out infinite;
+}
+@keyframes build-kcur {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .build-kcur {
+    animation: none;
+  }
+}
+/* the island while building, focused by the keyboard's placing (web/office-build-input.js buildArrow) */
+[data-build-stage]:focus-visible {
+  outline: 2px solid var(--warn);
+  outline-offset: -3px;
+}
 .sky-back:focus-visible {
   outline: 2px solid var(--warn);
   outline-offset: 3px;
@@ -206,6 +241,64 @@ button {
   border: 1px solid var(--border);
   border-bottom-width: 2px;
   padding: 2px 4px;
+}
+/* The builder's panel (GĐ5 FW4 R3b): every button and the ⋮ menu's at least 32 px at the panel's scale 1 (it
+   is zoomed by --build-ui, web/edit-panel.js, so more on a big screen) */
+[data-section='panel'] button {
+  min-height: 32px;
+  min-width: 32px !important; /* (over a control's own inline minWidth: the animals' counts) */
+}
+[data-section='panel'] summary {
+  min-height: 32px;
+  line-height: 32px;
+}
+/* the head's ⋮ menu (A−, A+, ? where the head's row would not hold them: R9, web/edit-panel-frame.js): its button
+   alone, no disclosure marker */
+[data-menu] > summary::-webkit-details-marker {
+  display: none;
+}
+/* The builder's panel on any touch screen, a touch laptop's too (GĐ4a Q10, GĐ5 Q14; web/edit-panel.js): every
+   button a finger's size, 44 px (FW4). (Select many and the finger's gestures follow (pointer: coarse): office.js
+   coarseMq.) */
+@media (any-pointer: coarse) {
+  [data-section='panel'] button {
+    min-height: 44px;
+    min-width: 44px !important; /* (over a control's own inline minWidth: the animals' counts) */
+  }
+  /* the questions too (change size, back to default, clear all, keep building): web/edit-ui.js */
+  [data-section='dialog'] button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* the Island page's Birds switch: the whole row (R9 Task 5) */
+  [data-section='panel'] [data-check-row] {
+    min-height: 44px;
+  }
+  /* the inventory's search box (R9 Task 5: 26 px on a tablet before) */
+  [data-section='panel'] input[data-find] {
+    min-height: 44px;
+  }
+  /* the head's ⋮ menu */
+  [data-section='panel'] summary {
+    min-height: 44px;
+    line-height: 44px;
+    min-width: 44px !important;
+  }
+  /* a lake's four switches (web/edit-props.js): the whole row, box and word, takes the tap */
+  [data-section='panel'] [data-lake-row] {
+    min-height: 44px;
+    padding-right: 6px;
+  }
+  /* the Build hint's × (web/edit-ui.js): the hint is outside the panel */
+  [data-section='build-hint'] button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  /* Restore previous (GĐ5 Q12) */
+  [data-section='panel'] [data-action='restore'] {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 @media (hover: none) {
   .sky-back kbd {

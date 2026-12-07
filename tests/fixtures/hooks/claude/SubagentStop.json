@@ -1,0 +1,27 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "transcript_path": "/home/u/.claude/t.jsonl",
+  "cwd": "/home/u/proj",
+  "scratchpad_dir": "/tmp/u/scratch",
+  "prompt_id": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+  "permission_mode": "default",
+  "agent_id": "a1b2c3d4e5f60718a",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/home/u/.claude/sub.jsonl",
+  "last_assistant_message": "Done. Both files are in place.",
+  "background_tasks": [
+    {
+      "id": "a1b2c3d4e5f60718a",
+      "type": "subagent",
+      "status": "running",
+      "description": "Reply with OK",
+      "agent_type": "general-purpose"
+    }
+  ],
+  "session_crons": []
+}

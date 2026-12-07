@@ -5,6 +5,7 @@
 import { hash } from './island-grid.js';
 import { SnowLogic } from './snow-logic.js';
 import { mix } from './island-art.js';
+import { IslandScenery } from './island-scenery.js';
 
 const { PAL } = SnowLogic;
 const ICE = '#cfe9f8';
@@ -33,13 +34,22 @@ function mound(ctx, S, px, py, w, h) {
 // through a thin cover, a glint here and there, and the drifts.
 export function drawSnowLawn(pt, P, S, C, island, block, depth) {
   const { ctx } = pt,
-    // tiles the office, the lake or the mountain cover anyway are skipped
-    covered = new Set([...island.pond.cells, ...island.mountain.cells]),
-    inside = (x, y) => (block && x >= 0 && y >= 0 && x < block.W && y < block.H) || covered.has(x + ',' + y),
+    // tiles the office, the lakes or the mountains cover anyway are skipped
+    covered = new Set(),
+    // the office: the scene's floors (block.floor, web/office-draw.js blockOf) wherever they are, else the block W x H
+    // from the origin
+    office = !block
+      ? () => false
+      : block.floor
+        ? (x, y) => block.floor.has(x + ',' + y)
+        : (x, y) => x >= 0 && y >= 0 && x < block.W && y < block.H,
+    inside = (x, y) => office(x, y) || covered.has(x + ',' + y),
     lit = S(PAL.lit),
     shade = S(PAL.shade),
     tip = C('#7d9550'),
     glint = S(PAL.glint);
+  for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) covered.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.cells) covered.add(k);
   for (const { x, y } of island.list) {
     if (inside(x, y)) continue;
     for (let i = 0; i < 2; i++) {
@@ -64,23 +74,28 @@ export function drawSnowLawn(pt, P, S, C, island, block, depth) {
     }
   }
   if (depth < 2 || !block) return;
-  for (const d of SnowLogic.drifts(island, block.W, block.H)) {
-    // against the office the drift leans on the foundation; elsewhere it lies round the thing's foot
+  for (const d of SnowLogic.drifts(island, block.W, block.H, block.floor)) {
+    // against the office the drift leans on the foundation (the floor behind it); elsewhere it lies round the thing's
+    // foot
     const wall = d.side === 'wall',
-      [px, py] = P(d.x + (wall && d.x >= block.W ? 0.22 : 0.5), d.y + (wall && d.y >= block.H ? 0.22 : 0.5), 0),
+      [px, py] = P(
+        d.x + (wall && office(d.x - 1, d.y) ? 0.22 : 0.5),
+        d.y + (wall && office(d.x, d.y - 1) ? 0.22 : 0.5),
+        0,
+      ),
       h = d.h * 2 + (depth === 3 ? 2 : 0);
     mound(ctx, S, px, py + (wall ? 1 : 3), wall ? 22 : d.side === 'tree' ? 16 : 11, wall ? h + 1 : h);
   }
 }
 
 // The snow over the island's two near edges: a white lip hanging lower than the grass lip did, a rim of shade under
-// it. `bare` is the tile the main fall pours over.
-export function drawSnowEdge(pt, P, S, island, depth, bare) {
+// it. `falls` are the tiles the falls pour over (ISLAND.falls), left bare.
+export function drawSnowEdge(pt, P, S, island, depth, falls) {
   const has = (x, y) => island.cells.has(x + ',' + y);
   for (const { x, y } of island.list)
     for (const plane of ['y', 'x']) {
       if (plane === 'y' ? has(x, y + 1) : has(x + 1, y)) continue;
-      if (bare && plane === 'y' && x === bare.x && y === bare.y) continue;
+      if (IslandScenery.fallAt(falls, x, y, plane === 'y' ? 0 : 1)) continue;
       const lit = plane === 'y',
         at = (t, z) => (lit ? P(x + t, y + 1.04, z) : P(x + 1.04, y + t, z)),
         wave = [];
@@ -144,6 +159,13 @@ function upperEdge(img, px, colour) {
   g.fillStyle = colour;
   g.fillRect(0, 0, img.width, img.height);
   return s;
+}
+// The scratch let go (ClaudeOffice#followFrame, a new frame: another island's sprites, another size): grown again by
+// the next bake to what it needs, as on a page loaded with that island, so what a bake draws never depends on the
+// islands shown before it.
+export function dropSnowScratch() {
+  if (scratch) scratch.width = scratch.height = 0;
+  scratch = null;
 }
 export function snowOnTop(img, k, S, depth) {
   if (depth < 1 || !img.width || !img.height) return;

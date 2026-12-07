@@ -69,8 +69,20 @@ const WASHER = someone(12, { ...WASH_SPOT, act: 'wc', front: false });
 const BUSY_WC = [...INSIDE, WASHER],
   SHOWN_WC = [WASHER];
 WASHER.piece = pieceOf(WASHER);
-const TAP = new Float32Array(PropUse.DARK.length);
-TAP[PropUse.ID[WASH_SPOT.prop]] = 1;
+// The basin's tap running, sized to the scene adopted: made again when PropUse.DARK or the table of names is another
+// (an adopt of a scene of more desks), the same array while they stand (nothing allocated per draw).
+let TAP = null,
+  TAP_DARK = null,
+  TAP_ID = null;
+function tapOf() {
+  if (TAP_DARK !== PropUse.DARK || TAP_ID !== PropUse.ID) {
+    TAP_DARK = PropUse.DARK;
+    TAP_ID = PropUse.ID;
+    TAP = new Float32Array(TAP_DARK.length);
+    TAP[TAP_ID[WASH_SPOT.prop]] = 1;
+  }
+  return TAP;
+}
 const WC_MID = [(WC.x0 + WC.x1) / 2, (WC.y0 + WC.y1) / 2];
 function restroom() {
   const { s, view } = NOW;
@@ -80,6 +92,7 @@ function restroom() {
 }
 const RESTROOM = {
   id: 'rooms.restroom',
+  def: 'block.restroom',
   labels: ['floor.wc', 'wall.inner', 'door'],
   cat: 'rooms',
   name: () => tr('assets.item.rooms.restroom'),
@@ -99,7 +112,7 @@ const RESTROOM = {
     NOW.people = busy ? SHOWN_WC : NOBODY;
     // (the stage hands the next draw a clean host: nothing to put back)
     s.host.agents = busy ? BUSY_WC : NOBODY;
-    s.host.propLit = busy ? TAP : null;
+    s.host.propLit = busy ? tapOf() : null;
     s.scene(WC_MID[0], WC_MID[1], 0, restroom);
   },
 };
@@ -126,6 +139,7 @@ function smoking() {
 }
 const SMOKING = {
   id: 'rooms.smoking',
+  def: 'block.smoking',
   label: 'pergola',
   cat: 'rooms',
   name: () => tr('assets.item.rooms.smoking'),

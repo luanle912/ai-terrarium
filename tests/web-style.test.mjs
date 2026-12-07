@@ -1,5 +1,6 @@
 // Keeps web/ easy to read and review: modules stay short, lines stay within the Prettier width
-// (run `npx prettier@3.3.3 --write web` after editing). The translation tables are data and are left out.
+// (run `npx prettier@3.3.3 --write web` after editing). The translation tables are data and are left out, and so is
+// web/vendor/: React's published files, minified, kept byte for byte (their SRI hash is checked in hub-hardening).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -9,7 +10,7 @@ const MAX_LINES = 700, MAX_WIDTH = 120
 
 function files(dir = WEB, rel = '') {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
-    ? (e.name === 'i18n' ? [] : files(new URL(e.name + '/', dir), rel + e.name + '/'))
+    ? (e.name === 'i18n' || e.name === 'vendor' ? [] : files(new URL(e.name + '/', dir), rel + e.name + '/'))
     : /\.(js|css)$/.test(e.name) ? [rel + e.name] : [])
 }
 const read = f => readFileSync(new URL(f, WEB), 'utf8')

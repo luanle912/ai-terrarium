@@ -65,9 +65,15 @@ test('ease lights up within UP seconds and goes dark within DOWN seconds, clampe
 })
 
 test('the pantry layout maps each device to its prop, numbered arcades and cafe tables in layout order', () => {
-  const layout = [['rug'], ['fridge'], ['arcade'], ['cafetable'], ['arcade'], ['cafetable'], ['foosball'], ['stool']]
-  assert.deepEqual(PropUse.layoutProps(layout),
-    [-1, ID.fridge, ID.arcade0, ID.cafe0, ID.arcade1, ID.cafe1, ID.foosball, -1])
+  // the build's table (built.props.light, which PropUse follows) over the default pantry, in its document order
+  const { LayoutBuild } = loadWeb('layout-build'), { LayoutDefault } = loadWeb('layout-default')
+  const doc = LayoutDefault.make(), b = LayoutBuild.build(doc)
+  const of = d => doc.items.filter(it => it.d === 'pantry.' + d).map(it => b.props.light(it.id))
+  assert.deepEqual(of('fridge'), [ID.fridge])
+  assert.deepEqual(of('arcade'), [ID.arcade0, ID.arcade1])
+  assert.deepEqual(of('cafetable'), [ID.cafe0, ID.cafe1, ID.cafe2])
+  assert.deepEqual(of('foosball'), [ID.foosball])
+  for (const d of ['rug', 'stool']) assert.ok(of(d).length && of(d).every(i => i === -1), d)
 })
 
 test('every restroom wash place names a basin prop', async () => {

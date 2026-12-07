@@ -22,11 +22,12 @@ import {
 } from './assets-ui-parts.js';
 import { Detail } from './assets-ui-detail.js';
 import { Table } from './assets-ui-table.js';
+import { HubBrand } from './hub-brand.js';
 
 const { useEffect, useMemo, useRef, useState } = React;
 const L = AssetsLogic,
   R = AssetsRegistry;
-const FILTER_TAGS = ['season', 'event', 'night', 'animated', 'state', 'catalogue-only'];
+const FILTER_TAGS = ['season', 'event', 'night', 'animated', 'state', 'catalogue-only', 'placeable'];
 const CARD_TAGS = ['season', 'event', 'animated', 'state', 'catalogue-only'];
 const PICKS = new Map();
 // Every entry's name in Vietnamese and English as well, so a search finds an item in either whatever the page's
@@ -67,7 +68,7 @@ const linkOf = s =>
 const hrefOf = (s, patch) => linkOf({ ...s, ...patch });
 
 // ---- header ----
-function Header({ s, set, searchRef, narrow }) {
+function Header({ s, set, searchRef, narrow, onHub }) {
   const group = (key, node, hint) =>
     h('div', { className: 'as-ctl', key }, h('span', { className: 'as-ctl-label' }, key, hint), node);
   const winter = !!L.forcedSeason(s.event);
@@ -84,7 +85,7 @@ function Header({ s, set, searchRef, narrow }) {
           href: '#/',
           onClick: e => (e.preventDefault(), set({ ...L.DEFAULTS, motion: s.motion })),
         },
-        h('span', { className: 'as-logo' }, 'CLAUDE CO.'),
+        h('span', { className: 'as-logo' }, HubBrand.logo(onHub)),
         h('span', { className: 'as-brand-dot' }, '·'),
         h('span', { className: 'as-brand-sub' }, tr('assets.title')),
       ),
@@ -338,6 +339,15 @@ export function AssetsApp() {
   const [narrow, setNarrow] = useState(() => !!(narrowMq() && narrowMq().matches));
   const searchRef = useRef(null);
   const set = patch => setS(prev => ({ ...prev, ...patch }));
+  // served by the hub: its one name in the logo and the tab (QA P-11, web/hub-brand.js); the local page's as before
+  const [onHub, setOnHub] = useState(false);
+  useEffect(() => {
+    HubBrand.probe().then(on => {
+      if (!on) return;
+      setOnHub(true);
+      HubBrand.title(tr('assets.title'));
+    });
+  }, []);
   useEffect(() => {
     const onHash = () => setS(stateOf(location.hash));
     const mq = narrowMq(),
@@ -400,7 +410,7 @@ export function AssetsApp() {
   return h(
     'div',
     { className: 'as-app' + (sel ? ' as-has-detail' : '') },
-    h(Header, { s, set, searchRef, narrow }),
+    h(Header, { s, set, searchRef, narrow, onHub }),
     h(
       'div',
       { className: 'as-body' },

@@ -93,3 +93,43 @@ test('the body remap: squeeze, legs, flip, quarter turns, mirror, clip, offset',
   TpPerson.bodyAt(X, fx + 30, fy - 40, {})
   assert.deepEqual(log.find(c => c[0] === 'fillRect').slice(1, 5), [fx + 26, fy - 60, 8, 20])
 })
+
+// ux4 Teleport 2: a circle on the lounge rug lies over it, wherever the island has the rug. Kit.onRug read the
+// default layout's place (PantryItems.LAYOUT) for every scene, so on an island with its rug moved a circle left from
+// the rug was drawn under it (and one where the rug used to be, over nothing). Now the scene's own flat pieces: the
+// pantry's rug at its item's place (turned: its footprint the other way round), and a kit's flat piece at its depth.
+test('the rug is the scene\'s own: moved, turned, a second one, none', () => {
+  const { SceneLayout } = loadWeb('scene-layout')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const show = edit => {
+    const doc = LayoutDefault.make()
+    edit(doc.items)
+    S.adopt(SceneLayout.take(doc).built.legacy)
+  }
+  const byId = (items, id) => items.find(i => i.id === id)
+  const moveRug = (items, at) => {
+    const r = Object.assign(byId(items, 'pantry.rug'), at)
+    delete r.nudge
+  }
+  show(() => {})
+  // the default: the rug at 22.3..26.7 x 5.35..8.75, drawn at depth 19 (PantryItems.depths)
+  assert.ok(Kit.onRug(24, 7, 0) && !Kit.onRug(9, 8, 0))
+  assert.equal(Kit.floorZ(24, 7), Kit.RUG_Z)
+  assert.equal(Kit.floorZ(9, 8), -0.5)
+  assert.equal(Kit.rugZ(), Kit.RUG_Z)
+  show(items => moveRug(items, { x: 8, y: 7 }))
+  assert.ok(Kit.onRug(9, 8, 0) && Kit.onRug(12.3, 10.3, 0) && !Kit.onRug(12.5, 9, 0), 'moved: 8..12.4 x 7..10.4')
+  assert.ok(!Kit.onRug(24, 7, 0), 'nothing where it used to be')
+  assert.equal(Kit.floorZ(9, 8), Kit.RUG_Z)
+  assert.equal(Kit.floorZ(24, 7), -0.5)
+  show(items => moveRug(items, { x: 8, y: 7, r: 1 }))
+  assert.ok(Kit.onRug(11.3, 11.3, 0) && !Kit.onRug(12, 8, 0), 'turned: 8..11.4 x 7..11.4')
+  show(items => items.splice(items.indexOf(byId(items, 'pantry.rug')), 1))
+  assert.ok(!Kit.onRug(24, 7) && Kit.floorZ(24, 7) === -0.5, 'no rug')
+  // a kit's rug (flat, drawn in the flat pass at its x + y): a circle on it lies just over it
+  show(items => items.push({ id: 'rug.9', d: 'rug', x: 12, y: 9 }))
+  assert.ok(Kit.onRug(13, 10, 0))
+  assert.equal(Kit.floorZ(13, 10), 21.05)
+  assert.equal(Kit.rugZ(), 21.05, 'what a style draws on a rug: over every rug')
+  show(() => {})
+})

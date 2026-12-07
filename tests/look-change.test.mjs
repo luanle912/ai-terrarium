@@ -1,10 +1,12 @@
 // When the Look changes (the event switched on or off, a preview ending) everything follows in the same frame, paused
-// or not (docs/specs/2026-11-18-asset-labels-design.md §2.4, §5.7, D4): the pure core is web/look-change.js, the
+// or not (docs/history.md#asset-labels §2.4, §5.7, D4): the pure core is web/look-change.js, the
 // host's part is ClaudeOffice#onLook (web/office-look.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
 import { loadI18n } from './load-i18n.mjs'
+import './page-env.mjs'
+import { BLOCK, IDLE_SPOTS } from '../web/office-scene.js'
 
 loadI18n('vi')
 globalThis.React ??= { createElement: () => null, Component: class {} }
@@ -24,7 +26,6 @@ loadWeb('office-draw-critters')
 loadWeb('office-draw-bears')
 loadWeb('office-draw-idle-xmas')
 loadWeb('office-look')
-const { BLOCK, IDLE_SPOTS } = loadWeb('office-scene')
 
 const DEC20 = new Date(2026, 11, 20, 12)
 const momentOf = eventChoice =>
@@ -104,21 +105,21 @@ function fakeHost() {
 test('paused + look change → critter world level/extras follow in the same call', () => {
   const h = fakeHost()
   assert.ok(h.critters.some(c => c.kind === 'santa') && h.critters.some(c => c.kind === 'reindeer'))
-  assert.ok(BLOCK.has('9,6'), 'the big tree blocks its cells while the event is on')
+  assert.ok(!BLOCK.has('9,6'), 'the big tree blocks nobody while the event is on (PO 01/12/2026)')
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
   assert.equal(h.critterWorld.look, NONE)
   assert.deepEqual(h.critters, [], 'no reindeer, elves or Santa left')
   assert.equal(h.critterWorld.placed + h.critterWorld.landed, 0, 'no pile of presents left')
-  assert.equal(BLOCK.has('9,6'), false, 'the tree cells are walkable again')
+  assert.equal(BLOCK.has('9,6'), false, 'the tree cells walkable as before')
   assert.ok(h.meltUntil > Date.now(), 'the event snow starts melting')
   // and back on, still paused
   h.moment = momentOf('on')
   h.look = XMAS
   ClaudeOffice.prototype.onLook.call(h, NONE, XMAS)
   assert.ok(h.critters.some(c => c.kind === 'santa'))
-  assert.ok(BLOCK.has('9,6'))
+  assert.ok(!BLOCK.has('9,6'))
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE) // leave BLOCK as the other tests expect
@@ -150,17 +151,45 @@ test('onLook: someone whose path runs through cells the event now blocks finds a
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
-  const walker = { id: 'w', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 6.5 }
-  walker.path = [[8.5, 6.5], [9.5, 6.5], [10.5, 6.5]]
+  // over the cathedral's ground (EventLandmark.WALK_OFF): blocked while the event is on
+  const { EventLandmark } = loadWeb('event-landmark'),
+    [cx, cy] = [...EventLandmark.WALK_OFF][0].split(',').map(Number)
+  const walker = { id: 'w', status: 'working', leaving: false, goalKey: 'seat', x: cx - 0.5, y: cy + 0.5 }
+  walker.path = [[cx - 0.5, cy + 0.5], [cx + 0.5, cy + 0.5], [cx + 1.5, cy + 0.5]]
   const clear = { id: 'c', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 5.5 }
   clear.path = [[8.5, 5.5], [9.5, 5.5]]
-  h.agents = [walker, clear]
+  // through the big tree's trunk: it blocks nobody (PO 01/12/2026), the way is kept
+  const tree = { id: 't', status: 'working', leaving: false, goalKey: 'seat', x: 8.5, y: 6.5 }
+  tree.path = [[8.5, 6.5], [9.5, 6.5], [10.5, 6.5]]
+  h.agents = [walker, clear, tree]
   h.moment = momentOf('on')
   h.look = XMAS
   ClaudeOffice.prototype.onLook.call(h, NONE, XMAS)
   assert.equal(walker.goalKey, null)
   assert.equal(clear.goalKey, 'seat')
+  assert.equal(tree.goalKey, 'seat')
   h.moment = momentOf('off')
   h.look = NONE
   ClaudeOffice.prototype.onLook.call(h, XMAS, NONE)
+})
+
+// While building (nothing steps), a new scene still takes the event's critters with it: the penguins, the elves and
+// Santa of the default island never stand at its lake, route or bench on a draft island that has none of them.
+test("building: a draft of a blank small island leaves no penguin, elf or Santa at the old island's places", () => {
+  const S = loadWeb('office-scene')
+  const { LayoutBuild } = loadWeb('layout-build')
+  const { LayoutDefault } = loadWeb('layout-default')
+  const h = fakeHost()
+  h.stepCritters(1)
+  assert.ok(h.critters.some(c => c.kind === 'penguin'), 'the default island has its penguins')
+  h.building = true
+  try {
+    S.adopt(LayoutBuild.build(LayoutDefault.blank('s'), { own: true }).legacy)
+    h.critterScene()
+    // a blank island has no lake, no elves' route and no seat for Santa: only reindeer may stay, on its lawn
+    for (const c of h.critters) assert.equal(c.kind, 'reindeer', `${c.kind} left at ${c.x},${c.y}`)
+  } finally {
+    h.building = false
+    S.adopt(LayoutBuild.build(LayoutDefault.make()))
+  }
 })

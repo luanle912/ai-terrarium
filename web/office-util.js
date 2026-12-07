@@ -1,8 +1,9 @@
 import { tr } from './i18n.js';
 import { SkyLogic } from './sky-logic.js';
-import { RestroomLogic } from './restroom-logic.js';
 import { SnowLogic } from './snow-logic.js';
-import { BLOCK, EDGE, H, ISLAND, LAWN_WALK, PAVED, STAIRS, W, WC, WC_WALK } from './office-scene.js';
+import { currentScene } from './office-scene.js';
+import { SceneLayout } from './scene-layout.js';
+import { memoScene } from './scene-hooks.js';
 // Shared look-up tables and small helpers of the office page.
 export const SHIRT = [
   '#e5484d',
@@ -220,37 +221,23 @@ export const cwdKey = s => {
   return last || null;
 };
 
+// The walking grid of the scene adopted last (SceneLayout.gridOf), worked out once per scene.
+const navGrid = memoScene(() => SceneLayout.gridOf(currentScene()));
+
 // The cell an agent standing at (x, y) paths from. Out on the lawn in front of or beside the office (the far bank
 // by the lake included) or in the restroom block it is where they stand; anywhere else (e.g. just in through the door,
 // which is out on the near bank behind the left wall) it is the nearest office cell.
-export function startCell(x, y) {
-  const fx = Math.floor(x),
-    fy = Math.floor(y),
-    fk = fx + ',' + fy;
-  if ((LAWN_WALK.has(fk) || WC.floorSet.has(fk)) && fy >= 0 && (fx >= 0 || fy >= H)) return [fx, fy];
-  return [Math.min(W - 1, Math.max(0, fx)), Math.min(H - 1, Math.max(0, fy))];
-}
+export const startCell = (x, y) => navGrid().start(x, y);
 
-export function bfs(from, to) {
-  // Office floor cells avoid furniture; lawn cells come from the island's walkable set; the two only meet at the
-  // stairs. Out on the lawn grass costs more than the garden path, so agents keep to the path unless it is a long way
-  // round. The restroom block is floor like the office: walked from the pantry beside it, never stepped onto from the
-  // lawn.
-  const key = p => p[0] + ',' + p[1],
-    inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-  const ok = (x, y) => {
-    const k = x + ',' + y;
-    return inside(x, y) ? !BLOCK.has(k) : WC.floorSet.has(k) ? WC_WALK.has(k) : LAWN_WALK.has(k);
-  };
-  const canStep = (c, n) => {
-    if (EDGE.has(key(c) + '|' + key(n))) return false;
-    const s = RestroomLogic.step(WC, c, n, inside);
-    if (s === false || (s === null && !SkyLogic.canCross(c, n, W, H, STAIRS))) return false;
-    return ok(n[0], n[1]) || (n[0] === to[0] && n[1] === to[1]);
-  };
-  return SkyLogic.cheapestPath(from, to, canStep, n =>
-    inside(n[0], n[1]) || WC.floorSet.has(key(n)) || ISLAND.paths.cells.has(key(n)) || PAVED.has(key(n))
-      ? 1
-      : SkyLogic.GRASS_COST,
-  );
+// Office floor cells avoid furniture; lawn cells come from the island's walkable set; the two only meet at the
+// stairs. Out on the lawn grass costs more than the garden path, so agents keep to the path unless it is a long way
+// round. The restroom block is floor like the office: walked from the pantry beside it, never stepped onto from the
+// lawn. The goal itself may be a cell nobody stands on. All of it is the grid's (BuildGrid.nav); the planner is
+// SkyLogic's. keepOff (FW3 B3): { bld, b }, a building the walk never steps onto (bld by the grid's cells, as the
+// shell's): a leaver out of a door walks on round it, never back in.
+export function bfs(from, to, keepOff = null) {
+  const g = navGrid();
+  if (!keepOff) return SkyLogic.cheapestPath(from, to, (c, n) => g.canStep(c, n, to), g.cost);
+  const { bld, b } = keepOff;
+  return SkyLogic.cheapestPath(from, to, (c, n) => g.canStep(c, n, to) && bld[g.idx(n[0], n[1])] !== b, g.cost);
 }

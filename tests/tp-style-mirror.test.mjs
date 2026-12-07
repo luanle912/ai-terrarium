@@ -170,8 +170,9 @@ test('a call-off or a new desk while the origin mirror is up leaves it where it 
   }
 })
 
-test('the spot cache follows the Christmas tree: blocking or freeing its cells re-picks the spot', () => {
-  const { EventLogic } = loadWeb('event-logic')
+// (On main the Christmas tree blocked two cells, EventLogic.block; here the tree is a piece that blocks nobody, so the
+// test takes the same two cells and frees them by hand: a piece placed there and taken away again.)
+test('the spot cache follows BLOCK: blocking or freeing two cells re-picks the spot', () => {
   const was = ['9,6', '9,7'].map(k => BLOCK.has(k))
   const fresh = (tx, ty, pref) => {
     let best = 1e9, v = null
@@ -183,7 +184,7 @@ test('the spot cache follows the Christmas tree: blocking or freeing its cells r
   }
   try {
     for (const on of [false, true, false]) {
-      EventLogic.block(BLOCK, on)
+      for (const k of ['9,6', '9,7']) on ? BLOCK.add(k) : BLOCK.delete(k)
       for (const [tx, ty, pref] of [[9.5, 8.5, 1], [10.5, 6.5, -1], [10.5, 7.5, -1]])
         assert.deepEqual(spotOf(tx, ty, pref), fresh(tx, ty, pref), `tree ${on} at ${tx},${ty}`)
     }

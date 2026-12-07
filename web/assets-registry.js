@@ -22,6 +22,10 @@
 //                                        // an entry whose axis is the label's variant (the conversion table uses it)
 //     where: 'lawn',                     // a key of WHERE
 //     catalogueOnly: true,               // the code exists but the live game never draws it
+//     region: 'floor',                   // optional: a part of the layout (a floor, a wall) with no definition of its
+//                                        // own; it is placeable all the same (the filter) and has no footprint
+//     def: 'pot',                        // optional: the catalogue definition (web/catalog-*.js) it previews;
+//                                        // that definition's asset names this entry (tests/catalog-coverage)
 //     source: [{ file: 'web/island-art.js', fn: 'drawBush' }],
 //     axes: [{ id: 'kind', label: () => tr(KEY), values: [{ id: 'big', label: () => tr(KEY) }, …] }],
 //     sweep: ['status', 'act'],          // optional, for an item with too many axes to cross (a person): the grid
@@ -30,7 +34,11 @@
 //                                        // is the theme pack, so an entry that draws what the look gives uses it
 //     palette: () => ['#…'],             // optional: colours to show when the draw only stamps sprites
 //     frame: { w: 160, h: 100 },         // optional, for a scene card clipped to a box from (ox, oy): its frame
-//     draw(ctx, view, t) {…},            // view = {ox, oy, env, pick}: draw the item standing at (ox, oy)
+//     turns: true,                       // optional, for a def that turns: draw() turns it itself by view.r (0..3);
+//                                        // otherwise turned it is its def's painter's (web/assets-ui-paint.js)
+//     inst: pick => ({ color }),         // optional: what else of its pick its painter reads, turned
+//     turnHides: { 2: ['dog'] },         // optional: the axes whose values all look alike turned r (rows left out)
+//     draw(ctx, view, t) {…},            // view = {ox, oy, env, pick, r}: draw the item standing at (ox, oy)
 //   }
 // The card is sized from `frame`, or else from what draw() actually paints (AssetsStage.recordingCtx bounds), so
 // (ox, oy) only has to be somewhere on the item. A throw shows a "can't draw" tile instead of the item. One example
@@ -66,6 +74,7 @@ import { OUTDOOR } from './assets-cat-outdoor.js';
 import { ISLAND_SKY } from './assets-cat-island.js';
 import { WORLD } from './assets-cat-world.js';
 import { OFFICE_SCENE } from './assets-cat-office-scene.js';
+import { BUILD } from './assets-cat-build.js';
 
 // The categories in rail order, each with the accent its cards and chips wear.
 const CAT_NAMES = {
@@ -77,6 +86,7 @@ const CAT_NAMES = {
   office: () => tr('assets.cat.office'),
   pantry: () => tr('assets.cat.pantry'),
   rooms: () => tr('assets.cat.rooms'),
+  build: () => tr('assets.cat.build'),
   event: () => tr('assets.cat.event'),
   world: () => tr('assets.cat.world'),
 };
@@ -89,12 +99,13 @@ const CAT_ACCENT = {
   office: '#7fb2ff',
   pantry: '#e0703a',
   rooms: '#12a594',
+  build: '#b5523b',
   event: '#ff5a66',
   world: '#a78bfa',
 };
 const CATS = AssetsLogic.CAT_IDS.map(id => ({ id, label: CAT_NAMES[id], accent: CAT_ACCENT[id] }));
 
-const TAGS = ['season', 'event', 'night', 'snow', 'animated', 'state', 'catalogue-only'];
+const TAGS = ['season', 'event', 'night', 'snow', 'animated', 'state', 'catalogue-only', 'placeable'];
 const TAG_LABEL = {
   season: () => tr('assets.tag.season'),
   event: () => tr('assets.tag.event'),
@@ -103,6 +114,7 @@ const TAG_LABEL = {
   animated: () => tr('assets.tag.animated'),
   state: () => tr('assets.tag.state'),
   'catalogue-only': () => tr('assets.tag.catalogue'),
+  placeable: () => tr('assets.tag.placeable'),
 };
 const WHERE = {
   office: () => tr('assets.where.office'),
@@ -163,6 +175,7 @@ function normalize(e) {
   if (uses.includes('light')) tags.add('night');
   if (uses.includes('snow')) tags.add('snow');
   if (e.catalogueOnly) tags.add('catalogue-only');
+  if (e.def || e.region) tags.add('placeable');
   return {
     ...e,
     uses,
@@ -204,5 +217,7 @@ register(ISLAND_SKY);
 register(WORLD);
 // Task 13: what the office paints inline, as cards cut from it (every label has an entry)
 register(OFFICE_SCENE);
+// Phase 0, Task 6: the build parts and the new furniture (the game draws none of them yet)
+register(BUILD);
 
 export const AssetsRegistry = { CATS, TAGS, TAG_LABEL, WHERE, entries, byId, cat, check, register, problems };

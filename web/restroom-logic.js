@@ -1,13 +1,20 @@
-// The restroom block against the pantry's east side: an open-top (cutaway) annex on the office floor with the men's
-// room, the women's room and a shared lobby, plus the rhythm of one visit. No DOM, no canvas;
-// tests/restroom-logic.test.mjs runs this block.
+// The restroom block: an open-top (cutaway) annex with the men's room, the women's room and a shared lobby, set
+// against a floor's edge, plus the rhythm of one visit. No DOM, no canvas; tests/restroom-logic.test.mjs and
+// tests/restroom-move.test.mjs run this block.
 const k = (x, y) => x + ',' + y;
-// Laid out from the corner of the outdoor spot 'east-back' (SkyLogic.outdoorSpots, 6×7 tiles from x = W, y = 0). One
-// tile is about 0.7 m (a desk is 2×1 tiles) and `wall` is the office's full wall height (3 tiles). The back wall runs
-// on the office's own back-wall line (inner face y = 0, BACK thick behind it), so the block continues the pantry
-// without a step. Left to right: the men's room (3 tiles) and the women's room (3 tiles), five rows deep; the front two
-// rows are the lobby, open to the pantry on the west.
-function layout(zone, wall) {
+// The four sides of a cell by the step (dx, dy) across it, as bits of `sides` (layout): east, west, south, north.
+const E = 1,
+  Wb = 2,
+  S = 4,
+  N = 8;
+// Laid out from the item's rectangle `zone` (6×7 tiles; GĐ3: it moves as one block, web/catalog-blocks.js). One tile
+// is about 0.7 m (a desk is 2×1 tiles) and `wall` is the office's full wall height (3 tiles). Its back wall has an
+// inner face on the rectangle's north edge (y = Y) and BACK of thickness behind it. Left to right: the men's room
+// (3 tiles) and the women's room (3 tiles), five rows deep; the front two rows are the lobby, open on the west to the
+// floor the block is set against (attach-floor, web/layout-rules-shell.js block.attach): its way in is the lobby's
+// west cell `entry`, the floor west of it the building it stands against. `lv` is that floor's level (0 flat, 1
+// raised, as BuildShell's): the block's floor is drawn and walked at 8 · lv px (WC.lv; the default's office is 1).
+function layout(zone, wall, lv = 1) {
   const X = zone.x,
     Y = zone.y,
     x1 = X + zone.w,
@@ -90,13 +97,25 @@ function layout(zone, wall) {
   // Walls as blocked steps (both ways): the room walls at x = X (the pantry side) and x = X+3 along the rooms, and the
   // front wall along y = front except at the two doorways. The back and east sides need none: nobody steps
   // from the floor onto the lawn at all (see step()).
+  // `sides` (by cell, (y - Y) * w + (x - X)) holds the same walls as bits of the side each closes, for step().
+  const w = x1 - X,
+    sides = new Uint8Array(Math.max(0, w * (y1 - Y)));
   const shut = [],
-    cut = (a, b) => shut.push(a + '|' + b, b + '|' + a);
+    cut = (a, b) => shut.push(a + '|' + b, b + '|' + a),
+    side = (x, y, bit) => x >= X && x < x1 && y >= Y && y < y1 && (sides[(y - Y) * w + (x - X)] |= bit);
   for (let y = Y; y < front; y++) {
     cut(k(X - 1, y), k(X, y));
+    side(X, y, Wb);
     cut(k(X + 2, y), k(X + 3, y));
+    side(X + 2, y, E);
+    side(X + 3, y, Wb);
   }
-  for (let x = X; x < x1; x++) if (x !== rooms.m.door[0] && x !== rooms.f.door[0]) cut(k(x, front - 1), k(x, front));
+  for (let x = X; x < x1; x++)
+    if (x !== rooms.m.door[0] && x !== rooms.f.door[0]) {
+      cut(k(x, front - 1), k(x, front));
+      side(x, front - 1, S);
+      side(x, front, N);
+    }
   // One idle spot per stall: standing in front of its door; afterwards the hands are washed at the room's vanity.
   const wash = (room, i) => {
     const v = vanities[room],
@@ -118,7 +137,7 @@ function layout(zone, wall) {
       wash: wash(s.room, n),
     };
   });
-  return {
+  const L = {
     x0: X,
     y0: Y,
     x1,
@@ -145,22 +164,71 @@ function layout(zone, wall) {
     shut,
     spots,
   };
+  // (not enumerable: the default's WC is the phase-0 fixture's, key for key)
+  Object.defineProperty(L, 'lv', { value: lv });
+  Object.defineProperty(L, 'entry', { value: [X, front] });
+  Object.defineProperty(L, 'sides', { value: sides });
+  return L;
 }
+// The level of the floor a block at `zone` is set against: the cell west of its way in (the lobby's west cell, the
+// rectangle's x - 1 on its sixth row), as `levelAt(x, y)` gives it (-1 for no floor); with none there, the first
+// floor beside the rectangle (row by row west then east, then column by column north then south: the order BuildShell
+// read before GĐ3 Task 11, for the default's stand-in), else 1 (today's office).
+function levelOf(zone, levelAt) {
+  const lv = levelAt(zone.x - 1, zone.y + 5);
+  if (lv >= 0) return lv;
+  for (let y = zone.y; y < zone.y + zone.h; y++) {
+    const a = levelAt(zone.x - 1, y),
+      b = levelAt(zone.x + zone.w, y);
+    if (a >= 0 || b >= 0) return a >= 0 ? a : b;
+  }
+  for (let x = zone.x; x < zone.x + zone.w; x++) {
+    const a = levelAt(x, zone.y - 1),
+      b = levelAt(x, zone.y + zone.h);
+    if (a >= 0 || b >= 0) return a >= 0 ? a : b;
+  }
+  return 1;
+}
+// An island with no restroom (the user's own document without one): no floor, no walk, no spots, no doors; its
+// rectangle empty at the origin (x0 = x1 = y0 = y1 = 0), so that no point is on it (onFloor, step) and every key made
+// of its corners compares equal to itself (a NaN would not: the editor's grid cache, web/edit-overlay.js). none: true.
+function none() {
+  const L = layout({ x: 0, y: 0, w: 6, h: 7 }, 56, 0);
+  L.x1 = L.y1 = 0;
+  for (const key of ['floor', 'walk', 'shut', 'spots', 'stalls', 'doors']) L[key] = Object.freeze([]);
+  L.floorSet = new Set();
+  Object.defineProperty(L, 'none', { value: true });
+  return Object.freeze(L);
+}
+const NONE = none();
 // Is a point (world tiles) on the block's raised floor?
 const onFloor = (L, x, y) => x >= L.x0 && x < L.x1 && y >= L.y0 && y < L.y1;
 // One step between neighbouring tiles a and b, when either is on the block's floor: false across a wall or between the
-// floor and the lawn, true otherwise (floor to floor, or floor to the pantry beside it). null when neither tile is on
-// the block, so the caller's own rules apply. `inOffice(x,y)` says whether a tile is office floor.
-function step(L, a, b, inOffice) {
-  const ka = k(a[0], a[1]),
-    kb = k(b[0], b[1]),
-    fa = L.floorSet.has(ka),
-    fb = L.floorSet.has(kb);
+// floor and anything but the floor it is set against, true otherwise (floor to floor, or out of the lobby's west side
+// onto `isFloor`, the floor of the building the block stands against: BuildGrid.nav hands that building's cells at
+// the block's level). null when neither tile is on the block, so the caller's own rules apply. Allocates nothing: the
+// walls are the layout's `sides`, the floor its rectangle.
+function step(L, a, b, isFloor) {
+  const ax = a[0],
+    ay = a[1],
+    bx = b[0],
+    by = b[1],
+    fa = ax >= L.x0 && ax < L.x1 && ay >= L.y0 && ay < L.y1,
+    fb = bx >= L.x0 && bx < L.x1 && by >= L.y0 && by < L.y1;
   if (!fa && !fb) return null;
-  if (L.shut.includes(ka + '|' + kb)) return false;
+  const w = L.x1 - L.x0,
+    dx = bx - ax,
+    dy = by - ay,
+    out = dx === 1 ? E : dx === -1 ? Wb : dy === 1 ? S : N,
+    back = dx === 1 ? Wb : dx === -1 ? E : dy === 1 ? N : S;
+  if (fa && L.sides[(ay - L.y0) * w + (ax - L.x0)] & out) return false;
+  if (fb && L.sides[(by - L.y0) * w + (bx - L.x0)] & back) return false;
   if (fa && fb) return true;
-  const o = fa ? b : a;
-  return inOffice(o[0], o[1]);
+  // one on the block, one off it: only across the block's west side
+  const ix = fa ? ax : bx,
+    ox = fa ? bx : ax,
+    oy = fa ? by : ay;
+  return ix === L.x0 && ox === L.x0 - 1 && isFloor(ox, oy);
 }
 // How each swing door hangs, from where people stand: 0 shut; +1 pushed open toward the lobby (someone coming out);
 // -1 pushed open into the room (someone going in). A door swings while anyone is in its doorway (within the opening and
@@ -215,6 +283,8 @@ const visit = t =>
   t < DOOR ? 'door' : t < DOOR + INSIDE ? 'inside' : t < DOOR + INSIDE + OUT ? 'out' : t < VISIT ? 'wash' : 'done';
 export const RestroomLogic = {
   layout,
+  levelOf,
+  NONE,
   onFloor,
   step,
   doorSwing,

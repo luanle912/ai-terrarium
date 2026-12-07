@@ -5,7 +5,7 @@
 // cards cut from the baked island (summer by default; in winter the lake freezes and they go, as in the game).
 import { tr } from './i18n.js';
 import { AssetsStage } from './assets-stage.js';
-import { AssetsScene } from './assets-scene.js';
+import { AssetsScene, blockOf } from './assets-scene.js';
 import { drawBench, drawLamp, drawRock } from './island-art.js';
 import { eventTone } from './sky-island.js';
 import { CANE_EXT, drawCandyCane } from './island-art-xmas.js';
@@ -14,7 +14,7 @@ import { drawSnowman, SNOWMAN_EXT } from './island-art-season.js';
 import { SeasonIsland } from './season-island.js';
 import { IslandLife } from './island-life.js';
 import { hash } from './island-land.js';
-import { ISLAND, H, PG, W } from './office-scene.js';
+import { ISLAND, PG } from './office-scene.js';
 import { findTile, onTile, paletteOf } from './assets-cat-plants.js';
 
 const { axis } = AssetsStage;
@@ -29,6 +29,7 @@ function inScene(ctx, view, x, y, z) {
 const ROCKS = ['small', 'big'].map(l => findTile((x, y) => hash(x, y, 49) > 0.5 === (l === 'big')));
 const ROCK = {
   id: 'outdoor.rock',
+  def: 'rock',
   label: 'rock',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.rock'),
@@ -55,6 +56,7 @@ const LAMP0 = ISLAND.lamps[0],
 const paintLamp = s => drawLamp(s.pt, s.PG, s.C, ISLAND, LAMP0);
 const LAMP = {
   id: 'outdoor.lamp',
+  def: 'lamp',
   label: 'lamp',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.lamp'),
@@ -89,8 +91,12 @@ const CANE = {
   draw: (ctx, view) => AssetsScene.prop(ctx, view, 'cane', LAMP0.x, LAMP0.y, CANE_EXT, paintCane),
 };
 const paintBench = s => drawBench(s.pt, s.PG, s.C, BENCH_AT);
+// turned a quarter by the drawer (view.r 1: the bench is 2-way), as its painter turns it (b.r)
+const BENCH_TURNED = { ...BENCH_AT, r: 1 },
+  paintBenchTurned = s => drawBench(s.pt, s.PG, s.C, BENCH_TURNED);
 const BENCH = {
   id: 'outdoor.bench',
+  def: 'bench',
   label: 'bench',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.bench'),
@@ -99,14 +105,19 @@ const BENCH = {
   source: [{ file: 'web/island-art.js', fn: 'drawBench' }],
   uses: ['light', 'snow'],
   palette: paletteOf(paintBench),
-  draw: (ctx, view) => AssetsScene.prop(ctx, view, 'bench', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBench),
+  turns: true,
+  draw: (ctx, view) =>
+    view.r
+      ? AssetsScene.prop(ctx, view, 'bench-r1', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBenchTurned)
+      : AssetsScene.prop(ctx, view, 'bench', BENCH_AT.x, BENCH_AT.y, [13, 15, 13, 8], paintBench),
 };
 
 // ---- the pavilion in the lake (web/island-art-lake.js) and its lantern (web/island-life.js) ----
-const PILLAR = ISLAND.pavilion.pillar;
-const paintPavilion = s => drawPavilion(s.pt, s.PG, s.C, ISLAND);
+const PILLAR = ISLAND.pavilions[0].pillar;
+const paintPavilion = s => drawPavilion(s.pt, s.PG, s.C, ISLAND.pavilions[0]);
 const PAVILION = {
   id: 'outdoor.pavilion',
+  def: 'pavilion',
   label: 'pavilion',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.pavilion'),
@@ -127,17 +138,21 @@ const PAVILION = {
   },
 };
 
-// ---- the snowmen of winter (web/island-art-season.js), on the tiles the game gives them ----
+// ---- the snowmen of winter (web/island-art-season.js), on the tiles the game gives them on the default ----
+// They are the snowman item's art too (event.snowman, R6): its three looks, the one the user picks for it; the default
+// keeps its own three, on these tiles, while a user's island has only those placed (in winter or during an event).
 const SNOWMEN = [0, 1, 2].map(
-  look => SeasonIsland.snowmanTiles(ISLAND, W, H).find(m => m.look % 3 === look) || { x: 0, y: 0, look },
+  look =>
+    SeasonIsland.snowmanTiles(ISLAND, blockOf().W, blockOf().H).find(m => m.look % 3 === look) || { x: 0, y: 0, look },
 );
 const snowmanOf = pick => SNOWMEN[Math.max(0, ['tall', 'stout', 'small'].indexOf(pick.look))];
 const paintSnowman = s => drawSnowman(s.pt, s.PG, s.C, snowmanOf(s.view.pick));
 const SNOWMAN = {
   id: 'outdoor.snowman',
+  def: 'event.snowman',
   cat: 'outdoor',
   name: () => tr('assets.item.outdoor.snowman'),
-  when: { seasons: ['winter'] },
+  when: { seasons: ['winter'], event: 'christmas' },
   where: 'lawn',
   source: [{ file: 'web/island-art-season.js', fn: 'drawSnowman' }],
   axes: [

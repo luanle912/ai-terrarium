@@ -5,9 +5,11 @@
 // Everything draws in the scene's logical px through P and takes its colours through C(colour, snowAmount), like
 // web/island-art.js, so the island's light and snow reach it too.
 import { hash, key } from './island-land.js';
-import { blob, linePx, lit3, mix, OUTLINE } from './island-art.js';
+import { blob, linePx, lit3, mix, OUTLINE, painter } from './island-art.js';
 import { Labels } from './labels.js';
 import { Paint } from './paint.js';
+import { ItemPaint } from './item-paint.js';
+import { IslandScenery } from './island-scenery.js';
 
 // ---- the grass of a season ----
 // Every grass colour of the island (the lawn's checker, the lip over the shore, the mountain's skirt) leans toward the
@@ -121,6 +123,12 @@ export function drawSeasonTree(pt, P, C, d, kind) {
 // The island trees are the tree.island label's variants: the look picks which one every tree is (web/sky-island.js).
 for (const v of Labels.byId('tree.island').variants)
   Paint.variant('tree.island', v, (pt, P, C, d) => drawSeasonTree(pt, P, C, d, v));
+// The catalogue's painter (web/item-paint.js): the island tree in the look's variant (tree.island), on its shape tile
+// moved to the origin. Not the look's holiday tree, which the office puts on the tiles by it (office-draw.js).
+ItemPaint.register('tree', (K, inst, t, st) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  Paint.painter('tree.island', st.look.of('tree.island'))(painter(K.ctx, P), P, K.C, d);
+});
 // Winter: a bare trunk forking into a crown of twigs, each branch topped with a line of snow.
 const BRANCHES = [
   [0, -12, -5, -19],
@@ -134,8 +142,12 @@ const BRANCHES = [
   [0, -24, 2, -29],
   [-3, -16, -7, -16],
 ];
+// The snow on the twigs is speckled by hash of each pixel where the tree's shape cell would put it (d.moved: the px a
+// moved tree is drawn off its shape cell, ItemPaint.shape), so a moved tree keeps its speckle.
+const STILL = [0, 0];
 function bareTree(pt, C, d, x, y) {
-  const ctx = pt.ctx,
+  const [mx, my] = d.moved || STILL,
+    ctx = pt.ctx,
     flip = hash(d.x, d.y, 180) > 0.5 ? -1 : 1,
     on = new Set(),
     rec = { fillStyle: '', fillRect: (a, b) => on.add(a + ',' + b) };
@@ -160,7 +172,7 @@ function bareTree(pt, C, d, x, y) {
   ctx.fillStyle = C('#f4f8fc');
   for (const p of on) {
     const [a, b] = p.split(',').map(Number);
-    if (!on.has(a + ',' + (b - 1)) && hash(a, b, 181) < 0.8) ctx.fillRect(a, b - 1, 1, 1);
+    if (!on.has(a + ',' + (b - 1)) && hash(a - mx, b - my, 181) < 0.8) ctx.fillRect(a, b - 1, 1, 1);
   }
   // a little drift of snow against the trunk's foot
   pt.rows(
@@ -306,27 +318,47 @@ export function drawSnowman(pt, P, C, m) {
     dot(hx, ty - 1, '#5e4029', 2);
   }
 }
+// The catalogue's painter (web/item-paint.js): the snowman item (event.snowman, R6) on its cell moved to the origin,
+// in the look its colour picks (inst.c[0]: 0 tall, 1 stout, 2 small). Drawn live, as the item stands, never baked.
+ItemPaint.register('event.snowman', (K, inst) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  drawSnowman(painter(K.ctx, P), P, K.C, { x: d.x, y: d.y, look: (inst.c && inst.c[0]) || 0 });
+});
 
 // ---- spring flowers ----
 const PETALS = ['#ff9ec4', '#ffffff', '#c9a7f0', '#ffd166'];
-// Extra small flowers over open lawn in spring (look.flowers above 1): a yellow heart with four petals, now and then a
-// bud beside it, on tiles away from the water, the mountain, the paths, the decor and the office.
-export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
-  const extra = look.flowers - 1;
-  if (!(extra > 0)) return;
-  const busy = new Set([
-    ...island.pond.cells,
-    ...island.mountain.cells,
-    ...island.mountain.pool.cells,
-    ...island.paths.cells,
-  ]);
+// The tiles drawSeasonFlowers puts a flower on ([[x, y]...]), none outside spring.
+const N9 = [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => [a, b]));
+export function seasonFlowerCells(island, W, H, look, floor = null) {
+  const extra = look.flowers - 1,
+    out = [];
+  if (!(extra > 0)) return out;
+  const busy = new Set();
+  for (const l of IslandScenery.of(island).lakes) for (const k of l.cells) busy.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.cells) busy.add(k);
+  for (const m of IslandScenery.of(island).mountains) for (const k of m.pool.cells) busy.add(k);
+  for (const k of island.paths.cells) busy.add(k);
   for (const d of island.decor) busy.add(key(d.x, d.y));
   for (const l of island.lamps) busy.add(key(l.x, l.y));
-  const near = (x, y) => busy.has(key(x, y)) || busy.has(key(x + 1, y)) || busy.has(key(x, y + 1));
+  const near = (x, y) => busy.has(key(x, y)) || busy.has(key(x + 1, y)) || busy.has(key(x, y + 1)),
+    office = floor
+      ? (x, y) => N9.some(([a, b]) => floor.has(key(x + a, y + b)))
+      : (x, y) => x >= -1 && x <= W + 10 && y >= -1 && y <= H;
   for (const c of island.list) {
     const { x, y } = c;
-    if (c.shore < 1 || (x >= -1 && x <= W + 10 && y >= -1 && y <= H) || near(x, y)) continue;
+    if (c.shore < 1 || office(x, y) || near(x, y)) continue;
     if (hash(x, y, 130) >= 0.07 * extra) continue;
+    out.push([x, y]);
+  }
+  return out;
+}
+// Extra small flowers over open lawn in spring (look.flowers above 1): a yellow heart with four petals, now and then a
+// bud beside it, on tiles away from the water, the mountain, the paths, the decor and the office. `floor` (the user's
+// own island: the scene's floor cells, web/office-draw.js blockOf): the office is its floors wherever they stand, not
+// the block W x H from the origin; no flower on a floor cell or a cell beside one (the bake lays them over the floors:
+// GĐ5 FW1 M1).
+export function drawSeasonFlowers(ctx, P, C, island, W, H, look, floor = null) {
+  for (const [x, y] of seasonFlowerCells(island, W, H, look, floor)) {
     const [px, py] = P(x + 0.3 + hash(x, y, 131) * 0.4, y + 0.3 + hash(x, y, 132) * 0.4, 0),
       X = Math.round(px),
       Y = Math.round(py),
@@ -341,6 +373,34 @@ export function drawSeasonFlowers(ctx, P, C, island, W, H, look) {
       ctx.fillRect(X + 4, Y + 1, 1, 1);
     }
   }
+}
+
+// ---- the lawn's flowers (cover) ----
+// One flower of the lawn's low decor (web/sky-island.js renderIsland): a dot of its colour. A season with fewer flowers
+// (look.flowers below 1) keeps that share of them. On the user's own island (own) a flower the season hides is still
+// there, as a bud: a green dot, under a cap of snow while snow lies (depth, SnowLogic.depth; S its colours), so a
+// flower bed placed in winter shows (GĐ5 FW1 B8, spec §7.4 "placeable must be visible"). Returns what it drew:
+// 'flower', 'bud' or null.
+const BUD = '#4f8a3c',
+  BUD_SNOW = '#eef3f7';
+export function drawLawnFlower(ctx, P, C, d, look, own = false, depth = 0, S = null) {
+  const hidden = look.flowers < 1 && hash(d.x, d.y, 135) >= look.flowers;
+  if (hidden && !own) return null;
+  const [px, py] = P(d.x + 0.5, d.y + 0.5, 0),
+    X = Math.round(px),
+    Y = Math.round(py);
+  if (!hidden) {
+    ctx.fillStyle = C(d.colour || ['#ffd166', '#ff8fab', '#ffffff'][(d.x + d.y + 99) % 3]);
+    ctx.fillRect(X, Y - 1, 1, 1);
+    return 'flower';
+  }
+  ctx.fillStyle = C(BUD);
+  ctx.fillRect(X, Y - 1, 1, 1);
+  if (depth > 0 && S) {
+    ctx.fillStyle = S(BUD_SNOW);
+    ctx.fillRect(X - 1, Y - 2, 3, 1);
+  }
+  return 'bud';
 }
 
 // ---- ice ----

@@ -2,6 +2,9 @@
 // teleport playing gets its style's items (web/tp-style-<id>.js through web/tp-style-index.js) at the right depths,
 // the person is drawn the way the style shows them, and lasting marks (a scorch) fade on the floor.
 // A style without a draw object and every teleport under reduced motion are drawn by the magic circle.
+// Frame after frame nothing is made (ux4, the GĐ5 Q18 rule; tests/tp-alloc.test.mjs): the frame's entries come from a
+// pool (Entry) whose f runs what the entry says, the teleport list is one array refilled, and points are worked out
+// without pairs.
 import { TeleportLogic } from './teleport-logic.js';
 import { TpStyles } from './tp-styles.js';
 import { DRAW } from './tp-style-index.js';
@@ -9,8 +12,9 @@ import { STYLE as CIRCLE, sigilPixels, ringPixels } from './tp-style-circle.js';
 import { Kit } from './tp-kit.js';
 import { TpPerson } from './tp-person.js';
 import { SnowLogic } from './snow-logic.js';
-import { DESKS, DRAW_REACH, P, PA, TH, TW, behindWalls } from './office-scene.js';
+import { DESKS, FLOOR_Z, OX, OY, PA, TH, TW } from './office-scene.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { deskRot, deskX, deskY } from './desk-at.js';
 
 export { sigilPixels, ringPixels };
 const { CAP, LITE, T, DEP, ARR, core } = TeleportLogic;
@@ -18,7 +22,9 @@ const { CAP, LITE, T, DEP, ARR, core } = TeleportLogic;
 export const TP_PART = Kit.PART;
 const MARKS = 2 * CAP, // lasting marks kept per scene, oldest dropped first
   LOW = 24; // px: an air trip lower than this sorts with the furniture at its ground point
-const hasTp = a => a.tp;
+// Whether this frame draws below 1x (smoothing on): the frame's scale, as the transform the frame set says (the
+// transform itself only when a caller has no k: a DOMMatrix each time).
+const loOf = G => (G.k > 0 ? G.k < 1 : G.ctx.getTransform().a < 1);
 
 // Reduced motion as the page reads it (office.js env.reduced), but also where no scene draws, e.g. at planning.
 let MQ = null;
@@ -27,10 +33,11 @@ TpStyles.useCalm(() => {
   return !!MQ && MQ.matches;
 });
 
+// (PA's point, x and y apart: no pair made)
+const sxOf = (x, y) => OX + (x - y) * TW;
 const feetInto = (x, y, o, k) => {
-  const p = PA(x, y);
-  o[k] = Math.round(p[0]);
-  o[k + 1] = Math.round(p[1]);
+  o[k] = Math.round(sxOf(x, y));
+  o[k + 1] = Math.round(PA.y(x, y));
 };
 // A tile direction as a unit vector on screen.
 function screenDir(dx, dy, out) {
@@ -40,7 +47,9 @@ function screenDir(dx, dy, out) {
   out[0] = n > 1e-9 ? sx / n : 1;
   out[1] = n > 1e-9 ? sy / n : 0;
 }
-const E = [0, 0, 0, 0];
+const E = [0, 0, 0, 0],
+  NONE = [],
+  OVER = Object.freeze({ u: T.END, d: null, cut: null }); // a mark's clock: its teleport over
 // What a style hook receives: one per drawn teleport index, refilled every frame, never kept by a style.
 class TpX {
   constructor() {
@@ -90,9 +99,18 @@ class TpX {
   fillMark(page, G, m, lo, snow) {
     this.S = DRAW[m.id] || CIRCLE;
     this.kind = 'none';
-    Object.assign(this, { page, G, ctx: G.ctx, a: null, tp: null, k: -1, all: [], calm: false, lite: false, lo });
+    this.page = page;
+    this.G = G;
+    this.ctx = G.ctx;
+    this.a = null;
+    this.tp = null;
+    this.k = -1;
+    this.all = NONE;
+    this.calm = false;
+    this.lite = false;
+    this.lo = lo;
     this.env(G, snow, m.seed);
-    TeleportLogic.phase({ u: T.END, d: null, cut: null }, false, this.L);
+    TeleportLogic.phase(OVER, false, this.L);
     this.ends(m.x, m.y, m.x, m.y);
     this.dir0[0] = this.dir1[0] = m.dir[0];
     this.dir0[1] = this.dir1[1] = m.dir[1];
@@ -114,7 +132,10 @@ class TpX {
     this.ty1 = y1;
     feetInto(x0, y0, E, 0);
     feetInto(x1, y1, E, 2);
-    [this.x0, this.y0, this.x1, this.y1] = E;
+    this.x0 = E[0];
+    this.y0 = E[1];
+    this.x1 = E[2];
+    this.y1 = E[3];
   }
   // [px, py, tx, ty, front] at arc fraction p of a ground style's route (the chord for the other kinds).
   route(p, out = [0, 0, 0, 0, false]) {
@@ -138,10 +159,13 @@ class TpX {
       out[2] = this.tx1 + this.ty1 + 0.01;
       return out;
     }
-    const p = P(d.gx + 1, d.gy + 0.22, 23.6);
-    out[0] = Math.round(p[0]);
-    out[1] = Math.round(p[1]);
-    out[2] = d.gx + d.gy + 1.5 + 0.01;
+    // (the screen turns with the desk, web/desk-at.js; at r=0 the point and depth are the unturned desk's)
+    // (P's point: on the office floor, FLOOR_Z over the lawn)
+    const mx = deskX(d, 1, 0.22),
+      my = deskY(d, 1, 0.22);
+    out[0] = Math.round(sxOf(mx, my));
+    out[1] = Math.round(OY + (mx + my) * TH - (23.6 + FLOOR_Z));
+    out[2] = (deskRot(d) ? mx + my + 0.28 : d.gx + d.gy + 1.5) + 0.01;
     return out;
   }
   hash(k, salt) {
@@ -168,7 +192,17 @@ const XS = [],
   DZ = [0, 0, 0],
   PX = new TpX();
 // The last frame's teleport list and crowd flag, for tpPerson in the same frame.
-const FRAME = { page: null, all: [], lite: false };
+const FRAME = { page: null, all: NONE, lite: false };
+// The agents teleporting, into one array refilled each frame (TPS2: tpPerson's own, for a page with no list yet).
+const TPS = [],
+  TPS2 = [];
+// (written over and cut to the count: an array's length = 0 throws its store away, the next push makes another)
+function teleporting(agents, out) {
+  let n = 0;
+  for (let j = 0; j < agents.length; j++) if (agents[j].tp) out[n++] = agents[j];
+  if (n < out.length) out.length = n;
+  return out;
+}
 
 // The style's items this frame: its own need, else every hook it has (the trip only while travelling); every drawn
 // style has a need, the fallback serves the tests' recorder styles.
@@ -182,30 +216,108 @@ function needOf(S, X) {
     (S.ground ? 128 : 0)
   );
 }
+// One entry of the frame's list, as web/office-draw-walk.js reads it: flat ones go to the flat pass by depth, one
+// with x, y is slotted among the walls and pieces by its place, one with host is drawn with that desk, one on top
+// after every node. Made once in a pool and refilled each frame: f, made with the entry, runs what `part` says with
+// the entry's own fields (a style's hook, a plinth clip, a shadow), so a frame makes no entry and no closure.
+const BACK = 1,
+  FLOOR = 2,
+  STAND = 3,
+  TRIP = 4,
+  SHADOW = 5,
+  RUG = 6,
+  DESK = 7,
+  MARK = 8;
+class Entry {
+  constructor() {
+    this.flat = false;
+    this.top = false;
+    this.z = 0;
+    this.x = undefined;
+    this.y = undefined;
+    this.host = undefined;
+    this.node = undefined;
+    this.part = 0;
+    this.X = null;
+    this.end = false;
+    this.side = 0; // a floor item's plinth face (Kit.plinth), 0: none
+    this.px = 0;
+    this.py = 0;
+    this.al = 0;
+    this.m = null;
+    this.age = 0;
+    this.f = () => this.run();
+  }
+  run() {
+    const X = this.X,
+      S = X.S;
+    switch (this.part) {
+      case BACK:
+        return S.back(X, this.end);
+      case STAND:
+        return S.stand(X, this.end);
+      case TRIP:
+        return S.trip(X);
+      case SHADOW:
+        return Kit.shadow(X.ctx, this.px, this.py, 14, this.al);
+      case RUG:
+        return S.rug(X);
+      case DESK:
+        return S.desk(X);
+    }
+    // a floor item (FLOOR, or a mark on the floor), kept off the plinth's face on the lawn just in front
+    if (!this.side) return this.paint();
+    Kit.plinthClip(X.ctx, this.side, this.px, this.py);
+    try {
+      this.paint();
+    } finally {
+      X.ctx.restore();
+    }
+  }
+  paint() {
+    if (this.part === MARK) this.X.S.drawMark(this.X, this.m, this.age);
+    else this.X.S.floor(this.X, this.end);
+  }
+}
+const POOL = [];
+let used = 0;
+// The next entry of the pool, cleared to an item standing at nothing.
+function take(items, part, X) {
+  const e = POOL[used] || (POOL[used] = new Entry());
+  used++;
+  e.flat = false;
+  e.top = false;
+  e.x = e.y = e.host = undefined;
+  e.part = part;
+  e.X = X;
+  e.side = 0;
+  e.m = null;
+  items.push(e);
+  return e;
+}
+const at = (e, x, y, z) => {
+  e.x = x;
+  e.y = y;
+  e.z = z;
+  return e;
+};
 // Flat on the floor: just over the rug when on it, and kept off the plinth's face on the lawn just in front.
-function floorItem(ctx, tx, ty, px, py, draw) {
-  const side = Kit.plinth(tx, ty);
-  if (!side) return { z: Kit.floorZ(tx, ty), f: draw };
-  return {
-    z: Kit.floorZ(tx, ty),
-    f: () => {
-      Kit.plinthClip(ctx, side, px, py);
-      try {
-        draw();
-      } finally {
-        ctx.restore();
-      }
-    },
-  };
+function floorItem(items, part, X, tx, ty, px, py) {
+  const e = take(items, part, X);
+  e.flat = true;
+  e.z = Kit.floorZ(tx, ty);
+  e.side = Kit.plinth(tx, ty);
+  e.px = px;
+  e.py = py;
+  return e;
 }
 function endItems(X, items, n, end) {
   const S = X.S,
     tx = end ? X.tx1 : X.tx0,
     ty = end ? X.ty1 : X.ty0;
-  if (n & (end ? 2 : 1) && S.back) items.push({ z: tx + ty - 0.01, f: () => S.back(X, end) });
-  if (n & (end ? 8 : 4) && S.floor)
-    items.push(floorItem(X.ctx, tx, ty, end ? X.x1 : X.x0, end ? X.y1 : X.y0, () => S.floor(X, end)));
-  if (n & (end ? 32 : 16) && S.stand) items.push({ z: tx + ty + 0.01, f: () => S.stand(X, end) });
+  if (n & (end ? 2 : 1) && S.back) at(take(items, BACK, X), tx, ty, tx + ty - 0.01).end = end;
+  if (n & (end ? 8 : 4) && S.floor) floorItem(items, FLOOR, X, tx, ty, end ? X.x1 : X.x0, end ? X.y1 : X.y0).end = end;
+  if (n & (end ? 32 : 16) && S.stand) at(take(items, STAND, X), tx, ty, tx + ty + 0.01).end = end;
 }
 const RP = [0, 0, 0, 0, false];
 // The travelling thing: on the ground at its route point; in the air in the overlay, or low with the furniture.
@@ -215,33 +327,41 @@ function tripItems(X, items, n) {
   if (!(n & 64) || !S.trip || X.kind === 'none') return;
   if (X.kind === 'ground') {
     X.route(L.trip >= 0 ? L.trip : L.v < ARR ? 0 : 1, RP);
-    if (!behindWalls(Math.floor(RP[2]), Math.floor(RP[3]), DRAW_REACH))
-      items.push({ z: RP[2] + RP[3] + 0.01, f: () => S.trip(X) });
+    at(take(items, TRIP, X), RP[2], RP[3], RP[2] + RP[3] + 0.01);
     return;
   }
   const g = X.gnd;
   g[3] = 1; // the pool keeps last frame's fade
   const has = !!(S.ground && S.ground(X, g));
   const z = !has ? 1e9 : g[2] < LOW ? g[0] + g[1] + 0.01 : 1e9 + (g[0] + g[1]) / 1e3;
-  items.push({ z, f: () => S.trip(X) });
+  const e = take(items, TRIP, X);
+  if (z < 1e9) at(e, g[0], g[1], z);
+  else {
+    e.top = true;
+    e.z = z;
+  }
   if (has && n & 128) {
-    const [gx, gy, h, fade] = g,
-      p = PA(gx, gy),
-      px = Math.round(p[0]),
-      py = Math.round(p[1]);
-    const al = 0.9 * fade * (1 - Math.min(1, h / 160));
-    items.push({ z: Kit.floorZ(gx, gy), f: () => Kit.shadow(X.ctx, px, py, 14, al) });
+    const gx = g[0],
+      gy = g[1],
+      s = take(items, SHADOW, X);
+    s.flat = true;
+    s.z = Kit.floorZ(gx, gy);
+    s.px = Math.round(sxOf(gx, gy));
+    s.py = Math.round(PA.y(gx, gy));
+    s.al = 0.9 * g[3] * (1 - Math.min(1, g[2] / 160));
   }
 }
 // A lasting mark is born on the first drawn frame past its point, once per teleport, never in a cut or calm. Its age
-// counts from the point itself, so the live end hands over to it without a frame's gap.
+// counts from the point itself, so the live end hands over to it without a frame's gap. (A birth makes the mark: once
+// per teleport, not per frame.)
 function birth(page, X, now) {
   const marks = X.S.marks,
     tp = X.tp;
   if (!marks || !marks.length || X.calm || tp.cut != null || X.S === CIRCLE) return;
-  marks.forEach((m, k) => {
-    const at = m.at === 'dep' ? DEP : m.at === 'arr' ? ARR : T.RELEASE;
-    if (tp.mk & (1 << k) || X.L.u < at) return;
+  for (let k = 0; k < marks.length; k++) {
+    const m = marks[k],
+      at = m.at === 'dep' ? DEP : m.at === 'arr' ? ARR : T.RELEASE;
+    if (tp.mk & (1 << k) || X.L.u < at) continue;
     tp.mk = (tp.mk || 0) | (1 << k);
     const list = page.tpMarks || (page.tpMarks = []);
     if (list.length >= MARKS) list.shift();
@@ -257,22 +377,28 @@ function birth(page, X, now) {
       seed: X.a.id,
       hide: !!tp.hide,
     });
-  });
+  }
 }
 function markItems(page, G, items, now, lo, calm, snow) {
   const list = page.tpMarks;
   for (let j = list.length - 1; j >= 0; j--) if (now - list[j].t0 >= list[j].ttl) list.splice(j, 1);
   if (calm) return;
-  list.forEach((m, j) => {
-    const S = DRAW[m.id],
+  for (let j = 0; j < list.length; j++) {
+    const m = list[j],
+      S = DRAW[m.id],
       decl = S && S.marks && S.marks[m.k];
-    if (!decl || !S.drawMark) return;
-    const X = (MX[j] || (MX[j] = new TpX())).fillMark(page, G, m, lo, snow),
-      age = now - m.t0,
-      f = () => S.drawMark(X, m, age);
-    if (decl.layer === 'floor') items.push(floorItem(X.ctx, m.x, m.y, X.x0, X.y0, f));
-    else items.push({ z: decl.layer === 'air' ? 1e9 : m.x + m.y + (decl.layer === 'back' ? -0.01 : 0.01), f });
-  });
+    if (!decl || !S.drawMark) continue;
+    const X = (MX[j] || (MX[j] = new TpX())).fillMark(page, G, m, lo, snow);
+    let e;
+    if (decl.layer === 'floor') e = floorItem(items, MARK, X, m.x, m.y, X.x0, X.y0);
+    else if (decl.layer === 'air') {
+      e = take(items, MARK, X);
+      e.top = true;
+      e.z = 1e9;
+    } else e = at(take(items, MARK, X), m.x, m.y, m.x + m.y + (decl.layer === 'back' ? -0.01 : 0.01));
+    e.m = m;
+    e.age = now - m.t0;
+  }
 }
 const calmOf = page => !!(page.env && page.env.reduced) || TpStyles.calm();
 const bright = a => a.tp.cut == null && a.tp.u >= 0 && core(a.tp.u, a.tp.d) < T.END;
@@ -282,27 +408,37 @@ mixin(
   class {
     // Every teleport's items (queued ones only their dim circle) and the lasting marks still fading.
     tpItems(G, items) {
-      if (!(this.tpMarks && this.tpMarks.length) && !this.agents.some(hasTp)) return;
-      const tps = this.agents.filter(hasTp),
-        calm = calmOf(this),
-        lo = G.ctx.getTransform().a < 1,
+      used = 0;
+      const tps = teleporting(this.agents, TPS);
+      if (!(this.tpMarks && this.tpMarks.length) && !tps.length) return;
+      const calm = calmOf(this),
+        lo = loOf(G),
         now = this.printNow || 0,
         snow = SnowLogic.depth(this.snowShown || 0);
       let n = 0;
-      for (const a of tps) if (bright(a)) n++;
+      for (let j = 0; j < tps.length; j++) if (bright(tps[j])) n++;
       const lite = n > LITE;
-      Object.assign(FRAME, { page: this, all: tps, lite });
-      tps.slice(0, CAP).forEach((a, k) => {
-        const X = (XS[k] || (XS[k] = new TpX())).fill(this, G, a, k, tps, calm, lite, lo, snow),
+      FRAME.page = this;
+      FRAME.all = tps;
+      FRAME.lite = lite;
+      for (let k = 0; k < tps.length && k < CAP; k++) {
+        const a = tps[k],
+          X = (XS[k] || (XS[k] = new TpX())).fill(this, G, a, k, tps, calm, lite, lo, snow),
           tp = a.tp,
           need = needOf(X.S, X);
         birth(this, X, now);
-        if (!tp.hide && !behindWalls(Math.floor(tp.x0), Math.floor(tp.y0), DRAW_REACH)) endItems(X, items, need, 0);
+        if (!tp.hide) endItems(X, items, need, 0);
         endItems(X, items, need, 1);
         tripItems(X, items, need);
-        if (need & Kit.PART.RUG && X.S.rug) items.push({ z: Kit.RUG_Z, f: () => X.S.rug(X) });
-        if (need & Kit.PART.DESK && X.S.desk) items.push({ z: X.desk(DZ)[2], f: () => X.S.desk(X) });
-      });
+        if (need & Kit.PART.RUG && X.S.rug) {
+          const e = take(items, RUG, X);
+          e.flat = true;
+          e.z = Kit.rugZ();
+        }
+        // (drawn with its desk's node, merged by depth with what the desk draws; no desk: at the landing)
+        if (need & Kit.PART.DESK && X.S.desk)
+          at(take(items, DESK, X), X.tx1, X.ty1, X.desk(DZ)[2]).host = DESKS[tp.desk == null ? a.desk : tp.desk];
+      }
       // read again: a mark born this frame is drawn this frame
       if (this.tpMarks && this.tpMarks.length) markItems(this, G, items, now, lo, calm, snow);
     }
@@ -311,9 +447,9 @@ mixin(
     tpPerson(G, a) {
       if (TpPerson.isBusy()) return false;
       const own = FRAME.page === this,
-        all = own ? FRAME.all : (this.agents || []).filter(hasTp),
+        all = own ? FRAME.all : teleporting(this.agents || NONE, TPS2),
         snow = SnowLogic.depth(this.snowShown || 0),
-        X = PX.fill(this, G, a, CAP, all, calmOf(this), own && FRAME.lite, G.ctx.getTransform().a < 1, snow);
+        X = PX.fill(this, G, a, CAP, all, calmOf(this), own && FRAME.lite, loOf(G), snow);
       return !!(X.S.person && X.S.person(X));
     }
   },

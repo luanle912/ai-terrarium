@@ -65,6 +65,34 @@ function tr(key, params) {
   if (typeof v !== 'string' || !params) return v;
   return v.replace(/\{(\w+)\}/g, (m, n) => (has(params, n) ? String(params[n]) : m));
 }
+// The hub's language cookie (QA H-09): its server pages read tr_lang (hub/strings.js langOf) and set it as below
+// (hub/server.js). Written only once the hub's boot turns it on (useCookie); the local page never writes it.
+const COOKIE = 'tr_lang',
+  COOKIE_S = 365 * 86400;
+let jar = null;
+const writeCookie = l => {
+  if (!jar) return;
+  try {
+    jar.doc.cookie = `${COOKIE}=${l}; Path=/; Max-Age=${COOKIE_S}; SameSite=Lax${jar.secure ? '; Secure' : ''}`;
+  } catch (e) {}
+};
+// Hub mode on (doc = the page's document; null turns it off). The cookie's code when it is one of CODES and differs
+// from the language in use, with no ?lang= in the URL: a choice made on a server page since (the world page writes
+// both on each change), for the caller to switch to. Otherwise null, after writing the language in use.
+function useCookie(doc, { secure = false, search = '' } = {}) {
+  jar = doc ? { doc, secure: !!secure } : null;
+  if (!jar) return null;
+  let asked = null,
+    had = null;
+  try {
+    asked = new URLSearchParams(search || '').get('lang');
+    const m = /(?:^|;)\s*tr_lang=([^;]*)/.exec(String(doc.cookie || ''));
+    had = m ? m[1].trim() : null;
+  } catch (e) {}
+  if (!CODES.includes(asked) && CODES.includes(had) && had !== lang) return had;
+  writeCookie(lang);
+  return null;
+}
 // Returns false for an unknown code, otherwise whether the choice was saved ('saved') or only applied ('applied').
 function setLang(l, { persist = true } = {}) {
   if (!CODES.includes(l)) return false;
@@ -76,6 +104,7 @@ function setLang(l, { persist = true } = {}) {
       saved = store.getItem(KEY) === l;
     } catch (e) {}
   }
+  writeCookie(l);
   if (typeof document !== 'undefined') document.documentElement.lang = l;
   return saved ? 'saved' : 'applied';
 }
@@ -89,6 +118,7 @@ export const I18n = {
   detect,
   tr,
   setLang,
+  useCookie,
   get lang() {
     return lang;
   },

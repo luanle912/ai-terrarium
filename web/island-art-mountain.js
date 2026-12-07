@@ -4,6 +4,7 @@
 // snowAmount), like the rest of web/island-art.js. The fall from the gap between the peaks into the pool, its foam and
 // rings move in web/island-life.js.
 import { hash, N4, WATER_Z } from './island-land.js';
+import { IslandScenery } from './island-scenery.js';
 import { mix, OUTLINE, paletteLayer, pixelLayer, rgbOf, stamp, STONE } from './island-art.js';
 import { iceC, iceDetail } from './island-art-season.js';
 
@@ -12,13 +13,13 @@ import { iceC, iceDetail } from './island-art-season.js';
 // MID of its height, and the tip. The radii waver from point to point, so the faces catch the light differently; the
 // lawn ring is pulled in wherever the way out to it would leave the mountain's tiles (the pool's cove, the shore), so
 // the stone never spans the water or overhangs the edge. Points are [x, y, z]: x and y in tiles, z in px. Cached per
-// island.
-// The rock of the gap between the peaks (island.mountain.gap), where the falls pour out, stands behind both of them.
+// mountain (a Mountain of ISLAND.mountains, web/island-scenery.js).
+// The rock of the gap between the peaks (Mountain.gap; none: no rock), where the falls pour out, stands behind both of
+// them.
 const SIDES = 9,
   MID = 0.45,
   shapes = new WeakMap();
-function mountainShape(island) {
-  const m = island.mountain;
+function mountainShape(m) {
   if (!m) return null;
   if (shapes.has(m)) return shapes.get(m);
   const inM = (x, y) => m.cells.has(Math.floor(x) + ',' + Math.floor(y));
@@ -86,11 +87,12 @@ const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 
 // lower ring is never in the lightest one); grass climbs the foot in a wavy skirt, snow covers the top when the
 // island is snowed on, and a light seam runs down the front ridges where a lit face meets a shaded one. The rock of
 // the gap the falls pour out of goes in among them by depth.
-export function drawMountain(pt, P, C, island, snow) {
-  const cones = mountainShape(island);
+export function drawMountain(pt, P, C, m, snow) {
+  const cones = mountainShape(m);
   if (!cones) return;
-  const gap = island.mountain.gap;
-  let rock = false;
+  const gap = m.gap;
+  // (no gap: as if its rock were drawn already)
+  let rock = !gap;
   const stone = [STONE.light, STONE.mid, STONE.dark, STONE.deep],
     grass = ['#62b24e', '#55a344', '#47903b', '#3c7d33'],
     snowy = ['#f6f9fb', '#e6eef7', '#d3e0f0', '#c4d4ea'],
@@ -175,7 +177,7 @@ function drawGap(pt, P, C, gap) {
 }
 
 // ---- the pool at the mountain's foot ----
-// The small pool the mountain fall drops into (island.mountain.pool, a block of tiles in a cove of the rock), painted
+// The small pool the mountain fall drops into (Mountain.pool, a block of tiles in a cove of the rock), painted
 // in whole pixels on a layer of its own like the lake: water sunk WATER_Z below the lawn in a block with rounded
 // corners, pale rim stones (a darker one here and there) round its three open sides, ringed with the outline, and a
 // few flecks of foam where the falls land. Its back side has no rim: the rock of the gap stands there and the falls
@@ -192,9 +194,8 @@ const inBlock = (x, y, xa, xb, ya, yb) => {
 };
 // The pool's shape on the lawn (pure; tests/island-art.test.mjs): its tiles' box x0..x1, y0..y1 (the falls stand on
 // its back edge y0), foot(x, y) whether a point (tiles) is inside its rim, wet(x, y) whether it is on the water. Both
-// stop at the back edge; null without a pool.
-export function poolShape(island) {
-  const m = island.mountain;
+// stop at the back edge; null without a mountain (m: a Mountain of ISLAND.mountains) or a pool.
+export function poolShape(m) {
   if (!m || !m.pool.cells.size) return null;
   const tiles = [...m.pool.cells].map(k => k.split(',').map(Number)),
     x0 = Math.min(...tiles.map(t => t[0])),
@@ -212,9 +213,8 @@ export function poolShape(island) {
   };
 }
 // Frozen (winter): pale ice with a crack and a drift of snow, and no foam (the falls are ice too).
-export function drawPool(pt, P, C, island, frozen) {
-  const m = island.mountain,
-    sh = poolShape(island);
+export function drawPool(pt, P, C, m, frozen) {
+  const sh = poolShape(m);
   if (!sh) return;
   if (frozen) C = iceC(C);
   const { x0, x1, y0, y1, foot, wet } = sh;
@@ -261,16 +261,22 @@ export function drawPool(pt, P, C, island, frozen) {
     return stamp(pt.ctx, ice.paint(C), sx0, sy0);
   }
   // foam where the falls land: a few white flecks along their foot, on the water only
+  // (no gap, no falls: no foam)
+  // (hashed where its shape tile would put them: a mountain moved keeps its picture, spec §3.3)
   const g = m.gap,
-    [fa, fy] = P(g.x - g.w, g.y, WATER_Z),
-    [fb] = P(g.x + g.w, g.y, WATER_Z);
-  for (let X = Math.round(fa) - 2; X <= Math.round(fb) + 2; X++)
-    for (let d = 1; d <= 3; d++) {
-      const x = X - sx0,
-        y = Math.round(fy) + d - sy0;
-      if (x >= 0 && x < W && y >= 0 && y < H && kind[y * W + x] === 1 && hash(X, d, 91) < 0.55 - d * 0.12)
-        L.set(x, y, rgb(POOL_C.foam));
-    }
+    [ox, oy] = IslandScenery.shiftOf(m),
+    px = (ox - oy) * 16;
+  if (g) {
+    const [fa, fy] = P(g.x - g.w, g.y, WATER_Z),
+      [fb] = P(g.x + g.w, g.y, WATER_Z);
+    for (let X = Math.round(fa) - 2; X <= Math.round(fb) + 2; X++)
+      for (let d = 1; d <= 3; d++) {
+        const x = X - sx0,
+          y = Math.round(fy) + d - sy0;
+        if (x >= 0 && x < W && y >= 0 && y < H && kind[y * W + x] === 1 && hash(X + px, d, 91) < 0.55 - d * 0.12)
+          L.set(x, y, rgb(POOL_C.foam));
+      }
+  }
   L.flush();
   stamp(pt.ctx, L.cv, sx0, sy0);
 }

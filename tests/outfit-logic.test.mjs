@@ -243,20 +243,38 @@ test('asleep the outfit shows: the hat, the scarf and the pattern', () => {
   }
 })
 
+// 4-dir rotation (docs/history.md#rotation §4.3): the desk sleeper (drawSleeperRot, every
+// angle) and the sitter facing the camera (drawSeatedFront, a desk at r = 1, 2) live in office-draw-people-front.js,
+// drawPerson's sleeper and seated front handing them the outfit it worked out.
 test('every pose of drawPerson, the sleeper and the faller draws the full outfit', () => {
   const people = readWeb('office-draw-people'), fall = readWeb('office-draw-fall'), fate = readWeb('office-draw-fate')
+  const front = readWeb('office-draw-people-front')
+  // (one exported function's source: from its head to the next export, or the file's end)
+  const fn = name => {
+    const at = front.indexOf('export function ' + name), next = front.indexOf('\nexport function ', at + 1)
+    assert.ok(at >= 0, name)
+    return front.slice(at, next < 0 ? front.length : next)
+  }
   const bath = people.slice(people.indexOf("a.actNow === 'bath') {"), people.indexOf('if (!a.seated) {'))
   assert.match(bath, /XMAS\.pattern\(/, 'bathing: the pattern')
   assert.match(bath, /XMAS\.scarf\(/, 'bathing: the scarf')
   assert.match(bath, /XMAS\.hatEvent\(/, 'bathing: the hat')
   const seat = people.slice(people.indexOf('if (a.seated) {'), people.indexOf('} else {\n        const sit ='))
   for (const f of ['pattern', 'scarf', 'hatEvent']) assert.match(seat, new RegExp('XMAS\\.' + f + '\\('), 'seated: ' + f)
-  assert.match(people, /XMAS\.hatSleep\(/, 'asleep: the hat')
-  assert.match(people, /XMAS\.sleep\(/, 'asleep: the scarf and the pattern')
+  const sleeper = fn('drawSleeperRot'), seatFront = fn('drawSeatedFront')
+  assert.match(sleeper, /XMAS\.hatSleep\(/, 'asleep: the hat')
+  assert.match(sleeper, /XMAS\.sleep\(/, 'asleep: the scarf and the pattern')
+  const sleep = people.slice(people.indexOf('drawSleeper(G, a) {'))
+  assert.match(sleep, /o = outfitOf\(a, G\.look\)/, 'asleep: the outfit worked out')
+  assert.match(sleep, /drawSleeperRot\(.*, o\);/, 'asleep: handed to the sleeper at every angle')
+  // seated facing the camera: the top (the pattern on its box), the scarf, the hat
+  for (const f of ['top', 'scarf', 'hatEvent'])
+    assert.match(seatFront, new RegExp('XMAS\\.' + f + '\\('), 'seated, facing us: ' + f)
+  assert.match(people, /drawSeatedFront\(.*, o\);/, 'seated, facing us: handed the outfit')
   for (const f of ['pattern', 'scarf', 'hatEvent']) assert.match(fall, new RegExp('XMAS\\.' + f + '\\('), 'falling: ' + f)
   assert.match(fall, /outfitOf\(a, this\.look\)/)
   assert.match(fate, /outfitPin: true/, 'a fate keeps the outfit it was taken with')
-  for (const src of [people, fall, fate]) assert.doesNotMatch(src, /outfitOf\([^)]*(ev|eventNow)/)
+  for (const src of [people, front, fall, fate]) assert.doesNotMatch(src, /outfitOf\([^)]*(ev|eventNow)/)
 })
 
 test('sub-agent and critter elf share the same palette', () => {

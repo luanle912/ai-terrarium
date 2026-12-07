@@ -112,6 +112,7 @@ const SIT = 0,
   CROUCHED = 3,
   LEAP = 4;
 // Row of the eye bumps' top per pose, and the column between them (facing right): the hair tuft sits there.
+const FEET = [0, 0]; // the hiccup's feet, refilled
 const TOP = [0, 0, 0, 1, 0],
   TUFT = 12;
 const PAL = [
@@ -512,7 +513,7 @@ export const STYLE = {
     if (L.v >= REL) {
       // the hiccup follows the head as they walk on
       if (!X.lite && !L.cut && !a.seated) {
-        const f = Kit.feet(a.x, a.y);
+        const f = Kit.feet(a.x, a.y, FEET);
         hiccup(X, f[0], f[1]);
       }
       return false;

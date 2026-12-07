@@ -499,18 +499,17 @@ test('agents walking out to the rest corner keep to the garden path', () => {
   }
 })
 
-test('the longest walks on the big island are still planned quickly', () => {
-  // The office floor and the whole lawn, as office-util.js bfs() sees them (minus the restroom and furniture).
+test('the longest walks on the big island are planned', () => {
+  // The office floor and the whole lawn, as office-util.js bfs() sees them (minus the restroom and furniture). How
+  // fast: tests/bfs-time.test.mjs, the GĐ2 perf gate (bfs() itself on the default and the heavy layout, at most 1.5 ms
+  // a walk, median of nine); the timing that stood here (< 3 ms, over this closure) failed now and then when the
+  // suite ran its files in parallel (B18 of docs/history.md#gd2).
   const walk = SkyLogic.lawnWalk(island, W, H)
   const step = (a, b) => SkyLogic.canCross(a, b, W, H, stairs) && (inOffice(b[0], b[1]) || walk.has(b + ''))
   const cost = (c) => (inOffice(c[0], c[1]) || island.paths.cells.has(c + '') ? 1 : SkyLogic.GRASS_COST)
   const back = [...walk].map((k) => k.split(',').map(Number)).filter(([x, y]) => y <= -3).sort((a, b) => a[1] - b[1] || b[0] - a[0])[0]
   const goals = [[island.rest.bench.x, island.rest.bench.y], back]
   for (const goal of goals) assert.ok(SkyLogic.cheapestPath([2, 2], goal, step, cost).length > 0, `no way to ${goal}`)
-  const t0 = performance.now(), runs = 20
-  for (let i = 0; i < runs; i++) for (const goal of goals) SkyLogic.cheapestPath([2, 2], goal, step, cost)
-  const ms = (performance.now() - t0) / runs / goals.length
-  assert.ok(ms < 3, `a long walk takes ${ms.toFixed(2)} ms to plan`)
 })
 
 test('agents still reach lawn goals off the path, and not by a long detour', () => {

@@ -16,6 +16,9 @@ import { SeasonLogic } from './season-logic.js';
 import { paintFarIsland } from './sky-mist.js';
 import { Paint } from './paint.js';
 import { ISLAND, PG } from './office-scene.js';
+import { SceneryGhost } from './scenery-ghost.js';
+import { Catalog } from './catalog.js';
+import './catalog-scenery.js';
 
 const { axis } = AssetsStage;
 const ALL = ['light', 'season', 'snow', 'event'];
@@ -53,21 +56,61 @@ const UNDERSIDE = islandCard('underside', () => tr('assets.item.island.underside
   { file: 'web/island-art.js', fn: 'drawUnderside' },
   LIFE,
 ]);
-const MOUNTAIN = islandCard('mountain', () => tr('assets.item.island.mountain'), [
-  { file: 'web/island-art-mountain.js', fn: 'drawMountain' },
-  { file: 'web/island-art-mountain.js', fn: 'drawPool' },
-  LIFE,
-]);
+const MOUNTAIN = islandCard(
+  'mountain',
+  () => tr('assets.item.island.mountain'),
+  [
+    { file: 'web/island-art-mountain.js', fn: 'drawMountain' },
+    { file: 'web/island-art-mountain.js', fn: 'drawPool' },
+    LIFE,
+  ],
+  { def: 'scenery.mountain.l' },
+);
 const LAKE = islandCard(
   'lake',
   () => tr('assets.item.island.lake'),
   [{ file: 'web/island-art-lake.js', fn: 'drawWater' }, LIFE],
-  { where: 'lake' },
+  { where: 'lake', def: 'scenery.lake.l' },
 );
-const WATERFALL = islandCard('waterfall', () => tr('assets.item.island.waterfall'), [
-  { file: 'web/island-life.js', fn: 'drawMainFall' },
-  { file: 'web/island-life.js', fn: 'drawMist' },
+const WATERFALL = islandCard(
+  'waterfall',
+  () => tr('assets.item.island.waterfall'),
+  [
+    { file: 'web/island-life-water.js', fn: 'drawMainFall' },
+    { file: 'web/island-life-water.js', fn: 'drawMist' },
+  ],
+  { def: 'scenery.falls' },
+);
+
+// The small lake and the small mountain (GĐ4b Task 7, plan Q9): no island holds them today, so not scene cards: each
+// is its definition's stamp on a small land of its own, drawn by the bake's own functions (web/scenery-ghost.js), as
+// the builder's card and ghost show it
+const smallCard = (key, name, def, source) => ({
+  id: 'island.' + key,
+  cat: 'island',
+  def,
+  name,
+  tags: [],
+  when: { always: true },
+  where: def === 'scenery.lake.s' ? 'lake' : 'lawn',
+  source,
+  // (event: the island's colours follow the event's tone, sky-island.js bakeTools)
+  uses: ALL,
+  draw(ctx, view) {
+    const s = AssetsStage.stage(ctx, view);
+    SceneryGhost.paint(ctx, s.PG, s.C, Catalog.get(def), { frozen: s.look.frozen, snow: view.env.snow || 0 });
+  },
+});
+const LAKE_SMALL = smallCard('lake-small', () => tr('assets.item.island.lake-small'), 'scenery.lake.s', [
+  { file: 'web/island-art-lake.js', fn: 'drawWater' },
+  { file: 'web/island-art-lake.js', fn: 'drawLakeDecor' },
 ]);
+const MOUNTAIN_SMALL = smallCard(
+  'mountain-small',
+  () => tr('assets.item.island.mountain-small'),
+  'scenery.mountain.s',
+  [{ file: 'web/island-art-mountain.js', fn: 'drawMountain' }],
+);
 
 // The rainbow over the main fall once the rain has stopped (web/island-life.js), at its fullest: by day only, as
 // rainbowLevel says.
@@ -83,7 +126,7 @@ const RAINBOW_AT = REGION.rainbow;
 const RAINBOW = islandCard(
   'rainbow',
   () => tr('assets.item.island.rainbow'),
-  [{ file: 'web/island-life.js', fn: 'drawRainbow' }],
+  [{ file: 'web/island-life-water.js', fn: 'drawRainbow' }],
   { where: 'sky', draw: (ctx, view, t) => AssetsScene.islandScene(ctx, view, t, RAINBOW_AT, rainbowOver) },
 );
 
@@ -237,4 +280,17 @@ const FAR = {
   },
 };
 
-export const ISLAND_SKY = [SHORE, UNDERSIDE, MOUNTAIN, LAKE, WATERFALL, RAINBOW, FALL, SKY, WEATHER, FAR];
+export const ISLAND_SKY = [
+  SHORE,
+  UNDERSIDE,
+  MOUNTAIN,
+  LAKE,
+  LAKE_SMALL,
+  MOUNTAIN_SMALL,
+  WATERFALL,
+  RAINBOW,
+  FALL,
+  SKY,
+  WEATHER,
+  FAR,
+];

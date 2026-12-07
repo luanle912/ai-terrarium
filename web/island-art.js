@@ -6,7 +6,9 @@
 // which applies the island's light and snow.
 import { hash, N4 } from './island-land.js';
 import { Paint } from './paint.js';
+import { ItemPaint } from './item-paint.js';
 import { SnowLogic } from './snow-logic.js';
+import { IslandScenery } from './island-scenery.js';
 
 // Colour helpers for '#rrggbb' strings, shared by the island modules (web/sky-island.js re-exports them).
 export const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -61,12 +63,14 @@ export function painter(ctx, P) {
 // ---- pixel layers ----
 // The water and the pavilion are painted pixel by pixel at the scene's own size (one logical
 // px is one pixel) on a canvas of their own, then stamped up to the bake's scale unsmoothed: they keep hard pixel
-// edges and pixels as big as the rest of the scene's at every zoom.
+// edges and pixels as big as the rest of the scene's at every zoom. Kept on the CPU (willReadFrequently): outlinePx
+// reads its pixels back, and from a GPU canvas that read waits for all the page's drawing so far (GĐ5 Task 15, D17:
+// about 55 ms of a zoom's catch-up frame on town('l'), the same pixels).
 export function pixelLayer(w, h) {
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.ceil(w));
   cv.height = Math.max(1, Math.ceil(h));
-  const g = cv.getContext('2d'),
+  const g = cv.getContext('2d', { willReadFrequently: true }),
     img = g.createImageData(cv.width, cv.height),
     d = img.data,
     W = cv.width;
@@ -160,7 +164,8 @@ export function linePx(g, a, b, colour) {
   }
 }
 // The 2x2 ordered dither: 0, 0.5, 0.75, 0.25 over a pixel's (x, y) parity, for stepped colour bands that blend.
-export const bayer = (x, y) => [0, 0.5, 0.75, 0.25][(x & 1) + ((y & 1) << 1)];
+const BAYER = [0, 0.5, 0.75, 0.25];
+export const bayer = (x, y) => BAYER[(x & 1) + ((y & 1) << 1)];
 // A pixel layer worked out once and recoloured at every bake: each pixel holds an index into a list of
 // [colour, snow] keys (0 is clear), so a new light or snow level only maps the few keys through C and writes the
 // pixels. g takes the canvas calls fillPx and linePx make (whole-pixel fillRects in one fillStyle) and records them.
@@ -192,6 +197,11 @@ export function paletteLayer(w, h) {
     y1 = Math.max(y1, yb);
   };
   const set = (x, y, i) => fill(x, y, 1, 1, i);
+  // for a pass that writes idx itself (in the layer): rows ya..yb were written
+  const mark = (ya, yb) => {
+    y0 = Math.min(y0, ya);
+    y1 = Math.max(y1, yb);
+  };
   const g = {
     fillStyle: '',
     fillRect(x, y, w, h) {
@@ -211,7 +221,7 @@ export function paletteLayer(w, h) {
     if (y1 > y0) L.g.putImageData(L.img, 0, 0, 0, y0, W, y1 - y0);
     return L.cv;
   };
-  return { w: W, h: H, idx, keys, key, set, g, paint };
+  return { w: W, h: H, idx, keys, key, set, mark, g, paint };
 }
 // A cache of light-independent layers per island and scene frame (world mode bakes many islands, each its own).
 export function perFrame(store, island, frame, make) {
@@ -321,17 +331,19 @@ export const PAVILION = {
   // the lantern: this far out toward the front corner (x and y, tiles) and this high (px, its middle)
   lantern: { out: 0.6, z: 30 },
 };
-// Where the pavilion's lantern hangs, in island coordinates: x, y in tiles, z px above the lawn (the middle of the
-// lantern), or null on an island without a pavilion.
-// Worked out once per island (it is read every frame).
+// Where a pavilion's lantern hangs (pav: { x, y } the middle of its hall), in island coordinates: x, y in tiles, z px
+// above the lawn (the middle of the lantern).
+export function lanternOf(pav) {
+  const l = PAVILION.lantern;
+  return { x: pav.x + l.out, y: pav.y + l.out, z: l.z };
+}
+// The lantern of pavilion i of the island's list (ISLAND.pavilions), or null on an island without one. Worked out once
+// per island (it is read every frame).
 const lanterns = new WeakMap();
-export function pavilionLantern(island) {
-  if (!lanterns.has(island)) {
-    const p = island.pavilion,
-      l = PAVILION.lantern;
-    lanterns.set(island, p ? { x: p.x + l.out, y: p.y + l.out, z: l.z } : null);
-  }
-  return lanterns.get(island);
+export function pavilionLantern(island, i = 0) {
+  let all = lanterns.get(island);
+  if (!all) lanterns.set(island, (all = IslandScenery.of(island).pavilions.map(lanternOf)));
+  return all[i] || null;
 }
 
 // ---- the lamps, the bench ----
@@ -382,9 +394,10 @@ export function drawLamp(pt, P, C, island, l) {
     d: C(WOOD.dark),
   });
 }
-// The stone bench of the rest corner, long along x, so who sits on it looks out over the lake (y + 1).
+// The stone bench of the rest corner: r=0 long along x (SW-facing), r=1 long along y (SE-facing), fixed 3D lighting.
 export function drawBench(pt, P, C, b) {
   const { x, y } = b,
+    rot = Number.isInteger(b.r) ? b.r & 1 : b.f || b.flip ? 1 : 0,
     top = C(STONE.light, 0.85),
     left = C(STONE.mid, 0.3),
     right = C(STONE.dark, 0.3);
@@ -399,6 +412,11 @@ export function drawBench(pt, P, C, b) {
     ],
     'rgba(0,0,0,0.16)',
   );
+  if (rot) {
+    for (const ly of [y + 0.2, y + 0.68]) pt.box(x + 0.36, x + 0.62, ly, ly + 0.12, 0, 4, top, left, right);
+    pt.box(x + 0.3, x + 0.68, y + 0.1, y + 0.9, 4, 6.5, top, left, right);
+    return;
+  }
   for (const lx of [x + 0.2, x + 0.68]) pt.box(lx, lx + 0.12, y + 0.36, y + 0.62, 0, 4, top, left, right);
   pt.box(x + 0.1, x + 0.9, y + 0.3, y + 0.68, 4, 6.5, top, left, right);
 }
@@ -551,3 +569,31 @@ export function drawRock(pt, P, C, d) {
   pt.rows(Math.round(px) - 5, Math.round(py), [[1, 10]], 'rgba(0,0,0,0.16)');
   boulder(pt, C, px, py, hash(d.x, d.y, 49) > 0.5 ? 1 : 0);
 }
+
+// The catalogue's painters (web/item-paint.js), as web/sky-island.js bakes them, on the shape tile moved to the origin
+// (ItemPaint.onTile): the lamp post unlit (its glow, island-life.js drawLampLight, finds the lamp by its index), the
+// bush in the look's variant. The bake's snowOnTop over the sprite is not theirs.
+const onTile = draw => (K, inst, t, st) => {
+  const { d, P } = ItemPaint.onTile(K, inst);
+  draw(painter(K.ctx, P), P, K, d, st);
+};
+ItemPaint.register(
+  'bush',
+  onTile((pt, P, K, d, st) => Paint.painter('bush', st.look.of('bush'))(pt, P, K.C, d, { S: K.S, depth: K.depth })),
+);
+ItemPaint.register(
+  'rock',
+  onTile((pt, P, K, d) => drawRock(pt, P, K.C, d)),
+);
+ItemPaint.register(
+  'mushroom',
+  onTile((pt, P, K, d) => drawMushroom(pt, P, K.C, d)),
+);
+ItemPaint.register(
+  'lamp',
+  onTile((pt, P, K, d) => drawLamp(pt, P, K.C, null, d)),
+);
+ItemPaint.register(
+  'bench',
+  onTile((pt, P, K, d) => drawBench(pt, P, K.C, d)),
+);

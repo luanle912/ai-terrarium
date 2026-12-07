@@ -394,6 +394,9 @@ kbd {
 .as-tag-catalogue-only {
   --tag: #8b93a7;
 }
+.as-tag-placeable {
+  --tag: #7fb8ff;
+}
 .as-tag-cat {
   --tag: var(--accent);
 }
