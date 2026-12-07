@@ -55,8 +55,8 @@ export const PHASE1_DEFS = [
     light: { z: 22, r: 14 },
     spots: [{ act: 'stream', tile: [1, 1], pt: [0.95, 1.06], front: false, stool: 1 }],
   }),
-  r2('gpu-cluster', 44, { light: { z: 24, r: 14 } }),
-  r2('printer-3d', 30, {
+  r4('gpu-cluster', 44, { light: { z: 24, r: 14 } }),
+  r4('printer-3d', 30, {
     spots: [{ act: 'tinker', tile: [0, 1], pt: [0.45, 1.06], front: false }],
   }),
   r4('soldering-bench', 28, {
@@ -65,8 +65,8 @@ export const PHASE1_DEFS = [
     light: { z: 22, r: 10 },
     spots: [{ act: 'tinker', tile: [1, 1], pt: [0.95, 1.06], front: false }],
   }),
-  r1('robot-arm', 26),
-  r2('phone-booth', 44, {
+  r4('robot-arm', 26),
+  r4('phone-booth', 44, {
     light: { z: 36, r: 10 },
     spots: [{ act: 'call', tile: [0, 1], pt: [0.45, 1.06], front: false }],
   }),
@@ -75,11 +75,11 @@ export const PHASE1_DEFS = [
     mask: ['##'],
     spots: [{ act: 'podcast', tile: [1, 1], pt: [0.95, 1.06], front: false, stool: 1 }],
   }),
-  r1('vr-stand', 26, {
+  r4('vr-stand', 26, {
     light: { z: 22, r: 8 },
     spots: [{ act: 'vr', tile: [0, 1], pt: [0.45, 1.06], front: false }],
   }),
-  r2('ups-battery', 26),
+  r4('ups-battery', 26),
   mnt('kanban-board', 46, 22, 46),
   mnt('acoustic-panel', 46, 12, 46),
   mnt('neon-code', 42, 28, 42),
@@ -108,7 +108,7 @@ export const PHASE1_DEFS = [
     mask: ['##'],
     spots: [{ act: 'snack', tile: [1, 1], pt: [0.95, 1.06], front: false }],
   }),
-  r1('popcorn-cart', 26, { ground: 'both' }),
+  r4('popcorn-cart', 26, { ground: 'both' }),
   r4('jukebox', 34, {
     light: { z: 22, r: 14 },
     spots: [{ act: 'music', tile: [0, 1], pt: [0.45, 1.06], front: false }],
@@ -123,9 +123,9 @@ export const PHASE1_DEFS = [
     mask: ['##', '##'],
     spots: [{ act: 'table', tile: [0, 2], pt: [0.7, 2.05], front: false, stool: 1 }],
   }),
-  r2('bread-rack', 28),
+  r4('bread-rack', 28),
   r1('coffee-barrel', 16, { ground: 'both' }),
-  r2('menu-aframe', 18, { ground: 'both' }),
+  r4('menu-aframe', 18, { ground: 'both' }),
   mnt('chalkboard-menu', 46, 24, 46),
   mnt('cafe-awning', 48, 42, 48),
   r2('cafe-arch-lights', 36, { ground: 'grass', size: [2, 1], mask: ['##'], light: { z: 32, r: 16 } }),

@@ -18,17 +18,19 @@ F.pastryCase = (K, t, o) => {
   o = o || {};
   const R = fitTurn(K, o.dir, 1.85, 0.78, 2, 1, true);
   R.box(0.05, 0.06, 1.75, 0.66, 0, 11, W_T, W_L, W_R);
-  R.faceL(0.08, 1.77, 0.722, 0.6, 2.2, '#b45309');
-  R.faceL(0.12, 1.73, 0.722, 4, 9.2, '#9a6e43');
+  if (!R.flip) {
+    R.faceL(0.08, 1.77, 0.722, 0.6, 2.2, '#b45309');
+    R.faceL(0.12, 1.73, 0.722, 4, 9.2, '#9a6e43');
+  }
   R.box(0.08, 0.08, 1.69, 0.62, 11, 22, '#cfe7f8', '#9ecae6', '#7ba9c7');
   R.box(0.14, 0.14, 1.57, 0.5, 11.5, 13, CREAM, CREAM_L, CREAM_R);
   R.box(0.14, 0.14, 1.57, 0.44, 16.5, 17.5, '#e2e8f0');
   [0.28, 0.62, 0.98, 1.34].forEach((px, i) => {
     R.box(px, 0.24, 0.22, 0.22, 13, 15.6, ['#f59e0b', '#f472b6', '#a855f7', '#d97706'][i]);
     R.box(px + 0.04, 0.22, 0.18, 0.18, 17.5, 19.8, ['#fde047', '#fb7185', '#fef3c7', '#fb923c'][i]);
-    R.faceL(px + 0.04, px + 0.16, 0.703, 12, 13.2, '#f8fafc');
+    if (!R.flip) R.faceL(px + 0.04, px + 0.16, 0.703, 12, 13.2, '#f8fafc');
   });
-  K.alpha(0.32, () => R.faceL(0.24, 0.48, 0.704, 14, 21, '#ffffff'));
+  if (!R.flip) K.alpha(0.32, () => R.faceL(0.24, 0.48, 0.704, 14, 21, '#ffffff'));
   if (o.night) {
     const [gx, gy] = R.pt(0.92, 0.45, 17);
     softGlow(K, gx, gy, 16, '#ffe7a3', 0.26);
@@ -39,16 +41,16 @@ F.bobaCounter = (K, t, o) => {
   o = o || {};
   const R = fitTurn(K, o.dir, 1.85, 0.8, 2, 1, true);
   R.box(0.05, 0.06, 1.75, 0.68, 0, 14, '#e7d5b8', '#cbb492', '#ad9574');
-  for (let i = 0; i < 6; i++) R.faceL(0.14 + i * 0.26, 0.28 + i * 0.26, 0.742, 1.5, 12.5, '#b68657');
+  if (!R.flip) for (let i = 0; i < 6; i++) R.faceL(0.14 + i * 0.26, 0.28 + i * 0.26, 0.742, 1.5, 12.5, '#b68657');
   R.box(0.03, 0.04, 1.79, 0.72, 14, 16, CREAM, CREAM_L, CREAM_R);
   // Boba cup sealer + 3 tea dispensers + stacked cups & straw jar
   R.box(0.16, 0.14, 0.38, 0.34, 16, 25.5, '#334155', '#1e293b', '#0f172a');
   R.box(0.22, 0.18, 0.26, 0.2, 25.5, 27, '#f472b6');
-  R.faceL(0.22, 0.48, 0.482, 18, 23, '#50fa7b');
+  if (!R.flip) R.faceL(0.22, 0.48, 0.482, 18, 23, '#50fa7b');
   [0.66, 0.94, 1.22].forEach((tx, i) => {
     R.box(tx, 0.14, 0.22, 0.24, 16, 23, ['#d97706', '#4f8f7a', '#f472b6'][i]);
     R.box(tx + 0.04, 0.18, 0.14, 0.14, 23, 24.5, '#1e293b');
-    R.faceL(tx + 0.08, tx + 0.14, 0.382, 17, 18.6, '#cbd5e1');
+    if (!R.flip) R.faceL(tx + 0.08, tx + 0.14, 0.382, 17, 18.6, '#cbd5e1');
   });
   R.box(1.52, 0.22, 0.14, 0.14, 16, 21.5, '#f8fafc', '#e2e8f0', '#cbd5e1');
   R.box(1.54, 0.44, 0.14, 0.14, 16, 19.2, '#f59e0b');
@@ -59,8 +61,10 @@ F.icecreamCart = (K, t, o) => {
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir, 1.8, 0.8, 2, 1, false);
   R.box(0.14, 0.14, 1.52, 0.54, 3, 14, '#f8fafc', '#cbd5e1', '#94a3b8');
-  R.faceL(0.16, 1.64, 0.682, 5, 11.5, o.christmas ? '#9e2a2b' : '#f472b6');
-  R.faceL(0.56, 1.24, 0.684, 6.8, 9.8, '#f8fafc');
+  if (!R.flip) {
+    R.faceL(0.16, 1.64, 0.682, 5, 11.5, o.christmas ? '#9e2a2b' : '#f472b6');
+    R.faceL(0.56, 1.24, 0.684, 6.8, 9.8, '#f8fafc');
+  }
   R.box(0.24, 0.2, 1.32, 0.42, 14, 16, '#bfe3ff', '#93c5fd', '#60a5fa');
   [0.34, 0.66, 0.98, 1.3].forEach((tx, i) =>
     R.box(tx, 0.28, 0.2, 0.22, 15.8, 17.2, ['#fde047', '#f472b6', '#86efac', '#f8fafc'][i]),
@@ -87,28 +91,27 @@ F.icecreamCart = (K, t, o) => {
 F.popcornCart = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  OK.box(0.18, 0.18, 0.64, 0.6, 2.5, 11.5, '#b91c1c', '#991b1b', '#7f1d1d', 0.3);
-  OK.faceL(0.24, 0.76, 0.782, 4.5, 9.5, '#fef08a', 0);
-  OK.box(0.22, 0.22, 0.56, 0.52, 11.5, 22, '#e0f2fe', '#bae6fd', '#7dd3fc', 0.2);
-  // Corner frame posts + kettle + popcorn kernels
+  const R = turn(OK, o.dir, 0.92, 0.92);
+  R.box(0.14, 0.14, 0.64, 0.6, 2.5, 11.5, '#b91c1c', '#991b1b', '#7f1d1d');
+  if (!R.flip) R.faceL(0.2, 0.72, 0.742, 4.5, 9.5, '#fef08a');
+  R.box(0.18, 0.18, 0.56, 0.52, 11.5, 22, '#e0f2fe', '#bae6fd', '#7dd3fc');
   [
-    [0.2, 0.2],
-    [0.74, 0.2],
-    [0.2, 0.7],
-    [0.74, 0.7],
-  ].forEach(([cx, cy]) => OK.box(cx, cy, 0.06, 0.06, 11.5, 22, '#f8fafc', '#cbd5e1', '#94a3b8', 0));
-  OK.box(0.26, 0.26, 0.48, 0.44, 12, 15.8, '#fde047', '#facc15', '#eab308', 0);
-  OK.box(0.42, 0.42, 0.16, 0.14, 18.5, 21.5, '#64748b', '#475569', '#334155', 0);
+    [0.16, 0.16],
+    [0.7, 0.16],
+    [0.16, 0.66],
+    [0.7, 0.66],
+  ].forEach(([cx, cy]) => R.box(cx, cy, 0.06, 0.06, 11.5, 22, '#f8fafc', '#cbd5e1', '#94a3b8'));
+  R.box(0.22, 0.22, 0.48, 0.44, 12, 15.8, '#fde047', '#facc15', '#eab308');
+  R.box(0.38, 0.38, 0.16, 0.14, 18.5, 21.5, '#64748b', '#475569', '#334155');
   const pop = Math.floor((t || 0) * 5) % 3;
-  const [px, py] = K.P(0.5, 0.5, 16.5 + pop * 1.2);
+  const [px, py] = R.pt(0.46, 0.46, 16.5 + pop * 1.2);
   K.rect(px - 2.5, py, 2, 2, '#fef08a');
   K.rect(px + 2, py - 2, 2, 2, '#fffbeb');
-  // Striped canopy + wheels + push handle
-  OK.box(0.14, 0.14, 0.72, 0.68, 22, 25, '#dc2626', '#b91c1c', '#991b1b', 0.85);
-  OK.box(0.22, 0.22, 0.56, 0.52, 25, 26.2, '#f8fafc', '#e2e8f0', '#cbd5e1', 0.9);
-  OK.box(0.06, 0.34, 0.12, 0.28, 10.5, 12, '#64748b', '#475569', '#334155', 0);
-  const [w1x, w1y] = K.P(0.32, 0.78, 2.5),
-    [w2x, w2y] = K.P(0.7, 0.78, 2.5);
+  R.box(0.1, 0.1, 0.72, 0.68, 22, 25, '#dc2626', '#b91c1c', '#991b1b');
+  R.box(0.18, 0.18, 0.56, 0.52, 25, 26.2, '#f8fafc', '#e2e8f0', '#cbd5e1');
+  R.box(0.02, 0.3, 0.12, 0.28, 10.5, 12, '#64748b', '#475569', '#334155');
+  const [w1x, w1y] = R.pt(0.28, 0.74, 2.5),
+    [w2x, w2y] = R.pt(0.66, 0.74, 2.5);
   [
     [w1x, w1y],
     [w2x, w2y],
@@ -125,15 +128,16 @@ F.jukebox = (K, t, o) => {
   R.box(0.1, 0.1, 0.66, 0.58, 0, 27, '#7c3aed', '#5b21b6', '#4c1d95');
   R.box(0.14, 0.12, 0.58, 0.54, 27, 31.5, '#d97706', '#b45309', '#92400e');
   R.box(0.22, 0.16, 0.42, 0.46, 31.5, 34, XMAS[ph], shade(XMAS[ph], -24), shade(XMAS[ph], -42));
-  // Chrome side rails + speaker grille + song selector + glowing arch
-  R.faceL(0.12, 0.17, 0.684, 3, 28, '#e2e8f0');
-  R.faceL(0.69, 0.74, 0.684, 3, 28, '#e2e8f0');
-  R.faceL(0.2, 0.66, 0.682, 3, 14.5, '#1e1b4b');
-  [4.5, 7, 9.5, 12].forEach(z => R.faceL(0.24, 0.62, 0.684, z, z + 1.1, '#f59e0b'));
-  R.faceL(0.2, 0.66, 0.682, 16, 19.5, '#f8fafc');
-  R.faceL(0.24, 0.62, 0.684, 17, 18.5, '#334155');
-  R.faceL(0.2, 0.66, 0.682, 21, 29.5, XMAS[ph]);
-  R.faceL(0.26, 0.6, 0.684, 22.5, 28, '#fef3c7');
+  if (!R.flip) {
+    R.faceL(0.12, 0.17, 0.684, 3, 28, '#e2e8f0');
+    R.faceL(0.69, 0.74, 0.684, 3, 28, '#e2e8f0');
+    R.faceL(0.2, 0.66, 0.682, 3, 14.5, '#1e1b4b');
+    [4.5, 7, 9.5, 12].forEach(z => R.faceL(0.24, 0.62, 0.684, z, z + 1.1, '#f59e0b'));
+    R.faceL(0.2, 0.66, 0.682, 16, 19.5, '#f8fafc');
+    R.faceL(0.24, 0.62, 0.684, 17, 18.5, '#334155');
+    R.faceL(0.2, 0.66, 0.682, 21, 29.5, XMAS[ph]);
+    R.faceL(0.26, 0.6, 0.684, 22.5, 28, '#fef3c7');
+  }
   if (o.night) {
     const [gx, gy] = R.pt(0.43, 0.7, 22);
     softGlow(K, gx, gy, 18, XMAS[ph], 0.3);
@@ -182,10 +186,10 @@ F.patioUmbrellaTable = (K, t, o) => {
 
 F.breadRack = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.86, 0.64);
+  const R = turn(K, o.dir, 0.86, 0.64);
   [0.08, 0.72].forEach(x => R.box(x, 0.1, 0.06, 0.44, 0, 28, '#334155', '#1e293b', '#0f172a'));
   R.box(0.08, 0.12, 0.7, 0.08, 25.5, 28.5, '#1e293b', '#0f172a', '#020617');
-  R.faceL(0.16, 0.7, 0.202, 26.4, 27.8, '#ffd166');
+  if (!R.flip) R.faceL(0.16, 0.7, 0.202, 26.4, 27.8, '#ffd166');
   [5, 12.5, 20].forEach((z, si) => {
     R.box(0.12, 0.12, 0.62, 0.4, z, z + 1.5, W_T, W_L, W_R);
     R.box(0.16, 0.16, 0.24, 0.28, z + 1.5, z + 4.4, '#d97706', '#b45309', '#92400e');
@@ -210,13 +214,15 @@ F.coffeeBarrel = (K, t, o) => {
 F.menuAframe = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
-  const R = turn(OK, o.dir === 'side' ? 'e' : 's', 0.72, 0.56);
+  const R = turn(OK, o.dir, 0.72, 0.56);
   R.box(0.12, 0.08, 0.48, 0.1, 0, 15.5, W_L, W_R, '#4a321d');
   R.box(0.12, 0.24, 0.48, 0.18, 0, 16.5, W_T, W_L, W_R);
-  R.faceL(0.18, 0.54, 0.422, 3, 14.5, '#1b2620');
-  R.faceL(0.22, 0.5, 0.424, 11.5, 13, o.christmas ? '#ff5a5f' : '#ffd166');
-  R.faceL(0.22, 0.46, 0.424, 8.5, 9.6, '#e2e8f0');
-  R.faceL(0.22, 0.4, 0.424, 5.5, 6.6, '#94a3b8');
+  if (!R.flip) {
+    R.faceL(0.18, 0.54, 0.422, 3, 14.5, '#1b2620');
+    R.faceL(0.22, 0.5, 0.424, 11.5, 13, o.christmas ? '#ff5a5f' : '#ffd166');
+    R.faceL(0.22, 0.46, 0.424, 8.5, 9.6, '#e2e8f0');
+    R.faceL(0.22, 0.4, 0.424, 5.5, 6.6, '#94a3b8');
+  }
   if (o.christmas) R.box(0.24, 0.18, 0.24, 0.24, 16.5, 18.5, '#1f6b41', '#164e30', '#0f3621');
 };
 
@@ -327,10 +333,14 @@ F.espressoBench = (K, t, o) => {
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir, 1.85, 0.7, 2, 1, true);
   [0.14, 1.6].forEach(x => R.box(x, 0.14, 0.1, 0.44, 0, 7, '#334155', '#1e293b', '#0f172a'));
+  const back = () => {
+    R.box(0.06, 0.1, 1.73, 0.12, 9.8, 16.2, '#8a5033', '#6e3f28', '#522e1d');
+    if (!R.flip) [0.5, 0.92, 1.34].forEach(x => R.faceL(x, x + 0.04, 0.222, 10.6, 15.6, '#522e1d'));
+  };
+  if (!R.flip) back();
   R.box(0.06, 0.12, 1.73, 0.48, 7, 9.8, '#9a5b3c', '#7c472d', '#5e3521');
   R.box(0.14, 0.18, 1.57, 0.36, 9.8, 10.6, '#b56e4b', '#9a5b3c', '#7c472d');
-  R.box(0.06, 0.1, 1.73, 0.12, 9.8, 16.2, '#8a5033', '#6e3f28', '#522e1d');
-  [0.5, 0.92, 1.34].forEach(x => R.faceL(x, x + 0.04, 0.222, 10.6, 15.6, '#522e1d'));
+  if (R.flip) back();
 };
 
 const CB_O = { dir: 's', wall: 'back', night: false, snow: 0, christmas: false, C: null };
@@ -373,17 +383,17 @@ const regCW = (id, fn) =>
   ['pastry-case', F.pastryCase],
   ['boba-counter', F.bobaCounter],
   ['icecream-cart', F.icecreamCart],
+  ['popcorn-cart', F.popcornCart],
   ['jukebox', F.jukebox],
+  ['bread-rack', F.breadRack],
+  ['menu-aframe', F.menuAframe],
   ['espresso-bench', F.espressoBench],
 ].forEach(([id, fn]) => regC4(id, fn));
 [
-  ['bread-rack', F.breadRack],
-  ['menu-aframe', F.menuAframe],
   ['cafe-arch-lights', F.cafeArchLights],
   ['copper-pots', F.copperPots],
 ].forEach(([id, fn]) => regC2(id, fn));
 [
-  ['popcorn-cart', F.popcornCart],
   ['bistro-table', F.bistroTable],
   ['patio-umbrella-table', F.patioUmbrellaTable],
   ['coffee-barrel', F.coffeeBarrel],

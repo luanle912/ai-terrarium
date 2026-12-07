@@ -26,18 +26,22 @@ F.standingDesk = (K, t, o) => {
   R.box(0.22, 0.38, 1.46, 0.06, 15.2, 16.4, DARK_L);
   R.box(0.06, 0.08, 1.78, 0.68, 17, 19, OAK, OAK_L, OAK_R);
   R.box(0.48, 0.38, 0.96, 0.3, 19, 19.3, '#1e293b');
-  R.faceL(1.52, 1.76, 0.762, 17.4, 18.4, '#1e293b');
-  R.faceL(1.56, 1.66, 0.764, 17.7, 18.2, '#50fa7b');
-  R.faceL(1.69, 1.73, 0.764, 17.7, 18.2, '#38bdf8');
+  if (!R.flip) {
+    R.faceL(1.52, 1.76, 0.762, 17.4, 18.4, '#1e293b');
+    R.faceL(1.56, 1.66, 0.764, 17.7, 18.2, '#50fa7b');
+    R.faceL(1.69, 1.73, 0.764, 17.7, 18.2, '#38bdf8');
+  }
   // Ultrawide curved monitor + code lines + keyboard + mouse + mug
   R.box(0.84, 0.18, 0.22, 0.14, 19, 20, DARK);
   R.box(0.92, 0.2, 0.06, 0.06, 20, 23, DARK);
   R.box(0.42, 0.2, 1.06, 0.08, 22, 31, DARK, DARK_L, DARK_R);
-  R.faceL(0.46, 1.44, 0.282, 23, 30, o.night ? '#0b2239' : '#1e3a5f');
-  R.faceL(0.46, 0.68, 0.283, 23, 30, '#0f172a');
-  R.faceL(0.74, 1.12, 0.284, 28, 28.9, '#38bdf8');
-  R.faceL(0.74, 1.32, 0.284, 26.2, 27.1, '#50fa7b');
-  R.faceL(0.74, 1.04, 0.284, 24.4, 25.3, '#f472b6');
+  if (!R.flip) {
+    R.faceL(0.46, 1.44, 0.282, 23, 30, o.night ? '#0b2239' : '#1e3a5f');
+    R.faceL(0.46, 0.68, 0.283, 23, 30, '#0f172a');
+    R.faceL(0.74, 1.12, 0.284, 28, 28.9, '#38bdf8');
+    R.faceL(0.74, 1.32, 0.284, 26.2, 27.1, '#50fa7b');
+    R.faceL(0.74, 1.04, 0.284, 24.4, 25.3, '#f472b6');
+  }
   R.box(0.62, 0.44, 0.58, 0.18, 19.3, 20, '#e2e8f0', '#cbd5e1', '#94a3b8');
   R.box(0.66, 0.48, 0.48, 0.1, 20, 20.4, '#475569');
   R.box(1.3, 0.48, 0.1, 0.14, 19.3, 20, '#475569');
@@ -56,12 +60,14 @@ F.streamingPod = (K, t, o) => {
   const rgb = ['#ff5a8a', '#38bdf8', '#a78bfa'][ph];
   [0.12, 1.68].forEach(x => R.box(x, 0.16, 0.1, 0.54, 0, 14.5, DARK, DARK_L, DARK_R));
   R.box(0.06, 0.08, 1.78, 0.68, 14.5, 16.5, '#1e2433', '#151a26', '#0e121b');
-  R.faceL(0.08, 1.82, 0.762, 15.1, 15.9, rgb);
+  if (!R.flip) R.faceL(0.08, 1.82, 0.762, 15.1, 15.9, rgb);
   // Dual monitors + stream deck + boom mic
   [0.24, 0.98].forEach((mx, i) => {
     R.box(mx, 0.18, 0.66, 0.08, 19, 28, DARK, DARK_L, DARK_R);
-    R.faceL(mx + 0.04, mx + 0.62, 0.262, 20, 27, i === 0 ? '#1d1136' : '#0d2638');
-    R.faceL(mx + 0.08, mx + 0.5, 0.264, 24.5, 25.6, i === 0 ? rgb : '#50fa7b');
+    if (!R.flip) {
+      R.faceL(mx + 0.04, mx + 0.62, 0.262, 20, 27, i === 0 ? '#1d1136' : '#0d2638');
+      R.faceL(mx + 0.08, mx + 0.5, 0.264, 24.5, 25.6, i === 0 ? rgb : '#50fa7b');
+    }
   });
   R.box(0.22, 0.46, 0.16, 0.16, 16.5, 18.2, '#0f172a');
   R.box(0.25, 0.49, 0.1, 0.1, 18.2, 18.5, rgb);
@@ -75,16 +81,18 @@ F.streamingPod = (K, t, o) => {
 
 F.gpuCluster = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.86, 0.82);
+  const R = turn(K, o.dir, 0.86, 0.82);
   R.box(0.08, 0.08, 0.7, 0.66, 0, 44, '#1b202c', '#12161f', '#0a0d14');
-  R.faceL(0.14, 0.72, 0.742, 4, 41, '#0e131d');
   const ph = Math.floor((t || 0) * 3);
-  for (let i = 0; i < 6; i++) {
-    const z = 6 + i * 5.8;
-    R.faceL(0.18, 0.68, 0.744, z, z + 3.4, '#1f293d');
-    const col = (ph + i) % 3 === 0 ? '#38bdf8' : (ph + i) % 3 === 1 ? '#a78bfa' : '#50fa7b';
-    R.faceL(0.22, 0.56, 0.746, z + 1.2, z + 2.2, col);
-    R.faceL(0.6, 0.65, 0.746, z + 1.2, z + 2.2, '#f8fafc');
+  if (!R.flip) {
+    R.faceL(0.14, 0.72, 0.742, 4, 41, '#0e131d');
+    for (let i = 0; i < 6; i++) {
+      const z = 6 + i * 5.8;
+      R.faceL(0.18, 0.68, 0.744, z, z + 3.4, '#1f293d');
+      const col = (ph + i) % 3 === 0 ? '#38bdf8' : (ph + i) % 3 === 1 ? '#a78bfa' : '#50fa7b';
+      R.faceL(0.22, 0.56, 0.746, z + 1.2, z + 2.2, col);
+      R.faceL(0.6, 0.65, 0.746, z + 1.2, z + 2.2, '#f8fafc');
+    }
   }
   if (o.night) {
     const [gx, gy] = R.pt(0.43, 0.75, 24);
@@ -94,10 +102,12 @@ F.gpuCluster = (K, t, o) => {
 
 F.printer3d = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.84, 0.82);
+  const R = turn(K, o.dir, 0.84, 0.82);
   R.box(0.1, 0.1, 0.64, 0.62, 0, 6, DARK, DARK_L, DARK_R);
-  R.faceL(0.18, 0.46, 0.722, 1.5, 4.6, '#0b192c');
-  R.faceL(0.22, 0.42, 0.724, 2.4, 3.8, '#38bdf8');
+  if (!R.flip) {
+    R.faceL(0.18, 0.46, 0.722, 1.5, 4.6, '#0b192c');
+    R.faceL(0.22, 0.42, 0.724, 2.4, 3.8, '#38bdf8');
+  }
   [0.12, 0.66].forEach(x => {
     R.box(x, 0.12, 0.06, 0.06, 6, 26, STEEL_L);
     R.box(x, 0.64, 0.06, 0.06, 6, 26, STEEL_L);
@@ -125,17 +135,19 @@ F.solderingBench = (K, t, o) => {
   R.box(0.52, 0.34, 0.32, 0.2, 16.5, 17.5, '#15803d');
   // Oscilloscope + pegboard tools + lamp
   R.box(1.18, 0.16, 0.54, 0.36, 16, 25, '#e2e8f0', '#cbd5e1', '#94a3b8');
-  R.faceL(1.24, 1.56, 0.522, 18, 23.5, '#062b1c');
-  R.faceL(1.28, 1.52, 0.524, 20.5, 21.3, '#50fa7b');
+  if (!R.flip) {
+    R.faceL(1.24, 1.56, 0.522, 18, 23.5, '#062b1c');
+    R.faceL(1.28, 1.52, 0.524, 20.5, 21.3, '#50fa7b');
+  }
   R.box(0.14, 0.14, 0.14, 0.14, 16, 26, '#475569');
   R.box(0.14, 0.14, 0.28, 0.22, 25.5, 27.5, o.night ? '#ffe7a3' : '#e2e8f0');
 };
 
 F.robotArm = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.84, 0.84);
+  const R = turn(K, o.dir, 0.84, 0.84);
   R.box(0.14, 0.14, 0.56, 0.56, 0, 5.5, DARK, DARK_L, DARK_R);
-  [0.18, 0.36, 0.54].forEach(x => R.faceL(x, x + 0.1, 0.702, 1.2, 3.6, '#facc15'));
+  if (!R.flip) [0.18, 0.36, 0.54].forEach(x => R.faceL(x, x + 0.1, 0.702, 1.2, 3.6, '#facc15'));
   K.cyl(0.42, 0.42, 5.5, 10, 0.22, '#f59e0b', '#d97706');
   const sw = Math.sin((t || 0) * 1.8) * 0.12;
   R.box(0.34, 0.34, 0.16, 0.16, 10, 20.5, '#f59e0b', '#d97706', '#b45309');
@@ -147,25 +159,28 @@ F.robotArm = (K, t, o) => {
 
 F.phoneBooth = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.94, 0.94);
+  const R = turn(K, o.dir, 0.94, 0.94);
   R.box(0.06, 0.06, 0.82, 0.82, 0, 2, DARK, DARK_L, DARK_R);
-  // Acoustic exterior walls + warm oak interior slats
-  R.box(0.06, 0.06, 0.82, 0.1, 2, 42, '#3b4a62', '#2c384b', '#1e293b');
+  const backWall = () => R.box(0.06, 0.06, 0.82, 0.1, 2, 42, '#3b4a62', '#2c384b', '#1e293b');
+  if (!R.flip) backWall();
   R.box(0.06, 0.06, 0.1, 0.82, 2, 42, '#3b4a62', '#2c384b', '#1e293b');
   R.box(0.78, 0.06, 0.1, 0.82, 2, 42, '#3b4a62', '#2c384b', '#1e293b');
-  for (let i = 0; i < 4; i++) R.faceL(0.2 + i * 0.15, 0.28 + i * 0.15, 0.164, 4, 40, OAK_L);
+  if (!R.flip) for (let i = 0; i < 4; i++) R.faceL(0.2 + i * 0.15, 0.28 + i * 0.15, 0.164, 4, 40, OAK_L);
   // Desk shelf + padded stool + ceiling LED
   R.box(0.18, 0.18, 0.58, 0.24, 16, 17.6, OAK, OAK_L, OAK_R);
   R.box(0.34, 0.44, 0.26, 0.24, 2, 10, '#475569', '#334155', '#1e293b');
   R.box(0.32, 0.42, 0.3, 0.28, 10, 11.8, '#e07a5f', '#c8644a', '#a85038');
   R.box(0.24, 0.24, 0.46, 0.42, 40.5, 42, o.night ? '#fff4cc' : '#e2e8f0');
+  if (R.flip) backWall();
   R.box(0.06, 0.06, 0.82, 0.82, 42, 44.5, '#334155', '#1e293b', '#0f172a');
-  // Glass door + metal frame + sheen + handle
-  K.alpha(0.28, () => R.faceL(0.16, 0.78, 0.88, 3, 41, o.night ? '#ffe7a3' : '#bfe3ff'));
-  K.alpha(0.35, () => R.faceL(0.24, 0.36, 0.882, 28, 38, '#ffffff'));
-  R.faceL(0.16, 0.78, 0.883, 2, 3.4, DARK);
-  R.faceL(0.16, 0.78, 0.883, 40.6, 42, DARK);
-  R.faceL(0.7, 0.75, 0.885, 18, 25, '#e2e8f0');
+  // Glass door + metal frame + sheen + handle (front only)
+  if (!R.flip) {
+    K.alpha(0.28, () => R.faceL(0.16, 0.78, 0.88, 3, 41, o.night ? '#ffe7a3' : '#bfe3ff'));
+    K.alpha(0.35, () => R.faceL(0.24, 0.36, 0.882, 28, 38, '#ffffff'));
+    R.faceL(0.16, 0.78, 0.883, 2, 3.4, DARK);
+    R.faceL(0.16, 0.78, 0.883, 40.6, 42, DARK);
+    R.faceL(0.7, 0.75, 0.885, 18, 25, '#e2e8f0');
+  }
   if (o.night) {
     const [gx, gy] = R.pt(0.47, 0.55, 28);
     softGlow(K, gx, gy, 16, '#ffe7a3', 0.28);
@@ -186,12 +201,12 @@ F.podcastDesk = (K, t, o) => {
   [0.24, 1.56].forEach(mx => {
     R.box(mx, 0.18, 0.05, 0.05, 16, 25.5, STEEL_L);
     R.box(mx - 0.04, 0.26, 0.13, 0.18, 23.5, 26.2, DARK);
-    R.faceL(mx - 0.02, mx + 0.08, 0.442, 24, 25.8, '#475569');
+    if (!R.flip) R.faceL(mx - 0.02, mx + 0.08, 0.442, 24, 25.8, '#475569');
   });
   // Headphones + ON AIR sign
   R.box(1.32, 0.38, 0.14, 0.14, 16, 20, '#334155');
   R.box(0.76, 0.1, 0.38, 0.1, 16, 20, '#b91c1c', '#991b1b', '#7f1d1d');
-  R.faceL(0.8, 1.1, 0.202, 17, 19, o.night ? '#ff6b6b' : '#fca5a5');
+  if (!R.flip) R.faceL(0.8, 1.1, 0.202, 17, 19, o.night ? '#ff6b6b' : '#fca5a5');
   if (o.night) {
     const [gx, gy] = R.pt(0.95, 0.2, 18);
     softGlow(K, gx, gy, 12, '#ff5a5f', 0.24);
@@ -200,7 +215,7 @@ F.podcastDesk = (K, t, o) => {
 
 F.vrStand = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.8, 0.8);
+  const R = turn(K, o.dir, 0.8, 0.8);
   const [cx, cy] = R.pt(0.4, 0.4, 0.5);
   K.alpha(0.35, () => K.ell(cx, cy, 11, 5.5, '#38bdf8'));
   R.box(0.22, 0.22, 0.36, 0.36, 0, 3, DARK, DARK_L, DARK_R);
@@ -212,8 +227,10 @@ F.vrStand = (K, t, o) => {
   // Headset + glossy visor + strap
   R.box(0.22, 0.26, 0.36, 0.26, 21, 26.5, '#e2e8f0', '#cbd5e1', '#94a3b8');
   R.box(0.3, 0.18, 0.2, 0.1, 22.5, 25, '#334155');
-  R.faceL(0.26, 0.54, 0.522, 22, 25.5, '#0f172a');
-  R.faceL(0.3, 0.5, 0.524, 23.2, 24.4, '#38bdf8');
+  if (!R.flip) {
+    R.faceL(0.26, 0.54, 0.522, 22, 25.5, '#0f172a');
+    R.faceL(0.3, 0.5, 0.524, 23.2, 24.4, '#38bdf8');
+  }
   if (o.night) {
     const [gx, gy] = R.pt(0.4, 0.52, 23.5);
     softGlow(K, gx, gy, 12, '#38bdf8', 0.26);
@@ -222,14 +239,16 @@ F.vrStand = (K, t, o) => {
 
 F.upsBattery = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 0.78, 0.72);
+  const R = turn(K, o.dir, 0.78, 0.72);
   R.box(0.14, 0.12, 0.5, 0.48, 0, 26, DARK, DARK_L, DARK_R);
   R.box(0.16, 0.14, 0.46, 0.44, 26, 26.8, '#334155');
-  R.faceL(0.2, 0.58, 0.602, 17.5, 23.5, '#0b192c');
-  R.faceL(0.24, 0.42, 0.604, 19.5, 21.8, '#50fa7b');
-  R.faceL(0.46, 0.54, 0.604, 19.5, 21.8, '#38bdf8');
-  R.faceL(0.5, 0.56, 0.604, 15.2, 16.4, '#facc15');
-  [4.5, 7, 9.5, 12].forEach(z => R.faceL(0.2, 0.58, 0.602, z, z + 1.2, '#0f172a'));
+  if (!R.flip) {
+    R.faceL(0.2, 0.58, 0.602, 17.5, 23.5, '#0b192c');
+    R.faceL(0.24, 0.42, 0.604, 19.5, 21.8, '#50fa7b');
+    R.faceL(0.46, 0.54, 0.604, 19.5, 21.8, '#38bdf8');
+    R.faceL(0.5, 0.56, 0.604, 15.2, 16.4, '#facc15');
+    [4.5, 7, 9.5, 12].forEach(z => R.faceL(0.2, 0.58, 0.602, z, z + 1.2, '#0f172a'));
+  }
 };
 
 F.kanbanBoard = (K, t, o) => {
@@ -384,19 +403,17 @@ const regTW = (id, fn) =>
 [
   ['standing-desk', F.standingDesk],
   ['streaming-pod', F.streamingPod],
-  ['soldering-bench', F.solderingBench],
-  ['podcast-desk', F.podcastDesk],
-].forEach(([id, fn]) => regT4(id, fn));
-[
   ['gpu-cluster', F.gpuCluster],
   ['printer-3d', F.printer3d],
-  ['phone-booth', F.phoneBooth],
-  ['ups-battery', F.upsBattery],
-  ['mech-kb-case', F.mechKbCase],
-].forEach(([id, fn]) => regT2(id, fn));
-[
+  ['soldering-bench', F.solderingBench],
   ['robot-arm', F.robotArm],
+  ['phone-booth', F.phoneBooth],
+  ['podcast-desk', F.podcastDesk],
   ['vr-stand', F.vrStand],
+  ['ups-battery', F.upsBattery],
+].forEach(([id, fn]) => regT4(id, fn));
+[['mech-kb-case', F.mechKbCase]].forEach(([id, fn]) => regT2(id, fn));
+[
   ['desk-organizer', F.deskOrganizer],
   ['rubber-duck', F.rubberDuck],
   ['mini-succulent', F.miniSucculent],
