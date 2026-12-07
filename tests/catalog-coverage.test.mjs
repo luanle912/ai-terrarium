@@ -73,6 +73,11 @@ for (const id of ['standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d',
   'wall-tapestry', 'window-curtains', 'wall-sconce', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker',
   'fruit-bowl'])
   NOT_PLACED_TODAY[id] = 'Phase 1 (PO 07/12/2026): tech lab, cafe and home accents, placed only by the templates'
+for (const id of ['tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch',
+  'veggie-patch', 'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate',
+  'mini-greenhouse', 'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit',
+  'glamping-tent', 'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'])
+  NOT_PLACED_TODAY[id] = 'Outdoor Phase 2A (PO 07/12/2026): flora, garden architecture and camp/park pieces'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>

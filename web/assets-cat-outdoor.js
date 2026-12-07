@@ -16,6 +16,7 @@ import { IslandLife } from './island-life.js';
 import { hash } from './island-land.js';
 import { ISLAND, PG } from './office-scene.js';
 import { findTile, onTile, paletteOf } from './assets-cat-plants.js';
+import { OUTDOOR_P2_ASSETS } from './assets-cat-outdoor-p2.js';
 
 const { axis } = AssetsStage;
 // Runs a light of web/island-life.js (drawn in scene px) with the scene's point (x, y, z) at (ox, oy).
@@ -223,4 +224,16 @@ const PATH_STONES = {
   draw: (ctx, view, t) => AssetsScene.islandScene(ctx, view, t, PATH_AT),
 };
 
-export const OUTDOOR = [ROCK, LAMP, CANE, BENCH, PAVILION, SNOWMAN, LOTUS, DUCKWEED, STEPPING, PATH_STONES];
+export const OUTDOOR = [
+  ROCK,
+  LAMP,
+  CANE,
+  BENCH,
+  PAVILION,
+  SNOWMAN,
+  LOTUS,
+  DUCKWEED,
+  STEPPING,
+  PATH_STONES,
+  ...OUTDOOR_P2_ASSETS,
+];

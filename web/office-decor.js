@@ -11,6 +11,8 @@ import './decor-garden.js';
 import './decor-tech-lab.js';
 import './decor-cafe-bistro.js';
 import './decor-home-accents.js';
+import './decor-outdoor-flora.js';
+import './decor-outdoor-arch.js';
 import { BH, BW, boardSurface, drawUsageBoard, fmtReset } from './decor-boards.js';
 import { F, dyOf, kit, makeKit, mix, mount, shade, skewRect, surf, text3, wallPen } from './decor-kit.js';
 import { PAINTING_STYLES, clockDraw, doorDraw, exitDraw, paintingDraw, posterDraw, windowDraw } from './decor-wall.js';

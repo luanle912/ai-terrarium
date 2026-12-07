@@ -78,7 +78,12 @@ const MAP = {
     'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill', 'mailbox', 'stone-lantern',
     'well', 'bicycle',
     // (Phase 1, 07/12/2026)
-    'icecream-cart', 'popcorn-cart', 'patio-umbrella-table', 'menu-aframe', 'cafe-arch-lights'],
+    'icecream-cart', 'popcorn-cart', 'patio-umbrella-table', 'menu-aframe', 'cafe-arch-lights',
+    // (Outdoor Phase 2A, 07/12/2026)
+    'tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch', 'veggie-patch',
+    'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate', 'mini-greenhouse',
+    'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit', 'glamping-tent',
+    'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'],
   scenery: ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
     'pavilion', 'fishing-chair'],
   places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church'],

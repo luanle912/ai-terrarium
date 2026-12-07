@@ -4,6 +4,7 @@
 // limits do not count (spec 12.3), registered here as cover.
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
+import { OUTDOOR_P2_DEFS } from './catalog-outdoor-p2.js';
 
 const outdoor = o => item({ group: 'outdoor', ...o });
 export const OUTDOOR_DEFS = [
@@ -159,6 +160,7 @@ export const OUTDOOR_DEFS = [
     label: 'stairs',
     asset: 'outdoor.stairs',
   }),
+  ...OUTDOOR_P2_DEFS,
 ];
 Catalog.register(OUTDOOR_DEFS);
 Catalog.registerCover(['flower']);

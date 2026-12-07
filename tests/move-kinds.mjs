@@ -59,7 +59,11 @@ export const DEFS = {
     'ring-light', 'cable-mat', 'pastry-case', 'boba-counter', 'icecream-cart', 'popcorn-cart', 'jukebox',
     'bistro-table', 'patio-umbrella-table', 'bread-rack', 'coffee-barrel', 'menu-aframe', 'cafe-arch-lights',
     'cake-stand', 'pourover-set', 'waffle-maker', 'pos-register', 'copper-pots', 'cafe-doormat', 'espresso-bench',
-    'persian-rug', 'braided-rug', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker', 'fruit-bowl'],
+    'persian-rug', 'braided-rug', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker', 'fruit-bowl',
+    'tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch', 'veggie-patch',
+    'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate', 'mini-greenhouse',
+    'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit', 'glamping-tent',
+    'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'],
 }
 // The shell's pieces (GĐ3 Task 8): movable by the shell's edits rather than the move test's (+2, +1) cells. The doors
 // and what hangs on the walls are put up, moved along the walls and taken down by web/layout-ops-shell.js (addDoor,
