@@ -105,6 +105,24 @@ export const ACT_TXT = {
   get swing() {
     return tr('office.act.swing');
   },
+  get stream() {
+    return tr('office.act.stream');
+  },
+  get tinker() {
+    return tr('office.act.tinker');
+  },
+  get call() {
+    return tr('office.act.call');
+  },
+  get podcast() {
+    return tr('office.act.podcast');
+  },
+  get vr() {
+    return tr('office.act.vr');
+  },
+  get music() {
+    return tr('office.act.music');
+  },
 };
 // The look (web/theme.js) may name an act's words by another key (Christmas: the coffee is hot cocoa,
 // look.text('office.act.coffee') === 'office.act.cocoa').

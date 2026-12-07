@@ -12,7 +12,7 @@ const DIRS4 = ['s', 'e', 'n', 'w'];
 
 F.bedDouble = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir, 1.9, 2.05);
+  const R = fitTurn(K, o.dir, 1.9, 2.05, 2, 2, false);
   const wood = '#a86b45',
     blank = BED_TONES[o.tone || 'sage'] || BED_TONES.sage;
   [

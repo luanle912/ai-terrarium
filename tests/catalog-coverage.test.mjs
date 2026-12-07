@@ -61,7 +61,15 @@ for (const id of ['bed.single', 'bed.bunk', 'wardrobe', 'aircon', 'standing-fan'
   'toaster-kettle', 'pool-table', 'bar-shelf', 'drink-vending', 'sofa-l', 'water-dispenser-home',
   'speaker-tower', 'plant-monstera', 'plant-cactus', 'plant-bamboo', 'plant-bonsai', 'tree-sakura',
   'tree-palm', 'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill',
-  'mailbox', 'stone-lantern', 'well', 'bicycle'])
+  'mailbox', 'stone-lantern', 'well', 'bicycle',
+  'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
+  'podcast-desk', 'vr-stand', 'ups-battery', 'kanban-board', 'acoustic-panel', 'neon-code', 'status-wall',
+  'mech-kb-case', 'desk-organizer', 'rubber-duck', 'mini-succulent', 'ring-light', 'cable-mat', 'pastry-case',
+  'boba-counter', 'icecream-cart', 'popcorn-cart', 'jukebox', 'bistro-table', 'patio-umbrella-table', 'bread-rack',
+  'coffee-barrel', 'menu-aframe', 'chalkboard-menu', 'cafe-awning', 'cafe-arch-lights', 'cake-stand', 'pourover-set',
+  'waffle-maker', 'pos-register', 'copper-pots', 'cafe-doormat', 'espresso-bench', 'persian-rug', 'braided-rug',
+  'wall-tapestry', 'window-curtains', 'wall-sconce', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker',
+  'fruit-bowl'])
   NOT_PLACED_TODAY[id] = 'new (PO 06/12/2026): bedroom furniture, appliances and wall paintings'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
