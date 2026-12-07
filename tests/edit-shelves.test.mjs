@@ -18,17 +18,17 @@ const cells = () =>
   EditInventory.groups({ doc: LayoutDefault.make(), events: ['christmas', 'winter'] }).flatMap(g => g.items)
 const nameOf = def => CatalogNames.name(def.id)
 
-test('every piece the inventory offers sits on one named shelf, 214 in all (Phase 1 + Outdoor 2A + Places W1), in the planned sizes', () => {
+test('every piece the inventory offers sits on one named shelf, 240 in all (Phase 1 + Outdoor 2A + Places W1 + Shinden), in the planned sizes', () => {
   const all = cells()
-  assert.equal(all.length, 214)
+  assert.equal(all.length, 240)
   const by = Object.fromEntries(EditShelves.sort(all).map(s => [s.shelf, s.items.length]))
   assert.deepEqual(by, {
-    ...{ work: 26, lounge: 17, kitchen: 35, bedroom: 10, plants: 12, decor: 12 },
-    ...{ openings: 8, hung: 20, garden: 50, scenery: 7, places: 14, event: 3 },
+    ...{ work: 29, lounge: 19, kitchen: 36, bedroom: 11, plants: 13, decor: 16 },
+    ...{ openings: 10, hung: 24, garden: 55, scenery: 7, places: 17, event: 3 },
   })
   const zones = {}
   for (const s of EditShelves.sort(all)) zones[EditShelves.zoneOf(s.shelf)] = (zones[EditShelves.zoneOf(s.shelf)] || 0) + s.items.length
-  assert.deepEqual(zones, { indoor: 112, wall: 28, outdoor: 71, event: 3 })
+  assert.deepEqual(zones, { indoor: 124, wall: 34, outdoor: 79, event: 3 })
 })
 
 test('a piece the map does not name still lands on a shelf by what it is', () => {
@@ -63,13 +63,13 @@ test('"tree" starts a word: the trees, never the Street lamp', () => {
 
 test('"giường" in the English page finds the bed & bath shelf, best first', () => {
   const r = EditShelves.find(cells(), 'giường', nameOf)
-  assert.equal(r.length, 10)
+  assert.equal(r.length, 11)
   assert.ok(r.every(x => EditShelves.shelfOf(x.c.def) === 'bedroom'))
   assert.ok(r.every(x => x.rank === 2))
   const bed = EditShelves.find(cells(), 'bed', nameOf)
   assert.deepEqual(
     bed.filter(x => x.rank === 0).map(x => x.c.def.id).sort(),
-    ['bed.bunk', 'bed.double', 'bed.single', 'flower-bed'],
+    ['bed.bunk', 'bed.double', 'bed.single', 'flower-bed', 'shinden.chodai-bed'],
   )
   assert.ok(bed.findIndex(x => x.rank === 2) > bed.findLastIndex(x => x.rank === 0), 'names before keywords')
 })

@@ -46,34 +46,40 @@ const MAP = {
     'filing-cabinet', 'reception-desk', 'shelf', 'trash-bin', 'coat-rack',
     // (Phase 1, 07/12/2026)
     'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
-    'podcast-desk', 'ups-battery', 'mech-kb-case', 'desk-organizer', 'ring-light', 'cable-mat', 'rubber-duck'],
+    'podcast-desk', 'ups-battery', 'mech-kb-case', 'desk-organizer', 'ring-light', 'cable-mat', 'rubber-duck',
+    // (Shinden-zukuri, 08/12/2026)
+    'shinden.fuzukue-desk', 'shinden.chabudai-meet', 'shinden.tansu-shelf'],
   lounge: ['sofa-l', 'pantry.sofa', 'pantry.armchair', 'pantry.coffeetable', 'beanbag', 'tv-stand', 'piano',
     'aquarium', 'fireplace', 'speaker-tower', 'pool-table', 'pantry.arcade', 'pantry.foosball', 'pantry.booth',
     // (Phase 1, 07/12/2026)
-    'vr-stand', 'jukebox', 'espresso-bench'],
+    'vr-stand', 'jukebox', 'espresso-bench',
+    'shinden.irori-hearth', 'shinden.koto-stand'],
   kitchen: ['pantry.fridge', 'pantry.cabinet', 'pantry.drinkfridge', 'pantry.espresso', 'pantry.grinder',
     'pantry.sink', 'pantry.microwave', 'pantry.stool', 'coffee-bar', 'fridge', 'cooler', 'vending', 'island-bar',
     'table.pantry', 'table.dining', 'dining-table-home', 'stove', 'toaster-kettle', 'drink-vending',
     'water-dispenser-home', 'pantry.cafetable', 'pantry.pendant', 'sideboard',
     // (Phase 1, 07/12/2026)
     'pastry-case', 'boba-counter', 'bread-rack', 'coffee-barrel', 'cake-stand', 'pourover-set', 'waffle-maker',
-    'pos-register', 'copper-pots', 'rice-cooker', 'fruit-bowl', 'bistro-table'],
+    'pos-register', 'copper-pots', 'rice-cooker', 'fruit-bowl', 'bistro-table',
+    'shinden.tea-bar'],
   bedroom: ['bed.single', 'bed.bunk', 'bed.double', 'wardrobe', 'nightstand', 'vanity-table', 'bathroom',
-    'washing-machine', 'shoe-cabinet', 'clothes-rack'],
+    'washing-machine', 'shoe-cabinet', 'clothes-rack', 'shinden.chodai-bed'],
   plants: ['pot', 'plant.fern', 'plant.grass', 'plant.tree', 'plant-monstera', 'plant-cactus', 'plant-bamboo',
     'plant-bonsai', 'pantry.planter', 'pantry.potplant',
     // (Phase 1, 07/12/2026)
-    'mini-succulent', 'hanging-pothos'],
+    'mini-succulent', 'hanging-pothos', 'shinden.ikebana-stand'],
   decor: ['rug', 'rug.small', 'pantry.rug', 'standing-fan', 'ceiling-fan', 'room-divider', 'pantry.floorlamp',
     // (Phase 1, 07/12/2026)
-    'persian-rug', 'braided-rug', 'cafe-doormat', 'globe-stand', 'aroma-diffuser'],
+    'persian-rug', 'braided-rug', 'cafe-doormat', 'globe-stand', 'aroma-diffuser',
+    'shinden.tatami-mat', 'shinden.byobu-screen', 'shinden.kicho-curtain', 'shinden.andon-lamp'],
   openings: ['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide',
-    'stairs', 'sign.zone'],
+    'stairs', 'sign.zone', 'shinden.shitomido', 'shinden.shoji-door'],
   hung: ['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'aircon', 'painting',
     'wall-shelf', 'wall-tv', 'bar-shelf',
     // (Phase 1, 07/12/2026)
     'kanban-board', 'acoustic-panel', 'neon-code', 'status-wall', 'chalkboard-menu', 'cafe-awning', 'wall-tapestry',
-    'window-curtains', 'wall-sconce'],
+    'window-curtains', 'wall-sconce',
+    'shinden.sudare', 'shinden.kakejiku', 'shinden.ranma', 'shinden.lantern-wall'],
   garden: ['tree', 'bush', 'rock', 'mushroom', 'lamp', 'bench', 'igloo', 'fence', 'tree-sakura', 'tree-palm',
     'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill', 'mailbox', 'stone-lantern',
     'well', 'bicycle',
@@ -83,13 +89,15 @@ const MAP = {
     'tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch', 'veggie-patch',
     'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate', 'mini-greenhouse',
     'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit', 'glamping-tent',
-    'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'],
+    'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket',
+    'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi', 'shinden.yarimizu', 'shinden.karesansui'],
   scenery: ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
     'pavilion', 'fishing-chair'],
   places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church',
     // (Places Wave 1, 07/12/2026)
     'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
-    'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory'],
+    'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory',
+    'place.tsuridono', 'place.chumon-gate', 'place.shinden-pavilion'],
 };
 const OF = new Map(Object.entries(MAP).flatMap(([s, ids]) => ids.map(id => [id, s])));
 function shelfOf(def) {

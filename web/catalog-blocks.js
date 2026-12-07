@@ -10,6 +10,7 @@
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 import { PLACES_W1_DEFS } from './catalog-places.js';
+import { SHINDEN_PLACE_DEFS } from './catalog-shinden.js';
 
 const block = o => item({ group: 'block', layer: 'block', ...o });
 // A stall's spot and the basin its user washes at after (RestroomLogic.layout); pts as it gives them.
@@ -135,5 +136,6 @@ export const BLOCK_DEFS = [
   //   26,13        left over from the first pantry layout, nothing there
   item({ id: 'blocker', rot: 1, face0: null, group: 'internal', ground: 'both' }),
   ...PLACES_W1_DEFS,
+  ...SHINDEN_PLACE_DEFS,
 ];
 Catalog.register(BLOCK_DEFS);

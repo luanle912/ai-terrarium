@@ -21,6 +21,7 @@ const LIST = Object.freeze([
   },
   { id: 'techlab', icon: 'cpu', name: () => tr('build.preset.techlab'), note: () => tr('build.preset.techlab.note') },
   { id: 'cafe', icon: 'coffee', name: () => tr('build.preset.cafe'), note: () => tr('build.preset.cafe.note') },
+  { id: 'shinden', icon: 'house', name: () => tr('build.preset.shinden'), note: () => tr('build.preset.shinden.note') },
 ]);
 const BLANK = Object.freeze({
   id: 'blank',

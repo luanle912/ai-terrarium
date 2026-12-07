@@ -5,6 +5,7 @@
 import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 import { OUTDOOR_P2_DEFS } from './catalog-outdoor-p2.js';
+import { SHINDEN_GARDEN_DEFS } from './catalog-shinden.js';
 
 const outdoor = o => item({ group: 'outdoor', ...o });
 export const OUTDOOR_DEFS = [
@@ -161,6 +162,7 @@ export const OUTDOOR_DEFS = [
     asset: 'outdoor.stairs',
   }),
   ...OUTDOOR_P2_DEFS,
+  ...SHINDEN_GARDEN_DEFS,
 ];
 Catalog.register(OUTDOOR_DEFS);
 Catalog.registerCover(['flower']);

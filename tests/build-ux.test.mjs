@@ -125,8 +125,8 @@ test('the size dialog: the three templates and Empty as radios, Office checked; 
   const d = EditUi.dialog(host)
   const radios = nodes(d, p => p.role === 'radio')
   assert.deepEqual(radios.map(r => r.props['data-action']),
-    ['start-classic', 'start-techlab', 'start-cafe', 'start-blank'])
-  assert.deepEqual(radios.map(r => r.props['aria-checked']), [true, false, false, false])
+    ['start-classic', 'start-techlab', 'start-cafe', 'start-shinden', 'start-blank'])
+  assert.deepEqual(radios.map(r => r.props['aria-checked']), [true, false, false, false, false])
   assert.match(texts(one(d, 'data-action', 'start-cafe')), /Cafe.*bakery/i)
   assert.match(texts(one(d, 'data-line', 'ask')), /replaced/)
   one(d, 'data-action', 'start-blank').props.onClick()

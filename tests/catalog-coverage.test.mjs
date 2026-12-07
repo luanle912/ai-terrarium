@@ -82,6 +82,13 @@ for (const id of ['place.coffee-kiosk', 'place.ramen-stall', 'place.night-market
   'place.resort-pool', 'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair',
   'place.observatory'])
   NOT_PLACED_TODAY[id] = 'Places Wave 1 (PO 07/12/2026): 10 architectural destination landmarks'
+for (const id of ['shinden.shitomido', 'shinden.shoji-door', 'shinden.sudare', 'shinden.kakejiku', 'shinden.ranma',
+  'shinden.lantern-wall', 'shinden.fuzukue-desk', 'shinden.tatami-mat', 'shinden.byobu-screen',
+  'shinden.kicho-curtain', 'shinden.chabudai-meet', 'shinden.irori-hearth', 'shinden.tansu-shelf', 'shinden.tea-bar',
+  'shinden.chodai-bed', 'shinden.andon-lamp', 'shinden.ikebana-stand', 'shinden.koto-stand', 'shinden.watadono',
+  'shinden.tsuijibei', 'shinden.taikobashi', 'shinden.yarimizu', 'shinden.karesansui', 'place.tsuridono',
+  'place.chumon-gate', 'place.shinden-pavilion'])
+  NOT_PLACED_TODAY[id] = 'Shinden-zukuri Estate (PO 08/12/2026): 26 Heian Japanese architecture & interior pieces'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>
