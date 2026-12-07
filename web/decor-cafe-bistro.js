@@ -174,8 +174,22 @@ F.patioUmbrellaTable = (K, t, o) => {
   const cA = o.christmas ? '#1f6b41' : '#3b6e8c',
     cB = o.christmas ? '#9e2a2b' : '#d6cfc2';
   OK.ell(ux, uy - 19, 15, 7.2, cA, 0.7);
-  OK.poly([[ux, uy - 25], [ux - 11, uy - 18], [ux - 3, uy - 14]], cB);
-  OK.poly([[ux, uy - 25], [ux + 11, uy - 18], [ux + 3, uy - 14]], cB);
+  OK.poly(
+    [
+      [ux, uy - 25],
+      [ux - 11, uy - 18],
+      [ux - 3, uy - 14],
+    ],
+    cB,
+  );
+  OK.poly(
+    [
+      [ux, uy - 25],
+      [ux + 11, uy - 18],
+      [ux + 3, uy - 14],
+    ],
+    cB,
+  );
   if (o.snow > 0.1) OK.ell(ux, uy - 22.5, 8.5, 3.2, '#dce6f4', 0.9);
   if (o.christmas) {
     const ph = Math.floor((t || 0) * 2.5);
@@ -237,12 +251,13 @@ F.chalkboardMenu = (K, t, o) => {
 
 F.cafeAwning = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.8, 0.55, 0.1);
+  // (shallow, 0.24 deep, and 1.5 wide in the middle of its two cells: its art stays inside its span, as every hung
+  // piece's must, tests/hung-place.test.mjs; a scalloped valance hangs from its front edge)
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 2, 0.3, 0.15);
   const c1 = o.christmas ? '#9e2a2b' : '#c94a4a',
     c2 = o.christmas ? '#1f6b41' : CREAM;
-  for (let i = 0; i < 6; i++) {
-    R.box(0.06 + i * 0.28, 0.04, 0.28, 0.46, 42, 47, i % 2 ? c2 : c1);
-  }
+  for (let i = 0; i < 6; i++) R.box(0.25 + i * 0.25, 0.04, 0.25, 0.24, 42, 47, i % 2 ? c2 : c1);
+  for (let i = 0; i < 6; i++) R.faceL(0.27 + i * 0.25, 0.48 + i * 0.25, 0.28, 40.4, 42, i % 2 ? c2 : c1);
 };
 
 F.cafeArchLights = (K, t, o) => {
@@ -350,8 +365,7 @@ const setCB = (K, st) => {
   CB_O.snow = st.snow || 0;
   CB_O.christmas = !!(
     st.look &&
-    ((st.look.event && st.look.event.key === 'christmas') ||
-      (st.look.extras && st.look.extras.size > 0))
+    ((st.look.event && st.look.event.key === 'christmas') || (st.look.extras && st.look.extras.size > 0))
   );
   CB_O.C = K.C || null;
 };

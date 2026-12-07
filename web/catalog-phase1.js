@@ -3,19 +3,17 @@ import { item } from './catalog-item.js';
 
 const office = o => item({ group: 'office', ground: 'floor', movable: true, ...o });
 const r4 = (id, h, extra = {}) =>
-  office({ id, rot: 4, face0: 'sw', flip: 'kit', max: 12, height: h, asset: 'office.' + id, ...extra });
+  office({ id, rot: 4, face0: 'sw', max: 12, height: h, asset: 'office.' + id, ...extra });
 const r2 = (id, h, extra = {}) =>
-  office({ id, rot: 2, face0: 'sw', flip: 'kit', max: 12, height: h, asset: 'office.' + id, ...extra });
+  office({ id, rot: 2, face0: 'sw', max: 12, height: h, asset: 'office.' + id, ...extra });
 const r1 = (id, h, extra = {}) =>
   office({ id, rot: 1, face0: null, max: 16, height: h, asset: 'office.' + id, ...extra });
-const top = (id, h, extra = {}) =>
-  r1(id, h, { layer: 'top', block: 'none', max: 20, ...extra });
+const top = (id, h, extra = {}) => r1(id, h, { layer: 'top', block: 'none', max: 20, ...extra });
 const flat = (id, size, extra = {}) =>
   office({
     id,
     rot: size[0] === size[1] ? 1 : 2,
     face0: size[0] === size[1] ? null : 'sw',
-    flip: size[0] === size[1] ? 'none' : 'kit',
     size,
     mask: Array.from({ length: size[1] }, () => '#'.repeat(size[0])),
     layer: 'flat',
@@ -84,7 +82,7 @@ export const PHASE1_DEFS = [
   mnt('acoustic-panel', 46, 12, 46),
   mnt('neon-code', 42, 28, 42),
   mnt('status-wall', 46, 22, 46),
-  top('mech-kb-case', 6, { rot: 2, face0: 'sw', flip: 'kit' }),
+  top('mech-kb-case', 6, { rot: 2, face0: 'sw' }),
   top('desk-organizer', 8),
   top('rubber-duck', 8),
   top('mini-succulent', 8),
