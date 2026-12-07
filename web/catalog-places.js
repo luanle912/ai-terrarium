@@ -1,8 +1,12 @@
-// Places Wave 1 (10) architectural destination landmarks (4x4 up to 8x5 & 7x7), spread into BLOCK_DEFS.
+// Places Wave 1 v2 (10) architectural destination landmarks scaled to 21z standing Agent (5x5 up to 10x7 & 9x9).
+// Front patio/courtyard/sideline rows use walkable 's' cells so Agents walk directly inside each Place to interact.
 import { item } from './catalog-item.js';
 
-const rect = (w, h) => Array.from({ length: h }, () => '#'.repeat(w));
-const place = (slug, size, height, rot, extra = {}) =>
+const zoned = (w, solidH, walkH) => [
+  ...Array.from({ length: solidH }, () => '#'.repeat(w)),
+  ...Array.from({ length: walkH }, () => 's'.repeat(w)),
+];
+const place = (slug, size, solidH, height, rot, extra = {}) =>
   item({
     id: 'place.' + slug,
     group: 'block',
@@ -13,7 +17,7 @@ const place = (slug, size, height, rot, extra = {}) =>
     face0: rot > 1 ? 'sw' : null,
     flip: rot > 1 ? 'kit' : 'none',
     size,
-    mask: rect(size[0], size[1]),
+    mask: zoned(size[0], solidH, size[1] - solidH),
     height,
     max: 2,
     maxBy: { xs: 1, s: 1, l: 3 },
@@ -22,105 +26,106 @@ const place = (slug, size, height, rot, extra = {}) =>
   });
 
 export const PLACES_W1_DEFS = [
-  place('coffee-kiosk', [4, 4], 36, 2, {
-    light: { z: 22, r: 24 },
+  place('coffee-kiosk', [5, 5], 3, 48, 2, {
+    light: { z: 28, r: 30 },
     spots: [
-      { act: 'coffee', tile: [1, 4], pt: [0.9, 4.05], front: false },
-      { act: 'coffee', tile: [2, 4], pt: [2.0, 4.05], front: false },
-      { act: 'coffee', tile: [3, 4], pt: [3.1, 4.05], front: false },
+      { act: 'coffee', tile: [1, 4], pt: [1.0, 4.1], front: false, stool: 1 },
+      { act: 'coffee', tile: [2, 4], pt: [2.5, 4.15], front: false, stool: 1 },
+      { act: 'coffee', tile: [4, 4], pt: [4.0, 4.05], front: false, stool: 1 },
     ],
   }),
-  place('ramen-stall', [4, 4], 36, 2, {
-    light: { z: 22, r: 24 },
+  place('ramen-stall', [5, 5], 3, 48, 2, {
+    light: { z: 28, r: 30 },
     spots: [
-      { act: 'snack', tile: [1, 4], pt: [0.9, 4.05], front: false, stool: 1 },
-      { act: 'snack', tile: [2, 4], pt: [2.0, 4.05], front: false, stool: 1 },
-      { act: 'snack', tile: [3, 4], pt: [3.1, 4.05], front: false, stool: 1 },
+      { act: 'snack', tile: [1, 3], pt: [1.0, 3.6], front: false, stool: 1 },
+      { act: 'snack', tile: [2, 3], pt: [2.0, 3.6], front: false, stool: 1 },
+      { act: 'snack', tile: [3, 3], pt: [3.0, 3.6], front: false, stool: 1 },
+      { act: 'snack', tile: [4, 3], pt: [4.0, 3.6], front: false, stool: 1 },
     ],
   }),
-  place('night-market', [7, 6], 42, 2, {
+  place('night-market', [9, 8], 7, 54, 2, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 26, r: 34 },
+    light: { z: 34, r: 44 },
     spots: [
-      { act: 'snack', tile: [1, 6], pt: [1.2, 6.05], front: false },
-      { act: 'table', tile: [3, 6], pt: [3.2, 6.05], front: false },
-      { act: 'snack', tile: [5, 6], pt: [5.2, 6.05], front: false },
-      { act: 'table', tile: [6, 6], pt: [6.2, 6.05], front: false },
+      { act: 'snack', tile: [1, 7], pt: [1.5, 7.2], front: false },
+      { act: 'table', tile: [3, 7], pt: [3.5, 7.2], front: false },
+      { act: 'snack', tile: [5, 7], pt: [5.5, 7.2], front: false },
+      { act: 'table', tile: [7, 7], pt: [7.5, 7.2], front: false },
     ],
   }),
-  place('onsen-ryokan', [6, 6], 44, 2, {
+  place('onsen-ryokan', [8, 8], 7, 58, 2, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 18, r: 30 },
+    light: { z: 24, r: 38 },
     spots: [
-      { act: 'bath', tile: [1, 6], pt: [1.5, 6.05], front: false },
-      { act: 'bench', tile: [3, 6], pt: [3.0, 6.05], front: true, stool: 1 },
-      { act: 'bench', tile: [5, 6], pt: [4.8, 6.05], front: true, stool: 1 },
+      { act: 'bath', tile: [2, 7], pt: [2.2, 7.15], front: false },
+      { act: 'bench', tile: [4, 7], pt: [4.0, 7.15], front: true, stool: 1 },
+      { act: 'bench', tile: [6, 7], pt: [6.0, 7.15], front: true, stool: 1 },
     ],
   }),
-  place('resort-pool', [7, 6], 38, 2, {
+  place('resort-pool', [9, 8], 7, 52, 2, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 16, r: 34 },
+    light: { z: 22, r: 42 },
     spots: [
-      { act: 'bath', tile: [1, 6], pt: [1.5, 6.05], front: false },
-      { act: 'bath', tile: [3, 6], pt: [3.2, 6.05], front: false },
-      { act: 'bench', tile: [5, 6], pt: [5.2, 6.05], front: true, stool: 1 },
-      { act: 'bench', tile: [6, 6], pt: [6.2, 6.05], front: true, stool: 1 },
+      { act: 'bath', tile: [2, 7], pt: [2.2, 7.15], front: false },
+      { act: 'bath', tile: [4, 7], pt: [4.2, 7.15], front: false },
+      { act: 'bench', tile: [6, 7], pt: [6.4, 7.15], front: true, stool: 1 },
+      { act: 'bench', tile: [8, 7], pt: [7.8, 7.15], front: true, stool: 1 },
     ],
   }),
-  place('amphitheater', [6, 6], 42, 2, {
+  place('amphitheater', [8, 8], 6, 56, 2, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 24, r: 34 },
+    light: { z: 32, r: 44 },
     spots: [
-      { act: 'music', tile: [1, 6], pt: [1.3, 6.05], front: false },
-      { act: 'bench', tile: [2, 6], pt: [2.5, 6.05], front: false, stool: 1 },
-      { act: 'bench', tile: [4, 6], pt: [4.0, 6.05], front: false, stool: 1 },
-      { act: 'bench', tile: [5, 6], pt: [5.2, 6.05], front: false, stool: 1 },
+      { act: 'music', tile: [1, 7], pt: [1.4, 7.3], front: false },
+      { act: 'bench', tile: [3, 7], pt: [3.1, 7.35], front: false, stool: 1 },
+      { act: 'bench', tile: [5, 7], pt: [4.9, 7.35], front: false, stool: 1 },
+      { act: 'bench', tile: [6, 7], pt: [6.6, 7.3], front: false, stool: 1 },
     ],
   }),
-  place('pagoda-complex', [6, 7], 54, 1, {
+  place('pagoda-complex', [8, 9], 8, 76, 1, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 16, r: 30 },
+    light: { z: 24, r: 38 },
     spots: [
-      { act: 'bench', tile: [2, 7], pt: [2.0, 7.05], front: false },
-      { act: 'bench', tile: [3, 7], pt: [3.0, 7.05], front: false },
-      { act: 'bench', tile: [4, 7], pt: [4.0, 7.05], front: false },
+      { act: 'bench', tile: [2, 8], pt: [2.5, 8.35], front: false },
+      { act: 'bench', tile: [4, 8], pt: [4.0, 8.35], front: false },
+      { act: 'bench', tile: [5, 8], pt: [5.5, 8.35], front: false },
     ],
   }),
-  place('tennis-court', [8, 5], 36, 2, {
+  place('tennis-court', [10, 7], 6, 48, 2, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 32, r: 36 },
+    light: { z: 44, r: 48 },
     spots: [
-      { act: 'tinker', tile: [1, 5], pt: [1.5, 5.05], front: false },
-      { act: 'bench', tile: [3, 5], pt: [3.2, 5.05], front: false, stool: 1 },
-      { act: 'bench', tile: [5, 5], pt: [5.0, 5.05], front: false, stool: 1 },
-      { act: 'tinker', tile: [6, 5], pt: [6.5, 5.05], front: false },
+      { act: 'tinker', tile: [2, 6], pt: [2.2, 6.25], front: false },
+      { act: 'bench', tile: [4, 6], pt: [4.2, 6.25], front: false, stool: 1 },
+      { act: 'bench', tile: [6, 6], pt: [6.2, 6.25], front: false, stool: 1 },
+      { act: 'tinker', tile: [8, 6], pt: [8.0, 6.25], front: false },
     ],
   }),
-  place('ferris-fair', [7, 7], 64, 1, {
+  place('ferris-fair', [9, 9], 8, 88, 1, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 36, r: 40 },
+    light: { z: 50, r: 52 },
     spots: [
-      { act: 'snack', tile: [1, 7], pt: [1.3, 7.05], front: false },
-      { act: 'bench', tile: [3, 7], pt: [3.0, 7.05], front: false },
-      { act: 'bench', tile: [4, 7], pt: [4.2, 7.05], front: false },
-      { act: 'snack', tile: [5, 7], pt: [5.6, 7.05], front: false },
+      { act: 'snack', tile: [2, 8], pt: [2.2, 8.35], front: false },
+      { act: 'bench', tile: [4, 8], pt: [4.0, 8.35], front: false },
+      { act: 'bench', tile: [5, 8], pt: [5.2, 8.35], front: false },
+      { act: 'snack', tile: [7, 8], pt: [7.0, 8.35], front: false },
     ],
   }),
-  place('observatory', [6, 6], 54, 1, {
+  place('observatory', [8, 8], 7, 74, 1, {
     max: 1,
     maxBy: { xs: 1, s: 1, l: 2 },
-    light: { z: 22, r: 28 },
+    light: { z: 28, r: 36 },
     spots: [
-      { act: 'tinker', tile: [2, 6], pt: [2.2, 6.05], front: false },
-      { act: 'bench', tile: [3, 6], pt: [3.0, 6.05], front: false },
-      { act: 'tinker', tile: [4, 6], pt: [4.0, 6.05], front: false },
+      { act: 'tinker', tile: [2, 7], pt: [2.2, 7.35], front: false },
+      { act: 'bench', tile: [4, 7], pt: [4.0, 7.35], front: false },
+      { act: 'tinker', tile: [6, 7], pt: [6.0, 7.35], front: false },
     ],
   }),
 ];
