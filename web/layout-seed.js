@@ -5,7 +5,8 @@
 // to default and Restore previous with no island before (LayoutOps.reset / restore, web/edit-state.js). Pure: no
 // office-scene, no React, no DOM.
 //   LayoutSeed.seed(doc, events, built)  doc (the default) with those items joined, built its build with events (the
-//                   default's own, not the user's); doc itself when none joins
+//                   default's own, not the user's); doc itself when none joins. Only the items that stand with no
+//                   reject join (fitting: on the Tiny and Small islands a snowman may have no room, 07/12/2026)
 //   LayoutSeed.dflt(events)  a fresh copy of LayoutDefault.make() seeded so (built once per set of events, kept as
 //                   JSON: every call parses its own copy)
 import { LayoutPresets } from './layout-presets.js';
@@ -13,28 +14,34 @@ import { LayoutBuild } from './layout-build.js';
 import { BuildEvent } from './build-event.js';
 import { LayoutRules } from './layout-rules.js';
 
-// (the snowmen and reindeer stand on tiles the season picks on the island's box, not on the pieces: one on a piece or
-// in a mountain's shadow would be a hard error the user never made, keeping Done off; such ones are left out, checked
-// on the seeded document as the rules see it, until none is: 07/12/2026, the Small default's snowman on a piece)
 function seed(doc, events, built) {
   if (!events || !events.length) return doc;
-  let adds = [
+  const adds = [
     ...LayoutBuild.eventAdds(doc.items, events, doc.size),
     ...(built ? BuildEvent.snowmen(built, events) : []),
     ...(built ? BuildEvent.reindeer(built, events) : []),
   ];
-  for (let round = 0; adds.length && round < 4; round++) {
-    const mine = new Set(adds.map(it => it.id)),
-      out = { ...doc, items: [...doc.items, ...adds] },
+  return adds.length ? { ...doc, items: [...doc.items, ...fitting(doc, adds, events)] } : doc;
+}
+
+// The adds that stand without a reject once the user owns the island (the build and the rules the builder runs).
+// The snowmen's and reindeer's tiles are worked out on the medium island's box: on a Tiny or Small default one may
+// land behind the mountain (fit.shadow) or on a piece of the default (fit.overlap), and a reject there refused Back
+// to default (07/12/2026). Each pass drops the adds a reject names (its own id, or one it is with) and builds again.
+function fitting(doc, adds, events) {
+  let kept = adds;
+  for (let pass = 0; pass < adds.length && kept.length; pass++) {
+    const next = { ...doc, items: [...doc.items, ...kept] },
+      ids = new Set(kept.map(it => it.id)),
       bad = new Set();
-    for (const q of LayoutRules.check(out, LayoutBuild.build(out, { events }), {})) {
+    for (const q of LayoutRules.check(next, LayoutBuild.build(next, { events, own: true }), {})) {
       if (q.cls !== 'reject') continue;
-      for (const id of [q.id, ...[].concat((q.args && q.args.with) || [])]) if (mine.has(id)) bad.add(id);
+      for (const id of [q.id, ...((q.args && q.args.with) || [])]) if (ids.has(id)) bad.add(id);
     }
-    if (!bad.size) return out;
-    adds = adds.filter(it => !bad.has(it.id));
+    if (!bad.size) break;
+    kept = kept.filter(it => !bad.has(it.id));
   }
-  return adds.length ? { ...doc, items: [...doc.items, ...adds] } : doc;
+  return kept;
 }
 
 const KEPT = new Map();
