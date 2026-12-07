@@ -85,11 +85,11 @@ export function pagodaRoof(R, OK, x, y, w, h, z0, z1, cF, cB, o) {
     b = snowCap(o, cB);
   const ov = 0.42,
     lift = 2.6;
-  // 4 sloped facets meeting at peak (mx, my, z1) with upturned corners
+  // 4 sloped facets in strict isometric back-to-front order: far faces (y-ov, x-ov) first, near faces last!
   R.poly([[x - ov, y - ov, z0 + lift], [x + w + ov, y - ov, z0 + lift], [mx, my, z1]], b);
+  R.poly([[x - ov, y - ov, z0 + lift], [x - ov, y + h + ov, z0 + lift], [mx, my, z1]], shade(b, -12));
   R.poly([[x - ov, y + h + ov, z0 + lift], [x + w + ov, y + h + ov, z0 + lift], [mx, my, z1]], f);
   R.poly([[x + w + ov, y - ov, z0 + lift], [x + w + ov, y + h + ov, z0 + lift], [mx, my, z1]], shade(f, -20));
-  R.poly([[x - ov, y - ov, z0 + lift], [x - ov, y + h + ov, z0 + lift], [mx, my, z1]], shade(b, -12));
   // Horizontal tile courses on front face
   for (let k = 1; k <= 3; k++) {
     const f0 = k / 4;
