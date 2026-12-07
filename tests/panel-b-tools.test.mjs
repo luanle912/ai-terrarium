@@ -186,7 +186,8 @@ test('a selected item: "← Inventory" at the top; it and Esc deselect and show 
   const back = nodes(m, p => p['data-action'] === 'back')
   assert.equal(back.length, 1)
   assert.equal(texts(back[0]), '← Inventory')
-  assert.equal(nodes(m, p => p['data-find'] !== undefined).length, 0, 'the properties, not the inventory')
+  // (the card first, the inventory kept under it since spec 2026-12-07 §4)
+  assert.equal(nodes(m, p => p['data-find'] !== undefined).length, 1, 'the properties, the inventory under them')
   // (first in the properties' panel)
   const sec = nodes(m, p => p['data-section'] === 'item')[0]
   assert.equal(sec.kids[0], back[0])

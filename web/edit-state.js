@@ -11,7 +11,8 @@
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
 //   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'prev' | 'cancel',
 //   confirmSize, confirmStart ('default' | 'blank': a size change's start), prev: { layout, savedAt } | null |
-//   undefined (the island before the last Done, GĐ5 Q12: undefined not loaded yet, null none), view: { grid, light, hideWalls, multi? }, dirty,
+//   undefined (the island before the last Done, GĐ5 Q12: undefined not loaded yet, null none), view: { grid, light,
+//   hideWalls, multi? }, dirty,
 //   status: null | { code, why?, issue?, ds? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
 //   fits, kcur, kcurOff }
 //   The shell's tools (tool floor .. zone, brush, zonePick, drag rect and line, a hung piece placed or dragged along
