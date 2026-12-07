@@ -199,8 +199,8 @@ test('Esc in the box clears the text, a second Esc gives the focus to the stage'
 
 test('"/" focuses the box, and no Build key runs while typing in it', () => {
   const o = Object.assign(Object.create(ClaudeOffice.prototype), {
-    building: true, edit: { tool: 'select' }, done: [], buildHeld: () => false, buildCursor() {},
-    buildDo(a) { this.done.push(a) },
+    building: true, edit: { tool: 'select', sel: [] }, done: [], buildHeld: () => false, buildCursor() {},
+    buildDo(a) { this.done.push(a) }, buildUi() {},
   })
   let focused = 0
   o.stageEl = { querySelector: q => (q.includes('[data-find]') ? { focus: () => focused++ } : null) }
@@ -219,9 +219,12 @@ test('"/" focuses the box, and no Build key runs while typing in it', () => {
   assert.equal(focused, 1)
   assert.deepEqual(o.done, [])
   assert.ok(EditPanel.textEntry(input))
-  // no box on the page (a page or a selection): "/" is left alone
+  // no box on the page (another tool, a page): Select, the focus to the box once rendered (spec 2026-12-07 §2)
   o.stageEl = { querySelector: () => null }
-  assert.equal(press('/', div).prevented, false)
+  o.edit = { tool: 'floor', sel: [] }
+  assert.equal(press('/', div).prevented, true)
+  assert.deepEqual(o.done, [{ type: 'tool', tool: 'select' }])
+  assert.equal(o.buildFocusTo, '[data-find]')
   // Ctrl+/ and Alt+/ are not the box's
   assert.equal(EditKeys.isFind({ key: '/', ctrlKey: true }), false)
   assert.equal(EditKeys.isFind({ key: '/' }), true)

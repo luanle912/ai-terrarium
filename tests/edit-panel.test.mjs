@@ -120,7 +120,9 @@ test('the middle follows the tool: the inventory, the building, the zone, the se
   const host = hostOf([{ dept: 'alpha' }])
   const main = () => one(EditPanel.panel(host), 'data-panel', 'middle')
   // (the tool's options above what it works with: R9)
-  const section = () => attrs(main(), 'data-section').filter(x => x !== 'tool-options')[0]
+  // (the Quick start card on top until dismissed: spec 2026-12-07 §6)
+  const section = () => attrs(main(), 'data-section').filter(x => x !== 'tool-options' && x !== 'tour')[0]
+  assert.equal(attrs(main(), 'data-section')[0], 'tour')
   assert.equal(section(), 'inventory')
   host.buildDo({ type: 'tool', tool: 'pan' })
   assert.equal(section(), 'inventory')
@@ -273,13 +275,15 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   const host = hostOf()
   const mouse = EditPanel.panel(host)
   assert.equal(nodes(mouse, q => q['data-action'] === 'multi').length, 0, 'no Select many for a mouse')
-  // (R9: the rail's icons alone with a mouse at scale 1, the name in the tooltip)
-  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]), ['▦'])
+  // (since spec 2026-12-07 §3 the name under its icon with a mouse too; the icon an SVG, no text)
+  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]), ['Floor'])
+  assert.equal(nodes(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0],
+    q => q['data-icon'] === 'grid-2x2').length, 1)
   host.coarseMq = { matches: true }
   const touch = EditPanel.panel(host)
   assert.notEqual(touch, mouse, 'the panel follows the pointer kind')
   const floor = nodes(one(touch, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]
-  assert.deepEqual(texts(floor), ['▦', 'Floor'])
+  assert.deepEqual(texts(floor), ['Floor'])
   // a finger-sized tool button (FW4: 44 px, the stylesheet's (any-pointer: coarse) rule), in a rail 8 px wider
   assert.equal(one(touch, 'data-panel', 'rail').props.style.width, 52)
   // the Select tool's hint in a finger's words (a mouse's: click, a box)
@@ -597,9 +601,9 @@ test('Q14: on a touch screen a tool’s name shows only where it fits; else the 
       assert.equal(b.props['aria-label'], name, `${lang} ${t}`)
       assert.ok(b.props.title.startsWith(name + ' ('), `${lang} ${t}: ${b.props.title}`)
       const said = texts(b)
-      assert.ok(said.length === 1 || said.length === 2, `${lang} ${t}: ${said}`)
-      if (said.length === 2) {
-        assert.equal(said[1], name)
+      assert.ok(said.length === 0 || said.length === 1, `${lang} ${t}: ${said}`)
+      if (said.length === 1) {
+        assert.equal(said[0], name)
         assert.ok(twoLines(name), `${lang} ${t}: "${name}" ~${widthAt8(name)} px shown`)
         shown[lang].push(t)
       } else assert.ok(!twoLines(name), `${lang} ${t}: "${name}" fits, yet hidden`)

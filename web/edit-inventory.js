@@ -644,6 +644,6 @@ function onPlaces(host) {
 }
 
 export const EditInventory = {
-  ...{ groups, grid, panel, search, find, hits, norm, eventNew, onPlaces, view },
+  ...{ groups, grid, panel, search, find, hits, norm, eventNew, onPlaces, view, noteOf },
   ...{ GROUPS, BUILD, CELL_W },
 };

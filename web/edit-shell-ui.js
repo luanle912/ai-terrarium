@@ -16,7 +16,7 @@
 //   EditShellUi.pathStats(doc)  { runs, cells }: the paths' 4-connected same-style runs and cells, once per paths array
 //   EditShellUi.chip(label, onClick, o)  a toggle chip (aria-pressed, the gold ring when on): the View page's too
 //   EditShellUi.TOOLS, TOOL_NAME, TOOL_KEY, TOOL_ICON   the seven tools in the rail's order, their names, letter keys
-//                              and icons
+//                              and icons (web/edit-icons.js names)
 // Nothing here runs per frame or per pointer move: the panel renders when what it shows changed (office-build-ui.js
 // buildUi), and the options answer from their cache then.
 import { tr } from './i18n.js';
@@ -34,7 +34,16 @@ const TOOL_NAME = {
   zone: () => tr('build.tool.zone'),
 };
 const TOOL_KEY = { pan: 'H', select: 'Esc', floor: 'F', path: 'L', wall: 'T', zone: 'Z' };
-const TOOL_ICON = { pan: '✋', select: '↖', floor: '▦', path: '⋯', cover: '✿', wall: '▮', zone: '◩' };
+// each tool's Lucide icon (web/edit-icons.js; docs/specs/2026-12-07-build-panel-ux-design.md §3)
+const TOOL_ICON = {
+  pan: 'hand',
+  select: 'mouse-pointer-2',
+  floor: 'grid-2x2',
+  path: 'footprints',
+  cover: 'flower-2',
+  wall: 'brick-wall',
+  zone: 'land-plot',
+};
 const TOOLS = ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone'];
 // what each tool does, one line (placing a piece: Select's)
 const TOOL_HINT = {

@@ -196,6 +196,10 @@ function presets(host, s, busy) {
     ),
   );
 }
+const defaultLabel = s => {
+  const size = s.draft.size === 'xs' || s.draft.size === 's' ? s.draft.size : 'm';
+  return tr('build.reset.defaultOf', { size: (SIZES.find(([k]) => k === size) || SIZES[2])[1]() });
+};
 function island(host, busy) {
   const s = host.edit;
   return h(
@@ -212,16 +216,31 @@ function island(host, busy) {
       h(
         'div',
         { style: ROW },
-        btn(tr('build.reset.default'), () => host.buildDo({ type: 'reset', how: 'default' }), {
+        // (named by the size it goes back to: spec 2026-12-07 §5; Large has none, the Medium one stands for it)
+        btn(defaultLabel(s), () => host.buildDo({ type: 'reset', how: 'default' }), {
           off: busy,
           act: 'reset-default',
+          title: tr('build.reset.default'),
         }),
+      ),
+      host.ownMode ? importRow(host, busy) : null,
+    ),
+    // Clear all apart, last, in red (spec 2026-12-07 §5)
+    h(
+      'div',
+      {
+        'data-part': 'danger',
+        style: { ...COL, gap: 6, border: '1px solid #5a2a2e', borderRadius: 6, padding: 8 },
+      },
+      h('span', { style: { fontSize: 10, color: RED } }, tr('build.danger')),
+      h(
+        'div',
+        { style: ROW },
         btn(tr('build.clear.button'), () => host.buildDo({ type: 'reset', how: 'blank' }), {
           off: busy,
           act: 'clear',
         }),
       ),
-      host.ownMode ? importRow(host, busy) : null,
     ),
   );
 }

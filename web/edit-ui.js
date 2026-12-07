@@ -277,7 +277,11 @@ const CONFIRM = {
   default: [() => tr('build.confirm.default'), () => tr('build.confirm.ok')],
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
   prev: [s => tr('build.restore.confirm', { at: savedAt(s.prev) }), () => tr('build.confirm.ok')],
-  size: [() => tr('build.size.warn'), () => tr('build.size.yes'), () => tr('build.size.title')],
+  size: [
+    s => (s.confirmStart === 'default' ? tr('build.size.warnDefault') : tr('build.size.warn')),
+    () => tr('build.size.yes'),
+    () => tr('build.size.title'),
+  ],
   preset: [() => tr('build.preset.warn'), () => tr('build.preset.yes'), () => tr('build.preset.title')],
 };
 // When the island before the last Done was saved, in the page's language ('?' when the file does not say).
@@ -291,6 +295,61 @@ function savedAt(prev) {
   }
 }
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
+// The size's question (spec 2026-12-07 §5): start from that size's default (checked, Tiny, Small, Medium) or an empty
+// island, each a radio (data-action start-default, start-blank); Large, with no default, says it starts empty
+const SIZE_NAME = {
+  xs: () => tr('build.size.xs'),
+  s: () => tr('build.size.s'),
+  m: () => tr('build.size.m'),
+  l: () => tr('build.size.l'),
+};
+const GOLD = '#ffd166';
+function startChoice(host, s) {
+  if (s.confirmSize === 'l')
+    return h('span', { 'data-line': 'no-default', style: { fontSize: 11, color: 'var(--muted)' } }, [
+      tr('build.size.noDefault'),
+    ]);
+  const opt = (start, label, note) => {
+    const on = s.confirmStart === start;
+    return h(
+      'button',
+      {
+        key: start,
+        role: 'radio',
+        'aria-checked': on,
+        'data-action': 'start-' + start,
+        className: 'btn' + (on ? ' btn-active' : ''),
+        onClick: () => host.buildDo({ type: 'confirmStart', start }),
+        style: {
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          gap: 2,
+          padding: '6px 8px',
+          textAlign: 'left',
+          border: '1px solid ' + (on ? GOLD : 'var(--border)'),
+          color: on ? GOLD : undefined,
+        },
+      },
+      h('strong', { style: { fontSize: 11 } }, (on ? '◉ ' : '○ ') + label),
+      note ? h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, note) : null,
+    );
+  };
+  return h(
+    'div',
+    {
+      role: 'radiogroup',
+      'aria-label': tr('build.size.title'),
+      style: { display: 'flex', flexDirection: 'column', gap: 6 },
+    },
+    opt(
+      'default',
+      tr('build.size.startDefault', { size: SIZE_NAME[s.confirmSize]() }),
+      tr('build.size.startDefaultNote'),
+    ),
+    opt('blank', tr('build.size.startBlank'), null),
+  );
+}
 
 function dialog(host) {
   const ask = host.buildAsk;
@@ -324,6 +383,7 @@ function dialog(host) {
     return box(
       [
         q[2] ? h('strong', { 'data-line': 'title' }, q[2]()) : null,
+        s.confirm === 'size' ? startChoice(host, s) : null,
         h('span', { 'data-line': 'ask' }, q[0](s)),
         row(
           btn(tr('build.confirm.no'), () => host.buildDo({ type: 'confirmNo' }), { act: 'confirm-no' }),

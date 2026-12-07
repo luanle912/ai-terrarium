@@ -17,6 +17,7 @@
 import { EditShellPanels } from './edit-shell-panels.js';
 import { EditPanel } from './edit-panel.js';
 import { EditPanelFrame } from './edit-panel-frame.js';
+import { EditRail } from './edit-rail.js';
 import { EditOverlay } from './edit-overlay.js';
 import { ClaudeOffice, mixin } from './office.js';
 
@@ -115,12 +116,21 @@ mixin(
       if (EditPanel.focusIn(panel, this.buildFocusTo))
         this.buildFocusDue = this.buildFocusTo = this.buildFocusEntry = false;
     }
-    // "/": the focus to the inventory's search box when the panel shows it; whether it did
+    // "/": the focus to the inventory's search box; from a tool or a page that does not show it, Select first and the
+    // focus there once rendered (spec 2026-12-07 §2); whether it did either
     buildFindFocus() {
       const st = this.stageEl,
         box = st && st.querySelector ? st.querySelector('[data-section="panel"] [data-find]') : null;
-      if (!box || !box.focus) return false;
-      box.focus({ preventScroll: true });
+      if (box && box.focus) {
+        box.focus({ preventScroll: true });
+        return true;
+      }
+      if (!this.building || !this.edit) return false;
+      this.buildFocusTo = '[data-find]';
+      this.buildFocusDue = true;
+      if ((this.edit.sel || []).length > 1 || this.edit.pathSel) this.buildDo({ type: 'select', ids: [] });
+      EditRail.pick(this, 'select');
+      this.buildUi(true);
       return true;
     }
     // The relative luminance (0..1) of the island's bake at scene point (x, y), NaN when unknown: the keyboard cursor's

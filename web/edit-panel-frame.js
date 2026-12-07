@@ -35,6 +35,7 @@ import { EditShellUi } from './edit-shell-ui.js';
 import { EditShellPanels } from './edit-shell-panels.js';
 import { EditRail } from './edit-rail.js';
 import { EditPages } from './edit-pages.js';
+import { EditOnboard } from './edit-onboard.js';
 
 const RED = '#ff8b8f',
   ORANGE = '#f5a524',
@@ -253,6 +254,9 @@ function head(host, s, busy, blocked, open, ui) {
 // ---- the middle ----
 const INLINE = { display: 'flex', flexDirection: 'column', gap: 4 };
 function work(host, s) {
+  // one piece selected: its card, the inventory under it (the place being browsed kept; spec 2026-12-07 §4)
+  if (s.sel.length === 1)
+    return h('div', { style: { ...INLINE, gap: 10 } }, EditProps.panel(host), EditInventory.panel(host));
   if (s.sel.length) return EditProps.panel(host);
   // (a path run selected with Select, R9 Task 4)
   if (s.pathSel) return EditPathPanel.panel(host);
@@ -273,7 +277,11 @@ function places(host) {
   if (!host.building || !s || host.buildPanelMin || !onInventory(s, EditRail.page(host))) return false;
   return EditInventory.onPlaces(host);
 }
-const PAGE_TITLE = { view: () => tr('build.part.view'), island: () => tr('build.part.island') };
+const PAGE_TITLE = {
+  view: () => tr('build.part.view'),
+  island: () => tr('build.part.island'),
+  help: () => tr('build.part.help'),
+};
 function hint(host, s, pg, open) {
   let el, text;
   if (pg) {
@@ -311,9 +319,13 @@ function middle(host, s, busy, open, pg) {
             ? EditPages.view(host)
             : pg === 'island'
               ? EditPages.island(host, busy)
-              : EditPages.issues(host, open),
+              : pg === 'help'
+                ? EditOnboard.page(host)
+                : EditPages.issues(host, open),
         ]
       : [
+          // the Quick start card until dismissed once (spec 2026-12-07 §6)
+          EditOnboard.card(host),
           // Select many (GĐ4a Q10): a tap or a click on a piece adds it to the selection or takes it out, as Shift
           // does; on a touch screen, or while it is on
           EditRail.isCoarse(host) || multi

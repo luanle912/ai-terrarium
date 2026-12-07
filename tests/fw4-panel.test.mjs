@@ -221,7 +221,7 @@ const widthAt = (text, size) => {
   return w
 }
 // (R9: the rail's tools, web/edit-rail.js)
-test('R3b: at scale 1 a rail tool is its icon, named by title and aria-label; from 1.3 its name under it', () => {
+test('R3b: a rail tool is its icon, named by title and aria-label, its name under it where it fits (any scale)', () => {
   const host = hostOf()
   const { EditRail } = loadWeb('edit-rail')
   for (const lang of ['vi', 'en', 'ja', 'ko', 'zh', 'es', 'th']) {
@@ -237,7 +237,7 @@ test('R3b: at scale 1 a rail tool is its icon, named by title and aria-label; fr
         assert.match(b.props.title, new RegExp('^' + name.replace(/[()]/g, '\\$&') + ' \\('))
         assert.equal(b.props.style.flexDirection, 'column', 'the name under the icon')
         const said = nodes(b, () => true).flatMap(n => n.kids.filter(k => typeof k === 'string'))
-        assert.equal(said.length, scale >= 1.3 && EditRail.fitsTwo(name) ? 2 : 1, `${lang} ${t} ${scale}`)
+        assert.equal(said.length, EditRail.fitsTwo(name) ? 1 : 0, `${lang} ${t} ${scale}`)
       }
     }
   }

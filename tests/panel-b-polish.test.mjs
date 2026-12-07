@@ -299,7 +299,7 @@ test('the rail: the tools and the pages are two named groups; the head\'s â†¶ â†
   assert.deepEqual(groups.map(g => g.props['aria-label']), ['Tools', 'Pages'])
   assert.equal(nodes(groups[0], q => q['data-tool'] !== undefined).length, 7)
   assert.deepEqual(nodes(groups[1], q => q['data-action']).map(n => n.props['data-action']),
-    ['page-view', 'page-island'])
+    ['page-view', 'page-island', 'page-help'])
   const head = region(host, 'head')
   assert.equal(one(head, 'data-action', 'undo').props.style.fontSize, 15)
   assert.equal(one(head, 'data-action', 'redo').props.style.fontSize, 15)

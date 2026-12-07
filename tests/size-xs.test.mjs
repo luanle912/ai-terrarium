@@ -301,15 +301,17 @@ test('a size change xs <-> m keeps the animals the B11 way (keptCritters); the e
   for (const z of ['s', 'l']) assert.equal(LayoutOps.resize(xs, z).size, z)
   assert.throws(() => LayoutOps.resize(xs, 'xs'), e => e.code === 'size.same')
   assert.throws(() => LayoutOps.resize(xs, 'xxs'), e => e.code === 'reset.kind')
-  // the editor: the size button asks, Yes makes the island of that size with the animals kept
+  // the editor: the size button asks, Yes (an empty island asked: spec 2026-12-07 §5) makes the island of that size
+  // with the animals kept
   const rebuild = d => { const built = LayoutBuild.build(d, { own: true }); return { built, issues: [] } }
   let s = EditState.init({ base: xs, baseRev: 1, draft: null, events: [], rebuild })
-  s = EditState.reduce(s, { type: 'reset', how: 'size', size: 'm' })
+  s = EditState.reduce(s, { type: 'reset', how: 'size', size: 'm', start: 'blank' })
   assert.equal(s.confirm, 'size')
   s = EditState.reduce(s, { type: 'confirmYes' })
   assert.equal(s.draft.size, 'm')
   assert.deepEqual(s.draft.critters, { dogs: 2, bears: 0, birds: true })
   s = EditState.reduce(s, { type: 'reset', how: 'size', size: 'xs' })
+  s = EditState.reduce(s, { type: 'confirmStart', start: 'blank' })
   s = EditState.reduce(s, { type: 'confirmYes' })
   assert.equal(s.draft.size, 'xs')
   assert.deepEqual(s.draft.critters, { dogs: 2, bears: 0, birds: true })

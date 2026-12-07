@@ -1,18 +1,19 @@
 // The Build panel's vertical tool rail and its folded strip (docs/history.md#build-panel-b §4.1, §4.6;
 // R9 Task 1), and the panel's own navigation: which page its middle shows and whether it is folded.
-//   rail      (data-panel="rail") the seven tools, an icon each (Pan, Select, Floor, Path, Flowers, Wall, Zone:
-//             data-tool and data-action, the tool's name), then a gap, then the two pages (data-action "page-view",
-//             "page-island"). The one on carries aria-pressed and the gold ring; each is named by aria-label and by a
-//             tooltip with its keys (the tool's letter where it has one, and its digit 1–9: KEYS). On a touch screen
-//             ((any-pointer: coarse)) or from --build-ui 1.3 the name shows small under the icon where it fits in two
-//             lines (else the icon alone)
+//   rail      (data-panel="rail") the seven tools, a Lucide icon each (web/edit-icons.js; Pan, Select, Floor, Path,
+//             Flowers, Wall, Zone: data-tool and data-action, the tool's name), then a gap, then the pages
+//             (data-action "page-view", "page-island", "page-help"). The one on carries aria-pressed and the gold ring;
+//             each is named by aria-label and by a tooltip with its keys (the tool's letter where it has one, and its
+//             digit 1–9: KEYS). The name shows small under the icon wherever it fits in two lines (else the icon
+//             alone; docs/specs/2026-12-07-build-panel-ux-design.md §3)
 //             The tools and the pages are two groups (role="group", "Tools" and "Pages": T1 review P10)
 //   strip     (folded) ✓ Done, ↶ Undo, ↷ Redo (T1 review P1), the seven tools, and « at the foot to open the panel
 //             again
 // A page (View, Island, the issues' list) is the panel's state, never the document's: host.buildPage, null or
 // { p, at }, at the tool and the selection it was opened on; another tool or another selection closes it (a click on
 // a tool's button too). It is in the render key (web/office-build-ui.js buildUi).
-//   EditRail.page(host)          null, 'view', 'island' or 'issues' (the issues' page only while there are some)
+//   EditRail.page(host)          null, 'view', 'island', 'help' or 'issues' (the issues' page only while there are
+//                                some)
 //   EditRail.openPage(host, p)   page p in the middle, or the tool's again when p is open already (or p null)
 //   EditRail.pick(host, t)       tool t's button: the page closed, the tool on; folded, a tool with options (Floor,
 //                                Path, Flowers, Wall, Zone) opens the panel again
@@ -25,13 +26,19 @@
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { EditShellUi } from './edit-shell-ui.js';
+import { EditIcons } from './edit-icons.js';
 
 const { TOOLS, TOOL_NAME, TOOL_KEY, TOOL_ICON } = EditShellUi;
 const STORE = 'ai-terrarium.buildPanel',
   GOLD = '#ffd166';
-const PAGES = ['view', 'island'];
-const PAGE_NAME = { view: () => tr('build.part.view'), island: () => tr('build.part.island') };
-const PAGE_ICON = { view: '👁', island: '🏝' };
+const PAGES = ['view', 'island', 'help'];
+const PAGE_NAME = {
+  view: () => tr('build.part.view'),
+  island: () => tr('build.part.island'),
+  help: () => tr('build.part.help'),
+};
+// (the Guide: the onboarding's steps and keys again, web/edit-onboard.js; no digit of its own)
+const PAGE_ICON = { view: 'eye', island: 'tree-palm', help: 'circle-question-mark' };
 // the digit keys: the tools in the rail's order, then the two pages
 const KEYS = Object.freeze(
   Object.fromEntries([
@@ -173,7 +180,9 @@ function fitsTwo(name, px = NAME_PX, size = NAME_SIZE) {
   }
   return true;
 }
-const showNames = host => anyCoarse(host) || (host.buildScale || 1) >= 1.3;
+// (always since docs/specs/2026-12-07-build-panel-ux-design.md §3: an icon alone was hard to tell apart; it was only
+// on a touch screen or from --build-ui 1.3)
+const showNames = () => true;
 const keysOf = (letter, digit) => [letter, digit].filter(Boolean).join(' · ');
 function railBtn(icon, name, keys, on, onClick, data, named) {
   return h(
@@ -197,7 +206,7 @@ function railBtn(icon, name, keys, on, onClick, data, named) {
         outline: on ? '2px solid ' + GOLD : 'none',
       },
     },
-    h('span', { 'aria-hidden': true, style: { fontSize: 15, lineHeight: '16px' } }, icon),
+    h('span', { 'aria-hidden': true, style: { display: 'flex', height: 18 } }, EditIcons.icon(icon, 18)),
     named && fitsTwo(name)
       ? h(
           'span',

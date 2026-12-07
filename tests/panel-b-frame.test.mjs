@@ -102,13 +102,15 @@ test('another tool: the head, the rail and the foot hold the same buttons in the
   }
 })
 
-test('the rail: 7 tools then 2 pages, each named by aria-label, its tooltip with its keys; the one on ringed', () => {
+test('the rail: 7 tools then 3 pages, each named by aria-label, its tooltip with its keys; the one on ringed', () => {
   const host = hostOf()
   const rail = region(host, 'rail')
   assert.deepEqual(attrs(rail, 'data-action'),
-    ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'page-view', 'page-island'])
+    ['pan', 'select', 'floor', 'path', 'cover', 'wall', 'zone', 'page-view', 'page-island', 'page-help'])
   const btns = nodes(rail, q => q['data-action'] !== undefined)
-  btns.forEach((b, i) => {
+  // (the Guide has no digit: its name alone, spec 2026-12-07 §6)
+  assert.equal(one(rail, 'data-action', 'page-help').props.title, 'Guide')
+  btns.filter(b => b.props['data-action'] !== 'page-help').forEach((b, i) => {
     assert.ok(b.props['aria-label'], b.props['data-action'])
     assert.match(b.props.title, new RegExp('^' + b.props['aria-label'] + ' \\(.*\\b' + (i + 1) + '\\)$'), b.props.title)
   })
@@ -117,8 +119,8 @@ test('the rail: 7 tools then 2 pages, each named by aria-label, its tooltip with
   assert.equal(one(rail, 'data-action', 'page-island').props.title, 'Island (9)')
   assert.equal(one(rail, 'data-tool', 'select').props['aria-pressed'], true)
   assert.match(one(rail, 'data-tool', 'select').props.style.outline, /#ffd166/)
-  // icons alone at scale 1 with a mouse: the name in the tooltip
-  assert.equal(nodes(rail, q => q['data-rail-name'] !== undefined).length, 0)
+  // the names under the icons at scale 1 with a mouse too (spec 2026-12-07 §3)
+  assert.ok(nodes(rail, q => q['data-rail-name'] !== undefined).length >= 9)
   assert.equal(rail.props.style.width, 44)
   // their height the stylesheet's (44 px on any touch screen): no inline min-height to beat it, folded too
   for (const b of btns) assert.equal(b.props.style.minHeight, undefined, b.props['data-action'])
@@ -127,15 +129,17 @@ test('the rail: 7 tools then 2 pages, each named by aria-label, its tooltip with
     assert.equal(b.props.style.minHeight, undefined, b.props['data-action'])
 })
 
-test('the rail names its tools under their icons on touch or from --build-ui 1.3, where two lines hold them', () => {
+test('the rail names its tools under their icons (any pointer, any scale), where two lines hold them', () => {
   const host = hostOf()
   host.buildScale = 1.3
   const named = () => nodes(region(host, 'rail'), q => q['data-rail-name'] !== undefined).map(n => texts(n).join(''))
-  assert.deepEqual(named(), ['Pan', 'Select', 'Floor', 'Path', 'Flowers', 'Wall', 'Zone', 'View', 'Island'])
+  assert.deepEqual(named(), ['Pan', 'Select', 'Floor', 'Path', 'Flowers', 'Wall', 'Zone', 'View', 'Island', 'Guide'])
   host.buildScale = 1
+  host.buildUiKey = {}
+  assert.equal(named().length, 10, 'a mouse at scale 1 too')
   host.anyCoarseMq = { matches: true }
   host.buildUiKey = {}
-  assert.equal(named().length, 9)
+  assert.equal(named().length, 10)
   assert.equal(region(host, 'rail').props.style.width, 52, 'its 44 px buttons')
   I18n.setLang('es', { persist: false })
   host.buildUiKey = {}
