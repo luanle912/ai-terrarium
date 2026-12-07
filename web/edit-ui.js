@@ -327,12 +327,12 @@ function startChoice(host, s) {
           gap: 2,
           padding: '6px 8px',
           textAlign: 'left',
-          border: '1px solid ' + (on ? GOLD : 'var(--border)'),
-          color: on ? GOLD : undefined,
+          // (the colours the active button's own: gold on its light ground could not be read)
+          outline: on ? '2px solid ' + GOLD : 'none',
         },
       },
       h('strong', { style: { fontSize: 11 } }, (on ? '◉ ' : '○ ') + label),
-      note ? h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, note) : null,
+      note ? h('span', { style: { fontSize: 10, opacity: 0.75 } }, note) : null,
     );
   };
   return h(

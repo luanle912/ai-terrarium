@@ -430,16 +430,18 @@ const goShelf = (host, zone, shelf) => {
   host.buildShelf = shelf;
   host.buildUi(true);
 };
+// (the icon over the name: four names side by side do not fit 340 px in Vietnamese or Spanish, seen in the browser)
 const TAB = {
-  height: 28,
+  height: 38,
   border: 0,
   borderRadius: 5,
-  fontSize: 11,
-  display: 'inline-flex',
-  gap: 4,
+  fontSize: 10,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 2,
   alignItems: 'center',
   justifyContent: 'center',
-  padding: '0 4px',
+  padding: '0 2px',
   minWidth: 0,
   overflow: 'hidden',
   whiteSpace: 'nowrap',
@@ -486,15 +488,15 @@ function zoneTabs(host, zs, zone, fresh) {
           },
         },
         EditIcons.icon(EditShelves.ZONE_ICON[id], 13),
-        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
+        h('span', { style: { maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
       );
     }),
   );
 }
 const CHIP = {
-  height: 24,
-  padding: '0 8px',
-  borderRadius: 12,
+  height: 22,
+  padding: '0 7px',
+  borderRadius: 11,
   fontSize: 10,
   display: 'inline-flex',
   gap: 4,
@@ -504,7 +506,7 @@ const CHIP = {
 // The zone's shelves, "All" first: a chip each, the one open gold (none when the zone has one shelf)
 function chips(host, z, shelf) {
   if (!z || z.shelves.length < 2) return null;
-  const chip = (id, label, icon, n) => {
+  const chip = (id, label, n) => {
     const on = (id || null) === shelf;
     return h(
       'button',
@@ -513,20 +515,19 @@ function chips(host, z, shelf) {
         'data-shelf': id || 'all',
         'aria-pressed': on,
         className: 'btn' + (on ? ' btn-active' : ''),
-        style: { ...CHIP, outline: on ? '1px solid ' + GOLD : 'none', color: on ? GOLD : undefined },
+        style: CHIP,
         onClick: () => goShelf(host, z.zone, id || null),
       },
-      icon ? EditIcons.icon(icon, 12) : null,
-      label + (n != null ? ' ' + n : ''),
+      label,
+      n != null ? h('span', { style: { opacity: 0.65 } }, String(n)) : null,
     );
   };
   return h(
     'div',
     { role: 'group', 'aria-label': EditShelves.zoneName(z.zone), style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
-    chip(null, tr('build.shelf.all'), null, null),
-    z.shelves.map(s =>
-      chip(s.shelf, EditShelves.name(s.shelf), EditShelves.SHELVES.find(q => q.id === s.shelf).icon, s.items.length),
-    ),
+    chip(null, tr('build.shelf.all'), null),
+    // (the chips without their icons, which the shelves' titles carry: fewer lines)
+    z.shelves.map(s => chip(s.shelf, EditShelves.name(s.shelf), s.items.length)),
   );
 }
 function notesOf(items) {
