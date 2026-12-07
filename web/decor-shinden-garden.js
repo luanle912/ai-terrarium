@@ -1,134 +1,209 @@
-// Shinden-zukuri Outdoor Jōdo Garden Architecture (5 modular items):
+// Shinden-zukuri Outdoor Jōdo Garden Architecture v2 (5 museum-grade modular pieces):
 // shinden.watadono (3x2), shinden.tsuijibei (3x1), shinden.taikobashi (3x2),
 // shinden.yarimizu (3x2), shinden.karesansui (3x3).
 import { F, shade } from './decor-kit.js';
 import { fitTurn } from './decor-room.js';
 import { outdoorKit, softGlow } from './decor-garden.js';
-import { snowCap, plankDeck, tileRoof, lantern, registerPlace } from './decor-places-kit.js';
+import { snowCap, plankDeck, tileRoof, pagodaRoof, lantern, registerPlace } from './decor-places-kit.js';
 
-const HINOKI = '#d8b482',
-  HINOKI_L = '#b8905c',
-  HINOKI_R = '#8c6a3e',
+const HINOKI = '#dfb984',
+  HINOKI_L = '#be945c',
+  HINOKI_R = '#8f6b3d',
   VERM = '#c8322b',
   BARK_F = '#6e4e35',
   BARK_B = '#543b27',
   GOLD = '#eab308';
 
-// 19. Watadono (渡殿) — Covered elevated cypress corridor with vermilion railings & Hiwadabuki roof
+// Helper: Onion-shaped golden bronze Giboshi (擬宝珠) finial crowning a railing post.
+function giboshi(K, R, x, y, z) {
+  const [gx, gy] = R.pt(x, y, z);
+  K.ell(gx, gy + 0.6, 2.3, 1.9, '#b45309');
+  K.ell(gx, gy - 0.3, 2.1, 1.8, GOLD);
+  K.rect(gx - 0.8, gy - 3.0, 1.6, 1.6, '#fef08a');
+}
+
+// Helper: Sculpted organic mossy river/Zen boulder (NEVER a flat rectangular cube!).
+function zenRock(K, R, x, y, z, rx, ry, h, o, moss = true) {
+  const [cx, cy] = R.pt(x, y, z);
+  const cTop = snowCap(o, '#94a3b8'),
+    cMid = '#64748b',
+    cSh = '#475569';
+  if (moss && o.snow < 0.4) K.ell(cx, cy + 1.5, rx * 1.35, ry * 1.1, '#3f7d44');
+  K.poly([[cx - rx, cy + 1], [cx - rx * 0.55, cy - h], [cx + rx * 0.25, cy - h * 0.92], [cx + rx, cy + 1]], cMid);
+  K.poly([[cx + rx * 0.15, cy - h * 0.92], [cx + rx, cy + 1], [cx + rx * 0.1, cy + ry * 0.7]], cSh);
+  K.poly([[cx - rx * 0.55, cy - h], [cx + rx * 0.25, cy - h * 0.92], [cx, cy - h * 0.45]], cTop);
+}
+
+// 19. Watadono (渡殿) — Covered elevated cypress corridor with Kōran railings, Giboshi & curved Hiwadabuki roof
 F.shindenWatadono = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 3, 2, 3, 2, false);
-  // Stilt footings + elevated slatted Hinoki corridor floor
-  [[0.2, 0.2], [2.65, 0.2], [0.2, 1.65], [2.65, 1.65]].forEach(([px, py]) =>
-    R.box(px, py, 0.16, 0.16, 0, 4.5, '#64748b', '#475569', '#334155'),
+  [[0.18, 0.18], [2.66, 0.18], [0.18, 1.66], [2.66, 1.66]].forEach(([px, py]) =>
+    R.box(px, py, 0.18, 0.18, 0, 4.6, '#64748b', '#475569', '#334155'),
   );
-  plankDeck(R, OK, 0.05, 0.15, 2.9, 1.7, 4.2, 5.8, HINOKI, o);
-  // Back vermilion railing & back columns FIRST
-  R.box(0.08, 0.18, 2.84, 0.1, 10.5, 11.8, VERM, shade(VERM, -20), shade(VERM, -34));
-  [0.18, 1.44, 2.7].forEach(px => R.box(px, 0.18, 0.14, 0.14, 5.8, 30.5, VERM, shade(VERM, -22)));
-  // Front vermilion Kōran railing & front columns SECOND
-  [0.18, 1.44, 2.7].forEach(px => R.box(px, 1.68, 0.14, 0.14, 5.8, 30.5, VERM, shade(VERM, -22)));
-  R.box(0.08, 1.72, 2.84, 0.1, 10.5, 11.8, VERM, shade(VERM, -20), shade(VERM, -34));
-  // Hanging bronze corridor lantern + cypress-bark Hiwadabuki pitched roof
-  lantern(K, R, 1.5, 1.0, 26.5, '#fbbf24', o.night, 20);
-  tileRoof(R, OK, 0, 0.02, 3.0, 1.96, 30.2, 41.2, BARK_F, BARK_B, '#3b281a', o);
+  plankDeck(R, OK, 0.04, 0.14, 2.92, 1.72, 4.4, 6.0, HINOKI, o);
+  // Back vermilion Kōran two-tier railing & columns FIRST
+  [0.18, 1.44, 2.7].forEach(px => {
+    R.box(px - 0.02, 0.16, 0.18, 0.18, 6.0, 7.6, '#1e293b');
+    R.box(px, 0.18, 0.14, 0.14, 7.6, 31.2, VERM, shade(VERM, -22));
+  });
+  R.box(0.08, 0.18, 2.84, 0.09, 10.6, 11.8, VERM);
+  R.box(0.08, 0.18, 2.84, 0.09, 13.4, 14.6, VERM);
+  // Front vermilion columns + two-tier Kōran railing + balusters + Giboshi finials
+  [0.18, 1.44, 2.7].forEach(px => {
+    R.box(px - 0.02, 1.66, 0.18, 0.18, 6.0, 7.6, '#1e293b');
+    R.box(px, 1.68, 0.14, 0.14, 7.6, 31.2, VERM, shade(VERM, -22));
+  });
+  R.box(0.08, 1.72, 2.84, 0.09, 10.6, 11.8, VERM);
+  R.box(0.08, 1.72, 2.84, 0.09, 13.4, 14.6, VERM);
+  [0.82, 2.08].forEach(bx => R.box(bx, 1.72, 0.08, 0.08, 6.0, 14.2, VERM));
+  lantern(K, R, 1.5, 1.0, 26.8, '#fbbf24', o.night, 22);
+  // Sweeping upturned Hiwadabuki cypress-bark roof
+  pagodaRoof(R, OK, 0.05, 0.08, 2.9, 1.84, 30.8, 42.5, BARK_F, BARK_B, o);
 };
 
-// 20. Tsuijibei (築地塀) — Rammed-earth Heian perimeter wall with horizontal bands & tiled cap
+// 20. Tsuijibei (築地塀) — Rammed-earth Heian wall with 5 Jōgisen stripes, timber pilasters & Kawara tiles
 F.shindenTsuijibei = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 3, 1, 3, 1, false);
-  // Stone plinth + cream-ochre plastered earth wall with iconic 5 horizontal status stripes
-  R.box(0.04, 0.24, 2.92, 0.52, 0, 4.2, '#94a3b8', '#64748b', '#475569');
-  R.box(0.08, 0.28, 2.84, 0.44, 4.2, 22.5, '#efe4cc', '#dcd0b6', '#c4b69a');
-  [9, 13, 17].forEach(sz => {
-    OK.line(R.pt(0.1, 0.725, sz), R.pt(2.9, 0.725, sz), '#b59f7a', 1.0);
+  R.box(0.02, 0.22, 2.96, 0.56, 0, 4.6, '#94a3b8', '#64748b', '#475569');
+  R.box(0.08, 0.28, 2.84, 0.44, 4.6, 22.8, '#f2e8d0', '#dfd2b5', '#c7b898');
+  // 5 iconic Heian horizontal Jōgisen status stripes + exposed dark timber pilasters
+  [7.8, 10.6, 13.4, 16.2, 19.0].forEach(sz => {
+    OK.line(R.pt(0.1, 0.725, sz), R.pt(2.9, 0.725, sz), '#b59f7a', 0.9);
   });
-  // Pitched dark-slate Kawara tile coping roof
-  tileRoof(R, OK, 0, 0.12, 3.0, 0.76, 22.2, 29.2, '#3b4252', '#2e3440', '#1e293b', o);
+  [0.12, 1.46, 2.78].forEach(px => R.box(px, 0.68, 0.1, 0.07, 4.6, 22.6, '#5c3a22'));
+  tileRoof(R, OK, 0, 0.1, 3.0, 0.8, 22.4, 30.0, '#3b4252', '#2e3440', '#1e293b', o);
+  // Round white Nokimarugawara eave end-tiles along front eave
+  for (let tx = 0.22; tx < 2.85; tx += 0.34) {
+    const [ex, ey] = R.pt(tx, 0.9, 22.2);
+    K.ell(ex, ey, 1.5, 1.5, '#cbd5e1');
+  }
 };
 
-// 21. Taikobashi (太鼓橋) — Arched vermilion drum bridge with golden Giboshi finials
+// 21. Taikobashi (太鼓橋) — Steeply arched vermilion drum bridge with curved balusters & onion Giboshi finials
 F.shindenTaikobashi = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 3, 2, 3, 2, false);
-  // 5 arched wooden deck segments rising in the center
-  const zs = [2.0, 6.2, 9.2, 6.2, 2.0];
+  // 7 steeply arched Hinoki deck slats forming the classic semi-circular drum profile
+  const zs = [1.6, 6.2, 10.6, 13.0, 10.6, 6.2, 1.6];
+  const xs = [0.06, 0.47, 0.88, 1.29, 1.7, 2.11, 2.52];
+  // Curved dark structural arch ribs under the deck
+  const under = xs.map((x, i) => R.pt(x + 0.2, 1.78, Math.max(0, zs[i] - 2.6)));
+  for (let i = 0; i < 6; i++) OK.line(under[i], under[i + 1], '#4a321d', 2.4);
   zs.forEach((z, i) => {
-    const x0 = 0.08 + i * 0.57;
-    R.box(x0, 0.22, 0.58, 1.56, Math.max(0, z - 2.2), z, snowCap(o, HINOKI), HINOKI_L, HINOKI_R);
+    R.box(xs[i], 0.22, 0.43, 1.56, Math.max(0, z - 2.2), z, snowCap(o, HINOKI), HINOKI_L, HINOKI_R);
   });
-  // Back arched vermilion railing + Giboshi gold post caps FIRST
-  const railPts = y => [0.16, 0.85, 1.5, 2.15, 2.84].map((x, i) => R.pt(x, y, zs[i] + 7.5));
-  const backR = railPts(0.26);
-  for (let i = 0; i < 4; i++) OK.line(backR[i], backR[i + 1], VERM, 2.4);
-  [0.16, 1.5, 2.84].forEach((px, i) => {
-    const zTop = zs[i * 2] + 9.2;
-    R.box(px - 0.06, 0.22, 0.12, 0.12, zs[i * 2], zTop, VERM);
-    const [gx, gy] = R.pt(px, 0.28, zTop + 1.0);
-    K.ell(gx, gy, 2.2, 2.2, GOLD);
+  // Back arched vermilion balustrade + balusters + Giboshi finials FIRST
+  const rail = (y, dz) => xs.map((x, i) => R.pt(x + 0.2, y, zs[i] + dz));
+  const bTop = rail(0.26, 8.2),
+    bMid = rail(0.26, 4.8);
+  for (let i = 0; i < 6; i++) {
+    OK.line(bMid[i], bMid[i + 1], VERM, 1.8);
+    OK.line(bTop[i], bTop[i + 1], VERM, 2.6);
+  }
+  [0, 3, 6].forEach(idx => {
+    const px = xs[idx] + 0.2,
+      zTop = zs[idx] + 9.2;
+    R.box(px - 0.06, 0.22, 0.12, 0.12, zs[idx], zTop, VERM);
+    giboshi(K, R, px, 0.28, zTop + 1.0);
   });
-  // Front arched vermilion railing + Giboshi caps LAST
-  const frontR = railPts(1.74);
-  for (let i = 0; i < 4; i++) OK.line(frontR[i], frontR[i + 1], VERM, 2.4);
-  [0.16, 1.5, 2.84].forEach((px, i) => {
-    const zTop = zs[i * 2] + 9.2;
-    R.box(px - 0.06, 1.66, 0.12, 0.12, zs[i * 2], zTop, VERM);
-    const [gx, gy] = R.pt(px, 1.72, zTop + 1.0);
-    K.ell(gx, gy, 2.2, 2.2, GOLD);
+  // Front arched vermilion balustrade + vertical balusters + Giboshi finials LAST
+  const fTop = rail(1.74, 8.2),
+    fMid = rail(1.74, 4.8);
+  [1, 2, 4, 5].forEach(idx => {
+    const px = xs[idx] + 0.2;
+    R.box(px - 0.04, 1.7, 0.08, 0.08, zs[idx], zs[idx] + 8.0, VERM);
+  });
+  for (let i = 0; i < 6; i++) {
+    OK.line(fMid[i], fMid[i + 1], VERM, 1.8);
+    OK.line(fTop[i], fTop[i + 1], VERM, 2.6);
+  }
+  [0, 3, 6].forEach(idx => {
+    const px = xs[idx] + 0.2,
+      zTop = zs[idx] + 9.2;
+    R.box(px - 0.06, 1.68, 0.12, 0.12, zs[idx], zTop, VERM);
+    giboshi(K, R, px, 1.74, zTop + 1.0);
   });
 };
 
-// 22. Yarimizu (遣水) — Meandering stone-lined Heian garden stream with animated ripples
+// 22. Yarimizu (遣水) — Organic S-curve stream with layered water depth, mossy river stones & purple water iris
 F.shindenYarimizu = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 3, 2, 3, 2, false);
-  // Pebble bed & curved turquoise stream channel
+  // White pebble shore bank -> shallow turquoise -> deeper cerulean center channel
   R.poly(
-    [[0.06, 0.35, 0.4], [1.5, 0.18, 0.4], [2.94, 0.55, 0.4], [2.94, 1.68, 0.4], [1.5, 1.38, 0.4], [0.06, 1.55, 0.4]],
+    [[0.04, 0.28, 0.3], [1.45, 0.1, 0.3], [2.96, 0.45, 0.3], [2.96, 1.78, 0.3], [1.55, 1.48, 0.3], [0.04, 1.66, 0.3]],
+    o.snow > 0.45 ? '#e2e8f0' : '#d6cfc2',
+  );
+  R.poly(
+    [[0.06, 0.42, 0.4], [1.45, 0.24, 0.4], [2.94, 0.58, 0.4], [2.94, 1.62, 0.4], [1.55, 1.32, 0.4], [0.06, 1.5, 0.4]],
     o.snow > 0.45 ? '#bae6fd' : '#38bdf8',
   );
-  // Animated flowing water ripple dashes + drifting seasonal petal/leaf
+  R.poly(
+    [
+      [0.12, 0.62, 0.48], [1.48, 0.48, 0.48], [2.88, 0.8, 0.48],
+      [2.88, 1.38, 0.48], [1.52, 1.08, 0.48], [0.12, 1.26, 0.48],
+    ],
+    o.snow > 0.45 ? '#7dd3fc' : '#0284c7',
+  );
+  // Animated flowing water shimmer ripples + drifting seasonal cherry petal / maple leaf
   const sh = ((t || 0) * 1.4) % 1.0;
   for (let i = 0; i < 3; i++) {
     const rx = 0.28 + ((i * 0.85 + sh * 0.85) % 2.3);
     const ry = 0.92 + Math.sin(rx * 2.2) * 0.16;
-    OK.line(R.pt(rx, ry, 0.55), R.pt(rx + 0.32, ry + 0.04, 0.55), 'rgba(255,255,255,0.62)', 1.3);
+    OK.line(R.pt(rx, ry, 0.56), R.pt(rx + 0.34, ry + 0.04, 0.56), 'rgba(255,255,255,0.68)', 1.3);
   }
   const lx = 0.4 + sh * 2.1;
-  const [px, py] = R.pt(lx, 0.95 + Math.sin(lx * 2.2) * 0.16, 0.65);
+  const [px, py] = R.pt(lx, 0.95 + Math.sin(lx * 2.2) * 0.16, 0.68);
   const pc = o.season === 'autumn' ? '#dc2626' : o.season === 'winter' ? '#e2e8f0' : '#f9a8d4';
-  K.ell(px, py, 2.2, 1.5, pc);
-  // Natural mossy stream-bank stones along back & front edges
-  [[0.35, 0.18, 3.2], [1.65, 0.1, 4.0], [2.55, 0.32, 3.4], [0.55, 1.55, 3.0], [2.15, 1.52, 3.6]].forEach(
-    ([sx, sy, sz]) => R.box(sx, sy, 0.42, 0.34, 0, sz, snowCap(o, '#78716c'), '#57534e', '#44403c'),
-  );
+  K.ell(px, py, 2.4, 1.5, pc);
+  // Smooth organic mossy river stones & purple Shōbu water iris tufts (back -> front!)
+  zenRock(K, R, 0.52, 0.3, 0.4, 5.2, 3.0, 4.6, o);
+  zenRock(K, R, 1.62, 0.22, 0.4, 6.2, 3.4, 5.8, o);
+  zenRock(K, R, 2.55, 0.42, 0.4, 4.8, 2.8, 4.2, o);
+  // Water iris reeds + purple blooms on bank
+  [[0.95, 0.26], [2.25, 1.56]].forEach(([ix, iy]) => {
+    OK.line(R.pt(ix, iy, 0.4), R.pt(ix - 0.08, iy, 6.2), '#15803d', 1.4);
+    OK.line(R.pt(ix, iy, 0.4), R.pt(ix + 0.1, iy, 7.2), '#22c55e', 1.4);
+    if (o.season !== 'winter') {
+      const [fx, fy] = R.pt(ix + 0.06, iy, 7.4);
+      K.ell(fx, fy, 2.0, 1.6, '#a855f7');
+    }
+  });
+  zenRock(K, R, 0.65, 1.62, 0.4, 5.4, 3.0, 4.4, o);
+  zenRock(K, R, 1.92, 1.56, 0.4, 5.8, 3.2, 5.2, o);
 };
 
-// 23. Karesansui / Shirasu (白砂・枯山水) — 3x3 raked white Zen gravel courtyard with standing stones
+// 23. Karesansui / Shirasu (白砂・枯山水) — Weathered timber border, raked wave gravel, emerald moss & sculpted Zen peaks
 F.shindenKaresansui = (K, t, o) => {
   o = o || {};
   const OK = outdoorKit(K, o);
   const R = fitTurn(OK, 's', 3, 3, 3, 3, false);
-  // Stone timber curb + raked white Shirasu gravel bed
-  R.box(0.02, 0.02, 2.96, 2.96, 0, 0.9, '#94a3b8', '#64748b', '#475569');
-  R.box(0.12, 0.12, 2.76, 2.76, 0.8, 1.05, o.snow > 0.45 ? '#eef4fb' : '#edeae2');
-  // Fine horizontal raked wave lines across the gravel
-  for (let gy = 0.38; gy < 2.75; gy += 0.28) {
-    OK.line(R.pt(0.2, gy, 1.12), R.pt(2.8, gy, 1.12), '#cfc9bc', 0.9);
+  // Dark weathered cypress garden curb + luminous white Shirasu raked gravel
+  R.box(0.02, 0.02, 2.96, 2.96, 0, 1.0, '#6b4e2e', '#523a20', '#3d2a16');
+  R.box(0.14, 0.14, 2.72, 2.72, 0.9, 1.15, o.snow > 0.45 ? '#eef4fb' : '#f1ede4');
+  // Alternating fine raked sand wave ridges
+  for (let gy = 0.34; gy < 2.74; gy += 0.22) {
+    OK.line(R.pt(0.2, gy, 1.22), R.pt(2.8, gy, 1.22), '#d5cfc2', 0.9);
   }
-  // Concentric ripple rings around the central triad of mossy Zen boulders
-  const [cx, cy] = R.pt(1.5, 1.45, 1.15);
-  K.ell(cx, cy, 18, 9.5, 'rgba(180,174,160,0.45)');
-  K.ell(cx, cy, 13, 6.8, '#edeae2');
-  // 3 Triad Zen stones (back-to-front)
-  R.box(1.15, 1.05, 0.56, 0.46, 1.0, 8.2, snowCap(o, '#64748b'), '#475569', '#334155');
-  R.box(1.68, 1.38, 0.42, 0.38, 1.0, 5.2, snowCap(o, '#78716c'), '#57534e', '#44403c');
-  R.box(0.95, 1.58, 0.36, 0.32, 1.0, 4.0, snowCap(o, '#78716c'), '#57534e', '#44403c');
+  // Concentric ripple rings around the central mossy Zen rock island
+  const [cx, cy] = R.pt(1.5, 1.48, 1.26);
+  K.ell(cx, cy, 24, 12.5, 'rgba(180,174,160,0.45)');
+  K.ell(cx, cy, 20, 10.5, o.snow > 0.45 ? '#eef4fb' : '#f1ede4');
+  K.ell(cx, cy, 16, 8.2, 'rgba(180,174,160,0.45)');
+  // Plush multi-layered emerald moss island + 3 sculpted jagged Zen mountain rocks!
+  if (o.snow < 0.45) {
+    K.ell(cx, cy, 13.5, 7.0, '#2e6b38');
+    K.ell(cx - 1.5, cy - 0.8, 10.5, 5.2, '#41964c');
+  }
+  zenRock(K, R, 1.38, 1.24, 1.3, 7.5, 4.2, 10.5, o, false);
+  zenRock(K, R, 1.82, 1.52, 1.3, 5.6, 3.4, 6.4, o, false);
+  zenRock(K, R, 1.12, 1.66, 1.3, 4.6, 2.8, 4.8, o, false);
 };
 
 registerPlace('shinden.watadono', F.shindenWatadono, true);
