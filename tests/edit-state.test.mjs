@@ -531,6 +531,10 @@ test('restore: a previous island that was the default (layout null) restores the
     { type: 'confirmYes' })
   assert.deepEqual({ ...s.draft, nextId: 0 }, { ...LayoutDefault.make({ events: [] }), nextId: 0 })
   assert.deepEqual(LayoutOps.restore(BASE, { layout: null, savedAt: 1 }), LayoutOps.reset(BASE, 'default'))
+  // (null is the hub's default, the Medium one, from any size; Back to default keeps the draft's own size, Large too)
+  const l = LayoutDefault.blank('l')
+  assert.equal(LayoutOps.restore(l, { layout: null, savedAt: 1 }).size, 'm')
+  assert.deepEqual({ ...LayoutOps.reset(l, 'default'), nextId: 0 }, { ...LayoutDefault.make({ size: 'l' }), nextId: 0 })
 })
 
 test('restore: a previous island the rules now find wrong is taken (as a loaded one); Done stays off', () => {

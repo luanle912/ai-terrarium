@@ -73,3 +73,21 @@ test('EditState switches to a preset via confirmYes and restores cleanly on undo
   s = EditState.reduce(s, { type: 'undo' });
   assert.equal(s.draft.items.length, beforeLen);
 });
+
+// The season's snowmen and reindeer join a template as its own (LayoutSeed.seed): one on a piece or in a mountain's
+// shadow is left out, so no template opens with a hard error in winter or at Christmas (07/12/2026: the Small
+// default's snowman on a piece, the Tiny one's behind the mountain, the cafe's on the ice-cream cart).
+test('every template in winter and at Christmas: the seeded snowmen and reindeer leave no hard error', () => {
+  for (const events of [['winter'], ['christmas'], ['christmas', 'winter']]) {
+    for (const sz of SIZES) {
+      for (const preset of LayoutPresets.LIST) {
+        const doc = LayoutSeed.dflt(events, sz, preset);
+        const built = LayoutBuild.build(doc, { events });
+        const hard = LayoutRules.check(doc, built, {}).filter(q => q.cls === 'reject');
+        assert.deepEqual(hard, [], `${events}/${sz}/${preset}`);
+      }
+    }
+  }
+  // the seeded ones still come where they fit (the Medium default keeps its snowmen)
+  assert.ok(LayoutSeed.dflt(['winter'], 'm', 'classic').items.some(it => it.d === 'event.snowman'));
+});

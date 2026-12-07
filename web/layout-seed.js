@@ -11,14 +11,29 @@
 import { LayoutPresets } from './layout-presets.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildEvent } from './build-event.js';
+import { LayoutRules } from './layout-rules.js';
 
+// (the snowmen and reindeer stand on tiles the season picks on the island's box, not on the pieces: one on a piece or
+// in a mountain's shadow would be a hard error the user never made, keeping Done off; such ones are left out, checked
+// on the seeded document as the rules see it, until none is: 07/12/2026, the Small default's snowman on a piece)
 function seed(doc, events, built) {
   if (!events || !events.length) return doc;
-  const adds = [
+  let adds = [
     ...LayoutBuild.eventAdds(doc.items, events, doc.size),
     ...(built ? BuildEvent.snowmen(built, events) : []),
     ...(built ? BuildEvent.reindeer(built, events) : []),
   ];
+  for (let round = 0; adds.length && round < 4; round++) {
+    const mine = new Set(adds.map(it => it.id)),
+      out = { ...doc, items: [...doc.items, ...adds] },
+      bad = new Set();
+    for (const q of LayoutRules.check(out, LayoutBuild.build(out, { events }), {})) {
+      if (q.cls !== 'reject') continue;
+      for (const id of [q.id, ...[].concat((q.args && q.args.with) || [])]) if (mine.has(id)) bad.add(id);
+    }
+    if (!bad.size) return out;
+    adds = adds.filter(it => !bad.has(it.id));
+  }
   return adds.length ? { ...doc, items: [...doc.items, ...adds] } : doc;
 }
 
