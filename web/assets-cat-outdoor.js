@@ -17,6 +17,7 @@ import { hash } from './island-land.js';
 import { ISLAND, PG } from './office-scene.js';
 import { findTile, onTile, paletteOf } from './assets-cat-plants.js';
 import { OUTDOOR_P2_ASSETS } from './assets-cat-outdoor-p2.js';
+import { PLACES_W1_ASSETS } from './assets-cat-places.js';
 
 const { axis } = AssetsStage;
 // Runs a light of web/island-life.js (drawn in scene px) with the scene's point (x, y, z) at (ox, oy).
@@ -236,4 +237,5 @@ export const OUTDOOR = [
   STEPPING,
   PATH_STONES,
   ...OUTDOOR_P2_ASSETS,
+  ...PLACES_W1_ASSETS,
 ];

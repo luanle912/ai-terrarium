@@ -78,6 +78,10 @@ for (const id of ['tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge
   'mini-greenhouse', 'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit',
   'glamping-tent', 'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'])
   NOT_PLACED_TODAY[id] = 'Outdoor Phase 2A (PO 07/12/2026): flora, garden architecture and camp/park pieces'
+for (const id of ['place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan',
+  'place.resort-pool', 'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair',
+  'place.observatory'])
+  NOT_PLACED_TODAY[id] = 'Places Wave 1 (PO 07/12/2026): 10 architectural destination landmarks'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>

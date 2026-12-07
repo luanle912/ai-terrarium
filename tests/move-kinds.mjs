@@ -82,6 +82,8 @@ export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window
 // dogs' cells at its item, the tree's presents' spot and drawing at its own).
 // R6: the snowman, a piece the default never holds (its snowmen are the game's own), moved as any one-cell piece
 // (tests/snowman-item.test.mjs places it). PO 01/12/2026: the reindeer likewise (tests/reindeer-item.test.mjs).
-export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree', 'event.snowman', 'event.reindeer']
+export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree', 'event.snowman', 'event.reindeer',
+  'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
+  'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory']
 // the definitions that may be moved: those of the MOVABLE kinds, the shell's and the blocks'
 export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS, ...BLOCK_DEFS]

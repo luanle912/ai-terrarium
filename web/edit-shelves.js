@@ -86,7 +86,10 @@ const MAP = {
     'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'],
   scenery: ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
     'pavilion', 'fishing-chair'],
-  places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church'],
+  places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church',
+    // (Places Wave 1, 07/12/2026)
+    'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
+    'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory'],
 };
 const OF = new Map(Object.entries(MAP).flatMap(([s, ids]) => ids.map(id => [id, s])));
 function shelfOf(def) {
