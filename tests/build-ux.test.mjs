@@ -1,7 +1,7 @@
 // The Build panel's UX pass (docs/specs/2026-12-07-build-panel-ux-design.md §4–§6): one piece selected shows its card
 // with what it is (shelf, cells, ground, count, its limit group) and the inventory under it; a size change starts from
-// that size's default (Tiny, Small, Medium) or empty, asked in the dialog, one undoable command; Back to default names
-// its size, Clear all stands apart; the Quick start card until dismissed (storage that throws too) and the Guide page.
+// an island template at that size (Office, AI Lab, Cafe) or empty, asked in the dialog, one undoable command; the
+// Island page's template cards, Clear all apart; the Quick start card until dismissed and the Guide page.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -84,63 +84,74 @@ test('a desk selected: its card says shelf, cells, ground, count and its group; 
 })
 
 const run = (s, ...as) => as.reduce((q, a) => EditState.reduce(q, a), s)
-test('a size change starts from that size\'s default unless asked empty; Large starts empty; one command', () => {
+const { LayoutPresets } = loadWeb('layout-presets')
+const { EditTemplates } = loadWeb('edit-templates')
+test('a size change starts from a template at that size (Office unless another is asked) or empty; one command', () => {
   const s = run(BASE, { type: 'reset', how: 'size', size: 'xs' })
-  assert.equal(s.confirmStart, 'default')
+  assert.equal(s.confirmStart, 'classic')
   const yes = run(s, { type: 'confirmYes' })
   assert.equal(yes.draft.size, 'xs')
-  assert.ok(yes.draft.items.length > 20, 'the Tiny default stands')
+  assert.ok(yes.draft.items.length > 20, 'the Tiny Office stands')
   assert.ok(yes.draft.floors.length > 0)
   assert.deepEqual(yes.issues.filter(q => q.cls === 'reject'), [])
   assert.equal(yes.past.length, BASE.past.length + 1, 'one command')
-  const back = run(yes, { type: 'undo' })
-  assert.equal(back.draft.size, 'm')
+  assert.equal(run(yes, { type: 'undo' }).draft.size, 'm')
+  // the cafe asked: the Small cafe, its pastry case in it
+  const cafe = run(BASE, { type: 'reset', how: 'size', size: 's' }, { type: 'confirmStart', start: 'cafe' },
+    { type: 'confirmYes' })
+  assert.equal(cafe.draft.size, 's')
+  assert.ok(cafe.draft.items.some(it => it.d === 'pastry-case'))
   // asked empty
   const blank = run(BASE, { type: 'reset', how: 'size', size: 's' }, { type: 'confirmStart', start: 'blank' },
     { type: 'confirmYes' })
-  assert.equal(blank.draft.size, 's')
-  assert.deepEqual([blank.draft.items.length, blank.draft.floors.length], [0, 0])
-  // Large has no default: empty whatever is asked
-  const l = run(BASE, { type: 'reset', how: 'size', size: 'l', start: 'default' })
-  assert.equal(l.confirmStart, 'blank')
-  assert.equal(run(l, { type: 'confirmStart', start: 'default' }).confirmStart, 'blank')
-  const big = run(l, { type: 'confirmYes' })
-  assert.deepEqual([big.draft.size, big.draft.items.length], ['l', 0])
+  assert.deepEqual([blank.draft.size, blank.draft.items.length, blank.draft.floors.length], ['s', 0, 0])
+  // Large has its templates too; an unknown start is Office ('default', the older word, too)
+  const big = run(BASE, { type: 'reset', how: 'size', size: 'l', start: 'techlab' }, { type: 'confirmYes' })
+  assert.deepEqual([big.draft.size, big.draft.items.some(it => it.d === 'gpu-cluster')], ['l', true])
+  assert.equal(run(BASE, { type: 'reset', how: 'size', size: 'l', start: 'default' }).confirmStart, 'classic')
+  assert.equal(run(s, { type: 'confirmStart', start: 'nope' }).confirmStart, 'classic')
   // no question open: confirmStart is nothing
   assert.equal(run(BASE, { type: 'confirmStart', start: 'blank' }), BASE)
 })
 
-test('the size dialog: two radios, the default checked; Large says it starts empty', () => {
-  const host = hostOf()
-  host.buildDo({ type: 'reset', how: 'size', size: 's' })
-  const d = EditUi.dialog(host)
-  const def = one(d, 'data-action', 'start-default'),
-    blank = one(d, 'data-action', 'start-blank')
-  assert.equal(def.props['aria-checked'], true)
-  assert.equal(blank.props['aria-checked'], false)
-  assert.match(texts(def), /Start from the Small default/)
-  assert.match(texts(one(d, 'data-line', 'ask')), /replaced/)
-  blank.props.onClick()
-  assert.equal(host.edit.confirmStart, 'blank')
-  assert.match(texts(one(EditUi.dialog(host), 'data-line', 'ask')), /floors and walls too/)
-  host.buildDo({ type: 'confirmNo' })
-  host.buildDo({ type: 'reset', how: 'size', size: 'l' })
-  const dl = EditUi.dialog(host)
-  assert.equal(nodes(dl, p => p.role === 'radio').length, 0)
-  assert.match(texts(one(dl, 'data-line', 'no-default')), /Large island has no default/)
+test('the templates the panel shows are LayoutPresets\' own, in its order', () => {
+  assert.deepEqual(EditTemplates.LIST.map(t => t.id), [...LayoutPresets.LIST])
+  for (const t of EditTemplates.LIST) assert.ok(t.name() && t.note(), t.id)
 })
 
-test('the Island page: Back to default names the size; Clear all in its own red box at the end', () => {
+test('the size dialog: the three templates and Empty as radios, Office checked; the ask follows', () => {
+  const host = hostOf()
+  host.buildDo({ type: 'reset', how: 'size', size: 'l' })
+  const d = EditUi.dialog(host)
+  const radios = nodes(d, p => p.role === 'radio')
+  assert.deepEqual(radios.map(r => r.props['data-action']),
+    ['start-classic', 'start-techlab', 'start-cafe', 'start-blank'])
+  assert.deepEqual(radios.map(r => r.props['aria-checked']), [true, false, false, false])
+  assert.match(texts(one(d, 'data-action', 'start-cafe')), /Cafe.*bakery/i)
+  assert.match(texts(one(d, 'data-line', 'ask')), /replaced/)
+  one(d, 'data-action', 'start-blank').props.onClick()
+  assert.equal(host.edit.confirmStart, 'blank')
+  assert.match(texts(one(EditUi.dialog(host), 'data-line', 'ask')), /floors and walls too/)
+})
+
+test('the Island page: a card per template, asked by name and size; no Back to default; Clear all apart in red', () => {
   const host = hostOf()
   EditPanel.openPage(host, 'island')
   const mid = middle(host)
-  assert.equal(texts(one(mid, 'data-action', 'reset-default')), 'Back to default · Medium')
-  const danger = one(mid, 'data-part', 'danger')
+  assert.equal(nodes(mid, p => p['data-action'] === 'reset-default').length, 0)
+  assert.match(texts(one(mid, 'data-action', 'preset-techlab')), /AI Lab.*hardware lab/)
+  one(mid, 'data-action', 'preset-cafe').props.onClick()
+  assert.deepEqual([host.edit.confirm, host.edit.confirmPreset], ['preset', 'cafe'])
+  assert.match(texts(one(EditUi.dialog(host), 'data-line', 'ask')), /Cafe Bistro template, Medium/)
+  host.buildDo({ type: 'confirmYes' })
+  assert.ok(host.edit.draft.items.some(it => it.d === 'pastry-case'))
+  assert.equal(host.edit.draft.size, 'm')
+  const danger = one(middle(host), 'data-part', 'danger')
   assert.equal(nodes(danger, p => p['data-action'] === 'clear').length, 1)
-  assert.equal(nodes(one(mid, 'data-part', 'reset'), p => p['data-action'] === 'clear').length, 0)
-  const xs = hostOf({ edit: EditState.init({ base: LayoutDefault.make({ size: 'xs' }), baseRev: 0, rebuild }) })
-  EditPanel.openPage(xs, 'island')
-  assert.equal(texts(one(middle(xs), 'data-action', 'reset-default')), 'Back to default · Tiny')
+  // busy (saving): the cards soft off, aria-disabled and no click
+  host.buildBusy = true
+  const off = one(middle(host), 'data-action', 'preset-classic')
+  assert.deepEqual([off.props['aria-disabled'], off.props.onClick], [true, undefined])
 })
 
 test('Quick start: shown until dismissed, kept in storage; a storage that throws closes it for the visit', () => {

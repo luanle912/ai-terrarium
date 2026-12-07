@@ -9,8 +9,9 @@
 // State = { base, baseRev, draft, built, issues, past: [{ draft, sel }], future, sel: string[], tool: 'select' |
 //   'place' | 'floor' | 'path' | 'cover' | 'wall' | 'zone', placing: { d, r, c, to, at, ok, why } | null, hover:
 //   { tile, id, lock } | null, drag: null | { kind: 'move' | 'box' | 'rect' | 'line', from, to, ids, ok, why, top?,
-//   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'prev' | 'cancel',
-//   confirmSize, confirmStart ('default' | 'blank': a size change's start), prev: { layout, savedAt } | null |
+//   d?, at?, erase?, rides? }, confirm: null | 'default' | 'blank' | 'size' | 'preset' | 'prev' | 'cancel',
+//   confirmSize, confirmStart (a size change's start: a template of LayoutPresets.LIST or 'blank'), confirmPreset
+//   (the template asked), prev: { layout, savedAt } | null |
 //   undefined (the island before the last Done, GĐ5 Q12: undefined not loaded yet, null none), view: { grid, light,
 //   hideWalls, multi? }, dirty,
 //   status: null | { code, why?, issue?, ds? }, closed: null | 'cancel', brush, zonePick, edge, events, rebuild,
@@ -47,12 +48,13 @@
 //                       a top piece alone goes into a free slot of its host; prop { patch, id? } setItem on each of
 //                       sel, or on id alone (a lake's switches, patch { o }: GĐ4b Q10) (command); undo, redo;
 //                       esc (a drag dropped, else place left, else sel emptied; a question
-//                       closed); reset { how, size?, start? } asks (confirm; how 'size' with another size:
-//                       confirmSize, and confirmStart 'default' for Tiny, Small, Medium unless start is 'blank',
-//                       'blank' for Large, which has no default; confirmStart { start } changes it);
+//                       closed); reset { how, size?, start?, preset? } asks (confirm; how 'size' with another size:
+//                       confirmSize, and confirmStart the template start names, 'classic' (Office) unless it is
+//                       'blank'; confirmStart { start } changes it; how 'preset' with a template: confirmPreset);
 //                       confirmYes does it (default, blank: LayoutOps.reset, the default as a fresh Build open gives
-//                       it in the events now, LayoutSeed.dflt; size: LayoutOps.resize, then that size's default
-//                       when confirmStart says so, one command; each a command;
+//                       it in the events now, LayoutSeed.dflt; preset: that template at the draft's size, seeded so;
+//                       size: LayoutOps.resize, then the template confirmStart names at it, one command; each a
+//                       command;
 //                       cancel: back to the base, the history gone, closed 'cancel'); confirmNo; view { patch };
 //                       prevLoaded { prev } (GET /api/layout/prev's answer); reset { how: 'prev' } asks only when
 //                       there is one; its confirmYes is LayoutOps.restore, one command taken whatever the rules say
@@ -508,10 +510,9 @@ const restoreYes = s => ({
   confirm: null,
 });
 const SIZES = new Set(['xs', 's', 'm', 'l']);
-// the sizes with a default of their own (LayoutSeed.dflt): another size starts from it unless asked empty (spec
-// 2026-12-07 §5); Large has none and starts empty
-const DEFAULTED = new Set(['xs', 's', 'm']);
-const startOf = (size, start) => (DEFAULTED.has(size) && start !== 'blank' ? 'default' : 'blank');
+// a size change's start (spec 2026-12-07 §5): a template at the new size (every size has the three), Office unless
+// another is named, or 'blank' ('default', the older word, is Office)
+const startOf = start => (start === 'blank' ? 'blank' : LayoutPresets.VALID.has(start) ? start : 'classic');
 function confirmYes(s) {
   const how = s.confirm;
   if (how === 'size')
@@ -520,9 +521,11 @@ function confirmYes(s) {
         { ...s, tool: 'select', placing: null },
         doc => {
           const fresh = LayoutOps.resize(doc, s.confirmSize);
-          if (startOf(s.confirmSize, s.confirmStart) !== 'default') return fresh;
+          const start = startOf(s.confirmStart);
+          if (start === 'blank') return fresh;
           // (the animals' switches carried over as an empty island's are: LayoutOps.keptCritters)
-          const dflt = LayoutOps.reset(fresh, 'default', { base: LayoutSeed.dflt(s.events, s.confirmSize) });
+          const base = LayoutSeed.dflt(s.events, s.confirmSize, start),
+            dflt = LayoutOps.reset(fresh, 'default', { base });
           return { ...dflt, critters: LayoutOps.keptCritters(doc, dflt) };
         },
         () => [],
@@ -668,7 +671,7 @@ function step(s, a) {
     case 'reset':
       if (a.how === 'size')
         return SIZES.has(a.size) && a.size !== s.draft.size
-          ? { ...s, confirm: 'size', confirmSize: a.size, confirmStart: startOf(a.size, a.start), drag: null }
+          ? { ...s, confirm: 'size', confirmSize: a.size, confirmStart: startOf(a.start), drag: null }
           : s;
       if (a.how === 'preset')
         return LayoutPresets.VALID.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
@@ -678,7 +681,7 @@ function step(s, a) {
       return confirmYes(s);
     case 'confirmStart':
       // the size's question: from that size's default or an empty island (no command)
-      return s.confirm === 'size' ? { ...s, confirmStart: startOf(s.confirmSize, a.start) } : s;
+      return s.confirm === 'size' ? { ...s, confirmStart: startOf(a.start) } : s;
     case 'prevLoaded':
       return { ...s, prev: a.prev || null };
     case 'confirmNo':

@@ -43,25 +43,42 @@ const ZONE = Object.fromEntries(SHELVES.map(s => [s.id, s.zone]));
 // prettier-ignore
 const MAP = {
   work: ['desk', 'lamp.desk', 'partition', 'meeting-table', 'whiteboard-stand', 'printer', 'server-rack',
-    'filing-cabinet', 'reception-desk', 'shelf', 'trash-bin', 'coat-rack'],
+    'filing-cabinet', 'reception-desk', 'shelf', 'trash-bin', 'coat-rack',
+    // (Phase 1, 07/12/2026)
+    'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
+    'podcast-desk', 'ups-battery', 'mech-kb-case', 'desk-organizer', 'ring-light', 'cable-mat', 'rubber-duck'],
   lounge: ['sofa-l', 'pantry.sofa', 'pantry.armchair', 'pantry.coffeetable', 'beanbag', 'tv-stand', 'piano',
-    'aquarium', 'fireplace', 'speaker-tower', 'pool-table', 'pantry.arcade', 'pantry.foosball', 'pantry.booth'],
+    'aquarium', 'fireplace', 'speaker-tower', 'pool-table', 'pantry.arcade', 'pantry.foosball', 'pantry.booth',
+    // (Phase 1, 07/12/2026)
+    'vr-stand', 'jukebox', 'espresso-bench'],
   kitchen: ['pantry.fridge', 'pantry.cabinet', 'pantry.drinkfridge', 'pantry.espresso', 'pantry.grinder',
     'pantry.sink', 'pantry.microwave', 'pantry.stool', 'coffee-bar', 'fridge', 'cooler', 'vending', 'island-bar',
     'table.pantry', 'table.dining', 'dining-table-home', 'stove', 'toaster-kettle', 'drink-vending',
-    'water-dispenser-home', 'pantry.cafetable', 'pantry.pendant', 'sideboard'],
+    'water-dispenser-home', 'pantry.cafetable', 'pantry.pendant', 'sideboard',
+    // (Phase 1, 07/12/2026)
+    'pastry-case', 'boba-counter', 'bread-rack', 'coffee-barrel', 'cake-stand', 'pourover-set', 'waffle-maker',
+    'pos-register', 'copper-pots', 'rice-cooker', 'fruit-bowl', 'bistro-table'],
   bedroom: ['bed.single', 'bed.bunk', 'bed.double', 'wardrobe', 'nightstand', 'vanity-table', 'bathroom',
     'washing-machine', 'shoe-cabinet', 'clothes-rack'],
   plants: ['pot', 'plant.fern', 'plant.grass', 'plant.tree', 'plant-monstera', 'plant-cactus', 'plant-bamboo',
-    'plant-bonsai', 'pantry.planter', 'pantry.potplant'],
-  decor: ['rug', 'rug.small', 'pantry.rug', 'standing-fan', 'ceiling-fan', 'room-divider', 'pantry.floorlamp'],
+    'plant-bonsai', 'pantry.planter', 'pantry.potplant',
+    // (Phase 1, 07/12/2026)
+    'mini-succulent', 'hanging-pothos'],
+  decor: ['rug', 'rug.small', 'pantry.rug', 'standing-fan', 'ceiling-fan', 'room-divider', 'pantry.floorlamp',
+    // (Phase 1, 07/12/2026)
+    'persian-rug', 'braided-rug', 'cafe-doormat', 'globe-stand', 'aroma-diffuser'],
   openings: ['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide',
     'stairs', 'sign.zone'],
   hung: ['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'aircon', 'painting',
-    'wall-shelf', 'wall-tv', 'bar-shelf'],
+    'wall-shelf', 'wall-tv', 'bar-shelf',
+    // (Phase 1, 07/12/2026)
+    'kanban-board', 'acoustic-panel', 'neon-code', 'status-wall', 'chalkboard-menu', 'cafe-awning', 'wall-tapestry',
+    'window-curtains', 'wall-sconce'],
   garden: ['tree', 'bush', 'rock', 'mushroom', 'lamp', 'bench', 'igloo', 'fence', 'tree-sakura', 'tree-palm',
     'flower-bed', 'wooden-bridge', 'fountain', 'swing', 'lounger-umbrella', 'bbq-grill', 'mailbox', 'stone-lantern',
-    'well', 'bicycle'],
+    'well', 'bicycle',
+    // (Phase 1, 07/12/2026)
+    'icecream-cart', 'popcorn-cart', 'patio-umbrella-table', 'menu-aframe', 'cafe-arch-lights'],
   scenery: ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
     'pavilion', 'fishing-chair'],
   places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church'],

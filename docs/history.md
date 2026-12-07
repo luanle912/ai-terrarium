@@ -359,7 +359,7 @@ Phần còn lại: `docs/plans/2026-12-01-hub-gd6d-launch-plan.md` và [docs/roa
 ## Bảng Build: kệ, tìm kiếm, thông tin món, đổi cỡ, onboarding (07/12)
 
 Spec `docs/specs/2026-12-07-build-panel-ux-design.md`, plan `docs/plans/2026-12-07-build-panel-ux-plan.md`; nhánh
-`feat/build-ux` (xếp chồng lên `fix/build-default-tiny-small`).
+`feat/build-ux` (xếp chồng lên `fix/build-default-tiny-small`, rebase lên main sau khi Phase 1 vào main).
 
 - **Kệ:** kho đồ chia 4 khu (Trong nhà, Tường, Ngoài trời, Sự kiện) và 12 kệ (`web/edit-shelves.js`). Đây chỉ là
   phân loại cho giao diện; giới hạn vẫn tính theo `def.group`. Món mới chưa có trong bản đồ vẫn hiện, vì được xếp
@@ -373,10 +373,12 @@ Spec `docs/specs/2026-12-07-build-panel-ux-design.md`, plan `docs/plans/2026-12-
   trang Hướng dẫn (không có phím số).
 - **Thông tin món:** khi chọn một món, thẻ món ghi kệ, số ô, chỗ đặt, số lượng trên đảo so với tối đa theo cỡ đảo,
   và nhóm giới hạn. Kho đồ vẫn nằm dưới thẻ, không bị thay mất.
-- **Đổi cỡ:**
-  - mặc định bắt đầu từ bản mặc định của cỡ mới (Rất nhỏ, Nhỏ, Vừa); có tuỳ chọn đảo trống; cỡ Lớn chưa có mặc
-    định nên luôn bắt đầu trống;
-  - đổi cỡ là một lệnh hoàn tác được, công tắc thú giữ nguyên;
-  - nút "Về mặc định" ghi tên cỡ; "Xoá trắng" nằm riêng trong khung đỏ.
+- **Mẫu đảo và đổi cỡ** (làm lại sau khi Phase 1 đưa 3 mẫu đảo `web/layout-presets.js` vào main):
+  - trang Đảo có mục "Mẫu đảo": mỗi mẫu một thẻ có icon, tên và một dòng mô tả (Văn phòng là mặc định, Xưởng AI,
+    Quán Cafe; `web/edit-templates.js`). Bấm thẻ thì hỏi "thay đảo bằng mẫu X cỡ Y", rồi là một lệnh hoàn tác được.
+    Nút "Về mặc định" bỏ đi vì trùng với thẻ Văn phòng;
+  - hộp đổi cỡ hỏi "Bắt đầu với": 3 mẫu (chọn sẵn Văn phòng) hoặc đảo trống; mọi cỡ, kể cả Lớn, đều có đủ 3 mẫu;
+  - đổi cỡ là một lệnh hoàn tác được, công tắc thú giữ nguyên; "Xoá trắng" nằm riêng trong khung đỏ.
+- **Kệ cho 50 món Phase 1:** xếp tay vào kệ (Làm việc, Phòng khách, Bếp, Cây, Trang trí, Treo tường, Sân vườn).
 - **Onboarding:** thẻ "Bắt đầu nhanh" hiện ở lần vào Build đầu tiên (`web/edit-onboard.js`, khoá localStorage
   `ai-terrarium.buildTour`). Bấm "Đã hiểu" là tắt hẳn; nếu storage lỗi thì chỉ tắt trong lượt này.

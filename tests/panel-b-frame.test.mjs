@@ -152,7 +152,7 @@ test('the rail names its tools under their icons (any pointer, any scale), where
   assert.equal(EditRail.fitsTwo('移動'), true)
 })
 
-test('page-island: the sizes, the animals, Restore, Back to default, Clear all; its button again: the tool', () => {
+test('page-island: the sizes, the templates, the animals, Restore, Clear all; its button again: the tool', () => {
   const host = hostOf()
   assert.equal(EditPanel.page(host), null)
   click(one(region(host, 'rail'), 'data-action', 'page-island'))
@@ -160,8 +160,8 @@ test('page-island: the sizes, the animals, Restore, Back to default, Clear all; 
   const mid = region(host, 'middle')
   const acts = attrs(mid, 'data-action')
   assert.deepEqual(acts.filter(a => /^size-/.test(a)), ['size-xs', 'size-s', 'size-m', 'size-l'])
-  assert.deepEqual(acts.filter(a => ['restore', 'reset-default', 'clear'].includes(a)),
-    ['restore', 'reset-default', 'clear'])
+  assert.deepEqual(acts.filter(a => /^preset-|^restore$|^clear$/.test(a)),
+    ['preset-classic', 'preset-techlab', 'preset-cafe', 'restore', 'clear'])
   assert.equal(nodes(mid, q => q['data-section'] === 'animals').length, 1)
   assert.equal(nodes(mid, q => q['data-section'] === 'inventory').length, 0)
   assert.equal(one(region(host, 'rail'), 'data-action', 'page-island').props['aria-pressed'], true)

@@ -3,10 +3,12 @@
 //   EditPages.view(host)          (👁, data-page="view") Hide walls (data-action="hide-walls"), Grid, Auto / Day /
 //                                 Night (data-action "grid", "light-auto", "light-day", "light-night")
 //   EditPages.island(host, busy)  (🏝, data-page="island") the four sizes in one row (data-action "size-xs" to
-//                                 "size-l", the one in use off and bold, its cap under each), the animals
-//                                 (EditProps.animalsPanel), then Restore previous (GĐ5 Q12: the island before the
-//                                 last Done, off while unknown, with a note when there is none), Back to default and
-//                                 Clear all, each asked first (EditUi.dialog); on the hub's /build (own mode) only,
+//                                 "size-l", the one in use off and bold, its cap under each), the island templates
+//                                 (a card each, data-action "preset-classic", "preset-techlab", "preset-cafe": the
+//                                 whole island replaced, Office the default), the animals (EditProps.animalsPanel),
+//                                 then Restore previous (GĐ5 Q12: the island before the last Done, off while unknown,
+//                                 with a note when there is none) and Clear all apart in red, each asked first
+//                                 (EditUi.dialog); on the hub's /build (own mode) only,
 //                                 Import layout from file (data-action "import-layout", a hidden <input type="file"
 //                                 accept="application/json"> it opens: web/own-boot.js buildImport)
 //   EditPages.issues(host, open)  (data-page="issues") what keeps Done off, each a button that selects the item it
@@ -20,6 +22,7 @@ import { EditText } from './edit-text.js';
 import { EditProps } from './edit-props.js';
 import { EditShellUi } from './edit-shell-ui.js';
 import { EditRail } from './edit-rail.js';
+import { EditTemplates } from './edit-templates.js';
 
 const RED = '#ff8b8f',
   ORANGE = '#f5a524',
@@ -175,54 +178,36 @@ function importRow(host, busy) {
     }),
   );
 }
-const PRESETS = [
-  ['classic', () => tr('build.preset.classic')],
-  ['techlab', () => tr('build.preset.techlab')],
-  ['cafe', () => tr('build.preset.cafe')],
-];
-function presets(host, s, busy) {
+// The island templates (spec 2026-12-07 §5): a card each (Office, the default; AI Lab; Cafe), the whole island
+// replaced by that template at its own size, asked first; one command (Back to default was Office's card)
+function templates(host, s, busy) {
+  const size = (SIZES.find(([k]) => k === s.draft.size) || SIZES[2])[1]();
   return h(
     'div',
-    { role: 'group', 'aria-label': tr('build.preset.label'), style: { display: 'flex', gap: 4 } },
-    PRESETS.map(([k, name]) =>
-      h(
-        'div',
-        { key: k, style: { flex: '1 1 0', display: 'flex', flexDirection: 'column', alignItems: 'stretch' } },
-        btn(name(), () => host.buildDo({ type: 'reset', how: 'preset', preset: k }), {
-          off: busy,
-          act: 'preset-' + k,
-        }),
-      ),
+    { role: 'group', 'aria-label': tr('build.preset.label'), style: { ...COL, gap: 6 } },
+    EditTemplates.LIST.map(t =>
+      EditTemplates.card(t, {
+        act: 'preset-' + t.id,
+        off: busy,
+        onClick: () => host.buildDo({ type: 'reset', how: 'preset', preset: t.id }),
+      }),
     ),
+    h('span', { style: { fontSize: 10, color: 'var(--muted)' } }, tr('build.preset.hint', { size })),
   );
 }
-const defaultLabel = s => {
-  const size = s.draft.size === 'xs' || s.draft.size === 's' ? s.draft.size : 'm';
-  return tr('build.reset.defaultOf', { size: (SIZES.find(([k]) => k === size) || SIZES[2])[1]() });
-};
 function island(host, busy) {
   const s = host.edit;
   return h(
     'div',
     { 'data-page': 'island', style: COL },
     section('size', tr('build.size.label'), sizes(host, s, busy)),
-    section('preset', tr('build.preset.label'), presets(host, s, busy)),
+    section('preset', tr('build.preset.label'), templates(host, s, busy)),
     EditProps.animalsPanel(host),
     // the heavy ones last, far from Done (in the head), each asked first
     h(
       'div',
       { 'data-part': 'reset', style: { ...COL, gap: 6, borderTop: '1px solid var(--border)', paddingTop: 8 } },
       restoreRow(host, s, busy),
-      h(
-        'div',
-        { style: ROW },
-        // (named by the size it goes back to: spec 2026-12-07 §5; Large has none, the Medium one stands for it)
-        btn(defaultLabel(s), () => host.buildDo({ type: 'reset', how: 'default' }), {
-          off: busy,
-          act: 'reset-default',
-          title: tr('build.reset.default'),
-        }),
-      ),
       host.ownMode ? importRow(host, busy) : null,
     ),
     // Clear all apart, last, in red (spec 2026-12-07 §5)

@@ -12,8 +12,8 @@ object khó, rà lại flow UI/UX", then "lên plans + specs => onboarding cho u
 3. **No eighth tool.** A separate "Items" tool would move every digit key (1–7 tools, 8 View, 9 Island). The problems
    it was meant to fix are fixed instead by: the inventory staying under the selected piece's card (§4), and "/"
    opening the inventory's search from every tool (§3).
-4. **A size change starts from that size's default** (Tiny, Small, Medium); Large has no default of its own, so it
-   starts empty, as today.
+4. **A size change starts from an island template at that size** (Office, the default; AI Lab; Cafe: the templates
+   of `web/layout-presets.js`, every size has the three since Phase 1, 07/12) or from an empty island.
 
 ## 1. Shelves (classification)
 
@@ -80,10 +80,12 @@ Several selected: unchanged.
 
 ## 5. Island page
 
-- The size dialog asks how to start: "From the <size> default" (checked) or "Empty island". The default choice
-  is offered only for Tiny, Small and Medium; Large says it starts empty.
-- Yes is one undoable command: resize, then reset to `LayoutSeed.dflt(events, size)` when the default was chosen.
-- "Back to default" names the island's size ("Back to default · Tiny").
+- **Island templates** (revised 07/12 after Phase 1 brought `layout-presets.js`): a card per template under the sizes,
+  icon + name + one line on what it holds (`web/edit-templates.js`, shared with the size dialog): Office (the
+  default), AI Lab, Cafe. A card asks "The island is replaced by the <name> template, <size>", then is one
+  undoable command (`reset {how: 'preset'}`). The separate "Back to default" button is gone: it was the Office card.
+- The size dialog asks "Start with": the three templates (Office checked) or "Empty island", each a radio card. Yes
+  is one undoable command: resize, then reset to `LayoutSeed.dflt(events, size, template)` unless Empty was chosen.
 - "Clear all" moves to a red-bordered danger box at the end of the page.
 
 ## 6. Onboarding
@@ -93,7 +95,7 @@ Several selected: unchanged.
   1. Pick a piece: zone, shelf or "/" to search; click a card, then click the island to place it.
   2. Click a piece on the island to see what it is, turn it (R), duplicate or delete it.
   3. The rail's tools paint floors, walls, paths, flowers and zones.
-  4. The Island page changes the size or goes back to default; Done saves.
+  4. The Island page changes the size or picks a template (Office, AI Lab, Cafe); Done saves.
 - "Got it" closes the card for good. It is kept in localStorage in a try/catch, and a storage that throws keeps
   it closed for this visit only.
 - **Guide page:** the Guide page (rail, pages group) shows the same four steps plus the keys (/, R, Shift+R,

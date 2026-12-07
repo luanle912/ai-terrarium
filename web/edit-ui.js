@@ -20,6 +20,7 @@ import { h } from './office-scene.js';
 import { EditText } from './edit-text.js';
 import { EditPanel } from './edit-panel.js';
 import { EditInventory } from './edit-inventory.js';
+import { EditTemplates } from './edit-templates.js';
 
 const NOTE_MS = 10000;
 
@@ -278,11 +279,16 @@ const CONFIRM = {
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
   prev: [s => tr('build.restore.confirm', { at: savedAt(s.prev) }), () => tr('build.confirm.ok')],
   size: [
-    s => (s.confirmStart === 'default' ? tr('build.size.warnDefault') : tr('build.size.warn')),
+    s => (s.confirmStart === 'blank' ? tr('build.size.warn') : tr('build.size.warnDefault')),
     () => tr('build.size.yes'),
     () => tr('build.size.title'),
   ],
-  preset: [() => tr('build.preset.warn'), () => tr('build.preset.yes'), () => tr('build.preset.title')],
+  // (the template by name and the size it comes in: the whole island is replaced)
+  preset: [
+    s => tr('build.preset.warn', { name: EditTemplates.name(s.confirmPreset), size: sizeName(s.draft.size) }),
+    () => tr('build.preset.yes'),
+    () => tr('build.preset.title'),
+  ],
 };
 // When the island before the last Done was saved, in the page's language ('?' when the file does not say).
 function savedAt(prev) {
@@ -295,59 +301,32 @@ function savedAt(prev) {
   }
 }
 const row = (...kids) => h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } }, ...kids);
-// The size's question (spec 2026-12-07 §5): start from that size's default (checked, Tiny, Small, Medium) or an empty
-// island, each a radio (data-action start-default, start-blank); Large, with no default, says it starts empty
+// The size's question (spec 2026-12-07 §5): start with one of the island templates at the new size (Office checked)
+// or an empty island, each a radio (data-action start-<id>: start-classic, start-techlab, start-cafe, start-blank)
 const SIZE_NAME = {
   xs: () => tr('build.size.xs'),
   s: () => tr('build.size.s'),
   m: () => tr('build.size.m'),
   l: () => tr('build.size.l'),
 };
-const GOLD = '#ffd166';
+const sizeName = z => (SIZE_NAME[z] || SIZE_NAME.m)();
 function startChoice(host, s) {
-  if (s.confirmSize === 'l')
-    return h('span', { 'data-line': 'no-default', style: { fontSize: 11, color: 'var(--muted)' } }, [
-      tr('build.size.noDefault'),
-    ]);
-  const opt = (start, label, note) => {
-    const on = s.confirmStart === start;
-    return h(
-      'button',
-      {
-        key: start,
-        role: 'radio',
-        'aria-checked': on,
-        'data-action': 'start-' + start,
-        className: 'btn' + (on ? ' btn-active' : ''),
-        onClick: () => host.buildDo({ type: 'confirmStart', start }),
-        style: {
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-start',
-          gap: 2,
-          padding: '6px 8px',
-          textAlign: 'left',
-          // (the colours the active button's own: gold on its light ground could not be read)
-          outline: on ? '2px solid ' + GOLD : 'none',
-        },
-      },
-      h('strong', { style: { fontSize: 11 } }, (on ? '◉ ' : '○ ') + label),
-      note ? h('span', { style: { fontSize: 10, opacity: 0.75 } }, note) : null,
-    );
-  };
+  const opt = t =>
+    EditTemplates.card(t, {
+      act: 'start-' + t.id,
+      radio: true,
+      on: s.confirmStart === t.id,
+      onClick: () => host.buildDo({ type: 'confirmStart', start: t.id }),
+    });
   return h(
     'div',
     {
       role: 'radiogroup',
-      'aria-label': tr('build.size.title'),
+      'aria-label': tr('build.size.start'),
       style: { display: 'flex', flexDirection: 'column', gap: 6 },
     },
-    opt(
-      'default',
-      tr('build.size.startDefault', { size: SIZE_NAME[s.confirmSize]() }),
-      tr('build.size.startDefaultNote'),
-    ),
-    opt('blank', tr('build.size.startBlank'), null),
+    h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, tr('build.size.start')),
+    [...EditTemplates.LIST, EditTemplates.BLANK].map(opt),
   );
 }
 

@@ -18,17 +18,17 @@ const cells = () =>
   EditInventory.groups({ doc: LayoutDefault.make(), events: ['christmas', 'winter'] }).flatMap(g => g.items)
 const nameOf = def => CatalogNames.name(def.id)
 
-test('every piece the inventory offers sits on one named shelf, 129 in all, in the planned sizes', () => {
+test('every piece the inventory offers sits on one named shelf, 179 in all (the 50 of Phase 1 with them), in the planned sizes', () => {
   const all = cells()
-  assert.equal(all.length, 129)
+  assert.equal(all.length, 179)
   const by = Object.fromEntries(EditShelves.sort(all).map(s => [s.shelf, s.items.length]))
   assert.deepEqual(by, {
-    ...{ work: 12, lounge: 14, kitchen: 23, bedroom: 10, plants: 10, decor: 7 },
-    ...{ openings: 8, hung: 11, garden: 20, scenery: 7, places: 4, event: 3 },
+    ...{ work: 26, lounge: 17, kitchen: 35, bedroom: 10, plants: 12, decor: 12 },
+    ...{ openings: 8, hung: 20, garden: 25, scenery: 7, places: 4, event: 3 },
   })
   const zones = {}
   for (const s of EditShelves.sort(all)) zones[EditShelves.zoneOf(s.shelf)] = (zones[EditShelves.zoneOf(s.shelf)] || 0) + s.items.length
-  assert.deepEqual(zones, { indoor: 76, wall: 19, outdoor: 31, event: 3 })
+  assert.deepEqual(zones, { indoor: 112, wall: 28, outdoor: 36, event: 3 })
 })
 
 test('a piece the map does not name still lands on a shelf by what it is', () => {
