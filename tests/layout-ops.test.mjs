@@ -495,8 +495,10 @@ test('duplicate: a host copies its slotted pieces into the copy; a lone piece ta
 
 test('the top pieces the editor offers, and the hosts with a surface they go to', () => {
   const tops = Catalog.all().filter(k => k.layer === 'top' && k.movable)
-  assert.deepEqual(tops.map(k => k.id).sort(), ['lamp.desk', 'pantry.espresso', 'pantry.grinder', 'pantry.microwave',
-    'pantry.sink'])
+  // (Phase 1 of 07/12/2026: twelve desk and counter pieces)
+  assert.deepEqual(tops.map(k => k.id).sort(), ['aroma-diffuser', 'cake-stand', 'desk-organizer', 'fruit-bowl',
+    'globe-stand', 'lamp.desk', 'mech-kb-case', 'mini-succulent', 'pantry.espresso', 'pantry.grinder',
+    'pantry.microwave', 'pantry.sink', 'pos-register', 'pourover-set', 'rice-cooker', 'rubber-duck', 'waffle-maker'])
   const hosts = Catalog.all().filter(k => k.surface).map(k => k.id).sort()
   // (GĐ5 FW5: the one-cell bookshelf and the island bar the inventory offers, the old ones kept)
   assert.deepEqual(hosts, ['bookshelf', 'bookshelf.one', 'coffee-bar', 'desk', 'island-bar', 'pantry.cabinet',

@@ -244,6 +244,12 @@ const ACT = {
   fountain: () => tr('catalog.act.fountain'),
   lounger: () => tr('catalog.act.lounger'),
   swing: () => tr('catalog.act.swing'),
+  stream: () => tr('catalog.act.stream'),
+  tinker: () => tr('catalog.act.tinker'),
+  call: () => tr('catalog.act.call'),
+  podcast: () => tr('catalog.act.podcast'),
+  vr: () => tr('catalog.act.vr'),
+  music: () => tr('catalog.act.music'),
 };
 
 const of = (table, key) => (table[key] ? table[key]() : key);

@@ -109,6 +109,8 @@ const D = (() => {
     free = new Set(LayoutBuild.build(d).legacy.LAWN_WALK),
     cells = [...free].map(k => k.split(',').map(Number)).filter(([x, y]) => x >= 29 || y >= 16 || x < -1 || y < -1)
   cells.sort((p, q) => p[1] - q[1] || p[0] - q[0])
+  // (the pieces' own cells apart and each one's (w+2)×(h+1) box on free lawn: the whole kind moves +2, +1 together,
+  // so a piece may take a neighbour's old cells, never another piece's new ones)
   const used = new Set()
   const ok = (x, y, w, h) => {
     for (let i = 0; i < w + 2; i++) for (let j = 0; j < h + 1; j++) if (!free.has(x + i + ',' + (y + j))) return false
