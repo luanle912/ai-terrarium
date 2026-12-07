@@ -56,3 +56,13 @@ Hub đang chạy tạm trên kham-server (`terrarium.chanhkiet.site`, Docker, `m
 - [ ] Người bản ngữ đọc lại chữ ja, ko, zh, es, th (từ 6a).
 - [ ] Đo lại golden hub-heavy trên máy yên tĩnh: p50 9,0–9,5 ms khi máy tải nặng, sát ngân sách 9 ms (từ 6b).
 - [ ] **[PO]** Xác nhận hai điểm còn treo từ 6a: tiếng Thái hiện năm Phật lịch; cảnh báo "Máy mới" hiện 24 giờ.
+
+## Bảng Build: phần còn lại của đề xuất UX (07/12)
+
+Đã làm: [history.md#build-ux](history.md#build-ux). Còn lại:
+
+- [ ] Món gần đây / ghim món hay dùng (chip "Gần đây" ở đầu kho đồ).
+- [ ] Tooltip khi rê chuột trên đảo: tên món, số lượng, gợi ý bấm để chọn.
+- [ ] Gom lại 9 nút ở đầu bảng (A-, A+, ?, » vào một menu).
+- [ ] Dọn cảnh báo sẵn có của đảo mặc định: Rất nhỏ (`warn.noSmoking`), Nhỏ (bảng trắng `warn.unreached`).
+- [ ] Người bản ngữ đọc lại tên kệ, từ khoá và chữ onboarding ở ja, ko, zh, es, th.

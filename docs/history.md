@@ -354,3 +354,29 @@ duyệt ảnh golden đổi (xem roadmap). Gốc (các "§" trong code là của
   bot đăng ký thay cho Turnstile.
 
 Phần còn lại: `docs/plans/2026-12-01-hub-gd6d-launch-plan.md` và [docs/roadmap.md](roadmap.md).
+
+<a id="build-ux"></a>
+## Bảng Build: kệ, tìm kiếm, thông tin món, đổi cỡ, onboarding (07/12)
+
+Spec `docs/specs/2026-12-07-build-panel-ux-design.md`, plan `docs/plans/2026-12-07-build-panel-ux-plan.md`; nhánh
+`feat/build-ux` (xếp chồng lên `fix/build-default-tiny-small`).
+
+- **Kệ:** kho đồ chia 4 khu (Trong nhà, Tường, Ngoài trời, Sự kiện) và 12 kệ (`web/edit-shelves.js`). Đây chỉ là
+  phân loại cho giao diện; giới hạn vẫn tính theo `def.group`. Món mới chưa có trong bản đồ vẫn hiện, vì được xếp
+  theo layer/ground. `host.buildTab` giờ là id khu; id nhóm cũ vẫn đọc được và mở đúng kệ tương ứng.
+- **Tìm kiếm:**
+  - khớp đầu từ của tên, nên "tree" không còn ra "Street lamp";
+  - khớp cả từ trong id và từ khoá của kệ (`build.shelf.kw.*`), luôn tra thêm bảng en và vi;
+  - kết quả xếp hạng, nhóm theo kệ, tô phần chữ khớp;
+  - phím "/" mở ô tìm từ mọi công cụ.
+- **Rail:** icon Lucide dạng SVG inline (`web/edit-icons.js`, giấy phép ISC), tên luôn hiện dưới icon. Có thêm
+  trang Hướng dẫn (không có phím số).
+- **Thông tin món:** khi chọn một món, thẻ món ghi kệ, số ô, chỗ đặt, số lượng trên đảo so với tối đa theo cỡ đảo,
+  và nhóm giới hạn. Kho đồ vẫn nằm dưới thẻ, không bị thay mất.
+- **Đổi cỡ:**
+  - mặc định bắt đầu từ bản mặc định của cỡ mới (Rất nhỏ, Nhỏ, Vừa); có tuỳ chọn đảo trống; cỡ Lớn chưa có mặc
+    định nên luôn bắt đầu trống;
+  - đổi cỡ là một lệnh hoàn tác được, công tắc thú giữ nguyên;
+  - nút "Về mặc định" ghi tên cỡ; "Xoá trắng" nằm riêng trong khung đỏ.
+- **Onboarding:** thẻ "Bắt đầu nhanh" hiện ở lần vào Build đầu tiên (`web/edit-onboard.js`, khoá localStorage
+  `ai-terrarium.buildTour`). Bấm "Đã hiểu" là tắt hẳn; nếu storage lỗi thì chỉ tắt trong lượt này.
