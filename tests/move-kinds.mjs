@@ -91,6 +91,8 @@ export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree', '
   'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
   'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory',
   'place.tsuridono', 'place.chumon-gate', 'place.shinden-pavilion',
-  'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi', 'shinden.yarimizu', 'shinden.karesansui']
+  'desk.shinden', 'shinden.koran-veranda', 'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi',
+  'shinden.yarimizu', 'shinden.karesansui', 'shinden.tachibana', 'shinden.tsuijibei-corner', 'shinden.chumon-ro',
+  'shinden.yarimizu-turn', 'shinden.shirasu-rock']
 // the definitions that may be moved: those of the MOVABLE kinds, the shell's and the blocks'
 export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS, ...BLOCK_DEFS]

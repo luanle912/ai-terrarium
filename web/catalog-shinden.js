@@ -1,5 +1,5 @@
-// Shinden-zukuri (寝殿造) Estate Collection (26 items):
-// 18 indoor & wall items, 5 garden items, and 3 Mega Places.
+// Shinden-zukuri (寝殿造) Estate Collection (33 items):
+// 20 indoor & wall items, 10 garden items, and 3 Mega Places.
 import { item } from './catalog-item.js';
 
 const office = o => item({ group: 'office', ground: 'floor', movable: true, ...o });
@@ -57,7 +57,32 @@ export const SHINDEN_OFFICE_DEFS = [
   mnt('shinden.kakejiku', 46, 17, 46, [1, 1], ['#']),
   mnt('shinden.ranma', 46, 36, 46),
   mnt('shinden.lantern-wall', 40, 25, 40, [1, 1], ['#']),
-  // Group 2 — Chōdo Interior Furnishings & Workstations (12)
+  // Group 2 — Chōdo Interior Furnishings & Workstations (14)
+  office({
+    id: 'desk.shinden',
+    rot: 4,
+    face0: 'sw',
+    flip: 'kit',
+    max: 32,
+    maxBy: { xs: 8, s: 16, l: 38 },
+    size: [2, 2],
+    mask: ['##', 'ss'],
+    ground: 'both',
+    height: 22,
+    limit: 'desk',
+    surface: { z: 12, slots: [[1.15, 0]] },
+    seats: [{ tile: [0, 1], pt: [1, 1.45] }],
+    light: { z: 12, r: 14 },
+    label: 'desk',
+    asset: 'office.desk-shinden',
+  }),
+  r2('shinden.koran-veranda', 16, {
+    flip: 'kit',
+    size: [3, 1],
+    mask: ['###'],
+    block: 'none',
+    max: 24,
+  }),
   r4('shinden.fuzukue-desk', 15, {
     size: [2, 2],
     mask: ['##', '##'],
@@ -113,7 +138,64 @@ export const SHINDEN_OFFICE_DEFS = [
 ];
 
 export const SHINDEN_GARDEN_DEFS = [
-  // Group 3 — Outdoor Jōdo Garden Architecture (5)
+  // Group 3 — Outdoor Jōdo Garden Architecture (10)
+  out({
+    id: 'shinden.tachibana',
+    rot: 1,
+    face0: null,
+    height: 30,
+    limit: 'plant',
+    max: 16,
+    asset: 'outdoor.shinden-tachibana',
+  }),
+  out({
+    id: 'shinden.tsuijibei-corner',
+    rot: 4,
+    face0: 'sw',
+    flip: 'kit',
+    size: [2, 2],
+    mask: ['##', '##'],
+    height: 30,
+    max: 12,
+    asset: 'outdoor.shinden-tsuijibei-corner',
+  }),
+  out({
+    id: 'shinden.chumon-ro',
+    rot: 2,
+    face0: 'sw',
+    flip: 'kit',
+    size: [2, 3],
+    mask: ['##', '##', '##'],
+    block: 'none',
+    height: 42,
+    max: 12,
+    light: { z: 26, r: 18 },
+    asset: 'outdoor.shinden-chumon-ro',
+  }),
+  out({
+    id: 'shinden.yarimizu-turn',
+    rot: 4,
+    face0: 'sw',
+    flip: 'kit',
+    size: [2, 2],
+    mask: ['##', '##'],
+    height: 6,
+    max: 12,
+    asset: 'outdoor.shinden-yarimizu-turn',
+  }),
+  out({
+    id: 'shinden.shirasu-rock',
+    rot: 2,
+    face0: 'sw',
+    flip: 'kit',
+    layer: 'flat',
+    block: 'none',
+    size: [2, 2],
+    mask: ['##', '##'],
+    height: 12,
+    max: 16,
+    asset: 'outdoor.shinden-shirasu-rock',
+  }),
   out({
     id: 'shinden.watadono',
     rot: 2,

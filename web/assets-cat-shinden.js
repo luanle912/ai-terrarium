@@ -1,4 +1,4 @@
-// Shinden-zukuri (26) entries for /assets: 18 office/wall + 8 outdoor/places.
+// Shinden-zukuri (33) entries for /assets: 20 office/wall + 13 outdoor/places.
 import { tr } from './i18n.js';
 import { AssetsStage } from './assets-stage.js';
 import { OfficeDecor } from './office-decor.js';
@@ -38,7 +38,7 @@ const off = (key, def, file, name, { wall, dir4, anim, light, season } = {}) => 
   };
 };
 
-const out = (key, id, def, file, name, { anim, season, xmas } = {}) => {
+const out = (key, id, def, file, name, { dir4, anim, season, xmas } = {}) => {
   const uses = ['light', ...(season || xmas ? ['season'] : []), 'snow', ...(season || xmas ? ['event'] : [])];
   return {
     id,
@@ -53,7 +53,7 @@ const out = (key, id, def, file, name, { anim, season, xmas } = {}) => {
     axes: [],
     source: [{ file, fn: 'F.' + key }],
     draw(ctx, view, t) {
-      O.dir = view.r & 1 ? 'side' : 'front';
+      O.dir = dir4 ? ['s', 'e', 'n', 'w'][view.r & 3] : view.r & 1 ? 'side' : 'front';
       O.night = view.env.df < 0.5;
       O.snow = view.env.snow || 0;
       O.season = (view.env.look && view.env.look.season) || view.env.season || 'summer';
@@ -82,6 +82,11 @@ export const SHINDEN_OFFICE_ASSETS = [
     wall: true,
     light: true,
   }),
+  off('shindenDesk', 'desk.shinden', SI, () => tr('assets.item.office.desk.shinden'), {
+    dir4: true,
+    light: true,
+  }),
+  off('shindenKoranVeranda', 'shinden.koran-veranda', SI, () => tr('assets.item.office.shinden.koran-veranda')),
   off('shindenFuzukueDesk', 'shinden.fuzukue-desk', SI, () => tr('assets.item.office.shinden.fuzukue-desk'), {
     dir4: true,
     light: true,
@@ -110,6 +115,24 @@ export const SHINDEN_OFFICE_ASSETS = [
 ];
 
 export const SHINDEN_OUTDOOR_ASSETS = [
+  out('shindenTachibana', 'outdoor.shinden-tachibana', 'shinden.tachibana', SG, () =>
+    tr('assets.item.outdoor.shinden.tachibana'),
+    { season: true },
+  ),
+  out('shindenTsuijibeiCorner', 'outdoor.shinden-tsuijibei-corner', 'shinden.tsuijibei-corner', SG, () =>
+    tr('assets.item.outdoor.shinden.tsuijibei-corner'),
+    { dir4: true },
+  ),
+  out('shindenChumonRo', 'outdoor.shinden-chumon-ro', 'shinden.chumon-ro', SG, () =>
+    tr('assets.item.outdoor.shinden.chumon-ro'),
+  ),
+  out('shindenYarimizuTurn', 'outdoor.shinden-yarimizu-turn', 'shinden.yarimizu-turn', SG, () =>
+    tr('assets.item.outdoor.shinden.yarimizu-turn'),
+    { dir4: true, anim: true, season: true },
+  ),
+  out('shindenShirasuRock', 'outdoor.shinden-shirasu-rock', 'shinden.shirasu-rock', SG, () =>
+    tr('assets.item.outdoor.shinden.shirasu-rock'),
+  ),
   out('shindenWatadono', 'outdoor.shinden-watadono', 'shinden.watadono', SG, () =>
     tr('assets.item.outdoor.shinden.watadono'),
   ),

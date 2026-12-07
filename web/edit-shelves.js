@@ -48,7 +48,7 @@ const MAP = {
     'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
     'podcast-desk', 'ups-battery', 'mech-kb-case', 'desk-organizer', 'ring-light', 'cable-mat', 'rubber-duck',
     // (Shinden-zukuri, 08/12/2026)
-    'shinden.fuzukue-desk', 'shinden.chabudai-meet', 'shinden.tansu-shelf'],
+    'desk.shinden', 'shinden.fuzukue-desk', 'shinden.chabudai-meet', 'shinden.tansu-shelf'],
   lounge: ['sofa-l', 'pantry.sofa', 'pantry.armchair', 'pantry.coffeetable', 'beanbag', 'tv-stand', 'piano',
     'aquarium', 'fireplace', 'speaker-tower', 'pool-table', 'pantry.arcade', 'pantry.foosball', 'pantry.booth',
     // (Phase 1, 07/12/2026)
@@ -71,7 +71,8 @@ const MAP = {
   decor: ['rug', 'rug.small', 'pantry.rug', 'standing-fan', 'ceiling-fan', 'room-divider', 'pantry.floorlamp',
     // (Phase 1, 07/12/2026)
     'persian-rug', 'braided-rug', 'cafe-doormat', 'globe-stand', 'aroma-diffuser',
-    'shinden.tatami-mat', 'shinden.byobu-screen', 'shinden.kicho-curtain', 'shinden.andon-lamp'],
+    'shinden.tatami-mat', 'shinden.byobu-screen', 'shinden.kicho-curtain', 'shinden.andon-lamp',
+    'shinden.koran-veranda'],
   openings: ['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide',
     'stairs', 'sign.zone', 'shinden.shitomido', 'shinden.shoji-door'],
   hung: ['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'aircon', 'painting',
@@ -90,7 +91,9 @@ const MAP = {
     'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate', 'mini-greenhouse',
     'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit', 'glamping-tent',
     'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket',
-    'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi', 'shinden.yarimizu', 'shinden.karesansui'],
+    'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi', 'shinden.yarimizu', 'shinden.karesansui',
+    'shinden.tachibana', 'shinden.tsuijibei-corner', 'shinden.chumon-ro', 'shinden.yarimizu-turn',
+    'shinden.shirasu-rock'],
   scenery: ['scenery.lake.l', 'scenery.lake.s', 'scenery.mountain.l', 'scenery.mountain.s', 'scenery.falls',
     'pavilion', 'fishing-chair'],
   places: ['block.restroom', 'block.smoking', 'block.kennel', 'block.church',

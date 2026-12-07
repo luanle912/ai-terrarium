@@ -1,7 +1,6 @@
-// Shinden-zukuri Interior Chōdo Furnishings v2 (12 museum-grade Heian items):
-// fuzukue-desk, tatami-mat, byobu-screen (Matsu-ni-Tsuru), kicho-curtain (5-panel Katabira + Nohimo),
-// chabudai-meet, irori-hearth (Jizaikagi + koi Yokogi), tansu-shelf (Kanagu iron fittings),
-// tea-bar, chodai-bed (Hamayuka + Tobari silk curtains), andon-lamp, ikebana-stand, koto-stand (+ Taiko).
+// Shinden-zukuri Interior Chōdo Furnishings v3 (14 museum-grade Heian items):
+// desk.shinden (Agent workstation), koran-veranda, fuzukue-desk, tatami-mat, byobu-screen, kicho-curtain,
+// chabudai-meet, irori-hearth, tansu-shelf, tea-bar, chodai-bed, andon-lamp, ikebana-stand, koto-stand.
 import { F, shade } from './decor-kit.js';
 import { fitTurn } from './decor-room.js';
 import { softGlow } from './decor-garden.js';
@@ -15,6 +14,70 @@ const HINOKI = '#dfb984',
   LACQ = '#261a16',
   RED_L = '#a31b26',
   GOLD = '#eab308';
+
+// 7a. Shinden Agent Workstation (寝殿文机デスク) — Authentic Hinoki/lacquer desk + silk Zabuton seat for Agents
+F.shindenDesk = (K, t, o) => {
+  o = o || {};
+  const R = fitTurn(K, o.dir, 2, 2, 2, 2, false);
+  // Woven brocade tatami work mat underneath (full 2x2 bay)
+  R.box(0.04, 0.04, 1.92, 1.92, 0, 0.5, '#c9cd8e', '#a5a96d', '#828652');
+  [0.04, 1.84].forEach(ey => R.box(0.04, ey, 1.92, 0.12, 0.5, 0.62, LACQ));
+  // Back row: Hinoki & black-lacquer Fuzukue workstation (z=0.6..11.6)
+  [0.18, 1.68].forEach(lx => {
+    R.box(lx, 0.16, 0.14, 0.78, 0.6, 10.2, LACQ);
+    R.box(lx - 0.03, 0.14, 0.2, 0.82, 0.6, 1.8, '#3b241c');
+  });
+  R.box(0.28, 0.22, 1.44, 0.12, 4.2, 9.6, HINOKI_R, '#6e4e35');
+  R.box(0.12, 0.12, 1.76, 0.88, 10.2, 11.8, HINOKI, HINOKI_L, HINOKI_R);
+  R.box(0.12, 0.94, 1.76, 0.06, 10.4, 11.8, LACQ);
+  K.line(R.pt(0.16, 0.98, 11.85), R.pt(1.84, 0.98, 11.85), GOLD, 1.1);
+  // Timber-framed sleek monitor (center), calligraphy scroll (left), mini glowing Andon lamp (right)
+  R.box(0.66, 0.34, 0.64, 0.09, 12.6, 19.4, LACQ);
+  R.box(0.92, 0.36, 0.12, 0.16, 11.8, 13.0, '#3b241c');
+  R.faceL(0.7, 1.26, 0.44, 13.2, 18.8, o.night ? '#38bdf8' : '#7dd3fc');
+  R.box(0.68, 0.54, 0.58, 0.28, 11.8, 12.3, '#334155', '#1e293b');
+  R.box(0.2, 0.36, 0.34, 0.44, 11.8, 12.4, '#fef3c7', '#e5ddc8');
+  // Mini square Hinoki & Washi Andon desk lantern on right corner
+  R.box(1.48, 0.34, 0.3, 0.3, 11.8, 16.4, '#fef3c7', '#fde68a', '#f59e0b');
+  R.box(1.46, 0.32, 0.34, 0.34, 16.4, 17.0, LACQ);
+  // Front row (seat zone 'ss'): Plush crimson-and-gold brocade Zabuton + low curved Zaisu backrest
+  R.box(0.56, 1.12, 0.88, 0.7, 0.6, 2.6, RED_L, shade(RED_L, -22), shade(RED_L, -36));
+  R.box(0.64, 1.2, 0.72, 0.54, 2.6, 3.1, '#dc2626');
+  R.box(0.66, 1.74, 0.68, 0.12, 2.6, 6.2, LACQ, '#18100d');
+  [[0.56, 1.12], [1.42, 1.12], [0.56, 1.8], [1.42, 1.8]].forEach(([tx, ty]) => {
+    const [px, py] = R.pt(tx, ty, 2.0);
+    K.rect(px - 1, py - 1, 2, 2, GOLD);
+  });
+  if (o.night) {
+    const [gx, gy] = R.pt(1.62, 0.48, 14.4);
+    softGlow(K, gx, gy, 18, '#fbbf24', 0.42);
+    const [mx, my] = R.pt(0.98, 0.44, 15.8);
+    softGlow(K, mx, my, 14, '#38bdf8', 0.25);
+  }
+};
+
+// 7b. Kōran Veranda Rail (高欄付き簀子縁) — Flush-snapping 3x1 vermilion Sunoko-en veranda with Giboshi finials
+F.shindenKoranVeranda = (K, t, o) => {
+  o = o || {};
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 3, 1, 3, 1, false);
+  // Slatted Hinoki Sunoko veranda edge planks flush 0.0 -> 3.0
+  R.box(0, 0.18, 3.0, 0.74, 0, 1.2, HINOKI, HINOKI_L, HINOKI_R);
+  for (let px = 0.25; px < 2.95; px += 0.25) {
+    K.line(R.pt(px, 0.2, 1.25), R.pt(px, 0.9, 1.25), 'rgba(110,78,53,0.38)', 0.8);
+  }
+  // Vermilion Kōran two-tier rails + balusters + 4 golden Giboshi posts
+  R.box(0, 0.72, 3.0, 0.1, 7.2, 8.4, '#c8322b', '#991b1b');
+  R.box(0, 0.7, 3.0, 0.13, 11.2, 12.6, '#c8322b', '#991b1b');
+  [0.54, 1.5, 2.46].forEach(bx => R.box(bx, 0.73, 0.08, 0.08, 1.2, 11.2, '#b91c1c'));
+  [0.08, 1.02, 1.98, 2.86].forEach(px => {
+    R.box(px - 0.02, 0.68, 0.16, 0.16, 1.2, 2.6, '#1e293b');
+    R.box(px, 0.7, 0.12, 0.12, 2.6, 13.8, '#c8322b', '#991b1b');
+    const [gx, gy] = R.pt(px + 0.06, 0.76, 14.6);
+    K.ell(gx, gy + 0.4, 2.1, 1.7, '#b45309');
+    K.ell(gx, gy - 0.3, 1.9, 1.6, GOLD);
+    K.rect(gx - 0.7, gy - 2.6, 1.4, 1.4, '#fef08a');
+  });
+};
 
 // 7. Fuzukue Desk (文机) — Curved-leg lacquer desk with gold inlay, laptop, scroll & tufted Zabuton
 F.shindenFuzukueDesk = (K, t, o) => {
@@ -317,6 +380,7 @@ const setSI = st => {
   }),
 );
 [
+  ['shinden.koran-veranda', F.shindenKoranVeranda],
   ['shinden.byobu-screen', F.shindenByobuScreen],
   ['shinden.kicho-curtain', F.shindenKichoCurtain],
   ['shinden.chabudai-meet', F.shindenChabudaiMeet],
@@ -330,6 +394,7 @@ const setSI = st => {
   }),
 );
 [
+  ['desk.shinden', F.shindenDesk],
   ['shinden.fuzukue-desk', F.shindenFuzukueDesk],
   ['shinden.tansu-shelf', F.shindenTansuShelf],
   ['shinden.tea-bar', F.shindenTeaBar],
