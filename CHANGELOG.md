@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
+You can now build the island yourself: floors, walls, rooms, lakes, mountains and more than a hundred pieces, on four island sizes. People arrive in six ways at a boat dock, teleport back to work and find more to do on a break, and Codex, OpenCode and Gemini CLI agents join Claude Code's. The hub is rebuilt for a thousand islands, one per Google account, with `/me`, `/admin`, a privacy policy and the new `terrarium` connector. The hub starts on a new database, so everyone signs in again and connects each machine again with `terrarium connect`.
+
 ### Added
 
 - **macOS connector and `terrarium` CLI (GĐ6c)** — Packaged as `@ai-terrarium/cli` with a `terrarium` binary (`bin/terrarium.js`), zero dependencies, no install-time scripts and no auto-update (updating means running `connect` again with a pinned version).
@@ -524,7 +528,8 @@ A major version because the source layout changes completely (the page moved fro
 - Zero dependencies — pure Node.js server, no build step
 - Claude Code plugin integration with auto-start on `session.start`
 
-[Unreleased]: https://github.com/luanle912/ai-terrarium/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/luanle912/ai-terrarium/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/luanle912/ai-terrarium/compare/v2.6.0...v3.0.0
 [2.6.0]: https://github.com/luanle912/ai-terrarium/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/luanle912/ai-terrarium/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/luanle912/ai-terrarium/compare/v2.3.0...v2.4.0

@@ -1,6 +1,6 @@
 {
   "name": "@ai-terrarium/cli",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "description": "Watch your AI agents work on a pixel-art isometric island: the terrarium command, hooks and local server",
   "license": "MIT",
   "repository": {
