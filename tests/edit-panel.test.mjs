@@ -370,7 +370,7 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
   const said = {}
   for (const l of I18n.CODES) {
     I18n.setLang(l, { persist: false })
-    said[l] = ['build.group.build', 'build.button', 'build.multi', 'build.duplicate', 'build.size.warn']
+    said[l] = ['build.zone.wall', 'build.button', 'build.multi', 'build.duplicate', 'build.size.warn']
       .map(k => I18n.tr(k))
   }
   I18n.setLang('en', { persist: false })
@@ -379,8 +379,8 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
     for (const v of [tab, multi, dup, warn]) assert.ok(v && !/^build\./.test(v), `${l}: ${v}`)
     assert.notEqual(tab, button, `${l}: the tab is not named as the mode`)
   }
-  assert.equal(said.vi[0], 'Tường & cửa')
-  assert.equal(said.en[0], 'Walls & doors')
+  assert.equal(said.vi[0], 'Tường')
+  assert.equal(said.en[0], 'Walls')
 })
 
 test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone once entered (storage throws too)',

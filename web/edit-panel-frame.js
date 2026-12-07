@@ -375,17 +375,16 @@ const countsOf = doc => {
 };
 // the limits a tab's pieces count toward, in this order (GĐ4b Task 10: the scenery's only on its tab)
 const ORDER = ['desk', 'plant', 'lamp', 'lake', 'mountain', 'falls', 'restroom', 'smoking', 'church', 'kennel'];
-function tabLimits(host, s) {
-  const gs = EditInventory.groups({ doc: s.draft, events: s.events }),
-    g = gs.find(q => q.id === host.buildTab) || gs[0];
-  if (!g) return [];
-  const has = new Set(g.items.map(c => c.def.limit));
+function tabLimits(host) {
+  const cells = EditInventory.view(host).cells;
+  if (!cells.length) return [];
+  const has = new Set(cells.map(c => c.def.limit));
   return ORDER.filter(k => has.has(k));
 }
 function counts(host, s, pg) {
   const n = countsOf(s.draft),
     L = Catalog.limitsOf(s.draft.size),
-    keys = ['total', ...(onInventory(s, pg) ? tabLimits(host, s) : [])];
+    keys = ['total', ...(onInventory(s, pg) ? tabLimits(host) : [])];
   return keys.map(k => {
     const max = L[k],
       v = n[k] || 0;

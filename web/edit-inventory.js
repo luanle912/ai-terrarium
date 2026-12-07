@@ -16,20 +16,25 @@
 //                     machine, the desk lamp) goes into a free slot of a table, a counter or a shelf, its note says so.
 //                     An event's pieces (the big tree, the church) are the event group's; they stand only on their own
 //                     cell, so a click puts one there.
-//   EditInventory.grid(group, { thumb, active, onPick })  the group's cells (thumb(def) a picture's URL or null)
-//   EditInventory.panel(host)  the panel while building: the search box, the category column (vertical, the group
-//                     tabs), the cells, the notes; the same element while nothing it shows changed (React then leaves
-//                     it alone: no render per pointer move)
+//   EditInventory.grid(group, { thumb, active, onPick, marks })  the group's cells (thumb(def) a picture's URL or
+//                     null; marks: def id -> { at, len }, the search's match marked in the name)
+//   EditInventory.panel(host)  the panel while building (docs/specs/2026-12-07-build-panel-ux-design.md §1, §2): the
+//                     search box; then either the zones (web/edit-shelves.js: a tab each, host.buildTab), the zone's
+//                     shelves (a chip each, "All" first, host.buildShelf) and the cards under a title per shelf; or,
+//                     while the box holds text, the count, the results under a title per shelf, the best first; the
+//                     notes. The same element while nothing it shows changed (React then leaves it alone: no render
+//                     per pointer move)
 //   EditInventory.search(host, text, ime)  the search text kept in host.buildFind (in the panel's render key,
 //                     redrawn); the text searched (host.buildFindQ) with it, except while an input method composes
 //                     (ja, zh, ko, th: ime true, from compositionstart to compositionend, T2 review 5), when it stays
-//   EditInventory.find(gs, text)  the cells of every group whose translated name holds text, without regard to case,
-//                     marks (đ is d) or width (NFKD: half-width kana, full-width Latin, T2 review 4); text empty:
-//                     null. While the box holds text the column's first entry is "Results" (selected, with the count)
-//                     and the cells are those.
-//   EditInventory.onPlaces(host)  whether it shows the places: its Places tab (block) is the one open, or the search's
-//                     results hold a place (PO 01/12: the dock's marker, web/edit-overlay.js, shows then)
-//   It lies in the builder's panel (web/edit-panel.js, R9 Task 2), the column beside three cells to a row.
+//   EditInventory.find(gs, text) / hits(gs, text)  the cells the text finds in every group, best first
+//                     (EditShelves.find: a word of the name, of the id, of the shelf's keywords; no case, no marks,
+//                     đ is d, widths folded) / with their rank and the match in the name; text empty: null
+//   EditInventory.view(host)  { zone, shelf, cells }: what the panel shows without a search (the foot's limits)
+//   EditInventory.onPlaces(host)  whether it shows the places: the Outdoor zone open on all its shelves or on Places,
+//                     or the search's results hold a place (PO 01/12: the dock's marker, web/edit-overlay.js, shows
+//                     then)
+//   It lies in the builder's panel (web/edit-panel.js, R9 Task 2).
 // The pictures are web/edit-thumb.js's.
 import { tr } from './i18n.js';
 import { Catalog } from './catalog.js';
@@ -39,6 +44,8 @@ import { SceneLayout } from './scene-layout.js';
 import { EditText } from './edit-text.js';
 import { EditThumb } from './edit-thumb.js';
 import { EditKeys } from './edit-keys.js';
+import { EditShelves } from './edit-shelves.js';
+import { EditIcons } from './edit-icons.js';
 import { h } from './office-scene.js';
 
 const GROUPS = ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block', 'event'];
@@ -54,15 +61,6 @@ const BUILD = Object.freeze([
 // cells): the double planter (its three plants one to a cell instead: plant.fern, plant.grass, plant.tree), the
 // two-cell bookshelf (bookshelf.one), the kitchen island (island-bar; the default's own stays where it stands)
 const RETIRED = Object.freeze(['plants', 'bookshelf', 'pantry.island']);
-const GROUP_NAME = {
-  office: () => tr('build.group.office'),
-  pantry: () => tr('build.group.pantry'),
-  outdoor: () => tr('build.group.outdoor'),
-  scenery: () => tr('build.group.scenery'),
-  build: () => tr('build.group.build'),
-  block: () => tr('build.group.block'),
-  event: () => tr('build.group.event'),
-};
 // The places whose life runs only where they are placed: no bench, nobody rests outside; no igloo, no bears...
 const NOTE = {
   bench: () => tr('build.place.bench'),
@@ -93,8 +91,7 @@ const noteOf = def =>
         ? tr('build.place.wall')
         : null;
 const CELL_W = 78,
-  COLS = 3,
-  CAT_W = 76,
+  GOLD = '#ffd166',
   { W: THUMB_W, H: THUMB_H } = EditThumb;
 
 // The definitions the inventory offers, by group, in the catalogue's order (made once: the catalogue is fixed).
@@ -187,7 +184,17 @@ const count = c =>
   c.hidden
     ? tr('build.countHidden', { n: String(c.n), max: String(c.max), h: String(c.hidden) })
     : tr('build.count', { n: String(c.n), max: String(c.max) });
-function cell(c, { thumb: pic, active, onPick }) {
+const MARK_STYLE = { background: 'rgba(255, 209, 102, 0.22)', color: GOLD, padding: 0 };
+// the name, its matched part marked (m: { at, len } in the name, from the search)
+function marked(name, m) {
+  if (!m || m.at < 0 || !m.len) return name;
+  return [
+    name.slice(0, m.at),
+    h('mark', { key: 'm', style: MARK_STYLE }, name.slice(m.at, m.at + m.len)),
+    name.slice(m.at + m.len),
+  ];
+}
+function cell(c, { thumb: pic, active, onPick, marks }) {
   const name = CatalogNames.name(c.def.id),
     why = c.why ? EditText.issue(c.why) : null,
     hidNote = c.hidden ? tr('build.hiddenNote', { h: String(c.hidden) }) : null,
@@ -205,7 +212,8 @@ function cell(c, { thumb: pic, active, onPick }) {
       title,
       onClick: e => !c.off && onPick && onPick(c, e),
       style: {
-        width: CELL_W,
+        width: '100%',
+        minWidth: 0,
         padding: '3px 2px',
         display: 'flex',
         flexDirection: 'column',
@@ -213,7 +221,7 @@ function cell(c, { thumb: pic, active, onPick }) {
         gap: 1,
         opacity: c.off ? 0.4 : 1,
         cursor: c.off ? 'not-allowed' : 'pointer',
-        outline: on ? '2px solid #ffd166' : 'none',
+        outline: on ? '2px solid ' + GOLD : 'none',
       },
     },
     url
@@ -231,12 +239,13 @@ function cell(c, { thumb: pic, active, onPick }) {
           lineHeight: '11px',
           height: 22,
           width: CELL_W - 6,
+          maxWidth: '100%',
           overflow: 'hidden',
           textAlign: 'center',
           overflowWrap: 'anywhere',
         },
       },
-      name,
+      marked(name, marks && marks.get(c.def.id)),
     ),
     h(
       'span',
@@ -246,15 +255,48 @@ function cell(c, { thumb: pic, active, onPick }) {
     ),
   );
 }
+// the cards, as many to a row as fit CELL_W each (four in the panel's 340 px middle, three when a scrollbar or a
+// narrower panel leaves less)
+const GRID = { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${CELL_W}px, 1fr))`, gap: 4 };
 function grid(group, opts) {
   return h(
     'div',
-    { style: { display: 'grid', gridTemplateColumns: `repeat(${COLS}, ${CELL_W}px)`, gap: 4 } },
+    { style: GRID },
     group.items.map(c => cell(c, opts)),
   );
 }
+// a shelf's title over its cards: its icon, its name, how many
+function shelfHead(id, n, first) {
+  return h(
+    'div',
+    {
+      key: 'head-' + id,
+      'data-shelf-head': id,
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 5,
+        fontSize: 10,
+        letterSpacing: 0.4,
+        textTransform: 'uppercase',
+        color: 'var(--muted)',
+        borderTop: first ? 'none' : '1px solid var(--border)',
+        paddingTop: first ? 0 : 6,
+      },
+    },
+    EditIcons.icon(EditShelves.SHELVES.find(s => s.id === id).icon, 12),
+    h('span', { style: { flex: '1 1 auto' } }, EditShelves.name(id)),
+    h('span', null, String(n)),
+  );
+}
+function sections(shelves, opts) {
+  return shelves.flatMap((s, i) => [
+    shelfHead(s.shelf, s.items.length, i === 0),
+    h('div', { key: 'grid-' + s.shelf }, grid({ items: s.items }, opts)),
+  ]);
+}
 
-// (in the builder's panel's flow: the column and the cells beside it)
+// (in the builder's panel's flow: the zones, the shelves, the cards)
 const PANEL = { display: 'flex', flexDirection: 'column', gap: 6, width: '100%' };
 // A click: the piece taken up to place (again: put back). An event's piece too: every one is movable (GĐ4b D15).
 // A click on a card picks it, a click on the card being placed puts it down (esc). By the keyboard (Enter, Space: a
@@ -275,20 +317,20 @@ function pick(host, c, e) {
 // Event tab's dot and "New for the event", and the Build button's badge (US-43, web/edit-ui.js). A season carried in
 // the events (winter, for the snowman: SceneLayout.occasions) is no event.
 const eventNew = (events = SceneLayout.events()) => events.some(k => !Catalog.SEASONS.includes(k)) && SceneLayout.own();
-// ---- search (R9 Task 2) ----
-// a name as it is searched: lower case, no marks (NFKD, the Latin combining marks dropped: the kana's voicing marks
-// and the Thai vowels stay, the same on both sides), the widths folded, đ as d
-const norm = t =>
-  String(t || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\u0111/g, 'd'); // (the d with a stroke)
-// the cells whose translated name holds text, every group's, in the groups' order; null for no text
+// ---- search (R9 Task 2; by word and keyword, docs/specs/2026-12-07-build-panel-ux-design.md §2) ----
+const norm = EditShelves.norm;
+const nameOf = def => CatalogNames.name(def.id);
+// the search's hits, best first ({ c, rank, at, len }), every group's; null for no text
+const hits = (gs, text) =>
+  EditShelves.find(
+    gs.flatMap(g => g.items),
+    text,
+    nameOf,
+  );
+// the cells it finds, best first (a name's word first, then an id's word, then a shelf's keyword); null for no text
 function find(gs, text) {
-  const q = norm(text).trim();
-  if (!q) return null;
-  return gs.flatMap(g => g.items.filter(c => norm(CatalogNames.name(c.def.id)).includes(q)));
+  const r = hits(gs, text);
+  return r && r.map(x => x.c);
 }
 function search(host, text, ime = false) {
   host.buildFind = String(text || '');
@@ -307,188 +349,301 @@ function findKey(host, e) {
   const st = host.stageEl;
   if (st && st.focus) st.focus(FOCUS);
 }
-const FIND_BOX = { padding: '4px 6px', fontSize: 12, width: '100%', boxSizing: 'border-box' };
-function findBox(host, find) {
-  return h('input', {
-    type: 'text',
-    'data-find': '',
-    value: find,
-    placeholder: tr('build.find'),
-    'aria-label': tr('build.find'),
-    autoComplete: 'off',
-    spellCheck: false,
-    onChange: e => search(host, e.target.value, !!host.buildFindIme),
-    onKeyDown: e => findKey(host, e),
-    onCompositionStart: () => {
-      host.buildFindIme = true;
-      host.buildFindQ = host.buildFind || '';
-    },
-    onCompositionEnd: e => {
-      host.buildFindIme = false;
-      search(host, e.target.value);
-    },
-    style: FIND_BOX,
-  });
-}
-// A category's label (PO 01/12: "Lakes & mountains" broke inside "mountains"): its words whole, at 11 px when each
-// fits the button's inside (CAT_W less its 6 px paddings and 2 px borders) at the panel's JetBrains Mono (0.6 em a
-// letter, 1 em a CJK or Hangul one, the marks none), else one step down, 10 px. Korean keeps its words whole too
-// (keep-all), the others break as the browser does (Thai by its dictionary, Chinese and Japanese between letters).
-const CAT_IN = CAT_W - 16; // (76 less 12 of padding, 4 of border: 60)
-const wordW = (w, size) => {
-  let n = 0;
-  for (const ch of w.normalize('NFC')) {
-    const c = ch.codePointAt(0);
-    n += c >= 0x2e80 ? size : c >= 0x300 && c <= 0x36f ? 0 : size * 0.6;
-  }
-  return n;
+const FIND_BOX = {
+  padding: '5px 6px',
+  fontSize: 12,
+  flex: '1 1 auto',
+  minWidth: 0,
+  border: 0,
+  background: 'none',
+  color: 'inherit',
+  outline: 'none',
 };
-// (a Thai word, with no spaces, wraps where the browser's dictionary says: not measured here)
-const catSize = label =>
-  String(label)
-    .split(/\s+/)
-    .every(w => /[\u0e00-\u0e7f]/.test(w) || wordW(w, 11) <= CAT_IN + 1e-9)
-    ? 11
-    : 10;
-const CAT_TEXT = { padding: '4px 6px', textAlign: 'left', overflowWrap: 'normal', width: '100%' };
-const catBreak = label => (/[\uac00-\ud7a3]/.test(label) ? 'keep-all' : 'normal');
-// the column's entries: the results while there is text, then the groups
-function column(host, gs, tab, results, fresh) {
-  const ids = (results ? ['@find'] : []).concat(gs.map(g => g.id)),
-    sel = results ? '@find' : tab,
-    go = id => {
-      host.buildFind = host.buildFindQ = '';
-      host.buildTab = id;
-      host.buildUi(true);
-    };
-  const entry = (id, label) =>
-    h(
-      'button',
-      {
-        key: id,
-        role: 'tab',
-        'data-group': id,
-        'aria-selected': id === sel,
-        className: 'btn' + (id === sel ? ' btn-active' : ''),
-        // (broken only at spaces, never inside a word: a word too wide at 11 px takes the label to 10; th, ja, zh
-        // break as the browser does, by word; PO 01/12)
-        style: { ...CAT_TEXT, fontSize: catSize(label), wordBreak: catBreak(label) },
-        onClick: () => (id === '@find' ? null : go(id)),
-        // Tab and Shift+Tab walk the categories (EditKeys.catStep); past the first or last the focus leaves
-        onKeyDown: e => {
-          const to = EditKeys.catStep(ids, id, e);
-          if (!to) return;
-          e.preventDefault();
-          const row = e.currentTarget && e.currentTarget.parentNode,
-            b = row && row.querySelector ? row.querySelector('[data-group="' + to + '"]') : null;
-          if (to !== '@find') go(to);
-          if (b && b.focus) b.focus(FOCUS);
-        },
+function findBox(host, find) {
+  return h(
+    'label',
+    {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: '0 8px',
+        border: '1px solid ' + (find ? GOLD : 'var(--border)'),
+        borderRadius: 6,
+        color: find ? GOLD : 'var(--muted)',
       },
-      label,
-    );
+    },
+    EditIcons.icon('search', 14),
+    h('input', {
+      type: 'text',
+      'data-find': '',
+      value: find,
+      placeholder: tr('build.find'),
+      'aria-label': tr('build.find'),
+      autoComplete: 'off',
+      spellCheck: false,
+      onChange: e => search(host, e.target.value, !!host.buildFindIme),
+      onKeyDown: e => findKey(host, e),
+      onCompositionStart: () => {
+        host.buildFindIme = true;
+        host.buildFindQ = host.buildFind || '';
+      },
+      onCompositionEnd: e => {
+        host.buildFindIme = false;
+        search(host, e.target.value);
+      },
+      style: FIND_BOX,
+    }),
+  );
+}
+
+// ---- the zones and the shelves (docs/specs/2026-12-07-build-panel-ux-design.md §1) ----
+// a tab kept from before the zones (a group's id) opens its zone on the shelf it became
+const OLD_SHELF = { pantry: 'kitchen', outdoor: 'garden', scenery: 'scenery', block: 'places' };
+// The cells of the document's groups by zone, the zones that have any (the event's only while the event group shows)
+function zonesOf(gs) {
+  const by = new Map(EditShelves.ZONES.map(z => [z, []]));
+  for (const g of gs) for (const c of g.items) by.get(EditShelves.zoneOf(EditShelves.shelfOf(c.def))).push(c);
+  return EditShelves.ZONES.filter(z => by.get(z).length).map(z => ({ zone: z, shelves: EditShelves.sort(by.get(z)) }));
+}
+// The zone and the shelf open: host.buildTab (a zone; an old group's id read as its zone and shelf), host.buildShelf
+// (a shelf of that zone, null for all of them; never set: an old tab's shelf); a zone the document no longer has falls
+// back to the first
+function where(host, zs) {
+  const t = host.buildTab,
+    ids = zs.map(z => z.zone);
+  let zone = EditShelves.zoneOfGroup(t),
+    shelf = host.buildShelf !== undefined ? host.buildShelf : OLD_SHELF[t] || null;
+  if (!ids.includes(zone)) (zone = ids[0]), (shelf = null);
+  const z = zs.find(q => q.zone === zone);
+  if (shelf && !(z && z.shelves.some(s => s.shelf === shelf))) shelf = null;
+  return { zone, shelf, shelves: z ? (shelf ? z.shelves.filter(s => s.shelf === shelf) : z.shelves) : [] };
+}
+const goZone = (host, zone) => {
+  host.buildFind = host.buildFindQ = '';
+  host.buildTab = zone;
+  host.buildShelf = null;
+  host.buildUi(true);
+};
+const goShelf = (host, zone, shelf) => {
+  host.buildTab = zone;
+  host.buildShelf = shelf;
+  host.buildUi(true);
+};
+const TAB = {
+  height: 28,
+  border: 0,
+  borderRadius: 5,
+  fontSize: 11,
+  display: 'inline-flex',
+  gap: 4,
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '0 4px',
+  minWidth: 0,
+  overflow: 'hidden',
+  whiteSpace: 'nowrap',
+};
+// The zones, one tab each (Tab and Shift+Tab walk them, EditKeys.catStep; past the first or last the focus leaves)
+function zoneTabs(host, zs, zone, fresh) {
+  const ids = zs.map(z => z.zone);
   return h(
     'div',
     {
       role: 'tablist',
-      'aria-orientation': 'vertical',
+      'aria-label': tr('build.inventory'),
       style: {
-        width: CAT_W,
-        flex: '0 0 ' + CAT_W + 'px',
-        display: 'flex',
-        flexDirection: 'column',
+        display: 'grid',
+        gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))`,
         gap: 3,
-        position: 'sticky',
-        top: 0,
-        alignSelf: 'flex-start',
+        padding: 3,
+        border: '1px solid var(--border)',
+        borderRadius: 7,
       },
     },
-    results ? entry('@find', tr('build.find.results') + ' ' + results.length) : null,
-    gs.map(q => entry(q.id, GROUP_NAME[q.id]() + (q.id === 'event' && fresh ? ' •' : ''))),
+    ids.map(id => {
+      const on = id === zone,
+        label = EditShelves.zoneName(id) + (id === 'event' && fresh ? ' •' : '');
+      return h(
+        'button',
+        {
+          key: id,
+          role: 'tab',
+          'data-zone': id,
+          'aria-selected': on,
+          title: label,
+          className: 'btn' + (on ? ' btn-active' : ''),
+          style: { ...TAB, fontWeight: on ? 700 : 400 },
+          onClick: () => goZone(host, id),
+          onKeyDown: e => {
+            const to = EditKeys.catStep(ids, id, e);
+            if (!to) return;
+            e.preventDefault();
+            const row = e.currentTarget && e.currentTarget.parentNode,
+              b = row && row.querySelector ? row.querySelector('[data-zone="' + to + '"]') : null;
+            goZone(host, to);
+            if (b && b.focus) b.focus(FOCUS);
+          },
+        },
+        EditIcons.icon(EditShelves.ZONE_ICON[id], 13),
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, label),
+      );
+    }),
   );
+}
+const CHIP = {
+  height: 24,
+  padding: '0 8px',
+  borderRadius: 12,
+  fontSize: 10,
+  display: 'inline-flex',
+  gap: 4,
+  alignItems: 'center',
+  whiteSpace: 'nowrap',
+};
+// The zone's shelves, "All" first: a chip each, the one open gold (none when the zone has one shelf)
+function chips(host, z, shelf) {
+  if (!z || z.shelves.length < 2) return null;
+  const chip = (id, label, icon, n) => {
+    const on = (id || null) === shelf;
+    return h(
+      'button',
+      {
+        key: id || 'all',
+        'data-shelf': id || 'all',
+        'aria-pressed': on,
+        className: 'btn' + (on ? ' btn-active' : ''),
+        style: { ...CHIP, outline: on ? '1px solid ' + GOLD : 'none', color: on ? GOLD : undefined },
+        onClick: () => goShelf(host, z.zone, id || null),
+      },
+      icon ? EditIcons.icon(icon, 12) : null,
+      label + (n != null ? ' ' + n : ''),
+    );
+  };
+  return h(
+    'div',
+    { role: 'group', 'aria-label': EditShelves.zoneName(z.zone), style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
+    chip(null, tr('build.shelf.all'), null, null),
+    z.shelves.map(s =>
+      chip(s.shelf, EditShelves.name(s.shelf), EditShelves.SHELVES.find(q => q.id === s.shelf).icon, s.items.length),
+    ),
+  );
+}
+function notesOf(items) {
+  // one line per note: the pieces sharing one (the counter-top ones) named together
+  const notes = [];
+  for (const c of items) {
+    if (!c.note) continue;
+    const n = notes.find(q => q.note === c.note);
+    if (n) n.names.push(CatalogNames.name(c.def.id));
+    else notes.push({ note: c.note, names: [CatalogNames.name(c.def.id)] });
+  }
+  return notes.length
+    ? h(
+        'ul',
+        { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)' } },
+        notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
+      )
+    : null;
 }
 function panel(host) {
   const s = host.edit;
   if (!host.building || !s) return null;
   const events = s.events,
     gs = groups({ doc: s.draft, events }),
-    tab = gs.some(g => g.id === host.buildTab) ? host.buildTab : gs[0].id,
+    tab = host.buildTab,
+    shelfK = host.buildShelf,
     active = s.tool === 'place' && s.placing ? s.placing.d : null,
     fresh = eventNew(events),
     lang = tr('build.inventory'),
     text = host.buildFind || '',
     q = queryOf(host),
     m = host.invEl;
-  if (m && m.gs === gs && m.tab === tab && m.active === active && m.fresh === fresh && m.look === host.look)
-    if (m.lang === lang && m.text === text && m.q === q) return m.el;
-  const results = find(gs, q),
-    g = results ? { id: '@find', items: results } : gs.find(q => q.id === tab),
-    // one line per note: the pieces sharing one (the counter-top ones) named together
-    notes = [];
-  for (const c of g.items) {
-    if (!c.note) continue;
-    const n = notes.find(q => q.note === c.note);
-    if (n) n.names.push(CatalogNames.name(c.def.id));
-    else notes.push({ note: c.note, names: [CatalogNames.name(c.def.id)] });
-  }
-  // the tab's pictures not painted yet: all in one go (D11)
+  if (m && m.gs === gs && m.tab === tab && m.shelf === shelfK && m.active === active && m.fresh === fresh)
+    if (m.look === host.look && m.lang === lang && m.text === text && m.q === q) return m.el;
+  const found = hits(gs, q),
+    zs = zonesOf(gs),
+    at = where(host, zs),
+    marks = new Map((found || []).filter(x => x.at >= 0).map(x => [x.c.def.id, x])),
+    opts = { thumb: def => EditThumb.of(host, def), active, onPick: (c, e) => pick(host, c, e), marks };
+  // the results by shelf (the shelf of the best hit first), or the zone's shelves open
+  const order = [];
+  for (const x of found || [])
+    if (!order.includes(EditShelves.shelfOf(x.c.def))) order.push(EditShelves.shelfOf(x.c.def));
+  const shelves = found
+      ? order.map(id => ({ shelf: id, items: found.filter(x => EditShelves.shelfOf(x.c.def) === id).map(x => x.c) }))
+      : at.shelves,
+    shown = shelves.flatMap(x => x.items);
+  // the pictures shown not painted yet: all in one go, before a card asks for its own (D11)
   EditThumb.batch(
     host,
-    g.items.map(c => c.def),
+    shown.map(c => c.def),
   );
+  const body = found
+    ? [
+        h(
+          'div',
+          { key: 'n', 'data-find-count': found.length, style: { fontSize: 10, color: 'var(--muted)' } },
+          tr('build.find.count', { n: String(found.length), s: String(shelves.length) }),
+        ),
+        found.length
+          ? null
+          : h('div', { key: 'none', 'data-find-none': '', style: { fontSize: 11, color: 'var(--muted)' } }, [
+              tr('build.find.none'),
+            ]),
+      ]
+    : [
+        zoneTabs(host, zs, at.zone, fresh),
+        chips(
+          host,
+          zs.find(z => z.zone === at.zone),
+          at.shelf,
+        ),
+        at.zone === 'event' && fresh
+          ? h('div', { key: 'new', style: { fontSize: 10, color: GOLD } }, tr('build.event.new'))
+          : null,
+      ];
+  body.push(...sections(shelves, opts));
   const el = h(
     'div',
     { role: 'region', 'aria-label': lang, 'data-section': 'inventory', style: PANEL },
     findBox(host, text),
-    h(
-      'div',
-      { style: { display: 'flex', gap: 6, alignItems: 'flex-start' } },
-      column(host, gs, tab, results, fresh),
-      h(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 } },
-        !results && tab === 'event' && fresh
-          ? h('div', { style: { fontSize: 10, color: '#ffd166' } }, tr('build.event.new'))
-          : null,
-        results && !results.length
-          ? h('div', { 'data-find-none': '', style: { fontSize: 11, color: 'var(--muted)' } }, tr('build.find.none'))
-          : null,
-        grid(g, { thumb: def => EditThumb.of(host, def), active, onPick: (c, e) => pick(host, c, e) }),
-        notes.length
-          ? h(
-              'ul',
-              { style: { margin: 0, paddingLeft: 14, fontSize: 10, color: 'var(--muted)' } },
-              notes.map(c => h('li', { key: c.note }, c.names.join(', ') + ': ' + c.note)),
-            )
-          : null,
-      ),
-    ),
+    ...body,
+    notesOf(shown),
   );
-  host.invEl = { gs, tab, active, fresh, look: host.look, lang, text, q, el };
+  host.invEl = { gs, tab, shelf: shelfK, active, fresh, look: host.look, lang, text, q, el };
   return el;
 }
+// The zone and shelf open and the cells they show (the panel's foot counts their limits: web/edit-panel-frame.js)
+function view(host) {
+  const s = host.edit;
+  if (!s) return { zone: null, shelf: null, cells: [] };
+  const at = where(host, zonesOf(groups({ doc: s.draft, events: s.events })));
+  return { zone: at.zone, shelf: at.shelf, cells: at.shelves.flatMap(x => x.items) };
+}
 
-// (the tab as panel() resolves it: one the document no longer has falls back to the first). Kept per (draft, events,
-// text searched, tab, language: the names searched are its): every buildUi and the 250 ms tick ask (GĐ5 final M5).
-let placed = { doc: null, events: null, q: null, tab: null, lang: null, out: false };
+// Whether the places show: the search's results hold one, or the Outdoor zone is open on all its shelves or on
+// Places. Kept per (draft, events, text searched, zone, shelf, language: the names searched are its): every buildUi
+// and the 250 ms tick ask (GĐ5 final M5).
+let placed = { doc: null, events: null, q: null, tab: null, shelf: null, lang: null, out: false };
 function onPlaces(host) {
   const s = host.edit;
   if (!s) return false;
   const q = queryOf(host),
     tab = host.buildTab,
+    shelf = host.buildShelf,
     lang = tr('build.inventory'),
     m = placed;
-  if (m.doc === s.draft && m.events === s.events && m.q === q && m.tab === tab && m.lang === lang) return m.out;
+  if (m.doc === s.draft && m.events === s.events && m.q === q && m.tab === tab && m.shelf === shelf && m.lang === lang)
+    return m.out;
   const gs = groups({ doc: s.draft, events: s.events }),
     results = find(gs, q),
-    out = results
-      ? results.some(c => c.group === 'block')
-      : (gs.some(g => g.id === tab) ? tab : gs[0] && gs[0].id) === 'block';
-  placed = { doc: s.draft, events: s.events, q, tab, lang, out };
+    out = results ? results.some(c => c.group === 'block') : view(host).cells.some(c => c.group === 'block');
+  placed = { doc: s.draft, events: s.events, q, tab, shelf, lang, out };
   return out;
 }
 
 export const EditInventory = {
-  ...{ groups, grid, panel, search, find, norm, eventNew, onPlaces },
-  ...{ GROUPS, BUILD, CELL_W, COLS },
+  ...{ groups, grid, panel, search, find, hits, norm, eventNew, onPlaces, view },
+  ...{ GROUPS, BUILD, CELL_W },
 };
