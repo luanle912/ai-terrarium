@@ -141,6 +141,12 @@ mixin(
               fountain: '⛲ ',
               lounger: '🏖️ ',
               swing: '🪵 ',
+              stream: '🎮 ',
+              tinker: '🔧 ',
+              call: '📞 ',
+              podcast: '🎙️ ',
+              vr: '🥽 ',
+              music: '🎵 ',
             }[a.actNow] || '☕ ') + (actLabel(a.actNow, this.look) || tr('bubble.pantryBreak'))
           );
         case 'leaving':

@@ -47,6 +47,8 @@ const BUILD = Object.freeze([
   ...['door.plain', 'door.glass', 'door.exit', 'wall.window-small', 'wall.window', 'wall.window-wide'],
   ...['clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'bookshelf.one', 'stairs', 'sign.zone'],
   ...['aircon', 'painting', 'wall-shelf', 'wall-tv', 'bar-shelf'],
+  ...['kanban-board', 'acoustic-panel', 'neon-code', 'status-wall'],
+  ...['chalkboard-menu', 'cafe-awning', 'wall-tapestry', 'window-curtains', 'wall-sconce'],
 ]);
 // Kinds the catalogue keeps for the documents that hold one, no longer offered (GĐ5 FW5 R4: their art straddled their
 // cells): the double planter (its three plants one to a cell instead: plant.fern, plant.grass, plant.tree), the

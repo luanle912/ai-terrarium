@@ -236,7 +236,7 @@ function makeS() {
     { id: 'coat.0', d: 'coat-rack', x: 8, y: 5 },
     { id: 'trash.0', d: 'trash-bin', x: 12, y: 11 },
     { id: 'meeting.0', d: 'meeting-table', x: 15, y: 10 },
-    { id: 'whiteboard.0', d: 'whiteboard-stand', x: 18, y: 10 },
+    { id: 'whiteboard.0', d: 'whiteboard-stand', x: 18, y: 9 },
     { id: 'monstera.0', d: 'plant-monstera', x: 19, y: 11 },
     { id: 'cfan.0', d: 'ceiling-fan', x: 11, y: 5 },
     { id: 'cfan.1', d: 'ceiling-fan', x: 16, y: 5 },
@@ -316,4 +316,200 @@ function makeS() {
   return doc;
 }
 
-export const LayoutDefaultSizes = { makeXs, makeS };
+function makeL() {
+  const doc = base('l');
+  // Grand 32x16 Executive Campus (x: -2..29, y: -2..13) with 3 architectural zones:
+  // West & Center Work Wings (wood-light), North-East Executive & Nap Suite (carpet-blue),
+  // South-East Pantry & Piano/Pool Lounge (tile + wood-dark).
+  for (let y = -2; y <= 13; y++) {
+    doc.floors.push({ y, x: -2, n: 22, st: 'wood-light', lv: 1 });
+    doc.floors.push({
+      y,
+      x: 20,
+      n: 10,
+      st: y <= 3 ? 'carpet-blue' : y <= 7 ? 'tile' : 'wood-dark',
+      lv: 1,
+    });
+  }
+  doc.walls = [
+    { e: '-2,-2,n', n: 32, k: 'wall', st: 'white' },
+    { e: '-2,-2,w', n: 9, k: 'wall', st: 'white' },
+    { e: '-2,7,w', n: 1, k: 'wall', st: 'white', open: 'door' },
+    { e: '-2,8,w', n: 6, k: 'wall', st: 'white' },
+    { e: '8,-2,w', n: 5, k: 'low', st: 'glass' },
+    { e: '8,8,w', n: 6, k: 'low', st: 'glass' },
+    { e: '20,-2,w', n: 5, k: 'wall', st: 'white' },
+    { e: '20,3,w', n: 1, k: 'wall', st: 'white', open: 'door' },
+    { e: '20,4,n', n: 7, k: 'low', st: 'glass' },
+    { e: '20,8,w', n: 6, k: 'planter' },
+  ].sort(LayoutRuns.wallOrder);
+
+  doc.paths = [
+    {
+      id: 'p0',
+      k: 'trail',
+      pts: [
+        [-3, 7],
+        [-5, 7],
+        [-5, 16],
+        [10, 16],
+        [10, 19],
+        [18, 19],
+      ],
+    },
+    {
+      id: 'p1',
+      k: 'trail',
+      pts: [
+        [30, 8],
+        [33, 8],
+        [33, 18],
+        [24, 18],
+      ],
+    },
+  ];
+  doc.cover = [
+    [-5, -4],
+    [-4, -5],
+    [32, -6],
+    [33, -5],
+    [-3, 18],
+    [-2, 19],
+    [13, 17],
+    [15, 17],
+    [34, 16],
+    [35, 17],
+  ].map(([x, y]) => ({ x, y, k: 'flower' }));
+
+  const desks = [
+    // West Wing (8 desks)
+    [0, 0],
+    [3, 0],
+    [0, 3],
+    [3, 3],
+    [0, 9],
+    [3, 9],
+    [0, 12],
+    [3, 12],
+    // Center Wing (8 desks)
+    [10, 0],
+    [13, 0],
+    [10, 3],
+    [13, 3],
+    [10, 9],
+    [13, 9],
+    [10, 12],
+    [13, 12],
+    // Focus Row (4 desks)
+    [16, 0],
+    [16, 3],
+    [16, 9],
+    [16, 12],
+  ];
+  doc.items = [
+    ...desks.map(([x, y], i) => ({ id: 'desk.' + i, d: 'desk', x, y })),
+    ...[0, 4, 8, 12, 16, 18].map((di, i) => ({
+      id: 'lamp.desk.' + i,
+      d: 'lamp.desk',
+      x: desks[di][0] + 1,
+      y: desks[di][1],
+      on: ['desk.' + di],
+    })),
+    // Architectural walls & windows
+    { id: 'window.0', d: 'wall.window-wide', at: '0,-2,n' },
+    { id: 'window.1', d: 'wall.window-wide', at: '10,-2,n' },
+    { id: 'aircon.0', d: 'aircon', at: '5,-2,n' },
+    { id: 'aircon.1', d: 'aircon', at: '16,-2,n' },
+    { id: 'aircon.2', d: 'aircon', at: '22,-2,n' },
+    { id: 'painting.0', d: 'painting', at: '25,-2,n' },
+    { id: 'painting.1', d: 'painting', at: '27,-2,n' },
+    { id: 'board', d: 'usage-board', at: '-2,0,w' },
+    { id: 'exit', d: 'door.exit', at: '-2,7,w' },
+    { id: 'door.exec', d: 'door.glass', at: '20,3,w' },
+    { id: 'clock', d: 'clock', at: '-2,11,w' },
+    // Work wing support & meeting zone
+    { id: 'reception.0', d: 'reception-desk', x: 1, y: 6 },
+    { id: 'meeting.0', d: 'meeting-table', x: 10, y: 6 },
+    { id: 'whiteboard.0', d: 'whiteboard-stand', x: 14, y: 6 },
+    { id: 'server.0', d: 'server-rack', x: 19, y: -2 },
+    { id: 'printer.0', d: 'printer', x: 19, y: 0 },
+    { id: 'filing.0', d: 'filing-cabinet', x: 19, y: 2 },
+    { id: 'bookshelf.0', d: 'bookshelf.one', x: 7, y: -2 },
+    { id: 'bookshelf.1', d: 'bookshelf.one', x: 18, y: -2 },
+    { id: 'coat.0', d: 'coat-rack', x: -1, y: 5 },
+    { id: 'trash.0', d: 'trash-bin', x: -1, y: 9 },
+    { id: 'pot.0', d: 'pot', x: -2, y: -2 },
+    { id: 'pot.1', d: 'pot', x: -2, y: 13 },
+    { id: 'monstera.0', d: 'plant-monstera', x: 7, y: 13 },
+    { id: 'cfan.0', d: 'ceiling-fan', x: 4, y: 6 },
+    { id: 'cfan.1', d: 'ceiling-fan', x: 14, y: 6 },
+    { id: 'word.0', d: 'floor.word', x: 4, y: 7, o: { text: 'CAMPUS', dx: 0.2, dy: 0.2 } },
+    // North-East Executive & Nap Suite
+    { id: 'wardrobe.0', d: 'wardrobe', x: 21, y: -2 },
+    { id: 'bed.double.0', d: 'bed.double', x: 24, y: -2 },
+    { id: 'nightstand.0', d: 'nightstand', x: 27, y: -2 },
+    { id: 'vanity.0', d: 'vanity-table', x: 28, y: 0, r: 1 },
+    { id: 'rug.0', d: 'rug.small', x: 22, y: 1 },
+    { id: 'fan.0', d: 'standing-fan', x: 29, y: 2 },
+    // Mid-East Pantry Hall
+    { id: 'pantry.fridge', d: 'pantry.fridge', x: 21, y: 5 },
+    { id: 'pantry.cabinet.0', d: 'pantry.cabinet', x: 22, y: 5 },
+    { id: 'pantry.espresso', d: 'pantry.espresso', x: 22, y: 5, on: ['pantry.cabinet.0'] },
+    { id: 'pantry.sink', d: 'pantry.sink', x: 23, y: 5, on: ['pantry.cabinet.0'] },
+    { id: 'pantry.cabinet.1', d: 'pantry.cabinet', x: 24, y: 5 },
+    { id: 'pantry.microwave', d: 'pantry.microwave', x: 24, y: 5, on: ['pantry.cabinet.1'] },
+    { id: 'pantry.drinkfridge', d: 'pantry.drinkfridge', x: 26, y: 5 },
+    { id: 'aquarium.0', d: 'aquarium', x: 27, y: 5 },
+    // South-East Executive Lounge (Fireplace + Piano + Sofa-L + Pool Table)
+    { id: 'fireplace.0', d: 'fireplace', x: 21, y: 8 },
+    { id: 'persian.0', d: 'persian-rug', x: 21, y: 10 },
+    { id: 'sofa-l.0', d: 'sofa-l', x: 21, y: 11 },
+    { id: 'piano.0', d: 'piano', x: 27, y: 8 },
+    { id: 'pool.0', d: 'pool-table', x: 26, y: 11 },
+    { id: 'bamboo.0', d: 'plant-bamboo', x: 29, y: 13 },
+    // Stairs & Annexes
+    { id: 'stairs.east', d: 'stairs', x: 30, y: 7 },
+    { id: 'stairs.south', d: 'stairs', x: 10, y: 14, f: 1 },
+    { id: 'wc', d: 'block.restroom', x: 30, y: 0 },
+    { id: 'smoke', d: 'block.smoking', x: 36, y: 4 },
+    { id: 'kennel.0', d: 'block.kennel', x: 36, y: 0 },
+    { id: 'kennel.1', d: 'block.kennel', x: 36, y: 1 },
+    { id: 'kennel.2', d: 'block.kennel', x: 36, y: 2 },
+    { id: 'igloo', d: 'igloo', x: 9, y: -13, wn: 1 },
+    // Grand Scenery & Plaza
+    { id: 'mountain.0', d: 'scenery.mountain.l', x: -6, y: -19 },
+    { id: 'lake.0', d: 'scenery.lake.l', x: 31, y: 20 },
+    { id: 'falls.0', d: 'scenery.falls', x: 44, y: 32 },
+    { id: 'pavilion.0', d: 'pavilion', x: 38, y: 26 },
+    { id: 'fountain.0', d: 'fountain', x: 6, y: 18 },
+    { id: 'bench.0', d: 'bench', x: 12, y: 16 },
+    { id: 'bench.1', d: 'bench', x: 15, y: 16 },
+    { id: 'lamp.0', d: 'lamp', x: 11, y: 16 },
+    { id: 'lamp.1', d: 'lamp', x: 17, y: 16 },
+    { id: 'lamp.2', d: 'lamp', x: 32, y: 12 },
+    { id: 'swing.0', d: 'swing', x: 33, y: 14 },
+    { id: 'bbq.0', d: 'bbq-grill', x: 36, y: 13 },
+    { id: 'lounger.0', d: 'lounger-umbrella', x: 25, y: 22 },
+    { id: 'sakura.0', d: 'tree-sakura', x: 34, y: 10 },
+    { id: 'palm.0', d: 'tree-palm', x: -3, y: 16 },
+    { id: 'lantern.0', d: 'stone-lantern', x: 9, y: 17 },
+    { id: 'lantern.1', d: 'stone-lantern', x: 25, y: 18 },
+    { id: 'mailbox.0', d: 'mailbox', x: -4, y: 8 },
+    { id: 'bicycle.0', d: 'bicycle', x: 2, y: 15 },
+    // 4 Peripheral Greenery Clusters
+    { id: 'tree.0', d: 'tree', x: -5, y: -5 },
+    { id: 'bush.0', d: 'bush', x: -4, y: -4 },
+    { id: 'rock.0', d: 'rock', x: -6, y: -3 },
+    { id: 'tree.1', d: 'tree', x: 34, y: -8 },
+    { id: 'bush.1', d: 'bush', x: 35, y: -7 },
+    { id: 'rock.1', d: 'rock', x: 33, y: -9 },
+    { id: 'tree.2', d: 'tree', x: 2, y: 21 },
+    { id: 'bush.2', d: 'bush', x: 3, y: 22 },
+    { id: 'tree.3', d: 'tree', x: 38, y: 14 },
+    { id: 'bush.3', d: 'bush', x: 39, y: 15 },
+  ];
+  doc.critters = { dogs: 3, bears: 2, birds: true };
+  return doc;
+}
+
+export const LayoutDefaultSizes = { makeXs, makeS, makeL };

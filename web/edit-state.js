@@ -82,6 +82,7 @@ import { EditCommit } from './edit-commit.js';
 import { EditTools } from './edit-tools.js';
 import { EditPathSel } from './edit-path-sel.js';
 import { LayoutSeed } from './layout-seed.js';
+import { LayoutPresets } from './layout-presets.js';
 
 const { commit, firstReject, CAP } = EditCommit;
 
@@ -492,9 +493,10 @@ const ASKS = new Set(['default', 'blank', 'cancel']);
 const restoreYes = s => ({
   ...commit(
     { ...s, tool: 'select', placing: null },
-    doc => LayoutOps.restore(doc, s.prev, {
-      base: s.prev.layout === null ? LayoutSeed.dflt(s.events, doc.size) : null,
-    }),
+    doc =>
+      LayoutOps.restore(doc, s.prev, {
+        base: s.prev.layout === null ? LayoutSeed.dflt(s.events, 'm') : null,
+      }),
     () => [],
     false,
     true,
@@ -509,6 +511,15 @@ function confirmYes(s) {
       ...commit(
         { ...s, tool: 'select', placing: null },
         doc => LayoutOps.resize(doc, s.confirmSize),
+        () => [],
+      ),
+      confirm: null,
+    };
+  if (how === 'preset')
+    return {
+      ...commit(
+        { ...s, tool: 'select', placing: null },
+        doc => LayoutOps.reset(doc, 'default', { base: LayoutSeed.dflt(s.events, doc.size, s.confirmPreset) }),
         () => [],
       ),
       confirm: null,
@@ -645,6 +656,8 @@ function step(s, a) {
         return SIZES.has(a.size) && a.size !== s.draft.size
           ? { ...s, confirm: 'size', confirmSize: a.size, drag: null }
           : s;
+      if (a.how === 'preset')
+        return LayoutPresets.VALID.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
       if (a.how === 'prev') return s.prev ? { ...s, confirm: 'prev', drag: null } : s;
       return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':

@@ -178,6 +178,12 @@ const ACT_LABEL = {
   fountain: () => tr('office.act.fountain'),
   lounger: () => tr('office.act.lounger'),
   swing: () => tr('office.act.swing'),
+  stream: () => tr('office.act.stream'),
+  tinker: () => tr('office.act.tinker'),
+  call: () => tr('office.act.call'),
+  podcast: () => tr('office.act.podcast'),
+  vr: () => tr('office.act.vr'),
+  music: () => tr('office.act.music'),
 };
 const ACT = axis('act', () => tr('assets.axis.act'), [
   val('none', NONE),

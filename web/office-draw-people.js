@@ -10,6 +10,7 @@ import { LOOK, PERSON } from './office-people.js';
 import { XMAS, breathAt, lookUnder, outfitOf, shirtOf } from './office-people-xmas.js';
 import { ICON, ST, shade, text3 } from './office-util.js';
 import { ClaudeOffice, mixin } from './office.js';
+import { extraActArms } from './office-draw-acts-more.js';
 import { Light } from './light.js';
 import { drawRod4, drawSeatedFront, drawSleeperRot } from './office-draw-people-front.js';
 import { deskRot, deskX, deskY } from './desk-at.js';
@@ -128,47 +129,7 @@ mixin(
         R(sx + 4, by - 17 + (1 - p) * 2, 2, 7, sh);
         R(sx - 6, by - 18 + p * 2, 2, 1, sk);
         R(sx + 4, by - 18 + (1 - p) * 2, 2, 1, sk);
-      } else if (act === 'piano') {
-        const p = Math.floor(t * 6) % 2;
-        R(sx - 5, by - 11 - p, 1, 4, shD);
-        R(sx - 5, by - 7 - p, 2, 1, sk);
-        R(sx + 4, by - 12 + p, 1, 4, shD);
-        R(sx + 4, by - 8 + p, 2, 1, sk);
-      } else if (act === 'pool') {
-        L();
-        R(sx + 4, by - 11, 2, 1, shD);
-        R(sx + 6, by - 11, 1, 1, sk);
-        R(sx + 2 + ph, by - 10, 8, 1, '#c79a6b');
-        R(sx + 10 + ph, by - 10, 1, 1, '#38bdf8');
-      } else if (act === 'bbq') {
-        L();
-        R(sx + 4, by - 12 - ph, 1, 4, shD);
-        R(sx + 5, by - 11 - ph, 3, 1, '#94a3b8');
-      } else if (act === 'whiteboard') {
-        L();
-        const dy = Math.floor(t * 4) % 3;
-        R(sx + 4, by - 15 + dy, 1, 5, shD);
-        R(sx + 4, by - 16 + dy, 1, 1, sk);
-        R(sx + 5, by - 16 + dy, 2, 1, '#2563eb');
-      } else if (act === 'fireplace') {
-        R(sx - 5, by - 11 - ph, 2, 4, shD);
-        R(sx + 4, by - 11 - ph, 2, 4, shD);
-        R(sx - 4, by - 8 - ph, 2, 1, sk);
-        R(sx + 5, by - 8 - ph, 2, 1, sk);
-      } else if (act === 'meeting' || act === 'sofa' || act === 'lounger') {
-        L();
-        R(sx + 4, by - 11 - (ph ? 1 : 0), 1, 4, shD);
-        R(sx + 4, by - 8 - (ph ? 1 : 0), 2, 2, '#f5efe6');
-      } else if (act === 'swing') {
-        R(sx - 5, by - 14, 1, 5, shD);
-        R(sx + 4, by - 14, 1, 5, shD);
-        R(sx - 5, by - 15, 1, 1, sk);
-        R(sx + 4, by - 15, 1, 1, sk);
-      } else if (act === 'aquarium' || act === 'fountain' || act === 'printer' || act === 'tv') {
-        L();
-        R(sx + 4, by - 11, 2, 1, shD);
-        R(sx + 6, by - 11 - (ph ? 1 : 0), 1, 1, sk);
-      } else L();
+      } else if (!extraActArms(R, act, sx, by, t, shD, sk, L)) L();
     }
 
     // 4-direction fishing rod & bobber (web/office-draw-people-front.js), projected where it lands: an angler drawn
@@ -437,7 +398,9 @@ mixin(
             act === 'meeting' ||
             act === 'sofa' ||
             act === 'lounger' ||
-            act === 'swing')
+            act === 'swing' ||
+            act === 'stream' ||
+            act === 'podcast')
         ) {
           // the event's own arms: its acts (only open under its look), and cocoa where the look makes the coffee so
           const own = act !== 'coffee' || G.look.text('office.act.coffee') === 'office.act.cocoa';

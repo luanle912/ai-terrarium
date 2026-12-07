@@ -541,13 +541,13 @@ function setCritters(doc, { dogs, bears, birds } = {}) {
 // reindeer, big tree and church kept, as a fresh Build open gives), taken as it is (a copy of the caller's); none: the
 // plain default, made once as JSON (make() takes ~10 ms), every reset parsing its own copy.
 const defaultJson = {};
+const plainDefault = sz =>
+  JSON.parse((defaultJson[sz] ??= JSON.stringify(LayoutDefault.make({ size: sz, events: [] }))));
 function reset(doc, kind, { base = null } = {}) {
   let fresh;
   if (kind === 'default' && base) fresh = base;
-  else if (kind === 'default') {
-    const sz = doc.size === 'xs' || doc.size === 's' ? doc.size : 'm';
-    fresh = JSON.parse((defaultJson[sz] ??= JSON.stringify(LayoutDefault.make({ size: sz, events: [] }))));
-  } else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
+  else if (kind === 'default') fresh = plainDefault(LayoutSchema.SIZES.includes(doc.size) ? doc.size : 'm');
+  else if (kind === 'blank') fresh = LayoutDefault.blank(doc.size);
   else refuse('reset.kind', `no reset ${kind}`);
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
   // (Clear all keeps the animals' switches as a size change does: keptCritters, GĐ5 FW5 B11)
@@ -568,7 +568,8 @@ function keptCritters(doc, fresh) {
 // up and cleaned): its document, the default's for layout null (as reset 'default'); nextId never down.
 function restore(doc, prev, { base = null } = {}) {
   if (!prev || prev.layout === undefined) refuse('reset.kind', 'no previous island');
-  if (prev.layout === null) return reset(doc, 'default', { base });
+  // (no layout saved: the island was the hub's default, the Medium one, whatever size the draft has now)
+  if (prev.layout === null) return reset(doc, 'default', { base: base || plainDefault('m') });
   const was = Number.isInteger(doc.nextId) ? doc.nextId : 1;
   return { ...prev.layout, nextId: Math.max(was, prev.layout.nextId || 1) };
 }

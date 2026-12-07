@@ -13,6 +13,7 @@ import { layWindow } from './office-draw-festive.js';
 import { doorBack, windowLeft } from './decor-wall.js';
 import { DEPT_PAL, DESKS, SEGS, THEMES, ZONES } from './office-scene.js';
 import { KIT_MORE } from './assets-cat-office-more.js';
+import { PHASE1_ASSETS } from './assets-cat-phase1.js';
 
 const F = OfficeDecor.F;
 const kitOf = (ctx, view) => AssetsStage.stage(ctx, view).kit;
@@ -376,6 +377,7 @@ const KIT = [
     },
   }),
   ...KIT_MORE,
+  ...PHASE1_ASSETS,
 ];
 const NIGHT_ON = { night: true },
   NIGHT_OFF = { night: false };

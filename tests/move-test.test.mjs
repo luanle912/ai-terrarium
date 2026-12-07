@@ -109,15 +109,24 @@ const D = (() => {
     free = new Set(LayoutBuild.build(d).legacy.LAWN_WALK),
     cells = [...free].map(k => k.split(',').map(Number)).filter(([x, y]) => x >= 29 || y >= 16 || x < -1 || y < -1)
   cells.sort((p, q) => p[1] - q[1] || p[0] - q[0])
+  // (the pieces' own cells apart and each one's (w+2)×(h+1) box on free lawn: the whole kind moves +2, +1 together,
+  // so a piece may take a neighbour's old cells, never another piece's new ones)
+  const used = new Set()
   const ok = (x, y, w, h) => {
     for (let i = 0; i < w + 2; i++) for (let j = 0; j < h + 1; j++) if (!free.has(x + i + ',' + (y + j))) return false
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (used.has(x + i + ',' + (y + j))) return false
     return true
   }
-  for (const id of DEFS.kit) {
-    const [w, h] = loadWeb('catalog').Catalog.get(id).size,
+  const cat = loadWeb('catalog').Catalog
+  const byArea = [...DEFS.kit].sort((a, b) => {
+    const [aw, ah] = cat.get(a).size, [bw, bh] = cat.get(b).size
+    return bw * bh - aw * ah
+  })
+  for (const id of byArea) {
+    const [w, h] = cat.get(id).size,
       at = cells.find(([x, y]) => ok(x, y, w, h))
     assert.ok(at, 'room for ' + id)
-    for (let i = 0; i < w + 2; i++) for (let j = 0; j < h + 1; j++) free.delete(at[0] + i + ',' + (at[1] + j))
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) used.add(at[0] + i + ',' + (at[1] + j))
     d.items.push({ id: 'kit.' + id, d: id, x: at[0], y: at[1] })
   }
   // the fishing chair shown (GĐ4b Task 6: hidden in the default until its first edit, which drops hide), so the move

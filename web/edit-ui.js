@@ -278,6 +278,7 @@ const CONFIRM = {
   blank: [() => tr('build.clear.confirm'), () => tr('build.confirm.ok')],
   prev: [s => tr('build.restore.confirm', { at: savedAt(s.prev) }), () => tr('build.confirm.ok')],
   size: [() => tr('build.size.warn'), () => tr('build.size.yes'), () => tr('build.size.title')],
+  preset: [() => tr('build.preset.warn'), () => tr('build.preset.yes'), () => tr('build.preset.title')],
 };
 // When the island before the last Done was saved, in the page's language ('?' when the file does not say).
 function savedAt(prev) {

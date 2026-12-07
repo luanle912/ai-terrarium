@@ -82,7 +82,7 @@ F.sideboard = (K, t, o) => {
 
 F.roomDivider = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 1.8, 0.22);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 1.8, 0.22, 2, 1, true);
   const frame = '#7a4f2f',
     shoji = '#f3efe6';
   [0.04, 0.64, 1.24].forEach((px, idx) => {
@@ -146,7 +146,7 @@ F.fence = (K, t, o) => {
 
 F.bathroom = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir === 'side' ? 'e' : 's', 2.0, 2.8);
+  const R = fitTurn(K, o.dir === 'side' ? 'e' : 's', 2.0, 2.8, 2, 3, false);
   const th = o.night ? THEMES.night : THEMES.day;
   const cap = shade(th.trim, 18),
     WHITE = o.night ? '#cfd5e0' : '#f6f4ee',

@@ -1,4 +1,4 @@
-// Explicit rot & face0 metadata for all 137 catalog definitions (docs/history.md#rotation §3).
+// Explicit rot & face0 metadata for all 187 catalog definitions (docs/history.md#rotation §3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -21,6 +21,10 @@ const EXPECTED_ROT4 = new Set([
   'fishing-chair', 'block.kennel',
   // the beds of 06/12/2026 (3)
   'bed.single', 'bed.bunk', 'bed.double',
+  // Phase 1 of 07/12/2026 (18): tech lab, cafe and home pieces with a front
+  'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
+  'podcast-desk', 'vr-stand', 'ups-battery', 'pastry-case', 'boba-counter', 'icecream-cart', 'popcorn-cart',
+  'jukebox', 'bread-rack', 'menu-aframe', 'espresso-bench',
 ])
 
 const EXPECTED_ROT2 = new Set([
@@ -34,12 +38,14 @@ const EXPECTED_ROT2 = new Set([
   'printer', 'reception-desk', 'room-divider', 'server-rack', 'shoe-cabinet', 'sideboard', 'sofa-l', 'speaker-tower',
   'standing-fan', 'stove', 'swing', 'toaster-kettle', 'tv-stand', 'vanity-table', 'wardrobe', 'washing-machine',
   'water-dispenser-home', 'whiteboard-stand', 'wooden-bridge',
+  // Phase 1 of 07/12/2026 (4), two ways as their art is drawn
+  'mech-kb-case', 'cafe-arch-lights', 'copper-pots', 'persian-rug',
 ])
 
 const DOWNGRADED_ROUND = ['pantry.stool', 'pantry.pendant', 'pantry.floorlamp', 'pantry.potplant', 'table.pantry']
 
-test('all 137 catalog definitions declare explicit valid rot and face0', () => {
-  assert.equal(ALL.length, 137)
+test('all 187 catalog definitions declare explicit valid rot and face0', () => {
+  assert.equal(ALL.length, 187)
   assert.deepEqual(Catalog.problems(), [])
   for (const d of ALL) {
     assert.ok(Object.hasOwn(d, 'rot'), `${d.id} has own rot`)
@@ -57,7 +63,7 @@ test('exact classification of rot: 4, rot: 2, and rot: 1 definitions', () => {
   const got1 = new Set(ALL.filter(d => d.rot === 1).map(d => d.id))
   assert.deepEqual([...got4].sort(), [...EXPECTED_ROT4].sort())
   assert.deepEqual([...got2].sort(), [...EXPECTED_ROT2].sort())
-  assert.equal(got4.size + got2.size + got1.size, 137)
+  assert.equal(got4.size + got2.size + got1.size, 187)
 })
 
 test('5 round pantry items are downgraded to rot: 1, face0: null, flip: none', () => {

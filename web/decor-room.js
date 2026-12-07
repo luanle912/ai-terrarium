@@ -63,7 +63,7 @@ export function fitTurn(K, dir, w0, h0, W, H, keepD = false) {
 
 F.bedSingle = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir, 1.15, 2.1);
+  const R = fitTurn(K, o.dir, 1.15, 2.1, 1, 2, false);
   const wood = '#a86b45',
     woodD = '#5c3a22',
     blank = BED_TONES[o.tone || 'sage'] || BED_TONES.sage;
@@ -106,7 +106,7 @@ F.bedSingle = (K, t, o) => {
 
 F.bedBunk = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.dir, 1.15, 2.15);
+  const R = fitTurn(K, o.dir, 1.15, 2.15, 1, 2, false);
   const post = '#8a5a3a',
     rail = '#a86b45';
   const posts = y =>
