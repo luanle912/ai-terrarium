@@ -175,12 +175,34 @@ function importRow(host, busy) {
     }),
   );
 }
+const PRESETS = [
+  ['classic', () => tr('build.preset.classic')],
+  ['techlab', () => tr('build.preset.techlab')],
+  ['cafe', () => tr('build.preset.cafe')],
+];
+function presets(host, s, busy) {
+  return h(
+    'div',
+    { role: 'group', 'aria-label': tr('build.preset.label'), style: { display: 'flex', gap: 4 } },
+    PRESETS.map(([k, name]) =>
+      h(
+        'div',
+        { key: k, style: { flex: '1 1 0', display: 'flex', flexDirection: 'column', alignItems: 'stretch' } },
+        btn(name(), () => host.buildDo({ type: 'reset', how: 'preset', preset: k }), {
+          off: busy,
+          act: 'preset-' + k,
+        }),
+      ),
+    ),
+  );
+}
 function island(host, busy) {
   const s = host.edit;
   return h(
     'div',
     { 'data-page': 'island', style: COL },
     section('size', tr('build.size.label'), sizes(host, s, busy)),
+    section('preset', tr('build.preset.label'), presets(host, s, busy)),
     EditProps.animalsPanel(host),
     // the heavy ones last, far from Done (in the head), each asked first
     h(

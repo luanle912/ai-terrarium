@@ -265,6 +265,7 @@ function today() {
 function make({ events, size } = {}) {
   if (size === 'xs') return LayoutDefaultSizes.makeXs();
   if (size === 's') return LayoutDefaultSizes.makeS();
+  if (size === 'l') return LayoutDefaultSizes.makeL();
   const on = new Set(events || []);
   const S = today();
   const placed = Placements.of(S, { events: on.size > 0 }).filter(p => !p.event || on.has(p.event));

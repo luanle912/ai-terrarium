@@ -8,7 +8,7 @@
 //                   default's own, not the user's); doc itself when none joins
 //   LayoutSeed.dflt(events)  a fresh copy of LayoutDefault.make() seeded so (built once per set of events, kept as
 //                   JSON: every call parses its own copy)
-import { LayoutDefault } from './layout-default.js';
+import { LayoutPresets } from './layout-presets.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildEvent } from './build-event.js';
 
@@ -23,12 +23,13 @@ function seed(doc, events, built) {
 }
 
 const KEPT = new Map();
-function dflt(events = [], size = 'm') {
+function dflt(events = [], size = 'm', preset = 'classic') {
   const on = [...events],
-    sz = size === 'xs' || size === 's' ? size : 'm',
-    k = sz + '|' + on.join(',');
+    sz = size === 'xs' || size === 's' || size === 'l' ? size : 'm',
+    pr = LayoutPresets.VALID.has(preset) ? preset : 'classic',
+    k = sz + '|' + pr + '|' + on.join(',');
   if (!KEPT.has(k)) {
-    const doc = LayoutDefault.make({ size: sz, events: [] });
+    const doc = LayoutPresets.make(sz, pr);
     KEPT.set(k, JSON.stringify(on.length ? seed(doc, on, LayoutBuild.build(doc, { events: on })) : doc));
   }
   return JSON.parse(KEPT.get(k));
