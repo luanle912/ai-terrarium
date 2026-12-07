@@ -61,8 +61,8 @@ F.placeNightMarket = (K, t, o) => {
     );
     // Striped canopy + clean fascia sign bar along front valance
     stripedAwning(R, x - 0.14, y - 0.1, 3.74, 2.38, 34.8, 29.8, 6, c1, c2, o);
-    R.faceL(x + 0.65, x + 2.8, y + 2.29, 27.6, 29.8, '#1e293b');
-    signText(K, R, x + 1.72, y + 2.3, 28.8, sign, '#fef08a');
+    R.faceL(x + 0.45, x + 3.0, y + 2.29, 27.2, 29.8, '#1e293b');
+    signText(K, R, x + 1.72, y + 2.3, 28.5, sign, '#fef08a', 'L');
     if (o.night) {
       const [lx, ly] = R.pt(x + 1.72, y + 1.2, 22);
       softGlow(K, lx, ly, 28, mode === 'bbq' ? '#fb923c' : '#ffd166', 0.3);
@@ -71,26 +71,26 @@ F.placeNightMarket = (K, t, o) => {
   // 2. Back row stalls (y=0.35) FIRST
   stall(0.55, 0.35, '#eab308', '#fef9ef', '#92400e', 'BANH MI', 'banhmi');
   stall(4.95, 0.35, '#14b8a6', '#f0fdfa', '#0f766e', 'BOBA', 'boba');
-  // 3. Central Neon Entry Arch (x=0.14, y=2.65..5.25) drawn BEFORE front row stalls!
-  [2.65, 5.15].forEach(gy => {
-    R.box(0.08, gy - 0.06, 0.42, 0.42, 1.4, 5.2, '#475569', '#334155', '#1e293b');
-    R.box(0.14, gy, 0.3, 0.3, 5.2, 43.5, '#b91c1c', '#991b1b', '#7f1d1d');
+  // 3. Central Neon Entry Arch centered in alley (y=2.85..5.05, completely clear of both awning rows!)
+  [2.85, 4.75].forEach(gy => {
+    R.box(0.08, gy - 0.05, 0.38, 0.38, 1.4, 5.0, '#475569', '#334155', '#1e293b');
+    R.box(0.14, gy, 0.26, 0.26, 5.0, 42.5, '#b91c1c', '#991b1b', '#7f1d1d');
   });
-  R.box(0.1, 2.55, 0.4, 3.0, 38.0, 44.5, '#1e293b', '#0f172a', '#020617');
-  R.faceR(0.51, 2.75, 5.35, 39.2, 43.2, o.night ? '#ff5a5f' : '#e11d48');
-  signText(K, R, 0.32, 4.05, 41.2, 'MARKET', '#fef08a');
+  R.box(0.1, 2.75, 0.36, 2.36, 37.2, 43.5, '#1e293b', '#0f172a', '#020617');
+  R.faceR(0.47, 2.9, 4.96, 38.4, 42.4, o.night ? '#ff5a5f' : '#e11d48');
+  signText(K, R, 0.48, 3.93, 40.4, 'MARKET', '#fef08a', 'R');
   if (o.night) {
-    const [gx, gy] = R.pt(0.32, 4.05, 41.5);
+    const [gx, gy] = R.pt(0.32, 3.93, 40.5);
     softGlow(K, gx, gy, 30, '#ff5a5f', 0.42);
   }
-  // 4. 4 overhead festoon lantern rows spanning central alley (y=2.45..5.45)
+  // 4. 4 overhead festoon lantern rows spanning cleanly inside alley (y=2.78..5.18)
   const ph = Math.floor((t || 0) * 3);
   const cols = o.christmas ? XMAS : ['#ff5a5f', '#ffd166', '#fb923c', '#38bdf8'];
   [1.75, 3.75, 5.75, 7.65].forEach((lx, row) => {
-    OK.line(R.pt(lx, 2.45, 34.0), R.pt(lx, 5.45, 34.0), '#1e293b', 1.2);
-    [3.05, 4.0, 4.95].forEach((ly, j) => {
+    OK.line(R.pt(lx, 2.78, 31.8), R.pt(lx, 5.18, 31.8), '#1e293b', 1.2);
+    [3.2, 3.98, 4.76].forEach((ly, j) => {
       const col = cols[(ph + row + j) % 4];
-      lantern(K, R, lx, ly, 33.0 - (j === 1 ? 1.8 : 0), col, o.night, 18);
+      lantern(K, R, lx, ly, 30.8 - (j === 1 ? 1.5 : 0), col, o.night, 18);
     });
   });
   // 5. Front row stalls (y=5.45) drawn LAST so they sit cleanly in front of arch & alley!

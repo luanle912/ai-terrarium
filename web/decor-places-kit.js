@@ -164,10 +164,19 @@ export function shrub(K, R, x, y, z, rad, cL, cM, cD) {
   K.ell(cx - rad * 0.28, cy - rad * 0.28, rad * 0.58, rad * 0.42, cL);
 }
 
-// Pixel signboard drawn at world point (x, y, z) using decor-kit text3.
-export function signText(K, R, x, y, z, label, col) {
+// Isometric-skewed pixel signboard drawn flush along a faceL ('L') or faceR ('R') wall plane.
+export function signText(K, R, x, y, z, label, col, face = 'L') {
+  const ctx = K.ctx;
+  if (!ctx) return;
   const [sx, sy] = R.pt(x, y, z);
-  if (K.ctx) text3(K.ctx, label, sx - label.length * 2, sy - 2, col);
+  const w = label.length * 4 - 1;
+  // On 's' facing: faceL slopes down-right (+0.5), faceR slopes up-right (-0.5). On 'e' (rotated 90°), they swap!
+  const isR = (face === 'R') !== (R.d === 'e');
+  const slope = isR ? -0.5 : 0.5;
+  ctx.save();
+  ctx.transform(1, slope, 0, 1, Math.round(sx - w / 2), Math.round(sy - 2.5 - (slope * w) / 2));
+  text3(ctx, label, 0, 0, col);
+  ctx.restore();
 }
 
 // Shared ItemPaint registration factory for Places.
