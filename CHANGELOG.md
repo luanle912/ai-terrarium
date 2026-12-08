@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Build panel: inventory by zone and shelf** — The inventory has four zone tabs (Indoor, Walls, Outdoor, Event), one chip per shelf and a titled section per shelf, four cards a row. The search matches a word's start, an id's word or a shelf keyword (English and Vietnamese in every language), best first, grouped by shelf, with the match marked. The tool rail has Lucide icons with each tool's name under it; **/** from any tool switches to Select and focuses the search.
+- **A card for the selected piece** — One piece selected shows its shelf and zone, its cells, what it stands on, how many the island holds against its limit and its limit group, with the inventory still under it.
+- **Island templates** — The 🏝 Island page has a card per template: **Office** (the default), **AI Lab**, **Cafe Bistro** and **Shinden-zukuri Estate**, each with what it holds. Applying one replaces the whole island at its size in one undoable step. A size change asks to start from one of the templates (Office checked) or from an empty island, on every size, Large too. The separate **Back to default** is gone (it was the Office card).
+- **Quick start and Guide** — A Quick start card on the first Build (dismissed once), and a Guide page on the rail with the steps and the keys.
+- **Outdoor Phase 2A: 25 pieces** — Flora (alpine pine, autumn maple, weeping willow, boxwood hedge, topiary shrub, wildflower bed, garden bed, mossy boulders, mossy stump, bamboo grove), garden architecture (vine pergola, rose arch, torii gate, greenhouse, garden gazebo, stone wall, trail signpost, flagstone pad) and camp & park (campfire pit, glamping tent, picnic table, hammock, telescope, outdoor easel, picnic blanket).
+- **Places Wave 1: 10 landmarks** — Large destinations scaled to the agents, from 4×4 up to 10×7: sidewalk coffee kiosk, yatai ramen stall, night market alley, onsen bathhouse, resort pool club, outdoor amphitheater, pagoda temple, tennis court, ferris fairground and observatory dome.
+- **Shinden-zukuri collection: 33 Heian pieces** — Walls and openings (shitomido shutter, shoji door, sudare blind, ranma transom, kōran veranda rail, wall lantern…), indoor pieces (fuzukue desk, brocade tatami, byōbu screen, kichō curtain, chabudai table, irori hearth, tea bar, andon lamp…), the garden (watadono and chūmon-rō corridors, tsuijibei wall, taikobashi bridge, yarimizu stream, shirasu gravel court, tachibana citrus…) and three places (tsuridono pond pavilion, chūmon gate, shinden main hall). The **Shinden-zukuri Estate** template builds a U-shaped palace for four or five agents on each of the four sizes.
+
+### Fixed
+
+- **Back to default on a Tiny or Small island in winter** — The default's snowmen or reindeer could land behind the mountain or on the fountain, which refused the whole reset and left the island empty or as the medium one. The seed now keeps only the pieces that fit, which also fixes a fresh Build on those islands in winter and at Christmas.
+- **Places drawing** — Isometric z-order and layering across the ten places, the observatory's dome, signs flush to their fascia and the night market's arch and lanterns centred.
+- **Build panel readability** — Zone tab names no longer cut off in Vietnamese, shelf chips fit in less room, and the active button's text is readable.
+
 ## [3.0.0] - 2026-12-07
 
 You can now build the island yourself: floors, walls, rooms, lakes, mountains and more than a hundred pieces, on four island sizes. People arrive in six ways at a boat dock, teleport back to work and find more to do on a break, and Codex, OpenCode and Gemini CLI agents join Claude Code's. The hub is rebuilt for a thousand islands, one per Google account, with `/me`, `/admin`, a privacy policy and the new `terrarium` connector. The hub starts on a new database, so everyone signs in again and connects each machine again with `terrarium connect`.

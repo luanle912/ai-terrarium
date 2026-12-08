@@ -471,7 +471,8 @@ test('the pan tool: the pointer takes nothing (no box, no stroke, no pick); Esc 
 
 test("reset size: asks, confirmYes is one command, undo gives the old document; esc and no ask nothing done", () => {
   const rb = fake()
-  let s = run(start(rb), { type: 'reset', how: 'size', size: 'l' })
+  // (asked empty: a template start is tests/build-ux.test.mjs')
+  let s = run(start(rb), { type: 'reset', how: 'size', size: 'l', start: 'blank' })
   assert.deepEqual([s.confirm, s.confirmSize, s.draft], ['size', 'l', BASE])
   assert.equal(run(s, { type: 'esc' }).past.length, 0)
   assert.equal(run(s, { type: 'confirmNo' }).draft, BASE)

@@ -5,14 +5,16 @@
 import { LayoutDefault } from './layout-default.js';
 import { LayoutPresetsTech } from './layout-presets-tech.js';
 import { LayoutPresetsCafe } from './layout-presets-cafe.js';
+import { LayoutPresetsShinden } from './layout-presets-shinden.js';
 
-const LIST = Object.freeze(['classic', 'techlab', 'cafe']);
+const LIST = Object.freeze(['classic', 'techlab', 'cafe', 'shinden']);
 const VALID = new Set(LIST);
 
 function make(size = 'm', preset = 'classic') {
   const sz = size === 'xs' || size === 's' || size === 'l' ? size : 'm';
   if (preset === 'techlab') return LayoutPresetsTech.make(sz);
   if (preset === 'cafe') return LayoutPresetsCafe.make(sz);
+  if (preset === 'shinden') return LayoutPresetsShinden.make(sz);
   return LayoutDefault.make({ size: sz, events: [] });
 }
 

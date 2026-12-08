@@ -14,6 +14,7 @@ import { doorBack, windowLeft } from './decor-wall.js';
 import { DEPT_PAL, DESKS, SEGS, THEMES, ZONES } from './office-scene.js';
 import { KIT_MORE } from './assets-cat-office-more.js';
 import { PHASE1_ASSETS } from './assets-cat-phase1.js';
+import { SHINDEN_OFFICE_ASSETS } from './assets-cat-shinden.js';
 
 const F = OfficeDecor.F;
 const kitOf = (ctx, view) => AssetsStage.stage(ctx, view).kit;
@@ -574,4 +575,4 @@ const WREATH = {
   },
 };
 
-export const OFFICE = [...KIT, BOARD, GLASS, OLD_DESK, DESK_DECOR, WREATH];
+export const OFFICE = [...KIT, BOARD, GLASS, OLD_DESK, DESK_DECOR, WREATH, ...SHINDEN_OFFICE_ASSETS];

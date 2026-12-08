@@ -29,7 +29,7 @@ test('all 12 presets (xs/s/m/l x classic/techlab/cafe) pass LayoutSchema.clean &
       assert.equal(doc.size, sz, `${sz}/${preset} size mismatch`);
       const cl = LayoutSchema.clean(doc);
       assert.equal(cl.errors?.length || 0, 0, `${sz}/${preset} schema errors: ${JSON.stringify(cl.errors)}`);
-      const built = LayoutBuild.build(doc);
+      const built = LayoutBuild.build(doc, { own: true });
       const issues = LayoutRules.check(doc, built);
       const hard = issues.filter(e => e.cls !== 'warn');
       const unreached = issues.filter(e => e.code === 'warn.unreached');
@@ -82,7 +82,7 @@ test('every template in winter and at Christmas: the seeded snowmen and reindeer
     for (const sz of SIZES) {
       for (const preset of LayoutPresets.LIST) {
         const doc = LayoutSeed.dflt(events, sz, preset);
-        const built = LayoutBuild.build(doc, { events });
+        const built = LayoutBuild.build(doc, { events, own: true });
         const hard = LayoutRules.check(doc, built, {}).filter(q => q.cls === 'reject');
         assert.deepEqual(hard, [], `${events}/${sz}/${preset}`);
       }

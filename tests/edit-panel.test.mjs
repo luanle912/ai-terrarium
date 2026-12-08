@@ -120,7 +120,9 @@ test('the middle follows the tool: the inventory, the building, the zone, the se
   const host = hostOf([{ dept: 'alpha' }])
   const main = () => one(EditPanel.panel(host), 'data-panel', 'middle')
   // (the tool's options above what it works with: R9)
-  const section = () => attrs(main(), 'data-section').filter(x => x !== 'tool-options')[0]
+  // (the Quick start card on top until dismissed: spec 2026-12-07 §6)
+  const section = () => attrs(main(), 'data-section').filter(x => x !== 'tool-options' && x !== 'tour')[0]
+  assert.equal(attrs(main(), 'data-section')[0], 'tour')
   assert.equal(section(), 'inventory')
   host.buildDo({ type: 'tool', tool: 'pan' })
   assert.equal(section(), 'inventory')
@@ -247,9 +249,10 @@ test('the Island page: four size buttons in one row above Back to default; the o
   const p = EditPanel.panel(host)
   const island = one(p, 'data-page', 'island')
   const acts = nodes(island, q => q['data-action'] && !q['data-critter'] && q['data-section'] !== 'animals')
-    .map(n => n.props['data-action']).filter(a => /^(size-|reset-|clear|restore)/.test(a))
-  // (R9, spec §4.2: the sizes, the animals, then Restore previous, Back to default, Clear all)
-  assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'restore', 'reset-default', 'clear'])
+    .map(n => n.props['data-action']).filter(a => /^(size-|preset-|reset-|clear|restore)/.test(a))
+  // (R9, spec §4.2 and §5: the sizes, the templates, the animals, then Restore previous, Clear all)
+  assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'preset-classic', 'preset-techlab', 'preset-cafe',
+    'restore', 'clear'])
   const b = k => one(island, 'data-action', 'size-' + k)
   assert.deepEqual(['xs', 's', 'm', 'l'].map(k => !!b(k).props.disabled), [false, false, true, false])
   assert.match(b('m').props.className, /btn-active/)
@@ -260,7 +263,10 @@ test('the Island page: four size buttons in one row above Back to default; the o
   const box = EditUi.dialog(host), q = texts(box).join(' ')
   // (Task 8 review carry) the title and the warning two lines of their own, "size" said once
   assert.deepEqual(texts(one(box, 'data-line', 'title')), ["Change the island's size?"])
-  const warn = texts(one(box, 'data-line', 'ask')).join('')
+  // (Office checked: what is there is replaced; Empty: every piece goes, spec 2026-12-07 §5)
+  assert.match(texts(one(box, 'data-line', 'ask')).join(''), /replaced/)
+  host.buildDo({ type: 'confirmStart', start: 'blank' })
+  const warn = texts(one(EditUi.dialog(host), 'data-line', 'ask')).join('')
   assert.match(warn, /Every piece goes/)
   assert.doesNotMatch(warn, /size/i)
   assert.match(q, /Change size/)
@@ -273,13 +279,15 @@ test('a touch screen: each tool named under its icon, Select many toggles view.m
   const host = hostOf()
   const mouse = EditPanel.panel(host)
   assert.equal(nodes(mouse, q => q['data-action'] === 'multi').length, 0, 'no Select many for a mouse')
-  // (R9: the rail's icons alone with a mouse at scale 1, the name in the tooltip)
-  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]), ['▦'])
+  // (since spec 2026-12-07 §3 the name under its icon with a mouse too; the icon an SVG, no text)
+  assert.deepEqual(texts(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]), ['Floor'])
+  assert.equal(nodes(nodes(one(mouse, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0],
+    q => q['data-icon'] === 'grid-2x2').length, 1)
   host.coarseMq = { matches: true }
   const touch = EditPanel.panel(host)
   assert.notEqual(touch, mouse, 'the panel follows the pointer kind')
   const floor = nodes(one(touch, 'data-panel', 'rail'), q => q['data-tool'] === 'floor')[0]
-  assert.deepEqual(texts(floor), ['▦', 'Floor'])
+  assert.deepEqual(texts(floor), ['Floor'])
   // a finger-sized tool button (FW4: 44 px, the stylesheet's (any-pointer: coarse) rule), in a rail 8 px wider
   assert.equal(one(touch, 'data-panel', 'rail').props.style.width, 52)
   // the Select tool's hint in a finger's words (a mouse's: click, a box)
@@ -370,7 +378,7 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
   const said = {}
   for (const l of I18n.CODES) {
     I18n.setLang(l, { persist: false })
-    said[l] = ['build.group.build', 'build.button', 'build.multi', 'build.duplicate', 'build.size.warn']
+    said[l] = ['build.zone.wall', 'build.button', 'build.multi', 'build.duplicate', 'build.size.warn']
       .map(k => I18n.tr(k))
   }
   I18n.setLang('en', { persist: false })
@@ -379,8 +387,8 @@ test('the new names in all 7 tables: the build tab is not "Build" again (D13); S
     for (const v of [tab, multi, dup, warn]) assert.ok(v && !/^build\./.test(v), `${l}: ${v}`)
     assert.notEqual(tab, button, `${l}: the tab is not named as the mode`)
   }
-  assert.equal(said.vi[0], 'Tường & cửa')
-  assert.equal(said.en[0], 'Walls & doors')
+  assert.equal(said.vi[0], 'Tường')
+  assert.equal(said.en[0], 'Walls')
 })
 
 test('G11 (Q15): the one-time hint by the Build button; it blocks no click; gone once entered (storage throws too)',
@@ -597,9 +605,9 @@ test('Q14: on a touch screen a tool’s name shows only where it fits; else the 
       assert.equal(b.props['aria-label'], name, `${lang} ${t}`)
       assert.ok(b.props.title.startsWith(name + ' ('), `${lang} ${t}: ${b.props.title}`)
       const said = texts(b)
-      assert.ok(said.length === 1 || said.length === 2, `${lang} ${t}: ${said}`)
-      if (said.length === 2) {
-        assert.equal(said[1], name)
+      assert.ok(said.length === 0 || said.length === 1, `${lang} ${t}: ${said}`)
+      if (said.length === 1) {
+        assert.equal(said[0], name)
         assert.ok(twoLines(name), `${lang} ${t}: "${name}" ~${widthAt8(name)} px shown`)
         shown[lang].push(t)
       } else assert.ok(!twoLines(name), `${lang} ${t}: "${name}" fits, yet hidden`)

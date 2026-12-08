@@ -593,9 +593,9 @@ test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn
     const walk = n => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(walk)
       if (n.props && n.props['data-d']) cards.push(n); (n.kids || []).forEach(walk) }
     walk(el)
-    assert.equal(cards.length, 28)
-    assert.equal(calls, 1, 'one withBuilt for the whole tab (was two adopts per card: 28)')
-    assert.equal(made.length, 28)
+    assert.equal(cards.length, 34)
+    assert.equal(calls, 1, 'one withBuilt for the whole tab (was two adopts per card: 34)')
+    assert.equal(made.length, 34)
     const url = c => { let u = null; const w = n => { if (!n || typeof n !== 'object') return
       if (Array.isArray(n)) return n.forEach(w); if (n.type === 'img') u = n.props.src; (n.kids || []).forEach(w) }; w(c); return u }
     for (const c of cards) {
@@ -611,7 +611,7 @@ test('a tab of 14 pictures never painted: one withBuilt for them all, each drawn
     host.invEl = null
     EditInventory.panel(host)
     assert.equal(calls, 1)
-    assert.equal(made.length, 28)
+    assert.equal(made.length, 34)
   } finally {
     SceneLayout.withBuilt = withBuilt
     globalThis.document = had.document

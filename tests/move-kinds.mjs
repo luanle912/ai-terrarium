@@ -59,7 +59,14 @@ export const DEFS = {
     'ring-light', 'cable-mat', 'pastry-case', 'boba-counter', 'icecream-cart', 'popcorn-cart', 'jukebox',
     'bistro-table', 'patio-umbrella-table', 'bread-rack', 'coffee-barrel', 'menu-aframe', 'cafe-arch-lights',
     'cake-stand', 'pourover-set', 'waffle-maker', 'pos-register', 'copper-pots', 'cafe-doormat', 'espresso-bench',
-    'persian-rug', 'braided-rug', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker', 'fruit-bowl'],
+    'persian-rug', 'braided-rug', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker', 'fruit-bowl',
+    'tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch', 'veggie-patch',
+    'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate', 'mini-greenhouse',
+    'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit', 'glamping-tent',
+    'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket',
+    'shinden.fuzukue-desk', 'shinden.tatami-mat', 'shinden.byobu-screen', 'shinden.kicho-curtain',
+    'shinden.chabudai-meet', 'shinden.irori-hearth', 'shinden.tansu-shelf', 'shinden.tea-bar',
+    'shinden.chodai-bed', 'shinden.andon-lamp', 'shinden.ikebana-stand', 'shinden.koto-stand'],
 }
 // The shell's pieces (GĐ3 Task 8): movable by the shell's edits rather than the move test's (+2, +1) cells. The doors
 // and what hangs on the walls are put up, moved along the walls and taken down by web/layout-ops-shell.js (addDoor,
@@ -69,7 +76,9 @@ export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window
   'wall.window-small', 'clock', 'usage-board', 'wall.decor', 'wall.ledges', 'wall.books', 'stairs', 'partition',
   'sign.zone', 'aircon', 'painting', 'wall-shelf', 'wall-tv', 'bar-shelf',
   'kanban-board', 'acoustic-panel', 'neon-code', 'status-wall', 'chalkboard-menu', 'cafe-awning', 'wall-tapestry',
-  'window-curtains', 'wall-sconce']
+  'window-curtains', 'wall-sconce',
+  'shinden.shitomido', 'shinden.shoji-door', 'shinden.sudare', 'shinden.kakejiku', 'shinden.ranma',
+  'shinden.lantern-wall']
 // The blocks moved by a rule of their own rather than the move test's (+2, +1) cells (GĐ3 Task 11): the restroom
 // moves as one block against a floor's edge (attach-floor, LayoutRules block.attach); moved (+2, +1) off the
 // default's office it would stand against no floor (tests/restroom-move.test.mjs moves it where it may stand).
@@ -78,6 +87,12 @@ export const SHELL_DEFS = ['door.exit', 'door.plain', 'door.glass', 'wall.window
 // dogs' cells at its item, the tree's presents' spot and drawing at its own).
 // R6: the snowman, a piece the default never holds (its snowmen are the game's own), moved as any one-cell piece
 // (tests/snowman-item.test.mjs places it). PO 01/12/2026: the reindeer likewise (tests/reindeer-item.test.mjs).
-export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree', 'event.snowman', 'event.reindeer']
+export const BLOCK_DEFS = ['block.restroom', 'block.church', 'event.big-tree', 'event.snowman', 'event.reindeer',
+  'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
+  'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair', 'place.observatory',
+  'place.tsuridono', 'place.chumon-gate', 'place.shinden-pavilion',
+  'desk.shinden', 'shinden.koran-veranda', 'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi',
+  'shinden.yarimizu', 'shinden.karesansui', 'shinden.tachibana', 'shinden.tsuijibei-corner', 'shinden.chumon-ro',
+  'shinden.yarimizu-turn', 'shinden.shirasu-rock']
 // the definitions that may be moved: those of the MOVABLE kinds, the shell's and the blocks'
 export const MOVABLE_DEFS = [...MOVABLE.flatMap(k => DEFS[k]), ...SHELL_DEFS, ...BLOCK_DEFS]

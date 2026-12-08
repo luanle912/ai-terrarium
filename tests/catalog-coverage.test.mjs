@@ -73,6 +73,23 @@ for (const id of ['standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d',
   'wall-tapestry', 'window-curtains', 'wall-sconce', 'globe-stand', 'aroma-diffuser', 'hanging-pothos', 'rice-cooker',
   'fruit-bowl'])
   NOT_PLACED_TODAY[id] = 'Phase 1 (PO 07/12/2026): tech lab, cafe and home accents, placed only by the templates'
+for (const id of ['tree-pine', 'tree-maple', 'tree-willow', 'hedge-trim', 'hedge-corner', 'wildflower-patch',
+  'veggie-patch', 'moss-boulders', 'tree-stump', 'bamboo-grove', 'garden-pergola', 'rose-arch', 'torii-gate',
+  'mini-greenhouse', 'garden-gazebo', 'stone-wall', 'wooden-signpost', 'stepping-stone-pad', 'campfire-pit',
+  'glamping-tent', 'picnic-table', 'tree-hammock', 'stargaze-telescope', 'outdoor-easel', 'picnic-blanket'])
+  NOT_PLACED_TODAY[id] = 'Outdoor Phase 2A (PO 07/12/2026): flora, garden architecture and camp/park pieces'
+for (const id of ['place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan',
+  'place.resort-pool', 'place.amphitheater', 'place.pagoda-complex', 'place.tennis-court', 'place.ferris-fair',
+  'place.observatory'])
+  NOT_PLACED_TODAY[id] = 'Places Wave 1 (PO 07/12/2026): 10 architectural destination landmarks'
+for (const id of ['desk.shinden', 'shinden.koran-veranda', 'shinden.shitomido', 'shinden.shoji-door', 'shinden.sudare',
+  'shinden.kakejiku', 'shinden.ranma', 'shinden.lantern-wall', 'shinden.fuzukue-desk', 'shinden.tatami-mat',
+  'shinden.byobu-screen', 'shinden.kicho-curtain', 'shinden.chabudai-meet', 'shinden.irori-hearth',
+  'shinden.tansu-shelf', 'shinden.tea-bar', 'shinden.chodai-bed', 'shinden.andon-lamp', 'shinden.ikebana-stand',
+  'shinden.koto-stand', 'shinden.watadono', 'shinden.tsuijibei', 'shinden.tsuijibei-corner', 'shinden.chumon-ro',
+  'shinden.taikobashi', 'shinden.yarimizu', 'shinden.yarimizu-turn', 'shinden.karesansui', 'shinden.shirasu-rock',
+  'shinden.tachibana', 'place.tsuridono', 'place.chumon-gate', 'place.shinden-pavilion'])
+  NOT_PLACED_TODAY[id] = 'Shinden-zukuri Estate (PO 08/12/2026): 33 Heian Japanese architecture & interior pieces'
 
 // The cells of a placed definition's footprint, in scene cells, with their mask character.
 const cellsOf = p =>

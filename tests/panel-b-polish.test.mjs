@@ -299,7 +299,7 @@ test('the rail: the tools and the pages are two named groups; the head\'s ↶ �
   assert.deepEqual(groups.map(g => g.props['aria-label']), ['Tools', 'Pages'])
   assert.equal(nodes(groups[0], q => q['data-tool'] !== undefined).length, 7)
   assert.deepEqual(nodes(groups[1], q => q['data-action']).map(n => n.props['data-action']),
-    ['page-view', 'page-island'])
+    ['page-view', 'page-island', 'page-help'])
   const head = region(host, 'head')
   assert.equal(one(head, 'data-action', 'undo').props.style.fontSize, 15)
   assert.equal(one(head, 'data-action', 'redo').props.style.fontSize, 15)
@@ -321,7 +321,7 @@ test('a language change on the Island page keeps the page, its middle and the se
     EditPanel.openPage(host, 'island')
     const inv = region(host, 'middle')
     assert.equal(nodes(inv, q => q['data-find'] !== undefined)[0].props.value, 'pot')
-    assert.equal(nodes(inv, q => q['data-group'] === '@find').length, 1)
+    assert.equal(nodes(inv, q => q['data-find-count'] !== undefined).length, 1)
   } finally {
     I18n.setLang('en', { persist: false })
   }
@@ -353,7 +353,7 @@ test('an input method composing: the box shows the text, the search waits for co
   try {
     const host = hostOf()
     const box = () => nodes(EditInventory.panel(host), q => q['data-find'] !== undefined)[0]
-    const results = () => nodes(EditInventory.panel(host), q => q['data-group'] === '@find').length
+    const results = () => nodes(EditInventory.panel(host), q => q['data-find-count'] !== undefined).length
     box().props.onCompositionStart()
     box().props.onChange({ target: { value: 'でｓ' } })
     assert.equal(host.buildFind, 'でｓ')
@@ -395,30 +395,24 @@ test('the panel is as tall as the stage whatever the tool; the middle fills it, 
   assert.equal(EditPanel.pad(host), 392 + 20)
 })
 
-// PO 01/12 (2): a category's name breaks only at its spaces, never inside a word; a word too wide at 11 px, 10 px
-test('the category column: names whole words, one step smaller where a word is too wide, in all 7 languages', () => {
+// PO 01/12 (2), since the zones (docs/specs/2026-12-07-build-panel-ux-design.md §1): a zone's tab is one line, its
+// whole name in its title; the shelves' chips never break inside, in all 7 languages
+test('the zone tabs: one line each, the whole name in the title; the chips one line each, in all 7 languages', () => {
   const host = hostOf()
   try {
     for (const l of I18n.CODES) {
       I18n.setLang(l, { persist: false })
-      host.buildFind = host.buildFindQ = l === 'es' ? 'a' : ''
       host.invEl = null
-      const tabs = nodes(EditInventory.panel(host), q => q.role === 'tab')
-      assert.ok(tabs.length >= 6, l)
+      const p = EditInventory.panel(host)
+      const tabs = nodes(p, q => q.role === 'tab')
+      assert.equal(tabs.length, 3, l)
       for (const b of tabs) {
-        const st = b.props.style, label = texts(b)
-        assert.notEqual(st.overflowWrap, 'anywhere', l + ' ' + label)
-        assert.ok(!['break-all', 'break-word'].includes(st.wordBreak), l + ' ' + label)
-        // every word (Thai, Chinese and Japanese aside: the browser's own breaks) fits the 60 px inside at its size
-        for (const w of label.split(/\s+/).filter(w => !/[฀-๿　-鿿]/.test(w))) {
-          const px = [...w].reduce((n, ch) => n + (/[가-힣]/.test(ch) ? 1 : 0.6) * st.fontSize, 0)
-          assert.ok(px <= 60 + 1e-9, `${l} "${w}" ${px} px at ${st.fontSize}`)
-        }
+        assert.equal(b.props.style.whiteSpace, 'nowrap', l)
+        assert.equal(b.props.title, texts(b), l)
       }
-      const sizes = Object.fromEntries(tabs.map(b => [b.props['data-group'], b.props.style.fontSize]))
-      if (l === 'en') assert.equal(sizes.scenery, 11, 'mountains: 9 letters, 59.4 px')
-      if (l === 'es') assert.equal(sizes['@find'], 10, 'Resultados: 10 letters')
-      if (l === 'ko') assert.ok(tabs.every(b => b.props.style.wordBreak === 'keep-all'))
+      const chips = nodes(p, q => q['data-shelf'] !== undefined)
+      assert.ok(chips.length >= 7, l)
+      for (const c of chips) assert.equal(c.props.style.whiteSpace, 'nowrap', l)
     }
   } finally {
     I18n.setLang('en', { persist: false })

@@ -33,6 +33,9 @@ import { Rot } from './rot.js';
 import { CatalogNames } from './catalog-names.js';
 import { EditThumb } from './edit-thumb.js';
 import { EditShellPanels } from './edit-shell-panels.js';
+import { EditShelves } from './edit-shelves.js';
+import { EditInventory } from './edit-inventory.js';
+import { LayoutRules } from './layout-rules.js';
 import { hash } from './island-land.js';
 import { h } from './office-scene.js';
 
@@ -346,6 +349,77 @@ function animalsBody(host, a) {
   ];
 }
 
+// ---- what the piece is (docs/specs/2026-12-07-build-panel-ux-design.md §4) ----
+const GROUND = {
+  floor: () => tr('build.ground.floor'),
+  grass: () => tr('build.ground.grass'),
+  both: () => tr('build.ground.both'),
+  water: () => tr('build.ground.water'),
+  shore: () => tr('build.ground.shore'),
+};
+// where it stands: hung on a wall, on a top's slot, from a ceiling, else on its ground
+function groundOf(def) {
+  if (def.layer === 'mount') return tr('build.ground.wall');
+  if (def.layer === 'top') return tr('build.ground.top');
+  if (def.layer === 'ceiling') return tr('build.ground.ceiling');
+  return GROUND[def.ground] ? GROUND[def.ground]() : '';
+}
+const SIZE_NAME = {
+  xs: () => tr('build.size.xs'),
+  s: () => tr('build.size.s'),
+  m: () => tr('build.size.m'),
+  l: () => tr('build.size.l'),
+};
+// [label, value] rows: its shelf and zone, its cells as it stands turned, where it stands, how many the island holds
+// over its max for this size, and its limit group's count (desks, plants, lamps...) when it has one
+function infoRows(doc, m) {
+  const { def } = m,
+    size = doc.size || 'm',
+    { w, h: hh } = Catalog.footprint(def, (m.rot && m.rot.r) || 0),
+    shelf = EditShelves.shelfOf(def),
+    n = doc.items.filter(q => q.d === def.id).length,
+    rows = [
+      [
+        'shelf',
+        tr('build.info.shelf'),
+        EditShelves.name(shelf) + ' · ' + EditShelves.zoneName(EditShelves.zoneOf(shelf)),
+      ],
+      ['size', tr('build.info.size'), tr('build.info.cells', { w: String(w), h: String(hh) })],
+      ['ground', tr('build.info.ground'), groundOf(def)],
+      [
+        'count',
+        tr('build.info.count'),
+        tr('build.count', { n: String(n), max: String(Catalog.maxOf(def, size)) }) + ' · ' + SIZE_NAME[size](),
+      ],
+    ];
+  if (def.limit && def.limit !== 'total') {
+    const L = Catalog.limitsOf(size),
+      c = LayoutRules.counts(doc)[def.limit] || 0;
+    rows.push([
+      'limit',
+      '',
+      tr('build.info.limit', { name: CatalogNames.limit(def.limit), n: String(c), max: String(L[def.limit]) }),
+    ]);
+  }
+  return rows;
+}
+const INFO = { margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '3px 10px', fontSize: 10 };
+function info(host, m) {
+  const rows = infoRows(host.edit.draft, m),
+    note = EditInventory.noteOf(m.def);
+  return [
+    h(
+      'dl',
+      { key: 'info', 'data-info': '', style: INFO },
+      rows.flatMap(([k, label, value]) => [
+        h('dt', { key: k + '-t', style: { color: 'var(--muted)' } }, label),
+        h('dd', { key: k + '-d', 'data-info-row': k, style: { margin: 0 } }, value),
+      ]),
+    ),
+    note ? h('div', { key: 'note', role: 'note', style: { fontSize: 10, color: '#ffd166' } }, note) : null,
+  ];
+}
+
 // Duplicate (GĐ4a Q10: Ctrl+D without a keyboard): the selection's copies, as EditState dup places them
 const DUP = Object.freeze({ type: 'dup' });
 function body(host, m, thumb) {
@@ -371,6 +445,7 @@ function body(host, m, thumb) {
         url ? h('img', { src: url, alt: '', width: 48, height: 33, style: { imageRendering: 'pixelated' } }) : null,
         h('strong', null, CatalogNames.name(def.id)),
       ),
+      ...info(host, m),
     ];
   if (m.shapes.length)
     out.push(

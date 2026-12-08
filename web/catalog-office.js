@@ -6,6 +6,7 @@ import { Catalog } from './catalog.js';
 import { item } from './catalog-item.js';
 import { OFFICE_MORE_DEFS } from './catalog-office-more.js';
 import { PHASE1_DEFS } from './catalog-phase1.js';
+import { SHINDEN_OFFICE_DEFS } from './catalog-shinden.js';
 
 const office = o => item({ group: 'office', ground: 'floor', ...o });
 export const OFFICE_DEFS = [
@@ -450,5 +451,6 @@ export const OFFICE_DEFS = [
   }),
   ...OFFICE_MORE_DEFS,
   ...PHASE1_DEFS,
+  ...SHINDEN_OFFICE_DEFS,
 ];
 Catalog.register(OFFICE_DEFS);

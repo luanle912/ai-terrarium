@@ -1,8 +1,9 @@
-// R9 Task 2, the Build panel B's inventory (docs/history.md#build-panel-b §4.5): a vertical category
-// column in the old order (Event only when there is one), the search box (translated names, no case, no Vietnamese
-// marks, every category; "Results" in the column with the count; the text in host.buildFind and the render key; Esc
-// clears it, a second Esc leaves the box), "/" to the box, Tab and Shift+Tab between categories, three cards to a row,
-// a card at its max dimmed and aria-disabled, no Build key run while typing in the box.
+// R9 Task 2, the Build panel B's inventory (docs/history.md#build-panel-b §4.5), with its zones and shelves since
+// docs/specs/2026-12-07-build-panel-ux-design.md: the zone tabs (Event only when there is one) and the zone's shelf
+// chips, the search box (translated names by word, no case, no Vietnamese marks, every zone; the count line and the
+// results under their shelves; the text in host.buildFind and the render key; Esc clears it, a second Esc leaves the
+// box), "/" to the box, Tab and Shift+Tab between zones, the cards as many to a row as fit 78 px, a card at its max
+// dimmed and aria-disabled, no Build key run while typing in the box.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -65,30 +66,49 @@ const hostOf = () => {
   }
   return host
 }
-const cats = el => nodes(el, p => p.role === 'tab').map(n => n.props['data-group'])
+const cats = el => nodes(el, p => p.role === 'tab').map(n => n.props['data-zone'])
+const chipsOf = el => nodes(el, p => p['data-shelf'] !== undefined).map(n => n.props['data-shelf'])
+const heads = el => nodes(el, p => p['data-shelf-head'] !== undefined).map(n => n.props['data-shelf-head'])
 const cards = el => nodes(el, p => p['data-d'] !== undefined)
 const box = el => nodes(el, p => p['data-find'] !== undefined)[0]
 const type = (host, v) => box(EditInventory.panel(host)).props.onChange({ target: { value: v } })
 
-test('the category column: all groups in the old order, Event only when there is one', () => {
+test('the zone tabs: Indoor, Walls, Outdoor, Event only when there is one; the shelves as chips and titles', () => {
   I18n.setLang('en', { persist: false })
   const host = hostOf()
   const p = EditInventory.panel(host)
-  assert.deepEqual(cats(p), ['office', 'pantry', 'outdoor', 'scenery', 'build', 'block'])
-  assert.equal(nodes(p, q => q.role === 'tablist')[0].props['aria-orientation'], 'vertical')
+  assert.deepEqual(cats(p), ['indoor', 'wall', 'outdoor'])
+  assert.deepEqual(chipsOf(p), ['all', 'work', 'lounge', 'kitchen', 'bedroom', 'plants', 'decor'])
+  assert.deepEqual(heads(p), ['work', 'lounge', 'kitchen', 'bedroom', 'plants', 'decor'], 'All: every shelf titled')
+  // a chip: that shelf alone; the zone tab: all of them again
+  nodes(p, q => q['data-shelf'] === 'bedroom')[0].props.onClick()
+  assert.deepEqual([host.buildTab, host.buildShelf], ['indoor', 'bedroom'])
+  host.invEl = null
+  const bed = EditInventory.panel(host)
+  assert.deepEqual(heads(bed), ['bedroom'])
+  assert.ok(cards(bed).every(c => ['bed.single', 'bed.bunk', 'bed.double'].includes(c.props['data-d']) ||
+    !c.props['data-d'].startsWith('desk')))
+  assert.equal(cards(bed).length, 10)
+  nodes(bed, q => q['data-zone'] === 'outdoor')[0].props.onClick()
+  assert.deepEqual([host.buildTab, host.buildShelf], ['outdoor', null])
+  assert.deepEqual(heads(EditInventory.panel(host)), ['garden', 'scenery', 'places'])
+  // a tab kept from before the zones: its zone, on the shelf it became
+  Object.assign(host, { buildTab: 'block', buildShelf: undefined, invEl: null })
+  assert.deepEqual(heads(EditInventory.panel(host)), ['places'])
   const s = EditState.init({ base: LayoutDefault.make(), baseRev: 0, rebuild, events: ['christmas'] })
   const h2 = { ...hostOf(), edit: s }
   assert.equal(cats(EditInventory.panel(h2)).at(-1), 'event')
 })
 
-test('the grid has three columns', () => {
+test('the grid fits as many 78 px cards to a row as the middle holds (four at 340 px)', () => {
   const p = EditInventory.panel(hostOf())
-  const g = nodes(p, q => q.style && q.style.gridTemplateColumns)[0]
-  assert.equal(EditInventory.COLS, 3)
-  assert.match(g.props.style.gridTemplateColumns, /^repeat\(3, /)
+  const g = nodes(p, q => q.style && q.style.gridTemplateColumns && q.role !== 'tablist')[0]
+  assert.equal(EditInventory.CELL_W, 78)
+  assert.equal(g.props.style.gridTemplateColumns, 'repeat(auto-fill, minmax(78px, 1fr))')
+  assert.ok(4 * 78 + 3 * 4 <= 340 - 12, 'four fit the middle')
 })
 
-test('search "cay" in Vietnamese finds every tree in every category; the column says Results', () => {
+test('search "cay" in Vietnamese finds every tree in every zone; the count line, the shelves titled', () => {
   I18n.setLang('vi', { persist: false })
   try {
     const host = hostOf()
@@ -98,15 +118,22 @@ test('search "cay" in Vietnamese finds every tree in every category; the column 
     const p = EditInventory.panel(host)
     const got = cards(p)
     assert.ok(got.length >= 2, 'several')
-    for (const c of got)
-      assert.match(c.props.title.split(' · ')[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), /cay/)
-    // from more than one category
+    // the names found by a word first; after them the pieces of a shelf whose keywords hold it (Cây trong nhà)
     const gs = EditInventory.groups({ doc: host.edit.draft, events: [] })
+    const named = EditInventory.hits(gs, 'cay').filter(x => x.rank === 0).map(x => x.c.def.id)
+    assert.ok(named.length >= 2)
+    for (const c of got.filter(c => named.includes(c.props['data-d'])))
+      assert.match(c.props.title.split(' · ')[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(), /(^|\s)cay/)
+    // from more than one category
     assert.ok(new Set(EditInventory.find(gs, 'cay').map(c => c.group)).size >= 2)
-    const sel = nodes(p, q => q.role === 'tab' && q['aria-selected'] === true)
-    assert.equal(sel.length, 1)
-    assert.equal(sel[0].props['data-group'], '@find')
-    assert.equal(texts(sel[0]), 'Kết quả ' + got.length)
+    assert.equal(cats(p).length, 0, 'no zone tabs while searching')
+    const n = nodes(p, q => q['data-find-count'] !== undefined)[0]
+    assert.equal(n.props['data-find-count'], got.length)
+    assert.equal(texts(n), got.length + ' kết quả ở ' + heads(p).length + ' kệ')
+    assert.ok(heads(p).length >= 2)
+    // the matched word marked in a name
+    assert.ok(nodes(p, q => q.style && q.style.background && String(q.style.background).startsWith('rgba(255, 209'))
+      .length >= 1)
     // the diacritic-bearing text and đ
     assert.equal(EditInventory.norm('Đường Cây'), 'duong cay')
     assert.equal(EditInventory.find(EditInventory.groups({ doc: host.edit.draft, events: [] }), 'CÂY').length,
@@ -129,11 +156,12 @@ test('search covers every category and shows nothing found', () => {
   const p = EditInventory.panel(host)
   assert.equal(cards(p).length, 0)
   assert.equal(nodes(p, q => q['data-find-none'] !== undefined).length, 1)
-  // a category button leaves the search
+  // a zone tab leaves the search (none shows while searching: cleared by hand, then a tab)
   type(host, 'a')
-  nodes(EditInventory.panel(host), q => q['data-group'] === 'pantry')[0].props.onClick()
+  type(host, '')
+  nodes(EditInventory.panel(host), q => q['data-zone'] === 'wall')[0].props.onClick()
   assert.equal(host.buildFind, '')
-  assert.equal(host.buildTab, 'pantry')
+  assert.equal(host.buildTab, 'wall')
 })
 
 // (the render key itself, driven through buildUi: tests/panel-b-polish.test.mjs)
@@ -171,8 +199,8 @@ test('Esc in the box clears the text, a second Esc gives the focus to the stage'
 
 test('"/" focuses the box, and no Build key runs while typing in it', () => {
   const o = Object.assign(Object.create(ClaudeOffice.prototype), {
-    building: true, edit: { tool: 'select' }, done: [], buildHeld: () => false, buildCursor() {},
-    buildDo(a) { this.done.push(a) },
+    building: true, edit: { tool: 'select', sel: [] }, done: [], buildHeld: () => false, buildCursor() {},
+    buildDo(a) { this.done.push(a) }, buildUi() {},
   })
   let focused = 0
   o.stageEl = { querySelector: q => (q.includes('[data-find]') ? { focus: () => focused++ } : null) }
@@ -191,15 +219,18 @@ test('"/" focuses the box, and no Build key runs while typing in it', () => {
   assert.equal(focused, 1)
   assert.deepEqual(o.done, [])
   assert.ok(EditPanel.textEntry(input))
-  // no box on the page (a page or a selection): "/" is left alone
+  // no box on the page (another tool, a page): Select, the focus to the box once rendered (spec 2026-12-07 §2)
   o.stageEl = { querySelector: () => null }
-  assert.equal(press('/', div).prevented, false)
+  o.edit = { tool: 'floor', sel: [] }
+  assert.equal(press('/', div).prevented, true)
+  assert.deepEqual(o.done, [{ type: 'tool', tool: 'select' }])
+  assert.equal(o.buildFocusTo, '[data-find]')
   // Ctrl+/ and Alt+/ are not the box's
   assert.equal(EditKeys.isFind({ key: '/', ctrlKey: true }), false)
   assert.equal(EditKeys.isFind({ key: '/' }), true)
 })
 
-test('Tab and Shift+Tab walk the categories', () => {
+test('Tab and Shift+Tab walk the zones', () => {
   const ids = ['office', 'pantry', 'outdoor']
   assert.equal(EditKeys.catStep(ids, 'office', { key: 'Tab' }), 'pantry')
   assert.equal(EditKeys.catStep(ids, 'pantry', { key: 'Tab', shiftKey: true }), 'office')
@@ -208,14 +239,14 @@ test('Tab and Shift+Tab walk the categories', () => {
   assert.equal(EditKeys.catStep(ids, 'office', { key: 'a' }), null)
   const host = hostOf()
   let focus = null
-  const b = { focus: () => (focus = 'pantry') }
-  const row = { querySelector: q => (q === '[data-group="pantry"]' ? b : null) }
-  const office = nodes(EditInventory.panel(host), q => q['data-group'] === 'office')[0]
+  const b = { focus: () => (focus = 'wall') }
+  const row = { querySelector: q => (q === '[data-zone="wall"]' ? b : null) }
+  const indoor = nodes(EditInventory.panel(host), q => q['data-zone'] === 'indoor')[0]
   let prevented = false
-  office.props.onKeyDown({ key: 'Tab', currentTarget: { parentNode: row }, preventDefault: () => (prevented = true) })
+  indoor.props.onKeyDown({ key: 'Tab', currentTarget: { parentNode: row }, preventDefault: () => (prevented = true) })
   assert.ok(prevented)
-  assert.equal(host.buildTab, 'pantry')
-  assert.equal(focus, 'pantry')
+  assert.equal(host.buildTab, 'wall')
+  assert.equal(focus, 'wall')
 })
 
 test('a card at its max is dimmed, aria-disabled, and puts nothing', () => {
