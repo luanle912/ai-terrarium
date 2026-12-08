@@ -15,7 +15,6 @@ const place = (slug, size, solidH, height, rot, extra = {}) =>
     movable: true,
     rot,
     face0: rot > 1 ? 'sw' : null,
-    flip: rot > 1 ? 'kit' : 'none',
     size,
     mask: zoned(size[0], solidH, size[1] - solidH),
     height,

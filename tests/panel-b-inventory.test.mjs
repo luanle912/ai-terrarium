@@ -88,7 +88,7 @@ test('the zone tabs: Indoor, Walls, Outdoor, Event only when there is one; the s
   assert.deepEqual(heads(bed), ['bedroom'])
   assert.ok(cards(bed).every(c => ['bed.single', 'bed.bunk', 'bed.double'].includes(c.props['data-d']) ||
     !c.props['data-d'].startsWith('desk')))
-  assert.equal(cards(bed).length, 10)
+  assert.equal(cards(bed).length, 11) // (with the Shinden chōdai bed)
   nodes(bed, q => q['data-zone'] === 'outdoor')[0].props.onClick()
   assert.deepEqual([host.buildTab, host.buildShelf], ['outdoor', null])
   assert.deepEqual(heads(EditInventory.panel(host)), ['garden', 'scenery', 'places'])

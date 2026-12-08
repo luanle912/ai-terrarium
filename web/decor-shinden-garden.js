@@ -328,24 +328,30 @@ F.shindenShirasuRock = (K, t, o) => {
   const R = fitTurn(OK, o.dir === 'side' ? 'e' : 's', 2, 2, 2, 2, false);
   const [cx, cy] = R.pt(1.0, 1.0, 0.32);
   K.ell(cx, cy, 17, 9.0, 'rgba(170,164,150,0.45)');
-  K.ell(cx, cy, 13.5, 7.2, o.snow > 0.45 ? '#eef4fb' : '#ede7db');
+  OK.ell(cx, cy, 13.5, 7.2, o.snow > 0.45 ? '#eef4fb' : '#ede7db');
   if (o.snow < 0.45) {
-    K.ell(cx, cy, 10.5, 5.6, '#2e6b38');
-    K.ell(cx - 1.2, cy - 0.6, 8.0, 4.0, '#41964c');
+    OK.ell(cx, cy, 10.5, 5.6, '#2e6b38');
+    OK.ell(cx - 1.2, cy - 0.6, 8.0, 4.0, '#41964c');
   }
-  zenRock(K, R, 0.92, 0.86, 0.4, 6.8, 3.8, 9.6, o, false);
-  zenRock(K, R, 1.32, 1.12, 0.4, 4.8, 2.8, 5.6, o, false);
+  // (OK, not K: the night tone reaches the boulders as it does every other outdoor piece)
+  zenRock(OK, R, 0.92, 0.86, 0.4, 6.8, 3.8, 9.6, o, false);
+  zenRock(OK, R, 1.32, 1.12, 0.4, 4.8, 2.8, 5.6, o, false);
 };
 
 const DIRS4 = ['s', 'e', 'n', 'w'];
-const SG_O = { dir: 's', night: false, snow: 0, season: 'summer', christmas: false };
+const SG_O = { dir: 's', night: false, snow: 0, season: 'summer', christmas: false, C: null };
+// (as registerPlace sets its pieces' options: the scene's colour C, so night and snow tone them as the page does)
 function registerGarden4(id, fn) {
   ItemPaint.register(id, (K, inst, t, st) => {
     SG_O.dir = DIRS4[ItemPaint.rotOf(inst, Catalog.get(id)) & 3];
     SG_O.night = Light.night(st.df);
     SG_O.snow = st.snow || 0;
-    SG_O.season = (st.look && st.look.season) || 'summer';
-    SG_O.christmas = !!(st.look && st.look.extras && st.look.extras.size > 0);
+    SG_O.season = st.season || 'summer';
+    SG_O.christmas = !!(
+      st.look &&
+      ((st.look.event && st.look.event.key === 'christmas') || (st.look.extras && st.look.extras.size > 0))
+    );
+    SG_O.C = K.C || null;
     fn(K.kit, t, SG_O);
   });
 }

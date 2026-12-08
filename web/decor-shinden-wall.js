@@ -76,7 +76,7 @@ F.shindenShojiDoor = (K, t, o) => {
 // 3. Sudare (御簾) — Rolled split-bamboo blind with Unken-beri brocade trim & braided crimson/gold tassels
 F.shindenSudare = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.84, 0.18, 0.08);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.84, 0.18, 0.17375);
   R.box(0.02, 0.02, 1.8, 0.09, 43.2, 46.2, CRIMSON, shade(CRIMSON, -20), shade(CRIMSON, -34));
   // Gold brocade pattern dots along top crimson header
   for (let gx = 0.18; gx < 1.72; gx += 0.24) R.faceL(gx, gx + 0.08, 0.115, 44.2, 45.2, GOLD);
@@ -100,7 +100,7 @@ F.shindenSudare = (K, t, o) => {
 // 4. Kakejiku (掛軸) — Layered silk-mounted Sumi-e mountain & pine ink scroll with lacquer rollers
 F.shindenKakejiku = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 0.9, 0.12, 0.05);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 0.9, 0.12, 0.08125);
   K.line(R.pt(0.45, 0.06, 46.2), R.pt(0.14, 0.06, 43.4), '#92400e', 1.1);
   K.line(R.pt(0.45, 0.06, 46.2), R.pt(0.76, 0.06, 43.4), '#92400e', 1.1);
   R.box(0.06, 0.02, 0.78, 0.05, 42.4, 43.8, LACQ);
@@ -122,7 +122,7 @@ F.shindenKakejiku = (K, t, o) => {
 // 5. Ranma (欄間) — Pierced gilded cypress transom with carved clouds & soaring crane
 F.shindenRanma = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.84, 0.14, 0.08);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 1.84, 0.14, 0.1985);
   R.box(0, 0.02, 1.84, 0.09, 36.2, 46.6, HINOKI_L, HINOKI_R, '#6b4e2b');
   R.faceL(0.08, 1.76, 0.112, 37.5, 45.4, '#2e2116');
   // Layered carved gold-wood cloud scrolls
@@ -142,7 +142,7 @@ F.shindenRanma = (K, t, o) => {
 // 6. Tsuridōrō (釣灯籠) — Hexagonal bronze corridor lantern with upturned eaves & warm halo
 F.shindenLanternWall = (K, t, o) => {
   o = o || {};
-  const R = turn(K, o.wall === 'left' ? 'e' : 's', 0.8, 0.3, 0.1);
+  const R = turn(K, o.wall === 'left' ? 'e' : 's', 0.8, 0.3, 0.35);
   R.box(0.35, 0.02, 0.1, 0.28, 38.5, 40.0, '#475569', '#334155', '#1e293b');
   K.line(R.pt(0.4, 0.26, 38.5), R.pt(0.4, 0.26, 34.5), '#94a3b8', 1.3);
   // Ornate bronze canopy roof with upturned corners + glowing lattice lantern body + lotus finial

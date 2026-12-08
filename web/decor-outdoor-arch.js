@@ -373,7 +373,7 @@ const DIRS4 = ['s', 'e', 'n', 'w'];
 const setOA = (K, st) => {
   OA_O.night = Light.night(st.df);
   OA_O.snow = st.snow || 0;
-  OA_O.season = (st.look && st.look.season) || 'summer';
+  OA_O.season = st.season || 'summer';
   OA_O.christmas = !!(
     st.look &&
     ((st.look.event && st.look.event.key === 'christmas') || (st.look.extras && st.look.extras.size > 0))

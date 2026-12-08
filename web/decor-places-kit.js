@@ -186,7 +186,7 @@ export function registerPlace(id, fn, rot2 = true) {
     PL_O.dir = rot2 && ItemPaint.rotOf(inst, Catalog.get(id)) & 1 ? 'side' : 'front';
     PL_O.night = Light.night(st.df);
     PL_O.snow = st.snow || 0;
-    PL_O.season = (st.look && st.look.season) || 'summer';
+    PL_O.season = st.season || 'summer';
     PL_O.christmas = !!(
       st.look &&
       ((st.look.event && st.look.event.key === 'christmas') || (st.look.extras && st.look.extras.size > 0))

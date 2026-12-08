@@ -1,4 +1,4 @@
-// Explicit rot & face0 metadata for all 187 catalog definitions (docs/history.md#rotation §3).
+// Explicit rot & face0 metadata for all 255 catalog definitions (docs/history.md#rotation §3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -25,6 +25,10 @@ const EXPECTED_ROT4 = new Set([
   'standing-desk', 'streaming-pod', 'gpu-cluster', 'printer-3d', 'soldering-bench', 'robot-arm', 'phone-booth',
   'podcast-desk', 'vr-stand', 'ups-battery', 'pastry-case', 'boba-counter', 'icecream-cart', 'popcorn-cart',
   'jukebox', 'bread-rack', 'menu-aframe', 'espresso-bench',
+  // Outdoor Phase 2A of 07/12/2026 (5) and the Shinden-zukuri pieces (6) with a front
+  'mini-greenhouse', 'wooden-signpost', 'glamping-tent', 'stargaze-telescope', 'outdoor-easel',
+  'shinden.tsuijibei-corner', 'shinden.yarimizu-turn', 'desk.shinden', 'shinden.fuzukue-desk', 'shinden.tansu-shelf',
+  'shinden.tea-bar',
 ])
 
 const EXPECTED_ROT2 = new Set([
@@ -40,12 +44,21 @@ const EXPECTED_ROT2 = new Set([
   'water-dispenser-home', 'whiteboard-stand', 'wooden-bridge',
   // Phase 1 of 07/12/2026 (4), two ways as their art is drawn
   'mech-kb-case', 'cafe-arch-lights', 'copper-pots', 'persian-rug',
+  // Outdoor Phase 2A (9), Places Wave 1 (7) and the Shinden-zukuri pieces (15) of 07/12/2026, two ways as drawn
+  'hedge-trim', 'veggie-patch', 'moss-boulders', 'garden-pergola', 'rose-arch', 'torii-gate', 'stone-wall',
+  'picnic-table', 'tree-hammock',
+  'place.coffee-kiosk', 'place.ramen-stall', 'place.night-market', 'place.onsen-ryokan', 'place.resort-pool',
+  'place.amphitheater', 'place.tennis-court',
+  'shinden.chumon-ro', 'shinden.shirasu-rock', 'shinden.watadono', 'shinden.tsuijibei', 'shinden.taikobashi',
+  'shinden.yarimizu', 'shinden.koran-veranda', 'shinden.byobu-screen', 'shinden.kicho-curtain',
+  'shinden.chabudai-meet', 'shinden.chodai-bed', 'shinden.koto-stand', 'place.tsuridono', 'place.chumon-gate',
+  'place.shinden-pavilion',
 ])
 
 const DOWNGRADED_ROUND = ['pantry.stool', 'pantry.pendant', 'pantry.floorlamp', 'pantry.potplant', 'table.pantry']
 
-test('all 187 catalog definitions declare explicit valid rot and face0', () => {
-  assert.equal(ALL.length, 187)
+test('all 255 catalog definitions declare explicit valid rot and face0', () => {
+  assert.equal(ALL.length, 255)
   assert.deepEqual(Catalog.problems(), [])
   for (const d of ALL) {
     assert.ok(Object.hasOwn(d, 'rot'), `${d.id} has own rot`)
@@ -63,7 +76,7 @@ test('exact classification of rot: 4, rot: 2, and rot: 1 definitions', () => {
   const got1 = new Set(ALL.filter(d => d.rot === 1).map(d => d.id))
   assert.deepEqual([...got4].sort(), [...EXPECTED_ROT4].sort())
   assert.deepEqual([...got2].sort(), [...EXPECTED_ROT2].sort())
-  assert.equal(got4.size + got2.size + got1.size, 187)
+  assert.equal(got4.size + got2.size + got1.size, 255)
 })
 
 test('5 round pantry items are downgraded to rot: 1, face0: null, flip: none', () => {

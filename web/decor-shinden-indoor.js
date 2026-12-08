@@ -366,7 +366,7 @@ const SI_O = { dir: 's', night: false, season: 'summer' };
 const DIRS4 = ['s', 'e', 'n', 'w'];
 const setSI = st => {
   SI_O.night = Light.night(st.df);
-  SI_O.season = (st.look && st.look.season) || 'summer';
+  SI_O.season = st.season || 'summer';
 };
 [
   ['shinden.tatami-mat', F.shindenTatamiMat],

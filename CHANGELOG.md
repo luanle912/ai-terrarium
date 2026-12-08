@@ -16,12 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Outdoor Phase 2A: 25 pieces** — Flora (alpine pine, autumn maple, weeping willow, boxwood hedge, topiary shrub, wildflower bed, garden bed, mossy boulders, mossy stump, bamboo grove), garden architecture (vine pergola, rose arch, torii gate, greenhouse, garden gazebo, stone wall, trail signpost, flagstone pad) and camp & park (campfire pit, glamping tent, picnic table, hammock, telescope, outdoor easel, picnic blanket).
 - **Places Wave 1: 10 landmarks** — Large destinations scaled to the agents, from 4×4 up to 10×7: sidewalk coffee kiosk, yatai ramen stall, night market alley, onsen bathhouse, resort pool club, outdoor amphitheater, pagoda temple, tennis court, ferris fairground and observatory dome.
 - **Shinden-zukuri collection: 33 Heian pieces** — Walls and openings (shitomido shutter, shoji door, sudare blind, ranma transom, kōran veranda rail, wall lantern…), indoor pieces (fuzukue desk, brocade tatami, byōbu screen, kichō curtain, chabudai table, irori hearth, tea bar, andon lamp…), the garden (watadono and chūmon-rō corridors, tsuijibei wall, taikobashi bridge, yarimizu stream, shirasu gravel court, tachibana citrus…) and three places (tsuridono pond pavilion, chūmon gate, shinden main hall). The **Shinden-zukuri Estate** template builds a U-shaped palace for four or five agents on each of the four sizes.
+- **The new pieces in the inventory** — Each of the 68 new pieces has a short name in all seven languages that fits its inventory card, follows the season, the night and the snow as the rest of the island does, and turns as the Phase 1 pieces do (R and Shift+R).
 
 ### Fixed
 
 - **Back to default on a Tiny or Small island in winter** — The default's snowmen or reindeer could land behind the mountain or on the fountain, which refused the whole reset and left the island empty or as the medium one. The seed now keeps only the pieces that fit, which also fixes a fresh Build on those islands in winter and at Christmas.
 - **Places drawing** — Isometric z-order and layering across the ten places, the observatory's dome, signs flush to their fascia and the night market's arch and lanterns centred.
 - **Build panel readability** — Zone tab names no longer cut off in Vietnamese, shelf chips fit in less room, and the active button's text is readable.
+- **The world page's connect command** — The guide's `npx @ai-terrarium/cli@…` command now pins 3.0.0, the version in `package.json`, instead of 2.6.0.
 
 ## [3.0.0] - 2026-12-07
 

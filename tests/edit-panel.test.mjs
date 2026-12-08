@@ -252,7 +252,7 @@ test('the Island page: four size buttons in one row above Back to default; the o
     .map(n => n.props['data-action']).filter(a => /^(size-|preset-|reset-|clear|restore)/.test(a))
   // (R9, spec §4.2 and §5: the sizes, the templates, the animals, then Restore previous, Clear all)
   assert.deepEqual(acts, ['size-xs', 'size-s', 'size-m', 'size-l', 'preset-classic', 'preset-techlab', 'preset-cafe',
-    'restore', 'clear'])
+    'preset-shinden', 'restore', 'clear'])
   const b = k => one(island, 'data-action', 'size-' + k)
   assert.deepEqual(['xs', 's', 'm', 'l'].map(k => !!b(k).props.disabled), [false, false, true, false])
   assert.match(b('m').props.className, /btn-active/)

@@ -31,7 +31,10 @@ function points(s) {
 }
 const apply = (m, [x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
 
-let built = null, placed = [], defs = []
+// one run of the scene per batch of pieces (the lawn of the medium default holds only so many: the Places of 07/12/2026
+// reach 10 by 7 cells): each batch its own build and its placed items; every movable definition in one of them
+const runs = []
+let built = null, placed = [], defs = [], left = null, n = 0, patched = false
 const drew = new Map() // item id -> [x, y] scene px of its calls
 let cur = null, T = null
 const tap = {
@@ -52,7 +55,8 @@ function afterLoad() {
   const { LayoutDefault } = loadWeb('layout-default')
   const { Catalog } = loadWeb('catalog')
   const S = loadWeb('office-scene')
-  const D = LayoutDefault.make()
+  // (a later batch on the default with its pieces cleared, as Clear all leaves it: its buildings and lawn)
+  const D0 = LayoutDefault.make(), D = left === null ? D0 : { ...D0, items: [] }
   const B0 = LayoutBuild.build(D)
   // (the shell's doors and hung pieces are movable from GĐ3 Task 8 but hang on a wall's edge, never on the lawn:
   // ShellPaint draws them, tests/shell-paint.test.mjs; the pantry's wall pieces stand on cells and stay here), and the
@@ -69,7 +73,12 @@ function afterLoad() {
   // (PO 01/12/2026) draws nothing of its own on the island, its reindeer grazing round it does: tests/reindeer-item
   const SELF = ['stairs', 'block.restroom', 'block.church', 'event.big-tree', 'scenery.lake.l', 'scenery.mountain.l',
     'scenery.lake.s', 'scenery.mountain.s', 'scenery.falls', 'event.reindeer']
-  defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
+  const first = left === null
+  if (first)
+    defs = Catalog.all().filter(d => d.movable && !SELF.includes(d.id) && !(d.layer === 'mount' && d.group !== 'pantry'))
+  const todo = first ? defs : left
+  left = []
+  placed = []
   // free lawn: walkable cells, taken a footprint and a free row and column past it at a time (south and east: with
   // every piece's own, two pieces are a cell apart either way, as the ring all round kept them; it was two cells, and
   // the medium default's lawn has no room for 2 cells round the 58 pieces of 06/12/2026)
@@ -83,33 +92,44 @@ function afterLoad() {
       for (let i = 0; i < w + 1; i++) for (let j = 0; j < h + 1; j++) free.delete(x + i + ',' + (y + j))
       return [x, y]
     }
-    throw new Error('no free lawn left')
+    return null
   }
   const doc = structuredClone(D)
-  let n = 0
-  const host = { id: 'host.' + n++, d: 'pantry.cabinet' }
-  ;[host.x, host.y] = take([2, 1])
-  doc.items.push(host)
-  placed.push(host)
-  for (const d of defs) {
-    if (d.id === 'pantry.cabinet') continue
+  // (the cabinet the top pieces stand on, the smoking corner and the igloo moved: the first batch's)
+  const host = first ? { id: 'host.' + n++, d: 'pantry.cabinet' } : null
+  if (host) {
+    ;[host.x, host.y] = take([2, 1])
+    doc.items.push(host)
+    placed.push(host)
+  }
+  for (const d of todo) {
+    if (d.id === 'pantry.cabinet' && first) continue
     const once = d.id === 'block.smoking' || d.id === 'igloo'
     let it
     if (d.layer === 'top') it = { id: 'top.' + n++, d: d.id, x: host.x, y: host.y, on: [host.id] }
-    else if (once) {
-      it = doc.items.find(i => i.d === d.id)
-      ;[it.x, it.y] = take(d.size)
-    } else {
-      const [x, y] = take(d.size)
-      it = { id: 'it.' + n++, d: d.id, x, y }
+    else {
+      const at = take(d.size)
+      if (!at) {
+        // no room left on this lawn: the next batch's (on a fresh default); one that fits no empty lawn fails below
+        left.push(d)
+        continue
+      }
+      const was = once && doc.items.find(i => i.d === d.id)
+      it = was || { id: 'it.' + n++, d: d.id }
+      ;[it.x, it.y] = at
+      if (!was) doc.items.push(it)
     }
-    if (!once) doc.items.push(it)
+    if (d.layer === 'top') doc.items.push(it)
     placed.push(it)
   }
+  if (!first && placed.length === 0) throw new Error('no free lawn for ' + left.map(d => d.id).join(' '))
   // (built in winter: the snowman stands only in winter or during an event, R6; no event's pieces join the default)
   built = LayoutBuild.build(doc, { events: ['winter'] })
   S.adopt(built.legacy)
-  // what the walk draws for each node, and each flat entry, is its item's
+  runs.push({ built, placed })
+  // what the walk draws for each node, and each flat entry, is its item's (wrapped once, for every batch's run)
+  if (patched) return
+  patched = true
   const { ClaudeOffice } = loadWeb('office')
   const walkNode = ClaudeOffice.prototype.walkNode
   ClaudeOffice.prototype.walkNode = function (node, i) {
@@ -137,6 +157,7 @@ function afterLoad() {
 }
 
 recordScene(SCENE, { afterLoad, steps: 4, tap })
+while (left.length) recordScene(SCENE, { afterLoad, steps: 4, tap, again: true })
 
 // An item's screen box in the scene's px: its footprint's corners on the lawn and on the floor, up its height.
 function box(it, def) {
@@ -151,7 +172,7 @@ function box(it, def) {
 const inside = ([x0, y0, x1, y1], [x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1
 
 // The island's bake for the low layer: the calls a rock's or a mushroom's cell adds to it.
-function bakeCalls(island) {
+function bakeCalls(built, island) {
   const { renderIsland } = loadWeb('sky-island')
   const { AssetsStage } = loadWeb('assets-stage')
   const out = []
@@ -168,16 +189,20 @@ function bakeCalls(island) {
 
 test('every movable definition has an item in the frame, and each draws inside its screen box', () => {
   assert.ok(defs.length >= 40, defs.length + ' movable definitions')
-  const ids = new Set(placed.map(it => it.d))
+  const ids = new Set(runs.flatMap(r => r.placed.map(it => it.d)))
   for (const d of defs) assert.ok(ids.has(d.id), d.id + ' placed')
+  for (const { built, placed } of runs) check(built, placed)
+})
+
+function check(built, placed) {
   assert.deepEqual(built.issues.filter(i => placed.some(p => p.id === i.id)), [], 'no placed item is refused')
   const low = placed.filter(it => built.byId.get(it.id).def.layer === 'low')
   let all = null, without = null
   if (low.length) {
     const keep = new Set(low.map(it => it.x + ',' + it.y))
-    all = bakeCalls(built.island)
-    without = new Set(bakeCalls({ ...built.island, decor: built.island.decor.filter(d => !keep.has(d.x + ',' + d.y)) })
-      .map(([s, m]) => s + m))
+    all = bakeCalls(built, built.island)
+    const decor = built.island.decor.filter(d => !keep.has(d.x + ',' + d.y))
+    without = new Set(bakeCalls(built, { ...built.island, decor }).map(([s, m]) => s + m))
   }
   for (const it of placed) {
     const def = built.byId.get(it.id).def, b = box(it, def)
@@ -189,4 +214,4 @@ test('every movable definition has an item in the frame, and each draws inside i
     assert.ok(pts.length > 0, `${it.d} (${it.id}) draws in the frame`)
     assert.ok(pts.some(p => inside(b, p)), `${it.d} (${it.id}) at ${it.x},${it.y} draws inside its box ${b}`)
   }
-})
+}

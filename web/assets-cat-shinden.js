@@ -117,7 +117,6 @@ export const SHINDEN_OFFICE_ASSETS = [
 export const SHINDEN_OUTDOOR_ASSETS = [
   out('shindenTachibana', 'outdoor.shinden-tachibana', 'shinden.tachibana', SG, () =>
     tr('assets.item.outdoor.shinden.tachibana'),
-    { season: true },
   ),
   out('shindenTsuijibeiCorner', 'outdoor.shinden-tsuijibei-corner', 'shinden.tsuijibei-corner', SG, () =>
     tr('assets.item.outdoor.shinden.tsuijibei-corner'),
@@ -141,6 +140,7 @@ export const SHINDEN_OUTDOOR_ASSETS = [
   ),
   out('shindenTaikobashi', 'outdoor.shinden-taikobashi', 'shinden.taikobashi', SG, () =>
     tr('assets.item.outdoor.shinden.taikobashi'),
+    { anim: true },
   ),
   out('shindenYarimizu', 'outdoor.shinden-yarimizu', 'shinden.yarimizu', SG, () =>
     tr('assets.item.outdoor.shinden.yarimizu'),

@@ -151,7 +151,7 @@ function makeS() {
     { id: 'lantern.1', d: 'stone-lantern', x: 19, y: 12 },
     // Connected Chūmon-rō Corridor + Water System (Taikobashi -> Yarimizu -> Chisen Pond)
     { id: 'chumonro.e', d: 'shinden.chumon-ro', x: 25, y: 9 },
-    { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 14, y: 14, f: 1 },
+    { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 14, y: 14, r: 1 },
     { id: 'yarimizu.0', d: 'shinden.yarimizu', x: 16, y: 14 },
     { id: 'mountain.0', d: 'scenery.mountain.s', x: 13, y: -9 },
     { id: 'lake.0', d: 'scenery.lake.s', x: 19, y: 15 },
@@ -259,7 +259,7 @@ const makeM = () =>
       // East Watadono connecting East Wing stairs to the East Bamboo & Sakura garden
       { id: 'watadono.e', d: 'shinden.watadono', x: 28, y: 8 },
       // Connected South Water System: Taikobashi -> Yarimizu -> Tsuridono cantilevered at Chisen Pond!
-      { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 13, y: 17, f: 1 },
+      { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 13, y: 17, r: 1 },
       { id: 'yarimizu.0', d: 'shinden.yarimizu', x: 15, y: 17 },
       { id: 'yarimizu.1', d: 'shinden.yarimizu', x: 18, y: 17 },
       { id: 'tsuridono.0', d: 'place.tsuridono', x: 21, y: 17 },
@@ -306,7 +306,7 @@ const makeL = () =>
       { id: 'watadono.e', d: 'shinden.watadono', x: 31, y: 7 },
       // Chūmon Ceremonial Middle Gate at South-West axis + Tsuridono at South-East Chisen Pond edge!
       { id: 'chumon.0', d: 'place.chumon-gate', x: 4, y: 18 },
-      { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 14, y: 19, f: 1 },
+      { id: 'taikobashi.0', d: 'shinden.taikobashi', x: 14, y: 19, r: 1 },
       { id: 'yarimizu.0', d: 'shinden.yarimizu', x: 16, y: 19 },
       { id: 'yarimizu.1', d: 'shinden.yarimizu', x: 19, y: 19 },
       { id: 'yarimizu.turn', d: 'shinden.yarimizu-turn', x: 12, y: 19, r: 0 },

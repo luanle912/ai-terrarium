@@ -271,7 +271,7 @@ const FL_O = { dir: 'front', night: false, snow: 0, season: 'summer', christmas:
 const setFL = (K, st) => {
   FL_O.night = Light.night(st.df);
   FL_O.snow = st.snow || 0;
-  FL_O.season = (st.look && st.look.season) || 'summer';
+  FL_O.season = st.season || 'summer';
   FL_O.christmas = !!(
     st.look &&
     ((st.look.event && st.look.event.key === 'christmas') || (st.look.extras && st.look.extras.size > 0))

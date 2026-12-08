@@ -161,7 +161,7 @@ test('page-island: the sizes, the templates, the animals, Restore, Clear all; it
   const acts = attrs(mid, 'data-action')
   assert.deepEqual(acts.filter(a => /^size-/.test(a)), ['size-xs', 'size-s', 'size-m', 'size-l'])
   assert.deepEqual(acts.filter(a => /^preset-|^restore$|^clear$/.test(a)),
-    ['preset-classic', 'preset-techlab', 'preset-cafe', 'restore', 'clear'])
+    ['preset-classic', 'preset-techlab', 'preset-cafe', 'preset-shinden', 'restore', 'clear'])
   assert.equal(nodes(mid, q => q['data-section'] === 'animals').length, 1)
   assert.equal(nodes(mid, q => q['data-section'] === 'inventory').length, 0)
   assert.equal(one(region(host, 'rail'), 'data-action', 'page-island').props['aria-pressed'], true)

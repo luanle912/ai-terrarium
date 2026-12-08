@@ -5,9 +5,9 @@ const out = o => item({ group: 'outdoor', ground: 'grass', movable: true, ...o }
 const r1 = (id, h, extra = {}) =>
   out({ id, rot: 1, face0: null, max: 16, height: h, asset: 'outdoor.' + id, ...extra });
 const r2 = (id, h, extra = {}) =>
-  out({ id, rot: 2, face0: 'sw', flip: 'kit', max: 16, height: h, asset: 'outdoor.' + id, ...extra });
+  out({ id, rot: 2, face0: 'sw', max: 16, height: h, asset: 'outdoor.' + id, ...extra });
 const r4 = (id, h, extra = {}) =>
-  out({ id, rot: 4, face0: 'sw', flip: 'kit', max: 12, height: h, asset: 'outdoor.' + id, ...extra });
+  out({ id, rot: 4, face0: 'sw', max: 12, height: h, asset: 'outdoor.' + id, ...extra });
 const flat = (id, size, extra = {}) =>
   out({
     id,
