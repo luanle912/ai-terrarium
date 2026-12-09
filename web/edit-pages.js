@@ -177,13 +177,15 @@ function importRow(host, busy) {
   );
 }
 function island(host, busy) {
-  const s = host.edit;
+  const s = host.edit,
+    own = EditGallery.mine(host, s, busy);
   return h(
     'div',
     { 'data-page': 'island', style: COL },
     section('size', tr('build.size.label'), sizes(host, s, busy)),
     section('preset', tr('build.preset.label'), EditGallery.view(host, s, busy)),
     section('kits', tr('build.kit.label'), EditGallery.kits(host, s, busy)),
+    own ? section('mine', tr('build.presetFile.label'), own) : null,
     EditProps.animalsPanel(host),
     // the heavy ones last, far from Done (in the head), each asked first
     h(

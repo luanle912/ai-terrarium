@@ -10,6 +10,9 @@
 //   layout(id, size)  a fresh copy of an island template's layout of that size, or null (no such template or size);
 //                     classic ("sizes": "default"): LayoutDefault.make, known before any load (D2: classic is the
 //                     island default, which never waits for a file)
+//   useMine(list)     the user's own (saved on the local server, web/preset-sync.js), after the shipped ones in list()
+//                     and get(); each checked as a saved one (PresetSchema), one that fails left out
+//   addMine(p), dropMine(id), mine(id)  one of the user's own put in (a save), taken out (a delete), asked about
 //   reset()
 import { PresetSchema } from './preset-schema.js';
 import { LayoutDefault } from './layout-default.js';
@@ -21,9 +24,11 @@ const CLASSIC = Object.freeze({ v: 1, kind: 'island', id: 'classic', name: 'buil
 
 let st = null;
 let loading = null;
+let mineById = new Map();
 function reset() {
   st = { status: 'idle', order: { island: ['classic'], kit: [] }, byId: new Map([['classic', CLASSIC]]), errors: [] };
   loading = null;
+  mineById = new Map();
 }
 reset();
 
@@ -61,8 +66,17 @@ function load({ fetchJson = pageFetch } = {}) {
   return loading;
 }
 
-const get = id => st.byId.get(id) || null;
-const list = kind => (st.order[kind] || []).map(get);
+const get = id => st.byId.get(id) || mineById.get(id) || null;
+const list = kind => [...(st.order[kind] || []).map(get), ...[...mineById.values()].filter(p => p.kind === kind)];
+function addMine(p) {
+  const r = PresetSchema.check(p);
+  if (r.ok && !st.byId.has(r.preset.id)) mineById.set(r.preset.id, r.preset);
+  return r.ok;
+}
+function useMine(ps) {
+  mineById = new Map();
+  for (const p of ps || []) addMine(p);
+}
 function layout(id, size) {
   const p = get(id);
   if (!p || p.kind !== 'island') return null;
@@ -79,4 +93,8 @@ export const PresetStore = {
   get,
   layout,
   reset,
+  useMine,
+  addMine,
+  dropMine: id => mineById.delete(id),
+  mine: id => mineById.has(id),
 };

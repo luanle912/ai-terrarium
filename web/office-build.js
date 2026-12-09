@@ -57,6 +57,7 @@ import './office-build-input.js';
 import './office-build-pan.js';
 import './office-touch.js';
 import './office-build-ui.js';
+import './office-build-presets.js';
 
 const { DRAFT_MS, HOLD_MS } = OfficeBuildDraft,
   LOCK_MS = 60000, // the server's (lib/layout-store.js LOCK_MS)
@@ -282,6 +283,8 @@ mixin(
           if (this.building && gen === this.buildGen) this.buildUi(true);
         })
         .catch(() => {});
+      // the user's own, from the local server (web/office-build-presets.js)
+      this.buildPresetsMine();
     }
     // Reduce an action and show what it changed.
     buildDo(a) {

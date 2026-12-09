@@ -5,6 +5,10 @@
 // web/edit-gallery-state.js). A template with no layout of the island's size is greyed, with the sizes it has.
 // Until the store has loaded only classic (the island default) can be tried, and a line says the others are coming.
 //   EditGallery.view(host, s, busy)
+//   EditGallery.mine(host, s, busy)  the user's own, on the local page whose server keeps them (host.presetsMine
+//                     'ok', web/office-build-presets.js; never on the hub's owner page, host.ownMode): a name, Save as
+//                     template (the island), Save as kit (the selection), Import a file; null where none is offered.
+//                     Their cards and rows (view, kits) carry Export and Delete
 //   EditGallery.kits(host, s, busy)  the kits (D11: groups of pieces): a row each, its name, its pieces, Place
 //                     (kitPlace: put down near the island's middle, selected, to be dragged where wanted)
 import { tr } from './i18n.js';
@@ -73,6 +77,16 @@ function tiers(host, now) {
   );
 }
 
+const mineOn = host => !host.ownMode && host.presetsMine === 'ok';
+// Export and Delete for one of the user's own
+function own(host, p, busy) {
+  if (!mineOn(host) || !PresetStore.mine(p.id)) return [];
+  return [
+    button(tr('build.presetFile.export'), () => host.presetExport(p.id), { act: 'preset-export-' + p.id }),
+    button(tr('build.presetFile.delete'), () => host.presetDelete(p.id), { act: 'preset-delete-' + p.id, off: busy }),
+  ];
+}
+
 function card(host, p, size, busy) {
   const n = desks(p, size),
     has = n !== null && LayoutPresets.has(p.id, size),
@@ -94,6 +108,7 @@ function card(host, p, size, busy) {
       act: 'preset-try-' + p.id,
       off: busy || !has,
     }),
+    ...own(host, p, busy),
   );
 }
 
@@ -140,9 +155,59 @@ function kits(host, s, busy) {
           act: 'kit-place-' + k.id,
           off: busy,
         }),
+        ...own(host, k, busy),
       ),
     ),
   );
 }
 
-export const EditGallery = { view, kits };
+function mine(host, s, busy) {
+  if (!mineOn(host)) return null;
+  let name = null,
+    file = null;
+  const said = () => (name ? name.value : '');
+  const pick = e => {
+    const el = e && e.target,
+      f = el && el.files && el.files[0];
+    if (el) el.value = '';
+    if (f) host.presetImport(f);
+  };
+  return h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    h('input', {
+      'data-input': 'preset-name',
+      type: 'text',
+      maxLength: 60,
+      placeholder: tr('build.presetFile.name'),
+      'aria-label': tr('build.presetFile.name'),
+      className: 'input',
+      style: { fontSize: 11, padding: '3px 6px' },
+      ref: el => (name = el),
+    }),
+    h(
+      'div',
+      { style: { display: 'flex', gap: 4, flexWrap: 'wrap' } },
+      button(tr('build.presetFile.saveIsland'), () => host.presetSave('island', said()), {
+        act: 'preset-save-island',
+        off: busy,
+      }),
+      button(tr('build.presetFile.saveKit'), () => host.presetSave('kit', said()), {
+        act: 'preset-save-kit',
+        off: busy || !s.sel.length,
+      }),
+      button(tr('build.presetFile.importFile'), () => file && file.click(), { act: 'preset-import-file', off: busy }),
+      h('input', {
+        type: 'file',
+        accept: 'application/json',
+        tabIndex: -1,
+        'aria-hidden': true,
+        style: { display: 'none' },
+        ref: el => (file = el),
+        onChange: pick,
+      }),
+    ),
+  );
+}
+
+export const EditGallery = { view, kits, mine };

@@ -142,3 +142,54 @@ test('the kits list each shipped kit with its pieces; Place puts it down selecte
   for (const x of nodes(EditGallery.kits(host, host.edit, true), p => /^kit-place-/.test(p['data-action'] || '')))
     assert.equal(x.props.disabled, true, 'busy')
 })
+
+// ---- the user's own (web/office-build-presets.js host methods, stubbed here) ----
+const mineHost = (extra = {}) => {
+  const host = hostOf(start())
+  host.presetsMine = 'ok'
+  host.calls = []
+  for (const k of ['presetSave', 'presetDelete', 'presetExport', 'presetImport'])
+    host[k] = (...a) => host.calls.push([k, ...a])
+  return Object.assign(host, extra)
+}
+const minePreset = { v: 1, kind: 'island', id: 'u-mine', name: 'My island', sizes: { m: LayoutSeed.dflt([], 'm') } }
+
+test('the local page offers Save as template, Save as kit and Import; saving reads the name typed (TC16, TC17)', () => {
+  const host = mineHost()
+  const v = EditGallery.mine(host, host.edit, false)
+  const input = nodes(v, p => p['data-input'] === 'preset-name')[0]
+  input.props.ref({ value: '  Đảo DS2 ' })
+  act(v, 'preset-save-island')[0].props.onClick()
+  assert.deepEqual(host.calls[0], ['presetSave', 'island', '  Đảo DS2 '])
+  assert.equal(act(v, 'preset-save-kit')[0].props.disabled, true, 'no selection: no kit')
+  assert.equal(act(v, 'preset-import-file').length, 1)
+  host.edit = { ...host.edit, sel: [host.edit.draft.items[0].id] }
+  assert.notEqual(act(EditGallery.mine(host, host.edit, false), 'preset-save-kit')[0].props.disabled, true)
+})
+
+test('a saved template\'s card has Export and Delete; a shipped one has neither (TC18, TC22)', () => {
+  loadPresets()
+  PresetStore.addMine(minePreset)
+  const host = mineHost()
+  const v = EditGallery.view(host, host.edit, false)
+  const card = nodes(v, p => p['data-preset'] === 'u-mine')[0]
+  assert.match(texts(card), /My island/)
+  act(card, 'preset-export-u-mine')[0].props.onClick()
+  act(card, 'preset-delete-u-mine')[0].props.onClick()
+  assert.deepEqual(host.calls, [['presetExport', 'u-mine'], ['presetDelete', 'u-mine']])
+  const shipped = nodes(v, p => p['data-preset'] === 'techlab')[0]
+  assert.equal(act(shipped, 'preset-export-techlab').length + act(shipped, 'preset-delete-techlab').length, 0)
+  loadPresets()
+})
+
+test('on the hub\'s owner page, or a server without the routes, no save, import, export or delete (AC6)', () => {
+  loadPresets()
+  PresetStore.addMine(minePreset)
+  for (const extra of [{ ownMode: true }, { presetsMine: 'off' }]) {
+    const host = mineHost(extra)
+    assert.equal(EditGallery.mine(host, host.edit, false), null)
+    const v = EditGallery.view(host, host.edit, false)
+    assert.equal(act(v, 'preset-delete-u-mine').length, 0)
+  }
+  loadPresets()
+})

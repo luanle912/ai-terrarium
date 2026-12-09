@@ -94,3 +94,22 @@ test("over a piece's own max: refused before any spot is tried, the status says 
   assert.equal(s.draft, once);
   assert.equal(s.status.code, 'limit.item');
 });
+
+test('near(): the spots in front of the middle (toward the viewer) come before those behind at a like distance', () => {
+  const doc = LayoutSeed.dflt([], 'm')
+  const kit = PresetStore.get('kit-garden')
+  const out = LayoutStamp.near(doc, kit)
+  const [ox, oy] = out[0]
+  const rank = ([x, y]) => out.findIndex(([a, b]) => a === x && b === y)
+  // one step behind (north-west) waits for the steps in front (south-east) a few rings out
+  assert.ok(rank([ox - 1, oy - 1]) > rank([ox + 3, oy + 3]))
+  assert.ok(rank([ox + 1, oy + 1]) < rank([ox - 1, oy - 1]))
+  assert.equal(new Set(out.map(p => p.join(','))).size, out.length, 'each spot once')
+})
+
+test('on the medium default the garden kit lands in front of the building, not hidden behind its back wall', () => {
+  const s = EditState.init({ base: LayoutSeed.dflt([], 'm'), baseRev: 1, events: [], rebuild })
+  const o = EditState.reduce(s, { type: 'kitPlace', kit: 'kit-garden' })
+  const ys = o.draft.items.filter(it => o.sel.includes(it.id) && it.x !== undefined).map(it => it.y)
+  assert.ok(Math.min(...ys) >= 0, `y ${ys}`)
+})

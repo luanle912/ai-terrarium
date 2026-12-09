@@ -125,6 +125,11 @@ const pageSettings = () => (settingsOf ||= require('./lib/page-settings.js').cre
 let layoutNow = null;
 const layoutStore = require('./lib/layout-store.js').retryingLoader(() => require('./lib/layout-store.js')
   .createLayoutStore(require('./lib/terrarium-config.js').configDir()).then(s => (layoutNow = s)));
+// The user's own templates and kits (lib/preset-files.js), loaded on the first /api/presets request.
+let presetFilesP = null;
+const presetFiles = () => (presetFilesP ||= require('./lib/preset-files.js')
+  .createPresetFiles(require('path').join(require('./lib/terrarium-config.js').configDir(), 'presets'))
+  .catch(e => { presetFilesP = null; throw e; }));
 
 // agents seen through hooks (lib/hooks/): fed by the hook socket once this process holds the port
 const hookLib = require('./lib/hooks/table.js'), hookTableRaw = hookLib.createHookTable();
@@ -312,7 +317,7 @@ function readBody(req, max) {
   });
 }
 
-function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, auth = null, mode = () => ({ mode: 'local', link: null }), hubHtmlFile = HUB_HTML_FILE } = {}) {
+function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFile = HTML_FILE, assetsFile = ASSETS_FILE, webDir = webAssets.WEB_DIR, port = PORT, allowedHosts = ALLOWED_HOSTS, publisherState = () => ({ state: 'off' }), joinFlow = null, logLines = () => [], settings = pageSettings, layout = layoutStore, presets = presetFiles, auth = null, mode = () => ({ mode: 'local', link: null }), hubHtmlFile = HUB_HTML_FILE } = {}) {
   return (req, res) => {
     if (!hostAllowed(req.headers.host, port, allowedHosts)) { res.writeHead(403); res.end('Forbidden'); return; }
     const route = (req.url || '').split('?')[0];
@@ -330,6 +335,39 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
     }
     if (route === '/api/mode' && (req.method === 'GET' || req.method === 'HEAD')) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ mode: m.mode })); return;
+    }
+    // The user's own templates and kits (lib/preset-files.js; contract v0.2 §3): guarded as the layout is (our own
+    // origin, X-Terrarium: presets), refused in hub mode as it is.
+    //   GET /api/presets            200 { presets: [{ id, kind, name, sizes | box, savedAt, bytes }] }
+    //   GET /api/presets/:id        200 { preset, savedAt } | 404
+    //   PUT /api/presets/:id { preset }  200 { ok, id, savedAt } | 400 | 409 { error: 'full', max } | 413 | 422 { errors }
+    //   DELETE /api/presets/:id     200 { ok } | 404
+    if (route === '/api/presets' || route.startsWith('/api/presets/')) {
+      const json = (status, body) => {
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
+      };
+      if (m.mode === 'hub') return json(409, { error: 'hub_mode' });
+      if (!joinRequestAllowed(req, port, allowedHosts, 'presets')) { res.writeHead(403); res.end('Forbidden'); return; }
+      const id = route === '/api/presets' ? null : route.slice('/api/presets/'.length);
+      const { MAX_BODY: MAX_PRESET_BODY } = require('./lib/preset-files.js');
+      const go = async () => {
+        const pf = await presets();
+        if (id === null) return req.method === 'GET' ? json(200, { presets: pf.list() }) : json(405, { ok: false });
+        if (req.method === 'GET') { const f = pf.read(id); return f ? json(200, f) : json(404, { ok: false }); }
+        if (req.method === 'DELETE') return pf.remove(id) ? json(200, { ok: true }) : json(404, { ok: false });
+        if (req.method !== 'PUT') return json(405, { ok: false });
+        if (+req.headers['content-length'] > MAX_PRESET_BODY) { res.writeHead(413, { Connection: 'close' }); res.end('Payload Too Large'); return; }
+        const buf = await readBody(req, MAX_PRESET_BODY);
+        if (!buf) { res.writeHead(413, { Connection: 'close' }); res.end('Payload Too Large'); return; }
+        let b = null;
+        try { b = JSON.parse(buf.toString('utf8')); } catch {}
+        const p = b && typeof b === 'object' && !Array.isArray(b) ? b.preset : null;
+        if (!/^u-[a-z0-9-]{1,38}$/.test(id) || !p || typeof p !== 'object' || Array.isArray(p) || p.id !== id) return json(400, { ok: false });
+        const r = pf.put(p);
+        return json(r.status, r.body);
+      };
+      go().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end('error'); } });
+      return;
     }
     if (m.mode === 'hub' && (route === '/' || route === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
       try {
