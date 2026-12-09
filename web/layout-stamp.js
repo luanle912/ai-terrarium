@@ -1,4 +1,4 @@
-// A kit put into a layout document (docs/specs/2026-12-09-island-presets-foundation-design.md §4; D11, contract v0.2:
+// A kit put into a layout document (docs/specs/2026-12-09-island-presets-foundation-design.md §4:
 // a kit is a group of pieces, no floor or wall). Pure.
 //   LayoutStamp.add(doc, kit, dx, dy)  { doc, ids }: a new document with every piece of the kit in, each a new id
 //                     (LayoutOpBase.freshId, from doc.nextId), a standing piece at its kit cell + (dx, dy), a piece

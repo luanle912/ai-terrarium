@@ -1,6 +1,6 @@
 // The template gallery (web/edit-gallery.js, its reducer web/edit-gallery-state.js; spec 2026-12-09 §3): a tier
 // switch, a card per template (name, desks at this size, greyed with no layout of this size), Try as one command with
-// a Keep / Back bar, Back being that command's undo (TC7–TC10).
+// a Keep / Back bar, Back being that command's undo.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -48,7 +48,7 @@ const click = (host, a) => {
 
 loadPresets()
 
-test('Try then Back gives the island back exactly, and the bar goes (TC7)', () => {
+test('Try then Back gives the island back exactly, and the bar goes', () => {
   const host = hostOf(start())
   const before = host.edit.draft
   click(host, 'preset-try-cafe')
@@ -59,7 +59,7 @@ test('Try then Back gives the island back exactly, and the bar goes (TC7)', () =
   assert.equal(act(EditGallery.view(host, host.edit, false), 'preset-back').length, 0)
 })
 
-test('Try, Keep, then Ctrl+Z gives the island back too (TC8)', () => {
+test('Try, Keep, then Ctrl+Z gives the island back too', () => {
   const host = hostOf(start())
   const before = host.edit.draft
   click(host, 'preset-try-techlab')
@@ -91,13 +91,13 @@ test('the tier switch is what Try applies: shell has no desk', () => {
   assert.ok(host.edit.draft.floors.length > 0)
 })
 
-test('each card says its desks at this size (TC10)', () => {
+test('each card says its desks at this size', () => {
   const card = (size, id) => nodes(EditGallery.view(hostOf(start(size)), start(size), false), p => p['data-preset'] === id)[0]
   assert.match(texts(card('m', 'techlab')), /\b16 desks\b/)
   assert.match(texts(card('xs', 'techlab')), /\b4 desks\b/)
 })
 
-test('a template without this size is greyed with the sizes it has (TC9)', () => {
+test('a template without this size is greyed with the sizes it has', () => {
   const sOnly = { ...PresetStore.get('cafe'), id: 'u-cafe-s', name: 'Mine', sizes: { s: PresetStore.layout('cafe', 's') } }
   PresetStore.use({ v: 1, islands: ['classic', 'cafe', 'u-cafe-s'], kits: [] }, [
     PresetStore.get('classic'),
@@ -128,7 +128,7 @@ test('busy turns every Try off', () => {
     assert.equal(b.props.disabled, true)
 })
 
-test('the kits list each shipped kit with its pieces; Place puts it down selected (TC11)', () => {
+test('the kits list each shipped kit with its pieces; Place puts it down selected', () => {
   const host = hostOf(EditState.init({ base: LayoutSeed.dflt([], 'm', 'techlab', 'shell'), baseRev: 1, events: [], rebuild }))
   const v = EditGallery.kits(host, host.edit, false)
   const rows = nodes(v, p => typeof p['data-kit'] === 'string')
@@ -154,20 +154,22 @@ const mineHost = (extra = {}) => {
 }
 const minePreset = { v: 1, kind: 'island', id: 'u-mine', name: 'My island', sizes: { m: LayoutSeed.dflt([], 'm') } }
 
-test('the local page offers Save as template, Save as kit and Import; saving reads the name typed (TC16, TC17)', () => {
+test('the local page offers Save as template, Save as kit and Import; saving reads the name typed', () => {
   const host = mineHost()
   const v = EditGallery.mine(host, host.edit, false)
   const input = nodes(v, p => p['data-input'] === 'preset-name')[0]
-  input.props.ref({ value: '  Đảo DS2 ' })
+  let blurred = 0
+  input.props.ref({ value: '  Đảo DS2 ', blur: () => blurred++ })
   act(v, 'preset-save-island')[0].props.onClick()
   assert.deepEqual(host.calls[0], ['presetSave', 'island', '  Đảo DS2 '])
+  assert.equal(blurred, 1, 'the focus leaves the name box, so Ctrl+Z is the builder\'s again')
   assert.equal(act(v, 'preset-save-kit')[0].props.disabled, true, 'no selection: no kit')
   assert.equal(act(v, 'preset-import-file').length, 1)
   host.edit = { ...host.edit, sel: [host.edit.draft.items[0].id] }
   assert.notEqual(act(EditGallery.mine(host, host.edit, false), 'preset-save-kit')[0].props.disabled, true)
 })
 
-test('a saved template\'s card has Export and Delete; a shipped one has neither (TC18, TC22)', () => {
+test('a saved template\'s card has Export and Delete; a shipped one has neither', () => {
   loadPresets()
   PresetStore.addMine(minePreset)
   const host = mineHost()
@@ -182,7 +184,7 @@ test('a saved template\'s card has Export and Delete; a shipped one has neither 
   loadPresets()
 })
 
-test('on the hub\'s owner page, or a server without the routes, no save, import, export or delete (AC6)', () => {
+test('on the hub\'s owner page, or a server without the routes, no save, import, export or delete', () => {
   loadPresets()
   PresetStore.addMine(minePreset)
   for (const extra of [{ ownMode: true }, { presetsMine: 'off' }]) {

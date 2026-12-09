@@ -1,4 +1,4 @@
-// The three tiers of a template (web/preset-tier.js; spec 2026-12-09-island-presets-foundation-design.md §2, D10):
+// The three tiers of a template (web/preset-tier.js; spec 2026-12-09-island-presets-foundation-design.md §2):
 // land (the island bare: scenery and greenery), shell (the building empty: floors, walls, doors, stairs, the outdoor
 // blocks, and the whole garden), full (the template as it is).
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ const SIZES = ['xs', 's', 'm', 'l'];
 const def = it => Catalog.get(it.d);
 const ids = doc => doc.items.map(it => it.d);
 
-test('every template × size × tier is a clean layout with no hard error and nobody unreached (TC6)', () => {
+test('every template × size × tier is a clean layout with no hard error and nobody unreached', () => {
   const bad = [];
   for (const preset of LayoutPresets.LIST())
     for (const sz of SIZES)
@@ -49,7 +49,7 @@ test('full is the template itself, and no tier touches what it is given', () => 
   assert.deepEqual(doc, copy);
 });
 
-test('shell: the building stays empty — floors, walls, the exit, stairs and the blocks; no desk, no pantry (TC4)', () => {
+test('shell: the building stays empty — floors, walls, the exit, stairs and the blocks; no desk, no pantry', () => {
   const full = LayoutPresets.make('l', 'techlab');
   const doc = PresetTier.of(full, 'shell');
   assert.deepEqual(doc.floors, full.floors);
@@ -62,7 +62,7 @@ test('shell: the building stays empty — floors, walls, the exit, stairs and th
   assert.equal(doc.items.filter(it => def(it) && def(it).layer === 'flat' && def(it).ground === 'floor').length, 0, 'no rug');
 });
 
-test('shell keeps the garden (D10): every piece on grass of the template stays', () => {
+test('shell keeps the garden: every piece on grass of the template stays', () => {
   for (const preset of LayoutPresets.LIST()) {
     const full = LayoutPresets.make('m', preset);
     const kept = new Set(ids(PresetTier.of(full, 'shell')));
@@ -70,7 +70,7 @@ test('shell keeps the garden (D10): every piece on grass of the template stays',
   }
 });
 
-test('land: only the island — no floor, wall or path; scenery and greenery stay (TC5)', () => {
+test('land: only the island — no floor, wall or path; scenery and greenery stay', () => {
   const full = LayoutPresets.make('xs', 'cafe');
   const doc = PresetTier.of(full, 'land');
   assert.deepEqual([doc.floors.length, doc.walls.length, doc.paths.length], [0, 0, 0]);

@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"วาง",
 "build.kit.pieces":"{n} ชิ้น",
 "build.kit.room":"ไม่มีที่ว่างสำหรับชุดนี้ ลองเคลียร์พื้นที่หรือขยายเกาะ",
+"build.kit.limit":"ชุดนี้จะเกินขีดจำกัดของ {group} (สูงสุด {max}) ลดจำนวนบนเกาะก่อนแล้ววางใหม่",
 "build.kit.devBay":"โซนโต๊ะ 4 ตัว",
 "build.kit.meeting":"มุมประชุม",
 "build.kit.pantry":"มุมแพนทรี",

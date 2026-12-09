@@ -1,6 +1,6 @@
-// The builder's side of the user's own templates and kits (web/preset-sync.js; contract v0.2 §3): the buttons of the
+// The builder's side of the user's own templates and kits (web/preset-sync.js; spec 2026-12-09 §5): the buttons of the
 // island page's "Mine" block and of the user's own cards (web/edit-gallery.js) land here, each saying how it went in
-// the builder's note line (buildSay). Only on the local page: the hub's owner page (ownMode) keeps none (AC6, D9).
+// the builder's note line (buildSay). Only on the local page: the hub's owner page (ownMode) keeps none.
 //   buildPresetsMine()  once a Build opens: the server asked for the user's own (PresetSync.pull); this.presetsMine
 //                     'ok' | 'off' (an older server, hub mode, no answer: the block is not shown)
 //   presetSave(kind, name)  'island': the draft as a template of its size; 'kit': the selection as a kit

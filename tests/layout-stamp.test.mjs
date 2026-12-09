@@ -1,6 +1,6 @@
-// Kits (web/layout-stamp.js, the gallery's kitPlace in web/edit-gallery-state.js; spec 2026-12-09 §4, D11, contract
+// Kits (web/layout-stamp.js, the gallery's kitPlace in web/edit-gallery-state.js; spec 2026-12-09 §4:
 // v0.2): a kit's pieces put down at once on the first spot near the island's middle where each fits, as one command,
-// selected so the group can be dragged where wanted; Ctrl+Z takes the whole kit back (TC11–TC15).
+// selected so the group can be dragged where wanted; Ctrl+Z takes the whole kit back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadWeb } from './web.mjs';
@@ -41,7 +41,7 @@ test('add() puts every piece of the kit in, new ids, hosts named anew, shifted b
   assert.equal(doc.items.length, LayoutSeed.dflt([], 'm').items.length, 'the document given is untouched');
 });
 
-test('every shipped kit goes down on the empty building of every size, selected, with no hard error (TC11)', () => {
+test('every shipped kit goes down on the empty building of every size, selected, with no hard error', () => {
   for (const sz of SIZES)
     for (const id of KITS) {
       const s = start(sz);
@@ -54,7 +54,7 @@ test('every shipped kit goes down on the empty building of every size, selected,
     }
 });
 
-test('Ctrl+Z takes the whole kit back in one step; twice placed, two sets of ids (TC11)', () => {
+test('Ctrl+Z takes the whole kit back in one step; twice placed, two sets of ids', () => {
   const s = start('m');
   const one = EditState.reduce(s, { type: 'kitPlace', kit: 'kit-garden' });
   const two = EditState.reduce(one, { type: 'kitPlace', kit: 'kit-garden' });
@@ -64,13 +64,19 @@ test('Ctrl+Z takes the whole kit back in one step; twice placed, two sets of ids
   assert.equal(EditState.reduce(one, { type: 'undo' }).draft, s.draft);
 });
 
-test('over a limit: nothing put down, the status says which (TC13)', () => {
+test('over a limit: nothing put down, the status says which', () => {
   let s = start('xs', 'classic', 'full');
   s = EditState.reduce(s, { type: 'kitPlace', kit: 'kit-dev-bay' });
   const full = s.draft;
   s = EditState.reduce(s, { type: 'kitPlace', kit: 'kit-dev-bay' });
   assert.equal(s.draft, full);
-  assert.match(s.status.code, /^limit\./);
+  // said as the kit's, not as the island's own count ("Lamps: 6 / 5 — remove 1" read as if it were over already)
+  assert.equal(s.status.code, 'kit.limit');
+  assert.match(s.status.issue.args.code, /^limit\./);
+  const { EditText } = loadWeb('edit-text');
+  const { I18n } = loadWeb('i18n');
+  I18n.setLang('en', { persist: false });
+  assert.match(EditText.issue(s.status.issue), /^This kit would go over the limit of .+ \(\d+ at most\)/);
 });
 
 test('no room anywhere: nothing put down, the status says so', () => {
@@ -112,4 +118,15 @@ test('on the medium default the garden kit lands in front of the building, not h
   const o = EditState.reduce(s, { type: 'kitPlace', kit: 'kit-garden' })
   const ys = o.draft.items.filter(it => o.sel.includes(it.id) && it.x !== undefined).map(it => it.y)
   assert.ok(Math.min(...ys) >= 0, `y ${ys}`)
+})
+
+test('a kit piece turned in its file is tried turned: the spot checks ask with its own turn', () => {
+  const s = start('m')
+  const turned = { v: 1, kind: 'kit', id: 'u-turned', name: 'Turned', box: [3, 3], items: [{ id: 'a', d: 'pantry.sofa', x: 0, y: 0, r: 1 }] }
+  PresetStore.addMine(turned)
+  const asked = []
+  const spy = { ...s, fits: (built, cand) => (asked.push(cand.r), s.fits(built, cand)) }
+  EditState.reduce(spy, { type: 'kitPlace', kit: 'u-turned' })
+  assert.ok(asked.length > 0 && asked.every(r => r === 1), `asked with ${[...new Set(asked)]}`)
+  PresetStore.dropMine('u-turned')
 })

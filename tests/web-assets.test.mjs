@@ -83,4 +83,9 @@ test('a JSON file under web/presets/ is served as application/json; other names 
   assert.equal(wa.readAsset('/web/presets/../a.js', d), null);
   assert.equal(wa.readAsset('/web/presets/x.json5', d), null);
   assert.equal(wa.readAsset('/web/a/b/c.json', d), null, 'one sub folder at most');
+  fs.writeFileSync(path.join(d, 'package.json'), '{"type":"module"}');
+  fs.mkdirSync(path.join(d, 'other'));
+  fs.writeFileSync(path.join(d, 'other', 'x.json'), '{}');
+  assert.equal(wa.readAsset('/web/package.json', d), null, 'JSON is served from presets/ only');
+  assert.equal(wa.readAsset('/web/other/x.json', d), null);
 });

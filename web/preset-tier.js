@@ -1,4 +1,4 @@
-// The three tiers of an island template (docs/specs/2026-12-09-island-presets-foundation-design.md §2; D10, PO
+// The three tiers of an island template (docs/specs/2026-12-09-island-presets-foundation-design.md §2;
 // 09/12/2026: the shell keeps the whole garden). Pure.
 //   PresetTier.of(doc, tier)  a new document of doc cut to tier; doc is never changed. An unknown tier is full.
 //     full   the template as it is

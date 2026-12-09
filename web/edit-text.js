@@ -17,6 +17,12 @@ const max = q => String((q.args && q.args.max) ?? '');
 const EVENT = { christmas: () => tr('event.christmas') };
 const event = e => (EVENT[e] ? EVENT[e]() : String(e || ''));
 const RULE_TEXT = {
+  // a kit the island has no room for under a limit (web/edit-gallery-state.js kitPlace): its group or piece, its max
+  'kit.limit': q => {
+    const a = q.args || {},
+      group = a.code === 'limit.item' ? CatalogNames.name(a.d) : CatalogNames.limit(String(a.code || '').slice(6));
+    return tr('build.kit.limit', { group, max: String(a.max ?? '') });
+  },
   'fit.island': () => tr('rules.fit.island'),
   'fit.frame': () => tr('rules.fit.frame'),
   'fit.ground': () => tr('rules.fit.ground'),

@@ -9,7 +9,7 @@
 //                     'ok', web/office-build-presets.js; never on the hub's owner page, host.ownMode): a name, Save as
 //                     template (the island), Save as kit (the selection), Import a file; null where none is offered.
 //                     Their cards and rows (view, kits) carry Export and Delete
-//   EditGallery.kits(host, s, busy)  the kits (D11: groups of pieces): a row each, its name, its pieces, Place
+//   EditGallery.kits(host, s, busy)  the kits (groups of pieces): a row each, its name, its pieces, Place
 //                     (kitPlace: put down near the island's middle, selected, to be dragged where wanted)
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
@@ -165,7 +165,12 @@ function mine(host, s, busy) {
   if (!mineOn(host)) return null;
   let name = null,
     file = null;
-  const said = () => (name ? name.value : '');
+  // the name typed; the focus then leaves the box, so the builder's keys (Ctrl+Z) are its own again
+  const said = () => {
+    const v = name ? name.value : '';
+    if (name && name.blur) name.blur();
+    return v;
+  };
   const pick = e => {
     const el = e && e.target,
       f = el && el.files && el.files[0];

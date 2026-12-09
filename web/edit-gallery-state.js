@@ -10,7 +10,7 @@
 //                                     the bar gone either way
 //     { type: 'kitPlace', kit }       a kit's pieces put down (LayoutStamp.add) on the first spot near the island's
 //                                     middle where each one fits (s.fits, no build), as one command, selected so the
-//                                     group can be dragged where wanted (D11). A spot whose build a new hard issue
+//                                     group can be dragged where wanted. A spot whose build a new hard issue
 //                                     would bar is passed over (TRIES at most); over a limit (a piece's or a group's),
 //                                     or no spot: the status says which
 //   tryOpen(s)        whether the bar shows: a Try whose draft is still the one shown (any other edit closes it)
@@ -21,6 +21,8 @@ import { LayoutPresets } from './layout-presets.js';
 import { PresetTier } from './preset-tier.js';
 import { PresetStore } from './preset-store.js';
 import { LayoutStamp } from './layout-stamp.js';
+import { Catalog } from './catalog.js';
+import { Rot } from './rot.js';
 
 const tierOf = t => (PresetTier.TIERS.includes(t) ? t : 'full');
 
@@ -45,11 +47,12 @@ function kitPlace(s, id) {
     if (!(e instanceof LayoutOps.OpError)) throw e;
     return { ...s, status: { code: e.code, why: e.message } };
   }
-  const ground = kit.items.filter(it => it.x !== undefined);
+  // each standing piece with its own turn, as a copy's spot is checked (web/edit-state.js dup)
+  const ground = kit.items.filter(it => it.x !== undefined).map(it => ({ ...it, r: Rot.of(it, Catalog.get(it.d)) }));
   let tries = 0;
   for (const [dx, dy] of LayoutStamp.near(s.draft, kit)) {
     const fits = ground.every(
-      it => !EditCommit.firstReject(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, r: 0 }), null),
+      it => !EditCommit.firstReject(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, r: it.r }), null),
     );
     if (!fits) continue;
     const out = EditCommit.commit(
@@ -58,8 +61,13 @@ function kitPlace(s, id) {
       o => o.ids,
     );
     if (out.draft !== s.draft) return out;
-    // a limit (a group's, as the rules count it) is the same at every spot: said at once
-    if (out.status && /^limit\./.test(out.status.code)) return out;
+    // a limit (a group's, as the rules count it) is the same at every spot: said at once, as the kit's (the rules' own
+    // line counts the island as if the kit were in: "6 / 5, remove 1" before anything was put down)
+    if (out.status && /^limit\./.test(out.status.code)) {
+      const a = (out.status.issue && out.status.issue.args) || {};
+      const issue = { code: 'kit.limit', cls: 'reject', id: null, args: { code: out.status.code, d: a.d, max: a.max } };
+      return { ...out, status: { code: issue.code, issue } };
+    }
     if (++tries >= TRIES) break;
   }
   return { ...s, status: { code: KIT_ROOM.code, issue: KIT_ROOM } };

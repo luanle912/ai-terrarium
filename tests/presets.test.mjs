@@ -135,3 +135,15 @@ test('applying a template carries its tier: shell gives the building with no des
   s = EditState.reduce(s, { type: 'reset', how: 'preset', preset: 'techlab' });
   assert.equal(s.confirmTier, 'full', 'no tier: full, as before');
 });
+
+test('a saved template put in again under its id: Try lays out the new one, not the one seeded before', () => {
+  loadPresets();
+  const big = LayoutPresets.make('s', 'cafe');
+  const small = { ...big, items: big.items.slice(0, big.items.length - 8) };
+  PresetStore.addMine({ v: 1, kind: 'island', id: 'u-again', name: 'Again', sizes: { s: big } });
+  assert.equal(LayoutSeed.dflt([], 's', 'u-again').items.length, big.items.length);
+  PresetStore.addMine({ v: 1, kind: 'island', id: 'u-again', name: 'Again', sizes: { s: small } });
+  assert.equal(LayoutSeed.dflt([], 's', 'u-again').items.length, small.items.length);
+  PresetStore.dropMine('u-again');
+  assert.deepEqual(LayoutSeed.dflt([], 's', 'u-again'), LayoutSeed.dflt([], 's', 'classic'));
+});

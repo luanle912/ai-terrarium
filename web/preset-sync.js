@@ -1,5 +1,5 @@
-// The user's own templates and kits, between the page and the local server (contract v0.2 §3–§4;
-// docs/specs/2026-12-09-island-presets-foundation-design.md §5). The requests carry X-Terrarium: presets, as the
+// The user's own templates and kits, between the page and the local server
+// (docs/specs/2026-12-09-island-presets-foundation-design.md §5). The requests carry X-Terrarium: presets, as the
 // layout's carry theirs (web/layout-sync.js); fetch is the page's unless given (the tests).
 //   pull({ fetch })   GET /api/presets, then each one: into PresetStore (useMine). 'ok' | 'off': the server has no
 //                     such routes (an older one: 404), the machine is in hub mode (409), or it did not answer

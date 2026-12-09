@@ -1,6 +1,6 @@
-// The user's own templates and kits on the local server (lib/preset-files.js, server.js /api/presets; contract v0.2
-// §3–§4): one file each in <config>/presets/, guarded as the layout is (our own origin, X-Terrarium: presets), checked
-// with the page's PresetSchema, at most 50, refused in hub mode (TC16–TC22, TC21). Temporary directories only.
+// The user's own templates and kits on the local server (lib/preset-files.js, server.js /api/presets; spec
+// 2026-12-09 §5): one file each in <config>/presets/, guarded as the layout is (our own origin, X-Terrarium: presets), checked
+// with the page's PresetSchema, at most 50, refused in hub mode. Temporary directories only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -49,7 +49,7 @@ async function rig({ hub = false } = {}) {
 }
 const json = r => JSON.parse(r.body)
 
-test('save, list, read, delete: the file is the template itself, newest first (TC16, TC22)', async () => {
+test('save, list, read, delete: the file is the template itself, newest first', async () => {
   const r = await rig()
   try {
     assert.deepEqual(json(await r.call('GET', '/api/presets')), { presets: [] }, 'no folder yet: none')
@@ -78,7 +78,7 @@ test('save, list, read, delete: the file is the template itself, newest first (T
   }
 })
 
-test('403 without the header, with another action\'s, from another origin (TC21); nothing written', async () => {
+test('403 without the header, with another action\'s, from another origin; nothing written', async () => {
   const r = await rig()
   try {
     for (const [method, p, body] of [['GET', '/api/presets'], ['GET', '/api/presets/u-mine'], ['PUT', '/api/presets/u-mine', { preset: island() }], ['DELETE', '/api/presets/u-mine']]) {
@@ -92,7 +92,7 @@ test('403 without the header, with another action\'s, from another origin (TC21)
   }
 })
 
-test('hub mode: every route 409 hub_mode (TC21)', async () => {
+test('hub mode: every route 409 hub_mode', async () => {
   const r = await rig({ hub: true })
   try {
     for (const [method, p] of [['GET', '/api/presets'], ['PUT', '/api/presets/u-mine'], ['DELETE', '/api/presets/u-mine']]) {
@@ -105,7 +105,7 @@ test('hub mode: every route 409 hub_mode (TC21)', async () => {
   }
 })
 
-test('400 for a body that is not a save; 422 with the reasons for a file the check refuses (TC19)', async () => {
+test('400 for a body that is not a save; 422 with the reasons for a file the check refuses', async () => {
   const r = await rig()
   try {
     for (const body of ['{"preset":', { nope: 1 }, { preset: island('u-other') }, { preset: 'x' }])
@@ -123,7 +123,7 @@ test('400 for a body that is not a save; 422 with the reasons for a file the che
   }
 })
 
-test('413 for a body over 64 KiB and its wrapper (TC19); the cap is the check\'s own', async () => {
+test('413 for a body over the body cap (a file\'s 64 KiB and its { preset } wrapper)', async () => {
   const r = await rig()
   try {
     const res = await r.call('PUT', '/api/presets/u-mine', { preset: island('u-mine', { pad: 'x'.repeat(70 * 1024) }) })
@@ -135,7 +135,7 @@ test('413 for a body over 64 KiB and its wrapper (TC19); the cap is the check\'s
   }
 })
 
-test('50 at most: the 51st new one is 409 full; saving over one of the 50 still works (TC20)', async () => {
+test('50 at most: the 51st new one is 409 full; saving over one of the 50 still works', async () => {
   const r = await rig()
   try {
     assert.equal(MAX_FILES, 50)
@@ -159,6 +159,26 @@ test('a file in the folder that does not read as a template is left out of the l
     assert.deepEqual(json(await r.call('GET', '/api/presets')).presets.map(p => p.id), ['u-mine'])
     assert.equal((await r.call('GET', '/api/presets/u-broken')).status, 404)
     assert.equal((await r.call('GET', '/api/presets/u-wrong')).status, 404)
+  } finally {
+    await r.close()
+  }
+})
+
+test('a template over 64 KiB that fits the body cap: refused 413, nothing written; a broken file can still be deleted', async () => {
+  const r = await rig()
+  try {
+    // a file a little over 64 KiB whose { preset } body is still under the body cap
+    const pad = 'x'.repeat(65536 - JSON.stringify(island()).length + 100)
+    const res = await r.call('PUT', '/api/presets/u-mine', { preset: island('u-mine', { pad }) })
+    assert.equal(res.status, 413)
+    assert.equal(res.body, 'Payload Too Large')
+    assert.equal(fs.existsSync(path.join(r.dir, 'u-mine.json')), false)
+    assert.equal((await r.files.put(island('u-mine', { pad }))).status, 413, 'the store refuses it too')
+    // a file dropped in by hand that does not read as a template: not listed, but Delete takes it away
+    fs.mkdirSync(r.dir, { recursive: true })
+    fs.writeFileSync(path.join(r.dir, 'u-broken.json'), '{"v":1,')
+    assert.equal((await r.call('DELETE', '/api/presets/u-broken')).status, 200)
+    assert.equal(fs.existsSync(path.join(r.dir, 'u-broken.json')), false)
   } finally {
     await r.close()
   }

@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"놓기",
 "build.kit.pieces":"{n}개",
 "build.kit.room":"이 키트를 놓을 자리가 없습니다. 자리를 비우거나 섬을 키우세요",
+"build.kit.limit":"이 키트를 놓으면 {group} 한도(최대 {max})를 넘습니다. 섬에서 줄인 뒤 다시 놓으세요",
 "build.kit.devBay":"책상 4개 구역",
 "build.kit.meeting":"회의 공간",
 "build.kit.pantry":"팬트리 공간",

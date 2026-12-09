@@ -336,7 +336,7 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
     if (route === '/api/mode' && (req.method === 'GET' || req.method === 'HEAD')) {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ mode: m.mode })); return;
     }
-    // The user's own templates and kits (lib/preset-files.js; contract v0.2 §3): guarded as the layout is (our own
+    // The user's own templates and kits (lib/preset-files.js; spec 2026-12-09 §5): guarded as the layout is (our own
     // origin, X-Terrarium: presets), refused in hub mode as it is.
     //   GET /api/presets            200 { presets: [{ id, kind, name, sizes | box, savedAt, bytes }] }
     //   GET /api/presets/:id        200 { preset, savedAt } | 404
@@ -364,6 +364,8 @@ function createHandler({ snapshot: snap = snapshot, scan: doScan = scan, htmlFil
         const p = b && typeof b === 'object' && !Array.isArray(b) ? b.preset : null;
         if (!/^u-[a-z0-9-]{1,38}$/.test(id) || !p || typeof p !== 'object' || Array.isArray(p) || p.id !== id) return json(400, { ok: false });
         const r = pf.put(p);
+        // a file over the cap is said as a body over it is (413, plain text)
+        if (r.status === 413) { res.writeHead(413, { Connection: 'close' }); res.end('Payload Too Large'); return; }
         return json(r.status, r.body);
       };
       go().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end('error'); } });

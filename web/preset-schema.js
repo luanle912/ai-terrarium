@@ -1,4 +1,4 @@
-// A template or kit file (docs/specs/2026-12-09-island-presets-foundation-design.md §1.1, contract v0.1 §1): what a
+// A template or kit file (docs/specs/2026-12-09-island-presets-foundation-design.md §1.1): what a
 // file shipped in web/presets/, saved by the user (lib/preset-files.js) or picked for import must be. Pure: the page,
 // the local server and the tests load the same check.
 //   check(p, { builtin })  { ok: true, preset } (a copy, each island layout as LayoutSchema.clean returns it; keys it
@@ -6,7 +6,7 @@
 //                  web/presets/: its id needs no u-, and its sizes may be "default" (the island default, classic)
 //   bytesOf(text)  UTF-8 bytes, against MAX_BYTES (64 KiB)
 //   ID_RE, MAX_BYTES, KINDS
-// A kit is a group of pieces (contract v0.2: no floor, wall, path or cover; nothing hung on a wall) whose cells are
+// A kit is a group of pieces (no floor, wall, path or cover; nothing hung on a wall) whose cells are
 // counted from its own top-left (0, 0): every standing piece's cell lies inside box [w, h], a piece on a host names a
 // piece of the kit; their shapes are checked by LayoutSchema as an extra-small island's items would be.
 import { LayoutSchema } from './layout-schema.js';
@@ -24,7 +24,7 @@ function checkKit(p, err) {
   const [w, h] = Array.isArray(p.box) ? p.box : [];
   if (!(Number.isInteger(w) && Number.isInteger(h) && w >= 1 && h >= 1 && w <= BOX_MAX && h <= BOX_MAX))
     return err(`box: two whole numbers 1..${BOX_MAX}`);
-  // pieces only (contract v0.2, D11): a kit is put down whole and moved as a selection, which carries no floor
+  // pieces only: a kit is put down whole and moved as a selection, which carries no floor
   for (const list of ['floors', 'walls', 'paths', 'cover'])
     if (p[list] !== undefined && !(Array.isArray(p[list]) && !p[list].length)) err(`kit: pieces only (${list})`);
   if (!Array.isArray(p.items) || !p.items.length) return err('items: a list of at least one piece');

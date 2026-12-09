@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"放置",
 "build.kit.pieces":"{n}件",
 "build.kit.room":"没有空间放置此套件：清出一块地方或把岛扩大",
+"build.kit.limit":"放置此套件会超过{group}的上限（最多{max}）：先在岛上减少一些，再放置",
 "build.kit.devBay":"四人办公区",
 "build.kit.meeting":"会议角",
 "build.kit.pantry":"茶水角",

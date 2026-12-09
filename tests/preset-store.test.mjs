@@ -29,7 +29,7 @@ test('layout() hands out a fresh copy each time, and null for an id, a kind or a
   assert.equal(PresetStore.layout('u-small', 'l'), null);
 });
 
-test('a broken or misnamed file is left out with its reason; the others load (TC3)', () => {
+test('a broken or misnamed file is left out with its reason; the others load', () => {
   PresetStore.use({ v: 1, islands: ['classic', 'broken', 'cafe', 'other'], kits: [] }, [
     readPreset('classic'),
     { v: 1, kind: 'tower' },
@@ -79,5 +79,19 @@ test('one file that fails to fetch is left out; the rest load', async () => {
   assert.equal(PresetStore.get('techlab'), null);
   assert.ok(PresetStore.get('cafe'));
   assert.match(PresetStore.errors().join('\n'), /^techlab: not loaded/m);
+  loadPresets();
+});
+
+test('a failed index is tried again at the next load; a loaded one is not fetched again', async () => {
+  PresetStore.reset();
+  await PresetStore.load({ fetchJson: async () => Promise.reject(new Error('offline')) });
+  assert.equal(PresetStore.status(), 'failed');
+  let asked = 0;
+  const fetchJson = async n => (asked++, readPreset(n.replace(/\.json$/, '')));
+  await PresetStore.load({ fetchJson });
+  assert.equal(PresetStore.status(), 'ready');
+  const n = asked;
+  await PresetStore.load({ fetchJson });
+  assert.equal(asked, n, 'loaded once');
   loadPresets();
 });

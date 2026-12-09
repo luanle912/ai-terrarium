@@ -1,6 +1,6 @@
-// The page's side of saved templates (web/preset-sync.js, PresetStore.useMine; contract v0.2 §3–§4): pulling the
+// The page's side of saved templates (web/preset-sync.js, PresetStore.useMine; spec 2026-12-09 §5): pulling the
 // user's own, saving, deleting, reading a file picked for import, a kit made of a selection, a fresh id from a name
-// (TC16–TC20).
+//.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadWeb } from './web.mjs'
@@ -52,7 +52,7 @@ test('pull on a server without the routes (404) or in hub mode (409): off, nothi
   assert.equal(await PresetSync.pull({ fetch: async () => Promise.reject(new Error('down')) }), 'off')
 })
 
-test('save sends PUT /api/presets/<id> { preset }; its answers become a note key (TC16, TC20)', async () => {
+test('save sends PUT /api/presets/<id> { preset }; its answers become a note key', async () => {
   const srv = fakeServer()
   assert.deepEqual(await PresetSync.save(mine(), { fetch: srv.fetch }), { ok: true })
   const put = srv.log.find(l => l.m === 'PUT')
@@ -66,7 +66,7 @@ test('save sends PUT /api/presets/<id> { preset }; its answers become a note key
   assert.deepEqual(await PresetSync.save(mine(), { fetch: async () => res(500, {}) }), { ok: false, key: 'build.presetFile.failed' })
 })
 
-test('remove sends DELETE and drops it from the store (TC22)', async () => {
+test('remove sends DELETE and drops it from the store', async () => {
   loadPresets()
   const srv = fakeServer({ 'u-mine': mine() })
   await PresetSync.pull({ fetch: srv.fetch })
@@ -75,7 +75,7 @@ test('remove sends DELETE and drops it from the store (TC22)', async () => {
   assert.equal(srv.log.at(-1).m, 'DELETE')
 })
 
-test('read(): too big, not JSON, refused by the check: one key each; a good file comes back as a saved one (TC19)', () => {
+test('read(): too big, not JSON, refused by the check: one key each; a good file comes back as a saved one', () => {
   assert.deepEqual(PresetSync.read('x'.repeat(PresetSchema.MAX_BYTES + 1)), { key: 'build.presetFile.tooBig' })
   assert.deepEqual(PresetSync.read('{"v":1,'), { key: 'build.presetFile.notJson' })
   assert.equal(PresetSync.read(JSON.stringify({ ...mine(), kind: 'tower' })).key, 'build.presetFile.bad')
@@ -97,7 +97,7 @@ test('newId(): u-, the name as [a-z0-9-], a short tail; always a valid id', () =
   assert.notEqual(PresetSync.newId('a'), PresetSync.newId('a'))
 })
 
-test('kitOf(): the selected standing pieces from their corner, with what stands on them; none, or too big: why (TC17)', () => {
+test('kitOf(): the selected standing pieces from their corner, with what stands on them; none, or too big: why', () => {
   const doc = LayoutSeed.dflt([], 'm', 'techlab')
   const desk = doc.items.find(it => it.d === 'desk')
   const lamp = doc.items.find(it => it.on && it.on.includes(desk.id))
@@ -115,7 +115,7 @@ test('kitOf(): the selected standing pieces from their corner, with what stands 
   assert.deepEqual(PresetSync.kitOf(doc, [a.id, b.id], 'Wide'), { key: 'build.presetFile.kitBig' })
 })
 
-test('islandOf(): the island as a saved template of its own size; a name is needed (TC16)', () => {
+test('islandOf(): the island as a saved template of its own size; a name is needed', () => {
   const doc = LayoutSeed.dflt([], 's', 'cafe')
   const r = PresetSync.islandOf(doc, '  Quán của tôi  ')
   assert.equal(PresetSchema.check(r.preset).ok, true)

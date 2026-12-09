@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"置く",
 "build.kit.pieces":"{n}点",
 "build.kit.room":"このキットを置く場所がありません。場所を空けるか島を大きくしてください",
+"build.kit.limit":"このキットを置くと{group}の上限（最大{max}）を超えます。島から減らしてから置き直してください",
 "build.kit.devBay":"4人デスク",
 "build.kit.meeting":"打ち合わせコーナー",
 "build.kit.pantry":"パントリー",

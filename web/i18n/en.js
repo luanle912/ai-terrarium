@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"Place",
 "build.kit.pieces":"{n} pieces",
 "build.kit.room":"No room for this kit: clear a spot or make the island bigger",
+"build.kit.limit":"This kit would go over the limit of {group} ({max} at most): remove some from the island, then place it again",
 "build.kit.devBay":"Four-desk bay",
 "build.kit.meeting":"Meeting corner",
 "build.kit.pantry":"Pantry corner",

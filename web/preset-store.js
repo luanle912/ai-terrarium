@@ -2,13 +2,14 @@
 // in web/presets/ (index.json lists them in gallery order), fetched once when Build opens (web/office-build.js
 // buildPresets) and read synchronously after. Pure but for load()'s default fetch, which only the page calls: the
 // server's layout check and the tests never load.
-//   load({ fetchJson })  index.json, then every file it names; one promise until reset(). A file that fails to fetch
+//   load({ fetchJson })  index.json, then every file it names; one promise until reset() (an index not had: tried
+//                     again at the next load). A file that fails to fetch
 //                     or to pass PresetSchema (as shipped), or whose id is not its name, is left out (errors())
 //   use(index, files)  the same from objects (files in the index's order; the tests: tests/load-presets.mjs)
 //   status()          'idle' | 'loading' | 'ready' | 'failed' (the index itself not had)     errors()
 //   list(kind)        the presets of a kind ('island' | 'kit') in index order     get(id)  one, or null
 //   layout(id, size)  a fresh copy of an island template's layout of that size, or null (no such template or size);
-//                     classic ("sizes": "default"): LayoutDefault.make, known before any load (D2: classic is the
+//                     classic ("sizes": "default"): LayoutDefault.make, known before any load (classic is the
 //                     island default, which never waits for a file)
 //   useMine(list)     the user's own (saved on the local server, web/preset-sync.js), after the shipped ones in list()
 //                     and get(); each checked as a saved one (PresetSchema), one that fails left out
@@ -57,7 +58,9 @@ function load({ fetchJson = pageFetch } = {}) {
     try {
       index = await fetchJson('index.json');
     } catch {
+      // the next Build tries again (a page opened while the server restarted)
       st.status = 'failed';
+      loading = null;
       return;
     }
     const names = [...(index.islands || []), ...(index.kits || [])];

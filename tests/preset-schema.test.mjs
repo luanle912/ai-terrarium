@@ -66,7 +66,7 @@ test('a kit keeps every cell inside its box and its ids unique', () => {
   bad(kit({ items: [] }), /^items: /m);
 });
 
-test('a kit carries pieces only (contract v0.2): no floor, wall, path or cover, nothing hung on a wall', () => {
+test('a kit carries pieces only: no floor, wall, path or cover, nothing hung on a wall', () => {
   for (const list of ['floors', 'walls', 'paths', 'cover'])
     bad(kit({ [list]: [{ y: 0, x: 0, n: 1, st: 'tile', lv: 0 }] }), /^kit: pieces only/m);
   assert.equal(PresetSchema.check(kit({ floors: [], walls: [] })).ok, true, 'empty lists are no lists');

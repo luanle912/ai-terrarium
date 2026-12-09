@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"Colocar",
 "build.kit.pieces":"{n} piezas",
 "build.kit.room":"No hay sitio para este kit: despeja un lugar o agranda la isla",
+"build.kit.limit":"Este kit superaría el límite de {group} ({max} como máximo): quita algunos de la isla y vuelve a colocarlo",
 "build.kit.devBay":"Zona de 4 escritorios",
 "build.kit.meeting":"Rincón de reuniones",
 "build.kit.pantry":"Rincón de cocina",

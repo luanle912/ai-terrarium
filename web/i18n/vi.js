@@ -1609,6 +1609,7 @@ export default {
 "build.kit.place":"Đặt",
 "build.kit.pieces":"{n} món",
 "build.kit.room":"Không còn chỗ trống cho cụm này: dọn bớt một chỗ hoặc tăng cỡ đảo",
+"build.kit.limit":"Cụm này sẽ vượt giới hạn {group} (tối đa {max}): bớt món đó trên đảo rồi đặt lại",
 "build.kit.devBay":"Dãy 4 bàn",
 "build.kit.meeting":"Góc họp",
 "build.kit.pantry":"Góc pantry",

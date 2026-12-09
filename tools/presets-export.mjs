@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Writes an island template file (contract v0.2 §1) into web/presets/ (or $PRESETS_OUT), checked with PresetSchema as
-// a shipped template first: nothing is written when the check fails. Two ways in (web/presets/README.md):
+// Writes an island template file (spec 2026-12-09 §1.1) into web/presets/ (or $PRESETS_OUT), checked with
+// PresetSchema as a shipped template first: nothing is written when the check fails. Two ways in
+// (web/presets/README.md):
 //   node tools/presets-export.mjs --from <id> <nameKey> <file.json>...
 //     templates exported from Build (Your templates → Export), one size each or more: their sizes joined (two files
 //     of one size: refused), under a shipped id (not u-) and an i18n key for its name
@@ -20,7 +21,8 @@ const fail = msg => {
 };
 
 async function fromModule([id, mod, exp, name, ...tags]) {
-  if (!id || !mod || !exp || !name) fail('usage: node tools/presets-export.mjs <id> <module> <export> <nameKey> [tag...]');
+  if (!id || !mod || !exp || !name)
+    fail('usage: node tools/presets-export.mjs <id> <module> <export> <nameKey> [tag...]');
   const src = (await import(pathToFileURL(path.resolve(mod)).href))[exp];
   const sizes = {};
   for (const s of ['xs', 's', 'm', 'l']) {
