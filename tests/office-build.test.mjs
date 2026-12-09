@@ -146,9 +146,12 @@ async function run() {
   out.bobBefore = tops()
 
   // ---- enter: paused, sessions wait ----
+  const presetsBefore = loadWeb('preset-store').PresetStore.status()
   out.entered = await o.enterBuild()
   await tick()
   out.prevNone = { asked: srv.log.filter(l => l.url.endsWith('/prev')).length, prev: o.edit.prev }
+  // the island templates (web/preset-store.js): asked for once Build opens (node has no file fetch: failed is asked)
+  out.presets = { before: presetsBefore, after: loadWeb('preset-store').PresetStore.status() }
   out.stillWhileBuilding = tops()
   out.hint.whileBuilding = hintOf(o)
   out.hint.stored = hintStore.size === 1 && [...hintStore.values()][0] === '1'
@@ -1268,6 +1271,8 @@ if (isMainThread) {
   })
   test('GĐ5 Task 9: entering Build mode asks GET /api/layout/prev once; its answer is the state\'s prev', () => {
     assert.deepEqual(R.prevNone, { asked: 1, prev: null })
+    assert.equal(R.presets.before, 'idle', 'no template asked for before Build')
+    assert.notEqual(R.presets.after, 'idle', 'the templates asked for on entering Build')
     assert.deepEqual(R.prevSome, { asked: 2, prev: { layout: null, savedAt: 42 } })
   })
   test('Done saves over the base revision and shows the saved document', () => {

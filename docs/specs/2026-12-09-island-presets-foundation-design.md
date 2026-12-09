@@ -64,9 +64,9 @@ CSP already allows `connect-src 'self'`).
 
 ### 1.3 The three templates already shipped
 
-`techlab` and `cafe` (8 layouts): exported once to JSON by `tools/presets-export.mjs` from today's builders. A test
-pins each JSON layout equal to what the builder made; then `web/layout-presets-tech.js` and `web/layout-presets-cafe.js`
-are deleted.
+`techlab` and `cafe` (8 layouts): exported once to JSON by `tools/presets-export.mjs` from today's builders, checked
+equal to what each builder made (8/8, once, before the builders went: a fixture kept after would only compare the JSON
+with a copy of itself); then `web/layout-presets-tech.js` and `web/layout-presets-cafe.js` are deleted.
 
 `classic` is not only a template: its four layouts **are the island default** (`LayoutDefault.make`), read
 synchronously by 8 modules under `web/` (scene, rules, ops, seed, build…) for everyone who never saved an island. Decision
@@ -170,7 +170,7 @@ Exact pieces are fixed in P6 against the catalogue; anything the catalogue lacks
 ## 8. Verification
 
 - New tests: `preset-schema`, `preset-store` (index ↔ files), `preset-tier` (every template × size × tier),
-  `presets-json-parity` (techlab, cafe equal to the deleted builders, kept as fixtures), `layout-stamp` (every kit ×
+  `layout-stamp` (every kit ×
   size), `server-presets` (API: auth, limits, bad files), `edit-gallery` (Try / Keep / Back, undo).
 - `tests/presets.test.mjs` extended to the JSON templates and the two new themes.
 - Gate: `tools/test.sh all`, `tools/test.sh perf`, golden 6 islands (the default islands must not change), web style

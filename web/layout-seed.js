@@ -6,8 +6,9 @@
 // office-scene, no React, no DOM.
 //   LayoutSeed.seed(doc, events, built)  doc (the default) with those items joined, built its build with events (the
 //                   default's own, not the user's); doc itself when none joins
-//   LayoutSeed.dflt(events)  a fresh copy of LayoutDefault.make() seeded so (built once per set of events, kept as
-//                   JSON: every call parses its own copy)
+//   LayoutSeed.dflt(events, size, preset)  a fresh copy of that template's layout (LayoutPresets.make; classic, the
+//                   island default, when the template or its size is not loaded) seeded so (built once per size,
+//                   template and set of events, kept as JSON: every call parses its own copy)
 import { LayoutPresets } from './layout-presets.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildEvent } from './build-event.js';
@@ -41,7 +42,7 @@ const KEPT = new Map();
 function dflt(events = [], size = 'm', preset = 'classic') {
   const on = [...events],
     sz = size === 'xs' || size === 's' || size === 'l' ? size : 'm',
-    pr = LayoutPresets.VALID.has(preset) ? preset : 'classic',
+    pr = LayoutPresets.has(preset, sz) ? preset : 'classic',
     k = sz + '|' + pr + '|' + on.join(',');
   if (!KEPT.has(k)) {
     const doc = LayoutPresets.make(sz, pr);

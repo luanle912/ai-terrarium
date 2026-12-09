@@ -657,7 +657,7 @@ function step(s, a) {
           ? { ...s, confirm: 'size', confirmSize: a.size, drag: null }
           : s;
       if (a.how === 'preset')
-        return LayoutPresets.VALID.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
+        return LayoutPresets.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
       if (a.how === 'prev') return s.prev ? { ...s, confirm: 'prev', drag: null } : s;
       return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':

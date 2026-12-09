@@ -38,6 +38,7 @@
 import { EditState } from './edit-state.js';
 import { EditCommit } from './edit-commit.js';
 import { EditOverlay } from './edit-overlay.js';
+import { PresetStore } from './preset-store.js';
 import { EditPanel } from './edit-panel.js';
 import { EditPanelFrame } from './edit-panel-frame.js';
 import { EditUi } from './edit-ui.js';
@@ -202,6 +203,7 @@ mixin(
         if (this.building || !this.canBuild()) return false;
         this.buildOpen(d && d.layout ? d : null, j.rev);
         this.buildPrev();
+        this.buildPresets();
         // a draft over an older revision (Done elsewhere since): kept, over the revision now, and said so
         if (d && d.layout && d.baseRev !== j.rev) this.buildSay('build.conflict');
         this.buildSaveDraft(take);
@@ -268,6 +270,16 @@ mixin(
           if (!this.building || gen !== this.buildGen) return;
           this.buildDo({ type: 'prevLoaded', prev });
           this.buildUi(true);
+        })
+        .catch(() => {});
+    }
+    // The island templates (web/preset-store.js), fetched once per page: the gallery's cards wait for them, the rest
+    // of Build does not (classic, the island default, never needs them).
+    buildPresets() {
+      const gen = this.buildGen;
+      PresetStore.load()
+        .then(() => {
+          if (this.building && gen === this.buildGen) this.buildUi(true);
         })
         .catch(() => {});
     }
