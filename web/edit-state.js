@@ -83,6 +83,7 @@ import { EditTools } from './edit-tools.js';
 import { EditPathSel } from './edit-path-sel.js';
 import { LayoutSeed } from './layout-seed.js';
 import { LayoutPresets } from './layout-presets.js';
+import { EditGalleryState } from './edit-gallery-state.js';
 
 const { commit, firstReject, CAP } = EditCommit;
 
@@ -515,18 +516,7 @@ function confirmYes(s) {
       ),
       confirm: null,
     };
-  if (how === 'preset')
-    return {
-      ...commit(
-        { ...s, tool: 'select', placing: null },
-        doc =>
-          LayoutOps.reset(doc, 'default', {
-            base: LayoutSeed.dflt(s.events, doc.size, s.confirmPreset, s.confirmTier),
-          }),
-        () => [],
-      ),
-      confirm: null,
-    };
+  if (how === 'preset') return { ...EditGalleryState.apply(s, s.confirmPreset, s.confirmTier), confirm: null };
   if (how === 'default' || how === 'blank')
     return {
       ...commit(
@@ -677,7 +667,8 @@ function step(s, a) {
       // a draft save is async (debounced): only the draft it saved is clean, never a newer edit made meanwhile
       return s.dirty && a.draft === s.draft ? { ...s, dirty: false } : s;
     default:
-      return s;
+      // the template gallery's own (web/edit-gallery-state.js)
+      return EditGalleryState.step(s, a, x => travel(x, 'past', 'future'));
   }
 }
 

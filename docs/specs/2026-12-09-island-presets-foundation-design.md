@@ -99,10 +99,11 @@ land wait.
 
 Build → Island: the three buttons become a list of cards, one per template in `index.json`, then the user's own (P5).
 
-- Card: name, a tier switch (Land · Shell · Full, default Full), desks in this size, greyed when the size is missing.
+- One tier switch above the cards (Land · Shell · Full, default Full): what the next Try applies.
+- Card: name, desks in this size, Try; greyed with the sizes it has when this size is missing.
 - **Try** applies it to the draft as one command (as today) and shows a bar *Keep* / *Back*: Back is that command's undo;
-  Keep (or any other edit) closes the bar. No confirm dialog for Try; the old confirm text stays for keyboard users who
-  press Enter on a card (`confirm: 'preset'`, unchanged).
+  Keep (or any other edit) closes the bar. No confirm dialog: Try is undone in one step. The reducer's confirm path
+  (`reset` / `preset`) stays for callers that want to ask first.
 - Keeps the island's size; critters follow the template (as today).
 
 ---

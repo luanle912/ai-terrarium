@@ -63,7 +63,8 @@ mixin(
             )
               if (k.h === !!(s.hover && s.hover.lock) && k.w === ((s.drag && s.drag.why) || null))
                 if (k.fc === EditShellPanels.focus(s) && k.pn === s.pin && k.sv === !!this.buildSaving)
-                  if (k.pg === pg && k.fd === (this.buildFind || '')) if (k.ps === (s.pathSel || null)) return;
+                  if (k.pg === pg && k.fd === (this.buildFind || '')) if (k.ps === (s.pathSel || null))
+                    if (k.gl === s.gallery && k.tb === s.tryBar) return;
       const K = (this.buildUiKey = { on: this.building, b: busy, a: ask, n: note, l: list, sv: !!this.buildSaving });
       // (the panel's page, R9: web/edit-rail.js)
       K.pg = pg;
@@ -78,6 +79,7 @@ mixin(
         // (the pin: its panel's "Pinned" line, and with Select the panel itself, GĐ5 FW2 review 1)
         K.pn = s.pin;
         K.ps = s.pathSel || null; // (a path run selected, R9 Task 4)
+        Object.assign(K, { gl: s.gallery, tb: s.tryBar }); // (the template gallery: its tier, the Try bar)
       }
       // the control with the focus, should this render take it away (componentDidUpdate: buildFocusIn, T1 review P2)
       const at = typeof document !== 'undefined' ? document.activeElement : null;
