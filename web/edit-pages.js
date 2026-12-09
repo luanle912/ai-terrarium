@@ -183,6 +183,7 @@ function island(host, busy) {
     { 'data-page': 'island', style: COL },
     section('size', tr('build.size.label'), sizes(host, s, busy)),
     section('preset', tr('build.preset.label'), EditGallery.view(host, s, busy)),
+    section('kits', tr('build.kit.label'), EditGallery.kits(host, s, busy)),
     EditProps.animalsPanel(host),
     // the heavy ones last, far from Done (in the head), each asked first
     h(

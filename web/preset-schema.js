@@ -6,9 +6,9 @@
 //                  web/presets/: its id needs no u-, and its sizes may be "default" (the island default, classic)
 //   bytesOf(text)  UTF-8 bytes, against MAX_BYTES (64 KiB)
 //   ID_RE, MAX_BYTES, KINDS
-// A kit is a piece of a layout document whose cells are counted from its own top-left (0, 0): every floor, path,
-// wall edge and standing piece lies inside box [w, h]; its shapes are checked by LayoutSchema as the lists of an
-// extra-small island's document would be (ids unique across items and paths included).
+// A kit is a group of pieces (contract v0.2: no floor, wall, path or cover; nothing hung on a wall) whose cells are
+// counted from its own top-left (0, 0): every standing piece's cell lies inside box [w, h], a piece on a host names a
+// piece of the kit; their shapes are checked by LayoutSchema as an extra-small island's items would be.
 import { LayoutSchema } from './layout-schema.js';
 
 const ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -17,43 +17,30 @@ const MAX_BYTES = 65536;
 const MAX_ERRORS = 20;
 const BOX_MAX = 24;
 const KINDS = Object.freeze(['island', 'kit']);
-const LISTS = ['floors', 'walls', 'paths', 'cover', 'items'];
 const isObj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 const bytesOf = t => new TextEncoder().encode(String(t)).length;
 
-// The cells an entry covers: a wall's edges (each named by the cell it starts from), a trail's points, a run along x,
-// or one cell. A hung piece (at) is checked through its wall, a counter-top one (on, no x) through its host.
-function cellsOf(list, e) {
-  if (list === 'walls') {
-    const [x, y, dir] = String(e.e).split(',');
-    const n = Number.isInteger(e.n) ? e.n : 1;
-    return Array.from({ length: n }, (_, i) => (dir === 'n' ? [+x + i, +y] : [+x, +y + i]));
-  }
-  if (Array.isArray(e.pts)) return e.pts;
-  if (Number.isInteger(e.n)) return Array.from({ length: e.n }, (_, i) => [e.x + i, e.y]);
-  if (list === 'items' && (e.at !== undefined || (e.x === undefined && e.on))) return [];
-  return [[e.x, e.y]];
-}
-
 function checkKit(p, err) {
   const [w, h] = Array.isArray(p.box) ? p.box : [];
-  const inside = ([x, y]) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < w && y < h;
   if (!(Number.isInteger(w) && Number.isInteger(h) && w >= 1 && h >= 1 && w <= BOX_MAX && h <= BOX_MAX))
     return err(`box: two whole numbers 1..${BOX_MAX}`);
-  const doc = { v: LayoutSchema.VERSION, size: 'xs' };
-  for (const list of LISTS) {
-    const arr = p[list] === undefined ? [] : p[list];
-    if (!Array.isArray(arr)) {
-      err(`${list}: a list`);
-      continue;
+  // pieces only (contract v0.2, D11): a kit is put down whole and moved as a selection, which carries no floor
+  for (const list of ['floors', 'walls', 'paths', 'cover'])
+    if (p[list] !== undefined && !(Array.isArray(p[list]) && !p[list].length)) err(`kit: pieces only (${list})`);
+  if (!Array.isArray(p.items) || !p.items.length) return err('items: a list of at least one piece');
+  const ids = new Set(p.items.map(it => isObj(it) && it.id));
+  p.items.forEach((it, i) => {
+    if (!isObj(it)) return err(`items[${i}]: an object`);
+    if (it.at !== undefined) return err(`items[${i}]: hung on a wall (a kit carries no wall)`);
+    if (it.on !== undefined) {
+      if (!Array.isArray(it.on) || !it.on.length || !it.on.every(h => ids.has(h) && h !== it.id))
+        err(`items[${i}].on: a piece of the kit`);
+      if (it.x === undefined) return;
     }
-    doc[list] = arr;
-    arr.forEach((e, i) => {
-      if (!isObj(e)) return err(`${list}[${i}]: an object`);
-      if (!cellsOf(list, e).every(inside)) err(`${list}[${i}]: outside the box`);
-    });
-  }
-  const r = LayoutSchema.clean(doc, { maxErrors: MAX_ERRORS });
+    const inside = Number.isInteger(it.x) && Number.isInteger(it.y) && it.x >= 0 && it.y >= 0 && it.x < w && it.y < h;
+    if (!inside) err(`items[${i}]: outside the box`);
+  });
+  const r = LayoutSchema.clean({ v: LayoutSchema.VERSION, size: 'xs', items: p.items }, { maxErrors: MAX_ERRORS });
   if (!r.ok) r.errors.forEach(e => err(e));
 }
 

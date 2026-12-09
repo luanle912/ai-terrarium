@@ -127,3 +127,18 @@ test('busy turns every Try off', () => {
   for (const b of nodes(EditGallery.view(host, host.edit, true), p => /^preset-try-/.test(p['data-action'] || '')))
     assert.equal(b.props.disabled, true)
 })
+
+test('the kits list each shipped kit with its pieces; Place puts it down selected (TC11)', () => {
+  const host = hostOf(EditState.init({ base: LayoutSeed.dflt([], 'm', 'techlab', 'shell'), baseRev: 1, events: [], rebuild }))
+  const v = EditGallery.kits(host, host.edit, false)
+  const rows = nodes(v, p => typeof p['data-kit'] === 'string')
+  assert.deepEqual(rows.map(r => r.props['data-kit']), PresetStore.list('kit').map(k => k.id))
+  assert.match(texts(rows.find(r => r.props['data-kit'] === 'kit-garden')), /\b7 pieces\b/)
+  const before = host.edit.draft.items.length
+  const b = act(EditGallery.kits(host, host.edit, false), 'kit-place-kit-garden')[0]
+  b.props.onClick()
+  assert.equal(host.edit.draft.items.length, before + 7)
+  assert.equal(host.edit.sel.length, 7)
+  for (const x of nodes(EditGallery.kits(host, host.edit, true), p => /^kit-place-/.test(p['data-action'] || '')))
+    assert.equal(x.props.disabled, true, 'busy')
+})

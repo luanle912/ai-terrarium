@@ -8,12 +8,19 @@
 //     { type: 'presetKeep' }          the bar gone, the island kept
 //     { type: 'presetBack' }          while the draft is still the one Try made: undo (undo(s), the reducer's own);
 //                                     the bar gone either way
+//     { type: 'kitPlace', kit }       a kit's pieces put down (LayoutStamp.add) on the first spot near the island's
+//                                     middle where each one fits (s.fits, no build), as one command, selected so the
+//                                     group can be dragged where wanted (D11). A spot whose build a new hard issue
+//                                     would bar is passed over (TRIES at most); over a limit (a piece's or a group's),
+//                                     or no spot: the status says which
 //   tryOpen(s)        whether the bar shows: a Try whose draft is still the one shown (any other edit closes it)
 import { EditCommit } from './edit-commit.js';
 import { LayoutOps } from './layout-ops.js';
 import { LayoutSeed } from './layout-seed.js';
 import { LayoutPresets } from './layout-presets.js';
 import { PresetTier } from './preset-tier.js';
+import { PresetStore } from './preset-store.js';
+import { LayoutStamp } from './layout-stamp.js';
 
 const tierOf = t => (PresetTier.TIERS.includes(t) ? t : 'full');
 
@@ -27,6 +34,37 @@ function apply(s, preset, tier) {
 
 const tryOpen = s => !!s.tryBar && s.tryBar.draft === s.draft;
 
+const TRIES = 12;
+const KIT_ROOM = Object.freeze({ code: 'kit.room', cls: 'reject', id: null, key: 'build.kit.room' });
+function kitPlace(s, id) {
+  const kit = PresetStore.get(id);
+  if (!kit || kit.kind !== 'kit') return s;
+  try {
+    LayoutStamp.add(s.draft, kit, 0, 0);
+  } catch (e) {
+    if (!(e instanceof LayoutOps.OpError)) throw e;
+    return { ...s, status: { code: e.code, why: e.message } };
+  }
+  const ground = kit.items.filter(it => it.x !== undefined);
+  let tries = 0;
+  for (const [dx, dy] of LayoutStamp.near(s.draft, kit)) {
+    const fits = ground.every(
+      it => !EditCommit.firstReject(s.fits(s.built, { d: it.d, x: it.x + dx, y: it.y + dy, r: 0 }), null),
+    );
+    if (!fits) continue;
+    const out = EditCommit.commit(
+      { ...s, tool: 'select', placing: null },
+      doc => LayoutStamp.add(doc, kit, dx, dy),
+      o => o.ids,
+    );
+    if (out.draft !== s.draft) return out;
+    // a limit (a group's, as the rules count it) is the same at every spot: said at once
+    if (out.status && /^limit\./.test(out.status.code)) return out;
+    if (++tries >= TRIES) break;
+  }
+  return { ...s, status: { code: KIT_ROOM.code, issue: KIT_ROOM } };
+}
+
 function step(s, a, undo) {
   switch (a.type) {
     case 'galleryTier':
@@ -36,6 +74,8 @@ function step(s, a, undo) {
       const out = apply(s, a.preset, a.tier || (s.gallery && s.gallery.tier));
       return out.draft === s.draft ? out : { ...out, tryBar: { preset: a.preset, draft: out.draft } };
     }
+    case 'kitPlace':
+      return kitPlace(s, a.kit);
     case 'presetKeep':
       return s.tryBar ? { ...s, tryBar: null } : s;
     case 'presetBack':

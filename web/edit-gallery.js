@@ -5,6 +5,8 @@
 // web/edit-gallery-state.js). A template with no layout of the island's size is greyed, with the sizes it has.
 // Until the store has loaded only classic (the island default) can be tried, and a line says the others are coming.
 //   EditGallery.view(host, s, busy)
+//   EditGallery.kits(host, s, busy)  the kits (D11: groups of pieces): a row each, its name, its pieces, Place
+//                     (kitPlace: put down near the island's middle, selected, to be dragged where wanted)
 import { tr } from './i18n.js';
 import { h } from './office-scene.js';
 import { PresetStore } from './preset-store.js';
@@ -124,4 +126,23 @@ function view(host, s, busy) {
   );
 }
 
-export const EditGallery = { view };
+function kits(host, s, busy) {
+  return h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+    ...PresetStore.list('kit').map(k =>
+      h(
+        'div',
+        { key: k.id, 'data-kit': k.id, style: { display: 'flex', alignItems: 'center', gap: 6 } },
+        h('span', { style: { flex: '1 1 auto', fontSize: 11 } }, nameOf(k)),
+        h('span', { style: MUTED }, tr('build.kit.pieces', { n: String(k.items.length) })),
+        button(tr('build.kit.place'), () => host.buildDo({ type: 'kitPlace', kit: k.id }), {
+          act: 'kit-place-' + k.id,
+          off: busy,
+        }),
+      ),
+    ),
+  );
+}
+
+export const EditGallery = { view, kits };

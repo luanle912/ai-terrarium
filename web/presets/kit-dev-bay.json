@@ -1,0 +1,1 @@
+{"v":1,"kind":"kit","id":"kit-dev-bay","name":"build.kit.devBay","tags":["work"],"box":[5,5],"items":[{"id":"d1","d":"desk","x":0,"y":0},{"id":"d2","d":"desk","x":3,"y":0},{"id":"d3","d":"desk","x":0,"y":3},{"id":"d4","d":"desk","x":3,"y":3},{"id":"l1","d":"lamp.desk","on":["d1"],"slot":0},{"id":"l2","d":"lamp.desk","on":["d4"],"slot":0}]}

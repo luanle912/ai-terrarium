@@ -16,10 +16,6 @@ const kit = (o = {}) => ({
   id: 'u-kit',
   name: 'Kit',
   box: [3, 2],
-  floors: [{ y: 0, x: 0, n: 3, st: 'tile', lv: 0 }],
-  walls: [],
-  paths: [],
-  cover: [],
   items: [{ id: 'a', d: 'desk', x: 0, y: 0 }],
   ...o,
 });
@@ -65,10 +61,22 @@ test('a kit keeps every cell inside its box and its ids unique', () => {
   bad(kit({ box: 'big' }), /^box: /m);
   bad(kit({ items: [{ id: 'a', d: 'desk', x: 3, y: 0 }] }), /^items\[0\]: outside/m);
   bad(kit({ items: [{ id: 'a', d: 'desk', x: -1, y: 0 }] }), /^items\[0\]: outside/m);
-  bad(kit({ floors: [{ y: 0, x: 1, n: 3, st: 'tile', lv: 0 }] }), /^floors\[0\]: outside/m);
-  bad(kit({ walls: [{ e: '0,0,w', n: 3, k: 'wall' }] }), /^walls\[0\]: outside/m);
   bad(kit({ items: [{ id: 'a', d: 'desk', x: 0, y: 0 }, { id: 'a', d: 'pot', x: 2, y: 0 }] }), /^items\[1\]\.id/m);
   bad(kit({ items: 'none' }), /^items: /m);
+  bad(kit({ items: [] }), /^items: /m);
+});
+
+test('a kit carries pieces only (contract v0.2): no floor, wall, path or cover, nothing hung on a wall', () => {
+  for (const list of ['floors', 'walls', 'paths', 'cover'])
+    bad(kit({ [list]: [{ y: 0, x: 0, n: 1, st: 'tile', lv: 0 }] }), /^kit: pieces only/m);
+  assert.equal(PresetSchema.check(kit({ floors: [], walls: [] })).ok, true, 'empty lists are no lists');
+  bad(kit({ items: [{ id: 'a', d: 'clock', at: '0,0,n', u: 0.5 }] }), /^items\[0\]: hung/m);
+});
+
+test('a kit piece on a host names a piece of the kit', () => {
+  const desk = { id: 'a', d: 'desk', x: 0, y: 0 };
+  assert.equal(PresetSchema.check(kit({ items: [desk, { id: 'b', d: 'lamp.desk', on: ['a'], slot: 0 }] })).ok, true);
+  bad(kit({ items: [desk, { id: 'b', d: 'lamp.desk', on: ['zz'], slot: 0 }] }), /^items\[1\]\.on/m);
 });
 
 test('name and tags', () => {

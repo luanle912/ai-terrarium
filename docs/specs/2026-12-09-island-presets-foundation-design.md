@@ -25,7 +25,7 @@ This spec adds five things, in this order:
 | P6 | **Two themes**: Library, Game Studio | 2 × 4 new island templates, written only as JSON |
 
 Out of scope: a shared template store on the hub (hub mode hides P5's save/import; its page keeps P1–P4), pictures of
-whole islands in the gallery (a later step: `/web/` serves no images today), rotating a kit.
+whole islands in the gallery (a later step: `/web/` serves no images today), kits with floors and walls (D11).
 
 ---
 
@@ -108,34 +108,28 @@ Build → Island: the three buttons become a list of cards, one per template in 
 
 ---
 
-## 4. Kits (P4)
+## 4. Kits (P4) — groups of pieces (D11, contract v0.2)
 
-### 4.1 Placing
+A kit is a group of pieces, no floor or wall: the overlay that draws a ghost draws pieces only (and `edit-overlay.js`
+is at its 700-line cap), while a selection's drag already shows each piece green or red with its reason.
 
-The inventory gets a **Kits** tab. Choosing a kit enters placing with a ghost of the whole kit at the pointer, as a
-copy (`Ctrl+D`) is shown today; click stamps it as **one command** (`LayoutOps.stamp(doc, kit, x, y)`), `Ctrl+Z` takes
-it back whole. New ids come from `doc.nextId`; items keep their `on` links remapped to the new ids.
+- Build → Island, under the templates: **Room kits**, a row each (name, pieces, **Place**). The inventory's grid holds
+  one catalogue piece per cell with its picture; a kit has none, so it is not a tab there.
+- **Place** puts the kit down as **one command** (`Ctrl+Z` takes it back whole) on the first spot near the middle of
+  the island's floors where every standing piece fits (`LayoutRules.fits`, no build), nearest first; the new pieces
+  are selected, to be dragged where wanted with the drag the builder has. New ids from `doc.nextId`; a piece on a host
+  names the host's new id. A spot whose build a new hard issue would bar is passed over (12 at most).
+- Over a piece's own max or a group's limit: nothing put down, the status says which. No spot: `kit.room`.
 
-Red ghost, with the reason, when: a kit floor lands on an existing floor or wall run, any piece is off the island, the
-per-size limits would be passed (total, desks, plants, lamps, `Catalog.maxOf`), or `LayoutRules` rejects the result
-(blocked seat, door or restroom). A kit with no floors (furniture only) lands on floor or grass by each piece's own
-ground rule.
-
-No rotation in v1 (`R` does nothing while placing a kit; the status line says so).
-
-### 4.2 Shipped kits (6)
-
-`dev-bay` (4 desks, lamps, chairs on a wood floor) · `meeting-room` (table, screen, glass walls, door) ·
-`pantry-corner` (counter, fridge, espresso, sink on tile) · `lounge` (sofa, rug, plant, lamp) · `nap-room` (beds,
-wardrobe, curtains) · `garden-plaza` (fountain, benches, lamps, flowers; outdoor). Each passes a test that stamps it on
-an empty island of every size and gets 0 hard errors.
-
----
+Shipped (6): `kit-dev-bay` (4 desks, 2 desk lamps) · `kit-meeting` (table, whiteboard, plant, water) · `kit-pantry`
+(cabinet, espresso, fridge, table, stools) · `kit-lounge` (sofa, coffee table, armchair, floor lamp) · `kit-nap`
+(2 beds, nightstand, wardrobe) · `kit-garden` (fountain, benches, lamps, flower beds). Each goes down on the empty
+building (shell) of every size with no hard error (tests/layout-stamp.test.mjs).
 
 ## 5. Saved presets, local + file (P5)
 
 - **Save as template** (Build → Island): the draft as an island template of its own size. **Save as kit** (selection
-  panel): the selected pieces, plus the floors and walls under and around them when *Include floor and walls* is on.
+  panel): the selected pieces (contract v0.2: pieces only).
 - Stored by the local server in `~/.claude-terrarium/presets/<id>.json` (beside `island-layout.json`):
   `GET /api/presets` (list), `PUT /api/presets/:id`, `DELETE /api/presets/:id`; the same auth as `/api/layout`;
   checked with `PresetSchema` on the server; at most 50 files.

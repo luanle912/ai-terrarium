@@ -61,7 +61,8 @@ test('load() asks for the index, then each file, once; a failed index: failed, c
   assert.equal(PresetStore.status(), 'loading');
   assert.equal(PresetStore.load({ fetchJson }), p1, 'one load');
   await p1;
-  assert.deepEqual(asked, ['index.json', ...readPreset('index').islands.map(n => n + '.json')]);
+  const index = readPreset('index');
+  assert.deepEqual(asked, ['index.json', ...[...index.islands, ...index.kits].map(n => n + '.json')]);
   assert.equal(PresetStore.status(), 'ready');
   PresetStore.reset();
   await PresetStore.load({ fetchJson: async () => Promise.reject(new Error('offline')) });

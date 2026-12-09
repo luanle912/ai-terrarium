@@ -135,6 +135,8 @@ const OP_TEXT = {
   'rotate.none': () => tr('build.rotate.none'),
   // a lake's or a mountain's copy with no room beside it (GĐ4b fix wave B-04)
   'dup.room': () => tr('build.dup.room'),
+  // a kit with no spot near where all its pieces fit (the template gallery's Place, 2026-12-09)
+  'kit.room': () => tr('build.kit.room'),
 };
 const MOUNT_WHY = {
   wall: () => tr('rules.fit.mount'),
