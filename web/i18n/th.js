@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"ออฟฟิศ",
   "build.preset.techlab":"แล็บ AI",
   "build.preset.cafe":"คาเฟ่",
+  "build.preset.library":"ห้องสมุด",
+  "build.preset.gamestudio":"สตูดิโอเกม",
   "build.preset.title":"ใช้เทมเพลตนี้หรือไม่?",
   "build.preset.warn":"การจัดวางปัจจุบันจะถูกแทนที่ด้วยเทมเพลตนี้ (สามารถเลิกทำได้)",
   "build.preset.yes":"ใช้เทมเพลต",

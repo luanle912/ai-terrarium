@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"Oficina",
   "build.preset.techlab":"Lab IA",
   "build.preset.cafe":"Cafetería",
+  "build.preset.library":"Biblioteca",
+  "build.preset.gamestudio":"Estudio de juegos",
   "build.preset.title":"¿Aplicar plantilla?",
   "build.preset.warn":"Reemplaza el diseño actual por esta plantilla (puedes deshacer).",
   "build.preset.yes":"Aplicar",

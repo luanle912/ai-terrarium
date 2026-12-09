@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"办公楼",
   "build.preset.techlab":"AI 实验室",
   "build.preset.cafe":"咖啡馆",
+  "build.preset.library":"图书馆",
+  "build.preset.gamestudio":"游戏工作室",
   "build.preset.title":"应用此模板？",
   "build.preset.warn":"当前布局将被替换为所选模板（之后可撤销）。",
   "build.preset.yes":"应用模板",

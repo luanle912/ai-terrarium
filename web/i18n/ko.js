@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"오피스",
   "build.preset.techlab":"AI 랩",
   "build.preset.cafe":"카페",
+  "build.preset.library":"도서관",
+  "build.preset.gamestudio":"게임 스튜디오",
   "build.preset.title":"템플릿을 적용할까요?",
   "build.preset.warn":"현재 배치가 선택한 템플릿으로 바뀝니다 (실행 취소 가능).",
   "build.preset.yes":"템플릿 적용",

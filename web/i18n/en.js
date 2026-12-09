@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"Office",
   "build.preset.techlab":"AI Lab",
   "build.preset.cafe":"Cafe Bistro",
+  "build.preset.library":"Library",
+  "build.preset.gamestudio":"Game Studio",
   "build.preset.title":"Apply template?",
   "build.preset.warn":"Replaces the current layout with this template (you can Undo afterwards).",
   "build.preset.yes":"Apply template",

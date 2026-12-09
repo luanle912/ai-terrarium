@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"オフィス",
   "build.preset.techlab":"AIラボ",
   "build.preset.cafe":"カフェ",
+  "build.preset.library":"図書館",
+  "build.preset.gamestudio":"ゲームスタジオ",
   "build.preset.title":"テンプレートを適用しますか？",
   "build.preset.warn":"現在の配置がテンプレートに置き換わります（元に戻せます）。",
   "build.preset.yes":"適用する",

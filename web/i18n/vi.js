@@ -1588,6 +1588,8 @@ export default {
   "build.preset.classic":"Văn phòng",
   "build.preset.techlab":"Xưởng AI",
   "build.preset.cafe":"Quán Cafe",
+  "build.preset.library":"Thư viện",
+  "build.preset.gamestudio":"Studio game",
   "build.preset.title":"Áp dụng mẫu đảo?",
   "build.preset.warn":"Bố cục hiện tại sẽ thay bằng mẫu đảo mới (bấm Hoàn tác nếu muốn quay lại).",
   "build.preset.yes":"Áp dụng mẫu",
