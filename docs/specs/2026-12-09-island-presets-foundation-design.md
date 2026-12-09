@@ -82,12 +82,16 @@ synchronously by 8 modules under `web/` (scene, rules, ops, seed, build…) for 
 |---|---|---|
 | `full` | everything | — |
 | `shell` | floors, walls with their doors and windows, stairs, paths, cover, scenery (mountain, lake, falls, trees…), outdoor structures (restroom, smoking corner, kennels, pavilion), critters | office, pantry, decor and event pieces, rugs, wall art |
-| `land` | scenery, cover, critters | floors, walls, paths, every building piece |
+| `land` | scenery, greenery, cover, critters, the smoking corner, a bench, the igloo | floors, walls, paths, every building piece, the restroom (it hangs on a building) |
 
-The rule is by the catalogue's `group` (`build`, `block`, `scenery`, `outdoor` kept for `shell`; `scenery` for `land`),
-with a small explicit table for the exceptions (a door must stay with its wall; a lamp is `outdoor` but furniture).
+The rule is where a piece stands (its definition's `ground`), not its catalogue `group`: the `office` group holds 15
+garden pieces (fence, fountain, swing…) and the door out. Shell (D10: keeps the garden) keeps doors, windows, stairs,
+blocks, scenery, every piece on grass and those on either ground outside the floors; a piece on a host goes with it.
+A medium island with no restroom, smoking corner, bench or igloo leaves its build pending (Done off), as Clear all does
+on `main`: land keeps the last three; the restroom needs a building, so a medium land waits for one before Done.
 Every `(template, size, tier)` passes `LayoutSchema.clean` and `LayoutRules.check` with 0 hard errors and 0
-`warn.unreached` (a shell has no desk to reach: people stand and work, README "Build mode").
+`warn.unreached` (a shell has no desk to reach: people stand and work, README "Build mode"), but for that one medium
+land wait.
 
 ---
 

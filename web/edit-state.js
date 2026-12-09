@@ -519,7 +519,10 @@ function confirmYes(s) {
     return {
       ...commit(
         { ...s, tool: 'select', placing: null },
-        doc => LayoutOps.reset(doc, 'default', { base: LayoutSeed.dflt(s.events, doc.size, s.confirmPreset) }),
+        doc =>
+          LayoutOps.reset(doc, 'default', {
+            base: LayoutSeed.dflt(s.events, doc.size, s.confirmPreset, s.confirmTier),
+          }),
         () => [],
       ),
       confirm: null,
@@ -657,7 +660,9 @@ function step(s, a) {
           ? { ...s, confirm: 'size', confirmSize: a.size, drag: null }
           : s;
       if (a.how === 'preset')
-        return LayoutPresets.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
+        return LayoutPresets.has(a.preset)
+          ? { ...s, confirm: 'preset', confirmPreset: a.preset, confirmTier: a.tier || 'full', drag: null }
+          : s;
       if (a.how === 'prev') return s.prev ? { ...s, confirm: 'prev', drag: null } : s;
       return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':

@@ -116,3 +116,22 @@ test('a template not loaded (or unknown) falls back to classic, and Build cannot
   assert.equal(LayoutPresets.has('techlab'), true);
   assert.notDeepEqual(LayoutSeed.dflt([], 'm', 'techlab'), LayoutSeed.dflt([], 'm', 'classic'));
 });
+
+test('applying a template carries its tier: shell gives the building with no desk, undone in one step', () => {
+  loadPresets();
+  const rebuild = doc => {
+    const built = LayoutBuild.build(doc);
+    return { built, issues: LayoutRules.check(doc, built) };
+  };
+  let s = EditState.init({ base: LayoutSeed.dflt([], 's', 'classic'), baseRev: 1, draft: null, events: [], rebuild });
+  const before = s.draft;
+  s = EditState.reduce(s, { type: 'reset', how: 'preset', preset: 'techlab', tier: 'shell' });
+  assert.equal(s.confirmTier, 'shell');
+  s = EditState.reduce(s, { type: 'confirmYes' });
+  assert.equal(s.draft.items.filter(it => /desk/.test(it.d)).length, 0);
+  assert.ok(s.draft.floors.length > 0);
+  s = EditState.reduce(s, { type: 'undo' });
+  assert.deepEqual(s.draft, before);
+  s = EditState.reduce(s, { type: 'reset', how: 'preset', preset: 'techlab' });
+  assert.equal(s.confirmTier, 'full', 'no tier: full, as before');
+});
