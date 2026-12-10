@@ -1,0 +1,1 @@
+{"v":1,"kind":"kit","id":"kit-garden","name":"build.kit.garden","tags":["outdoor"],"box":[6,4],"items":[{"id":"f","d":"fountain","x":2,"y":1},{"id":"b1","d":"bench","x":0,"y":1},{"id":"b2","d":"bench","x":5,"y":2},{"id":"l1","d":"lamp","x":1,"y":0},{"id":"l2","d":"lamp","x":4,"y":3},{"id":"g1","d":"flower-bed","x":0,"y":3},{"id":"g2","d":"flower-bed","x":4,"y":0}]}

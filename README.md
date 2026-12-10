@@ -143,6 +143,15 @@ a desk. The Animals panel sets the dogs, the polar bears (only with an igloo) an
 wallpaper, **Cancel** drops the changes. Places work only when they are placed: no bench, nobody rests outside; no
 desks, people stand and work. The server keeps the island in `~/.claude-terrarium/island-layout.json`.
 
+**Templates and kits** (Build → Island) give a start to build on. Pick a tier, **Land** (the island bare), **Shell**
+(the building empty, the garden kept) or **Full**, then **Try** a template (Office, AI Lab, Cafe Bistro, Library, Game
+Studio): it replaces the island in one step, and **Back** (or **Ctrl+Z**) takes it back. A card says how many desks the
+template has at your island's size. **Room kits** (a four-desk bay, a meeting corner, a pantry corner, a lounge, a nap
+corner, a garden plaza) are groups of pieces: **Place** sets one down near the middle of the island, selected, for you
+to drag where you want it. **Your templates** saves the island as a template or the selection as a kit, imports a
+template file and exports or deletes your own; the server keeps them in `~/.claude-terrarium/presets/` (50 at most).
+To add a template to the project, see [`web/presets/README.md`](web/presets/README.md).
+
 **The panel** on the right is always as tall as the stage and keeps its head, its tool bar and its foot in place; only
 the middle changes with what you are doing, and scrolls when it does not fit:
 

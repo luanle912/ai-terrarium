@@ -83,6 +83,7 @@ import { EditTools } from './edit-tools.js';
 import { EditPathSel } from './edit-path-sel.js';
 import { LayoutSeed } from './layout-seed.js';
 import { LayoutPresets } from './layout-presets.js';
+import { EditGalleryState } from './edit-gallery-state.js';
 
 const { commit, firstReject, CAP } = EditCommit;
 
@@ -515,15 +516,7 @@ function confirmYes(s) {
       ),
       confirm: null,
     };
-  if (how === 'preset')
-    return {
-      ...commit(
-        { ...s, tool: 'select', placing: null },
-        doc => LayoutOps.reset(doc, 'default', { base: LayoutSeed.dflt(s.events, doc.size, s.confirmPreset) }),
-        () => [],
-      ),
-      confirm: null,
-    };
+  if (how === 'preset') return { ...EditGalleryState.apply(s, s.confirmPreset, s.confirmTier), confirm: null };
   if (how === 'default' || how === 'blank')
     return {
       ...commit(
@@ -657,7 +650,9 @@ function step(s, a) {
           ? { ...s, confirm: 'size', confirmSize: a.size, drag: null }
           : s;
       if (a.how === 'preset')
-        return LayoutPresets.VALID.has(a.preset) ? { ...s, confirm: 'preset', confirmPreset: a.preset, drag: null } : s;
+        return LayoutPresets.has(a.preset)
+          ? { ...s, confirm: 'preset', confirmPreset: a.preset, confirmTier: a.tier || 'full', drag: null }
+          : s;
       if (a.how === 'prev') return s.prev ? { ...s, confirm: 'prev', drag: null } : s;
       return ASKS.has(a.how) ? { ...s, confirm: a.how, drag: null } : s;
     case 'confirmYes':
@@ -672,7 +667,8 @@ function step(s, a) {
       // a draft save is async (debounced): only the draft it saved is clean, never a newer edit made meanwhile
       return s.dirty && a.draft === s.draft ? { ...s, dirty: false } : s;
     default:
-      return s;
+      // the template gallery's own (web/edit-gallery-state.js)
+      return EditGalleryState.step(s, a, x => travel(x, 'past', 'future'));
   }
 }
 

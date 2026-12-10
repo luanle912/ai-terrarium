@@ -1,0 +1,1 @@
+{"v":1,"kind":"kit","id":"kit-pantry","name":"build.kit.pantry","tags":["food"],"box":[4,4],"items":[{"id":"c","d":"pantry.cabinet","x":0,"y":0},{"id":"f","d":"pantry.fridge","x":2,"y":0},{"id":"e","d":"pantry.espresso","on":["c"],"slot":0},{"id":"t","d":"table.pantry","x":1,"y":2},{"id":"s1","d":"pantry.stool","x":0,"y":2},{"id":"s2","d":"pantry.stool","x":3,"y":3}]}

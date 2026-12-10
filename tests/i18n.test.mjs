@@ -136,6 +136,10 @@ test('every language has exactly the Vietnamese keys, with the same params and s
 
 test('every tr() key used in the page exists in the tables, and every table key is used', () => {
   const used = new Set(SOURCES.flatMap(([, code]) => [...code.matchAll(/\btr\(\s*'([^']+)'/g)].map(m => m[1])))
+  // the shipped island templates and kits name themselves by a key (web/presets/*.json name, web/edit-gallery.js)
+  const presets = new URL('../web/presets/', import.meta.url)
+  for (const f of fs.readdirSync(presets).filter(f => f.endsWith('.json') && f !== 'index.json'))
+    used.add(JSON.parse(fs.readFileSync(new URL(f, presets), 'utf8')).name)
   const known = new Set(Object.keys(STRINGS.vi))
   assert.deepEqual([...used].filter(k => !known.has(k)), [], 'keys used but not defined')
   assert.deepEqual([...known].filter(k => !used.has(k)), [], 'keys defined but never used')

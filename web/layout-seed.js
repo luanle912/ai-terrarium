@@ -6,9 +6,13 @@
 // office-scene, no React, no DOM.
 //   LayoutSeed.seed(doc, events, built)  doc (the default) with those items joined, built its build with events (the
 //                   default's own, not the user's); doc itself when none joins
-//   LayoutSeed.dflt(events)  a fresh copy of LayoutDefault.make() seeded so (built once per set of events, kept as
-//                   JSON: every call parses its own copy)
+//   LayoutSeed.dflt(events, size, preset, tier)  a fresh copy of that template's layout (LayoutPresets.make; classic,
+//                   the island default, when the template or its size is not loaded) seeded so, then cut to tier
+//                   (PresetTier.of: land | shell | full, the default; built once per size, template, tier and set of
+//                   events, kept as JSON: every call parses its own copy)
 import { LayoutPresets } from './layout-presets.js';
+import { PresetStore } from './preset-store.js';
+import { PresetTier } from './preset-tier.js';
 import { LayoutBuild } from './layout-build.js';
 import { BuildEvent } from './build-event.js';
 import { LayoutRules } from './layout-rules.js';
@@ -37,17 +41,24 @@ function seed(doc, events, built) {
   return adds.length ? { ...doc, items: [...doc.items, ...adds] } : doc;
 }
 
-const KEPT = new Map();
-function dflt(events = [], size = 'm', preset = 'classic') {
+// kept per template as the store holds it: a template saved again under its id is a new object, so its layouts are
+// seeded again (the store's own objects, never compared by content)
+const KEPT = new WeakMap();
+function dflt(events = [], size = 'm', preset = 'classic', tier = 'full') {
   const on = [...events],
     sz = size === 'xs' || size === 's' || size === 'l' ? size : 'm',
-    pr = LayoutPresets.VALID.has(preset) ? preset : 'classic',
-    k = sz + '|' + pr + '|' + on.join(',');
-  if (!KEPT.has(k)) {
+    pr = LayoutPresets.has(preset, sz) ? preset : 'classic',
+    tr = PresetTier.TIERS.includes(tier) ? tier : 'full',
+    k = sz + '|' + pr + '|' + tr + '|' + on.join(',');
+  const owner = PresetStore.get(pr);
+  if (!KEPT.has(owner)) KEPT.set(owner, new Map());
+  const kept = KEPT.get(owner);
+  if (!kept.has(k)) {
     const doc = LayoutPresets.make(sz, pr);
-    KEPT.set(k, JSON.stringify(on.length ? seed(doc, on, LayoutBuild.build(doc, { events: on })) : doc));
+    const seeded = on.length ? seed(doc, on, LayoutBuild.build(doc, { events: on })) : doc;
+    kept.set(k, JSON.stringify(PresetTier.of(seeded, tr)));
   }
-  return JSON.parse(KEPT.get(k));
+  return JSON.parse(kept.get(k));
 }
 
 export const LayoutSeed = { seed, dflt };

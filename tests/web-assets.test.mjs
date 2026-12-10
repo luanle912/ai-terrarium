@@ -71,3 +71,21 @@ test('the local server answers 304 and gzip for web/ files', async () => {
     assert.equal(again.body.length, 0);
   } finally { srv.close(); }
 });
+
+test('a JSON file under web/presets/ is served as application/json; other names still are not', () => {
+  const d = tmpWeb();
+  fs.mkdirSync(path.join(d, 'presets'));
+  fs.writeFileSync(path.join(d, 'presets', 'techlab.json'), '{"v":1}');
+  const a = wa.readAsset('/web/presets/techlab.json', d);
+  assert.ok(a, 'served');
+  assert.equal(a.type, 'application/json; charset=utf-8');
+  assert.equal(String(a.body), '{"v":1}');
+  assert.equal(wa.readAsset('/web/presets/../a.js', d), null);
+  assert.equal(wa.readAsset('/web/presets/x.json5', d), null);
+  assert.equal(wa.readAsset('/web/a/b/c.json', d), null, 'one sub folder at most');
+  fs.writeFileSync(path.join(d, 'package.json'), '{"type":"module"}');
+  fs.mkdirSync(path.join(d, 'other'));
+  fs.writeFileSync(path.join(d, 'other', 'x.json'), '{}');
+  assert.equal(wa.readAsset('/web/package.json', d), null, 'JSON is served from presets/ only');
+  assert.equal(wa.readAsset('/web/other/x.json', d), null);
+});

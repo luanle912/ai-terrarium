@@ -1,0 +1,1 @@
+{"v":1,"kind":"kit","id":"kit-nap","name":"build.kit.nap","tags":["rest"],"box":[4,3],"items":[{"id":"b1","d":"bed.single","x":0,"y":0},{"id":"n","d":"nightstand","x":1,"y":0},{"id":"b2","d":"bed.single","x":2,"y":0},{"id":"w","d":"wardrobe","x":2,"y":2}]}

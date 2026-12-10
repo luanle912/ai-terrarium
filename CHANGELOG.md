@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Templates as a start to build on** — Build → Island lists every template with its desks at your island's size;
+  a tier switch tries it as **Land** (the island bare), **Shell** (the building empty, the garden kept) or **Full**.
+  **Try** is one step; a bar offers **Keep** and **Back**.
+- **Two new templates: Library and Game Studio** — four sizes each, made only of pieces the catalogue already draws.
+- **Room kits** — six groups of pieces (a four-desk bay, a meeting corner, a pantry corner, a lounge, a nap corner,
+  a garden plaza): **Place** sets one down near the middle of the island, selected, to be dragged where wanted.
+- **Your templates** — save the island as a template or the selection as a kit, import a template file, export or
+  delete your own. The local server keeps them in `~/.claude-terrarium/presets/` (`GET/PUT/DELETE /api/presets`, at
+  most 50, 64 KiB each); the hub's owner page offers the shipped ones only.
+
+### Changed
+
+- **Templates are JSON files** — `web/presets/*.json` (format v1, `web/preset-schema.js`), listed by `index.json` and
+  served under `/web/`; AI Lab and Cafe Bistro moved there unchanged, Office still points at the island default.
+  `tools/presets-export.mjs --from` joins templates exported from Build into a shipped one (`web/presets/README.md`).
+
 ## [3.0.0] - 2026-12-07
 
 You can now build the island yourself: floors, walls, rooms, lakes, mountains and more than a hundred pieces, on four island sizes. People arrive in six ways at a boat dock, teleport back to work and find more to do on a break, and Codex, OpenCode and Gemini CLI agents join Claude Code's. The hub is rebuilt for a thousand islands, one per Google account, with `/me`, `/admin`, a privacy policy and the new `terrarium` connector. The hub starts on a new database, so everyone signs in again and connects each machine again with `terrarium connect`.
